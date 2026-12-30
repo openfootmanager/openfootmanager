@@ -1,10 +1,22 @@
 //! How a player's morale moves, in one place.
 
+use crate::game::Game;
+use chrono::{Datelike, Weekday};
+use domain::league::FixtureStatus;
+use domain::player::Player;
+use std::collections::HashSet;
+
 /// Bad news stops here. A knock takes a player no lower than this, and a player already below
 /// it, which only the transfer market's knocks can do, is not lifted by bad news either.
 pub const MORALE_FLOOR: u8 = 10;
 
 const MORALE_CEILING: i16 = 100;
+
+/// Where morale heads when nothing else moves it.
+const NEUTRAL_MORALE: i16 = 50;
+
+/// The share of the way back to [`NEUTRAL_MORALE`] a player covers at a time: one part in this.
+const PARTS_OF_THE_WAY_BACK: i16 = 10;
 
 /// The morale a player ends on after a change of `delta`.
 ///
@@ -26,9 +38,210 @@ pub fn apply_morale_change(morale: u8, delta: i16) -> u8 {
     bounded.clamp(0, MORALE_CEILING) as u8
 }
 
+/// Every Monday, the players of each club that played for something in the last seven days go a
+/// tenth of the way back to neutral, so that a run of results fades instead of adding up for ever.
+///
+/// A club without a match has no results to fade. Its players go the same step back only once a
+/// month, so a squad starts the new season somewhat calmer than it ended the old one but keeps
+/// most of what it built up.
+pub(crate) fn settle_morale_weekly(game: &mut Game) {
+    let monday = game.clock.current_date.date_naive();
+    if monday.weekday() != Weekday::Mon {
+        return;
+    }
+    let today = monday.to_string();
+    let a_week_ago = (monday - chrono::Duration::days(7)).to_string();
+    let first_monday_of_the_month = monday.day() <= 7;
+    let played: HashSet<&str> = game
+        .competitions
+        .iter()
+        .chain(game.league.as_ref())
+        .flat_map(|league| &league.fixtures)
+        .filter(|fixture| {
+            fixture.status == FixtureStatus::Completed
+                && fixture.is_competitive()
+                && fixture.date > a_week_ago
+                && fixture.date <= today
+        })
+        .flat_map(|fixture| [fixture.home_team_id.as_str(), fixture.away_team_id.as_str()])
+        .collect();
+    for player in &mut game.players {
+        let Some(club) = player.team_id.as_deref() else {
+            continue;
+        };
+        if first_monday_of_the_month || played.contains(club) {
+            player.morale = one_step_to_neutral(player);
+        }
+    }
+}
+
+/// A player's morale a tenth of the way nearer to neutral, to the nearest whole point. Time does
+/// not lift a player with an unresolved issue: his manager has to deal with it.
+fn one_step_to_neutral(player: &Player) -> u8 {
+    let distance = NEUTRAL_MORALE - i16::from(player.morale);
+    let half = PARTS_OF_THE_WAY_BACK / 2 * distance.signum();
+    let step = (distance + half) / PARTS_OF_THE_WAY_BACK;
+    if step > 0 && player.morale_core.unresolved_issue.is_some() {
+        return player.morale;
+    }
+    apply_morale_change(player.morale, step)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::clock::GameClock;
+    use crate::test_support::uniform_attributes;
+    use chrono::{TimeZone, Utc};
+    use domain::league::{Fixture, FixtureCompetition, League};
+    use domain::manager::Manager;
+    use domain::player::{PlayerIssue, PlayerIssueCategory, Position};
+
+    fn player(id: &str, club: Option<&str>, morale: u8) -> Player {
+        let mut player = Player::new(
+            id.into(),
+            id.into(),
+            id.into(),
+            "1995-01-01".into(),
+            "ENG".into(),
+            Position::Midfielder,
+            uniform_attributes(65),
+        );
+        player.team_id = club.map(Into::into);
+        player.morale = morale;
+        player
+    }
+
+    /// `players` on the given day of 2025, in a world where "played" met "rival" in a match of
+    /// `competition` on 11 June, a Wednesday.
+    fn world_on(
+        month: u32,
+        day: u32,
+        competition: FixtureCompetition,
+        players: Vec<Player>,
+    ) -> Game {
+        let manager = Manager::new(
+            "manager".into(),
+            "Test".into(),
+            "Manager".into(),
+            "1980-01-01".into(),
+            "ENG".into(),
+        );
+        let clock = GameClock::new(Utc.with_ymd_and_hms(2025, month, day, 12, 0, 0).unwrap());
+        let mut game = Game::new(clock, manager, vec![], players, vec![], vec![]);
+        game.competitions = vec![League {
+            id: "league".into(),
+            fixtures: vec![Fixture {
+                id: "fixture".into(),
+                date: "2025-06-11".into(),
+                home_team_id: "played".into(),
+                away_team_id: "rival".into(),
+                competition,
+                status: FixtureStatus::Completed,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }];
+        game
+    }
+
+    fn morale_after_settling(mut game: Game) -> Vec<u8> {
+        settle_morale_weekly(&mut game);
+        game.players.iter().map(|player| player.morale).collect()
+    }
+
+    /// Given a club that played a league match last Wednesday, with players at 100, 90, 54, 50,
+    ///       46, 20 and 0
+    /// When Monday comes
+    /// Then each goes a tenth of the way to 50, to the nearest point, and nobody passes it
+    #[test]
+    fn a_week_with_a_match_takes_morale_a_tenth_of_the_way_to_neutral() {
+        let players = [100, 90, 54, 50, 46, 20, 0]
+            .map(|morale| player("p", Some("played"), morale))
+            .to_vec();
+        let game = world_on(6, 16, FixtureCompetition::League, players);
+
+        assert_eq!(morale_after_settling(game), [95, 86, 54, 50, 46, 23, 5]);
+    }
+
+    /// Given a club that played last week
+    /// When any day but Monday comes
+    /// Then morale stays where it is
+    #[test]
+    fn morale_settles_on_mondays_only() {
+        let players = vec![player("p", Some("played"), 90)];
+        let game = world_on(6, 17, FixtureCompetition::League, players);
+
+        assert_eq!(morale_after_settling(game), [90]);
+    }
+
+    /// Given a club without a match last week, beside one whose only match was a friendly
+    /// When a Monday comes that is not the first of its month
+    /// Then the players of both keep their morale
+    #[test]
+    fn a_week_without_a_match_that_counts_leaves_morale_alone() {
+        let players = vec![
+            player("idle", Some("idle"), 90),
+            player("friendly", Some("played"), 90),
+        ];
+        let game = world_on(6, 16, FixtureCompetition::Friendly, players);
+
+        assert_eq!(morale_after_settling(game), [90, 90]);
+    }
+
+    /// Given a squad at 90 when its last match is behind it
+    /// When a summer from 16 June to 31 August passes without another
+    /// Then it goes back a step a month, to 82, and is nowhere near 50
+    #[test]
+    fn a_summer_keeps_most_of_what_a_season_built() {
+        let mut game = world_on(
+            6,
+            16,
+            FixtureCompetition::Friendly,
+            vec![player("p", Some("played"), 90)],
+        );
+        for _ in 0..77 {
+            settle_morale_weekly(&mut game);
+            game.clock.current_date += chrono::Duration::days(1);
+        }
+
+        assert_eq!(game.players[0].morale, 82);
+    }
+
+    /// Given two players of a club that played, both with an unresolved issue, at 20 and at 90
+    /// When Monday comes
+    /// Then time does not lift the unhappy one, and the happy one still settles
+    #[test]
+    fn time_does_not_lift_a_player_with_an_unresolved_issue() {
+        let players = [20, 90]
+            .map(|morale| {
+                let mut player = player("p", Some("played"), morale);
+                player.morale_core.unresolved_issue = Some(PlayerIssue {
+                    category: PlayerIssueCategory::PlayingTime,
+                    severity: 40,
+                });
+                player
+            })
+            .to_vec();
+        let game = world_on(6, 16, FixtureCompetition::League, players);
+
+        assert_eq!(morale_after_settling(game), [20, 86]);
+    }
+
+    /// Given a player without a club
+    /// When the first Monday of a month comes
+    /// Then his morale stays: he has no club whose weeks could settle it
+    #[test]
+    fn a_player_without_a_club_does_not_settle() {
+        let game = world_on(
+            7,
+            7,
+            FixtureCompetition::League,
+            vec![player("p", None, 90)],
+        );
+
+        assert_eq!(morale_after_settling(game), [90]);
+    }
 
     /// Given a player at 50
     /// When bad news worth 5 lands

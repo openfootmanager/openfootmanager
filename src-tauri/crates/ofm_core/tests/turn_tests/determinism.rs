@@ -118,8 +118,8 @@ fn the_seed_decides_what_a_match_does_to_the_people_in_it() {
     );
 }
 
-/// Given two clubs on long streaks — one winning, one losing — so that a result in
-///       line with the streak reaches the morale draw that only streaks make,
+/// Given two clubs on two results in a row — one winning, one losing — so that a third in
+///       line with them reaches the morale draw that only streaks make,
 /// When the day is played twice from the same save, for forty different seeds,
 /// Then every seed gives the same aftermath both times.
 ///
@@ -128,8 +128,8 @@ fn the_seed_decides_what_a_match_does_to_the_people_in_it() {
 #[test]
 fn a_streak_moves_morale_the_same_way_from_the_same_seed() {
     let mut save = make_game_with_match();
-    save.teams[0].form = vec!["W".to_string(); 5];
-    save.teams[1].form = vec!["L".to_string(); 5];
+    save.teams[0].form = vec!["W".to_string(); 2];
+    save.teams[1].form = vec!["L".to_string(); 2];
 
     for seed in 0..40 {
         assert_eq!(
