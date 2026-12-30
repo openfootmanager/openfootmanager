@@ -309,7 +309,7 @@
       "whySeasonLimit": "Omezeno na to, co zápasy umožní: {{points}} b.",
       "whyMargin": "Rezerva, kterou vedení připouští: {{points}} b.",
       "satisfaction": "Spokojenost vedení: {{pct}} %",
-      "winsMilestone": "Žádoucí, nehodnotí se: {{target}} ligových výher"
+      "winsMilestone": "Žádoucí, nehodnotí se — ligových výher: {{target}}"
     }
   },
   "season": {
