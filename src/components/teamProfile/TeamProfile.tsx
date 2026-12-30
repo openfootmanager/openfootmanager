@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 
+import { useTransferBudget } from "../../hooks/useTransferBudget";
 import { usePlayerKnowledge } from "../../hooks/usePlayerKnowledge";
 import { gameKnowledgeRevision } from "../../lib/playerKnowledge";
 
@@ -26,6 +27,7 @@ export default function TeamProfile({
 }: TeamProfileProps) {
   const { t, i18n } = useTranslation();
   const { standing: leagueStanding } = useClubLeagueStanding(team.id, gameState.clock.current_date);
+  const { current: budget } = useTransferBudget(isOwnTeam ? team.id : null, gameState);
   const positions = usePositionTable();
   const viewModel = buildTeamProfileViewModel(team, gameState, leagueStanding, positions);
   const { teamStatsOverview, recentMatches } = useTeamProfileStats(team.id);
@@ -50,6 +52,7 @@ export default function TeamProfile({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <TeamProfileClubDetailsCard team={team} t={t} />
         <TeamProfileSummaryCard
+          availableTransferBudget={budget?.available ?? null}
           team={team}
           isOwnTeam={isOwnTeam}
           viewModel={viewModel}

@@ -5,6 +5,8 @@ import { invoke } from "@tauri-apps/api/core";
 import type { GameStateData, PlayerData, TeamData } from "../../store/gameStore";
 import type { PlayerKnowledge } from "../../services/scoutingService";
 import { ratingTierClass } from "../../lib/ratingTier";
+import { formatVal } from "../../lib/helpers";
+import { wireSnapshot } from "../finances/FinancesTab.testFixtures";
 import TeamProfile from "./TeamProfile";
 import { createSeasonContext, defaultTeamTraining } from "../../test-utils/factories";
 
@@ -76,7 +78,7 @@ vi.mock("react-i18next", () => ({
         "teamProfile.perMatch": "Per Match",
         "teamProfile.passAccuracy": "Pass Accuracy",
         "finances.wageBudget": "Wage Budget",
-        "finances.transferBudget": "Transfer Budget",
+        "finances.availableTransferBudget": "Available transfer budget",
         "finances.squadValue": "Squad Value",
         "finances.seasonIncome": "Season Income",
         "finances.perWeekSuffix": "/wk",
@@ -260,6 +262,40 @@ describe("TeamProfile", () => {
     knowledge.current = {};
     vi.mocked(invoke).mockReset();
     vi.mocked(invoke).mockResolvedValue(null);
+  });
+
+  /** Given a purchase, when the manager opens the club profile, then the snapshot supplies the remaining room. */
+  it("shows the available transfer budget on the club profile", async () => {
+    const team = createTeam({ transfer_budget: 3_000_000 });
+    vi.mocked(invoke).mockImplementation(async (command) =>
+      command === "get_finance_snapshot"
+        ? wireSnapshot({ available_transfer_budget: 1_500_000 })
+        : null,
+    );
+
+    render(<TeamProfile team={team} gameState={createGameState(team)} isOwnTeam />);
+
+    const label = screen.getByText("Available transfer budget");
+    await waitFor(() => expect(label.nextElementSibling).toHaveTextContent(formatVal(1_500_000)));
+  });
+
+  /** Given sale proceeds and a negative limit, when a new state awaits its snapshot, then neither stale room nor the limit appears. */
+  it("hides the old transfer room while refreshing the profile", async () => {
+    const team = createTeam({ transfer_budget: -35_500 });
+    const gameState = createGameState(team);
+    vi.mocked(invoke).mockImplementation(async (command) =>
+      command === "get_finance_snapshot"
+        ? wireSnapshot({ available_transfer_budget: 164_500 })
+        : null,
+    );
+    const view = render(<TeamProfile team={team} gameState={gameState} isOwnTeam />);
+    const room = () => screen.getByText("Available transfer budget").nextElementSibling;
+    await waitFor(() => expect(room()).toHaveTextContent(formatVal(164_500)));
+
+    vi.mocked(invoke).mockImplementation(() => new Promise(() => {}));
+    view.rerender(<TeamProfile team={team} gameState={{ ...gameState }} isOwnTeam />);
+
+    expect(room()).toHaveTextContent("–");
   });
 
   /**

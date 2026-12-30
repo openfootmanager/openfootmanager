@@ -9,6 +9,7 @@ import { InfoRow } from "./TeamProfile.primitives";
 
 interface TeamProfileSummaryCardProps {
   team: TeamData;
+  availableTransferBudget: number | null;
   isOwnTeam: boolean;
   viewModel: TeamProfileViewModel;
   /** The squad's average rating as the backend gives it; null when the club may not see it. */
@@ -18,6 +19,7 @@ interface TeamProfileSummaryCardProps {
 
 export default function TeamProfileSummaryCard({
   team,
+  availableTransferBudget,
   isOwnTeam,
   viewModel,
   clubOvr,
@@ -41,8 +43,8 @@ export default function TeamProfileSummaryCard({
             />
             <InfoRow
               icon={<DollarSign className="w-4 h-4" />}
-              label={t("finances.transferBudget")}
-              value={formatVal(team.transfer_budget)}
+              label={t("finances.availableTransferBudget")}
+              value={availableTransferBudget === null ? "–" : formatVal(availableTransferBudget)}
             />
             <InfoRow
               icon={<DollarSign className="w-4 h-4" />}
