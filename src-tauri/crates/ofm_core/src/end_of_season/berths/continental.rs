@@ -227,11 +227,9 @@ pub(super) struct BerthFieldOptions<'a, S, E> {
 /// honouring cross-target exclusivity: a club ends in the single most
 /// prestigious matching target (lowest priority) it earns. When
 /// `options.follow_fallback` is set, a berth's `fallbackTo` offers the club a
-/// further target on the same terms. Each field is emitted in evaluation order
-/// (source list, then that source's berths, then standings) so an
-/// oversubscribed domestic cap keeps a stable prefix rather than HashMap
-/// iteration. Returns `target_id -> field`; targets without incoming berths
-/// are absent.
+/// further target on the same terms. Raw fields retain first appearance in
+/// evaluation order. Domestic exchanges use only their membership because a
+/// reload can change that order. Targets without incoming berths are absent.
 pub(super) fn resolve_berth_fields<S, E>(
     competitions: &[League],
     options: BerthFieldOptions<'_, S, E>,

@@ -525,3 +525,143 @@ fn a_repeated_last_place_keeps_every_club_in_the_exchange() {
     assert_eq!(zones[0]["relegation"], json!([3, 4]));
     assert_eq!(zones[1]["promotion"], json!([1, 2]));
 }
+
+const ORDERS: [[usize; 3]; 6] = [
+    [0, 1, 2],
+    [0, 2, 1],
+    [1, 0, 2],
+    [1, 2, 0],
+    [2, 0, 1],
+    [2, 1, 0],
+];
+
+fn in_order(divisions: &[League; 3], order: [usize; 3]) -> Game {
+    world(order.map(|index| divisions[index].clone()).into())
+}
+
+fn chain(top_id: &str, middle_priority: u32) -> [League; 3] {
+    let mut top = table("a", 0, 4);
+    // Keep the club labels fixed while testing priorities against conflicting ids and names.
+    top.id = top_id.into();
+    top.name = "Zulu".into();
+    let mut middle = table("b", middle_priority, 4);
+    middle.name = "Alpha".into();
+    middle.berths.push(position_berth(top_id, 1, 3));
+    let mut bottom = table("c", 2, 4);
+    bottom.berths.push(position_berth("b", 1, 2));
+    [top, middle, bottom]
+}
+
+fn participants<'a>(game: &'a Game, id: &str) -> &'a [String] {
+    &game.competition_by_id(id).unwrap().participant_ids
+}
+
+fn check_chain(top_id: &str, middle_priority: u32) {
+    let divisions = chain(top_id, middle_priority);
+    for order in ORDERS {
+        let renewed = check(in_order(&divisions, order), 8);
+        assert_eq!(
+            participants(&renewed, top_id),
+            ["a-1", "b-1", "b-2", "b-3"],
+            "{order:?}"
+        );
+        assert_eq!(
+            participants(&renewed, "b"),
+            ["a-2", "a-3", "a-4", "c-1"],
+            "{order:?}"
+        );
+        assert_eq!(
+            participants(&renewed, "c"),
+            ["c-2", "c-3", "c-4", "b-4"],
+            "{order:?}"
+        );
+    }
+}
+
+/// Given B feeds A and C feeds B, when the season ends in any listing order,
+/// then the live places and renewed rosters give A first claim even with a later id.
+#[test]
+fn every_order_promotes_three_from_the_middle_and_one_from_the_bottom() {
+    check_chain("z", 1);
+}
+
+/// Given A and B share a priority but their names sort the other way,
+/// when the chain settles in any order, then A's earlier id gives it first claim.
+#[test]
+fn competition_ids_break_a_tie_between_chained_targets() {
+    check_chain("a", 0);
+}
+
+/// Given twelve clubs in three linked divisions, when any ordering rolls over,
+/// then all twelve remain registered exactly once and every division keeps four.
+#[test]
+fn no_club_is_lost_from_a_chain_in_any_order() {
+    use crate::world::ladder::{division_sizes, ladder_violations};
+
+    let divisions = chain("z", 1);
+    for order in ORDERS {
+        let mut game = in_order(&divisions, order);
+        game.teams = divisions
+            .iter()
+            .flat_map(|league| &league.participant_ids)
+            .map(|club| filler_club(club, "BR", 500))
+            .collect();
+        let sizes = division_sizes(&game);
+        renew(&mut game);
+        assert!(
+            participants(&game, "z").iter().any(|club| club == "b-1"),
+            "{order:?}"
+        );
+        let violations = ladder_violations(&game, &sizes);
+        assert!(violations.is_empty(), "{order:?}: {violations:?}");
+    }
+}
+
+/// Given equal-ranked feeders sharing three places, when the fourth winner misses out,
+/// then the earlier id takes two places and receives the first two displaced clubs.
+#[test]
+fn equal_feeders_receive_displaced_clubs_in_the_order_they_send_winners() {
+    let mut east = table("east", 1, 4);
+    east.name = "Zulu".into();
+    east.berths.push(position_berth("top", 1, 2));
+    let mut west = table("west", 1, 4);
+    west.name = "Alpha".into();
+    west.berths.push(position_berth("top", 1, 2));
+    let divisions = [table("top", 0, 3), east, west];
+    for order in ORDERS {
+        let renewed = check(in_order(&divisions, order), 6);
+        assert_eq!(
+            participants(&renewed, "top"),
+            ["east-1", "east-2", "west-1"]
+        );
+        assert_eq!(
+            participants(&renewed, "east"),
+            ["east-3", "east-4", "top-1", "top-2"]
+        );
+        assert_eq!(
+            participants(&renewed, "west"),
+            ["west-2", "west-3", "west-4", "top-3"]
+        );
+    }
+}
+
+/// Given another table also nominates the feeder's runner-up for a lesser target,
+/// when only two places are available, then the feeder's own berth order decides both.
+#[test]
+fn an_earlier_mention_on_another_table_cannot_jump_the_queue() {
+    let mut feeder = table("feeder", 2, 4);
+    feeder.berths = vec![position_berth("top", 3, 3), position_berth("top", 1, 2)];
+    let mut other = division("other", 3, "BR", &[("feeder-2", 10), ("other-2", 0)]);
+    other.berths.push(position_berth("second", 1, 2));
+    let mut divisions = vec![other, feeder, table("top", 0, 2), table("second", 1, 4)];
+    for _ in 0..2 {
+        let game = check(world(divisions.clone()), 6);
+        assert_eq!(participants(&game, "top"), ["feeder-3", "feeder-1"]);
+        assert_eq!(participants(&game, "other"), ["feeder-2", "second-4"]);
+        assert_eq!(
+            participants(&game, "feeder"),
+            ["feeder-2", "feeder-4", "top-1", "top-2"]
+        );
+        divisions.reverse();
+    }
+}

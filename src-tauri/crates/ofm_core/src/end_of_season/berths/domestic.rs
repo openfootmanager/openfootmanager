@@ -88,9 +88,23 @@ pub(super) fn plan_domestic_berths(
     fields: &Fields,
     timing: Timing,
 ) {
+    if fields.is_empty() {
+        return;
+    }
+
+    // A target can feed another target. Give the higher division first claim
+    // on the clubs still registered, and use that same order for the return
+    // trips. Keep the original indices for the plan and the live table rows.
+    let mut ranked: Vec<_> = competitions
+        .iter()
+        .enumerate()
+        .filter(|(_, league)| !league.berths.is_empty() || fields.contains_key(&league.id))
+        .collect();
+    ranked.sort_unstable_by_key(|&(_, league)| super::tier_rank(league.priority, &league.id));
+
     // Keep even empty ranges: an unfinished feeder still holds the whole merge.
     let mut sources: HashMap<&str, Vec<usize>> = HashMap::new();
-    for (index, source) in competitions.iter().enumerate() {
+    for &(index, source) in &ranked {
         for berth in &source.berths {
             if eligible(source, berth) && fields.contains_key(&berth.target) {
                 let feeders = sources.entry(&berth.target).or_default();
@@ -101,9 +115,7 @@ pub(super) fn plan_domestic_berths(
         }
     }
 
-    // A target can itself feed another target. Preserve the rollover's order,
-    // testing registration against the roster left by each earlier exchange.
-    for (target_index, target) in competitions.iter().enumerate() {
+    for (target_index, target) in ranked {
         if !is_ladder_table(target) {
             continue;
         }
@@ -122,31 +134,7 @@ pub(super) fn plan_domestic_berths(
             continue;
         }
 
-        let mut feeders: Vec<Feeder> = indices
-            .iter()
-            .copied()
-            .filter(|&index| index != target_index)
-            .filter_map(|index| {
-                let registered: HashSet<_> = plan[index].roster.iter().collect();
-                let qualifiers: HashSet<_> = competitions[index]
-                    .berths
-                    .iter()
-                    .filter(|berth| {
-                        berth.target == target.id && eligible(&competitions[index], berth)
-                    })
-                    .flat_map(|berth| winners(&plan[index], &berth.rule))
-                    .filter(|club| registered.contains(club))
-                    .collect();
-                (!qualifiers.is_empty()).then_some((index, qualifiers))
-            })
-            .collect();
-
-        // Persistence can reorder competitions. Higher tiers get scarce places
-        // first, with the competition id breaking ties independently of list order.
-        feeders.sort_by_key(|(index, _)| {
-            super::tier_rank(competitions[*index].priority, &competitions[*index].id)
-        });
-        exchange(competitions, plan, target_index, feeders, field);
+        exchange(competitions, plan, target_index, indices, field);
     }
 }
 
@@ -154,26 +142,46 @@ fn exchange(
     competitions: &[League],
     plan: &mut [DivisionPlan],
     target_index: usize,
-    mut feeders: Vec<Feeder>,
+    indices: &[usize],
     field: &[String],
 ) {
     let target = &plan[target_index];
-    let registered: HashSet<_> = target.roster.iter().collect();
-    let feeder_rank: HashMap<&String, usize> = feeders
-        .iter()
-        .enumerate()
-        .flat_map(|(rank, (_, winners))| winners.iter().map(move |club| (club, rank)))
-        .collect();
-    // Stable sort preserves the field's authored order within each feeder.
-    let mut entrants: Vec<_> = field
-        .iter()
-        .filter(|club| feeder_rank.contains_key(*club) && !registered.contains(*club))
-        .cloned()
-        .collect();
+    // The field decides eligibility only. A club's first mention there may
+    // come from another table awarding a place in a different competition.
+    let mut available: HashSet<_> = field.iter().collect();
+    for club in &target.roster {
+        available.remove(club);
+    }
+    let mut entrants = Vec::new();
+    let mut feeders: Vec<Feeder> = Vec::new();
+    for &index in indices {
+        if index == target_index {
+            continue;
+        }
+        let source = &competitions[index];
+        let registered: HashSet<_> = plan[index].roster.iter().collect();
+        let mut qualifiers = HashSet::new();
+        for club in source
+            .berths
+            .iter()
+            .filter(|berth| {
+                berth.target == competitions[target_index].id && eligible(source, berth)
+            })
+            .flat_map(|berth| winners(&plan[index], &berth.rule))
+            .filter(|club| registered.contains(club))
+        {
+            if available.remove(&club) {
+                entrants.push(club.clone());
+            }
+            qualifiers.insert(club);
+        }
+        if !qualifiers.is_empty() {
+            feeders.push((index, qualifiers));
+        }
+    }
     if entrants.is_empty() {
         return;
     }
-    entrants.sort_by_key(|club| feeder_rank.get(club).copied().unwrap_or(usize::MAX));
 
     let mut eligible = ranked_participants(target);
     let dropouts = eligible.split_off(eligible.len().saturating_sub(entrants.len()));
