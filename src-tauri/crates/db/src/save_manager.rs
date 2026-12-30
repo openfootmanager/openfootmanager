@@ -26,6 +26,10 @@ use crate::save_load_error::SaveLoadError;
 pub struct SaveManager {
     saves_dir: PathBuf,
     save_index: SaveIndexManager,
+    /// The entry each career was opened with here, by its id. Two files can hold one career, and
+    /// a listing during play can put the other in the index: play still goes back to the file it
+    /// came from (#1709).
+    opened: HashMap<String, SaveEntry>,
 }
 
 /// The key the UI shows when the save-manager mutex is poisoned, or the saves
@@ -432,6 +436,7 @@ impl SaveManager {
         Ok(Self {
             saves_dir: saves_dir.to_path_buf(),
             save_index,
+            opened: HashMap::new(),
         })
     }
 
@@ -466,14 +471,20 @@ impl SaveManager {
     /// Exists so the bug-report bundler can attach the active save without working out for itself
     /// which file that is.
     pub fn save_db_path(&self, save_id: &str) -> Option<PathBuf> {
-        self.file_of(&self.listed_career(save_id).ok()?).ok()
+        self.file_of(&self.career_opened(save_id).ok()?).ok()
     }
 
-    fn listed_career(&self, save_id: &str) -> Result<SaveEntry, String> {
-        self.save_index
+    /// The entry of the career `save_id` as it is played here: the listed one, unless the career
+    /// was opened from another file.
+    fn career_opened(&self, save_id: &str) -> Result<SaveEntry, String> {
+        let listed = self
+            .save_index
             .find(save_id)
-            .cloned()
-            .ok_or_else(|| save_not_found_error(save_id))
+            .ok_or_else(|| save_not_found_error(save_id))?;
+        Ok(match self.opened.get(save_id) {
+            Some(opened) if opened.db_filename != listed.db_filename => opened.clone(),
+            _ => listed.clone(),
+        })
     }
 
     /// Where `entry`'s file is. Not found when its name reaches outside the saves folder, which
@@ -606,10 +617,11 @@ impl SaveManager {
             copied_from_played_at: String::new(),
         };
 
-        if let Err(error) = self.save_index.record_new_save(entry) {
+        if let Err(error) = self.save_index.record_new_save(entry.clone()) {
             let _ = fs::remove_file(&db_path);
             return Err(error);
         }
+        self.opened.insert(save_id.clone(), entry);
 
         Ok(save_id)
     }
@@ -666,10 +678,11 @@ impl SaveManager {
             last_played_at: now,
             copied_from_played_at: String::new(),
         };
-        if let Err(error) = self.save_index.record_new_save(entry) {
+        if let Err(error) = self.save_index.record_new_save(entry.clone()) {
             let _ = fs::remove_file(&db_path);
             return Err(error);
         }
+        self.opened.insert(save_id.clone(), entry);
         let index_ms = index_timer.elapsed().as_millis();
 
         info!(
@@ -690,7 +703,7 @@ impl SaveManager {
     pub fn save_game(&mut self, game: &Game, save_id: &str) -> Result<(), String> {
         self.ensure_save_index_ready()?;
 
-        let entry = self.listed_career(save_id)?;
+        let entry = self.career_opened(save_id)?;
         let db_path = self.file_of(&entry)?;
         let save_name = entry.name.clone();
         let mut persisted_game = game.clone();
@@ -723,7 +736,7 @@ impl SaveManager {
     pub fn save_stats_state(&mut self, stats: &StatsState, save_id: &str) -> Result<(), String> {
         self.ensure_save_index_ready()?;
 
-        let entry = self.listed_career(save_id)?;
+        let entry = self.career_opened(save_id)?;
         let db_path = self.file_of(&entry)?;
         snapshot_db_before_write(&db_path)?;
         let db = GameDatabase::open(&db_path)?;
@@ -755,7 +768,7 @@ impl SaveManager {
     ) -> Result<(), String> {
         self.ensure_save_index_ready()?;
 
-        let entry = self.listed_career(save_id)?;
+        let entry = self.career_opened(save_id)?;
         let db_path = self.file_of(&entry)?;
         let total_timer = Instant::now();
 
@@ -819,7 +832,7 @@ impl SaveManager {
     pub fn load_stats_state(&mut self, save_id: &str) -> Result<StatsState, String> {
         self.ensure_save_index_ready()?;
 
-        let entry = self.listed_career(save_id)?;
+        let entry = self.career_opened(save_id)?;
         let db_path = self.file_of(&entry)?;
         let db = GameDatabase::open(&db_path)?;
         GamePersistenceReader::read_stats_state(&db)
@@ -827,6 +840,13 @@ impl SaveManager {
 
     /// Load a Game from a save database.
     pub fn load_game(&mut self, save_id: &str) -> Result<Game, String> {
+        let (game, entry) = self.read_career(save_id)?;
+        self.opened.insert(save_id.to_string(), entry);
+        Ok(game)
+    }
+
+    /// The listed career `save_id`, upgraded and repaired, with the entry it was read from.
+    fn read_career(&mut self, save_id: &str) -> Result<(Game, SaveEntry), String> {
         self.ensure_save_index_ready()?;
 
         let entry = self
@@ -879,7 +899,7 @@ impl SaveManager {
             })?;
         }
 
-        Ok(game)
+        Ok((game, entry))
     }
 
     /// Delete a save (removes DB file and index entry).
@@ -899,6 +919,7 @@ impl SaveManager {
         }
 
         self.save_index.remove_save(save_id)?;
+        self.opened.remove(save_id);
         Ok(true)
     }
 
@@ -909,7 +930,7 @@ impl SaveManager {
     /// The custom tactics library is kept (maintainer ruling on #883): it is the manager's own
     /// toolkit, not something the old career was told.
     pub fn new_game_from_save(&mut self, source_save_id: &str) -> Result<Game, String> {
-        let mut game = self.load_game(source_save_id)?;
+        let (mut game, _) = self.read_career(source_save_id)?;
 
         // Strip session-specific data
         game.messages.clear();

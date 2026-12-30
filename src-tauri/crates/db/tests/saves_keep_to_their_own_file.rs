@@ -1,7 +1,8 @@
 //! The save index names files, and never decides more than that (#1709).
 //!
 //! An entry can name a file outside the saves folder only when the index was edited by hand: that
-//! file is not the game's to read, change or delete.
+//! file is not the game's to read, change or delete. And two files can hold one career, so an index
+//! that starts to name the other during play must not send the player's progress there.
 //!
 //! The saves are v0.2.0's own (`tests/fixtures/v0.2.0-save/`, see `v020_save_loads.rs`), which this
 //! build upgrades when it opens them: a file opened by mistake is a changed file.
@@ -9,10 +10,11 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use db::save_index::{SaveEntry, SaveIndex, write_index};
+use db::save_index::{SaveEntry, SaveIndex, load_index, write_index};
 use db::save_manager::SaveManager;
 
 const SAVE_ID: &str = "9b783b8b-aaf6-4d49-af7d-9f89a13ab4d4";
+/// Later than any time a test run stamps.
 const LATER: &str = "2099-03-01T18:00:00+00:00";
 
 fn v020_save_at(path: &Path) -> Vec<u8> {
@@ -119,4 +121,61 @@ fn a_file_outside_the_saves_folder_is_neither_loaded_nor_deleted() {
     assert_eq!(manager.delete_save(SAVE_ID), Ok(true));
     edited.assert_the_file_outside_is_as_it_was();
     assert!(manager.list_saves().is_empty());
+}
+
+fn first_name_in(save: &Path) -> String {
+    rusqlite::Connection::open(save)
+        .expect("the save opens")
+        .query_row(
+            "SELECT first_name FROM managers
+             WHERE id = (SELECT manager_id FROM game_meta)",
+            [],
+            |row| row.get(0),
+        )
+        .expect("the career's manager")
+}
+
+/// Given a career in play, and a newer copy of it that could not be read when it was loaded
+/// When the copy becomes readable, the saves are listed, and the career is saved
+/// Then the career is saved to the file it was loaded from, and the copy is as it was
+#[test]
+fn listing_during_play_does_not_send_the_career_to_another_copy() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let saves = dir.path().join("saves");
+    let own = saves.join(format!("{SAVE_ID}.db"));
+    let copy = saves.join("copy.db");
+    v020_save_at(&own);
+    v020_save_at(&copy);
+    rusqlite::Connection::open(&copy)
+        .expect("the copy opens")
+        .execute("UPDATE game_meta SET last_played_at = ?1", [LATER])
+        .expect("the copy is played later");
+    let copy_before = fs::read(&copy).expect("the copy's bytes");
+    // A write-ahead log beside a save keeps it from being read until it is gone.
+    let log = saves.join("copy.db-wal");
+    fs::write(&log, b"").expect("a log beside the copy");
+    let mut manager = SaveManager::init(&saves).expect("the saves folder opens");
+    manager.load_saves().expect("the saves are listed");
+    assert_eq!(manager.unread_save_files(), ["copy.db"]);
+    let mut game = manager.load_game(SAVE_ID).expect("the career loads");
+    let stats = manager.load_stats_state(SAVE_ID).expect("its stats load");
+
+    fs::remove_file(&log).expect("the log goes");
+    let listed = manager.load_saves().expect("the saves are listed again");
+    assert_eq!(listed[0].db_filename, "copy.db", "the copy took the entry");
+    game.manager.first_name = "Played On".to_string();
+    game.sync_user_manager_record();
+    manager
+        .save_game_with_stats(&game, &stats, SAVE_ID)
+        .expect("the career is saved");
+
+    assert!(
+        fs::read(&copy).expect("the copy's bytes") == copy_before,
+        "the career was saved over the other copy"
+    );
+    assert_eq!(first_name_in(&own), "Played On");
+    let index = load_index(&saves.join("save_index.json"))
+        .expect("the index reads")
+        .expect("an index");
+    assert_eq!(index.saves.len(), 1);
 }
