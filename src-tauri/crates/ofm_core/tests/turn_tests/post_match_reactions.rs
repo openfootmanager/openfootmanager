@@ -244,6 +244,8 @@ fn moves_against_expectation(goals: (u8, u8), expected: (f64, f64)) -> Vec<i16> 
 const LEVEL: (f64, f64) = (1.4, 1.4);
 const FAVOURITE: (f64, f64) = (2.4, 0.4);
 const OUTSIDER: (f64, f64) = (0.4, 2.4);
+/// So far ahead that the small lift of an ordinary win is worth less than what was expected.
+const OVERWHELMING_FAVOURITE: (f64, f64) = (3.0, 0.0);
 
 /// Given one home win, by a side level with its opponent, by a clear favourite and by an outsider
 /// When morale is applied
@@ -258,6 +260,54 @@ fn an_upset_lifts_more_than_a_win_everyone_expected() {
     for ((level, favourite), outsider) in level.iter().zip(&favourite).zip(&outsider) {
         assert_eq!((*favourite, *outsider), ((level - 3).max(1), level + 3));
     }
+}
+
+/// Given a home win by a side so strong that everyone expected it, where some players' lift would
+///       be used up by the expectation
+/// When morale is applied
+/// Then every player still gains at least 1
+#[test]
+fn a_win_everyone_expected_is_never_bad_news() {
+    let level = moves_against_expectation((1, 0), LEVEL);
+    let favourite = moves_against_expectation((1, 0), OVERWHELMING_FAVOURITE);
+
+    assert!(level.iter().any(|lift| lift - 5 < 1), "{level:?}");
+    for (level, favourite) in level.iter().zip(&favourite) {
+        assert_eq!(*favourite, (level - 5).max(1));
+    }
+}
+
+/// Given one home draw, by a side level with its opponent, by a clear favourite and by an outsider
+/// When morale is applied
+/// Then the favourite's players end 3 below the level side's and the outsider's 3 above
+#[test]
+fn a_draw_pleases_the_outsider_and_not_the_favourite() {
+    let level = moves_against_expectation((1, 1), LEVEL);
+    let favourite = moves_against_expectation((1, 1), FAVOURITE);
+    let outsider = moves_against_expectation((1, 1), OUTSIDER);
+
+    for ((level, favourite), outsider) in level.iter().zip(&favourite).zip(&outsider) {
+        assert_eq!((*favourite, *outsider), (level - 3, level + 3));
+    }
+}
+
+/// Given an AI club's squad at 90 on the first Monday of July, with no match to play
+/// When the day ends
+/// Then its players have gone a tenth of the way to 50: the day is what calls the weekly step
+#[test]
+fn a_monday_settles_the_squads() {
+    let mut game = make_game_with_match();
+    game.clock.current_date = Utc.with_ymd_and_hms(2025, 7, 7, 12, 0, 0).unwrap();
+    game.league.as_mut().unwrap().fixtures[0].date = "2025-08-10".to_string();
+    for player in &mut game.players {
+        player.morale = 90;
+    }
+
+    turn::process_day(&mut game);
+
+    let squad = morale_of(&game, "team2");
+    assert!(!squad.is_empty());
+    assert!(squad.iter().all(|(_, morale)| *morale == 86), "{squad:?}");
 }
 
 /// Given one home defeat, of a side level with its opponent, of a clear favourite and of an

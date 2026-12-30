@@ -175,6 +175,22 @@ mod tests {
         assert_eq!(morale_after_settling(game), [90]);
     }
 
+    /// Given a club whose only match was on the Monday before, which that Monday already settled
+    /// When the next Monday comes
+    /// Then the match does not count a second time
+    #[test]
+    fn a_monday_match_settles_morale_once() {
+        let mut game = world_on(
+            6,
+            16,
+            FixtureCompetition::League,
+            vec![player("p", Some("played"), 90)],
+        );
+        game.competitions[0].fixtures[0].date = "2025-06-09".into();
+
+        assert_eq!(morale_after_settling(game), [90]);
+    }
+
     /// Given a club without a match last week, beside one whose only match was a friendly
     /// When a Monday comes that is not the first of its month
     /// Then the players of both keep their morale
