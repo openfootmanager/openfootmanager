@@ -94,7 +94,15 @@ fn packing_dot_writes_beside_the_project_without_including_itself() {
     std::fs::write(&archive, b"previous").unwrap();
     let result = pack_from(&project, Path::new("."));
     assert!(result.status.success(), "{result:?}");
-    assert!(stdout(&result).contains(&format!("Packed {}", archive.display())));
+    let printed = stdout(&result);
+    assert!(!printed.contains(r"\\?\"));
+    let (_, packed) = printed.split_once("Packed ").unwrap();
+    let path = Path::new(packed.rsplit_once(" (").unwrap().0);
+    assert!(path.is_absolute());
+    assert_eq!(
+        path.canonicalize().unwrap(),
+        archive.canonicalize().unwrap()
+    );
     assert!(!project.join("base.ofm").exists());
     let extracted = project.with_file_name("extracted");
     ofm_core::generator::extract_ofm_to_dir(&archive, &extracted).unwrap();

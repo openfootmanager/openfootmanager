@@ -736,7 +736,7 @@ fn issue_hint(code: &str) -> &'static str {
         }
         "be.error.package.outputInsideSource" => {
             " — An archive inside the package directory would include itself. \
-             Omit --output or choose a path outside the package directory."
+             Use --output to choose a path outside the package directory, on another drive if needed."
         }
         _ => "",
     }
@@ -768,10 +768,29 @@ fn default_pack_path(meta_id: Option<&str>, dir: &Path) -> PathBuf {
     // Resolve both sides so dot, parent references and symlinks agree with the exporter.
     match (dir.canonicalize(), Path::new(".").canonicalize()) {
         (Ok(source), Ok(cwd)) if cwd.starts_with(&source) => {
-            source.with_file_name(filename(&source))
+            // Prefer the caller's ordinary working path. A junction may put the
+            // corresponding ancestor somewhere else, so verify it before writing.
+            let depth = cwd.components().count() - source.components().count();
+            let ordinary = std::env::current_dir()
+                .ok()
+                .and_then(|path| path.ancestors().nth(depth).map(Path::to_path_buf))
+                .filter(|path| {
+                    !path.is_symlink() && path.canonicalize().is_ok_and(|p| p == source)
+                });
+            ordinary
+                .as_deref()
+                .unwrap_or(&source)
+                .with_file_name(filename(&source))
         }
         _ => PathBuf::from(filename(dir)),
     }
+}
+
+fn windows_archive_path(path: &str) -> String {
+    if let Some(share) = path.strip_prefix(r"\\?\UNC\") {
+        return format!(r"\\{share}");
+    }
+    path.strip_prefix(r"\\?\").unwrap_or(path).to_owned()
 }
 
 fn cmd_pack(dir: &Path, output: Option<&Path>) -> i32 {
@@ -814,14 +833,18 @@ fn cmd_pack(dir: &Path, output: Option<&Path>) -> i32 {
         .map(PathBuf::from)
         .unwrap_or_else(|| default_pack_path(pkg.meta.as_ref().map(|m| m.id.as_str()), dir));
 
-    println!("Packing → {}...", out_path.display());
+    let mut display = out_path.display().to_string();
+    if cfg!(windows) {
+        display = windows_archive_path(&display);
+    }
+    println!("Packing → {display}...");
     match export_directory_to_ofm(dir, &out_path) {
         Ok(()) => {
             let size = std::fs::metadata(&out_path).map(|m| m.len()).unwrap_or(0);
             println!(
                 "{} Packed {} ({} KB)",
                 "✓".green().bold(),
-                out_path.display(),
+                display,
                 size / 1024
             );
             0
@@ -1218,6 +1241,33 @@ mod tests {
         assert!(out.exists());
         std::fs::remove_file(out).unwrap();
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Given a verbatim drive path, when displayed, then the author sees a normal drive letter.
+    #[test]
+    fn archive_output_uses_an_ordinary_windows_drive_path() {
+        assert_eq!(
+            windows_archive_path(r"\\?\C:\packs\cup.ofm"),
+            r"C:\packs\cup.ofm"
+        );
+    }
+
+    /// Given a verbatim share path, when displayed, then the network prefix is preserved.
+    #[test]
+    fn archive_output_preserves_unc_shares() {
+        assert_eq!(
+            windows_archive_path(r"\\?\UNC\host\packs\cup.ofm"),
+            r"\\host\packs\cup.ofm"
+        );
+    }
+
+    /// Given a package at a drive root, when the implicit output is inside it,
+    /// then the hint offers another drive instead of repeating the same command.
+    #[test]
+    fn the_output_hint_works_even_without_an_explicit_output() {
+        let hint = issue_hint("be.error.package.outputInsideSource");
+        assert!(hint.contains("another drive"));
+        assert!(!hint.contains("Omit --output"));
     }
 
     #[test]
