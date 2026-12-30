@@ -602,6 +602,56 @@ mod tests {
         assert_eq!(loaded.transfer_log[0].fee, 1_250_000);
     }
 
+    /// Given a transfer at the highest fee SQLite's signed integer holds,
+    /// when the league is saved and loaded, then the fee is the same.
+    #[test]
+    fn the_highest_fee_a_save_can_hold_comes_back_whole() {
+        let db = test_db();
+        let mut league = sample_league();
+        league.transfer_log[0].fee = i64::MAX as u64;
+
+        upsert_league(db.conn(), &league).unwrap();
+
+        let loaded = load_league(db.conn()).unwrap().unwrap();
+        assert_eq!(loaded.transfer_log[0].fee, i64::MAX as u64);
+    }
+
+    /// Given a saved league and a fee one above what SQLite's signed integer holds,
+    /// when the league is saved again, then the save fails and the saved league stays as it was.
+    #[test]
+    fn a_fee_too_high_for_a_save_leaves_the_saved_league_alone() {
+        let db = test_db();
+        let mut league = sample_league();
+        upsert_league(db.conn(), &league).unwrap();
+        league.season = 2027;
+        league.transfer_log[0].fee = i64::MAX as u64 + 1;
+
+        assert_eq!(
+            upsert_league(db.conn(), &league),
+            Err(GAME_PERSISTENCE_WRITE_ERROR.to_string())
+        );
+
+        let loaded = load_league(db.conn()).unwrap().unwrap();
+        assert_eq!(loaded.season, 2026);
+        assert_eq!(loaded.transfer_log[0].fee, 1_250_000);
+    }
+
+    /// Given a save whose stored fee is negative,
+    /// when the league is loaded, then the load fails instead of reading a huge fee.
+    #[test]
+    fn a_negative_fee_in_a_save_is_not_read_as_a_huge_one() {
+        let db = test_db();
+        upsert_league(db.conn(), &sample_league()).unwrap();
+        db.conn()
+            .execute("UPDATE transfer_log SET fee = -1", [])
+            .unwrap();
+
+        assert_eq!(
+            load_league(db.conn()).unwrap_err(),
+            GAME_PERSISTENCE_LOAD_ERROR
+        );
+    }
+
     #[test]
     fn test_league_transfer_rumours_roundtrip() {
         let db = test_db();
