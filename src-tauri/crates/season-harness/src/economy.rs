@@ -285,6 +285,7 @@ pub fn season_rows_in(game: &Game, from: usize, membership: &Membership) -> Vec<
         }
     }
     let wage_bills = ofm_core::finances::wage_bills_by_club(game);
+    let transfer_budgets = ofm_core::transfers::available_transfer_budgets_by_club(game);
     let squads = squad_sizes(game);
     let expiring = expiring_contracts(game);
     let mut rows = Vec::new();
@@ -303,7 +304,7 @@ pub fn season_rows_in(game: &Game, from: usize, membership: &Membership) -> Vec<
             wage_budget: team.wage_budget,
             weekly_wage_bill: wage_bills.get(&team.id).copied().unwrap_or(0),
             squad_size: squads.get(team.id.as_str()).copied().unwrap_or_default(),
-            transfer_budget: team.transfer_budget,
+            transfer_budget: transfer_budgets[team.id.as_str()],
             transfers_in: member.transfers.incoming,
             transfers_out: member.transfers.outgoing,
             contracts_expiring: expiring.get(team.id.as_str()).copied().unwrap_or_default(),
@@ -566,6 +567,31 @@ mod tests {
         );
         player.team_id = Some(club.into());
         player
+    }
+
+    /// Given a 100,000 limit, a 30,000 purchase after rollover and 20,000 reserved,
+    /// when the club row is read, then it reports the 50,000 still available.
+    #[test]
+    fn the_club_row_deducts_settled_and_reserved_fees() {
+        let mut game = game();
+        game.teams[0].transfer_budget = 100_000;
+        post(&mut game, "user", -10_000, CashKind::TransferFeeOut, day()).unwrap();
+        game.last_season_rollover_journal_len = Some(game.cash_journal.len() as u32);
+        post(&mut game, "user", -30_000, CashKind::TransferFeeOut, day()).unwrap();
+        let mut signing = player("signing", "mate");
+        signing.transfer_offers.push(
+            serde_json::from_value(serde_json::json!({
+                "id": "agreed", "from_team_id": "user", "fee": 20_000, "wage_offered": 500,
+                "date": "2026-09-05", "status": "PendingRegistration"
+            }))
+            .unwrap(),
+        );
+        game.players.push(signing);
+
+        let rows = season_rows(&game, 0);
+
+        let user = rows.iter().find(|row| row.club_id == "user").unwrap();
+        assert_eq!(user.transfer_budget, 50_000);
     }
 
     /// Given a loan and a long deal, when the season closes, then the borrower registers
