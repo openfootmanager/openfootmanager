@@ -14,15 +14,100 @@ use domain::league::{
 
 use crate::game::Game;
 
-/// Each country's domestic league tables: the competitions that make up its
-/// ladder, and so the ones a club can be promoted or relegated between.
+/// First and last places settle the pair before any middle places. A middle-only
+/// route implies promotion only when the other division offers no way back.
+fn berth_links<'a>(peers: &[(usize, &'a League)]) -> BTreeMap<&'a str, BTreeSet<&'a str>> {
+    let targets: BTreeSet<_> = peers
+        .iter()
+        .filter(|(_, league)| is_ladder_table(league))
+        .map(|&(_, league)| league.id.as_str())
+        .collect();
+    let mut above: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    let mut middle = BTreeSet::new();
+    for &(_, source) in peers
+        .iter()
+        .filter(|(_, league)| league.rules.format == CompetitionFormat::LeagueTable)
+    {
+        let id = source.id.as_str();
+        let last = source.participant_ids.len();
+        for berth in &source.berths {
+            let target = berth.target.as_str();
+            let BerthRule::PositionRange { from, to } = berth.rule else {
+                continue;
+            };
+            if !targets.contains(target) {
+                continue;
+            }
+            if from == 1 {
+                above.entry(id).or_default().insert(target);
+            } else if (from as usize..=to as usize).contains(&last) {
+                above.entry(target).or_default().insert(id);
+            } else if (to as usize) < last {
+                middle.insert((id, target));
+            }
+        }
+    }
+    for &(id, target) in &middle {
+        if middle.contains(&(target, id))
+            || above.get(target).is_some_and(|higher| higher.contains(id))
+        {
+            continue;
+        }
+        above.entry(id).or_default().insert(target);
+    }
+    above
+}
+
+/// A feeder can also be a target, so settle higher divisions first. Within one priority,
+/// follow the links through the whole chain and ignore only mutually reachable claims
+/// (loops). Taking the lowest ready id keeps independent choices stable across reloads.
+pub(crate) fn division_order(competitions: &[League]) -> Vec<(usize, &League)> {
+    let mut ranked: Vec<_> = competitions.iter().enumerate().collect();
+    ranked.sort_unstable_by_key(|&(_, league)| (league.priority, league.id.as_str()));
+    for peers in ranked.chunk_by_mut(|a, b| a.1.priority == b.1.priority) {
+        if peers.len() < 2 {
+            continue;
+        }
+        let mut above = berth_links(peers);
+        if above.is_empty() {
+            continue;
+        }
+        for &(_, league) in peers.iter() {
+            let via = league.id.as_str();
+            if let Some(higher) = above.get(via).cloned() {
+                for parents in above.values_mut().filter(|set| set.contains(via)) {
+                    parents.extend(higher.iter().copied());
+                }
+            }
+        }
+        let mut settled = BTreeSet::new();
+        for start in 0..peers.len() {
+            let next = peers[start..]
+                .iter()
+                .position(|&(_, league)| {
+                    let id = league.id.as_str();
+                    above.get(id).into_iter().flatten().all(|&higher| {
+                        settled.contains(higher)
+                            || above.get(higher).is_some_and(|set| set.contains(id))
+                    })
+                })
+                .unwrap_or(0);
+            peers[start..=start + next].rotate_right(1);
+            let (_, chosen) = peers[start];
+            settled.insert(chosen.id.as_str());
+        }
+    }
+    ranked
+}
+
+/// Each country's domestic league tables in division order, highest first.
 ///
 /// The one definition of what counts as such a table. Cups, continental
 /// competitions and the World Cup are not on the ladder: they come and go with
 /// their season, so holding them to a size or an existence would be wrong.
 pub fn domestic_tables_by_country(game: &Game) -> BTreeMap<&str, Vec<&League>> {
     let mut tables_by_country: BTreeMap<&str, Vec<&League>> = BTreeMap::new();
-    for competition in &game.competitions {
+    for (_, competition) in division_order(&game.competitions) {
         if !is_ladder_table(competition) {
             continue;
         }
