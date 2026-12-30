@@ -14,14 +14,12 @@ const PLAYER = profileCase("rival").playerId;
 /** The page's players, the oldest first. */
 const OLDEST_FIRST = [...playersPage.items].sort((a, b) => b.age - a.age);
 
-/** Whether a query is the opening one sorted by age, and nothing else about it changed. */
+/** Whether a query is the opening one sorted by age, with no field changed, added or missing. */
 function isByAge(query: unknown): boolean {
-  const { sort_key, ...rest } = query as Record<string, unknown>;
-  const { sort_key: _, ...opening } = playersPageQuery as Record<string, unknown>;
-  const isSame = Object.entries(rest).every(
-    ([field, value]) => JSON.stringify(value) === JSON.stringify(opening[field]),
-  );
-  return sort_key === "age" && isSame;
+  const inOrder = (fields: object) =>
+    JSON.stringify(Object.entries(fields).sort(([a], [b]) => a.localeCompare(b)));
+  const byAge = { ...playersPageQuery, sort_key: "age", sort_asc: false };
+  return inOrder(query as object) === inOrder(byAge);
 }
 
 // The fixture answers the Players page's opening query and no profile there: this adds the same
