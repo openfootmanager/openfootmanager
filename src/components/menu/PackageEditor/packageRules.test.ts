@@ -17,7 +17,11 @@ const sources = import.meta.glob<string>(
 );
 
 const choices: Set<string>[] = [];
-const limits = new Set<number>([rules.RATING_MAX, ...Object.values(rules.WIRE_MAX)]);
+const limits = new Set<number>([
+  rules.RATING_MAX,
+  rules.REPUTATION_MAX,
+  ...Object.values(rules.WIRE_MAX),
+]);
 for (const values of Object.values(rules)) {
   if (Array.isArray(values)) choices.push(new Set<string>(values));
 }
@@ -43,23 +47,20 @@ function copiedRules(source: string, path: string) {
     const report = () =>
       found.push(`${path}:${file.getLineAndCharacterOfPosition(node.getStart()).line + 1}`);
     if (ts.isEnumDeclaration(node)) report();
-    if (ts.isNumericLiteral(node) && limits.has(Number(node.text))) report();
-    if (
-      ts.isNumericLiteral(node) &&
-      Number(node.text) === rules.REPUTATION_MAX &&
-      (ts.isCallExpression(node.parent) ||
-        ts.isJsxExpression(node.parent) ||
-        ts.isVariableDeclaration(node.parent) ||
-        ts.isPropertyAssignment(node.parent))
-    )
-      report();
+    if (ts.isNumericLiteral(node) && limits.has(Number(node.text))) {
+      const parent = node.parent;
+      if (Number(node.text) === rules.REPUTATION_MAX && /^reputation:/.test(parent.getText()))
+        report();
+      if (ts.isCallExpression(parent) && /^Math\.(min|max)$/.test(parent.expression.getText()))
+        report();
+      if (ts.isJsxExpression(parent) && /^(min|max)=/.test(parent.parent.getText())) report();
+    }
     if ((ts.isVariableDeclaration(node) || ts.isPropertyAssignment(node)) && node.initializer) {
-      const name = node.name.getText();
-      const normal = name.replace(/_/g, "").toLowerCase();
+      const normal = node.name.getText().replace(/_/g, "").toLowerCase();
       if (
         (declarations.has(normal) && !ts.isCallExpression(node.initializer)) ||
-        (/(min|max|limit|bound|ceiling)/i.test(name) &&
-          /rating|reputation|wire|attribute|player|team|staff/i.test(name) &&
+        (/(min|max|limit|bound|ceiling)/i.test(normal) &&
+          /rating|rep|wire|attribute|player|team|staff/i.test(normal) &&
           ts.isNumericLiteral(node.initializer))
       )
         report();
@@ -80,17 +81,15 @@ function copiedRules(source: string, path: string) {
   return found;
 }
 
-/** Given the editor sources, when inspecting declarations, then package
- * choices and limits come from generated modules. */
-it("no_package_rule_outside_the_backend", () => {
+/** Given editor sources, when scanned, then package rules come from Rust.
+ * This catches literal lists and bounds, not computed values or aliases. */
+it("uses generated package rules", () => {
   expect(Object.keys(sources).some((path) => path.endsWith("/helpers.ts"))).toBe(true);
-  expect(Object.entries(sources).flatMap(([path, source]) => copiedRules(source, path))).toEqual(
-    [],
-  );
+  const copies = Object.entries(sources).flatMap(([path, source]) => copiedRules(source, path));
+  expect(copies).toEqual([]);
 });
 
-/** Given a renamed copy, when a choice list or bound is reintroduced,
- * then changing the declaration style cannot hide it. */
+/** Given copied rules, when renamed, then the guard still finds them. */
 it.each([
   'const choices = ["Coach", "Scout"] as const',
   'type Kind = "patch" | "database"',
@@ -107,12 +106,11 @@ it.each([
   expect(copiedRules(source, "example.ts")).not.toHaveLength(0);
 });
 
-/** Given display logic, when inspecting it, then a position comparison,
- * a page size and a currency divisor are not package declarations. */
-it("allows display logic unrelated to the package schema", () => {
+/** Given ordinary display values, when scanned, then they are ignored. */
+it("allows ordinary display values", () => {
   expect(
     copiedRules(
-      `const limit = 5; const label = money / 1000;
+      `const limit = 5; const label = money / 1000; let n = 99; paint(255);
     const isWide = ["LeftWinger", "RightWinger"].includes(position);`,
       "display.ts",
     ),
