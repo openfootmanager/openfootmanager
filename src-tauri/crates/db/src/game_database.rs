@@ -578,22 +578,21 @@ mod tests {
         assert!(std::fs::read(&path).unwrap() == before, "the file changed");
     }
 
-    /// Given an older save with a cell that does not read, and a disk that fills up as the cell is
-    ///       set aside, which makes SQLite undo the whole upgrade by itself
-    /// When it is opened
-    /// Then the undone upgrade is noticed: the player is told the disk is full, and the file is
-    ///      byte for byte what it was.
-    #[test]
-    fn an_upgrade_undone_by_sqlite_itself_is_noticed() {
+    /// Opens an older save with the cells `broken` makes unreadable, on a disk that has no room for
+    /// the one in `refused_column` as it is set aside, which makes SQLite undo the whole upgrade by
+    /// itself. The player is to be told the disk is full, and the file to be byte for byte what it
+    /// was.
+    fn assert_undone_upgrade_changes_nothing(broken: &str, refused_column: &str) {
         let dir = tempfile::tempdir().unwrap();
         let path = save_with_unsplit_league_stats(dir.path());
         Connection::open(&path)
             .unwrap()
-            .execute_batch(
-                "UPDATE players SET league_stats = 'broken' WHERE id = 'p1';
+            .execute_batch(&format!(
+                "{broken};
                  CREATE TRIGGER no_room BEFORE INSERT ON unreadable_records
-                 BEGIN SELECT RAISE(ROLLBACK, 'no room'); END;",
-            )
+                 WHEN NEW.column_name = '{refused_column}'
+                 BEGIN SELECT RAISE(ROLLBACK, 'no room'); END;"
+            ))
             .unwrap();
         let before = std::fs::read(&path).unwrap();
 
@@ -603,6 +602,40 @@ mod tests {
         );
 
         assert!(std::fs::read(&path).unwrap() == before, "the file changed");
+    }
+
+    /// Given an older save with a cell that does not read, and no room to set it aside
+    /// When it is opened
+    /// Then the undone upgrade is noticed, and nothing changes.
+    #[test]
+    fn an_upgrade_undone_by_sqlite_itself_is_noticed() {
+        assert_undone_upgrade_changes_nothing(
+            "UPDATE players SET league_stats = 'broken' WHERE id = 'p1'",
+            "league_stats",
+        );
+    }
+
+    /// Given an older save where two cells of a player do not read, and room for the second only
+    /// When it is opened
+    /// Then the second is not set aside in the file that was to stay as it was.
+    #[test]
+    fn a_players_next_unreadable_cell_is_not_kept_after_an_undone_upgrade() {
+        assert_undone_upgrade_changes_nothing(
+            "UPDATE players SET league_stats = 'broken', stats = 'broken' WHERE id = 'p1'",
+            "league_stats",
+        );
+    }
+
+    /// Given an older save where two cells of a competition do not read, and room for the second
+    ///       only
+    /// When it is opened
+    /// Then the second is not set aside in the file that was to stay as it was.
+    #[test]
+    fn a_competitions_next_unreadable_cell_is_not_kept_after_an_undone_upgrade() {
+        assert_undone_upgrade_changes_nothing(
+            "UPDATE competitions SET rules_json = 'broken', groups_json = 'broken'",
+            "rules_json",
+        );
     }
 
     /// Given an older save, and a system that refuses to let its file grow (a limit on the size of
