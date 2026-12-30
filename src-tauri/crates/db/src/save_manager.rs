@@ -479,15 +479,22 @@ impl SaveManager {
 
     /// How many bytes are kept of a career from before it was upgraded (#1704), or `None` when
     /// nothing is: deleting the career deletes that too, and says so first. Looked up in the index
-    /// on disk: another window can have copied the career here. An error when nobody can tell.
+    /// on disk: another window can have copied the career here. An error when nobody can tell, and
+    /// when that index no longer names the file this window lists, which is the one it would delete.
     pub fn bytes_kept_from_before_upgrades(&self, save_id: &str) -> Result<Option<u64>, String> {
         let saves = self.saves_on_disk()?;
+        let on_disk = saves.iter().find(|entry| entry.id == save_id);
+        if let Some(listed) = self.save_index.find(save_id)
+            && on_disk.is_none_or(|entry| entry.db_filename != listed.db_filename)
+        {
+            log::warn!(
+                "[save_manager] {save_id} is no longer listed as {}",
+                listed.db_filename
+            );
+            return Err(crate::save_load_error::SaveLoadError::Unknown.i18n_key());
+        }
         // An entry that names no save of the folder has no copies either.
-        let Some(Ok(file)) = saves
-            .iter()
-            .find(|entry| entry.id == save_id)
-            .map(|entry| self.file_to_write(entry))
-        else {
+        let Some(Ok(file)) = on_disk.map(|entry| self.file_to_write(entry)) else {
             return Ok(None);
         };
         crate::before_upgrade::bytes_kept(&file).map_err(|error| {

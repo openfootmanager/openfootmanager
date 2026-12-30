@@ -683,6 +683,29 @@ fn the_copies_of_a_career_another_window_brought_are_known() {
     assert!(first.bytes_kept_from_before_upgrades(SAVE_ID).is_err());
 }
 
+/// Given a window that lists a career with a kept copy, and another whose list names a second file of
+///       that career, or no longer names it at all
+/// When the first is asked what deleting that career takes
+/// Then it cannot tell, rather than say that nothing is kept: it would delete its own file.
+#[test]
+fn a_career_listed_from_another_file_since_has_unknown_copies() {
+    let saves = Saves::new();
+    let mut manager = saves.manager();
+    manager.load_game(SAVE_ID).expect("it loads");
+    let kept = Ok(Some(saves.as_v020_left_it.len() as u64));
+    assert_eq!(manager.bytes_kept_from_before_upgrades(SAVE_ID), kept);
+    fs::copy(saves.career(), saves.dir.path().join("second.db")).unwrap();
+    let index = saves.dir.path().join("save_index.json");
+    let listed = fs::read_to_string(&index).unwrap();
+    let elsewhere = listed.replace(&format!("{SAVE_ID}.db"), "second.db");
+    assert_ne!(elsewhere, listed);
+
+    for changed in [elsewhere.as_str(), r#"{"version":1,"saves":[]}"#] {
+        fs::write(&index, changed).unwrap();
+        assert!(manager.bytes_kept_from_before_upgrades(SAVE_ID).is_err());
+    }
+}
+
 /// Given a career that cannot be taken off the list
 /// When the player deletes it
 /// Then the delete fails and the copy stays.
