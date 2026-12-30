@@ -11,6 +11,7 @@ import type { PlayersPageQuery } from "../../../services/playersService";
 import { useAssetDataUrl } from "../../../hooks/useAssetDataUrl";
 import { useRatingTiers } from "../../../hooks/useRatingTiers";
 import { displayCurrencySymbol, formatVal, localDateIso } from "../../../lib/valueFormatting";
+import { useSettingsStore } from "../../../store/settingsStore";
 import { entityRowKey, repeatedIds } from "./helpers";
 import {
   EntityListFooter,
@@ -269,6 +270,8 @@ export function PlayersTab({
   const [query, setQuery] = useState<PlayersPageQuery>(PLAYERS_OPENING_QUERY);
   const [broadOnly, setBroadOnly] = useState(false);
   const today = localDateIso();
+  // Values are shown and filtered in this currency, which can load after the list is on screen.
+  const currency = useSettingsStore((state) => state.currency);
   const currencySymbol = displayCurrencySymbol();
   const addButton = useRef<HTMLButtonElement>(null);
 
@@ -286,7 +289,7 @@ export function PlayersTab({
         positions,
         today,
       }),
-    [players, youthOnly, query, broadOnly, teamNames, positions, today],
+    [players, youthOnly, query, broadOnly, teamNames, positions, today, currency],
   );
   const showPhoto = scoped.some(({ player }) => Boolean(player.photo));
   const change = (patch: Partial<PlayersPageQuery>) => setQuery((now) => ({ ...now, ...patch }));

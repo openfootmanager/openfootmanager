@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -570,6 +570,24 @@ describe("PlayersTab as a table", () => {
     expect(editButtons()).toHaveLength(1);
 
     type("players.filterValueMin (£)", "4000000");
+    expect(editButtons()).toHaveLength(0);
+  });
+
+  /**
+   * Given a value bound that a player meets
+   * When the currency changes so that his shown value no longer meets it
+   * Then he leaves the list.
+   */
+  it("filters values again when the currency changes", () => {
+    renderTab({ players: [written] });
+    openFilters();
+    type("players.filterValueMin (€)", "1400000");
+    expect(editButtons()).toHaveLength(1);
+
+    act(() =>
+      useSettingsStore.setState({ currency: { code: "GBP", symbol: "£", exchange_rate: 0.86 } }),
+    );
+
     expect(editButtons()).toHaveLength(0);
   });
 
