@@ -140,14 +140,40 @@ pub struct GameDatabase {
 }
 
 impl GameDatabase {
-    /// Open (or create) a game database at the given path and apply all migrations.
+    /// Open (or create) a game database at the given path and apply all migrations. A save this
+    /// build cannot migrate safely is refused untouched, as [`GameDatabase::open_save`] refuses it.
     pub fn open(path: &Path) -> Result<Self, String> {
         debug!("[game_db] opening database at {:?}", path);
-        let mut conn = Connection::open(path).map_err(|e| {
+        let conn = Connection::open(path).map_err(|e| {
             error!("[game_db] failed to open database at {:?}: {}", path, e);
             GAME_DATABASE_OPEN_FAILED.to_string()
         })?;
+        let version: i64 = conn
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .map_err(|_| GAME_DATABASE_SCHEMA_VERSION_READ_FAILED.to_string())?;
+        // Only a migration can lose what the tables hold beyond their version, and every save of
+        // the game comes through here: one already at the latest is spared the check.
+        if let Some(older) = usize::try_from(version)
+            .ok()
+            .filter(|version| *version < MIGRATION_COUNT)
+        {
+            verify_layout_matches_version(&conn, older, path).map_err(|error| error.i18n_key())?;
+        }
+        Self::upgraded(conn, path)
+    }
 
+    /// Open a throwaway copy of a save and apply all migrations, even when its tables contradict
+    /// its version: a listing still shows a save this build refuses to load. Never for a save the
+    /// player keeps, which this can strip of what no migration knows.
+    pub(crate) fn open_throwaway_copy(copy: &Path) -> Result<Self, String> {
+        let conn = Connection::open(copy).map_err(|e| {
+            error!("[game_db] failed to open the copy at {:?}: {}", copy, e);
+            GAME_DATABASE_OPEN_FAILED.to_string()
+        })?;
+        Self::upgraded(conn, copy)
+    }
+
+    fn upgraded(mut conn: Connection, path: &Path) -> Result<Self, String> {
         upgrade(&mut conn).map_err(|e| {
             error!("[game_db] migration failed for {:?}: {}", path, e);
             match upgrade_failure(&e) {
