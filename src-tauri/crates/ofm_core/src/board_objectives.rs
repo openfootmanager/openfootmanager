@@ -1,7 +1,7 @@
 use crate::end_of_season;
 use crate::finances;
 use crate::game::{BoardObjective, Game, ObjectiveType};
-use domain::board::{MandateKind, SeasonMandate};
+use domain::board::{MandateKind, SeasonMandate, Stint};
 use domain::league::{BerthRule, CompetitionType, FixtureStatus, League};
 use domain::message::*;
 use domain::team::Team;
@@ -289,16 +289,20 @@ pub fn generate_objectives(game: &mut Game) {
 /// The mandate that binds the user at `team_id`, through their open stint there, and the edition
 /// their objectives are measured on.
 fn users_mandate<'a>(game: &'a Game, team_id: &str) -> Option<(&'a SeasonMandate, &'a League)> {
-    let stint = game.board.stints.iter().find(|stint| {
+    crate::board_expectations::mandate_in_force(game, team_id, users_open_stint(game, team_id))
+}
+
+/// The user's open stint at `team_id`.
+pub(crate) fn users_open_stint<'a>(game: &'a Game, team_id: &str) -> Option<&'a Stint> {
+    game.board.stints.iter().find(|stint| {
         stint.ended_on.is_none() && stint.manager_id == game.manager.id && stint.club_id == team_id
-    });
-    crate::board_expectations::mandate_in_force(game, team_id, stint)
+    })
 }
 
 /// The league the user's objectives are measured on: the edition of the mandate they were set
 /// from, or, for objectives set before the mandates (no points row), the user's league, where
 /// they were set. A later edition's mandate never re-binds an older save's objectives.
-fn objectives_league<'a>(game: &'a Game, team_id: &str) -> Option<&'a League> {
+pub(crate) fn objectives_league<'a>(game: &'a Game, team_id: &str) -> Option<&'a League> {
     if !set_from_a_mandate(&game.board_objectives) {
         return game.user_league();
     }
@@ -336,7 +340,6 @@ pub fn update_objective_progress(game: &mut Game) {
         .unwrap_or(99);
     let league_complete = end_of_season::is_league_complete(league);
     let totals = season_totals(league, &user_team_id);
-    let finance_snapshot = finances::team_finance_snapshot(game, &user_team_id);
     let target_of = |kind: ObjectiveType| {
         game.board_objectives
             .iter()
@@ -356,6 +359,15 @@ pub fn update_objective_progress(game: &mut Game) {
         ),
         None => place_target.is_some_and(|target| user_pos <= target),
     };
+    let out_of_debt = game
+        .teams
+        .iter()
+        .any(|team| team.id == user_team_id && team.finance >= 0);
+    let finances_sound = league_complete
+        && out_of_debt
+        && target_of(ObjectiveType::FinancialStability).is_some_and(|percent| {
+            finances::wages_within_budget(game, &user_team_id, percent) == Some(true)
+        });
 
     for obj in game.board_objectives.iter_mut() {
         obj.met = league_complete
@@ -363,16 +375,7 @@ pub fn update_objective_progress(game: &mut Game) {
                 ObjectiveType::LeaguePosition | ObjectiveType::LeaguePoints => mandate_met,
                 ObjectiveType::Wins => totals.wins >= obj.target,
                 ObjectiveType::GoalsScored => totals.goals >= obj.target,
-                ObjectiveType::FinancialStability => {
-                    finance_snapshot.as_ref().is_some_and(|snapshot| {
-                        !snapshot.currently_in_debt
-                            && finances::wage_bill_against_percent(
-                                snapshot.annual_wage_bill,
-                                snapshot.weekly_wage_budget,
-                                obj.target,
-                            ) != std::cmp::Ordering::Greater
-                    })
-                }
+                ObjectiveType::FinancialStability => finances_sound,
             };
     }
 }
@@ -391,59 +394,67 @@ pub fn evaluate_objectives(game: &Game) -> i8 {
     satisfaction_delta(met_count, demands.len())
 }
 
-/// How many of the board's demands of the season are met so far, as the board counts them: a
-/// mandate's place and points once, its wins milestone not at all. The Home screen's count reads
-/// it, so it never says two of three where the board sees one of two.
+/// How many of the board's demands of the season are met so far, as the board counts them. In a
+/// season set from a mandate that is the season target alone, met by the place or the points, as
+/// the season review judges it: the wins milestone is not a demand, and the wage budget is shown
+/// apart (maintainer ruling, 23 Dec). The Home screen's count reads it, so it never says one of
+/// two where the review sees one of one.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, TS)]
 pub struct BoardDemands {
     pub met: u32,
     pub total: u32,
+    /// Whether the wage bill is within the wage budget today, shown on its own line, outside the
+    /// count. It is read live all season, the wages alone: the row the board judges is only met once
+    /// the league is complete. A club in debt is told so by the dashboard's finance alert and the
+    /// board's finance warnings, not by this line: the card names no debt (ruled 24 Dec).
+    /// `None` on objectives set before the mandates, which count the wage budget as
+    /// one of their demands, and when the club's finances cannot be read.
+    pub wage_budget_kept: Option<bool>,
 }
 
-/// The board's demands of the season among `objectives`, and how many are met.
-pub fn board_demands(objectives: &[BoardObjective]) -> BoardDemands {
+/// The board's demands of the user's season at `team_id`, and how many are met, with the wage
+/// budget read from the club's wages today. Only a mandate season shows it, so only that one scans
+/// the wages.
+pub(crate) fn board_demands(game: &Game, team_id: &str) -> BoardDemands {
+    let objectives = &game.board_objectives;
     let demands = demands_met(objectives);
+    let wage_budget_kept = if set_from_a_mandate(objectives) {
+        objectives
+            .iter()
+            .find(|objective| objective.objective_type == ObjectiveType::FinancialStability)
+            .and_then(|objective| finances::wages_within_budget(game, team_id, objective.target))
+    } else {
+        None
+    };
     BoardDemands {
         met: demands.iter().filter(|met| **met).count() as u32,
         total: demands.len() as u32,
+        wage_budget_kept,
     }
 }
 
 /// Whether `objectives` were set from a mandate, which always sets a points row; objectives set
 /// before the mandates never had one.
-fn set_from_a_mandate(objectives: &[BoardObjective]) -> bool {
+pub(crate) fn set_from_a_mandate(objectives: &[BoardObjective]) -> bool {
     objectives
         .iter()
         .any(|objective| objective.objective_type == ObjectiveType::LeaguePoints)
 }
 
-/// What the board judges a season on: one entry per demand, and whether it was met. A mandate's
-/// place and points are one demand, met by either, and its wins are a milestone it names but does
-/// not demand. Objectives set before the mandates (no points row) are each a demand, as set.
+/// What the board judges a season on: one entry per demand, and whether it was met. A mandate is
+/// one demand, met by its place or its points, as the season review judges it: its wins are a
+/// milestone it names but does not demand, and its wage budget is shown apart. Objectives set
+/// before the mandates (no points row) are each a demand, as set, as their rollover judges them.
 fn demands_met(objectives: &[BoardObjective]) -> Vec<bool> {
-    let is_mandate_row = |objective: &&BoardObjective| {
-        matches!(
-            objective.objective_type,
-            ObjectiveType::LeaguePosition | ObjectiveType::LeaguePoints
-        )
-    };
     if !set_from_a_mandate(objectives) {
         return objectives.iter().map(|objective| objective.met).collect();
     }
-    let mandate_met = objectives
-        .iter()
-        .filter(is_mandate_row)
-        .any(|objective| objective.met);
-    std::iter::once(mandate_met)
-        .chain(
-            objectives
-                .iter()
-                .filter(|objective| {
-                    !is_mandate_row(objective) && objective.objective_type != ObjectiveType::Wins
-                })
-                .map(|objective| objective.met),
-        )
-        .collect()
+    vec![objectives.iter().any(|objective| {
+        matches!(
+            objective.objective_type,
+            ObjectiveType::LeaguePosition | ObjectiveType::LeaguePoints
+        ) && objective.met
+    })]
 }
 
 #[cfg(test)]
@@ -1854,10 +1865,121 @@ mod tests {
         assert!(objective_by_id(&game, "obj_finance").met);
     }
 
+    /// The user's club on `objectives`, with a wage bill `headroom` under its wage budget (over it
+    /// when negative) and a balance in debt or not.
+    fn a_club_on(objectives: Vec<BoardObjective>, headroom: i64, in_debt: bool) -> Game {
+        let mut game = make_game(60, 1, 2);
+        game.board_objectives = objectives;
+        game.players.push(make_player("player-1", "team1", 220_000));
+        let bill = crate::finances::calc_wages(&game, "team1");
+        let team = game
+            .teams
+            .iter_mut()
+            .find(|team| team.id == "team1")
+            .unwrap();
+        team.wage_budget = bill + headroom;
+        team.finance = if in_debt { -1 } else { 1_000_000 };
+        game
+    }
+
+    /// The rows a mandate sets, none of them met yet, as they read before the league is complete.
+    fn a_mandate_under_way() -> Vec<BoardObjective> {
+        vec![
+            make_objective("obj_position", ObjectiveType::LeaguePosition, 5, false),
+            make_objective("obj_points", ObjectiveType::LeaguePoints, 52, false),
+            make_objective("obj_wins", ObjectiveType::Wins, 15, false),
+            make_objective("obj_finance", ObjectiveType::FinancialStability, 100, false),
+        ]
+    }
+
+    /// Given a mandate season under way, its wage-budget row not met because the league is not
+    ///       complete, and the club's wage bill within its budget
+    /// When its demands are counted
+    /// Then the wage budget reads kept: the line is today's wages, not the season's end
+    #[test]
+    fn the_wage_budget_line_reads_the_wages_today_not_the_seasons_end() {
+        assert_eq!(
+            board_demands(&a_club_on(a_mandate_under_way(), 0, false), "team1"),
+            BoardDemands {
+                met: 0,
+                total: 1,
+                wage_budget_kept: Some(true),
+            }
+        );
+    }
+
+    /// Given a mandate season under way and the club's wage bill one over its budget
+    /// When its demands are counted
+    /// Then the wage budget reads overspent mid-season
+    #[test]
+    fn a_wage_bill_over_budget_reads_overspent_mid_season() {
+        assert_eq!(
+            board_demands(&a_club_on(a_mandate_under_way(), -1, false), "team1"),
+            BoardDemands {
+                met: 0,
+                total: 1,
+                wage_budget_kept: Some(false),
+            }
+        );
+    }
+
+    /// Given a mandate season under way and a club in debt whose wage bill is within its budget
+    /// When its demands are counted
+    /// Then the wage budget reads kept: the line is the wages alone. The card names no debt
+    ///      (ruled 24 Dec): the dashboard's finance alert and the board's finance warnings tell it
+    #[test]
+    fn a_club_in_debt_within_its_wage_budget_reads_kept() {
+        assert_eq!(
+            board_demands(&a_club_on(a_mandate_under_way(), 0, true), "team1").wage_budget_kept,
+            Some(true)
+        );
+    }
+
+    /// Given a club in debt whose wage bill is within its budget, at the season's end
+    /// When the board's objectives are scored
+    /// Then the FinancialStability row is still not met: the row the board judges keeps its debt
+    ///      condition
+    #[test]
+    fn a_club_in_debt_still_misses_the_financial_stability_row() {
+        let mut game = make_game(60, 1, 2);
+        game.board_objectives = vec![make_objective(
+            "obj_finance",
+            ObjectiveType::FinancialStability,
+            100,
+            false,
+        )];
+        game.players.push(make_player("player-1", "team1", 220_000));
+        finish_the_league(&mut game);
+        let bill = crate::finances::calc_wages(&game, "team1");
+        let team = game
+            .teams
+            .iter_mut()
+            .find(|team| team.id == "team1")
+            .unwrap();
+        team.wage_budget = bill;
+        team.finance = -1;
+
+        update_objective_progress(&mut game);
+
+        assert!(!objective_by_id(&game, "obj_finance").met);
+    }
+
+    /// Given a club the game does not have, so no wages to read
+    /// When a mandate season's demands are counted
+    /// Then no wage-budget line is claimed either way
+    #[test]
+    fn without_wages_to_read_the_wage_budget_is_not_claimed() {
+        assert_eq!(
+            board_demands(&a_club_on(a_mandate_under_way(), 0, false), "nobody").wage_budget_kept,
+            None
+        );
+    }
+
     /// Given a season set from a mandate whose place and points were both met, its wins milestone
     ///       missed and its wage budget kept
     /// When its demands are counted
-    /// Then both are met, the mandate and the budget: the milestone is not a demand
+    /// Then the one demand is met, the mandate: the milestone is not a demand, and the wage budget
+    ///      is shown apart, kept
     #[test]
     fn the_wins_milestone_is_not_a_demand() {
         let objectives = vec![
@@ -1868,17 +1990,22 @@ mod tests {
         ];
 
         assert_eq!(
-            board_demands(&objectives),
-            BoardDemands { met: 2, total: 2 }
+            board_demands(&a_club_on(objectives, 0, false), "team1"),
+            BoardDemands {
+                met: 1,
+                total: 1,
+                wage_budget_kept: Some(true),
+            }
         );
     }
 
     /// Given a season set from a mandate that was met, with its wins milestone met too, and its
     ///       wage budget overspent
     /// When its demands are counted
-    /// Then one of two is met (the mandate, once, and not the budget), not three rows of four
+    /// Then the season target is met, one of one, as the season review judges it, and the wage
+    ///      budget is shown apart, not kept (maintainer ruling, 23 Dec)
     #[test]
-    fn the_place_and_the_points_count_as_one_demand() {
+    fn a_met_mandate_counts_as_met_whatever_the_wage_budget() {
         let objectives = vec![
             make_objective("obj_position", ObjectiveType::LeaguePosition, 3, true),
             make_objective("obj_points", ObjectiveType::LeaguePoints, 40, true),
@@ -1887,8 +2014,36 @@ mod tests {
         ];
 
         assert_eq!(
-            board_demands(&objectives),
-            BoardDemands { met: 1, total: 2 }
+            board_demands(&a_club_on(objectives, -1, false), "team1"),
+            BoardDemands {
+                met: 1,
+                total: 1,
+                wage_budget_kept: Some(false),
+            }
+        );
+    }
+
+    /// Given a season on objectives set before the mandates (no points row), two of its four rows
+    ///       met and its wage budget overspent
+    /// When its demands are counted
+    /// Then every row is a demand, the wage budget among them, as its rollover still judges them:
+    ///      two of four, and no wage-budget line apart
+    #[test]
+    fn a_season_on_older_objectives_counts_every_row() {
+        let objectives = vec![
+            make_objective("obj_position", ObjectiveType::LeaguePosition, 3, true),
+            make_objective("obj_wins", ObjectiveType::Wins, 12, true),
+            make_objective("obj_goals", ObjectiveType::GoalsScored, 50, false),
+            make_objective("obj_finance", ObjectiveType::FinancialStability, 100, false),
+        ];
+
+        assert_eq!(
+            board_demands(&a_club_on(objectives, -1, false), "team1"),
+            BoardDemands {
+                met: 2,
+                total: 4,
+                wage_budget_kept: None,
+            }
         );
     }
 

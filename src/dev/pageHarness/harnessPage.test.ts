@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import {
   HARNESS_PAGES,
+  HARNESS_BOARDS,
   HARNESS_PROFILES,
   readHarnessLanguage,
   readHarnessPage,
+  readHarnessBoard,
   readHarnessProfile,
   readHarnessWorlds,
 } from "./harnessPage";
@@ -104,5 +106,30 @@ describe("readHarnessProfile", () => {
   it("falls back to the club's own player", () => {
     expect(readHarnessProfile("?page=profile")).toBe("own");
     expect(readHarnessProfile("?page=profile&player=nobody")).toBe("own");
+  });
+});
+
+describe("readHarnessBoard", () => {
+  /** Given each state of the board's card, then that one is read. */
+  it("reads each state the board's card can be in", () => {
+    expect(HARNESS_BOARDS).toEqual([
+      "fixture",
+      "offCourse",
+      "onCourse",
+      "takeover",
+      "inDebt",
+      "finalWarning",
+      "unjudged",
+      "olderSave",
+    ]);
+    for (const board of HARNESS_BOARDS) {
+      expect(readHarnessBoard(`?page=home&board=${board}`)).toBe(board);
+    }
+  });
+
+  /** Given no board state, or one the harness doesn't know, then the generated career's own. */
+  it("falls back to the generated career's board", () => {
+    expect(readHarnessBoard("?page=home")).toBe("fixture");
+    expect(readHarnessBoard("?page=home&board=sacked")).toBe("fixture");
   });
 });

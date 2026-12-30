@@ -10,8 +10,9 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::board_objectives::{BoardDemands, board_demands};
-use crate::firing::{SATISFIED_FROM, STAGE_WARNING, WARN_THRESHOLD};
-use crate::game::BoardObjective;
+use crate::firing::{SATISFIED_FROM, STAGE_WARNING, WARN_THRESHOLD, WarningCause};
+use crate::game::Game;
+use crate::saved_objectives::{SavedObjectives, saved_objectives};
 
 /// The board's view of the manager, best first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
@@ -53,8 +54,14 @@ pub struct ManagerStanding {
     pub fans: FansMood,
     /// The board's warning on record: none, a warning, or a final warning.
     pub warning: BoardWarning,
+    /// What the board blames now for its fall since it was last satisfied (#1512), by the rule its
+    /// warning letters use. It moves with the fall, so it may no longer be what the letter named.
+    /// Results when nothing has fallen.
+    pub warning_cause: WarningCause,
     /// The board's demands of the season so far, as the board counts them (#1514).
     pub demands: BoardDemands,
+    /// What the season's saved objectives stand for, for a screen that shows them.
+    pub objectives: SavedObjectives,
 }
 
 /// The board's view at `satisfaction`. Under threat exactly where the board warns.
@@ -90,19 +97,89 @@ pub fn board_warning(warning_stage: u8) -> BoardWarning {
     }
 }
 
-pub fn manager_standing(manager: &Manager, objectives: &[BoardObjective]) -> ManagerStanding {
+/// The standing of `manager`, with the board's demands counted, what the board blames now and what
+/// the saved objectives stand for.
+fn manager_standing(
+    manager: &Manager,
+    demands: BoardDemands,
+    warning_cause: WarningCause,
+    objectives: SavedObjectives,
+) -> ManagerStanding {
     ManagerStanding {
         board: board_mood(manager.satisfaction),
         fans: fans_mood(manager.fan_approval),
         warning: board_warning(manager.warning_stage),
-        demands: board_demands(objectives),
+        warning_cause,
+        demands,
+        objectives,
     }
+}
+
+/// The user's standing, with what the board blames now read from the user's open stint.
+pub fn users_standing(game: &Game) -> ManagerStanding {
+    let team_id = game.manager.team_id.as_deref().unwrap_or_default();
+    manager_standing(
+        &game.manager,
+        board_demands(game, team_id),
+        crate::firing::users_warning_cause(game, team_id),
+        saved_objectives(game, team_id),
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::firing::STAGE_FINAL;
+    use crate::game::{BoardObjective, ObjectiveType};
+
+    /// The user's club in a mandate season under way, none of its rows met yet, with a wage
+    /// budget `headroom` above its wage bill (below it when negative).
+    fn a_mandate_season_with_wage_headroom(headroom: i64) -> Game {
+        let mut game = crate::test_support::game_with_user_at_user(
+            vec![crate::test_support::club_in_442("user")],
+            Vec::new(),
+        );
+        let row = |id: &str, objective_type: ObjectiveType, target: u32| BoardObjective {
+            id: id.into(),
+            description: String::new(),
+            target,
+            objective_type,
+            met: false,
+        };
+        game.board_objectives = vec![
+            row("obj_position", ObjectiveType::LeaguePosition, 5),
+            row("obj_points", ObjectiveType::LeaguePoints, 52),
+            row("obj_finance", ObjectiveType::FinancialStability, 100),
+        ];
+        let bill = crate::finances::calc_wages(&game, "user");
+        game.teams
+            .iter_mut()
+            .find(|team| team.id == "user")
+            .expect("the user's club")
+            .wage_budget = bill + headroom;
+        game
+    }
+
+    /// Given the user's mandate season under way, its wage-budget row not met before the league
+    ///       is complete, and the club's wages within budget
+    /// When the user's standing is read
+    /// Then the wage budget reads kept, from the club's finances today
+    #[test]
+    fn the_users_standing_reads_the_wage_budget_from_todays_finances() {
+        let standing = users_standing(&a_mandate_season_with_wage_headroom(0));
+
+        assert_eq!(standing.demands.wage_budget_kept, Some(true));
+    }
+
+    /// Given the user's mandate season under way and a wage budget one under the club's wage bill
+    /// When the user's standing is read
+    /// Then the wage budget reads overspent
+    #[test]
+    fn the_users_standing_reads_a_wage_bill_over_budget_as_overspent() {
+        let standing = users_standing(&a_mandate_season_with_wage_headroom(-1));
+
+        assert_eq!(standing.demands.wage_budget_kept, Some(false));
+    }
 
     /// Given the board's satisfaction just above and at its warning threshold (25)
     /// When its mood is read
@@ -153,7 +230,7 @@ mod tests {
 
     /// Given a manager's standing
     /// When it goes over the wire
-    /// Then both moods and the warning are snake_case words
+    /// Then both moods, the warning and what the objectives stand for are snake_case words
     #[test]
     fn a_standing_serializes_as_two_words() {
         let mut manager = Manager::new(
@@ -168,14 +245,75 @@ mod tests {
         manager.warning_stage = STAGE_FINAL;
 
         assert_eq!(
-            serde_json::to_value(manager_standing(&manager, &[])).unwrap(),
+            serde_json::to_value(manager_standing(
+                &manager,
+                BoardDemands::default(),
+                WarningCause::Both,
+                SavedObjectives::CurrentTarget,
+            ))
+            .unwrap(),
             serde_json::json!({
                 "board": "under_threat",
                 "fans": "adore",
                 "warning": "final_warning",
-                "demands": { "met": 0, "total": 0 }
+                "warning_cause": "both",
+                "demands": { "met": 0, "total": 0, "wage_budget_kept": null },
+                "objectives": "current_target"
             })
         );
+    }
+
+    /// The user warned once, on an open stint whose board has fallen by `results` and `finance`
+    /// since it was last satisfied, with no mandate in sight.
+    fn a_warned_user_after(results: i32, finance: i32) -> Game {
+        let mut game = crate::test_support::game_with_user_at_user(
+            vec![crate::test_support::club_in_442("user")],
+            Vec::new(),
+        );
+        game.manager.warning_stage = STAGE_WARNING;
+        let user_id = game.manager.id.clone();
+        let stint_id = crate::board_state::open_stint(&mut game, &user_id, "user", "2026-07-01");
+        game.board
+            .stints
+            .iter_mut()
+            .find(|stint| stint.id == stint_id)
+            .expect("the stint just opened")
+            .pressure = domain::board::BoardPressure {
+            results,
+            finance,
+            review: 0,
+            drift: 0,
+        };
+        game
+    }
+
+    /// Given the user warned, with a fall of 4 from results and 20 from finances since the board
+    ///       was last satisfied, and no mandate in sight
+    /// When the user's standing is read
+    /// Then it blames the finances: the dashboard names the cause even when there is no target to
+    ///      show
+    #[test]
+    fn the_users_standing_blames_the_larger_fall() {
+        let standing = users_standing(&a_warned_user_after(-4, -20));
+
+        assert_eq!(standing.warning, BoardWarning::Warned);
+        assert_eq!(standing.warning_cause, WarningCause::Finances);
+    }
+
+    /// Given a user warned at a fall of 17 from results and 8 from finances, which the letter
+    ///       blamed on results, whose finances have since cost 4 more
+    /// When the user's standing is read before and after
+    /// Then the warning is the same one while the cause has moved from results to both: the cause
+    ///      is what concerns the board now, not what the letter said
+    #[test]
+    fn the_cause_moves_while_the_warning_stands() {
+        let at_the_letter = users_standing(&a_warned_user_after(-17, -8));
+        let now = users_standing(&a_warned_user_after(-17, -12));
+
+        assert_eq!(at_the_letter.warning, BoardWarning::Warned);
+        assert_eq!(at_the_letter.warning_cause, WarningCause::Results);
+        assert_eq!(now.warning, BoardWarning::Warned);
+        assert_eq!(now.warning_cause, WarningCause::Both);
     }
 
     /// Given the board's warning stage as `firing` records it: none, a warning, a final warning

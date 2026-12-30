@@ -8,6 +8,7 @@ import { isSeasonComplete } from "../../lib/seasonContext";
 import type { GameStateData } from "../../store/gameStore";
 import { createAwards, createEndOfSeasonGame } from "../../test-utils/endOfSeason";
 import { createSeasonContext } from "../../test-utils/factories";
+import type { SeasonTransition } from "../EndOfSeasonScreen";
 import DashboardTabContent from "./DashboardTabContent";
 import { createDashboardTabContentModel } from "./dashboardTabContentModel";
 
@@ -35,12 +36,13 @@ function nextSeason(): GameStateData {
 }
 
 /**
- * The dashboard as the real one drives this: the game lives in state, `seasonComplete` is read from
+ * The dashboard as the real one drives this: the game and the rollover's screen live in state, `seasonComplete` is read from
  * it on every render (as Dashboard.tsx does), and the screen's `onGameUpdate` replaces it.
  */
 function Dashboard({ startOn = "Home" }: { startOn?: string }) {
   const [gameState, setGameState] = useState(finishedSeason());
   const [activeTab, setActiveTab] = useState(startOn);
+  const [seasonTransition, setSeasonTransition] = useState<SeasonTransition | null>(null);
   return (
     <>
       <button type="button" onClick={() => setActiveTab("Squad")}>
@@ -54,6 +56,7 @@ function Dashboard({ startOn = "Home" }: { startOn?: string }) {
           activeTab,
           gameState,
           seasonComplete: isSeasonComplete(gameState),
+          seasonTransition,
           visitedOnboardingTabs: new Set<string>(),
           initialMessageId: null,
           handlers: {
@@ -61,6 +64,7 @@ function Dashboard({ startOn = "Home" }: { startOn?: string }) {
             onSelectTeam: vi.fn(),
             onGameUpdate: setGameState,
             onNavigate: vi.fn(),
+            onSeasonTransitionChange: setSeasonTransition,
           },
         })}
       />
