@@ -72,7 +72,9 @@ only throwaway copies and call nothing.
 2. Open the saves folder (`saves` in the folder the table below gives for the system).
 3. In `before-upgrade`, open the folder of the version to go back to. `v26.1` is 0.2.0.
 4. Copy the career's file from there into `saves`, replacing the one with the same name. What was
-   played since the upgrade is in the file being replaced: keep a copy of it elsewhere to have both.
+   played since the upgrade is in the file being replaced: move that file elsewhere first to have
+   both. If a file with the same name and `-journal` at the end is beside it, move it with it: it
+   belongs to the replaced file and would damage the copy.
 5. Open the older version and load the career.
 
 #### Stable and nightly keep separate folders (#583)
