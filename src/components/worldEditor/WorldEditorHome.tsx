@@ -23,28 +23,14 @@ function WorldIdField({
   setId: (id: string) => void;
 }) {
   const { t } = useTranslation();
-  const field = useId();
   const suggestion = useIdSuggestion(true, { id, name }, setId);
-  if (suggestion.error || suggestion.manual) {
-    return (
-      <div>
-        <LabeledInput label={t("worldEditor.worldId")} value={id} onChange={suggestion.edit} />
-        {suggestion.error}
-      </div>
-    );
-  }
   return (
     <div>
-      <label htmlFor={field} className="block text-caption font-semibold text-fg-muted mb-1">
-        {t("worldEditor.worldId")}
-      </label>
-      <output
-        id={field}
-        className="block px-3 py-2 rounded-lg border border-line bg-sunken text-fg-muted text-body font-mono truncate"
-      >
-        {id || "—"}
-      </output>
-      <p className="text-caption text-fg-muted mt-1">{t("worldEditor.worldIdHint")}</p>
+      <LabeledInput label={t("worldEditor.worldId")} value={id} onChange={suggestion.edit} />
+      {!suggestion.manual && !suggestion.error && (
+        <p className="text-caption text-fg-muted mt-1">{t("worldEditor.worldIdHint")}</p>
+      )}
+      {suggestion.error}
     </div>
   );
 }
@@ -108,7 +94,7 @@ export function WorldEditorHome({
   function handleCreate() {
     if (!canCreate) return;
     const meta: WorldMetaDef = {
-      id: worldId,
+      id: worldId.trim(),
       name: formName.trim(),
       description: formDesc.trim(),
       version: "1.0.0",
