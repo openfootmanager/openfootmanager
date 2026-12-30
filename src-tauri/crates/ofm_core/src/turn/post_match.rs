@@ -350,7 +350,7 @@ fn build_stats_state_capture(
         })
         .collect();
 
-    let player_matches = report
+    let mut player_matches: Vec<PlayerMatchStatsRecord> = report
         .player_stats
         .iter()
         .filter_map(|(player_id, stats)| {
@@ -394,6 +394,9 @@ fn build_stats_state_capture(
             })
         })
         .collect();
+    // The report's map gives them in a different order every time, and the save keeps the order it
+    // is given: by id, one match always leaves the same rows.
+    player_matches.sort_unstable_by(|a, b| a.player_id.cmp(&b.player_id));
 
     let team_matches = vec![
         TeamMatchStatsRecord {
