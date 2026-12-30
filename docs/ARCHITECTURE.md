@@ -440,7 +440,7 @@ The `/sim-lab` page builds synthetic teams to tune the match engine without a lo
 |---------|-----------|---------|-------------|
 | `get_settings` | — | `AppSettings` | Load settings from disk |
 | `save_settings` | settings | — | Persist settings |
-| `clear_all_saves` | — | `Option<KeptCareer>` | Delete all saves except the open career, each with the copies kept from before it was upgraded. Return its save ID and name if its file was kept, otherwise null |
+| `clear_all_saves` | — | `ClearSavesReport` | Try every listed save except the open career, deleting its copies too. Return the open save kept, names that could not be deleted, the number of unread files left and whether the index update failed after deletion |
 | `export_world_database` | export_path | `String` | Export world to JSON |
 | `collect_diagnostics` | — | `ReportPreview` | The report preview: app version, platform and webview, the logs and their redacted sizes. Packs the logs once and holds that snapshot, named by `snapshot_id`, for the export and the upload to send |
 | `export_report_bundle` | snapshot_id, output_path, report_text, include_save | `BundleSummary` | Write the previewed report bundle where the player chose; refuses a snapshot that is no longer held |

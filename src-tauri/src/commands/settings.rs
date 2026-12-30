@@ -283,53 +283,119 @@ pub struct KeptCareer {
     pub name: String,
 }
 
+/// What stayed in the saves folder after clearing.
+#[derive(Debug, Default, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
+pub struct ClearSavesReport {
+    pub kept: Option<KeptCareer>,
+    pub failed_names: Vec<String>,
+    pub unread_count: usize,
+    pub index_update_failed: bool,
+}
+
 fn clear_all_saves_internal(
     state: &StateManager,
     saves: &mut SaveManager,
-) -> Result<Option<KeptCareer>, String> {
+    folders: &super::channel_save_copy::DataFolders,
+) -> Result<ClearSavesReport, String> {
     // As in saving::exit_to_menu, take the lifecycle lock after the save manager.
     // A replacement career cannot become active partway through the deletes.
+    let _import_lock = super::channel_save_copy::lock_import(folders)?;
     let _operation = crate::application::live_session::operation();
-    let open_id = state.get_save_id();
-    let mut kept = None;
     saves.reread_index()?;
-    for save in saves.load_saves()? {
+    Ok(clear_listed_saves(state, saves))
+}
+
+fn clear_listed_saves(state: &StateManager, saves: &mut SaveManager) -> ClearSavesReport {
+    let open_id = state.get_save_id();
+    let mut report = ClearSavesReport::default();
+    // Take one list. A delete refreshes the index, and load_saves would also
+    // retry unread files and silently add the ones it recovers to this clear.
+    for save in saves.list_saves().to_vec() {
         if open_id.as_ref() == Some(&save.id) {
             // An index entry alone does not mean there was a file to keep.
             if saves
                 .save_db_path(&save.id)
                 .is_some_and(|path| path.is_file())
             {
-                kept = Some(KeptCareer {
+                report.kept = Some(KeptCareer {
                     save_id: save.id,
                     name: save.name,
                 });
             }
-        } else {
-            delete_save_internal(state, saves, &save.id)?;
+        } else if let Err(error) = delete_save_internal(state, saves, &save.id) {
+            log::warn!("[saves] could not finish deleting {}: {error}", save.id);
+            // Removing the file comes before writing the index. A stale entry
+            // after a write failure must not be reported as a surviving career.
+            if save.file_is_missing(saves.saves_dir()) {
+                report.index_update_failed = true;
+            } else {
+                report.failed_names.push(save.name);
+            }
         }
     }
-    Ok(kept)
+    report.unread_count =
+        db::save_index::unread_files_remaining(saves.saves_dir(), &saves.unread_save_files());
+    report
 }
 
 #[tauri::command]
 pub async fn clear_all_saves(
+    app: tauri::AppHandle,
     state: tauri::State<'_, Arc<StateManager>>,
     sm_state: tauri::State<'_, Arc<crate::SaveManagerState>>,
-) -> Result<Option<KeptCareer>, String> {
+) -> Result<ClearSavesReport, String> {
     log::warn!("[cmd] clear_all_saves: deleting saves except the open career");
     let mut saves = map_save_manager_lock_error(sm_state.0.lock())?;
-    clear_all_saves_internal(&state, &mut saves)
+    let folders = super::channel_save_copy::DataFolders::of(&app)?;
+    clear_all_saves_internal(&state, &mut saves, &folders)
 }
 
 #[cfg(test)]
 mod clear_saves_tests {
-    use super::{clear_all_saves_internal, KeptCareer};
+    use super::{clear_all_saves_internal, clear_listed_saves, ClearSavesReport, KeptCareer};
     use crate::application::{auto_save, career::install_career, saving};
     use crate::commands::game::testkit::make_bootstrap_test_game;
     use db::save_manager::SaveManager;
     use ofm_core::state::{Career, StateManager};
+    use std::fs;
     use std::sync::Mutex;
+
+    use crate::commands::channel_save_copy::{lock_import, DataFolders};
+    use crate::release_channel::ReleaseChannel;
+
+    fn clear(state: &StateManager, saves: &mut SaveManager) -> Result<ClearSavesReport, String> {
+        let folders = DataFolders::under(saves.saves_dir(), ReleaseChannel::Stable);
+        clear_all_saves_internal(state, saves, &folders)
+    }
+
+    /// Given another window clearing or copying, when a clear competes with it,
+    /// then it stops before deleting anything and can be retried once the lock is free.
+    #[test]
+    fn clearing_is_refused_while_another_window_holds_the_folder() {
+        let root = tempfile::tempdir().unwrap();
+        let folders = DataFolders::under(root.path(), ReleaseChannel::Stable);
+        let mut saves = SaveManager::init(
+            &root
+                .path()
+                .join(ReleaseChannel::Stable.identifier())
+                .join("saves"),
+        )
+        .unwrap();
+        let id = saves
+            .create_save(&make_bootstrap_test_game(), "Cup")
+            .unwrap();
+        let path = saves.save_db_path(&id).unwrap();
+        let lock = lock_import(&folders).unwrap();
+        let menu = StateManager::new();
+
+        let result = clear_all_saves_internal(&menu, &mut saves, &folders);
+
+        assert_eq!(result.unwrap_err(), "be.error.saveCopy.busy");
+        assert!(path.is_file());
+        drop(lock);
+        clear_all_saves_internal(&menu, &mut saves, &folders).unwrap();
+        assert!(!path.exists());
+    }
 
     struct OpenCareer {
         dir: tempfile::TempDir,
@@ -357,7 +423,7 @@ mod clear_saves_tests {
         }
 
         fn clear_and_advance(&mut self) -> chrono::NaiveDate {
-            clear_all_saves_internal(&self.state, &mut self.saves).unwrap();
+            clear(&self.state, &mut self.saves).unwrap();
             let before = auto_save::game_date(&self.state).unwrap();
             self.state
                 .update_game_for(self.career, |game| game.clock.advance_days(7))
@@ -393,7 +459,7 @@ mod clear_saves_tests {
         let active_file = open.saves.save_db_path(&open.id).unwrap();
         assert!(other_file.is_file() && namesake_file.is_file());
 
-        let kept = clear_all_saves_internal(&open.state, &mut open.saves).unwrap();
+        let report = clear(&open.state, &mut open.saves).unwrap();
 
         assert!(active_file.is_file());
         assert!(!other_file.exists() && !namesake_file.exists());
@@ -405,7 +471,7 @@ mod clear_saves_tests {
         assert_eq!(listed[0].id, open.id);
         assert_eq!(open.state.get_save_id().as_ref(), Some(&open.id));
         assert_eq!(
-            kept,
+            report.kept,
             Some(KeptCareer {
                 save_id: open.id,
                 name: "Treble".into()
@@ -428,7 +494,7 @@ mod clear_saves_tests {
         std::fs::write(&own_copy, b"kept").unwrap();
         std::fs::write(&other_copy, b"kept").unwrap();
 
-        clear_all_saves_internal(&open.state, &mut open.saves).unwrap();
+        clear(&open.state, &mut open.saves).unwrap();
 
         assert!(own_copy.exists());
         assert!(!other_copy.exists());
@@ -480,8 +546,8 @@ mod clear_saves_tests {
         assert!(files.iter().all(|file| file.is_file()));
 
         assert_eq!(
-            clear_all_saves_internal(&StateManager::new(), &mut saves).unwrap(),
-            None
+            clear(&StateManager::new(), &mut saves).unwrap(),
+            ClearSavesReport::default()
         );
         assert!(files.iter().all(|file| !file.exists()));
         assert!(SaveManager::init(dir.path())
@@ -502,7 +568,10 @@ mod clear_saves_tests {
         let file = saves.save_db_path(&other).unwrap();
         install_career(&state, game, Default::default(), None);
 
-        assert_eq!(clear_all_saves_internal(&state, &mut saves).unwrap(), None);
+        assert_eq!(
+            clear(&state, &mut saves).unwrap(),
+            ClearSavesReport::default()
+        );
         assert!(!file.exists());
         assert!(state.get_game(|_| ()).is_some());
     }
@@ -520,30 +589,201 @@ mod clear_saves_tests {
         std::fs::remove_file(open.saves.save_db_path(&open.id).unwrap()).unwrap();
 
         assert_eq!(
-            clear_all_saves_internal(&open.state, &mut open.saves).unwrap(),
-            None
+            clear(&open.state, &mut open.saves).unwrap(),
+            ClearSavesReport::default()
         );
         assert!(!file.exists());
     }
 
-    /// Given a directory in place of another save, when deleting it fails,
-    /// then clearing reports the delete error and leaves the open file alone.
+    /// Given a directory in place of the middle save, when clearing during a career,
+    /// then both neighbours go and the blocked save is named separately from the open one.
     #[test]
-    fn a_failed_delete_is_reported_instead_of_success() {
+    fn clearing_continues_past_a_blocked_save_and_names_it() {
         let mut open = OpenCareer::new();
-        let other = open
+        let game = make_bootstrap_test_game();
+        let name = "be.save.defaultName?manager=Jane%20Doe";
+        let [first, blocked, last] = ["First", name, "Last"].map(|name| {
+            let id = open.saves.create_save(&game, name).unwrap();
+            open.saves.save_db_path(&id).unwrap()
+        });
+        fs::remove_file(&blocked).unwrap();
+        fs::create_dir(&blocked).unwrap();
+        let folder = open.dir.path().join("before-upgrade/v26.1");
+        fs::create_dir_all(&folder).unwrap();
+        let copy = folder.join(blocked.file_name().unwrap());
+        fs::write(&copy, b"kept").unwrap();
+
+        let report = clear(&open.state, &mut open.saves).unwrap();
+
+        assert_eq!(report.failed_names, [name]);
+        assert_eq!(report.kept.unwrap().save_id, open.id);
+        assert!(!report.index_update_failed);
+        assert!(open.saves.save_db_path(&open.id).unwrap().is_file());
+        assert!(blocked.is_dir() && copy.is_file());
+        assert!(!first.exists() && !last.exists());
+        let fresh = SaveManager::init(open.dir.path()).unwrap();
+        assert_eq!(
+            fresh
+                .list_saves()
+                .iter()
+                .map(|s| s.name.as_str())
+                .collect::<Vec<_>>(),
+            ["Treble", name]
+        );
+    }
+
+    /// Given two careers and a file a rebuild cannot read, when clearing twice,
+    /// then both reports count the unread file and its bytes stay untouched.
+    #[test]
+    fn repeated_clears_leave_and_count_unread_files() {
+        let mut open = OpenCareer::new();
+        let game = make_bootstrap_test_game();
+        let second = open.saves.create_save(&game, "Second").unwrap();
+        let unread = open.saves.create_save(&game, "Unread").unwrap();
+        let path = open.saves.save_db_path(&unread).unwrap();
+        let before = fs::read(&path).unwrap();
+        fs::write(path.with_extension("db-wal"), b"busy").unwrap();
+        fs::remove_file(open.dir.path().join("save_index.json")).unwrap();
+
+        for _ in 0..2 {
+            let report = clear(&StateManager::new(), &mut open.saves).unwrap();
+            assert_eq!(
+                report,
+                ClearSavesReport {
+                    unread_count: 1,
+                    ..Default::default()
+                }
+            );
+            assert_eq!(fs::read(&path).unwrap(), before);
+            let fresh = SaveManager::init(open.dir.path()).unwrap();
+            assert!(fresh.list_saves().is_empty());
+            assert_eq!(fresh.unread_save_files(), [format!("{unread}.db")]);
+            assert!(!open.dir.path().join(format!("{second}.db")).exists());
+            assert!(!open.dir.path().join(format!("{}.db", open.id)).exists());
+        }
+    }
+
+    /// Given a file last listed as unread, when it can be read again,
+    /// then clearing leaves its recovery to the next visit to Load Game.
+    #[test]
+    fn clearing_does_not_promote_an_unread_file_to_a_delete_target() {
+        let mut open = OpenCareer::new();
+        let path = open.saves.save_db_path(&open.id).unwrap();
+        let wal = path.with_extension("db-wal");
+        fs::write(&wal, b"busy").unwrap();
+        fs::remove_file(open.dir.path().join("save_index.json")).unwrap();
+        open.saves.reread_index().unwrap();
+        assert_eq!(open.saves.unread_save_files().len(), 1);
+        fs::remove_file(wal).unwrap();
+
+        let report = clear(&StateManager::new(), &mut open.saves).unwrap();
+
+        assert_eq!(report.unread_count, 1);
+        assert_eq!(
+            SaveManager::init(open.dir.path())
+                .unwrap()
+                .load_saves()
+                .unwrap()[0]
+                .id,
+            open.id
+        );
+    }
+
+    /// Given a stale unread name, when its file is gone, then the count excludes it.
+    #[test]
+    fn an_unread_file_no_longer_in_the_folder_is_not_counted() {
+        let mut open = OpenCareer::new();
+        let path = open.saves.save_db_path(&open.id).unwrap();
+        fs::write(path.with_extension("db-wal"), b"busy").unwrap();
+        fs::remove_file(open.dir.path().join("save_index.json")).unwrap();
+        open.saves.reread_index().unwrap();
+        assert_eq!(open.saves.unread_save_files().len(), 1);
+        fs::remove_file(path).unwrap();
+
+        let report = clear(&StateManager::new(), &mut open.saves).unwrap();
+
+        assert_eq!(report, ClearSavesReport::default());
+    }
+
+    /// Given a broken index after the list was read, when deleting removes the files
+    /// but cannot update the index, then the copies go too and no career is reported as left.
+    #[test]
+    fn a_late_index_error_is_not_a_kept_save() {
+        let mut open = OpenCareer::new();
+        let next = open
             .saves
-            .create_save(&make_bootstrap_test_game(), "Other")
+            .create_save(&make_bootstrap_test_game(), "Next")
             .unwrap();
-        let file = open.saves.save_db_path(&other).unwrap();
-        std::fs::remove_file(&file).unwrap();
-        std::fs::create_dir(&file).unwrap();
+        let folder = open.dir.path().join("before-upgrade/v26.1");
+        fs::create_dir_all(&folder).unwrap();
+        let copy = folder.join(format!("{}.db", open.id));
+        fs::write(&copy, b"kept").unwrap();
+        let index = open.dir.path().join("save_index.json");
+        let old = fs::read(&index).unwrap();
+        fs::write(&index, b"broken").unwrap();
+
+        let report = clear_listed_saves(&StateManager::new(), &mut open.saves);
 
         assert_eq!(
-            clear_all_saves_internal(&open.state, &mut open.saves).unwrap_err(),
-            "be.error.saveDeleteFailed"
+            report,
+            ClearSavesReport {
+                index_update_failed: true,
+                ..Default::default()
+            }
         );
-        assert!(open.saves.save_db_path(&open.id).unwrap().is_file());
+        assert!(!copy.exists());
+        assert!(!open.dir.path().join(format!("{}.db", open.id)).exists());
+        assert!(!open.dir.path().join(format!("{next}.db")).exists());
+        fs::write(index, old).unwrap();
+        assert_eq!(
+            clear(&StateManager::new(), &mut open.saves).unwrap(),
+            ClearSavesReport::default()
+        );
+        assert!(SaveManager::init(open.dir.path())
+            .unwrap()
+            .list_saves()
+            .is_empty());
+    }
+
+    /// Given a broken index before the clear, when the list cannot be read, then nothing is deleted.
+    #[test]
+    fn clearing_never_deletes_from_a_cached_list_after_a_read_error() {
+        let mut open = OpenCareer::new();
+        let path = open.saves.save_db_path(&open.id).unwrap();
+        fs::write(open.dir.path().join("save_index.json"), b"broken").unwrap();
+
+        let error = clear(&StateManager::new(), &mut open.saves).unwrap_err();
+
+        assert_eq!(error, "be.error.saveIndex.loadFailed");
+        assert!(path.is_file());
+    }
+
+    /// Given play in another window, when it saves again after a clear,
+    /// then its new progress loads and the next clear sees the new file.
+    #[test]
+    fn a_second_clear_reads_a_career_saved_again_by_another_window() {
+        let mut other = OpenCareer::new();
+        let mut here = SaveManager::init(other.dir.path()).unwrap();
+        let path = other.saves.save_db_path(&other.id).unwrap();
+        let menu = StateManager::new();
+        clear(&menu, &mut here).unwrap();
+        assert!(!path.exists());
+        let before = auto_save::game_date(&other.state).unwrap();
+        other
+            .state
+            .update_game_for(other.career, |game| game.clock.advance_days(7))
+            .unwrap();
+        saving::persist_active_game(&other.state, &mut other.saves, other.career).unwrap();
+        assert_listed_and_saved(other.dir.path(), &other.id, before);
+
+        let report = clear(&menu, &mut here).unwrap();
+
+        assert_eq!(report, ClearSavesReport::default());
+        assert!(!path.exists());
+        assert!(SaveManager::init(other.dir.path())
+            .unwrap()
+            .list_saves()
+            .is_empty());
     }
 }
 

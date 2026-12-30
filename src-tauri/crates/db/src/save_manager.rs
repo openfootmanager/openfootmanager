@@ -1035,11 +1035,13 @@ impl SaveManager {
             fs::remove_file(&db_path).map_err(|_| SAVE_DELETE_ERROR.to_string())?;
         }
 
-        self.save_index.remove_save(save_id)?;
+        // Once the file is gone its copies go too, even if the index cannot be updated.
+        let update = self.save_index.remove_save(save_id);
         // By its file's name, there or not: a career whose file was lost can still have copies.
         if let Ok(db_path) = self.file_to_write(&entry) {
             crate::before_upgrade::delete_copies(&db_path);
         }
+        update?;
         self.opened.remove(save_id);
         Ok(true)
     }

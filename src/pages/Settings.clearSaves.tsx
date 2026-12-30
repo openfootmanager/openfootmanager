@@ -5,14 +5,46 @@ import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui";
 import { clearAllSaves } from "../services/sessionService";
 import { useGameStore } from "../store/gameStore";
-import type { KeptCareer } from "../store/generated/KeptCareer";
+import type { ClearSavesReport } from "../store/generated/ClearSavesReport";
 import { resolveBackendError, saveDisplayName } from "../utils/backendI18n";
 import { SettingRow } from "./Settings.components";
 
 type Step =
   | { kind: "idle" | "confirm" | "clearing" | "cleared" }
-  | { kind: "kept"; career: KeptCareer }
+  | { kind: "report"; report: ClearSavesReport }
   | { kind: "failed"; error: unknown };
+
+function hasWarnings(report: ClearSavesReport) {
+  return report.failed_names.length > 0 || report.unread_count > 0 || report.index_update_failed;
+}
+
+function ClearWarnings({ report }: { report: ClearSavesReport }) {
+  const { t, i18n } = useTranslation();
+  const { failed_names, unread_count, index_update_failed } = report;
+  if (!hasWarnings(report)) return null;
+
+  // As in the contract sheet, use plain keys until #467. For whole files,
+  // Czech and Russian need a separate form for "few".
+  const form = new Intl.PluralRules(i18n.language).select(unread_count);
+  const key = form === "one" || form === "few" ? form : "other";
+  return (
+    <div role="alert" className="mt-2 space-y-1 break-words text-body text-danger">
+      {failed_names.length > 0 && (
+        <p>
+          {t("settings.clearFailedNames", { names: failed_names.map(saveDisplayName).join(", ") })}
+        </p>
+      )}
+      {unread_count > 0 && (
+        <p>
+          {t(`settings.unreadFilesLeft.${key}`, {
+            files: unread_count.toLocaleString(i18n.language),
+          })}
+        </p>
+      )}
+      {index_update_failed && <p>{t("be.error.saveIndex.writeFailed")}</p>}
+    </div>
+  );
+}
 
 export function ClearSavesSetting() {
   const { t } = useTranslation();
@@ -32,16 +64,17 @@ export function ClearSavesSetting() {
     trigger.current?.focus();
     setStep({ kind: "clearing" });
     try {
-      const career = await clearAllSaves();
-      setStep(career === null ? { kind: "cleared" } : { kind: "kept", career });
+      const report = await clearAllSaves();
+      const clean = !report.kept && !hasWarnings(report);
+      setStep(clean ? { kind: "cleared" } : { kind: "report", report });
     } catch (error) {
       setStep({ kind: "failed", error });
     }
   };
 
   const status =
-    step.kind === "kept"
-      ? t("channelSaveDelete.stillOpen", { name: saveDisplayName(step.career.name) })
+    step.kind === "report" && step.report.kept
+      ? t("channelSaveDelete.stillOpen", { name: saveDisplayName(step.report.kept.name) })
       : step.kind === "cleared"
         ? t("settings.savesCleared")
         : "";
@@ -87,6 +120,7 @@ export function ClearSavesSetting() {
       <p role="status" className={status ? "mt-2 break-words text-body text-positive" : "sr-only"}>
         {status}
       </p>
+      {step.kind === "report" && <ClearWarnings report={step.report} />}
       {step.kind === "failed" && (
         <p role="alert" className="mt-2 break-words text-body text-danger">
           {resolveBackendError(step.error) || t("be.error.saveDeleteFailed")}

@@ -496,6 +496,17 @@ enum Presence {
     Unknown,
 }
 
+/// Count only files still in this folder. Leave recovery to the next listing:
+/// retrying here could turn a file the player never saw into a delete target.
+pub fn unread_files_remaining(saves_dir: &Path, unread: &[String]) -> usize {
+    unread
+        .iter()
+        .filter_map(|name| file_in(saves_dir, name))
+        .filter(|path| presence(fs::symlink_metadata(path)) != Presence::Gone)
+        .collect::<std::collections::HashSet<_>>()
+        .len()
+}
+
 fn presence(metadata: std::io::Result<fs::Metadata>) -> Presence {
     match metadata {
         Ok(metadata) if metadata.is_file() => Presence::RegularFile,

@@ -81,6 +81,13 @@ only throwaway copies and call nothing.
   says so first, with their size (`get_bytes_kept_from_before_upgrades`), and waits for it before it
   lets the player confirm. A career deleted in 0.2.0 leaves its copy behind.
 
+**Clear All Saves** (#1721) reads the current index and tries each listed career once. It keeps
+the career open in this window and its copies. It leaves unread files for Load Game to try again
+and reports how many remain. A failed delete leaves that career and its copies in place and the
+player sees its name. If only the index update fails, the file and its copies are gone and the
+player sees the index error. Clearing again can remove the stale entry. Another window can still
+bring a career back with a full save. Settings reads both versions' offers again after each clear.
+
 **To go back to the version that made a career:**
 
 1. Close the game.
