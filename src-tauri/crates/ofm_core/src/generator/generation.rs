@@ -1,12 +1,10 @@
 pub(super) mod ability;
-mod attributes;
+pub(super) mod attributes;
 pub(super) mod names;
 pub(super) mod slots;
 pub(super) mod staff;
 
 use ability::{PlayerRoll, shaped_ceiling};
-#[cfg(test)]
-pub(super) use attributes::attributes_for_overall;
 use attributes::{authored_attributes, roll_attributes};
 use slots::{
     compute_alternate_position, is_youth_reserved_slot, jersey_number_for_slot, position_for_slot,
@@ -23,14 +21,8 @@ use crate::player_rating::{
     generate_potential, move_attributes_to, natural_ovr, ovr_from_attributes,
     refresh_player_derived, roll_growth_headroom,
 };
-use names::{authored_match_name, pick_name_from_def, resolve_def_name};
-pub(super) use names::{
-    canonicalize_generated_nationality, nationality_distribution,
-    nationality_distribution_including,
-};
-pub(super) use staff::{
-    generate_random_staff_from_def, generate_random_unemployed_manager,
-    generate_staff_from_authored_def,
+use names::{
+    authored_match_name, canonicalize_generated_nationality, pick_name_from_def, resolve_def_name,
 };
 
 // ---------------------------------------------------------------------------
@@ -832,7 +824,8 @@ mod tests {
 
 #[cfg(test)]
 mod date_tests {
-    use super::{generate_player_from_def, generate_staff_from_authored_def};
+    use super::generate_player_from_def;
+    use super::staff::generate_staff_from_authored_def;
     use crate::generator::staff_wages::UNATTACHED_STAFF_REPUTATION;
     use crate::generator::{WorldPackage, definitions::default_names_definition, validate_package};
     use crate::seed::rng_from_u64;

@@ -530,7 +530,7 @@ mod tests {
             let mut club_rng = rng(7);
             let clubs_staff: Vec<Staff> = (0..entrants.len())
                 .map(|_| {
-                    super::super::generation::generate_random_staff_from_def(
+                    super::super::generation::staff::generate_random_staff_from_def(
                         "team-0",
                         role.clone(),
                         &countries[0],
