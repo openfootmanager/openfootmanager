@@ -55,7 +55,7 @@ export default function NextMatchDisplay({ gameState }: { gameState: GameStateDa
           />
         )}
         <p className="font-heading font-bold uppercase tracking-wide text-sm text-primary-600 dark:text-primary-400">
-          {getTeamName(gameState.teams, userTeamId)}
+          {getTeamName(gameState.teams, userTeamId, t)}
         </p>
       </div>
 
@@ -78,7 +78,7 @@ export default function NextMatchDisplay({ gameState }: { gameState: GameStateDa
           />
         )}
         <p className="font-heading font-bold uppercase tracking-wide text-sm text-gray-500 dark:text-gray-400">
-          {getTeamName(gameState.teams, opponentId)}
+          {getTeamName(gameState.teams, opponentId, t)}
         </p>
       </div>
     </div>

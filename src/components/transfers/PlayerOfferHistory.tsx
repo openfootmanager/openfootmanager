@@ -48,7 +48,7 @@ function SavedOfferEntry({ entry, teams }: { entry: SavedOffer; teams: TeamData[
         <span className="font-heading font-bold uppercase tracking-wider">
           {entry.kind === "transfer" ? t("transfers.transfer") : t("transfers.loan")}
         </span>
-        <span>{getTeamName(teams, offer.from_team_id, t("common.unknown"))}</span>
+        <span>{getTeamName(teams, offer.from_team_id, t)}</span>
         <Badge variant={getTransferOfferBadgeVariant(offer.status)} size="sm">
           {getTransferOfferStatusLabel(
             t,

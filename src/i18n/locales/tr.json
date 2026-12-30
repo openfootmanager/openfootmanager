@@ -510,6 +510,7 @@
     "unemployed": "Şu anda işsizsin.",
     "freeAgent": "Boşta",
     "unknown": "Bilinmiyor",
+    "unknownClub": "Bilinmeyen",
     "present": "Günümüz",
     "season": "Sezon {{n}}",
     "matchday": "{{n}}. hafta",

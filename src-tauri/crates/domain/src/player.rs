@@ -190,7 +190,7 @@ impl Position {
     ///
     /// The four coarse buckets are the legacy position groups, and they admit
     /// every role of every granular position beneath them — a squad generated
-    /// today is entirely coarse (`generation.rs` hands out `Goalkeeper`,
+    /// today is entirely coarse (`generation/slots.rs` hands out `Goalkeeper`,
     /// `Defender`, `Midfielder`, `Forward` and nothing finer), so these are the
     /// arms that get the most use, not the least.
     pub fn valid_roles(&self) -> &'static [crate::team::PlayerRole] {

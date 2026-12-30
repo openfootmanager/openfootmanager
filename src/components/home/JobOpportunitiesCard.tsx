@@ -34,7 +34,7 @@ export default function JobOpportunitiesCard({
   } | null>(null);
 
   const currentDate = gameState.clock.current_date;
-  const currentClubName = getTeamName(gameState.teams, gameState.manager?.team_id ?? null);
+  const currentClubName = getTeamName(gameState.teams, gameState.manager?.team_id ?? null, t);
 
   useEffect(() => {
     let cancelled = false;

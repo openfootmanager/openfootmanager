@@ -235,7 +235,7 @@ describe("PlayerProfileContractHistoryCard", () => {
       onOpenTeam: vi.fn(),
     });
 
-    expect(screen.getByText("common.unknown")).toBeInTheDocument();
+    expect(screen.getByText("common.unknownClub")).toBeInTheDocument();
     expect(screen.queryByRole("button")).toBeNull();
   });
 

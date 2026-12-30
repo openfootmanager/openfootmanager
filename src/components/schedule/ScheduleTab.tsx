@@ -773,7 +773,7 @@ function StandingsView({
                             : "text-gray-800 dark:text-gray-200"
                         }`}
                       >
-                        {getTeamName(gameState.teams, entry.team_id)}
+                        {getTeamName(gameState.teams, entry.team_id, t)}
                       </td>
                       {[
                         entry.played,
