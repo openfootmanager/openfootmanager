@@ -152,6 +152,8 @@ export default function DashboardTabContent({ viewModel }: DashboardTabContentPr
   } else if (activeTab === "Players") {
     content = (
       <PlayersListTab
+        // A career loaded over this one, as an MCP agent can, opens its lists afresh.
+        key={gameState.career_token}
         gameState={gameState}
         heldQueries={heldPlayersQueries}
         onGameUpdate={onGameUpdate}
@@ -176,6 +178,8 @@ export default function DashboardTabContent({ viewModel }: DashboardTabContentPr
   } else if (activeTab === "Scouting") {
     content = (
       <ScoutingTab
+        // A career loaded over this one, as an MCP agent can, opens its lists afresh.
+        key={gameState.career_token}
         gameState={gameState}
         heldQueries={heldPlayersQueries}
         onGameUpdate={onGameUpdate}

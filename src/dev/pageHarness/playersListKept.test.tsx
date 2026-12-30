@@ -1,11 +1,38 @@
-import { act, fireEvent, within } from "@testing-library/react";
+import { isDeepStrictEqual } from "node:util";
+
+import { act, fireEvent, waitFor, within } from "@testing-library/react";
 import { clearMocks } from "@tauri-apps/api/mocks";
-import { afterEach, beforeAll, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { i18nReady } from "../../i18n";
 import { useGameStore } from "../../store/gameStore";
 import { readStyleGuideOptions } from "../styleGuide/styleGuideOptions";
+import { playersPage, playersPageQuery } from "./fixture.generated";
 import { mountPageHarness } from "./mount";
+import { profileCase } from "./profileCases";
+
+/** A player on the opening page whose profile the harness can answer for. */
+const PLAYER = profileCase("rival").playerId;
+const BY_AGE = { ...playersPageQuery, sort_key: "age", sort_asc: false };
+
+// The fixture answers the Players page's opening query and no profile there: this adds the same
+// players by age, for that query only, and one player's profile.
+vi.mock("./fixtureAnswers", async (importOriginal) => {
+  const original = await importOriginal<typeof import("./fixtureAnswers")>();
+  return {
+    ...original,
+    fixtureHandlers: ((options, language) => {
+      const handlers = original.fixtureHandlers(options, language, "rival");
+      return {
+        ...handlers,
+        get_players_page: (args) =>
+          isDeepStrictEqual(args.query, BY_AGE)
+            ? { ...playersPage, items: playersPage.items.toSorted((a, b) => b.age - a.age) }
+            : handlers.get_players_page(args),
+      };
+    }) satisfies typeof original.fixtureHandlers,
+  };
+});
 
 beforeAll(async () => {
   Object.defineProperty(window, "matchMedia", {
@@ -31,12 +58,7 @@ afterEach(async () => {
   document.body.innerHTML = "";
 });
 
-/**
- * Given the Players page of the real dashboard, sorted by age from the table's header
- * When the manager opens a player's profile and comes back
- * Then the page is still sorted by age.
- */
-it("keeps the players' sort through a visit to a profile", async () => {
+async function openPlayersByAge() {
   const root = document.createElement("div");
   document.body.append(root);
   await act(async () => {
@@ -47,11 +69,52 @@ it("keeps the players' sort through a visit to a profile", async () => {
   expect(await age()).not.toHaveAttribute("aria-sort");
   fireEvent.click(within(await age()).getByRole("button"));
   expect(await age()).toHaveAttribute("aria-sort", "descending");
+  return { view, age };
+}
 
-  const [, firstRow] = within(view.getByRole("table")).getAllByRole("row");
-  fireEvent.click(firstRow);
-  await vi.waitFor(() => expect(view.queryByRole("columnheader", { name: "Age" })).toBeNull());
-  fireEvent.click(view.getByRole("button", { name: "Back" }));
+/** The players' names in the order the table lists them. */
+const listed = (view: ReturnType<typeof within>) =>
+  within(view.getByRole("table"))
+    .getAllByRole("row")
+    .slice(1)
+    .map((row) => row.textContent);
 
-  expect(await age()).toHaveAttribute("aria-sort", "descending");
+describe("The Players page's search on the real dashboard", () => {
+  /**
+   * Given the Players page sorted by age from the table's header
+   * When the manager opens a player's profile and comes back
+   * Then the page lists the players by age as before, and every question had an answer.
+   */
+  it("keeps the players' sort through a visit to a profile", async () => {
+    const { view, age } = await openPlayersByAge();
+    const oldest = playersPage.items.toSorted((a, b) => b.age - a.age)[0];
+    await waitFor(() => expect(listed(view)[0]).toContain(oldest.match_name));
+    const before = listed(view);
+    const name = playersPage.items.find(({ id }) => id === PLAYER)?.match_name;
+    if (!name) throw new Error("Expected the harness's player on the opening page");
+
+    fireEvent.click(view.getByText(name));
+    await view.findByRole("tab", { name: "Overview" });
+    expect(view.queryByRole("columnheader", { name: "Age" })).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: /^Back$/ }));
+
+    expect(await age()).toHaveAttribute("aria-sort", "descending");
+    await waitFor(() => expect(listed(view)).toEqual(before));
+    expect(window.__pageHarness?.unanswered).toEqual([]);
+  });
+
+  /**
+   * Given the Players page sorted by age
+   * When another career is loaded while the page is open
+   * Then the page opens as it does the first time.
+   */
+  it("starts afresh when another career is loaded over an open list", async () => {
+    const { age } = await openPlayersByAge();
+    const { gameState, setGameState } = useGameStore.getState();
+    if (!gameState) throw new Error("Expected an active fixture career");
+    await act(async () => {
+      setGameState({ ...gameState, career_token: (gameState.career_token ?? 0) + 1 });
+    });
+    expect(await age()).not.toHaveAttribute("aria-sort");
+  });
 });
