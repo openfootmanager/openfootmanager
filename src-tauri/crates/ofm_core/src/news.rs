@@ -1,4 +1,5 @@
 mod match_report;
+pub mod press_conference;
 pub use match_report::{
     MatchReportFacts, ReportCompetition, ReportScorer, ReportSide, match_report_article,
 };

@@ -1345,8 +1345,8 @@ mod tests {
 
     #[test]
     fn a_second_press_conference_on_the_same_day_is_rejected() {
-        // Both articles would carry `press_conf_<date>`, so the second is unreachable in a news
-        // list that selects by id — and the squad would take the morale swing twice.
+        // Both articles would carry the same id, so the second is unreachable in a news list that
+        // selects by id — and the squad would take the morale swing twice.
         let mut game = game_after_a_match();
         let answers = vec![press_answer("q1", "praise", "")];
         apply_press_conference(&mut game, &answers).expect("first conference applied");
@@ -1361,6 +1361,237 @@ mod tests {
         assert_eq!(game.news.len(), 1, "no second article");
         let morale_now: Vec<u8> = game.players.iter().map(|p| p.morale).collect();
         assert_eq!(morale_now, morale_after_first, "and no second morale swing");
+    }
+
+    const ALREADY_HELD: &str = "be.error.liveMatch.pressConferenceAlreadyHeld";
+
+    /// The career as a fresh reader of its save file has it.
+    fn saved_and_reloaded(game: &Game) -> Game {
+        let dir = tempfile::tempdir().expect("a saves folder");
+        let mut saves = db::save_manager::SaveManager::init(dir.path()).expect("save manager");
+        let save_id = saves.create_save(game, "Press").expect("saved");
+        saves.load_game(&save_id).expect("loaded")
+    }
+
+    /// The article a version before #1656 filed for `team_id`: its id is its date, and only its
+    /// scoreline tells which match it was about.
+    fn article_named_by_its_day(
+        date: &str,
+        team_id: &str,
+        result: &str,
+    ) -> domain::news::NewsArticle {
+        domain::news::NewsArticle::new(
+            format!("press_conf_{date}"),
+            String::new(),
+            String::new(),
+            String::new(),
+            date.to_string(),
+            domain::news::NewsCategory::MatchReport,
+        )
+        .with_teams(vec![team_id.to_string()])
+        .with_i18n(
+            "",
+            "",
+            "",
+            HashMap::from([("result".to_string(), result.to_string())]),
+        )
+    }
+
+    /// An older save of a club that beat team2 on 14 June and beat team3 on the 15th, scoring
+    /// `home_goals`, with a conference held on the 15th that reports `result`; loaded on the 16th.
+    fn older_save_with_a_match_on_each_day(home_goals: u8, result: &str) -> Game {
+        let mut game = game_after_a_match();
+        let mut second = game.competitions[0].fixtures[0].clone();
+        game.competitions[0].fixtures[0].date = "2025-06-14".to_string();
+        second.id = "fix3".to_string();
+        second.away_team_id = "team3".to_string();
+        second.result.as_mut().expect("played").home_goals = home_goals;
+        game.competitions[0].fixtures.push(second);
+        game.news
+            .push(article_named_by_its_day("2025-06-15", "team1", result));
+        let mut game = saved_and_reloaded(&game);
+        game.clock.advance_days(1);
+        game
+    }
+
+    /// Given an older save with matches on two days running, and a conference held on the second
+    ///       day that reports the first match's score
+    /// When it is loaded and a conference about the second match is held
+    /// Then it is accepted: the club had not spoken about that one
+    #[test]
+    fn an_older_saves_morning_conference_is_about_the_day_befores_match() {
+        let mut game = older_save_with_a_match_on_each_day(4, "Home FC 2 - 1 Away FC");
+
+        let held = apply_press_conference(&mut game, &[press_answer("q1", "humble", "")]);
+
+        assert_eq!(held.map(|_| ()), Ok(()));
+    }
+
+    /// Given the same save, but the conference reports the second match's score
+    /// When it is loaded and a conference about the second match is held
+    /// Then it is refused
+    #[test]
+    fn an_older_saves_evening_conference_is_about_that_days_match() {
+        let mut game = older_save_with_a_match_on_each_day(4, "Home FC 4 - 1 Third FC");
+
+        let held = apply_press_conference(&mut game, &[press_answer("q1", "humble", "")]);
+
+        assert_eq!(held.map(|_| ()), Err(ALREADY_HELD.to_string()));
+    }
+
+    /// Given the same save with both matches against one club and ending alike
+    /// When it is loaded and a conference about the second match is held
+    /// Then it is accepted: the article cannot tell which match it was about
+    #[test]
+    fn an_older_saves_conference_that_fits_two_matches_refuses_neither() {
+        let mut game = older_save_with_a_match_on_each_day(2, "Home FC 2 - 1 Away FC");
+        for fixture in &mut game.competitions[0].fixtures {
+            if fixture.id == "fix3" {
+                fixture.away_team_id = "team2".to_string();
+            }
+        }
+
+        let held = apply_press_conference(&mut game, &[press_answer("q1", "humble", "")]);
+
+        assert_eq!(held.map(|_| ()), Ok(()));
+    }
+
+    /// Given a manager who spoke about a match, whose career was saved and loaded
+    /// When the screen submits answers three days later, no other match having been played
+    /// Then they are refused: one conference about a match, whatever the day
+    #[test]
+    fn a_match_is_spoken_about_once_after_a_reload() {
+        let mut game = game_after_a_match();
+        let answers = [press_answer("q1", "praise", "")];
+        apply_press_conference(&mut game, &answers).expect("the first conference");
+        let mut game = saved_and_reloaded(&game);
+        game.clock.advance_days(3);
+        let morale = morale_snapshot(&game);
+        let state = StateManager::new();
+        state.set_game(game);
+
+        let refused =
+            super::submit_press_conference_on(&state, ofm_core::state::Career::Active, &answers)
+                .map(|_| ());
+
+        assert_eq!(refused, Err(ALREADY_HELD.to_string()));
+        let left = state.get_game(Game::clone).expect("a game");
+        assert_eq!(left.news.len(), 1);
+        assert_eq!(morale_snapshot(&left), morale);
+    }
+
+    /// Given a save from before #1656, whose conference article carries only the day it was held:
+    ///       the day of the latest match
+    /// When it is loaded and a conference is held the next day
+    /// Then it is refused
+    #[test]
+    fn an_older_saves_conference_counts_for_the_match_before_it() {
+        let mut game = game_after_a_match();
+        game.news.push(article_named_by_its_day(
+            "2025-06-15",
+            "team1",
+            "Home FC 2 - 1 Away FC",
+        ));
+        let mut game = saved_and_reloaded(&game);
+        game.clock.advance_days(1);
+
+        let result = apply_press_conference(&mut game, &[press_answer("q1", "praise", "")]);
+
+        assert_eq!(result.unwrap_err(), ALREADY_HELD);
+    }
+
+    /// Given a save from before #1656, whose last conference was held the day before the latest
+    ///       match
+    /// When it is loaded and a conference is held
+    /// Then it is accepted: that one was about an earlier match
+    #[test]
+    fn an_older_saves_conference_does_not_count_for_a_later_match() {
+        let mut game = game_after_a_match();
+        game.news.push(article_named_by_its_day(
+            "2025-06-14",
+            "team1",
+            "Home FC 2 - 1 Away FC",
+        ));
+        let mut game = saved_and_reloaded(&game);
+
+        apply_press_conference(&mut game, &[press_answer("q1", "praise", "")])
+            .expect("the match has not been spoken about");
+    }
+
+    /// Given a manager who spoke about a match
+    /// When the club plays again and they speak about that match
+    /// Then it is accepted, and its article has an id of its own
+    #[test]
+    fn the_next_match_is_worth_another_conference() {
+        let mut game = game_after_a_match();
+        let answers = [press_answer("q1", "humble", "")];
+        apply_press_conference(&mut game, &answers).expect("the first conference");
+        let mut next = game.competitions[0].fixtures[0].clone();
+        next.id = "fix3".to_string();
+        next.date = "2025-06-18".to_string();
+        game.competitions[0].fixtures.push(next);
+        game.clock.advance_days(3);
+
+        apply_press_conference(&mut game, &answers).expect("the second match's conference");
+
+        assert_eq!(game.news.len(), 2);
+        assert_ne!(game.news[0].id, game.news[1].id);
+    }
+
+    /// Given a manager who spoke for a club, with an article that names the match and with an
+    ///       older save's that names the day
+    /// When they take over the club they had just played, or one that played the same day
+    /// Then they can speak about the new club's match
+    #[test]
+    fn a_manager_who_changes_club_can_speak_about_the_new_clubs_match() {
+        let answers = [press_answer("q1", "humble", "")];
+        for new_club in ["team2", "team3"] {
+            for older_save in [false, true] {
+                let mut game = game_after_a_match();
+                let result = game.competitions[0].fixtures[0].result.clone();
+                game.competitions[0].fixtures[1].status = FixtureStatus::Completed;
+                game.competitions[0].fixtures[1].result = result;
+                if older_save {
+                    game.news.push(article_named_by_its_day(
+                        "2025-06-15",
+                        "team1",
+                        "Home FC 2 - 1 Away FC",
+                    ));
+                } else {
+                    apply_press_conference(&mut game, &answers).expect("the old club's");
+                }
+                game.manager.hire(new_club.to_string());
+
+                let held = apply_press_conference(&mut game, &answers).map(|_| ());
+
+                assert_eq!(held, Ok(()), "{new_club}, older save: {older_save}");
+            }
+        }
+    }
+
+    /// Given a submission that answers one question twice
+    /// When the conference is held
+    /// Then it is refused, and nothing moves or is filed
+    #[test]
+    fn a_question_answered_twice_is_refused() {
+        let mut game = game_after_a_match();
+        let morale = morale_snapshot(&game);
+
+        let result = apply_press_conference(
+            &mut game,
+            &[
+                press_answer("fans", "praise", ""),
+                press_answer("ahead", "ambitious", ""),
+                press_answer("fans", "praise", ""),
+            ],
+        );
+
+        assert_eq!(
+            result.unwrap_err(),
+            "be.error.liveMatch.pressQuestionAnsweredTwice"
+        );
+        assert_eq!(morale_snapshot(&game), morale);
+        assert!(game.news.is_empty());
     }
 
     #[test]
