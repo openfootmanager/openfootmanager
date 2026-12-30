@@ -3100,7 +3100,7 @@
         "tooFewParticipants": "Mindestens zwei Teilnehmer sind erforderlich.",
         "unknownTeam": "Unbekanntes Team \"{{team}}\".",
         "duplicateTeam": "Team \"{{team}}\" ist mehrfach aufgeführt.",
-        "overlappingFeeders": "Der Verein „{{team}}“ spielt in „{{first}}“ und „{{second}}“. Ligen mit Aufstieg in dieselbe Liga müssen dieselben Vereine oder gar keine Vereine gemeinsam haben.",
+        "overlappingFeeders": "Der Verein „{{team}}“ spielt in „{{first}}“ und „{{second}}“. Ligen, aus denen Vereine in dieselbe Spielklasse wechseln, müssen dieselben Vereine oder gar keine Vereine gemeinsam haben.",
         "selectorMissingCountry": "Dieser Selektor benötigt ein Land.",
         "selectorCountTooSmall": "Dieser Selektor benötigt eine Anzahl von mindestens 2.",
         "selectorMissingRegion": "Dieser Selektor benötigt eine Region.",

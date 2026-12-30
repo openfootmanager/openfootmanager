@@ -3143,7 +3143,7 @@
         "tooFewParticipants": "Setidaknya dua peserta diperlukan.",
         "unknownTeam": "Tim \"{{team}}\" tidak dikenal.",
         "duplicateTeam": "Tim \"{{team}}\" tercantum lebih dari sekali.",
-        "overlappingFeeders": "Klub “{{team}}” terdaftar di “{{first}}” dan “{{second}}”. Liga yang menawarkan promosi ke divisi yang sama harus memiliki daftar klub yang sama persis atau sama sekali tidak memiliki klub yang sama.",
+        "overlappingFeeders": "Klub “{{team}}” terdaftar di “{{first}}” dan “{{second}}”. Liga yang mengirim klub ke divisi yang sama harus memiliki daftar klub yang sama persis atau sama sekali tidak memiliki klub yang sama.",
         "selectorMissingCountry": "Pemilih ini membutuhkan negara.",
         "selectorCountTooSmall": "Pemilih ini membutuhkan jumlah minimal 2.",
         "selectorMissingRegion": "Pemilih ini membutuhkan wilayah.",

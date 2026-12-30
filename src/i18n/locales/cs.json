@@ -3143,7 +3143,7 @@
         "tooFewParticipants": "Je vyžadována účast alespoň dvou účastníků.",
         "unknownTeam": "Neznámý tým „{{team}}“.",
         "duplicateTeam": "Tým „{{team}}“ je uveden vícekrát.",
-        "overlappingFeeders": "Klub „{{team}}“ je v soutěžích „{{first}}“ i „{{second}}“. Ligy s postupem do stejné soutěže musí mít buď stejné kluby, nebo žádné společné.",
+        "overlappingFeeders": "Klub „{{team}}“ je v soutěžích „{{first}}“ i „{{second}}“. Ligy, ze kterých kluby přecházejí do téže soutěže, musí mít buď stejné kluby, nebo žádné společné.",
         "selectorMissingCountry": "Tento selektor vyžaduje zemi.",
         "selectorCountTooSmall": "Tento selektor vyžaduje počet alespoň 2.",
         "selectorMissingRegion": "Tento selektor vyžaduje region.",
