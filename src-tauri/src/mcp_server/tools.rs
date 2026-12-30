@@ -148,16 +148,6 @@ fn err_result(e: &str) -> CallToolResult {
 
 // ─── Parameter extraction helpers ───────────────────────────────────────────
 
-fn extract_string_param(
-    args: &Option<serde_json::Map<String, serde_json::Value>>,
-    key: &str,
-) -> Option<String> {
-    args.as_ref()?
-        .get(key)
-        .and_then(|v| v.as_str())
-        .map(|s| s.to_string())
-}
-
 /// Extract a required string parameter. Returns an error result if missing or empty.
 fn require_string_param(
     args: &Option<serde_json::Map<String, serde_json::Value>>,
@@ -192,29 +182,49 @@ fn require_with<T>(
     read(value).ok_or_else(|| Failure::invalid_parameter(key, problem).into_result())
 }
 
-fn extract_string_array_param(
+fn optional_player_ids(
     args: &Option<serde_json::Map<String, serde_json::Value>>,
-    key: &str,
-) -> Option<Vec<String>> {
-    args.as_ref()?
-        .get(key)
-        .and_then(|v| v.as_array())
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|v| v.as_str().map(|s| s.to_string()))
-                .collect()
-        })
+) -> Result<Option<Vec<String>>, CallToolResult> {
+    present_param(args, "player_ids")
+        .map(|_| require_string_array_param(args, "player_ids"))
+        .transpose()
 }
 
-fn extract_u64_param(
+fn match_role_params(
     args: &Option<serde_json::Map<String, serde_json::Value>>,
-    key: &str,
-) -> Option<u64> {
-    args.as_ref()?.get(key).and_then(|v| v.as_u64())
+) -> Result<domain::team::MatchRoles, CallToolResult> {
+    Ok(domain::team::MatchRoles {
+        captain: optional_text_param(args, "captain")?,
+        vice_captain: optional_text_param(args, "vice_captain")?,
+        penalty_taker: optional_text_param(args, "penalty_taker")?,
+        free_kick_taker: optional_text_param(args, "free_kick_taker")?,
+        corner_taker: optional_text_param(args, "corner_taker")?,
+    })
+}
+
+fn youth_search_params(
+    args: &Option<serde_json::Map<String, serde_json::Value>>,
+) -> Result<[Option<String>; 3], CallToolResult> {
+    Ok([
+        optional_text_param(args, "region")?,
+        optional_text_param(args, "objective")?,
+        optional_text_param(args, "target_position")?,
+    ])
+}
+
+fn match_minutes(
+    args: &Option<serde_json::Map<String, serde_json::Value>>,
+) -> Result<u16, CallToolResult> {
+    require_with(
+        args,
+        "minutes",
+        "must be a non-negative integer below 65536",
+        |value| u16::try_from(value.as_u64()?).ok(),
+    )
 }
 
 /// `Ok(None)` when the key is absent; an error when it is present but not a non-negative integer.
-fn optional_seed_param(
+fn optional_u64_param(
     args: &Option<serde_json::Map<String, serde_json::Value>>,
     key: &str,
 ) -> Result<Option<u64>, CallToolResult> {
@@ -276,19 +286,16 @@ fn optional_flag_param(
     args: &Option<serde_json::Map<String, serde_json::Value>>,
     key: &str,
 ) -> Result<bool, CallToolResult> {
-    match args.as_ref().and_then(|a| a.get(key)) {
-        None | Some(serde_json::Value::Null) => Ok(false),
-        Some(value) => value
-            .as_bool()
-            .ok_or_else(|| Failure::invalid_parameter(key, "must be a boolean").into_result()),
-    }
+    Ok(optional_bool_param(args, key)?.unwrap_or(false))
 }
 
-fn extract_bool_param(
+fn optional_bool_param(
     args: &Option<serde_json::Map<String, serde_json::Value>>,
     key: &str,
-) -> Option<bool> {
-    args.as_ref()?.get(key).and_then(|v| v.as_bool())
+) -> Result<Option<bool>, CallToolResult> {
+    present_param(args, key)
+        .map(|_| require_bool_param(args, key))
+        .transpose()
 }
 
 /// Extract a required u64 parameter. Returns an error result if missing.
@@ -328,8 +335,9 @@ fn match_start_fixture_index(
     let index_is_supplied = args
         .as_ref()
         .is_some_and(|args| args.contains_key("fixture_index"));
-    let has_identity = extract_string_param(args, "competition_id").is_some()
-        && extract_string_param(args, "fixture_id").is_some();
+    let competition = optional_text_param(args, "competition_id")?;
+    let fixture = optional_text_param(args, "fixture_id")?;
+    let has_identity = competition.is_some() && fixture.is_some();
     if !index_is_supplied && has_identity {
         // The application resolves the index from the exact identity under the game lock.
         Ok(0)
@@ -774,6 +782,16 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
         tools_impl::scouting::scout_youth_cancel
     );
 
+    // Invalid arguments already carry a structured refusal for the caller.
+    macro_rules! parameter {
+        ($read:expr) => {
+            match $read {
+                Ok(value) => value,
+                Err(e) => return Ok(e),
+            }
+        };
+    }
+
     // ─── Phase 4: Custom-schema tools ───────────────────────────────────────
 
     // squad_set_formation
@@ -817,7 +835,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
         ctx,
         args,
         {
-            let pids = extract_string_array_param(args, "player_ids").unwrap_or_default();
+            let pids = parameter!(require_string_array_param(args, "player_ids"));
             match tools_impl::squad::squad_set_starting_xi(ctx, pids) {
                 Ok(value) => Ok(success(value)),
                 Err(e) => Ok(err_result(&e)),
@@ -868,14 +886,8 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
         ctx,
         args,
         {
-            match tools_impl::squad::squad_set_match_roles(
-                ctx,
-                extract_string_param(args, "captain"),
-                extract_string_param(args, "vice_captain"),
-                extract_string_param(args, "penalty_taker"),
-                extract_string_param(args, "free_kick_taker"),
-                extract_string_param(args, "corner_taker"),
-            ) {
+            let roles = parameter!(match_role_params(args));
+            match tools_impl::squad::squad_set_match_roles(ctx, roles) {
                 Ok(value) => Ok(success(value)),
                 Err(e) => Ok(err_result(&e)),
             }
@@ -1175,9 +1187,9 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
         ctx,
         args,
         {
-            let pos = extract_string_param(args, "position");
-            let max_price = extract_u64_param(args, "max_price");
-            let listed_only = extract_bool_param(args, "listed_only");
+            let pos = parameter!(optional_text_param(args, "position"));
+            let max_price = parameter!(optional_u64_param(args, "max_price"));
+            let listed_only = parameter!(optional_bool_param(args, "listed_only"));
             match tools_impl::transfers::transfer_market_browse(ctx, pos, max_price, listed_only) {
                 Ok(value) => Ok(success(value)),
                 Err(e) => Ok(err_result(&e)),
@@ -1309,7 +1321,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
         ctx,
         args,
         {
-            let pids = extract_string_array_param(args, "player_ids");
+            let pids = parameter!(optional_player_ids(args));
             let max_pct = match require_u32_param(args, "max_wage_increase_pct") {
                 Ok(v) => v,
                 Err(e) => return Ok(e),
@@ -1372,7 +1384,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
                 Ok(v) => v,
                 Err(e) => return Ok(e),
             };
-            let reason = extract_string_param(args, "reason");
+            let reason = parameter!(optional_text_param(args, "reason"));
             match tools_impl::contracts::contract_set_exit_intent(ctx, pid, reason) {
                 Ok(value) => Ok(success(value)),
                 Err(e) => Ok(err_result(&e)),
@@ -1394,8 +1406,8 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
         ctx,
         args,
         {
-            let category = extract_string_param(args, "category");
-            let unread_only = extract_bool_param(args, "unread_only");
+            let category = parameter!(optional_text_param(args, "category"));
+            let unread_only = parameter!(optional_bool_param(args, "unread_only"));
             match tools_impl::inbox::inbox_get_messages(ctx, category, unread_only) {
                 Ok(value) => Ok(success(value)),
                 Err(e) => Ok(err_result(&e)),
@@ -1430,9 +1442,9 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
         ctx,
         args,
         {
-            let before_date = extract_string_param(args, "before_date");
-            let before_id = extract_string_param(args, "before_id");
-            let limit = extract_u64_param(args, "limit");
+            let before_date = parameter!(optional_text_param(args, "before_date"));
+            let before_id = parameter!(optional_text_param(args, "before_id"));
+            let limit = parameter!(optional_u64_param(args, "limit"));
             match tools_impl::inbox::inbox_get_archived(ctx, before_date, before_id, limit) {
                 Ok(value) => Ok(success(value)),
                 Err(e) => Ok(err_result(&e)),
@@ -1463,7 +1475,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
                 Ok(v) => v,
                 Err(e) => return Ok(e),
             };
-            let oid = extract_string_param(args, "option_id");
+            let oid = parameter!(optional_text_param(args, "option_id"));
             match tools_impl::inbox::inbox_resolve_action(ctx, mid, aid, oid) {
                 Ok(value) => Ok(success(value)),
                 Err(e) => Ok(err_result(&e)),
@@ -1545,7 +1557,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
                 Ok(v) => v,
                 Err(e) => return Ok(e),
             };
-            let limit = extract_u64_param(args, "limit").map(|n| n as usize);
+            let limit = parameter!(optional_u64_param(args, "limit")).map(|n| n as usize);
             match tools_impl::info::info_player_match_history(ctx, pid, limit) {
                 Ok(value) => Ok(success(value)),
                 Err(e) => Ok(err_result(&e)),
@@ -1589,7 +1601,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
                 Ok(v) => v,
                 Err(e) => return Ok(e),
             };
-            let limit = extract_u64_param(args, "limit").map(|n| n as usize);
+            let limit = parameter!(optional_u64_param(args, "limit")).map(|n| n as usize);
             match tools_impl::info::info_team_match_history(ctx, tid, limit) {
                 Ok(value) => Ok(success(value)),
                 Err(e) => Ok(err_result(&e)),
@@ -1612,7 +1624,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
         ctx,
         args,
         {
-            let tid = extract_string_param(args, "team_id");
+            let tid = parameter!(optional_text_param(args, "team_id"));
             match tools_impl::info::info_finance_snapshot(ctx, tid) {
                 Ok(value) => Ok(success(value)),
                 Err(e) => Ok(err_result(&e)),
@@ -1681,9 +1693,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
                 Ok(v) => v,
                 Err(e) => return Ok(e),
             };
-            let region = extract_string_param(args, "region");
-            let objective = extract_string_param(args, "objective");
-            let target_position = extract_string_param(args, "target_position");
+            let [region, objective, target_position] = parameter!(youth_search_params(args));
             match tools_impl::scouting::scout_youth_start(
                 ctx,
                 sid,
@@ -1778,9 +1788,9 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
                 Ok(v) => v,
                 Err(e) => return Ok(e),
             };
-            let world = extract_string_param(args, "world_source");
-            let team = extract_string_param(args, "team_id");
-            let seed = match optional_seed_param(args, "seed") {
+            let world = parameter!(optional_text_param(args, "world_source"));
+            let team = parameter!(optional_text_param(args, "team_id"));
+            let seed = match optional_u64_param(args, "seed") {
                 Ok(seed) => seed,
                 Err(e) => return Ok(e),
             };
@@ -1891,9 +1901,9 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
                 Ok(v) => v,
                 Err(e) => return Ok(e),
             };
-            let allows_extra_time = extract_bool_param(args, "allows_extra_time");
-            let competition_id = extract_string_param(args, "competition_id");
-            let fixture_id = extract_string_param(args, "fixture_id");
+            let allows_extra_time = parameter!(optional_bool_param(args, "allows_extra_time"));
+            let competition_id = parameter!(optional_text_param(args, "competition_id"));
+            let fixture_id = parameter!(optional_text_param(args, "fixture_id"));
             match tools_impl::live_match::match_start(
                 ctx,
                 fixture_index,
@@ -1912,7 +1922,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     custom_tool!("match_step", "Advance live match by up to N minutes. Stops early at half time, before a penalty shootout, and at full time, so fewer minutes may pass than requested; the response says how many did.",
         build_schema(&[("minutes", "integer", "Number of minutes to advance")], &["minutes"]),
         ctx, args, {
-            let minutes = match require_u32_param(args, "minutes") { Ok(v) => v as u16, Err(e) => return Ok(e) };
+            let minutes = parameter!(match_minutes(args));
             match tools_impl::live_match::match_step(ctx, minutes) {
                 Ok(value) => Ok(success(value)),
                 Err(e) => Ok(err_result(&e)),
@@ -2573,6 +2583,87 @@ mod tests {
         );
     }
 
+    /// Given optional match duties, when any player id is not text, then the assignment cannot be cleared.
+    #[test]
+    fn a_malformed_match_duty_is_refused() {
+        for field in [
+            "captain",
+            "vice_captain",
+            "penalty_taker",
+            "free_kick_taker",
+            "corner_taker",
+        ] {
+            let input = args(serde_json::json!({(field): false}));
+            let error = match_role_params(&input).unwrap_err();
+            assert_eq!(
+                failure_text(error),
+                format!("Parameter {field} must be a string")
+            );
+        }
+    }
+
+    /// Given a youth search, when an option is not text, then no default is substituted.
+    #[test]
+    fn a_malformed_search_choice_is_refused() {
+        for field in ["region", "objective", "target_position"] {
+            let input = args(serde_json::json!({(field): 42}));
+            let error = youth_search_params(&input).unwrap_err();
+            assert_eq!(
+                failure_text(error),
+                format!("Parameter {field} must be a string")
+            );
+        }
+    }
+
+    /// Given a renewal list, when a player id is malformed, then the delegation cannot change scope.
+    #[test]
+    fn renewal_delegation_refuses_a_malformed_list() {
+        for ids in [serde_json::json!("one"), serde_json::json!(["one", 2])] {
+            let input = args(serde_json::json!({"player_ids": ids}));
+            let error = optional_player_ids(&input).unwrap_err();
+            assert_eq!(
+                failure_text(error),
+                "Parameter player_ids must be an array of strings"
+            );
+        }
+    }
+
+    /// Given no renewal list, when delegation is requested, then it still covers all expiring contracts.
+    #[test]
+    fn an_omitted_renewal_list_keeps_its_default() {
+        assert_eq!(optional_player_ids(&None).unwrap(), None);
+        assert_eq!(
+            optional_player_ids(&args(serde_json::json!({"player_ids":null}))).unwrap(),
+            None
+        );
+    }
+
+    /// Given an explicit renewal list, when it is valid, then it stays distinct from omission.
+    #[test]
+    fn an_explicit_renewal_list_keeps_its_scope() {
+        let input = args(serde_json::json!({"player_ids":["b", "a"]}));
+        assert_eq!(
+            optional_player_ids(&input).unwrap(),
+            Some(vec!["b".to_string(), "a".to_string()])
+        );
+    }
+
+    /// Given a match index, when an identity field has the wrong type, then the index cannot mask it.
+    #[test]
+    fn a_malformed_fixture_identity_cannot_fall_back_to_an_index() {
+        for field in ["competition_id", "fixture_id"] {
+            let input = args(serde_json::json!({"fixture_index": 0, (field): 1}));
+            assert!(match_start_fixture_index(&input).is_err());
+        }
+    }
+
+    /// Given an oversized step, when its minutes are read, then the count cannot wrap to one minute.
+    #[test]
+    fn match_minutes_cannot_wrap_around() {
+        let input = args(serde_json::json!({"minutes": 65537}));
+        assert!(match_minutes(&input).is_err());
+    }
+
     /// Given a required array of strings that is absent, null, not an array, or has an entry
     /// that is not a string,
     /// When it is read,
@@ -2669,15 +2760,15 @@ mod tests {
     #[test]
     fn a_seed_may_use_the_whole_u64_range() {
         assert_eq!(
-            optional_seed_param(&args(serde_json::json!({"seed": u64::MAX})), "seed").ok(),
+            optional_u64_param(&args(serde_json::json!({"seed": u64::MAX})), "seed").ok(),
             Some(Some(u64::MAX))
         );
-        let negative = optional_seed_param(&args(serde_json::json!({"seed": -1})), "seed");
+        let negative = optional_u64_param(&args(serde_json::json!({"seed": -1})), "seed");
         assert_eq!(
             failure_text(negative.unwrap_err()),
             "Parameter seed must not be negative"
         );
-        let fractional = optional_seed_param(&args(serde_json::json!({"seed": 1.5})), "seed");
+        let fractional = optional_u64_param(&args(serde_json::json!({"seed": 1.5})), "seed");
         assert_eq!(
             failure_text(fractional.unwrap_err()),
             "Parameter seed must be an integer"

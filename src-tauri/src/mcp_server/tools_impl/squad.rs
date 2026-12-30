@@ -162,24 +162,12 @@ pub fn squad_set_play_style<R: tauri::Runtime>(
 
 pub fn squad_set_match_roles(
     ctx: Arc<McpContext>,
-    captain: Option<String>,
-    vice_captain: Option<String>,
-    penalty_taker: Option<String>,
-    free_kick_taker: Option<String>,
-    corner_taker: Option<String>,
+    match_roles: domain::team::MatchRoles,
 ) -> Result<MatchRolesUpdated, String> {
-    let match_roles = domain::team::MatchRoles {
-        captain: captain.clone(),
-        vice_captain: vice_captain.clone(),
-        penalty_taker: penalty_taker.clone(),
-        free_kick_taker: free_kick_taker.clone(),
-        corner_taker: corner_taker.clone(),
-    };
-
     crate::commands::squad::set_team_match_roles_internal(
         &ctx.state_manager,
         Career::Active,
-        match_roles,
+        match_roles.clone(),
     )?;
 
     {
@@ -188,11 +176,11 @@ pub fn squad_set_match_roles(
     }
 
     Ok(MatchRolesUpdated {
-        captain,
-        vice_captain,
-        penalty_taker,
-        free_kick_taker,
-        corner_taker,
+        captain: match_roles.captain,
+        vice_captain: match_roles.vice_captain,
+        penalty_taker: match_roles.penalty_taker,
+        free_kick_taker: match_roles.free_kick_taker,
+        corner_taker: match_roles.corner_taker,
     })
 }
 
@@ -233,7 +221,7 @@ pub fn squad_auto_set_pieces(ctx: Arc<McpContext>) -> Result<SetPiecesAssigned, 
     crate::commands::squad::set_team_match_roles_internal(
         &ctx.state_manager,
         Career::Active,
-        match_roles,
+        match_roles.clone(),
     )?;
 
     let game = require_game(&ctx.state_manager)?;
