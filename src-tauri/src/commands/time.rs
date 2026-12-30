@@ -2237,6 +2237,40 @@ mod tests {
         game
     }
 
+    /// Given a match today, when the advance mode is unknown, then the day stays unplayed.
+    #[test]
+    fn an_unknown_match_mode_cannot_advance_the_day() {
+        let state = StateManager::new();
+        let game = make_round_summary_game();
+        let today = game.clock.current_date;
+        state.set_game(game);
+
+        let result =
+            advance_time_with_mode_internal(&state, ofm_core::state::Career::Active, "liv");
+
+        assert_eq!(result.err().as_deref(), Some("be.error.unknownMatchMode"));
+        assert_eq!(state.get_game(|game| game.clock.current_date), Some(today));
+        assert_eq!(state.get_game(|game| game.revision), Some(0));
+        assert!(state.with_live_match(|_| ()).is_none());
+    }
+
+    /// Given a match today, when the caller chooses instant, then the day still advances.
+    #[test]
+    fn instant_remains_a_valid_way_to_advance_the_day() {
+        let state = StateManager::new();
+        let game = make_round_summary_game();
+        let today = game.clock.current_date;
+        state.set_game(game);
+
+        let response =
+            advance_time_with_mode_internal(&state, ofm_core::state::Career::Active, "instant")
+                .unwrap();
+
+        assert_eq!(response.action, "advanced");
+        assert!(state.get_game(|game| game.clock.current_date).unwrap() > today);
+        assert!(state.with_live_match(|_| ()).is_none());
+    }
+
     #[test]
     fn advance_time_with_mode_live_returns_partial_round_summary() {
         let state = StateManager::new();

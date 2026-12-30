@@ -3076,6 +3076,9 @@
       "managedTeamNotFound": "Managed team not found",
       "unknownFacilityType": "Unknown facility type",
       "unknownTrainingFocus": "Unknown training focus",
+      "unknownTrainingIntensity": "Unknown training intensity",
+      "unknownTrainingSchedule": "Unknown training schedule",
+      "unknownMatchMode": "Unknown match mode",
       "unknownTacticsValue": "Unknown tactics setting",
       "competitionNotFound": "Competition not found",
       "liveMatch": {
