@@ -190,7 +190,8 @@ describe("boardCases", () => {
    * Given an older save's state
    * When the harness answers Home and the game
    * Then there is no board view, the four objectives are counted together with the wage budget
-   *      among them, and the wins row keeps its older wording, a demand and not a milestone
+   *      among them, the wins row keeps its older wording, a demand and not a milestone, and the
+   *      board has warned over results
    */
   it("answers an older save's objectives without a mandate", () => {
     const { expectation, standing } = boardCase("olderSave");
@@ -200,6 +201,7 @@ describe("boardCases", () => {
 
     expect(expectation).toBeNull();
     expect(standing.demands).toEqual({ met: 1, total: 4, wage_budget_kept: null });
+    expect(standing).toMatchObject({ warning: "warned", warning_cause: "results" });
     expect(game.board_objectives.map((objective) => objective.description)).toContain(
       "boardObjectives.objective.Wins",
     );

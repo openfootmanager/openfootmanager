@@ -204,14 +204,17 @@ export function boardCase(board: HarnessBoard): BoardCase {
       };
     case "olderSave":
       // Objectives set before the mandates: no board view, four demands counted together, the
-      // wage budget among them.
+      // wage budget among them. Warned, so the card names the cause with no target to show.
       return {
         expectation: null,
         standing: {
           ...managerStanding,
-          warning: "none",
+          board: "under_threat",
+          warning: "warned",
+          warning_cause: "results",
           demands: { met: 1, total: 4, wage_budget_kept: null },
         },
+        satisfaction: 22,
         objectives: [
           row("LeaguePosition", 8, false, "olderSave"),
           row("Wins", 14, true, "olderSave"),
