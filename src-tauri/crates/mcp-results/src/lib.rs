@@ -103,7 +103,7 @@ mod tests {
                 judged: 19,
                 earned: 22,
                 expected_points: 26.0,
-                course_line: 23.5,
+                on_course_from: 24,
                 on_course: false,
                 ovr_rank: Some(9),
                 pressure_results: -9,
@@ -119,7 +119,7 @@ mod tests {
             "## Board Expectation — Premier Division 2026",
             "| Target | place 8 or better, or 48 points over 38 matches (asks for 52.5) |",
             "| Place | 11 of 20 |",
-            "| Course | 22 from 19 judged, line 23.5 (expected 26.0): off course |",
+            "| Course | 22 from 19 judged, needs 24 (expected 26.0): off course |",
             "| Since Last Satisfied | results -9, finance -2, review +0 |",
             "| Board Blames | results |",
         ] {
@@ -152,7 +152,7 @@ mod tests {
                 judged: 0,
                 earned: 0,
                 expected_points: 0.0,
-                course_line: 0.0,
+                on_course_from: 0,
                 on_course: true,
                 ovr_rank: None,
                 pressure_results: 0,
@@ -165,7 +165,7 @@ mod tests {
         let text = expectation.to_string();
 
         assert!(
-            text.contains("| Course | 0 from 0 judged, line 0.0 (expected 0.0): not judged |"),
+            text.contains("| Course | 0 from 0 judged, needs 0 (expected 0.0): not judged |"),
             "{text}"
         );
         assert!(!text.contains("on course"), "{text}");

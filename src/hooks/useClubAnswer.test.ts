@@ -167,14 +167,20 @@ describe("useClubAnswer", () => {
    *      failure
    * Then the newer answer stays on screen: the older one is of a game that is gone
    */
-  it.each([
-    { change: "at the same club", next: game("a") },
-    { change: "to another club", next: game("b") },
-    { change: "to another career", next: game("a", 2) },
-  ])("ignores a late reply to a request the game has moved past, $change", async ({ next }) => {
-    for (const lateReply of ["answer", "failure"]) {
+  it.each(
+    [
+      { change: "at the same club", next: game("a") },
+      { change: "to another club", next: game("b") },
+      { change: "to another career", next: game("a", 2) },
+    ].flatMap((moved) => [
+      { ...moved, lateReply: "answer" },
+      { ...moved, lateReply: "failure" },
+    ]),
+  )(
+    "ignores a late $lateReply to a request the game has moved past, $change",
+    async ({ next, lateReply }) => {
       const requests = controlRequests();
-      const { result, rerender, unmount } = drawAt(game("a"));
+      const { result, rerender } = drawAt(game("a"));
       rerender({ state: next });
 
       await act(async () => requests[1]?.resolve("satisfied"));
@@ -185,8 +191,7 @@ describe("useClubAnswer", () => {
           ? requests[0]?.resolve("warned")
           : requests[0]?.reject(new Error("no answer")),
       );
-      expect(result.current.value, lateReply).toBe("satisfied");
-      unmount();
-    }
-  });
+      expect(result.current.value).toBe("satisfied");
+    },
+  );
 });

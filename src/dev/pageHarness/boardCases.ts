@@ -287,6 +287,9 @@ export function boardCase(board: HarnessBoard): BoardCase {
   }
 }
 
+/** The wage budget used, in percent, by a club that overspends it. */
+const OVERSPENT_PERCENT = 104;
+
 /** The finance snapshot's part of each trouble a club can be in. */
 const FINANCE_TROUBLE: Record<
   NonNullable<BoardCase["finances"]>,
@@ -300,7 +303,8 @@ const FINANCE_TROUBLE: Record<
   },
   overWageBudget: {
     currently_over_budget: true,
-    wage_budget_usage_percent: 104,
+    wage_budget_usage_percent: OVERSPENT_PERCENT,
+    weekly_wage_spend: Math.round((financeSnapshot.weekly_wage_budget * OVERSPENT_PERCENT) / 100),
     wage_budget_status: "warning",
     overall_status: "warning",
   },

@@ -129,7 +129,7 @@ fn board_expectation_result(view: Option<BoardExpectationView>) -> BoardExpectat
             judged: view.pace.judged,
             earned: view.pace.earned,
             expected_points: view.pace.expected,
-            course_line: view.pace.line,
+            on_course_from: view.pace.on_course_from,
             on_course: view.pace.on_course,
             ovr_rank: view.basis.map(|basis| basis.ovr_rank),
             pressure_results: view.pressure.results,
@@ -404,7 +404,7 @@ mod tests {
         assert_eq!(mandate.scope, "matches_left");
         assert_eq!((mandate.position_target, mandate.points_floor), (None, 20));
         assert_eq!((mandate.place, mandate.remaining), (Some(17), 12));
-        assert_eq!((mandate.earned, mandate.course_line), (6, 8.3));
+        assert_eq!((mandate.earned, mandate.on_course_from), (6, 9));
         assert!(!mandate.on_course);
         assert_eq!(mandate.ovr_rank, None);
         assert_eq!(
