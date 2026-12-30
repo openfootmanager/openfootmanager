@@ -2,7 +2,7 @@ import { REPUTATION_MAX } from "../../../store/generated/PackageRules";
 import { useTranslation } from "react-i18next";
 import { GeneratedCrest } from "../../ui/GeneratedCrest";
 import JerseyIcon from "../../ui/JerseyIcon";
-import type { TeamDef } from "./types";
+import type { KitPattern, TeamDef } from "./types";
 
 const REP_TIERS = [
   { min: 850, label: "Elite", color: "text-amber-500" },

@@ -22,7 +22,7 @@ for (const values of Object.values(rules)) {
   if (Array.isArray(values)) choices.push(new Set<string>(values));
 }
 const declarations = new Set(
-  Object.keys(rules).map((name) => name.replaceAll("_", "").toLowerCase()),
+  Object.keys(rules).map((name) => name.replace(/_/g, "").toLowerCase()),
 );
 
 function copiedRules(source: string, path: string) {
@@ -33,16 +33,26 @@ function copiedRules(source: string, path: string) {
       found.push(`${path}:${file.getLineAndCharacterOfPosition(node.getStart()).line + 1}`);
     if (ts.isEnumDeclaration(node)) report();
     if (ts.isNumericLiteral(node) && limits.has(Number(node.text))) report();
+    if (
+      ts.isNumericLiteral(node) &&
+      Number(node.text) === rules.REPUTATION_MAX &&
+      (ts.isCallExpression(node.parent) || ts.isJsxExpression(node.parent))
+    )
+      report();
     if (ts.isVariableDeclaration(node) && node.initializer) {
       const name = node.name.getText();
-      const normal = name.replaceAll("_", "").toLowerCase();
+      const normal = name.replace(/_/g, "").toLowerCase();
       if (
         (declarations.has(normal) && !ts.isCallExpression(node.initializer)) ||
-        (/min|max|limit|bound|ceiling/i.test(name) && ts.isNumericLiteral(node.initializer))
+        (/(min|max|limit|bound|ceiling)/i.test(name) &&
+          /rating|reputation|wire|attribute|player|team|staff/i.test(name) &&
+          ts.isNumericLiteral(node.initializer))
       )
         report();
     }
     if (ts.isArrayLiteralExpression(node) || ts.isUnionTypeNode(node)) {
+      if (ts.isPropertyAccessExpression(node.parent) && node.parent.name.text === "includes")
+        return;
       const items = ts.isArrayLiteralExpression(node) ? node.elements : node.types;
       const literals = Array.from(items as readonly ts.Node[], (item) =>
         ts.isLiteralTypeNode(item) ? item.literal : item,
@@ -75,7 +85,20 @@ it.each([
   "enum MyRoles { Coach, Scout }",
   "const maxRating = 100",
   "Math.min(99, score)",
+  "Math.min(1000, reputation)",
   "export const WIRE_MAX = { u8: 255 }",
 ])("detects copied package rules in %s", (source) => {
   expect(copiedRules(source, "example.ts")).not.toHaveLength(0);
+});
+
+/** Given display logic, when inspecting it, then a position comparison,
+ * a page size and a currency divisor are not package declarations. */
+it("allows display logic unrelated to the package schema", () => {
+  expect(
+    copiedRules(
+      `const limit = 5; const label = money / 1000;
+    const isWide = ["LeftWinger", "RightWinger"].includes(position);`,
+      "display.ts",
+    ),
+  ).toEqual([]);
 });
