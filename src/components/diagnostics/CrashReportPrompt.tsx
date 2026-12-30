@@ -4,16 +4,22 @@ import { AlertTriangle } from "lucide-react";
 
 import { formatDate } from "../../lib/dateFormatting";
 import { logError } from "../../lib/logger";
-import { type CrashNotice, crashNotice, dismissCrashNotice } from "../../services/reportService";
+import { crashNotice, dismissCrashNotice } from "../../services/reportService";
+import type { CrashNotice } from "../../store/generated/CrashNotice";
 import { Button, Dialog } from "../ui";
+import { EMPTY_DRAFT, type ReportDraft } from "./ReportBugModal.helpers";
 
 interface CrashReportPromptProps {
-  onReport: () => void;
+  /** Open the report, its "what happened" filled with when, which version and what the game said. */
+  onReport: (draft: ReportDraft) => void;
   /** Called once the prompt has nothing more to ask, so the main menu can ask its next question. */
   onSettled?: () => void;
   /** Another dialog is open: keep a pending notice and show it once that dialog closes. */
   suspended?: boolean;
 }
+
+/** A crash record from an older build may lack any of what the prefill's sentence names. */
+const orDash = (value: string) => (value === "" ? "—" : value);
 
 /**
  * The crash record only survives until this session ends, so the main menu asks once. Either answer
@@ -24,6 +30,7 @@ export function CrashReportPrompt({
   onSettled,
   suspended = false,
 }: CrashReportPromptProps) {
+  const { t, i18n } = useTranslation();
   const [notice, setNotice] = useState<CrashNotice | null>(null);
 
   useEffect(() => {
@@ -50,10 +57,19 @@ export function CrashReportPrompt({
       void dismissCrashNotice().catch((error: unknown) => {
         logError(`[report] could not record the crash prompt answer: ${String(error)}`);
       });
-      if (report) onReport();
+      if (report && notice !== null) {
+        // The message arrives already redacted; the form redacts what it sends again, as it does
+        // for anything the player types, and the player can edit it before then.
+        const whatHappened = t("crashPrompt.prefill", {
+          date: orDash(formatDate(notice.occurred_at, i18n.language)),
+          version: orDash(notice.app_version),
+          message: orDash(notice.message),
+        });
+        onReport({ ...EMPTY_DRAFT, whatHappened });
+      }
       onSettled?.();
     },
-    [onReport, onSettled],
+    [notice, onReport, onSettled, t, i18n.language],
   );
 
   if (notice === null || suspended) return null;
@@ -101,7 +117,7 @@ function CrashPromptDialog({
           </p>
           <p className="mt-2 text-xs font-mono text-gray-600 dark:text-gray-400">
             <time dateTime={notice.occurred_at}>
-              {formatDate(notice.occurred_at, i18n.language)}
+              {orDash(formatDate(notice.occurred_at, i18n.language))}
             </time>
             {notice.app_version !== "" && ` · v${notice.app_version}`}
           </p>
