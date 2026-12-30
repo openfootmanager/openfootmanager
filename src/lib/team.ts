@@ -34,7 +34,3 @@ export function storedTeamLabel(
     name === "" || name === LEGACY_FREE_AGENT_TEAM_NAME || name === FREE_AGENT_TEAM_KEY;
   return isNoClub ? t(FREE_AGENT_TEAM_KEY) : name;
 }
-
-export function getTeamShort(teams: TeamData[], id: string): string {
-  return teams.find((team) => team.id === id)?.short_name ?? "???";
-}
