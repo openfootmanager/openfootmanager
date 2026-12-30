@@ -725,9 +725,6 @@ mod tests {
         before_upgrade::assert_one_copy_holds(&path, &before);
     }
 
-    const REFUSE_THE_UPGRADE: &str = "CREATE TRIGGER refused BEFORE UPDATE ON players
-         BEGIN SELECT RAISE(ABORT, 'refused'); END;";
-
     /// Given an older save whose tables refuse what the upgrade writes to them
     /// When it is opened, for a load or for a save
     /// Then the player is told that it could not be upgraded and that a copy is kept, the same one
@@ -738,12 +735,13 @@ mod tests {
         let path = save_with_unsplit_league_stats(dir.path());
         Connection::open(&path)
             .unwrap()
-            .execute_batch(&format!(
+            .execute_batch(
                 "INSERT INTO game_meta (save_id, save_name, manager_id, start_date, game_date,
                     created_at, last_played_at)
                  VALUES ('s', 'S', 'm', '2026-07-01', '2026-08-01', '2026-07-01', '2026-08-02');
-                 {REFUSE_THE_UPGRADE}"
-            ))
+                 CREATE TRIGGER refused BEFORE UPDATE ON players
+                 BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+            )
             .unwrap();
         let before = std::fs::read(&path).unwrap();
 
@@ -829,7 +827,7 @@ mod tests {
         assert!(std::fs::read(&path).unwrap() == before, "the file changed");
     }
 
-    /// Given an older save, and another window whose write makes its upgrade fail
+    /// Given an older save, and another window that adds a column its upgrade is about to
     /// When it is upgraded
     /// Then the career is in use: the player is not told that nothing changed it.
     #[test]
@@ -840,7 +838,7 @@ mod tests {
         let as_copied = data_version_of(&conn).unwrap();
         Connection::open(&path)
             .unwrap()
-            .execute_batch(REFUSE_THE_UPGRADE)
+            .execute_batch("ALTER TABLE players ADD COLUMN league_stats_by_competition TEXT")
             .unwrap();
 
         assert_eq!(
