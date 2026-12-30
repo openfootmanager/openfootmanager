@@ -1,4 +1,3 @@
-import { useTrainingSave } from "./useTrainingSave";
 import { useTranslation } from "react-i18next";
 import { Plus, Trash2, Users } from "lucide-react";
 
@@ -24,20 +23,18 @@ type TrainingGroup = TrainingGroupData;
 
 interface TrainingGroupsCardProps {
   team: TeamData | null;
-  onGameUpdate?: (state: GameStateData) => void;
+  save: (change: () => Promise<GameStateData>) => Promise<void>;
   roster: PlayerData[];
   isSaving: boolean;
-  setIsSaving: (value: boolean) => void;
   trainingFocusIds: readonly TrainingFocus[];
   trainingFocusIcons: Record<string, React.ReactNode>;
 }
 
 export default function TrainingGroupsCard({
   team,
-  onGameUpdate,
+  save,
   roster,
   isSaving,
-  setIsSaving,
   trainingFocusIds,
   trainingFocusIcons,
 }: TrainingGroupsCardProps) {
@@ -47,7 +44,6 @@ export default function TrainingGroupsCard({
   const groups: TrainingGroup[] = team?.training_groups ?? [];
   const teamFocus = team?.training_focus || "Physical";
 
-  const { save, error } = useTrainingSave(setIsSaving, onGameUpdate);
   const saveGroups = (nextGroups: TrainingGroup[]) => save(() => setTrainingGroups(nextGroups));
 
   const addGroup = () => {
@@ -110,14 +106,6 @@ export default function TrainingGroupsCard({
         {t("training.groups.trainingGroups")}
       </CardHeader>
       <CardBody>
-        {error && (
-          <p
-            role="alert"
-            className="sticky top-0 z-10 rounded-lg bg-danger-tint p-3 text-body text-danger"
-          >
-            {error}
-          </p>
-        )}
         {groups.length > 0 && (
           <div className="flex flex-wrap gap-2 mb-4">
             {groups.map((group) => {
@@ -143,7 +131,7 @@ export default function TrainingGroupsCard({
                     readOnly={isSaving}
                     value={group.name}
                     onChange={(event) => updateGroupName(group.id, event.target.value)}
-                    className="bg-transparent text-xs font-heading font-bold uppercase tracking-wider text-gray-800 dark:text-gray-200 border-none outline-none w-20"
+                    className="w-20 border-none bg-transparent font-heading text-caption font-bold uppercase tracking-wider text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
                   />
                   <Select
                     aria-label={`${t("training.groups.groupFocus")} — ${group.name}`}

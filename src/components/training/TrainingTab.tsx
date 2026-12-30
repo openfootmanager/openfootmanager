@@ -222,19 +222,19 @@ export default function TrainingTab({ gameState, onGameUpdate }: TrainingTabProp
 
         <TrainingGroupsCard
           team={team}
-          onGameUpdate={(game) => {
-            onGameUpdate?.(game);
-            // Patch the useFetchedSquad cache so per-player mutations
-            // (individual training_focus) reflect in the roster without a
-            // clock-advance or remount. Same pattern the youth-promote fix
-            // uses (PR #308).
-            if (teamId) {
-              setFetchedSquad(knownPlayers(game.players.filter((p) => p.team_id === teamId)));
-            }
-          }}
+          save={(change) =>
+            save(change, (game) => {
+              // Patch the useFetchedSquad cache so per-player mutations
+              // (individual training_focus) reflect in the roster without a
+              // clock-advance or remount. Same pattern the youth-promote fix
+              // uses (PR #308).
+              if (teamId) {
+                setFetchedSquad(knownPlayers(game.players.filter((p) => p.team_id === teamId)));
+              }
+            })
+          }
           roster={roster}
           isSaving={isSaving}
-          setIsSaving={setIsSaving}
           trainingFocusIds={TRAINING_FOCUS_IDS}
           trainingFocusIcons={TRAINING_FOCUS_ICONS}
         />

@@ -1,3 +1,5 @@
+import type { ComponentProps } from "react";
+import { useTrainingSave } from "./useTrainingSave";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -142,6 +144,23 @@ function createGameState(team: TeamData): GameStateData {
   };
 }
 
+function GroupHost({
+  setIsSaving,
+  onGameUpdate,
+  ...props
+}: Omit<ComponentProps<typeof TrainingGroupsCard>, "save"> & {
+  setIsSaving: (value: boolean) => void;
+  onGameUpdate: (game: GameStateData) => void;
+}) {
+  const { save, error } = useTrainingSave(setIsSaving, onGameUpdate);
+  return (
+    <>
+      {error && <p role="alert">{error}</p>}
+      <TrainingGroupsCard {...props} save={save} />
+    </>
+  );
+}
+
 describe("TrainingGroupsCard", () => {
   beforeEach(() => {
     setTrainingGroupsMock.mockReset();
@@ -151,7 +170,7 @@ describe("TrainingGroupsCard", () => {
   function renderGroup() {
     const onGameUpdate = vi.fn();
     render(
-      <TrainingGroupsCard
+      <GroupHost
         team={createTeam({
           training_groups: [{ id: "grp-1", name: "Keepers", focus: "Technical", player_ids: [] }],
         })}
@@ -200,7 +219,7 @@ describe("TrainingGroupsCard", () => {
    */
   it("paints a player's condition in its backend band", () => {
     render(
-      <TrainingGroupsCard
+      <GroupHost
         // The player rows are drawn once there is a group.
         team={createTeam({
           training_groups: [{ id: "grp-1", name: "Group 1", focus: "Physical", player_ids: [] }],
@@ -219,7 +238,7 @@ describe("TrainingGroupsCard", () => {
 
   it("renders the empty groups state", () => {
     render(
-      <TrainingGroupsCard
+      <GroupHost
         team={createTeam()}
         onGameUpdate={vi.fn()}
         roster={[createPlayer()]}
@@ -252,7 +271,7 @@ describe("TrainingGroupsCard", () => {
     setTrainingGroupsMock.mockResolvedValue(updatedState);
 
     render(
-      <TrainingGroupsCard
+      <GroupHost
         team={createTeam()}
         onGameUpdate={onGameUpdate}
         roster={[createPlayer()]}

@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import type { GameStateData } from "../../store/gameStore";
 import type { MatchSnapshot } from "./types";
-import { Badge, ThemeToggle } from "../ui";
+import { Badge, Button, ThemeToggle } from "../ui";
 import { ChevronRight, Mic, MessageSquare } from "lucide-react";
 import { extractErrorMessage } from "../../utils/errorText";
 import { resolveBackendError } from "../../utils/backendI18n";
@@ -391,19 +391,18 @@ export default function PressConference({
             {/* Next button */}
             {hasAnswered && (
               <div className="flex justify-end mt-6 ml-16">
-                <button
+                <Button
                   type="button"
                   onClick={handleNext}
                   disabled={submitting}
-                  className="disabled:opacity-50 flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-primary-500 to-primary-600 hover:from-primary-600 hover:to-primary-700 rounded-xl font-heading font-bold uppercase tracking-wider text-sm text-white shadow-lg shadow-primary-500/20 transition-all"
+                  iconRight={<ChevronRight />}
                 >
                   {submitting
                     ? t("match.submitting")
                     : isLastQuestion
                       ? t("match.leaveConference")
                       : t("match.nextQuestion")}
-                  <ChevronRight className="w-4 h-4" />
-                </button>
+                </Button>
               </div>
             )}
           </div>
@@ -413,14 +412,9 @@ export default function PressConference({
       {/* Skip button */}
       <footer className="bg-white dark:bg-navy-800 border-t border-gray-200 dark:border-navy-700 px-6 py-3 transition-colors duration-300">
         <div className="max-w-3xl mx-auto flex justify-end">
-          <button
-            type="button"
-            onClick={onFinish}
-            disabled={submitting}
-            className="disabled:opacity-50 text-xs font-heading uppercase tracking-wider text-gray-600 hover:text-gray-800 dark:text-gray-500 dark:hover:text-gray-300 transition-colors"
-          >
+          <Button type="button" onClick={onFinish} disabled={submitting} variant="ghost" size="sm">
             {t("match.skipConference")}
-          </button>
+          </Button>
         </div>
       </footer>
     </div>

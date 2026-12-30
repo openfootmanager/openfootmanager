@@ -9,12 +9,16 @@ export function useTrainingSave(
 ) {
   const [error, setError] = useState<string | null>(null);
 
-  async function save(change: () => Promise<GameStateData>) {
+  async function save(
+    change: () => Promise<GameStateData>,
+    afterSave?: (game: GameStateData) => void,
+  ) {
     setError(null);
     setIsSaving(true);
     try {
       const game = await change();
       onGameUpdate?.(game);
+      afterSave?.(game);
     } catch (reason) {
       setError(resolveBackendError(reason));
     } finally {

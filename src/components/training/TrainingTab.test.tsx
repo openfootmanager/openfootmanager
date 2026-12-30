@@ -249,6 +249,48 @@ describe("TrainingTab", () => {
     },
   );
 
+  /** Given a player on Recovery, when his change fails, then the shared alert explains the saved selection. */
+  it("shows a player refusal on the training tab and keeps the roster selection", async () => {
+    const game = createGameState(true);
+    game.players[0].training_focus = "Recovery";
+    game.teams[0].training_groups = [
+      { id: "g1", name: "Keepers", focus: "Physical", player_ids: [] },
+    ];
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === "get_squad") return game.players;
+      if (command === "get_squad_fitness") return createSquadFitness();
+      if (command === "set_player_training_focus") throw new Error("be.error.unknownTrainingFocus");
+      return [];
+    });
+    render(<TrainingTab gameState={game} />);
+    const control = await screen.findByRole("combobox", {
+      name: /training.effectiveFocus.*J\. Smith/,
+    });
+    fireEvent.click(control);
+    fireEvent.click(screen.getByRole("option", { name: "Technical.label" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Unknown training focus");
+    expect(control).toHaveTextContent("Recovery.label");
+    expect(control).toBeEnabled();
+  });
+
+  /** Given a failed schedule, when the manager saves a group, then the old refusal disappears. */
+  it("clears a schedule refusal when a group is saved", async () => {
+    const game = createGameState(true);
+    const update = vi.fn();
+    render(<TrainingTab gameState={game} onGameUpdate={update} />);
+    invokeMock.mockRejectedValueOnce("be.error.unknownTrainingSchedule");
+    fireEvent.click(screen.getByRole("button", { name: /Intense\.label/ }));
+    await screen.findByRole("alert");
+    const updated = createGameState(true);
+    updated.teams[0].training_groups = [
+      { id: "g1", name: "Keepers", focus: "Physical", player_ids: [] },
+    ];
+    invokeMock.mockResolvedValueOnce(updated);
+    fireEvent.click(screen.getByRole("button", { name: "training.groups.addGroup" }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith(updated));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   /** Given a refused schedule, when a retry succeeds, then the returned week replaces the old one and the alert clears. */
   it("clears the refusal after a successful retry", async () => {
     function Host() {
