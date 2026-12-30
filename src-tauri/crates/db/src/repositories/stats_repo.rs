@@ -455,14 +455,25 @@ fn load_teams(
 }
 
 pub fn load_stats_state(conn: &Connection) -> Result<StatsState, String> {
-    let load = || -> rusqlite::Result<StatsState> {
-        let numbered = Numbered::load(conn)?;
-        Ok(StatsState {
-            player_matches: load_players(conn, &numbered)?,
-            team_matches: load_teams(conn, &numbered)?,
-        })
+    read_history(conn, || {}).map_err(|_| GAME_PERSISTENCE_LOAD_ERROR.to_string())
+}
+
+/// The whole history as one committed state. The rows are numbers that mean something only beside
+/// the ids and matches read before them, and another window or an MCP agent can save the same file
+/// in between: without the transaction a new row could point at a match not read, or, after a
+/// rewrite, at another one.
+///
+/// `once_numbered` runs between the two reads, where a test makes that other save.
+fn read_history(conn: &Connection, once_numbered: impl FnOnce()) -> rusqlite::Result<StatsState> {
+    let read = conn.unchecked_transaction()?;
+    let numbered = Numbered::load(&read)?;
+    once_numbered();
+    let history = StatsState {
+        player_matches: load_players(&read, &numbered)?,
+        team_matches: load_teams(&read, &numbered)?,
     };
-    load().map_err(|_| GAME_PERSISTENCE_LOAD_ERROR.to_string())
+    read.commit()?;
+    Ok(history)
 }
 
 #[cfg(test)]
@@ -684,6 +695,61 @@ mod tests {
         assert_eq!(rows_and_distinct("match_stat_teams", "team"), (22, 22));
         assert_eq!(count("SELECT COUNT(*) FROM match_stat_matches"), 11);
         assert_eq!(count("SELECT COUNT(*) FROM match_stat_ids"), 22 + 2);
+    }
+
+    /// Loads the history of `path` while a second connection tries to make `other_save` after the
+    /// ids and matches are read and before the rows are.
+    fn load_during(path: &std::path::Path, other_save: impl FnOnce(&Connection)) -> StatsState {
+        let reader = Connection::open(path).unwrap();
+        let writer = Connection::open(path).unwrap();
+        writer.busy_timeout(std::time::Duration::ZERO).unwrap();
+        read_history(&reader, || {
+            let transaction = writer.unchecked_transaction().unwrap();
+            other_save(&transaction);
+            // Refused while the load holds the file, which is one way for the load to be whole.
+            let _ = transaction.commit();
+        })
+        .expect("a healthy save loads")
+    }
+
+    /// Given a saved history being loaded
+    /// When another connection saves one more match in the middle of the load
+    /// Then the load succeeds with the history as it was: no row points at a match it did not read.
+    #[test]
+    fn a_match_saved_during_a_load_does_not_break_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("save.db");
+        let history = history_of(3);
+        persist_stats_state(GameDatabase::open(&path).unwrap().conn(), &history).unwrap();
+        let mut longer = history.clone();
+        longer.append(a_match("fixture-during-the-load"));
+
+        let loaded = load_during(&path, |conn| persist_stats_state(conn, &longer).unwrap());
+
+        assert_eq!(loaded.player_matches, history.player_matches);
+        assert_eq!(loaded.team_matches, history.team_matches);
+    }
+
+    /// Given a saved history being loaded
+    /// When another connection rewrites it in the middle of the load, giving the same numbers to
+    ///      other matches
+    /// Then the load has the history as it was: no row takes the facts of another match.
+    #[test]
+    fn a_history_rewritten_during_a_load_is_not_mixed_into_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("save.db");
+        let history = history_of(3);
+        persist_stats_state(GameDatabase::open(&path).unwrap().conn(), &history).unwrap();
+        let mut other = history.clone();
+        for record in &mut other.player_matches {
+            record.fixture_id.push_str("-rewritten");
+            record.goals = 9;
+        }
+
+        let loaded = load_during(&path, |conn| replace_stats_state(conn, &other).unwrap());
+
+        assert_eq!(loaded.player_matches, history.player_matches);
+        assert_eq!(loaded.team_matches, history.team_matches);
     }
 
     /// Given a saved history
