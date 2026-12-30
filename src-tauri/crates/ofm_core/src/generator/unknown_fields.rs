@@ -8,7 +8,7 @@
 //! field list, so every spelling a definition accepts, the older `short_name` included, is known
 //! here without being listed again.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use serde::de::DeserializeOwned;
 use serde_ignored::Path;
@@ -32,7 +32,14 @@ const BERTH_RULE: &str = "berths.rule";
 /// The unknown fields of a package's files, each with the number of entities that carry it: a typo
 /// made in a list of players is made in all of them, and is one thing to fix.
 #[derive(Debug, Default)]
-pub(super) struct UnknownFields(BTreeMap<UnknownField, usize>);
+pub(super) struct UnknownFields(BTreeMap<UnknownField, Occurrences>);
+
+#[derive(Debug, Default)]
+struct Occurrences {
+    entities: usize,
+    // A shared suggestion must work for every affected berth in the file.
+    includes_cup_winner: bool,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct UnknownField {
@@ -54,11 +61,11 @@ impl UnknownFields {
         let parsed = serde_ignored::deserialize(value, |path| {
             let mut names = Vec::new();
             collect_names(&path, &mut names);
-            unknown.insert(names.join("."));
+            unknown.entry(names.join(".")).or_default();
         });
         unknown.remove(SCHEMA_KEY);
-        for path in unknown {
-            self.note(file, schema, path);
+        for (path, cup_winner) in unknown {
+            self.note(file, schema, path, cup_winner);
         }
         parsed
     }
@@ -75,24 +82,28 @@ impl UnknownFields {
         };
         for key in container.keys().filter_map(Value::as_str) {
             if key != SCHEMA_KEY && !known.iter().any(|field| field == key) {
-                self.note(file, schema, key.to_string());
+                self.note(file, schema, key.to_string(), false);
             }
         }
     }
 
-    fn note(&mut self, file: &str, schema: &str, path: String) {
+    fn note(&mut self, file: &str, schema: &str, path: String, cup_winner: bool) {
         let field = UnknownField {
             file: file.to_string(),
             schema: schema.to_string(),
             path,
         };
-        *self.0.entry(field).or_default() += 1;
+        let count = self.0.entry(field).or_default();
+        count.entities += 1;
+        count.includes_cup_winner |= cup_winner;
     }
 
     /// Takes over what another package's files carried: stacking does not make a typo right.
     pub(super) fn absorb(&mut self, other: UnknownFields) {
-        for (field, entities) in other.0 {
-            *self.0.entry(field).or_default() += entities;
+        for (field, other_count) in other.0 {
+            let count = self.0.entry(field).or_default();
+            count.entities += other_count.entities;
+            count.includes_cup_winner |= other_count.includes_cup_winner;
         }
     }
 }
@@ -103,15 +114,15 @@ pub(super) fn unknown_field_warnings(package: &WorldPackage) -> Vec<PackageError
         .unknown_fields
         .0
         .iter()
-        .map(|(field, entities)| {
-            let suggestion = suggestion_for(&field.schema, &field.path);
+        .map(|(field, count)| {
+            let suggestion = suggestion_for(&field.schema, &field.path, count.includes_cup_winner);
             let code = match suggestion {
                 Some(_) => UNKNOWN_FIELD_SUGGESTION,
                 None => UNKNOWN_FIELD,
             };
             let warning = PackageError::new(code, &field.file)
                 .with("field", field.path.clone())
-                .with("entities", entities.to_string());
+                .with("entities", count.entities.to_string());
             match suggestion {
                 Some(suggestion) => warning.with("suggestion", suggestion),
                 None => warning,
@@ -137,21 +148,32 @@ fn collect_names(path: &Path, names: &mut Vec<String>) {
 
 /// `BerthRule` is an internally tagged enum. serde reads one through a buffer of its own, so
 /// nothing reports what was skipped inside it, and its keys are compared with the field list.
-fn unknown_berth_rule_fields(competition: &Value, schema: &str) -> BTreeSet<String> {
+fn unknown_berth_rule_fields(competition: &Value, schema: &str) -> BTreeMap<String, bool> {
+    let mut unknown = BTreeMap::new();
     if schema != EntityKind::Competition.schema_name() {
-        return BTreeSet::new();
+        return unknown;
     }
     let Some(berths) = competition.get("berths").and_then(Value::as_sequence) else {
-        return BTreeSet::new();
+        return unknown;
     };
     let known = schema_field_paths(EntityKind::Competition);
-    berths
+    for rule in berths
         .iter()
         .filter_map(|berth| berth.get("rule").and_then(Value::as_mapping))
-        .flat_map(|rule| rule.keys().filter_map(Value::as_str))
-        .map(|key| format!("{BERTH_RULE}.{key}"))
-        .filter(|path| !known.contains(path))
-        .collect()
+    {
+        let cup_winner = rule.get("kind").and_then(Value::as_str) == Some("cupWinner");
+        for key in rule.keys().filter_map(Value::as_str) {
+            let path = format!("{BERTH_RULE}.{key}");
+            if !known.contains(&path) || !allowed_on_rule(key, cup_winner) {
+                *unknown.entry(path).or_default() |= cup_winner;
+            }
+        }
+    }
+    unknown
+}
+
+fn allowed_on_rule(key: &str, cup_winner: bool) -> bool {
+    !cup_winner || key == "kind"
 }
 
 fn field_paths_of(schema: &str) -> Option<Vec<String>> {
@@ -163,7 +185,7 @@ fn field_paths_of(schema: &str) -> Option<Vec<String>> {
 
 /// The field `path` was probably meant to be: the closest one in the same place, if one is close
 /// enough to be a typo or another way to write the same words.
-fn suggestion_for(schema: &str, path: &str) -> Option<String> {
+fn suggestion_for(schema: &str, path: &str, cup_winner: bool) -> Option<String> {
     let (place, name) = path.rsplit_once('.').unwrap_or(("", path));
     let known = field_paths_of(schema)?;
     let listed_place = match place.split_once('.') {
@@ -174,6 +196,7 @@ fn suggestion_for(schema: &str, path: &str) -> Option<String> {
         .iter()
         .map(|field| field.rsplit_once('.').unwrap_or(("", field.as_str())))
         .filter(|(field_place, _)| *field_place == listed_place)
+        .filter(|(_, field)| allowed_on_rule(field, cup_winner))
         .map(|(_, field)| {
             let distance = strsim::damerau_levenshtein(&plain(name), &plain(field));
             (distance, field)
@@ -369,6 +392,39 @@ mod tests {
             ),
             [found("berths.rule.form", Some("berths.rule.from"))]
         );
+    }
+
+    /// Given a cup winner with range keys and a typo for one of them
+    /// When the cup loads, then all three warn without suggesting a range.
+    #[test]
+    fn a_cup_winner_neither_accepts_nor_suggests_a_range() {
+        let (package, _) = loaded(&[(
+            "cup.json",
+            r#"{"schema":"competition","id":"c","name":"C","type":"Cup","scope":"Domestic",
+            "format":{"kind":"Knockout"},"participants":{"explicit":["a","b"]},
+            "berths":[{"target":"other","rule":{"kind":"cupWinner","from":1,"to":4,"form":2}}]}"#,
+        )]);
+        assert_eq!(package.competitions.len(), 1);
+        assert_eq!(
+            unknown(&package),
+            ["form", "from", "to"]
+                .map(|key| { ("cup.json".to_string(), format!("berths.rule.{key}"), None) })
+        );
+    }
+
+    /// Given each kind of league berth, when loaded, then both endpoints are accepted.
+    #[test]
+    fn league_berths_accept_both_range_fields() {
+        for kind in ["positionRange", "playoffWinner"] {
+            let body =
+                r#"{"schema":"competition","id":"l","name":"L","type":"League","scope":"Domestic",
+                "format":{"kind":"LeagueTable"},"participants":{"explicit":["a","b"]},
+                "berths":[{"target":"other","rule":{"kind":"KIND","from":1,"to":2}}]}"#
+                    .replace("KIND", kind);
+            let (package, _) = loaded(&[("league.json", &body)]);
+            assert_eq!(package.competitions.len(), 1, "{kind}");
+            assert!(unknown(&package).is_empty(), "{kind}");
+        }
     }
 
     /// Given three countries in one file with the same unknown field, and a fourth in another file
