@@ -78,7 +78,7 @@ it("allows a base country code that is a prefix of a catalog code", async () => 
 
 /** Given only Brazilian clubs locally, when each selector is authored and saved,
  * then its fields match the examples accepted by validate_definitions. */
-it.each(selectors)("the_editor_can_author_every_valid_selector ($kind)", async (selector) => {
+it.each(selectors)("the editor can author every valid selector ($kind)", async (selector) => {
   const save = renderSelector();
   fireEvent.click(screen.getByRole("button", { name: "worldEditor.competitionSelector" }));
   choose("worldEditor.competitionSelectorKind", `worldEditor.selectorKinds.${selector.kind}`);
