@@ -200,6 +200,38 @@ fn a_pre_v11_save_lifts_only_this_seasons_spend_after_rollover_backfill() {
     assert_eq!(available_transfer_budget(&loaded, buyer), 1_500_000);
 }
 
+/// Given a format-10 source, when it starts a new career, then both the
+/// new career and the next reader of the source see the limit lifted once.
+#[test]
+fn starting_a_career_from_an_old_save_lifts_the_source_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut manager = SaveManager::init(dir.path()).unwrap();
+    let id = manager
+        .create_save(&remaining_after_purchase_game(), "Source")
+        .unwrap();
+    stamp_old_format(dir.path(), &id, 10);
+
+    let fresh = manager.new_game_from_save(&id).unwrap();
+    drop(manager);
+    let db = GameDatabase::open(&dir.path().join(format!("{id}.db"))).unwrap();
+    let meta = meta_repo::load_meta(db.conn()).unwrap().unwrap();
+    assert_eq!(
+        meta.save_format_version,
+        meta_repo::CURRENT_SAVE_FORMAT_VERSION
+    );
+    assert_eq!(meta.last_season_rollover_journal_len, None);
+    drop(db);
+    let source = SaveManager::init(dir.path())
+        .unwrap()
+        .load_game(&id)
+        .unwrap();
+    for game in [&fresh, &source] {
+        let buyer = game.teams.iter().find(|team| team.id == "buyer").unwrap();
+        assert_eq!(buyer.transfer_budget, 3_000_000);
+        assert_eq!(available_transfer_budget(game, buyer), 1_500_000);
+    }
+}
+
 /// Given a format-11 save that already stores the season limit
 /// When it is loaded
 /// Then transfer_budget is not lifted again
