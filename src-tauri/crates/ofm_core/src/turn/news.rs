@@ -769,7 +769,8 @@ pub(super) fn generate_weekly_digest_news(game: &mut Game, today: &str) {
 }
 
 /// Generate a match report news article for the completed fixture, if the player follows its
-/// competition: every club match in the world is played, and one article each would bury his own.
+/// competition: every club match in the world is played, and one article each would bury the news
+/// the player asked for.
 pub(super) fn generate_match_news(
     game: &mut Game,
     fixture_index: usize,
@@ -820,7 +821,6 @@ pub(super) fn generate_match_news(
     game.news.push(article);
 }
 
-/// After all matches in a matchday are simulated, generate roundup + standings news.
 /// The day's round-up and table of the competition in the legacy slot, if the player follows it.
 pub fn generate_matchday_news(game: &mut Game, today: &str) {
     let league = match &game.league {

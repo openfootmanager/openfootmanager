@@ -14,7 +14,7 @@
 //! * `DIVISION_WORLD`: the whole world as a season is about to start: the shares of S- and A-tier
 //!   seniors, their mean rating, the wonderkids, and who holds the stars.
 //!
-//! `scripts/division_spread.py` reads the openings and `scripts/division_seasons.py` the seasons. Every club is simulated in full.
+//! `scripts/division_spread.py` reads the openings and `scripts/division_seasons.py` the seasons.
 //!
 //! * `SPREAD_SEEDS`: an inclusive range, `21-32` by default (the tuning seeds; 71 to 82 are kept
 //!   for the final acceptance).

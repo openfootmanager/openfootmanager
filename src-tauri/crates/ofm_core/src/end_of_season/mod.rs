@@ -642,28 +642,13 @@ fn regenerate_competitions_for_new_season(
     game.sync_legacy_league();
 }
 
-/// Put the user's competitions back in scope after the ladder has moved their
-/// club between divisions.
+/// Has the career follow every competition the user's club now plays in: after the ladder has moved
+/// it between divisions, and when the user takes a job at another club. Otherwise the club's own
+/// matches would make no news, and the schedule screen would leave them out.
 ///
-/// `active_competition_ids` is the list of competitions the player chose to
-/// follow when the career started, and an empty list means all of them.
-/// Rollover already drops the ids of retired competitions, but nothing ever
-/// added the division a promoted or relegated club now plays in. The search
-/// for the user's fixture skips competitions he does not follow, so it could not see the user's own fixtures, fell through to
-/// the legacy `game.league` mirror, and ran their match against whichever
-/// competition happened to sort first — an English manager relegated to the
-/// second division was sent to an Argentine fixture.
-///
-/// `resolve_simulation_scope` applies this same rule when the career starts,
-/// and taking a new job calls this too — otherwise a manager appointed
-/// mid-career keeps a scope that never mentions their new club, and their own
-/// matches are played without them and make no news.
-///
-/// A competition is in scope only when its regions are too
-/// (`Game::competition_in_active_scope`), so each of the club's competitions
-/// brings the regions it needs, as at the career's start: a job in another
-/// region would otherwise leave the new league out (#1569). Either list,
-/// when empty, filters nothing and is left empty.
+/// A competition is followed only when its regions are too (`Game::competition_in_active_scope`), so
+/// each of the club's competitions brings the regions it needs, as `resolve_simulation_scope` has it
+/// at the career's start (#1569). An empty list follows everything and is left empty.
 pub fn refresh_user_competition_scope(game: &mut Game) {
     let Some(team_id) = game.manager.team_id.clone() else {
         return;

@@ -2,8 +2,8 @@
 //!
 //! `finish_live_match_day` completes the day *instead of* `process_day`, not after it. The two
 //! were separate copies of the same tail, and the live one was missing the steps that move the
-//! rest of the world: other competitions due today, national teams and the World Cup. Because a fixture is only ever due on an exact date match, anything skipped here
-//! was skipped for good.
+//! rest of the world: other competitions due today, national teams and the World Cup. Because a
+//! fixture is only ever due on an exact date match, anything skipped here was skipped for good.
 
 use chrono::Datelike;
 use domain::league::{

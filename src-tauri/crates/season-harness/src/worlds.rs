@@ -45,8 +45,7 @@ pub enum Scope {
     /// What a new career gets: the player's competitions and the regions they need.
     #[default]
     Followed,
-    /// No scope at all, which the game reads as "everything is active": every club fixture is
-    /// played by the match engine, and every club is simulated in full each day.
+    /// No scope at all, which the game reads as "everything is followed".
     Everything,
 }
 

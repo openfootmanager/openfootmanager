@@ -138,9 +138,9 @@ fn run_training_ground(game: &mut Game) {
 ///
 /// `process_day` and `finish_live_match_day` were two hand-maintained copies of this sequence,
 /// and the live one had drifted: it never simulated the other competitions due that day, the
-/// internationals or the World Cup. Because a fixture is only ever due on an
-/// exact date match, everything it skipped was skipped permanently. Sharing the tail means a step
-/// can no longer be in one ending and not the other.
+/// internationals or the World Cup. Because a fixture is only ever due on an exact date match,
+/// everything it skipped was skipped permanently. Sharing the tail means a step can no longer be in
+/// one ending and not the other.
 fn process_day_common(game: &mut Game, today: &str) {
     // AI clubs decide on their running-down contracts first, so a renewal made
     // on the day a contract ends lands before the expiry that would release him.
@@ -745,8 +745,8 @@ fn simulate_single_match_with_capture<F>(
     F: FnMut(StatsState),
 {
     // One match path. Every club fixture is played by the engine the player
-    // watches: eleven starters, a real bench, and a manager on
-    // both touchlines reading the game at the same checkpoints. It used to be
+    // watches: eleven starters, a real bench, and a manager on both touchlines
+    // reading the game at the same checkpoints. It used to be
     // `engine::simulate_with_rng`, a one-shot with no command loop — so no substitution
     // and no tactical change was possible in any match but the player's own.
     // Extra time, and the engine's own shootout, follow the one knockout
@@ -765,9 +765,8 @@ fn simulate_single_match_with_capture<F>(
         // player and no free agent: the world has run out of players, which
         // ordinary squad management exists to prevent. The day still finishes —
         // the fixture is settled by scoreline rather than left scheduled in the
-        // past. No board judges it:
-        // a side the kick-off could not field has fewer than eleven, so no
-        // Club OVR to set an expectation from (#1509).
+        // past. No board judges it: a side the kick-off could not field has fewer
+        // than eleven, so no Club OVR to set an expectation from (#1509).
         Err(error) => {
             log::error!(
                 "[turn] fixture {idx} could not be played live ({error}); settled by scoreline"

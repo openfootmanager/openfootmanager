@@ -162,8 +162,8 @@ fn a_squad_too_short_to_field_eleven_is_topped_up_from_the_injured() {
 // A match in a competition nobody follows is still a matchday
 //
 // A club that plays on a day does not train that day, whichever competition the match is in and
-// whether or not the player follows it (#869): its eleven spend condition
-// on the match, and none is restored.
+// whether or not the player follows it (#869): its eleven spend condition on the match, and none is
+// restored.
 // ---------------------------------------------------------------------------
 
 /// Given two tired clubs with a match today in a league the player does not follow, on a rest day

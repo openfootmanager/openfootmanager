@@ -46,8 +46,8 @@ pub(crate) fn club_strength(game: &Game, club_id: &str, lookups: Option<&Matchda
 /// rated on its best eleven by OVR ([`best_eleven_strength`]).
 ///
 /// Asked for each of `club_ids` at once, with the world's matchday lookups found once and its
-/// players grouped by club once, not scanned again for every club. A club named twice is rated once, and no club at all costs nothing: a
-/// save load asks with an empty list when nothing is stranded.
+/// players grouped by club once, not scanned again for every club. A club named twice is rated once,
+/// and no club at all costs nothing: a save load asks with an empty list when nothing is stranded.
 pub(crate) fn club_strengths<'a>(
     game: &Game,
     club_ids: impl IntoIterator<Item = &'a str>,

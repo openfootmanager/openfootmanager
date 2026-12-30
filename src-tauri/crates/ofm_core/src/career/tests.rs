@@ -235,7 +235,7 @@ fn the_simulation_scope_follows_the_chosen_club() {
     for id in brazilian {
         assert!(
             !game.active_competition_ids.contains(&id),
-            "{id} should not be simulated in full"
+            "{id} should not be followed"
         );
     }
     let english = competitions_only_of(&game, "eng-");
@@ -243,7 +243,7 @@ fn the_simulation_scope_follows_the_chosen_club() {
     for id in english {
         assert!(
             game.active_competition_ids.contains(&id),
-            "{id} should be simulated in full"
+            "{id} should be followed"
         );
     }
 }

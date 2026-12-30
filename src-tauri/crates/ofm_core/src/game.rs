@@ -637,7 +637,7 @@ impl Game {
     }
 
     /// Whether the player follows `competition`: it and its region are among those the career
-    /// chose. It decides what he is told about, never how a match is played. An empty set follows
+    /// chose. It decides what the news covers, never how a match is played. An empty set follows
     /// everything, as in a world that never chose.
     pub fn competition_in_active_scope(&self, competition: &League) -> bool {
         let region_selected = self.active_region_ids.is_empty()
