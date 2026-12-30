@@ -3,7 +3,7 @@ use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs;
 use std::io::{Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use ofm_core::game::Game;
@@ -168,6 +168,14 @@ pub fn compute_checksum(path: &Path) -> Result<String, String> {
     }
     let result = hasher.finalize();
     Ok(result.iter().map(|byte| format!("{:02x}", byte)).collect())
+}
+
+/// The file `db_filename` names in `dir`, or `None` when the name reaches outside it (a path, `..`).
+/// An index is read, never trusted to point anywhere else: joining an absolute path to a folder
+/// drops the folder (#1709).
+pub(crate) fn file_in(dir: &Path, db_filename: &str) -> Option<PathBuf> {
+    let name = Path::new(db_filename);
+    (name.file_name() == Some(name.as_os_str())).then(|| dir.join(name))
 }
 
 /// Load save index from a JSON file. Returns None if the file doesn't exist.
@@ -402,7 +410,11 @@ pub(crate) fn check_unread_files_again(
 ) -> bool {
     let mut changed = false;
     for file_name in std::mem::take(&mut index.unread_files) {
-        let path = saves_dir.join(&file_name);
+        let Some(path) = file_in(saves_dir, &file_name) else {
+            log::warn!("[save_index] {file_name} is no file of the saves folder; no longer named");
+            changed = true;
+            continue;
+        };
         match presence(fs::symlink_metadata(&path)) {
             Presence::RegularFile => {}
             Presence::Gone => {
@@ -478,10 +490,13 @@ fn list_beside_the_listed_copy(
     // file but not the index), the file's own time is what the read-again copy is weighed against.
     let mut listed_file_played_at = None;
     if let Some(listed) = index.saves.iter().find(|listed| listed.id == entry.id) {
-        let listed_path = saves_dir.join(&listed.db_filename);
-        let listed_loads = match presence(fs::symlink_metadata(&listed_path)) {
-            Presence::RegularFile => {
-                match check_without_writing(&listed_path, &listed.db_filename, scratch) {
+        let listed_path = file_in(saves_dir, &listed.db_filename);
+        let stands_there = listed_path
+            .as_ref()
+            .map_or(Presence::Gone, |path| presence(fs::symlink_metadata(path)));
+        let listed_loads = match (stands_there, &listed_path) {
+            (Presence::RegularFile, Some(listed_path)) => {
+                match check_without_writing(listed_path, &listed.db_filename, scratch) {
                     Checked::Listed(as_held, loads) => {
                         listed_file_played_at = Some(as_held.last_played_at);
                         loads
@@ -490,8 +505,8 @@ fn list_beside_the_listed_copy(
                     Checked::Unread(_) => return false,
                 }
             }
-            Presence::Gone => false,
-            Presence::Unknown => return false,
+            (Presence::Unknown, _) => return false,
+            _ => false,
         };
         loadable.insert(listed.db_filename.clone(), listed_loads);
     }
@@ -506,14 +521,18 @@ fn list_beside_the_listed_copy(
     true
 }
 
-/// The manager's and the team's names in the save in the regular file `path`, read from a copy as
+/// The manager's and the team's names in the save `file_name` in `saves_dir`, read from a copy as
 /// a rebuild reads it, so the file is left as it is (#1640). `None` when it cannot be read just
-/// now, or holds no career.
-pub(crate) fn names_read_without_writing(path: &Path, file_name: &str) -> Option<(String, String)> {
-    if presence(fs::symlink_metadata(path)) != Presence::RegularFile {
+/// now, holds no career, or is no regular file of that folder.
+pub(crate) fn names_read_without_writing(
+    saves_dir: &Path,
+    file_name: &str,
+) -> Option<(String, String)> {
+    let path = file_in(saves_dir, file_name)?;
+    if presence(fs::symlink_metadata(&path)) != Presence::RegularFile {
         return None;
     }
-    match check_without_writing(path, file_name, tempfile::tempdir) {
+    match check_without_writing(&path, file_name, tempfile::tempdir) {
         Checked::Listed(entry, _) => Some((entry.manager_name, entry.team_name)),
         Checked::NotASave(_) | Checked::Unread(_) => None,
     }
