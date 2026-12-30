@@ -613,3 +613,45 @@ fn an_open_player_lowers_the_asking_price_by_a_tenth() {
 
     assert_eq!(asking, 1_100_000);
 }
+
+/// Given a fringe player, when morale rises past 40, then the seller's discount ends.
+#[test]
+fn the_seller_discounts_a_player_at_forty() {
+    let mut game = make_game();
+    let player = &mut game.players[0];
+    let fees = [40, 41].map(|morale| {
+        player.morale = morale;
+        super::minimum_acceptable_fee(
+            game.clock.current_date.date_naive(),
+            player,
+            &game.teams[0],
+            &game.teams[1],
+        )
+    });
+    assert_eq!(fees, [690_000, 720_000]);
+}
+
+/// Given a buying club, when morale crosses 45, then the incoming bid discount ends.
+#[test]
+fn the_buyer_discounts_a_player_through_forty_five() {
+    let mut game = make_game();
+    let player = &mut game.players[0];
+    let fees = [45, 46].map(|morale| {
+        player.morale = morale;
+        super::suggested_incoming_fee(game.clock.current_date.date_naive(), player)
+    });
+    assert_eq!(fees, [570_000, 600_000]);
+}
+
+/// Given a listed loan, when morale rises past 55, then interest loses five points.
+#[test]
+fn loan_interest_is_higher_through_fifty_five() {
+    let mut game = make_game();
+    let player = &mut game.players[0];
+    player.loan_listed = true;
+    let [lower, higher] = [55, 56].map(|morale| {
+        player.morale = morale;
+        super::incoming_loan_interest_score(player)
+    });
+    assert_eq!(lower, higher + 5);
+}

@@ -1,5 +1,5 @@
 use crate::game::Game;
-use crate::match_day_eligibility::{club_players, match_day_eligible_players};
+use crate::match_day_eligibility::{club_players, eligible_among, match_day_eligible_players};
 use crate::rated_tone::RatedTone;
 use domain::player::Player;
 use domain::team::TrainingSchedule;
@@ -106,6 +106,8 @@ pub struct SquadFitness {
     /// How to paint the average: the band of the whole number the screens show for it, so the
     /// word and the figure beside it never disagree.
     pub average_status: Option<ConditionStatus>,
+    /// Training includes injured seniors and called-up youth in morale, even when unfit.
+    pub average_morale: Option<u8>,
     /// Players below 40, the critical ones among them.
     pub exhausted_count: usize,
     /// Players below 25.
@@ -117,8 +119,8 @@ pub struct SquadFitness {
 
 /// The club's healthy first-team players: the match-day pool (seniors and called-up youth) without
 /// anyone injured. Injured players are not in the squad that can play, so they are not counted.
-fn healthy_first_team<'a>(game: &'a Game, team_id: &str) -> Vec<&'a Player> {
-    match_day_eligible_players(&game.players, team_id)
+fn healthy_first_team(eligible: Vec<&Player>) -> Vec<&Player> {
+    eligible
         .into_iter()
         .filter(|player| player.injury.is_none())
         .collect()
@@ -126,7 +128,20 @@ fn healthy_first_team<'a>(game: &'a Game, team_id: &str) -> Vec<&'a Player> {
 
 /// The squad fitness summary for `team_id`.
 pub fn squad_fitness(game: &Game, team_id: &str) -> SquadFitness {
-    let healthy = healthy_first_team(game, team_id);
+    let club = club_players(&game.players, team_id);
+    let eligible = eligible_among(&club);
+    let first_team = club
+        .iter()
+        .filter(|player| player.squad_role == domain::player::SquadRole::Senior)
+        .chain(
+            eligible
+                .iter()
+                .filter(|player| player.squad_role == domain::player::SquadRole::Youth),
+        );
+    let (sum, count) = first_team.fold((0usize, 0usize), |(sum, count), p| {
+        (sum + usize::from(p.morale), count + 1)
+    });
+    let healthy = healthy_first_team(eligible);
     let status_of = |player: &&Player| fitness_status(player.condition);
     let average_condition = (!healthy.is_empty()).then(|| {
         healthy.iter().map(|p| f64::from(p.condition)).sum::<f64>() / healthy.len() as f64
@@ -134,6 +149,7 @@ pub fn squad_fitness(game: &Game, team_id: &str) -> SquadFitness {
     SquadFitness {
         players: healthy.len(),
         average_condition,
+        average_morale: (count != 0).then(|| ((sum + count / 2) / count) as u8),
         // An average of u8 conditions rounds back into u8's range.
         average_status: average_condition.map(|average| condition_status(average.round() as u8)),
         exhausted_count: healthy
@@ -144,7 +160,7 @@ pub fn squad_fitness(game: &Game, team_id: &str) -> SquadFitness {
             .iter()
             .filter(|p| status_of(p) == FitnessStatus::Critical)
             .count(),
-        statuses: club_players(&game.players, team_id)
+        statuses: club
             .into_iter()
             .map(|player| (player.id.clone(), condition_status(player.condition)))
             .collect(),
@@ -217,12 +233,13 @@ pub fn check_squad_fitness_warnings(game: &mut Game) {
 
     // Critical: multiple players below 25 condition
     if critical_count >= 3 {
-        let exhausted_names: Vec<String> = healthy_first_team(game, &user_team_id)
-            .iter()
-            .filter(|p| fitness_status(p.condition) == FitnessStatus::Critical)
-            .take(5)
-            .map(|p| format!("{} ({}%)", p.match_name, p.condition))
-            .collect();
+        let exhausted_names: Vec<String> =
+            healthy_first_team(match_day_eligible_players(&game.players, &user_team_id))
+                .iter()
+                .filter(|p| fitness_status(p.condition) == FitnessStatus::Critical)
+                .take(5)
+                .map(|p| format!("{} ({}%)", p.match_name, p.condition))
+                .collect();
 
         let mut msg = InboxMessage::new(msg_id, String::new(), String::new(), sender_name, date)
             .with_category(MessageCategory::Training)

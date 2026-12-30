@@ -256,9 +256,6 @@
     "viewAll": "Alle anzeigen",
     "noMessages": "Keine aktuellen Nachrichten.",
     "unreadMessages": "{{count}} ungelesene Nachricht(en)",
-    "playerMomentum": "Spielerdynamik",
-    "inForm": "In Form",
-    "lowMorale": "Niedrige Moral",
     "winningStreak": "Siegesserie!",
     "losingStreak": "Niederlagenserie",
     "unbeatenRun": "Ungeschlagen",
@@ -1032,7 +1029,6 @@
     "responsibilities": "Verantwortlichkeiten",
     "noSpecialRoles": "Keine Sonderrollen",
     "moraleLevels": {
-      "superb": "Hervorragend",
       "veryGood": "Sehr gut",
       "good": "Gut",
       "okay": "Okay",
@@ -3692,7 +3688,7 @@
       },
       "moodReport": {
         "subject": "Kabinenbericht — Stimmung: {{mood}}",
-        "body": "Hier ist Ihr wöchentlicher Kabinenbericht:\n\n• Gesamtstimmung: {{mood}} (Ø Moral: {{avgMorale}})\n• Spieler mit hoher Stimmung (80+): {{highCount}}\n• Spieler mit niedriger Moral (<40): {{lowCount}}\n• Gesamtkader: {{total}}"
+        "body": "Hier ist Ihr wöchentlicher Kabinenbericht:\n\n• Gesamtstimmung: {{mood}} (Ø Moral: {{avgMorale}})\n• Spieler mit hoher Stimmung: {{highCount}}\n• Spieler mit niedriger Moral: {{lowCount}}\n• Gesamtkader: {{total}}"
       },
       "boardConfidence": {
         "subject": "Vorstandssitzung — Ergebnisse unter Beobachtung",

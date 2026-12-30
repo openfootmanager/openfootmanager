@@ -152,6 +152,7 @@ export function createSquadFitness(overrides: Partial<SquadFitness> = {}): Squad
   return {
     players: 11,
     average_condition: averageCondition,
+    average_morale: 70,
     // As the backend has it: the band of the average, and none without an average.
     average_status:
       averageCondition === null ? null : createConditionStatus(backendBandOf(averageCondition)),

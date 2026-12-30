@@ -256,9 +256,6 @@
     "viewAll": "Tümünü Gör",
     "noMessages": "Son mesaj yok.",
     "unreadMessages": "{{count}} okunmamış mesaj",
-    "playerMomentum": "Oyuncu Formu",
-    "inForm": "Formda",
-    "lowMorale": "Düşük moral",
     "winningStreak": "Galibiyet serisi",
     "losingStreak": "Mağlubiyet serisi",
     "unbeatenRun": "Yenilmezlik serisi",
@@ -1027,7 +1024,6 @@
     "naturalFit": "Doğal mevki",
     "adaptedFit": "Orada oynayabilir",
     "moraleLevels": {
-      "superb": "Muhteşem",
       "veryGood": "Çok İyi",
       "good": "İyi",
       "okay": "İdare Eder",
@@ -3692,7 +3688,7 @@
       },
       "moodReport": {
         "subject": "Soyunma Odası Raporu — Hava: {{mood}}",
-        "body": "İşte haftalık soyunma odası raporunuz:\n\n• Genel hava: {{mood}} (ort. moral: {{avgMorale}})\n• Morali yüksek oyuncular (80+): {{highCount}}\n• Morali düşük oyuncular (<40): {{lowCount}}\n• Toplam kadro: {{total}}"
+        "body": "İşte haftalık soyunma odası raporunuz:\n\n• Genel hava: {{mood}} (ort. moral: {{avgMorale}})\n• Morali yüksek oyuncular: {{highCount}}\n• Morali düşük oyuncular: {{lowCount}}\n• Toplam kadro: {{total}}"
       },
       "boardConfidence": {
         "subject": "Yönetim Toplantısı — Sonuçlar Mercek Altında",

@@ -7,6 +7,10 @@ import type { ConditionStatus } from "../../../store/types";
 import type { EnginePlayerData } from "../types";
 import { BenchTable, XiTable } from "./PlayerTables";
 
+vi.mock("../../../hooks/useMoraleBands", () => ({
+  useMoraleBands: () => ({ 62: { label_key: "tactics.moraleLevels.poor", tone: "low" } }),
+}));
+
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
   useTranslation: () => ({
@@ -260,6 +264,19 @@ describe("XiTable", () => {
     expect(screen.getByRole("button", { name: /Fullback/ })).toHaveFocus();
   });
 
+  /** Given a narrow table, when the morale column folds, then the header and number share a breakpoint and the row still names the level. */
+  it("returns morale space to the player name below 24rem", () => {
+    xiTable();
+    const row = screen.getByRole("button", { name: /Fullback/ });
+    const header = screen.getByText("substitutions.moraleColumn");
+    const cell = within(row).getByTitle(/62 · Poor/);
+    for (const element of [header, cell.parentElement]) {
+      expect(element).toHaveClass("hidden", "@[24rem]:block");
+    }
+    expect(row).toHaveClass("grid-cols-[1.5rem_2.25rem_minmax(0,1fr)_5.5rem_2.25rem]");
+    expect(row).toHaveAccessibleName(/Poor/);
+  });
+
   /**
    * Given the backend has a morale for one player and none for the others
    * When the table is drawn
@@ -269,9 +286,12 @@ describe("XiTable", () => {
     xiTable();
 
     expect(screen.getByRole("button", { name: /Fullback/ })).toHaveAccessibleName(
-      /substitutions\.moraleValue.*62/,
+      /substitutions\.moraleValue.*62.*Poor/,
     );
     expect(screen.getByRole("button", { name: /Keeper/ })).not.toHaveAccessibleName(/moraleValue/);
+    const cell = screen.getByTitle("common.morale · 62 · Poor");
+    expect(cell).toHaveTextContent("62");
+    expect(cell).toHaveClass("text-tone-low");
   });
 
   /**

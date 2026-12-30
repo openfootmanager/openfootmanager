@@ -1,8 +1,17 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { i18nReady } from "../../i18n";
 import type { PlayerData } from "../../store/gameStore";
 import type { TacticsLineup } from "../../store/generated/TacticsLineup";
 import TacticsPlayerTable from "./TacticsPlayerTable";
+
+beforeAll(async () => {
+  await i18nReady;
+});
+
+vi.mock("../../hooks/useMoraleBands", () => ({
+  useMoraleBands: () => ({ 70: { label_key: "tactics.moraleLevels.poor", tone: "low" } }),
+}));
 
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
@@ -106,6 +115,12 @@ function renderTable(overrides: Partial<Parameters<typeof TacticsPlayerTable>[0]
 }
 
 describe("TacticsPlayerTable", () => {
+  /** Given a supplied grade for 70, when the lineup opens, then the numeric cells name that grade. */
+  it("names the supplied morale level", () => {
+    renderTable();
+    expect(screen.getAllByRole("img", { name: "70 · Poor" })[0]).toHaveClass("text-tone-low");
+  });
+
   /**
    * Given the table
    * When it is drawn
