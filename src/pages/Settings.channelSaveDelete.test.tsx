@@ -46,7 +46,7 @@ function backend({
     if (command === "get_bytes_kept_from_before_upgrades") return copies();
     if (command === "delete_career_played_on_there") {
       if (refusal !== undefined) throw refusal;
-      if (outcome === "deleted") listed = [];
+      if (outcome === "deleted" || outcome === "missing") listed = [];
       return outcome;
     }
     return undefined;
@@ -231,6 +231,19 @@ describe("Settings: careers further along in the other build", () => {
     fireEvent.click(await confirmButton());
 
     expect(await screen.findByRole("status")).toHaveTextContent(message);
+  });
+
+  /** Given an old offer, when another window has deleted the career, then it is reported missing by name. */
+  it("says a career deleted elsewhere is missing here", async () => {
+    backend({ outcome: "missing" });
+    render(<CareersPlayedOnThereSetting />);
+    fireEvent.click(await screen.findByRole("button", { name: /channelSaveDelete.deleteLabel/ }));
+    fireEvent.click(await confirmButton());
+
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      'be.error.saveNotFound {"saveId":"Treble"}',
+    );
+    await waitFor(() => expect(screen.queryByRole("listitem")).toBeNull());
   });
 
   /**

@@ -32,6 +32,8 @@ pub struct CareersPlayedOnThere {
 #[serde(rename_all = "snake_case")]
 pub enum DeleteHereOutcome {
     Deleted,
+    /// The save or its index entry was already gone when the player confirmed.
+    Missing,
     /// The career is open in this window, so it stays.
     StillOpen,
     /// No longer played on there more recently than here (played on here since the list was
@@ -73,26 +75,28 @@ pub(crate) fn delete_career_played_on_there_internal(
     // list. A save made after this read is not held back by the import lock, which ordinary
     // saving does not take; the window that remains is the delete itself.
     let here = own_saves.saves_on_disk()?;
-    let still_behind = here
-        .iter()
-        .find(|entry| entry.id == save_id)
-        .is_some_and(|entry| {
-            !played_on_there(
-                std::slice::from_ref(entry),
-                own_saves.saves_dir(),
-                &folders.other_saves(),
-            )
-            .is_empty()
+    let Some(entry) = here.iter().find(|entry| entry.id == save_id) else {
+        return Ok(DeleteHereOutcome::Missing);
+    };
+    if played_on_there(
+        std::slice::from_ref(entry),
+        own_saves.saves_dir(),
+        &folders.other_saves(),
+    )
+    .is_empty()
+    {
+        return Ok(if entry.file_is_missing(own_saves.saves_dir()) {
+            DeleteHereOutcome::Missing
+        } else {
+            DeleteHereOutcome::NotPlayedOnThere
         });
-    if !still_behind {
-        return Ok(DeleteHereOutcome::NotPlayedOnThere);
     }
     // Select the file from the current listing before deleting it.
     own_saves.reread_index()?;
     Ok(if delete_save_internal(state, own_saves, save_id)? {
         DeleteHereOutcome::Deleted
     } else {
-        DeleteHereOutcome::NotPlayedOnThere
+        DeleteHereOutcome::Missing
     })
 }
 
@@ -673,6 +677,44 @@ mod tests {
 
         assert_eq!(outcome, DeleteHereOutcome::NotPlayedOnThere);
         assert!(stable_dir.join(format!("{id}.db")).exists());
+    }
+
+    /// Given a delete offer, when another window deletes the save before confirmation,
+    /// then the old offer reports it missing.
+    #[test]
+    fn a_career_deleted_in_another_window_is_missing_here() {
+        let machine = Machine::new();
+        let id = played_on_in_the_nightly(&machine);
+        let mut here = machine.saves(ReleaseChannel::Stable);
+        assert_eq!(stable_list(&machine).careers[0].save_id, id);
+        assert!(machine
+            .saves(ReleaseChannel::Stable)
+            .delete_save(&id)
+            .unwrap());
+
+        let outcome = delete_career_played_on_there_internal(
+            &machine.folders(ReleaseChannel::Stable),
+            &StateManager::new(),
+            &mut here,
+            &id,
+        )
+        .unwrap();
+
+        assert_eq!(outcome, DeleteHereOutcome::Missing);
+    }
+
+    /// Given a stale index, when the local file is already gone, then it cannot be kept.
+    #[test]
+    fn a_missing_file_is_missing_even_if_still_indexed() {
+        let machine = Machine::new();
+        let id = played_on_in_the_nightly(&machine);
+        let path = machine
+            .saves(ReleaseChannel::Stable)
+            .save_db_path(&id)
+            .unwrap();
+        std::fs::remove_file(path).unwrap();
+
+        assert_eq!(delete_in_stable(&machine, &id), DeleteHereOutcome::Missing);
     }
 
     /// Given a stable career played on in the nightly, whose copy there was then removed,

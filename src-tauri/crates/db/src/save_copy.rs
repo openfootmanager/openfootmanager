@@ -321,7 +321,8 @@ fn copy_saves_into_scope(
             }));
         return report;
     }
-    let here = manager.list_saves().to_vec();
+    let mut here = manager.list_saves().to_vec();
+    here.retain(|entry| !entry.file_is_missing(manager.saves_dir()));
     set_aside_played_since(&mut plan, &here, source.channel);
     let base_listed = |filename: &str| here.iter().any(|own| own.db_filename == filename);
     for save in plan.copyable {

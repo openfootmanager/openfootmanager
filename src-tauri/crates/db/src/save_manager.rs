@@ -622,7 +622,10 @@ impl SaveManager {
         // build's while its format is newer; and a career that reads back, which an index rebuild
         // does not need but a copy that promises a playable save does.
         check_loadable(db_path)?;
-        self.save_index.record_if_absent(entry)
+        // The importer only adopts an existing file if it was unlisted. A listed
+        // destination here was absent and has just been published without replacing anything.
+        let replacing_missing = self.lists_save_file(&entry.db_filename);
+        self.save_index.record_if_absent(entry, replacing_missing)
     }
 
     pub fn load_saves(&mut self) -> Result<Vec<SaveEntry>, String> {

@@ -34,6 +34,12 @@ pub struct SaveEntry {
 }
 
 impl SaveEntry {
+    /// A delete can remove the file but fail to write the index. An error inspecting
+    /// a file is not evidence that it is gone.
+    pub fn file_is_missing(&self, saves_dir: &Path) -> bool {
+        matches!(named_file(saves_dir, &self.db_filename), NamedFile::Free(_))
+    }
+
     pub(crate) fn play_time(&self) -> Option<chrono::DateTime<chrono::FixedOffset>> {
         chrono::DateTime::parse_from_rfc3339(&self.last_played_at).ok()
     }

@@ -195,23 +195,30 @@ impl SaveIndexManager {
     }
 
     pub fn record_new_save(&mut self, entry: SaveEntry) -> Result<(), String> {
-        if self.record_if_absent(entry)? {
+        if self.record_if_absent(entry, false)? {
             Ok(())
         } else {
             Err(SAVE_INDEX_WRITE_ERROR.to_string())
         }
     }
 
-    pub(crate) fn record_if_absent(&mut self, entry: SaveEntry) -> Result<bool, String> {
+    pub(crate) fn record_if_absent(
+        &mut self,
+        entry: SaveEntry,
+        replacing_missing: bool,
+    ) -> Result<bool, String> {
         let mut disk = self.read_for_write()?;
         if let Some(listed) = disk.index.find(&entry.id) {
             let same_file = listed.db_filename == entry.db_filename;
-            if !same_file || !disk.was_rebuilt() {
+            // A fresh copy can replace a missing file whose old entry survived a delete.
+            // Only replace that exact entry, never a save published since the copy began.
+            let stale = replacing_missing && self.find(&entry.id) == Some(listed);
+            if !same_file || !(disk.was_rebuilt() || stale) {
                 self.index = disk.index;
                 self.index_needs_rebuild = false;
                 return Ok(same_file);
             }
-            // Our scan found the file just created. Only the caller knows its copy origin.
+            // Only the caller knows the new file's copy origin.
             disk.index.remove(&entry.id);
         }
         disk.index.add(entry);
