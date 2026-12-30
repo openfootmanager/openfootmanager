@@ -156,6 +156,49 @@ fn a_career_of_an_older_save_format_is_copied() {
     assert_holds(&saves.copy(&format), &before);
 }
 
+/// Given a career that only its save format makes older, with two copies of earlier play
+/// When the player loads it and the upgraded career can't be written, and then when it can
+/// Then the failure leaves all three copies, and the success the oldest and the newest.
+#[test]
+fn an_upgraded_career_that_is_not_written_drops_no_copy() {
+    let saves = Saves::new();
+    saves.manager().load_game(SAVE_ID).expect("it loads");
+    let another = saves.copy("v26.1-2");
+    fs::create_dir_all(another.parent().unwrap()).unwrap();
+    fs::copy(saves.copy("v26.1"), &another).unwrap();
+    play_until(&another, "2026-01-02T18:00:00+00:00");
+    let conn = Connection::open(saves.career()).unwrap();
+    conn.execute_batch(
+        "UPDATE game_meta SET save_format_version = 9, last_played_at = '2026-08-02T18:00:00+00:00';
+         CREATE TRIGGER refused BEFORE INSERT ON game_meta
+         BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+    )
+    .unwrap();
+    let schema: i64 = conn
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .unwrap();
+    drop(conn);
+    let of_the_failure = format!("v{schema}.9");
+
+    assert_eq!(
+        saves.manager().load_game(SAVE_ID).err().as_deref(),
+        Some("be.error.saveLoad.notLoadedAfterUpgrade")
+    );
+    assert_eq!(
+        saves.formats_kept(),
+        ["v26.1", "v26.1-2", of_the_failure.as_str()]
+    );
+
+    Connection::open(saves.career())
+        .unwrap()
+        .execute("DROP TRIGGER refused", [])
+        .unwrap();
+    saves.manager().load_game(SAVE_ID).expect("it loads now");
+    // Without the trigger the file is no longer what the last copy holds, so there is another.
+    let newest = format!("v{schema}.9-2");
+    assert_eq!(saves.formats_kept(), ["v26.1", newest.as_str()]);
+}
+
 /// Given an older career, and something in the way of the folder for copies
 /// When the player loads it
 /// Then it is refused with the reason, and nothing about it changes.

@@ -84,7 +84,10 @@ fn needs_upgrade(conn: &Connection) -> rusqlite::Result<bool> {
 /// the copy to the upgrade: on Unix, closing any handle to a file drops the locks this process has
 /// on it, and reading the file to copy and compare it opens several. So the upgrade itself looks,
 /// inside its own transaction, and undoes itself when the career was written since.
-fn upgrade_career(conn: &mut Connection, path: &Path) -> Result<(), SaveLoadError> {
+///
+/// The answer is that copy when the upgrade is not finished: a career of an older save format is only
+/// in this build's once the game in it is written ([`GameDatabase::career_written`]).
+fn upgrade_career(conn: &mut Connection, path: &Path) -> Result<Option<KeptCopy>, SaveLoadError> {
     upgrade_once_kept(conn, path, before_upgrade::keep)
 }
 
@@ -92,7 +95,7 @@ fn upgrade_once_kept(
     conn: &mut Connection,
     path: &Path,
     keep: impl FnOnce(&Path, Option<Format>) -> Result<KeptCopy, SaveLoadError>,
-) -> Result<(), SaveLoadError> {
+) -> Result<Option<KeptCopy>, SaveLoadError> {
     let unreadable = |e: rusqlite::Error| {
         error!("[game_db] cannot tell the format of {path:?}: {e}");
         SaveLoadError::Corrupted
@@ -102,7 +105,7 @@ fn upgrade_once_kept(
     let as_copied = data_version_of(conn).map_err(unreadable)?;
     let upgrading_from = Format::read(conn).map_err(unreadable)?;
     if !needs_upgrade(conn).map_err(unreadable)? {
-        return upgrade(conn).map_err(|e| {
+        return upgrade(conn).map(|()| None).map_err(|e| {
             error!("[game_db] migration failed for {path:?}: {e}");
             upgrade_failure(&e)
         });
@@ -113,8 +116,11 @@ fn upgrade_once_kept(
         return Err(SaveLoadError::InUse);
     }
     upgrade_as_copied(conn, path, as_copied)?;
+    if needs_upgrade(conn).unwrap_or(true) {
+        return Ok(Some(kept));
+    }
     before_upgrade::drop_copies_in_between(path, &kept);
-    Ok(())
+    Ok(None)
 }
 
 /// Upgrade the career once its copy is kept, unless it was written since `as_copied` was read.
@@ -239,6 +245,8 @@ pub(crate) fn check_save_before_migrating(path: &Path) -> Result<(), SaveLoadErr
 pub struct GameDatabase {
     conn: Connection,
     path: Option<PathBuf>,
+    /// The copy kept of a career whose upgrade is only finished once its game is written.
+    upgrading_from: Option<KeptCopy>,
 }
 
 impl GameDatabase {
@@ -262,7 +270,7 @@ impl GameDatabase {
         {
             verify_layout_matches_version(&conn, older, path).map_err(|error| error.i18n_key())?;
         }
-        upgrade_career(&mut conn, path).map_err(|error| match error {
+        let upgrading_from = upgrade_career(&mut conn, path).map_err(|error| match error {
             SaveLoadError::Corrupted => GAME_DATABASE_MIGRATION_FAILED.to_string(),
             other => other.i18n_key(),
         })?;
@@ -270,6 +278,7 @@ impl GameDatabase {
         Ok(Self {
             conn,
             path: Some(path.to_path_buf()),
+            upgrading_from,
         })
     }
 
@@ -294,6 +303,7 @@ impl GameDatabase {
         Ok(Self {
             conn,
             path: Some(copy.to_path_buf()),
+            upgrading_from: None,
         })
     }
 
@@ -311,6 +321,7 @@ impl GameDatabase {
         Ok(Self {
             conn,
             path: Some(copy.to_path_buf()),
+            upgrading_from: None,
         })
     }
 
@@ -321,11 +332,12 @@ impl GameDatabase {
         debug!("[game_db] opening save at {:?}", path);
         keep_if_cut_short(path)?;
         let mut conn = open_unmigrated_save(path)?;
-        upgrade_career(&mut conn, path)?;
+        let upgrading_from = upgrade_career(&mut conn, path)?;
         info!("[game_db] save ready at {:?}", path);
         Ok(Self {
             conn,
             path: Some(path.to_path_buf()),
+            upgrading_from,
         })
     }
 
@@ -342,7 +354,11 @@ impl GameDatabase {
             GAME_DATABASE_MIGRATION_FAILED.to_string()
         })?;
 
-        Ok(Self { conn, path: None })
+        Ok(Self {
+            conn,
+            path: None,
+            upgrading_from: None,
+        })
     }
 
     /// Shrink a file that is at least a quarter free space, as a migration that rewrites a large
@@ -367,6 +383,14 @@ impl GameDatabase {
         match self.conn.execute_batch("VACUUM") {
             Ok(()) => info!("[game_db] reclaimed {free} free pages of {all}"),
             Err(e) => error!("[game_db] could not reclaim {free} free pages of {all}: {e}"),
+        }
+    }
+
+    /// The game was written here in this build's save format, and that write is committed. It
+    /// finishes an upgrade, so only now can the copies it makes needless go.
+    pub(crate) fn career_written(&self) {
+        if let (Some(path), Some(kept)) = (&self.path, &self.upgrading_from) {
+            before_upgrade::drop_copies_in_between(path, kept);
         }
     }
 
@@ -773,6 +797,7 @@ mod tests {
             write_from_another_window(save);
             Ok(kept)
         })
+        .map(|_| ())
     }
 
     /// Given an older save, and another window that writes to it once its copy is kept
@@ -796,12 +821,13 @@ mod tests {
     }
 
     /// Given an older career with two copies of earlier play
-    /// When its upgrade fails since another window writes to it after the copy, and then succeeds
-    /// Then the failure drops none of them, and the success all between the oldest and the one of what
-    ///      that window wrote.
+    /// When its upgrade fails since another window writes to it after the copy, then only its tables
+    ///      are upgraded, and then the player loads it
+    /// Then none is dropped until the load has written the career. That drops all between the oldest
+    ///      and the one of what that window wrote.
     #[test]
     fn copies_are_only_dropped_once_the_upgrade_has_succeeded() {
-        let (_saves, career) = crate::v020_saves::v020_saves();
+        let (saves, career) = crate::v020_saves::v020_saves();
         before_upgrade::plant_copy(&career, "v26.1", "2026-01-01T18:00:00+00:00");
         before_upgrade::plant_copy(&career, "v26.1-2", "2026-01-02T18:00:00+00:00");
 
@@ -817,7 +843,45 @@ mod tests {
         drop(GameDatabase::open_save(&career).expect("nobody writes to it now"));
         assert_eq!(
             before_upgrade::folders_of_copies(&career),
+            ["v26.1", "v26.1-2", "v26.1-3", "v26.1-4"]
+        );
+
+        crate::save_manager::SaveManager::init(saves.path())
+            .unwrap()
+            .load_game(crate::v020_saves::SAVE_ID)
+            .expect("it loads");
+        assert_eq!(
+            before_upgrade::folders_of_copies(&career),
             ["v26.1", "v26.1-4"]
+        );
+    }
+
+    /// Given a career that only its tables make older, with two copies of earlier play
+    /// When it is opened
+    /// Then that is the whole upgrade, and the copy between the oldest and the one just made goes.
+    #[test]
+    fn an_upgrade_of_the_tables_alone_is_finished_by_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = save_claiming_version(
+            dir.path(),
+            MIGRATION_COUNT - 1,
+            &format!(
+                "INSERT INTO game_meta (save_id, save_name, manager_id, start_date, game_date,
+                    last_played_at, save_format_version)
+                 VALUES ('s', 'S', 'm', '2026-07-01', '2026-07-01', '2026-08-02',
+                    {CURRENT_SAVE_FORMAT_VERSION})"
+            ),
+        );
+        let format = format!("v{}.{CURRENT_SAVE_FORMAT_VERSION}", MIGRATION_COUNT - 1);
+        let numbered = |number: u32| format!("{format}-{number}");
+        before_upgrade::plant_copy(&path, &format, "2026-01-01T18:00:00+00:00");
+        before_upgrade::plant_copy(&path, &numbered(2), "2026-01-02T18:00:00+00:00");
+
+        drop(GameDatabase::open_save(&path).expect("it opens"));
+
+        assert_eq!(
+            before_upgrade::folders_of_copies(&path),
+            [format.clone(), numbered(3)]
         );
     }
 

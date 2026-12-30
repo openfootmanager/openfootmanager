@@ -43,6 +43,7 @@ impl GamePersistenceWriter {
         transaction
             .commit()
             .map_err(|_| game_persistence_write_error())?;
+        db.career_written();
         Ok(())
     }
 
@@ -62,6 +63,7 @@ impl GamePersistenceWriter {
         transaction
             .commit()
             .map_err(|_| game_persistence_write_error())?;
+        db.career_written();
         Ok(())
     }
 

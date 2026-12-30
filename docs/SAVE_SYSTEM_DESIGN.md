@@ -69,7 +69,8 @@ only throwaway copies and call nothing.
   index rebuilds and the copy between stable and nightly read only the files directly in `saves/`,
   in released versions too.
 - **How many.** Two per career (`COPIES_KEPT`): the oldest, and the one just made. Only those between
-  the two are dropped, and only once the upgrade has succeeded: until then another window can have
+  the two are dropped, and only once the upgrade has succeeded, which for an older save format is when
+  the career has been written back: until then the upgrade can still fail, and another window can have
   upgraded the career from later play, whose copy would be one of them. So a failed upgrade can leave
   one copy more, until the next that succeeds. One that comes after the one just made is never dropped,
   since another window can have made it. So a copy from a newer format stays as a third, until an
