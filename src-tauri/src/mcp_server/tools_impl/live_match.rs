@@ -197,16 +197,19 @@ fn own_shootout_order(snapshot: &engine::MatchSnapshot) -> Option<ShootoutOrder>
 }
 
 /// Finish the live match: generate report, update game state, clean up.
-pub fn match_finish(ctx: Arc<McpContext>) -> Result<MatchFinished, String> {
-    let response = crate::application::live_match::finish_live_match(
+pub fn match_finish<R: tauri::Runtime>(ctx: Arc<McpContext<R>>) -> Result<MatchFinished, String> {
+    let match_is_open = || ctx.state_manager.with_live_match(|_| ()).is_some();
+    let was_open = match_is_open();
+    let finished = crate::application::live_match::finish_live_match(
         &ctx.state_manager,
         ofm_core::state::Career::Active,
-    )?;
-
-    {
+    );
+    // A refused result can still close the match, and the screens must hear of that too.
+    if was_open && !match_is_open() {
         use tauri::Emitter;
         let _ = ctx.app_handle.emit("game-state-changed", ());
     }
+    let response = finished?;
 
     Ok(MatchFinished {
         date: response
@@ -1173,6 +1176,26 @@ mod tests {
     #[test]
     fn an_agent_cannot_start_next_weeks_match_by_id() {
         assert_next_weeks_match_is_refused(Some("league1".into()), Some("fix1".into()));
+    }
+
+    /// Given an open match that turns out not to be today's, when the agent finishes it,
+    /// then the result is refused, the match is closed and the screens are told once.
+    #[test]
+    fn closing_a_wrong_day_match_is_announced_although_its_result_is_refused() {
+        let app = McpTestApp::with_game(game_before_a_match(Some("team1")));
+        let state = &app.ctx.state_manager;
+        match_start(Arc::clone(&app.ctx), 0, "instant".into(), None, None, None)
+            .expect("today's fixture starts");
+        state.update_game(|game| {
+            game.competitions[0].fixtures[0].date = "2026-03-21".into();
+            game.sync_legacy_league();
+        });
+        let announced = app.changes_announced();
+
+        let error = match_finish(Arc::clone(&app.ctx)).err();
+        assert_eq!(error.as_deref(), Some("be.error.liveMatch.fixtureNotToday"));
+        assert!(state.with_live_match(|_| ()).is_none());
+        assert_eq!(app.changes_announced(), announced + 1);
     }
 
     /// Given a day already begun, when an agent starts today's fixture in any mode,
