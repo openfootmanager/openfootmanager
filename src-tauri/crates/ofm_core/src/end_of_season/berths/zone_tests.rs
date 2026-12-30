@@ -1,4 +1,7 @@
 //! Read both payloads before the real rollover, then follow every club into its new edition.
+#[path = "shared_feeder_tests.rs"]
+mod shared_feeders;
+
 use super::test_support::*;
 use crate::end_of_season::regenerate_competitions_for_new_season;
 use crate::game::Game;
@@ -36,17 +39,25 @@ fn read_zones(game: &Game) -> Vec<Value> {
 }
 
 fn renew(game: &mut Game) {
-    game.clock.current_date = Utc.with_ymd_and_hms(2027, 5, 20, 12, 0, 0).unwrap();
-    let anchor = Utc.with_ymd_and_hms(2027, 8, 1, 12, 0, 0).unwrap();
-    regenerate_competitions_for_new_season(game, 2027, anchor);
+    renew_in_year(game, 2027);
+}
+
+fn renew_in_year(game: &mut Game, year: i32) {
+    game.clock.current_date = Utc.with_ymd_and_hms(year, 5, 20, 12, 0, 0).unwrap();
+    let anchor = Utc.with_ymd_and_hms(year, 8, 1, 12, 0, 0).unwrap();
+    regenerate_competitions_for_new_season(game, year as u32, anchor);
+}
+
+fn check(game: Game, expected_departures: usize) -> Game {
+    check_in_year(game, expected_departures, 2027)
 }
 
 // Compare registrations, not the position formula. In the tied fixture the
 // declared destination distinguishes promotion from the return journey.
-fn check(mut game: Game, expected_departures: usize) -> Game {
+fn check_in_year(mut game: Game, expected_departures: usize, year: i32) -> Game {
     let zones = read_zones(&game);
     let before = game.competitions.clone();
-    renew(&mut game);
+    renew_in_year(&mut game, year);
 
     let mut departures = 0;
     for (league, shown) in before.iter().zip(zones) {
@@ -836,6 +847,24 @@ fn contradictory_links_fall_back_to_id_inside_the_loop() {
         assert_eq!(participants(&game, "a"), ["b-1", "b-2", "b-3", "c-4"]);
         assert_eq!(participants(&game, "b"), ["a-2", "a-3", "a-4", "c-1"]);
         assert_eq!(participants(&game, "c"), ["c-2", "c-3", "b-4", "a-1"]);
+    }
+}
+
+/// Given two divisions that each send their winner to the other, and a third that feeds one of
+/// them and has the lowest id, when the divisions are ordered, then both still rank above it.
+#[test]
+fn a_feeder_ranks_below_a_loop_of_divisions_whatever_its_id() {
+    let mut divisions = [table("a", 1, 4), table("b", 1, 4), table("c", 1, 4)];
+    for (league, target) in divisions.iter_mut().zip(["b", "c", "b"]) {
+        league.berths.push(position_berth(target, 1, 1));
+    }
+    for order in ORDERS {
+        let game = in_order(&divisions, order);
+        let ranked: Vec<&str> = crate::world::ladder::division_order(&game.competitions)
+            .into_iter()
+            .map(|(_, league)| league.id.as_str())
+            .collect();
+        assert_eq!(ranked, ["b", "c", "a"]);
     }
 }
 
