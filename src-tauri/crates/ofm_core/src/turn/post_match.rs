@@ -142,9 +142,9 @@ pub(super) fn apply_match_report_in<F>(
         })
         .collect();
 
-    let expected_home_lead = expected_points
+    let frozen_home_lead = expected_points
         .as_ref()
-        .map_or(0.0, |expected| expected.home - expected.away);
+        .map(|expected| expected.home - expected.away);
 
     let result = MatchResult {
         home_goals: report.home_goals,
@@ -192,6 +192,15 @@ pub(super) fn apply_match_report_in<F>(
     };
     let (home_club, away_club) = (club_of(home_team_id), club_of(away_team_id));
     let both_clubs = merged_ascending(&home_club, &away_club);
+    // Before the match's injuries land, so both sides are rated as they lined up.
+    let expected_home_lead = frozen_home_lead.unwrap_or_else(|| {
+        let squad = |club: &[usize]| club.iter().map(|&i| &game.players[i]).collect::<Vec<_>>();
+        crate::board_judgement::expected_home_lead(
+            game,
+            (home_team_id, &squad(&home_club)),
+            (away_team_id, &squad(&away_club)),
+        )
+    });
 
     on_capture(build_stats_state_capture(
         game,
@@ -613,8 +622,7 @@ const MORALE_PER_LEAGUE_POINT: f64 = 3.0;
 
 /// What a side's result does to its players' morale beyond the result itself, when it was expected
 /// to take `expected_lead` more points from the match than its opponent: less than nothing for a
-/// favourite, more for an outsider. Level sides, and a match nobody set an expectation for, get
-/// none.
+/// favourite, more for an outsider, and nothing between level sides.
 fn morale_against_expectation(expected_lead: f64) -> i16 {
     (-MORALE_PER_LEAGUE_POINT * expected_lead / 2.0).round() as i16
 }

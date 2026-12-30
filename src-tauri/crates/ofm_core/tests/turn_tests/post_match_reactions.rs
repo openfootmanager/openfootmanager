@@ -216,26 +216,35 @@ fn a_third_straight_win_lifts_the_whole_squad() {
     }
 }
 
-/// How far each of team1's players moves when it takes `goals` (its own first) from a home match
-/// in which it was expected to take `expected` points (its own first).
-fn moves_against_expectation(goals: (u8, u8), expected: (f64, f64)) -> Vec<i16> {
-    let mut game = with_team1_morale(make_game_with_match(), 50);
-    turn::apply_played_match_with_capture(
-        &mut game,
-        0,
-        ("team1", "team2"),
-        &empty_report(goals.0, goals.1),
-        Some(domain::league::ExpectedPoints {
-            home: expected.0,
-            away: expected.1,
-            home_stint: None,
-            away_stint: None,
-        }),
-        &mut |_| {},
-    );
-    let moves: Vec<i16> = morale_of(&game, "team1")
+/// How far each of `club`'s players moves when team1 meets team2 at home, the match ends `goals`
+/// and the two were expected to take `expected` points, both home side first.
+fn moves_against_expectation(club: &str, goals: (u8, u8), expected: (f64, f64)) -> Vec<i16> {
+    let game = with_team1_morale(make_game_with_match(), 50);
+    moves_of(club, game, |game| {
+        turn::apply_played_match_with_capture(
+            game,
+            0,
+            ("team1", "team2"),
+            &empty_report(goals.0, goals.1),
+            Some(domain::league::ExpectedPoints {
+                home: expected.0,
+                away: expected.1,
+                home_stint: None,
+                away_stint: None,
+            }),
+            &mut |_| {},
+        );
+    })
+}
+
+/// How far `play` moves the morale of each of `club`'s players.
+fn moves_of(club: &str, mut game: Game, play: impl FnOnce(&mut Game)) -> Vec<i16> {
+    let before = morale_of(&game, club);
+    play(&mut game);
+    let moves: Vec<i16> = morale_of(&game, club)
         .iter()
-        .map(|(_, morale)| i16::from(*morale) - 50)
+        .zip(&before)
+        .map(|((_, after), (_, before))| i16::from(*after) - i16::from(*before))
         .collect();
     assert!(!moves.is_empty());
     moves
@@ -253,12 +262,63 @@ const OVERWHELMING_FAVOURITE: (f64, f64) = (3.0, 0.0);
 ///      never less than 1: a win is never bad news
 #[test]
 fn an_upset_lifts_more_than_a_win_everyone_expected() {
-    let level = moves_against_expectation((1, 0), LEVEL);
-    let favourite = moves_against_expectation((1, 0), FAVOURITE);
-    let outsider = moves_against_expectation((1, 0), OUTSIDER);
+    let level = moves_against_expectation("team1", (1, 0), LEVEL);
+    let favourite = moves_against_expectation("team1", (1, 0), FAVOURITE);
+    let outsider = moves_against_expectation("team1", (1, 0), OUTSIDER);
 
     for ((level, favourite), outsider) in level.iter().zip(&favourite).zip(&outsider) {
         assert_eq!((*favourite, *outsider), ((level - 3).max(1), level + 3));
+    }
+}
+
+/// Given one away win, by a side level with its host, by a clear favourite and by an outsider
+/// When morale is applied
+/// Then the visitors are judged by what they were expected to take, not by what their host was
+#[test]
+fn an_away_win_is_judged_by_the_visitors_own_expectation() {
+    let level = moves_against_expectation("team2", (0, 1), LEVEL);
+    let favourite = moves_against_expectation("team2", (0, 1), OUTSIDER);
+    let outsider = moves_against_expectation("team2", (0, 1), FAVOURITE);
+
+    for ((level, favourite), outsider) in level.iter().zip(&favourite).zip(&outsider) {
+        assert_eq!((*favourite, *outsider), ((level - 3).max(1), level + 3));
+    }
+}
+
+/// Given a cup tie, which no board judges, won at home against a club of the same strength and
+///       against a far stronger one
+/// When morale is applied
+/// Then beating the stronger club lifts the winners more and costs the losers more
+#[test]
+fn a_cup_upset_moves_both_squads_more_than_a_level_tie() {
+    let cup_win = |club: &str, rival_attributes: Option<u8>| {
+        let mut game = with_team1_morale(make_game_with_match(), 50);
+        game.league.as_mut().unwrap().fixtures[0].competition = FixtureCompetition::Cup;
+        if let Some(value) = rival_attributes {
+            for player in game
+                .players
+                .iter_mut()
+                .filter(|player| player.team_id.as_deref() == Some("team2"))
+            {
+                player.attributes = attributes_all(value);
+            }
+        }
+        moves_of(club, game, |game| {
+            turn::apply_match_report(game, 0, "team1", "team2", &empty_report(1, 0));
+        })
+    };
+
+    for (level, upset) in cup_win("team1", None)
+        .iter()
+        .zip(cup_win("team1", Some(95)))
+    {
+        assert!(upset > *level, "the winners: {upset} against {level}");
+    }
+    for (level, upset) in cup_win("team2", None)
+        .iter()
+        .zip(cup_win("team2", Some(95)))
+    {
+        assert!(upset < *level, "the losers: {upset} against {level}");
     }
 }
 
@@ -268,8 +328,8 @@ fn an_upset_lifts_more_than_a_win_everyone_expected() {
 /// Then every player still gains at least 1
 #[test]
 fn a_win_everyone_expected_is_never_bad_news() {
-    let level = moves_against_expectation((1, 0), LEVEL);
-    let favourite = moves_against_expectation((1, 0), OVERWHELMING_FAVOURITE);
+    let level = moves_against_expectation("team1", (1, 0), LEVEL);
+    let favourite = moves_against_expectation("team1", (1, 0), OVERWHELMING_FAVOURITE);
 
     assert!(level.iter().any(|lift| lift - 5 < 1), "{level:?}");
     for (level, favourite) in level.iter().zip(&favourite) {
@@ -282,9 +342,9 @@ fn a_win_everyone_expected_is_never_bad_news() {
 /// Then the favourite's players end 3 below the level side's and the outsider's 3 above
 #[test]
 fn a_draw_pleases_the_outsider_and_not_the_favourite() {
-    let level = moves_against_expectation((1, 1), LEVEL);
-    let favourite = moves_against_expectation((1, 1), FAVOURITE);
-    let outsider = moves_against_expectation((1, 1), OUTSIDER);
+    let level = moves_against_expectation("team1", (1, 1), LEVEL);
+    let favourite = moves_against_expectation("team1", (1, 1), FAVOURITE);
+    let outsider = moves_against_expectation("team1", (1, 1), OUTSIDER);
 
     for ((level, favourite), outsider) in level.iter().zip(&favourite).zip(&outsider) {
         assert_eq!((*favourite, *outsider), (level - 3, level + 3));
@@ -317,9 +377,9 @@ fn a_monday_settles_the_squads() {
 ///      never less than 1: a defeat is never good news
 #[test]
 fn a_favourites_defeat_hurts_more_than_an_outsiders() {
-    let level = moves_against_expectation((0, 1), LEVEL);
-    let favourite = moves_against_expectation((0, 1), FAVOURITE);
-    let outsider = moves_against_expectation((0, 1), OUTSIDER);
+    let level = moves_against_expectation("team1", (0, 1), LEVEL);
+    let favourite = moves_against_expectation("team1", (0, 1), FAVOURITE);
+    let outsider = moves_against_expectation("team1", (0, 1), OUTSIDER);
 
     for ((level, favourite), outsider) in level.iter().zip(&favourite).zip(&outsider) {
         assert_eq!((*favourite, *outsider), (level - 3, (level + 3).min(-1)));

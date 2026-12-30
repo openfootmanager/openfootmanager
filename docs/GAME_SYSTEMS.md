@@ -178,7 +178,7 @@ Messages are deduplicated per day via `fitness_warn_{date}` IDs. The sender is t
 
 Morale runs from 0 to 100, and 50 is neutral. The rules for a change are in `ofm_core/src/morale.rs`. Bad news stops at 10, and only a knock from the transfer market can take a player lower.
 
-**A result is judged against what was expected.** Both sides' expected points are read before kick-off and kept with the result (`MatchResult.expected_points`). Each point a side was expected to take more than its opponent moves the result's effect by 1.5, down for the favourite and up for the outsider. A win always lifts by at least 1 and a defeat always costs at least 1. A heavy defeat costs 3 more for each goal beyond the first.
+**A result is judged against what was expected.** A league match uses the expected points frozen at kick-off (`MatchResult.expected_points`). A cup tie or a friendly has none, so both sides are rated when its result is applied. Each point a side was expected to take more than its opponent moves the result's effect by 1.5, down for the favourite and up for the outsider. A win always lifts by at least 1 and a defeat always costs at least 1. A heavy defeat costs 3 more for each goal beyond the first.
 
 **A streak counts once,** on the third win or the third defeat in a row. Later results of the same streak add nothing.
 

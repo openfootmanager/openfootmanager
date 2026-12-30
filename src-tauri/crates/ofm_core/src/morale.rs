@@ -44,6 +44,9 @@ pub fn apply_morale_change(morale: u8, delta: i16) -> u8 {
 /// A club without a match has no results to fade. Its players go the same step back only once a
 /// month, so a squad starts the new season somewhat calmer than it ended the old one but keeps
 /// most of what it built up.
+///
+/// A finished cup can be renewed before the Monday after its last tie, which takes the tie off the
+/// list. Its two clubs then miss that one step.
 pub(crate) fn settle_morale_weekly(game: &mut Game) {
     let monday = game.clock.current_date.date_naive();
     if monday.weekday() != Weekday::Mon {
@@ -175,20 +178,24 @@ mod tests {
         assert_eq!(morale_after_settling(game), [90]);
     }
 
-    /// Given a club whose only match was on the Monday before, which that Monday already settled
-    /// When the next Monday comes
-    /// Then the match does not count a second time
+    /// Given a club whose only match is on a Monday
+    /// When that Monday ends, and then the next
+    /// Then the match counts on the day itself and not a second time
     #[test]
     fn a_monday_match_settles_morale_once() {
         let mut game = world_on(
             6,
-            16,
+            9,
             FixtureCompetition::League,
             vec![player("p", Some("played"), 90)],
         );
         game.competitions[0].fixtures[0].date = "2025-06-09".into();
 
-        assert_eq!(morale_after_settling(game), [90]);
+        settle_morale_weekly(&mut game);
+        assert_eq!(game.players[0].morale, 86);
+
+        game.clock.current_date += chrono::Duration::days(7);
+        assert_eq!(morale_after_settling(game), [86]);
     }
 
     /// Given a club without a match last week, beside one whose only match was a friendly
