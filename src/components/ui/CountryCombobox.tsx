@@ -144,8 +144,9 @@ export function CountryCombobox({
           matches.push({ code, name: code });
         }
       }
-      if (!matches.length && search.trim()) {
-        matches.push({ code: search.trim(), name: search.trim() });
+      const typed = search.trim();
+      if (typed && !matches.some((entry) => entry.code === typed || entry.name === typed)) {
+        matches.push({ code: typed, name: typed });
       }
     }
     return matches;

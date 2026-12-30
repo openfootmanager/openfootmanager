@@ -22,11 +22,10 @@ function choose(name: string, option: string) {
 function renderSelector(saved?: string) {
   const save = vi.fn();
   function Host() {
-    const [editing, setEditing] = useState<CompetitionDef>({
-      ...emptyCompetition(),
-      id: "target",
-      name: "Target",
-      ...(saved && { participants: { selector: { kind: "allInCountry", country: saved } } }),
+    const [editing, setEditing] = useState<CompetitionDef>(() => {
+      const draft = emptyCompetition();
+      if (saved) draft.participants = { selector: { kind: "allInCountry", country: saved } };
+      return { ...draft, id: "target", name: "Target" };
     });
     return (
       <CompetitionForm
@@ -60,6 +59,21 @@ it("shows and saves selector countries outside the catalog", async () => {
   expect(trigger).toHaveTextContent("ZED");
   fireEvent.click(screen.getByRole("button", { name: "worldEditor.saveCompetition" }));
   expect(save).toHaveBeenCalledWith({ selector: expect.objectContaining({ country: "ZED" }) });
+});
+
+/** Given a custom code that also matches a catalog entry, when searching
+ * by code, then the author can still select the exact code from the base. */
+it("allows a base country code that is a prefix of a catalog code", async () => {
+  const save = renderSelector("OLD");
+  fireEvent.click(screen.getByRole("button", { name: /worldEditor.competitionSelectorCountry/ }));
+  const input = await screen.findByRole("combobox", {
+    name: "worldEditor.competitionSelectorCountry",
+  });
+  fireEvent.change(input, { target: { value: "EN" } });
+  expect(screen.getByRole("option", { name: "England" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("option", { name: "EN" }));
+  fireEvent.click(screen.getByRole("button", { name: "worldEditor.saveCompetition" }));
+  expect(save).toHaveBeenCalledWith({ selector: expect.objectContaining({ country: "EN" }) });
 });
 
 /** Given only Brazilian clubs locally, when each selector is authored and saved,
