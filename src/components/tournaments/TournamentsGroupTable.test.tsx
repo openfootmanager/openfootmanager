@@ -61,12 +61,11 @@ function renderGroup(props: Partial<React.ComponentProps<typeof TournamentsGroup
 }
 
 describe("TournamentsGroupTable", () => {
-  // The table shows its columns by position alone — there is no room for a
-  // visible header row — so the names have to exist for assistive tech.
+  /** Given hidden headers, when a screen reader reads the first column, then it announces a group place. */
   it("names its columns for a screen reader", () => {
     renderGroup();
 
-    for (const name of ["common.position", "common.team", "common.played", "common.pts"]) {
+    for (const name of ["endOfSeason.position", "common.team", "common.played", "common.pts"]) {
       expect(screen.getByRole("columnheader", { name })).toBeInTheDocument();
     }
   });

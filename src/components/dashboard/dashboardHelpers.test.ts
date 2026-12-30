@@ -10,7 +10,11 @@ import {
   getTodayMatchFixture,
   getUnreadMessagesCount,
 } from "./dashboardHelpers";
-import { createSeasonContext, createSquadFitness } from "../../test-utils/factories";
+import {
+  createSeasonContext,
+  createSquadFitness,
+  defaultTeamTraining,
+} from "../../test-utils/factories";
 
 function createTeam(overrides: Partial<TeamData> = {}): TeamData {
   return {
@@ -30,9 +34,7 @@ function createTeam(overrides: Partial<TeamData> = {}): TeamData {
     season_expenses: 0,
     formation: "4-4-2",
     play_style: "Balanced",
-    training_focus: "General",
-    training_intensity: "Medium",
-    training_schedule: "Balanced",
+    ...defaultTeamTraining,
     founded_year: 1900,
     colors: {
       primary: "#111111",

@@ -53,9 +53,7 @@ export default function ScoutingAssignmentsList({
               return null;
             }
 
-            const team = player.team_id
-              ? getTeamName(teams, player.team_id)
-              : t("common.freeAgent");
+            const team = getTeamName(teams, player.team_id, t);
             const contextItems = [];
 
             if (onSelectPlayer) {

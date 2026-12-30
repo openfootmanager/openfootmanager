@@ -6,7 +6,7 @@ import { vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import type { CustomTactic } from "../../services/customTacticsService";
 import type { GameStateData, PlayerData, TeamData } from "../../store/gameStore";
-import { createSeasonContext } from "../../test-utils/factories";
+import { createSeasonContext, defaultTeamTraining } from "../../test-utils/factories";
 import { familiarityState } from "../../test-utils/tacticsFamiliarityState";
 import TacticsTab from "./TacticsTab";
 
@@ -104,9 +104,7 @@ const makeTeam = (): TeamData => ({
   season_expenses: 0,
   formation: "4-4-2",
   play_style: "Balanced",
-  training_focus: "General",
-  training_intensity: "Balanced",
-  training_schedule: "Balanced",
+  ...defaultTeamTraining,
   founded_year: 1900,
   colors: { primary: "#00ff00", secondary: "#ffffff" },
   starting_xi_ids: ["gk1", "d1", "d2", "d3", "d4", "m1", "m2", "m3", "m4", "f1", "f2"],

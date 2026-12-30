@@ -48,6 +48,23 @@ function renderTeam(overrides: Partial<TeamDef>) {
   );
 }
 
+/** Given an identified club with blank details and a short colour,
+ * when editing it, then the author can save and keep the original text. */
+it("lets the backend warn about blank club details and nonstandard colours", () => {
+  renderTeam({
+    id: "fc",
+    name: "",
+    city: "",
+    country: "",
+    colors: { primary: "#abc", secondary: "#aBcD09" },
+  });
+  expect(screen.getByRole("button", { name: "worldEditor.saveTeam" })).toBeEnabled();
+  expect(screen.getByRole("textbox", { name: "worldEditor.teamPrimaryColor" })).toHaveValue("#abc");
+  const picker = { selector: 'input[type="color"]' };
+  expect(screen.getByLabelText("worldEditor.teamPrimaryColor", picker)).toHaveValue("#000000");
+  expect(screen.getByLabelText("worldEditor.teamSecondaryColor", picker)).toHaveValue("#abcd09");
+});
+
 describe("TeamForm club range guidance", () => {
   it("reads a reputation range on the 0-1000 scale", () => {
     // 92 looks elite on a 0-100 scale and is actually below amateur. The

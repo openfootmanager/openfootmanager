@@ -5,6 +5,7 @@ mod player_statistics;
 mod season_letter;
 mod season_preview;
 use crate::game::Game;
+use crate::promotion::Direction;
 use crate::season_awards::final_season_awards;
 use chrono::{DateTime, Datelike, Duration, Utc};
 pub(crate) use club_league::club_league_tables;
@@ -21,10 +22,7 @@ pub use season_preview::{division_phase, division_tier};
 
 mod berths;
 pub(crate) mod season_calendar;
-use berths::{
-    apply_domestic_berth_promotion_relegation, apply_pyramid_promotion_relegation,
-    resolve_domestic_berth_fields,
-};
+pub(crate) use berths::table_zones;
 pub use berths::{
     berth_qualified_entrants, competition_has_incoming_berths, continental_qualified_entrants,
     resolve_continental_fields,
@@ -534,7 +532,6 @@ fn regenerate_competitions_for_new_season(
     // continental field from final domestic standings and cup winners before
     // regeneration resets those standings.
     let berth_fields = resolve_continental_fields(game);
-    let domestic_berth_fields = resolve_domestic_berth_fields(game);
     let continental_entrants: std::collections::HashMap<String, Vec<String>> = game
         .competitions
         .iter()
@@ -554,8 +551,7 @@ fn regenerate_competitions_for_new_season(
         })
         .collect();
 
-    apply_pyramid_promotion_relegation(&mut game.competitions);
-    apply_domestic_berth_promotion_relegation(game, &domestic_berth_fields);
+    berths::move_clubs(&mut game.competitions);
 
     // Re-seed continental competitions with this season's qualified entrants
     // before regeneration resets their brackets. Done as a separate pass so
@@ -817,22 +813,20 @@ fn notify_user_division_change(
         return;
     }
 
-    // Rank decides direction, but two divisions can share a rank — a berth
-    // moves clubs into its target, and nothing makes a target outrank its
-    // feeder. Treat a move along a berth as the promotion it is, rather than
-    // telling a champion they have been relegated.
-    let new_division_id = new_division.id.clone();
-    let promoted_by_berth = game
+    let via_berth = game
         .competitions
         .iter()
         .find(|competition| competition.id == old_division_id)
         .is_some_and(|old_division| {
             old_division.berths.iter().any(|berth| {
-                berth.target == new_division_id
+                berth.target == new_division.id
                     && matches!(berth.rule, domain::league::BerthRule::PositionRange { .. })
             })
         });
-    let promoted = new_division.priority < old_priority || promoted_by_berth;
+    let kind = match Direction::between(old_priority, new_division.priority, via_berth) {
+        Direction::Up => "promotion",
+        Direction::Down => "relegation",
+    };
     let division_name = new_division.name.clone();
     // A generated division's stored name is an English template; its key, country and edition let
     // the frontend name it in the player's language (a hand-made division has no key).
@@ -843,7 +837,6 @@ fn notify_user_division_change(
     // The renewed edition's own label: a delayed edition renews to the calendar year, which is not
     // always last season plus one.
     let renewed_season = new_division.season;
-    let kind = if promoted { "promotion" } else { "relegation" };
     let msg_id = format!("{kind}_{renewed_season}");
     if crate::inbox::already_emitted(game, &msg_id) {
         return;

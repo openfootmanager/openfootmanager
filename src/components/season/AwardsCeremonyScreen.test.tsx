@@ -10,7 +10,7 @@ import type {
 } from "../../store/gameStore";
 import type { SeasonAwardsData } from "../../store/types";
 import AwardsCeremonyScreen from "./AwardsCeremonyScreen";
-import { createSeasonContext } from "../../test-utils/factories";
+import { createSeasonContext, defaultTeamTraining } from "../../test-utils/factories";
 
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
@@ -55,9 +55,7 @@ function createTeam(overrides: Partial<TeamData> = {}): TeamData {
     season_expenses: 0,
     formation: "4-3-3",
     play_style: "Balanced",
-    training_focus: "General",
-    training_intensity: "Balanced",
-    training_schedule: "Balanced",
+    ...defaultTeamTraining,
     founded_year: 1900,
     colors: { primary: "#000000", secondary: "#ffffff" },
     starting_xi_ids: [],

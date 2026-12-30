@@ -27,6 +27,8 @@ managed through migrations.
 │   └── ...
 ├── settings.json            # App settings (unchanged)
 ├── databases/               # User-imported world databases (unchanged)
+├── packages/                # Installed archives named <id>.ofm
+├── package-assets/          # Artwork extracted by package ID
 └── saves.db.migrated        # Renamed legacy file (if existed)
 ```
 
@@ -42,6 +44,10 @@ build is `com.sturdyrobot.openfootmanager.nightly`, from the overlay
 | Linux | `~/.local/share/com.sturdyrobot.openfootmanager/` | `~/.local/share/com.sturdyrobot.openfootmanager.nightly/` |
 | macOS | `~/Library/Application Support/com.sturdyrobot.openfootmanager/` | `~/Library/Application Support/com.sturdyrobot.openfootmanager.nightly/` |
 | Windows | `%APPDATA%\com.sturdyrobot.openfootmanager\` | `%APPDATA%\com.sturdyrobot.openfootmanager.nightly\` |
+
+On Linux, an absolute `XDG_DATA_HOME` replaces `~/.local/share`.
+For [manual installation](modding/INSTALLING_PACKAGES.md#manual-installation), put each
+`<id>.ofm` in the `packages` subfolder of the selected path.
 
 Everything under the folder is separate: saves, `settings.json`, logs, reports and installed
 packages. The separation exists because a save opened in a nightly gains that build's migrations,
@@ -221,6 +227,32 @@ Neither build ever writes the other's folder. The backend says which build an of
 (`ChannelSaveCopyOffer.from`), and the dialog's words follow it.
 
 ### 2. Database Schema (per save `.db` file)
+
+#### Adding a migration
+
+A new column or table needs a migration. A field inside an existing JSON column
+can use a deserialization default if the repository already reads and writes it.
+
+1. Add the next consecutive `vNNN_description.sql` file in
+   [the SQL directory](../src-tauri/crates/db/src/sql/). Give existing rows a
+   suitable value. For a new column, match the default used for older saves.
+2. In [migrations.rs](../src-tauri/crates/db/src/migrations.rs), append the filename
+   and its `include_str!("sql/vNNN_description.sql")` to `MIGRATIONS` as a pair.
+   Keep shipped scripts and their order intact. SQLite's `user_version` records
+   how many entries have run.
+3. Raise `EXPECTED_MIGRATION_COUNT` to the new total. The compiler checks it
+   against `MIGRATION_COUNT`, which comes from the list length. Leave
+   `all_migrations()` alone. It builds the runner from the list and attaches
+   the upgrade hook to the last entry.
+4. Append the filename and its SQL fingerprint to `SHIPPED` in the same file.
+   Use the value from `fingerprint` for the new script. It ignores carriage
+   returns. Keep earlier fingerprints intact. The test
+   `shipped_migrations_are_never_edited_in_place` checks every entry.
+5. Test an upgrade from the previous schema and check the old rows. Run the
+   upgrade again. It should skip applied scripts. Check a non-default value
+   through a save and a fresh read.
+
+#### Schema overview
 
 Managed by `rusqlite_migration`. The initial schema starts at V1, and the current save schema also includes later additive migrations such as V14 for football identity fields. V58 adds the `archived_messages` table (read mail older than 180 days, moved out of the live inbox). It does not bump the save format version, because the migration count already makes an older build refuse the save with the "newer version" message (`IncompatibleVersion`); the archived mail stays on disk. V59 adds `game_meta.legacy_tactics_imported`, the mark that the old browser library of custom tactics was copied into the career (it is copied once, so a deleted tactic is not copied back); a save from before it reads 0 and is copied in once more, then marked. V60 adds `game_meta.gate_settled_from`, the first date a completed home fixture is paid a gate for; a save from before it reads NULL, and its first settlement fixes the date on the day after the old code's last payday that posted a gate, but never more than six days back (the reach of the old weekly gate), so a first settlement on any weekday does not pay again the fixtures that payday already paid. V61 adds `game_meta.last_season_rollover_on`, the day the last season ended, when every player aged and the season's growth applied; a scout's report taken before it is out of date. A save from before it reads NULL, and on load the day is taken from the last finished league season the manager's club played (`end_of_season::backfill_last_season_rollover`), then saved; a career still in its first season keeps NULL. The days a career row and a season's stint began and ended (`CareerEntry::from`/`until`/`season_began_on`, `ClosedStint::from`/`until`, `SeasonStints::since`) are fields inside the `players.career` and `players.season_stints` JSON columns, so they needed no column and no migration; a save from before them reads each as absent and the career projection places such a row by the order of his visits (#1402). An absent day is not written.
 

@@ -12,6 +12,7 @@ import {
 } from "./shared";
 import type { TeamDef } from "./types";
 import { entityRowKey } from "./helpers";
+import { teamDisplayName } from "./entityList.helpers";
 
 interface TeamsTabProps {
   teams: TeamDef[];
@@ -39,7 +40,7 @@ function TeamBadge({ team, projectDir }: { team: TeamDef; projectDir?: string })
   }
   return (
     <GeneratedCrest
-      name={team.name || team.id}
+      name={teamDisplayName(team)}
       label={team.shortName || team.name?.slice(0, 3) || "?"}
       colors={team.colors}
       className="w-9 h-9"
@@ -116,7 +117,7 @@ export function TeamsTab({
         onSelect={onSelect}
         renderRow={({ team, i }) => (
           <EntityRow
-            title={team.name}
+            title={teamDisplayName(team)}
             subtitle={[team.city, team.country].filter(Boolean).join(" · ")}
             badge={<TeamBadge team={team} projectDir={projectDir} />}
             onEdit={() => onEdit(i)}

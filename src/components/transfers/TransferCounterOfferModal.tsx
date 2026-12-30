@@ -93,7 +93,7 @@ export default function TransferCounterOfferModal({
               {counterTarget.player.full_name}
             </p>
             <p className="text-xs text-gray-400">
-              {getTeamName(teams, counterTarget.fromTeamId)} •
+              {getTeamName(teams, counterTarget.fromTeamId, t)} •
               {t("transfers.currentOffer", {
                 fee: formatExactMoney(currentOfferFee),
               })}

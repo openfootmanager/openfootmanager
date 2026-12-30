@@ -33,3 +33,4 @@ export { ConditionMeter } from "./ConditionMeter";
 export { FormDots } from "./FormDots";
 export { FormResultMark, formResultOf } from "./FormResultMark";
 export { ViewSwitch } from "./ViewSwitch";
+export { StandingsLegend, StandingsPosition } from "./StandingsPosition";

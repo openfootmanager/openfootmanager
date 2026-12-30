@@ -88,7 +88,7 @@ export default function PlayerProfileContractHistoryCard({
                         </button>
                       ) : (
                         <span className="font-semibold text-fg">
-                          {row.clubName || t("common.unknown")}
+                          {row.clubName || t("common.unknownClub")}
                         </span>
                       )}
                       {row.inForce ? (

@@ -524,6 +524,7 @@
     "unemployed": "Al momento sei senza squadra.",
     "freeAgent": "Svincolato",
     "unknown": "Sconosciuto",
+    "unknownClub": "Club sconosciuto",
     "present": "Presente",
     "season": "Stagione {{n}}",
     "matchday": "Giornata {{n}}",
@@ -2135,6 +2136,7 @@
     "exportedTo": "Esportato in: {{path}}",
     "clearSaves": "Cancella tutti i salvataggi",
     "clearSavesDesc": "Elimina definitivamente tutte le partite salvate",
+    "clearSavesDuringCareerDesc": "Elimina definitivamente tutte le partite salvate tranne la carriera in corso",
     "clear": "Cancella",
     "savesCleared": "Salvataggi cancellati!",
     "about": "Informazioni",
@@ -4125,6 +4127,10 @@
     "warning": {
       "package": {
         "countryWithoutRegion": "Questo pacchetto definisce il paese \"{{name}}\" ({{code}}) fuori dall'elenco dei paesi del gioco e non lo colloca in nessuna confederazione, quindi i suoi club sono archiviati in Europa. Assegnagli una confederazione.",
+        "blankTeamField": "Il campo «{{field}}» del club «{{id}}» è vuoto.",
+        "nonStandardTeamColor": "Usa il formato #RRGGBB per «{{field}}» del club «{{id}}» affinché il selettore mostri il colore.",
+        "ratingOutsideRange": "La valutazione «{{field}}» di «{{id}}» è fuori dall’intervallo consigliato da {{min}} a {{max}}.",
+        "ratingGroupOutsideRange": "In {{entities}} voci la valutazione «{{field}}» è fuori dall’intervallo consigliato da {{min}} a {{max}}.",
         "freeAgentFieldIgnored": "Il giocatore «{{id}}» non ha un club, quindi è svincolato e senza contratto: «{{field}}» viene ignorato. Assegnagli un club per usarlo, oppure rimuovi il campo.",
         "repeatedNamePool": "Il gruppo di nomi di {{country}} è già stato dato in {{first}}; quello di questo file lo sostituisce. Tieni solo uno dei due, oppure assegnali a paesi diversi.",
         "patchClubRefsUnverified": "Questa patch cita club che non definisce. Da sola non può distinguere i club del suo database di base dagli errori, quindi qui non sono stati controllati. Il gioco li controlla quando la patch viene impilata sulla sua base.",

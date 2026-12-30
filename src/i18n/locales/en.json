@@ -509,6 +509,7 @@
     "unemployed": "You are currently unemployed.",
     "freeAgent": "Free Agent",
     "unknown": "Unknown",
+    "unknownClub": "Unknown club",
     "present": "Present",
     "season": "Season {{n}}",
     "matchday": "Matchday {{n}}",
@@ -2116,6 +2117,7 @@
     "exportedTo": "Exported to: {{path}}",
     "clearSaves": "Clear All Saves",
     "clearSavesDesc": "Permanently delete all saved games",
+    "clearSavesDuringCareerDesc": "Permanently delete all saved games except the open career",
     "clear": "Clear",
     "savesCleared": "Saves cleared!",
     "about": "About",
@@ -4125,6 +4127,10 @@
     "warning": {
       "package": {
         "countryWithoutRegion": "This package defines the country \"{{name}}\" ({{code}}) outside the game's nation list and puts it in no confederation, so its clubs are filed under Europe. Give it a confederation to place it.",
+        "blankTeamField": "Club \"{{id}}\" has a blank \"{{field}}\" field.",
+        "nonStandardTeamColor": "Use #RRGGBB for \"{{field}}\" of club \"{{id}}\" so the colour picker can display it.",
+        "ratingOutsideRange": "The rating \"{{field}}\" for \"{{id}}\" is outside the recommended range of {{min}}–{{max}}.",
+        "ratingGroupOutsideRange": "The rating \"{{field}}\" is outside the recommended range of {{min}}–{{max}} in {{entities}} entries.",
         "freeAgentFieldIgnored": "Player \"{{id}}\" has no club, so is a free agent with no contract: \"{{field}}\" is ignored. Give the player a club to use it, or remove the field.",
         "repeatedNamePool": "The name pool for {{country}} was already given in {{first}}; this file's pool replaces it. Keep one of them, or give them different countries.",
         "patchClubRefsUnverified": "This patch names clubs it does not define. Alone, it cannot tell the clubs of its base database from mistakes, so they were not checked here. The game checks them when the patch is stacked on its base.",

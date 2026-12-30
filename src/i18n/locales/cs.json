@@ -509,6 +509,7 @@
     "unemployed": "Momentálně jste bez angažmá.",
     "freeAgent": "Volný hráč",
     "unknown": "Neznámý",
+    "unknownClub": "Neznámý klub",
     "present": "Současnost",
     "season": "{{n}}. sezóna",
     "matchday": "{{n}}. kolo",
@@ -2116,6 +2117,7 @@
     "exportedTo": "Exportováno do: {{path}}",
     "clearSaves": "Smazat všechny uložené hry",
     "clearSavesDesc": "Trvale odstranit všechny uložené hry",
+    "clearSavesDuringCareerDesc": "Trvale odstranit všechny uložené hry kromě otevřené kariéry",
     "clear": "Smazat",
     "savesCleared": "Uložené hry byly smazány!",
     "about": "O hře",
@@ -4125,6 +4127,10 @@
     "warning": {
       "package": {
         "countryWithoutRegion": "Tento balíček definuje zemi „{{name}}“ ({{code}}), která není v seznamu zemí hry, a nezařazuje ji do žádné konfederace, takže její kluby jsou vedeny v Evropě. Přiřaďte jí konfederaci.",
+        "blankTeamField": "Klub „{{id}}“ má prázdné pole „{{field}}“.",
+        "nonStandardTeamColor": "Pro pole „{{field}}“ klubu „{{id}}“ použijte formát #RRGGBB, aby se barva zobrazila ve výběru barev.",
+        "ratingOutsideRange": "Hodnocení „{{field}}“ u „{{id}}“ je mimo doporučený rozsah {{min}}–{{max}}.",
+        "ratingGroupOutsideRange": "Počet záznamů s hodnocením „{{field}}“ mimo doporučený rozsah {{min}}–{{max}} je {{entities}}.",
         "freeAgentFieldIgnored": "Hráč „{{id}}“ nemá klub, je tedy volný hráč bez smlouvy: pole „{{field}}“ se ignoruje. Přiřaďte mu klub, aby se použilo, nebo pole odstraňte.",
         "repeatedNamePool": "Sada jmen pro {{country}} už byla uvedena v {{first}}; sada v tomto souboru ji nahrazuje. Ponechte jen jednu, nebo je přiřaďte různým zemím.",
         "patchClubRefsUnverified": "Tento patch uvádí kluby, které sám nedefinuje. Samotný nedokáže rozlišit kluby své základní databáze od chyb, proto se zde nekontrolovaly. Hra je zkontroluje, když se patch naskládá na svou základnu.",

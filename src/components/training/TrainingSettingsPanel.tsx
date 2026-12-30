@@ -1,26 +1,29 @@
 import { Gauge } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import type { TrainingFocus } from "../../store/generated/TrainingFocus";
+import type { TrainingIntensity } from "../../store/generated/TrainingIntensity";
+import type { TrainingSchedule } from "../../store/generated/TrainingSchedule";
 import type { TrainingFocusAttributesData } from "../../store/types";
 import { Card, CardBody, CardHeader } from "../ui";
 
 interface TrainingSettingsPanelProps {
-  currentFocus: string;
-  currentIntensity: string;
-  currentSchedule: string;
+  currentFocus: TrainingFocus;
+  currentIntensity: TrainingIntensity;
+  currentSchedule: TrainingSchedule;
   isSaving: boolean;
   todayWeekday: number;
   isTodayTraining: boolean;
-  onSetTraining: (focus: string, intensity: string) => void;
-  onSetSchedule: (schedule: string) => void;
-  scheduleIds: readonly string[];
+  onSetTraining: (focus: TrainingFocus, intensity: TrainingIntensity) => void;
+  onSetSchedule: (schedule: TrainingSchedule) => void;
+  scheduleIds: readonly TrainingSchedule[];
   scheduleIcons: Record<string, React.ReactNode>;
   scheduleColors: Record<string, string>;
   dayKeys: readonly string[];
-  trainingFocusIds: readonly string[];
+  trainingFocusIds: readonly TrainingFocus[];
   trainingFocusIcons: Record<string, React.ReactNode>;
   focusAttributes: Record<string, TrainingFocusAttributesData>;
-  intensityIds: readonly string[];
+  intensityIds: readonly TrainingIntensity[];
   intensityColors: Record<string, string>;
 }
 

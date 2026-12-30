@@ -410,7 +410,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `list_installed_packages` | — | `Vec<PackageInfo>` | The `.ofm` packages in the app's packages folder, by name, with their counts and logo |
 | `install_package` | path | `PackageInfo` | Copy a `.ofm` archive into the packages folder and extract its artwork. Refused before anything is copied for an archive over the size limit, one with no manifest, a package that needs a newer game, an unsafe id, or a validation or cross-reference error (the first error's code) |
 | `uninstall_package` | id | — | Delete an installed package's archive and its extracted artwork |
-| `check_package_stack` | package_ids | `Vec<ConflictInfo>` | The id conflicts between installed packages loaded together (`generator::validate_package_stack`): a warning when two database packages or two patches define the same id differently, an error for two packages with the same package id |
+| `check_package_stack` | package_ids | `Vec<ConflictInfo>` | Report [warnings and errors](modding/INSTALLING_PACKAGES.md#multiple-packages-and-merging) from `generator::validate_package_stack` before merging |
 | `inspect_world_package` | path | `{name, teamCount, playerCount, issues}` | Check a world package as the world a career would start on, for the new-game picker. With any issue, the folder name stands in for the name and the counts are 0 |
 | `validate_world_package` | path | `Vec<PackageIssue>` | The issues `inspect_world_package` would find, without building the world |
 | `validate_competition_definitions` | world_source?, definitions_json | `Vec<CompetitionDefinitionIssue>` | Check a competition definition file, JSON or YAML, against a world; empty means valid. A file that does not parse is `be.error.competitionDef.parseFailed` |
@@ -438,7 +438,7 @@ A developer tool for tuning the match engine: the `/sim-lab` page. It builds syn
 |---------|-----------|---------|-------------|
 | `get_settings` | — | `AppSettings` | Load settings from disk |
 | `save_settings` | settings | — | Persist settings |
-| `clear_all_saves` | — | — | Delete all save files |
+| `clear_all_saves` | — | `Option<KeptCareer>` | Delete all saves except the open career. Return its save ID and name if its file was kept, otherwise null |
 | `export_world_database` | export_path | `String` | Export world to JSON |
 | `collect_diagnostics` | — | `ReportPreview` | The report preview: app version, platform and webview, the logs and their redacted sizes. Packs the logs once and holds that snapshot, named by `snapshot_id`, for the export and the upload to send |
 | `export_report_bundle` | snapshot_id, output_path, report_text, include_save | `BundleSummary` | Write the previewed report bundle where the player chose; refuses a snapshot that is no longer held |
@@ -584,7 +584,9 @@ The `engine` crate has **no dependency on `domain`**. It defines its own `Player
 
 ### 2. `#[serde(default)]` for Backward Compatibility
 
-Every new field added to domain types uses `#[serde(default)]` or a custom default function. This ensures old save files can be loaded without migration scripts. The trade-off is that new features gracefully degrade (e.g., old saves have no traits, empty training schedules) rather than failing.
+Use `#[serde(default)]` or a custom default for fields missing from older serialized
+data. A new SQLite column also needs a [migration](SAVE_SYSTEM_DESIGN.md#adding-a-migration)
+and changes to the repository that reads and writes it.
 
 ### 3. Generation Data Lives in Files, Not Rust
 
@@ -682,34 +684,18 @@ OpenFoot Manager supports user-created content through the `.ofm` package format
 
 ### Package Loading Pipeline
 
-```
-packages/ directory
-    │
-    ▼
-list_world_databases (scan for .ofm files)
-    │
-    ▼
-load_world_package_from_ofm (extract + validate archive)
-  or load_world_package (directory)
-    │
-    ├── load_world_package_files()
-    │     Walk recursively → classify by "schema" field
-    │     → Parse entity structs → check id uniqueness
-    │
-    └── Cross-reference validation
-          countries → confederations
-          teams → countries
-          players → teams + countries
-          competitions → teams, countries, regions, selector sources
-    │
-    ▼
-merge_world_packages (multiple packages: last-wins by id)
-    │
-    ▼
-Game world (passed to world generator)
-```
+The game, editor and CLI share the [package validator](../src-tauri/crates/ofm_core/src/generator/package.rs).
+For installed packages the game runs these steps.
 
-`ofm_core::generator::package` is the authoritative validator — the same code path runs in the game, the CLI, and the Package Editor Tauri commands.
+1. `list_installed_packages` scans the [current build's packages folder](modding/INSTALLING_PACKAGES.md#manual-installation).
+   The list is sorted by name. The new game screen sends IDs in selection order.
+2. `check_package_stack` reports [conflicts](modding/INSTALLING_PACKAGES.md#multiple-packages-and-merging)
+   while the player selects packages. Warnings allow play.
+3. `load_world_data_from_package_ids` reads each selected archive with
+   `load_world_package_from_ofm`. It checks files and IDs before merging.
+4. `merge_world_packages` applies patches last and checks the combined world.
+   This lets a patch name a club from its base. The generator builds the career
+   from the result. Startup rejects a world without clubs.
 
 ### `ofm-cli` Binary Crate
 
@@ -729,6 +715,7 @@ Package authoring commands expose the editor to the React frontend:
 | Command | What it does |
 |---------|-------------|
 | `suggest_package_id` | Given a display name, return its slug or an empty string if no characters survive. Only the CLI's editable file templates substitute a placeholder |
+| `preview_participant_count` | Resolve the draft against the project's clubs, countries, confederations and competitions. Return null for a missing or duplicate ID or a selector in a patch without its base. |
 | `default_archive_name` | Given the draft package id, return the suggested archive filename for Build. An unusable id falls back to `package.ofm` |
 | `create_world_project` | Combine the supplied ID, name, author, description and sample competition selection with the shared new-package defaults. Create `world-editor/<slug>/` under the app data folder and return its path. Refuse unsafe slugs and nonempty folders |
 | `extract_ofm_for_editing` | Open a `.ofm` archive as a project in `world-editor/`, returning its folder. Extracts on the first open and keeps the author's edits on later opens |
@@ -750,7 +737,7 @@ All entity types (`WorldMetaDef`, `ConfederationDef`, `CountryDef`, `TeamDef`, `
 - Standard ZIP with deflate compression
 - Size limits: 256 MB compressed, 1 GB uncompressed, 10,000 files
 - Security: paths validated against zip-slip attacks and symlinks
-- `read_package_manifest_from_ofm()` reads only `package.json` without full extraction (used by `ofm-cli info` and the world selector)
+- `read_package_manifest_from_ofm()` finds a `world` manifest in the archive. The package list also reads the definitions for counts.
 
 ### Build identity
 

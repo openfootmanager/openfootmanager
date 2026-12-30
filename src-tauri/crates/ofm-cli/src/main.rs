@@ -41,7 +41,7 @@ enum Commands {
         author: String,
         #[arg(long, default_value = "1.0.0")]
         version: String,
-        #[arg(long, default_value = "database", value_parser = ["database", "patch", "assets"])]
+        #[arg(long, default_value = "database", value_parser = ofm_core::generator::scaffold::PACKAGE_TYPES)]
         r#type: String,
     },
     /// Print an annotated schema template for an entity type
@@ -72,7 +72,8 @@ enum Commands {
     /// Pack a package directory into a .ofm archive
     Pack {
         dir: PathBuf,
-        /// Output path (default: <id>.ofm in current directory)
+        /// Output path outside the package. Defaults to <id>.ofm in the current
+        /// directory, or beside the package when run from within it.
         #[arg(long)]
         output: Option<PathBuf>,
     },
@@ -175,7 +176,7 @@ const SCHEMA_WORLD: &str = r##"// World manifest — save as package.json at the
   "packageType": "database",   // optional: "database" | "patch" | "assets"
                                //   (omitting it means "database"; "" is rejected)
   "gameMinVersion": "@minimum@", // optional: empty means no minimum
-  "formatVersion": 1,          // optional: defaults to 1, the only version
+  "formatVersion": @format@,   // current format. Omit for 0. Newer formats fail validation.
   "baseYear": @year@,           // optional: new projects use the current year
   "defaultActiveRegions": [],  // optional: region IDs enabled by default
   "defaultActiveCompetitions": [], // optional: competition IDs enabled by default
@@ -216,7 +217,7 @@ const SCHEMA_PLAYER: &str = r##"// Player entity — place inside players/*.json
   "name": "First Last",       // required: full display name
   "firstName": "First",       // required
   "lastName": "Last",         // required
-  "club": "club-id",          // required: team ID matching your teams/*.json
+  "club": "club-id",          // team ID in this package or a patch's base
   "nationality": "ENG",       // required: country ID
   "position": "CentralMidfielder", // required: Goalkeeper | Defender | Midfielder | Forward |
                               //   RightBack | CenterBack | LeftBack | RightWingBack | LeftWingBack |
@@ -256,8 +257,8 @@ const SCHEMA_PLAYER: &str = r##"// Player entity — place inside players/*.json
   "careerHistory": []         // optional: earlier clubs, each
                               //   { "season": 2019, "teamName": "Juventus", "teamId": null,
                               //     "appearances": 30, "goals": 10, "assists": 5 }
-                              //   teamName is free text; teamId, if given, must be a team
-                              //   defined in this package
+                              //   teamName is free text. teamId must match a club
+                              //   in this package or a patch's base if supplied.
 }"##;
 
 const SCHEMA_STAFF: &str = r##"// Staff entity — place inside staff/*.json in the "items" array.
@@ -355,10 +356,10 @@ const SCHEMA_NAMES: &str = r##"// Names entity — place inside names/*.json in 
 // Each entry is a NamesDefinition providing locale-specific name pools.
 // This is an annotated reference. Use 'ofm-cli add names' to scaffold a real file.
 {
-  "version": 1,                 // required: always 1
+  "version": 1,                 // optional. Defaults to 0. Separate from the package format.
   "description": "Name pools",  // optional
   "pools": {
-    // One entry per country ID. The engine merges all pools from all packages.
+    // One entry per country ID. A later package replaces the whole pool for that country.
     "ENG": {
       "first_names": ["James", "Oliver", "Harry"],
       "last_names":  ["Smith", "Jones", "Williams"]
@@ -445,6 +446,10 @@ fn entity_schema_text(entity: &EntityKind, year: i32) -> String {
             return SCHEMA_WORLD
                 .replace("@license@", NEW_PACKAGE_LICENSE)
                 .replace("@minimum@", NEW_PACKAGE_MIN_VERSION)
+                .replace(
+                    "@format@",
+                    &ofm_core::generator::package::SUPPORTED_PACKAGE_FORMAT_VERSION.to_string(),
+                )
                 .replace("@year@", &year.to_string())
         }
         EntityKind::Team => SCHEMA_TEAM,
@@ -719,16 +724,25 @@ fn issue_text(issue: &ofm_core::generator::PackageError) -> String {
         .iter()
         .map(|(k, v)| format!("{}={}", k, v))
         .collect();
-    if issue.code == "be.warning.package.fieldOutsideItems" {
-        format!(
-            "{} ({}) — If the field belongs to an entry, move it into that entry in items.",
-            issue.code,
-            params.join(", ")
-        )
-    } else if params.is_empty() {
+    let mut text = if params.is_empty() {
         issue.code.clone()
     } else {
         format!("{} ({})", issue.code, params.join(", "))
+    };
+    text.push_str(issue_hint(&issue.code));
+    text
+}
+
+fn issue_hint(code: &str) -> &'static str {
+    match code {
+        "be.warning.package.fieldOutsideItems" => {
+            " — If the field belongs to an entry, move it into that entry in items."
+        }
+        "be.error.package.outputInsideSource" => {
+            " — An archive inside the package directory would include itself. \
+             Use --output to choose a path outside the package directory, on another drive if needed."
+        }
+        _ => "",
     }
 }
 
@@ -748,14 +762,39 @@ fn issue_text(issue: &ofm_core::generator::PackageError) -> String {
 /// The same goes for any id the installer would refuse, not only a blank one:
 /// `"."` passed the old check and named the archive `..ofm` (#470).
 fn default_pack_path(meta_id: Option<&str>, dir: &Path) -> PathBuf {
-    let fallback = dir
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("package");
-    PathBuf::from(ofm_core::generator::scaffold::default_archive_name(
-        meta_id.map(str::trim),
-        fallback,
-    ))
+    let filename = |source: &Path| {
+        let fallback = source
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("package");
+        ofm_core::generator::scaffold::default_archive_name(meta_id.map(str::trim), fallback)
+    };
+    // Resolve both sides so dot, parent references and symlinks agree with the exporter.
+    match (dir.canonicalize(), Path::new(".").canonicalize()) {
+        (Ok(source), Ok(cwd)) if cwd.starts_with(&source) => {
+            // Prefer the caller's ordinary working path. A junction may put the
+            // corresponding ancestor somewhere else, so verify it before writing.
+            let depth = cwd.components().count() - source.components().count();
+            let ordinary = std::env::current_dir()
+                .ok()
+                .and_then(|path| path.ancestors().nth(depth).map(Path::to_path_buf))
+                .filter(|path| {
+                    !path.is_symlink() && path.canonicalize().is_ok_and(|p| p == source)
+                });
+            ordinary
+                .as_deref()
+                .unwrap_or(&source)
+                .with_file_name(filename(&source))
+        }
+        _ => PathBuf::from(filename(dir)),
+    }
+}
+
+fn windows_archive_path(path: &str) -> String {
+    if let Some(share) = path.strip_prefix(r"\\?\UNC\") {
+        return format!(r"\\{share}");
+    }
+    path.strip_prefix(r"\\?\").unwrap_or(path).to_owned()
 }
 
 fn cmd_pack(dir: &Path, output: Option<&Path>) -> i32 {
@@ -798,20 +837,29 @@ fn cmd_pack(dir: &Path, output: Option<&Path>) -> i32 {
         .map(PathBuf::from)
         .unwrap_or_else(|| default_pack_path(pkg.meta.as_ref().map(|m| m.id.as_str()), dir));
 
-    println!("Packing → {}...", out_path.display());
+    let mut display = out_path.display().to_string();
+    if cfg!(windows) {
+        display = windows_archive_path(&display);
+    }
+    println!("Packing → {display}...");
     match export_directory_to_ofm(dir, &out_path) {
         Ok(()) => {
             let size = std::fs::metadata(&out_path).map(|m| m.len()).unwrap_or(0);
             println!(
                 "{} Packed {} ({} KB)",
                 "✓".green().bold(),
-                out_path.display(),
+                display,
                 size / 1024
             );
             0
         }
         Err(e) => {
-            eprintln!("{} Pack failed: {}", "error:".red().bold(), e);
+            eprintln!(
+                "{} Pack failed: {}{}",
+                "error:".red().bold(),
+                e,
+                issue_hint(&e)
+            );
             1
         }
     }
@@ -902,7 +950,7 @@ mod tests {
             r#"{"schema":"world"}"#,
         )
         .expect("manifest written");
-        let out = dir.join("out.ofm");
+        let out = dir.with_extension("ofm");
 
         let code = cmd_pack(&dir, Some(&out));
 
@@ -927,12 +975,13 @@ mod tests {
             r##"{"schema":"team","items":[{"id":"a","name":"A","city":"C","country":"ENG","colors":{"primary":"#000000","secondary":"#ffffff"}}]}"##,
         )
         .expect("teams written");
-        let out = dir.join("named.ofm");
+        let out = dir.with_extension("ofm");
 
         let code = cmd_pack(&dir, Some(&out));
 
         assert_eq!(code, 0, "a manifest-less package still packs");
         assert!(out.exists(), "the archive should exist");
+        std::fs::remove_file(out).unwrap();
 
         std::fs::remove_dir_all(&dir).ok();
     }
@@ -978,7 +1027,7 @@ mod tests {
             ),
         ] {
             let dir = group_cup_package(&format!("invalid-group-{entrants}"), entrants, format);
-            let out = dir.join("invalid.ofm");
+            let out = dir.with_extension("ofm");
             let code = cmd_pack(&dir, Some(&out));
             let (_, errors) = load_world_package(&dir);
             assert_eq!(code, 1, "pack must reject an impossible resolved field");
@@ -1168,7 +1217,7 @@ mod tests {
                 "kind":"GroupAndKnockout", "groupSize":3, "qualifiersPerGroup":2, "bestThirdQualifiers":1
             }),
         );
-        let out = dir.join("balanced.ofm");
+        let out = dir.with_extension("ofm");
         assert_eq!(cmd_pack(&dir, Some(&out)), 0);
         assert!(out.exists());
         let (package, errors) = load_world_package_from_ofm(&out);
@@ -1177,6 +1226,7 @@ mod tests {
             "the packed archive must validate: {errors:?}"
         );
         assert_eq!(package.teams.len(), 7);
+        std::fs::remove_file(out).unwrap();
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -1190,10 +1240,38 @@ mod tests {
                 "kind":"GroupAndKnockout", "groupSize":2
             }),
         );
-        let out = dir.join("skipped.ofm");
+        let out = dir.with_extension("ofm");
         assert_eq!(cmd_pack(&dir, Some(&out)), 0);
         assert!(out.exists());
+        std::fs::remove_file(out).unwrap();
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Given a verbatim drive path, when displayed, then the author sees a normal drive letter.
+    #[test]
+    fn archive_output_uses_an_ordinary_windows_drive_path() {
+        assert_eq!(
+            windows_archive_path(r"\\?\C:\packs\cup.ofm"),
+            r"C:\packs\cup.ofm"
+        );
+    }
+
+    /// Given a verbatim share path, when displayed, then the network prefix is preserved.
+    #[test]
+    fn archive_output_preserves_unc_shares() {
+        assert_eq!(
+            windows_archive_path(r"\\?\UNC\host\packs\cup.ofm"),
+            r"\\host\packs\cup.ofm"
+        );
+    }
+
+    /// Given a package at a drive root, when the implicit output is inside it,
+    /// then the hint offers another drive instead of repeating the same command.
+    #[test]
+    fn the_output_hint_works_even_without_an_explicit_output() {
+        let hint = issue_hint("be.error.package.outputInsideSource");
+        assert!(hint.contains("another drive"));
+        assert!(!hint.contains("Omit --output"));
     }
 
     #[test]
@@ -1285,6 +1363,7 @@ mod tests {
         let example: Value = serde_json::from_str(&template_without_comments(&text)).unwrap();
         assert_eq!(example["license"], meta.license);
         assert_eq!(example["gameMinVersion"], meta.game_min_version);
+        assert_eq!(example["formatVersion"], meta.format_version);
         assert_eq!(example["baseYear"], 2039);
         let mut command = Cli::command();
         let help = command
@@ -1640,6 +1719,52 @@ mod tests {
         let section = &text[start + heading.len()..];
         let end = section.find("\n## ").unwrap_or(section.len());
         section[..end].to_string()
+    }
+
+    fn documented_version_default(kind: CoreEntityKind, field: &str) -> u32 {
+        let section = reference_section(kind);
+        let prefix = format!("| `{field}` |");
+        let row = section
+            .lines()
+            .find(|line| line.starts_with(&prefix))
+            .unwrap();
+        let default = row.split('|').nth(4).unwrap();
+        let version = code_spans(default).next().unwrap();
+        version.parse().unwrap()
+    }
+
+    /// Given a manifest without formatVersion, when it loads, then the world table gives its default.
+    #[test]
+    fn the_world_table_gives_the_default_package_format() {
+        let world: ofm_core::generator::WorldMetaDef = serde_json::from_str("{}").unwrap();
+        assert_eq!(
+            documented_version_default(CoreEntityKind::World, "formatVersion"),
+            world.format_version
+        );
+    }
+
+    /// Given name pools without a version, when they load, then the names table gives their default.
+    #[test]
+    fn the_names_table_gives_the_default_pool_version() {
+        let names: ofm_core::generator::NamesDefinition =
+            serde_json::from_value(json!({"pools": {}})).unwrap();
+        assert_eq!(
+            documented_version_default(CoreEntityKind::Names, "version"),
+            names.version
+        );
+    }
+
+    /// Given the world example, when an author copies it, then it uses the current package format.
+    #[test]
+    fn the_world_example_uses_the_current_package_format() {
+        let section = reference_section(CoreEntityKind::World);
+        let (_, block) = section.split_once("```json").unwrap();
+        let (example, _) = block.split_once("```").unwrap();
+        let world: ofm_core::generator::WorldMetaDef = serde_json::from_str(example).unwrap();
+        assert_eq!(
+            world.format_version,
+            ofm_core::generator::package::SUPPORTED_PACKAGE_FORMAT_VERSION
+        );
     }
 
     /// Given every field a package file may carry, nested ones included

@@ -509,6 +509,7 @@
     "unemployed": "Saat ini belum memiliki klub.",
     "freeAgent": "Agen Bebas",
     "unknown": "Tidak Diketahui",
+    "unknownClub": "Klub tidak dikenal",
     "present": "Hadir",
     "season": "Musim {{n}}",
     "matchday": "Pekan {{n}}",
@@ -2116,6 +2117,7 @@
     "exportedTo": "Diekspor ke: {{path}}",
     "clearSaves": "Hapus Semua Simpanan",
     "clearSavesDesc": "Hapus permanen semua permainan tersimpan",
+    "clearSavesDuringCareerDesc": "Hapus permanen semua permainan tersimpan kecuali karier yang sedang dibuka",
     "clear": "Hapus",
     "savesCleared": "Simpanan dihapus!",
     "about": "Tentang",
@@ -4125,6 +4127,10 @@
     "warning": {
       "package": {
         "countryWithoutRegion": "Paket ini mendefinisikan negara \"{{name}}\" ({{code}}) di luar daftar negara permainan dan tidak menempatkannya di konfederasi mana pun, sehingga klubnya dikelompokkan di Eropa. Berikan konfederasi untuknya.",
+        "blankTeamField": "Kolom \"{{field}}\" untuk klub \"{{id}}\" kosong.",
+        "nonStandardTeamColor": "Gunakan format #RRGGBB pada \"{{field}}\" klub \"{{id}}\" agar pemilih warna dapat menampilkan warnanya.",
+        "ratingOutsideRange": "Nilai \"{{field}}\" untuk \"{{id}}\" berada di luar rentang yang disarankan, yaitu {{min}}–{{max}}.",
+        "ratingGroupOutsideRange": "Nilai \"{{field}}\" pada {{entities}} entri berada di luar rentang yang disarankan, yaitu {{min}}–{{max}}.",
         "freeAgentFieldIgnored": "Pemain \"{{id}}\" tidak punya klub, sehingga menjadi pemain bebas tanpa kontrak: \"{{field}}\" diabaikan. Berikan klub untuknya agar dipakai, atau hapus kolom itu.",
         "repeatedNamePool": "Kumpulan nama untuk {{country}} sudah diberikan di {{first}}; kumpulan di berkas ini menggantikannya. Simpan salah satu saja, atau berikan ke negara yang berbeda.",
         "patchClubRefsUnverified": "Patch ini menyebut klub yang tidak didefinisikannya. Sendirian, patch tidak bisa membedakan klub basis datanya dari kesalahan, jadi klub itu tidak diperiksa di sini. Game memeriksanya saat patch ditumpuk di atas basisnya.",

@@ -1,3 +1,4 @@
+import { REPUTATION_MAX } from "../../../store/generated/PackageRules";
 import { useTranslation } from "react-i18next";
 import { GeneratedCrest } from "../../ui/GeneratedCrest";
 import JerseyIcon from "../../ui/JerseyIcon";
@@ -138,7 +139,7 @@ export function TeamPreviewCard({ team, logoDataUrl }: TeamPreviewCardProps) {
               <div className="flex-1 h-1.5 bg-gray-100 dark:bg-navy-600 rounded-full overflow-hidden mx-1">
                 <div
                   className="h-full bg-primary-500 rounded-full"
-                  style={{ width: `${(team.reputationRange[1] / 950) * 100}%` }}
+                  style={{ width: `${(team.reputationRange[1] / REPUTATION_MAX) * 100}%` }}
                 />
               </div>
               <span>{team.reputationRange[1]}</span>

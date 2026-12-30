@@ -106,6 +106,31 @@ pub(crate) fn serialize_game<S: Serializer>(game: &Game, serializer: S) -> Resul
     Game::serialize(game, serializer)
 }
 
+// Competition fields are borrowed so adding the projection never copies fixture histories.
+#[derive(Serialize, TS)]
+pub(crate) struct ReaderCompetition<'a> {
+    #[serde(flatten)]
+    league: &'a domain::league::League,
+    zones: crate::promotion::TableZones,
+}
+
+pub(crate) fn competitions_for_reader<S: Serializer>(
+    competitions: &[domain::league::League],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    if writes_the_truth() {
+        return competitions.serialize(serializer);
+    }
+    let mut seq = serializer.serialize_seq(Some(competitions.len()))?;
+    for (league, zones) in competitions
+        .iter()
+        .zip(crate::end_of_season::table_zones(competitions))
+    {
+        seq.serialize_element(&ReaderCompetition { league, zones })?;
+    }
+    seq.end()
+}
+
 /// What a reader never receives of a player: his potential, and the Wonderkid tag the game reads off
 /// it (`player_rating::qualifies_for_wonderkid`), which would tell the true potential in one bit.
 /// The club's own verdict reaches the profile as `PotentialOpinion::wonderkid` instead.
