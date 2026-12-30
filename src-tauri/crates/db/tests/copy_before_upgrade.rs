@@ -322,6 +322,55 @@ fn an_unfinished_copy_is_cleared_away() {
     assert_eq!(there(&others), [true; 5]);
 }
 
+/// Given links where copies go, to a career in another folder
+/// When this career is upgraded, and then deleted
+/// Then it gets a copy of its own beside them, and the other career is neither taken for that copy
+///      nor counted, replaced or deleted.
+#[cfg(unix)]
+#[test]
+fn a_link_among_the_copies_is_never_followed() {
+    use std::os::unix::fs::symlink;
+    let saves = Saves::new();
+    let elsewhere = Saves::new();
+    let folder = saves.dir.path().join("before-upgrade");
+    fs::create_dir_all(folder.join("v26.1-2")).unwrap();
+    symlink(elsewhere.dir.path(), folder.join("v26.1")).unwrap();
+    symlink(elsewhere.career(), saves.copy("v26.1-2")).unwrap();
+
+    let mut manager = saves.manager();
+    manager.load_game(SAVE_ID).expect("it loads");
+
+    let copy = saves.copy("v26.1-3");
+    assert_holds(&copy, &saves.as_v020_left_it);
+    assert_eq!(
+        manager.bytes_kept_from_before_upgrades(SAVE_ID),
+        Some(fs::metadata(&copy).unwrap().len())
+    );
+    assert_eq!(manager.delete_save(SAVE_ID), Ok(true));
+    assert!(!copy.exists());
+    assert!(fs::read(elsewhere.career()).unwrap() == elsewhere.as_v020_left_it);
+}
+
+/// Given a folder for copies that is a link to another
+/// When an older career is loaded
+/// Then it is refused, and nothing changes in either.
+#[cfg(unix)]
+#[test]
+fn a_linked_folder_of_copies_is_refused() {
+    let saves = Saves::new();
+    let elsewhere = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(elsewhere.path(), saves.dir.path().join("before-upgrade")).unwrap();
+
+    let refused = saves.manager().load_game(SAVE_ID);
+
+    assert_eq!(
+        refused.err().as_deref(),
+        Some("be.error.saveLoad.copyNotKept")
+    );
+    assert!(fs::read(saves.career()).unwrap() == saves.as_v020_left_it);
+    assert_eq!(fs::read_dir(elsewhere.path()).unwrap().count(), 0);
+}
+
 /// Given a player who went back to the copy and played on in v0.2.0
 /// When this build upgrades the career again, twice
 /// Then the first copy is untouched, the newest is kept beside it, and the one between them goes.

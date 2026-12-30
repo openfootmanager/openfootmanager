@@ -764,19 +764,27 @@ fn roll_back_on_a_copy(
     Ok(staging)
 }
 
-/// Put `staging` at `destination` unless something is already there, then drop the staging
-/// name. `Ok(false)` when the destination was taken, which another window's copy (since played
-/// and saved) can do after this copy checked it. `rename` would replace that file; a hard link
-/// is created atomically and never replaces one, on every file system the game's data folder
-/// lives on (ext4, btrfs, APFS, NTFS).
+/// [`put_in_place`], then drop the staging name.
 fn publish_without_replacing(staging: &Path, destination: &Path) -> std::io::Result<bool> {
-    let linked = fs::hard_link(staging, destination);
+    let published = put_in_place(staging, destination);
     remove_leftover(staging);
-    match linked {
-        Ok(()) => Ok(true),
-        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
-        Err(error) => Err(error),
+    published
+}
+
+/// Put `staging` at `destination` unless something is already there. `Ok(false)` when the
+/// destination was taken, which another window's copy (since played and saved) can do after this
+/// copy checked it. `rename` would replace that file; a hard link is created atomically and never
+/// replaces one, on the file systems the game's data folder usually lives on (ext4, btrfs, APFS,
+/// NTFS). On one without hard links (FAT, exFAT) the destination is looked at and then renamed to,
+/// which leaves a moment between the two. The staging name can still be there afterwards.
+pub(crate) fn put_in_place(staging: &Path, destination: &Path) -> std::io::Result<bool> {
+    if fs::hard_link(staging, destination).is_ok() {
+        return Ok(true);
     }
+    if fs::symlink_metadata(destination).is_ok() {
+        return Ok(false);
+    }
+    fs::rename(staging, destination).map(|()| true)
 }
 
 /// A file's length and modification time, or `None` when it is not there.

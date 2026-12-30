@@ -30,7 +30,7 @@ use rusqlite::{Connection, OpenFlags};
 
 use crate::save_copy::{
     SnapshotFailure, change_counter_of, consistent_copy, discard_staging, is_hot_journal,
-    is_staging_name, sidecar,
+    is_staging_name, put_in_place, sidecar,
 };
 use crate::save_load_error::SaveLoadError;
 
@@ -49,30 +49,42 @@ pub(crate) fn keep(save: &Path) -> Result<(), SaveLoadError> {
     let file_name = file_name.to_string_lossy();
     let cut_short = matches!(is_hot_journal(&sidecar(save, "-journal")), Ok(true));
     // A file with a write to roll back first cannot be read as it is: only its copy can.
-    if !cut_short && same_play_is_kept(save, save) {
+    if !cut_short && same_play_is_kept(save, save)? {
         return Ok(());
     }
     discard_unfinished(&folder, &file_name);
     let writes_before = change_counter_of(save);
     let staged =
         consistent_copy(save, &folder, &file_name).map_err(|failure| not_kept(&failure, save))?;
-    if cut_short && same_play_is_kept(save, &staged) {
-        discard_staging(&staged);
+    let kept = keep_staged(save, &staged, cut_short, writes_before);
+    discard_staging(&staged);
+    kept
+}
+
+/// Keep `staged`, a copy of the career in the file `save`, once it is known to be whole.
+fn keep_staged(
+    save: &Path,
+    staged: &Path,
+    cut_short: bool,
+    writes_before: Option<u32>,
+) -> Result<(), SaveLoadError> {
+    if cut_short && same_play_is_kept(save, staged)? {
         return Ok(());
     }
     // A career rolled back on the copy has no file to compare it with.
     let whole = if cut_short {
-        reads_whole(&staged)
+        reads_whole(staged)
     } else {
-        same_content(save, &staged).unwrap_or(false)
+        same_content(save, staged).unwrap_or(false)
     };
     if !whole {
         log::error!("[before_upgrade] the copy of {save:?} is not what the file holds");
-        let reason = why_not_whole(&staged, change_counter_of(save) != writes_before);
-        discard_staging(&staged);
-        return Err(reason);
+        return Err(why_not_whole(
+            staged,
+            change_counter_of(save) != writes_before,
+        ));
     }
-    let kept = publish(&staged, save).inspect_err(|_| discard_staging(&staged))?;
+    let kept = publish(staged, save, put_in_place)?;
     drop_copies_in_between(save, &kept);
     Ok(())
 }
@@ -89,7 +101,7 @@ fn why_not_whole(staged: &Path, written_meanwhile: bool) -> SaveLoadError {
 
 /// How many bytes the copies of the career in the file `save` take, or `None` when it has none.
 pub(crate) fn bytes_kept(save: &Path) -> Option<u64> {
-    let copies = copies_of(save);
+    let copies = copies_found(save);
     (!copies.is_empty()).then(|| {
         copies
             .iter()
@@ -102,7 +114,7 @@ pub(crate) fn bytes_kept(save: &Path) -> Option<u64> {
 /// Delete the copies of the career in the file `save`, once it is deleted itself. They are matched
 /// by the file's whole name.
 pub(crate) fn delete_copies(save: &Path) {
-    for copy in copies_of(save) {
+    for copy in copies_found(save) {
         remove(&copy.path);
     }
     if let (Some(folder), Some(file_name)) = (folder_of(save), save.file_name()) {
@@ -166,40 +178,67 @@ fn folder_of(save: &Path) -> Option<PathBuf> {
     save.parent().map(|saves| saves.join(FOLDER))
 }
 
-/// The copies kept of the career in the file `save`, from the oldest format to the newest.
-fn copies_of(save: &Path) -> Vec<KeptCopy> {
+/// The copies kept of the career in the file `save`, from the oldest format to the newest. An error
+/// when they cannot all be listed, which is not the same as there being none.
+///
+/// The game puts no link there, so what one points at is no copy: it can be the career itself, or a
+/// career of the other version. None is read, counted or deleted.
+fn copies_of(save: &Path) -> std::io::Result<Vec<KeptCopy>> {
     let (Some(folder), Some(file_name)) = (folder_of(save), save.file_name()) else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
-    let Ok(formats) = fs::read_dir(folder) else {
-        return Vec::new();
-    };
-    let mut copies: Vec<KeptCopy> = formats
-        .filter_map(Result::ok)
-        .filter_map(|entry| {
-            let (format, number) = Format::named(entry.file_name().to_str()?)?;
-            let path = entry.path().join(file_name);
-            path.is_file().then_some(KeptCopy {
+    match kind_of(&folder)? {
+        None => return Ok(Vec::new()),
+        Some(kind) if !kind.is_dir() => return Err(std::io::ErrorKind::NotADirectory.into()),
+        Some(_) => {}
+    }
+    let mut copies = Vec::new();
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        let Some((format, number)) = entry.file_name().to_str().and_then(Format::named) else {
+            continue;
+        };
+        let path = entry.path().join(file_name);
+        if entry.file_type()?.is_dir() && kind_of(&path)?.is_some_and(|kind| kind.is_file()) {
+            copies.push(KeptCopy {
                 format,
                 number,
                 path,
-            })
-        })
-        .collect();
+            });
+        }
+    }
     copies.sort_by_key(|copy| (copy.format, copy.number));
-    copies
+    Ok(copies)
+}
+
+/// [`copies_of`], where a folder that cannot be listed leaves nothing to do.
+fn copies_found(save: &Path) -> Vec<KeptCopy> {
+    copies_of(save).unwrap_or_else(|error| {
+        log::warn!("[before_upgrade] could not list the copies of {save:?}: {error}");
+        Vec::new()
+    })
+}
+
+/// What is at `path` itself, where a link is a link, or `None` for nothing.
+fn kind_of(path: &Path) -> std::io::Result<Option<fs::FileType>> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) => Ok(Some(metadata.file_type())),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
 }
 
 /// Whether a copy kept for `save` holds the play that `as_read` does. Every save of the game stamps
 /// the time, and an upgrade does not, so this also knows a career whose upgrade was cut short
 /// between its two steps.
-fn same_play_is_kept(save: &Path, as_read: &Path) -> bool {
+fn same_play_is_kept(save: &Path, as_read: &Path) -> Result<bool, SaveLoadError> {
+    let copies = copies_of(save).map_err(|error| not_put_away(&error, save))?;
     let Some(play) = last_played_in(as_read) else {
-        return false;
+        return Ok(false);
     };
-    copies_of(save)
+    Ok(copies
         .iter()
-        .any(|copy| last_played_in(&copy.path).as_ref() == Some(&play))
+        .any(|copy| last_played_in(&copy.path).as_ref() == Some(&play)))
 }
 
 fn last_played_in(file: &Path) -> Option<(String, String)> {
@@ -275,28 +314,52 @@ fn same_content(save: &Path, copy: &Path) -> std::io::Result<bool> {
 
 /// Put the finished copy under the format that wrote it, beside any copy already there: the player
 /// went back to that one, and has played on since. Returns where it is.
-fn publish(staged: &Path, save: &Path) -> Result<PathBuf, SaveLoadError> {
-    let failed = |error: &dyn std::fmt::Display| {
-        log::error!("[before_upgrade] the copy of {save:?} could not be put away: {error}");
-        SaveLoadError::CopyNotKept
-    };
+///
+/// `put_in_place` is [`put_in_place`], or what a test does around it.
+fn publish(
+    staged: &Path,
+    save: &Path,
+    put_in_place: impl Fn(&Path, &Path) -> std::io::Result<bool>,
+) -> Result<PathBuf, SaveLoadError> {
     let (Some(folder), Some(file_name)) = (folder_of(save), save.file_name()) else {
         return Err(SaveLoadError::CopyNotKept);
     };
-    let format = Format::of(staged).map_err(|error| failed(&error))?;
+    let failed = |error: std::io::Error| not_put_away(&error, save);
+    let format = Format::of(staged).map_err(|error| failed(std::io::Error::other(error)))?;
     let last_number = copies_of(save)
+        .map_err(failed)?
         .iter()
         .filter(|copy| copy.format == format)
         .map(|copy| copy.number)
         .max()
         .unwrap_or(0);
-    let folder = folder.join(format.folder_name(last_number + 1));
-    let kept = folder.join(file_name);
-    fs::create_dir_all(&folder)
-        .and_then(|()| fs::rename(staged, &kept))
-        .and_then(|()| settle(&folder))
-        .map_err(|error| failed(&error))?;
-    Ok(kept)
+    // The next number can be taken: by another window's copy since, or by what is no copy.
+    for number in last_number.saturating_add(1)..=u32::MAX {
+        let folder = folder.join(format.folder_name(number));
+        match fs::create_dir(&folder) {
+            Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => {
+                return Err(failed(error));
+            }
+            _ => {}
+        }
+        let is_a_folder = kind_of(&folder)
+            .map_err(failed)?
+            .is_some_and(|kind| kind.is_dir());
+        if !is_a_folder {
+            continue;
+        }
+        let kept = folder.join(file_name);
+        if put_in_place(staged, &kept).map_err(failed)? {
+            settle(&folder).map_err(failed)?;
+            return Ok(kept);
+        }
+    }
+    Err(SaveLoadError::CopyNotKept)
+}
+
+fn not_put_away(error: &std::io::Error, save: &Path) -> SaveLoadError {
+    log::error!("[before_upgrade] the copy of {save:?} could not be put away: {error}");
+    SaveLoadError::CopyNotKept
 }
 
 /// Make the new names in `folder` last through a power cut, before the upgrade that relies on them:
@@ -317,7 +380,7 @@ fn settle(_folder: &Path) -> std::io::Result<()> {
 
 /// Keep `newest` and the oldest copies, up to [`COPIES_KEPT`] in all.
 fn drop_copies_in_between(save: &Path, newest: &Path) {
-    let others = copies_of(save)
+    let others = copies_found(save)
         .into_iter()
         .filter(|copy| copy.path != newest);
     for copy in others.skip(COPIES_KEPT.saturating_sub(1)) {
@@ -327,11 +390,14 @@ fn drop_copies_in_between(save: &Path, newest: &Path) {
 
 /// Remove what a copy cut short left, which can be as large as the career.
 fn discard_unfinished(folder: &Path, file_name: &str) {
+    if !matches!(kind_of(folder), Ok(Some(kind)) if kind.is_dir()) {
+        return;
+    }
     let Ok(entries) = fs::read_dir(folder) else {
         return;
     };
     for entry in entries.filter_map(Result::ok) {
-        if entry.path().is_file()
+        if entry.file_type().is_ok_and(|kind| kind.is_file())
             && entry
                 .file_name()
                 .to_str()
@@ -446,6 +512,46 @@ mod tests {
         assert_eq!(why_not_whole(&staged, false), SaveLoadError::CopyNotKept);
         fs::remove_file(&staged).unwrap();
         assert_eq!(why_not_whole(&staged, false), SaveLoadError::InUse);
+    }
+
+    /// Given a folder for copies that is not there, and one that cannot be listed
+    /// When the copies of a career are looked for
+    /// Then there are none in the first, and the second is an error: nobody knows what it holds.
+    #[test]
+    fn a_folder_that_cannot_be_listed_is_not_an_empty_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let save = dir.path().join("career.db");
+
+        assert!(copies_of(&save).unwrap().is_empty());
+        fs::write(dir.path().join(FOLDER), "in the way").unwrap();
+        assert!(copies_of(&save).is_err());
+        assert_eq!(bytes_kept(&save), None);
+    }
+
+    /// Given two windows that keep the same career at once
+    /// When the other one takes the number this one is about to
+    /// Then this one takes the next, and the other's copy is what it was.
+    #[test]
+    fn a_copy_never_replaces_the_one_another_window_just_made() {
+        let dir = tempfile::tempdir().unwrap();
+        let save = save_of(dir.path(), 5);
+        let staged = consistent_copy(&save, &dir.path().join(FOLDER), "career.db").unwrap();
+        let first = dir.path().join(FOLDER).join("v0.1").join("career.db");
+
+        let kept = publish(&staged, &save, |staged, place| {
+            if place == first {
+                fs::write(place, "the other window's").unwrap();
+            }
+            put_in_place(staged, place)
+        })
+        .unwrap();
+
+        assert_eq!(
+            kept,
+            dir.path().join(FOLDER).join("v0.1-2").join("career.db")
+        );
+        assert!(same_content(&save, &kept).unwrap());
+        assert_eq!(fs::read(&first).unwrap(), b"the other window's");
     }
 
     /// Given the folders copies are kept in, and others
