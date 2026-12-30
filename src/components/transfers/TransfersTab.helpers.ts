@@ -106,13 +106,6 @@ function nextJanuaryWindow(currentDate: Date): Date {
   return new Date(Date.UTC(currentDate.getUTCFullYear() + 1, 0, 1));
 }
 
-function nextSeasonEnd(currentDate: Date): Date {
-  const seasonEnd = new Date(Date.UTC(currentDate.getUTCFullYear(), 5, 30));
-  return seasonEnd > currentDate
-    ? seasonEnd
-    : new Date(Date.UTC(currentDate.getUTCFullYear() + 1, 5, 30));
-}
-
 function buildLoanPeriodOption(
   id: LoanPeriodOptionId,
   labelKey: string,
@@ -137,9 +130,17 @@ function buildLoanPeriodOption(
   };
 }
 
+/** The dates a loan's length is chosen against. */
+export interface LoanDates {
+  /** The day the loan would start. */
+  today: string;
+  contractEnd: string | null | undefined;
+  /** The backend's end date for a season-long loan; none when it names no season. */
+  seasonEnd: string | null | undefined;
+}
+
 export function buildLoanPeriodOptions(
-  currentDateValue: string,
-  contractEndValue: string | null | undefined,
+  { today: currentDateValue, contractEnd: contractEndValue, seasonEnd }: LoanDates,
   currentOfferEndDateValue?: string | null,
 ): LoanPeriodOption[] {
   const currentDate = parseUtcDate(currentDateValue);
@@ -148,6 +149,7 @@ export function buildLoanPeriodOptions(
   }
 
   const contractEnd = parseUtcDate(contractEndValue);
+  const seasonEndDate = parseUtcDate(seasonEnd);
   const presets: { id: LoanPeriodPresetId; labelKey: string; date: Date }[] = [
     {
       id: "three_months",
@@ -159,11 +161,15 @@ export function buildLoanPeriodOptions(
       labelKey: "transfers.loanPeriodJanuaryWindow",
       date: nextJanuaryWindow(currentDate),
     },
-    {
-      id: "end_of_season",
-      labelKey: "transfers.loanPeriodEndOfSeason",
-      date: nextSeasonEnd(currentDate),
-    },
+    ...(seasonEndDate
+      ? [
+          {
+            id: "end_of_season" as const,
+            labelKey: "transfers.loanPeriodEndOfSeason",
+            date: seasonEndDate,
+          },
+        ]
+      : []),
     {
       id: "twelve_months",
       labelKey: "transfers.loanPeriodTwelveMonths",
@@ -197,16 +203,11 @@ export function buildLoanPeriodOptions(
 }
 
 export function getDefaultLoanPeriodId(
-  currentDateValue: string,
-  contractEndValue: string | null | undefined,
+  dates: LoanDates,
   currentOfferEndDateValue?: string | null,
 ): LoanPeriodOptionId | "" {
-  const loanStartDate = parseUtcDate(currentDateValue);
-  const options = buildLoanPeriodOptions(
-    currentDateValue,
-    contractEndValue,
-    currentOfferEndDateValue,
-  );
+  const loanStartDate = parseUtcDate(dates.today);
+  const options = buildLoanPeriodOptions(dates, currentOfferEndDateValue);
   const currentOfferOption = options.find(
     (option) => option.id === "current_offer" && !option.disabled,
   );
@@ -224,24 +225,19 @@ export function getDefaultLoanPeriodId(
 }
 
 export function getLoanPeriodIdForEndDate(
-  currentDateValue: string,
-  contractEndValue: string | null | undefined,
+  dates: LoanDates,
   endDateValue: string | null | undefined,
 ): LoanPeriodOptionId | "" {
   const normalizedEndDate = parseUtcDate(endDateValue);
   const normalizedEndDateValue = normalizedEndDate
     ? formatUtcDate(normalizedEndDate)
     : endDateValue;
-  const options = buildLoanPeriodOptions(
-    currentDateValue,
-    contractEndValue,
-    normalizedEndDateValue,
-  );
+  const options = buildLoanPeriodOptions(dates, normalizedEndDateValue);
   const matchingOption = options.find(
     (option) => !option.disabled && option.endDate === normalizedEndDateValue,
   );
 
-  return matchingOption?.id ?? getDefaultLoanPeriodId(currentDateValue, contractEndValue);
+  return matchingOption?.id ?? getDefaultLoanPeriodId(dates);
 }
 
 export function parseTransferFeeInput(value: string): number | null {
@@ -278,59 +274,6 @@ export function normalizeTransferNegotiationFeedback(
 
 export function getOfferNegotiationRound(round: number | null | undefined): number {
   return Math.max(round || 1, 1);
-}
-
-export function buildResumedBidFeedback(
-  offer: TransferOfferData | null,
-): TransferNegotiationFeedbackData | null {
-  if (!offer) {
-    return null;
-  }
-
-  const round = getOfferNegotiationRound(offer.negotiation_round);
-  const tension = Math.min(36 + (round - 1) * 16, 84);
-  const patience = Math.max(82 - (round - 1) * 16, 30);
-
-  // A refused negotiation is not one "waiting for your next move": the club said no, and a new bid
-  // continues from there.
-  const refused = offer.status === "Rejected";
-  return normalizeTransferNegotiationFeedback({
-    mood: round >= 3 ? "tense" : "firm",
-    headline_key: refused
-      ? "transfers.resumeRefusedHeadline"
-      : "transfers.resumeNegotiationHeadline",
-    detail_key: refused ? "transfers.resumeRefusedDetail" : "transfers.resumeNegotiationDetail",
-    tension,
-    patience,
-    round,
-    params: {
-      fee: String(offer.suggested_counter_fee ?? offer.fee),
-    },
-  });
-}
-
-export function buildResumedCounterFeedback(
-  offer: TransferOfferData | null,
-): TransferNegotiationFeedbackData | null {
-  if (!offer) {
-    return null;
-  }
-
-  const round = getOfferNegotiationRound(offer.negotiation_round);
-  const tension = Math.min(40 + (round - 1) * 14, 86);
-  const patience = Math.max(78 - (round - 1) * 14, 28);
-
-  return normalizeTransferNegotiationFeedback({
-    mood: round >= 3 ? "tense" : "firm",
-    headline_key: "transfers.resumeNegotiationHeadline",
-    detail_key: "transfers.resumeNegotiationDetail",
-    tension,
-    patience,
-    round,
-    params: {
-      fee: String(offer.suggested_counter_fee ?? offer.fee),
-    },
-  });
 }
 
 export function getTransferOfferStatusLabel(

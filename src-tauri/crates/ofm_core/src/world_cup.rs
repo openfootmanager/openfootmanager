@@ -20,7 +20,7 @@ use std::collections::{BTreeMap, HashMap};
 use chrono::{DateTime, Datelike, Utc};
 use domain::league::{
     CompetitionFormat, CompetitionScope, CompetitionType, FixtureCompetition, FixtureStatus,
-    GroupState, League, StandingEntry,
+    GroupState, League, StandingEntry, sort_standings,
 };
 use domain::national_team::NationalTeam;
 use domain::news::{NewsArticle, NewsCategory};
@@ -941,13 +941,6 @@ fn season_window_dates(start_year: i32) -> Vec<String> {
     crate::national_team::international_window_dates(start)
 }
 
-fn standing_order(a: &StandingEntry, b: &StandingEntry) -> std::cmp::Ordering {
-    b.points
-        .cmp(&a.points)
-        .then(b.goal_difference().cmp(&a.goal_difference()))
-        .then(b.goals_for.cmp(&a.goals_for))
-}
-
 /// Schedule World Cup qualifying for `wc_year` across the season's
 /// international windows. When the cup is two summers away (a **full
 /// campaign**), confederations play their real formats home and away —
@@ -1181,23 +1174,21 @@ const PLAYOFF_ENTRANTS_BY_CONFED: &[(&str, usize)] = &[
     ("concacaf", 2),
 ];
 
-/// Nation codes finishing across a confederation's groups, best first: every
-/// group winner (ordered among themselves by `standing_order`), then every
-/// runner-up, and so on down the tables.
-fn rank_confederation_finishers(groups: &[Vec<StandingEntry>]) -> Vec<String> {
+/// Group place takes priority over points, so even the strongest runner-up
+/// comes after every group winner.
+fn rank_confederation_finishers(groups: Vec<Vec<StandingEntry>>) -> Vec<String> {
     let max_rank = groups.iter().map(|group| group.len()).max().unwrap_or(0);
-    let mut finishers = Vec::new();
-    for rank in 0..max_rank {
-        let mut at_rank: Vec<&StandingEntry> =
-            groups.iter().filter_map(|group| group.get(rank)).collect();
-        at_rank.sort_by(|a, b| standing_order(a, b));
-        finishers.extend(
-            at_rank
-                .into_iter()
-                .map(|e| nation_code_of_national_team(&e.team_id)),
-        );
+    let mut by_rank = vec![Vec::new(); max_rank];
+    for group in groups {
+        for (at_rank, entry) in by_rank.iter_mut().zip(group) {
+            at_rank.push(entry);
+        }
     }
-    finishers
+    by_rank
+        .into_iter()
+        .flat_map(sort_standings)
+        .map(|entry| nation_code_of_national_team(&entry.team_id))
+        .collect()
 }
 
 /// Fast-forward every World Cup qualifying and playoff fixture still scheduled
@@ -1280,7 +1271,7 @@ struct QualifyingOutcome {
 
 fn split_qualifying_outcome(
     game: &Game,
-    groups_by_confed: &GroupsByConfederation,
+    groups_by_confed: GroupsByConfederation,
     entrants_by_confed: &BTreeMap<String, usize>,
     host_code: Option<&str>,
 ) -> QualifyingOutcome {
@@ -1294,10 +1285,10 @@ fn split_qualifying_outcome(
     let mut playoff_entrants: Vec<String> = Vec::new();
     let mut reserves: Vec<String> = Vec::new();
     for (confederation, groups) in groups_by_confed {
-        let direct_quota = directs.get(confederation).copied().unwrap_or(0);
+        let direct_quota = directs.get(&confederation).copied().unwrap_or(0);
         let playoff_count = PLAYOFF_ENTRANTS_BY_CONFED
             .iter()
-            .find(|(confed, _)| confed == confederation)
+            .find(|(confed, _)| *confed == confederation.as_str())
             .map(|(_, count)| *count)
             .unwrap_or(0);
         let reserve_host = host_confed.as_deref() == Some(confederation.as_str());
@@ -1352,14 +1343,14 @@ pub fn qualified_field_from_game(
     if field_size != FORMAT_48.field {
         let berths = berths_by_region(field_size, &entrants_by_confed);
         let mut field: Vec<String> = Vec::new();
-        for (confederation, groups) in &groups_by_confed {
-            let want = berths.get(confederation).copied().unwrap_or(0);
+        for (confederation, groups) in groups_by_confed {
+            let want = berths.get(&confederation).copied().unwrap_or(0);
             field.extend(rank_confederation_finishers(groups).into_iter().take(want));
         }
         return Some(field);
     }
 
-    let outcome = split_qualifying_outcome(game, &groups_by_confed, &entrants_by_confed, host_code);
+    let outcome = split_qualifying_outcome(game, groups_by_confed, &entrants_by_confed, host_code);
     let mut field = outcome.direct_field;
     let reserves = outcome.reserves;
 
@@ -1796,6 +1787,46 @@ mod tests {
             berths["uefa"] >= 16,
             "slack goes to the biggest quota first"
         );
+    }
+
+    fn finisher(code: &str, points: u32, goals_for: u32, goals_against: u32) -> StandingEntry {
+        StandingEntry {
+            points,
+            goals_for,
+            goals_against,
+            ..StandingEntry::new(national_team_id(code))
+        }
+    }
+
+    /// Given group winners and a runner-up with more points than some winners,
+    /// when the confederation ranks them, then group place comes first and each place
+    /// is ordered by points, goal difference and goals scored.
+    #[test]
+    fn qualifying_ranks_each_group_place_by_points_then_goal_difference_then_goals_scored() {
+        let groups = vec![
+            vec![finisher("AT", 6, 4, 1), finisher("BE", 4, 3, 3)],
+            vec![finisher("IT", 6, 6, 3)],
+            vec![finisher("FR", 6, 5, 1)],
+            vec![finisher("ES", 7, 3, 1), finisher("PT", 7, 2, 0)],
+        ];
+
+        assert_eq!(
+            rank_confederation_finishers(groups),
+            ["ES", "FR", "IT", "AT", "PT", "BE"]
+        );
+    }
+
+    /// Given winners level on all three criteria, when qualifying compares them,
+    /// then the confederation keeps their groups' original order.
+    #[test]
+    fn qualifying_keeps_group_order_for_exact_ties() {
+        let groups = vec![
+            vec![finisher("PT", 7, 3, 1)],
+            vec![finisher("AT", 7, 3, 1)],
+            vec![finisher("IT", 7, 3, 1)],
+        ];
+
+        assert_eq!(rank_confederation_finishers(groups), ["PT", "AT", "IT"]);
     }
 
     #[test]
