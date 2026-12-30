@@ -22,6 +22,7 @@ import GroupNameInput from "./GroupNameInput";
 import type { TrainingChange, TrainingSaveKind } from "./useTrainingSave";
 
 type TrainingGroup = TrainingGroupData;
+const MAX_TRAINING_GROUPS = 5;
 
 interface TrainingGroupsCardProps {
   team: TeamData | null;
@@ -33,7 +34,7 @@ interface TrainingGroupsCardProps {
 }
 
 type EditGroups = (
-  edit: (saved: TrainingGroup[]) => TrainingGroup[],
+  edit: (saved: TrainingGroup[]) => TrainingGroup[] | undefined,
   kind?: TrainingSaveKind,
 ) => Promise<void>;
 
@@ -112,33 +113,30 @@ export default function TrainingGroupsCard({
   const conditionOf = useConditionBands();
   const careerEpoch = useGameStore((state) => state.careerEpoch);
   const groups: TrainingGroup[] = team?.training_groups ?? [];
+  const canAddGroup = groups.length < MAX_TRAINING_GROUPS;
   const teamFocus = team?.training_focus || "Physical";
 
   const editGroups: EditGroups = (edit, kind) =>
     save((previous) => {
       // The command replaces every group. Apply a waiting edit to the list the last save returned.
       const saved = previous?.teams.find((club) => club.id === team?.id)?.training_groups ?? groups;
-      return setTrainingGroups(edit(saved));
+      const updated = edit(saved);
+      return updated && setTrainingGroups(updated);
     }, kind);
 
-  const addGroup = () => {
-    if (groups.length >= 5) {
-      return;
-    }
-
-    const index = groups.length;
-    const defaultName = t(`training.groups.defaultGroupNames.${index}`);
-
-    editGroups((saved) => [
-      ...saved,
-      {
-        id: `grp_${Date.now()}`,
-        name: defaultName,
-        focus: "Physical",
-        player_ids: [],
-      },
-    ]);
-  };
+  const addGroup = () =>
+    editGroups((saved) => {
+      if (saved.length >= MAX_TRAINING_GROUPS) return;
+      return [
+        ...saved,
+        {
+          id: `grp_${Date.now()}`,
+          name: t(`training.groups.defaultGroupNames.${saved.length}`),
+          focus: "Physical",
+          player_ids: [],
+        },
+      ];
+    });
 
   const setPlayerFocus = (playerId: string, focus: TrainingFocus | "") =>
     save(() => setPlayerTrainingFocus(playerId, focus || null));
@@ -154,7 +152,7 @@ export default function TrainingGroupsCard({
     <Card>
       <CardHeader
         action={
-          groups.length < 5 ? (
+          canAddGroup ? (
             <button
               type="button"
               onClick={addGroup}
@@ -169,6 +167,9 @@ export default function TrainingGroupsCard({
         {t("training.groups.trainingGroups")}
       </CardHeader>
       <CardBody>
+        <p role="status" className="text-xs text-fg-muted">
+          {!canAddGroup && t("training.groups.maxGroups")}
+        </p>
         {groups.length > 0 && (
           <div className="flex flex-wrap gap-2 mb-4">
             {groups.map((group) => (

@@ -39,6 +39,7 @@ vi.mock("react-i18next", () => ({
       if (key === "training.groups.trainingGroups") return "Training Groups";
       if (key === "training.groups.noGroups") return "No groups";
       if (key === "training.groups.addGroup") return "Add Group";
+      if (key === "training.groups.maxGroups") return "Maximum 5 training groups allowed.";
       if (key === "training.groups.groupName") return "Group Name";
       if (key === "training.groups.trainingGroupsDesc") return "Groups description";
       if (key === "training.groups.teamDefault") return "Team Default";
@@ -272,6 +273,57 @@ describe("TrainingGroupsCard", () => {
     expect(setTrainingGroupsMock).toHaveBeenLastCalledWith([keepers]);
     expect(screen.getByRole("textbox", { name: "Group Name" })).toHaveValue("Keepers");
     expect(screen.getByRole("button", { name: "Remove Group" })).toBeEnabled();
+  });
+
+  /** Given an add queued behind a rename, when a refresh fills the last slot, then only the rename is sent. */
+  it("skips a queued addition when a refresh brings the group count to five", async () => {
+    const previous = useGameStore.getState();
+    const user = userEvent.setup();
+    const groups = ["Keepers", "Defenders", "Midfielders", "Forwards"].map((name) => ({
+      ...keepers,
+      id: name,
+      name,
+      player_ids: [],
+    }));
+    const initial = createGameState(createTeam({ training_groups: groups }));
+    const renamed = [{ ...groups[0], name: "Keepers B" }, ...groups.slice(1)];
+    const full = [...renamed, { ...keepers, name: "Reserves" }];
+    const refreshed = createGameState(createTeam({ training_groups: full }));
+    const update = vi.fn(previous.setGameState);
+    const finishRename = delayNextSave();
+
+    function SavedGroups() {
+      const team = useGameStore((state) => state.gameState?.teams[0] ?? null);
+      return (
+        <GroupHost
+          team={team}
+          onGameUpdate={update}
+          roster={[createPlayer()]}
+          trainingFocusIds={["Technical"]}
+          trainingFocusIcons={{}}
+        />
+      );
+    }
+
+    try {
+      previous.setGameState(initial);
+      render(<SavedGroups />);
+      await user.type(screen.getAllByRole("textbox", { name: "Group Name" })[0], " B");
+      const add = screen.getByRole("button", { name: "Add Group" });
+      await user.click(add);
+      expect(add).toBeDisabled();
+      expect(setTrainingGroupsMock).toHaveBeenCalledWith(renamed);
+      act(() => previous.setGameState({ ...refreshed, revision: 1 }));
+      await act(async () => finishRename());
+      expect(setTrainingGroupsMock).toHaveBeenCalledTimes(1);
+      expect(update).not.toHaveBeenCalled();
+      expect(screen.getAllByRole("textbox", { name: "Group Name" })).toHaveLength(5);
+      expect(screen.queryByRole("button", { name: "Add Group" })).not.toBeInTheDocument();
+      expect(screen.getByRole("status")).toHaveTextContent("Maximum 5 training groups allowed.");
+      expect(screen.getByRole("combobox", { name: /Reserves/ })).toBeEnabled();
+    } finally {
+      act(() => useGameStore.setState(previous));
+    }
   });
 
   /** Given a slow rename, when the manager selects a focus, then its save keeps the new name and holds the lock until it finishes. */

@@ -4,7 +4,8 @@ import { isSnapshotNotOlder } from "../../store/gameSnapshot";
 import { useGameStore, type GameStateData } from "../../store/gameStore";
 import { resolveCommandError } from "../../utils/backendI18n";
 
-export type TrainingChange = (previous?: GameStateData) => Promise<GameStateData>;
+/** A queued edit can become unnecessary before it runs. Return undefined to skip the write. */
+export type TrainingChange = (previous?: GameStateData) => Promise<GameStateData> | undefined;
 export type TrainingSaveKind = "edit" | "rename";
 
 interface PendingSave {
@@ -45,6 +46,10 @@ export function useTrainingSave(onGameUpdate?: (game: GameStateData) => void) {
       try {
         const game = await change(latest);
         if (stale()) return;
+        if (!game) return latest;
+        // A refresh can overtake this reply. Keep both the store and the roster cache current.
+        const refreshed = useGameStore.getState().gameState;
+        if (refreshed && !isSnapshotNotOlder(refreshed, game)) return refreshed;
         onGameUpdate?.(game);
         afterSave?.(game);
         return game;
