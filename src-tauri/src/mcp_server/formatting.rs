@@ -108,6 +108,11 @@ fn fixed_message(key: &str) -> String {
         "be.error.unknownFacilityType" => {
             "Unknown facility type. Use 'training', 'medical', or 'scouting'.".to_string()
         }
+        "be.error.unknownTrainingFocus" => {
+            "Unknown training focus. Use Physical, Technical, Tactical, Defending, Attacking or \
+             Recovery, or omit it to clear the player's focus."
+                .to_string()
+        }
         "be.error.saveNotFound" => "Save not found. Check the save ID.".to_string(),
         "be.error.transfers.loanBorrowerCannotAffordWages" => {
             "The borrowing club cannot afford this wage share: it would exceed its wage budget."
@@ -167,7 +172,10 @@ fn fixed_message(key: &str) -> String {
         "be.error.mcp.missingParameter" => "A required parameter is missing.".to_string(),
         "be.error.mcp.invalidParameter" => "A parameter has an invalid value.".to_string(),
         "be.error.liveMatch.pressConferenceAlreadyHeld" => {
-            "A press conference has already been held today.".to_string()
+            "You have already held a press conference about your club's latest match.".to_string()
+        }
+        "be.error.liveMatch.pressQuestionAnsweredTwice" => {
+            "Each question can be answered only once: a `question_id` is repeated.".to_string()
         }
         "be.error.liveMatch.noCompletedMatch" => {
             "No completed match found for your team.".to_string()
@@ -254,6 +262,17 @@ mod tests {
             translate_error("be.error.liveMatch.fixtureNotScheduled"),
             "This fixture is no longer scheduled and cannot be played."
         );
+    }
+
+    /// Given the refusal of a training focus nobody defined, when rendered for an agent, then it
+    /// names every focus there is.
+    #[test]
+    fn the_unknown_training_focus_refusal_names_the_known_ones() {
+        let rendered = translate_error("be.error.unknownTrainingFocus");
+        for known in ofm_core::training::training_focus_attributes() {
+            let name = format!("{:?}", known.focus);
+            assert!(rendered.contains(&name), "{name} is not in {rendered:?}");
+        }
     }
 
     /// Given the shared application's live-match refusal key, when rendered for an agent,

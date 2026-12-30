@@ -44,6 +44,7 @@ Each step fails until you do the next:
 - JSON comments are not supported (use YAML for commented data)
 - The loader walks the package directory recursively — directory names do not matter
 - At most **one `world` entity** is allowed per package
+- The parser ignores fields it does not recognize. The World Editor and `ofm-cli validate` report them as warnings. Supported older spellings such as `short_name` for a team's `shortName` still load without a warning.
 
 **Single entity:**
 ```json
@@ -66,6 +67,8 @@ Each step fails until you do the next:
 ## `world` — Package Manifest
 
 The package manifest. Place this in `package.json` (or any file with `"schema": "world"`). Only one world entity is allowed per package.
+
+The World Editor and `ofm-cli new` write `CC0-1.0` for `license`, `0.3.0` for `gameMinVersion` and the current calendar year for `baseYear`. The Default column describes how the game reads omitted fields in existing files.
 
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
@@ -105,7 +108,7 @@ You do not have to write this by hand — the World Editor exposes all three fie
   "id": "my-league-2026",
   "name": "My League 2026",
   "version": "1.0.0",
-  "license": "CC-BY-4.0",
+  "license": "CC0-1.0",
   "packageType": "database"
 }
 ```
@@ -145,7 +148,7 @@ Defines a football club.
 | `colors.secondary` | string | yes | — | Secondary kit color as a hex string. Example: `"#ffffff"`. |
 | `playStyle` | string | no | `"Balanced"` | Team's tactical tendency. One of: `"Balanced"`, `"Attacking"`, `"Defensive"`, `"Possession"`, `"Counter"`, `"HighPress"`. An unrecognised value is silently read as `"Balanced"`. |
 | `stadiumName` | string | no | `""` | Home stadium name. |
-| `reputationRange` | [integer, integer] or null | no | `null` | `[min, max]` reputation (0–1000). The game draws a random value in this range at world generation. Higher = more prestigious. |
+| `reputationRange` | [integer, integer] or null | no | `null` | `[min, max]` reputation (0–1000). The game draws a random value in this range at world generation. Higher = more prestigious. It also sets how good the players the game generates for the club are. In a country with several divisions, those squads are drawn further apart than the clubs' reputations alone would put them, towards the spread the whole country has. The gaps are at most doubled in a country with two levels and tripled in one with three, so clubs you give nearly the same reputation still get nearly equal squads. Players you write yourself keep the ratings you give them. |
 | `financeRange` | [integer, integer] or null | no | `null` | `[min, max]` budget in euros. The game draws a random value in this range at world generation. |
 | `logo` | string or null | no | `null` | Relative path to the team's logo image inside the package. Example: `"assets/logos/manchester-city.png"`. |
 | `kitPattern` | string or null | no | `null` | Jersey pattern used when drawing the club's kit. One of: `"Solid"`, `"Stripes"`, `"Hoops"`, `"HalfAndHalf"`, `"Diagonal"`. |

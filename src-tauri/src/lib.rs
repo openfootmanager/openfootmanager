@@ -25,6 +25,7 @@ pub use commands::jobs::JobApplicationResponse;
 pub use commands::package_editor::PackageProjectData;
 pub use commands::world_library::{WorldLibraryRow, WorldsLibrary};
 use commands::*;
+pub use crash::CrashNotice;
 pub use release_channel::ReleaseChannel;
 
 #[cfg(feature = "mcp")]
@@ -90,6 +91,7 @@ pub fn run() {
         )
         .manage(state_manager.clone())
         .manage(Arc::new(report::prepared::PreparedUploads::default()))
+        .manage(Arc::new(commands::report::PreviewedReport::default()))
         .manage(updater::LaunchUpdate::default())
         .setup(move |app| {
             use tauri::Manager as TauriManager;
@@ -121,6 +123,12 @@ pub fn run() {
 
             let saves_dir = app_data_dir.join("saves");
             let mut save_manager = SaveManager::init(&saves_dir).map_err(std::io::Error::other)?;
+            // An unread save tried again at a listing is written back under the lock a copy from
+            // the other build takes, so the two never interleave (#1640).
+            match commands::channel_save_copy::DataFolders::of(app.handle()) {
+                Ok(folders) => save_manager.guard_index_writes_with(folders.lock_file()),
+                Err(error) => log::warn!("[setup] no import lock for the save index: {error}"),
+            }
 
             // Run legacy migration if old saves.db exists
             if db::legacy_migration::has_legacy_db(&app_data_dir) {
@@ -259,6 +267,7 @@ pub fn run() {
             write_temp_database,
             select_team,
             get_saves,
+            get_unread_save_files,
             load_game,
             get_active_game,
             get_career_stage,
@@ -328,6 +337,7 @@ pub fn run() {
             set_training_schedule,
             get_training_focus_attributes,
             get_rating_tiers,
+            get_condition_bands,
             set_training_groups,
             set_player_training_focus,
             set_player_squad_role,
@@ -352,6 +362,7 @@ pub fn run() {
             exercise_loan_buy_option,
             preview_transfer_bid_financial_impact,
             get_bid_negotiation_status,
+            get_resumed_transfer_feedback,
             respond_to_offer,
             respond_to_loan_offer,
             counter_loan_offer,
@@ -405,6 +416,8 @@ pub fn run() {
             run_single_seeded_match,
             create_package_project,
             create_world_project,
+            suggest_package_id,
+            default_archive_name,
             read_package_project,
             get_worlds_library,
             validate_package_project,

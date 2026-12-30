@@ -276,6 +276,7 @@ mod tests {
             age: "24".to_string(),
             nationality: "England".to_string(),
             team: "Reds".to_string(),
+            negotiations: Vec::new(),
             detail: info::PlayerDetail::Own {
                 ovr: 70,
                 condition: 90,
@@ -314,6 +315,7 @@ mod tests {
             age: "24".to_string(),
             nationality: "England".to_string(),
             team: "Reds".to_string(),
+            negotiations: Vec::new(),
             detail: info::PlayerDetail::Unknown,
         }
     }
@@ -495,7 +497,8 @@ mod tests {
 
     /// Given a skip that a blocker stopped after one day
     /// When it is rendered
-    /// Then the days advanced and the blocker are shown, and it survives a round trip.
+    /// Then the days advanced, the blocker and the way past it are shown, and it survives a round
+    ///      trip.
     #[test]
     fn a_blocked_skip_names_its_blockers() {
         let skip = time::SkipToMatchDay::Blocked {
@@ -515,6 +518,7 @@ mod tests {
             text.contains("- [warn] injured_xi (resolve on the Squad screen)"),
             "{text}"
         );
+        assert!(text.contains("`continue_anyway`"), "{text}");
         round_trips(skip);
     }
 

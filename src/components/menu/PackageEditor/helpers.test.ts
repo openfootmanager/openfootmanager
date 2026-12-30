@@ -16,11 +16,11 @@ import {
   WIRE_MAX,
   emptyTeam,
   entityRowKey,
+  repeatedIds,
   makeRange,
   mergeFallbackLeague,
   parsePoolText,
   parseRangeBound,
-  toSlug,
 } from "./helpers";
 import type { SelectorSpec } from "./types";
 
@@ -430,6 +430,23 @@ describe("entityRowKey", () => {
   });
 
   /**
+   * Given two records that share an id and one with an id of its own
+   * When their rows are keyed with the list's repeated ids, and again once one twin is gone
+   * Then the twins have different keys, the other is keyed by its id, and the twin that is left
+   *      keeps the key it had, so its row is not drawn anew under the user
+   */
+  it("gives records that share an id distinct keys that outlast their twin", () => {
+    const records = [{ id: "twin" }, { id: "twin" }, { id: "own" }];
+    const repeated = repeatedIds(records);
+
+    const [first, second, own] = records.map((record) => entityRowKey(record, repeated));
+
+    expect(first).not.toBe(second);
+    expect(own).toBe(entityRowKey({ id: "own" }));
+    expect(entityRowKey(records[1], repeatedIds(records.slice(1)))).toBe(second);
+  });
+
+  /**
    * Given a blank-id record in a list
    * When rows are inserted or removed above it (an undo) and it is keyed again
    * Then it keeps the key it had: the key follows the record, not its index
@@ -445,14 +462,14 @@ describe("entityRowKey", () => {
   });
 
   /**
-   * Given a generated id
-   * When it is compared with a blank-id fallback key
-   * Then they cannot collide: toSlug strips everything outside [a-z0-9-], so no generated id can
-   *      begin with the fallback's "#"
+   * Given a blank-id record's fallback key
+   * When an author enters that same text as another record's id
+   * Then the two rows still have different keys.
    */
-  it("cannot collide with a generated id", () => {
-    expect(entityRowKey({ id: "" }).startsWith("#")).toBe(true);
-    expect(toSlug("#row-0")).not.toContain("#");
+  it("cannot collide with an id an author enters", () => {
+    const fallback = entityRowKey({ id: "" });
+
+    expect(entityRowKey({ id: fallback })).not.toBe(fallback);
   });
 });
 

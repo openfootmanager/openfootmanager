@@ -13,6 +13,10 @@ vi.mock("../../hooks/usePositionGroups", async () => {
   return cannedPositionsModule();
 });
 
+vi.mock("../../hooks/useConditionBands", async () => {
+  const { cannedConditionBandsModule } = await import("../../test-utils/conditionBands");
+  return cannedConditionBandsModule();
+});
 vi.mock("../../services/trainingService", () => ({
   setTrainingGroups: (...args: unknown[]) => setTrainingGroupsMock(...args),
   setPlayerTrainingFocus: (...args: unknown[]) => setPlayerTrainingFocusMock(...args),
@@ -171,6 +175,30 @@ describe("TrainingGroupsCard", () => {
   beforeEach(() => {
     setTrainingGroupsMock.mockReset();
     setPlayerTrainingFocusMock.mockReset();
+  });
+
+  /**
+   * Given a training group and a squad player at 72% condition
+   * When the card lists the squad below the group
+   * Then the percentage uses the backend's fair tone for the tiring band.
+   */
+  it("paints a player's condition in its backend band", () => {
+    render(
+      <TrainingGroupsCard
+        // The player rows are drawn once there is a group.
+        team={createTeam({
+          training_groups: [{ id: "grp-1", name: "Group 1", focus: "Physical", player_ids: [] }],
+        })}
+        onGameUpdate={vi.fn()}
+        roster={[createPlayer({ condition: 72 })]}
+        isSaving={false}
+        setIsSaving={vi.fn()}
+        trainingFocusIds={["Physical", "Technical", "Recovery"]}
+        trainingFocusIcons={{}}
+      />,
+    );
+
+    expect(screen.getByText("72%")).toHaveClass("text-tone-fair");
   });
 
   it("renders the empty groups state", () => {

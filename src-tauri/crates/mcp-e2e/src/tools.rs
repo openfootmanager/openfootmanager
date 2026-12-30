@@ -283,7 +283,7 @@ pub const CATALOG: &[CatalogEntry] = &[
     ("staff_get", &[], &[]),
     ("staff_hire", &[("staff_id", "string")], &["staff_id"]),
     ("staff_release", &[("staff_id", "string")], &["staff_id"]),
-    ("time_advance", &[], &[]),
+    ("time_advance", &[("continue_anyway", "boolean")], &[]),
     ("time_check_blockers", &[], &[]),
     ("time_skip_to_match_day", &[], &[]),
     ("training_get", &[], &[]),
@@ -977,6 +977,14 @@ impl Client {
 
     pub fn time_advance(&self) -> Reply<time::DayAdvanced> {
         self.call("time_advance", object([]))
+    }
+
+    /// `time_advance` past the warnings it refuses on.
+    pub fn time_advance_anyway(&self) -> Reply<time::DayAdvanced> {
+        self.call(
+            "time_advance",
+            object([("continue_anyway", Some(json!(true)))]),
+        )
     }
 
     pub fn time_check_blockers(&self) -> Reply<time::Blockers> {

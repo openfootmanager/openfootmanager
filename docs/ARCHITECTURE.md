@@ -229,6 +229,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `get_league_season_awards` | career_token, competition_id, season | `HistoricalSeasonAwardsRecord` or null | The award winners recorded for one league's finished season, by the league's own season number. Every league's are kept when its season rolls over (`end_of_season::league_awards`); null when none are recorded |
 | `save_game` | career_token | — | Persist current game |
 | `load_game` | save_id | — | Load a saved game |
+| `get_unread_save_files` | — | `string[]` | The save files the last listing (`get_saves`) could not read just now, by file name, for the Load Game menu to name beside the careers it lists (#1640) |
 | `exit_to_menu` | — | — | Save and clear active game |
 
 ### Match Commands
@@ -252,12 +253,12 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 |---------|-----------|---------|-------------|
 | `set_starting_xi` | player_ids, career_token | `Game` | Save the user's starting eleven, slot by slot. Refused before anything changes unless every player is eligible on match day, none appears twice and the list holds 11 (or every eligible player when there are fewer) (`match_day_eligibility::validate_starting_xi`). Player roles are then reconciled with the new slots, and a match waiting at kick-off takes them |
 | `set_player_role` | player_id, role?, career_token | `Game` | Set or clear (`role` null) a player's tactical role. The role must suit the slot he fills (in a match waiting at kick-off, the slot a swap moved him to), or his natural position when he is not in the eleven: `be.error.roleNotValidForPosition`, `be.error.invalidPlayerRole`, `be.error.playerNotOnTeam`. A match waiting at kick-off takes the role on a best-effort basis |
-| `set_tactics_phase` | build_up_style?, width?, tempo?, defensive_line?, pressing_intensity?, defensive_shape?, marking_style?, counter_press_duration?, break_speed?, career_token | `Game` | Set the user's phase dials. A dial left null is unchanged; a value the dial does not know sets its default (for example `Mixed` build-up, `Normal` width) rather than being refused |
+| `set_tactics_phase` | build_up_style?, width?, tempo?, defensive_line?, pressing_intensity?, defensive_shape?, marking_style?, counter_press_duration?, break_speed?, career_token | `Game` | Set the user's phase dials. A dial left null is unchanged. A value a dial does not know is `be.error.unknownTacticsValue`, and no dial changes |
 | `set_team_match_roles` | match_roles, career_token | `Game` | Replace the captain, vice-captain and penalty, free-kick and corner takers as sent. The ids are not checked against the squad |
 | `auto_select_set_pieces` | player_ids | `{captain, penalty_taker, free_kick_taker, corner_taker}` | Suggest the captain and set-piece takers from the given players (`turn::squad::auto_select_set_pieces`); changes nothing |
 | `assign_jersey_number` | player_id, jersey_number?, career_token | `Game` | Give one of the user's players a shirt number from 1 to 99, or clear it with null. Refused when another player at the club wears it (`be.error.jerseyNumberTaken`) or the number is out of range |
 | `set_player_squad_role` | player_id, squad_role, career_token | `Game` | Change a player's squad role. Moving him to the youth academy is refused past the academy's age limit (`be.error.youthAcademyOverage`) and takes him out of the starting eleven |
-| `set_player_training_focus` | player_id, focus?, career_token | `Game` | Set one of the user's players' own training focus (`Physical`, `Technical`, `Tactical`, `Defending`, `Attacking`, `Recovery`). Null or any other value clears it, with no error. A player at another club is `be.error.playerNotFound` |
+| `set_player_training_focus` | player_id, focus?, career_token | `Game` | Set one of the user's players' own training focus (`Physical`, `Technical`, `Tactical`, `Defending`, `Attacking`, `Recovery`). Null clears it. Any other value is `be.error.unknownTrainingFocus`, and he keeps the focus he had. A player at another club is `be.error.playerNotFound` |
 | `set_training_groups` | groups, career_token | `Game` | Replace the user's club's training groups as sent |
 | `set_team_kit_pattern` | kit_pattern, career_token | `Game` | Change the club's kit pattern (`Solid`, `Stripes`, `Hoops`, `HalfAndHalf`, `Diagonal`). Only in preseason: otherwise `be.error.kitChangesLockedInSeason` |
 | `get_squad_fitness` | — | `SquadFitness` or null | The fitness summary of the user's healthy first-team players (average condition and its band, and how many are exhausted), the one the staff's fitness warnings read. Null for a manager with no club |
@@ -297,6 +298,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `get_training_focus_attributes` | - | `TrainingFocusAttributes[]` | Which attributes each training focus trains, for outfield players and for goalkeepers; the same table the daily gains use |
 | `get_position_groups` | - | `{ position, group }[]` (17 entries) | The group (`Goalkeeper`, `Defender`, `Midfielder`, `Forward`) of every position, from `ofm_core::position_group` over `Position::to_group_position`, the one rule. Needs no game; feeds `PositionBadge`'s tone through `usePositionGroups` |
 | `get_rating_tiers` | - | `PlayerTier[]` (100 entries) | The tier (`S` 81+, `A` 77-80, `B` 70-76, `Rest`) of every rating from 0 to 99, from `ofm_core::player_tier`, the one rule. Needs no game, so the package editor reads it too; the frontend colours a rating by looking it up (`useRatingTiers`) |
+| `get_condition_bands` | - | `ConditionStatus[]` (101 entries) | The band (fresh 75+, tiring 40-74, exhausted 25-39, critical), its word and its tone for every condition from 0 to 100, from `ofm_core::training`, the one rule. Needs no game; screens colour a condition by looking it up (`useConditionBands`) |
 | `get_hall_of_fame_legends` | - | `HallOfFameLegend[]` | The retired players of the world's archive, ranked by league titles, appearances, goals, then name. A title is a season at a club that won its country's top flight (`ofm_core::hall_of_fame`); a record with a blank or unresolvable `competition_id` keeps the old reading, first place |
 | `get_hall_of_fame_champions` | - | `PastChampion[]` | Every league title in the world's past, latest season first, then more wins, then club name. A title is first place in tier 0 of the country's ladder (`ofm_core::hall_of_fame`); a record with a blank or unresolvable `competition_id` keeps the old reading, first place |
 | `get_retired_player` | player_id | `Player` | A retiree's profile, read from the archive |
@@ -318,6 +320,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `get_bid_negotiation_status` | player_id | `{offer_id, continues_talks, talks_resume_on}` | Whether the next bid for a player continues an open negotiation, and, when the owner has broken talks off, the day it will talk again |
 | `respond_to_offer` | player_id, offer_id, accept, career_token | `Game` | Accept or reject a pending offer for one of the user's players. An accepted sale completes now in an open window or is registered for the next one; a rejection can upset a player who wanted the move |
 | `counter_offer` | player_id, offer_id, requested_fee, career_token | `{decision, suggested_fee, is_terminal, registration_date, feedback, game}` | Ask a buying club for more than its pending offer. The fee must be higher than the offer (`be.error.transfers.counterOfferMustExceedCurrentOffer`). The buyer agrees, counters or walks away, and never above what its budget allows |
+| `get_resumed_transfer_feedback` | player_id, offer_id | `NegotiationFeedback` | What the other club showed when talks over an offer were last left: its mood, tension and patience. An offer with nothing recorded is read from its round. Changes nothing |
 | `make_loan_offer` | player_id, end_date, wage_contribution_pct, buy_option_fee?, career_token | `{decision, offer_id, suggested_wage_contribution_pct, suggested_end_date, suggested_buy_option_fee, is_terminal, game}` | Offer to borrow a loan-listed player from another club. The wage share is 0 to 100, a buy option fee may not be 0, and the end date must fall before his contract ends. Refused for an unlisted player, one with a move already agreed, or an owner who has broken talks off |
 | `respond_to_loan_offer` | player_id, offer_id, accept, career_token | `Game` | Accept or reject a pending loan offer for one of the user's players. Accepting is refused when the player already has a move agreed, when his departure would take the squad below its floor, or, for a loan starting today, when the borrower cannot pay its share of his wage |
 | `counter_loan_offer` | player_id, offer_id, end_date, wage_contribution_pct, buy_option_fee?, career_token | `{decision, offer_id, suggested_wage_contribution_pct, suggested_end_date, suggested_buy_option_fee, is_terminal, game}` | Answer a pending loan offer for one of the user's players with other terms. The borrower accepts, counters or rejects; the same limits on the wage share and buy option apply |
@@ -380,7 +383,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `get_players_page` | query (search, position filters, age, rating and value bounds, `in_budget`, scope, team, status, sort, page, page size) | `PlayersPage` | One page of the players list with the total and counts by status. Wage and rating are shown only as far as the club knows them, and a rating bound treats an unknown rating as failing it |
 | `get_teams_directory` | query (`search`) | `TeamsDirectory` | Every club as a card, grouped by region and league, filtered by name or city |
 | `get_competitions_view` | query (`{}`) | `CompetitionsView` | Every competition, with the club, national team and scorer names its screens need, the World Cup champions, and the active competitions |
-| `get_schedule` | query (`competition_id`) | `ScheduleSlice` | One competition's fixtures grouped into past and upcoming matchdays, and the date of the user's next match. An unknown competition id answers `be.error.noActiveGameSession`, as no game does |
+| `get_schedule` | query (`competition_id`) | `ScheduleSlice` | One competition's fixtures grouped into past and upcoming matchdays, and the date of the user's next match. An unknown competition id is `be.error.competitionNotFound` |
 
 ### Manager Profile Commands
 
@@ -426,7 +429,7 @@ A developer tool for tuning the match engine: the `/sim-lab` page. It builds syn
 
 | Command | Parameters | Returns | Description |
 |---------|-----------|---------|-------------|
-| `run_sim_batch` | config | `SimBatchResults` | Play 1 to 100,000 matches between two synthetic teams of the given ratings, styles and formations, with optional engine probability overrides, and return aggregate statistics. The same seed gives the same results |
+| `run_sim_batch` | config | `SimBatchResults` | Play 1 to 100,000 matches between two synthetic teams of the given ratings, styles and formations, with optional engine probability overrides, and return aggregate statistics including the actual seed as a decimal string. A missing or null seed requests a fresh seed; submit the returned string with the same config to reproduce the match statistics. Legacy numeric seed requests remain accepted |
 | `run_single_seeded_match` | seed, home_style, away_style, home_formation, away_formation, home_rating, away_rating | `SingleMatchResult` | Play one seeded match with the default engine settings and return its score, possession, shots, cards, corners and fouls |
 
 ### Settings Commands
@@ -437,15 +440,15 @@ A developer tool for tuning the match engine: the `/sim-lab` page. It builds syn
 | `save_settings` | settings | — | Persist settings |
 | `clear_all_saves` | — | — | Delete all save files |
 | `export_world_database` | export_path | `String` | Export world to JSON |
-| `collect_diagnostics` | — | `DiagnosticsReport` | App version, platform and webview, for a bug report |
-| `export_report_bundle` | output_path, report_text, include_save | `BundleSummary` | Write the redacted report bundle where the player chose |
+| `collect_diagnostics` | — | `ReportPreview` | The report preview: app version, platform and webview, the logs and their redacted sizes. Packs the logs once and holds that snapshot, named by `snapshot_id`, for the export and the upload to send |
+| `export_report_bundle` | snapshot_id, output_path, report_text, include_save | `BundleSummary` | Write the previewed report bundle where the player chose; refuses a snapshot that is no longer held |
 | `redact_report_fields` | values | `Vec<String>` | Redact free text for anything leaving outside the bundle |
 | `suggested_report_file_name` | — | `String` | Dated default name for the save dialog |
 | `report_upload_available` | — | `bool` | Whether OFMHub takes reports right now: reads its `/bug-reports/config` (the kill switch). Debug builds honour `OFM_BUG_REPORT_URL` |
-| `upload_report_bundle` | request (`reportText`, `fields`, `includeSave`, `consent`, `screenshotPaths`, `packagePaths`) | `UploadReceipt` | With consent, build the bundle privately and send it to OFMHub as multipart ([contract](api/bug-reports.md)); a retry with the same request resends the first build's bytes; records the reference. Rejects with `{kind, key, retry_after_seconds}` |
-| `discard_prepared_report` | — | — | The report dialog is gone: remove the held build (which may contain the save). A stale `ofm-upload-*` folder in the cache dir is also swept at startup |
+| `upload_report_bundle` | request (`snapshotId`, `reportText`, `fields`, `includeSave`, `consent`, `screenshotPaths`, `packagePaths`) | `UploadReceipt` | With consent, build the previewed bundle privately and send it to OFMHub as multipart ([contract](api/bug-reports.md)); a retry with the same request resends the first build's bytes; records the reference. Rejects with `{kind, key, retry_after_seconds}` |
+| `discard_prepared_report` | snapshot_id (optional) | — | The report dialog is gone: remove the held build (which may contain the save) and the snapshot it previewed, if still held. A stale `ofm-upload-*` folder in the cache dir is also swept at startup |
 | `list_submitted_reports` | — | `Vec<SubmittedReport>` | Reference codes from `reports.json`, newest first |
-| `crash_notice` | — | `Option<CrashNotice>` | When the last session crashed (time and version only), until the player answers the launch prompt |
+| `crash_notice` | — | `Option<CrashNotice>` | When the last session crashed: time, version, and the start of the panic message through the report bundle's redactor (it prefills the report; the prompt shows only time and version). Offered until the player answers the launch prompt |
 | `dismiss_crash_notice` | — | — | The launch crash prompt was answered; not offered again this launch |
 | `channel_save_copy_offer` | — | `Option<ChannelSaveCopyOffer>` | Once: the other build's saves this build can open, plus those left behind (newer or unreadable), and which build they are in. `None` once answered, when there is nothing to offer, or on a nightly that already has saves (#583) |
 | `channel_save_copy_plan` | — | `Option<ChannelSaveCopyOffer>` | Settings: the other build's saves this build can open and those it leaves behind, whatever the first-launch answer was (#1482). `None` on stable until a nightly has run here |
@@ -634,8 +637,10 @@ The Dashboard uses conditional rendering (not routing) for tabs. This means:
 A second launch of the same build exits at once, and the running window is restored, shown and
 focused (`tauri-plugin-single-instance`, registered first in the builder; `src-tauri/src/single_instance.rs`,
 #1486), except in the cases listed below: an MCP launch, a Linux session bus the plugin cannot
-use, and the first instant of a launch on Windows and macOS. Two copies of a build share one data folder and both write the saves index, the save files
-and the settings, with nothing to tell either of the other.
+use, and the first instant of a launch on Windows and macOS. Two copies of a build share one data
+folder. Writers coordinate changes to the [save index](SAVE_SYSTEM_DESIGN.md#3-save-index-save_indexjson)
+with `saves/save_index.lock`. That lock covers only the final index update. It does not serialize
+gameplay, database writes or settings changes.
 
 What it guarantees, and what it does not:
 
@@ -723,7 +728,9 @@ Package authoring commands expose the editor to the React frontend:
 
 | Command | What it does |
 |---------|-------------|
-| `create_world_project` | Make a new project in `world-editor/<slug>/` under the app data folder and return its path; refused for an unsafe slug or a folder that already has files in it |
+| `suggest_package_id` | Given a display name, return its slug or an empty string if no characters survive. Only the CLI's editable file templates substitute a placeholder |
+| `default_archive_name` | Given the draft package id, return the suggested archive filename for Build. An unusable id falls back to `package.ofm` |
+| `create_world_project` | Combine the supplied ID, name, author, description and sample competition selection with the shared new-package defaults. Create `world-editor/<slug>/` under the app data folder and return its path. Refuse unsafe slugs and nonempty folders |
 | `extract_ofm_for_editing` | Open a `.ofm` archive as a project in `world-editor/`, returning its folder. Extracts on the first open and keeps the author's edits on later opens |
 | `copy_package_asset` | Copy an image into `assets/images/<kind>/<id>.<ext>` of the project, for a `package`, `team`, `player` or `competition`, and return that relative path. Re-picking the file already there leaves it alone |
 | `read_file_as_data_url` | A local file as a `data:` URL, so the editor can show images. Refused for a path outside the given base folder |

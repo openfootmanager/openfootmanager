@@ -1,54 +1,238 @@
-import { useId, useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Search } from "lucide-react";
 import { GeneratedAvatar } from "../../ui/GeneratedAvatar";
+import { CountryFlag } from "../../ui/CountryFlag";
+import { RatingChip } from "../../ui/RatingChip";
+import { isValidCountryCode, normaliseNationality } from "../../../lib/countries";
+import PlayerListFilters from "../../players/PlayerListFilters";
+import { RangeInput } from "../../players/RangeInput";
+import { PLAYERS_OPENING_QUERY } from "../../players/playersOpeningQuery";
+import type { PlayersPageQuery } from "../../../services/playersService";
 import { useAssetDataUrl } from "../../../hooks/useAssetDataUrl";
-import { POSITION_COLOR, entityRowKey } from "./helpers";
+import { useRatingTiers } from "../../../hooks/useRatingTiers";
+import { displayCurrencySymbol, formatVal, localDateIso } from "../../../lib/valueFormatting";
+import { useSettingsStore } from "../../../store/settingsStore";
+import { entityRowKey, repeatedIds } from "./helpers";
 import {
   EntityListFooter,
   EntityListShell,
-  EntityRow,
+  EntityRowActions,
   EntityRowList,
   ExportCsvButton,
+  FOCUS_PANEL,
 } from "./shared";
 import { buildTeamNameMap } from "./entityList.helpers";
-import { filterPlayerRows, positionFilterGroups, type PositionFilter } from "./PlayersTab.helpers";
-import { Select } from "../../ui/Select";
+import { authoredAge, authoredOverall, filterPlayerRows } from "./PlayersTab.helpers";
 import type { PlayerDef, Position, TeamDef } from "./types";
 import { usePositionTable } from "../../../hooks/usePositionGroups";
 
+/**
+ * The table's columns: the list column's width decides which are shown. The value column holds the
+ * longest way a language writes a figure ("14,3 Mio. €"); the last, three 24px buttons at any scale.
+ */
+const COLUMNS =
+  "grid gap-x-1 grid-cols-[minmax(0,1fr)_2rem_1.75rem_max(4.5rem,72px)] @min-[26rem]:grid-cols-[minmax(0,1fr)_2rem_2rem_1.75rem_1.75rem_4.25rem_max(4.5rem,72px)]";
+/** A plain table row: two tight lines of text, and no space between rows. */
+const ROW_HEIGHT_REM = 2.25;
+/** A column only the wide list has room for. */
+const WIDE_ONLY = "hidden @min-[26rem]:block";
+/** The same for a picture or a chip, which a line of text would set off its row's middle. */
+const WIDE_ONLY_CENTRED = "hidden @min-[26rem]:flex items-center";
+
+const playerName = (player: PlayerDef) =>
+  player.name || `${player.firstName} ${player.lastName}`.trim() || player.id;
+
 interface PlayerAvatarCellProps {
   player: PlayerDef;
-  posAbbr: string;
   projectDir?: string;
 }
 
-function PlayerAvatarCell({ player, posAbbr, projectDir }: PlayerAvatarCellProps) {
+function PlayerAvatarCell({ player, projectDir }: PlayerAvatarCellProps) {
   const photoUrl = useAssetDataUrl(player.photo, projectDir);
-
-  const name = player.name || `${player.firstName} ${player.lastName}`.trim() || player.id;
-  const posColor = POSITION_COLOR[player.position] ?? "bg-gray-500";
+  const name = playerName(player);
 
   return (
-    <div className="relative flex-shrink-0">
+    <div aria-hidden="true" className="flex-shrink-0">
       {photoUrl ? (
         <img
           src={photoUrl}
           alt=""
-          className="w-9 h-9 rounded-full object-cover border border-gray-200 dark:border-navy-600"
+          className="w-7 h-7 rounded-full border border-line object-cover"
         />
       ) : (
         <GeneratedAvatar
           name={name}
           initials={name.slice(0, 2).toUpperCase()}
-          className="w-9 h-9"
+          className="w-7 h-7 text-caption"
         />
       )}
-      <span
-        className={`absolute -bottom-0.5 -right-0.5 text-[7px] font-bold text-white px-0.5 rounded leading-tight ${posColor}`}
-      >
-        {posAbbr}
+    </div>
+  );
+}
+
+interface PlayerRowProps {
+  player: PlayerDef;
+  club: string | null;
+  today: string;
+  projectDir?: string;
+  /** The package has photos, so every row keeps a place for one and the names line up. */
+  showPhoto: boolean;
+  isSelected: boolean;
+  onSelect?: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+  onDuplicate?: () => void;
+}
+
+/**
+ * One player of the table. Each figure carries its column's name for a screen reader, which reads
+ * the row on its own; a dash is a figure the package leaves to the game.
+ */
+function PlayerRow({
+  player,
+  club,
+  today,
+  projectDir,
+  showPhoto,
+  isSelected,
+  onSelect,
+  onEdit,
+  onDelete,
+  onDuplicate,
+}: PlayerRowProps) {
+  const { t, i18n } = useTranslation();
+  const tierOf = useRatingTiers();
+  const [confirming, setConfirming] = useState(false);
+  const name = playerName(player);
+  const overall = authoredOverall(player);
+  const posAbbr = t(`common.posAbbr.${player.position as Position}`, {
+    defaultValue: player.position.slice(0, 2).toUpperCase(),
+  });
+  // A dash alone is often not spoken, so a screen reader is told in words.
+  const openFigure = (
+    <>
+      <span aria-hidden="true">—</span>
+      <span className="sr-only">{t("players.decidedByGame")}</span>
+    </>
+  );
+  const labelled = (label: string, value: React.ReactNode, className = "") => (
+    <span className={`truncate text-caption tabular-nums text-fg-muted ${className}`}>
+      <span className="sr-only">{`${label}: `}</span>
+      {value ?? openFigure}
+    </span>
+  );
+
+  return (
+    <div
+      // The left edge is there on every row, so the selected one does not shift its text.
+      className={`group relative items-center border-b border-b-line border-l-4 px-1.5 transition-colors ${COLUMNS} ${
+        isSelected ? "border-l-selected bg-selected-tint" : "border-l-transparent hover:bg-sunken"
+      } ${onSelect ? "cursor-pointer" : ""}`}
+      onClick={confirming ? undefined : onSelect}
+    >
+      <div className="flex min-w-0 items-center gap-2">
+        {showPhoto && (
+          <div className={WIDE_ONLY}>
+            <PlayerAvatarCell player={player} projectDir={projectDir} />
+          </div>
+        )}
+        <div
+          className={`min-w-0 ${FOCUS_PANEL}`}
+          data-full={[name, club].filter(Boolean).join(" · ")}
+        >
+          <p className="truncate text-caption font-bold leading-4 text-fg" title={name}>
+            {name}
+          </p>
+          {club && (
+            <p className="truncate text-caption leading-4 text-fg-muted" title={club}>
+              {club}
+            </p>
+          )}
+        </div>
+      </div>
+      <span className="truncate text-caption font-bold text-fg-muted">
+        <span className="sr-only">{t(`common.positions.${player.position}`)}</span>
+        <span aria-hidden="true">{posAbbr}</span>
       </span>
+      {labelled(t("common.age"), authoredAge(player, today))}
+      <span className={WIDE_ONLY_CENTRED}>
+        <span className="sr-only">{`${t("common.nationality")}: `}</span>
+        {/* A code with no flag is shown as written rather than as a blank cell. */}
+        {isValidCountryCode(normaliseNationality(player.nationality)) ? (
+          <CountryFlag code={player.nationality} locale={i18n.language} className="w-5" />
+        ) : (
+          <span
+            className="truncate text-caption text-fg-muted"
+            title={player.nationality || undefined}
+          >
+            {player.nationality || openFigure}
+          </span>
+        )}
+      </span>
+      {overall === null ? (
+        labelled(t("common.ovr"), null, WIDE_ONLY)
+      ) : (
+        <span className={WIDE_ONLY_CENTRED}>
+          <RatingChip value={overall} tier={tierOf(overall)} />
+        </span>
+      )}
+      {labelled(
+        t("common.value"),
+        player.value === null || player.value === undefined ? null : formatVal(player.value),
+        WIDE_ONLY,
+      )}
+      <div className="flex justify-end">
+        <EntityRowActions
+          confirming={confirming}
+          onConfirmingChange={setConfirming}
+          onEdit={onEdit}
+          onDelete={onDelete}
+          onDuplicate={onDuplicate}
+          editLabel={t("worldEditor.editPlayer")}
+          deleteLabel={t("worldEditor.deletePlayer")}
+          duplicateLabel={t("worldEditor.duplicateEntity")}
+        />
+      </div>
+    </div>
+  );
+}
+
+/** A column's short name, with the full word on hover: each row says the full word itself. */
+function ShortHeading({ short, full }: { short: string; full: string }) {
+  const { t } = useTranslation();
+  return (
+    <abbr title={t(full)} className="no-underline">
+      {t(short)}
+    </abbr>
+  );
+}
+
+/** The column names over the rows; each row names its own figures to a screen reader. */
+function PlayerHeader() {
+  const { t } = useTranslation();
+  return (
+    <div
+      aria-hidden="true"
+      className={`border-l-4 border-l-transparent px-1.5 text-caption font-medium text-fg-subtle ${COLUMNS}`}
+    >
+      <span className="truncate">{t("common.player")}</span>
+      <span className="truncate">
+        <ShortHeading short="scouting.pos" full="common.position" />
+      </span>
+      {/* A two-digit column: the heading is a short word, which the next one cannot run into. */}
+      <span className="whitespace-nowrap">
+        <ShortHeading short="common.ageShort" full="common.age" />
+      </span>
+      <span className={`whitespace-nowrap ${WIDE_ONLY}`}>
+        <ShortHeading short="common.nationalityShort" full="common.nationality" />
+      </span>
+      <span className={`truncate ${WIDE_ONLY}`}>
+        <ShortHeading short="common.ovr" full="playerProfile.overall" />
+      </span>
+      <span className={`truncate ${WIDE_ONLY}`} title={t("common.value")}>
+        {t("common.value")}
+      </span>
+      <span />
     </div>
   );
 }
@@ -82,132 +266,115 @@ export function PlayersTab({
 }: PlayersTabProps) {
   const { t } = useTranslation();
   const positions = usePositionTable();
-  const positionFilterId = useId();
-  const positionFilterCaptionId = useId();
-  const [query, setQuery] = useState("");
-
-  const [positionFilter, setPositionFilter] = useState<PositionFilter>("All");
+  // The shared filters speak the players query; only its search, position and ranges apply here.
+  const [query, setQuery] = useState<PlayersPageQuery>(PLAYERS_OPENING_QUERY);
+  const [broadOnly, setBroadOnly] = useState(false);
+  const today = localDateIso();
+  // Values are shown and filtered in this currency, which can load after the list is on screen.
+  const currency = useSettingsStore((state) => state.currency);
+  const currencySymbol = displayCurrencySymbol();
+  const addButton = useRef<HTMLButtonElement>(null);
 
   const teamNames = useMemo(() => buildTeamNameMap(teams), [teams]);
-  const { scoped, filtered } = useMemo(
-    () => filterPlayerRows({ players, youthOnly, positionFilter, query, teamNames, positions }),
-    [players, youthOnly, positionFilter, query, teamNames, positions],
+  // Of the whole package: a twin the filters hide is a twin all the same.
+  const repeated = useMemo(() => repeatedIds(players), [players]);
+  const { scoped, filtered, leftOut } = useMemo(
+    () =>
+      filterPlayerRows({
+        players,
+        youthOnly,
+        query,
+        broadOnly,
+        teamNames,
+        positions,
+        today,
+      }),
+    [players, youthOnly, query, broadOnly, teamNames, positions, today, currency],
   );
-  // Searching or filtering changes which rows the list holds: it goes back to its first.
-  const resetKey = `${query}\u0000${positionFilter}`;
-
-  function handleQueryChange(next: string) {
-    setQuery(next);
-  }
-
-  function handlePositionFilterChange(next: string) {
-    setPositionFilter(next as PositionFilter);
-  }
+  const showPhoto = scoped.some(({ player }) => Boolean(player.photo));
+  const change = (patch: Partial<PlayersPageQuery>) => setQuery((now) => ({ ...now, ...patch }));
+  const exportButton = onExportCsv && <ExportCsvButton onClick={onExportCsv} />;
 
   return (
-    <EntityListShell
-      addLabel={youthOnly ? t("worldEditor.addYouthPlayer") : t("worldEditor.addPlayer")}
-      onAdd={onAdd}
-      emptyLabel={youthOnly ? t("worldEditor.noYouthPlayers") : t("worldEditor.noPlayers")}
-      isEmpty={scoped.length === 0}
-      searchSlot={
-        (scoped.length > 0 || onExportCsv) && (
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center gap-2">
-              {scoped.length > 0 && (
-                <div className="relative flex-1">
-                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400 dark:text-gray-500 pointer-events-none" />
-                  <input
-                    type="text"
-                    value={query}
-                    onChange={(e) => handleQueryChange(e.target.value)}
-                    aria-label={t("worldEditor.searchPlayers")}
-                    placeholder={t("worldEditor.searchPlayers")}
-                    className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-primary-400 transition"
+    <div className="@container">
+      <EntityListShell
+        addLabel={youthOnly ? t("worldEditor.addYouthPlayer") : t("worldEditor.addPlayer")}
+        onAdd={onAdd}
+        addButtonRef={addButton}
+        emptyLabel={youthOnly ? t("worldEditor.noYouthPlayers") : t("worldEditor.noPlayers")}
+        isEmpty={scoped.length === 0}
+        searchSlot={
+          scoped.length === 0 ? (
+            exportButton
+          ) : (
+            <PlayerListFilters
+              query={query}
+              onChange={change}
+              statusOptions={[]}
+              searchPlaceholder={t("worldEditor.searchPlayers")}
+              positionChoice={{
+                label: t("worldEditor.broadPositionOnly"),
+                pressed: broadOnly,
+                onChange: setBroadOnly,
+              }}
+              foldRanges
+              foldedExtra={
+                <>
+                  <RangeInput
+                    fill
+                    unit={currencySymbol}
+                    label={t("players.filterValueMin")}
+                    value={query.value_min}
+                    onChange={(value_min) => change({ value_min })}
                   />
-                </div>
-              )}
-              {onExportCsv && <ExportCsvButton onClick={onExportCsv} />}
-            </div>
-            {scoped.length > 0 && (
-              <>
-                {/*
-                  The list column has no room for a visible caption, but the
-                  control still needs a name it can be announced with.
-                */}
-                <span id={positionFilterCaptionId} className="sr-only">
-                  {t("worldEditor.filterByPosition")}
-                </span>
-                <Select
-                  selectSize="sm"
-                  fullWidth
-                  id={positionFilterId}
-                  value={positionFilter}
-                  onChange={(e) => handlePositionFilterChange(e.target.value)}
-                  // Named after the caption *and* itself, the way CountryCombobox
-                  // does it, so it reads "<field>, <current value>": a bare
-                  // aria-label would replace the button's contents, which is
-                  // where the chosen position is.
-                  aria-labelledby={`${positionFilterCaptionId} ${positionFilterId}`}
-                >
-                  {/*
-                  Flat children, never a fragment: Select reads its options out
-                  of `children` and does not descend into one.
-                */}
-                  <option value="All">{t("worldEditor.allPositions")}</option>
-                  {positionFilterGroups(positions.lines()).map((group) => (
-                    <optgroup key={group.labelKey} label={t(group.labelKey)}>
-                      {group.options.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {t(option.labelKey)}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </Select>
-              </>
-            )}
-          </div>
-        )
-      }
-      footerSlot={<EntityListFooter matches={filtered.length} hasRecords={scoped.length > 0} />}
-    >
-      <EntityRowList
-        rows={filtered}
-        itemKey={({ player }) => entityRowKey(player)}
-        label={youthOnly ? t("worldEditor.sectionYouth") : t("worldEditor.sectionPlayers")}
-        selectedIndex={selectedIndex}
-        resetKey={resetKey}
-        onSelect={onSelect}
-        renderRow={({ player, i }) => (
-          <EntityRow
-            title={player.name || `${player.firstName} ${player.lastName}`.trim() || player.id}
-            subtitle={[
-              t(`common.positions.${player.position}`),
-              player.club ? (teamNames.get(player.club) ?? player.club) : null,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-            badge={
-              <PlayerAvatarCell
-                player={player}
-                posAbbr={t(`common.posAbbr.${player.position as Position}`, {
-                  defaultValue: player.position.slice(0, 2).toUpperCase(),
-                })}
-                projectDir={projectDir}
-              />
-            }
-            onEdit={() => onEdit(i)}
-            onDelete={() => onDelete(i)}
-            onDuplicate={onDuplicate ? () => onDuplicate(i) : undefined}
-            duplicateLabel={t("worldEditor.duplicateEntity")}
-            editLabel={t("worldEditor.editPlayer")}
-            deleteLabel={t("worldEditor.deletePlayer")}
-            isSelected={selectedIndex === i}
-            onClick={onSelect ? () => onSelect(i) : undefined}
-          />
-        )}
-      />
-    </EntityListShell>
+                  <RangeInput
+                    fill
+                    unit={currencySymbol}
+                    label={t("players.filterValueMax")}
+                    value={query.value_max}
+                    onChange={(value_max) => change({ value_max })}
+                  />
+                </>
+              }
+              trailing={exportButton}
+            />
+          )
+        }
+      >
+        {/* Above the list: under thousands of rows nobody would see what a range left out. */}
+        <EntityListFooter
+          matches={filtered.length}
+          hasRecords={scoped.length > 0}
+          leftOut={leftOut}
+        />
+        {filtered.length > 0 && <PlayerHeader />}
+        <EntityRowList
+          rows={filtered}
+          itemKey={({ player }) => entityRowKey(player, repeated)}
+          label={youthOnly ? t("worldEditor.sectionYouth") : t("worldEditor.sectionPlayers")}
+          selectedIndex={selectedIndex}
+          // Searching or filtering changes which rows the list holds: it goes back to its first.
+          resetKey={JSON.stringify([query, broadOnly])}
+          onSelect={onSelect}
+          onEmptied={() => addButton.current?.focus()}
+          rowHeightRem={ROW_HEIGHT_REM}
+          gapRem={0}
+          renderRow={({ player, i }) => (
+            <PlayerRow
+              player={player}
+              club={player.club ? (teamNames.get(player.club) ?? player.club) : null}
+              today={today}
+              projectDir={projectDir}
+              showPhoto={showPhoto}
+              isSelected={selectedIndex === i}
+              onSelect={onSelect ? () => onSelect(i) : undefined}
+              onEdit={() => onEdit(i)}
+              onDelete={() => onDelete(i)}
+              onDuplicate={onDuplicate ? () => onDuplicate(i) : undefined}
+            />
+          )}
+        />
+      </EntityListShell>
+    </div>
   );
 }

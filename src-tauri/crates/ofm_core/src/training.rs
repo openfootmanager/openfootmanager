@@ -2,8 +2,8 @@ mod fitness_warnings;
 mod focus_attributes;
 mod injuries;
 pub use fitness_warnings::{
-    ConditionStatus, FitnessStatus, SquadFitness, check_squad_fitness_warnings, condition_status,
-    fitness_status, squad_fitness,
+    ConditionStatus, FitnessStatus, SquadFitness, check_squad_fitness_warnings, condition_bands,
+    condition_status, fitness_status, squad_fitness,
 };
 
 use crate::game::Game;

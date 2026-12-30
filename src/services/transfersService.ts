@@ -150,6 +150,17 @@ export async function getBidNegotiationStatus(playerId: string): Promise<BidNego
   return invoke<BidNegotiationStatusData>("get_bid_negotiation_status", { playerId });
 }
 
+/** What the other club showed when the talks over this offer were last left. */
+export async function getResumedTransferFeedback(
+  playerId: string,
+  offerId: string,
+): Promise<TransferNegotiationFeedbackData> {
+  return invoke<TransferNegotiationFeedbackData>("get_resumed_transfer_feedback", {
+    playerId,
+    offerId,
+  });
+}
+
 export async function previewTransferBidFinancialImpact(
   playerId: string,
   fee: number,

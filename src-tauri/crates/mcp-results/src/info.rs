@@ -321,6 +321,17 @@ fn write_attributes(f: &mut fmt::Formatter<'_>, attributes: &[Attribute]) -> fmt
     Ok(())
 }
 
+/// Only the club's signals. A suggested fee can disclose an unknown player's valuation.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TransferNegotiation {
+    pub offer_id: String,
+    pub round: u8,
+    pub mood: String,
+    pub tension: u8,
+    pub patience: u8,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlayerProfile {
     pub id: String,
@@ -331,6 +342,8 @@ pub struct PlayerProfile {
     pub nationality: String,
     pub team: String,
     pub detail: PlayerDetail,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub negotiations: Vec<TransferNegotiation>,
 }
 
 impl fmt::Display for PlayerProfile {
@@ -392,7 +405,18 @@ impl fmt::Display for PlayerProfile {
                 f,
                 "\n*Nothing is known about this player beyond who he is. Use `scout_send` to find out more.*"
             ),
+        }?;
+        if !self.negotiations.is_empty() {
+            writeln!(f, "\n\n### Transfer negotiations\n\n| Offer ID | Round | Mood | Tension | Patience |\n|---|---|---|---|---|")?;
+            for talk in &self.negotiations {
+                writeln!(
+                    f,
+                    "| {} | {} | {} | {} | {} |",
+                    talk.offer_id, talk.round, talk.mood, talk.tension, talk.patience
+                )?;
+            }
         }
+        Ok(())
     }
 }
 

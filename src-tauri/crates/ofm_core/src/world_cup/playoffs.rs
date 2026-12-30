@@ -215,12 +215,8 @@ fn playoff_field_if_ready(game: &Game, today: &str) -> Option<(u32, String, Vec<
     }
 
     let host = host_for_year(game, year as i32);
-    let outcome = split_qualifying_outcome(
-        game,
-        &groups_by_confed,
-        &entrants_by_confed,
-        host.as_deref(),
-    );
+    let outcome =
+        split_qualifying_outcome(game, groups_by_confed, &entrants_by_confed, host.as_deref());
     let ranked = ranked_field(game, &outcome.playoff_entrants);
     if ranked.len() != INTER_CONFED_PLAYOFF_SPOTS + 4 {
         return None;

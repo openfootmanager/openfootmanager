@@ -440,11 +440,20 @@ impl SaveManager {
     }
 
     /// The saves this build's index lists on disk now, with nothing written: with no index, the
-    /// files are listed as a rebuild would list them, and no missing names are filled in. For
-    /// reading outside the import lock, where writing this window's copy of the index could drop
-    /// what another window wrote since, or a rebuild could be written over it (#583).
+    /// files are listed as a rebuild would list them, and no missing names are filled in.
     pub fn saves_on_disk(&self) -> Result<Vec<SaveEntry>, String> {
         Ok(self.save_index.read_on_disk()?.saves)
+    }
+
+    /// Keep retries from inspecting a copy in progress (#1640).
+    pub fn guard_index_writes_with(&mut self, lock_path: PathBuf) {
+        self.save_index.guard_writes_with(lock_path);
+    }
+
+    /// The save files that could not be read when the saves were last listed, by file name: the
+    /// menu names them rather than leaving them out without a word (#1640).
+    pub fn unread_save_files(&self) -> Vec<String> {
+        self.save_index.unread_files().to_vec()
     }
 
     /// List all save entries.
@@ -471,13 +480,9 @@ impl SaveManager {
     }
 
     /// Read the index from disk now. Another window of this build (or an MCP agent) may have
-    /// written it since this one loaded it. Called before files are added to the folder from
-    /// elsewhere, because writing back a stale copy would drop what that window wrote, and a
-    /// rebuild that ran after the files landed would list them beside the entries they duplicate.
-    /// Called, under the import lock, before deleting a career for being behind the other build,
-    /// so the delete writes the index from what is on disk (#583).
-    /// With no index on disk it rebuilds one and writes it, so call it only where this build's
-    /// index writes are held off (the import lock); to read elsewhere, use [`Self::saves_on_disk`].
+    /// written it since this one loaded it. Import decisions need the current files before a
+    /// copy lands or a delete selects its file. For a read that must never publish a rebuild,
+    /// use [`Self::saves_on_disk`].
     pub fn reread_index(&mut self) -> Result<(), String> {
         self.save_index.reload()
     }
@@ -519,42 +524,38 @@ impl SaveManager {
         // build's while its format is newer; and a career that reads back, which an index rebuild
         // does not need but a copy that promises a playable save does.
         check_loadable(db_path)?;
-        if let Some(listed) = self.save_index.find(&entry.id) {
-            return Ok(listed.db_filename == entry.db_filename);
-        }
-        self.save_index.record_new_save(entry)?;
-        Ok(true)
+        self.save_index.record_if_absent(entry)
     }
 
     pub fn load_saves(&mut self) -> Result<Vec<SaveEntry>, String> {
-        self.ensure_save_index_ready()?;
-        let mut saves = self.save_index.list_saves().to_vec();
-        for save in saves.iter_mut() {
-            if !save.team_name.is_empty() {
-                continue;
-            }
-
+        // The listing is where a save named as not read just now is tried again (#1640).
+        self.save_index.retry_unread()?;
+        let missing: Vec<_> = self
+            .save_index
+            .list_saves()
+            .iter()
+            .filter(|save| save.team_name.is_empty())
+            .cloned()
+            .collect();
+        for save in missing {
+            // From a copy, as a rebuild reads it: opening the save itself migrates it, and the
+            // entries with no team name include every save this build refuses (#1640).
             let db_path = self.saves_dir.join(&save.db_filename);
-            let Ok(db) = GameDatabase::open(&db_path) else {
+            let Some((manager_name, team_name)) =
+                crate::save_index::names_read_without_writing(&db_path, &save.db_filename)
+            else {
                 continue;
             };
-            let Ok(game) = GamePersistenceReader::read_game(&db) else {
-                continue;
-            };
-
-            let (manager_name, team_name) = save_entry_metadata_from_game(&game);
             let can_backfill_team = !team_name.is_empty();
             let can_backfill_manager = save.manager_name.is_empty() && !manager_name.is_empty();
             if !can_backfill_team && !can_backfill_manager {
                 continue;
             }
 
-            save.team_name = team_name;
-            if save.manager_name.is_empty() {
-                save.manager_name = manager_name;
-            }
-
-            if let Err(error) = self.save_index.update_save(save.clone()) {
+            if let Err(error) = self
+                .save_index
+                .backfill_names(&save, manager_name, team_name)
+            {
                 log::warn!(
                     "[save_manager] failed to persist metadata backfill for save {}: {}",
                     save.id,
@@ -563,7 +564,7 @@ impl SaveManager {
             }
         }
 
-        Ok(saves)
+        Ok(self.save_index.list_saves().to_vec())
     }
 
     /// Create a new save from the current in-memory Game state.
@@ -702,7 +703,7 @@ impl SaveManager {
         let now = Utc::now().to_rfc3339();
         let (manager_name, team_name) = save_entry_metadata_from_game(game);
 
-        self.save_index.update_save(SaveEntry {
+        self.save_index.record_saved_game(SaveEntry {
             id: save_id.to_string(),
             name: save_name,
             manager_name,
@@ -795,7 +796,7 @@ impl SaveManager {
         let (manager_name, team_name) = save_entry_metadata_from_game(game);
 
         let index_timer = Instant::now();
-        self.save_index.update_save(SaveEntry {
+        self.save_index.record_saved_game(SaveEntry {
             id: save_id.to_string(),
             name: entry.name,
             manager_name,
@@ -876,7 +877,7 @@ impl SaveManager {
             let now = Utc::now().to_rfc3339();
             let (manager_name, team_name) = save_entry_metadata_from_game(&game);
 
-            self.save_index.update_save(SaveEntry {
+            self.save_index.record_saved_game(SaveEntry {
                 id: save_id.to_string(),
                 name: save_name,
                 manager_name,
@@ -1075,10 +1076,49 @@ fn is_mirrored_side_pair(left_position: &Position, right_position: &Position) ->
 /// wherever a save is chosen to be listed: a copy brought in from another build (#583), and the
 /// copy listed when two files hold one save (#1492).
 pub(crate) fn check_loadable(db_path: &Path) -> Result<(), String> {
-    let db = GameDatabase::open_save(db_path).map_err(|error| error.i18n_key())?;
-    readable_save_format(meta_repo::load_meta(db.conn())?.as_ref())?;
-    GamePersistenceReader::read_game(&db).map_err(|_| SaveLoadError::MissingData.i18n_key())?;
-    Ok(())
+    match loadability(db_path) {
+        Loadability::Loads => Ok(()),
+        Loadability::Refused(key) | Loadability::NotRead(key) => Err(key),
+    }
+}
+
+/// What [`check_loadable`] finds, as an index rebuild needs it: whether a save that does not
+/// load was refused for what the file holds, or could not be read just now. `check_loadable`
+/// answers "missing data" for both, since the player is told the same either way; a rebuild
+/// lists the first and names the second for another try (#1640).
+pub(crate) enum Loadability {
+    Loads,
+    /// A newer format, tables that contradict the save's version, or a career not in the file
+    /// (no meta row, no manager, a date that is not one). Carries `check_loadable`'s key.
+    Refused(String),
+    /// Anything else: an open or a migration that failed, or a read of the game that failed.
+    /// Carries `check_loadable`'s key.
+    NotRead(String),
+}
+
+pub(crate) fn loadability(db_path: &Path) -> Loadability {
+    let db = match GameDatabase::open_save(db_path) {
+        Ok(db) => db,
+        Err(
+            error @ (SaveLoadError::IncompatibleVersion { .. }
+            | SaveLoadError::IncompatibleLayout { .. }),
+        ) => return Loadability::Refused(error.i18n_key()),
+        Err(error) => return Loadability::NotRead(error.i18n_key()),
+    };
+    let meta = match meta_repo::load_meta(db.conn()) {
+        Ok(meta) => meta,
+        Err(key) => return Loadability::NotRead(key),
+    };
+    if let Err(key) = readable_save_format(meta.as_ref()) {
+        return Loadability::Refused(key);
+    }
+    match GamePersistenceReader::read_game(&db) {
+        Ok(_) => Loadability::Loads,
+        Err(key) if crate::game_persistence::names_absent_data(&key) => {
+            Loadability::Refused(SaveLoadError::MissingData.i18n_key())
+        }
+        Err(_) => Loadability::NotRead(SaveLoadError::MissingData.i18n_key()),
+    }
 }
 
 /// The save's format version, or the "made by a newer version" error when this build cannot
@@ -3891,7 +3931,10 @@ mod tests {
             settlement: Some(domain::board::Settlement::Scoreline),
         };
         BoardState {
-            adoption_version: 1,
+            // The current step: an older one would be adopted again on load.
+            adoption_version: 2,
+            income_history_from: Some("2027-05-24".into()),
+            wage_budgets_judged: [("team-002".to_string(), 2027)].into(),
             next_stint_id: 7,
             stints: vec![
                 Stint {
@@ -4076,7 +4119,7 @@ mod tests {
 
         let loaded = SaveManager::init(&saves).unwrap().load_game(&id).unwrap();
 
-        assert_eq!(loaded.board.adoption_version, 1);
+        assert_eq!(loaded.board.adoption_version, 2);
         assert_eq!(loaded.board.stints.len(), 1);
         let stint = &loaded.board.stints[0];
         assert_eq!(
@@ -4142,7 +4185,7 @@ mod tests {
             .map(|stint| (stint.id, stint.manager_id.as_str()))
             .collect();
         assert_eq!(stints, vec![(1, "mgr-user")]);
-        assert_eq!(fresh.board.adoption_version, 1);
+        assert_eq!(fresh.board.adoption_version, 2);
     }
 
     /// Given an active job-offer cooldown
@@ -5732,6 +5775,53 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap()
+    }
+
+    /// Given a save whose only league is the legacy one (no competitions), saved and loaded through
+    ///       the real save manager, which loads that league with no country
+    /// When a listed club's finance snapshot is taken
+    /// Then its recurring income counts the standing income of a top flight, and an unlisted
+    ///      club's counts the lowest rate: the loader's league is the game's one table
+    #[test]
+    fn a_loaded_legacy_leagues_clubs_are_paid_as_the_top_flight() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = SaveManager::init(&dir.path().join("saves")).unwrap();
+        let mut game = sample_game_with_league();
+        game.teams[0].reputation = 600;
+        game.teams[1].reputation = 600;
+        game.teams.push(Team::new(
+            "team-003".to_string(),
+            "Outsiders FC".to_string(),
+            "OUT".to_string(),
+            "GB".to_string(),
+            "Leeds".to_string(),
+            "Ground".to_string(),
+            20_000,
+        ));
+        game.teams[2].reputation = 600;
+        let id = manager.create_save(&game, "Legacy league").unwrap();
+
+        let mut loaded = manager.load_game(&id).unwrap();
+
+        assert_eq!(loaded.competitions.len(), 1);
+        assert_eq!(
+            loaded.competitions[0].country_id, None,
+            "as the loader builds it"
+        );
+        loaded.competitions[0].fixtures.clear();
+        let recurring = |game: &Game, club: &str| {
+            ofm_core::finances::team_finance_snapshot(game, club)
+                .unwrap()
+                .weekly_recurring_income
+        };
+        assert_eq!(
+            recurring(&loaded, "team-001"),
+            ofm_core::finances::commercial::weekly_commercial(600, Some(1)).total()
+        );
+        assert_eq!(
+            recurring(&loaded, "team-003"),
+            ofm_core::finances::commercial::weekly_commercial(600, None).total()
+        );
     }
 
     /// Given a save made before grounds followed reputation (format 9), the user's club among

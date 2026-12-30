@@ -122,8 +122,8 @@ pub enum SkipToMatchDay {
         days_advanced: u32,
         target_date: String,
     },
-    /// Stopped by blockers, as the screen's skip is: nothing to skip past until they are resolved
-    /// (`days_advanced` is how many days passed before one appeared, 0 when one stood at the start).
+    /// Stopped by blockers, as the screen's skip is: the skip does not go past them, though
+    /// `time_advance` does when asked to continue anyway (`days_advanced` is how many days passed before one appeared, 0 when one stood at the start).
     Blocked {
         days_advanced: u32,
         blockers: Vec<Blocker>,
@@ -159,7 +159,7 @@ impl fmt::Display for SkipToMatchDay {
                 let list: Vec<String> = blockers.iter().map(|b| format!("- {b}")).collect();
                 write!(
                     f,
-                    "## Skip Blocked\n\n**{days_advanced} days advanced** before something needs you:\n\n{}\n\nResolve these, as a manager would on the screen, then skip again.",
+                    "## Skip Blocked\n\n**{days_advanced} days advanced** before something needs you:\n\n{}\n\nResolve these, as a manager would on the screen, then skip again. To go past them, use `time_advance` with `continue_anyway` for one day at a time.",
                     list.join("\n")
                 )
             }
@@ -197,8 +197,8 @@ impl fmt::Display for Blocker {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Blockers {
-    /// What stops `time_advance` and `time_skip_to_match_day`, which refuse while any stands, as
-    /// the UI's Continue and skip do: the same list and severities the UI uses, informational items
+    /// What stops `time_advance` (unless it is asked to continue anyway) and
+    /// `time_skip_to_match_day`, as it stops the UI's Continue and skip: the same list and severities the UI uses, informational items
     /// (unread urgent mail) left out.
     pub blockers: Vec<Blocker>,
     /// A live match is in progress: finish it first.

@@ -19,6 +19,8 @@
     "importedDescription": "Base de datos de mundo importada",
     "importedPackageDescription": "Paquete de mundo importado",
     "loadGameFailed": "No se pudo cargar la partida: {{error}}",
+    "loadSavesFailed": "No se pudieron mostrar tus partidas guardadas: {{error}}",
+    "unreadSaves": "No se han podido leer estos archivos de guardado en este momento, así que no aparecen en esta lista. No se ha cambiado nada. Cierra cualquier otro programa que los esté usando o libera espacio en el disco, y vuelve a abrir esta lista. Archivos: {{files}}",
     "invalidWorldDb": "Archivo de base de datos de mundo inválido: {{error}}",
     "failedStartGame": "Error al iniciar el juego: {{error}}",
     "openDiscord": "Abrir comunidad de Discord",
@@ -688,7 +690,9 @@
     "lastPage": "Última página",
     "sortBy": "Ordenar por",
     "sortAscending": "Ascendente",
-    "lineupLoading": "La plantilla aún se está cargando, así que los cambios de alineación todavía no están disponibles."
+    "lineupLoading": "La plantilla aún se está cargando, así que los cambios de alineación todavía no están disponibles.",
+    "nationalityShort": "Nac.",
+    "ageShort": "Edad"
   },
   "teamSelection": {
     "title": "Elige Tu Club",
@@ -1612,11 +1616,16 @@
     "filterAgeMax": "Edad máx.",
     "filterOvrMin": "Media mín.",
     "filterOvrMax": "Media máx.",
+    "filterValueMin": "Valor mín.",
+    "filterValueMax": "Valor máx.",
+    "hiddenByGame": "Ocultos porque el juego decide una cifra filtrada: {{count}}",
+    "decidedByGame": "Lo decide el juego",
     "allTeams": "Todos los Equipos",
     "nPlayersFound": "{{count}} jugador(es) encontrado(s)",
     "noMatch": "Ningún jugador coincide con tus filtros.",
     "showingFirst": "Mostrando los primeros {{shown}} de {{total}} jugadores. Refina tu búsqueda para ver más.",
-    "showingRange": "{{from}}–{{to}} de {{total}}"
+    "showingRange": "{{from}}–{{to}} de {{total}}",
+    "filters": "Filtros"
   },
   "teams": {
     "searchPlaceholder": "Buscar clubes…",
@@ -2048,6 +2057,8 @@
     "teamStyle": "Estilo de juego"
   },
   "simLab": {
+    "batchSeed": "Semilla del lote",
+    "invalidSeed": "Introduce un número entero entre 0 y 18446744073709551615 o deja el campo en blanco.",
     "simulatingGames": "Simulando partidos: {{games}}"
   },
   "settings": {
@@ -2979,6 +2990,9 @@
       "seasonNotComplete": "La temporada aún no ha terminado",
       "managedTeamNotFound": "No se encontró el equipo gestionado",
       "unknownFacilityType": "Tipo de instalación desconocido",
+      "unknownTrainingFocus": "Enfoque del entrenamiento desconocido",
+      "unknownTacticsValue": "Ajuste táctico desconocido",
+      "competitionNotFound": "Competición no encontrada",
       "liveMatch": {
         "inProgress": "Hay un partido en curso. Termínalo antes de guardar, avanzar el tiempo o iniciar otro partido.",
         "noLeague": "No hay datos de liga disponibles para este partido.",
@@ -2997,7 +3011,8 @@
         "playerAlreadySubstitutedOff": "Ese jugador ya fue sustituido",
         "playerNotOnBench": "El jugador no está en el banquillo",
         "playerNotInStartingXi": "El jugador no está en el once inicial",
-        "pressConferenceAlreadyHeld": "Ya has ofrecido una rueda de prensa hoy",
+        "pressConferenceAlreadyHeld": "Ya has ofrecido una rueda de prensa sobre este partido",
+        "pressQuestionAnsweredTwice": "Cada pregunta de la rueda de prensa solo se puede responder una vez",
         "noCompletedMatch": "No se ha encontrado ningún partido disputado por tu equipo"
       },
       "teamTalk": {
@@ -3385,6 +3400,10 @@
         "subject": "Revisión de la directiva — Presión financiera",
         "bodyWarning": "La directiva sigue preocupada por las finanzas del club. La confianza en tu gestión ha caído {{penalty}} puntos esta semana.\n\nNecesitas mejorar la situación salarial y la caja a corto plazo antes de que la paciencia se agote aún más.",
         "bodyCritical": "La directiva ha revisado el deterioro financiero del club y la confianza en tu gestión ha caído {{penalty}} puntos esta semana.\n\nLa caja y los compromisos salariales están ya en una situación crítica. Se esperan medidas inmediatas."
+      },
+      "wageBudgetTrimmed": {
+        "subject": "Revisión de la directiva — Presupuesto salarial revisado",
+        "body": "Los ingresos del club en el último año sostienen un presupuesto salarial de {{incomeSupports}} semanales. La directiva ha revisado el presupuesto salarial del club de {{previousWageBudget}} a {{wageBudget}} semanales y lo bajará como máximo una décima parte cada temporada hasta que el presupuesto salarial se ajuste a los ingresos del club."
       },
       "financeLevers": {
         "subject": "Se han abierto opciones de recuperación para el club",
@@ -4108,7 +4127,10 @@
         "freeAgentFieldIgnored": "El jugador «{{id}}» no tiene club, así que es agente libre y no tiene contrato: «{{field}}» se ignora. Asígnale un club para usarlo, o quita el campo.",
         "repeatedNamePool": "El grupo de nombres de {{country}} ya se dio en {{first}}; el de este archivo lo sustituye. Deja solo uno, o asígnalos a países distintos.",
         "patchClubRefsUnverified": "Este parche nombra clubes que no define. Solo, no puede distinguir los clubes de su base de datos de los errores, así que no se comprobaron aquí. El juego los comprueba cuando el parche se apila sobre su base.",
-        "namePoolIncomplete": "El grupo de nombres de {{country}} tiene nombres pero no apellidos, o apellidos pero no nombres, así que no se usa: los jugadores de {{country}} reciben los nombres del juego. Dale ambos."
+        "namePoolIncomplete": "El grupo de nombres de {{country}} tiene nombres pero no apellidos, o apellidos pero no nombres, así que no se usa: los jugadores de {{country}} reciben los nombres del juego. Dale ambos.",
+        "fieldOutsideItems": "El juego ignora «{{field}}» fuera de «items». Si pertenece a una entrada, muévelo a esa entrada.",
+        "unknownField": "El juego no conoce el campo «{{field}}», así que lo ignora. Corrige el nombre o quita el campo. Entradas afectadas: {{entities}}.",
+        "unknownFieldSuggestion": "El juego no conoce el campo «{{field}}», así que lo ignora. ¿Querías decir «{{suggestion}}»? Entradas afectadas: {{entities}}."
       }
     }
   },
@@ -4336,16 +4358,6 @@
       "competition": "Nueva competición"
     },
     "estimatedRating": "est.",
-    "positionGroupFilter": {
-      "Goalkeeper": "Todos los porteros",
-      "Defender": "Todos los defensas",
-      "Midfielder": "Todos los centrocampistas",
-      "Forward": "Todos los delanteros"
-    },
-    "filterByPosition": "Filtrar por posición",
-    "allPositions": "Todas las posiciones",
-    "positionFilterByGroup": "Por línea",
-    "positionFilterBySpecific": "Posición concreta",
     "showingEntries": "Mostrando {{shown}} de {{total}}",
     "title": "Editor de Mundos",
     "home": {
@@ -4605,6 +4617,7 @@
     "worldNamePlaceholder": "p. ej. Premier League 2026",
     "worldId": "ID del mundo",
     "worldIdHint": "Derivado del nombre — se usa como nombre de carpeta",
+    "idSuggestionFailed": "No se pudo generar un ID a partir de este nombre.",
     "worldAuthor": "Autor",
     "worldDesc": "Descripción",
     "createWorld": "Crear mundo",
@@ -4670,7 +4683,8 @@
     },
     "repReadoutSingle": "{{min}}–{{max}} de {{scaleMax}} · {{band}}",
     "repReadoutSpan": "{{min}}–{{max}} de {{scaleMax}} · de {{minBand}} a {{maxBand}}",
-    "budgetReadout": "{{min}}–{{max}} al mes · presupuesto de fichajes {{transferMin}}–{{transferMax}}"
+    "budgetReadout": "{{min}}–{{max}} al mes · presupuesto de fichajes {{transferMin}}–{{transferMax}}",
+    "broadPositionOnly": "Sin posición exacta"
   },
   "packageBuild": {
     "title": "Construye tu mundo",
@@ -4698,6 +4712,8 @@
     "describeTitle": "Informar de un fallo",
     "describeIntro": "Cuéntanos qué ha salido mal. Tus registros y los datos de la partida se añaden automáticamente. Verás la lista completa antes de guardar nada.",
     "previewTitle": "Qué se envía",
+    "previewFailed": "No se pudo leer parte de esta vista previa, así que está incompleta. Inténtalo de nuevo.",
+    "previewReading": "Leyendo lo que se enviará…",
     "previewIntro": "Todo lo de abajo, y nada más. Nada sale de este dispositivo hasta que elijas dónde guardarlo.",
     "doneTitle": "Informe guardado",
     "doneIntro": "El formulario de fallos está abierto en tu navegador con tus respuestas ya rellenadas.",
@@ -4721,6 +4737,10 @@
     "itemSetup": "Tu sistema",
     "itemLogs": "Tus registros recientes",
     "itemLogsDesc": "Tu carpeta personal y tu nombre de usuario se eliminan antes de guardar, junto con el nombre de tu dispositivo cuando el sistema lo indica.",
+    "detailScreen": "Pantalla",
+    "detailLogFolder": "Carpeta de registros",
+    "detailUnreadableRecords": "Datos de la partida que no se pudieron leer (solo su ubicación)",
+    "sizeLabel": "Tamaño",
     "itemCrash": "Un cierre inesperado de tu última sesión",
     "itemCrashDesc": "Se incluye porque algo falló durante tu última sesión.",
     "optionalHeading": "Añádelo si quieres: desactivado por defecto",
@@ -4758,7 +4778,8 @@
     "title": "El juego se cerró inesperadamente",
     "body": "Tu última sesión terminó con un fallo. Informar de ello nos ayuda a arreglarlo: verás todo lo que se enviaría antes de que nada salga de tu ordenador.",
     "report": "Informar",
-    "notNow": "Ahora no"
+    "notNow": "Ahora no",
+    "prefill": "El juego se cerró inesperadamente el {{date}} (versión {{version}}). El error fue: {{message}}"
   },
   "stableSaveCopy": {
     "title": "¿Traer tus carreras desde la versión estable?",

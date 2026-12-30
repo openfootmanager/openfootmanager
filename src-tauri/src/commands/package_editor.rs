@@ -50,6 +50,7 @@ pub struct PackageProjectData {
 // ---------------------------------------------------------------------------
 
 fn scaffold_project_dir(pkg_dir: &Path, meta: &WorldMetaDef) -> Result<(), String> {
+    super::world::validate_package_id(&meta.id)?;
     // The skeleton lives in `ofm_core` so `ofm-cli new` and this produce the
     // same package. When they were separate the CLI's manifest silently missed
     // fields the editor wrote (`fallbackLeague`, `logo`), and its `names.json`
@@ -82,15 +83,40 @@ pub fn create_world_project(
     slug: String,
     meta: WorldMetaDef,
 ) -> Result<String, String> {
-    sanitize_entity_id(&slug)?;
     let base_dir = app_handle
         .path()
         .app_data_dir()
         .map_err(|e| e.to_string())?;
-    let project_dir = base_dir.join("world-editor").join(&slug);
+    create_world_project_internal(
+        &base_dir,
+        &slug,
+        meta,
+        ofm_core::generator::scaffold::current_package_year(),
+    )
+}
+
+fn create_world_project_internal(
+    base_dir: &Path,
+    slug: &str,
+    input: WorldMetaDef,
+    year: i32,
+) -> Result<String, String> {
+    let project_dir = super::package_names::world_project_dir(base_dir, slug)?;
     if project_dir.exists() && dir_is_nonempty(&project_dir) {
         return Err("be.error.package.projectAlreadyExists".to_string());
     }
+    let meta = WorldMetaDef {
+        id: input.id,
+        description: input.description,
+        default_active_competitions: input.default_active_competitions,
+        ..ofm_core::generator::new_package_meta(
+            &input.name,
+            &input.author,
+            "1.0.0",
+            "database",
+            year,
+        )
+    };
     scaffold_project_dir(&project_dir, &meta)?;
     project_dir
         .to_str()
@@ -126,18 +152,23 @@ fn load_project(dir: &str) -> Result<(WorldPackage, Vec<PackageIssue>, Vec<Packa
     // section is exactly where the author fixes one. Refusing on those would
     // lock them out of the screen that repairs them — and would make a newly
     // scaffolded, legitimately empty project impossible to open.
-    let blocking: Vec<ofm_core::generator::PackageError> = errors
+    let warnings = ofm_core::generator::package_warnings(&pkg);
+    let blocking = errors
         .iter()
-        .filter(|error| !ofm_core::generator::is_manifest_metadata_error(error))
+        .find(|error| !ofm_core::generator::is_manifest_metadata_error(error));
+    if let Some(mut error) = blocking
+        .filter(|_| ofm_core::generator::is_unreadable(&pkg))
         .cloned()
-        .collect();
-    if !blocking.is_empty() && ofm_core::generator::is_unreadable(&pkg) {
+    {
+        // A refused project has no issue panel. Keep the hint alongside its parse error.
+        if let Some(hint) = spelling_hint(&error, warnings) {
+            error.params.push(("file".into(), hint.file));
+            error.params.extend(hint.params);
+        }
         // Carries the error's params too, in the `key?param=value` form
         // `resolveBackendError` understands, so the message can name the
         // offending version or schema rather than leaving blanks.
-        return Err(crate::commands::game::first_package_error_message(
-            &blocking,
-        ));
+        return Err(crate::commands::game::first_package_error_message(&[error]));
     }
 
     // Nothing resolved *and* nothing went wrong: the directory is simply not a
@@ -158,9 +189,30 @@ fn load_project(dir: &str) -> Result<(WorldPackage, Vec<PackageIssue>, Vec<Packa
             })
             .collect()
     };
-    let warnings = as_issues(ofm_core::generator::package_warnings(&pkg));
+    let warnings = as_issues(warnings);
     let issues = as_issues(errors);
     Ok((pkg, issues, warnings))
+}
+
+fn spelling_hint(
+    error: &ofm_core::generator::PackageError,
+    warnings: Vec<ofm_core::generator::PackageError>,
+) -> Option<ofm_core::generator::PackageError> {
+    if error.code != "be.error.package.invalidEntity" {
+        return None;
+    }
+    // A missing field is quoted in the diagnostic. Prefer it over an unrelated optional typo,
+    // but keep a same-file suggestion even if the diagnostic format changes.
+    let (_, detail) = error.params.iter().find(|(key, _)| key == "detail")?;
+    warnings
+        .into_iter()
+        .filter(|w| w.file == error.file && w.code == "be.warning.package.unknownFieldSuggestion")
+        .min_by_key(|w| {
+            !w.params.iter().any(|(key, value)| {
+                let leaf = value.rsplit('.').next().unwrap_or(value);
+                key == "suggestion" && detail.contains(&format!("`{leaf}`"))
+            })
+        })
 }
 
 /// Load an existing package directory for editing.
@@ -293,6 +345,84 @@ mod tests {
         let project = root.join("world-editor").join(project_name_for(&archive));
         let legacy = root.join("world-editor-temp").join("pkg");
         (archive, project, legacy)
+    }
+
+    /// Given one unreadable country with both optional and required fields misspelt,
+    /// when opening or validating, then the refusal keeps the hint for the missing name.
+    #[test]
+    fn a_refused_project_keeps_the_required_field_hint() {
+        let dir = temp_project(
+            "required-field-hint",
+            &[
+                (
+                    "package.json",
+                    r#"{"schema":"world","id":"typo","name":"Typo","version":"1.0.0","license":"CC0-1.0","nmae":"Other"}"#,
+                ),
+                (
+                    "z.json",
+                    r#"{"schema":"country","id":"ENG","confedration":"europe","nmae":"England"}"#,
+                ),
+            ],
+        );
+        let path = dir.to_string_lossy().to_string();
+        let opened = read_package_project(path.clone())
+            .map(|_| ())
+            .expect_err("refused");
+        let validated = validate_package_project(path)
+            .map(|_| ())
+            .expect_err("refused");
+        std::fs::remove_dir_all(dir).ok();
+        assert_eq!(opened, validated);
+        assert!(
+            opened.starts_with("be.error.package.invalidEntity?"),
+            "{opened}"
+        );
+        for param in [
+            "schema=country",
+            "detail=missing",
+            "file=z.json",
+            "field=nmae",
+            "suggestion=name",
+            "entities=1",
+        ] {
+            assert!(opened.contains(param), "{opened}");
+        }
+    }
+
+    /// Given a project whose club has a misspelt optional field
+    /// When it is opened and when it is validated
+    /// Then it opens with no issue, and both warn about the field and name the one that was meant.
+    #[test]
+    fn opening_and_validating_a_project_report_an_unknown_field_as_a_warning() {
+        let dir = temp_project(
+            "warns-unknown-field",
+            &[
+                (
+                    "package.json",
+                    r#"{"schema":"world","id":"typo","name":"Typo","version":"1.0.0","license":"CC0-1.0"}"#,
+                ),
+                (
+                    "teams/a.json",
+                    r##"{"schema":"team","id":"a","name":"A FC","city":"X","country":"ENG","stadiumNmae":"Park","colors":{"primary":"#000000","secondary":"#ffffff"}}"##,
+                ),
+            ],
+        );
+
+        let opened = read_package_project(dir.to_string_lossy().to_string()).unwrap();
+        let validated = validate_package_project(dir.to_string_lossy().to_string()).unwrap();
+        std::fs::remove_dir_all(&dir).ok();
+
+        assert_eq!(opened.teams.len(), 1, "the package still opens");
+        assert!(opened.issues.is_empty() && validated.issues.is_empty());
+        for warnings in [&opened.warnings, &validated.warnings] {
+            assert_eq!(warnings.len(), 1);
+            let warning = &warnings[0];
+            let param = |name: &str| warning.params.get(name).map(String::as_str);
+            assert_eq!(warning.code, "be.warning.package.unknownFieldSuggestion");
+            assert_eq!(warning.file, "teams/a.json");
+            assert_eq!(param("field"), Some("stadiumNmae"));
+            assert_eq!(param("suggestion"), Some("stadiumName"));
+        }
     }
 
     /// Given a package with a country outside the catalog and in no confederation (#830)
@@ -1433,12 +1563,46 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
+    /// Given a new world with a manual id and sample selection, when created
+    /// in a fixed year, then its manifest combines them with the shared defaults.
+    #[test]
+    fn the_editor_writes_the_shared_package_defaults() {
+        let root = tempfile::tempdir().unwrap();
+        let input: WorldMetaDef = serde_json::from_value(serde_json::json!({
+            "id": "tokyo", "name": "東京", "author": "Sam", "description": "Season",
+            "defaultActiveCompetitions": ["cup"]
+        }))
+        .unwrap();
+        let dir = create_world_project_internal(root.path(), "tokyo", input, 2037).unwrap();
+        let mut expected =
+            ofm_core::generator::new_package_meta("東京", "Sam", "1.0.0", "database", 2037);
+        expected.id = "tokyo".into();
+        expected.description = "Season".into();
+        expected.default_active_competitions = vec!["cup".into()];
+        let manifest = std::fs::read(Path::new(&dir).join("package.json")).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<WorldMetaDef>(&manifest).unwrap(),
+            expected
+        );
+    }
+
     fn test_meta() -> WorldMetaDef {
         WorldMetaDef {
             id: "round-trip-test".to_string(),
             name: "Round Trip".to_string(),
             ..Default::default()
         }
+    }
+
+    /// Given an unsafe package id, when creating in a chosen folder, then nothing is written.
+    #[test]
+    fn the_editor_refuses_an_uninstallable_package_id() {
+        let dir = temp_project("invalid-new-id", &[]);
+        let mut meta = test_meta();
+        meta.id = "assets".into();
+        let error = create_package_project(dir.to_string_lossy().into_owned(), meta).unwrap_err();
+        assert_eq!(error, "be.error.package.invalidPackageId?id=assets");
+        assert!(!dir.exists());
     }
 
     #[test]
@@ -1454,7 +1618,8 @@ mod tests {
         // available from this crate: `cmd_new` lives in the CLI binary. Calling
         // `scaffold_package` twice and diffing would compare a function with
         // itself and could never fail.
-        let meta = ofm_core::generator::new_package_meta("Parity", "Author", "1.0.0", "database");
+        let meta =
+            ofm_core::generator::new_package_meta("Parity", "Author", "1.0.0", "database", 2037);
 
         let via_command = std::env::temp_dir().join("ofm-editor-parity-command");
         std::fs::remove_dir_all(&via_command).ok();

@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { installScrollGeometry } from "../../test-utils/scrollGeometry";
@@ -24,9 +24,17 @@ interface HarnessProps {
   revealIndex?: number | null;
   resetKey?: unknown;
   onActivate?: (index: number) => void;
+  onEmptied?: () => void;
 }
 
-function Harness({ count = 10_000, ids, revealIndex, resetKey, onActivate }: HarnessProps) {
+function Harness({
+  count = 10_000,
+  ids,
+  revealIndex,
+  resetKey,
+  onActivate,
+  onEmptied,
+}: HarnessProps) {
   const items = useMemo(() => ids ?? Array.from({ length: count }, (_, i) => i), [count, ids]);
   return (
     <div data-testid="scroller" data-scroll-container="" style={{ height: 400, overflow: "auto" }}>
@@ -40,6 +48,7 @@ function Harness({ count = 10_000, ids, revealIndex, resetKey, onActivate }: Har
         revealIndex={revealIndex}
         resetKey={resetKey}
         onActivate={onActivate}
+        onEmptied={onEmptied}
       />
     </div>
   );
@@ -272,6 +281,52 @@ describe("VirtualList", () => {
     rerender(<Harness ids={ids.filter((id) => id !== 5)} />);
 
     expect(screen.getAllByRole("listitem").filter((row) => row.tabIndex === 0)).toHaveLength(1);
+  });
+
+  /**
+   * Given keyboard focus on a button in a row
+   * When that record is removed, from the middle of the list and then from its end
+   * Then focus moves to the row that took its place, and to the new last row
+   */
+  it("hands the focus of a removed row to the row in its place", () => {
+    const { rerender } = render(<Harness ids={[0, 1, 2]} />);
+    act(() => screen.getByRole("button", { name: "row 1" }).focus());
+
+    rerender(<Harness ids={[0, 2]} />);
+    expect(item(1)).toHaveFocus();
+    expect(item(1)).toHaveTextContent("row 2");
+
+    rerender(<Harness ids={[0]} />);
+    expect(item(0)).toHaveFocus();
+  });
+
+  /**
+   * Given keyboard focus on the only row
+   * When it is removed
+   * Then the screen is told, once, that focus needs a place outside the list
+   */
+  it("says so when the focused row was the last one left", () => {
+    const onEmptied = vi.fn();
+    const { rerender } = render(<Harness ids={[7]} onEmptied={onEmptied} />);
+    item(0).focus();
+
+    rerender(<Harness ids={[]} onEmptied={onEmptied} />);
+    rerender(<Harness ids={[]} onEmptied={onEmptied} />);
+
+    expect(onEmptied).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * Given a list with no focus in it
+   * When a record is removed
+   * Then the list does not take the focus
+   */
+  it("leaves focus alone when it was not in the removed row", () => {
+    const { rerender } = render(<Harness ids={[0, 1, 2]} />);
+
+    rerender(<Harness ids={[0, 2]} />);
+
+    expect(document.body).toHaveFocus();
   });
 
   /**

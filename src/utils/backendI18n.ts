@@ -120,12 +120,12 @@ const SECOND_CAREER_KEYS = new Set(["be.save.copiedFromNightly", "be.save.copied
 
 /**
  * A second career's name: its name in the other build, itself perhaps a key, and when it was last
- * played there, to the minute, which tells two copies of one career apart even from one day.
+ * played there, to the second, which tells two copies of a career apart even within one minute.
  */
 function secondCareerName(key: string, raw: string, params: Record<string, string>): string {
   return resolve(key, raw, {
     name: saveDisplayName(params.name ?? ""),
-    played: formatDateTime(params.played ?? "", i18n.language),
+    played: formatDateTime(params.played ?? "", i18n.language, true),
   });
 }
 
@@ -133,6 +133,11 @@ export function resolveBackendError(error: unknown): string {
   const message = extractErrorMessage(error).trim();
   if (!message) return "";
   const parsed = parseBackendMessage(message);
+  if (parsed.key === "be.error.package.invalidEntity" && parsed.params?.suggestion) {
+    const issue = i18n.t(parsed.key, parsed.params);
+    const hint = i18n.t("be.warning.package.unknownFieldSuggestion", parsed.params);
+    return `[${parsed.params.file}] ${issue} ${hint}`;
+  }
   return resolve(parsed.key, parsed.fallback, resolveParamValues(parsed.params, "exact"));
 }
 
@@ -170,7 +175,9 @@ const MONEY_PARAM_KEYS = new Set([
   "cost",
   "fee",
   "grossRevenue",
+  "incomeSupports",
   "netIncome",
+  "previousWageBudget",
   "transferBudgetReduction",
   "wage",
   "wageBudget",

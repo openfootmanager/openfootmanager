@@ -127,7 +127,7 @@ The `initialize` result's `serverInfo.version` is the package version plus the s
 | `info_fixtures` | Your team's upcoming fixtures and last five results, in every competition it plays in; each row names its competition |
 | `info_match_preview` | Next opponent details, form, and standings comparison |
 | `info_season_context` | Current season phase and transfer window status |
-| `info_player_profile` | Player card, limited to what the club knows (`ofm_core::player_knowledge`): own players in full; a player at a club in the manager's own division by rating and attributes; a scouted player by the scout's report (attributes and date); anyone else by identity only. Condition, morale, fitness, injury and contract are shown for own players only; potential never |
+| `info_player_profile` | Read a player card and your club's [resumed transfer feedback](#information-visibility) by player ID. The card shows your own players in full, division rivals by rating and attributes, scouted players as reported, and others by identity only. Potential is never shown. |
 | `info_player_stats` | Season and career statistics for a player |
 | `info_player_match_history` | Match-by-match performance for a player |
 | `info_team_profile` | Team details: squad size, standings position, recent form, finances |
@@ -141,8 +141,8 @@ The `initialize` result's `serverInfo.version` is the package version plus the s
 
 | Tool | Description |
 |------|-------------|
-| `time_advance` | Advance one day. Matches are auto-simulated in delegate mode. Returns round summary on match days. Refused while a stopping blocker stands (see `time_check_blockers`): the reply lists them, and the squad, contract or other problem has to be resolved first, as on the screen. |
-| `time_skip_to_match_day` | Fast-forward day by day until your club has a match in any competition, then use `time_advance` or `match_start` to play it. Reports `blocked` with the reasons when a blocker exists before the skip, arises between days, or results from playing a day. Other outcomes are `fired` if the board sacks you, `match_day_today` if you already have a match today, and `aborted` after 60 days without one. |
+| `time_advance` | Advance one day. Matches are auto-simulated in delegate mode. Returns round summary on match days. Refused while a stopping blocker stands (see `time_check_blockers`): the reply lists them. Resolve the squad, contract or other problem, or call again with `continue_anyway: true` (optional, default `false`) to go past them, as the screen's Continue Anyway does. It goes past these warnings only: a live match in progress, or a side with no available players on a match day, is still refused. |
+| `time_skip_to_match_day` | Fast-forward day by day until your club has a match in any competition, then use `time_advance` or `match_start` to play it. Reports `blocked` with the reasons when a blocker exists before the skip, arises between days, or results from playing a day; it has no `continue_anyway`, so an agent that wants to go on uses `time_advance` a day at a time. Other outcomes are `fired` if the board sacks you, `match_day_today` if you already have a match today, and `aborted` after 60 days without one. |
 | `time_check_blockers` | What stops time, from the game's own blocker check (`application::time_blockers`, the list and severities the UI uses; informational items such as unread urgent mail are left out): each blocker has an `id` (`injured_xi`, `incomplete_xi`, `squad_size_crisis`, `planned_contract_exit_crisis`, `key_contract_risk`, `contract_wage_risk`), a `severity`, the `tab` that resolves it and its `params`, plus `live_match_in_progress`. |
 
 ### Squad (7 tools)
@@ -268,7 +268,7 @@ These tools allow agents to play matches interactively instead of delegating the
 | `match_set_shootout_order` | Set your side's penalty shootout order: all your eligible players, reordered, once the shootout has started and before its first kick. A multi-minute `match_step` stops when the shootout starts, so there is always a chance to set it |
 | `match_finish` | Finish the match, apply results, and clean up. A match not yet over is simulated to the end, with the AI managing your side too |
 | `match_team_talk` | Give a team talk (`tone` only) at half-time, half-time of extra time or right after the match, once per moment: the game reads the score for your side and reports the context it used. Refused at any other time, and for a second talk in the same moment |
-| `match_press_conference` | Submit press conference answers affecting squad morale |
+| `match_press_conference` | Submit press conference answers affecting squad morale; one conference per match |
 
 ### Jobs (2 tools)
 
@@ -448,6 +448,12 @@ performance statistics are public, and they return those of any player in the ga
 - **A club in your own division**: rating and the 19 attributes; no condition, morale, injury, wage or contract
 - **Scouted players**: the scout report's attributes and its date (use `scout_send` → `scout_get_reports`); not the live rating or condition
 - **Anyone else**: who he is (name, age, position, nationality, team) and nothing more
+
+In every mode, including competition, `info_player_profile` also reports your club's
+`negotiations` when you have pending bids for your player or the bid panel would resume your
+approach to another club. Each entry gives the offer ID, round, mood, tension and patience.
+Older offers without a recorded response use the same round-based feedback as the screen.
+This list omits fees and negotiations between other clubs.
 
 A scouted player's profile carries only the report's attributes and its date, never his condition or
 morale. The raw `info_game_state` dump is not available in competition mode, as described under

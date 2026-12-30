@@ -84,6 +84,20 @@ fn build_schema(
     )
 }
 
+/// The parameter with which an agent goes past the warnings that stop `time_advance`.
+const CONTINUE_ANYWAY: &str = "continue_anyway";
+
+fn time_advance_schema() -> Arc<serde_json::Map<String, serde_json::Value>> {
+    build_schema(
+        &[(
+            CONTINUE_ANYWAY,
+            "boolean",
+            "Optional, default false. True goes past the warnings time_advance refuses on; read them first",
+        )],
+        &[],
+    )
+}
+
 fn match_start_schema() -> Arc<serde_json::Map<String, serde_json::Value>> {
     let mut schema = (*build_schema(
         &[
@@ -254,6 +268,19 @@ fn optional_integer_param(
             .as_i64()
             .map(Some)
             .ok_or_else(|| Failure::invalid_parameter(key, "must be an integer").into_result()),
+    }
+}
+
+/// `false` when the key is absent or null; an error when it is anything else but a boolean.
+fn optional_flag_param(
+    args: &Option<serde_json::Map<String, serde_json::Value>>,
+    key: &str,
+) -> Result<bool, CallToolResult> {
+    match args.as_ref().and_then(|a| a.get(key)) {
+        None | Some(serde_json::Value::Null) => Ok(false),
+        Some(value) => value
+            .as_bool()
+            .ok_or_else(|| Failure::invalid_parameter(key, "must be a boolean").into_result()),
     }
 }
 
@@ -505,10 +532,22 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
         "Persist current game",
         tools_impl::game::game_save
     );
-    real_tool!(
+    custom_tool!(
         "time_advance",
-        "Advance one day (match forced to delegate mode). Includes round summary on match days",
-        tools_impl::time::time_advance
+        "Advance one day (match forced to delegate mode). Includes round summary on match days. Refuses while a warning stands and lists the warnings: resolve them, or set continue_anyway to go past them",
+        time_advance_schema(),
+        ctx,
+        args,
+        {
+            let continue_anyway = match optional_flag_param(args, CONTINUE_ANYWAY) {
+                Ok(v) => v,
+                Err(e) => return Ok(e),
+            };
+            match tools_impl::time::time_advance(ctx, continue_anyway) {
+                Ok(value) => Ok(success(value)),
+                Err(e) => Ok(err_result(&e)),
+            }
+        }
     );
     real_tool!(
         "squad_auto_set_pieces",
@@ -630,7 +669,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
 
     id_tool!(
         "info_player_profile",
-        "Player card. What it shows depends on what your club knows: your own players in full, a rival in your division by rating and attributes, a scouted player as the scout reported him, anyone else by identity only",
+        "Player card and your club's resumed transfer feedback (offer ID, round, mood, tension and patience). Player details depend on what your club knows: your own players in full, a rival in your division by rating and attributes, a scouted player as the scout reported him, anyone else by identity only",
         player_id_schema(),
         player_id,
         tools_impl::info::info_player_profile
@@ -1966,9 +2005,9 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     );
 
     // match_press_conference — derives team/score from game state to prevent fabrication
-    custom_tool!("match_press_conference", "Submit press conference answers after a match (team and score derived from game state)",
+    custom_tool!("match_press_conference", "Submit press conference answers after a match, once per match (team and score derived from game state)",
         build_schema(&[
-            ("answers_json", "string", "JSON array of answer objects with question_id, response_id, response_text, and optionally player_id"),
+            ("answers_json", "string", "JSON array of answer objects, one per question, with question_id, response_id, response_text, and optionally player_id"),
         ], &["answers_json"]),
         ctx, args, {
             let answers_json = match require_string_param(args, "answers_json") { Ok(v) => v, Err(e) => return Ok(e) };
@@ -2052,7 +2091,7 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
         ),
         (
             "info_player_profile",
-            "Player card, limited to what your club knows about the player",
+            "Player card limited to what your club knows, with resumed transfer feedback for your negotiations",
             "Information",
         ),
         (
@@ -2093,7 +2132,11 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
             "Information",
         ),
         // Time
-        ("time_advance", "Advance one day", "Time"),
+        (
+            "time_advance",
+            "Advance one day; refuses on a standing warning unless continue_anyway is true",
+            "Time",
+        ),
         (
             "time_skip_to_match_day",
             "Fast-forward to next match day",
@@ -2553,6 +2596,62 @@ mod tests {
             require_string_array_param(&args(serde_json::json!({"p": ["b", "a"]})), "p").ok(),
             Some(vec!["b".to_string(), "a".to_string()])
         );
+    }
+
+    /// Given an optional flag that is absent or null
+    /// When it is read
+    /// Then it is off.
+    #[test]
+    fn an_optional_flag_left_out_is_off() {
+        for left_out in [serde_json::json!({}), serde_json::json!({"p": null})] {
+            assert_eq!(
+                optional_flag_param(&args(left_out.clone()), "p").ok(),
+                Some(false),
+                "{left_out}"
+            );
+        }
+    }
+
+    /// Given an optional flag that is true or false
+    /// When it is read
+    /// Then it is what the agent sent.
+    #[test]
+    fn an_optional_flag_that_is_sent_is_itself() {
+        for sent in [true, false] {
+            assert_eq!(
+                optional_flag_param(&args(serde_json::json!({"p": sent})), "p").ok(),
+                Some(sent)
+            );
+        }
+    }
+
+    /// Given an optional flag sent as the text "true"
+    /// When it is read
+    /// Then it is refused by name: the agent is told, not refused again over the same warnings.
+    #[test]
+    fn an_optional_flag_that_is_not_a_boolean_is_refused() {
+        let refused = optional_flag_param(&args(serde_json::json!({"p": "true"})), "p");
+
+        assert_eq!(
+            failure_text(refused.unwrap_err()),
+            "Parameter p must be a boolean"
+        );
+    }
+
+    /// Given an agent reading what `time_advance` offers
+    /// When it reads the schema and the catalog entry
+    /// Then both name `continue_anyway`, and the schema does not require it.
+    #[test]
+    fn time_advance_tells_agents_they_may_continue_anyway() {
+        let schema = time_advance_schema();
+        let (_, description, _) = tool_catalog()
+            .into_iter()
+            .find(|(name, _, _)| *name == "time_advance")
+            .expect("the catalog lists time_advance");
+
+        assert_eq!(schema["properties"][CONTINUE_ANYWAY]["type"], "boolean");
+        assert_eq!(schema.get("required"), None);
+        assert!(description.contains(CONTINUE_ANYWAY), "{description}");
     }
 
     /// Given a seed above i64::MAX, a negative seed and a fractional one

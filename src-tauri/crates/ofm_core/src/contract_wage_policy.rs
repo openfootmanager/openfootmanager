@@ -27,12 +27,22 @@ fn projected_wage_bills(
     offered_wage: u32,
 ) -> (i64, i64) {
     let current_bill = calc_wages(game, team_id);
-    let current_contribution = player_weekly_wage_for_team(player, team_id);
-    let offered_contribution = weekly_commitment_at_wage(player, team_id, i64::from(offered_wage));
     (
         current_bill,
-        current_bill - current_contribution + offered_contribution,
+        projected_bill_from(current_bill, team_id, player, offered_wage),
     )
+}
+
+/// The club's bill once `player` is paid `offered_wage` instead of what he costs it now.
+fn projected_bill_from(
+    current_bill: i64,
+    team_id: &str,
+    player: &domain::player::Player,
+    offered_wage: u32,
+) -> i64 {
+    let current_contribution = player_weekly_wage_for_team(player, team_id);
+    let offered_contribution = weekly_commitment_at_wage(player, team_id, i64::from(offered_wage));
+    current_bill - current_contribution + offered_contribution
 }
 
 pub fn project_contract_offer_financial_impact(
@@ -141,6 +151,39 @@ pub fn wage_policy_verdict(
     verdict_for_bills(team, current_bill, projected_bill, || {
         crate::squad_floor::club_needs_him_for_the_floor(game, &team.id, player)
     })
+}
+
+/// What a sweep of [`wage_policy_verdict`]s for one club needs to know about it: its wage bill and
+/// the seniors it keeps past 30 June. Each verdict scans every player in the world twice for them,
+/// and a club past its cap is refused hundreds of players a week; a sweep works them out once and
+/// asks for each verdict from them. The answers are those of [`wage_policy_verdict`].
+///
+/// Valid only while the club's bill and the contracts it counts do not change: a sweep that
+/// renews, signs or releases someone drops it and builds another.
+pub(crate) struct ClubWageFacts {
+    current_bill: i64,
+    staying: crate::squad_floor::StayingSeniors,
+}
+
+impl ClubWageFacts {
+    pub(crate) fn of(game: &Game, team_id: &str) -> Self {
+        Self {
+            current_bill: calc_wages(game, team_id),
+            staying: crate::squad_floor::StayingSeniors::of(game, team_id),
+        }
+    }
+
+    pub(crate) fn verdict(
+        &self,
+        team: &Team,
+        player: &domain::player::Player,
+        offered_wage: u32,
+    ) -> WagePolicyVerdict {
+        let projected_bill = projected_bill_from(self.current_bill, &team.id, player, offered_wage);
+        verdict_for_bills(team, self.current_bill, projected_bill, || {
+            self.staying.club_needs_him(&team.id, player)
+        })
+    }
 }
 
 /// The same verdict for a player *joining* `team` who is not on its wage bill yet,

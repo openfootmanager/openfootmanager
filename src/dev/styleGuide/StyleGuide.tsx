@@ -607,16 +607,33 @@ function TablesSection() {
 }
 
 const PITCH_FIXTURES = [
-  { name: "WOUTERS", abbr: "GK", position: "Goalkeeper", ovr: 74, condition: 45, fit: "exact" },
+  {
+    name: "WOUTERS",
+    abbr: "GK",
+    position: "Goalkeeper",
+    ovr: 74,
+    condition: 45,
+    tone: "fair",
+    fit: "exact",
+  },
   {
     name: "FRASER",
     abbr: "LM",
     position: "LeftMidfielder",
     ovr: 77,
     condition: 66,
+    tone: "fair",
     fit: "adapted",
   },
-  { name: "DUPONT", abbr: "RB", position: "RightBack", ovr: 70, condition: 98, fit: "out" },
+  {
+    name: "DUPONT",
+    abbr: "RB",
+    position: "RightBack",
+    ovr: 70,
+    condition: 98,
+    tone: "good",
+    fit: "out",
+  },
 ] as const;
 
 const BADGE_NAMES: Record<string, { label: string; name: string }> = {
@@ -671,6 +688,7 @@ function PitchSection() {
               position={player.position}
               ovr={player.ovr}
               condition={player.condition}
+              conditionTone={player.tone}
               fitTone={player.fit}
             />
           </div>
