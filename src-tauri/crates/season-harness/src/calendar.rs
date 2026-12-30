@@ -54,9 +54,10 @@ pub fn unplayed_clashes(game: &Game) -> Vec<String> {
 pub fn reloaded(game: &Game) -> Game {
     let saved = ofm_core::wire::truthful_value(game).expect("a game serialises");
     let mut loaded: Game = serde_json::from_value(saved).expect("a saved game loads");
-    // The database saves these outside the reader's JSON. Both are needed to
-    // recognise an overlapping season after an opening table has been renewed.
-    loaded.player_development = game.player_development.clone();
-    loaded.edition_archive = game.edition_archive.clone();
+    // The save keeps stints, including an outstanding retirement review, outside player JSON.
+    for (player, original) in loaded.players.iter_mut().zip(&game.players) {
+        assert_eq!(player.id, original.id);
+        player.season_stints.clone_from(&original.season_stints);
+    }
     loaded
 }

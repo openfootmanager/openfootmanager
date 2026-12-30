@@ -60,15 +60,11 @@ fn a_reload_keeps_every_players_potential() {
     assert_eq!(potentials(&reloaded), potentials(&game));
 }
 
-/// Given a player who has already developed while another league is playing,
-/// when the harness reloads the career, then it keeps his own season end.
+/// Given a player who has waited a rollover for his retirement review,
+/// when the harness reloads the season, then he still has a review due.
 #[test]
-fn a_reload_keeps_the_day_the_player_developed() {
+fn a_reload_remembers_a_deferred_retirement_review() {
     let mut game = WorldSpec::gate(1).build().expect("the world builds");
-    let player = game.players[0].id.clone();
-    game.player_development = Some(std::sync::Arc::new(std::collections::BTreeMap::from([(
-        player,
-        "2034-04-12".to_string(),
-    )])));
-    assert_eq!(reloaded(&game).player_development, game.player_development);
+    game.players[0].season_stints.retirement_deferred = true;
+    assert!(reloaded(&game).players[0].season_stints.retirement_deferred);
 }

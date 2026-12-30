@@ -158,6 +158,7 @@ fn play_out(game: &mut Game, competition_id: &str) {
         .unwrap();
     for fixture in &mut league.fixtures {
         fixture.status = FixtureStatus::Completed;
+        fixture.result.get_or_insert_with(MatchResult::default);
     }
 }
 
@@ -233,6 +234,21 @@ fn club_name(game: &Game, id: &str) -> String {
     club.expect("the club").name.clone()
 }
 
+fn brazilian_loan(end: &str) -> domain::player::ActiveLoan {
+    domain::player::ActiveLoan {
+        parent_team_id: "team3".into(),
+        loan_team_id: "bra-a".into(),
+        start_date: "2026-01-10".into(),
+        end_date: end.into(),
+        wage_contribution_pct: 100,
+        buy_option_fee: None,
+        loan_start_minutes: 0,
+        loan_start_appearances: 0,
+        development_reported_minutes: 0,
+        development_reported_appearances: 0,
+    }
+}
+
 /// Given a veteran on loan at a club whose league is still being played
 /// When his owner's season ends and then the borrower's finishes
 /// Then his award names the club that had borrowed him, where he played, not his own.
@@ -240,28 +256,16 @@ fn club_name(game: &Game, id: &str) -> String {
 fn a_retired_loanees_award_names_the_club_he_played_for() {
     let mut game = retirement::spring();
     let mut loanee = veteran("loanee", "bra-a", "bra-1", 30);
-    loanee.active_loan = Some(domain::player::ActiveLoan {
-        parent_team_id: "team3".into(),
-        loan_team_id: "bra-a".into(),
-        start_date: "2026-01-10".into(),
-        end_date: "2026-12-31".into(),
-        wage_contribution_pct: 100,
-        buy_option_fee: None,
-        loan_start_minutes: 0,
-        loan_start_appearances: 0,
-        development_reported_minutes: 0,
-        development_reported_appearances: 0,
-    });
+    loanee.active_loan = Some(brazilian_loan("2027-12-31"));
     game.players.push(loanee);
 
     advance_to_next_season(&mut game).unwrap();
     let playing = game.players.iter().find(|p| p.id == "loanee").unwrap();
     assert_eq!(playing.team_id.as_deref(), Some("bra-a"));
     assert_eq!(playing.contract_club_id(), Some("team3"));
-    retirement::final_day(&mut game);
-    assert_retired(&game, "loanee");
-
+    play_out(&mut game, "bra-1");
     retirement::following_spring(&mut game);
+    assert_retired(&game, "loanee");
     let winner = recorded(&game, "bra-1", 2026).golden_boot.clone().unwrap();
     assert_eq!(
         (winner.player_id.as_str(), winner.team_id.as_str()),

@@ -1,6 +1,5 @@
 use super::*;
 use domain::player::SquadRole;
-use ofm_core::slices::scouted_report::query_scouted_report;
 use ofm_core::squad_floor::squad_shortfall;
 
 pub(super) fn spring() -> Game {
@@ -17,8 +16,21 @@ pub(super) fn spring() -> Game {
     game
 }
 
-pub(super) fn final_day(game: &mut Game) {
-    game.clock.current_date = Utc.with_ymd_and_hms(2026, 8, 15, 12, 0, 0).unwrap();
+fn final_day(game: &mut Game) {
+    let last = game
+        .competitions
+        .iter()
+        .find(|l| l.id == "bra-1")
+        .unwrap()
+        .fixtures
+        .iter()
+        .find(|f| f.counts_for_league_standings() && f.status == FixtureStatus::Scheduled)
+        .unwrap();
+    game.clock.current_date = chrono::NaiveDate::parse_from_str(&last.date, "%Y-%m-%d")
+        .unwrap()
+        .and_hms_opt(12, 0, 0)
+        .unwrap()
+        .and_utc();
     game.active_competition_ids = vec!["eng-1".into()];
     ofm_core::turn::process_day(game);
     let league = game.competitions.iter().find(|l| l.id == "bra-1").unwrap();
@@ -44,8 +56,8 @@ pub(super) fn following_spring(game: &mut Game) {
     advance_to_next_season(game).unwrap();
 }
 
-/// Given a veteran with a match left in Brazil, when England rolls over and Brazil plays out,
-/// then he leaves on the Brazilian final day, with his final appearances and award intact.
+/// Given a veteran with one match left in Brazil, when England rolls over twice,
+/// then he keeps his deal through the final match and wins the award on retirement.
 #[test]
 fn a_veteran_finishes_his_own_league_before_retiring() {
     let mut game = spring();
@@ -66,122 +78,213 @@ fn a_veteran_finishes_his_own_league_before_retiring() {
         .unwrap()
         .goals += 2;
     final_day(&mut game);
+
+    assert_eq!(player(&game, "star").team_id.as_deref(), Some("bra-a"));
+    following_spring(&mut game);
     assert_retired(&game, "star");
     let record = game
         .retired_players
         .iter()
         .find(|p| p.id == "star")
         .unwrap();
-    assert_eq!(record.retired_on, "2026-08-15");
-    assert_eq!(record.retired_season, 2026);
+    assert_eq!(record.retired_on, "2027-05-20");
     assert_eq!(record.career.iter().map(|row| row.goals).sum::<u32>(), 32);
     assert!(game.managers.iter().any(|m| m.id == "mgr_retired_star"));
-    following_spring(&mut game);
     assert_eq!(top_scorer(recorded(&game, "bra-1", 2026)), ("star", 32.0));
     assert!(game.world_history.departed_contenders.is_empty());
 }
 
-/// Given a manager in a later league, when another league ends on a live match day,
-/// then the earlier league's players retire without waiting for the manager.
+/// Given a veteran selected by the hosts at the May rollover, when his club
+/// plays its final league fixture before the World Cup, then he is still available.
 #[test]
-fn an_earlier_league_finishes_on_the_live_day_path() {
+fn a_world_cup_player_stays_available_after_his_last_club_match() {
     let mut game = spring();
-    game.manager.hire("bra-b".into());
-    game.players.push(veteran("early", "team1", "eng-1", 20));
-    game.competitions[0].fixtures[1].date = "2026-05-20".into();
-    assert!(!is_season_complete(&game));
-    ofm_core::turn::finish_live_match_day(&mut game);
-    assert_retired(&game, "early");
-}
-
-/// Given a youth still playing after the user's rollover, when his own season and the next
-/// global rollover pass, then he develops once and only then does the report go stale.
-#[test]
-fn a_youngster_develops_once_across_two_rollovers() {
-    let mut game = spring();
-    for (position, count) in [
-        (Position::Goalkeeper, 4),
-        (Position::Defender, 6),
-        (Position::Midfielder, 6),
-        (Position::Forward, 4),
-    ] {
-        for n in 0..count {
-            let id = format!("cover-{position:?}-{n}");
-            game.players
-                .push(make_player(&id, &id, "bra-a", position.clone()));
-        }
-    }
-    let youth = youngster("bra-a");
-    let before = youth.attributes.clone();
-    game.scouted_players.push(ofm_core::game::ScoutedPlayer {
-        player_id: youth.id.clone(),
-        scouted_on: "2026-04-01".into(),
-        attributes: before.clone(),
-        potential: None,
-        scout_name: None,
-    });
-    game.players.push(youth);
+    game.competitions[2].fixtures[1].date = "2026-05-24".into();
+    let mut international = veteran("international", "bra-a", "bra-1", 7);
+    international.football_nation = "US".into();
+    game.players.push(international);
     advance_to_next_season(&mut game).unwrap();
-    assert_eq!(player(&game, "youth").attributes, before);
-    assert_eq!(player(&game, "youth").squad_role, SquadRole::Youth);
-    assert!(!query_scouted_report(&game, "youth").unwrap().out_of_date);
-    let mut once = player(&game, "youth").clone();
-    let mut stream = game.rng_for("development/youth", "2026-08-15");
-    ofm_core::development::develop_one_season(&mut once, 17, game.seed, &mut stream);
-    final_day(&mut game);
-    let developed = player(&game, "youth").attributes.clone();
-    assert_ne!(developed, before);
-    assert_eq!(developed, once.attributes);
-    assert!(query_scouted_report(&game, "youth").unwrap().out_of_date);
-    following_spring(&mut game);
-    assert_eq!(player(&game, "youth").attributes, developed);
-}
-
-/// Given a player already developed in England, when he transfers into Brazil's running season,
-/// then its end does not develop him again.
-#[test]
-fn a_transfer_into_an_overlapping_season_cannot_double_development() {
-    let mut game = spring();
-    let youth = youngster("team1");
-    let before = youth.attributes.clone();
-    game.players.push(youth);
-    advance_to_next_season(&mut game).unwrap();
-    let mover = game.players.iter_mut().find(|p| p.id == "youth").unwrap();
-    let developed = mover.attributes.clone();
-    assert_ne!(developed, before);
-    mover
-        .record_movement(PlayerMovementEntry {
-            from_team_id: Some("team1".into()),
-            to_team_id: Some("bra-a".into()),
-            ..PlayerMovementEntry::new("2026-07-01", PlayerMovementKind::PermanentTransfer)
+    let selected = |game: &Game| {
+        game.national_teams.iter().any(|team| {
+            team.football_nation == "US"
+                && team.squad_player_ids.iter().any(|id| id == "international")
         })
+    };
+    assert!(selected(&game));
+    final_day(&mut game);
+    assert!(selected(&game));
+    assert_eq!(
+        player(&game, "international").team_id.as_deref(),
+        Some("bra-a")
+    );
+}
+
+fn pyramid_with_a_cup_final() -> Game {
+    let mut game = spring();
+    let division = &mut game.competitions[0];
+    division.fixtures[1].date = "2026-05-20".into();
+    division.fixtures[1]
+        .result
+        .as_mut()
+        .unwrap()
+        .away_scorers
+        .push(domain::league::GoalEvent {
+            player_id: "star".into(),
+            minute: 42,
+        });
+    let lower = &mut game.competitions[1];
+    let mut last = make_completed_fixture("lower-final", "team4", "team3", 0, 0);
+    last.competition_id = lower.id.clone();
+    last.date = "2026-06-03".into();
+    last.status = FixtureStatus::Scheduled;
+    last.result = None;
+    lower.fixtures.push(last);
+    game.competitions
+        .push(ofm_core::schedule::generate_knockout_cup(
+            "Cup",
+            2025,
+            &["team1".into(), "team2".into()],
+            Utc.with_ymd_and_hms(2026, 5, 27, 0, 0, 0).unwrap(),
+            CompetitionType::Cup,
+            CompetitionScope::Domestic,
+        ));
+    game.sync_legacy_league();
+    assert!(!is_season_complete(&game));
+    game
+}
+
+fn finish_pyramid(game: &mut Game) {
+    game.clock.current_date = Utc.with_ymd_and_hms(2026, 6, 4, 12, 0, 0).unwrap();
+    play_out(game, "eng-2");
+    advance_to_next_season(game).unwrap();
+}
+
+/// Given a young player who stays at the club while the lower tier finishes,
+/// when the pyramid rolls over, then his career records his ability before development.
+#[test]
+fn a_player_who_stays_keeps_his_pre_development_career_rating() {
+    let mut game = pyramid_with_a_cup_final();
+    let mut youth = youngster("team1");
+    youth.stats.appearances = 10;
+    ofm_core::player_rating::refresh_player_derived(
+        &mut youth,
+        game.clock.current_date.date_naive(),
+    );
+    let before = (youth.ovr, youth.potential);
+    game.players.push(youth);
+    ofm_core::turn::finish_live_match_day(&mut game);
+    finish_pyramid(&mut game);
+    let stayed = player(&game, "youth");
+    let row = stayed.career.last().unwrap();
+    assert_eq!((row.ovr, row.potential), (Some(before.0), Some(before.1)));
+    assert_ne!(stayed.ovr, before.0);
+}
+
+/// Given the user's top scorer and a cup final before the lower tier finishes,
+/// when the last league round is reported, then he remains available through the cup.
+#[test]
+fn a_top_scorer_stays_for_the_cup_before_the_pyramid_rolls_over() {
+    let mut game = pyramid_with_a_cup_final();
+    game.players.push(veteran("star", "team1", "eng-1", 31));
+    let round = ofm_core::matchday::LeagueRoundContext {
+        date: "2026-05-20".into(),
+        matchday: 1,
+        previous_standings: game.competitions[0].standings.clone(),
+    };
+    ofm_core::turn::finish_live_match_day(&mut game);
+    let summary = ofm_core::turn::build_round_summary(&game, &round).unwrap();
+    assert!(
+        summary
+            .top_scorer_delta
+            .iter()
+            .any(|s| s.player_id == "star" && s.previous_goals == 30)
+    );
+    let cup = game
+        .competitions
+        .iter_mut()
+        .find(|l| l.name == "Cup")
         .unwrap();
-    mover.team_id = Some("bra-a".into());
+    assert_eq!(cup.fixtures[0].status, FixtureStatus::Scheduled);
+    cup.fixtures[0].status = FixtureStatus::Completed;
+    cup.fixtures[0].result = Some(MatchResult {
+        home_goals: 1,
+        ..Default::default()
+    });
+    assert_eq!(player(&game, "star").team_id.as_deref(), Some("team1"));
+    finish_pyramid(&mut game);
+    assert_retired(&game, "star");
+}
+
+/// Given a loan that spans England's rollover but ends before Brazil finishes,
+/// when the player returns in July, then he develops each year and retires back home.
+#[test]
+fn a_returning_loanee_does_not_lose_a_year_of_development() {
+    let mut game = spring();
+    let mut youth = youngster("bra-a");
+    youth.active_loan = Some(brazilian_loan("2026-07-01"));
+    let mut old = veteran("old", "bra-a", "bra-1", 10);
+    old.active_loan = youth.active_loan.clone();
+    let mut expected = youth.clone();
+    game.players.extend([youth, old]);
+    advance_to_next_season(&mut game).unwrap();
+    develop_once(&game, &mut expected, 17, "2026-05-20");
+    assert_eq!(player(&game, "youth").attributes, expected.attributes);
+    assert!(player(&game, "old").active_loan.is_some());
+    game.clock.current_date = Utc.with_ymd_and_hms(2026, 7, 1, 12, 0, 0).unwrap();
+    ofm_core::transfers::process_loan_returns(&mut game);
+    assert_eq!(player(&game, "old").team_id.as_deref(), Some("team3"));
     play_out(&mut game, "bra-1");
     following_spring(&mut game);
-    assert_eq!(player(&game, "youth").attributes, developed);
+    develop_once(&game, &mut expected, 18, "2027-05-20");
+    assert_eq!(player(&game, "youth").attributes, expected.attributes);
+    assert_retired(&game, "old");
 }
 
-/// Given a player still due to develop, when he moves to England before Brazil finishes,
-/// then he finishes England's next season and retires there.
-#[test]
-fn a_transfer_out_of_an_unfinished_league_follows_the_new_club() {
+fn develop_once(game: &Game, player: &mut Player, age: i32, day: &str) {
+    let mut stream = game.rng_for(&format!("development/{}", player.id), day);
+    ofm_core::development::develop_one_season(player, age, game.seed, &mut stream);
+}
+
+fn leaves_after_final(destination: Option<&str>) {
     let mut game = spring();
-    game.players.push(veteran("mover", "bra-a", "bra-1", 7));
+    game.teams.push(make_club("outside", "BR", 500));
+    game.players.push(youngster("bra-a"));
     advance_to_next_season(&mut game).unwrap();
-    let mover = game.players.iter_mut().find(|p| p.id == "mover").unwrap();
+    final_day(&mut game);
+    let mover = game.players.iter_mut().find(|p| p.id == "youth").unwrap();
     mover
         .record_movement(PlayerMovementEntry {
             from_team_id: Some("bra-a".into()),
-            to_team_id: Some("team1".into()),
-            ..PlayerMovementEntry::new("2026-07-01", PlayerMovementKind::PermanentTransfer)
+            to_team_id: destination.map(str::to_owned),
+            ..PlayerMovementEntry::new(
+                "2026-09-01",
+                if destination.is_some() {
+                    PlayerMovementKind::PermanentTransfer
+                } else {
+                    PlayerMovementKind::Released
+                },
+            )
         })
         .unwrap();
-    mover.team_id = Some("team1".into());
-    final_day(&mut game);
-    assert_eq!(player(&game, "mover").team_id.as_deref(), Some("team1"));
+    mover.team_id = destination.map(str::to_owned);
+    let mut expected = mover.clone();
+    develop_once(&game, &mut expected, 18, "2027-05-20");
     following_spring(&mut game);
-    assert_retired(&game, "mover");
+    assert_eq!(player(&game, "youth").attributes, expected.attributes);
+}
+
+/// Given a player released after his league ends, when the next rollover comes,
+/// then he develops as a free agent even though his last match was after the previous rollover.
+#[test]
+fn a_free_agent_after_the_final_still_develops_at_rollover() {
+    leaves_after_final(None);
+}
+
+/// Given a player who moves outside the league system after his final,
+/// when the next rollover comes, then he develops with the rest of the world.
+#[test]
+fn a_move_outside_the_league_system_does_not_skip_a_year() {
+    leaves_after_final(Some("outside"));
 }
 
 /// Given a free agent and a player outside the league system, when the user advances,
@@ -197,42 +300,140 @@ fn players_without_a_league_keep_the_global_date() {
     assert_retired(&game, "outside");
 }
 
-/// Given an old save whose global pass already reached Brazil, when its league finishes,
-/// then that edition cannot apply a second pass to the players it kept.
-#[test]
-fn an_old_save_does_not_age_an_unfinished_season_twice() {
-    let mut game = spring();
-    game.last_season_rollover_on = Some("2026-04-20".into());
-    let youth = youngster("bra-a");
-    let before = youth.attributes.clone();
-    game.players.push(youth);
-    play_out(&mut game, "bra-1");
-    advance_to_next_season(&mut game).unwrap();
-    assert_eq!(player(&game, "youth").attributes, before);
+fn postpone_kickoff(game: &mut Game) {
+    let league = &mut game.competitions[2];
+    league.standings = vec![
+        make_standing("bra-a", 0, 0, 0, 0, 0),
+        make_standing("bra-b", 0, 0, 0, 0, 0),
+    ];
+    league.fixtures[0].date = "2026-07-01".into();
+    league.fixtures[0].status = FixtureStatus::Scheduled;
+    league.fixtures[0].result = None;
 }
 
-/// Given two halves with the same clubs and season, when the opening table ends first,
-/// then the veteran stays through the closing table.
+/// Given a league with only future fixtures and no matches played, when the user
+/// rolls over, then a veteran does not have to play another season to retire.
 #[test]
-fn the_first_half_of_a_split_season_does_not_retire_anyone() {
+fn a_player_waiting_for_his_first_fixture_can_still_retire() {
+    let mut game = spring();
+    postpone_kickoff(&mut game);
+    game.players.push(veteran("waiting", "bra-a", "bra-1", 0));
+    advance_to_next_season(&mut game).unwrap();
+    assert_retired(&game, "waiting");
+}
+
+fn split_season() -> Game {
     let mut game = spring();
     let mut opening = game.competitions[2].clone();
     opening.id = "opening".into();
-    opening.fixtures.pop();
-    opening.fixtures[0].competition_id = opening.id.clone();
-    opening.fixtures[0].id = "opening-match".into();
+    for (i, f) in opening.fixtures.iter_mut().enumerate() {
+        f.competition_id = "opening".into();
+        f.id = format!("opening-{i}");
+        f.status = FixtureStatus::Completed;
+        f.result = Some(MatchResult::default());
+        f.date = format!("2026-02-0{}", 1 + i * 7);
+    }
     game.competitions.push(opening);
-    game.players.push(veteran("split", "bra-a", "bra-1", 20));
-    advance_to_next_season(&mut game).unwrap();
-    assert_eq!(player(&game, "split").team_id.as_deref(), Some("bra-a"));
-    final_day(&mut game);
-    assert_retired(&game, "split");
+    game
 }
 
-/// Given an AI club with two senior keepers and an academy replacement,
-/// when one retires on its own final day, then the squad is whole that same day.
+/// Given a completed opening half with a closing half still to come,
+/// when the user rolls over between halves, then the veteran stays for the closing half.
 #[test]
-fn an_off_calendar_retirement_replenishes_the_squad_before_tomorrow() {
+fn a_player_does_not_retire_during_the_break_between_halves() {
+    let mut game = split_season();
+    postpone_kickoff(&mut game);
+    game.players.push(veteran("first", "bra-a", "opening", 7));
+    advance_to_next_season(&mut game).unwrap();
+    assert_eq!(player(&game, "first").team_id.as_deref(), Some("bra-a"));
+}
+
+/// Given a split league whose next opening stage starts before its old closing stage ends,
+/// when three rollovers renew the halves separately, then each completed year releases its veterans.
+#[test]
+fn successive_split_seasons_finish_even_with_the_next_opening_under_way() {
+    let mut game = split_season();
+    game.players.push(veteran("first", "bra-a", "bra-1", 7));
+    advance_to_next_season(&mut game).unwrap();
+    assert_eq!(player(&game, "first").team_id.as_deref(), Some("bra-a"));
+    let opening = game
+        .competitions
+        .iter_mut()
+        .find(|l| l.id == "opening")
+        .unwrap();
+    assert_eq!(opening.season, 2027);
+    opening.fixtures[0].status = FixtureStatus::Completed;
+    opening.fixtures[0].result = Some(MatchResult::default());
+    opening.fixtures[1].date = "2027-06-18".into();
+    play_out(&mut game, "bra-1");
+    // A new veteran has no deferral to fall back on. The completed year alone must count.
+    game.players.push(veteran("arrival", "bra-b", "bra-1", 5));
+    following_spring(&mut game);
+    assert_retired(&game, "first");
+    assert_retired(&game, "arrival");
+    game.players.push(veteran("second", "bra-a", "bra-1", 8));
+    play_out(&mut game, "opening");
+    play_out(&mut game, "bra-1");
+    play_out(&mut game, "eng-1");
+    play_out(&mut game, "eng-2");
+    game.clock.current_date = Utc.with_ymd_and_hms(2028, 5, 20, 12, 0, 0).unwrap();
+    advance_to_next_season(&mut game).unwrap();
+    assert_retired(&game, "second");
+}
+
+/// Given a player held in Brazil, when he moves to another running league,
+/// then the next rollover reviews him even while a new teammate can still wait.
+#[test]
+fn a_transfer_cannot_defer_retirement_at_two_rollovers_in_a_row() {
+    let mut game = spring();
+    game.players.push(veteran("mover", "bra-a", "bra-1", 7));
+    advance_to_next_season(&mut game).unwrap();
+    let mut other = game
+        .competitions
+        .iter()
+        .find(|l| l.id == "bra-1")
+        .unwrap()
+        .clone();
+    other.id = "other".into();
+    other.season = 2027;
+    other.participant_ids = vec!["other-a".into(), "other-b".into()];
+    other.standings = vec![
+        make_standing("other-a", 1, 0, 0, 2, 0),
+        make_standing("other-b", 0, 0, 1, 0, 2),
+    ];
+    for f in &mut other.fixtures {
+        f.id = format!("other-{}", f.id);
+        f.competition_id = other.id.clone();
+        f.home_team_id = f.home_team_id.replace("bra", "other");
+        f.away_team_id = f.away_team_id.replace("bra", "other");
+        f.date = f.date.replace("2026", "2027");
+    }
+    game.teams.extend([
+        make_club("other-a", "CL", 500),
+        make_club("other-b", "CL", 500),
+    ]);
+    other.country_id = Some("CL".into());
+    game.competitions.push(other);
+    let mover = game.players.iter_mut().find(|p| p.id == "mover").unwrap();
+    mover
+        .record_movement(PlayerMovementEntry {
+            from_team_id: Some("bra-a".into()),
+            to_team_id: Some("other-a".into()),
+            ..PlayerMovementEntry::new("2026-07-01", PlayerMovementKind::PermanentTransfer)
+        })
+        .unwrap();
+    mover.team_id = Some("other-a".into());
+    game.players.push(veteran("new", "other-a", "other", 2));
+    play_out(&mut game, "bra-1");
+    following_spring(&mut game);
+    assert_retired(&game, "mover");
+    assert_eq!(player(&game, "new").team_id.as_deref(), Some("other-a"));
+}
+
+/// Given a keeper needed for the last match, when his league is renewed,
+/// then the club replaces him and meets the floor without emergency intervention.
+#[test]
+fn a_deferred_retirement_leaves_enough_senior_keepers() {
     let mut game = spring();
     for (position, count) in [
         (Position::Goalkeeper, 1),
@@ -250,15 +451,23 @@ fn an_off_calendar_retirement_replenishes_the_squad_before_tomorrow() {
     keeper.position = Position::Goalkeeper;
     keeper.natural_position = Position::Goalkeeper;
     game.players.push(keeper);
+    advance_to_next_season(&mut game).unwrap();
+    assert_eq!(player(&game, "old").team_id.as_deref(), Some("bra-a"));
+    assert!(squad_shortfall(&game, "bra-a").is_empty());
+
+    // Only the rebuild after retirement can promote this keeper.
+    game.players.retain(|p| {
+        p.team_id.as_deref() != Some("bra-a")
+            || p.squad_role != SquadRole::Youth
+            || p.position != Position::Goalkeeper
+    });
     let mut reserve = youngster("bra-a");
     reserve.position = Position::Goalkeeper;
     reserve.natural_position = Position::Goalkeeper;
     game.players.push(reserve);
-    game.competitions[0].fixtures[1].status = FixtureStatus::Scheduled;
-    game.competitions[0].fixtures[1].date = "2026-09-20".into();
-    game.competitions[0].fixtures[1].result = None;
-    assert!(squad_shortfall(&game, "bra-a").is_empty());
-    final_day(&mut game);
+
+    play_out(&mut game, "bra-1");
+    following_spring(&mut game);
     assert_retired(&game, "old");
     assert_eq!(player(&game, "youth").squad_role, SquadRole::Senior);
     assert!(
@@ -267,101 +476,6 @@ fn an_off_calendar_retirement_replenishes_the_squad_before_tomorrow() {
             .all(|entry| entry.team_id != "bra-a")
     );
     assert!(squad_shortfall(&game, "bra-a").is_empty());
-}
-
-/// Given a completed opening table and an unstarted closing half of the same year,
-/// when the team takes a player after his own season ends, then a renewed opening
-/// table cannot erase the overlap with the season he has just finished.
-#[test]
-fn a_transfer_between_halves_does_not_age_again_at_the_closing_table() {
-    let mut game = spring();
-    let mut opening = game.competitions[2].clone();
-    opening.id = "opening".into();
-    opening.calendar = Some(CalendarMetadata {
-        league_legs: Some(2),
-        ..Default::default()
-    });
-    opening.standings = vec![
-        make_standing("bra-a", 0, 2, 0, 0, 0),
-        make_standing("bra-b", 0, 2, 0, 0, 0),
-    ];
-    for (index, fixture) in opening.fixtures.iter_mut().enumerate() {
-        fixture.competition_id = opening.id.clone();
-        fixture.id = format!("first-{index}");
-        fixture.date = format!("2026-02-0{}", 1 + index * 7);
-        fixture.status = FixtureStatus::Completed;
-        fixture.result = Some(MatchResult::default());
-    }
-    game.competitions.push(opening);
-    let closing = &mut game.competitions[2];
-    closing.fixtures[0].date = "2026-07-10".into();
-    closing.fixtures[0].status = FixtureStatus::Scheduled;
-    closing.fixtures[0].result = None;
-    for entry in &mut closing.standings {
-        *entry = StandingEntry::new(entry.team_id.clone());
-    }
-    game.players.push(youngster("team1"));
-    advance_to_next_season(&mut game).unwrap();
-    assert!(
-        game.edition_archive
-            .iter()
-            .any(|e| e.is_edition_of("opening", 2026))
-    );
-    let mover = game.players.iter_mut().find(|p| p.id == "youth").unwrap();
-    let developed = mover.attributes.clone();
-    mover.team_id = Some("bra-a".into());
-    play_out(&mut game, "bra-1");
-    following_spring(&mut game);
-    assert_eq!(player(&game, "youth").attributes, developed);
-}
-
-/// Given a career saved before rollover dates with the manager out of work,
-/// when a league that was running at the archived rollover ends,
-/// then that last world-wide pass still counts.
-#[test]
-fn an_unemployed_managers_old_save_remembers_the_last_league_end() {
-    let mut game = spring();
-    game.manager.team_id = None;
-    game.edition_archive
-        .push(domain::edition_archive::CompletedEdition {
-            competition_id: "eng-1".into(),
-            season: 2025,
-            completed_on: "2026-04-20".into(),
-            champion_id: "team1".into(),
-            participant_ids: vec!["team1".into(), "team2".into()],
-            standings: vec![],
-            groups: vec![],
-            knockout_rounds: vec![],
-            fixtures: vec![],
-        });
-    let youth = youngster("bra-a");
-    let before = youth.attributes.clone();
-    game.players.push(youth);
-    play_out(&mut game, "bra-1");
-    advance_to_next_season(&mut game).unwrap();
-    assert_eq!(player(&game, "youth").attributes, before);
-}
-
-/// Given a player changing leagues after the destination's last match,
-/// when that finished table is renewed, then he does not retire for a season he missed.
-#[test]
-fn a_new_arrival_does_not_retire_for_a_season_that_ended_before_he_joined() {
-    let mut game = spring();
-    let mut mover = veteran("late", "bra-a", "bra-1", 7);
-    mover
-        .record_movement(PlayerMovementEntry {
-            from_team_id: Some("bra-a".into()),
-            to_team_id: Some("team1".into()),
-            ..PlayerMovementEntry::new("2026-05-18", PlayerMovementKind::PermanentTransfer)
-        })
-        .unwrap();
-    mover.team_id = Some("team1".into());
-    game.players.push(mover);
-    advance_to_next_season(&mut game).unwrap();
-    assert_eq!(player(&game, "late").team_id.as_deref(), Some("team1"));
-    final_day(&mut game);
-    following_spring(&mut game);
-    assert_retired(&game, "late");
 }
 
 /// Given a player whose league is still running at rollover and whose deal ends in July,

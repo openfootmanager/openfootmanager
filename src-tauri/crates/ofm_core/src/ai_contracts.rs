@@ -87,7 +87,7 @@ pub(crate) fn plan_every_ai_squad(game: &mut Game) {
     plan_squads(game, &clubs);
 }
 
-pub(crate) fn plan_squads(game: &mut Game, clubs: &[String]) {
+fn plan_squads(game: &mut Game, clubs: &[String]) {
     let current_date = game.clock.current_date.date_naive();
     // Where each club's players are, found once. A signing changes one club's list and is
     // recounted where it happens; nothing else here moves a player between clubs.

@@ -1,9 +1,9 @@
 use crate::end_of_season::{
-    club_league_tables, followed_club, is_league_complete, is_season_complete, season_has_started,
+    club_league_tables, followed_club, is_league_complete, is_season_complete,
 };
 use crate::game::Game;
 use chrono::{Datelike, Duration, NaiveDate};
-use domain::league::{Fixture, League};
+use domain::league::League;
 use domain::season::{SeasonContext, SeasonPhase, TransferWindowContext, TransferWindowStatus};
 
 const TRANSFER_WINDOW_PRESEASON_DAYS: i64 = 30;
@@ -24,7 +24,7 @@ pub fn derive_season_context(game: &Game) -> SeasonContext {
 
     let phase = if is_league_complete(league) {
         SeasonPhase::PostSeason
-    } else if season_has_started(league) {
+    } else if league_has_started(league) {
         SeasonPhase::InSeason
     } else {
         SeasonPhase::Preseason
@@ -64,23 +64,28 @@ fn last_league_day(game: &Game, league: &League) -> Option<NaiveDate> {
 }
 
 #[derive(Copy, Clone)]
-pub(crate) enum Boundary {
+enum Boundary {
     Start,
     End,
 }
 
 fn league_boundary_date(league: &League, boundary: Boundary) -> Option<NaiveDate> {
-    fixture_boundary_date(&league.fixtures, boundary)
-}
-
-pub(crate) fn fixture_boundary_date(fixtures: &[Fixture], boundary: Boundary) -> Option<NaiveDate> {
-    fixtures
+    league
+        .fixtures
         .iter()
         .filter(|fixture| fixture.counts_for_league_standings())
         .filter_map(|fixture| NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d").ok())
         .reduce(|left, right| match boundary {
             Boundary::Start => left.min(right),
             Boundary::End => left.max(right),
+        })
+}
+
+fn league_has_started(league: &League) -> bool {
+    league.standings.iter().any(|entry| entry.played > 0)
+        || league.fixtures.iter().any(|fixture| {
+            fixture.counts_for_league_standings()
+                && fixture.status == domain::league::FixtureStatus::Completed
         })
 }
 

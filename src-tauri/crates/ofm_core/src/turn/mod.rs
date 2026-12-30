@@ -174,9 +174,6 @@ fn run_training_ground(game: &mut Game) {
 /// exact date match, everything it skipped was skipped permanently. Sharing the tail means a step
 /// can no longer be in one ending and not the other.
 fn process_day_common(game: &mut Game, today: &str) {
-    // The last match counts, and today's registrations and expiries must not move its players
-    // to a different calendar before their season closes. The usual floor check follows below.
-    crate::aging::finish_leagues_today(game, today);
     // AI clubs decide on their running-down contracts first, so a renewal made
     // on the day a contract ends lands before the expiry that would release him.
     let weekday_num = game.clock.current_date.weekday().num_days_from_monday();

@@ -1,6 +1,9 @@
 use crate::game::{Game, ScoutedPlayer};
 use serde::Serialize;
 
+/// A scout's report plus whether it still describes the player. Players age and develop once a
+/// season, at the rollover, so a report taken before the last rollover is out of date and one taken
+/// in preseason, after it, is not. ISO dates order like the days they name.
 #[derive(Debug, Serialize)]
 pub struct ScoutedReportView {
     #[serde(flatten)]
@@ -8,24 +11,25 @@ pub struct ScoutedReportView {
     pub out_of_date: bool,
 }
 
-/// A report goes stale when that player develops. Before individual dates were kept,
-/// the last global rollover developed everyone.
-pub(crate) fn is_out_of_date(game: &Game, report: &ScoutedPlayer) -> bool {
-    let developed = match &game.player_development {
-        Some(dates) => dates.get(&report.player_id),
-        None => game.last_season_rollover_on.as_ref(),
-    };
-    developed.is_some_and(|day| &report.scouted_on < day)
+impl ScoutedReportView {
+    fn of(report: &ScoutedPlayer, last_rollover: Option<&str>) -> Self {
+        Self {
+            out_of_date: is_out_of_date(report, last_rollover),
+            report: report.clone(),
+        }
+    }
+}
+
+/// The report was taken before the last rollover, so it no longer describes the player.
+pub(crate) fn is_out_of_date(report: &ScoutedPlayer, last_rollover: Option<&str>) -> bool {
+    last_rollover.is_some_and(|rollover| report.scouted_on.as_str() < rollover)
 }
 
 pub fn query_scouted_report(game: &Game, player_id: &str) -> Option<ScoutedReportView> {
     game.scouted_players
         .iter()
         .find(|report| report.player_id == player_id)
-        .map(|report| ScoutedReportView {
-            out_of_date: is_out_of_date(game, report),
-            report: report.clone(),
-        })
+        .map(|report| ScoutedReportView::of(report, game.last_season_rollover_on.as_deref()))
 }
 
 #[cfg(test)]

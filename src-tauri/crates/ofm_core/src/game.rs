@@ -216,11 +216,6 @@ pub struct Game {
     /// `game_meta.last_season_rollover_on`.
     #[serde(default)]
     pub last_season_rollover_on: Option<String>,
-    // The global day above still starts the statistics season. Individual development now
-    // follows the playing club. None identifies a save whose last pass covered the world.
-    // Saved beside world history, omitted from the reader's copy like the other archives.
-    #[serde(default, skip)]
-    pub player_development: Option<std::sync::Arc<std::collections::BTreeMap<String, String>>>,
     /// Names the career this game was installed as (`StateManager::next_career_token`). It travels
     /// to the screen with the game, and a command that writes on the screen's behalf hands it back
     /// to be checked against the active game inside the write. Not saved: a loaded game is
@@ -366,7 +361,6 @@ impl Game {
             legacy_tactics_imported: false,
             gate_settled_from: None,
             last_season_rollover_on: None,
-            player_development: None,
             career_token: 0,
             revision: 0,
             archived_messages: Vec::new(),

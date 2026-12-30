@@ -237,46 +237,90 @@ fn saved_and_loaded(game: &Game) -> Game {
         .unwrap()
 }
 
-/// Given a career saved while Brazil is playing and England has just developed its players,
-/// when a player moves from England to Brazil and the league finishes after a reload,
-/// then only the Brazilian veteran retires and the arrival does not develop twice.
-#[test]
-fn a_saved_season_distinguishes_a_transfer_from_a_player_still_due_to_age() {
+fn career_ready_to_roll() -> Game {
     let mut game = spring_career();
-    let mut mover = scorer("mover", "eng-a", "2013-01-01", 0);
-    mover.potential = 95;
-    game.players.push(mover);
-    process_end_of_season(&mut game);
+    game.competitions[0].fixtures.push(fixture(
+        "eng-first",
+        "eng",
+        ["eng-b", "eng-a"],
+        "2030-08-01",
+        true,
+    ));
+    game.last_season_rollover_on = Some("2030-05-01".into());
+    game.clock.start_date = Utc.with_ymd_and_hms(2030, 4, 1, 12, 0, 0).unwrap();
+    game.sync_legacy_league();
+    game
+}
+
+/// Given an older save with no retirement marker and a foreign match left,
+/// when the first rollover runs after loading, then the veteran plays on and develops once.
+#[test]
+fn an_older_save_keeps_the_veteran_through_his_unfinished_league() {
+    let game = career_ready_to_roll();
+    let saves = tempfile::tempdir().unwrap();
+    let mut writer = SaveManager::init(saves.path()).unwrap();
+    let id = writer.create_save(&game, "Legacy").unwrap();
+    let db =
+        db::game_database::GameDatabase::open_save(&writer.save_db_path(&id).unwrap()).unwrap();
+    assert_eq!(
+        db.conn()
+            .execute(
+                "UPDATE players SET season_stints = '{}' WHERE id = 'veteran'",
+                []
+            )
+            .unwrap(),
+        1
+    );
+    drop(db);
+    let mut loaded = SaveManager::init(saves.path())
+        .unwrap()
+        .load_game(&id)
+        .unwrap();
+    let mut expected = loaded
+        .players
+        .iter()
+        .find(|p| p.id == "veteran")
+        .unwrap()
+        .clone();
+    let mut stream = loaded.rng_for("development/veteran", "2031-05-01");
+    ofm_core::development::develop_one_season(&mut expected, 51, loaded.seed, &mut stream);
+    ofm_core::end_of_season::advance_to_next_season(&mut loaded).unwrap();
+    let veteran = loaded.players.iter().find(|p| p.id == "veteran").unwrap();
+    assert_eq!(veteran.attributes, expected.attributes);
+    assert_eq!(veteran.team_id.as_deref(), Some("bra-a"));
+}
+
+/// Given a league that still has a postponed fixture at a second rollover,
+/// when the first deferral is saved and read back, then its player cannot wait twice.
+#[test]
+fn a_retirement_deferral_survives_a_mid_season_save() {
+    let mut game = career_ready_to_roll();
+    game.competitions[1].fixtures[1].date = "2032-08-20".into();
+    ofm_core::end_of_season::advance_to_next_season(&mut game).unwrap();
     let mut loaded = saved_and_loaded(&game);
     assert!(loaded.players.iter().any(|p| p.id == "veteran"));
-    let mover = loaded.players.iter_mut().find(|p| p.id == "mover").unwrap();
-    let before = (mover.attributes.clone(), mover.potential);
-    mover.team_id = Some("bra-b".into());
-    loaded.clock.current_date = Utc.with_ymd_and_hms(2031, 8, 21, 12, 0, 0).unwrap();
-    for fixture in &mut loaded
+    let league = loaded
         .competitions
         .iter_mut()
-        .find(|l| l.id == "bra")
-        .unwrap()
-        .fixtures
-    {
-        fixture.status = FixtureStatus::Completed;
-        fixture.result = Some(MatchResult::default());
+        .find(|l| l.id == "eng")
+        .unwrap();
+    for f in &mut league.fixtures {
+        f.status = FixtureStatus::Completed;
+        f.result = Some(MatchResult::default());
     }
-    process_end_of_season(&mut loaded);
-    let reloaded = saved_and_loaded(&loaded);
-    let mover = reloaded.players.iter().find(|p| p.id == "mover").unwrap();
-    assert_eq!((&mover.attributes, mover.potential), (&before.0, before.1));
-    let retired = reloaded
+    loaded.clock.current_date = Utc.with_ymd_and_hms(2032, 5, 1, 12, 0, 0).unwrap();
+    ofm_core::end_of_season::advance_to_next_season(&mut loaded).unwrap();
+    let retired = loaded
         .retired_players
         .iter()
         .find(|p| p.id == "veteran")
         .unwrap();
-    assert_eq!(retired.retired_on, "2031-08-21");
-    assert_eq!(retired.retired_season, 2030);
-    let record = reloaded
-        .world_history
-        .league_season_awards("bra", 2030)
-        .unwrap();
-    assert_eq!(record.golden_boot.as_ref().unwrap().player_id, "veteran");
+    assert_eq!(retired.retired_on, "2032-05-01");
+    assert!(
+        loaded
+            .world_history
+            .departed_contenders
+            .iter()
+            .any(|c| c.player_id == "veteran")
+    );
 }

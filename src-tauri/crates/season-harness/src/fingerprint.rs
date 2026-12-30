@@ -85,7 +85,6 @@ fn write_world(game: &Game, write: &mut dyn FnMut(&'static str, String)) {
         legacy_tactics_imported,
         gate_settled_from,
         last_season_rollover_on,
-        player_development,
         // Counted per process, not part of the career.
         career_token: _,
         revision: _,
@@ -126,7 +125,6 @@ fn write_world(game: &Game, write: &mut dyn FnMut(&'static str, String)) {
         calendar_fingerprint,
         gate_settled_from,
         last_season_rollover_on,
-        player_development,
         extra_translations,
         package_lockfile,
         seed,
