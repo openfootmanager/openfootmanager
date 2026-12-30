@@ -176,6 +176,8 @@ export function fixtureHandlers(
     get_squad_fitness: () => fixture.squadFitness,
     // The user's manager, as in the Rust command: Home's count of the board's demands.
     get_manager_standing: () => fixture.managerStanding,
+    // The user's season, as in the Rust command: Home's board card.
+    get_board_expectation: () => fixture.boardExpectation,
     get_available_jobs: () => fixture.availableJobs,
     get_rating_tiers: () => fixture.ratingTiers,
     get_condition_bands: () => fixture.conditionBands,

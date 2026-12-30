@@ -2,7 +2,7 @@ import { useMoraleBands } from "../../hooks/useMoraleBands";
 import { useSquadFitness } from "../../hooks/useSquadFitness";
 import { clubOvrRevision, useClubOvr } from "../../hooks/useClubOvr";
 import type { GameStateData } from "../../store/gameStore";
-import { Card, CardHeader, CardBody, Badge } from "../ui";
+import { Card, CardHeader, CardBody } from "../ui";
 import { formatDateShort, getUserCompetition } from "../../lib/helpers";
 import { knownPlayers } from "../../lib/playerKnowledge";
 import { useFetchedSquad } from "../../hooks/useFetchedSquad";
@@ -28,28 +28,25 @@ import HomeSquadOverviewCard from "./HomeSquadOverviewCard";
 import HomeSeasonStatusCard from "./HomeSeasonStatusCard";
 import HomeUnavailablePlayersCard from "./HomeUnavailablePlayersCard";
 import { isMessageVisible } from "../../utils/newsVisibility";
-import {
-  Dumbbell,
-  Mail,
-  Flame,
-  Scale,
-  Feather,
-  CheckCircle2,
-  Circle,
-  Users,
-  Crosshair,
-  UserCog,
-} from "lucide-react";
+import { Dumbbell, Mail, Flame, Scale, Feather, Users, Crosshair, UserCog } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import HomeOnboardingChecklistCard from "./HomeOnboardingChecklistCard";
 import JobOpportunitiesCard from "./JobOpportunitiesCard";
-import { useManagerStanding } from "../manager/useManagerStanding";
+import type { BoardExpectationView } from "../../store/generated/BoardExpectationView";
+import type { ManagerStanding } from "../../store/generated/ManagerStanding";
+import HomeBoardCard from "./HomeBoardCard";
 
 interface HomeTabProps {
   gameState: GameStateData;
   onNavigate?: (tab: string, context?: { messageId?: string }) => void;
   onGameUpdate?: (state: GameStateData) => void;
   visitedOnboardingTabs: ReadonlySet<string>;
+  /** The board's warning and its count of its demands; null until the backend has answered. */
+  managerStanding: ManagerStanding | null;
+  /** The board's target; null until the backend has answered, and with no mandate. */
+  boardExpectation: BoardExpectationView | null;
+  /** Whether both of those have been answered or have failed, and are not still on their way. */
+  boardSettled: boolean;
 }
 
 const SCHEDULE_ICONS: Record<string, { icon: React.ReactNode; color: string }> = {
@@ -69,6 +66,9 @@ export default function HomeTab({
   onNavigate,
   onGameUpdate,
   visitedOnboardingTabs,
+  managerStanding,
+  boardExpectation,
+  boardSettled,
 }: HomeTabProps) {
   const { t, i18n } = useTranslation();
   const myTeam = gameState.teams.find((tm) => tm.id === gameState.manager.team_id);
@@ -157,9 +157,6 @@ export default function HomeTab({
   const nextOpponent = getNextOpponentWidgetData(gameState, t);
   const leagueDigestArticles = getLeagueDigestArticles(gameState).map(resolveNewsArticle);
   const boardObjectives = (gameState.board_objectives || []).map(resolveBoardObjective);
-  // The count is the board's own: a mandate's place and points are one demand, its wins a
-  // milestone (#1514). The rows above stay as set; only the count is read from the backend.
-  const standing = useManagerStanding(gameState);
   const onboardingState = getOnboardingCompletionState(gameState, visitedOnboardingTabs);
 
   const onboardingSteps = [
@@ -288,48 +285,14 @@ export default function HomeTab({
             <JobOpportunitiesCard gameState={gameState} onGameUpdate={onGameUpdate} hideWhenEmpty />
           )}
 
-          {/* Board Objectives */}
-          {boardObjectives.length > 0 && (
-            <Card>
-              <CardHeader>{t("home.boardObjectives")}</CardHeader>
-              <CardBody>
-                <div className="flex flex-col gap-2.5">
-                  {boardObjectives.map((obj) => (
-                    <div key={obj.id} className="flex items-center gap-3">
-                      {obj.met ? (
-                        <CheckCircle2 className="w-4 h-4 text-green-500 flex-shrink-0" />
-                      ) : (
-                        <Circle className="w-4 h-4 text-gray-300 dark:text-navy-600 flex-shrink-0" />
-                      )}
-                      <span
-                        className={`text-sm ${obj.met ? "text-green-600 dark:text-green-400 line-through" : "text-gray-700 dark:text-gray-300"}`}
-                      >
-                        {obj.description}
-                      </span>
-                      <Badge
-                        variant={obj.met ? "success" : "neutral"}
-                        size="sm"
-                        className="ml-auto"
-                      >
-                        {obj.met ? t("home.met") : t("home.inProgress")}
-                      </Badge>
-                    </div>
-                  ))}
-                </div>
-                {standing && (
-                  <div className="mt-3 pt-2 border-t border-gray-100 dark:border-navy-700">
-                    <p className="text-[10px] text-gray-400 dark:text-gray-500">
-                      {t("home.objectivesMet", {
-                        done: standing.demands.met,
-                        total: standing.demands.total,
-                        pct: gameState.manager.satisfaction,
-                      })}
-                    </p>
-                  </div>
-                )}
-              </CardBody>
-            </Card>
-          )}
+          <HomeBoardCard
+            expectation={boardExpectation}
+            standing={managerStanding}
+            settled={boardSettled}
+            objectives={boardObjectives}
+            satisfaction={gameState.manager.satisfaction}
+            competitions={gameState.competitions}
+          />
 
           <HomeUnavailablePlayersCard
             players={unavailablePlayers}

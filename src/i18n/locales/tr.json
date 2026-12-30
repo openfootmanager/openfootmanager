@@ -162,7 +162,13 @@
       "financeCrisis": "Finansal durum kritik — bakiye {{balance}}, kalan süre {{weeks}} hafta",
       "financeRunway": "Nakit yeterliliği {{count}} haftaya düştü",
       "wagePressure": "Maaş yükü bütçenin %{{percent}}'i seviyesinde",
-      "lineupUnavailable": "Kadro kontrol edilemedi, birazdan tekrar deneyin"
+      "lineupUnavailable": "Kadro kontrol edilemedi, birazdan tekrar deneyin",
+      "boardWarningResults": "Yönetim sizi uyardı. Şu anki endişesi: sonuçlarınız",
+      "boardFinalWarningResults": "Yönetimden son uyarı. Şu anki endişesi: sonuçlarınız",
+      "boardWarningFinances": "Yönetim sizi uyardı. Şu anki endişesi: kulübün mali durumu",
+      "boardFinalWarningFinances": "Yönetimden son uyarı. Şu anki endişesi: kulübün mali durumu",
+      "boardWarningBoth": "Yönetim sizi uyardı. Şu anki endişesi: sonuçlarınız ve kulübün mali durumu",
+      "boardFinalWarningBoth": "Yönetimden son uyarı. Şu anki endişesi: sonuçlarınız ve kulübün mali durumu"
     },
     "unemployedBanner": "Şu anda kulüpsüzsünüz. Gelen kutunuza iş teklifleri gelebilir.",
     "digestAdvancing": "İlerliyor...",
@@ -267,7 +273,48 @@
     "inProgress": "Devam ediyor",
     "objectivesMet": "{{done}}/{{total}} hedef tamamlandı, yönetim memnuniyeti: %{{pct}}",
     "unavailablePlayers": "Eksik Oyuncular",
-    "daysUnavailable": "{{count}} gün kaldı"
+    "daysUnavailable": "{{count}} gün kaldı",
+    "board": {
+      "targetPlace": "Hedef: {{place}} sıra veya daha iyisi ya da {{points}} puan",
+      "targetPoints": "Hedef: {{points}} puan",
+      "targetSinceTakeover": "Hedef: göreve geldiğinizde kalan {{games}} maçtan {{points}} puan",
+      "targetUnavailable": "Güncel hedef şu anda gösterilemiyor.",
+      "progress": "Şu an {{clubs}} takım içinde {{place}} · {{played}} maçta {{points}} puan · {{remaining}} maç kaldı",
+      "progressNoPlace": "{{played}} maçta {{points}} puan · {{remaining}} maç kaldı",
+      "notStarted": "Bu hedefin kapsadığı ilk maç henüz oynanmadı.",
+      "nothingJudged": "Henüz değerlendirilen maç yok.",
+      "onCourse": "Hedef doğrultusunda",
+      "offCourse": "Hedefin gerisinde",
+      "pace": "Değerlendirilen {{judged}} maçta {{earned}} puan. {{line}} puandan itibaren hedef doğrultusunda; yönetim {{expected}} bekliyordu.",
+      "why": "Yönetim bunu neden bekliyor",
+      "whyRank": "Kadro, kulüp OVR'sine göre {{clubs}} takım içinde {{rank}}. sırada: {{points}} puan değerinde",
+      "whyLastSeason": "Geçen sezonun formu: {{points}} puan",
+      "whyFactor": "{{factor}}: {{points}} puan",
+      "factor": {
+        "recent_finishes": "Son sıralamalar",
+        "honours": "Kupalar",
+        "resources": "Kaynaklar",
+        "staff": "Teknik ekip",
+        "reputation": "Kulübün itibarı"
+      },
+      "blames": {
+        "results": "Yönetim sonuçlarınızı sorumlu tutuyor.",
+        "finances": "Yönetim kulübün mali durumunu sorumlu tutuyor.",
+        "both": "Yönetim sonuçlarınızı ve kulübün mali durumunu sorumlu tutuyor."
+      },
+      "wageBudgetKept": "Maaş bütçesine uyuldu",
+      "wageBudgetOverspent": "Maaş bütçesi aşıldı",
+      "whySeasonLimit": "Maçların verebileceğiyle sınırlandı: {{points}} puan",
+      "whyMargin": "Yönetimin tanıdığı pay: {{points}} puan",
+      "satisfaction": "Yönetim memnuniyeti: %{{pct}}",
+      "winsMilestone": "İstenen, değerlendirilmez: {{target}} lig galibiyeti",
+      "winsSoFar": "Şu ana kadar {{won}}/{{target}}",
+      "cards": {
+        "league": "Lig hedefi",
+        "wages": "Maaş bütçesi",
+        "wins": "Lig galibiyetleri"
+      }
+    }
   },
   "season": {
     "preseasonStatus": "Sezon Öncesi Durum",
@@ -3035,6 +3082,7 @@
         "noLeague": "Bu maç için lig verisi mevcut değil.",
         "fixtureNotFound": "Seçilen maç bulunamadı.",
         "fixtureNotScheduled": "Bu maç artık fikstürde yer almıyor ve oynanamaz.",
+        "fixtureNotToday": "Bu maç bugün oynanacak maçlar arasında değil.",
         "emptySquad": "Takımlardan birinin uygun oyuncusu yok, bu yüzden maç oynanamaz.",
         "maxSubstitutionsReached": "Maksimum oyuncu değişikliği sayısına ulaşıldı",
         "preMatchSwapTooLate": "Maç öncesi değişikliklere yalnızca başlama vuruşundan önce izin verilir",

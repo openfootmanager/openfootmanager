@@ -162,7 +162,13 @@
       "financeCrisis": "Finanças críticas — saldo {{balance}}, autonomia {{weeks}} semana(s)",
       "financeRunway": "Autonomia de caixa reduzida para {{count}} semana(s)",
       "wagePressure": "Massa salarial em {{percent}}% do orçamento",
-      "lineupUnavailable": "Não foi possível verificar a equipa — tenta novamente daqui a pouco"
+      "lineupUnavailable": "Não foi possível verificar a equipa — tenta novamente daqui a pouco",
+      "boardWarningResults": "A direção avisou-te. O que a preocupa agora: os teus resultados",
+      "boardFinalWarningResults": "Último aviso da direção. O que a preocupa agora: os teus resultados",
+      "boardWarningFinances": "A direção avisou-te. O que a preocupa agora: as finanças do clube",
+      "boardFinalWarningFinances": "Último aviso da direção. O que a preocupa agora: as finanças do clube",
+      "boardWarningBoth": "A direção avisou-te. O que a preocupa agora: os teus resultados e as finanças do clube",
+      "boardFinalWarningBoth": "Último aviso da direção. O que a preocupa agora: os teus resultados e as finanças do clube"
     },
     "unemployedBanner": "Você está atualmente sem clube. Ofertas de emprego podem chegar na sua caixa de entrada.",
     "digestAdvancing": "A avançar...",
@@ -267,7 +273,48 @@
     "noLeagueDigest": "Ainda não há resumo da liga.",
     "objectivesMet": "{{done}}/{{total}} objetivos cumpridos — Satisfação da direção: {{pct}}%",
     "unavailablePlayers": "Jogadores indisponíveis",
-    "daysUnavailable": "{{count}} dia(s) restantes"
+    "daysUnavailable": "{{count}} dia(s) restantes",
+    "board": {
+      "targetPlace": "Objetivo: {{place}} posição ou melhor, ou {{points}} pontos",
+      "targetPoints": "Objetivo: {{points}} pontos",
+      "targetSinceTakeover": "Objetivo: {{points}} pontos nos {{games}} jogos que faltavam quando chegaste",
+      "targetUnavailable": "O objetivo atual não pode ser apresentado neste momento.",
+      "progress": "Agora {{place}} de {{clubs}} · {{points}} pts em {{played}} jogos · faltam {{remaining}}",
+      "progressNoPlace": "{{points}} pts em {{played}} jogos · faltam {{remaining}}",
+      "notStarted": "O primeiro jogo que conta para este objetivo ainda não foi disputado.",
+      "nothingJudged": "Ainda nenhum jogo avaliado.",
+      "onCourse": "No bom caminho",
+      "offCourse": "Abaixo do ritmo",
+      "pace": "{{earned}} pts em {{judged}} jogos avaliados. No bom caminho a partir de {{line}} pts; a direção esperava {{expected}}.",
+      "why": "Porque é que a direção espera isto",
+      "whyRank": "Plantel {{rank}} de {{clubs}} pelo OVR do clube: vale {{points}} pts",
+      "whyLastSeason": "Forma da época passada: {{points}} pts",
+      "whyFactor": "{{factor}}: {{points}} pts",
+      "factor": {
+        "recent_finishes": "Classificações recentes",
+        "honours": "Palmarés",
+        "resources": "Recursos",
+        "staff": "Equipa técnica",
+        "reputation": "Prestígio do clube"
+      },
+      "blames": {
+        "results": "A direção culpa os teus resultados.",
+        "finances": "A direção culpa as finanças do clube.",
+        "both": "A direção culpa os teus resultados e as finanças do clube."
+      },
+      "wageBudgetKept": "Orçamento salarial cumprido",
+      "wageBudgetOverspent": "Orçamento salarial ultrapassado",
+      "whySeasonLimit": "Ajustado ao que os jogos permitem: {{points}} pts",
+      "whyMargin": "Margem que a direção concede: {{points}} pts",
+      "satisfaction": "Satisfação da direção: {{pct}}%",
+      "winsMilestone": "Desejado, não avaliado: {{target}} vitórias no campeonato",
+      "winsSoFar": "{{won}} de {{target}} até agora",
+      "cards": {
+        "league": "Objetivo no campeonato",
+        "wages": "Orçamento salarial",
+        "wins": "Vitórias no campeonato"
+      }
+    }
   },
   "season": {
     "preseasonStatus": "Estado da pré-época",
@@ -3000,6 +3047,7 @@
         "noLeague": "Não há dados da liga disponíveis para este jogo.",
         "fixtureNotFound": "Não foi possível encontrar o jogo selecionado.",
         "fixtureNotScheduled": "Este jogo já não está agendado e não pode ser disputado.",
+        "fixtureNotToday": "Este jogo não está marcado para hoje.",
         "emptySquad": "Uma das equipas não tem jogadores disponíveis, por isso o jogo não pode ser disputado.",
         "maxSubstitutionsReached": "Foi atingido o limite máximo de substituições",
         "preMatchSwapTooLate": "As trocas pré-jogo só são permitidas antes do pontapé de saída",
