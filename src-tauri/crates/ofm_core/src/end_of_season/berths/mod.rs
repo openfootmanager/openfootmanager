@@ -19,11 +19,13 @@ fn tier_rank(priority: u32, id: &str) -> (u32, &str) {
     (priority, id)
 }
 
-use crate::promotion::{DivisionPlan, apply_plan};
+use crate::promotion::{DivisionPlan, TableZones, apply_plan};
 use domain::league::League;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Timing {
+    // Show the stakes of finishing here even before the first kick-off.
+    Preview,
     Rollover,
 }
 
@@ -44,7 +46,16 @@ pub(super) fn move_clubs(competitions: &mut [League]) {
     apply_plan(competitions, plan);
 }
 
+pub(crate) fn table_zones(competitions: &[League]) -> impl Iterator<Item = TableZones> {
+    division_changes(competitions, Timing::Preview)
+        .into_iter()
+        .map(DivisionPlan::zones)
+}
+
 pub use continental::{
     berth_qualified_entrants, competition_has_incoming_berths, continental_qualified_entrants,
     resolve_continental_fields,
 };
+
+#[cfg(test)]
+mod zone_tests;

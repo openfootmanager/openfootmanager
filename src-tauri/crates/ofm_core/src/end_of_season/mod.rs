@@ -21,6 +21,7 @@ pub use season_preview::{division_phase, division_tier};
 
 mod berths;
 pub(crate) mod season_calendar;
+pub(crate) use berths::table_zones;
 pub use berths::{
     berth_qualified_entrants, competition_has_incoming_berths, continental_qualified_entrants,
     resolve_continental_fields,

@@ -128,7 +128,8 @@ pub struct Game {
     pub messages: Vec<InboxMessage>,
     #[serde(default)]
     pub news: Vec<NewsArticle>,
-    #[serde(default)]
+    #[serde(default, serialize_with = "crate::wire::competitions_for_reader")]
+    #[ts(as = "Vec<crate::wire::ReaderCompetition<'static>>")]
     pub competitions: Vec<League>,
     #[serde(default)]
     pub national_teams: Vec<NationalTeam>,

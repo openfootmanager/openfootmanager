@@ -1,0 +1,339 @@
+//! Read both payloads before the real rollover, then follow every club into its new edition.
+use super::test_support::*;
+use crate::end_of_season::regenerate_competitions_for_new_season;
+use crate::game::Game;
+use crate::slices::competitions::{CompetitionsQuery, query_competitions};
+use chrono::{TimeZone, Utc};
+use domain::league::{BerthRule, CompetitionFormat, CompetitionScope, CompetitionType, League};
+use serde_json::{Value, json};
+
+fn table(id: &str, priority: u32, size: u32) -> League {
+    let clubs: Vec<String> = (1..=size).map(|place| format!("{id}-{place}")).collect();
+    let rows: Vec<_> = clubs
+        .iter()
+        .zip((1..=size).rev())
+        .map(|(club, points)| (club.as_str(), points))
+        .collect();
+    let mut league = division(id, priority, "BR", &rows);
+    // The wire array is not in finishing order.
+    league.standings.reverse();
+    league
+}
+
+fn world(competitions: Vec<League>) -> Game {
+    let mut game = empty_game();
+    game.competitions = competitions;
+    game
+}
+
+fn read_zones(game: &Game) -> Vec<Value> {
+    let payload = serde_json::to_value(game).unwrap();
+    let slice = serde_json::to_value(query_competitions(game, &CompetitionsQuery {})).unwrap();
+    assert_eq!(payload["competitions"], slice["competitions"]);
+    let rows = payload["competitions"].as_array().unwrap();
+    assert_eq!(rows.len(), game.competitions.len());
+    rows.iter().map(|row| row["zones"].clone()).collect()
+}
+
+// In these fixtures a higher destination has a smaller priority. Look for a *new*
+// registration so an existing split-season or continental entry cannot count.
+fn check(mut game: Game, expected_departures: usize) -> Game {
+    let zones = read_zones(&game);
+    let before = game.competitions.clone();
+    game.clock.current_date = Utc.with_ymd_and_hms(2027, 5, 20, 12, 0, 0).unwrap();
+    let anchor = Utc.with_ymd_and_hms(2027, 8, 1, 12, 0, 0).unwrap();
+    regenerate_competitions_for_new_season(&mut game, 2027, anchor);
+
+    let mut departures = 0;
+    for (league, shown) in before.iter().zip(zones) {
+        let next = game
+            .competitions
+            .iter()
+            .find(|other| other.id == league.id)
+            .unwrap();
+        let mut promotion = Vec::new();
+        let mut relegation = Vec::new();
+        for (index, row) in league.sorted_standings().iter().enumerate() {
+            let club = &row.team_id;
+            if !league.participant_ids.contains(club) || next.participant_ids.contains(club) {
+                continue;
+            }
+            let destination = game
+                .competitions
+                .iter()
+                .find(|other| {
+                    other.participant_ids.contains(club)
+                        && before
+                            .iter()
+                            .any(|old| old.id == other.id && !old.participant_ids.contains(club))
+                })
+                .expect("a departing club must arrive somewhere");
+            if destination.priority < league.priority {
+                promotion.push(index + 1);
+            } else {
+                relegation.push(index + 1);
+            }
+            departures += 1;
+        }
+        assert_eq!(
+            shown,
+            json!({"promotion": promotion, "relegation": relegation}),
+            "{}",
+            league.id
+        );
+    }
+    assert_eq!(
+        departures, expected_departures,
+        "check the fixture actually exchanged clubs"
+    );
+    game
+}
+
+/// Given three ordinary tiers, when both boundaries swap, then the middle shows both directions.
+#[test]
+fn the_middle_division_shows_both_swaps() {
+    check(
+        world(vec![
+            table("a", 0, 10),
+            table("b", 1, 10),
+            table("c", 2, 10),
+        ]),
+        8,
+    );
+}
+
+/// Given unequal divisions, when they swap, then the smaller one limits both bands.
+#[test]
+fn unequal_divisions_exchange_the_same_number() {
+    check(world(vec![table("a", 0, 20), table("b", 1, 6)]), 2);
+}
+
+/// Given two tiny divisions, when they swap, then one club leaves each.
+#[test]
+fn tiny_divisions_still_swap() {
+    check(world(vec![table("a", 0, 2), table("b", 1, 2)]), 2);
+}
+
+/// Given a gap in the priorities, when the ladder swaps, then it still joins its neighbours.
+#[test]
+fn a_numeric_gap_keeps_neighbours() {
+    check(world(vec![table("a", 0, 20), table("b", 2, 20)]), 8);
+}
+
+/// Given a standalone league, when it renews, then it has no movement.
+#[test]
+fn a_lone_league_keeps_every_club() {
+    check(world(vec![table("a", 0, 4)]), 0);
+}
+
+/// Given another country's league, when both renew, then neither feeds the other.
+#[test]
+fn another_country_is_not_a_neighbour() {
+    let mut foreign = table("foreign", 1, 4);
+    foreign.country_id = Some("ENG".into());
+    check(world(vec![table("a", 0, 4), foreign]), 0);
+}
+
+/// Given a knockout league, when the country renews, then no table swaps with the bracket.
+#[test]
+fn a_knockout_is_not_a_tier() {
+    let mut other = table("b", 1, 4);
+    other.rules.format = CompetitionFormat::Knockout;
+    check(world(vec![table("a", 0, 4), other]), 0);
+}
+
+/// Given a regional table, when the country renews, then it stays off the ladder.
+#[test]
+fn a_regional_table_is_not_a_tier() {
+    let mut other = table("b", 1, 4);
+    other.scope = CompetitionScope::Regional;
+    check(world(vec![table("a", 0, 4), other]), 0);
+}
+
+/// Given a domestic cup played as a table, when it renews, then it exchanges nobody.
+#[test]
+fn a_cup_table_is_not_a_tier() {
+    let mut other = table("b", 1, 4);
+    other.kind = CompetitionType::Cup;
+    check(world(vec![table("a", 0, 4), other]), 0);
+}
+
+/// Given equal priorities above a lower tier, when the season ends, then the entire run waits.
+#[test]
+fn ordinary_peers_stop_the_run() {
+    check(
+        world(vec![table("a", 0, 4), table("b", 0, 4), table("c", 1, 4)]),
+        0,
+    );
+}
+
+/// Given two halves over the same clubs, when they renew, then neither shows movement.
+#[test]
+fn split_seasons_keep_their_clubs() {
+    let first = table("opening", 0, 4);
+    let mut second = first.clone();
+    second.id = "closing".into();
+    second.priority = 1;
+    check(world(vec![first, second]), 0);
+}
+
+/// Given a partial overlap, when the season ends, then even an uninvolved tier stays put.
+#[test]
+fn an_overlap_below_stops_the_country() {
+    let mut third = table("c", 2, 4);
+    third.participant_ids[0] = "b-2".into();
+    third.standings[3].team_id = "b-2".into();
+    check(world(vec![table("a", 0, 4), table("b", 1, 4), third]), 0);
+}
+
+/// Given separated berths and a lower neighbour, when both routes run, then the holes stay clear.
+#[test]
+fn a_sole_feeder_sends_exact_places_and_still_swaps_below() {
+    let mut feeder = table("middle", 1, 8);
+    feeder.berths = vec![position_berth("top", 2, 3), position_berth("top", 5, 5)];
+    let renewed = check(
+        world(vec![table("top", 0, 8), feeder, table("bottom", 2, 8)]),
+        8,
+    );
+    assert_eq!(
+        &renewed.competitions[0].participant_ids[5..],
+        ["middle-2", "middle-3", "middle-5"]
+    );
+}
+
+/// Given a berth for last place, when the ladder already moved it, then only relegation shows.
+#[test]
+fn a_ladder_departure_cannot_take_a_berth() {
+    let mut feeder = table("middle", 1, 4);
+    feeder.berths = vec![position_berth("top", 4, 4)];
+    check(
+        world(vec![table("top", 0, 4), feeder, table("bottom", 2, 4)]),
+        2,
+    );
+}
+
+/// Given two sibling feeders, when they renew, then both send clubs and neither swaps below.
+#[test]
+fn siblings_only_exchange_through_berths() {
+    let mut game = two_region_central_pyramid();
+    game.competitions[2].priority = 2;
+    game.competitions.push(table("below", 3, 4));
+    check(game, 8);
+}
+
+/// Given too many berth winners, when places run out, then only accepted winners are marked.
+#[test]
+fn oversubscribed_berths_stop_at_the_available_places() {
+    check(four_region_oversubscribed_pyramid(), 8);
+}
+
+/// Given a tier tied with a target, when a feeder promotes, then the peer and top stay put.
+#[test]
+fn a_peer_of_a_berth_target_has_no_automatic_movement() {
+    let mut feeder = table("feeder", 2, 4);
+    feeder.berths = vec![position_berth("target", 1, 1)];
+    let renewed = check(
+        world(vec![
+            table("top", 0, 4),
+            table("target", 1, 4),
+            table("peer", 1, 4),
+            feeder,
+        ]),
+        2,
+    );
+    assert!(
+        renewed.competitions[1]
+            .participant_ids
+            .iter()
+            .any(|club| club == "feeder-1")
+    );
+    assert_eq!(
+        renewed.competitions[2].participant_ids,
+        table("peer", 1, 4).participant_ids
+    );
+}
+
+/// Given a missing primary and a domestic fallback, when the ladder runs, then only its swap shows.
+#[test]
+fn a_fallback_does_not_make_a_domestic_berth() {
+    let mut lower = table("lower", 1, 4);
+    let mut berth = position_berth("absent", 2, 3);
+    berth.fallback_to = Some("top".into());
+    lower.berths.push(berth);
+    check(world(vec![table("top", 0, 4), lower]), 2);
+}
+
+/// Given a cup-winner berth, when the ladder runs, then its target still swaps normally.
+#[test]
+fn a_cup_winner_adds_no_league_place() {
+    let mut cup = crate::competition_test_support::cup(4);
+    assert!(crate::world_cup::world_cup_champion(&cup).is_some());
+    let mut berth = position_berth("top", 1, 1);
+    berth.rule = BerthRule::CupWinner;
+    cup.berths.push(berth);
+    check(
+        world(vec![table("top", 0, 4), table("lower", 1, 4), cup]),
+        2,
+    );
+}
+
+/// Given play-off places beside automatic promotion, when the season ends, then only the latter moves.
+#[test]
+fn a_playoff_range_is_not_automatic_promotion() {
+    let mut lower = table("lower", 1, 6);
+    let mut berth = position_berth("top", 2, 5);
+    berth.rule = BerthRule::PlayoffWinner { from: 2, to: 5 };
+    lower.berths.push(berth);
+    check(world(vec![table("top", 0, 6), lower]), 2);
+}
+
+/// Given shared continental qualification, when the ladder runs, then the leagues remain neighbours.
+#[test]
+fn continental_qualification_adds_no_domestic_places() {
+    let mut top = table("top", 0, 4);
+    let mut lower = table("lower", 1, 4);
+    for league in [&mut top, &mut lower] {
+        league.berths.push(position_berth("cup", 1, 2));
+    }
+    let mut cup = table("cup", 2, 4);
+    cup.scope = CompetitionScope::Continental;
+    cup.kind = CompetitionType::ContinentalClub;
+    cup.rules.format = CompetitionFormat::Knockout;
+    cup.participant_ids.clear();
+    check(world(vec![top, lower, cup]), 2);
+}
+
+/// Given unplayed tables, when the screens read them, then they preview the same eventual exchanges.
+#[test]
+fn live_tables_show_places_before_the_last_match() {
+    let mut game = two_region_central_pyramid();
+    game.competitions.push(table("below", 2, 4));
+    game.competitions.push(table("last", 3, 4));
+    let finished = read_zones(&game);
+    for league in &mut game.competitions {
+        for row in &mut league.standings {
+            row.played = 0;
+        }
+    }
+    assert_eq!(read_zones(&game), finished);
+    assert_eq!(finished[1]["promotion"], json!([1, 2]));
+    assert_eq!(finished[3]["relegation"], json!([4]));
+}
+
+/// Given a reader's projection, when it is read back, then no supplied zones enter the stored league.
+#[test]
+fn zones_are_recomputed_and_never_stored_on_a_league() {
+    let game = two_region_central_pyramid();
+    let stored = crate::wire::truthful_value(&game).unwrap();
+    assert!(stored["competitions"][1].get("zones").is_none());
+    let mut payload = serde_json::to_value(&game).unwrap();
+    payload["competitions"][1]["zones"] = json!({"promotion":[4],"relegation":[]});
+    let restored: Game = serde_json::from_value(payload).unwrap();
+    assert!(
+        serde_json::to_value(&restored.competitions[1])
+            .unwrap()
+            .get("zones")
+            .is_none()
+    );
+    assert_eq!(read_zones(&restored)[1]["promotion"], json!([1, 2]));
+}

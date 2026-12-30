@@ -30,6 +30,12 @@ pub(crate) enum Direction {
     Down,
 }
 
+#[derive(Default, serde::Serialize, ts_rs::TS)]
+pub(crate) struct TableZones {
+    pub(crate) promotion: Vec<usize>,
+    pub(crate) relegation: Vec<usize>,
+}
+
 impl DivisionPlan {
     pub(crate) fn new(division: &League) -> Self {
         Self {
@@ -52,6 +58,25 @@ impl DivisionPlan {
                 true
             }
         });
+    }
+
+    pub(crate) fn zones(mut self) -> TableZones {
+        let mut zones = TableZones::default();
+        if self.departures.is_empty() {
+            return zones;
+        }
+        for club in self.roster {
+            self.departures.remove(&club);
+        }
+        // A repeated row cannot earn a second mark. The first is the club's finish.
+        for (index, club) in self.table.iter().enumerate() {
+            match self.departures.remove(club) {
+                Some(Direction::Up) => zones.promotion.push(index + 1),
+                Some(Direction::Down) => zones.relegation.push(index + 1),
+                None => {}
+            }
+        }
+        zones
     }
 }
 
