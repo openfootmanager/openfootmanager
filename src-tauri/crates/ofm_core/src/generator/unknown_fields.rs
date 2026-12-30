@@ -9,6 +9,7 @@
 //! here without being listed again.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::OnceLock;
 
 use serde::de::DeserializeOwned;
 use serde_ignored::Path;
@@ -170,7 +171,9 @@ fn unknown_berth_rule_fields(competition: &Value, schema: &str) -> BTreeMap<Vec<
     let Some(berths) = competition.get("berths").and_then(Value::as_sequence) else {
         return unknown;
     };
-    let known = schema_field_paths(EntityKind::Competition);
+    let Some(known) = field_paths_of(schema) else {
+        return unknown;
+    };
     for rule in berths
         .iter()
         .filter_map(|berth| berth.get("rule").and_then(Value::as_mapping))
@@ -190,11 +193,14 @@ fn allowed_on_rule(key: &str, cup_winner: bool) -> bool {
     !cup_winner || key == "kind"
 }
 
-fn field_paths_of(schema: &str) -> Option<Vec<String>> {
+fn field_paths_of(schema: &str) -> Option<&'static [String]> {
+    static PATHS: [OnceLock<Vec<String>>; EntityKind::ALL.len()] =
+        [const { OnceLock::new() }; EntityKind::ALL.len()];
     EntityKind::ALL
         .iter()
-        .find(|kind| kind.schema_name() == schema)
-        .map(|kind| schema_field_paths(*kind))
+        .zip(&PATHS)
+        .find(|(kind, _)| kind.schema_name() == schema)
+        .map(|(kind, paths)| paths.get_or_init(|| schema_field_paths(*kind)).as_slice())
 }
 
 /// The field `path` was probably meant to be: the closest one in the same place, if one is close
@@ -689,6 +695,17 @@ mod tests {
                 [("e.json".to_string(), "unknownSentinel".to_string(), None)],
                 "{kind:?}"
             );
+        }
+    }
+
+    /// Given many player files, when looking up their field lists, then all share one allocation.
+    #[test]
+    fn player_files_reuse_the_same_schema_paths() {
+        let first = field_paths_of("player").expect("player schema");
+        assert!(!first.is_empty());
+        for _ in 0..1000 {
+            let next = field_paths_of("player").expect("player schema");
+            assert_eq!(first.as_ptr(), next.as_ptr());
         }
     }
 
