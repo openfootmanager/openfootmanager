@@ -151,11 +151,7 @@ fn a_pre_v11_save_lifts_remaining_to_the_season_limit() {
     assert_eq!(available_transfer_budget(&reloaded, seller), 4_500_000);
 }
 
-/// Given a format-9 remaining save whose journal still has a prior-season fee, and no stored cutoff
-/// When it is loaded
-/// Then the lift waits for the rollover backfill, so only this season's spend is added
-#[test]
-fn a_pre_v11_save_lifts_only_this_seasons_spend_after_rollover_backfill() {
+fn game_with_completed_edition() -> Game {
     let mut game = remaining_after_purchase_game();
     let clubs = ["buyer".to_string(), "seller".to_string()];
     game.competitions
@@ -171,13 +167,28 @@ fn a_pre_v11_save_lifts_only_this_seasons_spend_after_rollover_backfill() {
         knockout_rounds: vec![],
         fixtures: vec![],
     });
-    game.cash_journal.extend([CashPost {
+    game
+}
+
+/// Given a format-9 remaining save whose journal still has a prior-season fee, and no stored cutoff
+/// When it is loaded
+/// Then the lift waits for the rollover backfill, so only this season's spend is added
+#[test]
+fn a_pre_v11_save_lifts_only_this_seasons_spend_after_rollover_backfill() {
+    let mut game = game_with_completed_edition();
+    let prior = CashPost {
         id: "buy-prior".into(),
         club_id: "buyer".into(),
         amount: -1_000_000,
         kind: CashKind::TransferFeeOut,
         date: "2026-04-01".into(),
-    }]);
+    };
+    // The old fee precedes the new season in the append-only journal.
+    game.cash_journal = CashJournal::from_vec(
+        std::iter::once(prior)
+            .chain(game.cash_journal.iter().cloned())
+            .collect(),
+    );
 
     let dir = tempfile::tempdir().unwrap();
     let mut writer = SaveManager::init(dir.path()).unwrap();
@@ -219,7 +230,7 @@ fn starting_a_career_from_an_old_save_lifts_the_source_once() {
         meta.save_format_version,
         meta_repo::CURRENT_SAVE_FORMAT_VERSION
     );
-    assert_eq!(meta.last_season_rollover_journal_len, None);
+    assert_eq!(meta.last_season_rollover_journal_len, Some(0));
     drop(db);
     let source = SaveManager::init(dir.path())
         .unwrap()
@@ -230,6 +241,109 @@ fn starting_a_career_from_an_old_save_lifts_the_source_once() {
         assert_eq!(buyer.transfer_budget, 3_000_000);
         assert_eq!(available_transfer_budget(game, buyer), 1_500_000);
     }
+}
+
+fn upgrade_source(dir: &std::path::Path, game: &Game) -> (SaveManager, String) {
+    let mut manager = SaveManager::init(dir).unwrap();
+    let id = manager.create_save(game, "Format 10").unwrap();
+    stamp_old_format(dir, &id, 10);
+    (manager, id)
+}
+
+/// Given an unemployed manager at upgrade, when a new job backfills the rollover day,
+/// then the buyer and seller both keep the room established on first load.
+#[test]
+fn taking_a_job_after_upgrade_preserves_every_clubs_transfer_room() {
+    let mut game = game_with_completed_edition();
+    game.manager.fire("2026-08-01");
+    game.sync_user_manager_record();
+    let mut posts = game.cash_journal.to_vec();
+    for post in &mut posts {
+        post.date = "2026-05-29".into();
+    }
+    game.cash_journal = CashJournal::from_vec(posts);
+    let dir = tempfile::tempdir().unwrap();
+    let (mut manager, id) = upgrade_source(dir.path(), &game);
+    let mut loaded = manager.load_game(&id).unwrap();
+    assert_eq!(loaded.last_season_rollover_on, None);
+    let rooms = |game: &Game| {
+        ["buyer", "seller"].map(|id| {
+            let team = game.teams.iter().find(|team| team.id == id).unwrap();
+            available_transfer_budget(game, team)
+        })
+    };
+    assert_eq!(rooms(&loaded), [1_500_000, 4_500_000]);
+
+    loaded.manager.hire("buyer".into());
+    loaded.sync_user_manager_record();
+    manager.save_game(&loaded, &id).unwrap();
+    drop(manager);
+    let reread = SaveManager::init(dir.path())
+        .unwrap()
+        .load_game(&id)
+        .unwrap();
+
+    assert_eq!(
+        reread.last_season_rollover_on.as_deref(),
+        Some("2026-05-30")
+    );
+    assert_eq!(rooms(&reread), rooms(&loaded));
+}
+
+fn post_purchase(game: &mut Game) {
+    let today = game.clock.current_date.date_naive();
+    ofm_core::finances::post(game, "buyer", -80_000, CashKind::TransferFeeOut, today).unwrap();
+}
+
+/// Given an old save on rollover day, when a fee posts after upgrade,
+/// then only that fee counts, even across compaction and reload.
+#[test]
+fn a_purchase_after_upgrade_counts_on_rollover_day() {
+    let mut game = remaining_after_purchase_game();
+    game.last_season_rollover_on = Some("2026-08-01".into());
+    let dir = tempfile::tempdir().unwrap();
+    let (mut manager, id) = upgrade_source(dir.path(), &game);
+    let mut loaded = manager.load_game(&id).unwrap();
+    assert_eq!(settled_transfer_spend(&loaded, "buyer"), 0);
+
+    post_purchase(&mut loaded);
+    manager.save_game(&loaded, &id).unwrap();
+    drop(manager);
+    let db = GameDatabase::open(&dir.path().join(format!("{id}.db"))).unwrap();
+    db.conn().execute_batch("VACUUM").unwrap();
+    drop(db);
+    let reread = SaveManager::init(dir.path())
+        .unwrap()
+        .load_game(&id)
+        .unwrap();
+
+    assert!(
+        reread
+            .cash_journal
+            .iter()
+            .map(|p| &p.id)
+            .eq(loaded.cash_journal.iter().map(|p| &p.id))
+    );
+    assert_eq!(settled_transfer_spend(&reread, "buyer"), 80_000);
+    assert_eq!(reread.last_season_rollover_journal_len, Some(4));
+}
+
+/// Given a source whose rollover lies after its start date, when the test-only
+/// career reset rewinds the clock, then a new fee still reduces the buyer's room.
+#[test]
+fn a_purchase_after_rewinding_the_career_counts_before_the_old_rollover_day() {
+    let mut game = remaining_after_purchase_game();
+    game.clock.start_date = Utc.with_ymd_and_hms(2026, 7, 1, 12, 0, 0).unwrap();
+    game.last_season_rollover_on = Some("2026-08-01".into());
+    let dir = tempfile::tempdir().unwrap();
+    let (mut manager, id) = upgrade_source(dir.path(), &game);
+
+    let mut fresh = manager.new_game_from_save(&id).unwrap();
+    assert_eq!(fresh.clock.current_date, game.clock.start_date);
+    post_purchase(&mut fresh);
+
+    let buyer = fresh.teams.iter().find(|t| t.id == "buyer").unwrap();
+    assert_eq!(available_transfer_budget(&fresh, buyer), 1_420_000);
 }
 
 /// Given a format-11 save that already stores the season limit

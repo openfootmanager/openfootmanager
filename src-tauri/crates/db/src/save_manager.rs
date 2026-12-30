@@ -377,6 +377,18 @@ fn repair_academies_and_calendar(game: &mut Game, save_id: &str, save_format_ver
     // fees belong in the limit, so the rollover day must already be known.
     // apply_save_format_upgrades flags the same write that saves the new format.
     if save_format_version < 11 {
+        // Freeze the old date boundary before lifting. A later hire can backfill
+        // a missing day, and new fees can arrive on the rollover day itself.
+        let prefix = game
+            .last_season_rollover_on
+            .as_deref()
+            .and_then(|day| {
+                game.cash_journal
+                    .iter()
+                    .rposition(|post| post.date.as_str() <= day)
+            })
+            .map_or(0, |last| last + 1);
+        game.last_season_rollover_journal_len = Some(u32::try_from(prefix).unwrap_or(u32::MAX));
         ofm_core::transfers::lift_transfer_budgets_by_settled_spend(game);
     }
 

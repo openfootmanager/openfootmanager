@@ -61,7 +61,7 @@ pub struct GameMeta {
     /// `Game::board` as JSON. `{}` is the default state, which is how every save before v069 loads.
     #[serde(default = "default_board_json")]
     pub board_json: String,
-    /// `Game::last_season_rollover_journal_len`. NULL until the career's first season end, and for every save before v072.
+    /// `Game::last_season_rollover_journal_len`. Set at season end or during the format-11 upgrade.
     #[serde(default)]
     pub last_season_rollover_journal_len: Option<u32>,
 }
