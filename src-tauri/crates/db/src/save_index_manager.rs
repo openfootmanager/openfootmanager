@@ -1170,6 +1170,45 @@ mod tests {
         );
     }
 
+    /// Given a retry that read two unread files and settled one, when another window has named a
+    /// third meanwhile, then the settled one stays forgotten and the other two stay named.
+    #[test]
+    fn a_file_named_unread_during_a_retry_stays_named() {
+        let unread = |names: &[&str]| SaveIndex {
+            unread_files: names.iter().map(ToString::to_string).collect(),
+            ..SaveIndex::new()
+        };
+        let read = unread(&["settled.db", "still-unread.db"]);
+        let now = unread(&["settled.db", "still-unread.db", "named-since.db"]);
+        let mut written = unread(&["still-unread.db"]);
+
+        keep_writes_made_since(&read, &now, &mut written, Path::new(""), &HashMap::new());
+
+        assert_eq!(written.unread_files, ["still-unread.db", "named-since.db"]);
+    }
+
+    /// Given a career this window knows by one file, when the index now lists it from another
+    /// file that is out of reach, then deleting the first does not take the career off the list.
+    #[test]
+    fn deleting_a_file_keeps_the_career_listed_from_another() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = SaveIndexManager::init(dir.path()).unwrap();
+        let known = sample_entry();
+        manager.record_new_save(known.clone()).unwrap();
+        let mut disk = index_on_disk(dir.path());
+        let elsewhere = SaveEntry {
+            db_filename: "out-of-reach.db".to_string(),
+            ..known.clone()
+        };
+        disk.replace(&elsewhere);
+        write_index(&dir.path().join("save_index.json"), &disk).unwrap();
+
+        let removed = manager.remove_save(&known.id).unwrap();
+
+        assert!(!removed);
+        assert_eq!(index_on_disk(dir.path()).saves, [elsewhere]);
+    }
+
     /// Given a retry that moved Alpha, when the old window deletes its original file,
     /// then the index still points at the recovered file.
     #[test]
