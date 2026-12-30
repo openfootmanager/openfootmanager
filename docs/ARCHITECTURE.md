@@ -584,7 +584,9 @@ The `engine` crate has **no dependency on `domain`**. It defines its own `Player
 
 ### 2. `#[serde(default)]` for Backward Compatibility
 
-Every new field added to domain types uses `#[serde(default)]` or a custom default function. This ensures old save files can be loaded without migration scripts. The trade-off is that new features gracefully degrade (e.g., old saves have no traits, empty training schedules) rather than failing.
+Use `#[serde(default)]` or a custom default for fields missing from older serialized
+data. A new SQLite column also needs a [migration](SAVE_SYSTEM_DESIGN.md#adding-a-migration)
+and changes to the repository that reads and writes it.
 
 ### 3. Generation Data Lives in Files, Not Rust
 

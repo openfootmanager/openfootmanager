@@ -49,8 +49,8 @@ Closes #
 **If this changes persisted data**
 
 - [ ] New serialized fields have `#[serde(default)]`
-- [ ] Repository columns, `params!`, positional `row.get`, and **both** SELECT lists updated
-- [ ] Migration added and `MIGRATION_COUNT` bumped
+- [ ] Repository columns, `params!`, positional `row.get` and all affected SELECT lists updated
+- [ ] For schema changes, appended to `MIGRATIONS` and raised `EXPECTED_MIGRATION_COUNT`
 - [ ] Round-trip test proves the field survives save/load
 
 **If this changes docs-worthy behaviour**
