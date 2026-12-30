@@ -19,6 +19,8 @@
     "importedDescription": "Base de données de monde importée",
     "importedPackageDescription": "Package de monde importé",
     "loadGameFailed": "Impossible de charger la sauvegarde : {{error}}",
+    "loadSavesFailed": "Impossible d'afficher vos sauvegardes : {{error}}",
+    "unreadSaves": "Ces fichiers de sauvegarde n'ont pas pu être lus pour le moment, ils ne figurent donc pas dans cette liste. Rien n'a été modifié. Fermez tout autre programme qui les utilise, ou libérez de l'espace disque, puis rouvrez cette liste. Fichiers : {{files}}",
     "invalidWorldDb": "Fichier de base de données de monde invalide : {{error}}",
     "failedStartGame": "Échec du démarrage du jeu : {{error}}",
     "openDiscord": "Ouvrir la communauté Discord",
