@@ -175,7 +175,7 @@ const SCHEMA_WORLD: &str = r##"// World manifest — save as package.json at the
   "packageType": "database",   // optional: "database" | "patch" | "assets"
                                //   (omitting it means "database"; "" is rejected)
   "gameMinVersion": "@minimum@", // optional: empty means no minimum
-  "formatVersion": 1,          // optional: defaults to 1, the only version
+  "formatVersion": @format@,   // current format. Omit for 0. Newer formats fail validation.
   "baseYear": @year@,           // optional: new projects use the current year
   "defaultActiveRegions": [],  // optional: region IDs enabled by default
   "defaultActiveCompetitions": [], // optional: competition IDs enabled by default
@@ -216,7 +216,7 @@ const SCHEMA_PLAYER: &str = r##"// Player entity — place inside players/*.json
   "name": "First Last",       // required: full display name
   "firstName": "First",       // required
   "lastName": "Last",         // required
-  "club": "club-id",          // required: team ID matching your teams/*.json
+  "club": "club-id",          // team ID in this package or a patch's base
   "nationality": "ENG",       // required: country ID
   "position": "CentralMidfielder", // required: Goalkeeper | Defender | Midfielder | Forward |
                               //   RightBack | CenterBack | LeftBack | RightWingBack | LeftWingBack |
@@ -256,8 +256,8 @@ const SCHEMA_PLAYER: &str = r##"// Player entity — place inside players/*.json
   "careerHistory": []         // optional: earlier clubs, each
                               //   { "season": 2019, "teamName": "Juventus", "teamId": null,
                               //     "appearances": 30, "goals": 10, "assists": 5 }
-                              //   teamName is free text; teamId, if given, must be a team
-                              //   defined in this package
+                              //   teamName is free text. teamId must match a club
+                              //   in this package or a patch's base if supplied.
 }"##;
 
 const SCHEMA_STAFF: &str = r##"// Staff entity — place inside staff/*.json in the "items" array.
@@ -355,10 +355,10 @@ const SCHEMA_NAMES: &str = r##"// Names entity — place inside names/*.json in 
 // Each entry is a NamesDefinition providing locale-specific name pools.
 // This is an annotated reference. Use 'ofm-cli add names' to scaffold a real file.
 {
-  "version": 1,                 // required: always 1
+  "version": 1,                 // optional. Defaults to 0. Separate from the package format.
   "description": "Name pools",  // optional
   "pools": {
-    // One entry per country ID. The engine merges all pools from all packages.
+    // One entry per country ID. A later package replaces the whole pool for that country.
     "ENG": {
       "first_names": ["James", "Oliver", "Harry"],
       "last_names":  ["Smith", "Jones", "Williams"]
@@ -445,6 +445,10 @@ fn entity_schema_text(entity: &EntityKind, year: i32) -> String {
             return SCHEMA_WORLD
                 .replace("@license@", NEW_PACKAGE_LICENSE)
                 .replace("@minimum@", NEW_PACKAGE_MIN_VERSION)
+                .replace(
+                    "@format@",
+                    &ofm_core::generator::package::SUPPORTED_PACKAGE_FORMAT_VERSION.to_string(),
+                )
                 .replace("@year@", &year.to_string())
         }
         EntityKind::Team => SCHEMA_TEAM,
@@ -1285,6 +1289,7 @@ mod tests {
         let example: Value = serde_json::from_str(&template_without_comments(&text)).unwrap();
         assert_eq!(example["license"], meta.license);
         assert_eq!(example["gameMinVersion"], meta.game_min_version);
+        assert_eq!(example["formatVersion"], meta.format_version);
         assert_eq!(example["baseYear"], 2039);
         let mut command = Cli::command();
         let help = command
@@ -1640,6 +1645,52 @@ mod tests {
         let section = &text[start + heading.len()..];
         let end = section.find("\n## ").unwrap_or(section.len());
         section[..end].to_string()
+    }
+
+    fn documented_version_default(kind: CoreEntityKind, field: &str) -> u32 {
+        let section = reference_section(kind);
+        let prefix = format!("| `{field}` |");
+        let row = section
+            .lines()
+            .find(|line| line.starts_with(&prefix))
+            .unwrap();
+        let default = row.split('|').nth(4).unwrap();
+        let version = code_spans(default).next().unwrap();
+        version.parse().unwrap()
+    }
+
+    /// Given a manifest without formatVersion, when it loads, then the world table gives its default.
+    #[test]
+    fn the_world_table_gives_the_default_package_format() {
+        let world: ofm_core::generator::WorldMetaDef = serde_json::from_str("{}").unwrap();
+        assert_eq!(
+            documented_version_default(CoreEntityKind::World, "formatVersion"),
+            world.format_version
+        );
+    }
+
+    /// Given name pools without a version, when they load, then the names table gives their default.
+    #[test]
+    fn the_names_table_gives_the_default_pool_version() {
+        let names: ofm_core::generator::NamesDefinition =
+            serde_json::from_value(json!({"pools": {}})).unwrap();
+        assert_eq!(
+            documented_version_default(CoreEntityKind::Names, "version"),
+            names.version
+        );
+    }
+
+    /// Given the world example, when an author copies it, then it uses the current package format.
+    #[test]
+    fn the_world_example_uses_the_current_package_format() {
+        let section = reference_section(CoreEntityKind::World);
+        let (_, block) = section.split_once("```json").unwrap();
+        let (example, _) = block.split_once("```").unwrap();
+        let world: ofm_core::generator::WorldMetaDef = serde_json::from_str(example).unwrap();
+        assert_eq!(
+            world.format_version,
+            ofm_core::generator::package::SUPPORTED_PACKAGE_FORMAT_VERSION
+        );
     }
 
     /// Given every field a package file may carry, nested ones included

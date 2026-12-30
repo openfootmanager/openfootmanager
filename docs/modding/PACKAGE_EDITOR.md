@@ -20,7 +20,8 @@ Enter a name and check the suggested ID. You can type your own ID, which also na
 **Open Package**
 Click to open a directory picker. Choose an **existing** package folder (one that already has a `package.json`). The editor loads all entities and validation state.
 
-**Sample Packages**
+### Sample Packages
+
 The home view also lists the bundled sample packages. Opening one copies it into an editable working directory so you can explore a complete, valid package as a starting point.
 
 ---
@@ -53,7 +54,7 @@ Fill in the package's top-level fields:
 | **Base Year** | The in-game season year. Players see this when selecting a world. Example: `2026`. |
 | **Author** | Your name or username. |
 | **License** | [SPDX license identifier](https://spdx.org/licenses/). Use `CC-BY-4.0` for attribution-required, `CC0-1.0` for public domain, or `All Rights Reserved` for proprietary. |
-| **Package Type** | `database` for a full world, `patch` for partial updates, `assets` for art-only packages. |
+| **Package Type** | Use `database` for world data, `patch` for updates and `assets` for artwork. See [how packages merge](INSTALLING_PACKAGES.md#multiple-packages-and-merging). |
 | **Min Game Version** | Minimum OFM version required to use this package. Use `0.3.0` if unsure. Leave empty for no requirement. |
 
 **Fallback League**
@@ -231,7 +232,9 @@ Each competition form has the following sections:
 - **Format Kind** — `LeagueTable`, `Knockout`, or `GroupAndKnockout`.
 
 **Participants — Explicit Mode:**
-Enter team IDs directly, one per line. All listed teams must exist in the package.
+Pick clubs from the project. A patch can also reference clubs from its base by
+ID in the [competition file](SCHEMA_REFERENCE.md#participants). Check the
+combination with `ofm-cli validate my-patch --base my-league`.
 
 **Participants — Selector Mode:**
 Choose a selector kind and its parameters:
@@ -284,7 +287,9 @@ Writes all current entities and metadata to disk. No validation is performed.
 Saves the current state first, then runs the same validation the CLI uses. Results appear as a red error list below the tabs. A green success message is shown when there are no errors.
 
 **Build .ofm**
-Saves and validates the package, then opens a save dialog so you can choose where to write the `.ofm` file. If validation fails, the archive is not created and the errors are shown instead.
+Choose a path outside the project folder. The dialog suggests a filename based on
+the package ID. After you choose a path, the editor saves the project and validates it.
+If validation fails, it shows the errors and skips the archive.
 
 ---
 

@@ -1615,15 +1615,9 @@ impl StackConflict {
 
 /// Inspect a slice of packages for cross-package id conflicts **before** merging.
 ///
-/// Rules:
-/// - Two `database` packages declaring the **same id with different content** →
-///   `Warning` (last-wins, but the user should know).
-/// - Two `database` packages declaring the **same id with identical content** →
-///   no conflict (safe dedup).
-/// - A `patch` package overriding any id from a `database` package →
-///   no conflict (intentional override).
-/// - Two `patch` packages clashing → `Warning`.
-/// - Packages with the same package-level `id` → `Error`.
+/// Duplicate package IDs are errors. For the kinds checked below, warn when
+/// a different definition competes with the current winner in the same group.
+/// A patch overriding a non-patch is intentional. See [`merge_world_packages`].
 pub fn validate_package_stack(packages: &[&WorldPackage]) -> Vec<StackConflict> {
     let mut conflicts = Vec::new();
 
@@ -1729,15 +1723,13 @@ pub fn validate_package_stack(packages: &[&WorldPackage]) -> Vec<StackConflict> 
 
 /// Merge multiple packages into one.
 ///
-/// **Precedence**: `database` packages are processed first (in stack order),
-/// then `patch` packages (in stack order), so patches always win over databases.
-/// Within the same tier, later entries win (last-in-stack wins). This makes
-/// `patch` packages unambiguously override `database` ones without surfacing a
-/// conflict warning.
+/// All packages except `patch` go first, including `assets`. Patches go last.
+/// Each group keeps selection order. A later record with the same kind and ID
+/// replaces the entire earlier record.
 ///
-/// **Meta merging**: `defaultActiveCompetitions` and `defaultActiveRegions` are
-/// unioned across all metas. `baseYear` takes the maximum value. `name` and
-/// other scalar fields come from the last non-empty value across all metas.
+/// Combine the default competitions and regions without duplicates. Keep the
+/// highest `baseYear` and `formatVersion` so a later package cannot hide a newer
+/// format. For text such as `name`, keep the last nonempty value.
 ///
 /// After merging, entity ids, references, and format are validated on the
 /// combined result. Manifest metadata errors are authoring issues; installed
@@ -1746,7 +1738,6 @@ pub fn validate_package_stack(packages: &[&WorldPackage]) -> Vec<StackConflict> 
 pub fn merge_world_packages(packages: Vec<WorldPackage>) -> (WorldPackage, Vec<PackageError>) {
     use std::collections::BTreeMap;
 
-    // Split into tiers: database (or unknown) first, patch second.
     let (databases, patches): (Vec<WorldPackage>, Vec<WorldPackage>) =
         packages.into_iter().partition(|p| {
             p.meta
@@ -1783,7 +1774,6 @@ pub fn merge_world_packages(packages: Vec<WorldPackage>) -> (WorldPackage, Vec<P
 
     for package in databases.into_iter().chain(patches) {
         if let Some(meta) = package.meta {
-            // Union the list fields; scalar fields take the last non-empty value.
             for id in &meta.default_active_competitions {
                 if !id.is_empty() && all_default_active_competitions_seen.insert(id.clone()) {
                     all_default_active_competitions.push(id.clone());
@@ -1831,9 +1821,7 @@ pub fn merge_world_packages(packages: Vec<WorldPackage>) -> (WorldPackage, Vec<P
             } else {
                 merged_meta_base = Some(meta);
             }
-            // Track the manifest alongside the metadata it carries, so an error
-            // about a merged stack names a file that exists. Last-wins, matching
-            // how the scalar fields above merge.
+            // Keep a real manifest path for errors about the combined world.
             if !package.manifest_file.is_empty() {
                 merged_manifest_file = package.manifest_file.clone();
             }
@@ -7779,8 +7767,6 @@ colors:
         std::fs::remove_dir_all(&dir_pl).ok();
         std::fs::remove_dir_all(&dir_cl).ok();
     }
-
-    // --- Patch package override (future: should be silent last-wins) ---------
 
     #[test]
     fn patch_package_overrides_database_team_without_conflict_warning() {

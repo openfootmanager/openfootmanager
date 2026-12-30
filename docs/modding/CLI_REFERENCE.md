@@ -6,17 +6,20 @@
 
 ## Installation
 
-**Build from source** (requires Rust ≥ 1.75):
+Run these commands from the repository root with the
+[pinned Rust toolchain](../../rust-toolchain.toml). To build a local copy, run
 
 ```bash
-cargo build -p ofm-cli --release
-# Binary: target/release/ofm-cli
+cargo build --locked --manifest-path src-tauri/Cargo.toml -p ofm-cli --release
 ```
 
-**Install to PATH:**
+By default the binary is `src-tauri/target/release/ofm-cli` (`ofm-cli.exe` on Windows).
+Add that directory to your `PATH` or use the full path in the examples.
+
+To install the command directly instead, run
 
 ```bash
-cargo install --path src-tauri/crates/ofm-cli
+cargo install --locked --path src-tauri/crates/ofm-cli
 ```
 
 Or download a pre-built binary from the [Releases](https://github.com/sturdy-robot/openfootmanager/releases) page.
@@ -164,7 +167,7 @@ ofm-cli validate my-league.ofm
   package.json           be.error.package.missingId (kind=world)
 ```
 
-See the [Error Codes Reference](#error-codes) below for a full list of error codes.
+See the [Error Codes Reference](#error-codes-reference) below for a full list of error codes.
 
 ---
 
@@ -191,7 +194,8 @@ ofm-cli pack my-league --output ~/releases/my-league-1.0.0.ofm
 
 **Notes:**
 - Runs the package's own checks first; if there are errors the archive is not created and a full error list is printed. It does not check a patch's references to its base database (it prints a note saying so): use `validate --base` for that
-- The default output name reads the `id` field from `package.json`
+- The default filename uses the manifest ID. Without a manifest, packing falls back to the directory name or `package.ofm`. The in-game installer requires a manifest.
+- Use an existing output folder outside the source tree.
 - The archive includes all files in the directory (data + assets). Non-data files (`.md`, `.txt`, images) are preserved but not parsed by the loader
 
 ---
