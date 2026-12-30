@@ -1,8 +1,5 @@
 import type {
   CompetitionDef,
-  CompetitionFormat,
-  CompetitionScope,
-  CompetitionType,
   ConfederationDef,
   CountryDef,
   FallbackLeagueConfig,
@@ -11,28 +8,24 @@ import type {
   PlayerAttributesDef,
   PlayerCareerEntryDef,
   PlayerDef,
-  Position,
-  SelectorKind,
   SelectorSpec,
   StaffDef,
   TeamDef,
   WorldMetaDef,
 } from "./types";
 
-/**
- * Club play styles, matching `play_style_from_str` in the generator exactly.
- * That function falls back to Balanced for any unrecognised name *silently*,
- * so an entry here that the engine does not know produces a Balanced club with
- * no error — which is what "Pressing" used to do.
- */
-export const PLAY_STYLES = [
-  "Balanced",
-  "Attacking",
-  "Defensive",
-  "Possession",
-  "Counter",
-  "HighPress",
-];
+import { PLAY_STYLES, RATING_MIN, RATING_MAX } from "../../../store/generated/PackageRules";
+export {
+  PLAY_STYLES,
+  POSITIONS,
+  COMPETITION_TYPES,
+  COMPETITION_SCOPES,
+  COMPETITION_FORMATS,
+  SELECTOR_KINDS,
+  STAFF_ROLES,
+  COACHING_SPECIALIZATIONS,
+  PACKAGE_TYPES,
+} from "../../../store/generated/PackageRules";
 /**
  * Coerce a stored play style to one the engine and the editor both know.
  *
@@ -43,30 +36,8 @@ export const PLAY_STYLES = [
  */
 export function normalizePlayStyle(value: string | null | undefined): string {
   const trimmed = (value ?? "").trim();
-  return PLAY_STYLES.includes(trimmed) ? trimmed : "Balanced";
+  return PLAY_STYLES.some((style) => style === trimmed) ? trimmed : "Balanced";
 }
-
-export const PACKAGE_TYPES = ["database", "patch", "assets"];
-
-export const POSITIONS: Position[] = [
-  "Goalkeeper",
-  "Defender",
-  "Midfielder",
-  "Forward",
-  "RightBack",
-  "CenterBack",
-  "LeftBack",
-  "RightWingBack",
-  "LeftWingBack",
-  "DefensiveMidfielder",
-  "CentralMidfielder",
-  "AttackingMidfielder",
-  "RightMidfielder",
-  "LeftMidfielder",
-  "RightWinger",
-  "LeftWinger",
-  "Striker",
-];
 
 // Position badge colours live in src/lib/positionColors.ts, shared with the
 // tactics pitch; re-exported here for the players list and the preview card.
@@ -94,35 +65,6 @@ export const PLAYER_ATTR_GROUPS = [
 ] as const;
 
 export type PlayerAttrKey = (typeof PLAYER_ATTR_GROUPS)[number]["keys"][number];
-
-export const COMPETITION_TYPES: CompetitionType[] = [
-  "League",
-  "Cup",
-  "ContinentalClub",
-  "InternationalClub",
-  "InternationalNation",
-  "FriendlyCup",
-];
-
-export const COMPETITION_SCOPES: CompetitionScope[] = [
-  "Domestic",
-  "Regional",
-  "Continental",
-  "International",
-];
-
-export const COMPETITION_FORMATS: CompetitionFormat[] = [
-  "LeagueTable",
-  "Knockout",
-  "GroupAndKnockout",
-];
-
-export const SELECTOR_KINDS: SelectorKind[] = [
-  "topByReputation",
-  "allInCountry",
-  "allInRegion",
-  "championsOf",
-];
 
 export function emptyMeta(): WorldMetaDef {
   return {
@@ -222,17 +164,6 @@ export function emptyCareerEntry(): PlayerCareerEntryDef {
   return { season: 0, teamName: "", appearances: 0, goals: 0, assists: 0 };
 }
 
-export const STAFF_ROLES = ["AssistantManager", "Coach", "Scout", "Physio"] as const;
-export const COACHING_SPECIALIZATIONS = [
-  "Fitness",
-  "Technique",
-  "Tactics",
-  "Defending",
-  "Attacking",
-  "GoalKeeping",
-  "Youth",
-] as const;
-
 export function emptyStaff(): StaffDef {
   return {
     id: "",
@@ -320,9 +251,7 @@ export function parseRangeBound(v: string): number | null {
   return Number.isNaN(n) ? null : n;
 }
 
-/** The 1–99 band every player ability and ceiling is expressed in. */
-export const RATING_MIN = 1;
-export const RATING_MAX = 99;
+export { WIRE_MAX } from "../../../store/generated/PackageRules";
 
 /**
  * Read a rating out of a numeric input, clamped to 1–99.
@@ -338,24 +267,6 @@ export function parseRating(v: string): number | null {
   if (!Number.isFinite(parsed)) return null;
   return Math.min(RATING_MAX, Math.max(RATING_MIN, Math.round(parsed)));
 }
-
-/**
- * The widest whole number each type a package stores a field in can hold.
- *
- * These are the wire's limits, not the game's. The backend validator owns every
- * game range (a weak foot of 1–5, a condition of 0–100); this only stops a typo
- * producing a file that cannot be loaded, because a number that does not fit its
- * type fails the whole entity, not just the field. Generating the editor's types
- * from the Rust definitions would make these derivable instead of restated.
- */
-export const WIRE_MAX = {
-  /** `u8`: condition, morale and weak foot. */
-  u8: 255,
-  /** `u32`: age, wage, contract length, and a career entry's season and counts. */
-  u32: 4_294_967_295,
-  /** `u64` held to what a JavaScript number represents exactly: market value. */
-  safe: Number.MAX_SAFE_INTEGER,
-} as const;
 
 /**
  * Read an optional whole number out of a numeric input, bounded to what its

@@ -1,7 +1,7 @@
 //! Getting a world into memory, and deciding what date it opens on.
 //!
 //! Three sources feed the same `WorldData`: a generated random world, a
-//! `.json` file, and a stack of installed `.ofm` packages merged last-wins.
+//! `.json` file, and a stack of installed `.ofm` packages.
 //! `game_clock_for_world` is where a world's own opinion about its date — a
 //! historical snapshot's `base_year` — is reconciled against the start year
 //! the player picked.
@@ -134,7 +134,7 @@ pub(super) fn load_world_data(
 pub(super) type AuthoredReputations = std::collections::HashMap<String, u32>;
 
 /// Load world data from a stack of installed `.ofm` packages (by id).
-/// Packages are merged in order with last-wins semantics for duplicate ids.
+/// Keep selection order here. `merge_world_packages` applies patches last.
 /// Also returns the package lockfile entries for saving alongside the game.
 pub(super) fn load_world_data_from_package_ids(
     packages_dir: &std::path::Path,

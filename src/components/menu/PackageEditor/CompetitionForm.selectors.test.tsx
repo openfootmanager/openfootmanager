@@ -10,6 +10,9 @@ import type { CompetitionDef } from "./types";
 vi.mock("../../../services/nationsService", () => ({
   getNationCodes: async () => ["BR", "TR", "ENG"],
 }));
+vi.mock("../../../services/packageEditorService", () => ({
+  previewParticipantCount: vi.fn().mockResolvedValue(null),
+}));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }),
 }));
@@ -32,7 +35,13 @@ function renderSelector(saved?: string) {
         editing={editing}
         editingIndex={0}
         isBusy={false}
-        teams={[{ ...emptyTeam(), id: "team-a", country: saved ? "ZZ" : "BR" }]}
+        field={{
+          packageType: "patch",
+          teams: [{ ...emptyTeam(), id: "team-a", country: saved ? "ZZ" : "BR" }],
+          countries: [],
+          confederations: [],
+          competitions: [editing],
+        }}
         onBack={vi.fn()}
         onSave={() => save(editing.participants)}
         updateField={(key, value) => setEditing((current) => ({ ...current, [key]: value }))}

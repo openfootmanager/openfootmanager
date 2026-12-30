@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { KIT_PATTERNS, TEAM_COLOR, WIRE_MAX } from "../../../store/generated/PackageRules";
+import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useIdSuggestion } from "./useIdSuggestion";
 import { ArrowLeft, CheckCircle, ImagePlus, X } from "lucide-react";
@@ -14,10 +15,8 @@ import {
   formatCompactAmount,
   reputationBandKey,
 } from "./teamRanges.helpers";
-import type { KitPattern, TeamDef } from "./types";
+import type { TeamDef } from "./types";
 import { TeamPreviewCard } from "./TeamPreviewCard";
-
-const KIT_PATTERNS: KitPattern[] = ["Solid", "Stripes", "Hoops", "HalfAndHalf", "Diagonal"];
 
 interface TeamFormProps {
   editingTeam: TeamDef;
@@ -48,6 +47,7 @@ export function TeamForm({
   onAssetError,
 }: TeamFormProps) {
   const { t, i18n } = useTranslation();
+  const colorId = useId();
   const suggestion = useIdSuggestion(editingTeamIndex === null, editingTeam, (id) =>
     updateField("id", id),
   );
@@ -186,7 +186,7 @@ export function TeamForm({
             onChange={(v) => {
               if (!v) return updateField("foundedYear", null);
               const year = Number(v);
-              if (Number.isInteger(year) && year >= 0 && year <= 0xffffffff) {
+              if (Number.isInteger(year) && year >= 0 && year <= WIRE_MAX.u32) {
                 updateField("foundedYear", year);
               }
             }}
@@ -219,14 +219,19 @@ export function TeamForm({
 
           <div className="flex gap-3">
             <div className="flex flex-col gap-1 flex-1">
-              <label className="text-[10px] font-heading font-bold uppercase tracking-[0.18em] text-gray-500 dark:text-gray-400">
+              <label
+                id={`${colorId}-Primary`}
+                htmlFor={`${colorId}-Primary-value`}
+                className="text-[10px] font-heading font-bold uppercase tracking-[0.18em] text-gray-500 dark:text-gray-400"
+              >
                 {t("worldEditor.teamPrimaryColor")}
               </label>
               <div className="flex items-center gap-2">
                 <input
                   type="color"
+                  aria-labelledby={`${colorId}-Primary`}
                   value={
-                    /^#[0-9a-fA-F]{6}$/.test(editingTeam.colors.primary)
+                    TEAM_COLOR.test(editingTeam.colors.primary)
                       ? editingTeam.colors.primary
                       : "#000000"
                   }
@@ -237,6 +242,7 @@ export function TeamForm({
                 />
                 <input
                   type="text"
+                  id={`${colorId}-Primary-value`}
                   value={editingTeam.colors.primary}
                   onChange={(e) =>
                     updateField("colors", { ...editingTeam.colors, primary: e.target.value })
@@ -247,14 +253,19 @@ export function TeamForm({
               </div>
             </div>
             <div className="flex flex-col gap-1 flex-1">
-              <label className="text-[10px] font-heading font-bold uppercase tracking-[0.18em] text-gray-500 dark:text-gray-400">
+              <label
+                id={`${colorId}-Secondary`}
+                htmlFor={`${colorId}-Secondary-value`}
+                className="text-[10px] font-heading font-bold uppercase tracking-[0.18em] text-gray-500 dark:text-gray-400"
+              >
                 {t("worldEditor.teamSecondaryColor")}
               </label>
               <div className="flex items-center gap-2">
                 <input
                   type="color"
+                  aria-labelledby={`${colorId}-Secondary`}
                   value={
-                    /^#[0-9a-fA-F]{6}$/.test(editingTeam.colors.secondary)
+                    TEAM_COLOR.test(editingTeam.colors.secondary)
                       ? editingTeam.colors.secondary
                       : "#ffffff"
                   }
@@ -265,6 +276,7 @@ export function TeamForm({
                 />
                 <input
                   type="text"
+                  id={`${colorId}-Secondary-value`}
                   value={editingTeam.colors.secondary}
                   onChange={(e) =>
                     updateField("colors", { ...editingTeam.colors, secondary: e.target.value })
@@ -380,13 +392,7 @@ export function TeamForm({
         <button
           type="button"
           onClick={onSave}
-          disabled={
-            isBusy ||
-            !editingTeam.id ||
-            !editingTeam.name ||
-            !editingTeam.city ||
-            !editingTeam.country
-          }
+          disabled={isBusy || !editingTeam.id}
           className="w-full py-3 bg-gradient-to-r from-primary-500 to-primary-600 hover:from-primary-600 hover:to-primary-700 text-white rounded-xl font-heading font-bold uppercase tracking-wide transition-all disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
         >
           {isBusy ? (

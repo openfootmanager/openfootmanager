@@ -6,17 +6,20 @@
 
 ## Installation
 
-**Build from source** (requires Rust ≥ 1.75):
+Run these commands from the repository root with the
+[pinned Rust toolchain](../../rust-toolchain.toml). To build a local copy, run
 
 ```bash
-cargo build -p ofm-cli --release
-# Binary: target/release/ofm-cli
+cargo build --locked --manifest-path src-tauri/Cargo.toml -p ofm-cli --release
 ```
 
-**Install to PATH:**
+By default the binary is `src-tauri/target/release/ofm-cli` (`ofm-cli.exe` on Windows).
+Add that directory to your `PATH` or use the full path in the examples.
+
+To install the command directly instead, run
 
 ```bash
-cargo install --path src-tauri/crates/ofm-cli
+cargo install --locked --path src-tauri/crates/ofm-cli
 ```
 
 Or download a pre-built binary from the [Releases](https://github.com/sturdy-robot/openfootmanager/releases) page.
@@ -133,6 +136,11 @@ Validate a package directory or a `.ofm` archive. Reports all errors with file l
 
 A **patch** package (`packageType: "patch"`) names clubs that its base database defines, so alone it cannot be told apart from a package with a typo: its club references are not errors, and validation prints a warning that they were not checked. Give it its base to check them as the game does when it starts a career on the stack: `ofm-cli validate my-patch --base my-league` (repeat `--base` for several; each is a directory or a `.ofm`). A club that no package in the stack defines is then reported as `unknownTeam`, the same finding the game gives.
 
+The editor and `validate` also warn about blank club names, cities or countries,
+club colours outside `#RRGGBB`, and player overall or player and staff attributes
+outside 1–99. These warnings do not prevent packing. Missing required fields,
+invalid potential and out-of-range reputation remain errors.
+
 The game ignores unrecognized fields. They produce warnings and the package still loads, validates and packs. Each warning names the file, the field, how many entries carry it and, for a likely typo, the suggested spelling. A dot separates nested fields. A literal dot in a key appears as `\.`.
 
 In a bulk file, `fieldOutsideItems` reports an ignored key beside `items` separately, without counting it as an entry. Move a misplaced field into the entry it belongs to. A names file can still supply top-level `pools` alongside `items`.
@@ -164,13 +172,18 @@ ofm-cli validate my-league.ofm
   package.json           be.error.package.missingId (kind=world)
 ```
 
-See the [Error Codes Reference](#error-codes) below for a full list of error codes.
+See the [Error Codes Reference](#error-codes-reference) below for a full list of error codes.
 
 ---
 
 ### `ofm-cli pack <dir>`
 
 Validate a package directory and, if valid, build a `.ofm` archive.
+By default the archive goes in the current directory. If you run the command
+from the package directory or one of its subdirectories, the archive goes
+beside the package in its parent directory. For example, running
+`ofm-cli pack .` inside `my-league` writes `../my-league.ofm` if the package ID
+is `my-league`. An existing archive at that path is replaced.
 
 ```bash
 ofm-cli pack my-league
@@ -187,11 +200,12 @@ ofm-cli pack my-league --output ~/releases/my-league-1.0.0.ofm
 
 | Flag | Default | Description |
 |------|---------|-------------|
-| `--output <path>` | `<id>.ofm` in current directory | Output file path |
+| `--output <path>` | `<id>.ofm` in the current directory or beside the package as described above | Choose a path outside the package so the archive cannot include itself. |
 
 **Notes:**
 - Runs the package's own checks first; if there are errors the archive is not created and a full error list is printed. It does not check a patch's references to its base database (it prints a note saying so): use `validate --base` for that
-- The default output name reads the `id` field from `package.json`
+- The default filename uses the manifest ID. Without a manifest, packing falls back to the directory name or `package.ofm`. The in-game installer requires a manifest.
+- Use an existing output folder outside the source tree.
 - The archive includes all files in the directory (data + assets). Non-data files (`.md`, `.txt`, images) are preserved but not parsed by the loader
 
 ---

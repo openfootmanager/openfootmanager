@@ -1923,6 +1923,27 @@ mod tests {
         );
     }
 
+    /// Given a scheduled round, when the start mode is unknown, then no match starts or is played.
+    #[test]
+    fn an_unknown_start_mode_leaves_the_round_unplayed() {
+        let state = StateManager::new();
+        state.set_game(make_game_with_round());
+        for mode in ["spectater", "delegate", ""] {
+            let result = super::start_live_match_internal(
+                &state,
+                ofm_core::state::Career::Active,
+                0,
+                mode,
+                false,
+                Some("league1"),
+                Some("fix1"),
+            );
+            assert_eq!(result.err().as_deref(), Some("be.error.unknownMatchMode"));
+            assert!(state.with_live_match(|_| ()).is_none());
+            assert_eq!(state.get_game(|game| game.revision), Some(0));
+        }
+    }
+
     /// Given a league or knockout fixture and any supported match mode,
     /// when it starts with a contradictory caller flag, then fixture rules decide eligibility.
     #[test]

@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GameStateData, ManagerData, TeamData } from "../../store/gameStore";
 import { useSettingsStore } from "../../store/settingsStore";
 import ManagersWorldTab from "./ManagersWorldTab";
-import { createSeasonContext } from "../../test-utils/factories";
+import { createSeasonContext, defaultTeamTraining } from "../../test-utils/factories";
 
 // The view switch saves the choice through the backend; a save that fails puts the view back.
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => undefined) }));
@@ -81,9 +81,7 @@ function createTeam(overrides: Partial<TeamData> = {}): TeamData {
     season_expenses: 0,
     formation: "4-3-3",
     play_style: "Balanced",
-    training_focus: "General",
-    training_intensity: "Balanced",
-    training_schedule: "Balanced",
+    ...defaultTeamTraining,
     founded_year: 1900,
     colors: { primary: "#000000", secondary: "#ffffff" },
     starting_xi_ids: [],

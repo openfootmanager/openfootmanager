@@ -11,6 +11,7 @@ pub mod messages;
 pub mod package_csv;
 pub mod package_editor;
 pub mod package_names;
+pub mod package_preview;
 pub mod portraits;
 pub mod position;
 pub mod profiles;
@@ -46,6 +47,7 @@ pub use package_editor::{
     validate_package_project,
 };
 pub use package_names::{default_archive_name, suggest_package_id};
+pub use package_preview::preview_participant_count;
 pub use portraits::*;
 pub use position::*;
 pub use profiles::*;

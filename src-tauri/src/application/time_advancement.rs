@@ -101,6 +101,10 @@ pub fn advance_time_with_mode(
 ) -> Result<AdvanceTimeWithModeResponse, String> {
     let _operation = super::live_session::idle_operation(state)?;
     info!("[cmd] advance_time_with_mode: mode={}", mode);
+    // Delegation advances the day without starting a match session.
+    if mode != "delegate" {
+        super::live_match::parse_match_mode(mode)?;
+    }
 
     // The whole day-start sequence runs under the game lock (update_game) so a
     // concurrent GUI/MCP mutation is never clobbered by writing back a stale

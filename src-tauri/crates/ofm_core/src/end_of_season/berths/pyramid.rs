@@ -5,11 +5,14 @@
 //! swap; the berth-fed routes in and out of a pyramid live in [`super::continental`] and
 //! [`super::domestic`].
 
-use domain::league::{BerthRule, CompetitionFormat, League};
+use domain::league::{BerthRule, League};
 
+use super::Timing;
+use crate::promotion::{DivisionPlan, plan_ladder};
 use crate::world::ladder::is_ladder_table;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
-/// Apply promotion/relegation within each domestic pyramid. A pyramid is the
+/// Plan promotion/relegation within each domestic pyramid. A pyramid is the
 /// set of league-table competitions sharing a country, ordered by `priority`
 /// (lowest priority = highest division).
 ///
@@ -29,9 +32,40 @@ use crate::world::ladder::is_ladder_table;
 /// first division carries one, so counting those would empty every ladder.
 /// `CupWinner`, `PlayoffWinner`, and `fallback_to` targets stay
 /// in the ladder (play-offs are Phase C.3b; fallbacks are continental).
-pub(crate) fn apply_pyramid_promotion_relegation(competitions: &mut [League]) {
-    use std::collections::{BTreeMap, HashMap, HashSet};
+pub(super) fn plan_pyramid(competitions: &[League], plan: &mut [DivisionPlan], timing: Timing) {
+    let excluded = excluded_tiers(competitions);
+    for run in ladder_runs(competitions, &excluded, timing) {
+        // The run waits rather than half-exchanging. Only rollover needs a
+        // diagnostic: a live table is expected to have unplayed fixtures.
+        let refusal = if timing == Timing::Rollover && !every_tier_has_finished(competitions, &run)
+        {
+            Some("a tier has not finished its season")
+        } else if !tiers_are_ranked_distinctly(competitions, &run) {
+            Some("two tiers share a priority, so their order is arbitrary")
+        } else {
+            None
+        };
+        if let Some(reason) = refusal {
+            warn_refusal(competitions, &run, timing, reason);
+            continue;
+        }
+        plan_ladder(plan, &run);
+    }
+}
 
+fn warn_refusal(competitions: &[League], run: &[usize], timing: Timing, reason: &str) {
+    if timing == Timing::Rollover {
+        log::warn!(
+            "[end-of-season] no promotion or relegation for {}: {reason}",
+            run.iter()
+                .map(|&index| competitions[index].id.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+    }
+}
+
+fn excluded_tiers(competitions: &[League]) -> HashSet<&str> {
     let berth_targets: HashSet<&str> = competitions
         .iter()
         .flat_map(|competition| &competition.berths)
@@ -52,7 +86,7 @@ pub(crate) fn apply_pyramid_promotion_relegation(competitions: &mut [League]) {
     // every first division in the world a sibling of every other, emptied each
     // country's ladder down to its second division, and stopped promotion and
     // relegation happening at all (#555). The predicate is the one
-    // `apply_domestic_berth_promotion_relegation` uses to pick its targets, so
+    // `plan_domestic_berths` uses to pick its targets, so
     // a league leaves the ladder exactly when the berth pass will move clubs
     // into that target on its behalf.
     let promotion_destinations: HashSet<&str> = competitions
@@ -62,14 +96,11 @@ pub(crate) fn apply_pyramid_promotion_relegation(competitions: &mut [League]) {
         .collect();
 
     let mut feeders_by_target: HashMap<&str, Vec<&str>> = HashMap::new();
-    for competition in competitions.iter() {
-        if competition.rules.format != CompetitionFormat::LeagueTable {
-            continue;
-        }
+    for competition in competitions {
         let targets: HashSet<&str> = competition
             .berths
             .iter()
-            .filter(|berth| matches!(berth.rule, BerthRule::PositionRange { .. }))
+            .filter(|berth| super::domestic::eligible(competition, berth))
             .map(|berth| berth.target.as_str())
             .filter(|target| promotion_destinations.contains(target))
             .collect();
@@ -86,8 +117,14 @@ pub(crate) fn apply_pyramid_promotion_relegation(competitions: &mut [League]) {
         .flatten()
         .collect();
 
-    let excluded: HashSet<&str> = berth_targets.union(&sibling_feeders).copied().collect();
+    berth_targets.union(&sibling_feeders).copied().collect()
+}
 
+fn ladder_runs(
+    competitions: &[League],
+    excluded: &HashSet<&str>,
+    timing: Timing,
+) -> Vec<Vec<usize>> {
     // Every rung of every country, excluded ones included: a tier that leaves
     // the ladder has to leave a *gap* in it, not be spirited away so that the
     // tiers on either side close up and become neighbours.
@@ -107,9 +144,8 @@ pub(crate) fn apply_pyramid_promotion_relegation(competitions: &mut [League]) {
     // Cut each country's tiers into runs at every excluded rung. A berth-fed
     // tier exchanges clubs through its berths instead, and the tiers above and
     // below it are then two divisions apart — closing that gap would promote a
-    // third-division champion into the first. Collected before anything moves,
-    // so the borrows the exclusion sets hold on `competitions` end here.
-    let ladder_runs: Vec<Vec<usize>> = tiers_by_country
+    // third-division champion into the first.
+    tiers_by_country
         .into_values()
         .flat_map(|mut indices| {
             indices.sort_by_key(|&index| competitions[index].priority);
@@ -120,48 +156,17 @@ pub(crate) fn apply_pyramid_promotion_relegation(competitions: &mut [League]) {
             // a club first-division in one and second in the other. Refuse the
             // country outright, as the ladder did before it learned to split.
             if tiers_share_clubs(competitions, &indices) {
-                log::warn!(
-                    "[end-of-season] no promotion or relegation for {}: two tiers register the same club",
-                    indices
-                        .iter()
-                        .map(|&index| competitions[index].id.as_str())
-                        .collect::<Vec<_>>()
-                        .join(", ")
+                warn_refusal(
+                    competitions,
+                    &indices,
+                    timing,
+                    "two tiers register the same club",
                 );
                 return Vec::new();
             }
-            cut_into_runs(competitions, &indices, &excluded)
+            cut_into_runs(competitions, &indices, excluded, timing)
         })
-        .collect();
-
-    for run in ladder_runs {
-        // A ladder is only meaningful over a run of tiers that have all
-        // finished, rank unambiguously, and hold their own clubs. Anything else
-        // is not a pyramid, and swapping across it moves clubs that should not
-        // move. The run waits rather than half-exchanging.
-        //
-        // Say so. Every one of these refusals looks identical from the outside
-        // — nobody is promoted, nobody is relegated, no message is sent — which
-        // is exactly how a dead ladder went unnoticed in the first place.
-        let refusal = if !every_tier_has_finished(competitions, &run) {
-            Some("a tier has not finished its season")
-        } else if !tiers_are_ranked_distinctly(competitions, &run) {
-            Some("two tiers share a priority, so their order is arbitrary")
-        } else {
-            None
-        };
-        if let Some(reason) = refusal {
-            log::warn!(
-                "[end-of-season] no promotion or relegation for {}: {reason}",
-                run.iter()
-                    .map(|&index| competitions[index].id.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            );
-            continue;
-        }
-        apply_linear_chain(competitions, &run);
-    }
+        .collect()
 }
 
 /// Cut one country's tiers (ranked, top first) into the runs the linear ladder may swap within.
@@ -176,7 +181,8 @@ pub(crate) fn apply_pyramid_promotion_relegation(competitions: &mut [League]) {
 fn cut_into_runs(
     competitions: &[League],
     indices: &[usize],
-    excluded: &std::collections::HashSet<&str>,
+    excluded: &HashSet<&str>,
+    timing: Timing,
 ) -> Vec<Vec<usize>> {
     let barrier_priorities: std::collections::HashSet<u32> = indices
         .iter()
@@ -185,7 +191,10 @@ fn cut_into_runs(
         .collect();
     for &index in indices {
         let tier = &competitions[index];
-        if barrier_priorities.contains(&tier.priority) && !excluded.contains(tier.id.as_str()) {
+        if timing == Timing::Rollover
+            && barrier_priorities.contains(&tier.priority)
+            && !excluded.contains(tier.id.as_str())
+        {
             log::warn!(
                 "[end-of-season] no promotion or relegation for {}: it shares priority {} with a berth-fed tier, so its place in the ladder is arbitrary",
                 tier.id,
@@ -254,18 +263,11 @@ fn tiers_share_clubs(competitions: &[League], indices: &[usize]) -> bool {
     })
 }
 
-fn apply_linear_chain(competitions: &mut [League], indices: &[usize]) {
-    if indices.len() < 2 {
-        return;
-    }
-    let mut divisions: Vec<League> = indices
-        .iter()
-        .map(|&index| competitions[index].clone())
-        .collect();
-    crate::promotion::apply_promotion_relegation(&mut divisions);
-    for (slot, &index) in indices.iter().enumerate() {
-        competitions[index].participant_ids = divisions[slot].participant_ids.clone();
-    }
+#[cfg(test)]
+pub(super) fn apply_pyramid_promotion_relegation(competitions: &mut [League]) {
+    let mut plan = super::divisions(competitions);
+    plan_pyramid(competitions, &mut plan, Timing::Rollover);
+    crate::promotion::apply_plan(competitions, plan);
 }
 
 #[cfg(test)]

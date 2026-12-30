@@ -497,8 +497,13 @@ const POTENTIAL_BELOW_ATTRIBUTES: &str = "be.error.package.potentialBelowAttribu
 const POTENTIAL_BELOW_OVERALL: &str = "be.error.package.potentialBelowOverall";
 const POTENTIAL_BELOW_DEFAULT: &str = "be.error.package.potentialBelowDefaultAbility";
 
+pub use super::authored_player::MAX_AUTHORED_VALUE;
 /// Maximum team reputation. Reputation is a `u32`, so it cannot go below 0.
-const MAX_REPUTATION: u32 = 1000;
+pub const MAX_REPUTATION: u32 = 1000;
+pub const RATING_MIN: u8 = 1;
+pub const RATING_MAX: u8 = 99;
+pub const TEAM_COLOR_DIGITS: usize = 6;
+pub const TEAM_COLOR_HEX: &str = "0123456789abcdefABCDEF";
 
 /// A structured problem found while loading a package. `code` is an i18n key,
 /// `file` locates the offending file (empty for aggregate-level problems), and
@@ -1273,7 +1278,7 @@ fn player_potential_errors(player: &PlayerDef, source: &str) -> Vec<PackageError
         return Vec::new();
     };
 
-    if !(1..=99).contains(&potential) {
+    if !(RATING_MIN..=RATING_MAX).contains(&potential) {
         return vec![
             PackageError::new(POTENTIAL_OUT_OF_RANGE, source)
                 .with("entity", &player.id)
@@ -1495,6 +1500,47 @@ pub fn authored_reputations(package: &WorldPackage) -> std::collections::HashMap
         .collect()
 }
 
+/// Preview unsaved definitions against the same field and ranking used at world creation.
+pub fn preview_participant_count(
+    id: &str,
+    package_type: &str,
+    teams: Vec<TeamDef>,
+    countries: Vec<CountryDef>,
+    confederations: Vec<ConfederationDef>,
+    competitions: Vec<CompetitionDefinition>,
+) -> Option<usize> {
+    let mut matching = competitions
+        .iter()
+        .filter(|competition| competition.id == id);
+    let draft = matching.next()?;
+    if matching.next().is_some() {
+        return None;
+    }
+    // Even a patch that defines clubs cannot rank or qualify the missing base's clubs.
+    if package_type == "patch" && draft.participants.selector.is_some() {
+        return None;
+    }
+    let package = WorldPackage {
+        teams,
+        countries,
+        confederations,
+        ..Default::default()
+    };
+    let field = super::competition_field_of_package(&package);
+    let authored = authored_reputations(&package);
+    let file = super::CompetitionDefinitionFile {
+        format_version: super::SUPPORTED_DEFINITION_FORMAT_VERSION,
+        competitions,
+    };
+    super::competition_def::resolve_definition_participants(
+        &file,
+        &field,
+        super::ReputationBasis::Authored(&authored),
+    )
+    .get(id)
+    .map(Vec::len)
+}
+
 /// Validate the package's constructed world with the same competition rules as
 /// the game loader. Preserve source locations when surfacing definition errors.
 pub(super) fn validate_competition_references(package: &WorldPackage) -> Vec<PackageError> {
@@ -1615,15 +1661,9 @@ impl StackConflict {
 
 /// Inspect a slice of packages for cross-package id conflicts **before** merging.
 ///
-/// Rules:
-/// - Two `database` packages declaring the **same id with different content** →
-///   `Warning` (last-wins, but the user should know).
-/// - Two `database` packages declaring the **same id with identical content** →
-///   no conflict (safe dedup).
-/// - A `patch` package overriding any id from a `database` package →
-///   no conflict (intentional override).
-/// - Two `patch` packages clashing → `Warning`.
-/// - Packages with the same package-level `id` → `Error`.
+/// Duplicate package IDs are errors. For the kinds checked below, warn when
+/// a different definition competes with the current winner in the same group.
+/// A patch overriding a non-patch is intentional. See [`merge_world_packages`].
 pub fn validate_package_stack(packages: &[&WorldPackage]) -> Vec<StackConflict> {
     let mut conflicts = Vec::new();
 
@@ -1729,15 +1769,13 @@ pub fn validate_package_stack(packages: &[&WorldPackage]) -> Vec<StackConflict> 
 
 /// Merge multiple packages into one.
 ///
-/// **Precedence**: `database` packages are processed first (in stack order),
-/// then `patch` packages (in stack order), so patches always win over databases.
-/// Within the same tier, later entries win (last-in-stack wins). This makes
-/// `patch` packages unambiguously override `database` ones without surfacing a
-/// conflict warning.
+/// All packages except `patch` go first, including `assets`. Patches go last.
+/// Each group keeps selection order. A later record with the same kind and ID
+/// replaces the entire earlier record.
 ///
-/// **Meta merging**: `defaultActiveCompetitions` and `defaultActiveRegions` are
-/// unioned across all metas. `baseYear` takes the maximum value. `name` and
-/// other scalar fields come from the last non-empty value across all metas.
+/// Combine the default competitions and regions without duplicates. Keep the
+/// highest `baseYear` and `formatVersion` so a later package cannot hide a newer
+/// format. For text such as `name`, keep the last nonempty value.
 ///
 /// After merging, entity ids, references, and format are validated on the
 /// combined result. Manifest metadata errors are authoring issues; installed
@@ -1746,7 +1784,6 @@ pub fn validate_package_stack(packages: &[&WorldPackage]) -> Vec<StackConflict> 
 pub fn merge_world_packages(packages: Vec<WorldPackage>) -> (WorldPackage, Vec<PackageError>) {
     use std::collections::BTreeMap;
 
-    // Split into tiers: database (or unknown) first, patch second.
     let (databases, patches): (Vec<WorldPackage>, Vec<WorldPackage>) =
         packages.into_iter().partition(|p| {
             p.meta
@@ -1783,7 +1820,6 @@ pub fn merge_world_packages(packages: Vec<WorldPackage>) -> (WorldPackage, Vec<P
 
     for package in databases.into_iter().chain(patches) {
         if let Some(meta) = package.meta {
-            // Union the list fields; scalar fields take the last non-empty value.
             for id in &meta.default_active_competitions {
                 if !id.is_empty() && all_default_active_competitions_seen.insert(id.clone()) {
                     all_default_active_competitions.push(id.clone());
@@ -1831,9 +1867,7 @@ pub fn merge_world_packages(packages: Vec<WorldPackage>) -> (WorldPackage, Vec<P
             } else {
                 merged_meta_base = Some(meta);
             }
-            // Track the manifest alongside the metadata it carries, so an error
-            // about a merged stack names a file that exists. Last-wins, matching
-            // how the scalar fields above merge.
+            // Keep a real manifest path for errors about the combined world.
             if !package.manifest_file.is_empty() {
                 merged_manifest_file = package.manifest_file.clone();
             }
@@ -7779,8 +7813,6 @@ colors:
         std::fs::remove_dir_all(&dir_pl).ok();
         std::fs::remove_dir_all(&dir_cl).ok();
     }
-
-    // --- Patch package override (future: should be silent last-wins) ---------
 
     #[test]
     fn patch_package_overrides_database_team_without_conflict_warning() {

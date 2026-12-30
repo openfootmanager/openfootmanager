@@ -135,19 +135,15 @@ pub fn squad_set_formation(
 
 // ─── squad_set_play_style ───────────────────────────────────────────────────
 
-// ─── squad_set_play_style ───────────────────────────────────────────────────
-
-pub fn squad_set_play_style(
-    ctx: Arc<McpContext>,
+pub fn squad_set_play_style<R: tauri::Runtime>(
+    ctx: Arc<McpContext<R>>,
     play_style: String,
 ) -> Result<PlayStyleChanged, String> {
-    crate::commands::squad::set_play_style_internal(
+    let game = crate::commands::squad::set_play_style_internal(
         &ctx.state_manager,
         Career::Active,
         &play_style,
     )?;
-
-    let game = require_game(&ctx.state_manager)?;
     let team = user_team(&game)?;
 
     {
@@ -302,4 +298,41 @@ pub fn squad_set_player_role(
     })
 }
 
-// ─── training_get ───────────────────────────────────────────────────────────
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::game::testkit::make_bootstrap_test_game;
+    use crate::mcp_server::tools_impl::testkit::McpTestApp;
+    use domain::team::PlayStyle;
+
+    /// Given two clubs, when the agent changes style, then the reply names its club's new style.
+    #[test]
+    fn the_style_reply_names_the_style_in_use() {
+        let mut game = make_bootstrap_test_game();
+        game.manager.hire("team2".into());
+        let app = McpTestApp::with_game(game);
+        let reply = squad_set_play_style(app.ctx.clone(), "HighPress".into()).unwrap();
+
+        assert_eq!(app.game().teams[1].play_style, PlayStyle::HighPress);
+        assert_eq!(reply.play_style, "HighPress");
+        assert_eq!(app.changes_announced(), 1);
+    }
+
+    /// Given Counter, when the agent sends a typo, then the club keeps Counter without a notice.
+    #[test]
+    fn a_refused_style_change_never_announces_success() {
+        let mut game = make_bootstrap_test_game();
+        game.manager.hire("team2".into());
+        game.teams[1].play_style = PlayStyle::Counter;
+        let app = McpTestApp::with_game(game);
+
+        let result = squad_set_play_style(app.ctx.clone(), "Pressing".into());
+
+        assert_eq!(
+            result.err().as_deref(),
+            Some("be.error.customTactic.invalidPlayStyle")
+        );
+        assert_eq!(app.game().teams[1].play_style, PlayStyle::Counter);
+        assert_eq!(app.changes_announced(), 0);
+    }
+}

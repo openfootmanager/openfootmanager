@@ -42,6 +42,9 @@ fn fixed_message(key: &str) -> String {
             "Finish the current match before saving, advancing, or starting another match."
                 .to_string()
         }
+        "be.error.unknownMatchMode" => {
+            "Unknown match mode. Use live, spectator or instant.".to_string()
+        }
         "be.error.noActiveGameSession" => {
             "No active game session. Start or load a game first.".to_string()
         }
@@ -110,7 +113,17 @@ fn fixed_message(key: &str) -> String {
         }
         "be.error.unknownTrainingFocus" => {
             "Unknown training focus. Use Physical, Technical, Tactical, Defending, Attacking or \
-             Recovery, or omit it to clear the player's focus."
+             Recovery. Only a player's individual focus can be cleared by omitting it."
+                .to_string()
+        }
+        "be.error.unknownTrainingIntensity" => {
+            "Unknown training intensity. Use Low, Medium or High.".to_string()
+        }
+        "be.error.unknownTrainingSchedule" => {
+            "Unknown training schedule. Use Intense, Balanced or Light.".to_string()
+        }
+        ofm_core::custom_tactics::INVALID_PLAY_STYLE_ERROR => {
+            "Unknown play style. Use Balanced, Attacking, Defensive, Possession, Counter or HighPress."
                 .to_string()
         }
         "be.error.saveNotFound" => "Save not found. Check the save ID.".to_string(),
@@ -273,6 +286,52 @@ mod tests {
             let name = format!("{:?}", known.focus);
             assert!(rendered.contains(&name), "{name} is not in {rendered:?}");
         }
+    }
+
+    /// Given an unknown intensity or schedule, when rendered, then the agent sees the choices.
+    #[test]
+    fn training_refusals_name_the_intensities_and_schedules() {
+        for (key, choices) in [
+            (
+                "be.error.unknownTrainingIntensity",
+                ["Low", "Medium", "High"],
+            ),
+            (
+                "be.error.unknownTrainingSchedule",
+                ["Intense", "Balanced", "Light"],
+            ),
+        ] {
+            let message = translate_error(key);
+            for choice in choices {
+                assert!(message.contains(choice), "{choice} missing from {message}");
+            }
+        }
+    }
+
+    /// Given an unknown style, when the refusal is rendered, then it names every play style.
+    #[test]
+    fn the_style_refusal_names_the_known_styles() {
+        let message = translate_error("be.error.customTactic.invalidPlayStyle");
+        for style in [
+            "Balanced",
+            "Attacking",
+            "Defensive",
+            "Possession",
+            "Counter",
+            "HighPress",
+        ] {
+            assert!(message.contains(style), "{style} missing from {message}");
+        }
+    }
+
+    /// Given a bad start mode, when rendered, then only modes that start a match are offered.
+    #[test]
+    fn the_match_mode_refusal_names_the_start_modes() {
+        let message = translate_error("be.error.unknownMatchMode");
+        for mode in ["live", "spectator", "instant"] {
+            assert!(message.contains(mode), "{mode} missing from {message}");
+        }
+        assert!(!message.contains("delegate"));
     }
 
     /// Given the shared application's live-match refusal key, when rendered for an agent,

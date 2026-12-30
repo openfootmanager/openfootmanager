@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { MousePointerClick } from "lucide-react";
+import type { CompetitionField } from "../../services/packageEditorService";
 import { MetadataForm } from "../menu/PackageEditor/MetadataForm";
 import { TeamForm } from "../menu/PackageEditor/TeamForm";
 import { ConfederationForm } from "../menu/PackageEditor/ConfederationForm";
@@ -44,6 +45,7 @@ type EditorAPI<T> = {
 };
 
 interface WorldEditorFormPanelProps {
+  competitionField: CompetitionField;
   formPanel: FormPanel;
   isBusy: boolean;
   projectDir: string;
@@ -88,6 +90,7 @@ interface WorldEditorFormPanelProps {
 }
 
 export function WorldEditorFormPanel({
+  competitionField,
   formPanel,
   isBusy,
   projectDir,
@@ -288,12 +291,11 @@ export function WorldEditorFormPanel({
     return (
       <div className="max-w-3xl">
         <CompetitionForm
+          field={competitionField}
           key={`competition-${compEditor.revision}`}
           editing={compEditor.editing}
           editingIndex={compEditor.editingIndex}
           isBusy={isBusy}
-          teams={teams}
-          confederations={confederations}
           projectDir={projectDir || undefined}
           onBack={onBack}
           onSave={() => {

@@ -1,3 +1,4 @@
+import { RATING_MAX } from "../../../store/generated/PackageRules";
 import { useRatingTiers } from "../../../hooks/useRatingTiers";
 import { ratingTierClass } from "../../../lib/ratingTier";
 import { localDateIso } from "../../../lib/valueFormatting";
@@ -161,7 +162,7 @@ export function PlayerPreviewCard({
                           <div className="flex-1 h-1 bg-gray-100 dark:bg-navy-600 rounded-full overflow-hidden">
                             <div
                               className={`h-full rounded-full ${ratingTierClass(tierOf(val), "bar")}`}
-                              style={{ width: `${(val / 99) * 100}%` }}
+                              style={{ width: `${(val / RATING_MAX) * 100}%` }}
                             />
                           </div>
                           <span className="w-5 text-right text-[10px] font-bold tabular-nums text-gray-700 dark:text-gray-200 flex-shrink-0">

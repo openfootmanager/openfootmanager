@@ -1,3 +1,4 @@
+import { FOOT_OPTIONS, RATING_MIN, RATING_MAX } from "../../../store/generated/PackageRules";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useIdSuggestion } from "./useIdSuggestion";
@@ -20,7 +21,6 @@ import {
 } from "./helpers";
 import type { Footedness, PlayerDef, TeamDef } from "./types";
 
-const FOOT_OPTIONS: Footedness[] = ["Right", "Left", "Both"];
 import { PlayerPreviewCard } from "./PlayerPreviewCard";
 import { PlayerCareerFields } from "./PlayerCareerFields";
 import { PlayerContractFields } from "./PlayerContractFields";
@@ -301,8 +301,8 @@ export function PlayerForm({
                         <div className="flex items-center gap-1.5">
                           <input
                             type="range"
-                            min={1}
-                            max={99}
+                            min={RATING_MIN}
+                            max={RATING_MAX}
                             value={attrs[key as keyof typeof attrs]}
                             onChange={(e) =>
                               updateAttr(key as PlayerAttrKey, parseInt(e.target.value, 10))

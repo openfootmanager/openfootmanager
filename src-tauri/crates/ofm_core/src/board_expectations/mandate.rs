@@ -72,6 +72,7 @@ pub(crate) fn issue_opening_mandates(game: &mut Game) {
 fn issue_mandates(game: &mut Game, editions: Editions) {
     let today = game.clock.current_date.format("%Y-%m-%d").to_string();
     let mut issued: Vec<SeasonMandate> = Vec::new();
+    let relegation = RelegationPlaces::new(&game.competitions);
     for league in &game.competitions {
         let forecasts = open_forecasts_of(game, league);
         let too_late = editions == Editions::NotStarted && season_has_started(league);
@@ -79,7 +80,13 @@ fn issue_mandates(game: &mut Game, editions: Editions) {
         {
             continue;
         }
-        issued.extend(edition_mandates(game, league, &forecasts, &today));
+        issued.extend(edition_mandates(
+            game,
+            league,
+            &forecasts,
+            &today,
+            relegation.of(league),
+        ));
     }
     game.board.mandates.extend(issued);
 
@@ -328,25 +335,39 @@ pub(crate) fn points_answered_for(league: &League, stint: &Stint) -> u32 {
     results_answered_for(league, stint).points
 }
 
-/// How many clubs go down from `league` into the division below it, as the season rollover moves
-/// them; 0 for the bottom division and for a league outside any ladder. Either phase of a split
-/// season sits on its division's rung.
-pub(crate) fn relegation_places(game: &Game, league: &League) -> u32 {
-    let Some(tier) = crate::end_of_season::ladder_tiers(game)
-        .get(league.id.as_str())
-        .copied()
-    else {
-        return 0;
-    };
-    let rungs = crate::end_of_season::ladder_rungs(game);
-    rungs
-        .iter()
-        .find(|(below_tier, below)| {
-            *below_tier == tier + 1 && below.country_id == league.country_id
-        })
-        .map_or(0, |(_, below)| {
-            crate::promotion::relegation_count(division_size(league), division_size(below)) as u32
-        })
+/// One set of counts per batch of mandates, reviews or club cards. Most days no
+/// edition needs one, so defer planning until the first board asks.
+pub(crate) struct RelegationPlaces<'a> {
+    competitions: &'a [League],
+    counts: std::cell::OnceCell<std::collections::HashMap<&'a str, u32>>,
+}
+
+impl<'a> RelegationPlaces<'a> {
+    pub(crate) fn new(competitions: &'a [League]) -> Self {
+        Self {
+            competitions,
+            counts: std::cell::OnceCell::new(),
+        }
+    }
+
+    /// How many places the drop zone takes up, counted from the highest place that goes down. A
+    /// package can send up a club from below it, and the board must not ask for a place that falls.
+    pub(crate) fn of(&self, league: &League) -> u32 {
+        let competitions = self.competitions;
+        let counts = self.counts.get_or_init(|| {
+            competitions
+                .iter()
+                .zip(crate::end_of_season::table_zones(competitions))
+                .map(|(division, zones)| {
+                    let places = zones.relegation.iter().min().map_or(0, |highest| {
+                        (division_size(division) + 1).saturating_sub(*highest)
+                    });
+                    (division.id.as_str(), places as u32)
+                })
+                .collect()
+        });
+        counts.get(league.id.as_str()).copied().unwrap_or(0)
+    }
 }
 
 pub(crate) fn division_size(league: &League) -> usize {
@@ -389,6 +410,7 @@ fn edition_mandates(
     league: &League,
     forecasts: &[&ClubEditionForecast],
     today: &str,
+    relegation_places: u32,
 ) -> Vec<SeasonMandate> {
     // Strongest Club OVR first, then by club id: the order `ranking` breaks a full tie by.
     let mut forecasts = forecasts.to_vec();
@@ -435,7 +457,7 @@ fn edition_mandates(
         return Vec::new();
     }
     let field = division_size(league);
-    let last_safe_place = last_safe_place(field as u32, relegation_places(game, league));
+    let last_safe_place = last_safe_place(field as u32, relegation_places);
     let targets: Vec<Option<u32>> = if forecasts.len() < 2 && field > 1 {
         // A lone rated club among clubs that cannot field a side has no one to be ranked against:
         // the board asks it for points only.
@@ -909,7 +931,10 @@ mod tests {
         lower.country_id = Some("ENG".into());
         lower.priority = 1;
         game.competitions.push(lower);
-        assert_eq!(relegation_places(&game, &game.competitions[0]), 1);
+        assert_eq!(
+            RelegationPlaces::new(&game.competitions).of(&game.competitions[0]),
+            1
+        );
 
         issue_missing_mandates(&mut game);
 
