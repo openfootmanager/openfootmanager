@@ -632,8 +632,8 @@
     },
     "moods": {
       "excellent": "Excelente",
-      "good": "Bom",
-      "mixed": "Misto",
+      "good": "Boa",
+      "mixed": "Mista",
       "poor": "Ruim"
     },
     "injuries": {
@@ -1002,7 +1002,7 @@
     "squadFitness": "Forma Física do Elenco",
     "playerFitness": "Forma Física dos Jogadores",
     "avgCondition": "Condição Média",
-    "avgMorale": "Moral Médio",
+    "avgMorale": "Média do moral",
     "train": "Treino",
     "rest": "Descanso",
     "todayIs": "Hoje é <strong>{{day}}</strong> — {{type}}.",
@@ -3636,8 +3636,8 @@
         "body2": "O clube organizou uma iniciativa beneficente em parceria com uma fundação local.\n\nO {{team}} continua construindo laços fortes com a comunidade. A diretoria está satisfeita com a imagem positiva."
       },
       "moodReport": {
-        "subject": "Relatório do Vestiário — Humor: {{mood}}",
-        "body": "Aqui está seu relatório semanal do vestiário:\n\n• Humor geral: {{mood}} (moral média: {{avgMorale}})\n• Jogadores de alto astral (80+): {{highCount}}\n• Jogadores com moral baixa (<40): {{lowCount}}\n• Total do elenco: {{total}}"
+        "subject": "Relatório do Vestiário — Avaliação do moral: {{mood}}",
+        "body": "Aqui está seu relatório semanal do vestiário:\n\n• Avaliação geral do moral: {{mood}} (média do moral: {{avgMorale}})\n• Jogadores de alto astral (80+): {{highCount}}\n• Jogadores com o moral baixo (<40): {{lowCount}}\n• Total do elenco: {{total}}"
       },
       "boardConfidence": {
         "subject": "Reunião da Diretoria — Resultados em Questão",

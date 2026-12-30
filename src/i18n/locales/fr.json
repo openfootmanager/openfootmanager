@@ -3636,8 +3636,8 @@
         "body2": "Le club a organisé une initiative caritative en partenariat avec une fondation locale.\n\n{{team}} continue de tisser des liens forts avec la communauté. Le conseil d'administration est satisfait de l'image positive."
       },
       "moodReport": {
-        "subject": "Rapport du vestiaire — Ambiance : {{mood}}",
-        "body": "Voici votre rapport hebdomadaire du vestiaire :\n\n• Ambiance générale : {{mood}} (moral moyen : {{avgMorale}})\n• Joueurs de bonne humeur (80+) : {{highCount}}\n• Joueurs avec faible moral (<40) : {{lowCount}}\n• Effectif total : {{total}}"
+        "subject": "Rapport du vestiaire — Moral : {{mood}}",
+        "body": "Voici votre rapport hebdomadaire du vestiaire :\n\n• Moral général : {{mood}} (moral moyen : {{avgMorale}})\n• Joueurs de bonne humeur (80+) : {{highCount}}\n• Joueurs avec faible moral (<40) : {{lowCount}}\n• Effectif total : {{total}}"
       },
       "boardConfidence": {
         "subject": "Réunion du conseil — Résultats sous surveillance",

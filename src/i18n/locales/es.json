@@ -632,9 +632,9 @@
     },
     "moods": {
       "excellent": "Excelente",
-      "good": "Bueno",
-      "mixed": "Mixto",
-      "poor": "Bajo"
+      "good": "Buena",
+      "mixed": "Desigual",
+      "poor": "Baja"
     },
     "injuries": {
       "minorMuscleStrain": "Distensión muscular leve",
@@ -3636,8 +3636,8 @@
         "body2": "El club ha organizado una iniciativa benéfica en asociación con una fundación local.\n\n{{team}} continúa construyendo fuertes lazos con la comunidad. La junta directiva está satisfecha con la imagen positiva."
       },
       "moodReport": {
-        "subject": "Informe del vestuario — Estado de ánimo: {{mood}}",
-        "body": "Aquí está su informe semanal del vestuario:\n\n• Estado de ánimo general: {{mood}} (moral media: {{avgMorale}})\n• Jugadores con alta moral (80+): {{highCount}}\n• Jugadores con baja moral (<40): {{lowCount}}\n• Plantilla total: {{total}}"
+        "subject": "Informe del vestuario — Moral: {{mood}}",
+        "body": "Aquí está su informe semanal del vestuario:\n\n• Moral general: {{mood}} (moral media: {{avgMorale}})\n• Jugadores con alta moral (80+): {{highCount}}\n• Jugadores con baja moral (<40): {{lowCount}}\n• Plantilla total: {{total}}"
       },
       "boardConfidence": {
         "subject": "Reunión de directiva — Resultados bajo escrutinio",
