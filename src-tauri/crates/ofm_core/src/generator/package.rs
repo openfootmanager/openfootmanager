@@ -498,7 +498,10 @@ const POTENTIAL_BELOW_OVERALL: &str = "be.error.package.potentialBelowOverall";
 const POTENTIAL_BELOW_DEFAULT: &str = "be.error.package.potentialBelowDefaultAbility";
 
 /// Maximum team reputation. Reputation is a `u32`, so it cannot go below 0.
-const MAX_REPUTATION: u32 = 1000;
+pub use super::authored_player::MAX_AUTHORED_VALUE;
+pub const MAX_REPUTATION: u32 = 1000;
+pub const RATING_MIN: u8 = 1;
+pub const RATING_MAX: u8 = 99;
 
 /// A structured problem found while loading a package. `code` is an i18n key,
 /// `file` locates the offending file (empty for aggregate-level problems), and
@@ -1273,7 +1276,7 @@ fn player_potential_errors(player: &PlayerDef, source: &str) -> Vec<PackageError
         return Vec::new();
     };
 
-    if !(1..=99).contains(&potential) {
+    if !(RATING_MIN..=RATING_MAX).contains(&potential) {
         return vec![
             PackageError::new(POTENTIAL_OUT_OF_RANGE, source)
                 .with("entity", &player.id)

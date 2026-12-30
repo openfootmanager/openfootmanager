@@ -14,7 +14,7 @@ import type {
   WorldMetaDef,
 } from "./types";
 
-import { PLAY_STYLES } from "../../../store/generated/PackageRules";
+import { PLAY_STYLES, RATING_MIN, RATING_MAX } from "../../../store/generated/PackageRules";
 export {
   PLAY_STYLES,
   POSITIONS,
@@ -251,9 +251,7 @@ export function parseRangeBound(v: string): number | null {
   return Number.isNaN(n) ? null : n;
 }
 
-/** The 1–99 band every player ability and ceiling is expressed in. */
-export const RATING_MIN = 1;
-export const RATING_MAX = 99;
+export { WIRE_MAX } from "../../../store/generated/PackageRules";
 
 /**
  * Read a rating out of a numeric input, clamped to 1–99.
@@ -269,24 +267,6 @@ export function parseRating(v: string): number | null {
   if (!Number.isFinite(parsed)) return null;
   return Math.min(RATING_MAX, Math.max(RATING_MIN, Math.round(parsed)));
 }
-
-/**
- * The widest whole number each type a package stores a field in can hold.
- *
- * These are the wire's limits, not the game's. The backend validator owns every
- * game range (a weak foot of 1–5, a condition of 0–100); this only stops a typo
- * producing a file that cannot be loaded, because a number that does not fit its
- * type fails the whole entity, not just the field. Generating the editor's types
- * from the Rust definitions would make these derivable instead of restated.
- */
-export const WIRE_MAX = {
-  /** `u8`: condition, morale and weak foot. */
-  u8: 255,
-  /** `u32`: age, wage, contract length, and a career entry's season and counts. */
-  u32: 4_294_967_295,
-  /** `u64` held to what a JavaScript number represents exactly: market value. */
-  safe: Number.MAX_SAFE_INTEGER,
-} as const;
 
 /**
  * Read an optional whole number out of a numeric input, bounded to what its

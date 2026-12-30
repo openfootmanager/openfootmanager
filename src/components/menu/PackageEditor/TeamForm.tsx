@@ -1,3 +1,4 @@
+import { KIT_PATTERNS } from "../../../store/generated/PackageRules";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useIdSuggestion } from "./useIdSuggestion";
@@ -14,10 +15,8 @@ import {
   formatCompactAmount,
   reputationBandKey,
 } from "./teamRanges.helpers";
-import type { KitPattern, TeamDef } from "./types";
+import type { TeamDef } from "./types";
 import { TeamPreviewCard } from "./TeamPreviewCard";
-
-const KIT_PATTERNS: KitPattern[] = ["Solid", "Stripes", "Hoops", "HalfAndHalf", "Diagonal"];
 
 interface TeamFormProps {
   editingTeam: TeamDef;

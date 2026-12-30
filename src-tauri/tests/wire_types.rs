@@ -128,6 +128,9 @@ fn export_wire_types(out_dir: &Path) -> Result<(), String> {
 }
 
 fn export_package_rules(dir: &Path) -> Result<(), String> {
+    use ofm_core::generator::package::{
+        MAX_AUTHORED_VALUE, MAX_REPUTATION, RATING_MAX, RATING_MIN,
+    };
     use ofm_core::generator::scaffold::PACKAGE_TYPES;
     let mut output = String::from("// Generated from the package wire types.\n");
     for (name, ty) in [
@@ -139,6 +142,8 @@ fn export_package_rules(dir: &Path) -> Result<(), String> {
         ("SELECTOR_KINDS", "SelectorKind"),
         ("STAFF_ROLES", "StaffRole"),
         ("COACHING_SPECIALIZATIONS", "CoachingSpecialization"),
+        ("KIT_PATTERNS", "KitPattern"),
+        ("FOOT_OPTIONS", "Footedness"),
     ] {
         // Read the serialized names, including any case conversions and renames.
         let file =
@@ -156,6 +161,14 @@ fn export_package_rules(dir: &Path) -> Result<(), String> {
     }
     output.push_str(&format!(
         "export const PACKAGE_TYPES = {PACKAGE_TYPES:?} as const;\n"
+    ));
+    output.push_str(&format!(
+        "export const WIRE_MAX = {{ u8: {}, u32: {}, safe: {MAX_AUTHORED_VALUE} }} as const;\n\
+         export const RATING_MIN = {RATING_MIN};\nexport const RATING_MAX = {RATING_MAX};\n\
+         export const REPUTATION_MIN = {};\nexport const REPUTATION_MAX = {MAX_REPUTATION};\n",
+        u8::MAX,
+        u32::MAX,
+        u32::MIN
     ));
     std::fs::write(dir.join("PackageRules.ts"), output).map_err(|e| e.to_string())
 }
