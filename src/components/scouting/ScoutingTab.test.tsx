@@ -519,6 +519,38 @@ describe("ScoutingTab", () => {
   });
 
   /**
+   * Given the first page of a search
+   * When the second one fails, and the user goes back
+   * Then no rows, range or empty result are claimed for the page that failed, and the way back is
+   *      still there.
+   */
+  it("keeps the way back to the page before when a page fails", async () => {
+    const state = createGameState({ scouts: [createScout()] });
+    const page = { ...marketPageOf(state.players), total: 45 };
+    answer("get_players_page", page);
+    render(<ScoutingTab gameState={state} onGameUpdate={vi.fn()} />);
+    await screen.findByText("John Smith");
+
+    answer("get_players_page", new Error("The search failed"));
+    fireEvent.click(screen.getByRole("button", { name: "scouting.nextPage" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("The search failed");
+    expect(screen.queryByText("John Smith")).toBeNull();
+    expect(screen.queryByText("No players found")).toBeNull();
+    expect(screen.queryByText(/scouting\.showingRange|of 45/)).toBeNull();
+
+    answer("get_players_page", page);
+    fireEvent.click(screen.getByRole("button", { name: "scouting.previousPage" }));
+
+    expect(await screen.findByText("John Smith")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(invokeMock).toHaveBeenLastCalledWith(
+      "get_players_page",
+      expect.objectContaining({ query: expect.objectContaining({ page: 1 }) }),
+    );
+  });
+
+  /**
    * Given a search kept from before
    * When the tab opens on it and the backend fails
    * Then the failure is told, not that nobody matches.

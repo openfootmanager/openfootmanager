@@ -286,11 +286,12 @@ export default function ScoutingPlayerSearchCard({
         {totalPages > 1 && (
           <div className="flex items-center justify-between pt-3 border-t border-gray-100 dark:border-navy-700 mt-3">
             <span className="text-xs text-gray-400 dark:text-gray-500">
-              {t("scouting.showingRange", {
-                from: safePage * pageSize + 1,
-                to: Math.min((safePage + 1) * pageSize, totalPlayers),
-                total: totalPlayers,
-              })}
+              {!searchFailed &&
+                t("scouting.showingRange", {
+                  from: safePage * pageSize + 1,
+                  to: Math.min((safePage + 1) * pageSize, totalPlayers),
+                  total: totalPlayers,
+                })}
             </span>
             <div className="flex items-center gap-2">
               <button

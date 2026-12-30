@@ -54,6 +54,11 @@ const SCOUTABLE_QUERY: PlayersPageQuery = {
   page_size: SCOUTING_PAGE_SIZE,
 };
 
+/** Whether two queries ask for the same players in the same order, on whichever page. */
+function isSameSearch(one: PlayersPageQuery, other: PlayersPageQuery): boolean {
+  return JSON.stringify({ ...one, page: 1 }) === JSON.stringify({ ...other, page: 1 });
+}
+
 export default function ScoutingTab({
   gameState,
   onGameUpdate,
@@ -156,7 +161,10 @@ export default function ScoutingTab({
   const scoutablePlayers = (shownSlice?.items ?? [])
     .map((summary) => playersById.get(summary.id))
     .filter((player): player is GamePlayerData => player !== undefined);
-  const totalScoutable = shownSlice?.total ?? 0;
+  // A page that failed belongs to the search already counted, so the pager stays to leave it by.
+  const onlyPageFailed =
+    scoutableAnsweredQuery !== null && isSameSearch(scoutableAnsweredQuery, scoutableQuery);
+  const totalScoutable = (onlyPageFailed ? scoutableSlice : shownSlice)?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(totalScoutable / SCOUTING_PAGE_SIZE));
   const safePage = Math.min(scoutableQuery.page, totalPages) - 1;
 
