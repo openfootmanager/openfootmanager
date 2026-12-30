@@ -2395,6 +2395,44 @@ mod tests {
         assert_eq!(app.changes_announced(), changes + 1);
     }
 
+    /// Given I am watching a match without a club
+    /// When I choose a team through the tool
+    /// Then the match stays open and no career is installed or saved.
+    #[cfg(feature = "mcp")]
+    #[test]
+    fn choosing_a_club_during_a_match_keeps_it_open_and_writes_no_save() {
+        use crate::mcp_server::tools_impl::{game::game_select_team, testkit::McpTestApp};
+
+        let app = McpTestApp::new(watching_a_league_match_without_a_club());
+        assert_job_refused_without_changes(&app.ctx.state_manager, || {
+            game_select_team(app.ctx.clone(), "team1".into()).unwrap_err()
+        });
+        assert_eq!(app.changes_announced(), 0);
+        let saves = app.ctx.save_manager_state.0.lock().expect("save manager");
+        assert!(saves.saves_on_disk().expect("read saves").is_empty());
+    }
+
+    /// Given a club choice refused during a match
+    /// When I finish the match and choose the same club
+    /// Then the tool installs and saves my choice.
+    #[cfg(feature = "mcp")]
+    #[test]
+    fn game_select_team_saves_my_club_after_match_finish() {
+        use crate::mcp_server::tools_impl::{
+            game::game_select_team, live_match::match_finish, testkit::McpTestApp,
+        };
+
+        let app = McpTestApp::new(watching_a_league_match_without_a_club());
+        let choose = || game_select_team(app.ctx.clone(), "team1".into());
+        assert_eq!(choose().unwrap_err(), "be.error.liveMatch.inProgress");
+        match_finish(app.ctx.clone()).expect("finish the watched match");
+
+        let chosen = choose().expect("choose the club");
+        assert_eq!(app.game().manager.team_id.as_deref(), Some("team1"));
+        let saved = app.saved_game(&chosen.save_id);
+        assert_eq!(saved.manager.team_id.as_deref(), Some("team1"));
+    }
+
     const JOB_OFFER: &str = "job_offer_team1_2025-06-15";
     const JOB_ACTION: &str = "respond_team1";
 
