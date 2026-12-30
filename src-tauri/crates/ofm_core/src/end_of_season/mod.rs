@@ -283,6 +283,23 @@ fn division_roster(league: &League) -> std::collections::BTreeSet<&str> {
     league.participant_ids.iter().map(String::as_str).collect()
 }
 
+/// All tables of repeated domestic divisions, including the first half seen.
+pub(crate) fn split_table_ids(competitions: &[League]) -> std::collections::HashSet<&str> {
+    let mut first = std::collections::HashMap::new();
+    let mut split = std::collections::HashSet::new();
+    for league in competitions {
+        if league.participant_ids.is_empty() || !crate::world::ladder::is_ladder_table(league) {
+            continue;
+        }
+        let key = (league.country_id.as_deref(), division_roster(league));
+        let id = league.id.as_str();
+        if let Some(other) = first.insert(key, id) {
+            split.extend([other, id]);
+        }
+    }
+    split
+}
+
 /// The date a competition last played, or `None` if it never has.
 ///
 /// This is what decides which of a country's repeated tables counts: the half
