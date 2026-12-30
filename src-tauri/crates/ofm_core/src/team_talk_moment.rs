@@ -16,11 +16,12 @@ pub const NOT_AT_A_BREAK_ERROR: &str = "be.error.teamTalk.notAtABreak";
 /// The team talk of this moment has been given.
 pub const ALREADY_GIVEN_ERROR: &str = "be.error.teamTalk.alreadyGiven";
 
-/// Only a recognised tone may claim a talk. Keep its exact spelling in seeds and treatment history.
+/// A recognised tone for a team talk.
 #[derive(Clone, Copy)]
 pub struct TeamTalkTone<'a>(&'a str);
 
 impl<'a> TeamTalkTone<'a> {
+    /// Check the exact lowercase spelling before claiming the talk so a typo leaves it available.
     pub fn parse(name: &'a str) -> Result<Self, &'static str> {
         match name {
             "calm" | "motivational" | "assertive" | "aggressive" | "praise" | "disappointed" => {
@@ -30,6 +31,7 @@ impl<'a> TeamTalkTone<'a> {
         }
     }
 
+    /// Use this exact spelling in both the morale seed and the player's treatment history.
     pub fn name(self) -> &'a str {
         self.0
     }

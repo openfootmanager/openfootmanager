@@ -9,14 +9,15 @@ use crate::game::Game;
 use domain::league::{Fixture, League, MatchResult};
 use domain::news::NewsArticle;
 
-/// An answer's effect on the squad. A brief answer makes no draw, so it must not
-/// advance the seeded sequence for later answers or the article.
+/// The squad and individual morale effects of a recognised press answer.
 pub struct PressReaction {
     squad: Option<std::ops::RangeInclusive<i16>>,
     player: std::ops::RangeInclusive<i16>,
 }
 
 impl PressReaction {
+    /// Resolve every response ID before applying any effects so one unknown answer
+    /// can still cancel the whole conference.
     pub fn for_answer(response_id: &str) -> Result<Self, &'static str> {
         let squad = match response_id {
             "humble" | "fair" | "positive" | "focused" | "grateful" | "patience" | "appreciate"
@@ -40,6 +41,8 @@ impl PressReaction {
         Ok(Self { squad, player })
     }
 
+    /// `brief` gives zero without a draw, preserving the seeded sequence for later
+    /// answers and the article.
     pub fn squad_change(&self, rng: &mut impl rand::Rng) -> i16 {
         use rand::RngExt;
         self.squad
@@ -47,6 +50,8 @@ impl PressReaction {
             .map_or(0, |range| rng.random_range(range))
     }
 
+    /// After `squad_change`, draw this extra change only for a named player in a
+    /// `player_focus` question.
     pub fn player_change(&self, rng: &mut impl rand::Rng) -> i16 {
         use rand::RngExt;
         rng.random_range(self.player.clone())

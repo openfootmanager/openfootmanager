@@ -24,6 +24,7 @@ const INVALID_YOUTH_SCOUTING_OBJECTIVE_ERROR: &str =
 const INVALID_YOUTH_SCOUTING_TARGET_POSITION_ERROR: &str =
     "be.error.transfers.invalidYouthScoutingTargetPosition";
 
+/// A missing or empty region means `Domestic`. The only other accepted name is `International`.
 pub fn parse_youth_region(value: Option<&str>) -> Result<YouthScoutingRegion, String> {
     match value {
         None | Some("") | Some("Domestic") => Ok(YouthScoutingRegion::Domestic),
@@ -32,6 +33,8 @@ pub fn parse_youth_region(value: Option<&str>) -> Result<YouthScoutingRegion, St
     }
 }
 
+/// A missing or empty objective means `Balanced`. Agents may send `Potential` for
+/// `HighPotential` or `Immediate` for `ReadySoon`.
 pub fn parse_youth_objective(value: Option<&str>) -> Result<YouthScoutingObjective, String> {
     match value {
         None | Some("") | Some("Balanced") => Ok(YouthScoutingObjective::Balanced),

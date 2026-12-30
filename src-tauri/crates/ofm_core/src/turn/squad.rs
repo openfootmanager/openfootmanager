@@ -16,6 +16,8 @@ use std::collections::{HashMap, HashSet};
 // Domain → Engine conversion with starting XI / bench split
 // ---------------------------------------------------------------------------
 
+/// Match day and Sim Lab share this mapping. Every club style must have an explicit
+/// engine counterpart so a new style cannot silently become `Balanced`.
 pub fn domain_to_engine_play_style(style: &domain::team::PlayStyle) -> PlayStyle {
     use domain::team::PlayStyle as ClubStyle;
     match style {
