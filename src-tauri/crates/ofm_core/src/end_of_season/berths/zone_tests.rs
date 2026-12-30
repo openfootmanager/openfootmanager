@@ -35,14 +35,18 @@ fn read_zones(game: &Game) -> Vec<Value> {
     rows.iter().map(|row| row["zones"].clone()).collect()
 }
 
+fn renew(game: &mut Game) {
+    game.clock.current_date = Utc.with_ymd_and_hms(2027, 5, 20, 12, 0, 0).unwrap();
+    let anchor = Utc.with_ymd_and_hms(2027, 8, 1, 12, 0, 0).unwrap();
+    regenerate_competitions_for_new_season(game, 2027, anchor);
+}
+
 // Compare registrations, not the position formula. In the tied fixture the
 // declared destination distinguishes promotion from the return journey.
 fn check(mut game: Game, expected_departures: usize) -> Game {
     let zones = read_zones(&game);
     let before = game.competitions.clone();
-    game.clock.current_date = Utc.with_ymd_and_hms(2027, 5, 20, 12, 0, 0).unwrap();
-    let anchor = Utc.with_ymd_and_hms(2027, 8, 1, 12, 0, 0).unwrap();
-    regenerate_competitions_for_new_season(&mut game, 2027, anchor);
+    renew(&mut game);
 
     let mut departures = 0;
     for (league, shown) in before.iter().zip(zones) {
@@ -367,6 +371,76 @@ fn the_board_counts_the_same_relegated_clubs() {
             .filter(|club| !remaining.contains(club))
             .count()
     );
+}
+
+fn downward_berth() -> Game {
+    let mut top = table("eng-1", 0, 20);
+    top.berths.push(position_berth("eng-2", 17, 20));
+    world(vec![top, table("eng-2", 1, 20)])
+}
+
+/// Given a berth into the lower tier, when four clubs exchange, then the top flight marks them down.
+#[test]
+fn a_berth_into_a_lower_division_relegates_its_winners() {
+    let game = downward_berth();
+    let zones = read_zones(&game);
+    assert_eq!(zones[0]["relegation"], json!([17, 18, 19, 20]));
+    assert_eq!(zones[1]["promotion"], json!([17, 18, 19, 20]));
+    check(game, 8);
+}
+
+/// Given a downward berth, when the board counts relegations, then only the top tier loses four.
+#[test]
+fn the_board_counts_downward_berths_as_relegations() {
+    let game = downward_berth();
+    let down = crate::board_expectations::RelegationPlaces::new(&game.competitions);
+    assert_eq!(down.of(&game.competitions[0]), 4);
+    assert_eq!(down.of(&game.competitions[1]), 0);
+}
+
+/// Given a managed club in 17th, when its berth sends it down, then the board announces relegation.
+#[test]
+fn the_board_announces_relegation_after_a_downward_berth() {
+    let mut game = downward_berth();
+    game.manager.hire("eng-1-17".to_string());
+    renew(&mut game);
+    assert_eq!(
+        crate::end_of_season::user_division(&game).unwrap().id,
+        "eng-2"
+    );
+    crate::end_of_season::notify_user_division_change(
+        &mut game,
+        Some(("eng-1".into(), 0)),
+        "2027-07-01",
+    );
+    let notices: Vec<_> = game
+        .messages
+        .iter()
+        .filter(|message| {
+            message.id.starts_with("promotion_") || message.id.starts_with("relegation_")
+        })
+        .map(|message| (message.subject_key.as_deref(), message.body_key.as_deref()))
+        .collect();
+    assert_eq!(
+        notices,
+        [(
+            Some("be.msg.relegation.subject"),
+            Some("be.msg.relegation.body")
+        )]
+    );
+}
+
+/// Given feeders above and below, when both send a club, then each return trip follows its destination.
+#[test]
+fn displaced_clubs_can_move_both_ways_from_one_table() {
+    let mut upper = table("upper", 0, 4);
+    let mut lower = table("lower", 2, 4);
+    upper.berths.push(position_berth("middle", 4, 4));
+    lower.berths.push(position_berth("middle", 1, 1));
+    let game = world(vec![lower, table("middle", 1, 4), upper]);
+    let zones = read_zones(&game);
+    assert_eq!(zones[1], json!({"promotion": [3], "relegation": [4]}));
+    check(game, 4);
 }
 
 /// Given a berth between peers, when clubs exchange, then the winner goes up and the dropout down.

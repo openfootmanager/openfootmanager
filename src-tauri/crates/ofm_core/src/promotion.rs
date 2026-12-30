@@ -30,6 +30,17 @@ pub(crate) enum Direction {
     Down,
 }
 
+impl Direction {
+    /// Lower priority numbers rank higher. A berth breaks a tie in favour of its winner.
+    pub(crate) fn between(from_priority: u32, to_priority: u32, via_berth: bool) -> Self {
+        if to_priority < from_priority || (to_priority == from_priority && via_berth) {
+            Self::Up
+        } else {
+            Self::Down
+        }
+    }
+}
+
 #[derive(Default, serde::Serialize, ts_rs::TS)]
 pub(crate) struct TableZones {
     pub(crate) promotion: Vec<usize>,

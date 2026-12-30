@@ -5,6 +5,7 @@ mod player_statistics;
 mod season_letter;
 mod season_preview;
 use crate::game::Game;
+use crate::promotion::Direction;
 use crate::season_awards::compute_division_season_awards;
 use chrono::{DateTime, Datelike, Duration, Utc};
 pub(crate) use club_league::club_league_tables;
@@ -827,22 +828,20 @@ fn notify_user_division_change(
         return;
     }
 
-    // Rank decides direction, but two divisions can share a rank — a berth
-    // moves clubs into its target, and nothing makes a target outrank its
-    // feeder. Treat a move along a berth as the promotion it is, rather than
-    // telling a champion they have been relegated.
-    let new_division_id = new_division.id.clone();
-    let promoted_by_berth = game
+    let via_berth = game
         .competitions
         .iter()
         .find(|competition| competition.id == old_division_id)
         .is_some_and(|old_division| {
             old_division.berths.iter().any(|berth| {
-                berth.target == new_division_id
+                berth.target == new_division.id
                     && matches!(berth.rule, domain::league::BerthRule::PositionRange { .. })
             })
         });
-    let promoted = new_division.priority < old_priority || promoted_by_berth;
+    let kind = match Direction::between(old_priority, new_division.priority, via_berth) {
+        Direction::Up => "promotion",
+        Direction::Down => "relegation",
+    };
     let division_name = new_division.name.clone();
     // A generated division's stored name is an English template; its key, country and edition let
     // the frontend name it in the player's language (a hand-made division has no key).
@@ -853,7 +852,6 @@ fn notify_user_division_change(
     // The renewed edition's own label: a delayed edition renews to the calendar year, which is not
     // always last season plus one.
     let renewed_season = new_division.season;
-    let kind = if promoted { "promotion" } else { "relegation" };
     let msg_id = format!("{kind}_{renewed_season}");
     if crate::inbox::already_emitted(game, &msg_id) {
         return;

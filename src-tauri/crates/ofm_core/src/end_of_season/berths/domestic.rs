@@ -58,21 +58,21 @@ pub(super) fn domestic_fields(competitions: &[League], plan: &[DivisionPlan]) ->
 /// incoming berth winners replace the bottom K finishers so the league keeps
 /// its authored size (survivors stay in their existing `participant_ids`
 /// order; the entrants are appended). Those K dropouts are then given to
-/// each feeder in turn — `promoted.len()` clubs first, so the feeder keeps
-/// its authored size — after each feeder drops the clubs it sent up. Those
+/// each feeder in turn — `winners.len()` clubs first, so the feeder keeps
+/// its authored size — after each feeder drops the clubs it sent. Those
 /// quotas cover every dropout, so no remainder is left over; a round-robin
 /// backstop shares one out if that ever stops holding.
 ///
 /// Both sides are read from the roster as it stands *now*, not from the frozen
-/// table: a place-getter only promotes while it is still registered with the
+/// table: a place-getter only moves while it is still registered with the
 /// feeder that awarded it, and only a club still in the target can be
-/// relegated out of it. The linear pass runs first and rewrites those rosters,
+/// displaced. The linear pass runs first and rewrites those rosters,
 /// so trusting the table alone would let a club the ladder already relegated
-/// be promoted as well and finish the rollover on two tables.
+/// take a berth as well and finish the rollover on two tables.
 ///
 /// If the target or any contributing `LeagueTable` feeder is still mid-season
 /// (`is_league_season_ended` is false), the whole merge is skipped so a
-/// hemisphere-foreign rollover cannot promote from an unfinished table or
+/// hemisphere-foreign rollover cannot draw from an unfinished table or
 /// duplicate a feeder's place-getters. Oversubscribed berths keep the
 /// ranked feeder prefix (then berth order and standings) and leave
 /// surplus place-getters in their feeder so they are not removed from both
@@ -128,7 +128,7 @@ pub(super) fn plan_domestic_berths(
             .filter(|&index| index != target_index)
             .filter_map(|index| {
                 let registered: HashSet<_> = plan[index].roster.iter().collect();
-                let promoted: HashSet<_> = competitions[index]
+                let qualifiers: HashSet<_> = competitions[index]
                     .berths
                     .iter()
                     .filter(|berth| {
@@ -137,7 +137,7 @@ pub(super) fn plan_domestic_berths(
                     .flat_map(|berth| winners(&plan[index], &berth.rule))
                     .filter(|club| registered.contains(club))
                     .collect();
-                (!promoted.is_empty()).then_some((index, promoted))
+                (!qualifiers.is_empty()).then_some((index, qualifiers))
             })
             .collect();
 
@@ -146,22 +146,23 @@ pub(super) fn plan_domestic_berths(
         feeders.sort_by_key(|(index, _)| {
             super::tier_rank(competitions[*index].priority, &competitions[*index].id)
         });
-        exchange(plan, target_index, feeders, field);
+        exchange(competitions, plan, target_index, feeders, field);
     }
 }
 
 fn exchange(
+    competitions: &[League],
     plan: &mut [DivisionPlan],
     target_index: usize,
     mut feeders: Vec<Feeder>,
     field: &[String],
 ) {
-    let target = &mut plan[target_index];
+    let target = &plan[target_index];
     let registered: HashSet<_> = target.roster.iter().collect();
     let feeder_rank: HashMap<&String, usize> = feeders
         .iter()
         .enumerate()
-        .flat_map(|(rank, (_, promoted))| promoted.iter().map(move |club| (club, rank)))
+        .flat_map(|(rank, (_, winners))| winners.iter().map(move |club| (club, rank)))
         .collect();
     // Stable sort preserves the field's authored order within each feeder.
     let mut entrants: Vec<_> = field
@@ -184,31 +185,40 @@ fn exchange(
     // Only winners actually taking a released place may leave their feeder.
     entrants.truncate(dropouts.len());
     let placed: HashSet<_> = entrants.iter().cloned().collect();
-    let authored = target.roster.len();
-    target.release(&dropouts.iter().cloned().collect(), Direction::Down);
-    target.roster.extend(entrants);
-    target.roster.truncate(authored);
-
-    feeders.retain_mut(|(_, promoted)| {
-        promoted.retain(|club| placed.contains(club));
-        !promoted.is_empty()
+    feeders.retain_mut(|(_, winners)| {
+        winners.retain(|club| placed.contains(club));
+        !winners.is_empty()
     });
-    if feeders.is_empty() {
-        return;
+    let target_priority = competitions[target_index].priority;
+    for (index, winners) in &feeders {
+        let direction = Direction::between(competitions[*index].priority, target_priority, true);
+        plan[*index].release(winners, direction);
     }
-    let mut remaining = dropouts.into_iter();
-    for (index, promoted) in &feeders {
-        plan[*index].release(promoted, Direction::Up);
-        plan[*index]
-            .roster
-            .extend(remaining.by_ref().take(promoted.len()));
-    }
-    // Quotas cover the field today. Keep the round-robin backstop if a future
-    // rule ever awards a place without a matching quota.
-    for (offset, club) in remaining.enumerate() {
-        let index = feeders[offset % feeders.len()].0;
+
+    // Each feeder takes back as many clubs as it sent. Retain the round-robin
+    // backstop for any future rule that leaves places outside those quotas.
+    let destinations = feeders
+        .iter()
+        .flat_map(|(index, winners)| std::iter::repeat_n(*index, winners.len()))
+        .chain(feeders.iter().map(|(index, _)| *index).cycle());
+    let mut rising = HashSet::new();
+    let mut falling = HashSet::new();
+    for (club, index) in dropouts.into_iter().zip(destinations) {
+        let departing =
+            match Direction::between(target_priority, competitions[index].priority, false) {
+                Direction::Up => &mut rising,
+                Direction::Down => &mut falling,
+            };
+        departing.insert(club.clone());
         plan[index].roster.push(club);
     }
+
+    let target = &mut plan[target_index];
+    let authored = target.roster.len();
+    target.release(&rising, Direction::Up);
+    target.release(&falling, Direction::Down);
+    target.roster.extend(entrants);
+    target.roster.truncate(authored);
 }
 
 // The isolated pass tests also supply synthetic fields and run without the ladder.
