@@ -282,6 +282,33 @@ fn listing_during_play_does_not_send_the_career_to_another_copy() {
     assert_eq!(index.saves.len(), 1);
 }
 
+/// Given a career in play that is still listed, and whose file is gone
+/// When its statistics alone are saved, it is loaded, and then the whole game is saved
+/// Then the first two find no save and make no file, and the last writes the career again
+#[test]
+fn only_a_full_save_writes_a_missing_file_again() {
+    let saves = tempfile::tempdir().expect("a temp dir");
+    let own = saves.path().join(format!("{SAVE_ID}.db"));
+    v020_save_at(&own);
+    let mut manager = SaveManager::init(saves.path()).expect("the saves folder opens");
+    let (mut game, stats) = manager.load_career(SAVE_ID).expect("the career loads");
+    fs::remove_file(&own).expect("the file goes");
+    let not_found = Some(format!("be.error.saveNotFound?saveId={SAVE_ID}"));
+
+    assert_eq!(manager.save_stats_state(&stats, SAVE_ID).err(), not_found);
+    assert_eq!(manager.load_career(SAVE_ID).err(), not_found);
+    assert!(!own.exists());
+
+    game.manager.first_name = "Played On".to_string();
+    game.sync_user_manager_record();
+    manager
+        .save_game_with_stats(&game, &stats, SAVE_ID)
+        .expect("the career is saved");
+    let (_, saved) = manager.load_career(SAVE_ID).expect("it loads again");
+    assert_eq!(first_name_in(&own), "Played On");
+    assert_eq!(saved.team_matches.len(), stats.team_matches.len());
+}
+
 /// A career in play from its own file, while the list has since come to name a newer copy of it that
 /// holds no match statistics.
 struct CopyListedDuringPlay {
