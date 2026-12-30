@@ -486,8 +486,10 @@ The Dashboard uses conditional rendering (not routing) for tabs. This means:
 A second launch of the same build exits at once, and the running window is restored, shown and
 focused (`tauri-plugin-single-instance`, registered first in the builder; `src-tauri/src/single_instance.rs`,
 #1486), except in the cases listed below: an MCP launch, a Linux session bus the plugin cannot
-use, and the first instant of a launch on Windows and macOS. Two copies of a build share one data folder and both write the saves index, the save files
-and the settings, with nothing to tell either of the other.
+use, and the first instant of a launch on Windows and macOS. Two copies of a build share one data
+folder. Writers coordinate changes to the [save index](SAVE_SYSTEM_DESIGN.md#3-save-index-save_indexjson)
+with `saves/save_index.lock`. That lock covers only the final index update. It does not serialize
+gameplay, database writes or settings changes.
 
 What it guarantees, and what it does not:
 
