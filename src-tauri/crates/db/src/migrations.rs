@@ -1,3 +1,6 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::OnceLock;
+
 use rusqlite_migration::{M, Migrations};
 
 /// Number of migrations defined.
@@ -229,7 +232,7 @@ pub(crate) const MIGRATIONS: &[(&str, &str)] = &[
 /// All migrations for a per-save game database.
 /// Each save `.db` file gets this schema applied via `rusqlite_migration`.
 /// Table name -> column names, as the first `applied` migrations create them.
-pub(crate) type Layout = std::collections::BTreeMap<String, std::collections::BTreeSet<String>>;
+pub(crate) type Layout = BTreeMap<String, BTreeSet<String>>;
 
 /// The layout a save at schema version `applied` must have, built by running the
 /// first `applied` migrations on an empty in-memory database.
@@ -251,17 +254,18 @@ pub(crate) fn expected_layout(applied: usize) -> Result<Layout, String> {
     layout_of(&reference)
 }
 
+fn table_names(conn: &rusqlite::Connection) -> rusqlite::Result<Vec<String>> {
+    conn.prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+    )?
+    .query_map([], |row| row.get(0))?
+    .collect()
+}
+
 /// Every user table of `conn` with its columns (SQLite's own tables excluded).
 pub(crate) fn layout_of(conn: &rusqlite::Connection) -> Result<Layout, String> {
     let mut layout = Layout::new();
-    let mut tables = conn
-        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
-        .map_err(|e| e.to_string())?;
-    let names: Vec<String> = tables
-        .query_map([], |row| row.get(0))
-        .map_err(|e| e.to_string())?
-        .collect::<Result<_, _>>()
-        .map_err(|e| e.to_string())?;
+    let names = table_names(conn).map_err(|e| e.to_string())?;
     for name in names {
         // Bound, not interpolated: a foreign table may be named anything, quotes included. `xinfo`
         // rather than `info`, which leaves out generated and hidden columns.
@@ -278,10 +282,29 @@ pub(crate) fn layout_of(conn: &rusqlite::Connection) -> Result<Layout, String> {
     Ok(layout)
 }
 
-/// Every table any shipped migration creates: the names a save must never hold unless its
-/// version says it should.
-pub(crate) fn migration_owned_tables() -> Result<std::collections::BTreeSet<String>, String> {
-    Ok(expected_layout(MIGRATIONS.len())?.into_keys().collect())
+/// Every table any shipped migration creates, those a later one removes included: the names a save
+/// must never hold unless its version says it should. Asked at every load, worked out once.
+pub(crate) fn migration_owned_tables() -> Result<&'static BTreeSet<String>, String> {
+    static OWNED: OnceLock<BTreeSet<String>> = OnceLock::new();
+    if let Some(owned) = OWNED.get() {
+        return Ok(owned);
+    }
+    let owned = tables_ever_created()?;
+    Ok(OWNED.get_or_init(|| owned))
+}
+
+/// Looks after each migration in turn, since the latest layout alone has forgotten a removed table.
+fn tables_ever_created() -> Result<BTreeSet<String>, String> {
+    let mut conn = rusqlite::Connection::open_in_memory().map_err(|e| e.to_string())?;
+    let migrations = Migrations::new(MIGRATIONS.iter().map(|(_, sql)| M::up(sql)).collect());
+    let mut created = BTreeSet::new();
+    for applied in 1..=MIGRATIONS.len() {
+        migrations
+            .to_version(&mut conn, applied)
+            .map_err(|e| e.to_string())?;
+        created.extend(table_names(&conn).map_err(|e| e.to_string())?);
+    }
+    Ok(created)
 }
 
 /// The first table or column on which `found` disagrees with `expected`, if any. A table no
@@ -291,7 +314,7 @@ pub(crate) fn migration_owned_tables() -> Result<std::collections::BTreeSet<Stri
 pub(crate) fn first_layout_difference(
     expected: &Layout,
     found: &Layout,
-    migration_owned: &std::collections::BTreeSet<String>,
+    migration_owned: &BTreeSet<String>,
 ) -> Option<String> {
     for (table, columns) in expected {
         let Some(found_columns) = found.get(table) else {

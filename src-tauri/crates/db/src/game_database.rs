@@ -83,7 +83,7 @@ fn verify_layout_matches_version(
         error!("[game_db] cannot list the tables the migrations own: {e}");
         SaveLoadError::Unknown
     })?;
-    match first_layout_difference(&expected, &found, &owned) {
+    match first_layout_difference(&expected, &found, owned) {
         None => Ok(()),
         Some(first_difference) => {
             error!("[game_db] save {path:?} claims schema v{save_version} but {first_difference}");
@@ -486,6 +486,38 @@ mod tests {
         let path = save_claiming_version(dir.path(), 43, "CREATE TABLE cash_journal (id INTEGER);");
 
         assert_refused_naming(&path, "cash_journal");
+    }
+
+    /// Given a save at v14 that already holds a `player_match_stats` of its own making, a table v15
+    ///       creates and v71 removes
+    /// When it is opened
+    /// Then it is refused as an incompatible layout: a table is still the migrations' own after one
+    ///      of them removes it.
+    #[test]
+    fn open_save_refuses_a_table_a_later_migration_creates_and_another_removes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = save_claiming_version(
+            dir.path(),
+            14,
+            "CREATE TABLE player_match_stats (id INTEGER);",
+        );
+
+        assert_refused_naming(&path, "player_match_stats");
+    }
+
+    /// Given a save that claims the compact tables and still holds the ones they replaced
+    /// When it is opened
+    /// Then it is refused, rather than loaded with whichever history the compact tables hold.
+    #[test]
+    fn open_save_refuses_a_current_save_that_still_holds_a_removed_table() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = save_claiming_version(
+            dir.path(),
+            MIGRATION_COUNT,
+            "CREATE TABLE team_match_stats (id INTEGER);",
+        );
+
+        assert_refused_naming(&path, "team_match_stats");
     }
 
     /// Given an honest save with a generated (hidden) column added to one of its tables
