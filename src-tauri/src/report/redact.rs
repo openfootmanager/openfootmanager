@@ -274,7 +274,19 @@ fn percent_decoded(text: &[u8]) -> Option<u8> {
 /// `USERNAME` as the account was typed while the profile folder keeps the case it was created
 /// with. A non-ASCII letter is matched exactly, which can only fail to redact a spelling that
 /// never appears.
+///
+/// A needle may hold an escape of its own, a folder named `alice%25`. Its `%25` is then read as an
+/// encoded `%` first, and as written where that spells nothing.
 fn spelled_length(text: &[u8], needle: &[u8]) -> Option<usize> {
+    encoded_length(text, needle).or_else(|| {
+        text.get(..needle.len())
+            .is_some_and(|written| written.eq_ignore_ascii_case(needle))
+            .then_some(needle.len())
+    })
+}
+
+/// [`spelled_length`], with every escape in `text` read as the byte it stands for.
+fn encoded_length(text: &[u8], needle: &[u8]) -> Option<usize> {
     let mut length = 0;
     for expected in needle {
         let rest = &text[length..];
@@ -586,6 +598,23 @@ mod tests {
 
             assert_eq!(out, expected, "{url}");
         }
+    }
+
+    /// Given an account and its home folder whose name holds an escape of its own, `alice%25`
+    /// When the log has them as they are written, and percent-encoded once more
+    /// Then both are replaced: a name's own `%25` is not only an encoded `%` (#1666 review)
+    #[test]
+    fn a_name_that_holds_an_escape_is_redacted_as_written_and_encoded() {
+        let redactor = Redactor::new(Some("/home/alice%25"), Some("alice%25"), None);
+
+        assert_eq!(
+            redactor.apply("open /home/alice%25/save.db as alice%25"),
+            "open ~/save.db as <redacted>"
+        );
+        assert_eq!(
+            redactor.apply("open /home/alice%2525/save.db as alice%2525"),
+            "open ~/save.db as <redacted>"
+        );
     }
 
     /// Given a home folder with letters outside ASCII and a space, `/home/Zoë Müller`
