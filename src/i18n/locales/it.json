@@ -1078,7 +1078,7 @@
     "goalkeepersLabel": "Portieri",
     "recoveryNote": "Le sedute di recupero migliorano la condizione senza affaticare i giocatori.",
     "effectiveFocus": "Focus",
-    "reserveSessions": "Con intensità Media o Alta, chi è fuori dall’undici previsto e ha più dell’85% di condizione può allenarsi a intensità Alta. Cresce più in fretta ma si stanca di più. Con Bassa, le sedute sono leggere per tutti.",
+    "reserveSessions": "Con intensità Media o Alta, chi è fuori dall’undici previsto e ha più dell’85% di condizione può allenarsi a intensità Alta, anche alla vigilia di una partita. Cresce più in fretta ma si stanca di più. Con Bassa, le sedute sono leggere per tutti.",
     "trainingAppliedNote": "Quando avanzi nel tempo, la squadra segue il programma tranne nei giorni di partita. I giorni di riposo favoriscono il recupero.",
     "criticalCondition": "{{count}} giocatore/i in condizioni critiche (<25%)",
     "exhaustedPlayers": "{{count}} giocatore/i esausto/i (<40%)",

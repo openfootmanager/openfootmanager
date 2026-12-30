@@ -1059,7 +1059,7 @@
     "goalkeepersLabel": "门将",
     "recoveryNote": "恢复训练能改善状态，不会额外消耗体力。",
     "effectiveFocus": "重点",
-    "reserveSessions": "选择中或高强度时，预计不会首发且状态超过 85% 的球员可以参加高强度训练，进步更快，但也更容易疲劳。选择低强度时，全队都轻量训练。",
+    "reserveSessions": "选择中或高强度时，预计不会首发且状态超过 85% 的球员可以参加高强度训练，比赛前一天也不例外。他们进步更快，但也更容易疲劳。选择低强度时，全队都轻量训练。",
     "trainingAppliedNote": "推进时间时，球队按计划训练，比赛日除外。休息日有助于球员恢复状态。",
     "criticalCondition": "{{count}} 名球员状态极差(<25%)",
     "exhaustedPlayers": "{{count}} 名球员已精疲力竭(<40%)",

@@ -85,6 +85,8 @@ export default function TrainingSettingsPanel({
 }: TrainingSettingsPanelProps) {
   const { t } = useTranslation();
   const reserveNoteId = useId();
+  // Recovery costs no condition and trains nothing, whatever the intensity.
+  const reservesTrainHarder = currentFocus !== "Recovery";
   const activeFocusAttrs = focusAttributes[currentFocus]?.outfield ?? [];
   const activeGoalkeeperAttrs = goalkeeperOnlyAttributes(focusAttributes[currentFocus]);
   const attributeNames = (attributes: readonly string[]) =>
@@ -174,7 +176,10 @@ export default function TrainingSettingsPanel({
             ))}
           </div>
 
-          <fieldset className="mt-5 min-w-0" aria-describedby={reserveNoteId}>
+          <fieldset
+            className="mt-5 min-w-0"
+            aria-describedby={reservesTrainHarder ? reserveNoteId : undefined}
+          >
             <legend className="flex w-full items-center gap-2 mb-3 pt-4 border-t border-line">
               <Gauge aria-hidden="true" className="w-4 h-4 text-fg-muted" />
               <span className="text-caption font-heading font-bold tracking-label text-fg-muted">
@@ -206,9 +211,11 @@ export default function TrainingSettingsPanel({
                 </button>
               ))}
             </div>
-            <p id={reserveNoteId} className="mt-2 text-caption text-fg-muted">
-              {t("training.reserveSessions")}
-            </p>
+            {reservesTrainHarder && (
+              <p id={reserveNoteId} className="mt-2 text-caption text-fg-muted">
+                {t("training.reserveSessions")}
+              </p>
+            )}
           </fieldset>
 
           <p className="mt-4 text-caption text-fg-muted">

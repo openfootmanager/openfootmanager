@@ -89,11 +89,18 @@ describe("TrainingSettingsPanel", () => {
       const view = renderPanel("Technical", {}, setting);
       const intensity = screen.getByRole("group", { name: "Intensity" });
       expect(intensity).toHaveAccessibleDescription(
-        /On Medium or High, .*outside your likely eleven.*over 85%.*High.*grow faster.*tire more.*Low keeps everyone on light sessions\./,
+        /On Medium or High, .*outside your likely eleven.*over 85%.*High, even the day before a match.*grow faster.*tire more.*Low keeps everyone on light sessions\./,
       );
       expect(screen.getByText(/Low keeps everyone on light sessions/)).toBeVisible();
       view.unmount();
     }
+  });
+
+  /** Given the team is on Recovery, when Training opens, then nothing says that reserves grow faster. */
+  it("leaves the reserve note out while the team recovers", () => {
+    renderPanel("Recovery", {});
+    expect(screen.queryByText(en.training.reserveSessions)).not.toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Intensity" })).not.toHaveAccessibleDescription();
   });
 
   // Given the backend lists keeper skills for Technical, when the panel renders, then it shows them under Goalkeepers beside the outfield list.

@@ -1059,7 +1059,7 @@
     "goalkeepersLabel": "Goalkeepers",
     "recoveryNote": "Recovery sessions restore condition without a training cost.",
     "effectiveFocus": "Focus",
-    "reserveSessions": "On Medium or High, players outside your likely eleven with over 85% condition can train at High. They grow faster but tire more. Low keeps everyone on light sessions.",
+    "reserveSessions": "On Medium or High, players outside your likely eleven with over 85% condition can train at High, even the day before a match. They grow faster but tire more. Low keeps everyone on light sessions.",
     "trainingAppliedNote": "When you advance time, the squad follows the schedule except on match days. Rest days help players recover.",
     "criticalCondition": "{{count}} player(s) in critical condition (<25%)",
     "exhaustedPlayers": "{{count}} player(s) exhausted (<40%)",

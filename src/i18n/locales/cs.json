@@ -1059,7 +1059,7 @@
     "goalkeepersLabel": "Brankáři",
     "recoveryNote": "Regenerační trénink obnovuje kondici bez další zátěže.",
     "effectiveFocus": "Zaměření",
-    "reserveSessions": "Při střední nebo vysoké intenzitě mohou hráči mimo předpokládanou základní sestavu s kondicí nad 85 % trénovat naplno. Zlepšují se rychleji, ale víc se unaví. Při nízké intenzitě trénují všichni zlehka.",
+    "reserveSessions": "Při střední nebo vysoké intenzitě mohou hráči mimo předpokládanou základní sestavu s kondicí nad 85 % trénovat s vysokou intenzitou, a to i den před zápasem. Zlepšují se rychleji, ale víc se unaví. Při nízké intenzitě trénují všichni zlehka.",
     "trainingAppliedNote": "Při posunu času se tým řídí plánem kromě dnů, kdy hraje zápas. Volné dny pomáhají hráčům s regenerací.",
     "criticalCondition": "Počet hráčů v kritické kondici (<25 %): {{count}}",
     "exhaustedPlayers": "Počet vyčerpaných hráčů (<40 %): {{count}}",

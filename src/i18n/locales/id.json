@@ -1059,7 +1059,7 @@
     "goalkeepersLabel": "Kiper",
     "recoveryNote": "Latihan pemulihan memperbaiki kondisi tanpa menguras tenaga.",
     "effectiveFocus": "Fokus",
-    "reserveSessions": "Pada intensitas Sedang atau Tinggi, pemain di luar perkiraan Starting XI dengan kondisi di atas 85% bisa berlatih dengan intensitas Tinggi. Mereka berkembang lebih cepat, tetapi lebih lelah. Pada intensitas Rendah, semua berlatih ringan.",
+    "reserveSessions": "Pada intensitas Sedang atau Tinggi, pemain di luar perkiraan Starting XI dengan kondisi di atas 85% bisa berlatih dengan intensitas Tinggi, bahkan sehari sebelum pertandingan. Mereka berkembang lebih cepat, tetapi lebih lelah. Pada intensitas Rendah, semua berlatih ringan.",
     "trainingAppliedNote": "Saat kamu memajukan waktu, tim mengikuti jadwal kecuali pada hari pertandingan. Hari istirahat membantu pemain memulihkan kondisi.",
     "criticalCondition": "{{count}} pemain dalam kondisi kritis (<25%)",
     "exhaustedPlayers": "{{count}} pemain kelelahan (<40%)",
