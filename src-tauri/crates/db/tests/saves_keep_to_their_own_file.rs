@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 use db::save_index::{SaveEntry, SaveIndex, load_index, write_index};
 use db::save_manager::SaveManager;
+use domain::stats::StatsState;
 
 const SAVE_ID: &str = "9b783b8b-aaf6-4d49-af7d-9f89a13ab4d4";
 /// Later than any time a test run stamps.
@@ -279,4 +280,125 @@ fn listing_during_play_does_not_send_the_career_to_another_copy() {
         .expect("the index reads")
         .expect("an index");
     assert_eq!(index.saves.len(), 1);
+}
+
+/// A career in play from its own file, while the list has since come to name a newer copy of it that
+/// holds no match statistics.
+struct CopyListedDuringPlay {
+    _dir: tempfile::TempDir,
+    manager: SaveManager,
+    own: PathBuf,
+    copy: PathBuf,
+    copy_before: Vec<u8>,
+    matches_played: usize,
+}
+
+impl CopyListedDuringPlay {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().expect("a temp dir");
+        let elsewhere = dir.path().join("elsewhere");
+        let made = elsewhere.join(format!("{SAVE_ID}.db"));
+        v020_save_at(&made);
+        let mut maker = SaveManager::init(&elsewhere).expect("the folder opens");
+        let (game, _) = maker.load_career(SAVE_ID).expect("the career loads");
+        maker
+            .save_game_with_stats(&game, &StatsState::default(), SAVE_ID)
+            .expect("the copy is saved with no statistics");
+        rusqlite::Connection::open(&made)
+            .expect("the copy opens")
+            .execute("UPDATE game_meta SET last_played_at = ?1", [LATER])
+            .expect("the copy is played later");
+
+        let saves = dir.path().join("saves");
+        let own = saves.join(format!("{SAVE_ID}.db"));
+        v020_save_at(&own);
+        let mut manager = SaveManager::init(&saves).expect("the saves folder opens");
+        let (_, stats) = manager.load_career(SAVE_ID).expect("the career loads");
+        assert!(!stats.team_matches.is_empty());
+        let copy = saves.join("copy.db");
+        fs::copy(&made, &copy).expect("the copy");
+        fs::remove_file(saves.join("save_index.json")).expect("the list goes");
+        manager.reread_index().expect("the list is made again");
+        assert_eq!(manager.list_saves()[0].db_filename, "copy.db");
+        Self {
+            copy_before: fs::read(&copy).expect("the copy's bytes"),
+            matches_played: stats.team_matches.len(),
+            _dir: dir,
+            manager,
+            own,
+            copy,
+        }
+    }
+
+    fn assert_the_copy_is_as_it_was(&self) {
+        assert!(
+            fs::read(&self.copy).expect("the copy's bytes") == self.copy_before,
+            "the career was saved over the other copy"
+        );
+    }
+}
+
+/// Given a career in play, and a list that has since come to name another copy of it
+/// When its statistics are read
+/// Then they are those of the career in play
+#[test]
+fn statistics_are_read_from_the_file_in_play() {
+    let playing = CopyListedDuringPlay::new();
+
+    let stats = playing
+        .manager
+        .load_stats_state(SAVE_ID)
+        .expect("its stats");
+
+    assert_eq!(stats.team_matches.len(), playing.matches_played);
+}
+
+/// Given a career in play, and a list that has since come to name another copy of it
+/// When its statistics alone are saved
+/// Then they go to the file in play, and the copy is as it was
+#[test]
+fn statistics_are_saved_to_the_file_in_play() {
+    let mut playing = CopyListedDuringPlay::new();
+    let mut stats = playing
+        .manager
+        .load_stats_state(SAVE_ID)
+        .expect("its stats");
+    stats.team_matches.pop();
+    stats.player_matches.clear();
+
+    playing
+        .manager
+        .save_stats_state(&stats, SAVE_ID)
+        .expect("the statistics are saved");
+
+    playing.assert_the_copy_is_as_it_was();
+    let saved = playing
+        .manager
+        .load_stats_state(SAVE_ID)
+        .expect("its stats");
+    assert_eq!(saved.team_matches.len(), playing.matches_played - 1);
+}
+
+/// Given a career in play, and a list that has since come to name another copy of it
+/// When the game alone is saved
+/// Then it goes to the file in play, and the copy is as it was
+#[test]
+fn the_game_alone_is_saved_to_the_file_in_play() {
+    let mut playing = CopyListedDuringPlay::new();
+    let elsewhere = tempfile::tempdir().expect("a temp dir");
+    v020_save_at(&elsewhere.path().join(format!("{SAVE_ID}.db")));
+    let mut game = SaveManager::init(elsewhere.path())
+        .expect("the folder opens")
+        .load_game(SAVE_ID)
+        .expect("a career to save");
+    game.manager.first_name = "Played On".to_string();
+    game.sync_user_manager_record();
+
+    playing
+        .manager
+        .save_game(&game, SAVE_ID)
+        .expect("the career is saved");
+
+    playing.assert_the_copy_is_as_it_was();
+    assert_eq!(first_name_in(&playing.own), "Played On");
 }
