@@ -275,44 +275,45 @@ pub fn install_package(
     path: String,
 ) -> Result<ofm_core::generator::PackageInfo, String> {
     info!("[cmd] install_package: path={}", path);
-    let src = std::path::Path::new(&path);
+    install_package_internal(
+        std::path::Path::new(&path),
+        &packages_dir(&app_handle)?,
+        package_assets_dir(&app_handle).ok().as_deref(),
+        &app_handle.package_info().version,
+    )
+}
 
-    // Reject archives that exceed the on-disk size limit before doing any I/O.
-    let src_size = std::fs::metadata(src).map(|m| m.len()).unwrap_or(0);
-    if src_size > ofm_core::generator::MAX_ARCHIVE_BYTES {
+fn install_package_internal(
+    src: &std::path::Path,
+    packages_dir: &std::path::Path,
+    assets_root: Option<&std::path::Path>,
+    game_version: &semver::Version,
+) -> Result<ofm_core::generator::PackageInfo, String> {
+    // Validation also accepts project directories. Only archives can be installed.
+    if !src.is_file() {
+        return Err("be.error.package.noManifest".to_string());
+    }
+    if src
+        .metadata()
+        .is_ok_and(|m| m.len() > ofm_core::generator::MAX_ARCHIVE_BYTES)
+    {
         return Err("be.error.package.archiveTooLarge".to_string());
     }
 
-    let meta = ofm_core::generator::read_package_manifest_from_ofm(src)
+    // Only a new install gets the CLI's full checks. Installed archives can predate
+    // the manifest requirements and must remain visible and playable.
+    let (mut package, errors) = ofm_core::generator::check_world_package_on_bases(src, &[]);
+    if !errors.is_empty() {
+        return Err(super::game::first_package_error_message(&errors));
+    }
+    let meta = package
+        .meta
+        .take()
         .ok_or_else(|| "be.error.package.noManifest".to_string())?;
+    check_game_min_version(&meta.game_min_version, game_version)?;
+    let id = meta.id;
 
-    check_game_min_version(&meta.game_min_version, &app_handle.package_info().version)?;
-
-    let id = if meta.id.is_empty() {
-        src.file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or("unknown")
-            .to_string()
-    } else {
-        meta.id.clone()
-    };
-    // The id (from the package manifest) becomes a filename under packages_dir,
-    // so reject traversal tokens before it is ever joined into a path.
-    validate_package_id(&id)?;
-
-    // Validate before copying: surface extraction errors (symlinks, zip-slip, size) and
-    // cross-reference errors (unknown country, unknown team) before the file is installed.
-    let (package, validation_errors) = ofm_core::generator::load_world_package_from_ofm(src);
-    if let Some(err) = validation_errors.first() {
-        return Err(err.code.clone());
-    }
-    let ref_errors = ofm_core::generator::validate_references(&package);
-    if let Some(err) = ref_errors.first() {
-        return Err(err.code.clone());
-    }
-
-    let packages_dir = packages_dir(&app_handle)?;
-    std::fs::create_dir_all(&packages_dir)
+    std::fs::create_dir_all(packages_dir)
         .map_err(|_| "be.error.package.installFailed".to_string())?;
 
     let dest = packages_dir.join(format!("{id}.ofm"));
@@ -324,8 +325,8 @@ pub fn install_package(
     // that path — so a package uninstalled and reinstalled after the save was
     // made would otherwise leave every club in it on a generated crest forever.
     // Best effort, exactly as at world load: the world still plays without art.
-    if let Ok(assets_root) = package_assets_dir(&app_handle) {
-        extract_assets_for_package(&dest, &assets_root, &id);
+    if let Some(assets_root) = assets_root {
+        extract_assets_for_package(&dest, assets_root, &id);
     }
 
     let logo_data_url = meta
@@ -389,7 +390,7 @@ pub(crate) fn list_installed_packages_in(
 ///
 /// The rule itself lives in `ofm_core` so the editor and the CLI refuse the same
 /// ids while the author can still change them; this wrapper only turns it into
-/// the message the install dialog shows. That message names the id, because the
+/// the message the stack loader shows. That message names the id, because the
 /// previous generic "invalid package" gave a modder nothing to act on (#414).
 pub(crate) fn validate_package_id(id: &str) -> Result<(), String> {
     if ofm_core::generator::is_valid_package_id(id) {
@@ -970,6 +971,62 @@ mod tests {
             root.join("staying/assets/images/badge.png").exists(),
             "another package's assets must be untouched",
         );
+    }
+
+    /// Given a working installation, when a replacement fails manifest or format
+    /// validation, then install returns the CLI finding and preserves the old files.
+    #[test]
+    fn install_validates_as_fully_as_validate() {
+        use ofm_core::generator::{export_directory_to_ofm, stack_check};
+        use serde_json::json;
+
+        let temp = TempCommandDir::new();
+        let source = temp.path().join("source");
+        let archive = temp.path().join("candidate.ofm");
+        let packages = temp.path().join("packages");
+        let assets = temp.path().join("art");
+        let badge = source.join("assets/images/badge.png");
+        fs::create_dir_all(badge.parent().unwrap()).unwrap();
+        fs::write(&badge, b"old").unwrap();
+        let manifest = json!({
+            "schema": "world", "id": "league", "name": "League", "version": "1.0.0",
+            "license": "CC0-1.0", "formatVersion": 1
+        });
+        let install = |meta: &serde_json::Value| {
+            fs::write(source.join("package.json"), meta.to_string()).unwrap();
+            export_directory_to_ofm(&source, &archive).unwrap();
+            super::install_package_internal(&archive, &packages, Some(&assets), &game("1.0.0"))
+        };
+        assert_eq!(install(&manifest).unwrap().id, "league");
+        let installed = packages.join("league.ofm");
+        let original = fs::read(&installed).unwrap();
+        fs::write(&badge, b"new").unwrap();
+        for (field, value, key) in [
+            ("license", json!(""), "be.error.package.missingMetadata"),
+            ("id", json!(""), "be.error.package.missingId"),
+            ("id", json!("CON"), "be.error.package.invalidPackageId"),
+            (
+                "formatVersion",
+                json!(999),
+                "be.error.package.unsupportedFormatVersion",
+            ),
+        ] {
+            let mut broken = manifest.clone();
+            broken[field] = value;
+            let refusal = install(&broken).unwrap_err();
+            let cli = stack_check(&archive, &[]);
+            assert_eq!(cli.errors[0].code, key);
+            assert_eq!(
+                refusal,
+                crate::commands::game::first_package_error_message(&cli.errors)
+            );
+            assert_eq!(fs::read(&installed).unwrap(), original);
+            assert_eq!(fs::read_dir(&packages).unwrap().count(), 1);
+            assert_eq!(
+                fs::read(assets.join("league/assets/images/badge.png")).unwrap(),
+                b"old"
+            );
+        }
     }
 
     #[test]
