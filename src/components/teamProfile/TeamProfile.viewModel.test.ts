@@ -191,6 +191,8 @@ describe("TeamProfile.viewModel", () => {
       buildTeamProfileViewModel(createTeam({ id }), game, null, cannedPositionTable());
 
     expect(profile("other").totalWages).toBeNull();
+    // A rival with no players has no hidden wage to give it away: his bill is still not ours to read.
+    expect(profile("empty").totalWages).toBeNull();
     expect(profile("team-1").totalWages).toBe(36000);
   });
 
