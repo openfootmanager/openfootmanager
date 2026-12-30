@@ -3427,3 +3427,6 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod date_tests;
