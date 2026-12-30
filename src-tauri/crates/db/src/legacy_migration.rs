@@ -162,11 +162,6 @@ fn migrate_single_save(
     ofm_core::football_identity::upgrade_game_football_identities(&mut game);
     game.promote_legacy_league();
 
-    // This import writes the current format directly, bypassing read_career.
-    // Legacy JSON has no fee journal, so remaining + net spend is unchanged.
-    ofm_core::end_of_season::backfill_last_season_rollover(&mut game);
-    ofm_core::transfers::lift_transfer_budgets_by_settled_spend(&mut game);
-
     save_manager.create_save(&game, &row.name)
 }
 
