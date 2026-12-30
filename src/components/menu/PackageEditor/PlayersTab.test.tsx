@@ -503,6 +503,17 @@ describe("PlayersTab as a table", () => {
   });
 
   /**
+   * Given a nationality that happens to be the name of something every object inherits
+   * When the list is read
+   * Then his row is drawn with it as written, so the author can open it and put it right.
+   */
+  it("draws a row whose nationality is an inherited property's name", () => {
+    renderTab({ players: [{ ...written, nationality: "constructor" }] });
+
+    expect(within(rowOf("Ana")).getByText("constructor")).toBeInTheDocument();
+  });
+
+  /**
    * Given a player whose package writes no age, overall or value
    * When the list is read
    * Then each is a dash: the game will decide them.
