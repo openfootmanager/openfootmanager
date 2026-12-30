@@ -590,6 +590,43 @@ describe("PlayersTab as a table", () => {
   });
 
   /**
+   * Given a package where two players share an id, and a delete asked of the first
+   * When the search is replaced in one go, so the second takes his place in the list
+   * Then nothing asks to be confirmed: the question was about the first player.
+   */
+  it("does not carry a delete question over to another player with the same id", () => {
+    const onDelete = vi.fn();
+    renderTab({ players: [written, { ...written, name: "Bo" }], onDelete });
+    const search = (text: string) =>
+      fireEvent.change(screen.getByRole("textbox", { name: "worldEditor.searchPlayers" }), {
+        target: { value: text },
+      });
+
+    search("ana");
+    fireEvent.click(screen.getByTitle("worldEditor.deletePlayer"));
+    expect(screen.getByTitle("common.confirmDelete")).toBeInTheDocument();
+    search("bo");
+
+    expect(rowOf("Bo")).toBeInTheDocument();
+    expect(screen.queryByTitle("common.confirmDelete")).not.toBeInTheDocument();
+    expect(onDelete).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Given two players who share an id, both listed
+   * When the arrow key moves down from the first
+   * Then focus is on the second: each is a row of his own.
+   */
+  it("moves between two players who share an id with the arrow keys", () => {
+    renderTab({ players: [written, { ...written, name: "Bo" }] });
+    rowOf("Ana").focus();
+
+    fireEvent.keyDown(rowOf("Ana"), { key: "ArrowDown" });
+
+    expect(rowOf("Bo")).toHaveFocus();
+  });
+
+  /**
    * Given a row
    * When its delete button is pressed
    * Then it asks first, and only the confirmation deletes.

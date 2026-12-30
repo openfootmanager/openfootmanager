@@ -8,7 +8,7 @@ import { PLAYERS_OPENING_QUERY } from "../../players/playersOpeningQuery";
 import type { PlayersPageQuery } from "../../../services/playersService";
 import { useAssetDataUrl } from "../../../hooks/useAssetDataUrl";
 import { displayMoneyToBase, formatVal, localDateIso } from "../../../lib/valueFormatting";
-import { entityRowKey } from "./helpers";
+import { entityRowKey, repeatedIds } from "./helpers";
 import {
   EntityListFooter,
   EntityListShell,
@@ -286,6 +286,8 @@ export function PlayersTab({
   const today = localDateIso();
 
   const teamNames = useMemo(() => buildTeamNameMap(teams), [teams]);
+  // Of the whole package: a twin the filters hide is a twin all the same.
+  const repeated = useMemo(() => repeatedIds(players), [players]);
   const { scoped, filtered, leftOut } = useMemo(
     () =>
       filterPlayerRows({
@@ -353,7 +355,7 @@ export function PlayersTab({
         {filtered.length > 0 && <PlayerHeader />}
         <EntityRowList
           rows={filtered}
-          itemKey={({ player }) => entityRowKey(player)}
+          itemKey={({ player }) => entityRowKey(player, repeated)}
           label={youthOnly ? t("worldEditor.sectionYouth") : t("worldEditor.sectionPlayers")}
           selectedIndex={selectedIndex}
           // Searching or filtering changes which rows the list holds: it goes back to its first.

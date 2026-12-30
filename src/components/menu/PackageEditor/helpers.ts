@@ -259,9 +259,20 @@ export function toSlug(name: string): string {
     .slice(0, 64);
 }
 
-/** The key each blank-id record was given, by object identity (see [`entityRowKey`]). */
-const blankIdKeys = new WeakMap<object, string>();
-let blankIdKeyCount = 0;
+/** The key each record its id cannot name was given, by object identity (see [`entityRowKey`]). */
+const identityKeys = new WeakMap<object, string>();
+let identityKeyCount = 0;
+
+/** The ids more than one record carries, in a package still to be repaired. */
+export function repeatedIds(records: readonly { id: string }[]): ReadonlySet<string> {
+  const seen = new Set<string>();
+  const repeated = new Set<string>();
+  for (const { id } of records) {
+    if (seen.has(id)) repeated.add(id);
+    else seen.add(id);
+  }
+  return repeated;
+}
 
 /**
  * React key for an entity row in the editor's lists.
@@ -280,15 +291,18 @@ let blankIdKeyCount = 0;
  * keeps every row it did not touch as the same object through inserts, deletes
  * and undo, so the key follows the record, not its position. The `#` prefix is
  * one `toSlug` can never emit, so a generated id cannot collide with it.
+ *
+ * An id two records share names neither, so a list that passes its `repeated` ids has those records
+ * keyed the same way: a delete asked of one is never confirmed on the other. A record keyed by its
+ * object stays so while it is that object, even once its twin is gone.
  */
-export function entityRowKey(record: { id: string }): string {
-  if (record.id) return `id:${record.id}`;
-  let key = blankIdKeys.get(record);
-  if (key === undefined) {
-    blankIdKeyCount += 1;
-    key = `#row-${blankIdKeyCount}`;
-    blankIdKeys.set(record, key);
-  }
+export function entityRowKey(record: { id: string }, repeated?: ReadonlySet<string>): string {
+  const given = identityKeys.get(record);
+  if (given !== undefined) return given;
+  if (record.id && !repeated?.has(record.id)) return `id:${record.id}`;
+  identityKeyCount += 1;
+  const key = `#row-${identityKeyCount}`;
+  identityKeys.set(record, key);
   return key;
 }
 
