@@ -190,7 +190,7 @@ impl Position {
     ///
     /// The four coarse buckets are the legacy position groups, and they admit
     /// every role of every granular position beneath them — a squad generated
-    /// today is entirely coarse (`generation.rs` hands out `Goalkeeper`,
+    /// today is entirely coarse (`generation/slots.rs` hands out `Goalkeeper`,
     /// `Defender`, `Midfielder`, `Forward` and nothing finer), so these are the
     /// arms that get the most use, not the least.
     pub fn valid_roles(&self) -> &'static [crate::team::PlayerRole] {
@@ -937,7 +937,9 @@ pub enum PlayerTrait {
     Engine,          // stamina >= 85 && pace >= 70 && teamwork >= 75
     SetPieceSpecialist, // passing >= 80 && shooting >= 75 && vision >= 75
     // Potential / Star
-    Wonderkid, // age <= 20 && an S-tier ceiling (potential >= 81) && (potential - ovr) >= 14; see ofm_core::player_rating::qualifies_for_wonderkid
+    // The stored trait uses true potential. The profile applies the same rule to the club's
+    // estimate. See ofm_core::player_rating::qualifies_for_wonderkid and PotentialOpinion::of.
+    Wonderkid,
 }
 
 /// Derive traits purely from a player's attributes (position-independent).

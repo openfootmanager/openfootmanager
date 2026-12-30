@@ -1,8 +1,16 @@
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import {
+  type CompetitionField,
+  previewParticipantCount,
+} from "../../../services/packageEditorService";
 import { useTranslation } from "react-i18next";
 import { Trophy } from "lucide-react";
 import type { CompetitionDef } from "./types";
 
 interface CompetitionPreviewCardProps {
+  field: CompetitionField;
+  editingIndex?: number | null;
+  idPending?: boolean;
   competition: CompetitionDef;
   logoDataUrl: string | null;
 }
@@ -22,11 +30,75 @@ const MONTH_NAMES = [
   "Dec",
 ];
 
-export function CompetitionPreviewCard({ competition, logoDataUrl }: CompetitionPreviewCardProps) {
+function ParticipantCount({
+  field,
+  competition,
+  editingIndex = null,
+  idPending,
+}: Omit<CompetitionPreviewCardProps, "logoDataUrl">) {
   const { t } = useTranslation();
+  const [participantCount, setParticipantCount] = useState<number | null>(null);
+  // Logo saves can replace the project arrays without changing any selector inputs.
+  const fieldKey = useMemo(
+    () =>
+      JSON.stringify([
+        field.teams.map(({ id, country, reputationRange }) => [id, country, reputationRange]),
+        field.countries.map(({ id, confederation }) => [id, confederation]),
+        field.confederations.map(({ id }) => id),
+        field.competitions.map(({ id, participants }, index) =>
+          index === editingIndex ? null : [id, participants],
+        ),
+      ]),
+    [field, editingIndex],
+  );
+  const draftKey = JSON.stringify([competition.id, competition.participants]);
+  const answered = useRef<{ fieldKey: string; draftKey: string } | null>(null);
+  const request = useEffectEvent(() => previewParticipantCount(field, competition, editingIndex));
+  useEffect(() => {
+    if (idPending) return;
+    if (answered.current?.fieldKey === fieldKey && answered.current.draftKey === draftKey) return;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const count = await request();
+        if (cancelled) return;
+        answered.current = { fieldKey, draftKey };
+        setParticipantCount(count);
+      } catch {
+        // Incomplete drafts may not deserialize yet.
+        if (cancelled) return;
+        answered.current = null;
+        setParticipantCount(null);
+      }
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [fieldKey, draftKey, idPending]);
 
-  const participantCount =
-    competition.participants.explicit?.length ?? competition.participants.selector?.count ?? null;
+  return (
+    <output className="text-caption text-fg-muted empty:sr-only">
+      {participantCount !== null && (
+        <>
+          <span className="uppercase tracking-wide">
+            {t("worldEditor.competitionExplicitTeams")}{" "}
+          </span>
+          <span className="text-fg font-mono">{participantCount}</span>
+        </>
+      )}
+    </output>
+  );
+}
+
+export function CompetitionPreviewCard({
+  competition,
+  logoDataUrl,
+  field,
+  editingIndex,
+  idPending,
+}: CompetitionPreviewCardProps) {
+  const { t } = useTranslation();
 
   return (
     <div className="rounded-2xl border border-gray-200 dark:border-navy-600 overflow-hidden bg-white dark:bg-navy-700 shadow-sm select-none">
@@ -78,15 +150,17 @@ export function CompetitionPreviewCard({ competition, logoDataUrl }: Competition
           </span>
         </div>
 
-        {/* Participants */}
-        {participantCount !== null && (
-          <div className="text-[11px] text-gray-500 dark:text-gray-400">
-            <span className="uppercase tracking-wide">
-              {t("worldEditor.competitionExplicitTeams")}{" "}
-            </span>
-            <span className="text-gray-700 dark:text-gray-200 font-mono">{participantCount}</span>
-          </div>
-        )}
+        {/* The form remounts on a new edit session. An id suggestion belongs to the same draft. */}
+        <ParticipantCount
+          key={JSON.stringify([
+            editingIndex === undefined ? competition.id : editingIndex,
+            field.packageType,
+          ])}
+          competition={competition}
+          field={field}
+          editingIndex={editingIndex}
+          idPending={idPending}
+        />
 
         {/* Region / Country */}
         {(competition.regionId || competition.countryId) && (

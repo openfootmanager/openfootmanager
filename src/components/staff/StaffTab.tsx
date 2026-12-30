@@ -321,7 +321,7 @@ export default function StaffTab({ gameState, onGameUpdate, onNavigate }: StaffT
                           </span>
                           {staff.team_id && view === "available" && (
                             <span className="ml-1.5">
-                              @ {getTeamName(gameState?.teams ?? [], staff.team_id)}
+                              @ {getTeamName(gameState?.teams ?? [], staff.team_id, t)}
                             </span>
                           )}
                         </p>

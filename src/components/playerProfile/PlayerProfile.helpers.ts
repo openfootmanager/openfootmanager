@@ -1,5 +1,5 @@
 import { formatDate } from "../../lib/dateFormatting";
-import type { GamePlayerData, TeamData } from "../../store/gameStore";
+import type { GamePlayerData } from "../../store/gameStore";
 import type { TOptions } from "i18next";
 import type { CompetitionSeasonPhase } from "../../store/generated/CompetitionSeasonPhase";
 import { weeklyWageAmount } from "../../lib/finance";
@@ -66,21 +66,6 @@ export interface PlayerAdvancedStatsSummary {
     interceptions: PlayerAdvancedMetric;
     foulsCommitted: PlayerAdvancedMetric;
   };
-}
-
-export function getPlayerTeamName(
-  teams: TeamData[],
-  teamId: string | null,
-  labels: {
-    freeAgent: string;
-    unknown: string;
-  },
-): string {
-  if (!teamId) {
-    return labels.freeAgent;
-  }
-
-  return teams.find((team) => team.id === teamId)?.name ?? labels.unknown;
 }
 
 export function formatPlayerMarketValue(value: number): string {

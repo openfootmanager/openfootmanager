@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import type { PlayerData, TeamData } from "../../store/gameStore";
+import type { PlayerData } from "../../store/gameStore";
 import { useSettingsStore } from "../../store/settingsStore";
 import {
   buildPlayerAdvancedStats,
@@ -9,39 +9,8 @@ import {
   formatProfileDay,
   formatYearsLeft,
   getAttributeColorClass,
-  getPlayerTeamName,
   resolvePlayerInjuryName,
 } from "./PlayerProfile.helpers";
-
-function createTeam(overrides: Partial<TeamData> = {}): TeamData {
-  return {
-    id: "team-1",
-    name: "Alpha FC",
-    short_name: "ALP",
-    country: "GB",
-    city: "London",
-    stadium_name: "Alpha Ground",
-    stadium_capacity: 30000,
-    finance: 500000,
-    manager_id: "manager-1",
-    reputation: 50,
-    wage_budget: 50000,
-    transfer_budget: 250000,
-    season_income: 0,
-    season_expenses: 0,
-    formation: "4-4-2",
-    play_style: "Balanced",
-    training_focus: "General",
-    training_intensity: "Balanced",
-    training_schedule: "Balanced",
-    founded_year: 1900,
-    colors: { primary: "#000000", secondary: "#ffffff" },
-    starting_xi_ids: [],
-    form: [],
-    history: [],
-    ...overrides,
-  };
-}
 
 const originalSettings = useSettingsStore.getState().settings;
 const originalCurrency = useSettingsStore.getState().currency;
@@ -135,29 +104,6 @@ function createPlayer(overrides: Partial<PlayerData> = {}): PlayerData {
 }
 
 describe("PlayerProfile.helpers", (): void => {
-  it("resolves the player team name with free-agent and unknown fallbacks", (): void => {
-    const teams = [createTeam()];
-
-    expect(
-      getPlayerTeamName(teams, "team-1", {
-        freeAgent: "Free Agent",
-        unknown: "Unknown",
-      }),
-    ).toBe("Alpha FC");
-    expect(
-      getPlayerTeamName(teams, null, {
-        freeAgent: "Free Agent",
-        unknown: "Unknown",
-      }),
-    ).toBe("Free Agent");
-    expect(
-      getPlayerTeamName(teams, "team-2", {
-        freeAgent: "Free Agent",
-        unknown: "Unknown",
-      }),
-    ).toBe("Unknown");
-  });
-
   it("formats market values across value ranges", (): void => {
     expect(formatPlayerMarketValue(999)).toBe("€999");
     expect(formatPlayerMarketValue(125000)).toBe("€125K");

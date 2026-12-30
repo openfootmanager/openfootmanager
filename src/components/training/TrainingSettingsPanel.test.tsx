@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+import type { TrainingFocus } from "../../store/generated/TrainingFocus";
 import type { TrainingFocusAttributesData } from "../../store/types";
 import TrainingSettingsPanel from "./TrainingSettingsPanel";
 
@@ -41,7 +42,7 @@ vi.mock("react-i18next", () => ({
 }));
 
 function focus(
-  name: string,
+  name: TrainingFocus,
   outfield: string[],
   goalkeeper: string[] = outfield,
 ): TrainingFocusAttributesData {
@@ -49,7 +50,7 @@ function focus(
 }
 
 function renderPanel(
-  currentFocus: string,
+  currentFocus: TrainingFocus,
   focusAttributes: Record<string, TrainingFocusAttributesData>,
 ) {
   return render(

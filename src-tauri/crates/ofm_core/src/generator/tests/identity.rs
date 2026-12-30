@@ -16,7 +16,7 @@ fn a_generated_squad_is_given_something_to_do() {
     let mut tdef = test_team_def();
     tdef.play_style = "Possession".to_string();
     let names_def = default_names_definition();
-    let country_codes = generation::nationality_distribution();
+    let country_codes = generation::names::nationality_distribution();
 
     let reputations = reputation_scale_of(std::slice::from_ref(&tdef));
 

@@ -93,7 +93,7 @@ export function TransferBidForm({
               {bidTarget.full_name}
             </p>
             <p className="text-xs text-gray-400">
-              {getTeamName(teams, bidTarget.team_id)} •{" "}
+              {getTeamName(teams, bidTarget.team_id, t)} •{" "}
               {t("transfers.playerValue", {
                 value: formatExactMoney(bidTarget.market_value),
               })}

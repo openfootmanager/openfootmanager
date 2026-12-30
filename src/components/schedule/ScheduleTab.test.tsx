@@ -2,11 +2,11 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { assert, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 
-import type { FixtureData, GameStateData, TeamData } from "../../store/gameStore";
+import type { FixtureData, GameStateData } from "../../store/gameStore";
 import type { MatchdayGroup, ScheduleSlice } from "../../services/scheduleService";
 import { formatMatchDate } from "../../lib/dateFormatting";
 import ScheduleTab from "./ScheduleTab";
-import { createSeasonContext } from "../../test-utils/factories";
+import { createSeasonContext, createTeam as makeTeam } from "../../test-utils/factories";
 import { tableOrderCases } from "../../test-utils/tableOrder";
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -66,36 +66,6 @@ vi.mock("react-i18next", () => ({
 const mockedInvoke = vi.mocked(invoke);
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
-
-function makeTeam(overrides: Partial<TeamData> = {}): TeamData {
-  return {
-    id: "team-1",
-    name: "Alpha FC",
-    short_name: "ALP",
-    country: "GB",
-    city: "London",
-    stadium_name: "Alpha Ground",
-    stadium_capacity: 30000,
-    finance: 500000,
-    manager_id: "manager-1",
-    reputation: 50,
-    wage_budget: 50000,
-    transfer_budget: 250000,
-    season_income: 0,
-    season_expenses: 0,
-    formation: "4-4-2",
-    play_style: "Balanced",
-    training_focus: "General",
-    training_intensity: "Balanced",
-    training_schedule: "Balanced",
-    founded_year: 1900,
-    colors: { primary: "#000000", secondary: "#ffffff" },
-    starting_xi_ids: [],
-    form: [],
-    history: [],
-    ...overrides,
-  };
-}
 
 function makeFixture(overrides: Partial<FixtureData> = {}): FixtureData {
   return {
@@ -419,6 +389,16 @@ describe("ScheduleTab", () => {
     expect(onSelectTeam).toHaveBeenCalledWith("team-2");
   });
 
+  /** Given the schedule, when standings open, then the first column announces a league place. */
+  it("names the schedule rank column with the table position label", async () => {
+    render(<ScheduleTab gameState={makeGameState(true)} onSelectTeam={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Standings" }));
+
+    expect(
+      await screen.findByRole("columnheader", { name: "endOfSeason.position" }),
+    ).toBeInTheDocument();
+  });
+
   /** Given the active competition, when standings open, then the rows follow league order. */
   it.each(tableOrderCases())("uses $rule in the schedule", async ({ standings, order }) => {
     const game = makeGameState(true);
@@ -433,7 +413,8 @@ describe("ScheduleTab", () => {
     expect(clubs.map((cell) => cell.textContent)).toEqual(order);
   });
 
-  it("marks promotion and relegation zones in standings", async () => {
+  /** Given a mid-table berth, when standings open, then only the supplied places are marked. */
+  it("draws the supplied places in the schedule table", async () => {
     const state = makeGameState(true);
     const standing = (teamId: string, points: number) => ({
       team_id: teamId,
@@ -449,6 +430,7 @@ describe("ScheduleTab", () => {
       {
         id: "eng-1",
         name: "First Division",
+        zones: { promotion: [2], relegation: [3, 4] },
         season: 1,
         country_id: "ENG",
         priority: 0,
@@ -477,11 +459,10 @@ describe("ScheduleTab", () => {
     render(<ScheduleTab gameState={state} onSelectTeam={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: /Standings/i }));
 
-    await waitFor(() => {
-      expect(screen.getByTestId("standings-relegation-team-4")).toBeInTheDocument();
-    });
-    expect(screen.queryByTestId("standings-relegation-team-3")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("standings-promotion-team-1")).not.toBeInTheDocument();
+    expect(await screen.findByRole("cell", { name: "4 Relegation" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "3 Relegation" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "2 Promotion" })).toBeInTheDocument();
+    expect(screen.queryByRole("cell", { name: /^1 / })).not.toBeInTheDocument();
     expect(screen.getByText("Relegation")).toBeInTheDocument();
   });
 
