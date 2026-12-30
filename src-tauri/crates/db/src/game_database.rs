@@ -710,7 +710,7 @@ mod tests {
         );
 
         assert!(std::fs::read(&path).unwrap() == before, "the file changed");
-        assert!(before_upgrade::bytes_kept(&path).is_some());
+        before_upgrade::assert_one_copy_holds(&path, &before);
     }
 
     /// Given an older save whose tables refuse what the upgrade writes to them
@@ -735,7 +735,7 @@ mod tests {
         assert_eq!(GameDatabase::open(&path).err(), Some(told.i18n_key()));
 
         assert!(std::fs::read(&path).unwrap() == before, "the file changed");
-        assert!(before_upgrade::bytes_kept(&path).is_some());
+        before_upgrade::assert_one_copy_holds(&path, &before);
     }
 
     fn write_from_another_window(path: &Path) {

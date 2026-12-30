@@ -57,6 +57,10 @@ pub(crate) fn keep(save: &Path) -> Result<(), SaveLoadError> {
     let writes_before = change_counter_of(save);
     let staged =
         consistent_copy(save, &folder, &file_name).map_err(|failure| not_kept(&failure, save))?;
+    #[cfg(test)]
+    if let Some(spoil) = SPOIL.take() {
+        spoil(&staged);
+    }
     let kept = keep_staged(save, &staged, cut_short, writes_before);
     discard_staging(&staged);
     kept
@@ -453,6 +457,26 @@ fn not_kept(failure: &SnapshotFailure, save: &Path) -> SaveLoadError {
     }
 }
 
+/// TEST-ONLY: that one copy is kept of the career in the file `save`, and holds `as_it_was`.
+#[cfg(test)]
+pub(crate) fn assert_one_copy_holds(save: &Path, as_it_was: &[u8]) {
+    let copies = copies_of(save).unwrap();
+    assert_eq!(copies.len(), 1);
+    let dir = tempfile::tempdir().unwrap();
+    let original = dir.path().join("as-it-was.db");
+    fs::write(&original, as_it_was).unwrap();
+    assert!(
+        same_content(&original, &copies[0].path).unwrap(),
+        "the copy is not what the career was"
+    );
+}
+
+/// TEST-ONLY: what this thread's next copy goes through before it is checked.
+#[cfg(test)]
+thread_local! {
+    static SPOIL: std::cell::Cell<Option<fn(&Path)>> = const { std::cell::Cell::new(None) };
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -514,6 +538,32 @@ mod tests {
                 damaged.len()
             );
         }
+    }
+
+    /// Given a career v0.2.0 saved, and a disk that gives back another byte than the copy was
+    ///       written with
+    /// When the player loads it
+    /// Then it is refused as it was, and nothing of that copy is left.
+    #[test]
+    fn a_career_whose_copy_is_damaged_is_not_upgraded() {
+        let (saves, career) = crate::v020_saves::v020_saves();
+        let before = fs::read(&career).unwrap();
+        fn change_a_byte(staged: &Path) {
+            let mut bytes = fs::read(staged).unwrap();
+            let near_the_end = bytes.len() - 2000;
+            bytes[near_the_end] ^= 1;
+            fs::write(staged, bytes).unwrap();
+        }
+        SPOIL.set(Some(change_a_byte));
+
+        let refused = crate::save_manager::SaveManager::init(saves.path())
+            .unwrap()
+            .load_game(crate::v020_saves::SAVE_ID);
+
+        assert_eq!(refused.err(), Some(SaveLoadError::CopyNotKept.i18n_key()));
+        assert!(fs::read(&career).unwrap() == before);
+        assert_eq!(fs::read_dir(saves.path().join(FOLDER)).unwrap().count(), 0);
+        assert!(SPOIL.take().is_none(), "no copy was made");
     }
 
     /// Given a copy that is not whole
