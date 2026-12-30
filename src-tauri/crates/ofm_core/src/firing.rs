@@ -56,8 +56,8 @@ pub fn warning_cause(pressure: &BoardPressure) -> WarningCause {
     }
 }
 
-/// What the user's board blames now: the record of the user's open stint.
-fn users_warning_cause(game: &Game, team_id: &str) -> WarningCause {
+/// What the user's board blames now: the record of the user's open stint at `team_id`.
+pub(crate) fn users_warning_cause(game: &Game, team_id: &str) -> WarningCause {
     crate::board_state::open_stint_id(&game.board, &game.manager.id, team_id)
         .and_then(|stint_id| game.board.stints.iter().find(|stint| stint.id == stint_id))
         .map_or(WarningCause::Results, |stint| {

@@ -63,6 +63,8 @@ pub struct MandateProgress {
     /// The points the mandate counts: the club's table points for the whole edition, or the points
     /// from the matches the user answers for.
     pub points: u32,
+    /// The wins among those matches, to set beside the wins the board hopes for.
+    pub won: u32,
     /// The matches those points came from.
     pub played: u32,
     /// The mandate's matches still to play.
@@ -79,6 +81,9 @@ pub struct MandatePace {
     /// What the points must reach to be on course: the expected points less the mandate's
     /// tolerance pro rata.
     pub line: f64,
+    /// The fewest points that reach the line: what the verdict is read from, and what a screen
+    /// shows as the points to be on course from.
+    pub on_course_from: u32,
     pub on_course: bool,
 }
 
@@ -160,6 +165,7 @@ pub fn board_expectation(game: &Game) -> Option<BoardExpectationView> {
             earned: reading.earned,
             expected: reading.expected,
             line: reading.line,
+            on_course_from: reading.on_course_from,
             on_course: reading.on_course,
         },
         basis: basis(mandate),
@@ -182,17 +188,20 @@ fn progress(league: &League, stint: &Stint, mandate: &SeasonMandate) -> MandateP
         .iter()
         .position(|entry| entry.team_id == stint.club_id);
     let entry = index.map(|index| &table[index]);
-    let (points, played) = match mandate.kind {
-        MandateKind::FullEdition => entry.map_or((0, 0), |entry| (entry.points, entry.played)),
+    let (points, won, played) = match mandate.kind {
+        MandateKind::FullEdition => {
+            entry.map_or((0, 0, 0), |entry| (entry.points, entry.won, entry.played))
+        }
         MandateKind::Remaining => {
             let answered = crate::board_expectations::results_answered_for(league, stint);
-            (answered.points, answered.played)
+            (answered.points, answered.won, answered.played)
         }
     };
     MandateProgress {
         place: index.map(|index| index as u32 + 1),
         clubs: table.len() as u32,
         points,
+        won,
         played,
         remaining: mandate.games.saturating_sub(played),
     }
@@ -317,6 +326,7 @@ mod tests {
         });
         for entry in &mut league.standings {
             entry.played = 1;
+            entry.won = u32::from(entry.team_id == "a");
             entry.points = if entry.team_id == "a" { 3 } else { 0 };
         }
     }
@@ -324,7 +334,8 @@ mod tests {
     /// Given the user's edition one match in, won where 1.5 points were expected
     /// When the board's expectation is read
     /// Then it is the mandate as issued, the table's place and points, and the guard's own reading:
-    ///      3 earned against a line of 1.5 less half the tolerance of 0.5, so on course
+    ///      3 earned against a line of 1.5 less half the tolerance of 0.5, which 2 points reach, so
+    ///      on course
     #[test]
     fn the_view_is_the_mandate_the_table_and_the_guards_reading() {
         let mut game = season_ahead();
@@ -344,13 +355,35 @@ mod tests {
                 place: Some(1),
                 clubs: 2,
                 points: 3,
+                won: 1,
                 played: 1,
                 remaining: 1,
             }
         );
         assert_eq!((view.pace.judged, view.pace.earned), (1, 3));
         assert_eq!(view.pace.line, 1.25);
+        assert_eq!(view.pace.on_course_from, 2);
         assert!(view.pace.on_course);
+    }
+
+    /// Given the user's edition one match in, drawn
+    /// When the board's expectation is read
+    /// Then the match counts as played and brings a point, but it is no win
+    #[test]
+    fn a_draw_in_the_table_is_not_counted_as_a_win() {
+        let mut game = season_ahead();
+        let league = game.competitions.last_mut().unwrap();
+        for entry in &mut league.standings {
+            entry.played = 1;
+            entry.drawn = 1;
+            entry.points = 1;
+        }
+
+        let progress = board_expectation(&game)
+            .expect("the user has a mandate")
+            .progress;
+
+        assert_eq!((progress.points, progress.won, progress.played), (1, 0, 1));
     }
 
     /// Given the same edition before its first match
@@ -370,7 +403,7 @@ mod tests {
     /// Given the user took over mid-edition on a contract for the matches left, of 3 points from
     ///       2 matches, after the club had lost the first match under someone else
     /// When the board's expectation is read
-    /// Then it counts only the matches the user answers for: no points, none played, both left
+    /// Then it counts only the matches the user answers for: no points, no wins, none played, both left
     #[test]
     fn a_contract_for_the_matches_left_counts_only_the_users_matches() {
         let mut game = season_ahead();
@@ -411,10 +444,11 @@ mod tests {
         assert_eq!(
             (
                 view.progress.points,
+                view.progress.won,
                 view.progress.played,
                 view.progress.remaining
             ),
-            (0, 0, 1)
+            (0, 0, 0, 1)
         );
         assert_eq!(view.progress.place, Some(2));
     }
@@ -472,10 +506,32 @@ mod tests {
         (game, of_a)
     }
 
+    /// Given a contract for the 3 matches left, and the first of them drawn 1-1
+    /// When the board's expectation is read
+    /// Then the match counts as played and brings a point, but it is no win
+    #[test]
+    fn a_draw_after_a_takeover_is_not_counted_as_a_win() {
+        let (mut game, of_a) = taken_over_after_a_loss();
+        let league = game.competitions.last_mut().unwrap();
+        let drawn = &mut league.fixtures[of_a[1]];
+        drawn.status = FixtureStatus::Completed;
+        drawn.result = Some(MatchResult {
+            home_goals: 1,
+            away_goals: 1,
+            ..MatchResult::default()
+        });
+
+        let progress = board_expectation(&game)
+            .expect("the user has a contract")
+            .progress;
+
+        assert_eq!((progress.points, progress.won, progress.played), (1, 0, 1));
+    }
+
     /// Given a contract for the 3 matches left, and the first of them won 1-0 with no kick-off
     ///       expectation (a club could not field eleven, so the board judged nothing)
     /// When the board's expectation is read
-    /// Then the progress counts the win as played (3 points from 1, 2 to play), while the guard's
+    /// Then the progress counts the win (3 points, 1 win from 1 played, 2 to play), while the guard's
     ///      pace still has nothing judged
     #[test]
     fn a_takeovers_unjudged_result_still_counts_as_played() {
@@ -496,10 +552,11 @@ mod tests {
         assert_eq!(
             (
                 view.progress.points,
+                view.progress.won,
                 view.progress.played,
                 view.progress.remaining
             ),
-            (3, 1, 2)
+            (3, 1, 1, 2)
         );
         assert_eq!(view.pace.judged, 0);
     }

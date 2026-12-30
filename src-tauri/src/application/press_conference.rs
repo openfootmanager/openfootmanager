@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 
 use domain::league::{Fixture, MatchResult};
 use ofm_core::morale::apply_morale_change;
-use ofm_core::news::press_conference;
+use ofm_core::news::press_conference::{self, PressReaction};
 use rand::{Rng, RngExt};
 use serde::{Deserialize, Serialize};
 
@@ -70,10 +70,29 @@ pub fn hold_press_conference<R>(
     answers: &[PressConferenceAnswer],
     project: impl FnOnce(&Game, PressConferenceOutcome) -> R,
 ) -> Result<R, String> {
+    let reactions = press_reactions(answers)?;
     state.update_game_for(career, |game| {
-        let outcome = apply_press_conference(game, answers)?;
+        let outcome = apply_conference(game, answers, &reactions)?;
         Ok(project(game, outcome))
     })?
+}
+
+fn press_reactions(answers: &[PressConferenceAnswer]) -> Result<Vec<PressReaction>, String> {
+    if answers_a_question_twice(answers) {
+        return Err("be.error.liveMatch.pressQuestionAnsweredTwice".to_string());
+    }
+    answers
+        .iter()
+        .map(|answer| PressReaction::for_answer(&answer.response_id).map_err(str::to_owned))
+        .collect()
+}
+
+#[cfg(test)]
+pub fn apply_press_conference(
+    game: &mut Game,
+    answers: &[PressConferenceAnswer],
+) -> Result<PressConferenceOutcome, String> {
+    apply_conference(game, answers, &press_reactions(answers)?)
 }
 
 /// Applies a press conference to the game: individual morale, squad morale, and the news article.
@@ -81,14 +100,11 @@ pub fn hold_press_conference<R>(
 /// Every failure is resolved before the first mutation. `update_game` cannot roll back a closure
 /// that returns `Err`, so a check placed after a morale change would leave the squad's mood moved
 /// with no article to explain it.
-pub fn apply_press_conference(
+fn apply_conference(
     game: &mut Game,
     answers: &[PressConferenceAnswer],
+    reactions: &[PressReaction],
 ) -> Result<PressConferenceOutcome, String> {
-    if answers_a_question_twice(answers) {
-        return Err("be.error.liveMatch.pressQuestionAnsweredTwice".to_string());
-    }
-
     // Who is speaking, and about which match, both come from the game. When the caller sent them,
     // the article reported whatever it was handed: a result that never happened, or a club the
     // manager does not manage.
@@ -126,7 +142,7 @@ pub fn apply_press_conference(
         .collect();
 
     let mut rng = game.rng_today("press-conference");
-    let morale_delta = apply_morale_effects(game, &user_team_id, answers, &mut rng);
+    let morale_delta = apply_morale_effects(game, &user_team_id, answers, reactions, &mut rng);
     let article = conference_article(game, article_id, user_team_id, result, answers, &mut rng);
     game.news.push(article);
 
@@ -149,17 +165,17 @@ fn apply_morale_effects(
     game: &mut Game,
     user_team_id: &str,
     answers: &[PressConferenceAnswer],
+    reactions: &[PressReaction],
     rng: &mut impl Rng,
 ) -> i16 {
     let mut morale_delta: i16 = 0;
-    for answer in answers {
-        let response = answer.response_id.as_str();
+    for (answer, reaction) in answers.iter().zip(reactions) {
         // Saturating: this runs with the game mutex held, and an overflow panic on an absurdly
         // long list would poison it.
-        morale_delta = morale_delta.saturating_add(squad_morale_draw(response, rng));
+        morale_delta = morale_delta.saturating_add(reaction.squad_change(rng));
 
         if answer.question_id == "player_focus" && !answer.player_id.is_empty() {
-            let player_delta = named_player_morale_draw(response, rng);
+            let player_delta = reaction.player_change(rng);
             if let Some(player) = game
                 .players
                 .iter_mut()
@@ -179,32 +195,6 @@ fn apply_morale_effects(
         }
     }
     morale_delta
-}
-
-/// What a response does to the whole squad, by its stable identifier.
-fn squad_morale_draw(response_id: &str, rng: &mut impl Rng) -> i16 {
-    match response_id {
-        "humble" | "fair" | "positive" | "focused" | "grateful" | "patience" | "appreciate"
-        | "understand" => rng.random_range(1..=3),
-        "confident" | "ambitious" | "shared" => rng.random_range(2..=5),
-        "defiant" | "frustrated" => rng.random_range(-2..=2),
-        "curt" | "evasive" => rng.random_range(-3..=0),
-        "accept" | "detailed" | "apologize" => rng.random_range(0..=2),
-        "deflect" => rng.random_range(-1..=1),
-        "praise" => rng.random_range(3..=6),
-        "demanding" => rng.random_range(-2..=3),
-        _ => 0,
-    }
-}
-
-/// What a response to a question about one player does to that player, besides the squad's change.
-fn named_player_morale_draw(response_id: &str, rng: &mut impl Rng) -> i16 {
-    match response_id {
-        "praise" => rng.random_range(4..=8),
-        "demanding" => rng.random_range(-3..=4),
-        "deflect" => rng.random_range(-2..=1),
-        _ => rng.random_range(0..=3),
-    }
 }
 
 /// The news article the conference files.

@@ -98,6 +98,7 @@ export default function TrainingSettingsPanel({
               <button
                 type="button"
                 key={scheduleId}
+                aria-pressed={currentSchedule === scheduleId}
                 disabled={isSaving}
                 onClick={() => onSetSchedule(scheduleId)}
                 className={`flex-1 p-3 rounded-xl text-left transition-all border-2 ${
@@ -141,6 +142,7 @@ export default function TrainingSettingsPanel({
               <button
                 type="button"
                 key={focusId}
+                aria-pressed={currentFocus === focusId}
                 disabled={isSaving}
                 onClick={() => onSetTraining(focusId, currentIntensity)}
                 className={`p-4 rounded-xl text-left transition-all border-2 ${
@@ -182,6 +184,7 @@ export default function TrainingSettingsPanel({
                 <button
                   type="button"
                   key={intensityId}
+                  aria-pressed={currentIntensity === intensityId}
                   disabled={isSaving}
                   onClick={() => onSetTraining(currentFocus, intensityId)}
                   className={`flex-1 p-3 rounded-lg text-left transition-all border-2 ${
