@@ -21,10 +21,33 @@ fn first_name_in(save: &std::path::Path) -> String {
         .unwrap()
 }
 
+/// What the player would lose if a load that fails touched the career in play.
+#[derive(PartialEq)]
+struct InPlay {
+    career_token: u64,
+    game: serde_json::Value,
+    statistics: serde_json::Value,
+}
+
+fn in_play(state: &StateManager) -> InPlay {
+    let (career_token, game) = state
+        .get_game(|game| (game.career_token, serde_json::to_value(game).unwrap()))
+        .unwrap();
+    let statistics = state
+        .get_stats_state(|stats| serde_json::to_value(stats).unwrap())
+        .unwrap();
+    InPlay {
+        career_token,
+        game,
+        statistics,
+    }
+}
+
 /// Given a career in play, and a newer copy of it that took its place in the list and whose
 ///       statistics do not read
 /// When loading that copy fails, and the career still in play is saved
-/// Then it is saved to its own file, and the copy is as it was
+/// Then its game and statistics are as they were, it is saved to its own file, and the copy is as
+///      it was
 #[test]
 fn a_failed_load_leaves_the_career_in_play_with_its_own_file() {
     let dir = tempfile::tempdir().unwrap();
@@ -54,8 +77,11 @@ fn a_failed_load_leaves_the_career_in_play_with_its_own_file() {
     fs::remove_file(&log).unwrap();
     assert_eq!(saves.load_saves().unwrap()[0].db_filename, "copy.db");
 
+    let before = in_play(&state);
+
     assert!(load_game_internal(&state, &mut saves, id).is_err());
 
+    assert!(in_play(&state) == before, "the career in play changed");
     let copy_before = fs::read(&copy).unwrap();
     state
         .update_game_for(Career::Active, |game| {
@@ -69,4 +95,7 @@ fn a_failed_load_leaves_the_career_in_play_with_its_own_file() {
         "the career was saved over the other copy"
     );
     assert_eq!(first_name_in(&own), "Played On");
+    let saved = GameDatabase::open(&own).unwrap();
+    let statistics = db::repositories::stats_repo::load_stats_state(saved.conn()).unwrap();
+    assert_eq!(serde_json::to_value(statistics).unwrap(), before.statistics);
 }
