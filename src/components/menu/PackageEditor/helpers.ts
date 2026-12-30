@@ -271,15 +271,31 @@ let blankIdKeyCount = 0;
  * and undo, so the key follows the record, not its position. The distinct
  * `#` and `id:` prefixes keep even a manually entered id separate.
  */
-export function entityRowKey(record: { id: string }): string {
-  if (record.id) return `id:${record.id}`;
-  let key = blankIdKeys.get(record);
-  if (key === undefined) {
-    blankIdKeyCount += 1;
-    key = `#row-${blankIdKeyCount}`;
-    blankIdKeys.set(record, key);
-  }
+export function entityRowKey(record: { id: string }, repeated?: ReadonlySet<string>): string {
+  const given = blankIdKeys.get(record);
+  if (given !== undefined) return given;
+  if (record.id && !repeated?.has(record.id)) return `id:${record.id}`;
+  blankIdKeyCount += 1;
+  const key = `#row-${blankIdKeyCount}`;
+  blankIdKeys.set(record, key);
   return key;
+}
+
+/**
+ * The ids more than one record carries, in a package still to be repaired.
+ *
+ * Such an id names none of them, so a list that passes these to [`entityRowKey`] has those records
+ * keyed as a blank-id one is: a delete asked of one is never confirmed on the other. A record keyed
+ * by its object stays so while it is that object, even once its twin is gone.
+ */
+export function repeatedIds(records: readonly { id: string }[]): ReadonlySet<string> {
+  const seen = new Set<string>();
+  const repeated = new Set<string>();
+  for (const { id } of records) {
+    if (seen.has(id)) repeated.add(id);
+    else seen.add(id);
+  }
+  return repeated;
 }
 
 export function emptyNamesDefinition(): NamesDefinition {

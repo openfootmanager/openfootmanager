@@ -691,7 +691,9 @@
     "lastPage": "Son sayfa",
     "sortBy": "Sırala",
     "sortAscending": "Artan",
-    "lineupLoading": "Kadro hâlâ yükleniyor, bu yüzden diziliş değişiklikleri henüz kullanılamıyor."
+    "lineupLoading": "Kadro hâlâ yükleniyor, bu yüzden diziliş değişiklikleri henüz kullanılamıyor.",
+    "nationalityShort": "Uyr.",
+    "ageShort": "Yaş"
   },
   "teamSelection": {
     "title": "Kulübünü Seç",
@@ -1615,11 +1617,16 @@
     "filterAgeMax": "En çok yaş",
     "filterOvrMin": "En düşük GEN",
     "filterOvrMax": "En yüksek GEN",
+    "filterValueMin": "En düşük değer",
+    "filterValueMax": "En yüksek değer",
+    "hiddenByGame": "Filtrelenen bir bilgiyi oyun belirlediği için gizlenen: {{count}}",
+    "decidedByGame": "Oyun belirler",
     "allTeams": "Tüm Takımlar",
     "nPlayersFound": "{{count}} oyuncu bulundu",
     "noMatch": "Filtrelerinize uyan oyuncu yok.",
     "showingFirst": "{{total}} oyuncunun ilk {{shown}} tanesi gösteriliyor. Daha fazlasını görmek için aramanızı daraltın.",
-    "showingRange": "{{from}}–{{to}} / {{total}}"
+    "showingRange": "{{from}}–{{to}} / {{total}}",
+    "filters": "Filtreler"
   },
   "teams": {
     "searchPlaceholder": "Kulüp ara…",
@@ -3151,6 +3158,7 @@
         "corrupted": "Bu kayıt dosyası bozuk ve yüklenemiyor.",
         "incompatibleVersion": "Bu kayıt, oyunun daha yeni bir sürümüyle oluşturulmuş (kayıt v{{saveVersion}}; bu sürüm en fazla v{{supported}} destekler). Yüklemek için oyunu güncelleyin.",
         "incompatibleLayout": "Bu kaydın verileri belirttiği sürümle uyuşmuyor, bu yüzden güvenle yüklenemiyor. Dosyada hiçbir değişiklik yapılmadı.",
+        "diskFull": "Bu kaydı oyunun bu sürümüne güncellemek için yeterli disk alanı yok. Kayıt değiştirilmedi. Yer açıp yeniden yükleyin.",
         "missingData": "Bu kayıtta gerekli veriler eksik ve yüklenemiyor.",
         "invalidWorld": "Bu kaydın dünya veya mod verileri geçersiz ve yüklenemiyor.",
         "unknown": "Bu kayıt beklenmeyen bir hata nedeniyle yüklenemedi."
@@ -4352,16 +4360,6 @@
       "competition": "Yeni turnuva"
     },
     "estimatedRating": "tah.",
-    "positionGroupFilter": {
-      "Goalkeeper": "Tüm kaleciler",
-      "Defender": "Tüm defans oyuncuları",
-      "Midfielder": "Tüm orta saha oyuncuları",
-      "Forward": "Tüm forvetler"
-    },
-    "filterByPosition": "Mevkiye göre filtrele",
-    "allPositions": "Tüm pozisyonlar",
-    "positionFilterByGroup": "Mevki grubuna göre",
-    "positionFilterBySpecific": "Belirli mevki",
     "showingEntries": "{{total}} kayıttan {{shown}} tanesi gösteriliyor",
     "title": "Dünya Editörü",
     "home": {
@@ -4687,7 +4685,8 @@
     },
     "repReadoutSingle": "{{scaleMax}} üzerinden {{min}}–{{max}} · {{band}}",
     "repReadoutSpan": "{{scaleMax}} üzerinden {{min}}–{{max}} · {{minBand}} ile {{maxBand}} arası",
-    "budgetReadout": "Aylık {{min}}–{{max}} · transfer bütçesi {{transferMin}}–{{transferMax}}"
+    "budgetReadout": "Aylık {{min}}–{{max}} · transfer bütçesi {{transferMin}}–{{transferMax}}",
+    "broadPositionOnly": "Kesin pozisyonu yok"
   },
   "packageBuild": {
     "title": "Dünyanızı Oluşturun",

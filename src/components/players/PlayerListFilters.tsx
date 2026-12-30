@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -11,6 +11,7 @@ import type {
 import { translatePositionLabel } from "../squad/SquadTab.helpers";
 import { usePositionTable } from "../../hooks/usePositionGroups";
 import type { PositionTable } from "../../lib/positionTable";
+import { RangeInput } from "./RangeInput";
 
 const chip =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page motion-reduce:transition-none px-3 py-1.5 rounded-lg text-caption font-heading font-bold uppercase tracking-label transition-all";
@@ -67,7 +68,9 @@ function PositionGroupChip({ group, chosen, open, onPress, onToggle }: PositionG
   const label = t(`common.positionGroups.${group}`, { defaultValue: group });
 
   return (
-    <div className="relative">
+    // The panel opens under its chip. In a narrow container that would cut it off, so there it is
+    // placed against the whole row of chips.
+    <div className="relative @max-[40rem]:static">
       <button
         type="button"
         onClick={onPress}
@@ -98,7 +101,7 @@ function PositionGroupChip({ group, chosen, open, onPress, onToggle }: PositionG
         <div
           role="group"
           aria-label={t("transfers.refinePositionGroup", { group: label })}
-          className="absolute left-0 top-full mt-1 z-20 min-w-[180px] p-2 rounded-lg bg-panel border border-line shadow-lg"
+          className="absolute left-0 top-full mt-1 z-20 w-max max-w-full min-w-[180px] p-2 rounded-lg bg-panel border border-line shadow-lg"
         >
           <div className="flex flex-wrap gap-1.5">
             {members.map((position) => {
@@ -129,73 +132,44 @@ function PositionGroupChip({ group, chosen, open, onPress, onToggle }: PositionG
 // typed beyond it is held there instead of failing the whole page request.
 const MAX_RANGE_BOUND = 100;
 
-interface RangeInputProps {
+type RangeKey = "age_min" | "age_max" | "ovr_min" | "ovr_max";
+
+const RANGES: { key: RangeKey; labelKey: string }[] = [
+  { key: "age_min", labelKey: "players.filterAgeMin" },
+  { key: "age_max", labelKey: "players.filterAgeMax" },
+  { key: "ovr_min", labelKey: "players.filterOvrMin" },
+  { key: "ovr_max", labelKey: "players.filterOvrMax" },
+];
+
+/** How many of the bounds a Filters button hides are set, value bounds included. */
+function boundsSet(query: PlayersPageQuery): number {
+  const bounds = [...RANGES.map(({ key }) => query[key]), query.value_min, query.value_max];
+  return bounds.filter((bound) => bound !== null).length;
+}
+
+/** A yes-or-no choice beside the position groups, for a screen that offers one. */
+interface PositionChoice {
   label: string;
-  value: number | null;
-  onChange: (value: number | null) => void;
+  pressed: boolean;
+  onChange: (pressed: boolean) => void;
 }
 
-/** A typed bound as a whole number in range, or null when it is empty or not a number. */
-function toRangeBound(raw: string): number | null {
-  if (raw === "") return null;
-  const typed = Number(raw);
-  if (!Number.isFinite(typed)) return null;
-  return Math.min(MAX_RANGE_BOUND, Math.max(0, Math.trunc(typed)));
+interface PositionChipsProps {
+  positions: PositionFilter[];
+  onChange: (positions: PositionFilter[]) => void;
+  choice?: PositionChoice;
+  /** Takes the whole row, where the chips stand under the search box. */
+  ownRow: boolean;
 }
 
-function RangeInput({ label, value, onChange }: RangeInputProps) {
-  return (
-    <input
-      type="number"
-      inputMode="numeric"
-      min={0}
-      max={MAX_RANGE_BOUND}
-      step={1}
-      aria-label={label}
-      placeholder={label}
-      value={value ?? ""}
-      onChange={(event) => {
-        onChange(toRangeBound(event.target.value));
-      }}
-      className="w-24 px-2 py-1.5 rounded-lg bg-sunken border border-line text-caption text-fg placeholder:text-fg-subtle outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
-    />
-  );
-}
-
-interface PlayerListFiltersProps {
-  query: PlayersPageQuery;
-  onChange: (patch: Partial<PlayersPageQuery>) => void;
-  /** The status chips this screen offers, in order. */
-  statusOptions: PlayerStatusFilter[];
-  /** What the backend counted for each status chip; the chips show them when given. */
-  statusCounts?: StatusCounts;
-  /** Offered where the user's club buys players: only those it can pay for. */
-  showInBudget?: boolean;
-  /** Overrides the search box's placeholder where the screen searches more (or less) than names. */
-  searchPlaceholder?: string;
-  /** Anything else this screen filters by (a team picker, say), shown at the end of the row. */
-  trailing?: ReactNode;
-}
-
-/**
- * The filters every list of players shares: search, position (a group, narrowed to exact
- * positions), status, age / rating / value ranges and, where it makes sense, "in budget". It
- * holds no filter state of its own beyond which refinement panel is open: the query is the owner's.
- */
-export default function PlayerListFilters({
-  query,
-  onChange,
-  statusOptions,
-  statusCounts,
-  showInBudget = false,
-  searchPlaceholder,
-  trailing,
-}: PlayerListFiltersProps) {
+/** The position groups, each narrowed to exact positions in a panel of its own; one is open at a time. */
+function PositionChips({ positions, onChange, choice, ownRow }: PositionChipsProps) {
   const { t } = useTranslation();
   const table = usePositionTable();
   const [openGroup, setOpenGroup] = useState<string | null>(null);
   const positionsRef = useRef<HTMLDivElement | null>(null);
-  const chosen = chosenPositions(query.positions, table);
+  const chosen = chosenPositions(positions, table);
+  const anyPosition = chosen.size === 0 && !choice?.pressed;
 
   useEffect(() => {
     if (!openGroup) return;
@@ -223,7 +197,7 @@ export default function PlayerListFilters({
       const next = new Set(chosen);
       if (next.has(group)) next.delete(group);
       else next.add(group);
-      onChange({ positions: toPositionFilters(next, table) });
+      onChange(toPositionFilters(next, table));
       setOpenGroup(null);
       return;
     }
@@ -237,11 +211,11 @@ export default function PlayerListFilters({
     if (members.every((member) => chosen.has(member))) {
       const rest = new Set(chosen);
       for (const member of members) rest.delete(member);
-      onChange({ positions: toPositionFilters(rest, table) });
+      onChange(toPositionFilters(rest, table));
       return;
     }
     // Otherwise the group is chosen whole, which is a shortcut that keeps earlier picks elsewhere.
-    onChange({ positions: toPositionFilters(new Set([...chosen, ...members]), table) });
+    onChange(toPositionFilters(new Set([...chosen, ...members]), table));
     setOpenGroup(group);
   };
 
@@ -249,12 +223,139 @@ export default function PlayerListFilters({
     const next = new Set(chosen);
     if (next.has(position)) next.delete(position);
     else next.add(position);
-    onChange({ positions: toPositionFilters(next, table) });
+    onChange(toPositionFilters(next, table));
   };
 
   return (
+    <div
+      ref={positionsRef}
+      // Tabbing on closes the panel: it lies over what comes next. A blur to nowhere (another
+      // window, a click where buttons take no focus) is not the user moving on.
+      onBlur={(event) => {
+        const next = event.relatedTarget;
+        if (next && !event.currentTarget.contains(next)) setOpenGroup(null);
+      }}
+      className={`relative flex flex-wrap gap-1.5 ${ownRow ? "w-full" : ""}`}
+    >
+      <button
+        type="button"
+        onClick={() => {
+          onChange([]);
+          choice?.onChange(false);
+          setOpenGroup(null);
+        }}
+        aria-pressed={anyPosition}
+        aria-label={t("transfers.allPositions")}
+        className={`${chip} ${anyPosition ? chipOn : chipOff}`}
+      >
+        {t("common.all")}
+      </button>
+      {table.lines().map((group) => (
+        <PositionGroupChip
+          key={group}
+          group={group}
+          chosen={chosen}
+          open={openGroup === group}
+          onPress={() => pressGroup(group)}
+          onToggle={togglePosition}
+        />
+      ))}
+      {choice && (
+        <button
+          type="button"
+          onClick={() => choice.onChange(!choice.pressed)}
+          aria-pressed={choice.pressed}
+          className={`${chip} ${choice.pressed ? chipOn : chipOff}`}
+        >
+          {choice.label}
+        </button>
+      )}
+    </div>
+  );
+}
+
+interface FiltersButtonProps {
+  count: number;
+  open: boolean;
+  panelId: string;
+  onPress: () => void;
+}
+
+/** Opens the folded range boxes, and says how many are set while they are out of sight. */
+function FiltersButton({ count, open, panelId, onPress }: FiltersButtonProps) {
+  const { t } = useTranslation();
+
+  return (
+    <button
+      type="button"
+      onClick={onPress}
+      aria-expanded={open}
+      aria-controls={open ? panelId : undefined}
+      className={`${chip} ${count > 0 ? chipOn : chipOff}`}
+    >
+      {t("players.filters")}
+      {count > 0 ? ` (${count})` : ""}
+    </button>
+  );
+}
+
+interface PlayerListFiltersProps {
+  query: PlayersPageQuery;
+  onChange: (patch: Partial<PlayersPageQuery>) => void;
+  /** The status chips this screen offers, in order. */
+  statusOptions: PlayerStatusFilter[];
+  /** What the backend counted for each status chip; the chips show them when given. */
+  statusCounts?: StatusCounts;
+  /** Offered where the user's club buys players: only those it can pay for. */
+  showInBudget?: boolean;
+  /** Overrides the search box's placeholder where the screen searches more (or less) than names. */
+  searchPlaceholder?: string;
+  /** Anything else this screen filters by (a team picker, say), shown at the end of the row. */
+  trailing?: ReactNode;
+  /** A position choice of the screen's own, shown after the groups and dropped by "All". */
+  positionChoice?: PositionChoice;
+  /** Puts the age, rating and value boxes behind a Filters button, for a screen short of height. */
+  foldRanges?: boolean;
+  /** The screen's own bounds (its value boxes), folded away with the rest. */
+  foldedExtra?: ReactNode;
+}
+
+/**
+ * The filters every list of players shares: search, position (a group, narrowed to exact
+ * positions), status, age / rating / value ranges and, where it makes sense, "in budget". It
+ * holds no filter state of its own beyond which panels are open: the query is the owner's.
+ */
+export default function PlayerListFilters({
+  query,
+  onChange,
+  statusOptions,
+  statusCounts,
+  showInBudget = false,
+  searchPlaceholder,
+  trailing,
+  positionChoice,
+  foldRanges = false,
+  foldedExtra,
+}: PlayerListFiltersProps) {
+  const { t } = useTranslation();
+  const [rangesOpen, setRangesOpen] = useState(false);
+  const rangesId = useId();
+  const ranges = RANGES.map(({ key, labelKey }) => (
+    <RangeInput
+      key={key}
+      label={t(labelKey)}
+      max={MAX_RANGE_BOUND}
+      fill={foldRanges}
+      value={query[key]}
+      onChange={(value) => onChange({ [key]: value })}
+    />
+  ));
+
+  return (
     <div className="flex flex-wrap gap-3 mb-4 items-center">
-      <div className="relative flex-1 min-w-[200px] max-w-sm">
+      {/* A folding screen puts Filters beside the search box, or under it where the box would be
+          too narrow to read. */}
+      <div className={`relative flex-1 ${foldRanges ? "min-w-56" : "min-w-[200px] max-w-sm"}`}>
         <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-fg-subtle" />
         <input
           type="text"
@@ -266,80 +367,68 @@ export default function PlayerListFilters({
         />
       </div>
 
-      <div ref={positionsRef} className="flex gap-1.5">
-        <button
-          type="button"
-          onClick={() => {
-            onChange({ positions: [] });
-            setOpenGroup(null);
-          }}
-          aria-pressed={chosen.size === 0}
-          aria-label={t("transfers.allPositions")}
-          className={`${chip} ${chosen.size === 0 ? chipOn : chipOff}`}
-        >
-          {t("common.all")}
-        </button>
-        {table.lines().map((group) => (
-          <PositionGroupChip
-            key={group}
-            group={group}
-            chosen={chosen}
-            open={openGroup === group}
-            onPress={() => pressGroup(group)}
-            onToggle={togglePosition}
+      {foldRanges && (
+        <>
+          <FiltersButton
+            count={boundsSet(query)}
+            open={rangesOpen}
+            panelId={rangesId}
+            onPress={() => setRangesOpen((now) => !now)}
           />
-        ))}
-      </div>
+          {trailing}
+          {/* Straight after the button, where Tab goes next. Each range is a row, its two ends side by
+              side and wide enough for their names in every language. */}
+          {rangesOpen && (
+            <div id={rangesId} className="grid w-full grid-cols-2 gap-1.5">
+              {ranges}
+              {foldedExtra}
+            </div>
+          )}
+        </>
+      )}
 
-      <div className="flex flex-wrap gap-1.5">
-        {statusOptions.map((status) => (
-          <button
-            type="button"
-            key={status}
-            onClick={() => onChange({ status })}
-            aria-pressed={query.status === status}
-            className={`${chip} ${query.status === status ? chipOn : chipOff}`}
-          >
-            {t(STATUS_LABEL_KEY[status])}
-            {statusCounts ? ` (${statusCounts[status]})` : ""}
-          </button>
-        ))}
-        {showInBudget && (
-          <button
-            type="button"
-            onClick={() => onChange({ in_budget: !query.in_budget })}
-            aria-pressed={query.in_budget}
-            title={t("transfers.affordableOnlyHint")}
-            className={`${chip} ${query.in_budget ? chipOn : chipOff}`}
-          >
-            {t("transfers.affordableOnly")}
-          </button>
-        )}
-      </div>
+      <PositionChips
+        positions={query.positions}
+        onChange={(positions) => onChange({ positions })}
+        choice={positionChoice}
+        ownRow={foldRanges}
+      />
 
-      <div className="flex flex-wrap gap-1.5">
-        <RangeInput
-          label={t("players.filterAgeMin")}
-          value={query.age_min}
-          onChange={(value) => onChange({ age_min: value })}
-        />
-        <RangeInput
-          label={t("players.filterAgeMax")}
-          value={query.age_max}
-          onChange={(value) => onChange({ age_max: value })}
-        />
-        <RangeInput
-          label={t("players.filterOvrMin")}
-          value={query.ovr_min}
-          onChange={(value) => onChange({ ovr_min: value })}
-        />
-        <RangeInput
-          label={t("players.filterOvrMax")}
-          value={query.ovr_max}
-          onChange={(value) => onChange({ ovr_max: value })}
-        />
-      </div>
-      {trailing}
+      {/* Nothing to offer, nothing drawn: an empty box would still take its gap in the row. */}
+      {(statusOptions.length > 0 || showInBudget) && (
+        <div className="flex flex-wrap gap-1.5">
+          {statusOptions.map((status) => (
+            <button
+              type="button"
+              key={status}
+              onClick={() => onChange({ status })}
+              aria-pressed={query.status === status}
+              className={`${chip} ${query.status === status ? chipOn : chipOff}`}
+            >
+              {t(STATUS_LABEL_KEY[status])}
+              {statusCounts ? ` (${statusCounts[status]})` : ""}
+            </button>
+          ))}
+          {showInBudget && (
+            <button
+              type="button"
+              onClick={() => onChange({ in_budget: !query.in_budget })}
+              aria-pressed={query.in_budget}
+              title={t("transfers.affordableOnlyHint")}
+              className={`${chip} ${query.in_budget ? chipOn : chipOff}`}
+            >
+              {t("transfers.affordableOnly")}
+            </button>
+          )}
+        </div>
+      )}
+
+      {!foldRanges && (
+        <>
+          <div className="flex flex-wrap gap-1.5">{ranges}</div>
+          {trailing}
+        </>
+      )}
     </div>
   );
 }

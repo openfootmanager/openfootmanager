@@ -691,7 +691,9 @@
     "lastPage": "Última página",
     "sortBy": "Ordenar por",
     "sortAscending": "Ascendente",
-    "lineupLoading": "La plantilla aún se está cargando, así que los cambios de alineación todavía no están disponibles."
+    "lineupLoading": "La plantilla aún se está cargando, así que los cambios de alineación todavía no están disponibles.",
+    "nationalityShort": "Nac.",
+    "ageShort": "Edad"
   },
   "teamSelection": {
     "title": "Elige Tu Club",
@@ -1615,11 +1617,16 @@
     "filterAgeMax": "Edad máx.",
     "filterOvrMin": "Media mín.",
     "filterOvrMax": "Media máx.",
+    "filterValueMin": "Valor mín.",
+    "filterValueMax": "Valor máx.",
+    "hiddenByGame": "Ocultos porque el juego decide una cifra filtrada: {{count}}",
+    "decidedByGame": "Lo decide el juego",
     "allTeams": "Todos los Equipos",
     "nPlayersFound": "{{count}} jugador(es) encontrado(s)",
     "noMatch": "Ningún jugador coincide con tus filtros.",
     "showingFirst": "Mostrando los primeros {{shown}} de {{total}} jugadores. Refina tu búsqueda para ver más.",
-    "showingRange": "{{from}}–{{to}} de {{total}}"
+    "showingRange": "{{from}}–{{to}} de {{total}}",
+    "filters": "Filtros"
   },
   "teams": {
     "searchPlaceholder": "Buscar clubes…",
@@ -3108,6 +3115,7 @@
         "corrupted": "Este archivo de guardado está dañado y no se puede cargar.",
         "incompatibleVersion": "Esta partida se creó con una versión más reciente del juego (guardado v{{saveVersion}}; esta versión admite hasta la v{{supported}}). Actualiza el juego para cargarla.",
         "incompatibleLayout": "Los datos de esta partida no coinciden con la versión que indica, así que no se puede cargar de forma segura. El archivo no se ha modificado.",
+        "diskFull": "No hay suficiente espacio en disco para actualizar esta partida a esta versión del juego. La partida no se ha modificado. Libera espacio y vuelve a cargarla.",
         "missingData": "A esta partida le faltan datos necesarios y no se puede cargar.",
         "invalidWorld": "Los datos del mundo o del mod de esta partida no son válidos y no se puede cargar.",
         "unknown": "No se pudo cargar esta partida debido a un error inesperado."
@@ -4352,16 +4360,6 @@
       "competition": "Nueva competición"
     },
     "estimatedRating": "est.",
-    "positionGroupFilter": {
-      "Goalkeeper": "Todos los porteros",
-      "Defender": "Todos los defensas",
-      "Midfielder": "Todos los centrocampistas",
-      "Forward": "Todos los delanteros"
-    },
-    "filterByPosition": "Filtrar por posición",
-    "allPositions": "Todas las posiciones",
-    "positionFilterByGroup": "Por línea",
-    "positionFilterBySpecific": "Posición concreta",
     "showingEntries": "Mostrando {{shown}} de {{total}}",
     "title": "Editor de Mundos",
     "home": {
@@ -4687,7 +4685,8 @@
     },
     "repReadoutSingle": "{{min}}–{{max}} de {{scaleMax}} · {{band}}",
     "repReadoutSpan": "{{min}}–{{max}} de {{scaleMax}} · de {{minBand}} a {{maxBand}}",
-    "budgetReadout": "{{min}}–{{max}} al mes · presupuesto de fichajes {{transferMin}}–{{transferMax}}"
+    "budgetReadout": "{{min}}–{{max}} al mes · presupuesto de fichajes {{transferMin}}–{{transferMax}}",
+    "broadPositionOnly": "Sin posición exacta"
   },
   "packageBuild": {
     "title": "Construye tu mundo",

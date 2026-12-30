@@ -691,7 +691,9 @@
     "lastPage": "Last page",
     "sortBy": "Sort by",
     "sortAscending": "Ascending",
-    "lineupLoading": "The squad is still loading, so lineup changes are not available yet."
+    "lineupLoading": "The squad is still loading, so lineup changes are not available yet.",
+    "nationalityShort": "Nat.",
+    "ageShort": "Age"
   },
   "teamSelection": {
     "title": "Choose Your Club",
@@ -1615,11 +1617,16 @@
     "filterAgeMax": "Max age",
     "filterOvrMin": "Min OVR",
     "filterOvrMax": "Max OVR",
+    "filterValueMin": "Min value",
+    "filterValueMax": "Max value",
+    "hiddenByGame": "Hidden because the game decides a filtered figure: {{count}}",
+    "decidedByGame": "Decided by the game",
     "allTeams": "All Teams",
     "nPlayersFound": "{{count}} player(s) found",
     "noMatch": "No players match your filters.",
     "showingFirst": "Showing first {{shown}} of {{total}} players. Refine your search to see more.",
-    "showingRange": "{{from}}–{{to}} of {{total}}"
+    "showingRange": "{{from}}–{{to}} of {{total}}",
+    "filters": "Filters"
   },
   "teams": {
     "searchPlaceholder": "Search clubs…",
@@ -3151,6 +3158,7 @@
         "corrupted": "This save file is corrupted and can't be loaded.",
         "incompatibleVersion": "This save was made by a newer version of the game (save v{{saveVersion}}; this build supports up to v{{supported}}). Update the game to load it.",
         "incompatibleLayout": "This save's data doesn't match the version it claims to be, so it can't be loaded safely. Nothing in the file was changed.",
+        "diskFull": "There isn't enough disk space to update this save to this version of the game. The save wasn't changed. Free up some space and load it again.",
         "missingData": "This save is missing required data and can't be loaded.",
         "invalidWorld": "This save's world or mod data is invalid and can't be loaded.",
         "unknown": "This save couldn't be loaded due to an unexpected error."
@@ -4352,16 +4360,6 @@
       "competition": "New Competition"
     },
     "estimatedRating": "est.",
-    "positionGroupFilter": {
-      "Goalkeeper": "All goalkeepers",
-      "Defender": "All defenders",
-      "Midfielder": "All midfielders",
-      "Forward": "All forwards"
-    },
-    "filterByPosition": "Filter by position",
-    "allPositions": "All positions",
-    "positionFilterByGroup": "By group",
-    "positionFilterBySpecific": "Specific position",
     "showingEntries": "Showing {{shown}} of {{total}}",
     "title": "World Editor",
     "home": {
@@ -4687,7 +4685,8 @@
     },
     "repReadoutSingle": "{{min}}–{{max}} of {{scaleMax}} · {{band}}",
     "repReadoutSpan": "{{min}}–{{max}} of {{scaleMax}} · {{minBand}} to {{maxBand}}",
-    "budgetReadout": "{{min}}–{{max}} per month · transfer budget {{transferMin}}–{{transferMax}}"
+    "budgetReadout": "{{min}}–{{max}} per month · transfer budget {{transferMin}}–{{transferMax}}",
+    "broadPositionOnly": "No exact position"
   },
   "packageBuild": {
     "title": "Build Your World",

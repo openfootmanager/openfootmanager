@@ -691,7 +691,9 @@
     "lastPage": "Dernière page",
     "sortBy": "Trier par",
     "sortAscending": "Croissant",
-    "lineupLoading": "L'effectif est encore en cours de chargement : les changements de composition ne sont pas encore disponibles."
+    "lineupLoading": "L'effectif est encore en cours de chargement : les changements de composition ne sont pas encore disponibles.",
+    "nationalityShort": "Nat.",
+    "ageShort": "Âge"
   },
   "teamSelection": {
     "title": "Choisissez Votre Club",
@@ -1615,11 +1617,16 @@
     "filterAgeMax": "Âge max.",
     "filterOvrMin": "Note min.",
     "filterOvrMax": "Note max.",
+    "filterValueMin": "Valeur min.",
+    "filterValueMax": "Valeur max.",
+    "hiddenByGame": "Masqués parce que le jeu décide d'une donnée filtrée : {{count}}",
+    "decidedByGame": "Décidé par le jeu",
     "allTeams": "Toutes les Équipes",
     "nPlayersFound": "{{count}} joueur(s) trouvé(s)",
     "noMatch": "Aucun joueur ne correspond à vos filtres.",
     "showingFirst": "Affichage des {{shown}} premiers sur {{total}} joueurs. Affinez votre recherche.",
-    "showingRange": "{{from}}–{{to}} sur {{total}}"
+    "showingRange": "{{from}}–{{to}} sur {{total}}",
+    "filters": "Filtres"
   },
   "teams": {
     "searchPlaceholder": "Rechercher des clubs…",
@@ -3108,6 +3115,7 @@
         "corrupted": "Ce fichier de sauvegarde est corrompu et ne peut pas être chargé.",
         "incompatibleVersion": "Cette sauvegarde a été créée avec une version plus récente du jeu (sauvegarde v{{saveVersion}} ; cette version prend en charge jusqu'à la v{{supported}}). Mettez le jeu à jour pour la charger.",
         "incompatibleLayout": "Les données de cette sauvegarde ne correspondent pas à la version qu'elle indique ; elle ne peut pas être chargée en toute sécurité. Le fichier n'a pas été modifié.",
+        "diskFull": "L'espace disque est insuffisant pour mettre à jour cette sauvegarde vers cette version du jeu. La sauvegarde n'a pas été modifiée. Libérez de l'espace et chargez-la à nouveau.",
         "missingData": "Il manque des données requises à cette sauvegarde, elle ne peut pas être chargée.",
         "invalidWorld": "Les données de monde ou de mod de cette sauvegarde sont invalides et ne peuvent pas être chargées.",
         "unknown": "Impossible de charger cette sauvegarde en raison d'une erreur inattendue."
@@ -4352,16 +4360,6 @@
       "competition": "Nouvelle compétition"
     },
     "estimatedRating": "est.",
-    "positionGroupFilter": {
-      "Goalkeeper": "Tous les gardiens",
-      "Defender": "Tous les défenseurs",
-      "Midfielder": "Tous les milieux",
-      "Forward": "Tous les attaquants"
-    },
-    "filterByPosition": "Filtrer par poste",
-    "allPositions": "Toutes les positions",
-    "positionFilterByGroup": "Par ligne",
-    "positionFilterBySpecific": "Poste précis",
     "showingEntries": "Affichage de {{shown}} sur {{total}}",
     "title": "Éditeur de Monde",
     "home": {
@@ -4687,7 +4685,8 @@
     },
     "repReadoutSingle": "{{min}}–{{max}} sur {{scaleMax}} · {{band}}",
     "repReadoutSpan": "{{min}}–{{max}} sur {{scaleMax}} · de {{minBand}} à {{maxBand}}",
-    "budgetReadout": "{{min}}–{{max}} par mois · budget transferts {{transferMin}}–{{transferMax}}"
+    "budgetReadout": "{{min}}–{{max}} par mois · budget transferts {{transferMin}}–{{transferMax}}",
+    "broadPositionOnly": "Sans poste précis"
   },
   "packageBuild": {
     "title": "Construire votre monde",

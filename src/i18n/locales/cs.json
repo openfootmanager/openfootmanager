@@ -691,7 +691,9 @@
     "lastPage": "Poslední stránka",
     "sortBy": "Seřadit podle",
     "sortAscending": "Vzestupně",
-    "lineupLoading": "Kádr se ještě načítá, proto zatím nelze měnit sestavu."
+    "lineupLoading": "Kádr se ještě načítá, proto zatím nelze měnit sestavu.",
+    "nationalityShort": "Nár.",
+    "ageShort": "Věk"
   },
   "teamSelection": {
     "title": "Vyberte si klub",
@@ -1615,11 +1617,16 @@
     "filterAgeMax": "Max. věk",
     "filterOvrMin": "Min. hodnocení",
     "filterOvrMax": "Max. hodnocení",
+    "filterValueMin": "Min. hodnota",
+    "filterValueMax": "Max. hodnota",
+    "hiddenByGame": "Skryto, protože filtrovaný údaj určuje hra: {{count}}",
+    "decidedByGame": "Určí hra",
     "allTeams": "Všechny týmy",
     "nPlayersFound": "Nalezení hráči: {{count}}",
     "noMatch": "Vašim filtrům neodpovídají žádní hráči.",
     "showingFirst": "Zobrazeno prvních {{shown}} z {{total}} hráčů. Pro upřesnění upravte vyhledávání.",
-    "showingRange": "{{from}}–{{to}} z {{total}}"
+    "showingRange": "{{from}}–{{to}} z {{total}}",
+    "filters": "Filtry"
   },
   "teams": {
     "searchPlaceholder": "Hledat kluby…",
@@ -3151,6 +3158,7 @@
         "corrupted": "Tento soubor uložené pozice je poškozený a nelze jej načíst.",
         "incompatibleVersion": "Tato uložená pozice byla vytvořena v novější verzi hry (uložená pozice v{{saveVersion}}; tato sestava podporuje verzi maximálně do v{{supported}}). Chcete-li ji načíst, aktualizujte hru.",
         "incompatibleLayout": "Data této uložené pozice neodpovídají verzi, kterou udává, a nelze ji bezpečně načíst. Soubor nebyl nijak změněn.",
+        "diskFull": "Na disku není dost místa pro převedení této uložené pozice na tuto verzi hry. Uložená pozice nebyla změněna. Uvolněte místo a načtěte ji znovu.",
         "missingData": "V této uložené pozici chybí požadovaná data a nelze ji načíst.",
         "invalidWorld": "Data světa nebo modifikací v této uložené pozici jsou neplatná a nelze ji načíst.",
         "unknown": "Tuto uloženou pozici nebylo možné načíst kvůli neočekávané chybě."
@@ -4352,16 +4360,6 @@
       "competition": "Nová soutěž"
     },
     "estimatedRating": "odh.",
-    "positionGroupFilter": {
-      "Goalkeeper": "Všichni brankáři",
-      "Defender": "Všichni obránci",
-      "Midfielder": "Všichni záložníci",
-      "Forward": "Všichni útočníci"
-    },
-    "filterByPosition": "Filtrovat podle pozice",
-    "allPositions": "Všechny pozice",
-    "positionFilterByGroup": "Podle řady",
-    "positionFilterBySpecific": "Konkrétní pozice",
     "showingEntries": "Zobrazeno {{shown}} z {{total}}",
     "title": "Editor světa",
     "home": {
@@ -4687,7 +4685,8 @@
     },
     "repReadoutSingle": "{{min}}–{{max}} z {{scaleMax}} · {{band}}",
     "repReadoutSpan": "{{min}}–{{max}} z {{scaleMax}} · od {{minBand}} po {{maxBand}}",
-    "budgetReadout": "{{min}}–{{max}} měsíčně · přestupní rozpočet {{transferMin}}–{{transferMax}}"
+    "budgetReadout": "{{min}}–{{max}} měsíčně · přestupní rozpočet {{transferMin}}–{{transferMax}}",
+    "broadPositionOnly": "Bez přesné pozice"
   },
   "packageBuild": {
     "title": "Sestavte svůj svět",
