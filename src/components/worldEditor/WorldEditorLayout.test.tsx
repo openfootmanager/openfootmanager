@@ -38,4 +38,17 @@ describe("WorldEditorLayout", () => {
     expect(column).toHaveClass("w-72");
     expect(column.className).not.toContain("w-[30rem]");
   });
+
+  /**
+   * Given a form that puts its preview card below itself in a narrow column
+   * When the layout is drawn
+   * Then the form column is the container it measures, not the whole window.
+   */
+  it("makes the form column the container its form measures", () => {
+    render(
+      <WorldEditorLayout topBar={null} sidebar={null} listPanel={null} formPanel={<p>form</p>} />,
+    );
+
+    expect(screen.getByText("form").parentElement).toHaveClass("@container");
+  });
 });

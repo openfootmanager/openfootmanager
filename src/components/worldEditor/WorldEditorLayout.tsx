@@ -35,8 +35,9 @@ export function WorldEditorLayout({
           </div>
         )}
 
-        {/* Col 3: form panel (spans full width when list is hidden) */}
-        <div className="flex-1 overflow-y-auto scrollbar-thin p-6">{formPanel}</div>
+        {/* Col 3: form panel (spans full width when list is hidden). A container, so a form can lay
+            itself out by the room this column has. */}
+        <div className="@container flex-1 overflow-y-auto scrollbar-thin p-6">{formPanel}</div>
       </div>
     </div>
   );
