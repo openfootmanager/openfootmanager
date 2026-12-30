@@ -795,18 +795,56 @@ fn publish_without_replacing(staging: &Path, destination: &Path) -> std::io::Res
 
 /// Put `staging` at `destination` unless something is already there. `Ok(false)` when the
 /// destination was taken, which another window's copy (since played and saved) can do after this
-/// copy checked it. `rename` would replace that file; a hard link is created atomically and never
-/// replaces one, on the file systems the game's data folder usually lives on (ext4, btrfs, APFS,
-/// NTFS). On one without hard links (FAT, exFAT) the destination is looked at and then renamed to,
-/// which leaves a moment between the two. The staging name can still be there afterwards.
+/// copy checked it. A plain `rename` would replace that file. The staging name can still be there
+/// afterwards.
 pub(crate) fn put_in_place(staging: &Path, destination: &Path) -> std::io::Result<bool> {
-    if fs::hard_link(staging, destination).is_ok() {
-        return Ok(true);
+    put_in_place_by(move_without_replacing, staging, destination)
+}
+
+/// [`put_in_place`], by `move_without_replacing` or what a test does in its place.
+///
+/// A disk that can neither move a file without replacing one nor hard-link it (some drivers for
+/// exFAT) is the only one where the destination is looked at and then renamed to, which leaves a
+/// moment between the two.
+fn put_in_place_by(
+    move_without_replacing: impl Fn(&Path, &Path) -> std::io::Result<()>,
+    staging: &Path,
+    destination: &Path,
+) -> std::io::Result<bool> {
+    use std::io::ErrorKind;
+
+    match move_without_replacing(staging, destination) {
+        Ok(()) => return Ok(true),
+        Err(error) if error.kind() == ErrorKind::AlreadyExists => return Ok(false),
+        Err(error) if !is_unsupported(&error) => return Err(error),
+        Err(_) => {}
     }
-    if fs::symlink_metadata(destination).is_ok() {
-        return Ok(false);
+    match fs::symlink_metadata(destination) {
+        Ok(_) => Ok(false),
+        Err(error) if error.kind() == ErrorKind::NotFound => {
+            fs::rename(staging, destination).map(|()| true)
+        }
+        Err(error) => Err(error),
     }
-    fs::rename(staging, destination).map(|()| true)
+}
+
+/// In one step for every other program: with the system's own move that never replaces, or a hard
+/// link where the disk has no such move.
+fn move_without_replacing(staging: &Path, destination: &Path) -> std::io::Result<()> {
+    let mut staged = tempfile::TempPath::try_from_path(staging)?;
+    // Whoever staged the file still has a use for it when it cannot be moved.
+    staged.disable_cleanup(true);
+    staged
+        .persist_noclobber(destination)
+        .map_err(|failure| failure.error)
+}
+
+/// Whether the disk has no hard links, rather than refusing this one. Unix answers EPERM then, which
+/// the standard library does not tell from a lack of permission (EACCES).
+fn is_unsupported(error: &std::io::Error) -> bool {
+    const EPERM: i32 = 1;
+    error.kind() == std::io::ErrorKind::Unsupported
+        || (cfg!(unix) && error.raw_os_error() == Some(EPERM))
 }
 
 /// A file's length and modification time, or `None` when it is not there.
@@ -2690,6 +2728,59 @@ pub(crate) mod tests {
             b"the other window's copy, played since"
         );
         assert!(!staging.exists());
+    }
+
+    /// Given a finished copy, and another window that saves a career under its name at the last moment
+    /// When the copy is moved there
+    /// Then that career is left as it is, and so is the copy.
+    #[test]
+    fn a_career_saved_at_the_last_moment_is_not_replaced() {
+        let dir = tempfile::tempdir().unwrap();
+        let staging = dir.path().join("career.db.ours.copying");
+        let destination = dir.path().join("career.db");
+        fs::write(&staging, b"ours").unwrap();
+
+        let put = put_in_place_by(
+            |staging, destination| {
+                fs::write(destination, b"theirs").unwrap();
+                move_without_replacing(staging, destination)
+            },
+            &staging,
+            &destination,
+        );
+
+        assert!(!put.unwrap());
+        assert_eq!(fs::read(&destination).unwrap(), b"theirs");
+        assert_eq!(fs::read(&staging).unwrap(), b"ours");
+    }
+
+    /// Given a finished copy, on a disk that refuses to move it
+    /// When the disk only lacks the means, and when it fails in any other way
+    /// Then the copy is renamed in the first case, and the failure passed on in the second.
+    #[test]
+    fn a_copy_is_only_renamed_where_nothing_better_exists() {
+        use std::io::{Error, ErrorKind};
+
+        let dir = tempfile::tempdir().unwrap();
+        let staging = dir.path().join("career.db.ours.copying");
+        let destination = dir.path().join("career.db");
+        fs::write(&staging, b"ours").unwrap();
+        let put =
+            |failure: fn() -> Error| put_in_place_by(|_, _| Err(failure()), &staging, &destination);
+
+        for failure in [
+            || Error::from(ErrorKind::StorageFull),
+            || Error::from(ErrorKind::PermissionDenied),
+        ] {
+            assert_eq!(put(failure).unwrap_err().kind(), failure().kind());
+            assert!(staging.exists() && !destination.exists());
+        }
+        assert!(put(|| Error::from(ErrorKind::Unsupported)).unwrap());
+        assert_eq!(fs::read(&destination).unwrap(), b"ours");
+
+        fs::write(&staging, b"ours again").unwrap();
+        assert!(!put(|| Error::from(ErrorKind::Unsupported)).unwrap());
+        assert_eq!(fs::read(&destination).unwrap(), b"ours");
     }
 
     /// Given a save of the same schema but a newer save format (a build that changed what the
