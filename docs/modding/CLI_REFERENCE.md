@@ -167,7 +167,7 @@ ofm-cli validate my-league.ofm
   package.json           be.error.package.missingId (kind=world)
 ```
 
-See the [Error Codes Reference](#error-codes) below for a full list of error codes.
+See the [Error Codes Reference](#error-codes-reference) below for a full list of error codes.
 
 ---
 

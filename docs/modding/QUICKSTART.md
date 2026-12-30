@@ -194,7 +194,7 @@ ofm-cli pack my-first-league
 
 This validates the package and writes `my-first-league.ofm` beside the project.
 If you changed the manifest ID, the filename uses that ID. To choose another
-filename, use `--output` with a path outside the project.
+filename, use `--output` with a path outside the project, in a folder that exists.
 
 ```bash
 ofm-cli pack my-first-league --output ~/Downloads/my-first-league.ofm

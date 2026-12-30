@@ -306,7 +306,7 @@ Three things to know before using it.
   and the midpoint of its estimated potential range, rounded down. A player can earn the
   trait and still have no badge, or the reverse. Without an opinion, the club shows no badge.
 
-**Position Values:**
+### Position Values
 
 | Value | Role |
 |-------|------|

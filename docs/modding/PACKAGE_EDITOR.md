@@ -20,7 +20,8 @@ Enter a name and check the suggested ID. You can type your own ID, which also na
 **Open Package**
 Click to open a directory picker. Choose an **existing** package folder (one that already has a `package.json`). The editor loads all entities and validation state.
 
-**Sample Packages**
+### Sample Packages
+
 The home view also lists the bundled sample packages. Opening one copies it into an editable working directory so you can explore a complete, valid package as a starting point.
 
 ---
