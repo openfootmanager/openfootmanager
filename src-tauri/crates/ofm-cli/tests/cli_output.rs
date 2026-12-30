@@ -333,6 +333,51 @@ fn unrelated_targets_do_not_excuse_a_tie_in_a_patch() {
     assert_eq!(stdout(&result).matches("duplicateTierPriority").count(), 2);
 }
 
+fn shared_club_database(name: &str) -> PathBuf {
+    let dir = league_base(name);
+    league(&dir, "top", 0, &["p", "q"], None);
+    league(&dir, "other", 1, &["c", "d"], None);
+    league(&dir, "north", 2, &["a", "b"], Some("top"));
+    league(&dir, "south", 3, &["base-fc", "b"], Some("other"));
+    dir
+}
+
+/// Given two leagues share a club but feed different divisions, when the author validates,
+/// then the CLI prints both league ids and the club in a warning and exits successfully.
+#[test]
+fn validate_names_the_double_registration_and_accepts_the_package() {
+    let dir = shared_club_database("shared-club");
+    let result = validate(&dir, &[]);
+    let printed = stdout(&result);
+    assert!(result.status.success(), "{printed}");
+    let warnings: Vec<_> = printed
+        .lines()
+        .filter(|line| line.contains("be.warning.package.sharedClub"))
+        .collect();
+    assert_eq!(warnings.len(), 1, "{printed}");
+    for detail in ["south.json", "team=b", "competition=south", "other=north"] {
+        assert!(warnings[0].contains(detail), "{printed}");
+    }
+}
+
+/// Given the base already has a shared club, when a patch edits the other feeder,
+/// then the warning still reaches the author even though its file comes from the base.
+#[test]
+fn a_patch_to_either_feeder_reports_the_shared_club() {
+    let base = shared_club_database("shared-base");
+    let patch = patch_signing_for("shared-north", "base-fc");
+    league(&patch, "north", 2, &["b", "a"], Some("top"));
+    let result = validate(&patch, &[&base]);
+    let printed = stdout(&result);
+    assert!(result.status.success(), "{printed}");
+    assert_eq!(
+        printed.matches("be.warning.package.sharedClub").count(),
+        1,
+        "{printed}"
+    );
+    assert!(printed.contains("team=b"), "{printed}");
+}
+
 fn return_warning(path: &Path, bases: &[&Path]) -> String {
     let result = validate(path, bases);
     let printed = stdout(&result);

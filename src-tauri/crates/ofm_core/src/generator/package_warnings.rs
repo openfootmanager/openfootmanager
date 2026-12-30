@@ -47,7 +47,9 @@ pub(super) fn stack_checked_warnings(
     warnings.retain(|warning| warning.code != PATCH_CLUB_REFS_UNVERIFIED);
     for warning in super::package::competition_findings(merged).1 {
         let touched = warning.params.iter().any(|(key, id)| match key.as_str() {
-            "competition" | "target" => package.competitions.iter().any(|league| league.id == *id),
+            "competition" | "target" | "other" => {
+                package.competitions.iter().any(|league| league.id == *id)
+            }
             "team" => package.teams.iter().any(|team| team.id == *id),
             _ => false,
         });

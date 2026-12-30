@@ -4180,6 +4180,7 @@
       "package": {
         "countryWithoutRegion": "Tento balíček definuje zemi „{{name}}“ ({{code}}), která není v seznamu zemí hry, a nezařazuje ji do žádné konfederace, takže její kluby jsou vedeny v Evropě. Přiřaďte jí konfederaci.",
         "blockedReturn": "Klub „{{team}}“ hraje v soutěžích „{{competition}}“ i „{{target}}“. Pokud se má tento klub vrátit ze soutěže „{{target}}“, v této sezóně mezi těmito ligami žádný klub nepostoupí ani nesestoupí.",
+        "sharedClub": "Klub „{{team}}“ hraje v ligách „{{other}}“ a „{{competition}}“, které nabízejí místa v různých soutěžích. Pokud se kvalifikuje z obou lig, přijme místo ve vyšší soutěži a zůstane přihlášen v té druhé lize.",
         "blankTeamField": "Klub „{{id}}“ má prázdné pole „{{field}}“.",
         "nonStandardTeamColor": "Pro pole „{{field}}“ klubu „{{id}}“ použijte formát #RRGGBB, aby se barva zobrazila ve výběru barev.",
         "ratingOutsideRange": "Hodnocení „{{field}}“ u „{{id}}“ je mimo doporučený rozsah {{min}}–{{max}}.",
