@@ -441,6 +441,47 @@ fn post_transfer_fee(game: &mut Game, amount: i64, kind: finances::CashKind) {
     finances::post(game, "team1", amount, kind, date).expect("fee posts");
 }
 
+fn agreed_purchase() -> TransferOffer {
+    TransferOffer {
+        id: "offer-1".to_string(),
+        from_team_id: "team1".to_string(),
+        fee: 300_000,
+        wage_offered: 0,
+        last_manager_fee: None,
+        negotiation_round: 1,
+        suggested_counter_fee: None,
+        status: TransferOfferStatus::PendingRegistration,
+        date: "2025-06-16".to_string(),
+        registration_date: None,
+        closed_on: None,
+        registration_failure_reason: None,
+        club_mood: None,
+    }
+}
+
+/// Given all unspent room is reserved, when the board supports a club in debt,
+/// then neither preview nor execution cuts the limit backing the agreed fee.
+#[test]
+fn emergency_support_protects_every_euro_of_an_agreed_purchase() {
+    let mut game = make_monday_game();
+    game.teams[0].finance = 75_000;
+    game.teams[0].transfer_budget = 400_000;
+    post_transfer_fee(&mut game, -100_000, finances::CashKind::TransferFeeOut);
+    let mut target = make_player("target", "team2", 500);
+    target.transfer_offers.push(agreed_purchase());
+    game.players.push(target);
+    assert_eq!(available_transfer_budget(&game, &game.teams[0]), 0);
+
+    let preview = finances::preview_board_support(&game, "team1").unwrap();
+    let result = finances::request_board_support(&mut game, "team1").unwrap();
+
+    assert!(result.support_amount > 0);
+    assert_eq!(preview.transfer_budget_reduction, 0);
+    assert_eq!(result.transfer_budget_reduction, 0);
+    assert_eq!(game.teams[0].transfer_budget, 400_000);
+    assert_eq!(available_transfer_budget(&game, &game.teams[0]), 0);
+}
+
 /// Given a €300,000 season limit already spent and cash of −€25,000
 /// When the board grants emergency support
 /// Then the transfer cut is 0: unspent permission is gone, so the cut cannot take the spent room
@@ -618,21 +659,7 @@ fn envelope_previews_refuse_a_wage_raise_that_would_breach_reservations() {
     let mut game = make_monday_game();
     game.teams[0].transfer_budget = 300_000;
     game.teams[0].wage_budget = 200_000;
-    game.players[0].transfer_offers.push(TransferOffer {
-        id: "offer-1".to_string(),
-        from_team_id: "team1".to_string(),
-        fee: 300_000,
-        wage_offered: 0,
-        last_manager_fee: None,
-        negotiation_round: 1,
-        suggested_counter_fee: None,
-        status: TransferOfferStatus::PendingRegistration,
-        date: "2025-06-16".to_string(),
-        registration_date: None,
-        closed_on: None,
-        registration_failure_reason: None,
-        club_mood: None,
-    });
+    game.players[0].transfer_offers.push(agreed_purchase());
 
     let previews = finances::finance_action_previews(&game, "team1").expect("previews");
 
