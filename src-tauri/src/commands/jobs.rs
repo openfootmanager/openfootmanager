@@ -32,13 +32,14 @@ pub struct JobApplicationResponse {
     pub game: Game,
 }
 
-/// Applies for the job at `team_id` in the career `career` names; refused if another career is
-/// active. `apply_for_job` has no error path (a refusal is a result), so it mutates in place.
+/// A club can hire the manager on the spot. Hold the lock through the decision so a match
+/// cannot start between the check and the appointment.
 pub fn apply_for_job_internal(
     state: &StateManager,
     career: Career,
     team_id: &str,
 ) -> Result<JobApplicationResponse, String> {
+    let _operation = crate::application::live_session::idle_operation(state)?;
     state.update_game_for(career, |game| {
         let result = job_offers::apply_for_job(game, team_id);
         JobApplicationResponse {

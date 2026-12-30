@@ -3080,7 +3080,7 @@
       "unknownTacticsValue": "Neznámé taktické nastavení",
       "competitionNotFound": "Soutěž nebyla nalezena",
       "liveMatch": {
-        "inProgress": "Probíhá zápas. Před uložením, posunem času nebo zahájením dalšího zápasu jej dokončete.",
+        "inProgress": "Nejdřív dokončete zápas.",
         "noLeague": "Pro tento zápas nejsou k dispozici žádná data o lize.",
         "fixtureNotFound": "Vybrané utkání nebylo nalezeno.",
         "fixtureNotScheduled": "Tento zápas již není naplánován a nelze ho odehrát.",

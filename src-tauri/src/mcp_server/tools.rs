@@ -414,6 +414,13 @@ async fn complete(
 // ⚠️  When adding a new tool here, also add it to tool_catalog() below and
 //     to docs/MCP_SERVER.md. See the checklist at tool_catalog().
 
+const GAME_SELECT_TEAM_DESCRIPTION: &str =
+    "Pick a team to manage and save the career. If a match is open, call match_finish first.";
+const JOBS_APPLY_DESCRIPTION: &str =
+    "Apply for a job. Employed managers can only move to better clubs. If a match is open, call match_finish first.";
+const INBOX_RESOLVE_ACTION_DESCRIPTION: &str =
+    "Answer a message using message_id, action_id and, for a choice, option_id from inbox_get_messages. During a match you can decline a job or answer other messages. Call match_finish before accepting a job.";
+
 /// Build the tool router, omitting any tools whose names appear in `disabled`.
 pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmToolRouter {
     let mut router = OfmToolRouter::new();
@@ -794,7 +801,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     );
     id_tool!(
         "game_select_team",
-        "Pick a team to manage",
+        GAME_SELECT_TEAM_DESCRIPTION,
         team_id_schema(),
         team_id,
         tools_impl::game::game_select_team
@@ -806,7 +813,13 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
         save_id,
         tools_impl::game::game_load_save
     );
-    id_tool!("jobs_apply", "Apply for a job. Employed managers can only apply to better clubs; applying to your own team or a worse club returns an error.", team_id_schema(), team_id, tools_impl::season::jobs_apply);
+    id_tool!(
+        "jobs_apply",
+        JOBS_APPLY_DESCRIPTION,
+        team_id_schema(),
+        team_id,
+        tools_impl::season::jobs_apply
+    );
     id_tool!(
         "scout_youth_cancel",
         "Cancel youth scouting",
@@ -1478,7 +1491,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     // inbox_resolve_action
     custom_tool!(
         "inbox_resolve_action",
-        "Resolve a message action (job offers, events, etc.): pass the message_id, action_id and, for a choice, option_id that inbox_get_messages lists",
+        INBOX_RESOLVE_ACTION_DESCRIPTION,
         build_schema(
             &[
                 ("message_id", "string", "Message ID"),
@@ -2324,7 +2337,7 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
         ("inbox_clear_old", "Clear old messages", "Inbox"),
         (
             "inbox_resolve_action",
-            "Resolve an inbox action item (ids come from inbox_get_messages)",
+            INBOX_RESOLVE_ACTION_DESCRIPTION,
             "Inbox",
         ),
         // Club
@@ -2410,7 +2423,7 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
         ),
         (
             "game_select_team",
-            "Pick a team to manage",
+            GAME_SELECT_TEAM_DESCRIPTION,
             "Game Lifecycle",
         ),
         ("game_load_save", "Load an existing save", "Game Lifecycle"),
@@ -2480,7 +2493,7 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
         ),
         // Jobs
         ("jobs_available", "List current job openings", "Jobs"),
-        ("jobs_apply", "Apply for a job", "Jobs"),
+        ("jobs_apply", JOBS_APPLY_DESCRIPTION, "Jobs"),
         // Help
         ("help_find_tool", "Search tools by keyword", "Help"),
         (

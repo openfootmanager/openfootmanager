@@ -3045,7 +3045,7 @@
       "unknownTacticsValue": "Ajuste táctico desconocido",
       "competitionNotFound": "Competición no encontrada",
       "liveMatch": {
-        "inProgress": "Hay un partido en curso. Termínalo antes de guardar, avanzar el tiempo o iniciar otro partido.",
+        "inProgress": "Termina el partido primero.",
         "noLeague": "No hay datos de liga disponibles para este partido.",
         "fixtureNotFound": "No se pudo encontrar el partido seleccionado.",
         "fixtureNotScheduled": "Este partido ya no está programado y no se puede disputar.",

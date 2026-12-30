@@ -3080,7 +3080,7 @@
       "unknownTacticsValue": "Unknown tactics setting",
       "competitionNotFound": "Competition not found",
       "liveMatch": {
-        "inProgress": "A match is in progress. Finish it before saving, advancing time or starting another match.",
+        "inProgress": "Finish the match first.",
         "noLeague": "No league data is available for this match.",
         "fixtureNotFound": "The selected fixture could not be found.",
         "fixtureNotScheduled": "This fixture is no longer scheduled and cannot be played.",

@@ -232,7 +232,13 @@ fn install_new_game(
         new_game.players.len(),
         new_game.staff.len()
     );
-    crate::application::career::install_career_for_screen(state, new_game, stats_state, None)
+    crate::application::career::install_career_for_screen(
+        state,
+        new_game,
+        stats_state,
+        None,
+        crate::application::live_session::operation(),
+    )
 }
 
 /// Step 2: User picks a team. Assigns manager, generates welcome message, saves to DB.
@@ -262,10 +268,8 @@ pub async fn select_team(
 /// Takes the club, saves the career and installs it; returns the game as the screen must hold it,
 /// and the id of its save.
 ///
-/// The caller holds the save manager throughout, so two choices cannot both start from the same
-/// clubless career. `check` is a caller's own reason to refuse. It is asked about the very copy
-/// the club goes into: a job application needs only the game, so one can land at any moment before
-/// that copy is taken, whoever holds the save manager.
+/// Both callers hold the save manager before taking the operation lock, as saving does.
+/// Check the snapshot in case the manager took a job while waiting for either lock.
 pub(crate) fn select_team_internal(
     state: &StateManager,
     sm: &mut db::save_manager::SaveManager,
@@ -273,8 +277,7 @@ pub(crate) fn select_team_internal(
     scope: CareerScope,
     check: impl FnOnce(&Game) -> Result<(), String>,
 ) -> Result<(Game, String), String> {
-    let (mut game, loaded_save_id) = crate::application::career::snapshot_career(state)
-        .ok_or("be.error.noActiveGameSession".to_string())?;
+    let (mut game, loaded_save_id, operation) = crate::application::career::snapshot_career(state)?;
     check(&game)?;
     let current_stats_state = state
         .get_stats_state(|stats| stats.clone())
@@ -288,6 +291,7 @@ pub(crate) fn select_team_internal(
         game,
         stats_state,
         Some(save_id.clone()),
+        operation,
     );
     Ok((shown, save_id))
 }
