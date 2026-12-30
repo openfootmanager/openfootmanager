@@ -937,10 +937,12 @@ fn roll_back_cut_short_write(staging: &Path) -> Result<(), rusqlite::Error> {
 }
 
 /// Remove a staged copy and then the journal staged beside it, in that order: the copy without its
-/// journal would pass for a whole one.
+/// journal would pass for a whole one. So the journal stays when the copy does, as on Windows while
+/// another window has it open.
 pub(crate) fn discard_staging(staging: &Path) {
-    remove_leftover(staging);
-    remove_leftover(&sidecar(staging, "-journal"));
+    if remove_leftover(staging) {
+        remove_leftover(&sidecar(staging, "-journal"));
+    }
 }
 
 /// SQLite's file-format version is 2 in WAL mode (and 1 for a rollback journal). Read from the
@@ -1293,11 +1295,15 @@ mod test_busy_hook {
     }
 }
 
-fn remove_leftover(path: &Path) {
-    if path.exists()
-        && let Err(error) = fs::remove_file(path)
-    {
-        log::warn!("[save_copy] could not remove {}: {}", path.display(), error);
+/// Whether nothing is at `path` now.
+fn remove_leftover(path: &Path) -> bool {
+    match fs::remove_file(path) {
+        Ok(()) => true,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => true,
+        Err(error) => {
+            log::warn!("[save_copy] could not remove {}: {}", path.display(), error);
+            false
+        }
     }
 }
 
@@ -4292,6 +4298,26 @@ pub(crate) mod tests {
         assert!(roll_back_cut_short_write(&staging).is_err());
 
         assert!(!journal.exists(), "the write was rolled back");
+    }
+
+    /// Given a staged copy that can't be removed, with its journal, which could
+    /// When they are discarded, and again once the copy is gone
+    /// Then both stay at first, and the journal goes too after that.
+    #[test]
+    fn a_staged_copy_that_cannot_be_removed_keeps_its_journal() {
+        let dir = tempfile::tempdir().unwrap();
+        let staging = dir.path().join("staged.db");
+        let journal = sidecar(&staging, "-journal");
+        // No system removes a folder as a file.
+        fs::create_dir(&staging).unwrap();
+        fs::write(&journal, "journal").unwrap();
+
+        discard_staging(&staging);
+        assert!(staging.exists() && journal.exists());
+
+        fs::remove_dir(&staging).unwrap();
+        discard_staging(&staging);
+        assert!(!journal.exists());
     }
 
     /// Given a copy that is gone, and one whose journal is gone
