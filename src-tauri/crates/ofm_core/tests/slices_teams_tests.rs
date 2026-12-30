@@ -552,6 +552,60 @@ fn league_position_uses_sorted_standings() {
     assert_eq!(cards[2].league_pos, 3);
 }
 
+/// Given clubs whose better goal totals compete with points and goal difference,
+/// when the directory ranks them, then points, goal difference and goals scored decide in turn.
+#[test]
+fn directory_positions_follow_points_then_goal_difference_then_goals_scored() {
+    let ids = ["low", "scorers", "defence", "leaders"];
+    let teams = ids.iter().map(|id| make_team(id, id, "ENG", "A")).collect();
+    let mut league = make_domestic_league("epl", "Premier", "ENG", Some("UEFA"), &ids);
+    let records = [(6, 4, 1), (6, 6, 3), (6, 5, 1), (7, 3, 1)];
+    for (entry, (points, scored, conceded)) in league.standings.iter_mut().zip(records) {
+        entry.points = points;
+        entry.goals_for = scored;
+        entry.goals_against = conceded;
+    }
+    let game = make_game(teams, vec![], vec![league]);
+
+    let directory = query_directory(&game, &empty_query());
+    let positions: Vec<_> = directory.regions[0].leagues[0]
+        .teams
+        .iter()
+        .map(|card| {
+            (
+                card.team.id.as_str(),
+                card.league_pos,
+                card.standing.as_ref().unwrap().goals_for,
+            )
+        })
+        .collect();
+
+    assert_eq!(
+        positions,
+        [
+            ("leaders", 1, 3),
+            ("defence", 2, 5),
+            ("scorers", 3, 6),
+            ("low", 4, 4),
+        ]
+    );
+}
+
+/// Given clubs level on every table criterion, when their cards are read,
+/// then their positions keep the table's original order even if the clubs are listed differently.
+#[test]
+fn team_cards_keep_table_order_for_exact_ties() {
+    let ids = ["alpha", "mid", "zulu"];
+    let teams = ids.iter().map(|id| make_team(id, id, "ENG", "A")).collect();
+    let table = ["zulu", "alpha", "mid"];
+    let league = make_domestic_league("epl", "Premier", "ENG", Some("UEFA"), &table);
+    let game = make_game(teams, vec![], vec![league]);
+
+    let positions = ids.map(|id| query_team_card(&game, id).unwrap().league_pos);
+
+    assert_eq!(positions, [2, 3, 1]);
+}
+
 #[test]
 fn leagues_within_region_sort_with_ungrouped_last() {
     let teams = vec![

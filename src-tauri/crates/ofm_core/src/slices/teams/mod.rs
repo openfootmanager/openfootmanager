@@ -109,7 +109,7 @@ pub struct TeamCardMedia {
     pub logo: Option<String>,
 }
 
-#[derive(Debug, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct TeamStanding {
     pub played: u32,
     pub won: u32,
