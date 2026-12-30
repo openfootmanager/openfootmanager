@@ -110,20 +110,16 @@ impl SaveIndex {
     /// The competing file was just saved. A retry may have selected a file this build
     /// refuses, so carry its verdict through to the same comparison a rebuild makes.
     pub(crate) fn list_latest(&mut self, entry: &SaveEntry, saves_dir: &Path, listed_loads: bool) {
-        let Some(listed) = self.find(&entry.id) else {
+        let (Some(listed), Some(path)) =
+            (self.find(&entry.id), file_in(saves_dir, &entry.db_filename))
+        else {
             return;
         };
         let loadable = HashMap::from([
             (listed.db_filename.clone(), listed_loads),
             (entry.db_filename.clone(), true),
         ]);
-        list_most_recent_copy(
-            self,
-            &loadable,
-            entry,
-            &saves_dir.join(&entry.db_filename),
-            saves_dir,
-        );
+        list_most_recent_copy(self, &loadable, entry, &path, saves_dir);
         self.unread_files.retain(|name| *name != entry.db_filename);
     }
 
@@ -751,7 +747,14 @@ fn list_most_recent_copy_weighing(
         return;
     };
     let listed = &index.saves[at];
-    let listed_path = saves_dir.join(&listed.db_filename);
+    // A listed name that is no save of the folder has nothing to weigh, and is not looked up.
+    let listed_path = match named_file(saves_dir, &listed.db_filename) {
+        NamedFile::Save(path) | NamedFile::Free(path) => path,
+        NamedFile::NotASave => {
+            index.saves[at] = entry.clone();
+            return;
+        }
+    };
     // A copy this build can load beats one it cannot, whatever their dates: a newer-format copy
     // left by a newer build must not hide a playable one (#1492). Between two copies alike in
     // that, the one saved more recently has the player's progress.

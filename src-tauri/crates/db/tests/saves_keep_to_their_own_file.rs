@@ -157,6 +157,31 @@ fn a_link_to_a_save_outside_the_folder_is_never_followed() {
     assert!(link.is_symlink());
 }
 
+/// Given an entry that names a file outside the folder and claims later play, and a save of the same
+///       career in the folder that is tried again and that this build lists but refuses to load
+/// When the saves are listed
+/// Then the save in the folder is the one listed
+#[test]
+fn a_file_outside_the_folder_never_beats_a_save_in_it() {
+    let edited = EditedIndex::write(|index, outside| {
+        index.add(entry_naming(outside));
+        index.unread_files.push("own.db".to_string());
+    });
+    let own = edited.dir.path().join("saves/own.db");
+    v020_save_at(&own);
+    db::game_database::GameDatabase::open(&own)
+        .expect("the save opens")
+        .conn()
+        .execute("UPDATE game_meta SET save_format_version = 99999", [])
+        .expect("a save from a newer build");
+
+    let listed = edited.manager().load_saves().expect("the saves are listed");
+
+    edited.assert_the_file_outside_is_as_it_was();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].db_filename, "own.db");
+}
+
 /// Given an index whose entry names another career's journal, or the lock beside the index
 /// When that entry is deleted
 /// Then the file stays, and only the entry goes
