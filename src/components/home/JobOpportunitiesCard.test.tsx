@@ -481,6 +481,33 @@ describe("JobOpportunitiesCard", () => {
     expect(screen.getByText("You are already managing that club.")).toBeInTheDocument();
   });
 
+  /** Given an application that failed, when another caller then takes that club, then the list
+   * refreshes. */
+  it("refreshes jobs when someone else takes the club after my application failed", async () => {
+    const job = (team_id: string, team_name: string) => ({
+      team_id,
+      team_name,
+      city: "Newville",
+      reputation: 480,
+      last_league_position: 7,
+    });
+    const hiredGame = createGameState();
+    hiredGame.manager.team_id = "team2";
+    getAvailableJobsMock
+      .mockResolvedValueOnce([job("team2", "New FC")])
+      .mockResolvedValue([job("team3", "Bigger FC")]);
+    applyForJobMock.mockRejectedValueOnce("be.error.liveMatch.inProgress");
+    const { rerender } = render(
+      <JobOpportunitiesCard gameState={createGameState()} onGameUpdate={vi.fn()} />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
+    await screen.findByRole("alert");
+
+    rerender(<JobOpportunitiesCard gameState={hiredGame} onGameUpdate={vi.fn()} />);
+
+    expect(await screen.findByText("Bigger FC")).toBeInTheDocument();
+  });
+
   /** Given a job listing, when another caller takes that club today, then the list refreshes. */
   it("refreshes jobs when the club changes elsewhere on the same day", async () => {
     getAvailableJobsMock

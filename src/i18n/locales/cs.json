@@ -664,7 +664,7 @@
       "pace": "Rychlost",
       "stamina": "Vytrvalost",
       "strength": "Síla",
-      "agility": "Abitita",
+      "agility": "Obratnost",
       "passing": "Přihrávky",
       "shooting": "Střelba",
       "tackling": "Odebírání míče",
@@ -1806,7 +1806,7 @@
         "aerial": "VZD",
         "handling": "CHY",
         "reflexes": "REF",
-        "agility": "ABI",
+        "agility": "OBR",
         "stamina": "VYT"
       },
       "now": "Teď",
