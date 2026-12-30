@@ -539,6 +539,133 @@ mod tests {
         game
     }
 
+    #[cfg(feature = "mcp")]
+    mod fixture_list {
+        use super::{
+            game_with_only_a_cup_tie_for_my_club_today, make_game_with_round, FixtureStatus,
+        };
+        use crate::mcp_server::tools_impl::{
+            info::info_fixtures, live_match::match_start, testkit::McpTestApp,
+        };
+        use ofm_core::game::Game;
+        use serde_json::json;
+        use std::sync::Arc;
+
+        fn competition_app(game: Game) -> McpTestApp {
+            let app = McpTestApp::in_competition_mode(game);
+            let hidden = app.ctx.config.hidden_tools();
+            assert!(hidden.iter().any(|name| name == "info_game_state"));
+            assert!(!hidden
+                .iter()
+                .any(|name| name == "info_fixtures" || name == "match_start"));
+            app
+        }
+
+        fn start_from_list(app: &McpTestApp, date: &str) -> Result<(), String> {
+            let answer = serde_json::to_value(info_fixtures(Arc::clone(&app.ctx))?).unwrap();
+            let row = answer["upcoming"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["date"] == date)
+                .expect("a match on the requested date");
+            let competition = row["competition_id"]
+                .as_str()
+                .expect("listed competition_id");
+            let fixture = row["fixture_id"].as_str().expect("listed fixture_id");
+            // The router passes zero when both IDs are supplied without an index.
+            match_start(
+                Arc::clone(&app.ctx),
+                0,
+                "live".into(),
+                None,
+                Some(competition.into()),
+                Some(fixture.into()),
+            )?;
+            Ok(())
+        }
+
+        /// Given another match at index zero, when I use the listed IDs, then my league match opens.
+        #[test]
+        fn the_list_starts_my_league_match() {
+            let mut game = make_game_with_round();
+            game.competitions[0].fixtures.swap(0, 1);
+            game.sync_legacy_league();
+            let app = McpTestApp::with_game(game);
+
+            start_from_list(&app, "2025-06-15").unwrap();
+
+            let session = app.ctx.state_manager.take_live_match().expect("open match");
+            assert_eq!(session.competition_id, "league1");
+            assert_eq!(session.fixture_id, "fix1");
+        }
+
+        /// Given a cup tie today in competition mode, when I use its listed IDs, then the tie opens.
+        #[test]
+        fn the_list_starts_my_cup_tie_in_competition_mode() {
+            let mut game = game_with_only_a_cup_tie_for_my_club_today();
+            // The fixture's own competition tag can be empty even when its owner has an ID.
+            game.competitions[1].fixtures[0].competition_id.clear();
+            let app = competition_app(game);
+
+            start_from_list(&app, "2025-06-15").unwrap();
+
+            let session = app.ctx.state_manager.take_live_match().expect("open tie");
+            assert_eq!(session.competition_id, "cup1");
+            assert_eq!(session.fixture_id, "cupfix1");
+        }
+
+        /// Given other clubs playing in competition mode, when I list fixtures, then only my
+        /// scheduled match gains the two IDs and the result keeps its old fields.
+        #[test]
+        fn competition_mode_adds_only_the_two_ids_to_my_upcoming_match() {
+            let mut game = make_game_with_round();
+            let fixtures = &mut game.competitions[0].fixtures;
+            let mut played = fixtures[0].clone();
+            played.id = "previous".into();
+            played.date = "2025-06-08".into();
+            played.status = FixtureStatus::Completed;
+            played.result = Some(Default::default());
+            fixtures.push(played);
+            let app = competition_app(game);
+
+            let list = info_fixtures(Arc::clone(&app.ctx)).unwrap();
+
+            assert_eq!(
+                serde_json::to_value(&list).unwrap(),
+                json!({
+                    "upcoming": [{
+                        "date": "2025-06-15", "competition": "Test League",
+                        "score": null, "matchup": "Home FC vs Away FC", "matchday": 1,
+                        "competition_id": "league1", "fixture_id": "fix1"
+                    }],
+                    "recent": [{
+                        "date": "2025-06-08", "competition": "Test League",
+                        "score": "0 - 0", "matchup": "Home FC vs Away FC", "matchday": 1
+                    }]
+                })
+            );
+            let table = list.to_string();
+            assert!(
+                table.contains("`competition_id=league1` `fixture_id=fix1`"),
+                "{table}"
+            );
+            assert!(!table.contains("previous"), "{table}");
+        }
+
+        /// Given next week's league match, when I use its listed IDs today, then it stays closed.
+        #[test]
+        fn the_list_cannot_start_next_weeks_match_early() {
+            let app = competition_app(game_with_only_a_cup_tie_for_my_club_today());
+
+            let error = start_from_list(&app, "2025-06-22").unwrap_err();
+
+            assert_eq!(error, "be.error.liveMatch.fixtureNotToday");
+            assert!(app.ctx.state_manager.take_live_match().is_none());
+            assert_eq!(app.changes_announced(), 0);
+        }
+    }
+
     /// The user's 4-4-2 for the waiting-match tests: team1's squad made natural players of the
     /// formation's own positions, saved in slot order (slot 6 is "t1_mid1", a centre midfielder),
     /// its match waiting at kick-off in the state, as the screen holds it.

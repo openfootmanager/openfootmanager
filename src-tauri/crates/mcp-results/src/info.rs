@@ -212,6 +212,11 @@ pub struct FixtureRow {
     /// The league, cup or continental competition the match belongs to, or "Friendly".
     #[serde(default)]
     pub competition: String,
+    /// The competition that holds this scheduled club match. Pass both IDs to `match_start`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub competition_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fixture_id: Option<String>,
     /// "<home> - <away>" goals, or `None` for a fixture not yet played.
     pub score: Option<String>,
     pub matchup: String,
@@ -228,9 +233,15 @@ impl FixtureRow {
             .as_deref()
             .map(|original| format!(" (moved from {original})"))
             .unwrap_or_default();
+        let ids = match (&self.competition_id, &self.fixture_id) {
+            (Some(competition), Some(fixture)) => {
+                format!(" `competition_id={competition}` `fixture_id={fixture}`")
+            }
+            _ => String::new(),
+        };
         writeln!(
             f,
-            "| {} | {} | {} | {}{} | MD{} |",
+            "| {} | {} | {} | {}{}{ids} | MD{} |",
             self.date,
             self.competition,
             self.score.as_deref().unwrap_or("-"),
@@ -887,6 +898,8 @@ mod fixture_row_tests {
         FixtureRow {
             date: "2033-03-08".into(),
             competition: "Netherlands Cup".into(),
+            competition_id: None,
+            fixture_id: None,
             score: None,
             matchup: "Ajax vs PSV".into(),
             matchday: 24,
@@ -904,6 +917,27 @@ mod fixture_row_tests {
         .to_string();
         assert!(
             table.contains("Ajax vs PSV (moved from 2033-03-01)"),
+            "{table}"
+        );
+    }
+
+    /// Given a moved match with IDs, when the fixtures table is rendered, then its row shows the
+    /// old date and each ID under its own name.
+    #[test]
+    fn a_moved_match_keeps_its_date_beside_the_ids_that_start_it() {
+        let table = Fixtures {
+            upcoming: vec![FixtureRow {
+                competition_id: Some("cup".into()),
+                fixture_id: Some("tie".into()),
+                ..row(Some("2033-03-01"))
+            }],
+            recent: vec![],
+        }
+        .to_string();
+        assert!(
+            table.contains(
+                "Ajax vs PSV (moved from 2033-03-01) `competition_id=cup` `fixture_id=tie`"
+            ),
             "{table}"
         );
     }
