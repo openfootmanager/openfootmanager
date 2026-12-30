@@ -121,6 +121,21 @@ beforeEach(() => {
   projectionFor.mockResolvedValue(projection());
 });
 
+describe("useContractRenewalFlow: a player whose wage is unknown", () => {
+  /**
+   * Given a player whose wage the game did not send
+   * When the renewal is opened
+   * Then the modal stays closed and nothing asks what the offer would cost
+   */
+  it("does not open, and asks for no projection", () => {
+    const { result } = setup({ player: aPlayer({ wage: null }) });
+    open(result);
+
+    expect(result.current.showRenewalModal).toBe(false);
+    expect(projectionFor).not.toHaveBeenCalled();
+  });
+});
+
 describe("useContractRenewalFlow: the wage in the chosen currency", () => {
   /**
    * Given a manager who chose pounds and a player on €12,004 a week (a figure £10,323 does not
