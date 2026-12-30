@@ -390,20 +390,22 @@ fn adopt_stale_second_careers(
         let Some(filename) = path.file_name().and_then(|name| name.to_str()) else {
             continue;
         };
-        if filename == current_destination || manager.lists_save_file(filename) {
+        // By name first: reading a save cut short mid-write copies it whole.
+        if filename == current_destination
+            || !is_second_career_filename(filename)
+            || manager.lists_save_file(filename)
+        {
             continue;
         }
         let Some(identity) = second_career_identity(&path) else {
-            if is_second_career_filename(filename) {
-                results.push(Err(SaveCopyFailure {
-                    save: SaveCopyCandidate {
-                        db_filename: filename.to_string(),
-                        last_played_at: String::new(),
-                        ..save.clone()
-                    },
-                    error: COPY_FAILED_ERROR.to_string(),
-                }));
-            }
+            results.push(Err(SaveCopyFailure {
+                save: SaveCopyCandidate {
+                    db_filename: filename.to_string(),
+                    last_played_at: String::new(),
+                    ..save.clone()
+                },
+                error: COPY_FAILED_ERROR.to_string(),
+            }));
             continue;
         };
         if identity.save_id != filename.trim_end_matches(".db")
@@ -438,8 +440,8 @@ fn is_second_career_filename(filename: &str) -> bool {
         .is_some_and(|id| id.get_version_num() == 8)
 }
 
-/// What an unindexed second-career save carries in its own database, read without opening it
-/// for migration or writing. Manager and team names are best-effort, so a file that cannot
+/// What an unindexed second-career save carries in its own database, read without migrating or
+/// writing it. Manager and team names are best-effort, so a file that cannot
 /// load still reports its identity for the failure list.
 struct StaleSecondCareer {
     save_id: String,
@@ -448,7 +450,22 @@ struct StaleSecondCareer {
     team_name: String,
 }
 
+/// A second career whose conversion was cut short has a journal beside it that a read-only
+/// connection cannot roll back, so its identity is read from a copy where it is (#1709). `None`
+/// for one with a write-ahead log, which even a read-only connection adds files to.
 fn second_career_identity(path: &Path) -> Option<StaleSecondCareer> {
+    if uses_write_ahead_log(path) {
+        return None;
+    }
+    if !is_hot_journal(&sidecar(path, "-journal")).ok()? {
+        return identity_in(path);
+    }
+    let folder = tempfile::tempdir().ok()?;
+    let as_it_was = consistent_copy(path, folder.path(), path.file_name()?.to_str()?).ok()?;
+    identity_in(&as_it_was)
+}
+
+fn identity_in(path: &Path) -> Option<StaleSecondCareer> {
     let conn = Connection::open_with_flags(
         path,
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
@@ -510,7 +527,14 @@ fn copy_one(
     // indexing leaves the file unlisted, and that file is indexed now rather than replaced. The
     // destination's name, not the source's: a second career lands under a name of its own.
     let destination = manager.saves_dir().join(destination_name);
-    if destination.exists() {
+    let there = match fs::symlink_metadata(&destination) {
+        // The game puts no link or folder there, and indexing one would change what it points at.
+        Ok(metadata) if !metadata.is_file() => return Err(COPY_FAILED_ERROR.to_string()),
+        Ok(_) => true,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+        Err(_) => return Err(COPY_FAILED_ERROR.to_string()),
+    };
+    if there {
         if manager.lists_save_file(destination_name) {
             return Ok(CopyOutcome::AlreadyPresent);
         }
@@ -788,13 +812,17 @@ pub(crate) fn sidecar(db_path: &Path, suffix: &str) -> PathBuf {
 /// Whether SQLite would roll `journal` back: its first byte is not zero. One that is not there,
 /// is empty, or starts with a zero is not hot: a finished write in PERSIST mode zeroes the
 /// header, and in TRUNCATE mode empties the file. A journal that cannot be read is an error,
-/// never "not hot": the save copied without it could hold half a write.
+/// never "not hot": the save copied without it could hold half a write. So is one that is no
+/// regular file, which is not opened: SQLite never leaves a link there, and a pipe would hang.
 pub(crate) fn is_hot_journal(journal: &Path) -> std::io::Result<bool> {
-    let mut file = match fs::File::open(journal) {
-        Ok(file) => file,
+    match fs::symlink_metadata(journal) {
+        Ok(metadata) if !metadata.is_file() => {
+            return Err(std::io::ErrorKind::InvalidInput.into());
+        }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
-        Err(error) => return Err(error),
-    };
+        _ => {}
+    }
+    let mut file = fs::File::open(journal)?;
     let mut first = [0u8; 1];
     Ok(file.read(&mut first)? == 1 && first[0] != 0)
 }
@@ -3039,6 +3067,155 @@ pub(crate) mod tests {
                 format!("Treble [stable {LATER_STILL}]"),
             ]
         );
+    }
+
+    /// Given a second career whose conversion here was cut short by a kill, leaving a journal that
+    ///       must be rolled back first, and a source played on again since
+    /// When the saves are copied again
+    /// Then the second career is indexed and listed beside the newer one, and nothing is reported as
+    ///      failed.
+    #[test]
+    fn a_second_career_cut_short_mid_write_is_adopted_after_the_source_moved_on() {
+        let (stable, here, file) = copied_then_played_on(LATER);
+        let mut manager = SaveManager::init(here.path()).unwrap();
+        copy_saves_into(&mut manager, from_stable(stable.path()));
+        let second_file = listed(here.path())
+            .into_iter()
+            .map(|(filename, _)| filename)
+            .find(|filename| filename != &file)
+            .unwrap();
+        unlist_all_but(here.path(), &file);
+        write_cut_short(&here.path().join(&second_file));
+        play_on(stable.path(), &file, LATER_STILL);
+        let mut restarted = SaveManager::init(here.path()).unwrap();
+
+        let report = copy_saves_into(&mut restarted, from_stable(stable.path()));
+
+        assert!(report.failed.is_empty(), "{report:?}");
+        let mut names_here: Vec<String> = listed(here.path()).into_iter().map(|(_, n)| n).collect();
+        names_here.sort();
+        assert_eq!(
+            names_here,
+            vec![
+                "Treble".to_string(),
+                format!("Treble [stable {LATER}]"),
+                format!("Treble [stable {LATER_STILL}]"),
+            ]
+        );
+    }
+
+    /// Given a link to a save elsewhere, cut short mid-write, where a copied career would go
+    /// When the saves are copied
+    /// Then the copy is reported as failed, the link is not listed, and the save elsewhere and its
+    ///      journal are as they were
+    #[cfg(unix)]
+    #[test]
+    fn a_career_is_never_copied_through_a_link() {
+        let stable = tempfile::tempdir().unwrap();
+        let here = tempfile::tempdir().unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let file = stable_saves(stable.path(), &["Treble"]).remove(0);
+        stable_saves(here.path(), &["Own"]);
+        let outside = elsewhere.path().join("outside.db");
+        fs::copy(stable.path().join(&file), &outside).unwrap();
+        write_cut_short(&outside);
+        let journal = sidecar(&outside, "-journal");
+        let before = (fs::read(&outside).unwrap(), fs::read(&journal).unwrap());
+        let mut manager = SaveManager::init(here.path()).unwrap();
+        std::os::unix::fs::symlink(&outside, here.path().join(&file)).unwrap();
+
+        let report = copy_saves_into(&mut manager, from_stable(stable.path()));
+
+        assert_eq!(report.failed.len(), 1, "{report:?}");
+        assert_eq!(report.failed[0].error, COPY_FAILED_ERROR);
+        assert!(!manager.lists_save_file(&file));
+        assert!(fs::read(&outside).unwrap() == before.0, "the save changed");
+        assert!(
+            fs::read(&journal).unwrap() == before.1,
+            "its journal changed"
+        );
+    }
+
+    /// A second career this build made, and its file.
+    fn second_career() -> (tempfile::TempDir, PathBuf) {
+        let (stable, here, file) = copied_then_played_on(LATER);
+        let mut manager = SaveManager::init(here.path()).unwrap();
+        copy_saves_into(&mut manager, from_stable(stable.path()));
+        let second_file = listed(here.path())
+            .into_iter()
+            .map(|(filename, _)| filename)
+            .find(|filename| filename != &file)
+            .unwrap();
+        let path = here.path().join(second_file);
+        (here, path)
+    }
+
+    /// Given a second career cut short mid-write, with the journal that must be rolled back
+    /// When its identity is read
+    /// Then it is found, and the file and its journal are as they were
+    #[test]
+    fn reading_who_a_cut_short_second_career_is_leaves_its_files_as_they_were() {
+        let (_here, path) = second_career();
+        write_cut_short(&path);
+        let journal = sidecar(&path, "-journal");
+        let before = (fs::read(&path).unwrap(), fs::read(&journal).unwrap());
+
+        let identity = second_career_identity(&path).unwrap();
+
+        assert_eq!(identity.played, LATER);
+        assert!(fs::read(&path).unwrap() == before.0, "the save changed");
+        assert!(
+            fs::read(&journal).unwrap() == before.1,
+            "its journal changed"
+        );
+    }
+
+    /// Given a second career in write-ahead mode
+    /// When its identity is asked for
+    /// Then it is not read, and no log appears beside it
+    #[test]
+    fn a_second_career_with_a_write_ahead_log_is_left_alone() {
+        let (_here, path) = second_career();
+        let conn = Connection::open(&path).unwrap();
+        conn.pragma_update(None, "journal_mode", "WAL").unwrap();
+        drop(conn);
+        assert!(is_wal(&path));
+
+        assert!(second_career_identity(&path).is_none());
+
+        assert!(!sidecar(&path, "-wal").exists());
+        assert!(!sidecar(&path, "-shm").exists());
+    }
+
+    /// Given an unlisted file that has no second career's name and does not read
+    /// When a career played on since is copied again
+    /// Then the file is not opened to see whose it is, so nothing is reported as failed
+    #[test]
+    fn a_file_with_another_name_is_not_searched_for_a_second_career() {
+        let (stable, here, _) = copied_then_played_on(LATER);
+        let mut manager = SaveManager::init(here.path()).unwrap();
+        fs::write(here.path().join("notes.db"), b"not a save").unwrap();
+
+        let report = copy_saves_into(&mut manager, from_stable(stable.path()));
+
+        assert_eq!(names(&report.copied_as_new), vec!["Treble"]);
+        assert!(report.failed.is_empty(), "{report:?}");
+    }
+
+    /// Given a second career with a link where its journal would be
+    /// When its identity is asked for
+    /// Then the link is not followed, and the career is not read
+    #[cfg(unix)]
+    #[test]
+    fn a_second_career_with_a_link_for_a_journal_is_not_read() {
+        let (here, path) = second_career();
+        let outside = here.path().join("outside");
+        fs::write(&outside, b"\0no journal").unwrap();
+        let journal = sidecar(&path, "-journal");
+        std::os::unix::fs::symlink(&outside, &journal).unwrap();
+
+        assert!(is_hot_journal(&journal).is_err());
+        assert!(second_career_identity(&path).is_none());
     }
 
     /// Given a career whose older unindexed second career cannot be adopted and whose source was
