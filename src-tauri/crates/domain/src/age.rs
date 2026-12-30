@@ -122,4 +122,27 @@ mod tests {
         assert_eq!(age_on(day(2026, 3, 1), "not a date"), None);
         assert_eq!(age_on(day(2026, 3, 1), ""), None);
     }
+
+    /// Given birthdays stored as text, when asked the day before, on and after,
+    /// then the age changes exactly once, including a leap birth in either kind of year.
+    #[test]
+    fn age_on_reads_the_birthday_boundary_from_the_stored_text() {
+        for (birth, today, age) in [
+            ("2000-02-29", "2024-02-28", 23),
+            ("2000-02-29", "2024-02-29", 24),
+            ("2000-02-29", "2024-03-01", 24),
+            ("2000-02-29", "2025-02-28", 24),
+            ("2000-02-29", "2025-03-01", 25),
+            ("2000-02-29", "2025-03-02", 25),
+            ("2000-7-1", "2026-06-30", 25),
+            ("2000-7-1", "2026-07-01", 26),
+            ("2000-7-1", "2026-07-02", 26),
+        ] {
+            assert_eq!(
+                age_on(today.parse().unwrap(), birth),
+                Some(age),
+                "{birth} on {today}"
+            );
+        }
+    }
 }
