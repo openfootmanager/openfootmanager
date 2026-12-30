@@ -2167,6 +2167,12 @@
     "clearSavesDuringCareerDesc": "Supprimer définitivement toutes les parties sauvegardées sauf la carrière en cours, avec leurs copies gardées avant une mise à jour",
     "clear": "Supprimer",
     "savesCleared": "Sauvegardes supprimées !",
+    "clearFailedNames": "Impossible de supprimer {{names}}.",
+    "unreadFilesLeft": {
+      "one": "Il reste {{files}} fichier illisible dans le dossier.",
+      "few": "Il reste {{files}} fichiers illisibles dans le dossier.",
+      "other": "Il reste {{files}} fichiers illisibles dans le dossier."
+    },
     "about": "À propos",
     "matchModes": {
       "live": "Aller sur le Terrain",
@@ -3207,7 +3213,7 @@
         "unreadable": "Ce fichier n'est pas une sauvegarde que le jeu peut lire.",
         "developmentBuild": "La structure de cette sauvegarde ne correspond à aucune version que celle-ci connaît : elle provient peut-être d'une version de développement ou est endommagée. Elle ne peut pas être copiée sans risque et a été laissée en place.",
         "legacyFormat": "Cette sauvegarde utilise un ancien format de préversion que cette version ne sait pas lire : elle ne peut donc pas être copiée. Elle a été laissée en place.",
-        "busy": "Une autre fenêtre de cette version copie déjà ces carrières. Laissez-la terminer.",
+        "busy": "Une autre fenêtre utilise ces sauvegardes. Réessayez dans un instant.",
         "answerNotRecorded": "Votre réponse n'a pas pu être enregistrée. Réessayez."
       },
       "saveManagerUnavailable": "Les données de sauvegarde sont temporairement indisponibles.",

@@ -2167,6 +2167,12 @@
     "clearSavesDuringCareerDesc": "Hapus permanen semua permainan tersimpan beserta salinannya dari sebelum pembaruan, kecuali karier yang sedang dibuka",
     "clear": "Hapus",
     "savesCleared": "Simpanan dihapus!",
+    "clearFailedNames": "Gagal menghapus {{names}}.",
+    "unreadFilesLeft": {
+      "one": "Masih ada {{files}} berkas yang tidak bisa dibaca di folder ini.",
+      "few": "Masih ada {{files}} berkas yang tidak bisa dibaca di folder ini.",
+      "other": "Masih ada {{files}} berkas yang tidak bisa dibaca di folder ini."
+    },
     "about": "Tentang",
     "matchModes": {
       "live": "Ke Lapangan",
@@ -3250,7 +3256,7 @@
         "unreadable": "Berkas ini bukan simpanan yang bisa dibaca game.",
         "developmentBuild": "Struktur simpanan ini tidak cocok dengan versi mana pun yang dikenal versi ini, jadi mungkin berasal dari versi pengembangan atau rusak. Simpanan ini tidak bisa disalin dengan aman, jadi dibiarkan di tempatnya.",
         "legacyFormat": "Simpanan ini memakai format pra-rilis lama yang tidak bisa dibaca versi ini, jadi tidak bisa disalin. Simpanan ini dibiarkan di tempatnya.",
-        "busy": "Jendela lain dari versi ini sedang menyalin karier ini. Biarkan selesai di sana.",
+        "busy": "Jendela lain sedang menggunakan simpanan ini. Coba lagi sebentar lagi.",
         "answerNotRecorded": "Jawabanmu tidak dapat disimpan. Coba lagi."
       },
       "finance": {

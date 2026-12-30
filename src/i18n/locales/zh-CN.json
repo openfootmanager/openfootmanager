@@ -2167,6 +2167,12 @@
     "clearSavesDuringCareerDesc": "永久删除当前生涯以外的所有存档，以及更新前为它们保留的副本",
     "clear": "清除",
     "savesCleared": "存档已清除！",
+    "clearFailedNames": "无法删除{{names}}。",
+    "unreadFilesLeft": {
+      "one": "文件夹中仍有 {{files}} 个无法读取的文件。",
+      "few": "文件夹中仍有 {{files}} 个无法读取的文件。",
+      "other": "文件夹中仍有 {{files}} 个无法读取的文件。"
+    },
     "about": "关于",
     "matchModes": {
       "live": "亲临赛场",
@@ -3207,7 +3213,7 @@
         "unreadable": "这个文件不是游戏能读取的存档。",
         "developmentBuild": "这个存档的结构与本版本已知的任何版本都不匹配，可能来自开发版本，也可能已损坏。无法安全复制，已保留在原处。",
         "legacyFormat": "这个存档采用本版本无法读取的旧预发布格式，因此无法复制，已保留在原处。",
-        "busy": "此版本的另一个窗口正在复制这些生涯，请让它在那里完成。",
+        "busy": "另一个窗口正在使用这些存档。请稍后重试。",
         "answerNotRecorded": "无法保存你的回答，请重试。"
       },
       "saveManagerUnavailable": "存档数据暂时不可用。",

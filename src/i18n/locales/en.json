@@ -2167,6 +2167,12 @@
     "clearSavesDuringCareerDesc": "Permanently delete all saved games except the open career, with their copies from before an update",
     "clear": "Clear",
     "savesCleared": "Saves cleared!",
+    "clearFailedNames": "Couldn't delete {{names}}.",
+    "unreadFilesLeft": {
+      "one": "{{files}} unreadable file is still in the folder.",
+      "few": "{{files}} unreadable files are still in the folder.",
+      "other": "{{files}} unreadable files are still in the folder."
+    },
     "about": "About",
     "matchModes": {
       "live": "Go to the Field",
@@ -3250,7 +3256,7 @@
         "unreadable": "This file is not a save the game can read.",
         "developmentBuild": "This save's layout doesn't match any version this build knows, so it may come from a development build or be damaged. It can't be copied safely, so it was left where it is.",
         "legacyFormat": "This save uses an old pre-release format this build can't read, so it can't be copied. It was left where it is.",
-        "busy": "Another window of this version is already copying these careers. Let it finish there.",
+        "busy": "Another window is using these saves. Try again shortly.",
         "answerNotRecorded": "Your answer could not be saved. Try again."
       },
       "finance": {
