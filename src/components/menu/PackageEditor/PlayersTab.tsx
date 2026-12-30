@@ -7,7 +7,7 @@ import PlayerListFilters from "../../players/PlayerListFilters";
 import { PLAYERS_OPENING_QUERY } from "../../players/playersOpeningQuery";
 import type { PlayersPageQuery } from "../../../services/playersService";
 import { useAssetDataUrl } from "../../../hooks/useAssetDataUrl";
-import { displayMoneyToBase, formatVal, localDateIso } from "../../../lib/valueFormatting";
+import { formatVal, localDateIso } from "../../../lib/valueFormatting";
 import { entityRowKey, repeatedIds } from "./helpers";
 import {
   EntityListFooter,
@@ -248,9 +248,6 @@ function ValueBound({ label, value, onChange }: ValueBoundProps) {
   );
 }
 
-/** A typed bound in the base currency, as the package stores a value. */
-const toBase = (typed: number | null) => (typed === null ? null : displayMoneyToBase(typed));
-
 interface PlayersTabProps {
   players: PlayerDef[];
   teams?: TeamDef[];
@@ -294,7 +291,7 @@ export function PlayersTab({
       filterPlayerRows({
         players,
         youthOnly,
-        query: { ...query, value_min: toBase(query.value_min), value_max: toBase(query.value_max) },
+        query,
         broadOnly,
         teamNames,
         positions,

@@ -1,4 +1,4 @@
-import { calcAgeOnDate } from "../../../lib/valueFormatting";
+import { baseMoneyToDisplay, calcAgeOnDate } from "../../../lib/valueFormatting";
 import type { PositionTable } from "../../../lib/positionTable";
 import { foldForSearch } from "../../../lib/searchText";
 import type { PlayersPageQuery, PositionFilter } from "../../../services/playersService";
@@ -48,6 +48,13 @@ function fit(figure: number | null | undefined, min: number | null, max: number 
   return (min !== null && figure < min) || (max !== null && figure > max) ? "out" : "in";
 }
 
+/** The written value in the currency the rows show it in, rounded as they round it. */
+function shownValue(player: PlayerDef): number | null {
+  return player.value === null || player.value === undefined
+    ? null
+    : baseMoneyToDisplay(player.value);
+}
+
 /** A player paired with its index in the unfiltered array. */
 export interface IndexedPlayer {
   player: PlayerDef;
@@ -58,7 +65,7 @@ export interface FilterPlayerRowsParams {
   players: PlayerDef[];
   /** Omit to include every player; set to scope to the youth or senior list. */
   youthOnly?: boolean;
-  /** `value_min` and `value_max` are in the base currency, as the package stores a value. */
+  /** `value_min` and `value_max` are in the currency the player chose, as the rows show a value. */
   query: EditorPlayerQuery;
   /** Only the players left on a broad position, to find the ones still to be given an exact one. */
   broadOnly?: boolean;
@@ -125,7 +132,7 @@ export function filterPlayerRows({
     const fits = [
       fit(authoredAge(player, today), query.age_min, query.age_max),
       fit(player.overall, query.ovr_min, query.ovr_max),
-      fit(player.value, query.value_min, query.value_max),
+      fit(shownValue(player), query.value_min, query.value_max),
     ];
     if (fits.includes("out")) continue;
     if (fits.includes("open")) leftOut += 1;

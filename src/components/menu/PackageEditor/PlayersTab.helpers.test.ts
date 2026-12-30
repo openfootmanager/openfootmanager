@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
+import { useSettingsStore } from "../../../store/settingsStore";
 import { authoredAge, type EditorPlayerQuery, filterPlayerRows } from "./PlayersTab.helpers";
 import { emptyPlayer } from "./helpers";
 import type { PlayerDef, Position } from "./types";
@@ -269,6 +270,45 @@ describe("filterPlayerRows by a figure", () => {
    */
   it("leaves nobody out without a range", () => {
     expect(result({})).toEqual({ ids: ["young", "old", "aged", "open"], leftOut: 0 });
+  });
+});
+
+describe("filterPlayerRows by value in another currency", () => {
+  const pick = (code: "GBP" | "USD", symbol: string, exchange_rate: number) =>
+    useSettingsStore.setState({ currency: { code, symbol, exchange_rate } });
+  const values = (patch: Partial<EditorPlayerQuery>, ...written: number[]) =>
+    rows(
+      written.map((value) => player({ id: `v${value}`, value })),
+      patch,
+    ).filtered.map(({ player: p }) => p.value);
+
+  afterEach(() =>
+    useSettingsStore.setState({ currency: { code: "EUR", symbol: "€", exchange_rate: 1 } }),
+  );
+
+  /**
+   * Given values of €102, €103, €104 and €105, which in pounds at the game's rate are £88, £89, £89
+   *       and £90
+   * When £89 is the highest and then the lowest value asked for
+   * Then both players shown at £89 are in the range each time, and the one past it is not.
+   */
+  it("keeps every player shown at the bound, whichever end it is", () => {
+    pick("GBP", "£", 0.86);
+
+    expect(values({ value_max: 89 }, 102, 103, 104, 105)).toEqual([102, 103, 104]);
+    expect(values({ value_min: 89 }, 102, 103, 104, 105)).toEqual([103, 104, 105]);
+  });
+
+  /**
+   * Given a value of €119, which is $129 at the game's rate
+   * When $128 is the highest value asked for, and then $129 the lowest
+   * Then he is above the first and inside the second.
+   */
+  it("leaves out a player shown just past the bound", () => {
+    pick("USD", "$", 1.08);
+
+    expect(values({ value_max: 128 }, 119)).toEqual([]);
+    expect(values({ value_min: 129 }, 119)).toEqual([119]);
   });
 });
 
