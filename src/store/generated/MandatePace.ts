@@ -12,4 +12,9 @@ expected: number,
  * What the points must reach to be on course: the expected points less the mandate's
  * tolerance pro rata.
  */
-line: number, on_course: boolean, };
+line: number, 
+/**
+ * The fewest points that reach the line: what the verdict is read from, and what a screen
+ * shows as the points to be on course from.
+ */
+on_course_from: number, on_course: boolean, };

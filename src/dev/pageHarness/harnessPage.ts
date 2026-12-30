@@ -55,6 +55,32 @@ export function readHarnessProfile(search: string): HarnessProfile {
 }
 
 /**
+ * The board's states Home's board card is drawn in (#1512): the generated career's mandate for the
+ * season ahead, a manager off course and warned over results and finances, one on course, a
+ * contract for the matches left after a takeover, a club in debt within its wage budget before any
+ * warning, one on course on the pitch and on a final warning over its finances, an edition under way
+ * before its first judged match, and an older save's objectives with no mandate. Each reads
+ * differently, so each is a screenshot.
+ */
+export const HARNESS_BOARDS = [
+  "fixture",
+  "offCourse",
+  "onCourse",
+  "takeover",
+  "inDebt",
+  "finalWarning",
+  "unjudged",
+  "olderSave",
+] as const;
+export type HarnessBoard = (typeof HARNESS_BOARDS)[number];
+
+/** `?page=home&board=offCourse` and the like; the generated career's own when it names none. */
+export function readHarnessBoard(search: string): HarnessBoard {
+  const board = new URLSearchParams(search).get("board");
+  return HARNESS_BOARDS.find((state) => state === board) ?? "fixture";
+}
+
+/**
  * The two states of the World Editor's library the harness mounts: a library with worlds in it, and a
  * new editor with none (which says how to start).
  */
