@@ -425,7 +425,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 
 ### Simulation Lab Commands
 
-A developer tool for tuning the match engine: the `/sim-lab` page. It builds synthetic teams and needs no game. Its errors are plain English.
+The `/sim-lab` page builds synthetic teams to tune the match engine without a loaded game. An invalid play style or formation returns a translation key starting with `be.error.customTactic.`. Other errors are in plain English.
 
 | Command | Parameters | Returns | Description |
 |---------|-----------|---------|-------------|
