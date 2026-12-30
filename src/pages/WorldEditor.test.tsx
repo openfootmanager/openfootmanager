@@ -5,6 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 
 import WorldEditor from "./WorldEditor";
+import { i18nReady } from "../i18n";
 import { ThemeContext } from "../context/ThemeContext";
 import { emptyMeta, emptyNamesDefinition } from "../components/menu/PackageEditor/helpers";
 
@@ -24,7 +25,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function recentProject(id = "") {
+function recentProject({
+  id = "",
+  validationError,
+}: {
+  id?: string;
+  validationError?: string;
+} = {}) {
   localStorage.setItem(recentKey, JSON.stringify([{ path, name: "Old world", openedAt: "old" }]));
   vi.mocked(invoke).mockImplementation(async (command) => {
     if (command === "list_installed_packages") return [];
@@ -62,6 +69,7 @@ function recentProject(id = "") {
     if (command === "default_archive_name") return "package.ofm";
     if (command === "save_package_project") return { saved: [], filesWritten: 0 };
     if (command === "validate_package_project") {
+      if (validationError) throw validationError;
       return { issues: [diagnostic, diagnostic], warnings: [diagnostic] };
     }
     throw new Error(`Unexpected command: ${command}`);
@@ -78,7 +86,7 @@ function recentProject(id = "") {
 
 /** Given an invalid draft id, when building, then the save dialog receives the backend default. */
 it("uses the checked archive name in the build dialog", async () => {
-  const page = recentProject("../escape");
+  const page = recentProject({ id: "../escape" });
   vi.mocked(save).mockResolvedValueOnce(null);
   render(page());
   fireEvent.click(await screen.findByRole("button", { name: /worldEditor.home.openNamed/ }));
@@ -87,6 +95,22 @@ it("uses the checked archive name in the build dialog", async () => {
     expect(save).toHaveBeenCalledWith(expect.objectContaining({ defaultPath: "package.ofm" }));
   });
   expect(invoke).toHaveBeenCalledWith("default_archive_name", { id: "../escape" });
+});
+
+/** Given a project that became unreadable, when validation fails, then the translated hint accompanies the error. */
+it("shows the spelling hint when validation refuses a project", async () => {
+  await i18nReady;
+  const page = recentProject({
+    validationError:
+      "be.error.package.invalidEntity?schema=country&detail=missing%20field%20name&file=z.json&field=nmae&suggestion=name&entities=1",
+  });
+  render(page());
+  fireEvent.click(await screen.findByRole("button", { name: /worldEditor.home.openNamed/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /worldEditor.validate/ }));
+  const error = await screen.findByRole("alert");
+  expect(error).toHaveTextContent("missing field name");
+  expect(error).toHaveTextContent('[z.json] A "country" entry is invalid');
+  expect(error).toHaveTextContent(/nmae.*Did you mean "name"\? Entries affected: 1/);
 });
 
 /** Given an old recent project, when it is validated and reopened, then its findings and check time persist. */

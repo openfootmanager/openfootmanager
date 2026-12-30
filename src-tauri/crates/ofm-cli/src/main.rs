@@ -681,7 +681,13 @@ fn issue_text(issue: &ofm_core::generator::PackageError) -> String {
         .iter()
         .map(|(k, v)| format!("{}={}", k, v))
         .collect();
-    if params.is_empty() {
+    if issue.code == "be.warning.package.fieldOutsideItems" {
+        format!(
+            "{} ({}) — If the field belongs to an entry, move it into that entry in items.",
+            issue.code,
+            params.join(", ")
+        )
+    } else if params.is_empty() {
         issue.code.clone()
     } else {
         format!("{} ({})", issue.code, params.join(", "))

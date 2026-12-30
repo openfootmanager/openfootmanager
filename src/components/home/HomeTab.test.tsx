@@ -1,5 +1,5 @@
 import { render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { assert, describe, expect, it, vi } from "vitest";
 
 import HomeTab from "./HomeTab";
 import type {
@@ -14,6 +14,7 @@ import {
   createSeasonContext,
   createSquadFitness,
 } from "../../test-utils/factories";
+import { tableOrderCases } from "../../test-utils/tableOrder";
 
 const squadMocks = vi.hoisted(() => ({
   getSquad: vi.fn().mockResolvedValue([]),
@@ -91,6 +92,7 @@ vi.mock("react-i18next", () => ({
     i18n: { language: "en" },
     t: (key: string, params?: Record<string, string | number>) => {
       if (key === "home.nextOpponent") return "Next Opponent";
+      if (key.startsWith("common.ordinal.place.")) return `Place ${params?.n}`;
       if (key === "home.noUpcomingOpponent") return "No upcoming league fixture.";
       if (key === "home.leagueDigest") return "League Digest";
       if (key === "home.noLeagueDigest") return "No league digest yet.";
@@ -317,6 +319,19 @@ function createGameState(overrides: Partial<GameStateData> = {}): GameStateData 
 }
 
 describe("HomeTab", (): void => {
+  /** Given a league fixture, when Home opens, then both clubs show their table positions without moving the stored rows. */
+  it.each(tableOrderCases())("uses $rule for both clubs", ({ standings, order }) => {
+    const game = createGameState({ season_context: createSeasonContext({ phase: "InSeason" }) });
+    assert(game.league);
+    game.league.standings = standings;
+
+    render(<HomeTab gameState={game} visitedOnboardingTabs={new Set<string>()} />);
+
+    expect(screen.getByText(`Place ${order.indexOf("Alpha FC") + 1}`)).toBeInTheDocument();
+    expect(screen.getByText(`#${order.indexOf("Beta FC") + 1}`)).toBeInTheDocument();
+    expect(standings.map((row) => row.team_id)).toEqual(["team-2", "team-1"]);
+  });
+
   it("resolves latest news articles before rendering the home widget", (): void => {
     backendI18nMocks.resolveNewsArticle.mockImplementationOnce((value: unknown) => ({
       ...(value as NewsArticle),
