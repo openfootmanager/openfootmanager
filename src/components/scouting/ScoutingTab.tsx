@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { GameStateData, GamePlayerData } from "../../store/gameStore";
 import type { PlayersPageQuery } from "../../services/playersService";
-import { usePlayersPage } from "../../hooks/usePlayersPage";
+import { type HeldPlayersQueries, useHeldPlayersPage } from "../../hooks/useHeldPlayersQueries";
 import { getErrorMessage, resolveTranslatedErrorMessage } from "../../utils/errorMessage";
 import { Card, CardBody } from "../ui";
 import { Eye, ScanSearch } from "lucide-react";
@@ -26,6 +26,8 @@ import { useTransferBidFlow } from "../transfers/useTransferBidFlow";
 
 interface ScoutingTabProps {
   gameState: GameStateData;
+  /** Where the search keeps its filters, sort and page while a profile takes its place. */
+  heldQueries?: HeldPlayersQueries;
   onGameUpdate: (state: GameStateData) => void;
   onSelectPlayer?: (id: string) => void;
   onSelectTeam?: (id: string) => void;
@@ -56,6 +58,7 @@ const SCOUTABLE_QUERY: PlayersPageQuery = {
 
 export default function ScoutingTab({
   gameState,
+  heldQueries,
   onGameUpdate,
   onSelectPlayer,
   onSelectTeam,
@@ -74,7 +77,7 @@ export default function ScoutingTab({
     patchQuery: patchScoutableQuery,
     slice: scoutableSlice,
     refetch: refetchScoutable,
-  } = usePlayersPage(SCOUTABLE_QUERY);
+  } = useHeldPlayersPage("scouting", SCOUTABLE_QUERY, heldQueries);
   // Sending a scout, a hire or a day passing changes who can be scouted: ask again whenever the
   // game the screen shows is a new one (not on first render, which has just asked).
   const shownGame = useRef(gameState);

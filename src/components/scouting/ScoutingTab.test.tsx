@@ -11,6 +11,7 @@ import type {
   TeamData,
   YouthScoutingAssignment,
 } from "../../store/gameStore";
+import type { HeldPlayersQueries } from "../../hooks/useHeldPlayersQueries";
 import { marketPageOf } from "../transfers/TransfersTab.testFixtures";
 import ScoutingTab from "./ScoutingTab";
 import { createSeasonContext } from "../../test-utils/factories";
@@ -427,6 +428,43 @@ describe("ScoutingTab", () => {
         expect.objectContaining({ query: expect.objectContaining({ page: 2 }) }),
       );
     });
+  });
+
+  /**
+   * Given a search sorted by value from the table's header, on its second page
+   * When a player's profile takes the tab's place and the tab is opened again
+   * Then it asks for the same page of the same search.
+   */
+  it("finds the search as it was left after a visit to a profile", async () => {
+    const heldQueries: HeldPlayersQueries = new Map();
+    const tab = (
+      <ScoutingTab
+        gameState={createGameState({ scouts: [createScout()] })}
+        heldQueries={heldQueries}
+        onGameUpdate={vi.fn()}
+      />
+    );
+    answer("get_players_page", { ...marketPageOf([createPlayer()]), total: 45 });
+    const { unmount } = render(tab);
+    fireEvent.click(await screen.findByRole("button", { name: "Value" }));
+    fireEvent.click(await screen.findByRole("button", { name: "scouting.nextPage" }));
+    unmount();
+    invokeMock.mockClear();
+
+    render(tab);
+
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith(
+        "get_players_page",
+        expect.objectContaining({
+          query: expect.objectContaining({ sort_key: "value", sort_asc: false, page: 2 }),
+        }),
+      ),
+    );
+    expect(screen.getByRole("columnheader", { name: "Value" })).toHaveAttribute(
+      "aria-sort",
+      "descending",
+    );
   });
 
   it("starts a youth scouting search and forwards the updated state", async () => {

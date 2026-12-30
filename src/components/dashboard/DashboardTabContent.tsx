@@ -44,6 +44,7 @@ export default function DashboardTabContent({ viewModel }: DashboardTabContentPr
     seasonComplete,
     squadListSortState,
     squadListFilters,
+    heldPlayersQueries,
     visitedOnboardingTabs,
     handlers: {
       onGameUpdate,
@@ -152,6 +153,7 @@ export default function DashboardTabContent({ viewModel }: DashboardTabContentPr
     content = (
       <PlayersListTab
         gameState={gameState}
+        heldQueries={heldPlayersQueries}
         onGameUpdate={onGameUpdate}
         onSelectPlayer={onSelectPlayer}
         onSelectTeam={onSelectTeam}
@@ -175,6 +177,7 @@ export default function DashboardTabContent({ viewModel }: DashboardTabContentPr
     content = (
       <ScoutingTab
         gameState={gameState}
+        heldQueries={heldPlayersQueries}
         onGameUpdate={onGameUpdate}
         onSelectPlayer={onSelectPlayer}
         onSelectTeam={onSelectTeam}

@@ -35,6 +35,7 @@ import {
   type DashboardNavigateContext,
 } from "../components/dashboard/dashboardProfileNavigation";
 import { createDashboardTabContentModel } from "../components/dashboard/dashboardTabContentModel";
+import { useHeldPlayersQueries } from "../hooks/useHeldPlayersQueries";
 import { useSquadListState } from "../components/squad/SquadRosterView.state";
 import {
   isOnboardingPageTab,
@@ -150,6 +151,7 @@ export default function Dashboard({
   const [activeSaveId, setActiveSaveId] = useState<string | null>(null);
   // The roster's sort and filters have this one owner, and a different career starts them afresh.
   const squadList = useSquadListState(gameState?.career_token ?? 0);
+  const heldPlayersQueries = useHeldPlayersQueries(gameState?.career_token ?? 0);
   const squadFitness = useSquadFitness(gameState);
   const [financeVerdict, setFinanceVerdict] = useState<{
     teamId: string;
@@ -554,6 +556,7 @@ export default function Dashboard({
     visitedOnboardingTabs,
     squadListSortState: squadList.sort,
     squadListFilters: squadList.filters,
+    heldPlayersQueries,
     initialMessageId: profileNavigation.initialMessageId,
     handlers: {
       onSelectPlayer: selectPlayer,

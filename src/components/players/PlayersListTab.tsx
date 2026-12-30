@@ -2,7 +2,7 @@ import { Filter } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { useListView } from "../../hooks/useListView";
-import { usePlayersPage } from "../../hooks/usePlayersPage";
+import { type HeldPlayersQueries, useHeldPlayersPage } from "../../hooks/useHeldPlayersQueries";
 import type { PlayerSortKey } from "../../services/playersService";
 import type { GameStateData, PlayerSelectionOptions } from "../../store/gameStore";
 import { Select, ViewSwitch } from "../ui";
@@ -11,10 +11,13 @@ import PlayersCardsView from "./PlayersCardsView";
 import PlayersDealModals from "./PlayersDealModals";
 import PlayersTableView from "./PlayersTableView";
 import { PLAYERS_OPENING_QUERY } from "./playersOpeningQuery";
+import { sortAfterHeaderPress } from "./playerSortOptions";
 import { usePlayersListActions } from "./usePlayersListActions";
 
 interface PlayersListTabProps {
   gameState: GameStateData;
+  /** Where the list keeps its filters, sort and page while a profile takes its place. */
+  heldQueries?: HeldPlayersQueries;
   onGameUpdate?: (game: GameStateData) => void;
   onSelectPlayer: (id: string, options?: PlayerSelectionOptions) => void;
   onSelectTeam: (id: string) => void;
@@ -26,6 +29,7 @@ interface PlayersListTabProps {
  */
 export default function PlayersListTab({
   gameState,
+  heldQueries,
   onGameUpdate,
   onSelectPlayer,
   onSelectTeam,
@@ -38,7 +42,7 @@ export default function PlayersListTab({
     slice,
     error: fetchError,
     refetch: refetchSlice,
-  } = usePlayersPage(PLAYERS_OPENING_QUERY);
+  } = useHeldPlayersPage("players", PLAYERS_OPENING_QUERY, heldQueries);
   const { contextItemsFor, scoutError, listingError, bidFlow, contractFlow } =
     usePlayersListActions({
       gameState,
@@ -48,13 +52,7 @@ export default function PlayersListTab({
       refetchSlice,
     });
 
-  const handleSort = (key: PlayerSortKey) => {
-    if (query.sort_key === key) {
-      patchQuery({ sort_asc: !query.sort_asc });
-    } else {
-      patchQuery({ sort_key: key, sort_asc: key === "name" });
-    }
-  };
+  const handleSort = (key: PlayerSortKey) => patchQuery(sortAfterHeaderPress(query, key));
 
   const items = slice?.items ?? [];
   const total = slice?.total ?? 0;
