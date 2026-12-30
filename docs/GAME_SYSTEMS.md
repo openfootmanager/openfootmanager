@@ -604,9 +604,9 @@ wage rule. No money moves for an intake, and the player's club is told who joine
 messages in saves from before the ruling, when the board could turn recruits away.
 
 It matters because many clubs are over the limit. In the shipped world, over twenty seasons on two seeds
-(`season-harness/tests/measure_wage_budget.rs`, ignored), 24 to 58% of the AI clubs are past 110% of
-their wage budget just after each rollover from the third season's on, with a median bill of 0.98 to
-1.12 of the budget. A save made before the wage limit became one total (#1535) is simulated, not loaded
+(`season-harness/tests/measure_wage_budget.rs`, ignored), 26 to 61% of the AI clubs are past 110% of
+their wage budget just after each rollover from the third season's on, with a median bill of 0.97 to
+1.13 of the budget. A save made before the wage limit became one total (#1535) is simulated, not loaded
 (`season-harness/tests/measure_upgraded_save.rs`, ignored): the shipped world is played for three
 seasons, then each AI player's wage is scaled by 1.28 through a recorded renewal and each AI club's
 budget is set to a 1.65th of its bill. AI clubs of its 439 that took no youngster, and their median bill
@@ -614,10 +614,10 @@ over budget, after each of the next eight seasons:
 
 | Season | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
 |---|---|---|---|---|---|---|---|---|
-| Took none, before the ruling | 439 | 204 | 126 | 143 | 88 | 82 | 80 | 98 |
+| Took none, before the ruling | 439 | 198 | 120 | 145 | 81 | 87 | 73 | 93 |
 | Took none, now | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| Bill over budget, before | 1.19 | 1.13 | 1.14 | 1.05 | 1.04 | 1.04 | 1.09 | 1.03 |
-| Bill over budget, now | 1.20 | 1.11 | 1.10 | 1.02 | 1.05 | 1.06 | 1.12 | 1.04 |
+| Bill over budget, before | 1.19 | 1.13 | 1.14 | 1.05 | 1.04 | 1.05 | 1.08 | 1.03 |
+| Bill over budget, now | 1.19 | 1.11 | 1.11 | 1.02 | 1.04 | 1.06 | 1.12 | 1.04 |
 
 `tests/squad_floor_seasons.rs` fails if any club, the player's included, ever takes no youngster at a
 season's end.
