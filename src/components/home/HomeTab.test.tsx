@@ -1,5 +1,5 @@
-import { render, screen, waitFor } from "@testing-library/react";
-import type { ComponentProps } from "react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { type ComponentProps, useState } from "react";
 import { assert, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { i18nReady } from "../../i18n";
@@ -24,6 +24,12 @@ import HomeTab from "./HomeTab";
 beforeAll(async () => {
   await i18nReady;
 });
+
+const jobMocks = vi.hoisted(() => ({
+  getAvailableJobs: vi.fn(),
+  applyForJob: vi.fn(),
+}));
+vi.mock("../../services/jobService", () => jobMocks);
 
 const squadMocks = vi.hoisted(() => ({
   getSquad: vi.fn().mockResolvedValue([]),
@@ -370,6 +376,36 @@ function createGameState(overrides: Partial<GameStateData> = {}): GameStateData 
 }
 
 describe("HomeTab", (): void => {
+  /** Given a first hire, when Home switches to the club layout, then the hire stays visible. */
+  it("keeps the hire message when Home shows the new club", async () => {
+    const clubless = createGameState();
+    clubless.manager.team_id = null;
+    jobMocks.getAvailableJobs
+      .mockResolvedValueOnce([
+        {
+          team_id: "team-1",
+          team_name: "Alpha FC",
+          city: "London",
+          reputation: 500,
+          last_league_position: null,
+        },
+      ])
+      .mockResolvedValue([]);
+    jobMocks.applyForJob.mockResolvedValue({ result: "hired", game: createGameState() });
+    function Dashboard() {
+      const [game, setGame] = useState(clubless);
+      return <Home gameState={game} onGameUpdate={setGame} visitedOnboardingTabs={new Set()} />;
+    }
+
+    render(<Dashboard />);
+    fireEvent.click(await screen.findByRole("button", { name: "jobs.applyButton" }));
+
+    expect(await screen.findByTestId("next-match-display")).toBeInTheDocument();
+    expect(await screen.findByText("jobs.noJobs")).toBeInTheDocument();
+    expect(screen.getByText("jobs.hired")).toHaveAttribute("role", "status");
+    expect(jobMocks.getAvailableJobs).toHaveBeenCalledTimes(2);
+  });
+
   /** Given a table marking 50 high, when the squad arrives, then the card uses that exact entry. */
   it("selects and labels from the same server table", async () => {
     const players = [createPlayer({ morale: 50, full_name: "Test Forward" })];
