@@ -175,3 +175,44 @@ fn match_of_the_day<'a>(
         _ => None,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::PressReaction;
+
+    /// Given every press answer, when its reaction is resolved, then the squad and
+    /// named player each have their own exact morale bounds, including no squad draw for brief.
+    #[test]
+    fn each_press_answer_keeps_its_squad_and_player_morale_ranges() {
+        let expected = [
+            ("accept", Some(0..=2), 0..=3),
+            ("ambitious", Some(2..=5), 0..=3),
+            ("apologize", Some(0..=2), 0..=3),
+            ("appreciate", Some(1..=3), 0..=3),
+            ("brief", None, 0..=3),
+            ("confident", Some(2..=5), 0..=3),
+            ("curt", Some(-3..=0), 0..=3),
+            ("defiant", Some(-2..=2), 0..=3),
+            ("deflect", Some(-1..=1), -2..=1),
+            ("demanding", Some(-2..=3), -3..=4),
+            ("detailed", Some(0..=2), 0..=3),
+            ("evasive", Some(-3..=0), 0..=3),
+            ("fair", Some(1..=3), 0..=3),
+            ("focused", Some(1..=3), 0..=3),
+            ("frustrated", Some(-2..=2), 0..=3),
+            ("grateful", Some(1..=3), 0..=3),
+            ("humble", Some(1..=3), 0..=3),
+            ("patience", Some(1..=3), 0..=3),
+            ("positive", Some(1..=3), 0..=3),
+            ("praise", Some(3..=6), 4..=8),
+            ("shared", Some(2..=5), 0..=3),
+            ("understand", Some(1..=3), 0..=3),
+        ];
+        assert_eq!(PressReaction::response_ids().count(), expected.len());
+        for (id, squad, player) in expected {
+            let reaction = PressReaction::for_answer(id).unwrap();
+            assert_eq!(reaction.squad, squad, "squad morale for {id}");
+            assert_eq!(reaction.player, player, "player morale for {id}");
+        }
+    }
+}
