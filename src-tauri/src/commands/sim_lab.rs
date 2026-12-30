@@ -19,8 +19,8 @@ pub struct SimBatchConfig {
     #[serde(default, deserialize_with = "deserialize_batch_seed")]
     pub seed: Option<u64>,
 
-    pub home_style: PlayStyleDto,
-    pub away_style: PlayStyleDto,
+    pub home_style: String,
+    pub away_style: String,
     pub home_formation: String,
     pub away_formation: String,
     pub home_rating: u8,
@@ -61,28 +61,20 @@ fn deserialize_batch_seed<'de, D: serde::Deserializer<'de>>(
     }
 }
 
-#[derive(Debug, Clone, Copy, Deserialize, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum PlayStyleDto {
-    Balanced,
-    Attacking,
-    Defensive,
-    Possession,
-    Counter,
-    HighPress,
-}
-
-impl From<PlayStyleDto> for PlayStyle {
-    fn from(dto: PlayStyleDto) -> Self {
-        match dto {
-            PlayStyleDto::Balanced => PlayStyle::Balanced,
-            PlayStyleDto::Attacking => PlayStyle::Attacking,
-            PlayStyleDto::Defensive => PlayStyle::Defensive,
-            PlayStyleDto::Possession => PlayStyle::Possession,
-            PlayStyleDto::Counter => PlayStyle::Counter,
-            PlayStyleDto::HighPress => PlayStyle::HighPress,
+/// Sim Lab sends lower snake case. Translate just the spelling, keeping the club's style rules
+/// and the same engine conversion used on match day.
+fn sim_play_style(name: &str) -> Result<PlayStyle, String> {
+    use ofm_core::custom_tactics::{parse_play_style, INVALID_PLAY_STYLE_ERROR};
+    let mut club_name = String::with_capacity(name.len());
+    for word in name.split('_') {
+        if word.is_empty() || !word.bytes().all(|b| b.is_ascii_lowercase()) {
+            return Err(INVALID_PLAY_STYLE_ERROR.to_string());
         }
+        club_name.push((word.as_bytes()[0] as char).to_ascii_uppercase());
+        club_name.push_str(&word[1..]);
     }
+    let style = parse_play_style(&club_name)?;
+    Ok(ofm_core::turn::domain_to_engine_play_style(&style))
 }
 
 #[derive(Debug, Serialize)]
@@ -219,14 +211,14 @@ pub fn run_sim_batch(config: SimBatchConfig) -> Result<SimBatchResults, String> 
     let home = build_team(
         "home",
         config.home_rating,
-        PlayStyle::from(config.home_style),
+        sim_play_style(&config.home_style)?,
         &config.home_formation,
         &mut team_rng,
     )?;
     let away = build_team(
         "away",
         config.away_rating,
-        PlayStyle::from(config.away_style),
+        sim_play_style(&config.away_style)?,
         &config.away_formation,
         &mut team_rng,
     )?;
@@ -254,8 +246,8 @@ pub fn run_sim_batch(config: SimBatchConfig) -> Result<SimBatchResults, String> 
 #[tauri::command]
 pub fn run_single_seeded_match(
     seed: u64,
-    home_style: PlayStyleDto,
-    away_style: PlayStyleDto,
+    home_style: String,
+    away_style: String,
     home_formation: String,
     away_formation: String,
     home_rating: u8,
@@ -270,14 +262,14 @@ pub fn run_single_seeded_match(
     let home = build_team(
         "home",
         home_rating,
-        PlayStyle::from(home_style),
+        sim_play_style(&home_style)?,
         &home_formation,
         &mut team_rng,
     )?;
     let away = build_team(
         "away",
         away_rating,
-        PlayStyle::from(away_style),
+        sim_play_style(&away_style)?,
         &away_formation,
         &mut team_rng,
     )?;
@@ -683,6 +675,62 @@ mod tests {
         serde_json::from_value(batch_request(seed))
     }
 
+    /// Given a misspelt style, when a batch is requested, then the manager gets the tactics refusal.
+    #[test]
+    fn a_batch_refuses_an_unknown_away_style() {
+        let mut request = batch_request(json!("42"));
+        request["away_style"] = json!("high_pres");
+        let config = serde_json::from_value(request).unwrap();
+        assert_eq!(
+            run_sim_batch(config).err().as_deref(),
+            Some("be.error.customTactic.invalidPlayStyle")
+        );
+    }
+
+    /// Given a single match, when the home style is unknown, then it cannot become a balanced side.
+    #[test]
+    fn a_single_match_refuses_an_unknown_home_style() {
+        let result = run_single_seeded_match(
+            42,
+            "press".into(),
+            "counter".into(),
+            "4-4-2".into(),
+            "3-4-3".into(),
+            65,
+            70,
+        );
+        assert_eq!(
+            result.err().as_deref(),
+            Some("be.error.customTactic.invalidPlayStyle")
+        );
+    }
+
+    /// Given the screen's spellings, when the sides are built, then each gets its own playing style.
+    #[test]
+    fn the_simulation_keeps_each_style_the_screen_offers() {
+        for (name, style) in [
+            ("balanced", PlayStyle::Balanced),
+            ("attacking", PlayStyle::Attacking),
+            ("defensive", PlayStyle::Defensive),
+            ("possession", PlayStyle::Possession),
+            ("counter", PlayStyle::Counter),
+            ("high_press", PlayStyle::HighPress),
+        ] {
+            assert_eq!(sim_play_style(name), Ok(style), "{name}");
+        }
+    }
+
+    /// Given a malformed spelling, when it is read, then extra separators and capitals are refused.
+    #[test]
+    fn a_malformed_style_cannot_become_a_known_one() {
+        for name in ["", "HighPress", "high__press", "_balanced", "counter_"] {
+            assert_eq!(
+                sim_play_style(name).unwrap_err(),
+                "be.error.customTactic.invalidPlayStyle"
+            );
+        }
+    }
+
     /// Given a malformed home shape, when a batch starts, then it refuses the whole formation.
     #[test]
     fn a_batch_refuses_a_malformed_home_formation() {
@@ -714,8 +762,8 @@ mod tests {
         for (home, away) in [("3-4", "4-4-2"), ("4-2-3-1", "3-4-3-bad")] {
             let result = run_single_seeded_match(
                 42,
-                PlayStyleDto::Balanced,
-                PlayStyleDto::Counter,
+                "balanced".into(),
+                "counter".into(),
                 home.into(),
                 away.into(),
                 65,

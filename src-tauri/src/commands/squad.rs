@@ -4,6 +4,7 @@ use serde::de::{DeserializeOwned, IntoDeserializer};
 use std::sync::Arc;
 use tauri::State;
 
+use ofm_core::custom_tactics::parse_play_style;
 use ofm_core::game::Game;
 use ofm_core::match_day_eligibility::validate_starting_xi;
 use ofm_core::player_rating::SLOT_POSITION_UNKNOWN_ERROR;
@@ -90,13 +91,6 @@ fn starter_whose_role_the_slot_refuses(
     let starter = team.starting_xi_ids.get(slot_index)?;
     let role = team.player_roles.get(starter.as_str())?;
     (!role_valid_for_position(role, &slot)).then(|| starter.clone())
-}
-
-fn parse_play_style(play_style: &str) -> Result<domain::team::PlayStyle, String> {
-    parse_by_name(
-        play_style,
-        ofm_core::custom_tactics::INVALID_PLAY_STYLE_ERROR,
-    )
 }
 
 /// A save that rewrote the team's roles also reaches the match waiting at kick-off. A hand-off the
