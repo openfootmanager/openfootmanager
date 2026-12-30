@@ -2994,6 +2994,8 @@
       "managedTeamNotFound": "Équipe gérée introuvable",
       "unknownFacilityType": "Type d'installation inconnu",
       "unknownTrainingFocus": "Focus d'entraînement inconnu",
+      "unknownTrainingIntensity": "Intensité d’entraînement inconnue",
+      "unknownTrainingSchedule": "Programme d’entraînement inconnu",
       "unknownTacticsValue": "Réglage tactique inconnu",
       "competitionNotFound": "Compétition introuvable",
       "liveMatch": {

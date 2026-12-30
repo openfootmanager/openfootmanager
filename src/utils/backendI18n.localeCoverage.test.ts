@@ -90,6 +90,8 @@ const REQUIRED_KEYS = [
   "be.error.managedTeamNotFound",
   "be.error.unknownFacilityType",
   "be.error.unknownTrainingFocus",
+  "be.error.unknownTrainingIntensity",
+  "be.error.unknownTrainingSchedule",
   "be.error.unknownTacticsValue",
   "be.error.competitionNotFound",
   "be.error.finance.boardSupportUnavailable",

@@ -442,24 +442,9 @@ pub fn set_training_internal(
     focus: &str,
     intensity: &str,
 ) -> Result<Game, String> {
+    let training_focus = parse_by_name(focus, UNKNOWN_TRAINING_FOCUS)?;
+    let training_intensity = parse_by_name(intensity, "be.error.unknownTrainingIntensity")?;
     mutate_active_game_for(state, career, |game| {
-        let training_focus = match focus {
-            "Physical" => domain::team::TrainingFocus::Physical,
-            "Technical" => domain::team::TrainingFocus::Technical,
-            "Tactical" => domain::team::TrainingFocus::Tactical,
-            "Defending" => domain::team::TrainingFocus::Defending,
-            "Attacking" => domain::team::TrainingFocus::Attacking,
-            "Recovery" => domain::team::TrainingFocus::Recovery,
-            _ => domain::team::TrainingFocus::Physical,
-        };
-
-        let training_intensity = match intensity {
-            "Low" => domain::team::TrainingIntensity::Low,
-            "Medium" => domain::team::TrainingIntensity::Medium,
-            "High" => domain::team::TrainingIntensity::High,
-            _ => domain::team::TrainingIntensity::Medium,
-        };
-
         let team = user_team_mut(game)?;
         team.training_focus = training_focus;
         team.training_intensity = training_intensity;
@@ -501,14 +486,8 @@ pub fn set_training_schedule_internal(
     career: Career,
     schedule: &str,
 ) -> Result<Game, String> {
+    let training_schedule = parse_by_name(schedule, "be.error.unknownTrainingSchedule")?;
     mutate_active_game_for(state, career, |game| {
-        let training_schedule = match schedule {
-            "Intense" => domain::team::TrainingSchedule::Intense,
-            "Balanced" => domain::team::TrainingSchedule::Balanced,
-            "Light" => domain::team::TrainingSchedule::Light,
-            _ => domain::team::TrainingSchedule::Balanced,
-        };
-
         let team = user_team_mut(game)?;
         team.training_schedule = training_schedule;
 
@@ -2111,6 +2090,87 @@ mod tests {
             .find(|player| player.id == "player-1")
             .expect("user player");
         assert_ne!(user_player.training_focus, Some(TrainingFocus::Technical));
+    }
+
+    fn club_in_training() -> StateManager {
+        let state = StateManager::new();
+        let mut game = make_game(make_player("1998-01-01"));
+        let club = &mut game.teams[0];
+        club.training_focus = TrainingFocus::Tactical;
+        club.training_intensity = domain::team::TrainingIntensity::High;
+        club.training_schedule = domain::team::TrainingSchedule::Light;
+        state.set_game(game);
+        state
+    }
+
+    /// Given Tactical at High, when the focus is unknown, then even a valid new intensity stays out.
+    #[test]
+    fn an_unknown_club_focus_leaves_both_settings_alone() {
+        let state = club_in_training();
+        let before = stored_team(&state);
+        for focus in ["Physycal", "physical", ""] {
+            let result = super::set_training_internal(&state, Career::Active, focus, "Low");
+            assert_eq!(
+                result.err().as_deref(),
+                Some("be.error.unknownTrainingFocus")
+            );
+            let club = stored_team(&state);
+            assert_eq!(club.training_focus, before.training_focus);
+            assert_eq!(club.training_intensity, before.training_intensity);
+        }
+    }
+
+    /// Given Tactical at High, when the intensity is unknown, then the club keeps both settings.
+    #[test]
+    fn an_unknown_intensity_leaves_both_settings_alone() {
+        let state = club_in_training();
+        let before = stored_team(&state);
+        for intensity in ["Hihg", "low", ""] {
+            let result =
+                super::set_training_internal(&state, Career::Active, "Recovery", intensity);
+            assert_eq!(
+                result.err().as_deref(),
+                Some("be.error.unknownTrainingIntensity")
+            );
+            let club = stored_team(&state);
+            assert_eq!(club.training_focus, before.training_focus);
+            assert_eq!(club.training_intensity, before.training_intensity);
+        }
+    }
+
+    /// Given a Light week, when the schedule is unknown, then the club keeps its Light week.
+    #[test]
+    fn an_unknown_schedule_leaves_the_training_week_alone() {
+        let state = club_in_training();
+        for schedule in ["Intensive", "balanced", ""] {
+            let result = super::set_training_schedule_internal(&state, Career::Active, schedule);
+            assert_eq!(
+                result.err().as_deref(),
+                Some("be.error.unknownTrainingSchedule")
+            );
+            assert_eq!(
+                stored_team(&state).training_schedule,
+                domain::team::TrainingSchedule::Light
+            );
+        }
+    }
+
+    /// Given a Light week, when the manager picks the usual defaults, then all three apply.
+    #[test]
+    fn the_default_training_values_are_valid_choices() {
+        let state = club_in_training();
+        super::set_training_internal(&state, Career::Active, "Physical", "Medium").unwrap();
+        super::set_training_schedule_internal(&state, Career::Active, "Balanced").unwrap();
+        let club = stored_team(&state);
+        assert_eq!(club.training_focus, TrainingFocus::Physical);
+        assert_eq!(
+            club.training_intensity,
+            domain::team::TrainingIntensity::Medium
+        );
+        assert_eq!(
+            club.training_schedule,
+            domain::team::TrainingSchedule::Balanced
+        );
     }
 
     fn user_player_focus(state: &StateManager) -> Option<TrainingFocus> {

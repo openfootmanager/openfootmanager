@@ -3029,6 +3029,8 @@
       "managedTeamNotFound": "Yönetilen takım bulunamadı",
       "unknownFacilityType": "Bilinmeyen tesis türü",
       "unknownTrainingFocus": "Bilinmeyen antrenman odağı",
+      "unknownTrainingIntensity": "Bilinmeyen antrenman yoğunluğu",
+      "unknownTrainingSchedule": "Bilinmeyen antrenman programı",
       "unknownTacticsValue": "Bilinmeyen taktik ayarı",
       "competitionNotFound": "Turnuva bulunamadı",
       "liveMatch": {

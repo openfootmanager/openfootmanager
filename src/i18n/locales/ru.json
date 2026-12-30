@@ -3029,6 +3029,8 @@
       "managedTeamNotFound": "Управляемая команда не найдена",
       "unknownFacilityType": "Неизвестный тип объекта",
       "unknownTrainingFocus": "Неизвестный фокус тренировок",
+      "unknownTrainingIntensity": "Неизвестная интенсивность тренировок",
+      "unknownTrainingSchedule": "Неизвестное расписание тренировок",
       "unknownTacticsValue": "Неизвестная тактическая настройка",
       "competitionNotFound": "Соревнование не найдено",
       "liveMatch": {

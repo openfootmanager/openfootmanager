@@ -3029,6 +3029,8 @@
       "managedTeamNotFound": "Spravovaný tým nebyl nalezen",
       "unknownFacilityType": "Neznámý typ zázemí",
       "unknownTrainingFocus": "Neznámé zaměření tréninku",
+      "unknownTrainingIntensity": "Neznámá intenzita tréninku",
+      "unknownTrainingSchedule": "Neznámý tréninkový plán",
       "unknownTacticsValue": "Neznámé taktické nastavení",
       "competitionNotFound": "Soutěž nebyla nalezena",
       "liveMatch": {

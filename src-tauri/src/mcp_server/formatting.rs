@@ -110,8 +110,14 @@ fn fixed_message(key: &str) -> String {
         }
         "be.error.unknownTrainingFocus" => {
             "Unknown training focus. Use Physical, Technical, Tactical, Defending, Attacking or \
-             Recovery, or omit it to clear the player's focus."
+             Recovery. Only a player's individual focus can be cleared by omitting it."
                 .to_string()
+        }
+        "be.error.unknownTrainingIntensity" => {
+            "Unknown training intensity. Use Low, Medium or High.".to_string()
+        }
+        "be.error.unknownTrainingSchedule" => {
+            "Unknown training schedule. Use Intense, Balanced or Light.".to_string()
         }
         "be.error.saveNotFound" => "Save not found. Check the save ID.".to_string(),
         "be.error.transfers.loanBorrowerCannotAffordWages" => {
@@ -272,6 +278,26 @@ mod tests {
         for known in ofm_core::training::training_focus_attributes() {
             let name = format!("{:?}", known.focus);
             assert!(rendered.contains(&name), "{name} is not in {rendered:?}");
+        }
+    }
+
+    /// Given an unknown intensity or schedule, when rendered, then the agent sees the choices.
+    #[test]
+    fn training_refusals_name_the_intensities_and_schedules() {
+        for (key, choices) in [
+            (
+                "be.error.unknownTrainingIntensity",
+                ["Low", "Medium", "High"],
+            ),
+            (
+                "be.error.unknownTrainingSchedule",
+                ["Intense", "Balanced", "Light"],
+            ),
+        ] {
+            let message = translate_error(key);
+            for choice in choices {
+                assert!(message.contains(choice), "{choice} missing from {message}");
+            }
         }
     }
 

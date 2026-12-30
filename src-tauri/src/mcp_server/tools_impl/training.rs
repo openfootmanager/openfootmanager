@@ -51,48 +51,51 @@ pub fn training_get(ctx: Arc<McpContext>) -> Result<TrainingSettings, String> {
 
 // ─── training_set_focus_intensity ──────────────────────────────────────────
 
-// ─── training_set_focus_intensity ──────────────────────────────────────────
-
-pub fn training_set_focus_intensity(
-    ctx: Arc<McpContext>,
+pub fn training_set_focus_intensity<R: tauri::Runtime>(
+    ctx: Arc<McpContext<R>>,
     focus: String,
     intensity: String,
 ) -> Result<TrainingUpdated, String> {
-    crate::commands::squad::set_training_internal(
+    let game = crate::commands::squad::set_training_internal(
         &ctx.state_manager,
         Career::Active,
         &focus,
         &intensity,
     )?;
+    let team = user_team(&game)?;
 
     {
         use tauri::Emitter;
         let _ = ctx.app_handle.emit("game-state-changed", ());
     }
 
-    Ok(TrainingUpdated { focus, intensity })
+    Ok(TrainingUpdated {
+        focus: serde_label(&team.training_focus),
+        intensity: serde_label(&team.training_intensity),
+    })
 }
 
 // ─── training_set_schedule ─────────────────────────────────────────────────
 
-// ─── training_set_schedule ─────────────────────────────────────────────────
-
-pub fn training_set_schedule(
-    ctx: Arc<McpContext>,
+pub fn training_set_schedule<R: tauri::Runtime>(
+    ctx: Arc<McpContext<R>>,
     schedule: String,
 ) -> Result<TrainingScheduleUpdated, String> {
-    crate::commands::squad::set_training_schedule_internal(
+    let game = crate::commands::squad::set_training_schedule_internal(
         &ctx.state_manager,
         Career::Active,
         &schedule,
     )?;
+    let team = user_team(&game)?;
 
     {
         use tauri::Emitter;
         let _ = ctx.app_handle.emit("game-state-changed", ());
     }
 
-    Ok(TrainingScheduleUpdated { schedule })
+    Ok(TrainingScheduleUpdated {
+        schedule: serde_label(&team.training_schedule),
+    })
 }
 
 // ─── training_set_groups ────────────────────────────────────────────────────
@@ -157,4 +160,67 @@ pub fn training_set_player_focus(
     })
 }
 
-// ─── transfer_toggle_listed ────────────────────────────────────────────────
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::game::testkit::make_bootstrap_test_game;
+    use crate::mcp_server::tools_impl::testkit::McpTestApp;
+    use domain::team::{TrainingFocus, TrainingIntensity, TrainingSchedule};
+
+    fn training_app() -> McpTestApp {
+        let mut game = make_bootstrap_test_game();
+        game.manager.hire("team2".to_string());
+        McpTestApp::with_game(game)
+    }
+
+    /// Given two clubs, when the agent sets training, then the reply matches the managed club.
+    #[test]
+    fn the_training_reply_names_the_focus_and_intensity_in_use() {
+        let app = training_app();
+        let reply = training_set_focus_intensity(app.ctx.clone(), "Technical".into(), "Low".into())
+            .unwrap();
+
+        let game = app.game();
+        let club = &game.teams[1];
+        assert_eq!(club.training_focus, TrainingFocus::Technical);
+        assert_eq!(club.training_intensity, TrainingIntensity::Low);
+        assert_eq!(reply.focus, "Technical");
+        assert_eq!(reply.intensity, "Low");
+        assert_eq!(app.changes_announced(), 1);
+    }
+
+    /// Given two clubs, when the agent changes the week, then the reply names the new schedule.
+    #[test]
+    fn the_schedule_reply_names_the_week_in_use() {
+        let app = training_app();
+        let reply = training_set_schedule(app.ctx.clone(), "Intense".into()).unwrap();
+
+        assert_eq!(
+            app.game().teams[1].training_schedule,
+            TrainingSchedule::Intense
+        );
+        assert_eq!(reply.schedule, "Intense");
+        assert_eq!(app.changes_announced(), 1);
+    }
+
+    /// Given a club, when the agent misspells a setting, then no write or announcement occurs.
+    #[test]
+    fn refused_training_changes_never_announce_success() {
+        let app = training_app();
+        let revision = app.game().revision;
+        assert_eq!(
+            training_set_focus_intensity(app.ctx.clone(), "Speed".into(), "High".into()),
+            Err("be.error.unknownTrainingFocus".into())
+        );
+        assert_eq!(
+            training_set_focus_intensity(app.ctx.clone(), "Recovery".into(), "Hard".into()),
+            Err("be.error.unknownTrainingIntensity".into())
+        );
+        assert_eq!(
+            training_set_schedule(app.ctx.clone(), "Hard".into()),
+            Err("be.error.unknownTrainingSchedule".into())
+        );
+        assert_eq!(app.game().revision, revision);
+        assert_eq!(app.changes_announced(), 0);
+    }
+}

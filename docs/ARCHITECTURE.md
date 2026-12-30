@@ -293,8 +293,8 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `legacy_tactics_import_pending` | - | `bool` | Whether the old browser library still has to be copied into this career |
 | `mark_legacy_tactics_imported` | career_token | - | Record that it has been copied in; it never is again |
 | `get_tactics_blueprint_status` | play_style? | `{ modified }` | Whether the user's phase dials differ from the blueprint their play style implies (`blueprint_for`); feeds the Tactics unsaved-changes badge |
-| `set_training` | focus, intensity, career_token | `Game` | Set training focus and intensity |
-| `set_training_schedule` | schedule, career_token | `Game` | Set weekly training schedule |
+| `set_training` | focus, intensity, career_token | `Game` | Set training focus and intensity together. An unknown name leaves both unchanged |
+| `set_training_schedule` | schedule, career_token | `Game` | Set the weekly training schedule. An unknown schedule leaves the current one in place |
 | `get_training_focus_attributes` | - | `TrainingFocusAttributes[]` | Which attributes each training focus trains, for outfield players and for goalkeepers; the same table the daily gains use |
 | `get_position_groups` | - | `{ position, group }[]` (17 entries) | The group (`Goalkeeper`, `Defender`, `Midfielder`, `Forward`) of every position, from `ofm_core::position_group` over `Position::to_group_position`, the one rule. Needs no game; feeds `PositionBadge`'s tone through `usePositionGroups` |
 | `get_rating_tiers` | - | `PlayerTier[]` (100 entries) | The tier (`S` 81+, `A` 77-80, `B` 70-76, `Rest`) of every rating from 0 to 99, from `ofm_core::player_tier`, the one rule. Needs no game, so the package editor reads it too; the frontend colours a rating by looking it up (`useRatingTiers`) |

@@ -2994,6 +2994,8 @@
       "managedTeamNotFound": "Time comandado não encontrado",
       "unknownFacilityType": "Tipo de instalação desconhecido",
       "unknownTrainingFocus": "Foco do treino desconhecido",
+      "unknownTrainingIntensity": "Intensidade do treino desconhecida",
+      "unknownTrainingSchedule": "Cronograma de treinos desconhecido",
       "unknownTacticsValue": "Configuração tática desconhecida",
       "competitionNotFound": "Competição não encontrada",
       "liveMatch": {
