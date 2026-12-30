@@ -334,6 +334,294 @@ mod tests {
             .expect("an index on disk")
     }
 
+    fn two_windows(saves_dir: &Path) -> (SaveManager, SaveManager, String) {
+        let mut first = SaveManager::init(saves_dir).unwrap();
+        let id = first
+            .create_save(&crate::save_copy::tests::career(), "Alpha")
+            .unwrap();
+        let second = SaveManager::init(saves_dir).unwrap();
+        (first, second, id)
+    }
+
+    /// Given two windows listing Alpha, when the second saves Alpha after the first creates
+    /// Bravo, then both windows' changes are visible to a fresh reader.
+    #[test]
+    fn saving_keeps_a_career_created_in_another_window() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut first, mut second, id) = two_windows(dir.path());
+        let mut game = crate::save_copy::tests::career();
+        first.create_save(&game, "Bravo").unwrap();
+        game.manager.first_name = "Bea".into();
+
+        second.save_game(&game, &id).unwrap();
+
+        let disk = index_on_disk(dir.path());
+        assert_eq!(disk.find(&id).unwrap().manager_name, "Bea Lovelace");
+        assert_eq!(sorted_names(disk.saves), ["Alpha", "Bravo"]);
+        assert_eq!(second.list_saves().len(), 2);
+    }
+
+    /// Given two windows listing Alpha, when each creates a career, then neither creation
+    /// displaces the other on disk.
+    #[test]
+    fn creating_keeps_a_career_created_in_another_window() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut first, mut second, _) = two_windows(dir.path());
+        let game = crate::save_copy::tests::career();
+        first.create_save(&game, "Bravo").unwrap();
+
+        second.create_save(&game, "Charlie").unwrap();
+
+        assert_eq!(
+            sorted_names(index_on_disk(dir.path()).saves),
+            ["Alpha", "Bravo", "Charlie"]
+        );
+        assert_eq!(second.list_saves().len(), 3);
+    }
+
+    /// Given two windows listing Alpha, when the second deletes Alpha after the first creates
+    /// Bravo, then only Bravo remains on disk.
+    #[test]
+    fn deleting_keeps_a_career_created_in_another_window() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut first, mut second, id) = two_windows(dir.path());
+        first
+            .create_save(&crate::save_copy::tests::career(), "Bravo")
+            .unwrap();
+
+        assert!(second.delete_save(&id).unwrap());
+
+        assert_eq!(sorted_names(index_on_disk(dir.path()).saves), ["Bravo"]);
+        assert_eq!(second.list_saves()[0].name, "Bravo");
+    }
+
+    /// Given a window opened before a copy's origin was recorded, when it saves that file,
+    /// then the fresh index keeps the recorded origin even though saving supplies none.
+    #[test]
+    fn saving_a_copy_keeps_its_origin_on_disk() {
+        let dir = tempfile::tempdir().unwrap();
+        let (_, mut second, id) = two_windows(dir.path());
+        let origin = "2020-01-02T03:04:05Z";
+        let mut index = index_on_disk(dir.path());
+        index.saves[0].copied_from_played_at = origin.into();
+        write_index(&dir.path().join("save_index.json"), &index).unwrap();
+
+        second
+            .save_game(&crate::save_copy::tests::career(), &id)
+            .unwrap();
+
+        assert_eq!(
+            index_on_disk(dir.path())
+                .find(&id)
+                .unwrap()
+                .copied_from_played_at,
+            origin
+        );
+    }
+
+    /// Given two saves of the same file, when the earlier save reaches the index last,
+    /// then the newer checksum and play time remain together.
+    #[test]
+    fn a_delayed_update_cannot_undo_a_later_save_of_the_same_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut first = SaveIndexManager::init(dir.path()).unwrap();
+        first.record_new_save(sample_entry()).unwrap();
+        let mut delayed = SaveIndexManager::init(dir.path()).unwrap();
+        let mut newer = sample_entry();
+        newer.checksum = "later".into();
+        newer.last_played_at = "2026-01-04T00:00:00Z".into();
+        first.update_save(newer.clone()).unwrap();
+        let mut earlier = sample_entry();
+        earlier.last_played_at = "2026-01-03T00:00:00Z".into();
+
+        delayed.update_save(earlier).unwrap();
+
+        assert_eq!(index_on_disk(dir.path()).saves, [newer]);
+    }
+
+    /// Given a delete that already removed the file, when another window saves it again
+    /// before removal reaches the index, then the newly written file stays listed.
+    #[test]
+    fn a_delayed_removal_keeps_a_recreated_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let (_, mut second, id) = two_windows(dir.path());
+        let mut deleting = SaveIndexManager::init(dir.path()).unwrap();
+        std::fs::remove_file(dir.path().join(format!("{id}.db"))).unwrap();
+        let mut game = crate::save_copy::tests::career();
+        game.manager.first_name = "Bea".into();
+        second.save_game(&game, &id).unwrap();
+
+        deleting.remove_save(&id).unwrap();
+
+        assert_eq!(
+            index_on_disk(dir.path()).find(&id).unwrap().manager_name,
+            "Bea Lovelace"
+        );
+    }
+
+    /// Given a stale window missing the team name, when it fills the name after another
+    /// window saves, then the new checksum, play time and manager survive.
+    #[test]
+    fn filling_a_name_cannot_undo_a_save_of_the_same_career() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut first, _, id) = two_windows(dir.path());
+        let mut index = index_on_disk(dir.path());
+        index.saves[0].team_name.clear();
+        write_index(&dir.path().join("save_index.json"), &index).unwrap();
+        let mut second = SaveManager::init(dir.path()).unwrap();
+        let mut game = crate::save_copy::tests::career();
+        game.manager.first_name = "Bea".into();
+        first.save_game(&game, &id).unwrap();
+        let saved = index_on_disk(dir.path());
+
+        second.load_saves().unwrap();
+
+        assert_eq!(index_on_disk(dir.path()).saves, saved.saves);
+    }
+
+    /// Given a window waiting to rebuild and another that has since published an index,
+    /// when the first lists saves, then even index-only information survives.
+    #[test]
+    fn a_lazy_rebuild_keeps_an_index_published_since_startup() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = SaveIndexManager::init(dir.path()).unwrap();
+        let mut other = SaveIndexManager::init(dir.path()).unwrap();
+        other.record_new_save(sample_entry()).unwrap();
+
+        manager.ensure_loaded().unwrap();
+
+        assert_eq!(index_on_disk(dir.path()).saves, [sample_entry()]);
+        assert_eq!(manager.list_saves(), [sample_entry()]);
+    }
+
+    /// Given a second career and a lost index, when an older window saves the first,
+    /// then the rebuild lists both files exactly once.
+    #[test]
+    fn saving_after_the_index_disappears_recovers_the_other_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut first, mut second, id) = two_windows(dir.path());
+        let game = crate::save_copy::tests::career();
+        first.create_save(&game, "Bravo").unwrap();
+        std::fs::remove_file(dir.path().join("save_index.json")).unwrap();
+
+        second.save_game(&game, &id).unwrap();
+
+        assert_eq!(
+            sorted_names(index_on_disk(dir.path()).saves),
+            ["Alpha", "Bravo"]
+        );
+    }
+
+    /// Given a career deleted after this window loaded it, when only its metadata is
+    /// updated, then the update fails and the deletion stands.
+    #[test]
+    fn an_index_update_cannot_restore_a_deleted_entry() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut first, _, id) = two_windows(dir.path());
+        let mut other = SaveIndexManager::init(dir.path()).unwrap();
+        let entry = other.find(&id).unwrap().clone();
+        first.delete_save(&id).unwrap();
+
+        assert_eq!(
+            other.update_save(entry).unwrap_err(),
+            SAVE_INDEX_WRITE_ERROR
+        );
+        assert!(index_on_disk(dir.path()).saves.is_empty());
+    }
+
+    /// Given a career deleted elsewhere and a new one in its place, when the player saves
+    /// the still-open game, then the newly written progress and the unrelated career are listed.
+    #[test]
+    fn a_full_save_after_deletion_keeps_the_new_progress_visible() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut first, mut second, id) = two_windows(dir.path());
+        first.delete_save(&id).unwrap();
+        let mut game = crate::save_copy::tests::career();
+        first.create_save(&game, "Bravo").unwrap();
+        game.manager.first_name = "Bea".into();
+
+        second
+            .save_game_with_stats(&game, &domain::stats::StatsState::default(), &id)
+            .unwrap();
+
+        let mut fresh = SaveManager::init(dir.path()).unwrap();
+        assert_eq!(
+            sorted_names(fresh.list_saves().to_vec()),
+            ["Alpha", "Bravo"]
+        );
+        assert_eq!(fresh.load_game(&id).unwrap().manager.first_name, "Bea");
+    }
+
+    /// Given a cached list and an unreadable index, when a window creates a career,
+    /// then it reports failure and never replaces the unreadable bytes with its cache.
+    #[test]
+    fn an_unreadable_index_is_never_replaced_by_the_cache() {
+        let dir = tempfile::tempdir().unwrap();
+        let (_, mut second, _) = two_windows(dir.path());
+        let path = dir.path().join("save_index.json");
+        std::fs::write(&path, b"broken").unwrap();
+
+        assert!(
+            second
+                .create_save(&crate::save_copy::tests::career(), "Bravo")
+                .is_err()
+        );
+
+        assert_eq!(std::fs::read(&path).unwrap(), b"broken");
+        assert_eq!(second.list_saves().len(), 1);
+    }
+
+    /// Given another holder of the index lock, when a window saves, then it waits briefly,
+    /// finishes while the lock is still held and lists the change beside the other career.
+    #[test]
+    fn a_busy_index_lock_only_delays_a_save_briefly() {
+        use std::time::{Duration, Instant};
+        let dir = tempfile::tempdir().unwrap();
+        let (mut first, _, id) = two_windows(dir.path());
+        let mut second = SaveIndexManager::init(dir.path()).unwrap();
+        let mut entry = second.find(&id).unwrap().clone();
+        entry.checksum = "changed".into();
+        first
+            .create_save(&crate::save_copy::tests::career(), "Bravo")
+            .unwrap();
+        let holder = std::fs::File::create(dir.path().join("save_index.lock")).unwrap();
+        holder.try_lock().unwrap();
+        let (send, receive) = std::sync::mpsc::channel();
+
+        let writer = std::thread::spawn(move || {
+            let start = Instant::now();
+            second.update_save(entry).unwrap();
+            send.send(start.elapsed()).unwrap();
+        });
+
+        let elapsed = receive.recv_timeout(Duration::from_secs(2)).unwrap();
+        writer.join().unwrap();
+        let disk = index_on_disk(dir.path());
+        assert_eq!(disk.find(&id).unwrap().checksum, "changed");
+        assert_eq!(sorted_names(disk.saves), ["Alpha", "Bravo"]);
+        assert!(elapsed >= Duration::from_millis(40), "{elapsed:?}");
+    }
+
+    /// Given the import lock already held by this process, when a copy records a file
+    /// and a delete removes it, then neither index write waits for the import timeout.
+    #[test]
+    fn holding_the_import_lock_does_not_delay_index_writes() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("saves");
+        let mut manager = SaveIndexManager::init(&folder).unwrap();
+        let import = dir.path().join("import.lock");
+        manager.guard_writes_with(import.clone());
+        let _held = try_lock_import(&import).unwrap().unwrap();
+        let start = std::time::Instant::now();
+
+        manager.record_new_save(sample_entry()).unwrap();
+        assert!(manager.remove_save("save-1").unwrap());
+
+        assert!(start.elapsed() < std::time::Duration::from_millis(100));
+        assert!(folder.join("save_index.lock").is_file());
+        assert!(index_on_disk(&folder).saves.is_empty());
+    }
+
     /// A temporary folder the rebuild cannot make: full, or gone.
     fn no_scratch_folder() -> std::io::Result<tempfile::TempDir> {
         Err(std::io::Error::other(
@@ -615,6 +903,173 @@ mod tests {
             .unwrap()
             .execute("UPDATE game_meta SET last_played_at = ?1", [when])
             .unwrap();
+    }
+
+    fn unread_alpha_copy(folder: &Path) -> SaveIndexManager {
+        let files = careers_and_no_index(folder, &["Alpha", "Charlie", "Delta"]);
+        for (path, name) in files.iter().zip(["alpha.db", "charlie.db", "delta.db"]) {
+            std::fs::rename(path, folder.join(name)).unwrap();
+        }
+        let alpha = folder.join("alpha.db");
+        let copy = folder.join("alpha-copy.db");
+        played_at(&alpha, "2000-01-01T00:00:00Z");
+        std::fs::copy(alpha, &copy).unwrap();
+        played_at(&copy, "2010-01-01T00:00:00Z");
+        for name in ["alpha-copy.db", "charlie.db", "delta.db"] {
+            block_reading(&folder.join(name));
+        }
+        let mut manager = SaveIndexManager::init(folder).unwrap();
+        manager.ensure_loaded().unwrap();
+        assert_eq!(manager.list_saves()[0].db_filename, "alpha.db");
+        assert_eq!(
+            manager.unread_files(),
+            ["alpha-copy.db", "charlie.db", "delta.db"]
+        );
+        unblock_reading(&copy);
+        manager
+    }
+
+    /// Given two windows listing alpha.db and three unread files, when one recovers the
+    /// newer Alpha and the other creates Bravo during the next retry, then both recoveries,
+    /// Bravo and the still unread file survive together.
+    #[test]
+    fn a_creation_during_the_next_retry_cannot_undo_a_recovered_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut first = unread_alpha_copy(dir.path());
+        let mut second = SaveManager::init(dir.path()).unwrap();
+        first.retry_unread().unwrap();
+        assert_eq!(first.list_saves()[0].db_filename, "alpha-copy.db");
+        unblock_reading(&dir.path().join("charlie.db"));
+
+        first
+            .update_on_disk(|index| {
+                let lock = std::fs::OpenOptions::new()
+                    .create(true)
+                    .truncate(false)
+                    .write(true)
+                    .open(dir.path().join("save_index.lock"))
+                    .unwrap();
+                lock.try_lock()
+                    .expect("file checks must run outside the index lock");
+                drop(lock);
+                let changed = check_unread_files_again(index, dir.path(), tempfile::tempdir);
+                second
+                    .create_save(&crate::save_copy::tests::career(), "Bravo")
+                    .unwrap();
+                changed
+            })
+            .unwrap();
+
+        let disk = index_on_disk(dir.path());
+        assert_eq!(
+            disk.saves
+                .iter()
+                .find(|e| e.name == "Alpha")
+                .unwrap()
+                .db_filename,
+            "alpha-copy.db"
+        );
+        assert_eq!(sorted_names(disk.saves), ["Alpha", "Bravo", "Charlie"]);
+        assert_eq!(disk.unread_files, ["delta.db"]);
+    }
+
+    /// Given a retry choosing the newer copy, when another window then plays the original
+    /// before the retry writes, then the original wins with its own checksum and time.
+    #[test]
+    fn a_later_save_beats_the_copy_chosen_during_a_retry() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut first = unread_alpha_copy(dir.path());
+        let mut second = SaveManager::init(dir.path()).unwrap();
+        let id = first.list_saves()[0].id.clone();
+
+        first
+            .update_on_disk(|index| {
+                let changed = check_unread_files_again(index, dir.path(), tempfile::tempdir);
+                assert_eq!(index.find(&id).unwrap().db_filename, "alpha-copy.db");
+                second
+                    .save_game(&crate::save_copy::tests::career(), &id)
+                    .unwrap();
+                changed
+            })
+            .unwrap();
+
+        let disk = index_on_disk(dir.path());
+        assert_eq!(disk.find(&id).unwrap(), &second.list_saves()[0]);
+        assert_eq!(disk.unread_files, ["charlie.db", "delta.db"]);
+    }
+
+    /// Given a retry choosing between two refused files, when another window saves a
+    /// playable original, then it beats even a later copy that this build cannot load.
+    #[test]
+    fn a_playable_save_beats_a_later_refused_copy_during_retry() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut first = unread_alpha_copy(dir.path());
+        let mut second = SaveManager::init(dir.path()).unwrap();
+        let id = first.list_saves()[0].id.clone();
+        for file in ["alpha.db", "alpha-copy.db"] {
+            rusqlite::Connection::open(dir.path().join(file))
+                .unwrap()
+                .execute("UPDATE game_meta SET save_format_version = 99999", [])
+                .unwrap();
+        }
+        played_at(&dir.path().join("alpha-copy.db"), "2099-01-01T00:00:00Z");
+
+        first
+            .update_on_disk(|index| {
+                let changed = check_unread_files_again(index, dir.path(), tempfile::tempdir);
+                assert_eq!(index.find(&id).unwrap().db_filename, "alpha-copy.db");
+                second
+                    .save_game(&crate::save_copy::tests::career(), &id)
+                    .unwrap();
+                changed
+            })
+            .unwrap();
+
+        assert_eq!(
+            index_on_disk(dir.path()).find(&id).unwrap().db_filename,
+            "alpha.db"
+        );
+    }
+
+    /// Given a retry that has already moved Alpha, when the older window saves the original
+    /// but the recovered copy was played later, then its entire entry stays together.
+    #[test]
+    fn saving_an_older_copy_cannot_displace_later_progress() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut first = unread_alpha_copy(dir.path());
+        let mut second = SaveManager::init(dir.path()).unwrap();
+        played_at(&dir.path().join("alpha-copy.db"), "2099-01-01T00:00:00Z");
+        first.retry_unread().unwrap();
+        let recovered = &first.list_saves()[0];
+        assert_eq!(recovered.db_filename, "alpha-copy.db");
+
+        second
+            .save_game(&crate::save_copy::tests::career(), &recovered.id)
+            .unwrap();
+
+        assert_eq!(
+            index_on_disk(dir.path()).find(&recovered.id),
+            Some(recovered)
+        );
+    }
+
+    /// Given a retry that moved Alpha, when the old window deletes its original file,
+    /// then the index still points at the recovered file.
+    #[test]
+    fn deleting_an_old_file_keeps_the_recovered_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut first = unread_alpha_copy(dir.path());
+        let mut second = SaveManager::init(dir.path()).unwrap();
+        first.retry_unread().unwrap();
+        let recovered = &first.list_saves()[0];
+
+        second.delete_save(&recovered.id).unwrap();
+
+        assert!(dir.path().join("alpha-copy.db").is_file());
+        assert_eq!(
+            index_on_disk(dir.path()).find(&recovered.id),
+            Some(recovered)
+        );
     }
 
     /// Given two windows on one saves folder, the first holding an index that names an unread

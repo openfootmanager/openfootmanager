@@ -297,6 +297,30 @@ mod tests {
         }
     }
 
+    /// Given a stable build configured with its import lock, when the player accepts the
+    /// delete offer under that lock, then deletion takes its own index lock and succeeds.
+    #[test]
+    fn an_offer_deletes_under_a_separate_index_lock() {
+        let machine = Machine::new();
+        let id = played_on_in_the_nightly(&machine);
+        let stable = machine.folders(ReleaseChannel::Stable);
+        let mut saves = machine.saves(ReleaseChannel::Stable);
+        saves.guard_index_writes_with(stable.lock_file());
+        let folder = machine.saves_dir(ReleaseChannel::Stable);
+        let lock = folder.join("save_index.lock");
+        if lock.exists() {
+            std::fs::remove_file(&lock).unwrap();
+        }
+
+        let outcome =
+            delete_career_played_on_there_internal(&stable, &StateManager::new(), &mut saves, &id)
+                .unwrap();
+
+        assert_eq!(outcome, DeleteHereOutcome::Deleted);
+        assert!(indexed_ids(&folder).is_empty());
+        assert!(lock.is_file());
+    }
+
     /// Given a stable career played on in the nightly,
     /// when the player deletes it from the stable build's Settings,
     /// then it is gone here, and the nightly's copy is untouched.

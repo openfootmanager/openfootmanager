@@ -548,6 +548,28 @@ mod tests {
             .map(|recorded| recorded.answer)
     }
 
+    /// Given the nightly configured with its import lock, when Settings copies a career
+    /// under that lock, then the copy takes a separate index lock and lists the career.
+    #[test]
+    fn a_copy_uses_a_separate_index_lock_while_holding_the_import_lock() {
+        let machine = machine(ReleaseChannel::Nightly);
+        save_career(&machine.stable_saves_dir(), "Treble");
+        let mut own = own_saves(&machine.folders);
+        own.guard_index_writes_with(machine.folders.lock_file());
+        let folder = machine.nightly_saves_dir();
+        std::fs::write(
+            folder.join("save_index.json"),
+            r#"{"version":1,"saves":[]}"#,
+        )
+        .unwrap();
+
+        let report = copy_other_channel_saves_internal(&machine.folders, &mut own).unwrap();
+
+        assert_eq!(report.copied.len(), 1);
+        assert_eq!(indexed_names(&folder), ["Treble"]);
+        assert!(folder.join("save_index.lock").is_file());
+    }
+
     /// Given a nightly with no saves yet, and a stable build with one career,
     /// when the main menu asks for the offer,
     /// then the offer lists that career.
