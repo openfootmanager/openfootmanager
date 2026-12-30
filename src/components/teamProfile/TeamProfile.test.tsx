@@ -5,7 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { GameStateData, PlayerData, TeamData } from "../../store/gameStore";
 import type { PlayerKnowledge } from "../../services/scoutingService";
 import { ratingTierClass } from "../../lib/ratingTier";
-import { formatVal } from "../../lib/helpers";
+import { formatExactMoney } from "../../lib/helpers";
 import { wireSnapshot } from "../finances/FinancesTab.testFixtures";
 import TeamProfile from "./TeamProfile";
 import { createSeasonContext, defaultTeamTraining } from "../../test-utils/factories";
@@ -276,7 +276,9 @@ describe("TeamProfile", () => {
     render(<TeamProfile team={team} gameState={createGameState(team)} isOwnTeam />);
 
     const label = screen.getByText("Available transfer budget");
-    await waitFor(() => expect(label.nextElementSibling).toHaveTextContent(formatVal(1_500_000)));
+    await waitFor(() =>
+      expect(label.nextElementSibling).toHaveTextContent(formatExactMoney(1_500_000)),
+    );
   });
 
   /** Given sale proceeds and a negative limit, when a new state awaits its snapshot, then neither stale room nor the limit appears. */
@@ -290,7 +292,7 @@ describe("TeamProfile", () => {
     );
     const view = render(<TeamProfile team={team} gameState={gameState} isOwnTeam />);
     const room = () => screen.getByText("Available transfer budget").nextElementSibling;
-    await waitFor(() => expect(room()).toHaveTextContent(formatVal(164_500)));
+    await waitFor(() => expect(room()).toHaveTextContent(formatExactMoney(164_500)));
 
     vi.mocked(invoke).mockImplementation(() => new Promise(() => {}));
     view.rerender(<TeamProfile team={team} gameState={{ ...gameState }} isOwnTeam />);

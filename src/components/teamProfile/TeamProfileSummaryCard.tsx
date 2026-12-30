@@ -1,7 +1,7 @@
 import { DollarSign, Star, Trophy, Users } from "lucide-react";
 
 import { weeklyWageAmount } from "../../lib/finance";
-import { formatVal, formatWeeklyWage } from "../../lib/helpers";
+import { formatExactMoney, formatVal, formatWeeklyWage } from "../../lib/helpers";
 import type { TeamData } from "../../store/gameStore";
 import { Card, CardBody, CardHeader } from "../ui";
 import type { TeamProfileTranslate, TeamProfileViewModel } from "./TeamProfile.types";
@@ -44,7 +44,9 @@ export default function TeamProfileSummaryCard({
             <InfoRow
               icon={<DollarSign className="w-4 h-4" />}
               label={t("finances.availableTransferBudget")}
-              value={availableTransferBudget === null ? "–" : formatVal(availableTransferBudget)}
+              value={
+                availableTransferBudget === null ? "–" : formatExactMoney(availableTransferBudget)
+              }
             />
             <InfoRow
               icon={<DollarSign className="w-4 h-4" />}
