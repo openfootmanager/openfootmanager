@@ -15,6 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 use crate::report::redact::Redactor;
 
@@ -203,7 +204,7 @@ const NOTICE_MESSAGE_MAX_CHARS: usize = 1_000;
 ///
 /// The prompt itself shows only the date and the version. No location and no backtrace: the full
 /// record goes into the report bundle, redacted, if the player chooses to report.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 pub struct CrashNotice {
     pub occurred_at: String,
     pub app_version: String,

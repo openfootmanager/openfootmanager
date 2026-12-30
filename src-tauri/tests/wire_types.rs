@@ -61,6 +61,8 @@ fn visit_wire_roots(visitor: &mut impl TypeVisitor) {
     visitor.visit::<openfootmanager_lib::DeleteHereOutcome>();
     // `check_for_update` returns it (#583, slice D).
     visitor.visit::<openfootmanager_lib::UpdateOffer>();
+    // `crash_notice` returns it (#569).
+    visitor.visit::<openfootmanager_lib::CrashNotice>();
     // `get_live_player_status` returns it; nothing in `Game` reaches it.
     visitor.visit::<ofm_core::live_player_status::LiveClubStatus>();
     // `channel_switch_plan` returns it (#583, slice E1).

@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
+import type { CrashNotice } from "../store/generated/CrashNotice";
+
 /** One log file the report would carry. */
 export interface LogFileSummary {
   name: string;
@@ -179,14 +181,6 @@ export function uploadReportBundle(
 
 export function listSubmittedReports(): Promise<SubmittedReport[]> {
   return invoke<SubmittedReport[]>("list_submitted_reports");
-}
-
-/** That the last session crashed, and when — no message or trace, which carry paths. */
-export interface CrashNotice {
-  occurred_at: string;
-  app_version: string;
-  /** The panic message, through the report bundle's redactor: it prefills the report (#569). */
-  message: string;
 }
 
 export function crashNotice(): Promise<CrashNotice | null> {

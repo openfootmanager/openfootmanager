@@ -4,7 +4,8 @@ import { AlertTriangle } from "lucide-react";
 
 import { formatDate } from "../../lib/dateFormatting";
 import { logError } from "../../lib/logger";
-import { type CrashNotice, crashNotice, dismissCrashNotice } from "../../services/reportService";
+import { crashNotice, dismissCrashNotice } from "../../services/reportService";
+import type { CrashNotice } from "../../store/generated/CrashNotice";
 import { Button, Dialog } from "../ui";
 import { EMPTY_DRAFT, type ReportDraft } from "./ReportBugModal.helpers";
 
