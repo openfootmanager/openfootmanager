@@ -169,7 +169,6 @@ fn both_receiving_halves_refuse_the_same_overlapping_groups() {
 #[test]
 fn unrelated_targets_only_take_a_winner_from_the_successful_feeder() {
     let mut leagues = two_targets(["s", "t", "u"]);
-    leagues[3].priority = 1;
     for _ in 0..2 {
         let renewed = check(world(leagues.clone()), 2);
         assert_eq!(participants(&renewed, "central"), ["p", "q", "x"]);

@@ -351,7 +351,7 @@ pub fn validate_definitions(
     ctx: &WorldValidationContext,
 ) -> Vec<DefinitionError> {
     let mut errors = validate_entries(file, ctx);
-    detect_duplicate_tier_priorities(file, &BTreeMap::new(), &HashMap::new(), &mut errors);
+    detect_duplicate_tier_priorities(file, &BTreeMap::new(), &mut errors);
     errors
 }
 
@@ -413,12 +413,17 @@ fn validate_entries(
     errors
 }
 
-/// Two ordinary ladder tiers in one country need distinct priorities. The
-/// division order used to settle declared berths cannot order an automatic swap.
+/// Two domestic league tables in one country must not share a `priority`.
+///
+/// `priority` is what ranks one division above another, so an equal pair are
+/// peers and the order between them is whatever the file happened to list
+/// first. The ladder refuses to promote across such a pair rather than guess,
+/// which means neither division promotes or relegates anyone — silently. The
+/// package editor and the scaffold both default a new competition to the same
+/// number, so this is easy to author by accident.
 fn detect_duplicate_tier_priorities(
     file: &CompetitionDefinitionFile,
     divisions: &BTreeMap<&str, &str>,
-    feeder_rosters: &HashMap<usize, &[String]>,
     errors: &mut Vec<DefinitionError>,
 ) {
     use std::collections::{BTreeMap, BTreeSet};
@@ -487,7 +492,7 @@ fn detect_duplicate_tier_priorities(
     }
 
     for ((country, priority), tiers) in by_country {
-        if tiers.len() < 2 || independent_feeders_share_clubs(&tiers, feeder_rosters) {
+        if tiers.len() < 2 {
             continue;
         }
         // Blame every member: any one of them could be the one to renumber.
@@ -502,28 +507,6 @@ fn detect_duplicate_tier_priorities(
             errors.push(error);
         }
     }
-}
-
-/// Siblings and berth targets have already left the ladder. Among the rest,
-/// shared registrations rule out automatic swaps, but distinct domestic
-/// destinations can still settle their offers in division order.
-fn independent_feeders_share_clubs(
-    tiers: &[(usize, &CompetitionDefinition)],
-    feeder_rosters: &HashMap<usize, &[String]>,
-) -> bool {
-    let mut owners = HashMap::new();
-    let mut overlapping = HashSet::new();
-    for &(index, _) in tiers {
-        let Some(&clubs) = feeder_rosters.get(&index) else {
-            return false;
-        };
-        for club in clubs {
-            if let Some(other) = owners.insert(club, index) {
-                overlapping.extend([other, index]);
-            }
-        }
-    }
-    overlapping.len() == tiers.len()
 }
 
 fn validate_berths(
@@ -826,7 +809,7 @@ pub(super) fn definition_findings(
     let mut errors = validate_entries(file, &WorldValidationContext::from_field(field));
     let mut warnings = Vec::new();
     if !errors.is_empty() {
-        detect_duplicate_tier_priorities(file, &BTreeMap::new(), &HashMap::new(), &mut errors);
+        detect_duplicate_tier_priorities(file, &BTreeMap::new(), &mut errors);
         return (errors, warnings);
     }
     let participants = resolve_definition_participants(file, field, basis);
@@ -842,9 +825,8 @@ pub(super) fn definition_findings(
                 )
             }),
     );
-    let feeder_rosters =
-        validate_feeder_rosters(file, &participants, &divisions, &mut errors, &mut warnings);
-    detect_duplicate_tier_priorities(file, &divisions, &feeder_rosters, &mut errors);
+    detect_duplicate_tier_priorities(file, &divisions, &mut errors);
+    validate_feeder_rosters(file, &participants, &divisions, &mut errors, &mut warnings);
     for (index, competition) in file.competitions.iter().enumerate() {
         if competition.participants.selector.is_none() {
             continue; // Explicit lists were checked by validate_format.
@@ -870,14 +852,13 @@ struct FeederRoute<'a> {
 
 /// Match the domestic exchange: any table can award a place, but only a domestic
 /// league table can receive it. Construction skips fields with fewer than two clubs.
-/// Return the fields with reachable domestic places for the priority check.
-fn validate_feeder_rosters<'a>(
+fn validate_feeder_rosters(
     file: &CompetitionDefinitionFile,
-    participants: &'a HashMap<String, Vec<String>>,
+    participants: &HashMap<String, Vec<String>>,
     divisions: &BTreeMap<&str, &str>,
     errors: &mut Vec<DefinitionError>,
     warnings: &mut Vec<DefinitionError>,
-) -> HashMap<usize, &'a [String]> {
+) {
     let built = file
         .competitions
         .iter()
@@ -906,13 +887,7 @@ fn validate_feeder_rosters<'a>(
             }
         }
     }
-    let mut feeder_rosters = HashMap::new();
     for (division, feeders) in targets {
-        for (&id, route) in &feeders {
-            if route.has_reachable_place {
-                feeder_rosters.insert(route.index, participants[id].as_slice());
-            }
-        }
         let fields = feeders
             .iter()
             .map(|(&id, route)| (route.index, participants[id].as_slice()));
@@ -929,7 +904,6 @@ fn validate_feeder_rosters<'a>(
             warn_about_returns(participants, division, &feeders, warnings);
         }
     }
-    feeder_rosters
 }
 
 /// Only real results tell us who will return. A return is possible only if
@@ -2112,42 +2086,6 @@ mod tests {
     fn unrelated_destinations_do_not_make_sibling_feeders() {
         let file = separate_targets(&["jp-a", "tr-d"]);
         assert!(validate_definitions_for_world(&file, &world()).is_empty());
-    }
-
-    fn independent_targets() -> (CompetitionDefinitionFile, super::super::WorldData) {
-        let mut data = world();
-        for id in ["jp-c", "jp-d"] {
-            let mut extra = data.teams.last().unwrap().clone();
-            extra.id = id.into();
-            data.teams.push(extra);
-        }
-        let mut file = separate_targets(&["jp-c", "jp-d"]);
-        file.competitions[0].priority = 1;
-        (file, data)
-    }
-
-    /// Given a shared club in tied feeders to independent divisions,
-    /// when the selector resolves, then the declared routes can settle its two offers.
-    #[test]
-    fn a_shared_club_can_qualify_from_tied_independent_feeders() {
-        let (mut file, data) = independent_targets();
-        for _ in 0..2 {
-            assert!(validate_definitions_for_world(&file, &data).is_empty());
-            file.competitions.reverse();
-        }
-    }
-
-    /// Given tied feeders to unrelated divisions that share no clubs,
-    /// when their ordinary ladder needs an order, then both priorities are flagged.
-    #[test]
-    fn disjoint_single_feeders_still_need_a_ladder_order() {
-        let (mut file, data) = independent_targets();
-        file.competitions[0].participants.explicit = Some(vec!["tr-c".into(), "tr-d".into()]);
-        let errors = validate_definitions_for_world(&file, &data);
-        assert_eq!(
-            codes(&errors),
-            ["be.error.competitionDef.duplicateTierPriority"; 2]
-        );
     }
 
     /// Given identical target fields in different countries, when checked,
