@@ -1,8 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import type { ReactElement } from "react";
-import type { GameStateData, PlayerData, StaffData, TeamData } from "../../store/gameStore";
-import { createSeasonContext } from "../../test-utils/factories";
+import type { GameStateData, PlayerData, StaffData } from "../../store/gameStore";
+import { createSeasonContext, createTeam } from "../../test-utils/factories";
 import PlayerProfile from "./PlayerProfile";
 
 /**
@@ -35,35 +35,7 @@ export function hasWeeklyWage(text: string, amount: string): boolean {
   return text.replace(/\s+/g, "").includes(`€${amount}/wk`);
 }
 
-export function createTeam(overrides: Partial<TeamData> = {}): TeamData {
-  return {
-    id: "team-1",
-    name: "Alpha FC",
-    short_name: "ALP",
-    country: "GB",
-    city: "London",
-    stadium_name: "Alpha Ground",
-    stadium_capacity: 30000,
-    finance: 500000,
-    manager_id: "manager-1",
-    reputation: 50,
-    wage_budget: 50000,
-    transfer_budget: 250000,
-    season_income: 0,
-    season_expenses: 0,
-    formation: "4-4-2",
-    play_style: "Balanced",
-    training_focus: "General",
-    training_intensity: "Balanced",
-    training_schedule: "Balanced",
-    founded_year: 1900,
-    colors: { primary: "#000000", secondary: "#ffffff" },
-    starting_xi_ids: [],
-    form: [],
-    history: [],
-    ...overrides,
-  };
-}
+export { createTeam };
 
 export function createPlayer(overrides: Partial<PlayerData> = {}): PlayerData {
   return {

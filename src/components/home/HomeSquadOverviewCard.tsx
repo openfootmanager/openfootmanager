@@ -2,6 +2,7 @@ import { AlertTriangle, Dumbbell } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { visibleRatingText } from "../../lib/playerKnowledge";
+import type { TrainingFocus } from "../../store/generated/TrainingFocus";
 import type { RatedTone } from "../../store/types";
 import { Card, CardBody, CardHeader, ProgressBar } from "../ui";
 
@@ -16,7 +17,7 @@ interface HomeSquadOverviewCardProps {
   scheduleIcon: React.ReactNode;
   scheduleColorClass: string;
   scheduleLabel: string;
-  focus: string;
+  focus: TrainingFocus;
   onNavigate?: (tab: string) => void;
 }
 
