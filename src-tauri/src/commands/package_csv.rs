@@ -55,11 +55,11 @@ const TEAM_HEADERS: &[&str] = &[
     "financeMax",
     "kitPattern",
     "logo",
+    "foundedYear",
 ];
 
-/// Team columns holding free text, and so eligible for formula escaping. The
-/// four range columns are numbers and are deliberately absent: escaping them
-/// would turn a negative `financeMin` into text in the spreadsheet.
+/// Only text needs formula escaping. The range bounds and founding year must
+/// stay numeric so authors can sort them in a spreadsheet.
 const TEAM_TEXT_HEADERS: &[&str] = &[
     "id",
     "name",
@@ -256,6 +256,7 @@ fn team_row(team: &TeamDef) -> Vec<String> {
         finance_max,
         optional(&team.kit_pattern),
         optional(&team.logo),
+        optional(&team.founded_year),
     ]
 }
 
@@ -396,6 +397,76 @@ mod tests {
             "country": "ENG",
             "colors": { "primary": "#ff0000", "secondary": "#ffffff" }
         })
+    }
+
+    fn exported_team_cells(team: TeamDef) -> std::collections::HashMap<String, String> {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("teams.csv");
+        export_teams_csv(vec![team], path.to_string_lossy().into_owned()).expect("export team");
+
+        csv::Reader::from_path(path)
+            .expect("open team CSV")
+            .deserialize()
+            .next()
+            .expect("one team")
+            .expect("read cells by header")
+    }
+
+    /// Given the team schema, when checking the headers, then every field has all its columns.
+    #[test]
+    fn every_field_a_team_carries_has_a_column() {
+        use ofm_core::generator::{schema_field_paths, EntityKind};
+
+        let fields = schema_field_paths(EntityKind::Team);
+        assert!(!fields.is_empty());
+        for field in fields {
+            let covered = match field.as_str() {
+                "colors" => continue, // Each colour has its own path in the schema.
+                "colors.primary" => TEAM_HEADERS.contains(&"primaryColor"),
+                "colors.secondary" => TEAM_HEADERS.contains(&"secondaryColor"),
+                "reputationRange" => {
+                    TEAM_HEADERS.contains(&"reputationMin")
+                        && TEAM_HEADERS.contains(&"reputationMax")
+                }
+                "financeRange" => {
+                    TEAM_HEADERS.contains(&"financeMin") && TEAM_HEADERS.contains(&"financeMax")
+                }
+                name => TEAM_HEADERS.contains(&name),
+            };
+            assert!(covered, "missing team CSV column for {field}");
+        }
+    }
+
+    /// Given a club founded in 1893, when exported, then its year is a number under foundedYear.
+    #[test]
+    fn an_authored_founding_year_is_exported() {
+        let mut team = team_def(base_team("FC Test"));
+        team.founded_year = Some(1893);
+        let cells = exported_team_cells(team);
+        assert_eq!(cells["foundedYear"], "1893");
+        assert!(!TEAM_TEXT_HEADERS.contains(&"foundedYear"));
+    }
+
+    /// Given a club without a founding year, when exported, then its year stays blank.
+    #[test]
+    fn an_omitted_founding_year_leaves_a_blank_cell() {
+        let cells = exported_team_cells(team_def(base_team("FC Test")));
+        assert_eq!(cells["foundedYear"], "");
+    }
+
+    /// Given an older CSV, when read by header, then its cells match a team with no year.
+    #[test]
+    fn a_team_csv_without_the_year_column_keeps_the_same_values() {
+        let old_csv = "id,name,shortName,city,country,playStyle,stadiumName,primaryColor,\
+                       secondaryColor,reputationMin,reputationMax,financeMin,financeMax,kitPattern,logo\n\
+                       fc-test,FC Test,TST,Testville,ENG,Balanced,,#ff0000,#ffffff,,,,,,\n";
+        let mut old = csv::Reader::from_reader(old_csv.as_bytes())
+            .deserialize::<std::collections::HashMap<String, String>>()
+            .next()
+            .expect("one team")
+            .expect("read older CSV");
+        old.entry("foundedYear".to_string()).or_default();
+        assert_eq!(old, exported_team_cells(team_def(base_team("FC Test"))));
     }
 
     #[test]
