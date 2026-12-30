@@ -89,6 +89,8 @@ export default function JobOpportunitiesCard({
           type: "error",
           message: t("jobs.sameTeam"),
         });
+        refreshing = true;
+        await loadJobs();
       } else if (response.result === "not_better_club") {
         setFeedback({
           type: "error",

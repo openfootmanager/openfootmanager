@@ -452,6 +452,35 @@ describe("JobOpportunitiesCard", () => {
     expect(await screen.findByText("You are already managing that club.")).toBeInTheDocument();
   });
 
+  /** Given an application still waiting, when another caller takes that club first, then the list
+   * refreshes and the answer stays. */
+  it("refreshes jobs when someone else took the club before the answer", async () => {
+    const job = (team_id: string, team_name: string) => ({
+      team_id,
+      team_name,
+      city: "Newville",
+      reputation: 480,
+      last_league_position: 7,
+    });
+    const hiredGame = createGameState();
+    hiredGame.manager.team_id = "team2";
+    let answer = (_: unknown) => {};
+    getAvailableJobsMock
+      .mockResolvedValueOnce([job("team2", "New FC")])
+      .mockResolvedValue([job("team3", "Bigger FC")]);
+    applyForJobMock.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const { rerender } = render(
+      <JobOpportunitiesCard gameState={createGameState()} onGameUpdate={vi.fn()} />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
+    rerender(<JobOpportunitiesCard gameState={hiredGame} onGameUpdate={vi.fn()} />);
+
+    await act(async () => answer({ result: "same_team", game: hiredGame }));
+
+    expect(await screen.findByText("Bigger FC")).toBeInTheDocument();
+    expect(screen.getByText("You are already managing that club.")).toBeInTheDocument();
+  });
+
   /** Given a job listing, when another caller takes that club today, then the list refreshes. */
   it("refreshes jobs when the club changes elsewhere on the same day", async () => {
     getAvailableJobsMock
