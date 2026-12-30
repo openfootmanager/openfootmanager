@@ -27,9 +27,6 @@ const OUTSIDE_ITEMS: &str = "be.warning.package.fieldOutsideItems";
 /// The key every file names its entity with. It belongs to the file, not to the entity.
 const SCHEMA_KEY: &str = "schema";
 
-/// Where a berth's rule sits in a competition.
-const BERTH_RULE: &str = "berths.rule";
-
 /// The unknown fields of a package's files, each with the number of entities that carry it: a typo
 /// made in a list of players is made in all of them, and is one thing to fix.
 #[derive(Debug, Default)]
@@ -49,7 +46,7 @@ struct Occurrences {
 struct UnknownField {
     file: String,
     schema: String,
-    path: String,
+    path: Vec<String>,
 }
 
 impl UnknownFields {
@@ -65,9 +62,10 @@ impl UnknownFields {
         let parsed = serde_ignored::deserialize(value, |path| {
             let mut names = Vec::new();
             collect_names(&path, &mut names);
-            unknown.entry(names.join(".")).or_default();
+            if !matches!(names.as_slice(), [name] if name == SCHEMA_KEY) {
+                unknown.entry(names).or_default();
+            }
         });
-        unknown.remove(SCHEMA_KEY);
         for (path, cup_winner) in unknown {
             self.note(file, schema, path, cup_winner);
         }
@@ -84,7 +82,7 @@ impl UnknownFields {
         }
     }
 
-    fn note(&mut self, file: &str, schema: &str, path: String, cup_winner: bool) {
+    fn note(&mut self, file: &str, schema: &str, path: Vec<String>, cup_winner: bool) {
         let field = UnknownField {
             file: file.to_string(),
             schema: schema.to_string(),
@@ -119,7 +117,7 @@ pub(super) fn unknown_field_warnings(package: &WorldPackage) -> Vec<PackageError
                 None => UNKNOWN_FIELD,
             };
             let warning = PackageError::new(code, &field.file)
-                .with("field", field.path.clone())
+                .with("field", display_path(&field.path))
                 .with("entities", count.entities.to_string());
             match suggestion {
                 Some(suggestion) => warning.with("suggestion", suggestion),
@@ -132,10 +130,19 @@ pub(super) fn unknown_field_warnings(package: &WorldPackage) -> Vec<PackageError
                 .outside_items
                 .iter()
                 .map(|(file, key)| {
-                    PackageError::new(OUTSIDE_ITEMS, file).with("field", key.clone())
+                    PackageError::new(OUTSIDE_ITEMS, file)
+                        .with("field", display_path(std::slice::from_ref(key)))
                 }),
         )
         .collect()
+}
+
+fn display_path(names: &[String]) -> String {
+    names
+        .iter()
+        .map(|name| name.replace('\\', r"\\").replace('.', r"\."))
+        .collect::<Vec<_>>()
+        .join(".")
 }
 
 /// The field names along a path, outermost first. A place in a list is not a field.
@@ -155,7 +162,7 @@ fn collect_names(path: &Path, names: &mut Vec<String>) {
 
 /// `BerthRule` is an internally tagged enum. serde reads one through a buffer of its own, so
 /// nothing reports what was skipped inside it, and its keys are compared with the field list.
-fn unknown_berth_rule_fields(competition: &Value, schema: &str) -> BTreeMap<String, bool> {
+fn unknown_berth_rule_fields(competition: &Value, schema: &str) -> BTreeMap<Vec<String>, bool> {
     let mut unknown = BTreeMap::new();
     if schema != EntityKind::Competition.schema_name() {
         return unknown;
@@ -170,8 +177,8 @@ fn unknown_berth_rule_fields(competition: &Value, schema: &str) -> BTreeMap<Stri
     {
         let cup_winner = rule.get("kind").and_then(Value::as_str) == Some("cupWinner");
         for key in rule.keys().filter_map(Value::as_str) {
-            let path = format!("{BERTH_RULE}.{key}");
-            if !known.contains(&path) || !allowed_on_rule(key, cup_winner) {
+            if !known.contains(&format!("berths.rule.{key}")) || !allowed_on_rule(key, cup_winner) {
+                let path = vec!["berths".into(), "rule".into(), key.into()];
                 *unknown.entry(path).or_default() |= cup_winner;
             }
         }
@@ -192,18 +199,18 @@ fn field_paths_of(schema: &str) -> Option<Vec<String>> {
 
 /// The field `path` was probably meant to be: the closest one in the same place, if one is close
 /// enough to be a typo or another way to write the same words.
-fn suggestion_for(schema: &str, path: &str, cup_winner: bool) -> Option<String> {
-    let (place, name) = path.rsplit_once('.').unwrap_or(("", path));
+fn suggestion_for(schema: &str, path: &[String], cup_winner: bool) -> Option<String> {
+    let (name, place) = path.split_last()?;
     let known = field_paths_of(schema)?;
-    let listed_place = match place.split_once('.') {
-        Some((NAME_POOLS, _country)) => format!("{NAME_POOLS}.{ANY_KEY}"),
-        _ => place.to_string(),
+    let listed_place = match place {
+        [pools, _country] if pools == NAME_POOLS => format!("{NAME_POOLS}.{ANY_KEY}"),
+        _ => display_path(place),
     };
     let closest = known
         .iter()
         .map(|field| field.rsplit_once('.').unwrap_or(("", field.as_str())))
         .filter(|(field_place, _)| *field_place == listed_place)
-        .filter(|(_, field)| allowed_on_rule(field, cup_winner))
+        .filter(|(_, field)| *field != name.as_str() && allowed_on_rule(field, cup_winner))
         .map(|(_, field)| {
             let distance = strsim::damerau_levenshtein(&plain(name), &plain(field));
             (distance, field)
@@ -214,7 +221,7 @@ fn suggestion_for(schema: &str, path: &str, cup_winner: bool) -> Option<String> 
     Some(if place.is_empty() {
         closest.to_string()
     } else {
-        format!("{place}.{closest}")
+        format!("{}.{closest}", display_path(place))
     })
 }
 
@@ -357,6 +364,39 @@ mod tests {
         assert_eq!(
             fields,
             [found("pools.ENG.firstNames", Some("pools.ENG.first_names"))]
+        );
+    }
+
+    /// Given literal dotted keys and a nested typo, when reported, then only the nested key
+    /// suggests a nested field and all three warnings are distinct.
+    #[test]
+    fn a_dot_in_a_player_key_is_not_a_path_separator() {
+        let mut player = serde_json::json!({
+            "schema":"player", "id":"p", "name":"Pat", "attributes.pace":99, "attributes.pcae":98,
+            "attributes": crate::generator::schema_fields::populated_definition(EntityKind::Player)["attributes"]
+        });
+        player["attributes"]["pcae"] = 97.into();
+        let (package, _) = loaded(&[("p.json", &player.to_string())]);
+        assert_eq!(package.players.len(), 1);
+        assert_eq!(
+            unknown(&package),
+            [
+                (
+                    String::from("p.json"),
+                    String::from("attributes.pcae"),
+                    Some(String::from("attributes.pace"))
+                ),
+                (
+                    String::from("p.json"),
+                    String::from(r"attributes\.pace"),
+                    None
+                ),
+                (
+                    String::from("p.json"),
+                    String::from(r"attributes\.pcae"),
+                    None
+                ),
+            ]
         );
     }
 
