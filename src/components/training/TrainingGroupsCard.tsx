@@ -19,20 +19,23 @@ import {
 import { naturalPositionOf } from "../../lib/positions";
 import { usePositionTable } from "../../hooks/usePositionGroups";
 import GroupNameInput from "./GroupNameInput";
-import type { TrainingChange } from "./useTrainingSave";
+import type { TrainingChange, TrainingSaveKind } from "./useTrainingSave";
 
 type TrainingGroup = TrainingGroupData;
 
 interface TrainingGroupsCardProps {
   team: TeamData | null;
-  save: (change: TrainingChange) => Promise<void>;
+  save: (change: TrainingChange, kind?: TrainingSaveKind) => Promise<void>;
   roster: PlayerData[];
   isSaving: boolean;
   trainingFocusIds: readonly TrainingFocus[];
   trainingFocusIcons: Record<string, React.ReactNode>;
 }
 
-type EditGroups = (edit: (saved: TrainingGroup[]) => TrainingGroup[]) => Promise<void>;
+type EditGroups = (
+  edit: (saved: TrainingGroup[]) => TrainingGroup[],
+  kind?: TrainingSaveKind,
+) => Promise<void>;
 
 interface TrainingGroupEditorProps {
   group: TrainingGroup;
@@ -51,8 +54,9 @@ function TrainingGroupEditor({
 }: TrainingGroupEditorProps) {
   const { t } = useTranslation();
   const updateGroup = (change: Pick<TrainingGroup, "name"> | Pick<TrainingGroup, "focus">) =>
-    editGroups((saved) =>
-      saved.map((item) => (item.id === group.id ? { ...item, ...change } : item)),
+    editGroups(
+      (saved) => saved.map((item) => (item.id === group.id ? { ...item, ...change } : item)),
+      "name" in change ? "rename" : "edit",
     );
 
   return (
@@ -110,12 +114,12 @@ export default function TrainingGroupsCard({
   const groups: TrainingGroup[] = team?.training_groups ?? [];
   const teamFocus = team?.training_focus || "Physical";
 
-  const editGroups: EditGroups = (edit) =>
+  const editGroups: EditGroups = (edit, kind) =>
     save((previous) => {
       // The command replaces every group. Apply a waiting edit to the list the last save returned.
       const saved = previous?.teams.find((club) => club.id === team?.id)?.training_groups ?? groups;
       return setTrainingGroups(edit(saved));
-    });
+    }, kind);
 
   const addGroup = () => {
     if (groups.length >= 5) {

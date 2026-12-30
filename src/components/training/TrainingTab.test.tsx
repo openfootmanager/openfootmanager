@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { GameStateData, PlayerData } from "../../store/gameStore";
-import type { TrainingFocusAttributesData } from "../../store/types";
+import type { TrainingFocusAttributesData, TrainingGroupData } from "../../store/types";
 import TrainingTab from "./TrainingTab";
 import { i18nReady } from "../../i18n";
 
@@ -271,6 +272,52 @@ describe("TrainingTab", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Unknown training focus");
     expect(control).toHaveTextContent("Recovery.label");
     expect(control).toBeEnabled();
+  });
+
+  /** Given a draft name, when Add Group blurs the field, then the new group joins the renamed one. */
+  it("adds a group on the first click while the name is being saved", async () => {
+    const user = userEvent.setup();
+    const initial = createGameState(true);
+    const group: TrainingGroupData = {
+      id: "g1",
+      name: "Keepers",
+      focus: "Technical",
+      player_ids: ["player-1"],
+    };
+    initial.teams[0].training_groups = [group];
+    const writes: TrainingGroupData[][] = [];
+    let finishRename!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finishRename = resolve;
+    });
+    invokeMock.mockImplementation(
+      async (command: string, args: { groups: TrainingGroupData[] }) => {
+        if (command === "get_squad") return initial.players;
+        if (command === "get_squad_fitness") return createSquadFitness();
+        if (command !== "set_training_groups") return [];
+        writes.push(args.groups);
+        if (writes.length === 1) await pending;
+        const updated = createGameState(true);
+        updated.teams[0].training_groups = args.groups;
+        return updated;
+      },
+    );
+    function Host() {
+      const [game, setGame] = useState(initial);
+      return <TrainingTab gameState={game} onGameUpdate={setGame} />;
+    }
+    render(<Host />);
+    const add = screen.getByRole("button", { name: "training.groups.addGroup" });
+    const schedule = screen.getByRole("button", { name: /Intense\.label/ });
+    await user.type(screen.getByRole("textbox", { name: "training.groups.groupName" }), " B");
+    await user.click(add);
+    const renamed = { ...group, name: "Keepers B" };
+    expect(writes).toEqual([[renamed]]);
+    expect(schedule).toBeDisabled();
+    await act(async () => finishRename());
+    expect(writes).toEqual([[renamed], [renamed, expect.objectContaining({ focus: "Physical" })]]);
+    expect(screen.getAllByRole("textbox", { name: "training.groups.groupName" })).toHaveLength(2);
+    expect(schedule).toBeEnabled();
   });
 
   /** Given a failed schedule, when the manager saves a group, then the old refusal disappears. */

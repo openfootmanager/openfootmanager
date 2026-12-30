@@ -1,9 +1,11 @@
 import { useRef, useState } from "react";
+import { useCareerBusy } from "../../hooks/useCareerBusy";
 import { isSnapshotNotOlder } from "../../store/gameSnapshot";
 import { useGameStore, type GameStateData } from "../../store/gameStore";
 import { resolveBackendError } from "../../utils/backendI18n";
 
 export type TrainingChange = (previous?: GameStateData) => Promise<GameStateData>;
+export type TrainingSaveKind = "edit" | "rename";
 
 interface PendingSave {
   epoch: number;
@@ -12,14 +14,16 @@ interface PendingSave {
 
 /** A rename can be submitted while another save is in flight. Its whole-list write
  * needs the last accepted game, including when an intervening change was refused. */
-export function useTrainingSave(
-  setIsSaving: (saving: boolean) => void,
-  onGameUpdate?: (game: GameStateData) => void,
-) {
+export function useTrainingSave(onGameUpdate?: (game: GameStateData) => void) {
+  const { busy: isSaving, begin } = useCareerBusy();
   const [error, setError] = useState<string | null>(null);
   const pending = useRef<PendingSave | null>(null);
 
-  async function save(change: TrainingChange, afterSave?: (game: GameStateData) => void) {
+  async function save(
+    change: TrainingChange,
+    kind: TrainingSaveKind = "edit",
+    afterSave?: (game: GameStateData) => void,
+  ) {
     const { careerEpoch: epoch, gameState } = useGameStore.getState();
     const teamId = gameState?.manager.team_id;
     const prior = pending.current?.epoch === epoch ? pending.current.request : null;
@@ -27,14 +31,15 @@ export function useTrainingSave(
       const current = useGameStore.getState();
       return current.careerEpoch !== epoch || current.gameState?.manager.team_id !== teamId;
     }
-    setIsSaving(true);
+    // A rename queues on blur, so locking controls between mouse down and click would lose the click.
+    const release = kind === "rename" ? undefined : begin();
+    setError(null);
 
     async function applyChange() {
       const previous = prior ? await prior : undefined;
       if (stale()) return;
-      setError(null);
       const held = useGameStore.getState().gameState;
-      const latest = previous && held && !isSnapshotNotOlder(held, previous) ? held : previous;
+      const latest = prior && held && isSnapshotNotOlder(previous, held) ? held : previous;
       try {
         const game = await change(latest);
         if (stale()) return;
@@ -50,12 +55,13 @@ export function useTrainingSave(
 
     const request = applyChange();
     pending.current = { epoch, request };
-    await request;
-    if (pending.current?.request === request) {
-      pending.current = null;
-      setIsSaving(false);
+    try {
+      await request;
+    } finally {
+      if (pending.current?.request === request) pending.current = null;
+      release?.();
     }
   }
 
-  return { save, error };
+  return { save, error, isSaving };
 }

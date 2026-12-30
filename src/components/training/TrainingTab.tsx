@@ -1,5 +1,5 @@
 import { useSquadFitness } from "../../hooks/useSquadFitness";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import {
   AlertTriangle,
   BedDouble,
@@ -93,8 +93,7 @@ function getWeekdayFromDate(dateStr: string): number {
 export default function TrainingTab({ gameState, onGameUpdate }: TrainingTabProps) {
   const { t } = useTranslation();
   const { sessionState } = useGameStore();
-  const [isSaving, setIsSaving] = useState(false);
-  const { save, error } = useTrainingSave(setIsSaving, onGameUpdate);
+  const { save, error, isSaving } = useTrainingSave(onGameUpdate);
   const teamId = sessionState?.manager?.team_id ?? gameState?.manager?.team_id ?? null;
   const clockDate = sessionState?.clock.current_date ?? gameState?.clock.current_date ?? "";
   const [fetchedSquad, setFetchedSquad] = useFetchedSquad(
@@ -222,8 +221,8 @@ export default function TrainingTab({ gameState, onGameUpdate }: TrainingTabProp
 
         <TrainingGroupsCard
           team={team}
-          save={(change) =>
-            save(change, (game) => {
+          save={(change, kind) =>
+            save(change, kind, (game) => {
               // Patch the useFetchedSquad cache so per-player mutations
               // (individual training_focus) reflect in the roster without a
               // clock-advance or remount. Same pattern the youth-promote fix
