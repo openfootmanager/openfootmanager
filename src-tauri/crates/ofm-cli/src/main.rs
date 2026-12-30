@@ -902,7 +902,7 @@ mod tests {
             r#"{"schema":"world"}"#,
         )
         .expect("manifest written");
-        let out = dir.join("out.ofm");
+        let out = dir.with_extension("ofm");
 
         let code = cmd_pack(&dir, Some(&out));
 
@@ -979,7 +979,7 @@ mod tests {
             ),
         ] {
             let dir = group_cup_package(&format!("invalid-group-{entrants}"), entrants, format);
-            let out = dir.join("invalid.ofm");
+            let out = dir.with_extension("ofm");
             let code = cmd_pack(&dir, Some(&out));
             let (_, errors) = load_world_package(&dir);
             assert_eq!(code, 1, "pack must reject an impossible resolved field");
