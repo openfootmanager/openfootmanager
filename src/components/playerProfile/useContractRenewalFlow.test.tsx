@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { invokeForCareer } from "../../services/careerInvoke";
 import { previewRenewalProjection } from "../../services/contractService";
-import type { GameStateData, PlayerData } from "../../store/gameStore";
+import type { GameStateData, GamePlayerData } from "../../store/gameStore";
 import { useSettingsStore } from "../../store/settingsStore";
 import type { DelegatedRenewalCaseData, RenewalResponseData } from "./PlayerProfile.renewal";
 import { useContractRenewalFlow } from "./useContractRenewalFlow";
@@ -48,8 +48,8 @@ const TODAY = "2026-08-01T00:00:00Z";
 
 const gameState = { clock: { current_date: TODAY } } as GameStateData;
 
-function aPlayer(patch: Partial<PlayerData> = {}): PlayerData {
-  return { id: "p1", wage: 12_000, ...patch } as PlayerData;
+function aPlayer(patch: Partial<GamePlayerData> = {}): GamePlayerData {
+  return { id: "p1", wage: 12_000, ...patch } as GamePlayerData;
 }
 
 function projection(policyAllows = true) {
@@ -98,7 +98,11 @@ function delegated(status: string, patch: Partial<DelegatedRenewalCaseData> = {}
 }
 
 function setup(
-  options: { player?: PlayerData; hasAssistantManager?: boolean; onGameUpdate?: () => void } = {},
+  options: {
+    player?: GamePlayerData;
+    hasAssistantManager?: boolean;
+    onGameUpdate?: () => void;
+  } = {},
 ) {
   const onGameUpdate = options.onGameUpdate ?? vi.fn();
   const hook = renderHook(() =>
@@ -263,7 +267,7 @@ describe("useContractRenewalFlow: opening", () => {
       morale_core: {
         renewal_state: { status: "Blocked", manager_blocked_until: "2026-09-01" },
       },
-    } as unknown as Partial<PlayerData>);
+    } as unknown as Partial<GamePlayerData>);
     const { result } = setup({ player });
 
     open(result);
@@ -278,7 +282,7 @@ describe("useContractRenewalFlow: opening", () => {
       morale_core: {
         renewal_state: { status: "Blocked", manager_blocked_until: until },
       },
-    } as unknown as Partial<PlayerData>);
+    } as unknown as Partial<GamePlayerData>);
 
   /**
    * Given a block that ended before today
@@ -316,7 +320,7 @@ describe("useContractRenewalFlow: opening", () => {
       morale_core: {
         renewal_state: { status: "Blocked", manager_blocked_until: "2026-08-01" },
       },
-    } as unknown as Partial<PlayerData>);
+    } as unknown as Partial<GamePlayerData>);
     const { result } = setup({ player });
 
     open(result);
