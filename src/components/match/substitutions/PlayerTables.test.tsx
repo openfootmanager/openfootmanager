@@ -264,6 +264,19 @@ describe("XiTable", () => {
     expect(screen.getByRole("button", { name: /Fullback/ })).toHaveFocus();
   });
 
+  /** Given a narrow table, when the morale column folds, then the header and number share a breakpoint and the row still names the level. */
+  it("returns morale space to the player name below 24rem", () => {
+    xiTable();
+    const row = screen.getByRole("button", { name: /Fullback/ });
+    const header = screen.getByText("substitutions.moraleColumn");
+    const cell = within(row).getByTitle(/62 · tactics.moraleLevels.poor/);
+    for (const element of [header, cell.parentElement]) {
+      expect(element).toHaveClass("hidden", "@[24rem]:block");
+    }
+    expect(row).toHaveClass("grid-cols-[1.5rem_2.25rem_minmax(0,1fr)_5.5rem_2.25rem]");
+    expect(row).toHaveAccessibleName(/tactics.moraleLevels.poor/);
+  });
+
   /**
    * Given the backend has a morale for one player and none for the others
    * When the table is drawn

@@ -26,12 +26,13 @@ import type { EnginePlayerData } from "../types";
 
 // One set of columns for both tables: number, line, name (with its card and knock marks), morale,
 // condition, overall. Each table is its own container and its columns follow its own width, in
-// rem so they follow the interface scale: the name keeps the room the figures leave, and
-// the bar gives way first. Keep both numbers in the narrowest rows.
+// rem so they follow the interface scale: the name keeps the room the figures leave, and the
+// figures give way in order (the condition bar, then the morale) before the name does. A viewport
+// width cannot say this, since the same window is 60rem at one scale and 48rem at another.
 const ROW_COLUMNS =
-  "grid-cols-[1.5rem_2.25rem_minmax(0,1fr)_2.5rem_5.5rem_2.25rem] @[27rem]:grid-cols-[1.5rem_2.25rem_minmax(0,1fr)_2.5rem_8rem_2.25rem]";
+  "grid-cols-[1.5rem_2.25rem_minmax(0,1fr)_5.5rem_2.25rem] @[24rem]:grid-cols-[1.5rem_2.25rem_minmax(0,1fr)_2.5rem_5.5rem_2.25rem] @[27rem]:grid-cols-[1.5rem_2.25rem_minmax(0,1fr)_2.5rem_8rem_2.25rem]";
 const METER_BAR = "w-11 @max-[27rem]:hidden";
-const MORALE_CELL = "text-caption text-right";
+const MORALE_CELL = "hidden text-caption text-right @[24rem]:block";
 const STAGED_CHIP = "shrink-0 whitespace-nowrap @max-[25rem]:hidden";
 
 const ROW_CLASS =
