@@ -101,6 +101,52 @@ fn a_followed_match_makes_the_news() {
     }
 }
 
+/// Both clubs of the second league on four wins in a row, before Sunday's match between them: whoever
+/// does not lose it is five unbeaten on Monday.
+fn game_with_long_runs_in_the_second_league() -> Game {
+    let mut game = game_with_an_unfollowed_match_today();
+    for team in &mut game.teams {
+        if ["team3", "team4"].contains(&team.id.as_str()) {
+            team.form = vec!["W".to_string(); 4];
+        }
+    }
+    game
+}
+
+fn unbeaten_runs_in_the_news(game: &Game) -> usize {
+    game.news
+        .iter()
+        .filter(|article| article.id.starts_with("storyline_unbeaten_streak_"))
+        .count()
+}
+
+/// Given a club five matches unbeaten in a league the player does not follow
+/// When the week turns
+/// Then Monday's news does not carry the run
+#[test]
+fn an_unfollowed_clubs_unbeaten_run_stays_out_of_mondays_news() {
+    let mut game = game_with_long_runs_in_the_second_league();
+
+    turn::process_day(&mut game);
+    turn::process_day(&mut game);
+
+    assert_eq!(unbeaten_runs_in_the_news(&game), 0);
+}
+
+/// Given the same run in a league the player follows
+/// When the week turns
+/// Then Monday's news carries it
+#[test]
+fn a_followed_clubs_unbeaten_run_makes_mondays_news() {
+    let mut game = game_with_long_runs_in_the_second_league();
+    game.active_competition_ids.push("league2".to_string());
+
+    turn::process_day(&mut game);
+    turn::process_day(&mut game);
+
+    assert_eq!(unbeaten_runs_in_the_news(&game), 1);
+}
+
 /// Given a match today for a club with no players left, and no free agent to sign
 /// When the day is processed
 /// Then the match has a score, no report, and the reason
