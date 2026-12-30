@@ -31,6 +31,8 @@ export interface VirtualListProps<T> {
   resetKey?: unknown;
   /** Enter or Space on a focused row. */
   onActivate?: (index: number) => void;
+  /** The focused row was removed and none is left: focus belongs on something outside the list. */
+  onEmptied?: () => void;
   className?: string;
 }
 
@@ -46,7 +48,7 @@ export interface VirtualListProps<T> {
  * announcing its place in the whole list (`aria-posinset` of `aria-setsize`), with one tab stop that
  * follows focus (a roving tabindex). Arrow keys, Home, End, PageUp and PageDown move focus even to a
  * row that is not rendered yet; the focused row stays mounted while it is scrolled away so focus is
- * never dropped. Enter and Space on a row call `onActivate`.
+ * never dropped, and a focused row that is removed hands it to the row that takes its place. Enter and Space on a row call `onActivate`.
  */
 export function VirtualList<T>({
   items,
@@ -62,6 +64,7 @@ export function VirtualList<T>({
   currentIndex,
   resetKey,
   onActivate,
+  onEmptied,
   className,
 }: VirtualListProps<T>) {
   const count = items.length;
@@ -86,6 +89,7 @@ export function VirtualList<T>({
     itemKey,
     revealRow,
     onActivate,
+    onEmptied,
   });
 
   const indexes = renderedIndexes(range, count, focusIndex);

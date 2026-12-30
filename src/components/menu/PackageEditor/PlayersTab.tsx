@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { GeneratedAvatar } from "../../ui/GeneratedAvatar";
 import { CountryFlag } from "../../ui/CountryFlag";
@@ -284,6 +284,7 @@ export function PlayersTab({
   const [query, setQuery] = useState<PlayersPageQuery>(PLAYERS_OPENING_QUERY);
   const [broadOnly, setBroadOnly] = useState(false);
   const today = localDateIso();
+  const addButton = useRef<HTMLButtonElement>(null);
 
   const teamNames = useMemo(() => buildTeamNameMap(teams), [teams]);
   // Of the whole package: a twin the filters hide is a twin all the same.
@@ -310,6 +311,7 @@ export function PlayersTab({
       <EntityListShell
         addLabel={youthOnly ? t("worldEditor.addYouthPlayer") : t("worldEditor.addPlayer")}
         onAdd={onAdd}
+        addButtonRef={addButton}
         emptyLabel={youthOnly ? t("worldEditor.noYouthPlayers") : t("worldEditor.noPlayers")}
         isEmpty={scoped.length === 0}
         searchSlot={
@@ -361,6 +363,7 @@ export function PlayersTab({
           // Searching or filtering changes which rows the list holds: it goes back to its first.
           resetKey={JSON.stringify([query, broadOnly])}
           onSelect={onSelect}
+          onEmptied={() => addButton.current?.focus()}
           rowHeightRem={ROW_HEIGHT_REM}
           gapRem={0}
           renderRow={({ player, i }) => (

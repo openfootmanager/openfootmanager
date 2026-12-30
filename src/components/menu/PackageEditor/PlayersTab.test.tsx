@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { installScrollGeometry } from "../../../test-utils/scrollGeometry";
@@ -564,14 +565,31 @@ describe("PlayersTab as a table", () => {
   });
 
   /**
-   * Given a player open in the form
-   * When the list is read
-   * Then his row is announced as the current one.
+   * Given the third player of a package open in the form
+   * When a search hides the one before him, then hides him, then is cleared
+   * Then his row alone is announced as current wherever the list puts it, and none while he is hidden.
    */
-  it("announces the open player's row as current", () => {
-    renderTab({ players: [written], selectedIndex: 0 });
+  it("announces the open player's row, and only his, as current", () => {
+    renderTab({
+      players: ["Ana", "Bo", "Beth"].map((name, i) => ({ ...written, id: `p${i}`, name })),
+      selectedIndex: 2,
+    });
+    const search = (text: string) =>
+      fireEvent.change(screen.getByRole("textbox", { name: "worldEditor.searchPlayers" }), {
+        target: { value: text },
+      });
+    const current = () =>
+      screen.getAllByRole("listitem").filter((row) => row.hasAttribute("aria-current"));
 
-    expect(rowOf("Ana")).toHaveAttribute("aria-current", "true");
+    search("b");
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    expect(current()).toEqual([rowOf("Beth")]);
+
+    search("bo");
+    expect(current()).toEqual([]);
+
+    search("");
+    expect(current()).toEqual([rowOf("Beth")]);
   });
 
   /**
@@ -640,5 +658,56 @@ describe("PlayersTab as a table", () => {
     fireEvent.click(screen.getByTitle("common.confirmDelete"));
 
     expect(onDelete).toHaveBeenCalledWith(0);
+  });
+});
+
+describe("PlayersTab deleting from a filtered list", () => {
+  /** The list over players it can really lose, as the editor owns them. */
+  function OwnedTab({ initial }: { initial: PlayerDef[] }) {
+    const [owned, setOwned] = useState(initial);
+    return (
+      <div data-testid="scroller" data-scroll-container="">
+        <PlayersTab
+          players={owned}
+          youthOnly={false}
+          onAdd={() => {}}
+          onEdit={() => {}}
+          onDelete={(index) => setOwned((now) => now.filter((_, i) => i !== index))}
+        />
+        <p data-testid="left">{owned.map(({ name }) => name).join(",")}</p>
+      </div>
+    );
+  }
+  const squad = () => [
+    { ...emptyPlayer(), id: "a", name: "Ana", position: "Goalkeeper" as Position },
+    { ...emptyPlayer(), id: "b", name: "Bo", position: "Striker" as Position, youth: true },
+    { ...emptyPlayer(), id: "c", name: "Cyd", position: "Striker" as Position },
+    { ...emptyPlayer(), id: "d", name: "Dee", position: "Striker" as Position },
+  ];
+  const left = () => screen.getByTestId("left").textContent;
+  const deleteFirstRow = () => {
+    fireEvent.click(screen.getAllByTitle("worldEditor.deletePlayer")[0]);
+    fireEvent.click(screen.getByTitle("common.confirmDelete"));
+  };
+
+  /**
+   * Given seniors and a youth player in one package, filtered to the forwards
+   * When the first forward listed, the third of the package, is deleted
+   * Then he alone is gone, and focus is on the forward now in his place
+   * When that one is deleted too
+   * Then no row is left and focus is on Add, not lost
+   */
+  it("deletes the player shown, and moves focus to the next one", () => {
+    render(<OwnedTab initial={squad()} />);
+    fireEvent.click(screen.getByRole("button", { name: "common.positionGroups.Forward" }));
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+
+    deleteFirstRow();
+    expect(left()).toBe("Ana,Bo,Dee");
+    expect(screen.getByText("Dee").closest('[role="listitem"]')).toHaveFocus();
+
+    deleteFirstRow();
+    expect(left()).toBe("Ana,Bo");
+    expect(screen.getByRole("button", { name: "worldEditor.addPlayer" })).toHaveFocus();
   });
 });
