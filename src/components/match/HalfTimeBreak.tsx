@@ -16,7 +16,7 @@ import { ShapeFailure } from "./ShapeFailure";
 import { useShapeChanges } from "./useShapeChanges";
 import { useJerseyNumbers } from "./useJerseyNumbers";
 import { LiveSubstitutionsDialog } from "./substitutions/LiveSubstitutionsDialog";
-import { Badge, TeamLogo, ThemeToggle } from "../ui";
+import { MoraleValue, MoraleBar, Badge, TeamLogo, ThemeToggle } from "../ui";
 import { Play, RefreshCw, Shield, Zap, Target, Crosshair, Flag, MessageCircle } from "lucide-react";
 import { useTeamTalk } from "./useTeamTalk";
 
@@ -305,7 +305,7 @@ export default function HalfTimeBreak({
                         {talkResults.map((r) => (
                           <div
                             key={r.player_id}
-                            className="flex items-center gap-2 px-2 py-1 text-xs"
+                            className="@container/morale flex items-center gap-2 px-2 py-1 text-xs"
                           >
                             <span className="text-gray-500 dark:text-gray-400 flex-1 truncate">
                               {r.player_name}
@@ -316,15 +316,10 @@ export default function HalfTimeBreak({
                               {r.delta > 0 ? "+" : ""}
                               {r.delta}
                             </span>
-                            <div className="w-12 h-1.5 bg-gray-300 dark:bg-navy-600 rounded-full overflow-hidden transition-colors duration-300">
-                              <div
-                                className={`h-full rounded-full ${r.new_morale >= 70 ? "bg-green-500" : r.new_morale >= 40 ? "bg-yellow-500" : "bg-red-500"}`}
-                                style={{ width: `${r.new_morale}%` }}
-                              />
+                            <div className="w-6 @[17rem]/morale:w-12">
+                              <MoraleBar value={r.new_morale} />
                             </div>
-                            <span className="text-gray-500 dark:text-gray-400 tabular-nums w-6 text-right">
-                              {r.new_morale}
-                            </span>
+                            <MoraleValue value={r.new_morale} showWord />
                           </div>
                         ))}
                       </div>

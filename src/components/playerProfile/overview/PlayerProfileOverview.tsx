@@ -7,7 +7,15 @@ import { formatMatchDate } from "../../../lib/dateFormatting";
 import { getPlayerSquadRole } from "../../../lib/playerSquad";
 import type { PositionRatings } from "../../../store/generated/PositionRatings";
 import type { GamePlayerData, PlayerData } from "../../../store/gameStore";
-import { Badge, ConditionMeter, FormDots, FormResultMark, RatingChip, Select } from "../../ui";
+import {
+  MoraleValue,
+  Badge,
+  ConditionMeter,
+  FormDots,
+  FormResultMark,
+  RatingChip,
+  Select,
+} from "../../ui";
 import { TraitList } from "../../TraitBadge";
 import { formatPlayerMarketValue } from "../PlayerProfile.helpers";
 import type { PlayerRecentMatchEntry } from "../PlayerProfile.helpers";
@@ -91,7 +99,7 @@ function NowCard({
   const { t } = useTranslation();
   const form = formOf(recentMatches);
   return (
-    <OverviewCard title={t("playerProfile.overview.now")}>
+    <OverviewCard className="@container/morale" title={t("playerProfile.overview.now")}>
       <OverviewRow label={t("common.condition")}>
         {showsPrivateState ? (
           <ConditionMeter value={player.condition} status={player.condition_status} />
@@ -100,7 +108,11 @@ function NowCard({
         )}
       </OverviewRow>
       <OverviewRow label={t("common.morale")}>
-        {showsPrivateState ? `${player.morale}%` : NO_VALUE}
+        {showsPrivateState ? (
+          <MoraleValue value={player.morale} suffix="%" showWord hasVisibleLabel />
+        ) : (
+          NO_VALUE
+        )}
       </OverviewRow>
       {form.length > 0 ? (
         <OverviewRow label={t("common.recentForm")}>

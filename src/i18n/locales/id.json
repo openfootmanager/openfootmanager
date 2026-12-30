@@ -256,9 +256,6 @@
     "viewAll": "Lihat Semua",
     "noMessages": "Tidak ada pesan terbaru.",
     "unreadMessages": "{{count}} pesan belum dibaca",
-    "playerMomentum": "Momentum Pemain",
-    "inForm": "Dalam Performa",
-    "lowMorale": "Moral Rendah",
     "winningStreak": "Kemenangan beruntun!",
     "losingStreak": "Kekalahan beruntun",
     "unbeatenRun": "Tak terkalahkan",
@@ -1027,7 +1024,6 @@
     "naturalFit": "Posisi alami",
     "adaptedFit": "Bisa bermain di sana",
     "moraleLevels": {
-      "superb": "Luar Biasa",
       "veryGood": "Sangat Baik",
       "good": "Baik",
       "okay": "Cukup",
@@ -3692,7 +3688,7 @@
       },
       "moodReport": {
         "subject": "Laporan Ruang Ganti — Mood: {{mood}}",
-        "body": "Berikut laporan ruang ganti mingguan kamu:\n\n• Mood keseluruhan: {{mood}} (moral rata-rata: {{avgMorale}})\n• Pemain dalam semangat tinggi (80+): {{highCount}}\n• Pemain dengan moral rendah (<40): {{lowCount}}\n• Total skuad: {{total}}"
+        "body": "Berikut laporan ruang ganti mingguan kamu:\n\n• Mood keseluruhan: {{mood}} (moral rata-rata: {{avgMorale}})\n• Pemain dalam semangat tinggi: {{highCount}}\n• Pemain dengan moral rendah: {{lowCount}}\n• Total skuad: {{total}}"
       },
       "boardConfidence": {
         "subject": "Rapat Manajemen — Hasil Dipertanyakan",

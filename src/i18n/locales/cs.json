@@ -256,9 +256,6 @@
     "viewAll": "Zobrazit vše",
     "noMessages": "Žádné nedávné zprávy.",
     "unreadMessages": "Nepřečtené zprávy: {{count}}",
-    "playerMomentum": "Forma a morálka hráčů",
-    "inForm": "Ve formě",
-    "lowMorale": "Nízká morálka",
     "winningStreak": "Vítězná série!",
     "losingStreak": "Série porážek",
     "unbeatenRun": "Série bez porážky",
@@ -1027,7 +1024,6 @@
     "naturalFit": "Přirozená pozice",
     "adaptedFit": "Může tam hrát",
     "moraleLevels": {
-      "superb": "Vynikající",
       "veryGood": "Velmi dobrá",
       "good": "Dobrá",
       "okay": "Ušla by",
@@ -3692,7 +3688,7 @@
       },
       "moodReport": {
         "subject": "Zpráva z kabiny — Nálada: {{mood}}",
-        "body": "Zde je vaše týdenní zpráva z kabiny:\n\n• Celková nálada: {{mood}} (prům. morálka: {{avgMorale}})\n• Hráči ve skvělé náladě (80+): {{highCount}}\n• Hráči s nízkou morálkou (<40): {{lowCount}}\n• Kádr celkem: {{total}}"
+        "body": "Zde je vaše týdenní zpráva z kabiny:\n\n• Celková nálada: {{mood}} (prům. morálka: {{avgMorale}})\n• Hráči ve skvělé náladě: {{highCount}}\n• Hráči s nízkou morálkou: {{lowCount}}\n• Kádr celkem: {{total}}"
       },
       "boardConfidence": {
         "subject": "Schůzka představenstva — Výsledky pod lupou",

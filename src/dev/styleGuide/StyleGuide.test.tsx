@@ -1,10 +1,12 @@
 import { readFileSync } from "node:fs";
 
-import { render, screen } from "@testing-library/react";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { render, screen, within } from "@testing-library/react";
+import { clearMocks } from "@tauri-apps/api/mocks";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { ThemeProvider } from "../../context/ThemeContext";
 import { i18nReady } from "../../i18n";
+import { installGuideFixtures } from "./guideFixtures";
 import { StyleGuide } from "./StyleGuide";
 import { applyStyleGuideOptions, readStyleGuideOptions } from "./styleGuideOptions";
 
@@ -49,6 +51,35 @@ describe("style guide", () => {
       })),
     });
     await i18nReady;
+    installGuideFixtures();
+  });
+  afterAll(() => clearMocks());
+
+  /** Given the public catalogue, when a screen imports morale, then both primitives are available. */
+  it("exports the morale value and bar", () => {
+    expect(exportedComponents()).toEqual(expect.arrayContaining(["MoraleValue", "MoraleBar"]));
+  });
+
+  /** Given the standalone guide, when its fixture loads, then each level has a word and a matching bar. */
+  it("draws all five morale levels without a running game", async () => {
+    render(
+      <ThemeProvider>
+        <StyleGuide options={readStyleGuideOptions("")} />
+      </ThemeProvider>,
+    );
+    const samples = within(screen.getByRole("region", { name: "Morale" }));
+    for (const [word, tone] of [
+      ["Very Poor", "bad"],
+      ["Poor", "low"],
+      ["Okay", "fair"],
+      ["Good", "good"],
+      ["Very Good", "top"],
+    ]) {
+      const label = await samples.findByText(word);
+      const row = label.closest("li");
+      expect(row?.querySelector("[role=img]")).toHaveClass(`text-tone-${tone}`);
+      expect(row?.querySelector(`.bg-tone-${tone}-solid`)).toBeInTheDocument();
+    }
   });
 
   /**

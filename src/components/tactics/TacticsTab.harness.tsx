@@ -1,5 +1,6 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { cannedConditionStatus } from "../../test-utils/conditionBands";
+import { cannedMoraleBands } from "../../test-utils/moraleBands";
 import { cannedRatingTier } from "../../test-utils/ratingTiers";
 import { useState } from "react";
 import { vi } from "vitest";
@@ -278,6 +279,7 @@ export function fakeBackend(failPreset = false) {
     if (command === "get_condition_bands") {
       return Array.from({ length: 101 }, (_, condition) => cannedConditionStatus(condition));
     }
+    if (command === "get_morale_bands") return cannedMoraleBands;
     if (command === "get_tactics_lineup" && knobs.lineup) return knobs.lineup(backend.teams[0]);
     if (command === "auto_select_set_pieces") {
       return { captain: "m1", penalty_taker: "f1", free_kick_taker: "m1", corner_taker: "d1" };

@@ -13,6 +13,7 @@ import type { PlayerData } from "../../store/gameStore";
 import { traitsForLists } from "../../lib/playerKnowledge";
 import { TraitList } from "../TraitBadge";
 import {
+  MoraleValue,
   Badge,
   ConditionMeter,
   CountryFlag,
@@ -157,7 +158,7 @@ export function squadRosterColumns(context: SquadColumnContext): SquadColumn[] {
       numeric: true,
       sortable: true,
       drawer: true,
-      cell: (player) => player.morale,
+      cell: (player) => <MoraleValue value={player.morale} hasVisibleLabel />,
     },
     {
       key: "ovr",
