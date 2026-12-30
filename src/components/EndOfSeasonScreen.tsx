@@ -6,6 +6,7 @@ import { invokeForCareer } from "../services/careerInvoke";
 import { useReviewDivision } from "./season/useReviewDivision";
 import { Button } from "./ui";
 import { competitionDisplayName } from "../lib/competitionName";
+import { sortedStandings } from "../lib/standings";
 import AwardsCeremonyScreen from "./season/AwardsCeremonyScreen";
 import SeasonReviewTables from "./season/SeasonReviewTables";
 import SeasonReviewClub from "./season/SeasonReviewClub";
@@ -66,15 +67,7 @@ export default function EndOfSeasonScreen({
   const league = review.league;
   const userTeamId = gameState.manager.team_id;
 
-  // Compute standings for display
-  const standings = league
-    ? [...league.standings].sort(
-        (a, b) =>
-          b.points - a.points ||
-          b.goals_for - b.goals_against - (a.goals_for - a.goals_against) ||
-          b.goals_for - a.goals_for,
-      )
-    : [];
+  const standings = league ? sortedStandings(league.standings) : [];
 
   const champion = standings[0];
   const isChampion = champion?.team_id === userTeamId;
