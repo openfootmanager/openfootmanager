@@ -205,6 +205,30 @@ fn a_career_cut_short_mid_write_is_copied_as_it_was_before_that_write() {
     assert_eq!(files.len(), 1, "{files:?}");
 }
 
+/// Given an older career whose last write was cut short, and something in the way of the folder for
+///       copies
+/// When the player loads it
+/// Then neither the career nor its journal changes: not even that write is undone without a copy.
+#[test]
+fn a_career_cut_short_that_cannot_be_copied_keeps_its_journal() {
+    let saves = Saves::new();
+    let journal = cut_short(&saves.career());
+    let before = (
+        fs::read(saves.career()).unwrap(),
+        fs::read(&journal).unwrap(),
+    );
+    fs::write(saves.dir.path().join("before-upgrade"), "in the way").unwrap();
+
+    let refused = saves.manager().load_game(SAVE_ID);
+
+    assert_eq!(
+        refused.err().as_deref(),
+        Some("be.error.saveLoad.copyNotKept")
+    );
+    assert!(fs::read(saves.career()).unwrap() == before.0);
+    assert!(fs::read(&journal).expect("the journal is still there") == before.1);
+}
+
 /// Leave `save` as a crash in the middle of a write does: pages of it in the file, and a hot journal
 /// beside it holding what they replaced.
 fn cut_short(save: &Path) -> PathBuf {

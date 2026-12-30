@@ -224,7 +224,7 @@ fn same_content(save: &Path, copy: &Path) -> std::io::Result<bool> {
     let mut saved = fs::File::open(save)?;
     let mut copied = fs::File::open(copy)?;
     let copied_bytes = copied.metadata()?.len();
-    if copied_bytes < SHORTEST_DATABASE_BYTES || saved.metadata()?.len() < copied_bytes {
+    if copied_bytes < SHORTEST_DATABASE_BYTES {
         return Ok(false);
     }
     let mut page_bytes = 0;
@@ -243,6 +243,11 @@ fn same_content(save: &Path, copy: &Path) -> std::io::Result<bool> {
                     1 => 65_536,
                     bytes => bytes,
                 };
+                // The header counts the pages: a copy cut short is not all of them.
+                let pages = u32::from_be_bytes([piece[28], piece[29], piece[30], piece[31]]);
+                if u64::from(pages) * page_bytes as u64 != copied_bytes {
+                    return Ok(false);
+                }
                 for range in WRITTEN_BY_THE_COPY {
                     piece[range].fill(0);
                 }
@@ -399,9 +404,19 @@ mod tests {
         let near_the_end = whole.len() - 2000;
         one_byte_off[near_the_end] ^= 1;
 
-        for damaged in [&one_byte_off[..], &whole[..PIECE_BYTES as usize + 100], &[]] {
+        let half = whole.len() / 2 / 4096 * 4096;
+        for damaged in [
+            &one_byte_off[..],
+            &whole[..PIECE_BYTES as usize + 100],
+            &whole[..half],
+            &[],
+        ] {
             fs::write(&copy, damaged).unwrap();
-            assert!(!same_content(&save, &copy).unwrap_or(false));
+            assert!(
+                !same_content(&save, &copy).unwrap_or(false),
+                "{} bytes",
+                damaged.len()
+            );
         }
     }
 
