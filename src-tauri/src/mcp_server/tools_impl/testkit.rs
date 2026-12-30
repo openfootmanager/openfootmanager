@@ -78,6 +78,16 @@ impl McpTestApp {
         Self::new(state)
     }
 
+    /// [`Self::with_game`] on a server started for a competition.
+    pub fn in_competition_mode(game: Game) -> Self {
+        let mut app = Self::with_game(game);
+        Arc::get_mut(&mut app.ctx)
+            .expect("nothing else holds the context yet")
+            .config
+            .mode = McpMode::Competition;
+        app
+    }
+
     /// How many times the screens were told the game changed.
     pub fn changes_announced(&self) -> usize {
         self.changes.load(Ordering::SeqCst)
