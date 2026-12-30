@@ -283,7 +283,7 @@ function tableColumns(
       numeric: true,
       cell: (row) => (
         <div className="inline-flex w-16 items-center gap-2">
-          <MoraleValue value={row.player.morale} />
+          <MoraleValue value={row.player.morale} hasVisibleLabel />
           <div className="flex-1">
             <MoraleBar value={row.player.morale} />
           </div>

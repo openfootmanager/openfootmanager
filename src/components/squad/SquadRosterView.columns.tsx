@@ -158,7 +158,7 @@ export function squadRosterColumns(context: SquadColumnContext): SquadColumn[] {
       numeric: true,
       sortable: true,
       drawer: true,
-      cell: (player) => <MoraleValue value={player.morale} />,
+      cell: (player) => <MoraleValue value={player.morale} hasVisibleLabel />,
     },
     {
       key: "ovr",
