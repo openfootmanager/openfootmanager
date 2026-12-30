@@ -1,8 +1,10 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use crate::save_index::{
-    SaveEntry, SaveIndex, ScratchFolder, check_unread_files_again, keep_writes_made_since,
-    load_index, rebuild_index_using, write_index,
+    IndexWrite, SaveEntry, SaveIndex, ScratchFolder, check_unread_files_again,
+    keep_writes_made_since, load_index, load_or_rebuild_index_using, rebuild_index_using,
+    write_index,
 };
 
 const SAVE_INDEX_WRITE_ERROR: &str = "be.error.saveIndex.writeFailed";
@@ -29,8 +31,8 @@ pub enum IndexUpdate {
 }
 
 /// Take the lock a copy from the other build holds while it changes the saves folder and its
-/// index, without waiting: `None` while another window or process holds it. Shared by that copy
-/// and by any other write of the index made from a fresh read of it, so the two never interleave.
+/// index, without waiting: `None` while another window or process holds it. A listing takes
+/// this lock before retrying unread files so it cannot adopt a copy still in progress.
 pub fn try_lock_import(lock_path: &Path) -> std::io::Result<Option<std::fs::File>> {
     if let Some(folder) = lock_path.parent() {
         std::fs::create_dir_all(folder)?;
@@ -65,7 +67,7 @@ impl SaveIndexManager {
         })
     }
 
-    /// Guard the writes made from a fresh read of the index with the import lock at `lock_path`.
+    /// Keep retries out of a copy or delete in progress.
     pub fn guard_writes_with(&mut self, lock_path: PathBuf) {
         self.import_lock = Some(lock_path);
     }
@@ -75,9 +77,8 @@ impl SaveIndexManager {
             return Ok(());
         }
 
-        let (index, _) = rebuild_index_using(&self.saves_dir, self.scratch)?;
-
-        write_index(&self.index_path, &index)?;
+        let (index, _) =
+            load_or_rebuild_index_using(&self.index_path, &self.saves_dir, self.scratch)?;
         self.index = index;
         self.index_needs_rebuild = false;
         Ok(())
@@ -127,7 +128,9 @@ impl SaveIndexManager {
         let (saves_dir, scratch) = (self.saves_dir.clone(), self.scratch);
         // Trying them again is optional: while the index stays loaded, its careers are listed even
         // when the retry cannot take the lock or write (#1640).
-        match self.update_on_disk(|index| check_unread_files_again(index, &saves_dir, scratch)) {
+        match self.update_with_checks(|index, loadable| {
+            check_unread_files_again(index, &saves_dir, scratch, loadable)
+        }) {
             Ok(IndexUpdate::Busy) => log::info!(
                 "[save_index] a copy from the other build holds the saves; unread saves are tried \
                  at the next listing"
@@ -152,6 +155,13 @@ impl SaveIndexManager {
         &mut self,
         change: impl FnOnce(&mut SaveIndex) -> bool,
     ) -> Result<IndexUpdate, String> {
+        self.update_with_checks(|index, _| change(index))
+    }
+
+    fn update_with_checks(
+        &mut self,
+        change: impl FnOnce(&mut SaveIndex, &mut HashMap<String, bool>) -> bool,
+    ) -> Result<IndexUpdate, String> {
         let _lock = match &self.import_lock {
             None => None,
             Some(lock_path) => match try_lock_import(lock_path) {
@@ -161,17 +171,20 @@ impl SaveIndexManager {
             },
         };
         self.reload()?;
-        let read = self.index.clone();
-        let mut index = read.clone();
-        if !change(&mut index) {
+        let mut index = self.index.clone();
+        let mut loadable = HashMap::new();
+        if !change(&mut index, &mut loadable) {
             return Ok(IndexUpdate::Unchanged);
         }
-        // `change` can take seconds (a retry copies each file it checks), and creating, saving and
-        // deleting a career write the index without this lock (#1617, item 12): what another
-        // window wrote meanwhile is kept, not written over.
-        if let Some(now) = load_index(&self.index_path)? {
-            keep_writes_made_since(&read, &now, &mut index);
-        }
+        // Copying the files can take seconds. Only the final merge competes with saves.
+        let disk = self.read_for_write()?;
+        keep_writes_made_since(
+            &self.index,
+            &disk.index,
+            &mut index,
+            &self.saves_dir,
+            &loadable,
+        );
         write_index(&self.index_path, &index)?;
         self.index = index;
         Ok(IndexUpdate::Written)
@@ -182,34 +195,135 @@ impl SaveIndexManager {
     }
 
     pub fn record_new_save(&mut self, entry: SaveEntry) -> Result<(), String> {
-        let id = entry.id.clone();
-        let unread_files = self.index.unread_files.clone();
-        self.index.add(entry);
-        // Callers remove the save's file when this fails, so the entry must not outlive the
-        // failed write in memory, where the next successful write would persist it. Nor must the
-        // file's name be lost: a copy keeps a file an earlier attempt left (#1640).
-        self.persist().inspect_err(|_| {
-            self.index.remove(&id);
-            self.index.unread_files = unread_files;
-        })
+        if self.record_if_absent(entry)? {
+            Ok(())
+        } else {
+            Err(SAVE_INDEX_WRITE_ERROR.to_string())
+        }
+    }
+
+    pub(crate) fn record_if_absent(&mut self, entry: SaveEntry) -> Result<bool, String> {
+        let mut disk = self.read_for_write()?;
+        if let Some(listed) = disk.index.find(&entry.id) {
+            let same_file = listed.db_filename == entry.db_filename;
+            if !same_file || !disk.was_rebuilt() {
+                self.index = disk.index;
+                self.index_needs_rebuild = false;
+                return Ok(same_file);
+            }
+            // Our scan found the file just created. Only the caller knows its copy origin.
+            disk.index.remove(&entry.id);
+        }
+        disk.index.add(entry);
+        // On failure the caller may remove a new file or keep an earlier copy. Neither
+        // the new entry nor the removal of an unread name can be published in memory yet.
+        write_index(&self.index_path, &disk.index)?;
+        self.index = disk.index;
+        self.index_needs_rebuild = false;
+        Ok(true)
     }
 
     pub fn update_save(&mut self, entry: SaveEntry) -> Result<(), String> {
-        if !self.index.update(&entry) {
-            return Err(SAVE_INDEX_WRITE_ERROR.to_string());
-        }
+        self.record_progress(entry, false)
+    }
 
-        self.persist()
+    /// Only a committed game can put a deleted career back. A stats or metadata update
+    /// alone cannot make a playable file.
+    pub(crate) fn record_saved_game(&mut self, entry: SaveEntry) -> Result<(), String> {
+        self.record_progress(entry, true)
+    }
+
+    fn record_progress(&mut self, mut entry: SaveEntry, full_game: bool) -> Result<(), String> {
+        let mut disk = self.read_for_write()?;
+        if let Some(previous) = self.find(&entry.id)
+            && previous.db_filename == entry.db_filename
+        {
+            entry
+                .copied_from_played_at
+                .clone_from(&previous.copied_from_played_at);
+        }
+        match disk.index.find(&entry.id) {
+            Some(listed) if listed.db_filename != entry.db_filename => {
+                disk.index.list_latest(&entry, &self.saves_dir, true);
+            }
+            Some(listed) => {
+                if self.find(&entry.id) != Some(listed) && listed.play_time() > entry.play_time() {
+                    self.index = disk.index;
+                    self.index_needs_rebuild = false;
+                    return Ok(());
+                }
+                if !full_game && self.find(&entry.id) != Some(listed) {
+                    // A stats-only write carries the names this window last saw.
+                    entry.name.clone_from(&listed.name);
+                    entry.manager_name.clone_from(&listed.manager_name);
+                    entry.team_name.clone_from(&listed.team_name);
+                }
+                if disk.was_rebuilt() {
+                    disk.index.replace(&entry);
+                } else {
+                    disk.index.update(&entry);
+                }
+            }
+            None if full_game && self.saves_dir.join(&entry.db_filename).is_file() => {
+                disk.index.add(entry);
+            }
+            None => return Err(SAVE_INDEX_WRITE_ERROR.to_string()),
+        }
+        self.publish(disk)
+    }
+
+    pub(crate) fn backfill_names(
+        &mut self,
+        before: &SaveEntry,
+        manager_name: String,
+        team_name: String,
+    ) -> Result<(), String> {
+        let mut named = before.clone();
+        named.team_name = team_name;
+        if named.manager_name.is_empty() {
+            named.manager_name = manager_name;
+        }
+        // The listing can still show the names if the index becomes unreadable.
+        if self.find(&before.id) == Some(before) {
+            self.index.update(&named);
+        }
+        let mut disk = self.read_for_write()?;
+        // A save or retry since the lookup supersedes names read from the old file.
+        if disk.index.find(&before.id) != Some(before) {
+            self.index = disk.index;
+            return Ok(());
+        }
+        disk.index.update(&named);
+        self.publish(disk)
     }
 
     pub fn remove_save(&mut self, save_id: &str) -> Result<bool, String> {
-        let removed = self.index.remove(save_id);
-        self.persist()?;
+        let mut disk = self.read_for_write()?;
+        // The caller removed the file it knew. A retry may now list a different file.
+        let removed = self
+            .find(save_id)
+            .zip(disk.index.find(save_id))
+            .is_some_and(|(old, now)| {
+                old.db_filename == now.db_filename
+                    && (old == now || !self.saves_dir.join(&now.db_filename).is_file())
+            })
+            && disk.index.remove(save_id);
+        self.publish(disk)?;
         Ok(removed)
     }
 
-    fn persist(&self) -> Result<(), String> {
-        write_index(&self.index_path, &self.index)
+    fn read_for_write(&self) -> Result<IndexWrite, String> {
+        IndexWrite::read(&self.index_path, &self.saves_dir, self.scratch)
+            .map_err(|_| SAVE_INDEX_WRITE_ERROR.to_string())
+    }
+
+    fn publish(&mut self, disk: IndexWrite) -> Result<(), String> {
+        // Unlike creation, a save or deletion has already changed the file even if the
+        // index write fails. Keep that change visible in this window.
+        let result = write_index(&self.index_path, &disk.index);
+        self.index = disk.index;
+        self.index_needs_rebuild = false;
+        result
     }
 }
 
@@ -942,7 +1056,7 @@ mod tests {
         unblock_reading(&dir.path().join("charlie.db"));
 
         first
-            .update_on_disk(|index| {
+            .update_with_checks(|index, loadable| {
                 let lock = std::fs::OpenOptions::new()
                     .create(true)
                     .truncate(false)
@@ -952,7 +1066,8 @@ mod tests {
                 lock.try_lock()
                     .expect("file checks must run outside the index lock");
                 drop(lock);
-                let changed = check_unread_files_again(index, dir.path(), tempfile::tempdir);
+                let changed =
+                    check_unread_files_again(index, dir.path(), tempfile::tempdir, loadable);
                 second
                     .create_save(&crate::save_copy::tests::career(), "Bravo")
                     .unwrap();
@@ -983,8 +1098,9 @@ mod tests {
         let id = first.list_saves()[0].id.clone();
 
         first
-            .update_on_disk(|index| {
-                let changed = check_unread_files_again(index, dir.path(), tempfile::tempdir);
+            .update_with_checks(|index, loadable| {
+                let changed =
+                    check_unread_files_again(index, dir.path(), tempfile::tempdir, loadable);
                 assert_eq!(index.find(&id).unwrap().db_filename, "alpha-copy.db");
                 second
                     .save_game(&crate::save_copy::tests::career(), &id)
@@ -1015,8 +1131,9 @@ mod tests {
         played_at(&dir.path().join("alpha-copy.db"), "2099-01-01T00:00:00Z");
 
         first
-            .update_on_disk(|index| {
-                let changed = check_unread_files_again(index, dir.path(), tempfile::tempdir);
+            .update_with_checks(|index, loadable| {
+                let changed =
+                    check_unread_files_again(index, dir.path(), tempfile::tempdir, loadable);
                 assert_eq!(index.find(&id).unwrap().db_filename, "alpha-copy.db");
                 second
                     .save_game(&crate::save_copy::tests::career(), &id)
@@ -1212,8 +1329,7 @@ mod tests {
     }
 
     /// Given a window trying an unread save again, and another window (the MCP server, say) that
-    ///      creates a career while the retry checks the file: an ordinary write, which takes no
-    ///      lock (#1617, item 12)
+    ///      creates a career while the retry checks the file (#1617, item 12)
     /// When the retry writes the index
     /// Then the other window's career is still in it, beside the save the retry listed (#1640)
     #[test]
@@ -1232,7 +1348,7 @@ mod tests {
         let update = retrying
             .update_on_disk(|index| {
                 other_window.record_new_save(sample_entry()).unwrap();
-                check_unread_files_again(index, &saves_dir, tempfile::tempdir)
+                check_unread_files_again(index, &saves_dir, tempfile::tempdir, &mut HashMap::new())
             })
             .unwrap();
 

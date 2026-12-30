@@ -1,7 +1,9 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use ofm_core::game::Game;
 
@@ -28,6 +30,12 @@ pub struct SaveEntry {
     /// saving keeps it.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub copied_from_played_at: String,
+}
+
+impl SaveEntry {
+    pub(crate) fn play_time(&self) -> Option<chrono::DateTime<chrono::FixedOffset>> {
+        chrono::DateTime::parse_from_rfc3339(&self.last_played_at).ok()
+    }
 }
 
 /// The save index file that tracks all save sessions.
@@ -92,10 +100,30 @@ impl SaveIndex {
 
     /// Take `entry` whole in place of the one listed for its career: its file and lineage too,
     /// which `update` keeps because it records a save of the file already listed.
-    fn replace(&mut self, entry: &SaveEntry) {
+    pub(crate) fn replace(&mut self, entry: &SaveEntry) {
         if let Some(listed) = self.saves.iter_mut().find(|listed| listed.id == entry.id) {
             listed.clone_from(entry);
         }
+    }
+
+    /// The competing file was just saved. A retry may have selected a file this build
+    /// refuses, so carry its verdict through to the same comparison a rebuild makes.
+    pub(crate) fn list_latest(&mut self, entry: &SaveEntry, saves_dir: &Path, listed_loads: bool) {
+        let Some(listed) = self.find(&entry.id) else {
+            return;
+        };
+        let loadable = HashMap::from([
+            (listed.db_filename.clone(), listed_loads),
+            (entry.db_filename.clone(), true),
+        ]);
+        list_most_recent_copy(
+            self,
+            &loadable,
+            entry,
+            &saves_dir.join(&entry.db_filename),
+            saves_dir,
+        );
+        self.unread_files.retain(|name| *name != entry.db_filename);
     }
 
     /// Remove a save entry by id. Returns true if removed.
@@ -146,6 +174,85 @@ pub fn write_index(index_path: &Path, index: &SaveIndex) -> Result<(), String> {
     Ok(())
 }
 
+// A copy or delete can already hold the import lock. The index lock is always the inner
+// lock, and its file stays in place so all windows lock the same file across writes.
+fn lock_index(index_path: &Path) -> Option<fs::File> {
+    const WAIT: Duration = Duration::from_millis(150);
+    let start = Instant::now();
+    let path = index_path.with_extension("lock");
+    let file = match fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(path)
+    {
+        Ok(file) => file,
+        Err(error) => {
+            log::warn!("[save_index] cannot open index lock ({error}), continuing unlocked");
+            return None;
+        }
+    };
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Some(file),
+            Err(fs::TryLockError::WouldBlock) if start.elapsed() < WAIT => {
+                std::thread::sleep(
+                    Duration::from_millis(5).min(WAIT.saturating_sub(start.elapsed())),
+                );
+            }
+            Err(error) => {
+                log::warn!("[save_index] cannot lock index ({error:?}), continuing unlocked");
+                return None;
+            }
+        }
+    }
+}
+
+/// Keeps the final read and publication together, even when the index first has to be rebuilt.
+pub(crate) struct IndexWrite {
+    pub(crate) index: SaveIndex,
+    rebuilt: Option<Vec<DbValidation>>,
+    _lock: Option<fs::File>,
+}
+
+impl IndexWrite {
+    pub(crate) fn was_rebuilt(&self) -> bool {
+        self.rebuilt.is_some()
+    }
+
+    pub(crate) fn read(
+        index_path: &Path,
+        saves_dir: &Path,
+        scratch: ScratchFolder,
+    ) -> Result<Self, String> {
+        if let Some(parent) = index_path.parent() {
+            fs::create_dir_all(parent).map_err(|_| save_index_write_error())?;
+        }
+        if index_path.exists() {
+            let lock = lock_index(index_path);
+            if let Some(index) = load_index(index_path)? {
+                return Ok(Self {
+                    index,
+                    rebuilt: None,
+                    _lock: lock,
+                });
+            }
+        }
+        let (candidate, validations) = rebuild_index_using(saves_dir, scratch)?;
+        // A window that finished first knows about writes made during this scan.
+        let lock = lock_index(index_path);
+        let (index, rebuilt) = match load_index(index_path)? {
+            Some(index) => (index, None),
+            None => (candidate, Some(validations)),
+        };
+        Ok(Self {
+            index,
+            rebuilt,
+            _lock: lock,
+        })
+    }
+}
+
 /// Result of validating a single database file during rebuild.
 #[derive(Debug)]
 pub enum DbValidation {
@@ -188,7 +295,7 @@ pub(crate) fn rebuild_index_using(
     paths.sort();
 
     // Whether this build can load each listed file, as its check on the copy found.
-    let mut loadable = std::collections::HashMap::new();
+    let mut loadable = HashMap::new();
     for path in paths {
         let filename = match path.file_name().and_then(|n| n.to_str()) {
             Some(name) if name.ends_with(".db") => name.to_string(),
@@ -235,6 +342,7 @@ pub(crate) fn check_unread_files_again(
     index: &mut SaveIndex,
     saves_dir: &Path,
     scratch: ScratchFolder,
+    loadable: &mut HashMap<String, bool>,
 ) -> bool {
     let mut changed = false;
     for file_name in std::mem::take(&mut index.unread_files) {
@@ -266,8 +374,8 @@ pub(crate) fn check_unread_files_again(
                 changed = true;
             }
             Checked::Listed(entry, loads_here) => {
-                if list_beside_the_listed_copy(index, &entry, loads_here, &path, saves_dir, scratch)
-                {
+                loadable.insert(file_name.clone(), loads_here);
+                if list_beside_the_listed_copy(index, &entry, loadable, &path, saves_dir, scratch) {
                     changed = true;
                 } else {
                     index.unread_files.push(file_name);
@@ -305,12 +413,11 @@ fn presence(metadata: std::io::Result<fs::Metadata>) -> Presence {
 fn list_beside_the_listed_copy(
     index: &mut SaveIndex,
     entry: &SaveEntry,
-    loads_here: bool,
+    loadable: &mut HashMap<String, bool>,
     path: &Path,
     saves_dir: &Path,
     scratch: ScratchFolder,
 ) -> bool {
-    let mut loadable = std::collections::HashMap::from([(entry.db_filename.clone(), loads_here)]);
     // When the listed copy's file was saved later than its entry says (a save that reached the
     // file but not the index), the file's own time is what the read-again copy is weighed against.
     let mut listed_file_played_at = None;
@@ -334,7 +441,7 @@ fn list_beside_the_listed_copy(
     }
     list_most_recent_copy_weighing(
         index,
-        &loadable,
+        loadable,
         entry,
         path,
         saves_dir,
@@ -356,17 +463,28 @@ pub(crate) fn names_read_without_writing(path: &Path, file_name: &str) -> Option
     }
 }
 
-/// Keep in `written` what another window wrote to the index after this one read it as `read`, as
-/// the index on disk `now` shows: careers it created or saved, and the removal of ones it deleted.
-/// An entry this window changed itself keeps this window's version (#1640).
-pub(crate) fn keep_writes_made_since(read: &SaveIndex, now: &SaveIndex, written: &mut SaveIndex) {
+/// Keep changes made while the retry was checking files. When both chose a file for one
+/// career, a later save can overtake the copy selected by the retry.
+pub(crate) fn keep_writes_made_since(
+    read: &SaveIndex,
+    now: &SaveIndex,
+    written: &mut SaveIndex,
+    saves_dir: &Path,
+    loadable: &HashMap<String, bool>,
+) {
+    written.version = now.version;
     for entry in &now.saves {
-        match read.find(&entry.id) {
-            None if written.find(&entry.id).is_none() => written.add(entry.clone()),
-            Some(as_read) if as_read != entry && written.find(&entry.id) == Some(as_read) => {
-                written.replace(entry);
+        let before = read.find(&entry.id);
+        if before == Some(entry) {
+            continue;
+        }
+        match written.find(&entry.id) {
+            None => written.add(entry.clone()),
+            Some(retried) if Some(retried) == before => written.replace(entry),
+            Some(retried) => {
+                let loads = loadable.get(&retried.db_filename).copied().unwrap_or(true);
+                written.list_latest(entry, saves_dir, loads);
             }
-            _ => {}
         }
     }
     for as_read in &read.saves {
@@ -374,6 +492,13 @@ pub(crate) fn keep_writes_made_since(read: &SaveIndex, now: &SaveIndex, written:
             written.remove(&as_read.id);
         }
     }
+    written.unread_files = now
+        .unread_files
+        .iter()
+        .filter(|name| !read.unread_files.contains(name) || written.unread_files.contains(name))
+        .filter(|name| !written.saves.iter().any(|save| save.db_filename == **name))
+        .cloned()
+        .collect();
 }
 
 /// What a rebuild found in one file.
@@ -499,7 +624,7 @@ fn schema_is_ahead_of_this_build(copy: &Path) -> bool {
 /// on disk, never deleted. `loadable` says, by file name, whether this build can load each.
 fn list_most_recent_copy(
     index: &mut SaveIndex,
-    loadable: &std::collections::HashMap<String, bool>,
+    loadable: &HashMap<String, bool>,
     entry: &SaveEntry,
     path: &Path,
     saves_dir: &Path,
@@ -512,7 +637,7 @@ fn list_most_recent_copy(
 /// entry is kept as it is when it wins.
 fn list_most_recent_copy_weighing(
     index: &mut SaveIndex,
-    loadable: &std::collections::HashMap<String, bool>,
+    loadable: &HashMap<String, bool>,
     entry: &SaveEntry,
     path: &Path,
     saves_dir: &Path,
@@ -559,7 +684,7 @@ fn last_saved(
     Option<std::time::SystemTime>,
 ) {
     (
-        chrono::DateTime::parse_from_rfc3339(&entry.last_played_at).ok(),
+        entry.play_time(),
         fs::metadata(path)
             .and_then(|metadata| metadata.modified())
             .ok(),
@@ -620,13 +745,23 @@ pub fn load_or_rebuild_index(
     index_path: &Path,
     saves_dir: &Path,
 ) -> Result<(SaveIndex, Vec<DbValidation>), String> {
+    load_or_rebuild_index_using(index_path, saves_dir, tempfile::tempdir)
+}
+
+pub(crate) fn load_or_rebuild_index_using(
+    index_path: &Path,
+    saves_dir: &Path,
+    scratch: ScratchFolder,
+) -> Result<(SaveIndex, Vec<DbValidation>), String> {
     if let Some(index) = load_index(index_path)? {
         return Ok((index, Vec::new()));
     }
 
-    let (index, validations) = rebuild_index(saves_dir)?;
-    write_index(index_path, &index)?;
-    Ok((index, validations))
+    let disk = IndexWrite::read(index_path, saves_dir, scratch)?;
+    if disk.was_rebuilt() {
+        write_index(index_path, &disk.index)?;
+    }
+    Ok((disk.index, disk.rebuilt.unwrap_or_default()))
 }
 
 #[cfg(test)]
@@ -689,7 +824,7 @@ mod tests {
         );
         let mut written = index_of(vec![career("alpha", "1"), career("charlie", "3")], &[]);
 
-        keep_writes_made_since(&read, &now, &mut written);
+        keep_writes_made_since(&read, &now, &mut written, Path::new("."), &HashMap::new());
 
         let ids: Vec<_> = written
             .saves
@@ -710,7 +845,7 @@ mod tests {
         let now = index_of(vec![career("alpha", "2")], &[]);
         let mut written = index_of(vec![career("alpha", "1")], &[]);
 
-        keep_writes_made_since(&read, &now, &mut written);
+        keep_writes_made_since(&read, &now, &mut written, Path::new("."), &HashMap::new());
 
         assert_eq!(written.saves, vec![career("alpha", "2")]);
     }
@@ -734,7 +869,7 @@ mod tests {
         let now = index_of(vec![other_copy.clone()], &[]);
         let mut written = index_of(vec![career("alpha", "1")], &[]);
 
-        keep_writes_made_since(&read, &now, &mut written);
+        keep_writes_made_since(&read, &now, &mut written, Path::new("."), &HashMap::new());
 
         assert_eq!(written.saves, vec![other_copy]);
     }
@@ -750,7 +885,7 @@ mod tests {
         let now = index_of(vec![career("bravo", "2")], &[]);
         let mut written = index_of(vec![career("alpha", "1"), career("bravo", "3")], &[]);
 
-        keep_writes_made_since(&read, &now, &mut written);
+        keep_writes_made_since(&read, &now, &mut written, Path::new("."), &HashMap::new());
 
         assert_eq!(written.saves, vec![career("bravo", "3")]);
     }

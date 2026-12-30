@@ -246,11 +246,7 @@ fn copy_offered_saves(
     Ok(report)
 }
 
-/// The careers this build's index lists, read afresh from disk, with nothing written. Not
-/// `load_saves` or `reread_index`: the first fills in missing names and writes the whole index
-/// back from this window's memory, and the second writes a rebuilt index when there is none.
-/// Either, outside the import lock, can put back a list from before another window's copy
-/// (#583). Writes to the index happen only under that lock, in the copy itself.
+/// An offer must leave both folders alone, even when the index needs a rebuild or names.
 fn careers_here(own_saves: &SaveManager) -> Result<Vec<db::save_index::SaveEntry>, String> {
     own_saves.saves_on_disk()
 }
@@ -315,7 +311,6 @@ pub async fn copy_other_channel_saves(
 /// what keeps two imports from interleaving. Released when the returned file is dropped, or by
 /// the OS if the process dies. A second window is told the copy is busy rather than made to wait.
 pub(crate) fn lock_import(folders: &DataFolders) -> Result<std::fs::File, String> {
-    // The same lock the save index takes to write from a fresh read of it (#1640).
     match db::save_index_manager::try_lock_import(&folders.lock_file()) {
         Ok(Some(lock)) => Ok(lock),
         Ok(None) => Err(BUSY_ERROR.to_string()),
@@ -455,8 +450,7 @@ mod tests {
 
     /// Given the stable build with a career whose index is missing, and a nightly career it lacks,
     /// when the main menu asks for the offer,
-    /// then the nightly's career is offered and no index is written: an index rebuilt here,
-    /// outside the import lock, could be written over one another window's copy just wrote.
+    /// then the nightly's career is offered without publishing a rebuild.
     #[test]
     fn the_offer_writes_no_index_when_there_is_none() {
         let machine = machine(ReleaseChannel::Stable);

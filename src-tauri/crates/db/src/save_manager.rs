@@ -440,15 +440,12 @@ impl SaveManager {
     }
 
     /// The saves this build's index lists on disk now, with nothing written: with no index, the
-    /// files are listed as a rebuild would list them, and no missing names are filled in. For
-    /// reading outside the import lock, where writing this window's copy of the index could drop
-    /// what another window wrote since, or a rebuild could be written over it (#583).
+    /// files are listed as a rebuild would list them, and no missing names are filled in.
     pub fn saves_on_disk(&self) -> Result<Vec<SaveEntry>, String> {
         Ok(self.save_index.read_on_disk()?.saves)
     }
 
-    /// Guard the index writes this manager makes from a fresh read of the index (trying unread
-    /// saves again) with the import lock a copy from the other build takes (#1640).
+    /// Keep retries from inspecting a copy in progress (#1640).
     pub fn guard_index_writes_with(&mut self, lock_path: PathBuf) {
         self.save_index.guard_writes_with(lock_path);
     }
@@ -483,13 +480,9 @@ impl SaveManager {
     }
 
     /// Read the index from disk now. Another window of this build (or an MCP agent) may have
-    /// written it since this one loaded it. Called before files are added to the folder from
-    /// elsewhere, because writing back a stale copy would drop what that window wrote, and a
-    /// rebuild that ran after the files landed would list them beside the entries they duplicate.
-    /// Called, under the import lock, before deleting a career for being behind the other build,
-    /// so the delete writes the index from what is on disk (#583).
-    /// With no index on disk it rebuilds one and writes it, so call it only where this build's
-    /// index writes are held off (the import lock); to read elsewhere, use [`Self::saves_on_disk`].
+    /// written it since this one loaded it. Import decisions need the current files before a
+    /// copy lands or a delete selects its file. For a read that must never publish a rebuild,
+    /// use [`Self::saves_on_disk`].
     pub fn reread_index(&mut self) -> Result<(), String> {
         self.save_index.reload()
     }
@@ -531,22 +524,20 @@ impl SaveManager {
         // build's while its format is newer; and a career that reads back, which an index rebuild
         // does not need but a copy that promises a playable save does.
         check_loadable(db_path)?;
-        if let Some(listed) = self.save_index.find(&entry.id) {
-            return Ok(listed.db_filename == entry.db_filename);
-        }
-        self.save_index.record_new_save(entry)?;
-        Ok(true)
+        self.save_index.record_if_absent(entry)
     }
 
     pub fn load_saves(&mut self) -> Result<Vec<SaveEntry>, String> {
         // The listing is where a save named as not read just now is tried again (#1640).
         self.save_index.retry_unread()?;
-        let mut saves = self.save_index.list_saves().to_vec();
-        for save in saves.iter_mut() {
-            if !save.team_name.is_empty() {
-                continue;
-            }
-
+        let missing: Vec<_> = self
+            .save_index
+            .list_saves()
+            .iter()
+            .filter(|save| save.team_name.is_empty())
+            .cloned()
+            .collect();
+        for save in missing {
             // From a copy, as a rebuild reads it: opening the save itself migrates it, and the
             // entries with no team name include every save this build refuses (#1640).
             let db_path = self.saves_dir.join(&save.db_filename);
@@ -561,12 +552,10 @@ impl SaveManager {
                 continue;
             }
 
-            save.team_name = team_name;
-            if save.manager_name.is_empty() {
-                save.manager_name = manager_name;
-            }
-
-            if let Err(error) = self.save_index.update_save(save.clone()) {
+            if let Err(error) = self
+                .save_index
+                .backfill_names(&save, manager_name, team_name)
+            {
                 log::warn!(
                     "[save_manager] failed to persist metadata backfill for save {}: {}",
                     save.id,
@@ -575,7 +564,7 @@ impl SaveManager {
             }
         }
 
-        Ok(saves)
+        Ok(self.save_index.list_saves().to_vec())
     }
 
     /// Create a new save from the current in-memory Game state.
@@ -714,7 +703,7 @@ impl SaveManager {
         let now = Utc::now().to_rfc3339();
         let (manager_name, team_name) = save_entry_metadata_from_game(game);
 
-        self.save_index.update_save(SaveEntry {
+        self.save_index.record_saved_game(SaveEntry {
             id: save_id.to_string(),
             name: save_name,
             manager_name,
@@ -807,7 +796,7 @@ impl SaveManager {
         let (manager_name, team_name) = save_entry_metadata_from_game(game);
 
         let index_timer = Instant::now();
-        self.save_index.update_save(SaveEntry {
+        self.save_index.record_saved_game(SaveEntry {
             id: save_id.to_string(),
             name: entry.name,
             manager_name,
@@ -888,7 +877,7 @@ impl SaveManager {
             let now = Utc::now().to_rfc3339();
             let (manager_name, team_name) = save_entry_metadata_from_game(&game);
 
-            self.save_index.update_save(SaveEntry {
+            self.save_index.record_saved_game(SaveEntry {
                 id: save_id.to_string(),
                 name: save_name,
                 manager_name,
