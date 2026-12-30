@@ -178,7 +178,6 @@ export default function NewsTab({ gameState, onSelectTeam }: NewsTabProps) {
         <AwardsCeremonyScreen
           season={seasonFromArticle(selectedArticle)}
           leagueName={selectedArticle.i18n_params?.competition ?? ""}
-          competitionId={selectedArticle.i18n_params?.competitionId}
           gameState={gameState}
           article={selectedArticle}
           onBack={() => setSelectedId(null)}

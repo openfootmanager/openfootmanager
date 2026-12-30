@@ -16,6 +16,7 @@ const DIVISION_CHANGE_SUBJECTS: [&str; 2] =
     ["be.msg.promotion.subject", "be.msg.relegation.subject"];
 const REPORT_COMPETITION_BODY: &str = "be.news.matchReport.reportCompetition.body";
 const SEASON_PREVIEW_BODY: &str = "be.news.seasonPreview.body";
+const SEASON_AWARDS_BODY: &str = "be.news.seasonAwards.";
 
 /// The names with a tier in them, which a split-season division's phase is appended to.
 const TIER_TEMPLATES: [&str; 4] = [
@@ -64,13 +65,16 @@ pub(super) fn apply_message(subject_key: Option<&str>, params: &mut Params) {
     params.insert("division".to_string(), name);
 }
 
-/// A competition's match report and a season preview name their competition the same way
+/// A match report, a season preview and the season awards name their competition the same way
 /// (`normalizeReportCompetitionName`: the key, country, season and, when the article carries them,
 /// the tier and phase). A preview written before it named its division has none, and says "The
 /// league" rather than show a placeholder (`normalizeSeasonPreviewDivision`).
 pub(super) fn apply_article(body_key: Option<&str>, params: &mut Params) {
-    let names_a_competition =
-        body_key == Some(REPORT_COMPETITION_BODY) || body_key == Some(SEASON_PREVIEW_BODY);
+    let names_a_competition = body_key.is_some_and(|key| {
+        key == REPORT_COMPETITION_BODY
+            || key == SEASON_PREVIEW_BODY
+            || key.starts_with(SEASON_AWARDS_BODY)
+    });
     if !names_a_competition {
         return;
     }
@@ -282,6 +286,20 @@ mod tests {
 
         assert_eq!(old["competition"], "The league");
         assert_eq!(empty["competition"], "The league");
+    }
+
+    /// Given last season's awards for a generated division, when an agent reads the article,
+    /// then its league has the player's name for it and not the stored template.
+    #[test]
+    fn the_season_awards_name_their_division_from_its_key() {
+        let mut awards = params(&[
+            ("competition", "Division Two"),
+            ("competitionKey", "tournaments.competitions.secondDivision"),
+            ("competitionCountry", "IE"),
+            ("competitionSeason", "6"),
+        ]);
+        apply_article(Some("be.news.seasonAwards.bodyGoldenBootOnly"), &mut awards);
+        assert_eq!(awards["competition"], "Ireland Second Division");
     }
 
     /// Given a season preview that names its division by key, country, season, tier and phase

@@ -219,8 +219,6 @@ describe("NewsTab", () => {
         }),
       ],
       team_names: { "team-1": "Alpha FC" },
-      league_name: "Ireland First Division",
-      competition_id: "ie-1",
     });
     render(<NewsTab gameState={game} />);
     fireEvent.click(await screen.findByRole("button", { name: /Season 6 Awards/ }));

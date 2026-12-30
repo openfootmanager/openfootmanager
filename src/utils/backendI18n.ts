@@ -87,12 +87,8 @@ export function resolveBackendText(
   key: string | undefined,
   fallback: string,
   params?: Record<string, string>,
-  mode: "message" | "template" = "message",
 ): string {
   if (!key) return fallback;
-  // A named template can be a single package key. Its values (such as a country) are
-  // already localized, so parsing them as backend messages could change their meaning.
-  if (mode === "template") return resolve(key, fallback, { ...params, defaultValue: fallback });
   const parsed = parseBackendMessage(key);
   const mergedParams = {
     ...(parsed.params ?? {}),
@@ -561,19 +557,7 @@ function generatedDivisionName(parts: {
       division_tier: Number.isInteger(tier) && tier > 0 ? tier : undefined,
       calendar: phase ? { season: { division: { phase } } } : undefined,
     },
-    (key, options) => {
-      if (key !== parts.key) return i18n.t(key, options);
-      return resolveBackendText(
-        key,
-        parts.name ?? "",
-        {
-          country: String(options?.country ?? ""),
-          year: String(options?.year ?? ""),
-          tier: String(options?.tier ?? ""),
-        },
-        "template",
-      );
-    },
+    (key, options) => i18n.t(key, options),
   );
 }
 

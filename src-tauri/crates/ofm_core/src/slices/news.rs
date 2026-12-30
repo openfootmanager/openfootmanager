@@ -11,10 +11,6 @@ pub struct NewsFeed {
     pub articles: Vec<NewsArticle>,
     /// Team names keyed by ID — only includes teams referenced in articles.
     pub team_names: BTreeMap<String, String>,
-    /// Current competition of the manager's club. Past awards carry their own division.
-    pub league_name: Option<String>,
-    #[serde(default)]
-    pub competition_id: Option<String>,
 }
 
 /// The `YYYY-MM-DD` day an article is dated on. Article dates come in two
@@ -62,17 +58,9 @@ pub fn query_news_feed(game: &Game, _query: &NewsFeedQuery) -> NewsFeed {
         .map(|t| (t.id.clone(), t.name.clone()))
         .collect();
 
-    let league = game.manager.team_id.as_deref().and_then(|team_id| {
-        game.competitions
-            .iter()
-            .find(|c| c.participant_ids.iter().any(|id| id == team_id))
-    });
-
     NewsFeed {
         articles,
         team_names,
-        league_name: league.map(|c| c.name.clone()),
-        competition_id: league.map(|c| c.id.clone()),
     }
 }
 

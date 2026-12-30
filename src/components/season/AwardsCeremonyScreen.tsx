@@ -58,7 +58,7 @@ export default function AwardsCeremonyScreen({
   const { t } = useTranslation();
   // News already resolved the finished edition's name. Even the same id can have a new name today.
   const league = article
-    ? competitionId && leagueName
+    ? leagueName
     : localizeCompetitionName(leagueName, gameState.competitions, t, competitionId);
   const goldenBoot = resolvePlayerWinner(
     awards?.golden_boot[0] ?? null,

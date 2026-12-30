@@ -358,7 +358,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `delete_messages` | message_ids, career_token | `Vec<InboxMessage>` | Delete several messages |
 | `clear_old_messages` | career_token | `Vec<InboxMessage>` | Delete read messages older than 14 days, keeping any with an action still to answer |
 | `resolve_message_action` | message_id, action_id, option_id?, career_token | `{game, effect, effect_i18n_key, effect_i18n_params}` | Answer a message's action. With an option, the player, random event, job offer or youth recruitment handler that owns it applies its effect. A message not yet visible or not there, or an unknown action, is `be.error.actionNotFound`; an answered one is `be.error.actionAlreadyResolved`; a choice answered without one of its own options is `be.error.actionOptionRequired` |
-| `get_news_feed` | query (`{}`) | `NewsFeed` | The news articles dated today or earlier, the names of the clubs they mention, and the user's league name |
+| `get_news_feed` | query (`{}`) | `NewsFeed` | The news articles dated today or earlier and the names of the clubs they mention |
 
 ### Club and Finance Commands
 
