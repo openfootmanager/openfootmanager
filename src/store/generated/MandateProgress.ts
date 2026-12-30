@@ -18,6 +18,10 @@ clubs: number,
  */
 points: number, 
 /**
+ * The wins among those matches, to set beside the wins the board hopes for.
+ */
+won: number, 
+/**
  * The matches those points came from.
  */
 played: number, 

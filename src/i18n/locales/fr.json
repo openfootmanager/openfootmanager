@@ -310,7 +310,13 @@
       "whySeasonLimit": "Ramené à ce que les matchs permettent : {{points}} pts",
       "whyMargin": "Marge accordée par le conseil : {{points}} pts",
       "satisfaction": "Satisfaction du conseil : {{pct}}%",
-      "winsMilestone": "Souhaité, non évalué : {{target}} victoires en championnat"
+      "winsMilestone": "Souhaité, non évalué : {{target}} victoires en championnat",
+      "winsSoFar": "{{won}} sur {{target}} pour l'instant",
+      "cards": {
+        "league": "Objectif en championnat",
+        "wages": "Budget salaires",
+        "wins": "Victoires en championnat"
+      }
     }
   },
   "season": {

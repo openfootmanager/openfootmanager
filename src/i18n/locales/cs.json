@@ -310,7 +310,13 @@
       "whySeasonLimit": "Omezeno na to, co zápasy umožní: {{points}} b.",
       "whyMargin": "Rezerva, kterou vedení připouští: {{points}} b.",
       "satisfaction": "Spokojenost vedení: {{pct}} %",
-      "winsMilestone": "Žádoucí, nehodnotí se — ligových výher: {{target}}"
+      "winsMilestone": "Žádoucí, nehodnotí se — ligových výher: {{target}}",
+      "winsSoFar": "Zatím {{won}} z {{target}}",
+      "cards": {
+        "league": "Ligový cíl",
+        "wages": "Mzdový rozpočet",
+        "wins": "Ligové výhry"
+      }
     }
   },
   "season": {

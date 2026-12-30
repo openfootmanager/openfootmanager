@@ -310,7 +310,13 @@
       "whySeasonLimit": "Dibatasi pada yang bisa diberikan laga: {{points}} poin",
       "whyMargin": "Kelonggaran dari manajemen: {{points}} poin",
       "satisfaction": "Kepuasan Manajemen: {{pct}}%",
-      "winsMilestone": "Diharapkan, tidak dinilai: {{target}} kemenangan liga"
+      "winsMilestone": "Diharapkan, tidak dinilai: {{target}} kemenangan liga",
+      "winsSoFar": "{{won}} dari {{target}} sejauh ini",
+      "cards": {
+        "league": "Target liga",
+        "wages": "Anggaran gaji",
+        "wins": "Kemenangan liga"
+      }
     }
   },
   "season": {

@@ -310,7 +310,13 @@
       "whySeasonLimit": "В пределах того, что дают матчи: {{points}} очк.",
       "whyMargin": "Запас, который даёт совет: {{points}} очк.",
       "satisfaction": "Удовлетворённость совета: {{pct}}%",
-      "winsMilestone": "Желательно, без оценки — побед в лиге: {{target}}"
+      "winsMilestone": "Желательно, без оценки — побед в лиге: {{target}}",
+      "winsSoFar": "Пока {{won}} из {{target}}",
+      "cards": {
+        "league": "Цель в лиге",
+        "wages": "Бюджет зарплат",
+        "wins": "Победы в лиге"
+      }
     }
   },
   "season": {

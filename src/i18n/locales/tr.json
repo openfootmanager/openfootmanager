@@ -310,7 +310,13 @@
       "whySeasonLimit": "Maçların verebileceğiyle sınırlandı: {{points}} puan",
       "whyMargin": "Yönetimin tanıdığı pay: {{points}} puan",
       "satisfaction": "Yönetim memnuniyeti: %{{pct}}",
-      "winsMilestone": "İstenen, değerlendirilmez: {{target}} lig galibiyeti"
+      "winsMilestone": "İstenen, değerlendirilmez: {{target}} lig galibiyeti",
+      "winsSoFar": "Şu ana kadar {{won}}/{{target}}",
+      "cards": {
+        "league": "Lig hedefi",
+        "wages": "Maaş bütçesi",
+        "wins": "Lig galibiyetleri"
+      }
     }
   },
   "season": {

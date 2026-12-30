@@ -310,7 +310,13 @@
       "whySeasonLimit": "受比赛场次所限：{{points}} 分",
       "whyMargin": "董事会允许的余量：{{points}} 分",
       "satisfaction": "董事会满意度：{{pct}}%",
-      "winsMilestone": "期望但不考核：{{target}} 场联赛胜利"
+      "winsMilestone": "期望但不考核：{{target}} 场联赛胜利",
+      "winsSoFar": "目前 {{won}}/{{target}}",
+      "cards": {
+        "league": "联赛目标",
+        "wages": "薪资预算",
+        "wins": "联赛胜场"
+      }
     }
   },
   "season": {

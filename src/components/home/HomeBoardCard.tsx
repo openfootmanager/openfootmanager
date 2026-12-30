@@ -1,5 +1,5 @@
 import { AlertTriangle, CheckCircle2, ChevronDown, Circle } from "lucide-react";
-import { type JSX, useId, useState } from "react";
+import { type JSX, type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { localizeCompetitionName, type NamedCompetition } from "../../lib/competitionName";
@@ -8,7 +8,7 @@ import type { BoardObjective } from "../../store/gameStore";
 import type { BoardExpectationView } from "../../store/generated/BoardExpectationView";
 import type { ExpectationBasis } from "../../store/generated/ExpectationBasis";
 import type { ManagerStanding } from "../../store/generated/ManagerStanding";
-import { Badge, Card, CardBody, CardHeader } from "../ui";
+import { Badge, Card, CardBody, CardHeader, ProgressBar } from "../ui";
 import { BOARD_CARD_ID, hasBoardCard } from "./boardCardId";
 import { partsToOneDecimal } from "./boardPoints";
 
@@ -75,6 +75,48 @@ function progressText(view: BoardExpectationView, words: NumberWords, t: Transla
     return t("home.board.progressNoPlace", { points, played, remaining });
   }
   return t("home.board.progress", { place: words.place(place), clubs, points, played, remaining });
+}
+
+/** One objective the player can follow, in a card of its own inside the board's card. */
+function ObjectiveCard({
+  title,
+  status,
+  children,
+}: {
+  title: string;
+  status?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <li className="flex flex-col gap-2 rounded-lg border border-line bg-sunken p-4">
+      <div className="flex items-start justify-between gap-2">
+        <h4 className="text-body font-heading font-bold text-fg">{title}</h4>
+        {status}
+      </div>
+      {children}
+    </li>
+  );
+}
+
+/** How far a count is towards what it needs. Plain decoration: the words beside it say the same. */
+function TowardsBar({
+  count,
+  needed,
+  variant,
+}: {
+  count: number;
+  needed: number;
+  variant: "success" | "danger" | "muted";
+}) {
+  return <ProgressBar value={needed > 0 ? (count / needed) * 100 : 100} variant={variant} />;
+}
+
+/** The colour of the points' bar: the guard's verdict, and none before it has judged a match. */
+function courseVariant({ in_play, pace }: BoardExpectationView): "success" | "danger" | "muted" {
+  if (!in_play || pace.judged === 0) {
+    return "muted";
+  }
+  return pace.on_course ? "success" : "danger";
 }
 
 /** The guard's verdict, in words and an icon so colour is never the only signal. */
@@ -194,7 +236,7 @@ function BoardReasons({
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((wasOpen) => !wasOpen)}
-        className="flex min-h-6 items-center gap-1 self-start rounded py-1 text-caption font-medium text-fg-muted hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
+        className="flex min-h-6 items-center gap-1 self-start rounded py-1 text-caption font-medium text-fg-muted hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-sunken"
       >
         <ChevronDown
           aria-hidden="true"
@@ -232,11 +274,9 @@ function WarningCauseLine({ standing }: { standing: ManagerStanding | null }) {
 
 function ExpectationSummary({
   view,
-  standing,
   competitions,
 }: {
   view: BoardExpectationView;
-  standing: ManagerStanding | null;
   competitions: HomeBoardCardProps["competitions"];
 }) {
   const { t, i18n } = useTranslation();
@@ -250,8 +290,12 @@ function ExpectationSummary({
         </p>
       </div>
       <p className="text-body text-fg">{progressText(view, words, t)}</p>
+      <TowardsBar
+        count={view.progress.points}
+        needed={view.points_floor}
+        variant={courseVariant(view)}
+      />
       <CourseVerdict view={view} words={words} />
-      <WarningCauseLine standing={standing} />
       {view.basis && (
         <BoardReasons
           basis={view.basis}
@@ -263,31 +307,37 @@ function ExpectationSummary({
   );
 }
 
-/** The wage budget beside the count and outside it, said in words with an icon, not by colour. */
+/** Whether the wage budget is kept, said in words with an icon, not by colour alone. */
 function WageBudgetLine({ kept }: { kept: boolean }) {
   const { t } = useTranslation();
   const Icon = kept ? CheckCircle2 : AlertTriangle;
   return (
     <p
-      className={`flex items-center gap-1.5 text-caption font-medium ${kept ? "text-positive" : "text-danger"}`}
+      className={`flex items-center gap-1.5 text-body font-medium ${kept ? "text-positive" : "text-danger"}`}
     >
-      <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+      <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />
       {kept ? t("home.board.wageBudgetKept") : t("home.board.wageBudgetOverspent")}
     </p>
   );
 }
 
 /**
- * A mandate's wins: a milestone the board would like to see and never judges, so a muted note
- * that says so, with no badge or icon that would make it read as a demand.
+ * A mandate's wins: a milestone the board would like to see and never judges, so its card says
+ * that and has no badge, icon or colour that would make it read as a demand. `won` is null when
+ * the board's own view, which counts them, is missing.
  */
-function WinsMilestone({ wins }: { wins: number }) {
+function WinsCard({ won, target }: { won: number | null; target: number }) {
   const { t } = useTranslation();
-  if (wins === 0) {
-    return null;
-  }
   return (
-    <p className="text-caption text-fg-muted">{t("home.board.winsMilestone", { target: wins })}</p>
+    <ObjectiveCard title={t("home.board.cards.wins")}>
+      {won !== null && (
+        <>
+          <p className="text-body text-fg">{t("home.board.winsSoFar", { won, target })}</p>
+          <TowardsBar count={won} needed={target} variant="muted" />
+        </>
+      )}
+      <p className="text-caption text-fg-muted">{t("home.board.winsMilestone", { target })}</p>
+    </ObjectiveCard>
   );
 }
 
@@ -311,33 +361,56 @@ function SavedTarget({ objectives }: { objectives: BoardObjective[] }) {
   );
 }
 
-function ObjectiveRows({ objectives }: { objectives: BoardObjective[] }) {
+/** An older save's objective: a demand of its own, met or not. */
+function DemandCard({ objective }: { objective: BoardObjective }) {
+  const { t } = useTranslation();
+  const Icon = objective.met ? CheckCircle2 : Circle;
+  return (
+    <ObjectiveCard
+      title={objective.description}
+      status={
+        <Badge variant={objective.met ? "success" : "neutral"} size="sm" className="shrink-0 gap-1">
+          <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+          {objective.met ? t("home.met") : t("home.inProgress")}
+        </Badge>
+      }
+    />
+  );
+}
+
+/** How satisfied the board is, over all its objectives, and what it blames while a warning stands. */
+function SatisfactionStrip({
+  standing,
+  satisfaction,
+  countsDemands,
+}: {
+  standing: ManagerStanding;
+  satisfaction: number;
+  countsDemands: boolean;
+}) {
   const { t } = useTranslation();
   return (
-    <div className="flex flex-col gap-2.5">
-      {objectives.map((objective) => (
-        <div key={objective.id} className="flex items-center gap-3">
-          {objective.met ? (
-            <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0 text-positive" />
-          ) : (
-            <Circle aria-hidden="true" className="h-4 w-4 shrink-0 text-fg-subtle" />
-          )}
-          <span className={`text-body ${objective.met ? "text-positive line-through" : "text-fg"}`}>
-            {objective.description}
-          </span>
-          <Badge variant={objective.met ? "success" : "neutral"} size="sm" className="ml-auto">
-            {objective.met ? t("home.met") : t("home.inProgress")}
-          </Badge>
-        </div>
-      ))}
+    <div className="flex flex-col gap-1.5">
+      <p className="text-body text-fg">
+        {countsDemands
+          ? t("home.objectivesMet", {
+              done: standing.demands.met,
+              total: standing.demands.total,
+              pct: satisfaction,
+            })
+          : t("home.board.satisfaction", { pct: satisfaction })}
+      </p>
+      <ProgressBar value={satisfaction} variant="muted" />
+      <WarningCauseLine standing={standing} />
     </div>
   );
 }
 
 /**
- * The board's card on Home (#1512): what the board expects of the season, where the club stands
- * against it, whether the board counts the manager on course, what it blames while a warning
- * stands, and why it asks for this. Every number is the backend's; the card only words them.
+ * The board's card on Home (#1512): how satisfied the board is and what it blames while a warning
+ * stands, then a card for each objective: the league target with where the club stands against it
+ * and why the board asks for it, the wage budget, and the wins it hopes for. Every number is the
+ * backend's; the cards only word them.
  */
 export default function HomeBoardCard({
   expectation,
@@ -374,43 +447,38 @@ export default function HomeBoardCard({
     >
       <Card>
         <CardHeader>{t("home.boardObjectives")}</CardHeader>
-        <CardBody>
-          <div className="flex flex-col gap-3">
-            {expectation ? (
-              <ExpectationSummary
-                view={expectation}
-                standing={standing}
-                competitions={competitions}
-              />
-            ) : (
-              <>
+        <CardBody className="flex flex-col gap-4">
+          {standing && (
+            <SatisfactionStrip
+              standing={standing}
+              satisfaction={satisfaction}
+              countsDemands={countsDemands}
+            />
+          )}
+          <ul className="grid list-none grid-cols-[repeat(auto-fit,minmax(min(16rem,100%),1fr))] gap-3 p-0">
+            {(expectation || showsSavedTarget || (targetUnknown && settled)) && (
+              <ObjectiveCard title={t("home.board.cards.league")}>
+                {expectation && (
+                  <ExpectationSummary view={expectation} competitions={competitions} />
+                )}
                 {showsSavedTarget && <SavedTarget objectives={objectives} />}
-                {targetUnknown && settled && (
+                {targetUnknown && (
                   <p className="text-body text-fg-muted">{t("home.board.targetUnavailable")}</p>
                 )}
-                <WarningCauseLine standing={standing} />
-              </>
+              </ObjectiveCard>
             )}
-            {olderObjectives.length > 0 ? (
-              <ObjectiveRows objectives={olderObjectives} />
-            ) : (
-              <WinsMilestone wins={winsHopedFor} />
+            {olderObjectives.map((objective) => (
+              <DemandCard key={objective.id} objective={objective} />
+            ))}
+            {wageBudgetKept !== null && (
+              <ObjectiveCard title={t("home.board.cards.wages")}>
+                <WageBudgetLine kept={wageBudgetKept} />
+              </ObjectiveCard>
             )}
-          </div>
-          {standing && (
-            <div className="mt-3 flex flex-col gap-1.5 border-t border-line pt-2">
-              <p className="text-caption text-fg-subtle">
-                {countsDemands
-                  ? t("home.objectivesMet", {
-                      done: standing.demands.met,
-                      total: standing.demands.total,
-                      pct: satisfaction,
-                    })
-                  : t("home.board.satisfaction", { pct: satisfaction })}
-              </p>
-              {wageBudgetKept !== null && <WageBudgetLine kept={wageBudgetKept} />}
-            </div>
-          )}
+            {olderObjectives.length === 0 && winsHopedFor > 0 && (
+              <WinsCard won={expectation?.progress.won ?? null} target={winsHopedFor} />
+            )}
+          </ul>
         </CardBody>
       </Card>
     </section>

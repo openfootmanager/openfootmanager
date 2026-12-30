@@ -26,7 +26,7 @@ function expectation(overrides: Partial<BoardExpectationView> = {}): BoardExpect
     requested_points: 57.5,
     games: 38,
     expected_wins: 15,
-    progress: { place: 8, clubs: 20, points: 26, played: 20, remaining: 18 },
+    progress: { place: 8, clubs: 20, points: 26, won: 7, played: 20, remaining: 18 },
     pace: {
       judged: 20,
       earned: 26,
@@ -226,7 +226,7 @@ describe("HomeBoardCard", () => {
     draw(
       expectation({
         in_play: false,
-        progress: { place: 3, clubs: 20, points: 0, played: 0, remaining: 38 },
+        progress: { place: 3, clubs: 20, points: 0, won: 0, played: 0, remaining: 38 },
         pace: { judged: 0, earned: 0, expected: 0, line: 0, on_course_from: 0, on_course: true },
       }),
     );
@@ -251,7 +251,7 @@ describe("HomeBoardCard", () => {
     draw(
       expectation({
         in_play: true,
-        progress: { place: 12, clubs: 20, points: 0, played: 0, remaining: 18 },
+        progress: { place: 12, clubs: 20, points: 0, won: 0, played: 0, remaining: 18 },
         pace: { judged: 0, earned: 0, expected: 0, line: 0, on_course_from: 0, on_course: true },
       }),
     );
@@ -345,7 +345,9 @@ describe("HomeBoardCard", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Why the board expects this" }));
 
-    const listed = within(screen.getByRole("list"))
+    const button = screen.getByRole("button", { name: "Why the board expects this" });
+    const panel = document.getElementById(button.getAttribute("aria-controls") ?? "");
+    const listed = within(panel as HTMLElement)
       .getAllByRole("listitem")
       .map((reason) => Number(/([+-]?[\d.]+) pts$/.exec(reason.textContent ?? "")?.[1]));
     expect(listed).toEqual([52.4, 1.2, -0.4, -5.2]);
@@ -561,6 +563,60 @@ describe("HomeBoardCard", () => {
     expect(screen.getByText("Met")).toBeInTheDocument();
     expect(screen.queryByText(/Hoped for/)).not.toBeInTheDocument();
     expect(screen.getByText("1/2 objectives met — Board satisfaction: 40%")).toBeInTheDocument();
+  });
+
+  /**
+   * Given a mandate with a league target, a wage budget kept and 15 wins hoped for, 7 of them won
+   * When the card is drawn
+   * Then each is followed in its own card: the target with its verdict, the budget with its
+   *      status, and the wins with the count so far and the words that they are not judged
+   */
+  it("follows each objective in a card of its own", () => {
+    draw(expectation(), {
+      standing: standing({ demands: { met: 0, total: 1, wage_budget_kept: true } }),
+      objectives: mandateRows(5, 52, 15),
+    });
+
+    const cardOf = (name: string) =>
+      within(screen.getByRole("heading", { level: 4, name }).closest("li") as HTMLElement);
+    expect(screen.getAllByRole("heading", { level: 4 })).toHaveLength(3);
+    expect(cardOf("League target").getByText("Off course")).toBeInTheDocument();
+    expect(cardOf("Wage budget").getByText("Wage budget kept")).toBeInTheDocument();
+    expect(cardOf("League wins").getByText("7 of 15 so far")).toBeInTheDocument();
+    expect(
+      cardOf("League wins").getByText("Hoped for, not judged: 15 league wins"),
+    ).toBeInTheDocument();
+  });
+
+  /**
+   * Given the saved rows standing in for the board's view, which alone counts the wins
+   * When the card is drawn
+   * Then the wins card gives the wins hoped for and claims no count so far
+   */
+  it("claims no wins so far while the board's view is missing", () => {
+    draw(null, { objectives: mandateRows(5, 52, 15) });
+
+    expect(screen.getByText("Hoped for, not judged: 15 league wins")).toBeInTheDocument();
+    expect(screen.queryByText(/so far/)).not.toBeInTheDocument();
+  });
+
+  /**
+   * Given an older save with two objectives, one met
+   * When the card is drawn
+   * Then each has its own card, titled by the objective and with its own status
+   */
+  it("gives each objective of an older save its own card", () => {
+    draw(null, {
+      standing: standing({ objectives: "demands" }),
+      objectives: [row("LeaguePosition", 8), row("Wins", 14, true)],
+    });
+
+    const cards = screen.getAllByRole("listitem");
+    expect(cards).toHaveLength(2);
+    expect(within(cards[0]).getByRole("heading", { name: "LeaguePosition" })).toBeInTheDocument();
+    expect(within(cards[0]).getByText("In Progress")).toBeInTheDocument();
+    expect(within(cards[1]).getByRole("heading", { name: "Wins" })).toBeInTheDocument();
+    expect(within(cards[1]).getByText("Met")).toBeInTheDocument();
   });
 
   /**

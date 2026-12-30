@@ -68,7 +68,7 @@ const MIDSEASON: BoardExpectationView = {
   requested_points: 57.5,
   games: 38,
   expected_wins: 15,
-  progress: { place: 4, clubs: 20, points: 34, played: 19, remaining: 19 },
+  progress: { place: 4, clubs: 20, points: 34, won: 10, played: 19, remaining: 19 },
   pace: {
     judged: 19,
     earned: 34,
@@ -157,7 +157,7 @@ export function boardCase(board: HarnessBoard): BoardCase {
       return {
         expectation: {
           ...MIDSEASON,
-          progress: { place: 16, clubs: 20, points: 18, played: 19, remaining: 19 },
+          progress: { place: 16, clubs: 20, points: 18, won: 5, played: 19, remaining: 19 },
           pace: {
             judged: 19,
             earned: 18,
@@ -190,7 +190,7 @@ export function boardCase(board: HarnessBoard): BoardCase {
         games: 18,
         expected_wins: 6,
         basis: TAKEOVER_BASIS,
-        progress: { place: 17, clubs: 20, points: 8, played: 6, remaining: 12 },
+        progress: { place: 17, clubs: 20, points: 8, won: 2, played: 6, remaining: 12 },
         pace: {
           judged: 6,
           earned: 8,
@@ -240,7 +240,7 @@ export function boardCase(board: HarnessBoard): BoardCase {
         ...boardCase("onCourse"),
         expectation: {
           ...MIDSEASON,
-          progress: { place: 7, clubs: 20, points: 0, played: 0, remaining: 38 },
+          progress: { place: 7, clubs: 20, points: 0, won: 0, played: 0, remaining: 38 },
           pace: { judged: 0, earned: 0, expected: 0, line: 0, on_course_from: 0, on_course: true },
         },
         satisfaction: 50,

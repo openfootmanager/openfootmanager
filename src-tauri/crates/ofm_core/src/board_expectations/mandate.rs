@@ -326,6 +326,7 @@ fn binding_mandates<'a>(
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) struct AnsweredResults {
     pub(crate) points: u32,
+    pub(crate) won: u32,
     pub(crate) played: u32,
 }
 
@@ -340,22 +341,19 @@ pub(crate) fn results_answered_for(league: &League, stint: &Stint) -> AnsweredRe
         .filter_map(|fixture| {
             let result = fixture.result.as_ref()?;
             if fixture.home_team_id == club_id {
-                Some(domain::league::league_points(
-                    result.home_goals,
-                    result.away_goals,
-                ))
+                Some((result.home_goals, result.away_goals))
             } else if fixture.away_team_id == club_id {
-                Some(domain::league::league_points(
-                    result.away_goals,
-                    result.home_goals,
-                ))
+                Some((result.away_goals, result.home_goals))
             } else {
                 None
             }
         })
-        .fold(AnsweredResults::default(), |sum, points| AnsweredResults {
-            points: sum.points + points,
-            played: sum.played + 1,
+        .fold(AnsweredResults::default(), |sum, (scored, conceded)| {
+            AnsweredResults {
+                points: sum.points + domain::league::league_points(scored, conceded),
+                won: sum.won + u32::from(scored > conceded),
+                played: sum.played + 1,
+            }
         })
 }
 

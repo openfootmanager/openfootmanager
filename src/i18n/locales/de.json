@@ -310,7 +310,13 @@
       "whySeasonLimit": "Begrenzt auf das, was die Spiele hergeben: {{points}} Pkt.",
       "whyMargin": "Spielraum, den der Vorstand lässt: {{points}} Pkt.",
       "satisfaction": "Zufriedenheit des Vorstands: {{pct}}%",
-      "winsMilestone": "Erhofft, nicht bewertet: {{target}} Ligasiege"
+      "winsMilestone": "Erhofft, nicht bewertet: {{target}} Ligasiege",
+      "winsSoFar": "Bisher {{won}} von {{target}}",
+      "cards": {
+        "league": "Ligaziel",
+        "wages": "Gehaltsbudget",
+        "wins": "Ligasiege"
+      }
     }
   },
   "season": {

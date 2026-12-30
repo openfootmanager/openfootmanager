@@ -376,6 +376,7 @@ mod tests {
                 place: Some(17),
                 clubs: 20,
                 points: 6,
+                won: 1,
                 played: 8,
                 remaining: 12,
             },

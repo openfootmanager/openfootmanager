@@ -310,7 +310,13 @@
       "whySeasonLimit": "Held within what the matches can give: {{points}} pts",
       "whyMargin": "Margin the board allows: {{points}} pts",
       "satisfaction": "Board satisfaction: {{pct}}%",
-      "winsMilestone": "Hoped for, not judged: {{target}} league wins"
+      "winsMilestone": "Hoped for, not judged: {{target}} league wins",
+      "winsSoFar": "{{won}} of {{target}} so far",
+      "cards": {
+        "league": "League target",
+        "wages": "Wage budget",
+        "wins": "League wins"
+      }
     }
   },
   "season": {
