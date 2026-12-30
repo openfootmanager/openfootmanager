@@ -21,10 +21,6 @@ pub use season_preview::{division_phase, division_tier};
 
 mod berths;
 pub(crate) mod season_calendar;
-use berths::{
-    apply_domestic_berth_promotion_relegation, apply_pyramid_promotion_relegation,
-    resolve_domestic_berth_fields,
-};
 pub use berths::{
     berth_qualified_entrants, competition_has_incoming_berths, continental_qualified_entrants,
     resolve_continental_fields,
@@ -534,7 +530,6 @@ fn regenerate_competitions_for_new_season(
     // continental field from final domestic standings and cup winners before
     // regeneration resets those standings.
     let berth_fields = resolve_continental_fields(game);
-    let domestic_berth_fields = resolve_domestic_berth_fields(game);
     let continental_entrants: std::collections::HashMap<String, Vec<String>> = game
         .competitions
         .iter()
@@ -554,8 +549,7 @@ fn regenerate_competitions_for_new_season(
         })
         .collect();
 
-    apply_pyramid_promotion_relegation(&mut game.competitions);
-    apply_domestic_berth_promotion_relegation(game, &domestic_berth_fields);
+    berths::move_clubs(&mut game.competitions);
 
     // Re-seed continental competitions with this season's qualified entrants
     // before regeneration resets their brackets. Done as a separate pass so

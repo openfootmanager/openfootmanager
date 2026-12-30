@@ -19,10 +19,30 @@ fn tier_rank(priority: u32, id: &str) -> (u32, &str) {
     (priority, id)
 }
 
-pub(super) use domestic::{
-    apply_domestic_berth_promotion_relegation, resolve_domestic_berth_fields,
-};
-pub(super) use pyramid::apply_pyramid_promotion_relegation;
+use crate::promotion::{DivisionPlan, apply_plan};
+use domain::league::League;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Timing {
+    Rollover,
+}
+
+fn divisions(competitions: &[League]) -> Vec<DivisionPlan> {
+    competitions.iter().map(DivisionPlan::new).collect()
+}
+
+fn division_changes(competitions: &[League], timing: Timing) -> Vec<DivisionPlan> {
+    let mut plan = divisions(competitions);
+    let fields = domestic::domestic_fields(competitions, &plan);
+    pyramid::plan_pyramid(competitions, &mut plan, timing);
+    domestic::plan_domestic_berths(competitions, &mut plan, &fields, timing);
+    plan
+}
+
+pub(super) fn move_clubs(competitions: &mut [League]) {
+    let plan = division_changes(competitions, Timing::Rollover);
+    apply_plan(competitions, plan);
+}
 
 pub use continental::{
     berth_qualified_entrants, competition_has_incoming_berths, continental_qualified_entrants,
