@@ -413,10 +413,7 @@ fn a_passive_half_must_also_finish_before_the_exchange() {
     }
 }
 
-/// Given the generated Argentine and Colombian seasons, when both halves renew,
-/// then all four keep their clubs and only the closing tables offer continental places.
-#[test]
-fn generated_halves_renew_without_domestic_movement() {
+fn generated_halves() -> Game {
     let mut game = empty_game();
     game.seed = 1736;
     game.teams = ["AR", "CO", "ENG"]
@@ -435,7 +432,14 @@ fn generated_halves_renew_without_domestic_movement() {
             }
         }
     }
-    let renewed = check(game, 0);
+    game
+}
+
+/// Given the generated Argentine and Colombian seasons, when both halves renew,
+/// then all four keep their clubs and only the closing tables offer continental places.
+#[test]
+fn generated_halves_renew_without_domestic_movement() {
+    let renewed = check(generated_halves(), 0);
     for country in ["AR", "CO"] {
         let clubs = [1, 2, 3, 4].map(|i| format!("{country}-{i}"));
         for phase in ["apertura", "clausura"] {
@@ -449,4 +453,102 @@ fn generated_halves_renew_without_domestic_movement() {
             }
         }
     }
+}
+
+fn split_league_with_moves() -> Game {
+    let mut lower = three("lower", 2, ["a", "b", "c"]);
+    lower.berths.push(position_berth("closing", 1, 1));
+    world(vec![
+        three("closing", 1, ["p", "q", "r"]),
+        lower,
+        three("opening", 0, ["r", "p", "q"]),
+    ])
+}
+
+fn division_notices(game: &mut Game, club: &str, before: &str, after: &str) -> Vec<String> {
+    use crate::end_of_season::{rollover_division, user_division};
+    use domain::league::{Fixture, FixtureStatus};
+    game.manager.hire(club.into());
+    for league in &mut game.competitions {
+        if !crate::world::ladder::is_ladder_table(league)
+            || !league.participant_ids.iter().any(|id| id == club)
+        {
+            continue;
+        }
+        let closing = league.id == "closing" || league.id == "ar-d1-clausura";
+        league.fixtures.push(Fixture {
+            competition_id: league.id.clone(),
+            home_team_id: club.to_owned(),
+            away_team_id: league
+                .participant_ids
+                .iter()
+                .find(|id| id.as_str() != club)
+                .unwrap()
+                .clone(),
+            date: if closing { "2026-12-01" } else { "2026-06-01" }.into(),
+            status: FixtureStatus::Completed,
+            ..Default::default()
+        });
+    }
+    assert_eq!(rollover_division(game).unwrap().id, before);
+    game.clock.current_date = Utc.with_ymd_and_hms(2026, 12, 2, 12, 0, 0).unwrap();
+    crate::end_of_season::renew_and_notify(
+        game,
+        2027,
+        Utc.with_ymd_and_hms(2027, 1, 1, 12, 0, 0).unwrap(),
+        "2026-12-01",
+    );
+    assert_eq!(user_division(game).unwrap().id, after);
+    game.messages
+        .iter()
+        .filter(|message| {
+            message.id.starts_with("promotion_") || message.id.starts_with("relegation_")
+        })
+        .map(|message| message.subject_key.clone().unwrap())
+        .collect()
+}
+
+/// Given a mid-table Argentine club, when the Clausura gives way to the next Apertura,
+/// then the board sends no division-change notice.
+#[test]
+fn staying_in_the_argentine_top_flight_is_not_news() {
+    let mut game = generated_halves();
+    for id in ["ar-d1-apertura", "ar-d1-clausura"] {
+        assert_eq!(
+            game.competition_by_id(id).unwrap().sorted_standings()[1].team_id,
+            "AR-2"
+        );
+    }
+    assert!(division_notices(&mut game, "AR-2", "ar-d1-clausura", "ar-d1-apertura").is_empty());
+}
+
+/// Given a split top flight replacing r with a, when q stays in both halves,
+/// then the changed field does not cause a promotion notice.
+#[test]
+fn staying_up_while_neighbours_change_is_not_news() {
+    let mut game = split_league_with_moves();
+    assert!(division_notices(&mut game, "q", "closing", "opening").is_empty());
+    assert_eq!(participants(&game, "opening"), ["p", "q", "a"]);
+}
+
+/// Given the lower champion earns a place in a split division, when both halves renew,
+/// then the board announces promotion exactly once.
+#[test]
+fn promotion_into_two_halves_gets_one_notice() {
+    let mut game = split_league_with_moves();
+    assert_eq!(
+        division_notices(&mut game, "a", "lower", "opening"),
+        ["be.msg.promotion.subject"]
+    );
+}
+
+/// Given the opening winner finishes last in the closing table, when both halves release it,
+/// then the board announces relegation exactly once.
+#[test]
+fn relegation_out_of_two_halves_gets_one_notice() {
+    let mut game = split_league_with_moves();
+    assert_eq!(
+        division_notices(&mut game, "r", "closing", "lower"),
+        ["be.msg.relegation.subject"]
+    );
 }
