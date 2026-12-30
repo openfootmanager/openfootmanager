@@ -525,6 +525,7 @@
     "unemployed": "Al momento sei senza squadra.",
     "freeAgent": "Svincolato",
     "unknown": "Sconosciuto",
+    "unknownClub": "Club sconosciuto",
     "present": "Presente",
     "season": "Stagione {{n}}",
     "matchday": "Giornata {{n}}",

@@ -113,7 +113,7 @@ function renderSearchResults(props: {
                   <PlayerPositionBadge position={naturalPositionOf(player)} />
                   <span className="text-body font-medium text-fg">{player.full_name}</span>
                   <span className="ml-auto text-caption text-fg-subtle">
-                    {getTeamName(teams, player.team_id ?? "")}
+                    {getTeamName(teams, player.team_id, t)}
                   </span>
                 </button>
               </ContextMenu>
