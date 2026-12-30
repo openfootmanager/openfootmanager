@@ -168,11 +168,26 @@ pub(crate) fn fold_settled_spend_into_unrenewed_limits(
     renewed: &std::collections::HashSet<String>,
 ) {
     let spent_by_club = settled_transfer_spend_by_club(game);
-    for team in game
+    let unrenewed = game
         .teams
         .iter_mut()
-        .filter(|team| !renewed.contains(&team.id))
-    {
+        .filter(|team| !renewed.contains(&team.id));
+    fold_spend(unrenewed, &spent_by_club);
+}
+
+/// A world snapshot carries the agreed offers but no journal. Its opening
+/// limits must absorb settled fees only, as for a club crossing the cutoff.
+pub fn teams_for_world_snapshot(game: &Game) -> Vec<Team> {
+    let mut teams = game.teams.clone();
+    fold_spend(teams.iter_mut(), &settled_transfer_spend_by_club(game));
+    teams
+}
+
+fn fold_spend<'a>(
+    teams: impl Iterator<Item = &'a mut Team>,
+    spent_by_club: &std::collections::HashMap<String, i64>,
+) {
+    for team in teams {
         let spent = spent_by_club.get(&team.id).copied().unwrap_or(0);
         if spent == 0 {
             continue;
