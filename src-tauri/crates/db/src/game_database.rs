@@ -33,9 +33,22 @@ pub(crate) fn clear_weak_foot_backfill(conn: &Connection) -> rusqlite::Result<()
 /// Bring a database to this build's format. What a failure leaves is what was there: the
 /// migrations and all that goes with them are one transaction.
 fn upgrade(conn: &mut Connection) -> Result<(), rusqlite_migration::Error> {
-    all_migrations().to_latest(conn)?;
-    crate::league_stats_upgrade::backfill(conn)?;
-    Ok(())
+    let upgraded = all_migrations()
+        .to_latest(conn)
+        .and_then(|()| crate::league_stats_upgrade::backfill(conn).map_err(Into::into));
+    if upgraded.is_err() {
+        put_back_what_was_there(conn);
+    }
+    upgraded
+}
+
+/// After a write the disk refused, SQLite leaves the file half-written beside its rollback journal
+/// and only puts it back when the file is next read. Read it now: until then the file is broken for
+/// anyone who copies it without the journal, and it holds on to the disk space it had taken.
+fn put_back_what_was_there(conn: &Connection) {
+    if let Err(e) = conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0)) {
+        error!("[game_db] the undone upgrade is put back at the next opening: {e}");
+    }
 }
 
 /// Why a save could not be upgraded.
@@ -584,6 +597,45 @@ mod tests {
             Some(SaveLoadError::DiskFull)
         );
 
+        assert!(std::fs::read(&path).unwrap() == before, "the file changed");
+    }
+
+    /// Given an older save, and a system that refuses to let its file grow (a limit on the size of
+    ///       files stands in for a full disk: `max_page_count` stops SQLite before it writes)
+    /// When its upgrade fails halfway through writing the file
+    /// Then the file is byte for byte what it was and no journal is left beside it, with nobody
+    ///      having opened it again.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_write_the_system_refuses_leaves_the_file_as_it_was() {
+        const SAVE: &str = "OFM_TEST_SAVE_THAT_CANNOT_GROW";
+        // The limit is on a whole process, so the test runs itself again under one.
+        if let Some(path) = std::env::var_os(SAVE) {
+            assert!(GameDatabase::open_save(Path::new(&path)).is_err());
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let path = save_with_unsplit_league_stats(dir.path());
+        let before = std::fs::read(&path).unwrap();
+        // In blocks of 512 bytes, with room for a journal of every page.
+        let limit = before.len() / 512 + 128;
+
+        let limited = std::process::Command::new("sh")
+            .arg("-c")
+            .arg(format!("trap '' XFSZ; ulimit -f {limit}; exec \"$@\""))
+            .arg("sh")
+            .arg(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "game_database::tests::a_write_the_system_refuses_leaves_the_file_as_it_was",
+            ])
+            .env(SAVE, &path)
+            .output()
+            .unwrap();
+
+        let output = String::from_utf8_lossy(&limited.stdout);
+        assert!(output.contains("1 passed"), "{output}");
+        assert!(!crate::save_copy::sidecar(&path, "-journal").exists());
         assert!(std::fs::read(&path).unwrap() == before, "the file changed");
     }
 
