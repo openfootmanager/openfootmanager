@@ -524,6 +524,45 @@ mod tests {
         );
     }
 
+    /// Given a selector picks the same clubs as the other half's explicit list,
+    /// when the halves receive different regional winners, then the two regions
+    /// share one level while each keeps its own table for reputation calculations.
+    #[test]
+    fn a_selected_half_and_an_explicit_half_share_their_feeders_level() {
+        let clubs = ["a", "b", "n1", "n2", "s1", "s2"].map(|id| (id, "AR"));
+        let strongest = serde_json::json!({ "selector": {
+            "kind": "topByReputation", "country": "AR", "count": 2
+        }});
+        let placed = places(
+            &clubs,
+            [
+                competition("opening", LEAGUE, 0, strongest),
+                competition("closing", LEAGUE, 1, explicit(&["b", "a"])),
+                feeding(
+                    "opening",
+                    competition("north", LEAGUE, 2, explicit(&["n1", "n2"])),
+                ),
+                feeding(
+                    "closing",
+                    competition("south", LEAGUE, 3, explicit(&["s1", "s2"])),
+                ),
+            ]
+            .map(|league| of_country("AR", league))
+            .into(),
+        );
+        assert_eq!(
+            placed,
+            [
+                place("AR", 0, 0),
+                place("AR", 0, 0),
+                place("AR", 2, 2),
+                place("AR", 2, 2),
+                place("AR", 2, 3),
+                place("AR", 2, 3),
+            ]
+        );
+    }
+
     /// Given a league listed before a lower one that names one of its clubs too,
     /// When the clubs are placed,
     /// Then that club is in the higher league, whichever is listed first.

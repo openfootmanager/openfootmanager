@@ -72,6 +72,32 @@ fn tied_halves_leave_only_declared_exchanges_in_the_country() {
     assert_eq!(participants(&renewed, "third"), ["a", "b", "c"]);
 }
 
+/// Given both tied halves offer x a place and have different last clubs,
+/// when closing also awards a place into opening, then closing still sorts
+/// first by id and sends r down, just as it did without the internal berth.
+#[test]
+fn an_internal_berth_cannot_change_which_half_decides_the_return() {
+    let opening = three("opening", 0, ["r", "p", "q"]);
+    let closing = three("closing", 0, ["p", "q", "r"]);
+    let mut lower = three("lower", 1, ["x", "y", "z"]);
+    for half in ["opening", "closing"] {
+        lower.berths.push(position_berth(half, 1, 1));
+    }
+    let mut leagues = [opening, closing, lower];
+    for linked in [false, true] {
+        if linked {
+            leagues[1].berths.push(position_berth("opening", 1, 1));
+        }
+        for order in ORDERS {
+            let renewed = check(in_order(&leagues, order), 3);
+            assert_eq!(participants(&renewed, "lower"), ["y", "z", "r"]);
+            for half in ["opening", "closing"] {
+                assert_eq!(participants(&renewed, half), ["p", "q", "x"]);
+            }
+        }
+    }
+}
+
 fn assert_one_external_feeder(from: &str, to: &str) {
     let mut opening = three("opening", 0, ["p", "q", "r"]);
     let mut closing = three("closing", 1, ["r", "p", "q"]);
