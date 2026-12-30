@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { GameStateData, PlayerData, TeamData } from "../../store/gameStore";
 import TrainingGroupsCard from "./TrainingGroupsCard";
-import { createSeasonContext } from "../../test-utils/factories";
+import { createSeasonContext, createTeam } from "../../test-utils/factories";
 
 const setTrainingGroupsMock = vi.fn();
 const setPlayerTrainingFocusMock = vi.fn();
@@ -13,6 +13,10 @@ vi.mock("../../hooks/usePositionGroups", async () => {
   return cannedPositionsModule();
 });
 
+vi.mock("../../hooks/useConditionBands", async () => {
+  const { cannedConditionBandsModule } = await import("../../test-utils/conditionBands");
+  return cannedConditionBandsModule();
+});
 vi.mock("../../services/trainingService", () => ({
   setTrainingGroups: (...args: unknown[]) => setTrainingGroupsMock(...args),
   setPlayerTrainingFocus: (...args: unknown[]) => setPlayerTrainingFocusMock(...args),
@@ -38,36 +42,6 @@ vi.mock("react-i18next", () => ({
     },
   }),
 }));
-
-function createTeam(overrides: Partial<TeamData> = {}): TeamData {
-  return {
-    id: "team-1",
-    name: "Alpha FC",
-    short_name: "ALP",
-    country: "GB",
-    city: "London",
-    stadium_name: "Alpha Ground",
-    stadium_capacity: 30000,
-    finance: 500000,
-    manager_id: "manager-1",
-    reputation: 50,
-    wage_budget: 50000,
-    transfer_budget: 250000,
-    season_income: 0,
-    season_expenses: 0,
-    formation: "4-4-2",
-    play_style: "Balanced",
-    training_focus: "Physical",
-    training_intensity: "Medium",
-    training_schedule: "Balanced",
-    founded_year: 1900,
-    colors: { primary: "#000000", secondary: "#ffffff" },
-    starting_xi_ids: [],
-    form: [],
-    history: [],
-    ...overrides,
-  };
-}
 
 function createPlayer(overrides: Partial<PlayerData> = {}): PlayerData {
   return {
@@ -171,6 +145,30 @@ describe("TrainingGroupsCard", () => {
   beforeEach(() => {
     setTrainingGroupsMock.mockReset();
     setPlayerTrainingFocusMock.mockReset();
+  });
+
+  /**
+   * Given a training group and a squad player at 72% condition
+   * When the card lists the squad below the group
+   * Then the percentage uses the backend's fair tone for the tiring band.
+   */
+  it("paints a player's condition in its backend band", () => {
+    render(
+      <TrainingGroupsCard
+        // The player rows are drawn once there is a group.
+        team={createTeam({
+          training_groups: [{ id: "grp-1", name: "Group 1", focus: "Physical", player_ids: [] }],
+        })}
+        onGameUpdate={vi.fn()}
+        roster={[createPlayer({ condition: 72 })]}
+        isSaving={false}
+        setIsSaving={vi.fn()}
+        trainingFocusIds={["Physical", "Technical", "Recovery"]}
+        trainingFocusIcons={{}}
+      />,
+    );
+
+    expect(screen.getByText("72%")).toHaveClass("text-tone-fair");
   });
 
   it("renders the empty groups state", () => {

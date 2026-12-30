@@ -1,0 +1,27 @@
+{
+  "club_id": "3098121a-7bc5-49ab-9ae5-f9c3fc97757a",
+  "club_matches_played": [
+    {
+      "away_goals": 3,
+      "away_team_id": "3098121a-7bc5-49ab-9ae5-f9c3fc97757a",
+      "date": "2026-07-31",
+      "home_goals": 0,
+      "home_team_id": "f685c7fa-fbac-4442-ad38-d3a4bbb8ec71",
+      "id": "19b14d86-d3f5-4e3c-9ab6-2180f974c481",
+      "matchday": 1
+    }
+  ],
+  "club_name": "Paris Étoile",
+  "date": "2026-08-01",
+  "days_advanced": 31,
+  "league_matches_played": 8,
+  "manager_name": "Fixture Manager",
+  "message_count": 14,
+  "player_count": 352,
+  "random_bytes_drawn": 11712,
+  "save_id": "9b783b8b-aaf6-4d49-af7d-9f89a13ab4d4",
+  "save_name": "Fixture Career",
+  "squad_count": 22,
+  "team_count": 16,
+  "user_version": 26
+}

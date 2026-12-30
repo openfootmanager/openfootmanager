@@ -47,7 +47,7 @@ pub(super) fn default_player_attributes() -> domain::player::PlayerAttributes {
     }
 }
 
-pub(super) fn make_bootstrap_test_game() -> Game {
+pub(crate) fn make_bootstrap_test_game() -> Game {
     let clock = GameClock::new(start_date_for_year(2032).unwrap());
     let manager = domain::manager::Manager::new(
         "mgr-user".to_string(),
@@ -158,7 +158,7 @@ pub(super) fn temp_pkg_dir(tag: &str) -> std::path::PathBuf {
     dir
 }
 
-pub(super) fn sample_stats_state() -> domain::stats::StatsState {
+pub(crate) fn sample_stats_state() -> domain::stats::StatsState {
     domain::stats::StatsState {
         player_matches: vec![PlayerMatchStatsRecord {
             fixture_id: "fixture-1".to_string(),
@@ -365,6 +365,7 @@ pub(super) fn make_historical_snapshot_world() -> WorldData {
     let mut archive = WorldHistoryArchive::default();
     archive.record_season_awards(HistoricalSeasonAwardsRecord {
         season: 2030,
+        competition_id: None,
         golden_boot: None,
         assist_king: None,
         player_of_year: None,
@@ -409,6 +410,7 @@ pub(super) fn make_historical_snapshot_world() -> WorldData {
         },
         extra_translations: std::collections::HashMap::new(),
         build_notices: Vec::new(),
+        anonymous_club_ids: std::collections::HashSet::new(),
         generation_seed: None,
     }
 }

@@ -144,4 +144,34 @@ describe("SegmentedControl", () => {
     );
     expect(screen.getAllByRole("radio").map((radio) => radio.tabIndex)).toEqual([0, -1, -1, -1]);
   });
+
+  /**
+   * Given a group that is disabled, with Normal chosen,
+   * when it renders and a disabled option is pressed,
+   * then every option is disabled, the chosen one is still shown, and nothing is reported.
+   */
+  it("keeps every option out of reach when disabled", () => {
+    const onChange = vi.fn();
+    render(
+      <>
+        <span id="speed-label">Speed</span>
+        <SegmentedControl
+          labelledBy="speed-label"
+          options={PACES}
+          value="normal"
+          onChange={onChange}
+          disabled
+        />
+      </>,
+    );
+
+    for (const radio of screen.getAllByRole("radio")) expect(radio).toBeDisabled();
+    // Nothing in it is a Tab stop, so a focus trap does not count it as the last one.
+    for (const radio of screen.getAllByRole("radio")) {
+      expect(radio).toHaveAttribute("tabindex", "-1");
+    }
+    expect(screen.getByRole("radio", { name: "Normal" })).toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: "Fast" }));
+    expect(onChange).not.toHaveBeenCalled();
+  });
 });

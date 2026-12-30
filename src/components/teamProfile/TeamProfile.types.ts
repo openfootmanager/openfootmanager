@@ -1,6 +1,6 @@
 import type { TFunction } from "i18next";
 
-import type { GameStateData, PlayerData, TeamData } from "../../store/gameStore";
+import type { GamePlayerData, GameStateData, TeamData } from "../../store/gameStore";
 
 export interface TeamProfileProps {
   team: TeamData;
@@ -30,8 +30,8 @@ export interface ClubLeagueStanding {
 export type LeagueStanding = ClubLeagueStanding["standing"];
 
 export interface TeamProfileViewModel {
-  roster: PlayerData[];
-  totalWages: number;
+  roster: GamePlayerData[];
+  totalWages: number | null;
   totalValue: number;
   manager: GameStateData["manager"] | null;
   leaguePos: number;

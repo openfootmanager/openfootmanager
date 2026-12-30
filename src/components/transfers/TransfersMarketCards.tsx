@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { formatVal, formatWeeklyWage } from "../../lib/helpers";
 import { visibleWageText } from "../../lib/playerKnowledge";
 import { naturalPositionOf } from "../../lib/positions";
-import type { PlayerData } from "../../store/gameStore";
+import type { GamePlayerData } from "../../store/gameStore";
 import ContextMenu from "../ContextMenu";
 import PlayerCard from "../PlayerCard";
 import { Badge, CardGrid } from "../ui";
@@ -12,7 +12,7 @@ import { PlayerOffersList } from "./TransfersPlayerOffers";
 import { TransferDealButton, transferPlayerRowModel } from "./TransfersPlayerRow";
 import type { TransfersMarketTableState } from "./TransfersMarketTable";
 
-type TransferPlayerCardProps = { state: TransfersMarketTableState; player: PlayerData };
+type TransferPlayerCardProps = { state: TransfersMarketTableState; player: GamePlayerData };
 
 /**
  * One market player as a card: what his table row shows (value and the wage the club may see,

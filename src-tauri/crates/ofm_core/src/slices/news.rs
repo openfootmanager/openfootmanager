@@ -142,6 +142,8 @@ mod tests {
         let mut game = game_on("2026-02-15");
         game.news = vec![
             article("digest", "2026-02-15T00:00:00+00:00"),
+            article("today_z", "2026-02-15T00:00:00Z"),
+            article("tomorrow_z", "2026-02-16T00:00:00Z"),
             article("future", "2026-06-03T12:00:00+00:00"),
         ];
 
@@ -149,11 +151,11 @@ mod tests {
         let ids: Vec<&str> = feed.articles.iter().map(|a| a.id.as_str()).collect();
 
         assert!(
-            ids.contains(&"digest"),
+            ids.contains(&"digest") && ids.contains(&"today_z"),
             "a same-day RFC3339 article must appear on its publication day"
         );
         assert!(
-            !ids.contains(&"future"),
+            !ids.contains(&"future") && !ids.contains(&"tomorrow_z"),
             "a future-dated RFC3339 article must still be hidden until its date"
         );
     }

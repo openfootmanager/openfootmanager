@@ -340,20 +340,25 @@ move fast because `release` is the thing that has to be trustworthy.
 
 ### Release workflows
 
-- `publish-nightly` runs on every push to `develop` and publishes **one release per build**,
-  tagged `nightly-<yyyymmdd>-<sha>`. It used to upsert a single rolling `nightly` tag, which meant
-  the releases page showed one entry whose date never advanced and no record existed of what
-  shipped on any given night.
-  Each build is created as a **draft** and only published once every platform in the matrix has
-  uploaded. A build that fails or is cancelled therefore leaves a draft nobody sees, instead of a
-  half-finished release sitting on the page looking complete.
-  Nothing prunes old nightlies — a build should not delete published releases on its own.
+- `publish-nightly` runs **once a day** at 03:00 UTC, and only when `develop` moved since the last
+  published nightly (a manual run always builds). It publishes **one release per build**, tagged
+  `nightly-<yyyymmdd>-<sha>`. It used to upsert a single rolling `nightly` tag, which meant the
+  releases page showed one entry whose date never advanced and no record existed of what shipped on
+  any given night.
+  Each build's **draft** is created once, before any platform starts, and every platform uploads to
+  it by release id: when each platform created the release itself, two finishing together made two
+  drafts for one tag. The draft is published only once every platform's installers are on it. A
+  build that fails or is cancelled has its draft deleted, so no half-finished release is ever left
+  on the page.
+  The newest 30 published nightlies are kept; older ones are deleted, release and tag, after each
+  publish. A stable `v…` release is never touched. `.github/scripts/nightly-releases.mjs` does all
+  of this, and also has the one-time `cleanup` (a dry run that prints the list and writes a plan;
+  `cleanup --apply <plan>` deletes exactly that plan).
 - `publish` runs on pushes to `release` and creates `v__VERSION__` as a non-prerelease, which
   is what gives the releases page its "Latest" badge.
 - The `*-release-manifest` workflows generate the download manifest consumed by the website.
-  `nightly-release-manifest.yml` is dispatch-only: `release: published` would fire when the first
-  of five platforms creates the release, and a manifest built then would describe assets that are
-  still uploading.
+  `nightly-release-manifest.yml` is dispatch-only: `finalize-nightly` dispatches it after it has
+  published the release, the one point at which the asset list is known to be final.
 
 ### Translations
 

@@ -1,10 +1,14 @@
 mod career_history;
 mod club_league;
+mod league_awards;
 mod player_statistics;
+mod season_letter;
 mod season_preview;
 use crate::game::Game;
+use crate::promotion::Direction;
 use crate::season_awards::compute_division_season_awards;
 use chrono::{DateTime, Datelike, Duration, Utc};
+pub(crate) use club_league::club_league_tables;
 pub use club_league::{club_league_table, club_league_table_in, followed_club, user_division};
 use domain::league::{
     CompetitionFormat, CompetitionScope, CompetitionType, FixtureStatus, League, StandingEntry,
@@ -13,15 +17,13 @@ use domain::manager::Manager;
 use domain::message::*;
 use domain::staff::{Staff, StaffAttributes, StaffRole};
 use domain::team::{FinancialTransaction, FinancialTransactionKind, TeamSeasonRecord};
-use season_preview::{division_phase, division_tier};
+use season_letter::{season_review_body, users_season_verdict};
+pub use season_preview::{division_phase, division_tier};
 use std::collections::HashSet;
 
 mod berths;
 pub(crate) mod season_calendar;
-use berths::{
-    apply_domestic_berth_promotion_relegation, apply_pyramid_promotion_relegation,
-    resolve_domestic_berth_fields,
-};
+pub(crate) use berths::table_zones;
 pub use berths::{
     berth_qualified_entrants, competition_has_incoming_berths, continental_qualified_entrants,
     resolve_continental_fields,
@@ -63,7 +65,7 @@ pub fn season_has_started(league: &League) -> bool {
 /// remain. Unlike `is_league_complete` this does not require a full schedule to
 /// be present — which makes it suitable for prize money / history distribution
 /// where we only want to skip leagues that are actively in-progress.
-fn is_league_season_ended(league: &League) -> bool {
+pub(crate) fn is_league_season_ended(league: &League) -> bool {
     season_has_started(league)
         && !league
             .fixtures
@@ -94,6 +96,15 @@ pub fn is_regenerated_at_rollover(competition: &League) -> bool {
             is_cup_edition_finished(competition)
         }
     }
+}
+
+/// The competitions a rollover now would leave running, with everything still counted for them.
+pub(crate) fn competitions_still_in_play(game: &Game) -> std::collections::HashSet<String> {
+    game.competitions_in_play()
+        .iter()
+        .filter(|competition| !is_regenerated_at_rollover(competition))
+        .map(|competition| competition.id.clone())
+        .collect()
 }
 
 /// A cup with nothing in it is a fresh one; otherwise it is finished once every tie is played.
@@ -522,7 +533,6 @@ fn regenerate_competitions_for_new_season(
     // continental field from final domestic standings and cup winners before
     // regeneration resets those standings.
     let berth_fields = resolve_continental_fields(game);
-    let domestic_berth_fields = resolve_domestic_berth_fields(game);
     let continental_entrants: std::collections::HashMap<String, Vec<String>> = game
         .competitions
         .iter()
@@ -542,8 +552,7 @@ fn regenerate_competitions_for_new_season(
         })
         .collect();
 
-    apply_pyramid_promotion_relegation(&mut game.competitions);
-    apply_domestic_berth_promotion_relegation(game, &domestic_berth_fields);
+    berths::move_clubs(&mut game.competitions);
 
     // Re-seed continental competitions with this season's qualified entrants
     // before regeneration resets their brackets. Done as a separate pass so
@@ -646,23 +655,39 @@ fn regenerate_competitions_for_new_season(
 /// and taking a new job calls this too — otherwise a manager appointed
 /// mid-career keeps a scope that never mentions their new club, and the day
 /// loop resolves their own matches through dormant simulation.
+///
+/// A competition is in scope only when its regions are too
+/// (`Game::competition_in_active_scope`), so each of the club's competitions
+/// brings the regions it needs, as at the career's start: a job in another
+/// region would otherwise leave the new league dormant (#1569). Either list,
+/// when empty, filters nothing and is left empty.
 pub fn refresh_user_competition_scope(game: &mut Game) {
-    if game.active_competition_ids.is_empty() {
-        return;
-    }
     let Some(team_id) = game.manager.team_id.clone() else {
         return;
     };
-    let joined: Vec<String> = game
+    let clubs_competitions: Vec<&domain::league::League> = game
         .competitions
         .iter()
-        .filter(|competition| {
-            competition.participant_ids.contains(&team_id)
-                && !game.active_competition_ids.contains(&competition.id)
-        })
-        .map(|competition| competition.id.clone())
+        .filter(|competition| Game::club_takes_part_in(competition, &team_id))
         .collect();
-    game.active_competition_ids.extend(joined);
+    let joined: Vec<String> = clubs_competitions
+        .iter()
+        .map(|competition| competition.id.clone())
+        .filter(|id| !game.active_competition_ids.contains(id))
+        .collect();
+    let mut regions: Vec<String> = clubs_competitions
+        .iter()
+        .flat_map(|competition| crate::world::competition_required_region_ids(competition))
+        .filter(|region| !game.active_region_ids.contains(region))
+        .collect();
+    regions.sort();
+    regions.dedup();
+    if !game.active_competition_ids.is_empty() {
+        game.active_competition_ids.extend(joined);
+    }
+    if !game.active_region_ids.is_empty() {
+        game.active_region_ids.extend(regions);
+    }
 }
 
 /// Decide what the upcoming season's international calendar looks like:
@@ -804,22 +829,20 @@ fn notify_user_division_change(
         return;
     }
 
-    // Rank decides direction, but two divisions can share a rank — a berth
-    // moves clubs into its target, and nothing makes a target outrank its
-    // feeder. Treat a move along a berth as the promotion it is, rather than
-    // telling a champion they have been relegated.
-    let new_division_id = new_division.id.clone();
-    let promoted_by_berth = game
+    let via_berth = game
         .competitions
         .iter()
         .find(|competition| competition.id == old_division_id)
         .is_some_and(|old_division| {
             old_division.berths.iter().any(|berth| {
-                berth.target == new_division_id
+                berth.target == new_division.id
                     && matches!(berth.rule, domain::league::BerthRule::PositionRange { .. })
             })
         });
-    let promoted = new_division.priority < old_priority || promoted_by_berth;
+    let kind = match Direction::between(old_priority, new_division.priority, via_berth) {
+        Direction::Up => "promotion",
+        Direction::Down => "relegation",
+    };
     let division_name = new_division.name.clone();
     // A generated division's stored name is an English template; its key, country and edition let
     // the frontend name it in the player's language (a hand-made division has no key).
@@ -830,7 +853,6 @@ fn notify_user_division_change(
     // The renewed edition's own label: a delayed edition renews to the calendar year, which is not
     // always last season plus one.
     let renewed_season = new_division.season;
-    let kind = if promoted { "promotion" } else { "relegation" };
     let msg_id = format!("{kind}_{renewed_season}");
     if crate::inbox::already_emitted(game, &msg_id) {
         return;
@@ -872,16 +894,15 @@ fn notify_user_division_change(
     crate::inbox::emit(game, message);
 }
 
-/// Process end-of-season: record history, compute awards, reset stats, generate next season.
-/// Returns a summary struct for the frontend to display.
-/// What a season's end does to squads: players age and some retire, every AI
-/// club rebuilds before the new season rather than on its next review day — a
-/// summer's retirements can take several players from one club at once — and
-/// then every club takes its youth intake. The intake comes last so the rebuild
-/// cannot promote a youngster on the day he joins: academy promotion goes by
-/// rating, and nothing else would stop a fifteen-year-old being picked.
+/// Development runs once at each rollover, after the career snapshots. Retirement
+/// waits for the playing league to finish, for at most one rollover. Staff age out
+/// here too. Several players can leave one club at once, so every AI club
+/// rebuilds immediately. Youth intake comes last so a club cannot promote
+/// a fifteen-year-old on the day he joins based on his rating alone.
 pub fn apply_season_end_squad_turnover(game: &mut Game, date: chrono::NaiveDate, season: u32) {
     crate::aging::apply_seasonal_aging(game, date, season);
+    crate::staff_retirement::apply_staff_retirement(game, date);
+    crate::ai_staff_hiring::hire_for_every_ai_club(game);
     game.last_season_rollover_on = Some(date.format("%Y-%m-%d").to_string());
     crate::ai_contracts::plan_every_ai_squad(game);
     crate::youth_intake::apply_youth_intake(game, date, season);
@@ -920,6 +941,7 @@ pub fn backfill_last_season_rollover(game: &mut Game) -> bool {
     game.last_season_rollover_on.is_some()
 }
 
+/// Record the season, settle the squads and renew completed competitions.
 pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     // Before any competition is regenerated: a home fixture played since the last Monday is paid
     // now, while it is still in the calendar, and the Monday after the rollover pays nothing twice.
@@ -1014,6 +1036,9 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
         total_teams: final_standings.len() as u32,
         season_awards: awards.clone(),
     };
+
+    // 3b. Keep every finished league's award winners while their stats are still there.
+    league_awards::record_finished_leagues(game);
 
     // 4. Record team season history, pay prize money, and update reputation for
     //    every league division — not just the user's competition — so the whole
@@ -1112,6 +1137,11 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
 
     crate::transfers::fold_settled_spend_into_unrenewed_limits(game, &renewed_envelope_clubs);
     apply_season_end_squad_turnover(game, game.clock.current_date.date_naive(), season);
+    // After the turnover, so the squad each club's budget is set from is the one it starts the next
+    // season with.
+    crate::ai_wage_budget::restamp_ai_wage_budgets(game);
+    // The player's club answers to the same income, and is told.
+    crate::wage_budget_income::trim_users_wage_budget(game);
 
     player_statistics::reset_for_new_season(game);
 
@@ -1131,6 +1161,8 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
             .map(|t| t.name.clone())
             .unwrap_or_default();
         let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let board_stint =
+            crate::board_state::open_stint_id(&game.board, &game.manager.id, &user_team_id);
         crate::manager_records::credit_league_season(
             &mut game.manager,
             &crate::manager_records::LeagueSeason {
@@ -1141,14 +1173,28 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
                 lost: standing.lost,
                 position: user_position,
                 on: &today,
+                board_stint,
             },
         );
     }
 
     // 6b. Evaluate board objectives and adjust satisfaction
     let obj_delta = crate::board_objectives::evaluate_objectives(game);
-    let new_sat = (game.manager.satisfaction as i16 + obj_delta as i16).clamp(0, 100) as u8;
+    let before = game.manager.satisfaction;
+    let new_sat = (before as i16 + obj_delta as i16).clamp(0, 100) as u8;
     game.manager.satisfaction = new_sat;
+    // A legacy season's objectives judge the season's results, as the review does a mandate's.
+    if let Some(stint_id) =
+        crate::board_state::open_stint_id(&game.board, &game.manager.id, &user_team_id)
+    {
+        crate::board_state::record_pressure(
+            game,
+            stint_id,
+            domain::board::PressureCause::Review,
+            i32::from(new_sat) - i32::from(before),
+            new_sat,
+        );
+    }
     // The user's manager is also listed in `game.managers`, where the managers list and a live
     // match's AI profile read him; bring that copy up to the season just credited now, not at the
     // next day's sync.
@@ -1156,8 +1202,12 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     // Clear objectives for next season (will be regenerated on first process_day)
     game.board_objectives.clear();
 
-    // 6c. Clear old news articles from the previous season
-    game.news.clear();
+    // 6c. Clear old news articles from the previous season. A press conference about a match that
+    //     stays in the game (a cup with a tie still to play) is kept: its article is what stops a
+    //     second one.
+    let mut news = std::mem::take(&mut game.news);
+    news.retain(|article| crate::news::press_conference::is_about_a_kept_match(game, article));
+    game.news = news;
 
     // 6d. Publish the season awards ceremony article (skipped when no marquee winners)
     // The ceremony is of the user's league, so a manager who follows none has none to read.
@@ -1167,6 +1217,13 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     {
         game.news.push(article);
     }
+
+    // 6e. Close the board's forecasts with the real tables, and drop the stints too old to keep.
+    //     Before step 7, which regenerates the competitions and with them their standings.
+    crate::board_expectations::close_completed_editions(game);
+    crate::board_state::prune_stints(game, season);
+    // A new season opens a new finance envelope on every stint still running.
+    crate::finances::open_new_season_envelopes(game);
 
     // 7. Roll every competition over to the next season, applying domestic
     //    promotion/relegation, and keep the legacy `league` slot in sync.
@@ -1178,6 +1235,8 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
         rollover_division(game).map(|division| (division.id.clone(), division.priority));
     regenerate_competitions_for_new_season(game, next_season, rollover_anchor);
     notify_user_division_change(game, user_division_before, &last_fixture_date);
+    // After the competitions move on, so the warning is keyed to the season a load reads (#1555).
+    crate::squad_floor::warn_users_club_after_the_rollover(game);
 
     // The preview is of the user's division as the new season has it, after promotion and
     // relegation (#1179).
@@ -1224,30 +1283,15 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
 
     let msg_id = format!("season_end_{}", season);
     if employed && !crate::inbox::already_emitted(game, &msg_id) {
-        let (body_key, mut i18n_params) = if user_position == 1 {
-            let mut p = std::collections::HashMap::new();
-            p.insert("team".to_string(), user_team_name.clone());
-            p.insert("points".to_string(), summary.user_points.to_string());
-            ("be.msg.seasonReview.body.champion", p)
-        } else if user_position <= 4 {
-            let mut p = std::collections::HashMap::new();
-            p.insert("team".to_string(), user_team_name.clone());
-            p.insert("position".to_string(), user_position.to_string());
-            p.insert("points".to_string(), summary.user_points.to_string());
-            ("be.msg.seasonReview.body.topFour", p)
-        } else if user_position <= summary.total_teams / 2 {
-            let mut p = std::collections::HashMap::new();
-            p.insert("team".to_string(), user_team_name.clone());
-            p.insert("position".to_string(), user_position.to_string());
-            p.insert("points".to_string(), summary.user_points.to_string());
-            ("be.msg.seasonReview.body.midTable", p)
-        } else {
-            let mut p = std::collections::HashMap::new();
-            p.insert("team".to_string(), user_team_name.clone());
-            p.insert("position".to_string(), user_position.to_string());
-            p.insert("points".to_string(), summary.user_points.to_string());
-            ("be.msg.seasonReview.body.lowerHalf", p)
-        };
+        let body_key = season_review_body(
+            users_season_verdict(game, &user_team_id, season),
+            user_position,
+            summary.total_teams,
+        );
+        let mut i18n_params = std::collections::HashMap::new();
+        i18n_params.insert("team".to_string(), user_team_name.clone());
+        i18n_params.insert("position".to_string(), user_position.to_string());
+        i18n_params.insert("points".to_string(), summary.user_points.to_string());
         i18n_params.insert("season".to_string(), season.to_string());
 
         let msg = InboxMessage::new(
@@ -1319,6 +1363,8 @@ pub fn advance_to_next_season(game: &mut Game) -> Result<EndOfSeasonSummary, Str
 
     let summary = process_end_of_season(game);
     crate::firing::check_manager_firing(game);
+    // After the season's sackings, so a board is judged on the season it saw (#1514).
+    crate::board_judgement::drift_toward_neutral(game);
     crate::inbox_archive::archive_old_mail(game);
     Ok(summary)
 }
@@ -2332,6 +2378,96 @@ mod tests {
             at(2035, 7, 1),
             4,
         );
+    }
+
+    /// Given a coach of 80 at a club and the season's end on 30 June 2030
+    /// When the season's squad turnover runs
+    /// Then he has retired, as part of that turnover: the rollover is where staff age out.
+    #[test]
+    fn the_season_end_retires_the_staff_who_are_due() {
+        let mut game = calendar_game(at(2030, 6, 30));
+        game.teams.push(domain::team::Team::new(
+            "ai".into(),
+            "AI FC".into(),
+            "AI".into(),
+            "ENG".into(),
+            "City".into(),
+            "Ground".into(),
+            10_000,
+        ));
+        let mut coach = Staff::new(
+            "old-coach".into(),
+            "Old".into(),
+            "Coach".into(),
+            "1950-01-01".into(),
+            StaffRole::Coach,
+            StaffAttributes {
+                coaching: 50,
+                judging_ability: 50,
+                judging_potential: 50,
+                physiotherapy: 50,
+            },
+        );
+        coach.team_id = Some("ai".into());
+        game.staff.push(coach);
+
+        apply_season_end_squad_turnover(
+            &mut game,
+            chrono::NaiveDate::from_ymd_opt(2030, 6, 30).unwrap(),
+            2030,
+        );
+
+        assert!(game.staff.iter().all(|staff| staff.id != "old-coach"));
+    }
+
+    /// Given an AI club whose only coach is 80, and a younger coach on the market
+    /// When the season's squad turnover runs
+    /// Then the old coach has retired and the club has the market's coach in his place the same
+    ///      day: it does not wait a week for its review.
+    #[test]
+    fn the_season_end_fills_the_post_a_retirement_left() {
+        let mut game = calendar_game(at(2030, 6, 30));
+        let mut ai_club = domain::team::Team::new(
+            "ai".into(),
+            "AI FC".into(),
+            "AI".into(),
+            "ENG".into(),
+            "City".into(),
+            "Ground".into(),
+            10_000,
+        );
+        ai_club.wage_budget = 1_000_000;
+        game.teams.push(ai_club);
+        let coach = |id: &str, born: &str, club: Option<&str>| {
+            let mut staff = Staff::new(
+                id.into(),
+                "Some".into(),
+                id.into(),
+                born.into(),
+                StaffRole::Coach,
+                StaffAttributes {
+                    coaching: 60,
+                    judging_ability: 50,
+                    judging_potential: 50,
+                    physiotherapy: 50,
+                },
+            );
+            staff.wage = 100;
+            staff.team_id = club.map(str::to_string);
+            staff
+        };
+        game.staff.push(coach("old", "1950-01-01", Some("ai")));
+        game.staff.push(coach("young", "1990-01-01", None));
+
+        apply_season_end_squad_turnover(
+            &mut game,
+            chrono::NaiveDate::from_ymd_opt(2030, 6, 30).unwrap(),
+            2030,
+        );
+
+        assert!(game.staff.iter().all(|staff| staff.id != "old"));
+        let young = game.staff.iter().find(|staff| staff.id == "young").unwrap();
+        assert_eq!(young.team_id.as_deref(), Some("ai"));
     }
 
     /// Given a season that ends on 30 May 2027

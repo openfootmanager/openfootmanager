@@ -15,6 +15,16 @@ use domain::team::Team;
 /// from players no older.
 pub const YOUTH_ACADEMY_MAX_AGE: i32 = 21;
 
+/// Whether a player born on `date_of_birth` is young enough for the youth academy on `today`:
+/// the one age rule, for the command that moves him there and the screen that offers it. `None`
+/// for a date that cannot be read.
+pub fn young_enough_for_youth_academy(
+    date_of_birth: &str,
+    today: chrono::NaiveDate,
+) -> Option<bool> {
+    domain::age::age_on(today, date_of_birth).map(|age| age <= YOUTH_ACADEMY_MAX_AGE)
+}
+
 /// Decide which jersey number `player` should wear at `team`.
 ///
 /// * If the player's current jersey is free at `team`, returns it (no churn).

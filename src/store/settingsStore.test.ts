@@ -23,6 +23,10 @@ const DEFAULT_SETTINGS = {
   sidebar_collapsed: false,
   skip_shootout_picker: false,
   list_view: "table",
+  online_features: false,
+  auto_update_check: false,
+  auto_update_install: false,
+  generate_player_portraits: true,
 } as const;
 
 const SUPPORTED_CURRENCIES = [

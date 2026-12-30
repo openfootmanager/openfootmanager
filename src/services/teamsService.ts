@@ -52,8 +52,11 @@ export interface TeamCardManager {
 export interface TeamCard {
   team: TeamCardTeam;
   roster_size: number;
-  /** Null for a club outside the manager's division: the club does not know that squad. */
-  avg_ovr: number | null;
+  /**
+   * Club OVR (`club_rating`). Null for a club outside the manager's division (the club does not
+   * know that squad) and for a club that cannot field eleven.
+   */
+  club_ovr: number | null;
   total_value: number;
   league_pos: number;
   standing: TeamStanding | null;

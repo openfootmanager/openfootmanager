@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
 use super::definitions::{TeamColorsDef, TeamDef};
+use super::division_spread::{DivisionPlace, places_in_foundations};
 
 /// Naming conventions drive the club-name patterns used for a nation, giving
 /// each footballing culture its own flavour (United/City vs CF/Real vs Calcio…).
@@ -468,6 +469,24 @@ fn reputation_center(strength: u8, index: usize, total: usize) -> u32 {
     top - span * (index as u32) / (total as u32 - 1)
 }
 
+/// Where each club of [`generate_club_defs`] plays once a career has built its leagues. A nation the
+/// config names twice, in any spelling, is one nation there: its clubs share the leagues.
+/// [`WorldGenConfig::clubs_per_division`] only sets how many clubs a nation has.
+pub(super) fn division_places(defs: &[TeamDef]) -> Vec<Option<DivisionPlace>> {
+    let clubs: Vec<(String, u32)> = defs
+        .iter()
+        .map(|def| {
+            let [low, high] = super::reputation_range_of(def);
+            (super::club_nation(&def.country), low.midpoint(high))
+        })
+        .collect();
+    places_in_foundations(
+        clubs
+            .iter()
+            .map(|(nation, reputation)| (nation.as_str(), *reputation)),
+    )
+}
+
 /// Build the team definitions for a whole world from a config.
 /// Generate every club definition a config calls for.
 ///
@@ -536,13 +555,14 @@ pub fn generate_club_defs(config: &WorldGenConfig, rng: &mut impl Rng) -> Vec<Te
 mod tests {
     use super::*;
     use crate::nations;
+    use crate::world::TOP_DIVISION_SIZE;
 
     #[test]
     fn standard_config_gives_every_nation_a_full_pyramid() {
         let config = WorldGenConfig::standard();
         for nation in &config.nations {
             let expected = config.clubs_per_division * nation.tiers;
-            let mut rng = rand::rng();
+            let mut rng = crate::seed::rng_from_u64(597);
             let defs = generate_club_defs(
                 &WorldGenConfig {
                     nations: vec![nation.clone()],
@@ -562,7 +582,7 @@ mod tests {
 
     #[test]
     fn club_names_are_unique_within_a_nation() {
-        let mut rng = rand::rng();
+        let mut rng = crate::seed::rng_from_u64(597);
         let defs = generate_club_defs(&WorldGenConfig::standard(), &mut rng);
         for nation in WorldGenConfig::standard().nations {
             let names: Vec<&str> = defs
@@ -608,6 +628,59 @@ mod tests {
         }
     }
 
+    /// Given the shipped nations, some of one division and some of two,
+    /// When the clubs and their places are generated,
+    /// Then place `i` is club `i`'s: its own nation, and a lower division never above a higher one.
+    #[test]
+    fn a_clubs_place_is_in_its_own_nation_and_division() {
+        let config = WorldGenConfig::standard();
+        let mut rng = crate::seed::rng_from_u64(1524);
+        let defs = generate_club_defs(&config, &mut rng);
+
+        let places = division_places(&defs);
+
+        assert_eq!(places.len(), defs.len());
+        for (index, (def, place)) in defs.iter().zip(&places).enumerate() {
+            let place = place.as_ref().expect("every generated club has a division");
+            assert_eq!(place.pyramid, def.country);
+            let first_of_nation = defs
+                .iter()
+                .position(|other| other.country == def.country)
+                .expect("the club's own nation");
+            let expected = (index - first_of_nation) / TOP_DIVISION_SIZE;
+            assert_eq!(place.level as usize, expected, "{}", def.name);
+        }
+    }
+
+    /// Given a player's own nations file whose divisions are not a career's twenty clubs: two of
+    ///       ten, and one of thirty,
+    /// When its clubs are placed,
+    /// Then they are where the career will put them: the twenty in one league, the thirty in a
+    ///      league of twenty and one of ten.
+    #[test]
+    fn clubs_are_placed_in_the_leagues_a_career_builds() {
+        for (clubs_per_division, tiers, leagues) in [(10, 2, vec![20]), (30, 1, vec![20, 10])] {
+            let mut config = WorldGenConfig::standard();
+            config.nations.truncate(1);
+            config.nations[0].tiers = tiers;
+            config.clubs_per_division = clubs_per_division;
+
+            let defs = generate_club_defs(&config, &mut crate::seed::rng_from_u64(1524));
+
+            let levels: Vec<u32> = division_places(&defs)
+                .into_iter()
+                .map(|place| place.expect("every generated club has a division").level)
+                .collect();
+
+            let expected: Vec<u32> = leagues
+                .iter()
+                .enumerate()
+                .flat_map(|(level, &clubs)| std::iter::repeat_n(level as u32, clubs))
+                .collect();
+            assert_eq!(levels, expected, "{tiers} of {clubs_per_division}");
+        }
+    }
+
     #[test]
     fn reputation_descends_down_the_pyramid() {
         let top = reputation_center(5, 0, 40);
@@ -618,7 +691,7 @@ mod tests {
 
     #[test]
     fn short_codes_are_three_uppercase_letters() {
-        let mut rng = rand::rng();
+        let mut rng = crate::seed::rng_from_u64(597);
         let defs = generate_club_defs(&WorldGenConfig::compact(), &mut rng);
         for def in &defs {
             assert_eq!(def.short_name.chars().count(), 3, "{}", def.name);
@@ -653,7 +726,7 @@ mod tests {
             .find(|nation| nation.code == "BR")
             .expect("BR is a generation nation")
             .clone();
-        let mut rng = rand::rng();
+        let mut rng = crate::seed::rng_from_u64(597);
         let defs = generate_club_defs(
             &WorldGenConfig {
                 clubs_per_division: 20,

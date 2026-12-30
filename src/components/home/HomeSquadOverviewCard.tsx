@@ -1,6 +1,8 @@
 import { AlertTriangle, Dumbbell } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { visibleRatingText } from "../../lib/playerKnowledge";
+import type { TrainingFocus } from "../../store/generated/TrainingFocus";
 import type { RatedTone } from "../../store/types";
 import { Card, CardBody, CardHeader, ProgressBar } from "../ui";
 
@@ -9,19 +11,20 @@ interface HomeSquadOverviewCardProps {
   avgCondition: number | null;
   /** The backend's tone for the average; null leaves its bar neutral. */
   avgConditionTone: RatedTone | null;
-  avgOvr: number;
+  /** Null until the backend answers, and for a club that cannot field eleven. */
+  clubOvr: number | null;
   exhaustedCount: number;
   scheduleIcon: React.ReactNode;
   scheduleColorClass: string;
   scheduleLabel: string;
-  focus: string;
+  focus: TrainingFocus;
   onNavigate?: (tab: string) => void;
 }
 
 export default function HomeSquadOverviewCard({
   avgCondition,
   avgConditionTone,
-  avgOvr,
+  clubOvr,
   exhaustedCount,
   scheduleIcon,
   scheduleColorClass,
@@ -66,9 +69,11 @@ export default function HomeSquadOverviewCard({
           />
 
           <div className="flex items-center justify-between mt-1">
-            <span className="text-xs text-gray-500 dark:text-gray-400">{t("home.avgOvr")}</span>
+            <span className="text-xs text-gray-500 dark:text-gray-400">
+              {t("clubRating.label")}
+            </span>
             <span className="font-heading font-bold text-sm text-gray-800 dark:text-gray-100">
-              {avgOvr}
+              {visibleRatingText(clubOvr)}
             </span>
           </div>
 

@@ -6,6 +6,11 @@
 //! names it. `src/utils/backendTextGolden.json` holds the two sides to the same text.
 
 use super::{english, interpolate, resolve, Params};
+use domain::league::{Fixture, FixtureCompetition, League};
+use ofm_core::end_of_season::{
+    division_phase as division_phase_of, division_tier as division_tier_of,
+};
+use ofm_core::game::Game;
 
 const DIVISION_CHANGE_SUBJECTS: [&str; 2] =
     ["be.msg.promotion.subject", "be.msg.relegation.subject"];
@@ -26,6 +31,8 @@ const PHASE_CLOSING: &str = "tournaments.competitions.phaseClosing";
 /// parts a template can read.
 struct NamedCompetition<'a> {
     stored: &'a str,
+    /// The text a package gives the key, for one the game has none for.
+    package_text: Option<&'a str>,
     name_key: &'a str,
     country_id: Option<&'a str>,
     season: Option<String>,
@@ -47,6 +54,7 @@ pub(super) fn apply_message(subject_key: Option<&str>, params: &mut Params) {
     };
     let name = display_name(&NamedCompetition {
         stored: params.get("division").map_or("", String::as_str),
+        package_text: None,
         name_key,
         country_id: params.get("divisionCountry").map(String::as_str),
         season: season_year(params.get("divisionSeason")),
@@ -69,6 +77,7 @@ pub(super) fn apply_article(body_key: Option<&str>, params: &mut Params) {
     if let Some(name_key) = params.get("competitionKey").filter(|key| !key.is_empty()) {
         let name = display_name(&NamedCompetition {
             stored: params.get("competition").map_or("", String::as_str),
+            package_text: None,
             name_key,
             country_id: params.get("competitionCountry").map(String::as_str),
             season: season_year(params.get("competitionSeason")),
@@ -88,13 +97,62 @@ pub(super) fn apply_article(body_key: Option<&str>, params: &mut Params) {
     }
 }
 
+/// `getFixtureDisplayLabel` in `src/lib/fixtures.ts` for the kinds that are no competition's, and
+/// the competition's own name for the rest.
+pub(super) fn of_fixture(game: &Game, competition: &League, fixture: &Fixture) -> String {
+    let label = match fixture.competition {
+        FixtureCompetition::Friendly => "season.friendly",
+        FixtureCompetition::PreseasonTournament => "season.preseasonTournament",
+        FixtureCompetition::League
+        | FixtureCompetition::Cup
+        | FixtureCompetition::ContinentalClub
+        | FixtureCompetition::InternationalClub
+        | FixtureCompetition::InternationalNation
+        | FixtureCompetition::FriendlyCup => return of(competition, game),
+    };
+    resolve(Some(label), label, &Params::new())
+}
+
+/// A competition's name as the screens show it (`competitionDisplayName`), in English: the stored
+/// name of a generated one is a template, and two countries' second divisions would read alike.
+fn of(competition: &League, game: &Game) -> String {
+    let name_key = competition.name_key.as_deref().unwrap_or_default();
+    display_name(&NamedCompetition {
+        stored: &competition.name,
+        package_text: package_text(game, name_key),
+        name_key,
+        country_id: competition.country_id.as_deref(),
+        season: Some(competition.season.to_string()),
+        tier: division_tier_of(competition).map(i64::from),
+        phase: division_phase_of(competition),
+    })
+}
+
+/// The English text the career's packages give `key`. The screens read it only for a key the game
+/// has no text for (`src/lib/extraTranslations.ts`), and so does [`display_name`]. A regional
+/// English (`en-us`) is English there, and here; plain `en` is read first.
+fn package_text<'a>(game: &'a Game, key: &str) -> Option<&'a str> {
+    let mut bundles: Vec<_> = game
+        .extra_translations
+        .iter()
+        .filter(|(locale, _)| locale.split(['-', '_']).next() == Some("en"))
+        .collect();
+    bundles.sort_by(|a, b| a.0.cmp(b.0));
+    bundles.into_iter().find_map(|(_, bundle)| {
+        key.split('.')
+            .try_fold(bundle, |texts, part| texts.get(part))?
+            .as_str()
+    })
+}
+
 /// `competitionDisplayName` for a name key, in English: the key's text with the season, the
 /// country's name and the tier filled in, and the phase of a split-season division after it. A
 /// stored name stands when there is no key, when a `...tierDivision` key has no tier to name, or
-/// when the locale file has no text for the key.
+/// when neither the locale file nor a package has text for the key.
 fn display_name(competition: &NamedCompetition) -> String {
     let NamedCompetition {
         stored,
+        package_text,
         name_key,
         country_id,
         season,
@@ -124,7 +182,9 @@ fn display_name(competition: &NamedCompetition) -> String {
         "tier".to_string(),
         tier.map(|tier| tier.to_string()).unwrap_or_default(),
     );
-    let template = english().get(*name_key).map_or(*stored, String::as_str);
+    let template = english()
+        .get(*name_key)
+        .map_or(package_text.unwrap_or(stored), String::as_str);
     let name = interpolate(template, &params, false).trim().to_string();
     let phase_key = match *phase {
         Some("opening") => PHASE_OPENING,

@@ -1,0 +1,1157 @@
+//! What leaves the backend of a player's potential: nothing.
+//!
+//! A player's potential is the game's hidden truth. The club may read an opinion of it, a range,
+//! on his profile (`player_knowledge::potential_opinion`), and never the number, its own players
+//! included (maintainer, 21 Oct). The true value stays where the game needs it: in the live game
+//! and in the save.
+//!
+//! So `Game` serializes its players, and the youth prospects its messages carry, with potential 0
+//! (`players_for_reader`, `messages_for_reader`). `Game`'s JSON is only ever a copy
+//! for a reader (the screens, every command that returns it or a response that embeds it, and the
+//! MCP game-state dumps), never the save: the database stores players and message contexts
+//! through their own types (`db::repositories`), and a legacy JSON save is only ever read. Doing it
+//! in the serializer means a new path to the screens cannot leak by forgetting to redact.
+//!
+//! Outside a `Game`, the club's own squad uses `without_potential`, the archive uses
+//! [`ReaderPlayer::archived`], and the inbox and its archive use `message_for_readers`.
+//!
+//! The one reader who needs the truth is the harness that checks a save against the live game
+//! (`truthful_value`).
+//!
+//! **Who the copy is for.** `Game`'s serializer (`serialize_game`) writes for the reader already
+//! set, if one is, and otherwise for the manager's club. The setting lives in a thread-local for
+//! the length of one synchronous `serialize` call, behind a guard that restores the reader before
+//! it, so a nested or unwinding call leaves nothing behind. The club's copy writes each player as
+//! a [`ReaderPlayer`]: his rating and attributes only when the club knows him, his current
+//! and recorded wages only when [`VisibleWage`] gives an exact figure. Game's players
+//! written with no reader set (the derived serializer called directly) are written for no club at
+//! all, so everyone is unknown: never as the truth, and never with a rival's rating.
+//! A raw `Player` serializes as he is, so new reader paths must project him too.
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
+use domain::contract_ledger::{ContractSource, ReleaseReason};
+use domain::message::InboxMessage;
+use domain::player::{
+    ActiveLoan, CareerEntry, Footedness, Injury, LoanOffer, Player, PlayerAttributes, PlayerMedia,
+    PlayerMoraleCore, PlayerMovementEntry, PlayerMovementKind, PlayerSeasonStats, PlayerTrait,
+    Position, SquadRole, TransferOffer,
+};
+use domain::team::TrainingFocus;
+use serde::Serialize;
+use serde::ser::{SerializeSeq, Serializer};
+use ts_rs::TS;
+
+use crate::game::Game;
+use crate::player_knowledge::{KnowledgeView, PlayerKnowledge, VisibleWage, knows_rating};
+
+/// Who a game's JSON is being written for.
+#[derive(Clone)]
+enum Reader {
+    /// The manager's club, with what it knows of each player: what every screen and MCP tool
+    /// receives.
+    Club(Rc<KnowledgeView>),
+    /// The save harness and the developers' dump: every player as the game holds him.
+    Truthful,
+}
+
+thread_local! {
+    static READER: RefCell<Option<Reader>> = const { RefCell::new(None) };
+}
+
+/// The reader set for as long as the scope lives; dropping it restores the one before.
+///
+/// Not `Send`: a scope held across an `.await` could be dropped on another worker thread, restoring
+/// that thread's reader and leaving this one's set. As it is, such a future fails to compile.
+struct ReaderScope {
+    previous: Option<Reader>,
+    _not_send: std::marker::PhantomData<*const ()>,
+}
+
+impl ReaderScope {
+    fn enter(reader: Reader) -> Self {
+        Self {
+            previous: READER.with(|current| current.replace(Some(reader))),
+            _not_send: std::marker::PhantomData,
+        }
+    }
+}
+
+impl Drop for ReaderScope {
+    fn drop(&mut self) {
+        let previous = self.previous.take();
+        READER.with(|current| *current.borrow_mut() = previous);
+    }
+}
+
+/// The reader set now, cloned out so no borrow is held while anything is written: writing
+/// re-enters (a game inside a response, a scope inside a scope).
+fn current_reader() -> Option<Reader> {
+    READER.with(|current| current.borrow().clone())
+}
+
+fn writes_the_truth() -> bool {
+    matches!(current_reader(), Some(Reader::Truthful))
+}
+
+/// `Game`'s serializer (`impl Serialize for Game`): the game written for the reader already set,
+/// or else for the manager's club, through the derived serializer.
+pub(crate) fn serialize_game<S: Serializer>(game: &Game, serializer: S) -> Result<S::Ok, S::Error> {
+    let _scope = current_reader()
+        .is_none()
+        .then(|| ReaderScope::enter(Reader::Club(Rc::new(KnowledgeView::of(game)))));
+    // The derived serializer, an inherent function (`remote = "Self"` on `Game`); the trait method
+    // would come back here.
+    Game::serialize(game, serializer)
+}
+
+// Competition fields are borrowed so adding the projection never copies fixture histories.
+#[derive(Serialize, TS)]
+pub(crate) struct ReaderCompetition<'a> {
+    #[serde(flatten)]
+    league: &'a domain::league::League,
+    zones: crate::promotion::TableZones,
+}
+
+pub(crate) fn competitions_for_reader<S: Serializer>(
+    competitions: &[domain::league::League],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    if writes_the_truth() {
+        return competitions.serialize(serializer);
+    }
+    let mut seq = serializer.serialize_seq(Some(competitions.len()))?;
+    for (league, zones) in competitions
+        .iter()
+        .zip(crate::end_of_season::table_zones(competitions))
+    {
+        seq.serialize_element(&ReaderCompetition { league, zones })?;
+    }
+    seq.end()
+}
+
+/// What a reader never receives of a player: his potential, and the Wonderkid tag the game reads off
+/// it (`player_rating::qualifies_for_wonderkid`), which would tell the true potential in one bit.
+/// The club's own verdict reaches the profile as `PotentialOpinion::wonderkid` instead.
+fn redact(player: &mut Player) {
+    player.potential = 0;
+    player.traits.retain(|tag| *tag != PlayerTrait::Wonderkid);
+    // Each season's record of it too (`CareerEntry::potential`).
+    for season in &mut player.career {
+        season.potential = None;
+    }
+}
+
+/// `player` as a reader may receive him: everything but his potential, which reads 0, and the
+/// Wonderkid tag read from it (`redact`).
+pub fn without_potential(mut player: Player) -> Player {
+    redact(&mut player);
+    player
+}
+
+/// `Game.players` for a reader. Each player is copied one at a time, so the copy never holds more
+/// than one player beside the game. In the truthful scope, the players as they are.
+pub(crate) fn players_for_reader<S: Serializer>(
+    players: &[Player],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    let view = match current_reader() {
+        Some(Reader::Truthful) => return players.serialize(serializer),
+        Some(Reader::Club(view)) => view,
+        // Nobody said who is reading: the view of no club, so everyone is unknown.
+        None => Rc::new(KnowledgeView::of_nobody()),
+    };
+    let mut seq = serializer.serialize_seq(Some(players.len()))?;
+    for player in players {
+        seq.serialize_element(&ReaderPlayer::of(player, &view.knowledge(player)))?;
+    }
+    seq.end()
+}
+
+/// A career as the club may see it: each season's rating (`CareerEntry::ovr`) only when the club
+/// knows the player's rating now (`player_knowledge::knows_rating`). A stranger's old ratings
+/// would otherwise give his rating away.
+fn career_as_the_club_may_see_it(mut career: Vec<CareerEntry>, knows: bool) -> Vec<CareerEntry> {
+    if !knows {
+        for season in &mut career {
+            season.ovr = None;
+        }
+    }
+    career
+}
+
+// The save requires every contract's wage. A reader still gets the agreement when its pay
+// is private, so the optional field belongs to the reader alone.
+#[derive(Debug, Clone, Serialize, TS)]
+pub struct ReaderContract {
+    pub start: Option<String>,
+    pub end: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub weekly_wage: Option<u32>,
+    pub source: ContractSource,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+pub struct ReaderMovement {
+    pub date: String,
+    pub kind: PlayerMovementKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub from_team_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub from_team_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub to_team_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub to_team_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub fee: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub loan_end_date: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub contract: Option<ReaderContract>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub release_reason: Option<ReleaseReason>,
+}
+
+impl ReaderMovement {
+    fn of(entry: PlayerMovementEntry, shows_wages: bool) -> Self {
+        let PlayerMovementEntry {
+            date,
+            kind,
+            from_team_id,
+            from_team_name,
+            to_team_id,
+            to_team_name,
+            fee,
+            loan_end_date,
+            contract,
+            release_reason,
+        } = entry;
+        Self {
+            date,
+            kind,
+            from_team_id,
+            from_team_name,
+            to_team_id,
+            to_team_name,
+            fee,
+            loan_end_date,
+            release_reason,
+            contract: contract.map(|terms| ReaderContract {
+                start: terms.start,
+                end: terms.end,
+                weekly_wage: shows_wages.then_some(terms.weekly_wage),
+                source: terms.source,
+            }),
+        }
+    }
+}
+
+/// A player as a reader receives him in the game's JSON: every field of [`Player`], his rating and
+/// attributes only when the club knows them (`player_knowledge::knows_rating`: its own player, or
+/// one in its division), his wages only when it knows them exactly (`VisibleWage`), and his potential
+/// as 0 ([`without_potential`]).
+#[derive(Debug, Clone, Serialize, TS)]
+pub struct ReaderPlayer {
+    pub id: String,
+    pub match_name: String,
+    pub full_name: String,
+    pub date_of_birth: String,
+    pub nationality: String,
+    pub football_nation: String,
+    pub birth_country: Option<String>,
+    pub media: PlayerMedia,
+    pub position: Position,
+    pub natural_position: Position,
+    pub alternate_positions: Vec<Position>,
+    pub footedness: Footedness,
+    pub weak_foot: u8,
+    /// None when the club does not know him.
+    pub attributes: Option<PlayerAttributes>,
+    pub condition: u8,
+    pub morale: u8,
+    pub fitness: u8,
+    pub injury: Option<Injury>,
+    pub team_id: Option<String>,
+    pub retired: bool,
+    pub squad_role: SquadRole,
+    pub traits: Vec<PlayerTrait>,
+    /// None when the club does not know him.
+    pub ovr: Option<u8>,
+    pub potential: u8,
+    pub market_value: u64,
+    pub stats: PlayerSeasonStats,
+    /// This season's league matches, keyed by the competition where they were played.
+    /// Transfers preserve the entries; each division ranks only its own matches.
+    pub league_stats_by_competition: BTreeMap<String, PlayerSeasonStats>,
+    pub career: Vec<CareerEntry>,
+    pub training_focus: Option<TrainingFocus>,
+    pub transfer_listed: bool,
+    pub loan_listed: bool,
+    pub transfer_offers: Vec<TransferOffer>,
+    pub loan_offers: Vec<LoanOffer>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub active_loan: Option<ActiveLoan>,
+    pub morale_core: PlayerMoraleCore,
+    pub jersey_number: Option<u8>,
+    pub movement_history: Vec<ReaderMovement>,
+    pub wage: Option<u32>,
+    pub contract_start: Option<String>,
+    pub contract_end: Option<String>,
+}
+
+impl ReaderPlayer {
+    /// `player` as the club that knows him as `knowledge` may receive him.
+    fn of(player: &Player, knowledge: &PlayerKnowledge) -> Self {
+        let wage = VisibleWage::for_knowledge(knowledge, player);
+        Self::project(player.clone(), knows_rating(knowledge), wage)
+    }
+
+    /// Retirement makes his final ability public. No club holds his contract any more.
+    pub fn archived(player: Player) -> Self {
+        Self::project(player, true, VisibleWage::Hidden)
+    }
+
+    fn project(player: Player, knows: bool, visible_wage: VisibleWage) -> Self {
+        // A scout's estimate comes only from the wage request, never the movement ledger.
+        let wage = match visible_wage {
+            VisibleWage::Exact { weekly } => Some(weekly),
+            VisibleWage::Approximate { .. } | VisibleWage::Hidden => None,
+        };
+        let contract_start = player.contract_start().map(str::to_owned);
+        let contract_end = player.contract_end().map(str::to_owned);
+        // Every field by name, so a field added to `Player` does not compile here until the wire
+        // decides what a reader receives of it.
+        let Player {
+            id,
+            match_name,
+            full_name,
+            date_of_birth,
+            nationality,
+            football_nation,
+            birth_country,
+            media,
+            position,
+            natural_position,
+            alternate_positions,
+            footedness,
+            weak_foot,
+            attributes,
+            condition,
+            morale,
+            fitness,
+            injury,
+            team_id,
+            retired,
+            squad_role,
+            traits,
+            ovr,
+            potential,
+            market_value,
+            stats,
+            league_stats_by_competition,
+            career,
+            // Saved in its own column and never serialized (`#[serde(skip)]`): the wire carries none.
+            season_stints: _,
+            movement_history,
+            training_focus,
+            transfer_listed,
+            loan_listed,
+            transfer_offers,
+            loan_offers,
+            active_loan,
+            morale_core,
+            jersey_number,
+        } = without_potential(player);
+        Self {
+            id,
+            match_name,
+            full_name,
+            date_of_birth,
+            nationality,
+            football_nation,
+            birth_country,
+            media,
+            position,
+            natural_position,
+            alternate_positions,
+            footedness,
+            weak_foot,
+            attributes: knows.then_some(attributes),
+            condition,
+            morale,
+            fitness,
+            injury,
+            team_id,
+            retired,
+            squad_role,
+            traits,
+            ovr: knows.then_some(ovr),
+            potential,
+            market_value,
+            stats,
+            league_stats_by_competition,
+            career: career_as_the_club_may_see_it(career, knows),
+            movement_history: movement_history
+                .into_entries()
+                .into_iter()
+                .map(|entry| ReaderMovement::of(entry, wage.is_some()))
+                .collect(),
+            wage,
+            contract_start,
+            contract_end,
+            training_focus,
+            transfer_listed,
+            loan_listed,
+            transfer_offers,
+            loan_offers,
+            active_loan,
+            morale_core,
+            jersey_number,
+        }
+    }
+}
+
+/// `message` as a reader may receive it: a youth scouting report's prospects without their
+/// potential or the Wonderkid tag read from it. A recruit's staged terms are the offer in
+/// the report. Signing records the agreement on a separate player (`apply_youth_recruitment_response`).
+pub fn message_for_readers(message: &InboxMessage) -> InboxMessage {
+    let mut wire = message.clone();
+    if let Some(prospects) = wire.context.youth_prospects.as_mut() {
+        for prospect in prospects {
+            redact(prospect);
+        }
+    }
+    wire
+}
+
+/// The inbox as a reader may receive it (`message_for_readers`): what every command that answers
+/// with the messages themselves returns, rather than the game.
+pub fn messages_for_readers(messages: &[InboxMessage]) -> Vec<InboxMessage> {
+    messages.iter().map(message_for_readers).collect()
+}
+
+/// `Game.messages` for a reader: a youth scouting report's prospects without their potential. Every
+/// other message goes as it is, uncopied. In the truthful scope, every message as it is.
+pub(crate) fn messages_for_reader<S: Serializer>(
+    messages: &[InboxMessage],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    if writes_the_truth() {
+        return messages.serialize(serializer);
+    }
+    let mut seq = serializer.serialize_seq(Some(messages.len()))?;
+    for message in messages {
+        if message.context.youth_prospects.is_some() {
+            seq.serialize_element(&message_for_readers(message))?;
+        } else {
+            seq.serialize_element(message)?;
+        }
+    }
+    seq.end()
+}
+
+/// The whole game as JSON, potentials and Wonderkid tags included: what the save holds, for the developers' MCP dump
+/// (`dev_full_game_state`, refused on a competition server) and the harness that compares a save
+/// with the live game through it. Nothing a player reads. It reads back as the game
+/// (`serde_json::from_value`), but for the fields `Game` never serializes (`#[serde(skip)]`, such
+/// as the archives and the cash journal); a reader's copy does not read back at all.
+pub fn truthful_value(game: &Game) -> serde_json::Result<serde_json::Value> {
+    let _scope = ReaderScope::enter(Reader::Truthful);
+    serde_json::to_value(game)
+}
+
+/// Every number a JSON value holds under a key named `potential`, with where it sits; a scout's
+/// range (an object) is not one. The guard tests read a reader's copy through it.
+#[cfg(test)]
+pub(crate) fn potentials_in(value: &serde_json::Value) -> Vec<(String, u64)> {
+    fn walk(value: &serde_json::Value, path: &str, found: &mut Vec<(String, u64)>) {
+        match value {
+            serde_json::Value::Object(map) => {
+                for (key, child) in map {
+                    let at = format!("{path}.{key}");
+                    if key == "potential"
+                        && let Some(number) = child.as_u64()
+                    {
+                        found.push((at.clone(), number));
+                    }
+                    walk(child, &at, found);
+                }
+            }
+            serde_json::Value::Array(items) => {
+                for (index, child) in items.iter().enumerate() {
+                    walk(child, &format!("{path}[{index}]"), found);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut found = Vec::new();
+    walk(value, "", &mut found);
+    found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::clock::GameClock;
+    use crate::game::{PotentialRange, ScoutedPlayer};
+    use crate::test_support::uniform_attributes;
+    use chrono::{TimeZone, Utc};
+    use domain::contract_ledger::ContractRecord;
+    use domain::manager::Manager;
+    use domain::message::MessageContext;
+    use domain::player::Position;
+
+    fn player(id: &str, team_id: Option<&str>, potential: u8) -> Player {
+        let mut player = Player::new(
+            id.to_string(),
+            id.to_string(),
+            id.to_string(),
+            "2008-01-01".to_string(),
+            "GB".to_string(),
+            Position::Midfielder,
+            uniform_attributes(60),
+        );
+        player.team_id = team_id.map(str::to_string);
+        player.potential = potential;
+        // A rating of his own, nonzero and different for each player here, so a rating written as 0
+        // or as another player's is not mistaken for the right one.
+        player.ovr = potential - 20;
+        // The game's own tag, read from his true potential: no reader may receive it either.
+        player.traits = vec![PlayerTrait::Wonderkid];
+        // A recorded season, its potential the game's record: no reader receives that either.
+        player.career = vec![domain::player::CareerEntry {
+            season: 2025,
+            // A rating of his own, as the rows beside his are: nonzero and different for each.
+            ovr: Some(potential - 30),
+            potential: Some(potential),
+            ..Default::default()
+        }];
+        player
+    }
+
+    /// A world holding the manager's own youngster (potential 88), a rival (82), a scouted player
+    /// with a report (79, the report's range 75-83), and a youth report naming a prospect (91).
+    fn world() -> Game {
+        let mut manager = Manager::new(
+            "m1".to_string(),
+            "A".to_string(),
+            "B".to_string(),
+            "1980-01-01".to_string(),
+            "GB".to_string(),
+        );
+        manager.team_id = Some("mine".to_string());
+        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap());
+        let players = vec![
+            player("own", Some("mine"), 88),
+            player("rival", Some("rival"), 82),
+            player("far", Some("faraway"), 79),
+        ];
+        let mut game = Game::new(clock, manager, vec![], players, vec![], vec![]);
+        game.scouted_players.push(ScoutedPlayer {
+            player_id: "far".to_string(),
+            scouted_on: "2026-09-01".to_string(),
+            attributes: uniform_attributes(60),
+            potential: Some(PotentialRange { low: 75, high: 83 }),
+            scout_name: Some("Ann Scout".to_string()),
+        });
+        game.messages.push(
+            InboxMessage::new(
+                "youth-scout-1".to_string(),
+                String::new(),
+                String::new(),
+                "Ann Scout".to_string(),
+                "2026-09-01".to_string(),
+            )
+            .with_context(MessageContext {
+                youth_prospects: Some(vec![player("prospect", None, 91)]),
+                ..MessageContext::default()
+            }),
+        );
+        game
+    }
+
+    fn record_contracts(player: &mut Player) {
+        let club = player.contract_club_id().map(str::to_owned);
+        player
+            .record_movement(PlayerMovementEntry {
+                from_team_id: Some("former".into()),
+                to_team_id: club.clone(),
+                fee: Some(700_000),
+                contract: Some(ContractRecord {
+                    start: Some("2024-07-01".into()),
+                    end: Some("2026-06-30".into()),
+                    weekly_wage: 9_731,
+                    source: ContractSource::Transfer,
+                }),
+                ..PlayerMovementEntry::new("2024-07-01", PlayerMovementKind::PermanentTransfer)
+            })
+            .unwrap();
+        player
+            .record_movement(PlayerMovementEntry {
+                to_team_id: club,
+                contract: Some(ContractRecord {
+                    start: Some("2026-07-01".into()),
+                    end: Some("2029-06-30".into()),
+                    weekly_wage: 15_843,
+                    source: ContractSource::Renewal,
+                }),
+                ..PlayerMovementEntry::new("2026-07-01", PlayerMovementKind::Renewal)
+            })
+            .unwrap();
+    }
+
+    fn assert_private_wages(row: &serde_json::Value) {
+        assert_eq!(row.get("wage"), Some(&serde_json::Value::Null));
+        let history = row["movement_history"].as_array().unwrap();
+        assert_eq!(history[0]["from_team_id"], "former");
+        assert_eq!(history[0]["fee"], 700_000);
+        assert_eq!(history[0]["contract"]["source"], "transfer");
+        assert_eq!(history[1]["contract"]["end"], "2029-06-30");
+        for entry in &history[..2] {
+            assert!(entry["contract"].get("weekly_wage").is_none());
+        }
+    }
+
+    /// Given a division rival with two contracts, when the game is sent,
+    /// then his rating, clubs, dates and fee are public but neither wage is.
+    #[test]
+    fn a_known_rivals_contracts_keep_everything_but_pay() {
+        let mut game = world();
+        game.competitions.push(domain::league::League::new(
+            "league".into(),
+            "league".into(),
+            2026,
+            &["mine".into(), "rival".into()],
+        ));
+        record_contracts(&mut game.players[1]);
+
+        let value = serde_json::to_value(&game).unwrap();
+
+        let rival = &value["players"][1];
+        assert_eq!(rival["ovr"], 62);
+        assert_eq!(rival["contract_start"], "2026-07-01");
+        assert_eq!(rival["contract_end"], "2029-06-30");
+        assert_eq!(rival["movement_history"][0]["to_team_id"], "rival");
+        assert_private_wages(rival);
+        for wage in ["9731", "15843"] {
+            assert!(!value.to_string().contains(wage));
+        }
+    }
+
+    /// Given a scouted player, when the game and the wage request are read,
+    /// then only the request gives a figure and it is rounded.
+    #[test]
+    fn a_scouted_wage_only_comes_from_the_wage_request() {
+        let mut game = world();
+        record_contracts(&mut game.players[2]);
+
+        let value = serde_json::to_value(&game).unwrap();
+
+        assert_private_wages(&value["players"][2]);
+        assert_eq!(
+            crate::player_knowledge::visible_wage(&game, &game.players[2]),
+            crate::player_knowledge::VisibleWage::Approximate { weekly: 16_000 }
+        );
+    }
+
+    /// Given a stranger with staged terms and a released player, when the game is sent,
+    /// then the staged end and release survive without current or past wages.
+    #[test]
+    fn strangers_and_free_agents_have_no_wage_on_the_wire() {
+        let mut game = world();
+        game.players[1].stage_contract(None, Some("2028-06-30".into()), 12_345);
+        let mut released = player("released", Some("other"), 77);
+        record_contracts(&mut released);
+        released
+            .record_movement(PlayerMovementEntry::new(
+                "2026-09-01",
+                PlayerMovementKind::Released,
+            ))
+            .unwrap();
+        released.team_id = None;
+        game.players.push(released);
+
+        let value = serde_json::to_value(game).unwrap();
+
+        assert_eq!(value["players"][1]["contract_end"], "2028-06-30");
+        assert_eq!(
+            value["players"][1].get("wage"),
+            Some(&serde_json::Value::Null)
+        );
+        let free = &value["players"][3];
+        assert_private_wages(free);
+        assert_eq!(free["movement_history"][2]["kind"], "released");
+    }
+
+    /// Given a senior, an academy player and loans in both directions, when the club reads
+    /// the game, then VisibleWage is exact for all four and their full contracts stay.
+    #[test]
+    fn the_club_keeps_senior_youth_and_both_loanees_wages() {
+        let mut game = world();
+        game.players.truncate(1);
+        let mut youth = player("academy", Some("mine"), 86);
+        youth.squad_role = SquadRole::Youth;
+        game.players.push(youth);
+        for (id, parent, borrower) in [("out", "mine", "other"), ("in", "other", "mine")] {
+            let mut loanee = player(id, Some(borrower), 80);
+            loanee.active_loan = Some(
+                serde_json::from_value(serde_json::json!({
+                    "parent_team_id": parent, "loan_team_id": borrower, "wage_contribution_pct": 60,
+                    "start_date": "2026-08-01", "end_date": "2027-06-30"
+                }))
+                .unwrap(),
+            );
+            game.players.push(loanee);
+        }
+        for player in &mut game.players {
+            record_contracts(player);
+        }
+
+        let value = serde_json::to_value(&game).unwrap();
+
+        for (index, player) in game.players.iter().enumerate() {
+            assert_eq!(
+                crate::player_knowledge::visible_wage(&game, player),
+                crate::player_knowledge::VisibleWage::Exact { weekly: 15_843 },
+                "{}",
+                player.id
+            );
+            assert_eq!(
+                value["players"][index],
+                serde_json::to_value(without_potential(player.clone())).unwrap(),
+                "{}",
+                player.id
+            );
+        }
+    }
+
+    /// Given an unemployed manager with a report, when the game is sent,
+    /// then neither his former club nor scouting grants exact wages.
+    #[test]
+    fn an_unemployed_manager_receives_no_contract_wages() {
+        let mut game = world();
+        game.manager.team_id = None;
+        for player in &mut game.players {
+            record_contracts(player);
+        }
+
+        let value = serde_json::to_value(game).unwrap();
+
+        let rows = value["players"].as_array().unwrap();
+        assert_eq!(rows.len(), 3);
+        for row in rows {
+            assert_private_wages(row);
+        }
+    }
+
+    /// Given another club's two contracts, when a reader copy precedes a truthful round trip,
+    /// then the live ledger and both saved wages remain intact.
+    #[test]
+    fn the_truthful_form_keeps_every_contract_wage() {
+        let mut game = world();
+        record_contracts(&mut game.players[1]);
+        let original = game.players[1].movement_history.clone();
+
+        serde_json::to_value(&game).unwrap();
+        let saved = truthful_value(&game).unwrap();
+        assert_eq!(saved["players"][1]["wage"], 15_843);
+        let loaded: Game = serde_json::from_value(saved).unwrap();
+
+        assert_eq!(game.players[1].movement_history, original);
+        assert_eq!(loaded.players[1].movement_history, original);
+    }
+
+    /// Given a world whose players, scouted player and youth prospect all have a true potential
+    /// When the game is serialized for a reader
+    /// Then no potential in it is a number but 0: not the club's own player's, a rival's, a
+    ///      scouted player's or a prospect's (the scout's range is an object and stays)
+    #[test]
+    fn a_reader_never_receives_a_players_potential() {
+        let value = serde_json::to_value(world()).unwrap();
+
+        let leaked: Vec<_> = potentials_in(&value)
+            .into_iter()
+            .filter(|(_, potential)| *potential != 0)
+            .collect();
+        assert_eq!(leaked, vec![]);
+        assert_eq!(potentials_in(&value).len(), 4, "every player was looked at");
+        assert!(
+            !value.to_string().contains("\"Wonderkid\""),
+            "a reader's copy carries no Wonderkid tag"
+        );
+        let seasons: Vec<&serde_json::Value> = value["players"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|player| &player["career"][0])
+            .collect();
+        assert!(
+            seasons
+                .iter()
+                .all(|season| season.get("potential").is_none()),
+            "no season's record carries his potential: {seasons:?}"
+        );
+        assert_eq!(seasons[0]["ovr"], 58, "his season's rating does");
+        assert_eq!(value["scouted_players"][0]["potential"]["low"], 75);
+    }
+
+    /// Given the same world
+    /// When it is serialized for a reader
+    /// Then the live game still holds every true potential: only the copy is redacted
+    #[test]
+    fn redacting_the_copy_leaves_the_game_its_truth() {
+        let game = world();
+
+        serde_json::to_value(&game).unwrap();
+
+        let potentials: Vec<u8> = game.players.iter().map(|player| player.potential).collect();
+        assert_eq!(potentials, vec![88, 82, 79]);
+        let prospect = &game.messages[0].context.youth_prospects.as_ref().unwrap()[0];
+        assert_eq!(prospect.potential, 91);
+    }
+
+    /// Given the world's youth report, its prospect's true potential 91, in the inbox and in the
+    ///       archive
+    /// When the inbox and a page of the archive are read
+    /// Then each gives the prospect with potential 0, and the game still holds 91
+    #[test]
+    fn the_inbox_and_its_archive_never_send_a_prospects_potential() {
+        let mut game = world();
+        game.archived_messages = game.messages.clone();
+        let prospect_of =
+            |message: &InboxMessage| message.context.youth_prospects.as_ref().unwrap()[0].potential;
+
+        let inbox =
+            crate::slices::inbox::query_messages(&game, &crate::slices::inbox::MessagesQuery {});
+        let archive = crate::inbox_archive::page(&game, None, 10);
+
+        assert_eq!(prospect_of(&inbox[0]), 0);
+        assert_eq!(prospect_of(&archive.items[0]), 0);
+        assert_eq!(prospect_of(&game.messages[0]), 91);
+        assert_eq!(prospect_of(&game.archived_messages[0]), 91);
+    }
+
+    /// Given the same world
+    /// When it is written as the truthful form and read back
+    /// Then it is the game again, every true potential included: the form the save harness and the
+    ///      developers' dump rely on
+    #[test]
+    fn the_truthful_form_reads_back_as_the_game() {
+        let game = world();
+
+        let back: Game = serde_json::from_value(truthful_value(&game).unwrap()).unwrap();
+
+        let potentials: Vec<u8> = back.players.iter().map(|player| player.potential).collect();
+        assert_eq!(potentials, vec![88, 82, 79]);
+        let prospect = &back.messages[0].context.youth_prospects.as_ref().unwrap()[0];
+        assert_eq!(prospect.potential, 91);
+    }
+
+    /// Given Game's players written through their field serializer with no reader set
+    /// When they are serialized
+    /// Then they are written as for the club, never as the truth
+    #[test]
+    fn game_players_written_with_no_reader_are_never_the_truth() {
+        #[derive(Serialize)]
+        struct Loose {
+            #[serde(serialize_with = "players_for_reader")]
+            players: Vec<Player>,
+        }
+
+        let value = serde_json::to_value(Loose {
+            players: world().players,
+        })
+        .unwrap();
+
+        let potentials: Vec<u64> = potentials_in(&value).into_iter().map(|(_, p)| p).collect();
+        assert_eq!(potentials, vec![0, 0, 0]);
+        let ratings: Vec<&serde_json::Value> = value["players"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|player| &player["ovr"])
+            .collect();
+        assert!(ratings.iter().all(|ovr| ovr.is_null()), "{ratings:?}");
+    }
+
+    /// Given the game, and the derived serializer called directly (the inherent function
+    ///       `remote = "Self"` makes public), with no reader set
+    /// When the game is serialized that way
+    /// Then it is a reader's copy, not the truth: going round `serialize_game` gains nothing
+    #[test]
+    fn the_derived_serializer_called_directly_is_never_the_truth() {
+        let game = world();
+
+        let value = Game::serialize(&game, serde_json::value::Serializer).unwrap();
+
+        assert_eq!(value["players"][0]["potential"], 0);
+        assert_eq!(
+            value["players"][0]["ovr"],
+            serde_json::Value::Null,
+            "written for no club: even the manager's own player's rating is hidden, never a rival's shown"
+        );
+    }
+
+    /// Given the manager's own player, a rival outside his division, and a player his scout
+    ///       reported on
+    /// When the game is serialized for the club
+    /// Then the own player's rating and attributes are there, and the other two's are not: the
+    ///      scouted player's are in the scout's report, the rival's nowhere
+    #[test]
+    fn the_club_sees_the_ratings_of_the_players_it_knows() {
+        let value = serde_json::to_value(world()).unwrap();
+        let player = |id: &str| {
+            value["players"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|player| player["id"] == id)
+                .unwrap()
+                .clone()
+        };
+
+        assert_eq!(
+            player("own")["ovr"],
+            68,
+            "the own player's rating, as he holds it"
+        );
+        assert!(player("own")["attributes"].is_object());
+        for hidden in ["rival", "far"] {
+            assert!(player(hidden)["ovr"].is_null(), "{hidden}");
+            assert!(player(hidden)["attributes"].is_null(), "{hidden}");
+        }
+        assert_eq!(value["scouted_players"][0]["player_id"], "far");
+    }
+
+    /// Given a rival in the manager's own division, one in another, and the manager's own player,
+    ///       each with a rating of his own
+    /// When the game is serialized for the club
+    /// Then the own player's and the division rival's ratings are written exactly (68 and 62), the
+    ///      other division's player's not at all
+    #[test]
+    fn the_ratings_of_own_and_division_players_are_written_exactly() {
+        let mut game = world();
+        game.competitions = vec![
+            domain::league::League::new(
+                "division-one".to_string(),
+                "division-one".to_string(),
+                2026,
+                &["mine".to_string(), "rival".to_string()],
+            ),
+            domain::league::League::new(
+                "division-two".to_string(),
+                "division-two".to_string(),
+                2026,
+                &["faraway".to_string(), "other".to_string()],
+            ),
+        ];
+
+        let value = serde_json::to_value(&game).unwrap();
+
+        let ratings: Vec<&serde_json::Value> = value["players"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|player| &player["ovr"])
+            .collect();
+        assert_eq!(
+            ratings,
+            vec![
+                &serde_json::json!(68),
+                &serde_json::json!(62),
+                &serde_json::Value::Null
+            ]
+        );
+    }
+
+    /// Given the manager's own player, a rival in his division and one in another, each with a
+    ///       season's rating on record (58, 52 and 49)
+    /// When the game is serialized for the club
+    /// Then the own player's and the division rival's seasons keep their ratings, and the other
+    ///      division's player's has none: an old rating would tell his rating now
+    #[test]
+    fn a_strangers_old_season_ratings_are_not_sent_and_the_clubs_players_are() {
+        let mut game = world();
+        game.competitions = vec![
+            domain::league::League::new(
+                "division-one".to_string(),
+                "division-one".to_string(),
+                2026,
+                &["mine".to_string(), "rival".to_string()],
+            ),
+            domain::league::League::new(
+                "division-two".to_string(),
+                "division-two".to_string(),
+                2026,
+                &["faraway".to_string(), "other".to_string()],
+            ),
+        ];
+
+        let value = serde_json::to_value(&game).unwrap();
+
+        let seasons: Vec<Option<u64>> = value["players"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|player| player["career"][0]["ovr"].as_u64())
+            .collect();
+        assert_eq!(seasons, vec![Some(58), Some(52), None]);
+    }
+
+    /// Given a player the club knows as a division rival, and the same player unknown
+    /// When each is made a reader's player
+    /// Then the known one carries his rating and attributes, the unknown one neither
+    #[test]
+    fn a_division_rival_is_seen_and_a_stranger_is_not() {
+        let rival = player("rival", Some("rival"), 82);
+
+        let known = ReaderPlayer::of(&rival, &PlayerKnowledge::Known);
+        let stranger = ReaderPlayer::of(&rival, &PlayerKnowledge::Unknown);
+
+        assert_eq!(known.ovr, Some(rival.ovr));
+        assert!(known.attributes.is_some());
+        assert_eq!((stranger.ovr, stranger.attributes), (None, None));
+    }
+
+    /// Given the club's own player
+    /// When he is written as a reader's player and as the game holds him
+    /// Then the two are the same JSON but for his potential: the wire type carries every field
+    ///      `Player` writes, so none is lost or added by mirroring it
+    #[test]
+    fn a_reader_player_writes_every_field_a_player_does() {
+        let own = player("own", Some("mine"), 88);
+
+        let reader = serde_json::to_value(ReaderPlayer::of(&own, &PlayerKnowledge::Own)).unwrap();
+        let truth = serde_json::to_value(without_potential(own)).unwrap();
+
+        assert_eq!(reader, truth);
+    }
+
+    /// Given the truthful scope, and a reader's copy written inside it and after it
+    /// When the game is serialized
+    /// Then inside it the game is written truthfully (the outer reader wins), and after it the
+    ///      scope is gone: the next copy is a reader's again
+    #[test]
+    fn a_reader_scope_restores_the_reader_before_it() {
+        let game = world();
+
+        let inside = {
+            let _scope = ReaderScope::enter(Reader::Truthful);
+            serde_json::to_value(&game).unwrap()
+        };
+        let after = serde_json::to_value(&game).unwrap();
+
+        assert_eq!(inside["players"][0]["potential"], 88);
+        assert_eq!(after["players"][0]["potential"], 0);
+        assert!(
+            READER.with(|current| current.borrow().is_none()),
+            "nothing is left set"
+        );
+    }
+
+    /// Given an outer truthful scope that is still alive
+    /// When `truthful_value` runs inside it (its own, inner scope ends) and an ordinary
+    ///      serialization follows while the outer scope lives
+    /// Then that serialization is still truthful (the inner scope restored the outer reader, not
+    ///      "no reader"), and once the outer scope ends the next one is a reader's copy again
+    #[test]
+    fn an_inner_scope_ending_leaves_the_outer_reader_set() {
+        let game = world();
+
+        let (during, after_outer) = {
+            let _outer = ReaderScope::enter(Reader::Truthful);
+            truthful_value(&game).unwrap();
+            let during = serde_json::to_value(&game).unwrap();
+            (
+                during,
+                READER.with(|current| matches!(*current.borrow(), Some(Reader::Truthful))),
+            )
+        };
+        let after = serde_json::to_value(&game).unwrap();
+
+        assert!(after_outer, "the outer reader is still the truthful one");
+        assert_eq!(during["players"][0]["potential"], 88);
+        assert_eq!(after["players"][0]["potential"], 0);
+        assert!(
+            READER.with(|current| current.borrow().is_none()),
+            "nothing is left set"
+        );
+    }
+
+    /// Given a truthful scope alive when the code holding it panics, and the panic is caught
+    /// When the game is serialized afterwards on the same thread
+    /// Then no reader is left set, and it is a reader's copy: the potential reads 0 and the
+    ///      Wonderkid tag is gone (a panic must not leave the thread writing the truth)
+    #[test]
+    fn a_panic_inside_a_truthful_scope_leaves_no_reader_set() {
+        let game = world();
+
+        let outcome = std::panic::catch_unwind(|| {
+            let _scope = ReaderScope::enter(Reader::Truthful);
+            panic!("a failure while the truthful scope is alive");
+        });
+        let after = serde_json::to_value(&game).unwrap();
+
+        assert!(outcome.is_err(), "the closure did panic");
+        assert!(
+            READER.with(|current| current.borrow().is_none()),
+            "the unwind restored the reader"
+        );
+        assert_eq!(after["players"][0]["potential"], 0);
+        assert_eq!(after["players"][0]["traits"], serde_json::json!([]));
+    }
+
+    /// Given the same world
+    /// When it is written as the truthful form and as a reader's copy
+    /// Then the two differ only in the potentials (his own and each season's), the Wonderkid
+    ///      tags, wages, and the ratings and attributes the club does not know, which the truthful form
+    ///      gives as they are
+    #[test]
+    fn the_truthful_form_only_differs_in_private_player_fields() {
+        let game = world();
+        let truthful = truthful_value(&game).unwrap();
+        let mut redacted = serde_json::to_value(&game).unwrap();
+
+        // A JSON object keeps its keys sorted, so the messages come before the players: compare
+        // the potentials as a set.
+        let mut truths: Vec<u64> = potentials_in(&truthful)
+            .into_iter()
+            .map(|(_, potential)| potential)
+            .collect();
+        truths.sort_unstable();
+        // Each player's potential and his recorded season's.
+        assert_eq!(truths, vec![79, 79, 82, 82, 88, 88, 91, 91]);
+        for (index, player) in game.players.iter().enumerate() {
+            redacted["players"][index]["potential"] = player.potential.into();
+            // What the club cannot know of a rival or a scouted player, which the truth holds.
+            redacted["players"][index]["wage"] = player.wage().into();
+            redacted["players"][index]["ovr"] = player.ovr.into();
+            redacted["players"][index]["attributes"] =
+                serde_json::to_value(&player.attributes).unwrap();
+        }
+        redacted["messages"][0]["context"]["youth_prospects"][0]["potential"] = 91.into();
+        let true_tags = serde_json::json!(["Wonderkid"]);
+        for (index, player) in game.players.iter().enumerate() {
+            redacted["players"][index]["traits"] = true_tags.clone();
+            redacted["players"][index]["career"] = serde_json::to_value(&player.career).unwrap();
+        }
+        redacted["messages"][0]["context"]["youth_prospects"][0]["traits"] = true_tags;
+        redacted["messages"][0]["context"]["youth_prospects"][0]["career"] = serde_json::to_value(
+            &game.messages[0].context.youth_prospects.as_ref().unwrap()[0].career,
+        )
+        .unwrap();
+        assert_eq!(redacted, truthful);
+    }
+}

@@ -19,6 +19,11 @@ export async function getRatingTiers(): Promise<RatingTier[]> {
   return invoke<RatingTier[]>("get_rating_tiers");
 }
 
+/** The band of every condition from 0 to 100, indexed by condition: the backend's one rule. */
+export async function getConditionBands(): Promise<ConditionStatus[]> {
+  return invoke<ConditionStatus[]>("get_condition_bands");
+}
+
 export async function getSquad(teamId: string): Promise<PlayerData[]> {
   return invoke<PlayerData[]>("get_squad", { teamId });
 }
@@ -75,6 +80,11 @@ export async function setPlayerSquadRole(
 
 export async function setStartingXi(playerIds: string[]): Promise<GameStateData> {
   return invokeForCareer<GameStateData>("set_starting_xi", { playerIds });
+}
+
+/** Moves one slot of the formation to another position of its line (`set_slot_position`). */
+export async function setSlotPosition(slotIndex: number, position: string): Promise<GameStateData> {
+  return invokeForCareer<GameStateData>("set_slot_position", { slotIndex, position });
 }
 
 export async function setFormation(formation: string): Promise<GameStateData> {

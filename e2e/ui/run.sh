@@ -62,6 +62,7 @@ env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XAUTHORITY \
   OFM_E2E_XVFB_PID="$xvfb_pid" \
   OFM_E2E_APP="$app" \
   OFM_E2E_ARTIFACTS="$artifacts" \
+  OFM_WORLD_SEED="${OFM_E2E_WORLD_SEED:-20261202}" \
   DISPLAY="$display" \
   HOME="$scratch" \
   XDG_DATA_HOME="$scratch/data" \

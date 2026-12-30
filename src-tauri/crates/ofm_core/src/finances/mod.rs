@@ -1,4 +1,6 @@
+mod board_pressure;
 pub mod cash_flow;
+pub mod commercial;
 mod envelopes;
 pub mod gate;
 pub mod journal;
@@ -18,7 +20,8 @@ pub use journal::{
 /// Weeks of committed wages a club must be able to cover after the weekly unit lock.
 pub const MIN_OPENING_RUNWAY_WEEKS: i64 = 16;
 
-use self::league_position::league_position;
+pub(crate) use self::board_pressure::open_new_season_envelopes;
+use self::league_position::{league_position, league_positions};
 use crate::game::Game;
 use chrono::{Datelike, NaiveDate};
 use domain::message::*;
@@ -32,8 +35,6 @@ const BOARD_SUPPORT_MIN_AMOUNT: i64 = 150_000;
 const BOARD_SUPPORT_MAX_AMOUNT: i64 = 1_000_000;
 const BOARD_SUPPORT_TARGET_RUNWAY_WEEKS: i64 = 8;
 const BOARD_SUPPORT_SATISFACTION_PENALTY: u8 = 12;
-const FINANCE_WARNING_SATISFACTION_PENALTY: u8 = 2;
-const FINANCE_CRITICAL_SATISFACTION_PENALTY: u8 = 4;
 const MARKETING_CAMPAIGN_COOLDOWN_DAYS: i64 = 28;
 const MARKETING_CAMPAIGN_MIN_GROSS_REVENUE: i64 = 60_000;
 const MARKETING_CAMPAIGN_MAX_GROSS_REVENUE: i64 = 250_000;
@@ -250,7 +251,12 @@ fn most_severe_level(left: FinanceHealthLevel, right: FinanceHealthLevel) -> Fin
     }
 }
 
-fn action(id: &str, label: &str, label_key: &str, action_type: ActionType) -> MessageAction {
+pub(crate) fn action(
+    id: &str,
+    label: &str,
+    label_key: &str,
+    action_type: ActionType,
+) -> MessageAction {
     MessageAction {
         id: id.to_string(),
         label: label.to_string(),
@@ -394,12 +400,37 @@ pub fn calc_upkeep(_team: &Team) -> i64 {
     0
 }
 
-pub fn team_finance_snapshot(game: &Game, team_id: &str) -> Option<TeamFinanceSnapshot> {
-    let team = game.teams.iter().find(|team| team.id == team_id)?;
-    let weekly_wage_spend = calc_wages(game, team_id);
+/// The parts of a club's finance snapshot its health is read from, without the cash-flow history
+/// and transfer commitments, which cost a journal scan per club.
+struct FinanceHealth {
+    weekly_wage_spend: i64,
+    weekly_sponsor_income: i64,
+    weekly_recurring_income: i64,
+    projected_weekly_net: i64,
+    cash_runway_weeks: Option<i64>,
+    wage_budget_usage_percent: u32,
+    currently_over_budget: bool,
+    wage_budget_status: FinanceHealthLevel,
+    runway_status: FinanceHealthLevel,
+}
+
+impl FinanceHealth {
+    fn overall(&self) -> FinanceHealthLevel {
+        most_severe_level(self.wage_budget_status, self.runway_status)
+    }
+}
+
+/// `team`'s finance health, from its weekly wage bill, the gates it is due next week, its standing
+/// commercial income and its place in its league table: the snapshot reads them for one club, the
+/// weekly charge reads them batched for every club.
+fn finance_health(
+    team: &Team,
+    weekly_wage_spend: i64,
+    weekly_matchday_income: i64,
+    weekly_commercial_income: i64,
+    current_position: Option<u32>,
+) -> FinanceHealth {
     let annual_wage_bill = weekly_wage_spend;
-    let weekly_wage_budget = team.wage_budget;
-    let current_position = league_position(game, team_id);
     let weekly_sponsor_income = team
         .sponsorship
         .as_ref()
@@ -408,9 +439,8 @@ pub fn team_finance_snapshot(game: &Game, team_id: &str) -> Option<TeamFinanceSn
                 + evaluate_sponsorship_bonus(current_position, &team.form, sponsorship)
         })
         .unwrap_or(0);
-    let weekly_matchday_income =
-        gate::expected_gate_next_week(game, &team.id, team.stadium_capacity);
-    let weekly_recurring_income = weekly_sponsor_income + weekly_matchday_income;
+    let weekly_recurring_income =
+        weekly_sponsor_income + weekly_matchday_income + weekly_commercial_income;
     let projected_weekly_net = weekly_recurring_income - weekly_wage_spend;
     let cash_runway_weeks = calc_cash_runway_weeks(team.finance, projected_weekly_net);
     let wage_budget_usage_percent = ((annual_wage_bill * 100) / std::cmp::max(1, team.wage_budget))
@@ -423,12 +453,46 @@ pub fn team_finance_snapshot(game: &Game, team_id: &str) -> Option<TeamFinanceSn
     );
     let runway_status = runway_status(team.finance, cash_runway_weeks);
 
+    FinanceHealth {
+        weekly_wage_spend,
+        weekly_sponsor_income,
+        weekly_recurring_income,
+        projected_weekly_net,
+        cash_runway_weeks,
+        wage_budget_usage_percent,
+        currently_over_budget,
+        wage_budget_status,
+        runway_status,
+    }
+}
+
+pub fn team_finance_snapshot(game: &Game, team_id: &str) -> Option<TeamFinanceSnapshot> {
+    let team = game.teams.iter().find(|team| team.id == team_id)?;
+    let FinanceHealth {
+        weekly_wage_spend,
+        weekly_sponsor_income,
+        weekly_recurring_income,
+        projected_weekly_net,
+        cash_runway_weeks,
+        wage_budget_usage_percent,
+        currently_over_budget,
+        wage_budget_status,
+        runway_status,
+    } = finance_health(
+        team,
+        calc_wages(game, team_id),
+        gate::expected_gate_next_week(game, team_id, team.stadium_capacity),
+        commercial::weekly_commercial_income(game, team_id),
+        league_position(game, team_id),
+    );
+    let annual_wage_bill = weekly_wage_spend;
+
     Some(TeamFinanceSnapshot {
         committed_transfer_fees: crate::transfers::committed_transfer_fees(game, team_id),
         available_transfer_budget: crate::transfers::available_transfer_budget(game, team),
         annual_wage_bill,
         weekly_wage_spend,
-        weekly_wage_budget,
+        weekly_wage_budget: team.wage_budget,
         weekly_recurring_income,
         weekly_sponsor_income,
         projected_weekly_net,
@@ -445,31 +509,6 @@ pub fn team_finance_snapshot(game: &Game, team_id: &str) -> Option<TeamFinanceSn
         ),
         cash_flow: cash_flow::weekly_cash_flow(game, team_id),
     })
-}
-
-fn weekly_finance_satisfaction_penalty(snapshot: &TeamFinanceSnapshot) -> u8 {
-    match snapshot.overall_status {
-        FinanceHealthLevel::Critical => FINANCE_CRITICAL_SATISFACTION_PENALTY,
-        FinanceHealthLevel::Warning => FINANCE_WARNING_SATISFACTION_PENALTY,
-        FinanceHealthLevel::Stable | FinanceHealthLevel::Watch => 0,
-    }
-}
-
-fn apply_weekly_finance_satisfaction_pressure(game: &mut Game) {
-    let Some(user_team_id) = game.manager.team_id.clone() else {
-        return;
-    };
-
-    let Some(snapshot) = team_finance_snapshot(game, &user_team_id) else {
-        return;
-    };
-
-    let penalty = weekly_finance_satisfaction_penalty(&snapshot);
-    if penalty == 0 {
-        return;
-    }
-
-    game.manager.satisfaction = game.manager.satisfaction.saturating_sub(penalty);
 }
 
 fn finance_board_pressure_message(
@@ -855,7 +894,11 @@ pub fn preview_board_support(game: &Game, team_id: &str) -> Result<BoardSupportR
     Ok(BoardSupportResult {
         support_amount,
         transfer_budget_reduction,
-        satisfaction_penalty: BOARD_SUPPORT_SATISFACTION_PENALTY,
+        satisfaction_penalty: board_pressure::board_support_charge(
+            game,
+            team_id,
+            BOARD_SUPPORT_SATISFACTION_PENALTY,
+        ),
     })
 }
 
@@ -1089,10 +1132,14 @@ pub fn request_board_support(game: &mut Game, team_id: &str) -> Result<BoardSupp
         kind: FinancialTransactionKind::BoardSupport,
     });
 
-    game.manager.satisfaction = game
-        .manager
-        .satisfaction
-        .saturating_sub(preview.satisfaction_penalty);
+    let before = game.manager.satisfaction;
+    game.manager.satisfaction = before.saturating_sub(preview.satisfaction_penalty);
+    board_pressure::record_board_support_charge(
+        game,
+        team_id,
+        preview.satisfaction_penalty,
+        (before, game.manager.satisfaction),
+    );
 
     Ok(preview)
 }
@@ -1163,7 +1210,8 @@ pub fn process_weekly_finances(game: &mut Game) {
     let today = game.clock.current_date.format("%Y-%m-%d").to_string();
 
     let post_date = game.clock.current_date.date_naive();
-    let weekly_by_club = weekly::weekly_posts_by_club(game, post_date);
+    let commercial_by_club = commercial::weekly_commercial_by_club(game);
+    let weekly_by_club = weekly::weekly_posts_by_club(game, post_date, &commercial_by_club);
 
     // One `post_all` per club on purpose: a single overflow must not skip the
     // rest of the league (`post_all` is all-or-nothing). `posted_clubs` below
@@ -1190,20 +1238,30 @@ pub fn process_weekly_finances(game: &mut Game) {
 
     gate::settle_gate_income(game, post_date);
 
-    // --- Financial health warnings for user's team ---
-    generate_financial_warnings(game, &today);
-    if game
-        .manager
-        .team_id
-        .as_ref()
-        .is_some_and(|id| posted_clubs.contains(id))
-    {
-        apply_weekly_finance_satisfaction_pressure(game);
-    }
+    // The board's charge first, so the user's message reports the charge actually made. Every
+    // club's health reads the same four inputs (wages, gates, standing income and place in the table), so they are worked out once for all of them.
+    let wage_bills = wage_bills_by_club(game);
+    let gates = gate::expected_gates_next_week_by_club(game);
+    let positions = league_positions(game);
+    let overall_status = |game: &Game, club_id: &str| {
+        let team = game.teams.iter().find(|team| team.id == club_id)?;
+        let wages = wage_bills.get(club_id).copied().unwrap_or(0);
+        let gate = gates.get(club_id).copied().unwrap_or(0);
+        let position = positions.get(club_id).copied();
+        let commercial = commercial_by_club.get(club_id).copied().unwrap_or(0);
+        Some(finance_health(team, wages, gate, commercial, position).overall())
+    };
+    let users_charge =
+        board_pressure::charge_weekly_finances(game, &posted_clubs, post_date, overall_status);
+    generate_financial_warnings(game, &today, users_charge);
 }
 
 /// Generate inbox messages warning about financial issues.
-fn generate_financial_warnings(game: &mut Game, today: &str) {
+fn generate_financial_warnings(
+    game: &mut Game,
+    today: &str,
+    users_charge: Option<(FinanceHealthLevel, u8)>,
+) {
     let user_team_id = match &game.manager.team_id {
         Some(id) => id.clone(),
         None => return,
@@ -1339,15 +1397,10 @@ fn generate_financial_warnings(game: &mut Game, today: &str) {
         }
     }
 
-    let penalty = weekly_finance_satisfaction_penalty(&snapshot);
-    if penalty > 0 {
+    if let Some((severity, charge)) = users_charge {
         let msg_id = format!("finance_board_pressure_{}", today);
         if !existing_ids.contains(&msg_id) {
-            new_messages.push(finance_board_pressure_message(
-                today,
-                snapshot.overall_status,
-                penalty,
-            ));
+            new_messages.push(finance_board_pressure_message(today, severity, charge));
         }
     }
 
@@ -1544,5 +1597,39 @@ mod tests {
             !bills.contains_key("volunteer-club"),
             "a club paying nobody is absent, as documented"
         );
+    }
+}
+
+#[cfg(test)]
+mod date_tests {
+    use super::{CashKind, post, preview_sponsor_pitch};
+    use crate::test_support::{club_in_442, game_with_user_at_user};
+
+    /// Given the same indebted club, when it pitches on consecutive days,
+    /// then the partner draw uses the one-based day of the year including leap day.
+    #[test]
+    fn march_sponsor_pitches_move_by_one_partner_in_a_leap_year() {
+        let mut game = game_with_user_at_user(vec![club_in_442("user")], vec![]);
+        post(
+            &mut game,
+            "user",
+            -1_025_000,
+            CashKind::PlayerWages,
+            "2024-02-27".parse().unwrap(),
+        )
+        .unwrap();
+        for (date, name) in [
+            ("2024-02-28", "Summit Capital"),
+            ("2024-02-29", "Evergreen Foods"),
+            ("2024-03-01", "Northstar Logistics"),
+            ("2025-03-01", "Evergreen Foods"),
+        ] {
+            game.clock.current_date = format!("{date}T12:00:00Z").parse().unwrap();
+            assert_eq!(
+                preview_sponsor_pitch(&game, "user").unwrap().sponsor_name,
+                name,
+                "{date}"
+            );
+        }
     }
 }

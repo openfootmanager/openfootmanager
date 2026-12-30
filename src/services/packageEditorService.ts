@@ -1,7 +1,52 @@
 import { invoke } from "@tauri-apps/api/core";
 
-import type { PackageCollections } from "../store/packageEditorTypes";
+import type { PackageCollections, WorldMetaDef } from "../store/packageEditorTypes";
 import type { WorldsLibrary } from "../store/generated/WorldsLibrary";
+
+export type NewWorldInput = Pick<
+  WorldMetaDef,
+  "id" | "name" | "description" | "author" | "defaultActiveCompetitions"
+>;
+
+export function createWorldProject(meta: NewWorldInput): Promise<string> {
+  return invoke<string>("create_world_project", { slug: meta.id, meta });
+}
+
+export type CompetitionField = Pick<
+  PackageCollections,
+  "teams" | "countries" | "confederations" | "competitions"
+> &
+  Pick<WorldMetaDef, "packageType">;
+
+export function previewParticipantCount(
+  field: CompetitionField,
+  draft: CompetitionField["competitions"][number],
+  editingIndex: number | null,
+): Promise<number | null> {
+  const competitions = [...field.competitions];
+  competitions[editingIndex ?? competitions.length] = draft;
+  return invoke<number | null>("preview_participant_count", {
+    ...field,
+    competitions,
+    id: draft.id,
+  });
+}
+
+export function defaultArchiveName(id: string): Promise<string> {
+  return invoke<string>("default_archive_name", { id });
+}
+
+export function exportPackageCsv(
+  records: Pick<PackageCollections, "teams"> | Pick<PackageCollections, "players">,
+  output: string,
+): Promise<void> {
+  const command = "teams" in records ? "export_teams_csv" : "export_players_csv";
+  return invoke<void>(command, { ...records, output });
+}
+
+export function suggestPackageId(name: string): Promise<string> {
+  return invoke<string>("suggest_package_id", { name });
+}
 
 export function getWorldsLibrary(paths: string[]): Promise<WorldsLibrary> {
   return invoke<WorldsLibrary>("get_worlds_library", { paths });

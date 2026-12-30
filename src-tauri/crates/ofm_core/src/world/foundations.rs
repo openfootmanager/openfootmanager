@@ -152,6 +152,9 @@ pub fn rebuild_competitions_for_management_date(game: &mut Game, management_date
     }
     game.competitions
         .extend(missing_states.into_iter().map(|(c, _)| c));
+    // The editions were regenerated in place: the same id and season, new fixtures. A forecast
+    // kept from before judges a schedule that is gone, and would never be issued again.
+    crate::board_expectations::reissue_open_forecasts(game);
 }
 
 pub fn ensure_multi_competition_foundations(game: &mut Game) {
@@ -481,7 +484,8 @@ mod tests {
                 .any(|f| f.competition == FixtureCompetition::Friendly)
         }));
         let before = serde_json::to_value(&game.competitions).unwrap();
-        let mut loaded: Game = serde_json::from_slice(&serde_json::to_vec(&game).unwrap()).unwrap();
+        let mut loaded: Game =
+            serde_json::from_value(crate::wire::truthful_value(&game).unwrap()).unwrap();
 
         for _ in 0..2 {
             ensure_multi_competition_foundations_with(&mut loaded, 4);

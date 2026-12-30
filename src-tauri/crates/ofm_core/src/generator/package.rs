@@ -22,6 +22,7 @@ use super::authored_player::{
     authored_player_errors, invalid_date_of_birth_error, is_valid_date_of_birth,
 };
 use super::competition_def::UNKNOWN_TEAM as COMPETITION_UNKNOWN_TEAM;
+use super::unknown_fields::UnknownFields;
 use super::{CompetitionDefinition, NamesDefinition, TeamDef};
 
 // ---------------------------------------------------------------------------
@@ -29,7 +30,7 @@ use super::{CompetitionDefinition, NamesDefinition, TeamDef};
 // ---------------------------------------------------------------------------
 
 /// A confederation / region. Its `id` is the region id used throughout the game.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ConfederationDef {
     #[serde(default)]
@@ -38,7 +39,7 @@ pub struct ConfederationDef {
 }
 
 /// A country, tied to a confederation. `id` is the ISO/football code.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct CountryDef {
     #[serde(default)]
@@ -52,7 +53,7 @@ pub struct CountryDef {
 /// engine generates a realistic attribute spread) or as an explicit
 /// `attributes` block. `club` references a [`TeamDef`] id, `nationality` a
 /// country id.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerDef {
     #[serde(default)]
@@ -137,7 +138,7 @@ pub struct PlayerDef {
 }
 
 /// One spell in a player's authored career history.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerCareerEntryDef {
     /// The calendar year the season began in.
@@ -167,7 +168,7 @@ fn default_staff_role() -> StaffRole {
 }
 
 /// A coaching staff member defined in a world package.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct StaffDef {
     #[serde(default)]
@@ -198,7 +199,7 @@ pub struct StaffDef {
 }
 
 /// Package-level metadata (at most one per package).
-#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct WorldMetaDef {
     /// Stable slug used as the install key (e.g. `"premier-league-2026"`).
@@ -243,7 +244,7 @@ pub struct WorldMetaDef {
 
 /// Author-supplied shape for the auto-generated fallback league. Every field is
 /// optional and falls back to the built-in default when unset.
-#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct FallbackLeagueConfig {
     /// Display name. When set, it is used verbatim instead of the localized
@@ -319,6 +320,8 @@ pub struct WorldPackage {
     name_pool_files: std::collections::HashMap<String, String>,
     /// Each pool a later file of this package replaced.
     pub(super) repeated_name_pools: Vec<RepeatedNamePool>,
+    /// What the files carry that no definition has.
+    pub(super) unknown_fields: UnknownFields,
     /// Per-locale translation bundles supplied by the package, keyed by locale
     /// code (e.g. `"de"`, `"fr"`). Loaded from `translations.{locale}.json`
     /// files found anywhere in the package directory tree.
@@ -494,8 +497,13 @@ const POTENTIAL_BELOW_ATTRIBUTES: &str = "be.error.package.potentialBelowAttribu
 const POTENTIAL_BELOW_OVERALL: &str = "be.error.package.potentialBelowOverall";
 const POTENTIAL_BELOW_DEFAULT: &str = "be.error.package.potentialBelowDefaultAbility";
 
+pub use super::authored_player::MAX_AUTHORED_VALUE;
 /// Maximum team reputation. Reputation is a `u32`, so it cannot go below 0.
-const MAX_REPUTATION: u32 = 1000;
+pub const MAX_REPUTATION: u32 = 1000;
+pub const RATING_MIN: u8 = 1;
+pub const RATING_MAX: u8 = 99;
+pub const TEAM_COLOR_DIGITS: usize = 6;
+pub const TEAM_COLOR_HEX: &str = "0123456789abcdefABCDEF";
 
 /// A structured problem found while loading a package. `code` is an i18n key,
 /// `file` locates the offending file (empty for aggregate-level problems), and
@@ -550,9 +558,10 @@ fn parse_entity<T: serde::de::DeserializeOwned>(
     value: Value,
     file: &str,
     schema: &str,
+    unknown_fields: &mut UnknownFields,
     errors: &mut Vec<PackageError>,
 ) -> Option<T> {
-    match serde_yaml::from_value::<T>(value) {
+    match unknown_fields.parse::<T>(value, file, schema) {
         Ok(parsed) => Some(parsed),
         // `detail` is serde's own diagnostic (the field, the unexpected value, a location), shown
         // verbatim after the translated message: it names what the author has to fix.
@@ -608,43 +617,69 @@ fn classify_entity(
 ) {
     match schema {
         "confederation" => {
-            if let Some(def) = parse_entity::<ConfederationDef>(value, file, schema, errors) {
+            if let Some(def) = parse_entity::<ConfederationDef>(
+                value,
+                file,
+                schema,
+                &mut package.unknown_fields,
+                errors,
+            ) {
                 package.remember(schema, file);
                 package.confederations.push(def);
             }
         }
         "country" => {
-            if let Some(def) = parse_entity::<CountryDef>(value, file, schema, errors) {
+            if let Some(def) =
+                parse_entity::<CountryDef>(value, file, schema, &mut package.unknown_fields, errors)
+            {
                 package.remember(schema, file);
                 package.countries.push(def);
             }
         }
         "team" => {
-            if let Some(def) = parse_entity::<TeamDef>(value, file, schema, errors) {
+            if let Some(def) =
+                parse_entity::<TeamDef>(value, file, schema, &mut package.unknown_fields, errors)
+            {
                 package.remember(schema, file);
                 package.teams.push(def);
             }
         }
         "player" => {
-            if let Some(def) = parse_entity::<PlayerDef>(value, file, schema, errors) {
+            if let Some(def) =
+                parse_entity::<PlayerDef>(value, file, schema, &mut package.unknown_fields, errors)
+            {
                 package.remember(schema, file);
                 package.players.push(def);
             }
         }
         "staff" => {
-            if let Some(def) = parse_entity::<StaffDef>(value, file, schema, errors) {
+            if let Some(def) =
+                parse_entity::<StaffDef>(value, file, schema, &mut package.unknown_fields, errors)
+            {
                 package.remember(schema, file);
                 package.staff.push(def);
             }
         }
         "competition" => {
-            if let Some(def) = parse_entity::<CompetitionDefinition>(value, file, schema, errors) {
+            if let Some(def) = parse_entity::<CompetitionDefinition>(
+                value,
+                file,
+                schema,
+                &mut package.unknown_fields,
+                errors,
+            ) {
                 package.remember(schema, file);
                 package.competitions.push(def);
             }
         }
         "names" => {
-            if let Some(def) = parse_entity::<NamesDefinition>(value, file, schema, errors) {
+            if let Some(def) = parse_entity::<NamesDefinition>(
+                value,
+                file,
+                schema,
+                &mut package.unknown_fields,
+                errors,
+            ) {
                 add_name_pools(package, def, file);
             }
         }
@@ -656,7 +691,13 @@ fn classify_entity(
                     PackageError::new(DUPLICATE_WORLD, file)
                         .with("first", package.manifest_file.clone()),
                 );
-            } else if let Some(def) = parse_entity::<WorldMetaDef>(value, file, schema, errors) {
+            } else if let Some(def) = parse_entity::<WorldMetaDef>(
+                value,
+                file,
+                schema,
+                &mut package.unknown_fields,
+                errors,
+            ) {
                 package.meta = Some(def);
                 package.manifest_file = file.to_string();
             }
@@ -703,6 +744,8 @@ fn classify_file(
         if both_name_halves {
             // `map` no longer holds `items`: what is left is the file's own pools.
             entities.push(Value::Mapping(map));
+        } else {
+            package.unknown_fields.note_beside_items(&map, file);
         }
         entities
     } else if both_name_halves {
@@ -1235,7 +1278,7 @@ fn player_potential_errors(player: &PlayerDef, source: &str) -> Vec<PackageError
         return Vec::new();
     };
 
-    if !(1..=99).contains(&potential) {
+    if !(RATING_MIN..=RATING_MAX).contains(&potential) {
         return vec![
             PackageError::new(POTENTIAL_OUT_OF_RANGE, source)
                 .with("entity", &player.id)
@@ -1439,16 +1482,63 @@ pub fn validate_references(package: &WorldPackage) -> Vec<PackageError> {
 /// reputation inside that range for each club, and ranking by the sample would change who
 /// qualifies from one career to the next.
 pub fn authored_reputations(package: &WorldPackage) -> std::collections::HashMap<String, u32> {
+    let authored_ids: std::collections::HashSet<&str> =
+        package.teams.iter().map(|team| team.id.as_str()).collect();
     package
         .teams
         .iter()
-        .map(|team| {
-            let [min, max] = team
-                .reputation_range
-                .unwrap_or(super::DEFAULT_TEAM_REPUTATION_RANGE);
-            (team.id.clone(), min.midpoint(max))
+        .enumerate()
+        .map(|(index, team)| {
+            let [min, max] = super::reputation_range_of(team);
+            let id = if team.id.is_empty() {
+                super::anonymous_club_id(&authored_ids, index)
+            } else {
+                team.id.clone()
+            };
+            (id, min.midpoint(max))
         })
         .collect()
+}
+
+/// Preview unsaved definitions against the same field and ranking used at world creation.
+pub fn preview_participant_count(
+    id: &str,
+    package_type: &str,
+    teams: Vec<TeamDef>,
+    countries: Vec<CountryDef>,
+    confederations: Vec<ConfederationDef>,
+    competitions: Vec<CompetitionDefinition>,
+) -> Option<usize> {
+    let mut matching = competitions
+        .iter()
+        .filter(|competition| competition.id == id);
+    let draft = matching.next()?;
+    if matching.next().is_some() {
+        return None;
+    }
+    // Even a patch that defines clubs cannot rank or qualify the missing base's clubs.
+    if package_type == "patch" && draft.participants.selector.is_some() {
+        return None;
+    }
+    let package = WorldPackage {
+        teams,
+        countries,
+        confederations,
+        ..Default::default()
+    };
+    let field = super::competition_field_of_package(&package);
+    let authored = authored_reputations(&package);
+    let file = super::CompetitionDefinitionFile {
+        format_version: super::SUPPORTED_DEFINITION_FORMAT_VERSION,
+        competitions,
+    };
+    super::competition_def::resolve_definition_participants(
+        &file,
+        &field,
+        super::ReputationBasis::Authored(&authored),
+    )
+    .get(id)
+    .map(Vec::len)
 }
 
 /// Validate the package's constructed world with the same competition rules as
@@ -1571,15 +1661,9 @@ impl StackConflict {
 
 /// Inspect a slice of packages for cross-package id conflicts **before** merging.
 ///
-/// Rules:
-/// - Two `database` packages declaring the **same id with different content** →
-///   `Warning` (last-wins, but the user should know).
-/// - Two `database` packages declaring the **same id with identical content** →
-///   no conflict (safe dedup).
-/// - A `patch` package overriding any id from a `database` package →
-///   no conflict (intentional override).
-/// - Two `patch` packages clashing → `Warning`.
-/// - Packages with the same package-level `id` → `Error`.
+/// Duplicate package IDs are errors. For the kinds checked below, warn when
+/// a different definition competes with the current winner in the same group.
+/// A patch overriding a non-patch is intentional. See [`merge_world_packages`].
 pub fn validate_package_stack(packages: &[&WorldPackage]) -> Vec<StackConflict> {
     let mut conflicts = Vec::new();
 
@@ -1685,15 +1769,13 @@ pub fn validate_package_stack(packages: &[&WorldPackage]) -> Vec<StackConflict> 
 
 /// Merge multiple packages into one.
 ///
-/// **Precedence**: `database` packages are processed first (in stack order),
-/// then `patch` packages (in stack order), so patches always win over databases.
-/// Within the same tier, later entries win (last-in-stack wins). This makes
-/// `patch` packages unambiguously override `database` ones without surfacing a
-/// conflict warning.
+/// All packages except `patch` go first, including `assets`. Patches go last.
+/// Each group keeps selection order. A later record with the same kind and ID
+/// replaces the entire earlier record.
 ///
-/// **Meta merging**: `defaultActiveCompetitions` and `defaultActiveRegions` are
-/// unioned across all metas. `baseYear` takes the maximum value. `name` and
-/// other scalar fields come from the last non-empty value across all metas.
+/// Combine the default competitions and regions without duplicates. Keep the
+/// highest `baseYear` and `formatVersion` so a later package cannot hide a newer
+/// format. For text such as `name`, keep the last nonempty value.
 ///
 /// After merging, entity ids, references, and format are validated on the
 /// combined result. Manifest metadata errors are authoring issues; installed
@@ -1702,7 +1784,6 @@ pub fn validate_package_stack(packages: &[&WorldPackage]) -> Vec<StackConflict> 
 pub fn merge_world_packages(packages: Vec<WorldPackage>) -> (WorldPackage, Vec<PackageError>) {
     use std::collections::BTreeMap;
 
-    // Split into tiers: database (or unknown) first, patch second.
     let (databases, patches): (Vec<WorldPackage>, Vec<WorldPackage>) =
         packages.into_iter().partition(|p| {
             p.meta
@@ -1739,7 +1820,6 @@ pub fn merge_world_packages(packages: Vec<WorldPackage>) -> (WorldPackage, Vec<P
 
     for package in databases.into_iter().chain(patches) {
         if let Some(meta) = package.meta {
-            // Union the list fields; scalar fields take the last non-empty value.
             for id in &meta.default_active_competitions {
                 if !id.is_empty() && all_default_active_competitions_seen.insert(id.clone()) {
                     all_default_active_competitions.push(id.clone());
@@ -1787,9 +1867,7 @@ pub fn merge_world_packages(packages: Vec<WorldPackage>) -> (WorldPackage, Vec<P
             } else {
                 merged_meta_base = Some(meta);
             }
-            // Track the manifest alongside the metadata it carries, so an error
-            // about a merged stack names a file that exists. Last-wins, matching
-            // how the scalar fields above merge.
+            // Keep a real manifest path for errors about the combined world.
             if !package.manifest_file.is_empty() {
                 merged_manifest_file = package.manifest_file.clone();
             }
@@ -1831,6 +1909,7 @@ pub fn merge_world_packages(packages: Vec<WorldPackage>) -> (WorldPackage, Vec<P
         merged
             .repeated_name_pools
             .extend(package.repeated_name_pools);
+        merged.unknown_fields.absorb(package.unknown_fields);
         for (locale, bundle) in package.extra_translations {
             merged.extra_translations.insert(locale, bundle);
         }
@@ -2096,6 +2175,9 @@ pub fn qualify_package_asset_paths(package: &mut WorldPackage, package_id: &str)
     }
     for player in &mut package.players {
         qualify(&mut player.photo);
+    }
+    for competition in &mut package.competitions {
+        qualify(&mut competition.logo);
     }
     if let Some(meta) = package.meta.as_mut() {
         qualify(&mut meta.logo);
@@ -2644,7 +2726,12 @@ mod tests {
         assert!(errors.is_empty(), "fixture should be valid: {errors:?}");
 
         let sources = crate::generator::DefinitionSources::searching([data_dir.clone()]);
-        let world = crate::generator::build_world_data_from_package(&package, None, &sources);
+        let world = crate::generator::build_world_data_from_package_with_rng(
+            &package,
+            None,
+            &sources,
+            &mut crate::seed::rng_from_u64(597),
+        );
 
         let filler: Vec<&str> = world
             .teams
@@ -3577,6 +3664,73 @@ mod tests {
         assert_eq!(
             package.teams[0].logo.as_deref(),
             Some("brazil-1962/assets/images/santos.png"),
+        );
+    }
+
+    /// Given a package whose competition carries a badge
+    /// When its asset paths are qualified
+    /// Then the competition's logo is prefixed with the owning package, like a club's.
+    #[test]
+    fn qualifying_asset_paths_qualifies_a_competition_logo() {
+        let mut package = WorldPackage {
+            competitions: fixture_competitions(serde_json::json!([{
+                "id": "tr-cup", "name": "Turkish Cup", "type": "Cup", "scope": "Domestic",
+                "format": { "kind": "Knockout" },
+                "participants": { "explicit": ["a", "b"] },
+                "logo": "  assets/images/cup.png  "
+            }])),
+            ..Default::default()
+        };
+
+        qualify_package_asset_paths(&mut package, "turkish-pack");
+
+        assert_eq!(
+            package.competitions[0].logo.as_deref(),
+            Some("turkish-pack/assets/images/cup.png"),
+        );
+    }
+
+    /// Given a package whose competition carries a badge
+    /// When the world is built
+    /// Then the competition carries the qualified path, so a screen can render it.
+    #[test]
+    fn a_competition_badge_reaches_the_built_world() {
+        let mut package = WorldPackage {
+            teams: vec![
+                fixture_club("a", "ENG", [500, 500]),
+                fixture_club("b", "ENG", [500, 500]),
+            ],
+            competitions: fixture_competitions(serde_json::json!([{
+                "id": "eng-cup", "name": "English Cup", "type": "Cup", "scope": "Domestic",
+                "format": { "kind": "Knockout" },
+                "participants": { "explicit": ["a", "b"] },
+                "logo": "assets/images/cup.png"
+            }])),
+            ..Default::default()
+        };
+        qualify_package_asset_paths(&mut package, "eng-pack");
+
+        let world = crate::generator::build_world_data_from_package_with_rng(
+            &package,
+            Some(2026),
+            &embedded(),
+            &mut crate::seed::rng_from_u64(597),
+        );
+        let definitions = world
+            .competition_definitions
+            .clone()
+            .expect("the package's definitions are embedded");
+        use chrono::TimeZone;
+        let start = chrono::Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap();
+        let competitions = crate::generator::resolve_definitions(&definitions, &world, 2026, start);
+        let competition = competitions
+            .iter()
+            .find(|competition| competition.id == "eng-cup")
+            .expect("the authored cup is built");
+
+        assert_eq!(
+            competition.logo.as_deref(),
+            Some("eng-pack/assets/images/cup.png"),
         );
     }
 
@@ -5337,6 +5491,60 @@ colors:
             .expect("world should have players with parseable birth years")
     }
 
+    /// Given a package whose club authors a player and no shirt number
+    /// When the world is built
+    /// Then the authored player wears a number in 1..=99 that no club-mate also wears.
+    #[test]
+    fn an_authored_player_is_given_a_shirt_number() {
+        let dir = temp_package();
+        write(
+            &dir,
+            "teams/teams.json",
+            r##"{"schema":"team","id":"fc","name":"FC","city":"C","country":"ENG",
+                "colors":{"primary":"#000000","secondary":"#ffffff"}}"##,
+        );
+        write(
+            &dir,
+            "players/club.json",
+            r#"{"schema":"player","items":[{"id":"authored-1","name":"Authored One","club":"fc",
+                "nationality":"ENG","position":"Striker","overall":70}]}"#,
+        );
+        let (package, errors) = load_world_package(&dir);
+        assert!(errors.is_empty(), "{errors:?}");
+        let world = crate::generator::build_world_data_from_package_with_rng(
+            &package,
+            Some(2026),
+            &embedded(),
+            &mut crate::seed::rng_from_u64(597),
+        );
+        std::fs::remove_dir_all(&dir).ok();
+
+        let player = world
+            .players
+            .iter()
+            .find(|player| player.id == "authored-1")
+            .expect("the authored player is in the built world");
+        let number = player
+            .jersey_number
+            .expect("an authored player wears a shirt number");
+        assert!((1..=99).contains(&number), "{number} is a shirt number");
+        let club_id = player
+            .team_id
+            .as_deref()
+            .expect("the authored player is at his club");
+        let wearers = world
+            .players
+            .iter()
+            .filter(|other| {
+                other.team_id.as_deref() == Some(club_id) && other.jersey_number == Some(number)
+            })
+            .count();
+        assert_eq!(
+            wearers, 1,
+            "no club-mate of the authored player shares number {number}"
+        );
+    }
+
     /// Given a package with a player who names no club (#595)
     /// When the world is built
     /// Then the player exists, as a free agent with their authored identity, instead of being dropped.
@@ -5357,8 +5565,12 @@ colors:
         );
         let (package, errors) = load_world_package(&dir);
         assert!(errors.is_empty(), "{errors:?}");
-        let world =
-            crate::generator::build_world_data_from_package(&package, Some(2026), &embedded());
+        let world = crate::generator::build_world_data_from_package_with_rng(
+            &package,
+            Some(2026),
+            &embedded(),
+            &mut crate::seed::rng_from_u64(597),
+        );
         std::fs::remove_dir_all(&dir).ok();
 
         let player = world
@@ -5395,8 +5607,12 @@ colors:
         );
         let (package, errors) = load_world_package(&dir);
         assert!(errors.is_empty(), "{errors:?}");
-        let world =
-            crate::generator::build_world_data_from_package(&package, Some(2026), &embedded());
+        let world = crate::generator::build_world_data_from_package_with_rng(
+            &package,
+            Some(2026),
+            &embedded(),
+            &mut crate::seed::rng_from_u64(597),
+        );
         std::fs::remove_dir_all(&dir).ok();
 
         let player = world
@@ -5415,7 +5631,12 @@ colors:
 
         let (package, errors) = load_world_package(&dir);
         assert!(errors.is_empty(), "package should be valid: {errors:?}");
-        let world = crate::generator::build_world_data_from_package(&package, None, &embedded());
+        let world = crate::generator::build_world_data_from_package_with_rng(
+            &package,
+            None,
+            &embedded(),
+            &mut crate::seed::rng_from_u64(597),
+        );
 
         assert!(
             newest_birth_year(&world) < 1962,
@@ -5435,7 +5656,12 @@ colors:
 
         let (package, errors) = load_world_package(&dir);
         assert!(errors.is_empty(), "package should be valid: {errors:?}");
-        let world = crate::generator::build_world_data_from_package(&package, None, &embedded());
+        let world = crate::generator::build_world_data_from_package_with_rng(
+            &package,
+            None,
+            &embedded(),
+            &mut crate::seed::rng_from_u64(597),
+        );
 
         // `baseYear: 5` resolves to the clamped floor, so every player must be
         // born at or before it. A loose range here would let a regression that
@@ -5465,7 +5691,12 @@ colors:
 
         let (package, errors) = load_world_package(&dir);
         assert!(errors.is_empty(), "package should be valid: {errors:?}");
-        let world = crate::generator::build_world_data_from_package(&package, None, &embedded());
+        let world = crate::generator::build_world_data_from_package_with_rng(
+            &package,
+            None,
+            &embedded(),
+            &mut crate::seed::rng_from_u64(597),
+        );
 
         let floor = crate::generator::MIN_OPENING_YEAR as i32;
         assert!(
@@ -5485,7 +5716,12 @@ colors:
 
         let (package, errors) = load_world_package(&dir);
         assert!(errors.is_empty(), "package should be valid: {errors:?}");
-        let world = crate::generator::build_world_data_from_package(&package, None, &embedded());
+        let world = crate::generator::build_world_data_from_package_with_rng(
+            &package,
+            None,
+            &embedded(),
+            &mut crate::seed::rng_from_u64(597),
+        );
 
         let ceiling = crate::generator::MAX_OPENING_YEAR as i32;
         for player in &world.players {
@@ -5510,8 +5746,12 @@ colors:
 
         let (package, errors) = load_world_package(&dir);
         assert!(errors.is_empty(), "package should be valid: {errors:?}");
-        let world =
-            crate::generator::build_world_data_from_package(&package, Some(1985), &embedded());
+        let world = crate::generator::build_world_data_from_package_with_rng(
+            &package,
+            Some(1985),
+            &embedded(),
+            &mut crate::seed::rng_from_u64(597),
+        );
 
         let newest = newest_birth_year(&world);
         assert!(
@@ -5557,7 +5797,12 @@ colors:
         let (package, errors) = load_world_package(&dir);
         assert!(errors.is_empty(), "package should be valid: {errors:?}");
 
-        let world = crate::generator::build_world_data_from_package(&package, None, &embedded());
+        let world = crate::generator::build_world_data_from_package_with_rng(
+            &package,
+            None,
+            &embedded(),
+            &mut crate::seed::rng_from_u64(597),
+        );
         assert_eq!(world.name, "Zed World");
         let team_ids: Vec<&str> = world.teams.iter().map(|t| t.id.as_str()).collect();
         assert_eq!(
@@ -5615,7 +5860,12 @@ colors:
         let (package, errors) = load_world_package(&dir);
         assert!(errors.is_empty(), "{errors:?}");
 
-        let world = crate::generator::build_world_data_from_package(&package, None, &embedded());
+        let world = crate::generator::build_world_data_from_package_with_rng(
+            &package,
+            None,
+            &embedded(),
+            &mut crate::seed::rng_from_u64(597),
+        );
 
         let star = world
             .players
@@ -5834,15 +6084,21 @@ colors:
     #[test]
     fn sampled_reputations_still_vary_where_selectors_do_not_depend_on_them() {
         let package = package_whose_field_depends_on_reputation();
-        let reputations = |_: usize| -> Vec<u32> {
-            crate::generator::build_world_data_from_package(&package, Some(2031), &embedded())
-                .teams
-                .iter()
-                .map(|team| team.reputation)
-                .collect()
+        // Each roll is seeded from its number: one fixed seed would give ten identical rolls.
+        let reputations = |roll: u64| -> Vec<u32> {
+            crate::generator::build_world_data_from_package_with_rng(
+                &package,
+                Some(2031),
+                &embedded(),
+                &mut crate::seed::rng_from_u64(roll),
+            )
+            .teams
+            .iter()
+            .map(|team| team.reputation)
+            .collect()
         };
 
-        let distinct: std::collections::BTreeSet<Vec<u32>> = (0..10).map(reputations).collect();
+        let distinct: std::collections::BTreeSet<Vec<u32>> = (0..10_u64).map(reputations).collect();
 
         assert!(distinct.len() > 1, "every roll gave {:?}", distinct.first());
     }
@@ -5910,6 +6166,135 @@ colors:
             "colors": {"primary": "#000000", "secondary": "#ffffff"}
         }))
         .unwrap()
+    }
+
+    /// Given a package with an id-less club,
+    /// When the world is built twice with different seeds and projected for validation,
+    /// Then the built club and the projection give it the same id and the same mid-range
+    ///      reputation, instead of a random id and a rolled reputation (#1312).
+    #[test]
+    fn an_id_less_club_has_one_identity_in_the_world_and_the_projection() {
+        use rand::SeedableRng;
+
+        let package = WorldPackage {
+            teams: vec![
+                fixture_club("", "ENG", [200, 800]),
+                fixture_club("fc-other", "ENG", [500, 500]),
+            ],
+            ..Default::default()
+        };
+        let build = |seed| {
+            crate::generator::build_world_data_from_package_with_rng(
+                &package,
+                Some(2026),
+                &embedded(),
+                &mut rand::rngs::StdRng::seed_from_u64(seed),
+            )
+        };
+        let first = build(1);
+        let second = build(2);
+        let projected = crate::generator::competition_field_of_package(&package)
+            .clubs
+            .into_iter()
+            .find(|club| club.anonymous)
+            .expect("the id-less club is in the projection");
+        assert_eq!(projected.id, "club-without-id-0");
+        assert_eq!(
+            projected.reputation, 500,
+            "the projection ranks the id-less club by the middle of 200..800"
+        );
+        assert!(first.anonymous_club_ids.contains(&projected.id));
+        assert!(second.anonymous_club_ids.contains(&projected.id));
+
+        let built = first
+            .teams
+            .iter()
+            .find(|team| team.id == projected.id)
+            .expect("the built world uses the projected id");
+        let built_again = second
+            .teams
+            .iter()
+            .find(|team| team.id == projected.id)
+            .expect("the same id under another seed");
+
+        // The literal, not the projected value: [200, 800] would roll either side of 500, so a
+        // builder that still sampled would fail here.
+        assert_eq!(built.reputation, 500);
+        assert_eq!(built_again.reputation, 500);
+        assert_eq!(
+            crate::generator::authored_reputations(&package).get(&projected.id),
+            Some(&500),
+            "the authored basis carries the anonymous club under the same id"
+        );
+    }
+
+    /// Given a package with two id-less clubs and no competitions
+    /// When the built world is exported to JSON and loaded back
+    /// Then it loads: the generated fallback does not name the placeholders, and the anonymous
+    ///      set survives the round trip (#1312).
+    #[test]
+    fn an_id_less_package_world_round_trips_through_json() {
+        let package = WorldPackage {
+            teams: vec![
+                fixture_club("", "ENG", [200, 800]),
+                fixture_club("", "ENG", [300, 700]),
+            ],
+            ..Default::default()
+        };
+        let world = crate::generator::build_world_data_from_package_with_rng(
+            &package,
+            Some(2026),
+            &embedded(),
+            &mut crate::seed::rng_from_u64(597),
+        );
+        assert!(
+            world.competition_definitions.is_none(),
+            "no fallback league names an id-less club's placeholder"
+        );
+
+        let json = crate::generator::export_world_to_json(&world).expect("the world exports");
+        let loaded = crate::generator::load_world_from_json(&json).expect("the export loads");
+        assert_eq!(loaded.anonymous_club_ids, world.anonymous_club_ids);
+        assert_eq!(loaded.teams.len(), world.teams.len());
+    }
+
+    /// Given a package with two named clubs and one club without an id, and no competitions
+    /// When the fallback league is generated and the world is exported to JSON
+    /// Then the fallback names only the authored ids, and the export reloads (#1312).
+    #[test]
+    fn a_fallback_league_names_only_authored_ids() {
+        let package = WorldPackage {
+            teams: vec![
+                fixture_club("", "ENG", [200, 800]),
+                fixture_club("a", "ENG", [500, 500]),
+                fixture_club("b", "ENG", [500, 500]),
+            ],
+            ..Default::default()
+        };
+        let world = crate::generator::build_world_data_from_package_with_rng(
+            &package,
+            Some(2026),
+            &embedded(),
+            &mut crate::seed::rng_from_u64(597),
+        );
+        let definitions = world
+            .competition_definitions
+            .as_ref()
+            .expect("a fallback league is generated");
+        let fallback = definitions
+            .competitions
+            .iter()
+            .find(|competition| competition.id == "ofm-fallback-league")
+            .expect("the fallback is the generated competition");
+        assert_eq!(
+            fallback.participants.explicit,
+            Some(vec!["a".to_string(), "b".to_string()]),
+            "the anonymous club is not named"
+        );
+        assert!(world.anonymous_club_ids.contains("club-without-id-0"));
+
+        let json = crate::generator::export_world_to_json(&world).expect("the world exports");
+        crate::generator::load_world_from_json(&json).expect("the exported world reloads");
     }
 
     /// Given a package that replaces the generated coach and appends a second authored coach
@@ -6214,7 +6599,12 @@ colors:
         };
 
         assert_projection_matches_the_built_world("declared regions", &package);
-        let world = crate::generator::build_world_data_from_package(&package, None, &embedded());
+        let world = crate::generator::build_world_data_from_package_with_rng(
+            &package,
+            None,
+            &embedded(),
+            &mut crate::seed::rng_from_u64(597),
+        );
         assert_eq!(
             super::super::competition_field_of_package(&package).regions,
             world.regions
@@ -6347,14 +6737,12 @@ colors:
         assert_eq!(built["all"], projected["all"]);
     }
 
-    /// Known issue #1312, still happening: a club without an id ranks by its rolled reputation on
-    /// the built world (its generated id is not in the authored map), so which field it lands in
-    /// changes between builds, while the projection ranks it by the middle of its range. Packages
-    /// with such a club already fail validation (`missingId`). When #1312 is fixed this test is
-    /// deleted, and `the_projection_keeps_each_club_without_an_id_where_the_package_lists_it` gains
-    /// a ranked selector.
+    /// Given a club without an id whose range straddles an authored club's reputation
+    /// When a ranked selector runs on the projection and on the built world,
+    /// Then both rank it by the middle of its range, so the same club is picked under every
+    ///      seed (#1312).
     #[test]
-    fn known_issue_1312_a_club_without_an_id_is_ranked_by_its_roll_on_the_built_world() {
+    fn a_club_without_an_id_is_ranked_by_the_middle_of_its_range_in_both_paths() {
         use rand::SeedableRng;
         let package = WorldPackage {
             teams: vec![
@@ -6385,26 +6773,23 @@ colors:
             "the middle of 0..1000 is below 600"
         );
 
-        let built_top_is_the_anonymous_club = |seed: u64| {
+        for seed in 0..40 {
             let world = crate::generator::build_world_data_from_package_with_rng(
                 &package,
                 None,
                 &crate::generator::DefinitionSources::embedded_only(),
                 &mut rand::rngs::StdRng::seed_from_u64(seed),
             );
-            let anonymous_id = world.teams[0].id.clone();
             let built = super::super::competition_def::resolve_definition_participants(
                 &file,
                 &super::super::CompetitionField::of_world(&world),
                 basis,
             );
-            built["best"] == [anonymous_id]
-        };
-        let wins: Vec<bool> = (0..40).map(built_top_is_the_anonymous_club).collect();
-        assert!(
-            wins.iter().any(|won| *won) && wins.iter().any(|won| !*won),
-            "the built world's pick changes with the roll (#1312): {wins:?}"
-        );
+            assert_eq!(
+                built["best"], projected["best"],
+                "the built world's pick changed with the roll under seed {seed} (#1312)"
+            );
+        }
     }
 
     /// Given clubs of a nation the package never declares and the catalog does not know
@@ -7120,7 +7505,12 @@ colors:
             ),
         ]);
         assert!(errors.is_empty());
-        let world = crate::generator::build_world_data_from_package(&pkg, None, &embedded());
+        let world = crate::generator::build_world_data_from_package_with_rng(
+            &pkg,
+            None,
+            &embedded(),
+            &mut crate::seed::rng_from_u64(597),
+        );
         assert_eq!(world.teams.len(), 4);
         // Fallback league must be generated.
         let defs = world
@@ -7153,7 +7543,12 @@ colors:
         // totalling 8 teams, and a fallback league covering all of them.
         let (pkg, errors, dir) = package_from_files(&[("a.yaml", TEAM_A)]);
         assert!(errors.is_empty());
-        let world = crate::generator::build_world_data_from_package(&pkg, None, &embedded());
+        let world = crate::generator::build_world_data_from_package_with_rng(
+            &pkg,
+            None,
+            &embedded(),
+            &mut crate::seed::rng_from_u64(597),
+        );
         assert_eq!(
             world.teams.len(),
             8,
@@ -7374,7 +7769,12 @@ colors:
             "schema: world\nid: empty\nname: Empty World\n",
         );
         let (pkg, _) = load_world_package(&dir);
-        let world = crate::generator::build_world_data_from_package(&pkg, None, &embedded());
+        let world = crate::generator::build_world_data_from_package_with_rng(
+            &pkg,
+            None,
+            &embedded(),
+            &mut crate::seed::rng_from_u64(597),
+        );
         // The world builds but has no teams; game.rs rejects this as noDatabasePackage.
         assert!(world.teams.is_empty(), "OK: correctly produces 0 teams");
         std::fs::remove_dir_all(&dir).ok();
@@ -7413,8 +7813,6 @@ colors:
         std::fs::remove_dir_all(&dir_pl).ok();
         std::fs::remove_dir_all(&dir_cl).ok();
     }
-
-    // --- Patch package override (future: should be silent last-wins) ---------
 
     #[test]
     fn patch_package_overrides_database_team_without_conflict_warning() {

@@ -35,6 +35,7 @@
     "playerProfile.contractSheet.range"
   ],
   "de": [
+    "common.nationalityShort",
     "teamSelect.simulation",
     "teamSelect.table.transfers",
     "settings.sidebarBehaviourOptions.normal",
@@ -120,7 +121,6 @@
     "match.max",
     "match.formation",
     "match.fouls",
-    "match.fitness",
     "match.press.result.responses.draw.fair.tone",
     "match.eventTypes.Foul",
     "match.commentary.Foul.headline",
@@ -154,6 +154,7 @@
     "playerProfile.overview.axes.agility"
   ],
   "fr": [
+    "common.nationalityShort",
     "worldEditor.home.colClubs",
     "worldEditor.home.colAction",
     "teamSelect.scope.regionMeta",
@@ -189,7 +190,6 @@
     "tactics.phaseSettings.markingStyle_Zonal",
     "tactics.phaseSettings.counterPressDuration_Long",
     "tactics.phaseLabels.transitions",
-    "match.fitExact",
     "manager.club",
     "common.attributes.leadership",
     "transfers.negotiationPatience",

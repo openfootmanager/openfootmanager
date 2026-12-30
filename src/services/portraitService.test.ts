@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 
 import type { GameStateData, PlayerData } from "../store/gameStore";
+import { useSettingsStore } from "../store/settingsStore";
 import {
   getRuntimeGeneratedPlayerPortrait,
   getBackgroundPortraitPrewarmKey,
@@ -59,6 +60,9 @@ describe("portraitService prewarm planning", () => {
     vi.useRealTimers();
     invokeMock.mockReset();
     isTauriMock.mockReturnValue(true);
+    useSettingsStore.setState({
+      settings: { ...useSettingsStore.getState().settings, generate_player_portraits: true },
+    });
   });
 
   afterEach(() => {
@@ -172,6 +176,40 @@ describe("portraitService prewarm planning", () => {
         },
       ],
     });
+  });
+
+  /**
+   * Given the player turned generated portraits off in the settings
+   * When a prewarm is requested
+   * Then nothing is generated and no command is sent to the backend.
+   */
+  it("skips the prewarm command when the portrait setting is off", async () => {
+    useSettingsStore.setState({
+      settings: { ...useSettingsStore.getState().settings, generate_player_portraits: false },
+    });
+
+    const result = await prewarmPlayerPortraits([player("a-1", "team-a")]);
+
+    expect(result).toBeNull();
+    expect(invokeMock).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Given the player turned generated portraits off in the settings
+   * When the dashboard queues the background prewarm
+   * Then no batch runs and the queue key is not held.
+   */
+  it("does not queue background prewarm batches when the portrait setting is off", () => {
+    vi.useFakeTimers();
+    useSettingsStore.setState({
+      settings: { ...useSettingsStore.getState().settings, generate_player_portraits: false },
+    });
+    const state = gameState([player("a-1", "team-a"), player("b-1", "team-b")]);
+
+    queueBackgroundPortraitPrewarm(state, { delayMs: 1 });
+
+    expect(vi.getTimerCount()).toBe(0);
+    expect(invokeMock).not.toHaveBeenCalled();
   });
 
   it("splits background prewarm into small default batches", async () => {

@@ -11,6 +11,8 @@ interface ConditionMeterProps {
   /** The backend's band for it; null until the squad's projection arrives. */
   status: ConditionStatus | null | undefined;
   className?: string;
+  /** Classes of the bar, for a screen that drops it when it is short of room. */
+  barClassName?: string;
 }
 
 /**
@@ -19,7 +21,12 @@ interface ConditionMeterProps {
  * neutral and there is no word. The number is for the eye; the bar names the value to a screen
  * reader, so it isn't read twice.
  */
-export function ConditionMeter({ value, status, className = "" }: ConditionMeterProps) {
+export function ConditionMeter({
+  value,
+  status,
+  className = "",
+  barClassName = "w-11",
+}: ConditionMeterProps) {
   const { t } = useTranslation();
   return (
     <div className={`flex items-center gap-1.5 text-caption ${className}`}>
@@ -36,7 +43,7 @@ export function ConditionMeter({ value, status, className = "" }: ConditionMeter
         variant={status ? undefined : "muted"}
         size="sm"
         label={t("common.condition")}
-        className="w-11"
+        className={barClassName}
       />
       <span aria-hidden="true" className="w-6 text-right tabular-nums text-fg-muted">
         {Math.round(value)}

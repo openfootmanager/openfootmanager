@@ -144,6 +144,12 @@ fn render_module(game: &Game) -> Result<String, String> {
     )?;
     export(
         &mut module,
+        "conditionBands",
+        "ConditionStatus[]",
+        &ofm_core::training::condition_bands(),
+    )?;
+    export(
+        &mut module,
         "positionGroups",
         "PositionGroupEntry[]",
         &ofm_core::position_group::position_groups(),
@@ -166,6 +172,12 @@ fn render_module(game: &Game) -> Result<String, String> {
         "positionKeyAttributes",
         "Record<string, AttributeKey[]>",
         &position_key_attributes()?,
+    )?;
+    export(
+        &mut module,
+        "managerStanding",
+        "ManagerStanding",
+        &ofm_core::manager_standing::manager_standing(&game.manager, &game.board_objectives),
     )?;
     export(
         &mut module,
@@ -310,8 +322,9 @@ import type { TeamsDirectory } from \"../../services/teamsService\";
 import type { AttributeKey } from \"../../store/generated/AttributeKey\";
 import type { AttributeWeight } from \"../../store/generated/AttributeWeight\";
 import type { FamiliarityProjection } from \"../../store/generated/FamiliarityProjection\";
+import type { ManagerStanding } from \"../../store/generated/ManagerStanding\";
 import type { TacticsLineup } from \"../../store/generated/TacticsLineup\";
-import type { GameStateData, PlayerData } from \"../../store/types\";
+import type { ConditionStatus, GameStateData, PlayerData } from \"../../store/types\";
 ";
 
 /// Appends `export const name = <value as JSON> satisfies ty;`. A JSON object or array is a

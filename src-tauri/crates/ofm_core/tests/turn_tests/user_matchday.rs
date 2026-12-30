@@ -148,7 +148,7 @@ fn the_users_fixture_is_stored_from_the_session_and_the_sweep_plays_the_rest() {
     // Three mistakes this separates, none of which the other tests in this file can see.
     //
     // The user's stored result has to be the report this call hands back — the one the *session*
-    // produced. Drop the `apply_match_report_with_capture` call and the day's tail sweeps the
+    // produced. Drop the `apply_played_match_with_capture` call and the day's tail sweeps the
     // fixture up instead, batch-playing it: still `Completed`, still 90-plus minutes, still
     // carrying stats, but a different run of a different engine, so a different scoreline and
     // different scorers.

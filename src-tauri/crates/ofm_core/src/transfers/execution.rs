@@ -277,13 +277,8 @@ pub(super) fn purchase_agreement_wage(game: &Game, player_id: &str, buyer_team_i
 
 /// Freeze `wage` onto an agreed offer so delayed registration does not recompute
 /// it. A non-zero wage already on the offer is left alone.
-pub(super) fn stamp_offer_wage(player: &mut Player, offer_id: &str, wage: u32) {
-    if let Some(offer) = player
-        .transfer_offers
-        .iter_mut()
-        .find(|offer| offer.id == offer_id)
-        && offer.wage_offered == 0
-    {
+pub(super) fn stamp_offer_wage(offer: &mut domain::player::TransferOffer, wage: u32) {
+    if offer.wage_offered == 0 {
         offer.wage_offered = wage;
     }
 }
@@ -1500,7 +1495,7 @@ mod tests {
         assert_registration_failure(&game, "InsufficientFunds");
         game.messages.clear();
         let mut loaded: Game =
-            serde_json::from_str(&serde_json::to_string(&game).unwrap()).unwrap();
+            serde_json::from_value(crate::wire::truthful_value(&game).unwrap()).unwrap();
         process_pending_transfer_registrations(&mut loaded);
         assert!(loaded.messages.is_empty());
         assert_eq!(
@@ -1635,7 +1630,7 @@ mod acceptance_tests {
         let id = game.messages[0].id.clone();
         game.messages.clear();
         let mut loaded: Game =
-            serde_json::from_str(&serde_json::to_string(&game).unwrap()).unwrap();
+            serde_json::from_value(crate::wire::truthful_value(&game).unwrap()).unwrap();
         process_pending_transfer_registrations(&mut loaded);
         assert!(loaded.messages.is_empty());
         assert!(loaded.emitted_events.contains(&id));

@@ -153,16 +153,17 @@ where
         home_team_id,
         away_team_id,
         league_round_context,
+        expected_points,
     } = played;
 
     crate::turn::simulate_other_matches_with_capture(game, &today, Some(fixture_index), on_capture);
 
-    crate::turn::apply_match_report_with_capture(
+    crate::turn::apply_played_match_with_capture(
         game,
         fixture_index,
-        &home_team_id,
-        &away_team_id,
+        (&home_team_id, &away_team_id),
         &report,
+        expected_points,
         on_capture,
     );
 

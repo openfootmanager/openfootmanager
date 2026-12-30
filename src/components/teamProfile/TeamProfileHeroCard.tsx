@@ -11,7 +11,7 @@ interface TeamProfileHeroCardProps {
   team: TeamData;
   viewModel: TeamProfileViewModel;
   /** The squad's average rating as the backend gives it; null when the club may not see it. */
-  averageRating: number | null;
+  clubOvr: number | null;
   locale: string;
   t: TeamProfileTranslate;
 }
@@ -19,7 +19,7 @@ interface TeamProfileHeroCardProps {
 export default function TeamProfileHeroCard({
   team,
   viewModel,
-  averageRating,
+  clubOvr,
   locale,
   t,
 }: TeamProfileHeroCardProps) {
@@ -62,7 +62,7 @@ export default function TeamProfileHeroCard({
           </div>
 
           <div className="hidden md:grid grid-cols-2 gap-3">
-            <QuickHeroStat label={t("teams.avgOvr")} value={visibleRatingText(averageRating)} />
+            <QuickHeroStat label={t("clubRating.label")} value={visibleRatingText(clubOvr)} />
             <QuickHeroStat
               label={t("manager.reputation")}
               value={String(team.reputation)}
@@ -79,8 +79,8 @@ export default function TeamProfileHeroCard({
 
       <div className="grid grid-cols-4 gap-px bg-gray-200 dark:bg-navy-600 md:hidden">
         <QuickStat
-          label={t("teams.avgOvr")}
-          value={visibleRatingText(averageRating)}
+          label={t("clubRating.label")}
+          value={visibleRatingText(clubOvr)}
           color="text-primary-500"
         />
         <QuickStat label={t("teams.rep")} value={String(team.reputation)} color="text-accent-500" />

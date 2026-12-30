@@ -27,7 +27,7 @@ fn remaining_after_purchase_game() -> Game {
         10_000,
     );
     buyer.finance = 3_500_000;
-    // Pre-v10 remaining after a 1.5m purchase from a 3m limit.
+    // Pre-v11 remaining after a 1.5m purchase from a 3m limit.
     buyer.transfer_budget = 1_500_000;
     let mut seller = buyer.clone();
     seller.id = "seller".into();
@@ -82,21 +82,21 @@ fn remaining_after_purchase_game() -> Game {
     game
 }
 
-fn stamp_format_9(dir: &std::path::Path, save_id: &str) {
+fn stamp_old_format(dir: &std::path::Path, save_id: &str, version: u32) {
     let db = GameDatabase::open(&dir.join(format!("{save_id}.db"))).unwrap();
     db.conn()
         .execute(
-            "UPDATE game_meta SET save_format_version = 9 WHERE id = 'singleton'",
-            [],
+            "UPDATE game_meta SET save_format_version = ?1 WHERE id = 'singleton'",
+            [version],
         )
         .unwrap();
 }
 
-/// Given a format-9 save that stored remaining after settlement
-/// When it is loaded by a format-10 build
+/// Given a format-10 save that stored remaining after settlement
+/// When it is loaded by a format-11 build
 /// Then each club's transfer_budget is lifted to the season limit once
 #[test]
-fn a_pre_v10_save_lifts_remaining_to_the_season_limit() {
+fn a_pre_v11_save_lifts_remaining_to_the_season_limit() {
     let game = remaining_after_purchase_game();
     let dir = tempfile::tempdir().unwrap();
     let mut writer = SaveManager::init(dir.path()).unwrap();
@@ -107,10 +107,10 @@ fn a_pre_v10_save_lifts_remaining_to_the_season_limit() {
     drop(writer);
 
     let db_path = dir.path().join(format!("{save_id}.db"));
-    stamp_format_9(dir.path(), &save_id);
+    stamp_old_format(dir.path(), &save_id, 10);
 
     let mut reader = SaveManager::init(dir.path()).unwrap();
-    let loaded = reader.load_game(&save_id).unwrap();
+    let (loaded, _) = reader.load_career(&save_id).unwrap();
     let buyer = loaded.teams.iter().find(|team| team.id == "buyer").unwrap();
     let seller = loaded
         .teams
@@ -130,6 +130,7 @@ fn a_pre_v10_save_lifts_remaining_to_the_season_limit() {
         meta.save_format_version,
         meta_repo::CURRENT_SAVE_FORMAT_VERSION
     );
+    drop(db);
     drop(reader);
 
     let mut reread = SaveManager::init(dir.path()).unwrap();
@@ -154,7 +155,7 @@ fn a_pre_v10_save_lifts_remaining_to_the_season_limit() {
 /// When it is loaded
 /// Then the lift waits for the rollover backfill, so only this season's spend is added
 #[test]
-fn a_pre_v10_save_lifts_only_this_seasons_spend_after_rollover_backfill() {
+fn a_pre_v11_save_lifts_only_this_seasons_spend_after_rollover_backfill() {
     let mut game = remaining_after_purchase_game();
     let clubs = ["buyer".to_string(), "seller".to_string()];
     game.competitions
@@ -185,7 +186,7 @@ fn a_pre_v10_save_lifts_only_this_seasons_spend_after_rollover_backfill() {
         .save_game_with_stats(&game, &StatsState::default(), &save_id)
         .unwrap();
     drop(writer);
-    stamp_format_9(dir.path(), &save_id);
+    stamp_old_format(dir.path(), &save_id, 9);
 
     let mut reader = SaveManager::init(dir.path()).unwrap();
     let loaded = reader.load_game(&save_id).unwrap();
@@ -199,17 +200,17 @@ fn a_pre_v10_save_lifts_only_this_seasons_spend_after_rollover_backfill() {
     assert_eq!(available_transfer_budget(&loaded, buyer), 1_500_000);
 }
 
-/// Given a format-10 save that already stores the season limit
+/// Given a format-11 save that already stores the season limit
 /// When it is loaded
 /// Then transfer_budget is not lifted again
 #[test]
-fn a_v10_save_does_not_lift_the_limit_again() {
+fn a_v11_save_does_not_lift_the_limit_again() {
     let mut game = remaining_after_purchase_game();
     game.teams[0].transfer_budget = 3_000_000;
     game.teams[1].transfer_budget = 3_000_000;
     let dir = tempfile::tempdir().unwrap();
     let mut writer = SaveManager::init(dir.path()).unwrap();
-    let save_id = writer.create_save(&game, "Envelope v10").unwrap();
+    let save_id = writer.create_save(&game, "Envelope v11").unwrap();
     writer
         .save_game_with_stats(&game, &StatsState::default(), &save_id)
         .unwrap();

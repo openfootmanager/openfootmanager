@@ -20,7 +20,7 @@ Read [`../CLAUDE.md`](../CLAUDE.md) first for the project-wide rules, and
   ofm-cli          standalone CLI binary     → ofm_core
   sim-bench        balance benchmark harness → engine
   mcp-results      MCP tool result structs   → nothing in this workspace (serde only)
-  mcp-e2e          MCP end-to-end suite      → mcp-results, db
+  mcp-e2e          MCP end-to-end suite      → mcp-results, db, ofm_core (dev)
   season-harness   multi-season invariants   → domain, ofm_core
 ```
 
@@ -55,31 +55,17 @@ guaranteed to match in-game validation — same code, no duplicate validator.
 
 Old save files must keep loading. Two separate obligations:
 
-**a) Serde.** Every new field on a serialized type gets `#[serde(default)]`, or a
+**a) Serde.** Every new field on a type that is read back (a save, a request, a package) gets
+`#[serde(default)]`, an output-only `Serialize` DTO excepted, or a
 `#[serde(default = "…")]` function when zero/empty is the wrong default. This is what lets a save
 written before the field existed deserialize at all.
 
-**b) SQLite.** The repositories in `crates/db/src/repositories/` use **positional** SQL — column
-lists and `row.get(N)` indices written out by hand. Serde defaults do nothing here: a field that
-is not in the SQL is silently dropped on every save/load round trip.
-
-Adding one field to `Team` means editing `repositories/team_repo.rs` in **five** places:
-
-1. the `INSERT OR REPLACE INTO teams (...)` column list in `save_team`
-2. its `VALUES (?1, …, ?N)` placeholder run — the count must match
-3. the `params![…]` list, in the same order
-4. `row_to_team`'s positional `row.get(N)?` mapping — every index after the insertion point shifts
-5. the `SELECT` column lists in **both** `load_all_teams` and `load_team` (use
-   `COALESCE(col, default)` for columns added by a migration, as the existing JSON columns do)
-
-Plus a migration: add `crates/db/src/sql/vNNN_<description>.sql`, register it in
-`crates/db/src/migrations.rs`, and bump `MIGRATION_COUNT`.
-
-Then prove it: a save/load round-trip test asserting the new field survives. `crates/db/` already
-has these — extend the nearest one rather than starting fresh.
-
-The same five-site pattern applies to `player_repo.rs`, `staff_repo.rs`, and the rest. Use
-`/add-domain-field`, which walks the whole sequence.
+**b) SQLite.** Trace the field through its repository in `crates/db/src/repositories/`.
+A new column needs a [migration](../docs/SAVE_SYSTEM_DESIGN.md#adding-a-migration).
+Append to `MIGRATIONS`, raise `EXPECTED_MIGRATION_COUNT` and add the fingerprint to `SHIPPED`.
+Keep positional SQL and row mappings in sync on every read and write path. See the
+[Team example](../.claude/skills/add-domain-field/SKILL.md#2-the-repository).
+Prove a non-default value survives a save and a fresh read.
 
 ---
 
@@ -190,6 +176,12 @@ Conventions:
   because the UI shows it. Errors private to the MCP module go to the agent via `tools.rs::err_result`
   and may be English. Same for `ofm-cli`, whose reader
   is a modder at a terminal. Root [`../CLAUDE.md`](../CLAUDE.md) rule 2 has the full table.
+- **Randomness comes from a kept seed** (#597). The day path draws from `Game::rng_for` /
+  `Game::rng_today`; a test uses a fixed seed (`ofm_core::seed::rng_from_u64`); a new world or game
+  starts from `ofm_core::seed::fresh_seed`, the one sanctioned draw from the operating system, and
+  keeps the seed. `clippy.toml` bans `rand::rng()`, `rand::random()` and their siblings everywhere
+  else, so a save replays. A non-game id (a report's) may draw from the OS with an `#[expect]`
+  that says why.
 - Public API is a promise. Keep helpers private until a second caller exists.
 - Large files get split into a `mod.rs` shell plus submodules — `ofm_core/generator/`,
   `ofm_core/slices/`, and `ofm_core/turn/` show the shape. The root Code quality section defines

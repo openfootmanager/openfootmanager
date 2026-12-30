@@ -61,7 +61,7 @@ Object.defineProperty(window, "matchMedia", {
 /** The backend's facts for team-1 (`get_team_selection_ratings`). */
 const CLUB_FACTS = {
   team_id: "team-1",
-  average_rating: 70,
+  club_ovr: 70,
   players: [],
   stadium_name: "Ground",
   stadium_capacity: 20_000,
@@ -73,7 +73,11 @@ const CLUB_FACTS = {
   competitions: [],
   key_players: [],
   reputation_key: "teamSelect.repAverage",
-  opening_expectation: { target_position: 10, label_key: "teamSelect.expectations.midTable" },
+  opening_expectation: {
+    target_position: 10,
+    points_floor: 47,
+    label_key: "teamSelect.expectations.midTable",
+  },
 };
 
 function league(overrides: Partial<LeagueData> = {}): LeagueData {

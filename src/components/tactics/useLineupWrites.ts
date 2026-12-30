@@ -3,6 +3,7 @@ import {
   applyTacticPreset,
   setFormation,
   setPlayStyle,
+  setSlotPosition,
   setStartingXi,
   setTacticsPhase as setTacticsPhaseService,
   setTeamMatchRoles,
@@ -58,6 +59,19 @@ export function useLineupWrites({
       return true;
     } catch (error) {
       console.error("Failed to set formation:", error);
+      onWriteError(error);
+      return false;
+    }
+  }
+
+  /** A slot moved to another position of its line: one write, a refusal shown, not only logged. */
+  async function handleSlotPositionChange(slotIndex: number, position: string): Promise<boolean> {
+    try {
+      const updated = await setSlotPosition(slotIndex, position);
+      onGameUpdate(updated);
+      return true;
+    } catch (error) {
+      console.error("Failed to set slot position:", error);
       onWriteError(error);
       return false;
     }
@@ -123,6 +137,7 @@ export function useLineupWrites({
   return {
     persistStartingXI,
     handleFormationChange,
+    handleSlotPositionChange,
     handlePlayStyleChange,
     handleApplyTacticPreset,
     handleAssignMatchRole,

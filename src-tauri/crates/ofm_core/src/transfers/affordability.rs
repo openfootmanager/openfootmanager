@@ -186,7 +186,7 @@ pub(crate) fn fold_settled_spend_into_unrenewed_limits(
 }
 
 /// Reconstruct the season limit from a save that stored remaining after settlement:
-/// `remaining + spent_net = limit`. Gated by save format 10 so it cannot run twice.
+/// `remaining + spent_net = limit`. Gated by save format 11 so it cannot run twice.
 pub fn lift_transfer_budgets_by_settled_spend(game: &mut Game) -> bool {
     let spent_by_club = settled_transfer_spend_by_club(game);
     let mut changed = false;
@@ -494,7 +494,7 @@ mod tests {
 
     /// Given a reconstructed limit
     /// When lift runs again
-    /// Then spent is added a second time: save format 10 exists so this cannot run twice
+    /// Then spent is added a second time: save format 11 exists so this cannot run twice
     #[test]
     fn lifting_twice_would_double_count_spend() {
         let mut game = game_with_remaining(

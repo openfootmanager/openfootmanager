@@ -25,7 +25,9 @@ use log::{debug, info};
 // Re-export public items
 pub use cup_round_summary::{CupRoundSummary, CupTieResult, build_cup_round_summaries};
 pub use news::generate_matchday_news;
-pub use post_match::{apply_match_report, apply_match_report_with_capture};
+#[cfg(test)]
+pub(crate) use news::generate_weekly_rumours_for_test;
+pub use post_match::{apply_match_report, apply_played_match_with_capture};
 pub use round_summary::{
     NotableUpset, RoundResultSummary, RoundSummary, StandingDelta, TopScorerDelta,
     build_round_summary,
@@ -181,9 +183,16 @@ fn process_day_common(game: &mut Game, today: &str) {
     // Weekly financial processing (wages, matchday income, warnings)
     crate::finances::process_weekly_finances(game);
 
-    // Board objectives (generate if missing, update progress)
+    // The board's forecasts and the mandates set from them, then the user's objectives, which
+    // read the mandate. No dice.
+    crate::board_expectations::issue_missing_forecasts(game);
+    crate::board_expectations::rescore_forecasts_on_changed_settlement(game);
+    crate::board_expectations::issue_missing_mandates(game);
     board_objectives::generate_objectives(game);
     board_objectives::update_objective_progress(game);
+    // After the day's matches and before the board decides on its managers: an edition completed
+    // today is reviewed against its mandate first (#1514).
+    crate::board_judgement::review_completed_editions(game);
 
     // Player conversations, random events, and scouting
     player_events::check_player_events(game);
@@ -199,8 +208,9 @@ fn process_day_common(game: &mut Game, today: &str) {
     // registrations and the AI market — and the loan returns that opened the day.
     crate::ai_contracts::apply_ai_squad_planning(game, weekday_num);
     crate::squad_floor::keep_squads_at_the_floor(game);
+    // Before the market's upkeep, which refills a role the clubs have hired down.
+    crate::ai_staff_hiring::apply_ai_staff_hiring(game, weekday_num);
     crate::generator::process_available_staff_market(game);
-    crate::ai_hiring::update_ai_manager_satisfaction(game);
 
     news::generate_weekly_digest_news(game, today);
     news::generate_pre_match_messages(game, today);
@@ -218,6 +228,16 @@ fn process_day_common(game: &mut Game, today: &str) {
 /// applies results before it finishes the day calls this first.
 pub fn begin_day(game: &mut Game) {
     calendar_sweep::begin_day(game);
+    set_the_boards_expectations_before_the_days_matches(game);
+}
+
+/// The board's forecasts and mandates for an edition that opens today, set before its first match:
+/// once a match is played the edition is under way, and one under way without mandates keeps none
+/// (an old save's season keeps its objectives). The day's tail runs the same steps again for what
+/// the day changed (an appointment, a newly rated club); neither issues anything twice. No dice.
+fn set_the_boards_expectations_before_the_days_matches(game: &mut Game) {
+    crate::board_expectations::issue_missing_forecasts(game);
+    crate::board_expectations::issue_missing_mandates(game);
 }
 
 /// The football that happens today outside the fixture the player was watching.
@@ -245,27 +265,7 @@ where
 
     // Tiered simulation: competitions outside the active scope are resolved by
     // scoreline only, keeping the dormant world moving without the full engine.
-    let dormant_competitions = dormant_competition_indices_due_today(game, today);
-    if !dormant_competitions.is_empty() {
-        // Found once for the whole dormant tier, for every club playing in it today: a scoreline
-        // moves no player.
-        let clubs_playing: Vec<String> = dormant_competitions
-            .iter()
-            .flat_map(|&index| game.competitions[index].fixtures.iter())
-            .filter(|fixture| fixture.date == today && fixture.status == FixtureStatus::Scheduled)
-            .flat_map(|fixture| [fixture.home_team_id.clone(), fixture.away_team_id.clone()])
-            .collect();
-        let strengths =
-            crate::catchup::club_strengths(game, clubs_playing.iter().map(String::as_str));
-        for competition_index in dormant_competitions {
-            dormant::simulate_dormant_competition_day(
-                &mut game.competitions[competition_index],
-                game.seed,
-                &strengths,
-                today,
-            );
-        }
-    }
+    dormant::play_dormant_tier(game, today);
 
     // National-team football: window friendlies and every national tournament.
     // Both self-filter by date, so they are no-ops on other days.
@@ -294,6 +294,7 @@ where
     F: FnMut(StatsState),
 {
     let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    set_the_boards_expectations_before_the_days_matches(game);
     transfers::process_loan_development_reports(game);
     transfers::process_loan_returns(game);
 
@@ -357,6 +358,252 @@ mod tests {
     use domain::player::{Player, PlayerAttributes, Position};
     use domain::staff::{Staff, StaffAttributes, StaffRole};
     use domain::team::Team;
+
+    /// Two rated clubs, "a" and "b", in one league whose double round robin is scheduled and
+    /// unplayed, with no forecast or mandate, as an old save from before the board set them has;
+    /// the clock on the edition's first match day.
+    fn an_old_save_on_the_editions_opening_day() -> Game {
+        use crate::test_support::{club_in_442, game_with_user_at_user, natural_eleven};
+        let clubs = ["a", "b"];
+        let teams = std::iter::once("user")
+            .chain(clubs)
+            .map(club_in_442)
+            .collect();
+        let players = clubs
+            .iter()
+            .flat_map(|id| natural_eleven(&format!("{id}-p"), id, 65))
+            .collect();
+        let mut game = game_with_user_at_user(teams, players);
+        let ids: Vec<String> = clubs.iter().map(|id| (*id).to_string()).collect();
+        let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
+        let league = crate::schedule::generate_league("Test League", 2026, &ids, start);
+        let opening_day = league
+            .fixtures
+            .iter()
+            .map(|fixture| fixture.date[..10].to_string())
+            .min()
+            .expect("a scheduled edition");
+        game.competitions.push(league);
+        let opening = chrono::NaiveDate::parse_from_str(&opening_day, "%Y-%m-%d").unwrap();
+        game.clock = GameClock::new(opening.and_hms_opt(12, 0, 0).unwrap().and_utc());
+        assert!(game.board.forecasts.is_empty() && game.board.mandates.is_empty());
+        game
+    }
+
+    fn full_edition_mandate_clubs(game: &Game) -> Vec<&str> {
+        let mut clubs: Vec<&str> = game
+            .board
+            .mandates
+            .iter()
+            .filter(|mandate| mandate.kind == domain::board::MandateKind::FullEdition)
+            .map(|mandate| mandate.club_id.as_str())
+            .collect();
+        clubs.sort_unstable();
+        clubs
+    }
+
+    /// Given an old save with no mandates, loaded on its league edition's first match day
+    /// When the day is played
+    /// Then each club gets its mandate for the edition: the board sets them before the day's
+    ///      matches, not after, when the edition is under way and a save's season keeps the
+    ///      objectives it had
+    #[test]
+    fn an_edition_opening_today_gets_its_mandates_before_its_matches() {
+        let mut game = an_old_save_on_the_editions_opening_day();
+
+        super::process_day(&mut game);
+
+        assert!(
+            game.competitions[0]
+                .fixtures
+                .iter()
+                .any(|fixture| fixture.result.is_some()),
+            "the opening day was played"
+        );
+        assert_eq!(full_edition_mandate_clubs(&game), vec!["a", "b"]);
+    }
+
+    /// Given the user in charge of "a" since July, in a two-club league whose opening day was
+    ///       played and whose last match is today
+    /// When the last day is played
+    /// Then the board reviews the completed edition against the mandate it set: the user's stint
+    ///      records one review of it (#1514)
+    #[test]
+    fn the_day_an_edition_completes_the_board_reviews_it() {
+        let mut game = an_old_save_on_the_editions_opening_day();
+        game.manager.hire("a".to_string());
+        let user_id = game.manager.id.clone();
+        crate::board_state::open_stint(&mut game, &user_id, "a", "2026-07-01");
+        super::process_day(&mut game);
+        let last_day = game.competitions[0]
+            .fixtures
+            .iter()
+            .map(|fixture| fixture.date[..10].to_string())
+            .max()
+            .expect("a scheduled edition");
+        let last = chrono::NaiveDate::parse_from_str(&last_day, "%Y-%m-%d").unwrap();
+        game.clock = GameClock::new(last.and_hms_opt(12, 0, 0).unwrap().and_utc());
+        assert!(game.board.stints[0].reviews.is_empty());
+
+        super::process_day(&mut game);
+
+        assert!(crate::end_of_season::is_league_complete(
+            &game.competitions[0]
+        ));
+        let reviews = &game.board.stints[0].reviews;
+        assert_eq!(reviews.len(), 1, "{reviews:?}");
+        assert_eq!(reviews[0].competition_id, game.competitions[0].id);
+    }
+
+    /// Given the same old save, its opening day begun by a route that plays the user's match first
+    ///       (live, spectator, delegated)
+    /// When the day is begun
+    /// Then the mandates are set there, before that match is applied
+    #[test]
+    fn beginning_the_editions_opening_day_sets_its_mandates() {
+        let mut game = an_old_save_on_the_editions_opening_day();
+
+        super::begin_day(&mut game);
+
+        assert_eq!(full_edition_mandate_clubs(&game), vec!["a", "b"]);
+    }
+
+    /// Given a domestic league whose fixtures are scheduled and whose two clubs can each field
+    /// eleven
+    /// When a day is processed
+    /// Then the board holds a shadow forecast for each club of that edition
+    #[test]
+    fn a_day_issues_the_boards_forecasts_for_a_scheduled_league() {
+        use crate::test_support::{club_in_442, game_with_user_at_user, natural_eleven};
+        let clubs = ["a", "b"];
+        let teams = std::iter::once("user")
+            .chain(clubs)
+            .map(club_in_442)
+            .collect();
+        let players = clubs
+            .iter()
+            .flat_map(|id| natural_eleven(&format!("{id}-p"), id, 65))
+            .collect();
+        let mut game = game_with_user_at_user(teams, players);
+        let ids: Vec<String> = clubs.iter().map(|id| (*id).to_string()).collect();
+        let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
+        game.competitions.push(crate::schedule::generate_league(
+            "Test League",
+            2026,
+            &ids,
+            start,
+        ));
+
+        super::process_day(&mut game);
+
+        let mut forecast_clubs: Vec<&str> = game
+            .board
+            .forecasts
+            .iter()
+            .map(|forecast| forecast.club_id.as_str())
+            .collect();
+        forecast_clubs.sort_unstable();
+        assert_eq!(forecast_clubs, clubs);
+    }
+
+    /// Given a career that follows only the first division, and the second division's forecasts
+    ///       scored with the scoreline model
+    /// When the user takes a job at a second-division club mid-season and a day passes
+    /// Then that club's forecast is scored with the match engine model
+    #[test]
+    fn a_job_in_a_dormant_league_has_its_forecasts_scored_by_the_engine_the_next_day() {
+        use crate::test_support::{club_in_442, game_with_user_at_user, natural_eleven};
+        use domain::board::Settlement;
+        let first = [("a", 65), ("b", 65)];
+        let second = [("c", 70), ("d", 60)];
+        let teams = std::iter::once("user")
+            .chain(first.iter().chain(&second).map(|(id, _)| *id))
+            .map(club_in_442)
+            .collect();
+        let players = first
+            .iter()
+            .chain(&second)
+            .flat_map(|(id, rating)| natural_eleven(&format!("{id}-p"), id, *rating))
+            .collect();
+        let mut game = game_with_user_at_user(teams, players);
+        let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
+        for (name, clubs) in [("First Division", &first), ("Second Division", &second)] {
+            let ids: Vec<String> = clubs.iter().map(|(id, _)| (*id).to_string()).collect();
+            game.competitions
+                .push(crate::schedule::generate_league(name, 2026, &ids, start));
+        }
+        game.active_competition_ids = vec![game.competitions[0].id.clone()];
+        super::process_day(&mut game);
+        let forecast_of_c = |game: &Game| {
+            game.board
+                .forecasts
+                .iter()
+                .find(|forecast| forecast.club_id == "c")
+                .cloned()
+                .expect("c's forecast")
+        };
+        let dormant = forecast_of_c(&game);
+        assert_eq!(dormant.settlement, Some(Settlement::Scoreline));
+
+        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        crate::job_offers::switch_manager_team(&mut game, "c", &today).unwrap();
+        super::process_day(&mut game);
+
+        let followed = forecast_of_c(&game);
+        assert_eq!(followed.settlement, Some(Settlement::MatchEngine));
+        // The stronger side gains with the engine's steeper slope.
+        assert!(
+            followed.ovr_points > dormant.ovr_points + 0.5,
+            "{} against {}",
+            followed.ovr_points,
+            dormant.ovr_points
+        );
+    }
+
+    /// Given a club a player short of a side on the day its league's forecasts are issued
+    /// When it is whole again (a signing, or the squad floor's top-up) and the next day passes
+    /// Then that club has its forecast too
+    #[test]
+    fn a_club_short_of_a_side_on_the_day_its_league_is_forecast_gets_its_forecast_once_whole() {
+        use crate::test_support::{club_in_442, game_with_user_at_user, natural_eleven};
+        let clubs = ["a", "b", "c"];
+        let teams = std::iter::once("user")
+            .chain(clubs)
+            .map(club_in_442)
+            .collect();
+        let players = clubs
+            .iter()
+            .flat_map(|id| {
+                let squad = natural_eleven(&format!("{id}-p"), id, 65);
+                let fielded = if *id == "c" { 10 } else { 11 };
+                squad.into_iter().take(fielded)
+            })
+            .collect();
+        let mut game = game_with_user_at_user(teams, players);
+        let ids: Vec<String> = clubs.iter().map(|id| (*id).to_string()).collect();
+        let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
+        game.competitions.push(crate::schedule::generate_league(
+            "Test League",
+            2026,
+            &ids,
+            start,
+        ));
+
+        super::process_day(&mut game);
+        let short_on_the_day = game.board.forecasts.iter().all(|f| f.club_id != "c");
+        game.players.extend(natural_eleven("c-p", "c", 65).pop());
+        super::process_day(&mut game);
+
+        assert!(short_on_the_day, "c was a player short on the first day");
+        let mut forecast_clubs: Vec<&str> = game
+            .board
+            .forecasts
+            .iter()
+            .map(|forecast| forecast.club_id.as_str())
+            .collect();
+        forecast_clubs.sort_unstable();
+        assert_eq!(forecast_clubs, clubs);
+    }
 
     fn make_team() -> Team {
         let mut team = Team::new(
@@ -453,7 +700,9 @@ mod tests {
 
         finish_live_match_day(&mut game);
 
-        assert_eq!(game.teams[0].finance, initial_finance - 1_200);
+        let standing =
+            crate::finances::commercial::weekly_commercial(game.teams[0].reputation, None).total();
+        assert_eq!(game.teams[0].finance, initial_finance - 1_200 + standing);
     }
 
     /// Given a fixture that cannot be played live and no competition in the
@@ -540,7 +789,7 @@ fn simulate_single_match_with_capture<F>(
     // One match path. Every fixture in an active competition is played by the
     // engine the player watches: eleven starters, a real bench, and a manager on
     // both touchlines reading the game at the same checkpoints. It used to be
-    // `engine::simulate`, a one-shot with no command loop — so no substitution
+    // `engine::simulate_with_rng`, a one-shot with no command loop — so no substitution
     // and no tactical change was possible in any match but the player's own.
     // Extra time, and the engine's own shootout, follow the one knockout
     // predicate inside `play_unwatched_fixture`.
@@ -550,6 +799,7 @@ fn simulate_single_match_with_capture<F>(
             idx,
             (&played.home_team_id, &played.away_team_id),
             &played.report,
+            played.expected_points.clone(),
             lookups.as_deref(),
             on_capture,
         ),
@@ -557,7 +807,9 @@ fn simulate_single_match_with_capture<F>(
         // player and no free agent: the world has run out of players, which
         // ordinary squad management exists to prevent. The day still finishes —
         // the fixture is settled by scoreline, as the dormant tier settles every
-        // fixture, rather than left scheduled in the past.
+        // fixture, rather than left scheduled in the past. No board judges it:
+        // a side the kick-off could not field has fewer than eleven, so no
+        // Club OVR to set an expectation from (#1509).
         Err(error) => {
             log::error!(
                 "[turn] fixture {idx} could not be played live ({error}); settled by scoreline"
@@ -582,10 +834,12 @@ fn simulate_single_match_with_capture<F>(
                 );
                 return;
             };
-            crate::catchup::resolve_fixture_with_strengths(
+            // No expectation, so no board moves: see above.
+            let _ = crate::catchup::resolve_fixture_with_strengths(
                 league,
                 idx,
                 |team_id| crate::catchup::strength_in(&strengths, team_id),
+                None,
                 &mut fallback_rng,
             );
         }

@@ -1,8 +1,5 @@
 export { getPlayerOvr } from "./playerOvr";
-export {
-  getTeamName,
-  getTeamShort,
-} from "./team";
+export { getTeamName } from "./team";
 export {
   findNextFixture,
   getActiveCompetitions,
@@ -19,7 +16,6 @@ export {
   getUserCalledUpPlayers,
   nationalTeamDisplayName,
 } from "./nationalTeams";
-export { getPromotionRelegationZones } from "./pyramid";
 
 export {
   formatDate,

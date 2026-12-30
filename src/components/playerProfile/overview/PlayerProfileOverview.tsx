@@ -6,7 +6,7 @@ import { formatDateFull, getContractRiskBadgeVariant } from "../../../lib/helper
 import { formatMatchDate } from "../../../lib/dateFormatting";
 import { getPlayerSquadRole } from "../../../lib/playerSquad";
 import type { PositionRatings } from "../../../store/generated/PositionRatings";
-import type { PlayerData } from "../../../store/gameStore";
+import type { GamePlayerData, PlayerData } from "../../../store/gameStore";
 import { Badge, ConditionMeter, FormDots, FormResultMark, RatingChip, Select } from "../../ui";
 import { TraitList } from "../../TraitBadge";
 import { formatPlayerMarketValue } from "../PlayerProfile.helpers";
@@ -21,7 +21,7 @@ import { PlayerProfileRadar, type RadarAxis } from "./PlayerProfileRadar";
 type PlayerRole = string;
 
 export interface PlayerProfileOverviewProps {
-  player: PlayerData;
+  player: GamePlayerData;
   language: string;
   /** False for a rival, a scouted player or a stranger: his condition and morale are not the club's to see. */
   showsPrivateState: boolean;

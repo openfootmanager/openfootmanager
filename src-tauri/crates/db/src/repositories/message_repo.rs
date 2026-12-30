@@ -1,4 +1,5 @@
 use crate::json_column::{self, Cell};
+use crate::stored_enum::{StoredEnum, stored_enum};
 use domain::message::{InboxMessage, MessageCategory, MessagePriority};
 use rusqlite::{Connection, params};
 
@@ -23,8 +24,8 @@ pub fn upsert_message(conn: &Connection, msg: &InboxMessage) -> Result<(), Strin
     let i18n_json =
         serde_json::to_string(&i18n).map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
 
-    let category_str = format!("{:?}", msg.category);
-    let priority_str = format!("{:?}", msg.priority);
+    let category_str = msg.category.stored().to_string();
+    let priority_str = msg.priority.stored().to_string();
 
     conn.execute(
         "INSERT OR REPLACE INTO messages
@@ -71,33 +72,39 @@ pub fn replace_messages(conn: &Connection, messages: &[InboxMessage]) -> Result<
     upsert_messages(conn, messages)
 }
 
+stored_enum!(MessageCategory {
+    Welcome => "Welcome",
+    LeagueInfo => "LeagueInfo",
+    MatchPreview => "MatchPreview",
+    MatchResult => "MatchResult",
+    Transfer => "Transfer",
+    BoardDirective => "BoardDirective",
+    PlayerMorale => "PlayerMorale",
+    Injury => "Injury",
+    Training => "Training",
+    Finance => "Finance",
+    Contract => "Contract",
+    ScoutReport => "ScoutReport",
+    Media => "Media",
+    JobOffer => "JobOffer",
+    System => "System",
+});
+
+/// A name no variant has loads as a system message.
 fn parse_category(s: &str) -> MessageCategory {
-    match s {
-        "Welcome" => MessageCategory::Welcome,
-        "LeagueInfo" => MessageCategory::LeagueInfo,
-        "MatchPreview" => MessageCategory::MatchPreview,
-        "MatchResult" => MessageCategory::MatchResult,
-        "Transfer" => MessageCategory::Transfer,
-        "BoardDirective" => MessageCategory::BoardDirective,
-        "PlayerMorale" => MessageCategory::PlayerMorale,
-        "Injury" => MessageCategory::Injury,
-        "Training" => MessageCategory::Training,
-        "Finance" => MessageCategory::Finance,
-        "Contract" => MessageCategory::Contract,
-        "ScoutReport" => MessageCategory::ScoutReport,
-        "Media" => MessageCategory::Media,
-        "JobOffer" => MessageCategory::JobOffer,
-        _ => MessageCategory::System,
-    }
+    MessageCategory::from_stored(s).unwrap_or(MessageCategory::System)
 }
 
+stored_enum!(MessagePriority {
+    Low => "Low",
+    Normal => "Normal",
+    High => "High",
+    Urgent => "Urgent",
+});
+
+/// A name no variant has loads as normal priority.
 fn parse_priority(s: &str) -> MessagePriority {
-    match s {
-        "Low" => MessagePriority::Low,
-        "High" => MessagePriority::High,
-        "Urgent" => MessagePriority::Urgent,
-        _ => MessagePriority::Normal,
-    }
+    MessagePriority::from_stored(s).unwrap_or(MessagePriority::Normal)
 }
 
 /// Load all messages ordered by date descending.
@@ -169,6 +176,15 @@ fn row_to_message(conn: &Connection, row: &rusqlite::Row) -> rusqlite::Result<In
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Given a stored name no variant has (a newer save's, or damaged)
+    /// When it is read
+    /// Then it loads as the default this repository names, so the save still opens.
+    #[test]
+    fn a_message_name_no_variant_has_loads_as_the_default() {
+        assert_eq!(parse_category("NoSuchCategory"), MessageCategory::System);
+        assert_eq!(parse_priority("NoSuchPriority"), MessagePriority::Normal);
+    }
     use crate::game_database::GameDatabase;
     use std::collections::HashMap;
 
@@ -197,7 +213,7 @@ mod tests {
                     ("JobOffer", C::JobOffer),
                 ]
             ),
-            |value| format!("{value:?}"),
+            |value| value.stored().to_string(),
             parse_category,
         );
     }
@@ -216,7 +232,7 @@ mod tests {
                     ("Urgent", P::Urgent),
                 ]
             ),
-            |value| format!("{value:?}"),
+            |value| value.stored().to_string(),
             parse_priority,
         );
     }
@@ -328,6 +344,41 @@ mod tests {
         let all = load_all_messages(db.conn()).unwrap();
 
         assert_eq!(all[0].context.youth_prospect_opinions, Some(vec![opinion]));
+    }
+
+    /// Given a youth report naming a prospect whose true potential is 91
+    /// When it is saved and loaded
+    /// Then he still has it: only a reader's copy of the game leaves potential out, never the save
+    #[test]
+    fn a_youth_reports_prospect_keeps_his_true_potential_in_the_save() {
+        let db = test_db();
+        let attributes: domain::player::PlayerAttributes =
+            serde_json::from_value(serde_json::json!({
+                "pace": 50, "stamina": 50, "strength": 50, "agility": 50, "passing": 50,
+                "shooting": 50, "tackling": 50, "dribbling": 50, "defending": 50,
+                "positioning": 50, "vision": 50, "decisions": 50, "composure": 50,
+                "aggression": 50, "teamwork": 50, "leadership": 50,
+                "handling": 50, "reflexes": 50, "aerial": 50
+            }))
+            .unwrap();
+        let mut prospect = domain::player::Player::new(
+            "prospect-1".to_string(),
+            "P".to_string(),
+            "P".to_string(),
+            "2010-01-01".to_string(),
+            "GB".to_string(),
+            domain::player::Position::Midfielder,
+            attributes,
+        );
+        prospect.potential = 91;
+        let mut msg = sample_message("msg-001");
+        msg.context.youth_prospects = Some(vec![prospect]);
+
+        upsert_message(db.conn(), &msg).unwrap();
+        let all = load_all_messages(db.conn()).unwrap();
+
+        let loaded = &all[0].context.youth_prospects.as_ref().unwrap()[0];
+        assert_eq!(loaded.potential, 91);
     }
 
     #[test]

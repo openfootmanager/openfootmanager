@@ -154,6 +154,24 @@ describe("style guide", () => {
   });
 
   /**
+   * Given the standalone guide without a backend
+   * When the pitch shows players at 45%, 66% and 98% condition
+   * Then the two tiring players have fair fills and the fresh player has a good fill.
+   */
+  it("paints the pitch tokens' condition bars without a backend", () => {
+    render(
+      <ThemeProvider>
+        <StyleGuide options={readStyleGuideOptions("")} />
+      </ThemeProvider>,
+    );
+
+    const [first, second, third] = screen.getAllByTestId("pitch-token-condition-fill");
+    expect(first).toHaveClass("bg-tone-fair-solid");
+    expect(second).toHaveClass("bg-tone-fair-solid");
+    expect(third).toHaveClass("bg-tone-good-solid");
+  });
+
+  /**
    * Given a URL with dialog=open,
    * when the guide renders,
    * then the dialog is already open, named and showing, so it can be screenshotted.

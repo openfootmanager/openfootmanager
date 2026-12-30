@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 
 import { useTranslation } from "react-i18next";
 import { Check, ChevronDown } from "lucide-react";
 import type { CountryFlag as CountryFlagType } from "./CountryFlag";
+import { Spinner } from "./Spinner";
 
 type NationalityOption = { code: string; name: string };
 
@@ -37,9 +38,17 @@ interface CountryComboboxProps {
   value: string;
   onChange: (code: string) => void;
   placeholder?: string;
+  /** A package may also refer to codes defined by a base outside the catalog. */
+  customCodes?: readonly string[];
 }
 
-export function CountryCombobox({ label, value, onChange, placeholder }: CountryComboboxProps) {
+export function CountryCombobox({
+  label,
+  value,
+  onChange,
+  placeholder,
+  customCodes,
+}: CountryComboboxProps) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
   const labelId = useId();
@@ -122,15 +131,26 @@ export function CountryCombobox({ label, value, onChange, placeholder }: Country
 
   const normSearch = normaliseSearch(search);
   const options = useMemo(() => resources?.allNationalities(locale) ?? [], [resources, locale]);
-  const filtered = useMemo(
-    () =>
-      options.filter(
-        (e) =>
-          normaliseSearch(e.name).includes(normSearch) ||
-          normaliseSearch(e.code).includes(normSearch),
-      ),
-    [options, normSearch],
-  );
+  const filtered = useMemo(() => {
+    const matches = options.filter(
+      (e) =>
+        normaliseSearch(e.name).includes(normSearch) ||
+        normaliseSearch(e.code).includes(normSearch),
+    );
+    if (customCodes) {
+      const known = new Set(options.map((entry) => entry.code));
+      for (const code of new Set([...customCodes, value])) {
+        if (code && !known.has(code) && normaliseSearch(code).includes(normSearch)) {
+          matches.push({ code, name: code });
+        }
+      }
+      const typed = search.trim();
+      if (typed && !matches.some((entry) => entry.code === typed || entry.name === typed)) {
+        matches.push({ code: typed, name: typed });
+      }
+    }
+    return matches;
+  }, [options, normSearch, customCodes, value, search]);
 
   const selectedLabel = value ? (resources?.countryName(value, locale) ?? value) : null;
 
@@ -316,7 +336,7 @@ export function CountryCombobox({ label, value, onChange, placeholder }: Country
               </>
             ) : (
               <div className="flex min-h-16 items-center justify-center p-3">
-                <div className="h-5 w-5 motion-safe:animate-spin rounded-full border-2 border-fg-subtle border-t-transparent" />
+                <Spinner className="h-5 w-5 border-2 border-fg-subtle" />
               </div>
             )}
           </div>

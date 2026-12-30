@@ -492,6 +492,7 @@ fn bench_complaint_after_5_missed_matches() {
                 report: None,
                 home_penalties: None,
                 away_penalties: None,
+                expected_points: None,
             }),
             ..Default::default()
         })
@@ -557,6 +558,7 @@ fn bench_complaint_not_for_gk() {
                 report: None,
                 home_penalties: None,
                 away_penalties: None,
+                expected_points: None,
             }),
             ..Default::default()
         })
@@ -615,6 +617,7 @@ fn bench_complaint_not_with_fewer_than_5_fixtures() {
                 report: None,
                 home_penalties: None,
                 away_penalties: None,
+                expected_points: None,
             }),
             ..Default::default()
         })

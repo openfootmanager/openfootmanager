@@ -121,7 +121,7 @@ export default function ClubsTable({
     },
     {
       key: "squad",
-      header: t("teamSelect.squad"),
+      header: t("clubRating.label"),
       numeric: true,
       sortable: true,
       cell: (team) => {
@@ -135,7 +135,7 @@ export default function ClubsTable({
       drawer: true,
       wrap: true,
       cell: (team) => {
-        const key = getClubFacts(team.id)?.opening_expectation.label_key;
+        const key = getClubFacts(team.id)?.opening_expectation?.label_key;
         return key ? resolveBackendText(key, NOT_YET) : NOT_YET;
       },
     },

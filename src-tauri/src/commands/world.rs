@@ -77,6 +77,7 @@ pub fn export_world_database_internal(
         },
         extra_translations: game.extra_translations.clone(),
         build_notices: Vec::new(),
+        anonymous_club_ids: std::collections::HashSet::new(),
         generation_seed: None,
     };
 
@@ -238,6 +239,35 @@ fn package_info_from_path(
     })
 }
 
+/// Refuse a package that requires a newer game than this one. A version that does not parse is
+/// treated as incompatible rather than skipped; an empty one means any version.
+///
+/// A nightly meets a plain release requirement as the release it was built from: its app version
+/// `0.3.0-nightly.412` exists so the updater ranks runs (#583), and semver puts it below `0.3.0`,
+/// which would make a nightly refuse the packages its own World Editor makes. A requirement that
+/// names a pre-release (`0.3.0-nightly.500`) is compared with the full version, run and all.
+fn check_game_min_version(
+    game_min_version: &str,
+    game_version: &semver::Version,
+) -> Result<(), String> {
+    if game_min_version.is_empty() {
+        return Ok(());
+    }
+    let Ok(required) = semver::Version::parse(game_min_version) else {
+        return Err("be.error.package.versionTooOld".to_string());
+    };
+    let compared = if required.pre.is_empty() {
+        semver::Version::new(game_version.major, game_version.minor, game_version.patch)
+    } else {
+        game_version.clone()
+    };
+    if compared >= required {
+        Ok(())
+    } else {
+        Err("be.error.package.versionTooOld".to_string())
+    }
+}
+
 /// Install a `.ofm` package file into the user's packages directory.
 #[tauri::command]
 pub fn install_package(
@@ -245,60 +275,77 @@ pub fn install_package(
     path: String,
 ) -> Result<ofm_core::generator::PackageInfo, String> {
     info!("[cmd] install_package: path={}", path);
-    let src = std::path::Path::new(&path);
+    install_package_internal(
+        std::path::Path::new(&path),
+        &packages_dir(&app_handle)?,
+        package_assets_dir(&app_handle).ok().as_deref(),
+        &app_handle.package_info().version,
+    )
+}
 
-    // Reject archives that exceed the on-disk size limit before doing any I/O.
-    let src_size = std::fs::metadata(src).map(|m| m.len()).unwrap_or(0);
-    if src_size > ofm_core::generator::MAX_ARCHIVE_BYTES {
+fn stage_archive(
+    src: &std::path::Path,
+    packages_dir: &std::path::Path,
+) -> Result<tempfile::NamedTempFile, String> {
+    use ofm_core::generator::MAX_ARCHIVE_BYTES;
+    use std::io::Read;
+
+    let failed = |_| "be.error.package.installFailed".to_string();
+    std::fs::create_dir_all(packages_dir).map_err(failed)?;
+    let source = std::fs::File::open(src).map_err(|_| "be.error.package.readFailed".to_string())?;
+    // A non-.ofm suffix keeps incomplete downloads out of the library. Staging
+    // beside the destination allows one atomic rename, even on a reinstall.
+    let mut staged = tempfile::Builder::new()
+        .suffix(".tmp")
+        .tempfile_in(packages_dir)
+        .map_err(failed)?;
+    let bytes =
+        std::io::copy(&mut source.take(MAX_ARCHIVE_BYTES + 1), &mut staged).map_err(failed)?;
+    if bytes > MAX_ARCHIVE_BYTES {
+        return Err("be.error.package.archiveTooLarge".to_string());
+    }
+    staged.as_file().sync_all().map_err(failed)?;
+    Ok(staged)
+}
+
+fn install_package_internal(
+    src: &std::path::Path,
+    packages_dir: &std::path::Path,
+    assets_root: Option<&std::path::Path>,
+    game_version: &semver::Version,
+) -> Result<ofm_core::generator::PackageInfo, String> {
+    // Validation also accepts project directories. Only archives can be installed.
+    if !src.is_file() {
+        return Err("be.error.package.noManifest".to_string());
+    }
+    if src
+        .metadata()
+        .is_ok_and(|m| m.len() > ofm_core::generator::MAX_ARCHIVE_BYTES)
+    {
         return Err("be.error.package.archiveTooLarge".to_string());
     }
 
-    let meta = ofm_core::generator::read_package_manifest_from_ofm(src)
+    let staged = stage_archive(src, packages_dir)?;
+    // Only a new install gets the CLI's full checks. Installed archives can predate
+    // the manifest requirements and must remain visible and playable.
+    let (mut package, errors) =
+        ofm_core::generator::check_world_package_on_bases(staged.path(), &[]);
+    if let Some(meta) = &package.meta {
+        check_game_min_version(&meta.game_min_version, game_version)?;
+    }
+    if !errors.is_empty() {
+        return Err(super::game::first_package_error_message(&errors));
+    }
+    let meta = package
+        .meta
+        .take()
         .ok_or_else(|| "be.error.package.noManifest".to_string())?;
-
-    // Enforce game_min_version: reject packages that require a newer game version.
-    // A non-parseable version string is treated as incompatible rather than skipped.
-    if !meta.game_min_version.is_empty() {
-        match semver::Version::parse(&meta.game_min_version) {
-            Ok(required) => {
-                let current = app_handle.package_info().version.clone();
-                if current < required {
-                    return Err("be.error.package.versionTooOld".to_string());
-                }
-            }
-            Err(_) => return Err("be.error.package.versionTooOld".to_string()),
-        }
-    }
-
-    let id = if meta.id.is_empty() {
-        src.file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or("unknown")
-            .to_string()
-    } else {
-        meta.id.clone()
-    };
-    // The id (from the package manifest) becomes a filename under packages_dir,
-    // so reject traversal tokens before it is ever joined into a path.
-    validate_package_id(&id)?;
-
-    // Validate before copying: surface extraction errors (symlinks, zip-slip, size) and
-    // cross-reference errors (unknown country, unknown team) before the file is installed.
-    let (package, validation_errors) = ofm_core::generator::load_world_package_from_ofm(src);
-    if let Some(err) = validation_errors.first() {
-        return Err(err.code.clone());
-    }
-    let ref_errors = ofm_core::generator::validate_references(&package);
-    if let Some(err) = ref_errors.first() {
-        return Err(err.code.clone());
-    }
-
-    let packages_dir = packages_dir(&app_handle)?;
-    std::fs::create_dir_all(&packages_dir)
-        .map_err(|_| "be.error.package.installFailed".to_string())?;
+    let id = meta.id;
 
     let dest = packages_dir.join(format!("{id}.ofm"));
-    std::fs::copy(src, &dest).map_err(|_| "be.error.package.installFailed".to_string())?;
+    staged
+        .persist(&dest)
+        .map_err(|_| "be.error.package.installFailed".to_string())?;
 
     // Land the artwork now, so "extracted assets exist" tracks "package is
     // installed" and nothing else. World creation extracts too, but a save
@@ -306,8 +353,8 @@ pub fn install_package(
     // that path — so a package uninstalled and reinstalled after the save was
     // made would otherwise leave every club in it on a generated crest forever.
     // Best effort, exactly as at world load: the world still plays without art.
-    if let Ok(assets_root) = package_assets_dir(&app_handle) {
-        extract_assets_for_package(&dest, &assets_root, &id);
+    if let Some(assets_root) = assets_root {
+        extract_assets_for_package(&dest, assets_root, &id);
     }
 
     let logo_data_url = meta
@@ -371,7 +418,7 @@ pub(crate) fn list_installed_packages_in(
 ///
 /// The rule itself lives in `ofm_core` so the editor and the CLI refuse the same
 /// ids while the author can still change them; this wrapper only turns it into
-/// the message the install dialog shows. That message names the id, because the
+/// the message the stack loader shows. That message names the id, because the
 /// previous generic "invalid package" gave a modder nothing to act on (#414).
 pub(crate) fn validate_package_id(id: &str) -> Result<(), String> {
     if ofm_core::generator::is_valid_package_id(id) {
@@ -590,8 +637,8 @@ pub fn get_nations() -> Vec<NationInfo> {
 #[cfg(test)]
 mod tests {
     use super::{
-        export_world_database_internal, validate_package_id, write_database_json_to_dir,
-        EXPORTED_WORLD_NAME_KEY,
+        check_game_min_version, export_world_database_internal, validate_package_id,
+        write_database_json_to_dir, EXPORTED_WORLD_NAME_KEY,
     };
     use chrono::{TimeZone, Utc};
     use domain::league::League;
@@ -954,6 +1001,194 @@ mod tests {
         );
     }
 
+    fn install_candidate(root: &Path, kind: &str, minimum: &str) -> PathBuf {
+        let source = root.join("source");
+        fs::create_dir_all(&source).unwrap();
+        let manifest = serde_json::json!({
+            "schema": "world", "id": "league", "name": "League", "version": "1.0.0",
+            "license": "CC0-1.0", "formatVersion": 1, "packageType": kind,
+            "gameMinVersion": minimum
+        });
+        fs::write(source.join("package.json"), manifest.to_string()).unwrap();
+        let archive = root.join("candidate.ofm");
+        ofm_core::generator::export_directory_to_ofm(&source, &archive).unwrap();
+        archive
+    }
+
+    /// Given an archive with a newer schema and game requirement, when installed
+    /// on an older game, then the author sees the version requirement first.
+    #[test]
+    fn install_reports_a_newer_game_before_unknown_content() {
+        let temp = TempCommandDir::new();
+        let root = temp.path();
+        fs::create_dir(root.join("source")).unwrap();
+        fs::write(
+            root.join("source/future.json"),
+            r#"{"schema":"future","id":"one"}"#,
+        )
+        .unwrap();
+        let archive = install_candidate(root, "database", "2.0.0");
+        let install = |version| {
+            super::install_package_internal(&archive, &root.join("packages"), None, &game(version))
+                .unwrap_err()
+        };
+        assert!(install("2.0.0").starts_with("be.error.package.unknownSchema"));
+        assert_eq!(install("1.0.0"), "be.error.package.versionTooOld");
+    }
+
+    /// Given a selected archive already at its install path, when reinstalled,
+    /// then its bytes survive and the library contains just that archive.
+    #[test]
+    fn reinstalling_the_installed_file_preserves_its_bytes() {
+        let temp = TempCommandDir::new();
+        let packages = temp.path().join("packages");
+        fs::create_dir(&packages).unwrap();
+        let archive = install_candidate(temp.path(), "database", "");
+        let original = fs::read(&archive).unwrap();
+        let installed = packages.join("league.ofm");
+        fs::rename(archive, &installed).unwrap();
+        super::install_package_internal(&installed, &packages, None, &game("1.0.0")).unwrap();
+        assert_eq!(fs::read(installed).unwrap(), original);
+        assert_eq!(fs::read_dir(&packages).unwrap().count(), 1);
+    }
+
+    /// Given an archive being installed, when its source changes, then the
+    /// private copy stays intact and invisible until publication.
+    #[test]
+    fn a_staged_archive_is_independent_and_unlisted() {
+        let temp = TempCommandDir::new();
+        let packages = temp.path().join("packages");
+        let archive = install_candidate(temp.path(), "database", "");
+        let original = fs::read(&archive).unwrap();
+        let staged = super::stage_archive(&archive, &packages).unwrap();
+        fs::write(archive, b"changed").unwrap();
+        assert_eq!(fs::read(staged.path()).unwrap(), original);
+        assert!(super::list_installed_packages_in(&packages, false).is_empty());
+    }
+
+    /// Given a working installation, when a damaged replacement cannot be
+    /// read, then the original archive is the only file left.
+    #[test]
+    fn a_failed_install_leaves_only_the_previous_archive() {
+        let temp = TempCommandDir::new();
+        let packages = temp.path().join("packages");
+        let archive = install_candidate(temp.path(), "database", "");
+        let install = || super::install_package_internal(&archive, &packages, None, &game("1.0.0"));
+        install().unwrap();
+        let original = fs::read(&archive).unwrap();
+        fs::write(&archive, b"incomplete zip").unwrap();
+        assert!(install().is_err());
+        assert_eq!(fs::read(packages.join("league.ofm")).unwrap(), original);
+        assert_eq!(fs::read_dir(&packages).unwrap().count(), 1);
+    }
+
+    /// Given a patch naming a club from its base, when installed alone,
+    /// then its player is accepted before the stack is selected.
+    #[test]
+    fn a_patch_can_be_installed_before_its_base() {
+        let temp = TempCommandDir::new();
+        let root = temp.path();
+        fs::create_dir(root.join("source")).unwrap();
+        fs::write(
+            root.join("source/player.json"),
+            serde_json::json!({
+                "schema": "player", "id": "p1", "name": "P One", "club": "base-fc",
+                "nationality": "ENG", "position": "Striker", "overall": 70
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let archive = install_candidate(root, "patch", "");
+        let info =
+            super::install_package_internal(&archive, &root.join("packages"), None, &game("1.0.0"))
+                .unwrap();
+        assert_eq!(info.package_type, "patch");
+        assert_eq!(info.player_count, 1);
+        assert!(root.join("packages/league.ofm").is_file());
+    }
+
+    /// Given an artwork-only package, when installed, then the badge
+    /// reaches the artwork directory without any teams in the archive.
+    #[test]
+    fn artwork_installs_without_a_database() {
+        let temp = TempCommandDir::new();
+        let root = temp.path();
+        let images = root.join("source/assets/images");
+        fs::create_dir_all(&images).unwrap();
+        fs::write(images.join("badge.png"), b"badge").unwrap();
+        let archive = install_candidate(root, "assets", "");
+        let art = root.join("art");
+        let info = super::install_package_internal(
+            &archive,
+            &root.join("packages"),
+            Some(&art),
+            &game("1.0.0"),
+        )
+        .unwrap();
+        assert_eq!(info.package_type, "assets");
+        assert_eq!(info.team_count, 0);
+        assert_eq!(
+            fs::read(art.join("league/assets/images/badge.png")).unwrap(),
+            b"badge"
+        );
+    }
+
+    /// Given a working installation, when a replacement fails manifest or format
+    /// validation, then install returns the CLI finding and preserves the old files.
+    #[test]
+    fn install_validates_as_fully_as_validate() {
+        use ofm_core::generator::{export_directory_to_ofm, stack_check};
+        use serde_json::json;
+
+        let temp = TempCommandDir::new();
+        let source = temp.path().join("source");
+        let archive = temp.path().join("candidate.ofm");
+        let packages = temp.path().join("packages");
+        let assets = temp.path().join("art");
+        let badge = source.join("assets/images/badge.png");
+        fs::create_dir_all(badge.parent().unwrap()).unwrap();
+        fs::write(&badge, b"old").unwrap();
+        let manifest = json!({
+            "schema": "world", "id": "league", "name": "League", "version": "1.0.0",
+            "license": "CC0-1.0", "formatVersion": 1
+        });
+        let install = |meta: &serde_json::Value| {
+            fs::write(source.join("package.json"), meta.to_string()).unwrap();
+            export_directory_to_ofm(&source, &archive).unwrap();
+            super::install_package_internal(&archive, &packages, Some(&assets), &game("1.0.0"))
+        };
+        assert_eq!(install(&manifest).unwrap().id, "league");
+        let installed = packages.join("league.ofm");
+        let original = fs::read(&installed).unwrap();
+        fs::write(&badge, b"new").unwrap();
+        for (field, value, key) in [
+            ("license", json!(""), "be.error.package.missingMetadata"),
+            ("id", json!(""), "be.error.package.missingId"),
+            ("id", json!("CON"), "be.error.package.invalidPackageId"),
+            (
+                "formatVersion",
+                json!(999),
+                "be.error.package.unsupportedFormatVersion",
+            ),
+        ] {
+            let mut broken = manifest.clone();
+            broken[field] = value;
+            let refusal = install(&broken).unwrap_err();
+            let cli = stack_check(&archive, &[]);
+            assert_eq!(cli.errors[0].code, key);
+            assert_eq!(
+                refusal,
+                crate::commands::game::first_package_error_message(&cli.errors)
+            );
+            assert_eq!(fs::read(&installed).unwrap(), original);
+            assert_eq!(fs::read_dir(&packages).unwrap().count(), 1);
+            assert_eq!(
+                fs::read(assets.join("league/assets/images/badge.png")).unwrap(),
+                b"old"
+            );
+        }
+    }
+
     #[test]
     fn installing_a_package_lands_its_artwork_for_an_existing_save() {
         // A save stores already-qualified asset paths and reloads without going
@@ -1201,5 +1436,100 @@ mod tests {
         // and is the very character the reporter's id tripped on, so escaping it
         // would only make the message harder to read.
         assert_eq!(query, "id=a%26b%3Dc%2Bd%3Fe%25f/g");
+    }
+
+    fn game(version: &str) -> semver::Version {
+        semver::Version::parse(version).expect("a test version parses")
+    }
+
+    /// Given a nightly built from 0.3.0, whose app version is `0.3.0-nightly.412` (#583)
+    /// When the player installs a package made for 0.3.0, as the World Editor makes them
+    /// Then it installs: the nightly is that release's game, and semver's ranking of a pre-release
+    ///      below its release is for the updater, not for packages.
+    #[test]
+    fn a_nightly_installs_a_package_made_for_its_own_release() {
+        assert_eq!(
+            check_game_min_version("0.3.0", &game("0.3.0-nightly.412")),
+            Ok(())
+        );
+    }
+
+    /// Given a nightly built from 0.3.0
+    /// When the package requires 0.3.1
+    /// Then it is refused, as on the stable release.
+    #[test]
+    fn a_nightly_refuses_a_package_for_a_later_release() {
+        assert_eq!(
+            check_game_min_version("0.3.1", &game("0.3.0-nightly.412")),
+            Err("be.error.package.versionTooOld".to_string())
+        );
+    }
+
+    /// Given a nightly built from 0.3.0, run 412
+    /// When the package requires a nightly by its run: a later one, or an earlier one
+    /// Then the later run is refused and the earlier one installs: a requirement that names a
+    ///      pre-release is compared with the build's full version.
+    #[test]
+    fn a_nightly_compares_a_nightly_requirement_by_run() {
+        let nightly = game("0.3.0-nightly.412");
+
+        assert_eq!(
+            check_game_min_version("0.3.0-nightly.500", &nightly),
+            Err("be.error.package.versionTooOld".to_string())
+        );
+        assert_eq!(
+            check_game_min_version("0.3.0-nightly.400", &nightly),
+            Ok(())
+        );
+    }
+
+    /// Given the stable release 0.3.0
+    /// When the package requires a 0.3.0 nightly
+    /// Then it installs: the release has everything its nightlies had.
+    #[test]
+    fn a_stable_release_installs_a_package_made_for_its_nightly() {
+        assert_eq!(
+            check_game_min_version("0.3.0-nightly.500", &game("0.3.0")),
+            Ok(())
+        );
+    }
+
+    /// Given a stable release
+    /// When the package requires the same release, an older one, a newer one, nothing, or a
+    ///      version that does not parse
+    /// Then it installs, installs, is refused, installs, and is refused.
+    #[test]
+    fn a_stable_release_installs_packages_up_to_its_own_version() {
+        let stable = game("0.3.0");
+        let too_old = Err("be.error.package.versionTooOld".to_string());
+
+        assert_eq!(check_game_min_version("0.3.0", &stable), Ok(()));
+        assert_eq!(check_game_min_version("0.2.0", &stable), Ok(()));
+        assert_eq!(check_game_min_version("0.4.0", &stable), too_old);
+        assert_eq!(check_game_min_version("", &stable), Ok(()));
+        assert_eq!(check_game_min_version("three", &stable), too_old);
+    }
+}
+
+#[cfg(test)]
+mod date_tests {
+    use super::write_database_json_to_dir;
+
+    /// Given an imported database, when written to a private directory, then its
+    /// file name contains the wall date and time through seconds.
+    #[test]
+    fn an_imported_world_name_separates_the_date_from_the_time_with_an_underscore() {
+        let dir = tempfile::tempdir().unwrap();
+        let written =
+            write_database_json_to_dir(dir.path(), r#"{"name":"Season","teams":[]}"#).unwrap();
+        let name = std::path::Path::new(&written)
+            .file_name()
+            .unwrap()
+            .to_str()
+            .unwrap();
+        assert_eq!(
+            name.replace(|c: char| c.is_ascii_digit(), "0"),
+            "imported_00000000_000000.json"
+        );
     }
 }

@@ -1,6 +1,7 @@
 import type { LoanOfferData, TransferOfferData } from "../../store/gameStore";
 import type { TransferNegotiationFeedbackData } from "../../services/transfersService";
 import { formatExactMoney } from "../../lib/helpers";
+import { formatWholeMoneyInput } from "../../lib/valueFormatting";
 import { resolveBackendError } from "../../utils/backendI18n";
 
 type Translate = (key: string, options?: Record<string, string | number>) => string;
@@ -25,12 +26,53 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const MIN_LOAN_DAYS = 30;
 const MAX_LOAN_DAYS = 370;
 
+/** A fee in the player's chosen currency, as a whole number for the input: the caller converts. */
 export function formatTransferFeeInput(fee: number | null | undefined): string {
   if (fee === null || fee === undefined || !Number.isFinite(fee)) {
     return "";
   }
 
-  return String(Math.round(fee));
+  return formatWholeMoneyInput(fee);
+}
+/**
+ * The bid input's text for an amount already in the player's chosen currency: it counts in
+ * millions, and every unit is in the text (794,000 is "0.794", 30,000 is "0.03"). Rounding to a
+ * tenth of a million opened a 794,000 player's bid at 800,000 and a 30,000 one at "0.0", which no
+ * bid can be made from. The caller converts the stored euros first (`baseMoneyToDisplay`).
+ */
+export function formatMillionsInput(displayAmount: number | null | undefined): string {
+  if (displayAmount === null || displayAmount === undefined || !Number.isFinite(displayAmount)) {
+    return "";
+  }
+
+  // Six places are the unit; `Number` drops the zeros after them and the float noise.
+  return String(Number((displayAmount / 1_000_000).toFixed(6)));
+}
+
+/** No bid is anywhere near this: a million million. Past it a typed amount is no amount. */
+const MOST_A_BID_CAN_BE = 1_000_000_000_000;
+
+/**
+ * The amount in the player's chosen currency that the bid input's text stands for, or null when it
+ * is no amount. The amount is checked, not the millions: "1e303" is a finite number of millions
+ * and Infinity units. The caller converts it to stored euros (`displayMoneyToBase`).
+ */
+export function parseMillionsInput(text: string): number | null {
+  const amount = Math.round(Number.parseFloat(text) * 1_000_000);
+  return Number.isFinite(amount) && Math.abs(amount) <= MOST_A_BID_CAN_BE ? amount : null;
+}
+
+/** What one arrow-key press moves the bid by, in the currency the player types: a tenth of a million. */
+const BID_ARROW_STEP = 100_000;
+
+/**
+ * One arrow-key press on the bid input: the exact amount typed moves by a tenth of a million, never
+ * below nothing, and no amount counts as nothing. The input's own step is `any` (it has to accept
+ * 0.03 and 0.794), and a browser then steps by 1 (2 becomes 3, 0.03 becomes 1.03).
+ */
+export function stepMillionsInput(text: string, direction: 1 | -1): string {
+  const amount = parseMillionsInput(text) ?? 0;
+  return formatMillionsInput(Math.max(0, amount + direction * BID_ARROW_STEP));
 }
 
 function parseUtcDate(value: string | null | undefined): Date | null {
@@ -64,13 +106,6 @@ function nextJanuaryWindow(currentDate: Date): Date {
   return new Date(Date.UTC(currentDate.getUTCFullYear() + 1, 0, 1));
 }
 
-function nextSeasonEnd(currentDate: Date): Date {
-  const seasonEnd = new Date(Date.UTC(currentDate.getUTCFullYear(), 5, 30));
-  return seasonEnd > currentDate
-    ? seasonEnd
-    : new Date(Date.UTC(currentDate.getUTCFullYear() + 1, 5, 30));
-}
-
 function buildLoanPeriodOption(
   id: LoanPeriodOptionId,
   labelKey: string,
@@ -95,9 +130,17 @@ function buildLoanPeriodOption(
   };
 }
 
+/** The dates a loan's length is chosen against. */
+export interface LoanDates {
+  /** The day the loan would start. */
+  today: string;
+  contractEnd: string | null | undefined;
+  /** The backend's end date for a season-long loan; none when it names no season. */
+  seasonEnd: string | null | undefined;
+}
+
 export function buildLoanPeriodOptions(
-  currentDateValue: string,
-  contractEndValue: string | null | undefined,
+  { today: currentDateValue, contractEnd: contractEndValue, seasonEnd }: LoanDates,
   currentOfferEndDateValue?: string | null,
 ): LoanPeriodOption[] {
   const currentDate = parseUtcDate(currentDateValue);
@@ -106,6 +149,7 @@ export function buildLoanPeriodOptions(
   }
 
   const contractEnd = parseUtcDate(contractEndValue);
+  const seasonEndDate = parseUtcDate(seasonEnd);
   const presets: { id: LoanPeriodPresetId; labelKey: string; date: Date }[] = [
     {
       id: "three_months",
@@ -117,11 +161,15 @@ export function buildLoanPeriodOptions(
       labelKey: "transfers.loanPeriodJanuaryWindow",
       date: nextJanuaryWindow(currentDate),
     },
-    {
-      id: "end_of_season",
-      labelKey: "transfers.loanPeriodEndOfSeason",
-      date: nextSeasonEnd(currentDate),
-    },
+    ...(seasonEndDate
+      ? [
+          {
+            id: "end_of_season" as const,
+            labelKey: "transfers.loanPeriodEndOfSeason",
+            date: seasonEndDate,
+          },
+        ]
+      : []),
     {
       id: "twelve_months",
       labelKey: "transfers.loanPeriodTwelveMonths",
@@ -155,16 +203,11 @@ export function buildLoanPeriodOptions(
 }
 
 export function getDefaultLoanPeriodId(
-  currentDateValue: string,
-  contractEndValue: string | null | undefined,
+  dates: LoanDates,
   currentOfferEndDateValue?: string | null,
 ): LoanPeriodOptionId | "" {
-  const loanStartDate = parseUtcDate(currentDateValue);
-  const options = buildLoanPeriodOptions(
-    currentDateValue,
-    contractEndValue,
-    currentOfferEndDateValue,
-  );
+  const loanStartDate = parseUtcDate(dates.today);
+  const options = buildLoanPeriodOptions(dates, currentOfferEndDateValue);
   const currentOfferOption = options.find(
     (option) => option.id === "current_offer" && !option.disabled,
   );
@@ -182,24 +225,19 @@ export function getDefaultLoanPeriodId(
 }
 
 export function getLoanPeriodIdForEndDate(
-  currentDateValue: string,
-  contractEndValue: string | null | undefined,
+  dates: LoanDates,
   endDateValue: string | null | undefined,
 ): LoanPeriodOptionId | "" {
   const normalizedEndDate = parseUtcDate(endDateValue);
   const normalizedEndDateValue = normalizedEndDate
     ? formatUtcDate(normalizedEndDate)
     : endDateValue;
-  const options = buildLoanPeriodOptions(
-    currentDateValue,
-    contractEndValue,
-    normalizedEndDateValue,
-  );
+  const options = buildLoanPeriodOptions(dates, normalizedEndDateValue);
   const matchingOption = options.find(
     (option) => !option.disabled && option.endDate === normalizedEndDateValue,
   );
 
-  return matchingOption?.id ?? getDefaultLoanPeriodId(currentDateValue, contractEndValue);
+  return matchingOption?.id ?? getDefaultLoanPeriodId(dates);
 }
 
 export function parseTransferFeeInput(value: string): number | null {
@@ -236,59 +274,6 @@ export function normalizeTransferNegotiationFeedback(
 
 export function getOfferNegotiationRound(round: number | null | undefined): number {
   return Math.max(round || 1, 1);
-}
-
-export function buildResumedBidFeedback(
-  offer: TransferOfferData | null,
-): TransferNegotiationFeedbackData | null {
-  if (!offer) {
-    return null;
-  }
-
-  const round = getOfferNegotiationRound(offer.negotiation_round);
-  const tension = Math.min(36 + (round - 1) * 16, 84);
-  const patience = Math.max(82 - (round - 1) * 16, 30);
-
-  // A refused negotiation is not one "waiting for your next move": the club said no, and a new bid
-  // continues from there.
-  const refused = offer.status === "Rejected";
-  return normalizeTransferNegotiationFeedback({
-    mood: round >= 3 ? "tense" : "firm",
-    headline_key: refused
-      ? "transfers.resumeRefusedHeadline"
-      : "transfers.resumeNegotiationHeadline",
-    detail_key: refused ? "transfers.resumeRefusedDetail" : "transfers.resumeNegotiationDetail",
-    tension,
-    patience,
-    round,
-    params: {
-      fee: String(offer.suggested_counter_fee ?? offer.fee),
-    },
-  });
-}
-
-export function buildResumedCounterFeedback(
-  offer: TransferOfferData | null,
-): TransferNegotiationFeedbackData | null {
-  if (!offer) {
-    return null;
-  }
-
-  const round = getOfferNegotiationRound(offer.negotiation_round);
-  const tension = Math.min(40 + (round - 1) * 14, 86);
-  const patience = Math.max(78 - (round - 1) * 14, 28);
-
-  return normalizeTransferNegotiationFeedback({
-    mood: round >= 3 ? "tense" : "firm",
-    headline_key: "transfers.resumeNegotiationHeadline",
-    detail_key: "transfers.resumeNegotiationDetail",
-    tension,
-    patience,
-    round,
-    params: {
-      fee: String(offer.suggested_counter_fee ?? offer.fee),
-    },
-  });
 }
 
 export function getTransferOfferStatusLabel(

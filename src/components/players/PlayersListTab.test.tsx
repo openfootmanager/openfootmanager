@@ -3,13 +3,19 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 
-import type { GameStateData, PlayerData, StaffData, TeamData } from "../../store/gameStore";
+import type {
+  GamePlayerData,
+  GameStateData,
+  PlayerData,
+  StaffData,
+  TeamData,
+} from "../../store/gameStore";
 import { calcAge } from "../../lib/helpers";
 import type { PlayerSummary, PlayersPage, PlayersPageQuery } from "../../services/playersService";
 import { resetPackageAssetRoot } from "../../hooks/usePackageAssetSrc";
 import PlayersListTab from "./PlayersListTab";
 import { ratingTierClass } from "../../lib/ratingTier";
-import { createSeasonContext } from "../../test-utils/factories";
+import { createSeasonContext, createTeam } from "../../test-utils/factories";
 import { useSettingsStore } from "../../store/settingsStore";
 
 beforeAll(async () => {
@@ -111,36 +117,6 @@ vi.mock("react-i18next", () => ({
     i18n: { language: "en" },
   }),
 }));
-
-function createTeam(overrides: Partial<TeamData> = {}): TeamData {
-  return {
-    id: "team-1",
-    name: "Alpha FC",
-    short_name: "ALP",
-    country: "GB",
-    city: "London",
-    stadium_name: "Alpha Ground",
-    stadium_capacity: 30000,
-    finance: 500000,
-    manager_id: "manager-1",
-    reputation: 50,
-    wage_budget: 50000,
-    transfer_budget: 250000,
-    season_income: 0,
-    season_expenses: 0,
-    formation: "4-4-2",
-    play_style: "Balanced",
-    training_focus: "General",
-    training_intensity: "Balanced",
-    training_schedule: "Balanced",
-    founded_year: 1900,
-    colors: { primary: "#000000", secondary: "#ffffff" },
-    starting_xi_ids: [],
-    form: [],
-    history: [],
-    ...overrides,
-  };
-}
 
 function createPlayer(overrides: Partial<PlayerData> = {}): PlayerData {
   return {
@@ -291,7 +267,7 @@ function groupPosition(pos: string): string {
   return "Forward";
 }
 
-function summaryFrom(player: PlayerData, teams: TeamData[]): PlayerSummary {
+function summaryFrom(player: GamePlayerData, teams: TeamData[]): PlayerSummary {
   const team_name = player.team_id
     ? (teams.find((t) => t.id === player.team_id)?.name ?? null)
     : null;
@@ -301,7 +277,7 @@ function summaryFrom(player: PlayerData, teams: TeamData[]): PlayerSummary {
     match_name: player.match_name,
     date_of_birth: player.date_of_birth,
     age: calcAge(player.date_of_birth),
-    wage: { kind: "exact", weekly: player.wage },
+    wage: player.wage == null ? { kind: "hidden" } : { kind: "exact", weekly: player.wage },
     nationality: player.nationality,
     position: player.position,
     natural_position: player.natural_position ?? player.position,
@@ -679,7 +655,7 @@ describe("PlayersListTab", () => {
     await waitFor(() => {
       expect(mockedInvoke).toHaveBeenCalledWith("preview_transfer_bid_financial_impact", {
         playerId: "player-2",
-        fee: 300000,
+        fee: 350000,
       });
     });
 
@@ -693,7 +669,7 @@ describe("PlayersListTab", () => {
       expect(mockedInvoke).toHaveBeenCalledWith("make_transfer_bid", {
         careerToken: 0,
         playerId: "player-2",
-        fee: 300000,
+        fee: 350000,
       });
       expect(onGameUpdate).toHaveBeenCalledWith(updatedState);
     });

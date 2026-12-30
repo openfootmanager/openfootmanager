@@ -107,7 +107,11 @@ pub fn page(game: &Game, before: Option<&ArchiveCursor>, limit: usize) -> Archiv
             id: last.id.clone(),
         });
     ArchivedMessagesPage {
-        items: newest_first.into_iter().cloned().collect(),
+        // A copy for the screens: a youth report's prospects without potential (`crate::wire`).
+        items: newest_first
+            .into_iter()
+            .map(crate::wire::message_for_readers)
+            .collect(),
         next_before,
     }
 }
@@ -192,12 +196,13 @@ mod tests {
         let mut game = game_on(2031, 7, 1);
         game.messages = vec![
             mail("stamped", "2030-11-05T09:30:00+00:00", true),
+            mail("zulu", "2030-11-05T09:30:00Z", true),
             mail("garbled", "last spring", true),
         ];
 
         archive_old_mail(&mut game);
 
-        assert_eq!(ids(&game.archived_messages), ["stamped"]);
+        assert_eq!(ids(&game.archived_messages), ["stamped", "zulu"]);
         assert_eq!(ids(&game.messages), ["garbled"]);
     }
 

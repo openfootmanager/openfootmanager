@@ -3,9 +3,9 @@ import { describe, expect, it, vi } from "vitest";
 
 import { getManagerStanding } from "../../services/managersService";
 
-import type { GameStateData, TeamData } from "../../store/gameStore";
+import type { GameStateData } from "../../store/gameStore";
 import ManagerTab from "./ManagerTab";
-import { createSeasonContext } from "../../test-utils/factories";
+import { createSeasonContext, createTeam } from "../../test-utils/factories";
 
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
@@ -52,39 +52,14 @@ vi.mock("react-i18next", () => ({
 
 vi.mock("../../services/managersService", () => ({
   getManagerStanding: vi.fn(() =>
-    Promise.resolve({ board: "very_pleased", fans: "behind", warning: "none" }),
+    Promise.resolve({
+      board: "very_pleased",
+      fans: "behind",
+      warning: "none",
+      demands: { met: 0, total: 0 },
+    }),
   ),
 }));
-
-function createTeam(overrides: Partial<TeamData> = {}): TeamData {
-  return {
-    id: "team-1",
-    name: "Alpha FC",
-    short_name: "ALP",
-    country: "GB",
-    city: "London",
-    stadium_name: "Alpha Ground",
-    stadium_capacity: 30000,
-    finance: 500000,
-    manager_id: "manager-1",
-    reputation: 50,
-    wage_budget: 50000,
-    transfer_budget: 250000,
-    season_income: 0,
-    season_expenses: 0,
-    formation: "4-4-2",
-    play_style: "Balanced",
-    training_focus: "General",
-    training_intensity: "Balanced",
-    training_schedule: "Balanced",
-    founded_year: 1900,
-    colors: { primary: "#000000", secondary: "#ffffff" },
-    starting_xi_ids: [],
-    form: [],
-    history: [],
-    ...overrides,
-  };
-}
 
 function createGameState(withHistory: boolean): GameStateData {
   return {
@@ -178,6 +153,7 @@ describe("ManagerTab", () => {
       board: "concerned",
       fans: "mixed",
       warning: "none",
+      demands: { met: 0, total: 0 },
     });
     const gameState = createGameState(true);
     gameState.manager = { ...gameState.manager, satisfaction: 27, fan_approval: 45 };
@@ -199,6 +175,7 @@ describe("ManagerTab", () => {
       board: "under_threat",
       fans: "restless",
       warning: "final_warning",
+      demands: { met: 0, total: 0 },
     });
     const gameState = createGameState(true);
     gameState.manager = { ...gameState.manager, satisfaction: 15, fan_approval: 30 };
@@ -219,6 +196,7 @@ describe("ManagerTab", () => {
       board: "under_threat",
       fans: "mixed",
       warning: "warned",
+      demands: { met: 0, total: 0 },
     });
     const gameState = createGameState(true);
     gameState.manager = { ...gameState.manager, satisfaction: 24, fan_approval: 45 };
@@ -239,6 +217,7 @@ describe("ManagerTab", () => {
       board: "satisfied",
       fans: "behind",
       warning: "none",
+      demands: { met: 0, total: 0 },
     });
     const gameState = createGameState(true);
 

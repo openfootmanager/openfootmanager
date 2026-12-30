@@ -30,7 +30,8 @@ export function staffMenuItems(staff: StaffRow, context: StaffMenuContext): Cont
         label: t("staff.hireStaff"),
         icon: <UserPlus className="w-4 h-4" />,
         onClick: () => context.onHire(staff.id),
-        disabled: pending,
+        // A candidate the club's reputation puts out of reach is not offered, not refused later.
+        disabled: pending || Boolean(staff.refusal),
       },
     ];
   }

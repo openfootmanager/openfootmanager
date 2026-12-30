@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { Lineups } from "./MatchPanels";
 import type { MatchSnapshot } from "./types";
+import { emptyTeamStats } from "../../test-utils/teamStats";
 
 // Whether the backend's position table has arrived; a test says it has not.
 const positionTableState = vi.hoisted(() => ({ arrived: true }));
@@ -19,6 +20,10 @@ vi.mock("../../hooks/usePositionGroups", async () => {
       return positionTableState.arrived ? arrived : notArrived;
     },
   };
+});
+vi.mock("../../hooks/useConditionBands", async () => {
+  const { cannedConditionBandsModule } = await import("../../test-utils/conditionBands");
+  return cannedConditionBandsModule();
 });
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
@@ -44,6 +49,8 @@ const snapshot = {
   home_bench: [],
   away_bench: [],
   substitutions: [],
+  home_stats: emptyTeamStats(),
+  away_stats: emptyTeamStats(),
   home_yellows: {},
   away_yellows: {},
   sent_off: [],
@@ -81,5 +88,48 @@ describe("Lineups", () => {
     expect(names).toEqual(["Keeper Starter", "Fwd Starter"]);
     expect(screen.getByText("common.positionGroups.Goalkeeper")).toBeInTheDocument();
     expect(screen.queryByText("Goalkeepers")).toBeNull();
+  });
+});
+
+describe("Lineups condition bars", () => {
+  /**
+   * Given a starter who has been sent off
+   * When the lineup marks the dismissal
+   * Then the name is struck through while the condition bar keeps its full contrast.
+   */
+  it("keeps a dismissed player's condition bar at full opacity", () => {
+    render(<Lineups snapshot={{ ...snapshot, sent_off: ["f"] }} />);
+
+    expect(screen.getByText("Fwd Starter")).toHaveClass("line-through");
+    const fill = screen.getByTestId("lineup-condition-f");
+    expect(fill.closest('[class*="opacity-"]')).toBeNull();
+  });
+
+  /**
+   * Given one starter in each of the four condition bands
+   * When the lineups are drawn
+   * Then every backend fill sits on the same outlined chrome track.
+   */
+  it("fills each bar in the tone of the backend's band", () => {
+    const lineup = {
+      ...snapshot,
+      home_team: {
+        ...snapshot.home_team,
+        players: [
+          { ...player("a", "Ana", "Forward"), condition: 72 },
+          { ...player("b", "Bo", "Forward"), condition: 30 },
+          { ...player("c", "Cyd", "Forward"), condition: 20 },
+          { ...player("d", "Dan", "Forward"), condition: 90 },
+        ],
+      },
+    } as unknown as MatchSnapshot;
+
+    render(<Lineups snapshot={lineup} />);
+
+    for (const [id, tone] of Object.entries({ a: "fair", b: "low", c: "bad", d: "good" })) {
+      const fill = screen.getByTestId(`lineup-condition-${id}`);
+      expect(fill).toHaveClass(`bg-tone-${tone}-solid`);
+      expect(fill.parentElement).toHaveClass("bg-chrome", "ring-1", "ring-line-strong");
+    }
   });
 });

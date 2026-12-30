@@ -5,7 +5,7 @@
 //! the division below it. Only `participant_ids` are updated here; fixtures are
 //! regenerated separately for the new season.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use domain::league::League;
 
@@ -16,11 +16,98 @@ pub fn relegation_count(top_size: usize, bottom_size: usize) -> usize {
     (top_size.min(bottom_size) / 5).max(1)
 }
 
+/// The table stays frozen throughout both passes. Only the proposed roster changes:
+/// the next pass can only send a club that the previous one left in the division.
+pub(crate) struct DivisionPlan {
+    pub(crate) table: Vec<String>,
+    pub(crate) roster: Vec<String>,
+    departures: HashMap<String, Direction>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Direction {
+    Up,
+    Down,
+}
+
+impl Direction {
+    /// Lower priority numbers rank higher. A berth breaks a tie in favour of its winner.
+    pub(crate) fn between(from_priority: u32, to_priority: u32, via_berth: bool) -> Self {
+        if to_priority < from_priority || (to_priority == from_priority && via_berth) {
+            Self::Up
+        } else {
+            Self::Down
+        }
+    }
+}
+
+#[derive(Default, serde::Serialize, ts_rs::TS)]
+pub(crate) struct TableZones {
+    pub(crate) promotion: Vec<usize>,
+    pub(crate) relegation: Vec<usize>,
+}
+
+impl DivisionPlan {
+    pub(crate) fn new(division: &League) -> Self {
+        Self {
+            table: division
+                .sorted_standings()
+                .into_iter()
+                .map(|row| row.team_id)
+                .collect(),
+            roster: division.participant_ids.clone(),
+            departures: HashMap::new(),
+        }
+    }
+
+    pub(crate) fn release(&mut self, clubs: &HashSet<String>, direction: Direction) {
+        self.roster.retain(|club| {
+            if clubs.contains(club) {
+                self.departures.insert(club.clone(), direction);
+                false
+            } else {
+                true
+            }
+        });
+    }
+
+    pub(crate) fn zones(mut self) -> TableZones {
+        let mut zones = TableZones::default();
+        if self.departures.is_empty() {
+            return zones;
+        }
+        for club in self.roster {
+            self.departures.remove(&club);
+        }
+        // A repeated row cannot earn a second mark. The first is the club's finish.
+        for (index, club) in self.table.iter().enumerate() {
+            match self.departures.remove(club) {
+                Some(Direction::Up) => zones.promotion.push(index + 1),
+                Some(Direction::Down) => zones.relegation.push(index + 1),
+                None => {}
+            }
+        }
+        zones
+    }
+}
+
+pub(crate) fn apply_plan(divisions: &mut [League], plan: Vec<DivisionPlan>) {
+    for (league, movement) in divisions.iter_mut().zip(plan) {
+        league.participant_ids = movement.roster;
+    }
+}
+
 /// Apply promotion/relegation across `divisions`, ordered highest tier first.
 /// Swaps are computed from each division's final standings before any club
 /// moves, so multi-tier pyramids resolve consistently.
 pub fn apply_promotion_relegation(divisions: &mut [League]) {
-    let tiers = divisions.len();
+    let mut plan: Vec<_> = divisions.iter().map(DivisionPlan::new).collect();
+    plan_ladder(&mut plan, &(0..divisions.len()).collect::<Vec<_>>());
+    apply_plan(divisions, plan);
+}
+
+pub(crate) fn plan_ladder(divisions: &mut [DivisionPlan], indices: &[usize]) {
+    let tiers = indices.len();
     if tiers < 2 {
         return;
     }
@@ -29,9 +116,13 @@ pub fn apply_promotion_relegation(divisions: &mut [League]) {
     let mut relegated_at: Vec<Vec<String>> = vec![Vec::new(); tiers];
     let mut promoted_at: Vec<Vec<String>> = vec![Vec::new(); tiers];
 
+    let ranked: Vec<_> = indices
+        .iter()
+        .map(|&index| ranked_participants(&divisions[index]))
+        .collect();
     for i in 0..tiers - 1 {
-        let upper = ranked_participants(&divisions[i]);
-        let lower = ranked_participants(&divisions[i + 1]);
+        let upper = &ranked[i];
+        let lower = &ranked[i + 1];
         if upper.is_empty() || lower.is_empty() {
             continue;
         }
@@ -58,8 +149,8 @@ pub fn apply_promotion_relegation(divisions: &mut [League]) {
         // short would otherwise relegate its whole field and take up more than
         // it sent down, leaving the two divisions permanently different sizes.
         let count = relegation_count(
-            divisions[i].participant_ids.len(),
-            divisions[i + 1].participant_ids.len(),
+            divisions[indices[i]].roster.len(),
+            divisions[indices[i + 1]].roster.len(),
         )
         .min(falling.len())
         .min(lower.len());
@@ -72,28 +163,16 @@ pub fn apply_promotion_relegation(divisions: &mut [League]) {
         promoted_at[i] = lower.iter().take(count).cloned().collect();
     }
 
-    for i in 0..tiers {
-        let mut leaving: HashSet<&String> = HashSet::new();
-        leaving.extend(relegated_at[i].iter()); // relegated to the division below
+    for (i, &index) in indices.iter().enumerate() {
+        let division = &mut divisions[index];
+        division.release(&relegated_at[i].iter().cloned().collect(), Direction::Down);
         if i >= 1 {
-            leaving.extend(promoted_at[i - 1].iter()); // promoted to the division above
-        }
-
-        let mut new_participants: Vec<String> = divisions[i]
-            .participant_ids
-            .iter()
-            .filter(|id| !leaving.contains(id))
-            .cloned()
-            .collect();
-
-        if i >= 1 {
-            new_participants.extend(relegated_at[i - 1].iter().cloned()); // arrivals from above
+            division.release(&promoted_at[i - 1].iter().cloned().collect(), Direction::Up);
+            division.roster.append(&mut relegated_at[i - 1]);
         }
         if i < tiers - 1 {
-            new_participants.extend(promoted_at[i].iter().cloned()); // arrivals from below
+            division.roster.extend(promoted_at[i].iter().cloned());
         }
-
-        divisions[i].participant_ids = new_participants;
     }
 }
 
@@ -105,25 +184,14 @@ pub fn apply_promotion_relegation(divisions: &mut [League]) {
 /// rebuilds the table from the roster — but they are separate fields, and
 /// promoting from the table while relegating from the roster lets a row that
 /// outlived its registration put a club into a division it never played in.
-/// The berth pass already filters to registered clubs before it moves anyone;
-/// this is the same rule on the other route.
-fn ranked_participants(division: &League) -> Vec<String> {
-    let registered: HashSet<&str> = division
-        .participant_ids
-        .iter()
-        .map(String::as_str)
-        .collect();
-    // One row per club. A table is supposed to hold each club once, but nothing
-    // enforces it, and a repeated row inside the swap group would be taken
-    // twice: departures are removed through a set while arrivals are appended
-    // as a list, so the club lands in its new division twice and the old one
-    // comes up a place short. The first occurrence is the club's real finish.
-    let mut ranked_once: HashSet<String> = HashSet::new();
+pub(crate) fn ranked_participants(division: &DivisionPlan) -> Vec<String> {
+    let mut registered: HashSet<&String> = division.roster.iter().collect();
+    // Removing the first occurrence prevents duplicate rows earning two arrivals.
     division
-        .sorted_standings()
-        .into_iter()
-        .map(|entry| entry.team_id)
-        .filter(|club| registered.contains(club.as_str()) && ranked_once.insert(club.clone()))
+        .table
+        .iter()
+        .filter(|club| registered.remove(*club))
+        .cloned()
         .collect()
 }
 

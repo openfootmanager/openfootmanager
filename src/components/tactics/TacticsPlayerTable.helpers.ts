@@ -16,6 +16,8 @@ export interface TableRow {
   familiarity: Familiarity | null;
   /** The role he plays there, the backend's (the one the match will play). */
   role: string | null;
+  /** The positions the slot may take (its line's), the backend's; null when it hasn't said. */
+  canBecome: readonly string[] | null;
 }
 
 /** The rows in table order: the eleven by slot, the substitutes as the match ranks them, then the reserves. */
@@ -36,6 +38,7 @@ export function buildTableRows(
       position: slot?.position ?? slotPositions[index] ?? null,
       familiarity: slot?.familiarity ?? null,
       role: slot?.role ?? playerRoles?.[player.id] ?? null,
+      canBecome: slot?.can_become ?? null,
     };
   });
   const reserves = new Set(lineup?.reserves ?? []);
@@ -49,6 +52,7 @@ export function buildTableRows(
       position: null,
       familiarity: null,
       role: null,
+      canBecome: null,
     }),
   );
   const substitutes = bench

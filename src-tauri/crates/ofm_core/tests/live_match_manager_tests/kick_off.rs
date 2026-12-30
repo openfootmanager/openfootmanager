@@ -295,3 +295,47 @@ fn a_club_whose_manager_is_unknown_does_not_borrow_the_users_record() {
 
     assert_eq!(session.ai_home.personality, AiPersonality::Pragmatist);
 }
+
+fn with_users_stint(mut game: Game) -> Game {
+    game.teams[0].manager_id = Some("mgr1".to_string());
+    game.board.stints.push(domain::board::Stint {
+        id: 1,
+        manager_id: "mgr1".to_string(),
+        club_id: "team1".to_string(),
+        started_on: "2025-01-01".to_string(),
+        ..domain::board::Stint::default()
+    });
+    game
+}
+
+/// Given a league match between two clubs of the same Club OVR, the user in charge of the home
+///       side on an open board stint and nobody in charge of the away side
+/// When the match kicks off
+/// Then the session carries what each side is expected to take, frozen there: the home side more
+///      than the away side, the home side's result for the user's stint, the away side's for
+///      nobody (#1509)
+#[test]
+fn a_league_match_kicks_off_with_what_each_side_is_expected_to_take() {
+    let game = with_users_stint(make_game_with_fixture());
+
+    let session = create(&game);
+
+    let expected = session
+        .expected_points
+        .expect("a league match has an expectation");
+    assert!(expected.home > expected.away, "{expected:?}");
+    assert_eq!((expected.home_stint, expected.away_stint), (Some(1), None));
+}
+
+/// Given the same two clubs meeting in a cup tie
+/// When it kicks off
+/// Then there is no expectation: only a league match is judged by the board
+#[test]
+fn a_cup_tie_kicks_off_with_no_expectation() {
+    let mut game = with_users_stint(make_game_with_fixture());
+    game.league.as_mut().unwrap().fixtures[0].competition = FixtureCompetition::Cup;
+
+    let session = create(&game);
+
+    assert_eq!(session.expected_points, None);
+}

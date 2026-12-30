@@ -14,6 +14,11 @@ use crate::game::Game;
 ///
 /// A season at no club stores no name: the screens say "free agent" in the player's language, and
 /// an older save's stored English literal is read the same way.
+///
+/// Each row also keeps how he stood at the season's end: his rating and his true potential. They
+/// are read here, before the turnover ages him, and are the same on every row of the season (a
+/// potential not stored, 0, has none to record). The minutes and the average rating are each
+/// club's own, from the stints. Only a row that exists (a club he appeared for) gets a snapshot.
 pub(super) fn record_season_career_entries(game: &mut Game, season: u32) {
     let season_began_on = game.last_season_rollover_on.clone();
     for player in game.players.iter_mut() {
@@ -31,6 +36,8 @@ pub(super) fn record_season_career_entries(game: &mut Game, season: u32) {
                 .career_entries(season, &player.stats, &team_id, &team_name);
         for entry in &mut entries {
             entry.season_began_on = season_began_on.clone();
+            entry.ovr = Some(player.ovr);
+            entry.potential = (player.potential > 0).then_some(player.potential);
         }
         player.career.extend(entries);
     }

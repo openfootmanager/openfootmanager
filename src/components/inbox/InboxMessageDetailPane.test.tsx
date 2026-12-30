@@ -61,6 +61,44 @@ beforeEach(() => {
 
 describe("the youth report's opinions of its prospects", () => {
   /**
+   * Given a youth report saved with the context names the backend has always written
+   * When the report is open
+   * Then its position, region and objective badges show the translated stored values.
+   */
+  it("reads an old report's stored context names", () => {
+    const oldReport: MessageData = {
+      ...youthReport,
+      context: {
+        ...youthReport.context,
+        youth_target_position: "Goalkeeper",
+        youth_search_region: "International",
+        youth_search_objective: "ReadySoon",
+      },
+    };
+
+    render(
+      <InboxMessageDetailPane
+        effectFeedback={null}
+        currentTeamId="team-1"
+        currentTeamName="Test FC"
+        language="en"
+        knowledgeRevision="r1"
+        selectedMessage={oldReport}
+        isActionInFlight={false}
+        actionError={null}
+        onAction={vi.fn()}
+        onCloseSelectedMessage={vi.fn()}
+        onRequestDelete={vi.fn()}
+        onScoutPlayerClick={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Goalkeeper")).toBeInTheDocument();
+    expect(screen.getByText("International")).toBeInTheDocument();
+    expect(screen.getByText("Ready soon")).toBeInTheDocument();
+  });
+
+  /**
    * Given a youth report whose scout judged one of its two prospects 76-84, as the backend holds
    * When the report is open
    * Then the judged prospect's card shows her opinion, asked of the backend for this report, and

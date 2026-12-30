@@ -2,9 +2,11 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 
-import type { GameStateData, PlayerData, StaffData, TeamData } from "../../store/gameStore";
+import type { GameStateData, PlayerData, StaffData } from "../../store/gameStore";
+import { useSettingsStore } from "../../store/settingsStore";
+import { createSeasonContext, createTeam } from "../../test-utils/factories";
+import { squadPageFor } from "../squad/SquadTab.testMocks";
 import YouthAcademyTab from "./YouthAcademyTab";
-import { createSeasonContext } from "../../test-utils/factories";
 import { i18nReady } from "../../i18n";
 
 vi.mock("../../hooks/useRatingTiers", async () => {
@@ -86,41 +88,19 @@ vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
 }));
 
+// One element per trait, carrying the label key the real badge prints, so a test can tell which
+// traits a row was handed.
 vi.mock("../TraitBadge", () => ({
-  TraitList: () => <span>Traits</span>,
+  TraitList: ({ traits }: { traits: string[] }) => (
+    <span>
+      {traits.map((trait) => (
+        <span key={trait}>{`traits.${trait}.label`}</span>
+      ))}
+    </span>
+  ),
 }));
 
 const mockedInvoke = vi.mocked(invoke);
-
-function createTeam(overrides: Partial<TeamData> = {}): TeamData {
-  return {
-    id: "team-1",
-    name: "Alpha FC",
-    short_name: "ALP",
-    country: "GB",
-    city: "London",
-    stadium_name: "Alpha Ground",
-    stadium_capacity: 30000,
-    finance: 500000,
-    manager_id: "manager-1",
-    reputation: 50,
-    wage_budget: 50000,
-    transfer_budget: 250000,
-    season_income: 0,
-    season_expenses: 0,
-    formation: "4-4-2",
-    play_style: "Balanced",
-    training_focus: "General",
-    training_intensity: "Balanced",
-    training_schedule: "Balanced",
-    founded_year: 1900,
-    colors: { primary: "#000000", secondary: "#ffffff" },
-    starting_xi_ids: [],
-    form: [],
-    history: [],
-    ...overrides,
-  };
-}
 
 function createPlayer(overrides: Partial<PlayerData> = {}): PlayerData {
   return {
@@ -162,6 +142,8 @@ function createPlayer(overrides: Partial<PlayerData> = {}): PlayerData {
     contract_end: "2027-06-30",
     wage: 12000,
     market_value: 350000,
+    // The squad projection's verdict for a player born in 2008.
+    youth_age_eligible: true,
     stats: {
       appearances: 0,
       goals: 0,
@@ -278,6 +260,58 @@ describe("YouthAcademyTab", () => {
     expect(screen.getByText("Build your academy")).toBeInTheDocument();
     expect(screen.getByText("1 eligible senior players")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Delegate to youth academy" })).toBeInTheDocument();
+  });
+
+  /**
+   * Given a senior born in 2008 whom the backend's squad says is too old for the academy
+   * When the youth academy opens
+   * Then he is not offered: the age rule is the backend's, not one worked out from his birth date.
+   */
+  it("does not offer a senior the backend says is too old", async () => {
+    const player = createPlayer({
+      id: "player-young-senior",
+      full_name: "Senior Prospect",
+      youth_age_eligible: false,
+    });
+    const state = createGameState([player]);
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_squad") return state.players;
+      if (command === "get_staff") return makeEmptyStaffSlice();
+      return state;
+    });
+
+    render(<YouthAcademyTab gameState={state} onSelectPlayer={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(mockedInvoke).toHaveBeenCalledWith("get_squad", { teamId: "team-1" });
+    });
+    expect(
+      await screen.findByText("No eligible under-21 senior players are available right now."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Delegate to youth academy" }),
+    ).not.toBeInTheDocument();
+  });
+
+  /**
+   * Given a squad the backend has not answered for yet
+   * When the youth academy opens
+   * Then it does not claim there is nobody to delegate.
+   */
+  it("claims nothing about eligible seniors before the squad has answered", async () => {
+    const state = createGameState([createPlayer({ youth_age_eligible: undefined })]);
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_squad") return new Promise(() => undefined);
+      if (command === "get_staff") return makeEmptyStaffSlice();
+      return state;
+    });
+
+    render(<YouthAcademyTab gameState={state} onSelectPlayer={vi.fn()} />);
+
+    expect(await screen.findByText("Build your academy")).toBeInTheDocument();
+    expect(
+      screen.queryByText("No eligible under-21 senior players are available right now."),
+    ).not.toBeInTheDocument();
   });
 
   it("delegates eligible senior players from the recovery card", async () => {
@@ -456,6 +490,7 @@ describe("YouthAcademyTab", () => {
       id: "player-older",
       full_name: "Senior Pro",
       date_of_birth: "1998-01-01",
+      youth_age_eligible: false,
     });
     const state = createGameState([youthPlayer, seniorPlayer]);
     mockedInvoke.mockImplementation(async (command: string) => {
@@ -515,26 +550,56 @@ describe("YouthAcademyTab", () => {
   // response, or the promoted player lingers in the list until the user
   // switches pages.
   /**
-   * Given youth prospects with ceilings of 81 (S), 77 (A), 76 (B) and 60 (the rest)
+   * Given youth prospects rated 50 whose ceilings are 81 (S) and 77 (A)
    * When the academy lists them
-   * Then each ceiling carries its backend tier's letter (none for the rest), and the "high potential"
-   *      count is the S and A prospects: two.
+   * Then no ceiling shows: no number, tier letter or growth bar in the table, and no average
+   *      potential or high-potential count above it. Potential is only ever an opinion, on the
+   *      player's profile (maintainer, 21 Oct).
    */
-  it("shows each prospect's ceiling as its backend tier", async () => {
+  it("never shows a prospect's potential", async () => {
     const prospect = (id: string, potential: number) =>
       createPlayer({
         id,
-        full_name: `Prospect ${potential}`,
+        full_name: `Prospect ${id}`,
         date_of_birth: "2008-01-01",
         squad_role: "Youth",
         potential,
         ovr: 50,
       });
+    const state = createGameState([prospect("s", 81), prospect("a", 77)]);
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_squad") return state.players.filter((p) => p.team_id === "team-1");
+      if (command === "get_staff") return makeEmptyStaffSlice();
+      return state;
+    });
+
+    render(<YouthAcademyTab gameState={state} />);
+
+    const row = within(await screen.findByRole("row", { name: /Prospect s\b/ }));
+    expect(row.queryByText("81")).not.toBeInTheDocument();
+    expect(row.queryByText("S")).not.toBeInTheDocument();
+    expect(screen.queryByText("77")).not.toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "Potential" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "Growth" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Avg Potential")).not.toBeInTheDocument();
+    expect(screen.queryByText("High Potential")).not.toBeInTheDocument();
+  });
+
+  /**
+   * Given a prospect whom the old rule tagged a wonderkid, beside an attribute trait
+   * When the academy lists him
+   * Then his row shows the attribute trait and no Wonderkid chip: a list never carries it
+   *      (maintainer, 1 Nov)
+   */
+  it("shows no Wonderkid chip in the academy", async () => {
     const state = createGameState([
-      prospect("s", 81),
-      prospect("a", 77),
-      prospect("b", 76),
-      prospect("r", 60),
+      createPlayer({
+        id: "kid",
+        full_name: "Prospect kid",
+        date_of_birth: "2008-01-01",
+        squad_role: "Youth",
+        traits: ["Wonderkid", "Speedster"],
+      }),
     ]);
     mockedInvoke.mockImplementation(async (command: string) => {
       if (command === "get_squad") return state.players.filter((p) => p.team_id === "team-1");
@@ -544,14 +609,46 @@ describe("YouthAcademyTab", () => {
 
     render(<YouthAcademyTab gameState={state} />);
 
-    // The ceiling cell reads as its number and, for a tiered prospect, the tier letter: "81 S".
-    const ceilingOf = async (potential: number) =>
-      within(await screen.findByRole("row", { name: new RegExp(`Prospect ${potential}\\b`) }));
-    expect((await ceilingOf(81)).getByRole("cell", { name: "81 S" })).toBeInTheDocument();
-    expect((await ceilingOf(77)).getByRole("cell", { name: "77 A" })).toBeInTheDocument();
-    expect((await ceilingOf(76)).getByRole("cell", { name: "76 B" })).toBeInTheDocument();
-    expect((await ceilingOf(60)).getByRole("cell", { name: "60" })).toBeInTheDocument();
-    expect(screen.getByText("High Potential").previousElementSibling).toHaveTextContent("2");
+    const row = within(await screen.findByRole("row", { name: /Prospect kid\b/ }));
+    expect(row.getByText("traits.Speedster.label")).toBeInTheDocument();
+    expect(row.queryByText("traits.Wonderkid.label")).not.toBeInTheDocument();
+  });
+
+  /**
+   * Given prospects rated 55, 62 and 48, whose ceilings run the other way
+   * When the academy lists them
+   * Then they come best-rated first (62, 55, 48): the order no longer tells their ceilings
+   */
+  it("lists prospects best-rated first", async () => {
+    const prospect = (id: string, ovr: number, potential: number) =>
+      createPlayer({
+        id,
+        full_name: `Prospect ${id}`,
+        date_of_birth: "2008-01-01",
+        squad_role: "Youth",
+        potential,
+        ovr,
+      });
+    const state = createGameState([
+      prospect("mid", 55, 70),
+      prospect("top", 62, 66),
+      prospect("low", 48, 90),
+    ]);
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_squad") return state.players.filter((p) => p.team_id === "team-1");
+      if (command === "get_staff") return makeEmptyStaffSlice();
+      return state;
+    });
+
+    render(<YouthAcademyTab gameState={state} />);
+
+    await screen.findByRole("row", { name: /Prospect top\b/ });
+    const rows = screen.getAllByRole("row");
+    const rowOf = (id: string) =>
+      rows.findIndex((row) => row.textContent?.includes(`Prospect ${id}`) ?? false);
+    expect(rowOf("top")).toBeGreaterThan(-1);
+    expect(rowOf("top")).toBeLessThan(rowOf("mid"));
+    expect(rowOf("mid")).toBeLessThan(rowOf("low"));
   });
 
   it("removes a promoted player from the prospects list without a refetch", async () => {
@@ -673,5 +770,74 @@ describe("YouthAcademyTab", () => {
 
     expect(await screen.findByText(/Cafu \(/)).toBeInTheDocument();
     expect(screen.queryByText(/Marcos Evangelista/)).not.toBeInTheDocument();
+  });
+
+  describe("prospects list", () => {
+    const prospects = () => [
+      createPlayer({ id: "y1", full_name: "Ana Young", match_name: "Ana", squad_role: "Youth" }),
+      createPlayer({ id: "y2", full_name: "Ben Young", match_name: "Ben", squad_role: "Youth" }),
+    ];
+
+    function open(view: "cards" | "table", onSelectPlayer = vi.fn()) {
+      useSettingsStore.setState({
+        settings: { ...useSettingsStore.getState().settings, list_view: view },
+      });
+      const state = createGameState(prospects());
+      mockedInvoke.mockImplementation(async (command: string, args?: unknown) => {
+        if (command === "get_squad") return state.players;
+        if (command === "get_staff") return makeEmptyStaffSlice();
+        return squadPageFor(command, args, state.players) ?? state;
+      });
+      render(<YouthAcademyTab gameState={state} onSelectPlayer={onSelectPlayer} />);
+    }
+
+    /**
+     * Given cards as the saved list view
+     * When the youth academy opens
+     * Then the prospects are cards, not a table, and each card's menu can promote its player.
+     */
+    it("shows the prospects as cards, with the row's actions on each", async () => {
+      open("cards");
+
+      const [firstMenuButton] = await screen.findAllByRole("button", {
+        name: "common.playerActions",
+      });
+      fireEvent.click(firstMenuButton);
+
+      expect(screen.queryByRole("table")).not.toBeInTheDocument();
+      expect(screen.getByRole("menuitem", { name: "Promote to senior squad" })).toBeInTheDocument();
+    });
+
+    /**
+     * Given two prospects
+     * When the manager searches for one
+     * Then only the player the backend names stays.
+     */
+    it("keeps the prospects the backend says match the search", async () => {
+      open("table");
+
+      fireEvent.change(await screen.findByRole("textbox", { name: "players.searchPlaceholder" }), {
+        target: { value: "ben" },
+      });
+
+      await waitFor(() => expect(screen.queryByText("Ana Young")).not.toBeInTheDocument());
+      expect(screen.getByText("Ben Young")).toBeInTheDocument();
+    });
+
+    /**
+     * Given two prospects
+     * When the search matches neither
+     * Then the list says so instead of showing an empty table.
+     */
+    it("says so when no prospect passes the filters", async () => {
+      open("table");
+
+      fireEvent.change(await screen.findByRole("textbox", { name: "players.searchPlaceholder" }), {
+        target: { value: "nobody" },
+      });
+
+      expect(await screen.findByText("players.noMatch")).toHaveAttribute("role", "status");
+      expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    });
   });
 });

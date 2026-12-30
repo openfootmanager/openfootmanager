@@ -1,8 +1,9 @@
 import { BadgeEuro, CalendarClock, CalendarDays, Percent } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { PlayerData, TeamData } from "../../store/gameStore";
-import { formatExactMoney, formatVal, getTeamName } from "../../lib/helpers";
+import type { GamePlayerData, TeamData } from "../../store/gameStore";
+import { formatExactMoney, getTeamName } from "../../lib/helpers";
+import { displayCurrencySymbol, formatDisplayMoney } from "../../lib/valueFormatting";
 import { visibleWageText } from "../../lib/playerKnowledge";
 import type { VisibleWage } from "../../services/scoutingService";
 import { formatDate } from "../../lib/dateFormatting";
@@ -12,7 +13,7 @@ import type { LoanPeriodOption, LoanPeriodOptionId } from "./TransfersTab.helper
 import PlayerPositionBadge from "../PlayerPositionBadge";
 
 export interface LoanOfferFormProps {
-  loanTarget: PlayerData;
+  loanTarget: GamePlayerData;
   /** His wage as the club may see it: the share the offer would cover is worked out from this. */
   visibleWage: VisibleWage;
   teams: TeamData[];
@@ -99,9 +100,9 @@ export function LoanOfferForm({
               {loanTarget.full_name}
             </p>
             <p className="text-xs text-gray-400">
-              {getTeamName(teams, loanTarget.team_id)} •{" "}
+              {getTeamName(teams, loanTarget.team_id, t)} •{" "}
               {t("transfers.playerValue", {
-                value: formatVal(loanTarget.market_value),
+                value: formatExactMoney(loanTarget.market_value),
               })}
             </p>
           </div>
@@ -244,7 +245,7 @@ export function LoanOfferForm({
         className="text-xs font-heading font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1 flex items-center gap-1.5"
       >
         <BadgeEuro className="w-3.5 h-3.5" />
-        {t("transfers.buyOptionFee")}
+        {t("transfers.buyOptionFee", { symbol: displayCurrencySymbol() })}
       </label>
       <input
         id="loan-buy-option-fee"
@@ -260,7 +261,7 @@ export function LoanOfferForm({
       {buyOptionEnabled && Number(buyOptionFee) > 0 ? (
         <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">
           {t("transfers.loanBuyOptionSummary", {
-            fee: formatExactMoney(Number(buyOptionFee)),
+            fee: formatDisplayMoney(Number(buyOptionFee)),
           })}
         </p>
       ) : null}

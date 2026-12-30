@@ -42,6 +42,9 @@ fn fixed_message(key: &str) -> String {
             "Finish the current match before saving, advancing, or starting another match."
                 .to_string()
         }
+        "be.error.unknownMatchMode" => {
+            "Unknown match mode. Use live, spectator or instant.".to_string()
+        }
         "be.error.noActiveGameSession" => {
             "No active game session. Start or load a game first.".to_string()
         }
@@ -77,6 +80,16 @@ fn fixed_message(key: &str) -> String {
             "Invalid start phase. Use 'seasonStart' or 'midSeason'.".to_string()
         }
         "be.error.createManager.historyDepthMax" => "History depth exceeds maximum.".to_string(),
+        "be.error.transfers.invalidYouthScoutingRegion" => {
+            "Unsupported youth scouting region. Use Domestic or International.".to_string()
+        }
+        "be.error.transfers.invalidYouthScoutingObjective" => {
+            "Unsupported youth scouting objective. Use Balanced, HighPotential or ReadySoon."
+                .to_string()
+        }
+        "be.error.transfers.invalidYouthScoutingTargetPosition" => {
+            "Unsupported youth scouting target position. Use GK, DF, MF or FW.".to_string()
+        }
         "be.error.invalidSquadRole" => "Invalid squad role. Use 'Senior' or 'Youth'.".to_string(),
         "be.error.youthAcademyOverage" => {
             "Player is too old for youth academy (must be 21 or under).".to_string()
@@ -97,6 +110,21 @@ fn fixed_message(key: &str) -> String {
         "be.error.playerNotInClub" => "Player is not in your club.".to_string(),
         "be.error.unknownFacilityType" => {
             "Unknown facility type. Use 'training', 'medical', or 'scouting'.".to_string()
+        }
+        "be.error.unknownTrainingFocus" => {
+            "Unknown training focus. Use Physical, Technical, Tactical, Defending, Attacking or \
+             Recovery. Only a player's individual focus can be cleared by omitting it."
+                .to_string()
+        }
+        "be.error.unknownTrainingIntensity" => {
+            "Unknown training intensity. Use Low, Medium or High.".to_string()
+        }
+        "be.error.unknownTrainingSchedule" => {
+            "Unknown training schedule. Use Intense, Balanced or Light.".to_string()
+        }
+        ofm_core::custom_tactics::INVALID_PLAY_STYLE_ERROR => {
+            "Unknown play style. Use Balanced, Attacking, Defensive, Possession, Counter or HighPress."
+                .to_string()
         }
         "be.error.saveNotFound" => "Save not found. Check the save ID.".to_string(),
         "be.error.transfers.loanBorrowerCannotAffordWages" => {
@@ -157,7 +185,10 @@ fn fixed_message(key: &str) -> String {
         "be.error.mcp.missingParameter" => "A required parameter is missing.".to_string(),
         "be.error.mcp.invalidParameter" => "A parameter has an invalid value.".to_string(),
         "be.error.liveMatch.pressConferenceAlreadyHeld" => {
-            "A press conference has already been held today.".to_string()
+            "You have already held a press conference about your club's latest match.".to_string()
+        }
+        "be.error.liveMatch.pressQuestionAnsweredTwice" => {
+            "Each question can be answered only once: a `question_id` is repeated.".to_string()
         }
         "be.error.liveMatch.noCompletedMatch" => {
             "No completed match found for your team.".to_string()
@@ -244,6 +275,63 @@ mod tests {
             translate_error("be.error.liveMatch.fixtureNotScheduled"),
             "This fixture is no longer scheduled and cannot be played."
         );
+    }
+
+    /// Given the refusal of a training focus nobody defined, when rendered for an agent, then it
+    /// names every focus there is.
+    #[test]
+    fn the_unknown_training_focus_refusal_names_the_known_ones() {
+        let rendered = translate_error("be.error.unknownTrainingFocus");
+        for known in ofm_core::training::training_focus_attributes() {
+            let name = format!("{:?}", known.focus);
+            assert!(rendered.contains(&name), "{name} is not in {rendered:?}");
+        }
+    }
+
+    /// Given an unknown intensity or schedule, when rendered, then the agent sees the choices.
+    #[test]
+    fn training_refusals_name_the_intensities_and_schedules() {
+        for (key, choices) in [
+            (
+                "be.error.unknownTrainingIntensity",
+                ["Low", "Medium", "High"],
+            ),
+            (
+                "be.error.unknownTrainingSchedule",
+                ["Intense", "Balanced", "Light"],
+            ),
+        ] {
+            let message = translate_error(key);
+            for choice in choices {
+                assert!(message.contains(choice), "{choice} missing from {message}");
+            }
+        }
+    }
+
+    /// Given an unknown style, when the refusal is rendered, then it names every play style.
+    #[test]
+    fn the_style_refusal_names_the_known_styles() {
+        let message = translate_error("be.error.customTactic.invalidPlayStyle");
+        for style in [
+            "Balanced",
+            "Attacking",
+            "Defensive",
+            "Possession",
+            "Counter",
+            "HighPress",
+        ] {
+            assert!(message.contains(style), "{style} missing from {message}");
+        }
+    }
+
+    /// Given a bad start mode, when rendered, then only modes that start a match are offered.
+    #[test]
+    fn the_match_mode_refusal_names_the_start_modes() {
+        let message = translate_error("be.error.unknownMatchMode");
+        for mode in ["live", "spectator", "instant"] {
+            assert!(message.contains(mode), "{mode} missing from {message}");
+        }
+        assert!(!message.contains("delegate"));
     }
 
     /// Given the shared application's live-match refusal key, when rendered for an agent,

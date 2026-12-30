@@ -84,6 +84,20 @@ fn build_schema(
     )
 }
 
+/// The parameter with which an agent goes past the warnings that stop `time_advance`.
+const CONTINUE_ANYWAY: &str = "continue_anyway";
+
+fn time_advance_schema() -> Arc<serde_json::Map<String, serde_json::Value>> {
+    build_schema(
+        &[(
+            CONTINUE_ANYWAY,
+            "boolean",
+            "Optional, default false. True goes past the warnings time_advance refuses on; read them first",
+        )],
+        &[],
+    )
+}
+
 fn match_start_schema() -> Arc<serde_json::Map<String, serde_json::Value>> {
     let mut schema = (*build_schema(
         &[
@@ -257,6 +271,19 @@ fn optional_integer_param(
     }
 }
 
+/// `false` when the key is absent or null; an error when it is anything else but a boolean.
+fn optional_flag_param(
+    args: &Option<serde_json::Map<String, serde_json::Value>>,
+    key: &str,
+) -> Result<bool, CallToolResult> {
+    match args.as_ref().and_then(|a| a.get(key)) {
+        None | Some(serde_json::Value::Null) => Ok(false),
+        Some(value) => value
+            .as_bool()
+            .ok_or_else(|| Failure::invalid_parameter(key, "must be a boolean").into_result()),
+    }
+}
+
 fn extract_bool_param(
     args: &Option<serde_json::Map<String, serde_json::Value>>,
     key: &str,
@@ -334,6 +361,13 @@ fn require_bool_param(
     require_with(args, key, "must be a boolean", |value| value.as_bool())
 }
 
+/// A tool answers in one go, never with a task to poll for later.
+async fn complete(
+    call: impl std::future::Future<Output = Result<rmcp::model::CallToolResult, rmcp::ErrorData>>,
+) -> Result<rmcp::model::CallToolResponse, rmcp::ErrorData> {
+    call.await.map(Into::into)
+}
+
 // ─── Tool router builder ────────────────────────────────────────────────────
 //
 // ⚠️  When adding a new tool here, also add it to tool_catalog() below and
@@ -357,12 +391,12 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
                     simple_tool($name, $desc),
                     move |_context| {
                         let ctx = ctx.clone();
-                        Box::pin(async move {
+                        Box::pin(complete(async move {
                             match $fn(ctx) {
                                 Ok(value) => Ok(success(value)),
                                 Err(e) => Ok(err_result(&e)),
                             }
-                        })
+                        }))
                     },
                 ));
             }
@@ -379,7 +413,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
                     Tool::new($name, $desc, $schema),
                     move |tool_context| {
                         let ctx = ctx.clone();
-                        Box::pin(async move {
+                        Box::pin(complete(async move {
                             let $param_key = match require_string_param(
                                 &tool_context.arguments,
                                 stringify!($param_key),
@@ -391,7 +425,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
                                 Ok(value) => Ok(success(value)),
                                 Err(e) => Ok(err_result(&e)),
                             }
-                        })
+                        }))
                     },
                 ));
             }
@@ -409,10 +443,10 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
                     move |tool_context| {
                         let $ctx = ctx_clone.clone();
                         let $args = tool_context.arguments.clone();
-                        Box::pin(async move {
+                        Box::pin(complete(async move {
                             let $args = &$args;
                             $body
-                        })
+                        }))
                     },
                 ));
             }
@@ -424,7 +458,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     if !disabled.contains(&"ping".to_string()) {
         router.add_route(ToolRoute::new_dyn(
             simple_tool("ping", "Check if the MCP server is alive and responding"),
-            |_context| Box::pin(async { Ok(success(tools_impl::help::ping())) }),
+            |_context| Box::pin(complete(async { Ok(success(tools_impl::help::ping())) })),
         ));
     }
 
@@ -505,10 +539,22 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
         "Persist current game",
         tools_impl::game::game_save
     );
-    real_tool!(
+    custom_tool!(
         "time_advance",
-        "Advance one day (match forced to delegate mode). Includes round summary on match days",
-        tools_impl::time::time_advance
+        "Advance one day (match forced to delegate mode). Includes round summary on match days. Refuses while a warning stands and lists the warnings: resolve them, or set continue_anyway to go past them",
+        time_advance_schema(),
+        ctx,
+        args,
+        {
+            let continue_anyway = match optional_flag_param(args, CONTINUE_ANYWAY) {
+                Ok(v) => v,
+                Err(e) => return Ok(e),
+            };
+            match tools_impl::time::time_advance(ctx, continue_anyway) {
+                Ok(value) => Ok(success(value)),
+                Err(e) => Ok(err_result(&e)),
+            }
+        }
     );
     real_tool!(
         "squad_auto_set_pieces",
@@ -575,9 +621,49 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
         tools_impl::scouting::scout_get_reports
     );
     real_tool!(
+        "season_board_expectation",
+        "The board's target for your league season and where you stand against it",
+        tools_impl::season::season_board_expectation
+    );
+    real_tool!(
         "season_get_awards",
         "Get end-of-season awards",
         tools_impl::season::season_get_awards
+    );
+    custom_tool!(
+        "season_get_league_awards",
+        "Get the award winners recorded for one league's finished season",
+        build_schema(
+            &[
+                (
+                    "competition_id",
+                    "string",
+                    "The league's id. An id with no awards that season is answered with the ids that have some"
+                ),
+                (
+                    "season",
+                    "integer",
+                    "The league's own season, as recorded when it finished"
+                )
+            ],
+            &["competition_id", "season"]
+        ),
+        ctx,
+        args,
+        {
+            let competition_id = match require_string_param(args, "competition_id") {
+                Ok(v) => v,
+                Err(e) => return Ok(e),
+            };
+            let season = match require_u32_param(args, "season") {
+                Ok(v) => v,
+                Err(e) => return Ok(e),
+            };
+            match tools_impl::season::season_get_league_awards(ctx, competition_id, season) {
+                Ok(value) => Ok(success(value)),
+                Err(e) => Ok(err_result(&e)),
+            }
+        }
     );
     real_tool!("jobs_available", "List available job openings. Employed managers see only clubs that are a step up in reputation.", tools_impl::season::jobs_available);
     real_tool!(
@@ -590,7 +676,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
 
     id_tool!(
         "info_player_profile",
-        "Player card. What it shows depends on what your club knows: your own players in full, a rival in your division by rating and attributes, a scouted player as the scout reported him, anyone else by identity only",
+        "Player card and your club's resumed transfer feedback (offer ID, round, mood, tension and patience). Player details depend on what your club knows: your own players in full, a rival in your division by rating and attributes, a scouted player as the scout reported him, anyone else by identity only",
         player_id_schema(),
         player_id,
         tools_impl::info::info_player_profile
@@ -1434,7 +1520,9 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
                 "List all tool categories with counts",
             ),
             |_tool_context| {
-                Box::pin(async move { Ok(success(tools_impl::help::help_list_categories())) })
+                Box::pin(complete(async move {
+                    Ok(success(tools_impl::help::help_list_categories()))
+                }))
             },
         ));
     }
@@ -1734,12 +1822,12 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
             ),
             move |_tool_context| {
                 let ctx = ctx.clone();
-                Box::pin(async move {
+                Box::pin(complete(async move {
                     match tools_impl::game::game_export_world_safe(ctx) {
                         Ok(value) => Ok(success(value)),
                         Err(e) => Ok(err_result(&e)),
                     }
-                })
+                }))
             },
         ));
     }
@@ -1926,9 +2014,9 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     );
 
     // match_press_conference — derives team/score from game state to prevent fabrication
-    custom_tool!("match_press_conference", "Submit press conference answers after a match (team and score derived from game state)",
+    custom_tool!("match_press_conference", "Submit press conference answers after a match, once per match (team and score derived from game state)",
         build_schema(&[
-            ("answers_json", "string", "JSON array of answer objects with question_id, response_id, response_text, and optionally player_id"),
+            ("answers_json", "string", "JSON array of answer objects, one per question, with question_id, response_id, response_text, and optionally player_id"),
         ], &["answers_json"]),
         ctx, args, {
             let answers_json = match require_string_param(args, "answers_json") { Ok(v) => v, Err(e) => return Ok(e) };
@@ -1969,6 +2057,7 @@ fn assignment_id_schema() -> Arc<serde_json::Map<String, serde_json::Value>> {
 //     4. If the tool mutates state, emit "game-state-changed" via ctx.app_handle
 //     5. If it should be disabled in competition mode, add it to config.rs disabled_tools()
 //     6. Update the tool tables in docs/MCP_SERVER.md
+//     7. Add its CATALOG entry and typed method in crates/mcp-e2e/src/tools.rs
 //
 // The catalog and the router MUST stay in sync — help_find_tool searches only
 // the catalog, so a missing entry means the tool is invisible to agents.
@@ -2001,7 +2090,7 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
         ),
         (
             "info_fixtures",
-            "Upcoming fixtures and recent results for your team",
+            "Upcoming fixtures and recent results (the last five) for your team, league and cups",
             "Information",
         ),
         (
@@ -2011,7 +2100,7 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
         ),
         (
             "info_player_profile",
-            "Player card, limited to what your club knows about the player",
+            "Player card limited to what your club knows, with resumed transfer feedback for your negotiations",
             "Information",
         ),
         (
@@ -2052,7 +2141,11 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
             "Information",
         ),
         // Time
-        ("time_advance", "Advance one day", "Time"),
+        (
+            "time_advance",
+            "Advance one day; refuses on a standing warning unless continue_anyway is true",
+            "Time",
+        ),
         (
             "time_skip_to_match_day",
             "Fast-forward to next match day",
@@ -2270,6 +2363,18 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
             "Season",
         ),
         ("season_get_awards", "Get end-of-season awards", "Season"),
+        (
+            "season_get_league_awards",
+            "Get the award winners recorded for one league's finished season",
+            "Season",
+        ),
+        (
+            "season_board_expectation",
+            "The board's target for your league season (place or points), your progress, whether \
+             you are on course, and what the board blames for any fall; check it before the board \
+             warns you",
+            "Season",
+        ),
         // Game Lifecycle
         (
             "game_new",
@@ -2386,6 +2491,17 @@ mod tests {
         assert!(description.contains("seed") && description.contains("clubless"));
     }
 
+    /// Given an agent looking for "recent results"
+    /// When it searches the catalog, which matches a phrase of the description
+    /// Then `info_fixtures` is described by it
+    #[test]
+    fn the_fixtures_tool_is_found_by_recent_results() {
+        assert!(tool_catalog()
+            .iter()
+            .any(|(name, description, _)| *name == "info_fixtures"
+                && description.contains("recent results")));
+    }
+
     /// Given each required-parameter helper
     /// When the value is absent, null, of the wrong type or out of range
     /// Then absent and null are `missingParameter`, anything else present is `invalidParameter`.
@@ -2489,6 +2605,62 @@ mod tests {
             require_string_array_param(&args(serde_json::json!({"p": ["b", "a"]})), "p").ok(),
             Some(vec!["b".to_string(), "a".to_string()])
         );
+    }
+
+    /// Given an optional flag that is absent or null
+    /// When it is read
+    /// Then it is off.
+    #[test]
+    fn an_optional_flag_left_out_is_off() {
+        for left_out in [serde_json::json!({}), serde_json::json!({"p": null})] {
+            assert_eq!(
+                optional_flag_param(&args(left_out.clone()), "p").ok(),
+                Some(false),
+                "{left_out}"
+            );
+        }
+    }
+
+    /// Given an optional flag that is true or false
+    /// When it is read
+    /// Then it is what the agent sent.
+    #[test]
+    fn an_optional_flag_that_is_sent_is_itself() {
+        for sent in [true, false] {
+            assert_eq!(
+                optional_flag_param(&args(serde_json::json!({"p": sent})), "p").ok(),
+                Some(sent)
+            );
+        }
+    }
+
+    /// Given an optional flag sent as the text "true"
+    /// When it is read
+    /// Then it is refused by name: the agent is told, not refused again over the same warnings.
+    #[test]
+    fn an_optional_flag_that_is_not_a_boolean_is_refused() {
+        let refused = optional_flag_param(&args(serde_json::json!({"p": "true"})), "p");
+
+        assert_eq!(
+            failure_text(refused.unwrap_err()),
+            "Parameter p must be a boolean"
+        );
+    }
+
+    /// Given an agent reading what `time_advance` offers
+    /// When it reads the schema and the catalog entry
+    /// Then both name `continue_anyway`, and the schema does not require it.
+    #[test]
+    fn time_advance_tells_agents_they_may_continue_anyway() {
+        let schema = time_advance_schema();
+        let (_, description, _) = tool_catalog()
+            .into_iter()
+            .find(|(name, _, _)| *name == "time_advance")
+            .expect("the catalog lists time_advance");
+
+        assert_eq!(schema["properties"][CONTINUE_ANYWAY]["type"], "boolean");
+        assert_eq!(schema.get("required"), None);
+        assert!(description.contains(CONTINUE_ANYWAY), "{description}");
     }
 
     /// Given a seed above i64::MAX, a negative seed and a fractional one
@@ -3172,6 +3344,38 @@ mod tests {
             "listed in tool_catalog() but never registered in build_tool_router():\n\n  \
              {missing:?}\n\n\
              Agents will find these via help_find_tool and get an unknown-tool error on call.",
+        );
+    }
+
+    /// Given the end-to-end client's list of tools and its typed methods
+    /// When each is compared with the tools the router registers
+    /// Then the three name the same tools. Parameters and their types are compared by
+    ///      `catalog_matches_the_live_server`, which needs a running server.
+    #[test]
+    fn the_end_to_end_client_covers_every_routed_tool() {
+        let client = include_str!("../../crates/mcp-e2e/src/tools.rs");
+        let names_after = |text: &str, opening: &str| -> BTreeSet<String> {
+            text.split(opening)
+                .skip(1)
+                .filter_map(|entry| entry.split('"').nth(1))
+                .map(String::from)
+                .collect()
+        };
+        let listed = client
+            .split_once("pub const CATALOG")
+            .and_then(|(_, rest)| rest.split_once("\n];"))
+            .map(|(entries, _)| names_after(entries, "\n    ("))
+            .expect("the client's CATALOG");
+
+        assert_eq!(
+            listed,
+            routed_names(),
+            "CATALOG in crates/mcp-e2e/src/tools.rs"
+        );
+        assert_eq!(
+            names_after(client, "self.call("),
+            routed_names(),
+            "the typed methods in crates/mcp-e2e/src/tools.rs"
         );
     }
 

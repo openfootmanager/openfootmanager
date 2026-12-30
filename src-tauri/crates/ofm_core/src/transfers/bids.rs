@@ -5,6 +5,7 @@
 //! the conversation.
 
 use super::*;
+use domain::player::TransferOffer;
 
 pub(crate) fn incoming_interest_score(
     current_date: NaiveDate,
@@ -147,6 +148,74 @@ pub fn bid_negotiation_status(
     })
 }
 
+/// Keeps what the other club showed on the offer it was said about.
+fn remember_club_mood(offer: &mut TransferOffer, feedback: &NegotiationFeedback) {
+    offer.club_mood = Some(ClubMood {
+        mood: feedback.mood.clone(),
+        tension: feedback.tension,
+        patience: feedback.patience,
+    });
+}
+
+/// What reopening a negotiation shows: what the other club showed after the last exchange, or,
+/// where none is recorded, the rule for the offer's round.
+pub fn resumed_transfer_feedback(
+    game: &Game,
+    player_id: &str,
+    offer_id: &str,
+) -> Result<NegotiationFeedback, String> {
+    let player = game
+        .players
+        .iter()
+        .find(|player| player.id == player_id)
+        .ok_or_else(|| "be.error.playerNotFound".to_string())?;
+    let offer = player
+        .transfer_offers
+        .iter()
+        .find(|offer| offer.id == offer_id)
+        .ok_or_else(|| ERR_OFFER_NOT_PENDING.to_string())?;
+
+    let round = offer.negotiation_round.max(1);
+    let shown = offer.club_mood.clone().unwrap_or_else(|| {
+        let (tension, patience) = transfer_negotiation_metrics(round, false, false);
+        let mood = if round >= 3 {
+            NegotiationMood::Tense
+        } else {
+            NegotiationMood::Firm
+        };
+        ClubMood {
+            mood,
+            tension,
+            patience,
+        }
+    });
+    // A refused negotiation is not one waiting for the next move.
+    let (headline_key, detail_key) = if offer.status == TransferOfferStatus::Rejected {
+        (
+            "transfers.resumeRefusedHeadline",
+            "transfers.resumeRefusedDetail",
+        )
+    } else {
+        (
+            "transfers.resumeNegotiationHeadline",
+            "transfers.resumeNegotiationDetail",
+        )
+    };
+
+    Ok(build_transfer_feedback(
+        headline_key,
+        detail_key,
+        shown.mood,
+        shown.tension,
+        shown.patience,
+        round,
+        &[(
+            "fee",
+            offer.suggested_counter_fee.unwrap_or(offer.fee).to_string(),
+        )],
+    ))
+}
+
 fn closed_within_cooldown(
     player: &domain::player::Player,
     offer: &domain::player::TransferOffer,
@@ -190,8 +259,8 @@ pub(crate) fn transfer_negotiation_metrics(
     (tension.clamp(20, 90) as u8, patience.clamp(18, 86) as u8)
 }
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn upsert_transfer_offer(
-    player: &mut domain::player::Player,
+pub(crate) fn upsert_transfer_offer<'a>(
+    player: &'a mut domain::player::Player,
     from_team_id: &str,
     fee: u64,
     status: TransferOfferStatus,
@@ -200,7 +269,7 @@ pub(crate) fn upsert_transfer_offer(
     negotiation_round: u8,
     suggested_counter_fee: Option<u64>,
     registration_date: Option<String>,
-) -> String {
+) -> &'a mut TransferOffer {
     // An outgoing bid can be rejected outright, so this helper has to honour the same rule as
     // `close_transfer_offer`: a closing status keeps the arrival date and records the ending.
     let closing = matches!(
@@ -210,12 +279,14 @@ pub(crate) fn upsert_transfer_offer(
 
     let today = NaiveDate::parse_from_str(date, "%Y-%m-%d").ok();
     let reusable = latest_negotiation_with_club(player, from_team_id, today.unwrap_or_default())
-        .map(|offer| offer.id.clone());
-    if let Some(offer) = player
-        .transfer_offers
-        .iter_mut()
-        .find(|offer| reusable.as_deref() == Some(offer.id.as_str()))
-    {
+        .and_then(|existing| {
+            player
+                .transfer_offers
+                .iter()
+                .position(|offer| offer.id == existing.id)
+        });
+    if let Some(index) = reusable {
+        let offer = &mut player.transfer_offers[index];
         offer.fee = fee;
         offer.status = status;
         if closing {
@@ -228,12 +299,14 @@ pub(crate) fn upsert_transfer_offer(
         offer.negotiation_round = negotiation_round;
         offer.suggested_counter_fee = suggested_counter_fee;
         offer.registration_date = registration_date;
-        return offer.id.clone();
+        // Said about the offer as it stood; the caller records what is said about this one.
+        offer.club_mood = None;
+        return offer;
     }
 
-    let offer_id = Uuid::new_v4().to_string();
-    player.transfer_offers.push(domain::player::TransferOffer {
-        id: offer_id.clone(),
+    let index = player.transfer_offers.len();
+    player.transfer_offers.push(TransferOffer {
+        id: Uuid::new_v4().to_string(),
         from_team_id: from_team_id.to_string(),
         fee,
         wage_offered: 0,
@@ -245,8 +318,9 @@ pub(crate) fn upsert_transfer_offer(
         registration_date,
         closed_on: closing.then(|| date.to_string()),
         registration_failure_reason: None,
+        club_mood: None,
     });
-    offer_id
+    &mut player.transfer_offers[index]
 }
 pub(crate) fn create_incoming_user_offer(
     game: &mut Game,
@@ -277,6 +351,7 @@ pub(crate) fn create_incoming_user_offer(
             registration_date: None,
             closed_on: None,
             registration_failure_reason: None,
+            club_mood: None,
         });
 
         // Distinct clubs currently holding a live bid — the figure the digest
@@ -375,13 +450,13 @@ pub fn project_transfer_bid_financial_impact(
         .find(|team| team.id == user_team_id)
         .ok_or_else(|| "be.error.managedTeamNotFound".to_string())?;
 
-    // What he would be paid at this club: the contract the transfer would give him, not
-    // the one he is on. Falls back to his current wage only if the terms cannot be worked
-    // out, since the preview is informational.
+    // Even if the contract end cannot be represented, the buyer can estimate his ask.
+    // Using the seller's current wage here would also reveal it through the projected bill.
     let standard_terms = buyers_standard_terms(game, player, &team.id, 0).ok();
-    let incoming_wage = standard_terms
-        .as_ref()
-        .map_or_else(|| i64::from(player.wage()), |(_, wage, _)| i64::from(*wage));
+    let incoming_wage = i64::from(standard_terms.as_ref().map_or_else(
+        || crate::contracts::expected_wage(player, team, game.clock.current_date.date_naive()),
+        |(_, wage, _)| *wage,
+    ));
     let blocked_by_wage_policy = standard_terms.as_ref().is_some_and(|(buyer, wage, _)| {
         !purchase_wage_policy_verdict(game, buyer, player, *wage).permits()
     });
@@ -625,7 +700,7 @@ fn agree_outgoing_transfer(
     let registration_date = (!register_immediately).then_some(registration_date_string.clone());
     let agreed_wage = purchase_agreement_wage(game, player_id, &user_team_id);
     let offer_id = if let Some(p) = game.players.iter_mut().find(|p| p.id == player_id) {
-        let offer_id = upsert_transfer_offer(
+        let offer = upsert_transfer_offer(
             p,
             &user_team_id,
             fee,
@@ -636,8 +711,8 @@ fn agree_outgoing_transfer(
             None,
             registration_date,
         );
-        stamp_offer_wage(p, &offer_id, agreed_wage);
-        offer_id
+        stamp_offer_wage(offer, agreed_wage);
+        offer.id.clone()
     } else {
         return Err("be.error.playerNotFound".into());
     };
@@ -699,21 +774,24 @@ fn record_outgoing_counter(
     } = context;
 
     let suggested_fee = round_transfer_fee(adjusted_threshold);
-    if let Some(p) = game.players.iter_mut().find(|p| p.id == player_id) {
-        upsert_transfer_offer(
-            p,
-            &user_team_id,
-            fee,
-            TransferOfferStatus::Pending,
-            &date,
-            Some(fee),
-            round,
-            Some(suggested_fee),
-            None,
-        );
-    }
+    let player = game
+        .players
+        .iter_mut()
+        .find(|p| p.id == player_id)
+        .ok_or("be.error.playerNotFound")?;
+    let offer = upsert_transfer_offer(
+        player,
+        &user_team_id,
+        fee,
+        TransferOfferStatus::Pending,
+        &date,
+        Some(fee),
+        round,
+        Some(suggested_fee),
+        None,
+    );
 
-    Ok(transfer_outcome(
+    let outcome = transfer_outcome(
         TransferNegotiationDecision::CounterOffer,
         Some(suggested_fee),
         false,
@@ -739,7 +817,9 @@ fn record_outgoing_counter(
             round,
             &[("fee", suggested_fee.to_string())],
         ),
-    ))
+    );
+    remember_club_mood(offer, &outcome.feedback);
+    Ok(outcome)
 }
 fn record_outgoing_rejection(
     game: &mut Game,
@@ -758,21 +838,24 @@ fn record_outgoing_rejection(
     } = context;
     let broke_off = round >= NEGOTIATION_BREAK_OFF_ROUND;
 
-    if let Some(p) = game.players.iter_mut().find(|p| p.id == player_id) {
-        upsert_transfer_offer(
-            p,
-            &user_team_id,
-            fee,
-            TransferOfferStatus::Rejected,
-            &date,
-            Some(fee),
-            round,
-            None,
-            None,
-        );
-    }
+    let player = game
+        .players
+        .iter_mut()
+        .find(|p| p.id == player_id)
+        .ok_or("be.error.playerNotFound")?;
+    let offer = upsert_transfer_offer(
+        player,
+        &user_team_id,
+        fee,
+        TransferOfferStatus::Rejected,
+        &date,
+        Some(fee),
+        round,
+        None,
+        None,
+    );
 
-    Ok(transfer_outcome(
+    let outcome = transfer_outcome(
         TransferNegotiationDecision::Rejected,
         None,
         true,
@@ -794,7 +877,9 @@ fn record_outgoing_rejection(
             round,
             &[("fee", round_transfer_fee(adjusted_threshold).to_string())],
         ),
-    ))
+    );
+    remember_club_mood(offer, &outcome.feedback);
+    Ok(outcome)
 }
 /// Respond to an incoming transfer offer on one of user's players.
 pub fn respond_to_offer(
@@ -815,30 +900,28 @@ pub fn respond_to_offer(
     } = prepare_incoming_response(game, player_id, offer_id, accept)?;
     let agreed_wage = accept.then(|| purchase_agreement_wage(game, player_id, &from_team_id));
     // Update offer status
-    if let Some(p) = game.players.iter_mut().find(|p| p.id == player_id) {
-        if let Some(o) = p.transfer_offers.iter_mut().find(|o| o.id == offer_id) {
-            if accept {
-                o.status = if register_immediately {
-                    TransferOfferStatus::Accepted
-                } else {
-                    TransferOfferStatus::PendingRegistration
-                };
-            } else {
-                close_transfer_offer(
-                    o,
-                    TransferOfferStatus::Rejected,
-                    &current_date.format("%Y-%m-%d").to_string(),
-                );
-            }
-            o.registration_date = if accept && !register_immediately {
-                Some(registration_date_string.clone())
-            } else {
-                None
-            };
-        }
+    if let Some(p) = game.players.iter_mut().find(|p| p.id == player_id)
+        && let Some(o) = p.transfer_offers.iter_mut().find(|o| o.id == offer_id)
+    {
         if let Some(wage) = agreed_wage {
-            stamp_offer_wage(p, offer_id, wage);
+            stamp_offer_wage(o, wage);
+            o.status = if register_immediately {
+                TransferOfferStatus::Accepted
+            } else {
+                TransferOfferStatus::PendingRegistration
+            };
+        } else {
+            close_transfer_offer(
+                o,
+                TransferOfferStatus::Rejected,
+                &current_date.format("%Y-%m-%d").to_string(),
+            );
         }
+        o.registration_date = if accept && !register_immediately {
+            Some(registration_date_string.clone())
+        } else {
+            None
+        };
     }
 
     if accept {
@@ -974,13 +1057,41 @@ pub fn counter_offer(
 ) -> Result<TransferNegotiationOutcome, String> {
     expire_stale_transfer_offers(game);
     let context = prepare_incoming_counter(game, player_id, offer_id, requested_fee)?;
-    record_incoming_counter(game, player_id, offer_id, requested_fee, &context);
-    if context.accepted {
+    let agreed_wage = context
+        .accepted
+        .then(|| purchase_agreement_wage(game, player_id, &context.buyer_team_id));
+    let offer = game
+        .players
+        .iter_mut()
+        .find(|player| player.id == player_id)
+        .and_then(|player| {
+            player
+                .transfer_offers
+                .iter_mut()
+                .find(|offer| offer.id == offer_id)
+        })
+        .ok_or(ERR_OFFER_NOT_PENDING)?;
+    offer.last_manager_fee = Some(requested_fee);
+    offer.negotiation_round = context.round;
+    offer.registration_date = None;
+    if let Some(wage) = agreed_wage {
+        stamp_offer_wage(offer, wage);
+        offer.fee = requested_fee;
+        offer.suggested_counter_fee = None;
+        offer.status = if context.register_immediately {
+            TransferOfferStatus::Accepted
+        } else {
+            offer.registration_date = Some(context.registration_date_string.clone());
+            TransferOfferStatus::PendingRegistration
+        };
         complete_incoming_counter(game, player_id, offer_id, requested_fee, context)
     } else if requested_fee <= context.counter_window {
-        continue_incoming_counter(game, player_id, offer_id, requested_fee, context)
+        Ok(continue_incoming_counter(offer, context))
     } else {
-        Ok(incoming_counter_rejection(context))
+        close_transfer_offer(offer, TransferOfferStatus::Rejected, &context.date);
+        let outcome = incoming_counter_rejection(context);
+        remember_club_mood(offer, &outcome.feedback);
+        Ok(outcome)
     }
 }
 struct IncomingCounterContext {
@@ -1090,60 +1201,6 @@ fn prepare_incoming_counter(
         date,
     })
 }
-fn record_incoming_counter(
-    game: &mut Game,
-    player_id: &str,
-    offer_id: &str,
-    requested_fee: u64,
-    context: &IncomingCounterContext,
-) {
-    let register_immediately = context.register_immediately;
-    let registration_date_string = &context.registration_date_string;
-    let round = context.round;
-    let accepted = context.accepted;
-    let counter_window = context.counter_window;
-    let date = &context.date;
-    let agreed_wage =
-        accepted.then(|| purchase_agreement_wage(game, player_id, &context.buyer_team_id));
-    if let Some(player) = game
-        .players
-        .iter_mut()
-        .find(|player| player.id == player_id)
-    {
-        if let Some(offer) = player
-            .transfer_offers
-            .iter_mut()
-            .find(|offer| offer.id == offer_id)
-        {
-            if accepted {
-                offer.fee = requested_fee;
-                offer.status = if register_immediately {
-                    TransferOfferStatus::Accepted
-                } else {
-                    TransferOfferStatus::PendingRegistration
-                };
-                offer.last_manager_fee = Some(requested_fee);
-                offer.negotiation_round = round;
-                offer.suggested_counter_fee = None;
-                offer.registration_date = if register_immediately {
-                    None
-                } else {
-                    Some(registration_date_string.clone())
-                };
-            } else if requested_fee > counter_window {
-                close_transfer_offer(offer, TransferOfferStatus::Rejected, date);
-                offer.last_manager_fee = Some(requested_fee);
-                offer.negotiation_round = round;
-                offer.registration_date = None;
-            }
-            // Both branches end the negotiation, so `date` keeps the arrival stamp. Only the
-            // counter-offer path below re-opens talks, and that one does bump it.
-        }
-        if let Some(wage) = agreed_wage {
-            stamp_offer_wage(player, offer_id, wage);
-        }
-    }
-}
 fn complete_incoming_counter(
     game: &mut Game,
     player_id: &str,
@@ -1210,12 +1267,9 @@ fn complete_incoming_counter(
     ))
 }
 fn continue_incoming_counter(
-    game: &mut Game,
-    player_id: &str,
-    offer_id: &str,
-    requested_fee: u64,
+    offer: &mut TransferOffer,
     context: IncomingCounterContext,
-) -> Result<TransferNegotiationOutcome, String> {
+) -> TransferNegotiationOutcome {
     let IncomingCounterContext {
         round,
         tension,
@@ -1226,27 +1280,14 @@ fn continue_incoming_counter(
     } = context;
 
     let suggested_fee = counter_ceiling;
-    if let Some(player) = game
-        .players
-        .iter_mut()
-        .find(|player| player.id == player_id)
-        && let Some(offer) = player
-            .transfer_offers
-            .iter_mut()
-            .find(|offer| offer.id == offer_id)
-    {
-        offer.fee = suggested_fee;
-        offer.status = TransferOfferStatus::Pending;
-        // Talks are live again, so any earlier closure stamp no longer applies.
-        offer.closed_on = None;
-        offer.last_manager_fee = Some(requested_fee);
-        offer.negotiation_round = round;
-        offer.suggested_counter_fee = Some(suggested_fee);
-        offer.registration_date = None;
-        offer.date = date;
-    }
+    offer.fee = suggested_fee;
+    offer.status = TransferOfferStatus::Pending;
+    // Talks are live again, so any earlier closure stamp no longer applies.
+    offer.closed_on = None;
+    offer.suggested_counter_fee = Some(suggested_fee);
+    offer.date = date;
 
-    Ok(transfer_outcome(
+    let outcome = transfer_outcome(
         TransferNegotiationDecision::CounterOffer,
         Some(suggested_fee),
         false,
@@ -1260,7 +1301,9 @@ fn continue_incoming_counter(
             round,
             &[("fee", suggested_fee.to_string())],
         ),
-    ))
+    );
+    remember_club_mood(offer, &outcome.feedback);
+    outcome
 }
 fn incoming_counter_rejection(context: IncomingCounterContext) -> TransferNegotiationOutcome {
     let IncomingCounterContext {
@@ -1290,6 +1333,26 @@ fn incoming_counter_rejection(context: IncomingCounterContext) -> TransferNegoti
 mod acceptance_tests {
     use super::super::tests::{acceptance_game, assert_acceptance_notice, incoming_transfer};
     use super::*;
+
+    /// Given a date too late for a new end date, when the buyer previews a bid,
+    /// then changing only the seller's private wage cannot change any of the figures.
+    #[test]
+    fn an_unrepresentable_contract_end_never_exposes_the_sellers_wage() {
+        let mut game = acceptance_game("team2", false);
+        game.clock.current_date = chrono::DateTime::<chrono::Utc>::MAX_UTC;
+        let preview = |game: &Game| {
+            project_transfer_bid_financial_impact(game, "player-award", 600_000).unwrap()
+        };
+        assert!(buyers_standard_terms(&game, &game.players[0], "team1", 0).is_err());
+
+        let before = preview(&game);
+        game.players[0].stage_wage(73_451);
+        let after = preview(&game);
+
+        assert_eq!(before, after);
+        assert!(after.incoming_player_weekly_wage > 0);
+        assert_ne!(after.incoming_player_weekly_wage, 73_451);
+    }
 
     fn bid(deferred: bool) {
         let mut game = acceptance_game("team2", deferred);
@@ -1533,5 +1596,132 @@ mod acceptance_tests {
             TransferNegotiationDecision::Rejected
         );
         assert!(game.messages.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod resumed_talks_tests {
+    use super::super::tests::{acceptance_game, incoming_transfer};
+    use super::*;
+
+    const PLAYER: &str = "player-award";
+
+    fn shown(feedback: &NegotiationFeedback) -> (NegotiationMood, u8, u8, u8) {
+        (
+            feedback.mood.clone(),
+            feedback.tension,
+            feedback.patience,
+            feedback.round,
+        )
+    }
+
+    /// The fee the selling club would accept for the user's approach.
+    fn asking_fee(game: &Game) -> u64 {
+        let user = game.manager.team_id.clone().unwrap();
+        let player = &game.players[0];
+        let team = |id: &str| game.teams.iter().find(|team| team.id == id).unwrap();
+        minimum_acceptable_fee(
+            game.clock.current_date.date_naive(),
+            player,
+            team(player.team_id.as_deref().unwrap()),
+            team(&user),
+        )
+    }
+
+    /// Bids `percent` of the asking fee and reopens the talks that leaves behind.
+    fn bid_then_reopen(percent: u64) -> (TransferNegotiationOutcome, NegotiationFeedback) {
+        let mut game = acceptance_game("team2", false);
+        let fee = asking_fee(&game) * percent / 100;
+        let outcome = make_transfer_bid(&mut game, PLAYER, fee).unwrap();
+        let offer_id = game.players[0].transfer_offers[0].id.clone();
+        let reopened = resumed_transfer_feedback(&game, PLAYER, &offer_id).unwrap();
+        (outcome, reopened)
+    }
+
+    /// Given a bid the club answered with a counter, When the talks are reopened, Then they show
+    /// the mood, tension and patience the answer showed.
+    #[test]
+    fn reopening_a_countered_bid_shows_what_the_answer_showed() {
+        let (outcome, reopened) = bid_then_reopen(95);
+
+        assert_eq!(outcome.decision, TransferNegotiationDecision::CounterOffer);
+        assert_eq!(shown(&reopened), shown(&outcome.feedback));
+        assert_eq!(reopened.headline_key, "transfers.resumeNegotiationHeadline");
+    }
+
+    /// Given a bid the club refused, When the talks are reopened, Then they show what the refusal
+    /// showed, and say the club said no.
+    #[test]
+    fn reopening_a_refused_bid_shows_the_refusal() {
+        let (outcome, reopened) = bid_then_reopen(40);
+
+        assert_eq!(outcome.decision, TransferNegotiationDecision::Rejected);
+        assert_eq!(shown(&reopened), shown(&outcome.feedback));
+        assert_eq!(reopened.headline_key, "transfers.resumeRefusedHeadline");
+    }
+
+    /// Given another club's bid that the user countered and the club kept talking about, When the
+    /// talks are reopened, Then they show what the answer showed.
+    #[test]
+    fn reopening_a_countered_incoming_bid_shows_what_the_answer_showed() {
+        let mut game = acceptance_game("team1", false);
+        let offer_id = incoming_transfer(&mut game);
+        // Far enough into the talks that the rule for the round (tense) is not what a kept-open
+        // counter says (firm): only the recorded answer can match.
+        game.players[0].transfer_offers[0].negotiation_round = 2;
+        let buyer = game.teams.iter().find(|team| team.id == "team2").unwrap();
+        let ceiling = buyer_counter_offer_ceiling(
+            &game,
+            game.clock.current_date.date_naive(),
+            &game.players[0],
+            600_000,
+            buyer,
+        );
+
+        let outcome = counter_offer(&mut game, PLAYER, &offer_id, ceiling * 105 / 100).unwrap();
+        let reopened = resumed_transfer_feedback(&game, PLAYER, &offer_id).unwrap();
+
+        assert_eq!(outcome.decision, TransferNegotiationDecision::CounterOffer);
+        assert_eq!(shown(&reopened), shown(&outcome.feedback));
+    }
+
+    /// Given a fresh incoming bid, when the buyer rejects an excessive counter in round two,
+    /// then reopening shows the buyer's refusal, including its tension and patience.
+    #[test]
+    fn reopening_a_rejected_incoming_counter_shows_the_buyers_refusal() {
+        let mut game = acceptance_game("team1", false);
+        let offer_id = incoming_transfer(&mut game);
+
+        let outcome = counter_offer(&mut game, PLAYER, &offer_id, 4_000_000).unwrap();
+        let reopened = resumed_transfer_feedback(&game, PLAYER, &offer_id).unwrap();
+
+        assert_eq!(outcome.decision, TransferNegotiationDecision::Rejected);
+        assert_eq!(outcome.feedback.round, 2);
+        assert_eq!(outcome.feedback.mood, NegotiationMood::Tense);
+        assert_eq!(shown(&reopened), shown(&outcome.feedback));
+        assert_eq!(reopened.headline_key, "transfers.resumeRefusedHeadline");
+    }
+
+    /// Given an offer with no answer recorded on it, as a fresh approach or an older save has,
+    /// When the talks are opened, Then the rule for its round speaks.
+    #[test]
+    fn an_offer_with_no_recorded_answer_is_read_from_its_round() {
+        let mut game = acceptance_game("team1", false);
+        game.players[0].transfer_offers.push(
+            serde_json::from_value(serde_json::json!({
+                "id": "old-bid", "from_team_id": "team2", "fee": 500_000, "wage_offered": 0,
+                "negotiation_round": 3, "status": "Pending", "date": "2026-01-10"
+            }))
+            .unwrap(),
+        );
+
+        let opened = resumed_transfer_feedback(&game, PLAYER, "old-bid").unwrap();
+
+        let (tension, patience) = transfer_negotiation_metrics(3, false, false);
+        assert_eq!(
+            shown(&opened),
+            (NegotiationMood::Tense, tension, patience, 3)
+        );
+        assert_eq!(opened.params["fee"], "500000");
     }
 }

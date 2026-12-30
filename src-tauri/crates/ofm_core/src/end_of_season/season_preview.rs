@@ -8,23 +8,25 @@ use domain::league::League;
 use super::user_division;
 
 /// Writes the preview of the user's division as the new season has it: the clubs in the race with
-/// their strength under the game's one rule (`catchup::club_strengths`: the side each would field),
-/// and the division's name, key, country, edition, tier and phase. Nothing is written for a user
-/// with no division.
+/// their Club OVR at full strength (`club_rating`), and the division's name, key, country, edition,
+/// tier and phase. A club that cannot field eleven is listed unrated, never favourite over a rated
+/// club. Nothing is written for a user with no division.
 pub(super) fn publish(game: &mut Game) {
     let preview_date = game.clock.current_date.to_rfc3339();
     let Some(division) = user_division(game) else {
         return;
     };
-    let participant_ids = division.participant_ids.clone();
-    let strengths =
-        crate::catchup::club_strengths(game, participant_ids.iter().map(String::as_str));
-    let clubs: Vec<crate::news::PreviewClub> = participant_ids
+    let clubs: Vec<crate::news::PreviewClub> = division
+        .participant_ids
         .iter()
         .filter_map(|club_id| game.teams.iter().find(|team| &team.id == club_id))
         .map(|team| crate::news::PreviewClub {
             name: team.name.clone(),
-            strength: crate::catchup::strength_in(&strengths, &team.id),
+            strength: crate::club_rating::club_ovr(
+                game,
+                &team.id,
+                crate::club_rating::Availability::FullStrength,
+            ),
         })
         .collect();
     let preview = crate::news::season_preview_article(
@@ -44,7 +46,7 @@ pub(super) fn publish(game: &mut Game) {
 
 /// The tier of a generated division (1 is the top flight), or `None` for a hand-made one, which has
 /// no calendar identity: what lets the frontend name a third tier or lower in the player's language.
-pub(super) fn division_tier(division: &League) -> Option<u32> {
+pub fn division_tier(division: &League) -> Option<u32> {
     division
         .calendar
         .as_ref()
@@ -55,7 +57,7 @@ pub(super) fn division_tier(division: &League) -> Option<u32> {
 
 /// `"opening"` or `"closing"` for a division that plays a split season (Apertura / Clausura), `None`
 /// for an annual one.
-pub(super) fn division_phase(division: &League) -> Option<&'static str> {
+pub fn division_phase(division: &League) -> Option<&'static str> {
     division
         .calendar
         .as_ref()

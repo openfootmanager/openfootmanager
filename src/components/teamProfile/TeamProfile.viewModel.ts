@@ -1,13 +1,24 @@
 import type { PositionTable } from "../../lib/positionTable";
 import { getPlayerWeeklyWageCommitment } from "../../lib/finance";
-import type { GameStateData, PlayerData, TeamData } from "../../store/gameStore";
+import type { GamePlayerData, GameStateData, TeamData } from "../../store/gameStore";
 
 import type { ClubLeagueStanding, TeamProfileViewModel } from "./TeamProfile.types";
 
-function sortRoster(players: PlayerData[], positions: PositionTable): PlayerData[] {
+function sortRoster(players: GamePlayerData[], positions: PositionTable): GamePlayerData[] {
   return [...players].sort((leftPlayer, rightPlayer) => {
     return positions.lineRankOf(leftPlayer.position) - positions.lineRankOf(rightPlayer.position);
   });
+}
+
+function squadWages(game: GameStateData, teamId: string): number | null {
+  if (game.manager.team_id !== teamId) return null;
+  let total = 0;
+  for (const player of game.players) {
+    const commitment = getPlayerWeeklyWageCommitment(player, teamId);
+    if (commitment === null) return null;
+    total += commitment;
+  }
+  return total;
 }
 
 export function buildTeamProfileViewModel(
@@ -23,10 +34,7 @@ export function buildTeamProfileViewModel(
 
   return {
     roster,
-    totalWages: gameState.players.reduce(
-      (sum, player) => sum + getPlayerWeeklyWageCommitment(player, team.id),
-      0,
-    ),
+    totalWages: squadWages(gameState, team.id),
     totalValue: roster.reduce((sum, player) => sum + player.market_value, 0),
     manager: gameState.manager.team_id === team.id ? gameState.manager : null,
     leaguePos: leagueStanding?.league_pos ?? 0,

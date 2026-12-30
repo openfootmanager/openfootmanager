@@ -1,5 +1,5 @@
 import { formatDate } from "../../lib/dateFormatting";
-import type { PlayerData, TeamData } from "../../store/gameStore";
+import type { GamePlayerData } from "../../store/gameStore";
 import type { TOptions } from "i18next";
 import type { CompetitionSeasonPhase } from "../../store/generated/CompetitionSeasonPhase";
 import { weeklyWageAmount } from "../../lib/finance";
@@ -68,21 +68,6 @@ export interface PlayerAdvancedStatsSummary {
   };
 }
 
-export function getPlayerTeamName(
-  teams: TeamData[],
-  teamId: string | null,
-  labels: {
-    freeAgent: string;
-    unknown: string;
-  },
-): string {
-  if (!teamId) {
-    return labels.freeAgent;
-  }
-
-  return teams.find((team) => team.id === teamId)?.name ?? labels.unknown;
-}
-
 export function formatPlayerMarketValue(value: number): string {
   return formatVal(value);
 }
@@ -129,7 +114,7 @@ function calculatePassAccuracy(completed: number, attempted: number): number | n
  * rates, no percentiles. Percentiles need a league peer group and each stat's direction, which
  * only the backend defines, so none is guessed here.
  */
-export function buildPlayerAdvancedStats(player: PlayerData): PlayerAdvancedStatsSummary {
+export function buildPlayerAdvancedStats(player: GamePlayerData): PlayerAdvancedStatsSummary {
   const minutesPlayed = statValue(player.stats.minutes_played);
   const shots = statValue(player.stats.shots);
   const shotsOnTarget = statValue(player.stats.shots_on_target);

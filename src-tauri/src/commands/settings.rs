@@ -1,9 +1,12 @@
+use db::save_manager::SaveManager;
 use log::info;
 use ofm_core::currency::{self, CurrencyDefinition};
+use ofm_core::state::StateManager;
 use std::sync::Arc;
 use tauri::Manager as TauriManager;
 
-use crate::SAVE_MANAGER_UNAVAILABLE_ERROR;
+use super::game::{delete_save_internal, map_save_manager_lock_error};
+use crate::application::updates::UpdatePreferences;
 
 const SETTINGS_LOAD_FAILED_ERROR: &str = "be.error.settings.loadFailed";
 const SETTINGS_PARSE_FAILED_ERROR: &str = "be.error.settings.parseFailed";
@@ -40,10 +43,29 @@ pub struct AppSettings {
     /// When true, a shootout starts in the automatic penalty order without showing the picker.
     #[serde(default)]
     pub skip_shootout_picker: bool,
+    /// Whether the game may connect to the internet: bug-report upload today, update checks later
+    /// (#583). Off by default and for every settings file written before it existed, so no
+    /// install starts going online without the player choosing it.
+    #[serde(default)]
+    pub online_features: bool,
+    /// Whether the main menu looks for an update of this build's own channel (#583, slice D),
+    /// while online features are on. Off for every settings file written before it, so turning
+    /// online features on never starts update checks by itself (maintainer, 25 Nov).
+    #[serde(default)]
+    pub auto_update_check: bool,
+    /// Whether an update that check finds installs without asking first. Off by default: the
+    /// player is shown what the update brings and chooses.
+    #[serde(default)]
+    pub auto_update_install: bool,
     /// How every list (players, clubs, managers, staff) opens: "table" | "cards". One choice for
     /// the whole game, not one per page (maintainer, 21 Oct).
     #[serde(default = "default_list_view")]
     pub list_view: String,
+    /// When a player has no face image, whether the game draws a generated portrait. Off, the
+    /// initials placeholder shows instead. On by default, so a settings file written before this
+    /// setting existed keeps today's look.
+    #[serde(default = "default_generate_player_portraits")]
+    pub generate_player_portraits: bool,
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -74,6 +96,10 @@ const LIST_VIEWS: [&str; 2] = ["table", "cards"];
 
 fn default_list_view() -> String {
     "table".to_string()
+}
+
+fn default_generate_player_portraits() -> bool {
+    true
 }
 
 /// Like the sidebar's, a list view this build doesn't know falls back to the table.
@@ -113,7 +139,11 @@ impl Default for AppSettings {
             sidebar_behaviour: default_sidebar_behaviour(),
             sidebar_collapsed: false,
             skip_shootout_picker: false,
+            online_features: false,
+            auto_update_check: false,
+            auto_update_install: false,
             list_view: default_list_view(),
+            generate_player_portraits: default_generate_player_portraits(),
         }
     }
 }
@@ -163,16 +193,52 @@ fn settings_path<R: tauri::Runtime>(
     Ok(dir.join(SETTINGS_FILE))
 }
 
-/// Whether the player's Auto-Save setting is on, for the advance commands (#1181): the saved
-/// setting, or the default (on) when there is no settings file yet or it cannot be read.
-pub(crate) fn auto_save_enabled<R: tauri::Runtime>(app_handle: &tauri::AppHandle<R>) -> bool {
-    // Read only: unlike settings_path, this never creates the app's data directory.
-    let stored = app_handle
+/// The saved settings file's text, or `None` when there is none yet or it cannot be read. Read
+/// only: unlike `settings_path`, this never creates the app's data directory.
+fn stored_settings_text<R: tauri::Runtime>(app_handle: &tauri::AppHandle<R>) -> Option<String> {
+    app_handle
         .path()
         .app_data_dir()
         .ok()
-        .and_then(|dir| std::fs::read_to_string(dir.join(SETTINGS_FILE)).ok());
-    auto_save_from(stored.as_deref())
+        .and_then(|dir| std::fs::read_to_string(dir.join(SETTINGS_FILE)).ok())
+}
+
+/// Whether the player's Auto-Save setting is on, for the advance commands (#1181): the saved
+/// setting, or the default (on) when there is no settings file yet or it cannot be read.
+pub(crate) fn auto_save_enabled<R: tauri::Runtime>(app_handle: &tauri::AppHandle<R>) -> bool {
+    auto_save_from(stored_settings_text(app_handle).as_deref())
+}
+
+/// Whether the player turned online features on: the saved setting, or off when there is no
+/// settings file yet or it cannot be read. Read where the network is about to be reached, so a
+/// change takes effect at once.
+pub(crate) fn online_features_enabled<R: tauri::Runtime>(app_handle: &tauri::AppHandle<R>) -> bool {
+    online_features_from(stored_settings_text(app_handle).as_deref())
+}
+
+/// What the player allowed the updater to do (#583, slice D): the saved settings, or nothing at
+/// all when there is no settings file yet or it cannot be read. Read when the updater is about to
+/// act, so a change takes effect at once.
+pub(crate) fn update_preferences<R: tauri::Runtime>(
+    app_handle: &tauri::AppHandle<R>,
+) -> UpdatePreferences {
+    update_preferences_from(stored_settings_text(app_handle).as_deref())
+}
+
+fn update_preferences_from(stored: Option<&str>) -> UpdatePreferences {
+    stored
+        .and_then(|json| serde_json::from_str::<AppSettings>(json).ok())
+        .map_or_else(UpdatePreferences::default, |settings| UpdatePreferences {
+            online_features: settings.online_features,
+            auto_check: settings.auto_update_check,
+            auto_install: settings.auto_update_install,
+        })
+}
+
+fn online_features_from(stored: Option<&str>) -> bool {
+    stored
+        .and_then(|json| serde_json::from_str::<AppSettings>(json).ok())
+        .is_some_and(|settings| settings.online_features)
 }
 
 fn auto_save_from(stored: Option<&str>) -> bool {
@@ -210,20 +276,254 @@ pub fn save_settings(app_handle: tauri::AppHandle, settings: AppSettings) -> Res
     std::fs::write(&path, json).map_err(|_| SETTINGS_SAVE_FAILED_ERROR.to_string())
 }
 
-#[tauri::command]
-pub fn clear_all_saves(
-    sm_state: tauri::State<'_, Arc<crate::SaveManagerState>>,
-) -> Result<(), String> {
-    log::warn!("[cmd] clear_all_saves: deleting all save data!");
-    let mut sm = sm_state
-        .0
-        .lock()
-        .map_err(|_| SAVE_MANAGER_UNAVAILABLE_ERROR.to_string())?;
-    let save_ids: Vec<String> = sm.load_saves()?.into_iter().map(|s| s.id).collect();
-    for id in save_ids {
-        sm.delete_save(&id)?;
+/// The save left in place because its career is open.
+#[derive(Debug, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
+pub struct KeptCareer {
+    pub save_id: String,
+    pub name: String,
+}
+
+fn clear_all_saves_internal(
+    state: &StateManager,
+    saves: &mut SaveManager,
+) -> Result<Option<KeptCareer>, String> {
+    // As in saving::exit_to_menu, take the lifecycle lock after the save manager.
+    // A replacement career cannot become active partway through the deletes.
+    let _operation = crate::application::live_session::operation();
+    let open_id = state.get_save_id();
+    let mut kept = None;
+    saves.reread_index()?;
+    for save in saves.load_saves()? {
+        if open_id.as_ref() == Some(&save.id) {
+            // An index entry alone does not mean there was a file to keep.
+            if saves
+                .save_db_path(&save.id)
+                .is_some_and(|path| path.is_file())
+            {
+                kept = Some(KeptCareer {
+                    save_id: save.id,
+                    name: save.name,
+                });
+            }
+        } else {
+            delete_save_internal(state, saves, &save.id)?;
+        }
     }
-    Ok(())
+    Ok(kept)
+}
+
+#[tauri::command]
+pub async fn clear_all_saves(
+    state: tauri::State<'_, Arc<StateManager>>,
+    sm_state: tauri::State<'_, Arc<crate::SaveManagerState>>,
+) -> Result<Option<KeptCareer>, String> {
+    log::warn!("[cmd] clear_all_saves: deleting saves except the open career");
+    let mut saves = map_save_manager_lock_error(sm_state.0.lock())?;
+    clear_all_saves_internal(&state, &mut saves)
+}
+
+#[cfg(test)]
+mod clear_saves_tests {
+    use super::{clear_all_saves_internal, KeptCareer};
+    use crate::application::{auto_save, career::install_career, saving};
+    use crate::commands::game::testkit::make_bootstrap_test_game;
+    use db::save_manager::SaveManager;
+    use ofm_core::state::{Career, StateManager};
+    use std::sync::Mutex;
+
+    struct OpenCareer {
+        dir: tempfile::TempDir,
+        saves: SaveManager,
+        state: StateManager,
+        id: String,
+        career: Career,
+    }
+
+    impl OpenCareer {
+        fn new() -> Self {
+            let dir = tempfile::tempdir().unwrap();
+            let mut saves = SaveManager::init(dir.path()).unwrap();
+            let state = StateManager::new();
+            let game = make_bootstrap_test_game();
+            let id = saves.create_save(&game, "Treble").unwrap();
+            let token = install_career(&state, game, Default::default(), Some(id.clone()));
+            Self {
+                dir,
+                saves,
+                state,
+                id,
+                career: Career::Token(token),
+            }
+        }
+
+        fn clear_and_advance(&mut self) -> chrono::NaiveDate {
+            clear_all_saves_internal(&self.state, &mut self.saves).unwrap();
+            let before = auto_save::game_date(&self.state).unwrap();
+            self.state
+                .update_game_for(self.career, |game| game.clock.advance_days(7))
+                .unwrap();
+            before
+        }
+    }
+
+    fn assert_listed_and_saved(dir: &std::path::Path, id: &str, before: chrono::NaiveDate) {
+        let mut reader = SaveManager::init(dir).unwrap();
+        assert!(reader
+            .load_saves()
+            .unwrap()
+            .iter()
+            .any(|entry| entry.id == id));
+        let game = reader.load_game(id).unwrap();
+        assert_eq!(
+            game.clock.current_date.date_naive(),
+            before + chrono::Days::new(7)
+        );
+    }
+
+    /// Given an open career and two others, one with the same name,
+    /// when saves are cleared, then only the open file and its index entry survive.
+    #[test]
+    fn clearing_keeps_only_the_open_career_and_reports_its_identity() {
+        let mut open = OpenCareer::new();
+        let game = make_bootstrap_test_game();
+        let other = open.saves.create_save(&game, "Other").unwrap();
+        let namesake = open.saves.create_save(&game, "Treble").unwrap();
+        let other_file = open.saves.save_db_path(&other).unwrap();
+        let namesake_file = open.saves.save_db_path(&namesake).unwrap();
+        let active_file = open.saves.save_db_path(&open.id).unwrap();
+        assert!(other_file.is_file() && namesake_file.is_file());
+
+        let kept = clear_all_saves_internal(&open.state, &mut open.saves).unwrap();
+
+        assert!(active_file.is_file());
+        assert!(!other_file.exists() && !namesake_file.exists());
+        let listed = SaveManager::init(open.dir.path())
+            .unwrap()
+            .load_saves()
+            .unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].id, open.id);
+        assert_eq!(open.state.get_save_id().as_ref(), Some(&open.id));
+        assert_eq!(
+            kept,
+            Some(KeptCareer {
+                save_id: open.id,
+                name: "Treble".into()
+            })
+        );
+    }
+
+    /// Given progress after clearing, when the player saves, then the listed career loads that progress.
+    #[test]
+    fn saving_after_clearing_writes_the_open_career() {
+        let mut open = OpenCareer::new();
+        let before = open.clear_and_advance();
+        saving::persist_active_game(&open.state, &mut open.saves, open.career).unwrap();
+        assert_listed_and_saved(open.dir.path(), &open.id, before);
+    }
+
+    /// Given a new week after clearing, when auto-save runs, then the listed career loads the new week.
+    #[test]
+    fn weekly_auto_save_after_clearing_writes_the_open_career() {
+        let mut open = OpenCareer::new();
+        let before = open.clear_and_advance();
+        let saves = Mutex::new(open.saves);
+        assert_eq!(
+            auto_save::save_if_a_new_week(&open.state, &saves, || true, Some(before), open.career),
+            auto_save::AutoSave::Saved
+        );
+        assert_listed_and_saved(open.dir.path(), &open.id, before);
+    }
+
+    /// Given progress after clearing, when the player exits to the menu, then exit saves and closes the career.
+    #[test]
+    fn exiting_to_the_menu_after_clearing_saves_and_closes_the_career() {
+        let mut open = OpenCareer::new();
+        let before = open.clear_and_advance();
+        assert!(saving::exit_to_menu(&open.state, &mut open.saves).unwrap());
+        assert_eq!(open.state.get_save_id(), None);
+        assert!(open.state.get_game(|_| ()).is_none());
+        assert_listed_and_saved(open.dir.path(), &open.id, before);
+    }
+
+    /// Given no open career, when the player clears saves, then all files and entries are gone.
+    #[test]
+    fn clearing_from_the_menu_deletes_every_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut saves = SaveManager::init(dir.path()).unwrap();
+        let game = make_bootstrap_test_game();
+        let files = ["First", "Second"].map(|name| {
+            let id = saves.create_save(&game, name).unwrap();
+            saves.save_db_path(&id).unwrap()
+        });
+        assert!(files.iter().all(|file| file.is_file()));
+
+        assert_eq!(
+            clear_all_saves_internal(&StateManager::new(), &mut saves).unwrap(),
+            None
+        );
+        assert!(files.iter().all(|file| !file.exists()));
+        assert!(SaveManager::init(dir.path())
+            .unwrap()
+            .load_saves()
+            .unwrap()
+            .is_empty());
+    }
+
+    /// Given a career that was never saved, when saves are cleared, then no save is kept.
+    #[test]
+    fn an_unsaved_career_does_not_protect_other_saves() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut saves = SaveManager::init(dir.path()).unwrap();
+        let state = StateManager::new();
+        let game = make_bootstrap_test_game();
+        let other = saves.create_save(&game, "Other").unwrap();
+        let file = saves.save_db_path(&other).unwrap();
+        install_career(&state, game, Default::default(), None);
+
+        assert_eq!(clear_all_saves_internal(&state, &mut saves).unwrap(), None);
+        assert!(!file.exists());
+        assert!(state.get_game(|_| ()).is_some());
+    }
+
+    /// Given the open file has disappeared but is still indexed, when clearing,
+    /// then the other file is removed and no file is reported as kept.
+    #[test]
+    fn a_missing_open_file_does_not_protect_other_saves() {
+        let mut open = OpenCareer::new();
+        let other = open
+            .saves
+            .create_save(&make_bootstrap_test_game(), "Other")
+            .unwrap();
+        let file = open.saves.save_db_path(&other).unwrap();
+        std::fs::remove_file(open.saves.save_db_path(&open.id).unwrap()).unwrap();
+
+        assert_eq!(
+            clear_all_saves_internal(&open.state, &mut open.saves).unwrap(),
+            None
+        );
+        assert!(!file.exists());
+    }
+
+    /// Given a directory in place of another save, when deleting it fails,
+    /// then clearing reports the delete error and leaves the open file alone.
+    #[test]
+    fn a_failed_delete_is_reported_instead_of_success() {
+        let mut open = OpenCareer::new();
+        let other = open
+            .saves
+            .create_save(&make_bootstrap_test_game(), "Other")
+            .unwrap();
+        let file = open.saves.save_db_path(&other).unwrap();
+        std::fs::remove_file(&file).unwrap();
+        std::fs::create_dir(&file).unwrap();
+
+        assert_eq!(
+            clear_all_saves_internal(&open.state, &mut open.saves).unwrap_err(),
+            "be.error.saveDeleteFailed"
+        );
+        assert!(open.saves.save_db_path(&open.id).unwrap().is_file());
+    }
 }
 
 #[cfg(test)]
@@ -244,10 +544,100 @@ mod tests {
         assert!(auto_save_from(Some("not json")));
     }
 
+    /// Given a settings file written before the update settings existed, and one in which the
+    ///      player turned on online features only
+    /// When the updater reads what it may do
+    /// Then it may do nothing: both update switches start off, so turning online features on
+    ///      never starts checking by itself (#583).
+    #[test]
+    fn update_checks_and_installs_start_off() {
+        let before_the_setting = r#"{"theme":"dark","language":"en","currency":"EUR","default_match_mode":"live","auto_save":true,"match_speed":"normal","show_match_commentary":true,"confirm_advance":false,"online_features":true}"#;
+
+        assert_eq!(
+            update_preferences_from(Some(before_the_setting)),
+            UpdatePreferences {
+                online_features: true,
+                auto_check: false,
+                auto_install: false,
+            }
+        );
+        assert_eq!(update_preferences_from(None), UpdatePreferences::default());
+        assert_eq!(
+            update_preferences_from(Some("not json")),
+            UpdatePreferences::default()
+        );
+    }
+
+    /// Given a settings file in which the player turned on online features, the automatic check
+    ///      and auto-install
+    /// When the updater reads what it may do
+    /// Then it reads each switch as saved.
+    #[test]
+    fn update_preferences_follow_the_saved_settings() {
+        let all_on = serde_json::to_string(&AppSettings {
+            online_features: true,
+            auto_update_check: true,
+            auto_update_install: true,
+            ..AppSettings::default()
+        })
+        .unwrap();
+        let check_only = serde_json::to_string(&AppSettings {
+            online_features: true,
+            auto_update_check: true,
+            ..AppSettings::default()
+        })
+        .unwrap();
+
+        assert_eq!(
+            update_preferences_from(Some(&all_on)),
+            UpdatePreferences {
+                online_features: true,
+                auto_check: true,
+                auto_install: true,
+            }
+        );
+        assert_eq!(
+            update_preferences_from(Some(&check_only)),
+            UpdatePreferences {
+                online_features: true,
+                auto_check: true,
+                auto_install: false,
+            }
+        );
+    }
+
     use super::{
-        auto_save_from, normalize_loaded_settings, response_for_settings, validate_settings,
-        AppSettings,
+        auto_save_from, normalize_loaded_settings, online_features_from, response_for_settings,
+        update_preferences_from, validate_settings, AppSettings, UpdatePreferences,
     };
+
+    /// Given a fresh install (no settings file), a settings file written before online features
+    /// existed, and one that does not read
+    /// When the game asks whether it may go online
+    /// Then the answer is no each time: nobody starts online without choosing it (#583).
+    #[test]
+    fn online_features_are_off_until_the_player_turns_them_on() {
+        let before_the_setting = r#"{"theme":"dark","language":"en","currency":"EUR","default_match_mode":"live","auto_save":true,"match_speed":"normal","show_match_commentary":true,"confirm_advance":false}"#;
+
+        assert!(!online_features_from(None));
+        assert!(!online_features_from(Some(before_the_setting)));
+        assert!(!online_features_from(Some("not json")));
+        assert!(!AppSettings::default().online_features);
+    }
+
+    /// Given a settings file in which the player turned online features on
+    /// When the game asks whether it may go online
+    /// Then it may.
+    #[test]
+    fn online_features_follow_the_saved_setting() {
+        let on = serde_json::to_string(&AppSettings {
+            online_features: true,
+            ..AppSettings::default()
+        })
+        .unwrap();
+
+        assert!(online_features_from(Some(&on)));
+    }
 
     fn make_settings(currency: &str) -> AppSettings {
         AppSettings {
@@ -413,6 +803,37 @@ mod tests {
         let read: AppSettings = serde_json::from_str(&json).expect("read back");
 
         assert_eq!(normalize_loaded_settings(read).list_view, "cards");
+    }
+
+    /// Given a settings file written before the player-portrait setting existed
+    /// When it is loaded
+    /// Then generated portraits are still on: existing players keep today's look.
+    #[test]
+    fn a_settings_file_from_before_the_portrait_setting_generates_portraits() {
+        let json = r#"{"theme":"dark","language":"en","currency":"EUR","default_match_mode":"live",
+            "auto_save":true,"match_speed":"normal","show_match_commentary":true,
+            "confirm_advance":false,"ui_scale":"normal","high_contrast":false}"#;
+
+        let settings: AppSettings = serde_json::from_str(json).expect("an older settings file");
+
+        assert!(settings.generate_player_portraits);
+    }
+
+    /// Given a player who turned generated portraits off
+    /// When the settings are written and read back
+    /// Then the choice survives, so faceless players show the initials placeholder.
+    #[test]
+    fn the_portrait_setting_survives_a_save_and_a_load() {
+        let chosen = AppSettings {
+            generate_player_portraits: false,
+            ..AppSettings::default()
+        };
+
+        let json = serde_json::to_string(&validate_settings(chosen).expect("valid")).expect("json");
+        let read: AppSettings = serde_json::from_str(&json).expect("read back");
+        let read = normalize_loaded_settings(read);
+
+        assert!(!read.generate_player_portraits);
     }
 
     #[test]

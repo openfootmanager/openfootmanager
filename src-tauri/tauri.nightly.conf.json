@@ -2,5 +2,12 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Openfoot Manager Nightly",
   "mainBinaryName": "openfootmanager-nightly",
-  "identifier": "com.sturdyrobot.openfootmanager.nightly"
+  "identifier": "com.sturdyrobot.openfootmanager.nightly",
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-feed/latest.json"
+      ]
+    }
+  }
 }

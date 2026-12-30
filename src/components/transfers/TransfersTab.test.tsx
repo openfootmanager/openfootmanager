@@ -53,7 +53,18 @@ import {
   transferTestTranslation,
 } from "./TransfersTab.testFixtures";
 import type { PlayersPage, PlayersPageQuery } from "../../services/playersService";
-import type { GameStateData, PlayerData, TransferOfferData } from "../../store/gameStore";
+import type { GamePlayerData, GameStateData, TransferOfferData } from "../../store/gameStore";
+
+/** What the backend says the club last showed, in the round-two talks these tests reopen. */
+const resumedTalks = {
+  mood: "firm",
+  headline_key: "transfers.resumeNegotiationHeadline",
+  detail_key: "transfers.resumeNegotiationDetail",
+  tension: 52,
+  patience: 66,
+  round: 2,
+  params: { fee: "1150000" },
+};
 
 describe("TransfersTab", (): void => {
   // What the backend answers `get_players_page` with; each test that shows market rows says which.
@@ -61,7 +72,7 @@ describe("TransfersTab", (): void => {
   let routes: ReturnType<typeof routedResponses>;
   // The backend answers each list of the centre separately; a test says who is on the one it shows.
   const answerList =
-    (scope: PlayersPageQuery["scope"], players: PlayerData[]) =>
+    (scope: PlayersPageQuery["scope"], players: GamePlayerData[]) =>
     (query: PlayersPageQuery): PlayersPage =>
       marketPageOf(query.scope === scope ? players : []);
   beforeEach(function resetMocks(): void {
@@ -465,7 +476,8 @@ describe("TransfersTab", (): void => {
     ]);
 
     marketAnswer = () => marketPageOf(state.players);
-    // The backend names the negotiation the next bid continues.
+    // The backend names the negotiation the next bid continues, and what the club last showed.
+    routes.resolveOnce("get_resumed_transfer_feedback", resumedTalks);
     routes.resolveOnce("get_bid_negotiation_status", {
       offer_id: "offer-user-1",
       continues_talks: true,
@@ -561,6 +573,7 @@ describe("TransfersTab", (): void => {
       }),
     ]);
     marketAnswer = answerList("with_offers", state.players);
+    routes.resolveOnce("get_resumed_transfer_feedback", resumedTalks);
 
     render(
       <TransfersTab
@@ -574,7 +587,7 @@ describe("TransfersTab", (): void => {
     fireEvent.click(screen.getByRole("button", { name: /offers/i }));
     fireEvent.click(await screen.findByRole("button", { name: /counter offer/i }));
 
-    expect(screen.getByText("Talks are still live with this club.")).toBeInTheDocument();
+    expect(await screen.findByText("Talks are still live with this club.")).toBeInTheDocument();
     expect(screen.getByText("The other club are waiting for your next move.")).toBeInTheDocument();
     expect(screen.getByText("Their last signal pointed toward €1,150,000.")).toBeInTheDocument();
     expect(screen.getByText("Recent exchange")).toBeInTheDocument();
@@ -600,7 +613,7 @@ describe("TransfersTab", (): void => {
     fireEvent.click(screen.getByRole("button", { name: /offers/i }));
     fireEvent.click(await screen.findByRole("button", { name: /counter offer/i }));
     // The offer is €900,000 and the dialog opens on that amount, which Submit refuses; ask for more.
-    fireEvent.change(screen.getByLabelText("Counter Amount"), { target: { value: "1000000" } });
+    fireEvent.change(screen.getByLabelText(/Counter Amount/), { target: { value: "1000000" } });
     fireEvent.click(screen.getByRole("button", { name: /submit counter/i }));
 
     await waitFor((): void => {

@@ -1,4 +1,4 @@
-import type { PlayerData } from "../../store/gameStore";
+import type { GamePlayerData, PlayerData } from "../../store/gameStore";
 import { naturalPositionOf } from "../../lib/positions";
 
 export type PlayerAttributeKey = keyof PlayerData["attributes"];
@@ -52,6 +52,6 @@ export const GROUP_LABEL_KEY: Record<AttributeGroupKey, string> = {
 // radar keys agree on who is a goalkeeper. Prefers natural_position (same as
 // primaryPosition in PlayerProfile) so temporary re-deployments don't hide GK
 // attributes from a natural keeper's card.
-export function isGoalkeeper(player: PlayerData): boolean {
+export function isGoalkeeper(player: GamePlayerData): boolean {
   return naturalPositionOf(player) === "Goalkeeper";
 }

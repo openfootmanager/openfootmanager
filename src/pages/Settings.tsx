@@ -4,10 +4,14 @@ import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import { useSettingsStore, type AppSettings } from "../store/settingsStore";
 import { useTheme } from "../context/ThemeContext";
-import { SegmentedControl, Switch, ThemeToggle, Select } from "../components/ui";
+import { SegmentedControl, Spinner, Switch, ThemeToggle, Select } from "../components/ui";
 import { SUPPORTED_LANGUAGES, changeAppLanguage } from "../i18n";
 import { formatAppVersion } from "../lib/appVersion";
+import { ClearSavesSetting } from "./Settings.clearSaves";
 import { Section, SettingRow } from "./Settings.components";
+import { ChannelSwitchSetting } from "./Settings.channelSwitch";
+import { ChannelSaveCopySetting } from "./Settings.channelSaveCopy";
+import { CareersPlayedOnThereSetting } from "./Settings.channelSaveDelete";
 import { ReportBugModal } from "../components/diagnostics/ReportBugModal";
 import { SubmittedReports } from "../components/diagnostics/SubmittedReports";
 import {
@@ -18,7 +22,6 @@ import {
   Gamepad2,
   Save,
   Zap,
-  Trash2,
   Download,
   Globe,
   Type,
@@ -46,11 +49,9 @@ export default function Settings() {
   const { t, i18n } = useTranslation();
   const { settings, loaded, loadSettings, updateSettings } = useSettingsStore();
   const { theme, toggleTheme } = useTheme();
-  const [confirmClear, setConfirmClear] = useState(false);
   const [reportingBug, setReportingBug] = useState(false);
   // Bumped whenever the report dialog closes, so a code it just received is listed straight away.
   const [reportsRefresh, setReportsRefresh] = useState(0);
-  const [clearSuccess, setClearSuccess] = useState(false);
   const [exportPath, setExportPath] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(!!document.fullscreenElement);
 
@@ -103,17 +104,6 @@ export default function Settings() {
     }
   };
 
-  const handleClearSaves = async () => {
-    try {
-      await invoke("clear_all_saves");
-      setClearSuccess(true);
-      setConfirmClear(false);
-      setTimeout(() => setClearSuccess(false), 3000);
-    } catch (err) {
-      console.error("Failed to clear saves:", err);
-    }
-  };
-
   const handleExportWorld = async () => {
     try {
       // Simple export to app data dir
@@ -130,7 +120,7 @@ export default function Settings() {
   if (!loaded) {
     return (
       <div className="min-h-screen bg-gray-100 dark:bg-navy-900 flex items-center justify-center transition-colors">
-        <div className="w-8 h-8 border-4 border-primary-500 border-t-transparent rounded-full motion-safe:animate-spin" />
+        <Spinner className="w-8 h-8 border-4 border-primary-500" />
       </div>
     );
   }
@@ -272,6 +262,21 @@ export default function Settings() {
             )}
           </SettingRow>
 
+          <SettingRow
+            label={t("settings.playerPortraits")}
+            description={t("settings.playerPortraitsDesc")}
+          >
+            {(labelId) => (
+              <Switch
+                labelledBy={labelId}
+                checked={settings.generate_player_portraits}
+                onChange={(generate_player_portraits) =>
+                  handleUpdate({ generate_player_portraits })
+                }
+              />
+            )}
+          </SettingRow>
+
           <SettingRow label={t("settings.fullscreen")} description={t("settings.fullscreenDesc")}>
             <button
               type="button"
@@ -402,49 +407,60 @@ export default function Settings() {
             </p>
           )}
 
-          <div className="border-t border-gray-200 dark:border-navy-600 pt-4 mt-2">
-            <SettingRow
-              label={t("settings.clearSaves")}
-              description={t("settings.clearSavesDesc")}
-              danger
-            >
-              {confirmClear ? (
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleClearSaves}
-                    className="px-4 py-2 rounded-lg bg-red-500 text-white text-sm font-heading font-bold uppercase tracking-wider hover:bg-red-600 transition-colors"
-                  >
-                    {t("common.confirm")}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmClear(false)}
-                    className="px-4 py-2 rounded-lg bg-gray-200 dark:bg-navy-600 text-gray-700 dark:text-gray-300 text-sm font-heading font-bold uppercase tracking-wider hover:bg-gray-300 dark:hover:bg-navy-500 transition-colors"
-                  >
-                    {t("common.cancel")}
-                  </button>
-                </div>
-              ) : clearSuccess ? (
-                <span className="text-sm text-primary-500 font-heading font-bold uppercase tracking-wider">
-                  {t("settings.savesCleared")}
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setConfirmClear(true)}
-                  className="flex items-center gap-2 px-4 py-2 rounded-lg bg-red-500/10 text-red-500 hover:bg-red-500/20 text-sm font-heading font-bold uppercase tracking-wider transition-colors"
-                >
-                  <Trash2 className="w-4 h-4" />
-                  {t("settings.clear")}
-                </button>
-              )}
-            </SettingRow>
-          </div>
+          <ChannelSaveCopySetting />
+          <CareersPlayedOnThereSetting />
+
+          <ClearSavesSetting />
         </Section>
 
         {/* ─── Help ─── */}
         <Section title={t("settings.help")} icon={<Bug className="w-5 h-5" />}>
+          <SettingRow
+            label={t("settings.onlineFeatures")}
+            description={t("settings.onlineFeaturesDesc")}
+          >
+            {(labelId) => (
+              <Switch
+                labelledBy={labelId}
+                checked={settings.online_features}
+                onChange={(online_features) => handleUpdate({ online_features })}
+              />
+            )}
+          </SettingRow>
+          <SettingRow
+            label={t("settings.autoUpdateCheck")}
+            description={t("settings.autoUpdateCheckDesc")}
+          >
+            {(labelId, descriptionId) => (
+              <Switch
+                labelledBy={labelId}
+                describedBy={descriptionId}
+                // Shown off while it cannot act; the saved choice returns with online features.
+                checked={settings.online_features && settings.auto_update_check}
+                disabled={!settings.online_features}
+                onChange={(auto_update_check) => handleUpdate({ auto_update_check })}
+              />
+            )}
+          </SettingRow>
+          <SettingRow
+            label={t("settings.autoUpdateInstall")}
+            description={t("settings.autoUpdateInstallDesc")}
+          >
+            {(labelId, descriptionId) => (
+              <Switch
+                labelledBy={labelId}
+                describedBy={descriptionId}
+                checked={
+                  settings.online_features &&
+                  settings.auto_update_check &&
+                  settings.auto_update_install
+                }
+                disabled={!settings.online_features || !settings.auto_update_check}
+                onChange={(auto_update_install) => handleUpdate({ auto_update_install })}
+              />
+            )}
+          </SettingRow>
+          <ChannelSwitchSetting />
           <SettingRow label={t("settings.reportBug")} description={t("settings.reportBugDesc")}>
             <button
               type="button"

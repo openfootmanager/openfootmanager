@@ -1,5 +1,7 @@
 import { useState, useCallback } from "react";
+import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
+import { Spinner } from "../components/ui/Spinner";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -13,7 +15,7 @@ type PlayStyleDto =
 
 interface SimBatchConfig {
   games: number;
-  seed: number | null;
+  seed: string | null;
   home_style: PlayStyleDto;
   away_style: PlayStyleDto;
   home_formation: string;
@@ -32,6 +34,7 @@ interface SimBatchConfig {
 
 interface SimBatchResults {
   games: number;
+  seed: string;
   home_wins: number;
   draws: number;
   away_wins: number;
@@ -124,14 +127,22 @@ const defaultConfig = (): SimBatchConfig => ({
 // ── Main page ─────────────────────────────────────────────────────────────────
 
 export default function SimLab() {
+  const { t } = useTranslation();
   const [cfg, setCfg] = useState<SimBatchConfig>(defaultConfig);
   const [results, setResults] = useState<SimBatchResults | null>(null);
   const [running, setRunning] = useState(false);
+  // The count the running batch was submitted with: the input stays editable, so reading cfg
+  // again could announce a number the backend never received.
+  const [submittedGames, setSubmittedGames] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<Tab>("Overview");
+  const invalidSeed =
+    cfg.seed !== null &&
+    (!/^[0-9]{1,20}$/.test(cfg.seed) || BigInt(cfg.seed) > 18_446_744_073_709_551_615n);
 
   const run = useCallback(async () => {
     setRunning(true);
+    setSubmittedGames(cfg.games);
     setError(null);
     try {
       const res = await invoke<SimBatchResults>("run_sim_batch", { config: cfg });
@@ -141,6 +152,7 @@ export default function SimLab() {
       setError(String(e));
     } finally {
       setRunning(false);
+      setSubmittedGames(null);
     }
   }, [cfg]);
 
@@ -165,7 +177,7 @@ export default function SimLab() {
           onClick={() => {
             void run();
           }}
-          disabled={running}
+          disabled={running || invalidSeed}
           className="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed font-semibold text-sm transition-colors"
         >
           {running ? "Simulating…" : `Run ${cfg.games.toLocaleString()} games`}
@@ -202,19 +214,24 @@ export default function SimLab() {
             <Label htmlFor="seed-input">Seed (blank = random)</Label>
             <input
               id="seed-input"
-              type="number"
-              min={0}
-              step={1}
+              type="text"
+              inputMode="numeric"
+              aria-invalid={invalidSeed}
+              aria-describedby={invalidSeed ? "seed-error" : undefined}
               placeholder="e.g. 42"
               value={cfg.seed ?? ""}
-              onChange={(e) =>
-                update(
-                  "seed",
-                  e.target.value === "" ? null : Math.max(0, Math.floor(Number(e.target.value))),
-                )
-              }
+              onChange={(e) => update("seed", e.target.value || null)}
               className={inputCls}
             />
+            {invalidSeed && (
+              <p
+                id="seed-error"
+                role="alert"
+                className="mt-1 rounded bg-warning-tint px-2 py-1 text-xs text-warning"
+              >
+                {t("simLab.invalidSeed")}
+              </p>
+            )}
           </Section>
 
           <Section title="Engine Parameters">
@@ -310,10 +327,15 @@ export default function SimLab() {
 
           {!results && !running && <EmptyState />}
 
+          {/* Mounted while idle, so starting a run changes the live region's text. */}
+          <div role="status" className="sr-only">
+            {running ? t("simLab.simulatingGames", { games: submittedGames ?? cfg.games }) : ""}
+          </div>
+
           {running && (
             <div className="flex items-center gap-3 text-slate-400">
-              <div className="w-5 h-5 border-2 border-blue-400 border-t-transparent rounded-full motion-safe:animate-spin" />
-              Simulating {cfg.games.toLocaleString()} games…
+              <Spinner decorative className="w-5 h-5 border-2 border-blue-400" />
+              {t("simLab.simulatingGames", { games: submittedGames ?? cfg.games })}
             </div>
           )}
 
@@ -774,11 +796,20 @@ function TimelineTab({ r }: { r: SimBatchResults }) {
 }
 
 function BenchmarkTab({ r }: { r: SimBatchResults }) {
+  const { t } = useTranslation();
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-3 gap-4">
         <StatCard label="Games simulated" value={r.games.toLocaleString()} sub="" />
-        <StatCard label="Total time" value={`${r.total_time_secs.toFixed(2)}s`} sub="" />
+        <StatCard
+          label="Total time"
+          value={`${r.total_time_secs.toFixed(2)}s`}
+          sub={
+            <span className="text-slate-300">
+              {t("simLab.batchSeed")}: <code className="select-all break-all">{r.seed}</code>
+            </span>
+          }
+        />
         <StatCard
           label="Throughput"
           value={`${Math.round(r.games_per_sec).toLocaleString()}`}
@@ -839,7 +870,7 @@ function StatCard({
 }: {
   label: string;
   value: string;
-  sub: string;
+  sub: React.ReactNode;
   valueClass?: string;
 }) {
   return (

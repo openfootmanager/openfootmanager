@@ -33,4 +33,9 @@ name_key?: string | null,
 /**
  * Durable authoring identity and edition provenance. Absent in legacy saves.
  */
-calendar: CalendarMetadata | null, };
+calendar: CalendarMetadata | null, 
+/**
+ * The competition's badge, relative to the asset root: an authored package
+ * logo, or `None` for a generated competition.
+ */
+logo?: string | null, };

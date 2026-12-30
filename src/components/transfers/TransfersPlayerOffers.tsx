@@ -1,4 +1,4 @@
-import type { LoanOfferData, PlayerData, TransferOfferData } from "../../store/gameStore";
+import type { GamePlayerData, LoanOfferData, TransferOfferData } from "../../store/gameStore";
 import { Badge } from "../ui";
 import { ShoppingCart, Gavel, Check, X } from "lucide-react";
 import { getTeamName, formatExactMoney } from "../../lib/helpers";
@@ -10,7 +10,7 @@ type TransferOfferRecordProps = {
     "gameState" | "t" | "userTeamId" | "handleRespondOffer" | "openCounterNegotiation"
   >;
   offer: TransferOfferData;
-  player: PlayerData;
+  player: GamePlayerData;
 };
 type LoanOfferRecordProps = {
   state: Pick<
@@ -23,7 +23,7 @@ type LoanOfferRecordProps = {
     | "handleExerciseLoanBuyOption"
   >;
   offer: LoanOfferData;
-  player: PlayerData;
+  player: GamePlayerData;
 };
 type PlayerOffersCellProps = {
   state: Pick<
@@ -40,7 +40,7 @@ type PlayerOffersCellProps = {
   >;
   hasOffersForThisPlayer: boolean;
   transferOffersForThisPlayer: TransferOfferData[];
-  player: PlayerData;
+  player: GamePlayerData;
   loanOffersForThisPlayer: LoanOfferData[];
 };
 
@@ -49,7 +49,7 @@ export function TransferOfferRecord({ state, offer, player }: TransferOfferRecor
   return (
     <div key={offer.id} className="flex items-center gap-2">
       <span className="text-xs text-gray-600 dark:text-gray-300 font-medium">
-        {getTeamName(gameState.teams, offer.from_team_id, t("common.unknown"))}
+        {getTeamName(gameState.teams, offer.from_team_id, t)}
       </span>
       <Badge variant={getTransferOfferBadgeVariant(offer.status)} size="sm">
         {formatExactMoney(offer.fee)} —{" "}
@@ -118,7 +118,7 @@ export function LoanOfferRecord({ state, offer, player }: LoanOfferRecordProps) 
   return (
     <div key={`loan-${offer.id}`} className="flex items-center gap-2">
       <span className="text-xs text-gray-600 dark:text-gray-300 font-medium">
-        {getTeamName(gameState.teams, offer.from_team_id, t("common.unknown"))}
+        {getTeamName(gameState.teams, offer.from_team_id, t)}
       </span>
       <Badge variant={getTransferOfferBadgeVariant(offer.status)} size="sm">
         {t("transfers.loanOfferTerms", {

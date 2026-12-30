@@ -18,14 +18,17 @@ managed through migrations.
 ### 1. One Database Per Save
 
 ```
-~/.local/share/com.openfootmanager/
+~/.local/share/com.sturdyrobot.openfootmanager/
 ├── saves/
+│   ├── save_index.json     # Manifest of all saves
+│   ├── save_index.lock     # Shared by this build's index writers
 │   ├── <uuid1>.db          # Save session 1
 │   ├── <uuid2>.db          # Save session 2
 │   └── ...
-├── save_index.json          # Manifest of all saves
 ├── settings.json            # App settings (unchanged)
 ├── databases/               # User-imported world databases (unchanged)
+├── packages/                # Installed archives named <id>.ofm
+├── package-assets/          # Artwork extracted by package ID
 └── saves.db.migrated        # Renamed legacy file (if existed)
 ```
 
@@ -42,12 +45,16 @@ build is `com.sturdyrobot.openfootmanager.nightly`, from the overlay
 | macOS | `~/Library/Application Support/com.sturdyrobot.openfootmanager/` | `~/Library/Application Support/com.sturdyrobot.openfootmanager.nightly/` |
 | Windows | `%APPDATA%\com.sturdyrobot.openfootmanager\` | `%APPDATA%\com.sturdyrobot.openfootmanager.nightly\` |
 
+On Linux, an absolute `XDG_DATA_HOME` replaces `~/.local/share`.
+For [manual installation](modding/INSTALLING_PACKAGES.md#manual-installation), put each
+`<id>.ofm` in the `packages` subfolder of the selected path.
+
 Everything under the folder is separate: saves, `settings.json`, logs, reports and installed
 packages. The separation exists because a save opened in a nightly gains that build's migrations,
 and an older stable build then refuses it (`IncompatibleVersion`).
 
 So that a nightly does not start empty-handed, its main menu offers to copy the stable build's
-saves (`stable_save_copy_offer` / `answer_stable_save_copy_offer`, logic in
+saves (`channel_save_copy_offer` / `answer_channel_save_copy_offer`, logic in
 `db::save_copy`). The offer is made only when the nightly has no saves of its own and the stable
 folder holds at least one it can open. The rule is that saves move only toward a build that can
 open them:
@@ -56,14 +63,34 @@ open them:
 - A save with a higher `user_version` was written by a newer build. It is listed as left where it
   is.
 - A file that is not an SQLite database is listed as unreadable.
-- A save with a `-journal` or `-wal` file beside it is mid-write, and is reported as not copied.
+- A file with tables but a `user_version` of 0 is in the format development builds wrote in early
+  March 2026, before the save index. No release wrote it. It is listed as left behind, with that
+  reason (`be.error.saveCopy.legacyFormat`), and nothing migrates it (#1528).
+- A save with a `-wal` file beside it, or a header that says WAL, is reported as not copied: a
+  read-only connection would create its `-shm`/`-wal` sidecars in the stable folder.
+- A save is copied through a read-only SQLite snapshot (the online backup API), so a write that
+  begins, spills and rolls back during the copy is not included: the snapshot is tried first and
+  the writer's lock is what it waits on. Only continuous contention beyond 250 ms refuses it as
+  in use; repeated backup restarts under a source that keeps committing have their own 30-second
+  bound.
+- A hot `-journal` left by a write no process holds (a cut-short write) cannot be snapshotted
+  read-only, so the save and its journal are copied together and SQLite rolls the write back on
+  the copy, leaving the career as it was before it. The stable folder keeps its journal. A journal
+  that cannot be read at all refuses the copy.
 - Only regular files with text names are considered: no symlinks, no non-UTF-8 names.
-- Each copy must pass `load_game`'s own checks before it is listed: its save format
+- Before anything migrates a copy, its tables must match the version it claims (the check
+  `load_game` makes). A copy whose tables do not match came from a development build that numbered
+  its own migrations, and is refused as such (`be.error.saveCopy.developmentBuild`, #1528).
+- Each copy must then pass `load_game`'s own checks before it is listed: its save format
   (`readable_save_format`) and a career that reads back. A copy that fails is removed and reported.
+- A first-launch copy that brought nothing over leaves the offer open, unless every save was
+  refused for a reason no later attempt can change: too new, unreadable, the legacy format, or a
+  development build.
 
 It is a copy. The stable folder is never written: its index is read as plain JSON, each save's
-version comes from the SQLite header bytes, and no SQLite connection is opened on a stable file.
-Only saves are copied, never settings, logs or reports.
+version comes from the SQLite header bytes, and a read-only SQLite connection is opened only for
+the snapshot, which holds its lock just long enough to read one committed state and never
+migrates. Only saves are copied, never settings, logs or reports.
 
 Two nightly windows can be open at once, and the save manager's lock is per process. So an
 answer to the offer holds an OS file lock, `stable-save-copy.lock` in the nightly's folder, from
@@ -80,7 +107,152 @@ offer does not return once it is there. A decline that cannot be written is repo
 over leaves the offer open for the next launch, unless every save was refused as made by a newer
 version: that could never end differently, so it counts as answered.
 
+Settings offers the same copy again on the nightly, whatever the player answered at first launch
+(#1482): "Copy careers from the stable version" lists the stable saves (`channel_save_copy_plan`)
+and copies them (`copy_other_channel_saves`) under the same import lock and the same rules. It never
+overwrites a save already in the nightly (it is reported as already there), and it records no
+answer, so a declined first-launch offer stays declined.
+
+**The way back (#583, slice E2).** The stable build makes the same copy in the other direction,
+from the nightly's folder into its own, with every rule above. A player who tried the nightly
+and switches back can bring its careers home. The differences:
+
+- The stable build's offer does not wait for an empty folder: it is made while unanswered and
+  the nightly holds careers the stable build does not have and can open. A career whose file
+  name (its id) is already listed here is left out. The save copied from stable in the first
+  place is the obvious case.
+- A nightly save often carries migrations the stable release lacks, and is then listed as left
+  behind as too new. That is the same rule, not a special case: saves move only toward a build
+  that can open them.
+- The stable build records its answer in its own folder's `nightly-save-copy.json` and locks
+  `nightly-save-copy.lock`, so neither build's answer can close the other's offer.
+- Its Settings entry, "Copy careers from the nightly build", appears once the nightly's data
+  folder holds a saves folder. Before any nightly has run on the machine there is no entry.
+
+**A career played in both builds (#583, slice E2-1b).** The maintainer ruled on 14 Dec 2026:
+copy it as a second career, never overwrite. A career that is listed here under the same file,
+but was played on in the other build since the two builds last shared it, arrives beside the one
+here as a career of its own (`SaveCopyPlan.played_since`, `SaveCopyReport.copied_as_new`):
+
+- **The copy records where it came from.** A later ruling the same day (14 Dec) replaced the
+  first one's "nothing records the copy". Each copy's save index entry records
+  `copied_from_played_at`: the play time the other build's index gave the save when it was
+  copied. It is `serde(default)`, lives in the JSON index only, and needs no SQLite column and
+  no migration. Saving keeps it. The copy is listed with that time too.
+- "Played on since" is read from the copy records, never from the two builds' last-played times
+  alone. A career there was played on since the copies off both sides last shared it when its
+  index time is later than the later copy record carried on either side: a career that went to
+  the other build and came back can hold a record both here and there. When only one side holds
+  a record, that one is the baseline. Both times come from the source builds' own indexes. The
+  save's own `game_meta` time, which saving stamps a moment before the index, never enters the
+  comparison.
+- With no record on either side, a career is never a second career. That covers a copy made
+  before copies were recorded, and an index rebuilt from the files, which reads only
+  `game_meta`. Both stay "already here".
+- Before a copy is published, it is checked against the source. The source's index must still
+  give the planned time, and the copied save's `game_meta` time must be no later than it. A save
+  made in the other build after the plan fails one or the other, even in the moment between its
+  file being written and its index being stamped. That copy is refused as in use, and the next
+  attempt plans again. A copy left unindexed by an earlier, interrupted attempt is indexed with
+  its own time and no record: nothing ties that file to what the source holds now.
+- Its id is derived from the career's file there, the channel and when it was last played there
+  (SHA-256 into a version 8 UUID). Copying the same play twice lands on the same file, which is
+  then already here; any later play lands on another.
+- The staged copy takes that id and its new name in one narrow update of `game_meta`, before
+  anything migrates it, so a copy in an older layout works the same way. The source is never
+  opened.
+- Its name is a key, `be.save.copiedFromNightly` or `be.save.copiedFromStable`, carrying the
+  name it had there and that last-played time, so it follows the player's language. A name that
+  is already such a key keeps only its inner name: the suffix never stacks.
+- The player can copy, play on in the other build and copy again. Each copy is a new career,
+  and the date and time it was last played there, in its name and beside it in the offer, tell
+  them apart.
+- A career that comes back is a career of its own: the build it first came from offers it like
+  any other, named for the build it now comes from.
+- A last-played time that does not parse is never later. Without it there is no telling the
+  career was played on, and a duplicate career is worse than none.
+
+**Deleting the copy that is behind (#583, slice E2-2).** Settings in each build lists the careers
+here that the player has carried on with in the other build since it copied them
+(`careers_played_on_there`), and deletes one here at the player's word
+(`delete_career_played_on_there`). The maintainer's ruling is that the owner deletes, and only
+after checking the other build's copy. As built:
+
+- **Lineage decides, not play times alone.** The maintainer ruled on 14 Dec 2026 that a career is
+  offered only when the copy's record (`copied_from_played_at`, above) shows that the save there
+  holds everything here. That happens in one of two ways. The save there is a copy of the career
+  here, which has not moved here since it was copied, and was saved there since. Or the career
+  here is a copy of the save there, not saved here since it was copied, and the save there was
+  saved since (`db::played_on_there`).
+- A career played on in both builds since the copy is listed in neither: each side holds play
+  the other lacks, and deleting either would lose it. A copy with no record (one made before
+  copies were recorded, or an index rebuilt from the files) is never listed.
+- The save there must be whole and settled. The other build's index lists the same save id. Its
+  file is a regular file in that build's saves folder, not a link, and its bytes have the
+  checksum that index records. It has tables and no hot journal or write-ahead log beside it. A
+  copy cut short on disk keeps its header and index entry, and fails the checksum. A save opened
+  there and migrated without being saved fails it too, and is not listed until it is saved. The
+  other folder is read as files only: the index as JSON, the save as bytes. Unlike the copy,
+  which snapshots the source through a read-only SQLite connection, the offer opens no
+  connection there.
+- Links fail closed. The other build's index, and a save's journal on either side, are read only
+  when they are files of their folder. A link at a journal's or log's name, even a broken one,
+  counts as a write under way.
+- The file here must be whole and settled too: a regular file whose bytes have the checksum
+  this build's index records, with no write-ahead log or hot journal beside it. Saving writes
+  the file before the index, so a game that stopped between the two leaves a file holding play
+  that its index entry, with the older time the record compares, does not show; a log or journal
+  can hold play the file itself does not show yet. Such a career is neither listed nor deleted.
+- Reading never writes. The list, the copy's offer and plan, and the delete's re-check read this
+  build's index from disk with nothing written (`SaveManager::saves_on_disk`): no names filled
+  in, and with no index, the files listed as a rebuild would list them, in memory. Copy and
+  delete hold the import lock while they act on the offer. Each takes the separate index lock
+  only when publishing a change in its own folder.
+- "Saved since" is **strictly later**, on purpose. Both builds can be open at once and neither may
+  write or lock the other's folder. With "at least as recent", a copy neither had played since
+  would be listed in both, both could delete it, and it would be gone from both. With a strict
+  order at most one build lists a career. A copy nobody has played yet is not offered; it is
+  offered once the player has saved it in the other build, which moves its last-played time.
+  Opening a career alone usually moves nothing: `load_game` stamps the index only when the save
+  needed an upgrade.
+- A delete re-reads this build's index, then checks that one career again under the save manager
+  lock and the import lock. Another window of this build may have saved the career since the
+  list was read. Ordinary saving does not take the import lock, so a save that lands during the
+  delete itself is not held back. The delete never removes the career open in this window, and
+  goes through `delete_save_internal`, so this build's own folder is the only one written.
+- A second career (E2-1b) has an id of its own, which the other build does not have, so it is
+  never listed against the career it came from.
+
+Neither build ever writes the other's folder. The backend says which build an offer comes from
+(`ChannelSaveCopyOffer.from`), and the dialog's words follow it.
+
 ### 2. Database Schema (per save `.db` file)
+
+#### Adding a migration
+
+A new column or table needs a migration. A field inside an existing JSON column
+can use a deserialization default if the repository already reads and writes it.
+
+1. Add the next consecutive `vNNN_description.sql` file in
+   [the SQL directory](../src-tauri/crates/db/src/sql/). Give existing rows a
+   suitable value. For a new column, match the default used for older saves.
+2. In [migrations.rs](../src-tauri/crates/db/src/migrations.rs), append the filename
+   and its `include_str!("sql/vNNN_description.sql")` to `MIGRATIONS` as a pair.
+   Keep shipped scripts and their order intact. SQLite's `user_version` records
+   how many entries have run.
+3. Raise `EXPECTED_MIGRATION_COUNT` to the new total. The compiler checks it
+   against `MIGRATION_COUNT`, which comes from the list length. Leave
+   `all_migrations()` alone. It builds the runner from the list and attaches
+   the upgrade hook to the last entry.
+4. Append the filename and its SQL fingerprint to `SHIPPED` in the same file.
+   Use the value from `fingerprint` for the new script. It ignores carriage
+   returns. Keep earlier fingerprints intact. The test
+   `shipped_migrations_are_never_edited_in_place` checks every entry.
+5. Test an upgrade from the previous schema and check the old rows. Run the
+   upgrade again. It should skip applied scripts. Check a non-default value
+   through a save and a fresh read.
+
+#### Schema overview
 
 Managed by `rusqlite_migration`. The initial schema starts at V1, and the current save schema also includes later additive migrations such as V14 for football identity fields. V58 adds the `archived_messages` table (read mail older than 180 days, moved out of the live inbox). It does not bump the save format version, because the migration count already makes an older build refuse the save with the "newer version" message (`IncompatibleVersion`); the archived mail stays on disk. V59 adds `game_meta.legacy_tactics_imported`, the mark that the old browser library of custom tactics was copied into the career (it is copied once, so a deleted tactic is not copied back); a save from before it reads 0 and is copied in once more, then marked. V60 adds `game_meta.gate_settled_from`, the first date a completed home fixture is paid a gate for; a save from before it reads NULL, and its first settlement fixes the date on the day after the old code's last payday that posted a gate, but never more than six days back (the reach of the old weekly gate), so a first settlement on any weekday does not pay again the fixtures that payday already paid. V61 adds `game_meta.last_season_rollover_on`, the day the last season ended, when every player aged and the season's growth applied; a scout's report taken before it is out of date. A save from before it reads NULL, and on load the day is taken from the last finished league season the manager's club played (`end_of_season::backfill_last_season_rollover`), then saved; a career still in its first season keeps NULL. The days a career row and a season's stint began and ended (`CareerEntry::from`/`until`/`season_began_on`, `ClosedStint::from`/`until`, `SeasonStints::since`) are fields inside the `players.career` and `players.season_stints` JSON columns, so they needed no column and no migration; a save from before them reads each as absent and the career projection places such a row by the order of his visits (#1402). An absent day is not written.
 
@@ -307,6 +479,15 @@ is skipped on the IPC payload because it only grows.
 - **Readers.** The Hall of Fame, a retiree's profile, his stats overview and the names on old
   results read the archive (`ofm_core::retirees`, `ofm_core::hall_of_fame`).
 
+### Stadium capacity
+
+- **Save format 10.** A save written before a club's ground followed its reputation has every
+  club's `stadium_capacity` resized once on load by `ofm_core::stadium_capacity::resize_every_club`
+  (the player's club included), each club's place in the spread taken from the game's seed and its id,
+  so the same old save is resized the same way every time; the resave writes it, and a format 10 save
+  is never resized again. An older build refuses a format 10 save rather than open it with grounds
+  it did not draw.
+
 ### Football Identity Notes
 
 - Legacy saves may still store `nationality` / `country` values such as `"GB"`, `"British"`, or demonyms like `"English"`.
@@ -333,10 +514,56 @@ is skipped on the IPC payload because it only grows.
 }
 ```
 
-- **On save**: compute SHA-256 of the `.db` file, update index.
-- **On load (list)**: read `save_index.json` — no DB opens needed.
-- **If index missing**: scan `saves/` directory, open each `.db`, validate schema
-  via migration version check, rebuild index.
+- **Concurrent writes** (#1617, item 12). Each writer takes `save_index.lock` beside the index,
+  reads the current index, applies its change and writes the result. The window caches that result.
+  The lock file stays in place so all writers open the same file. When both locks are needed,
+  the import lock comes first. Ordinary saves take only the index lock. After 150 ms of contention,
+  or when locking is unavailable, the writer logs a warning and still applies its change to a fresh
+  read. Writers can race in that fallback. The JSON write remains in place, so an unlocked reader
+  can still see a partial file (#1633).
+- **On save**, the database commit and checksum precede the index update. Saving the listed
+  file keeps its copy origin. If another window deleted the career, a completed full save can
+  list the file it just wrote again. A metadata or stats update cannot recreate a missing entry.
+  A failed creation leaves the list and unread names as they were because the caller may remove
+  the file. An unreadable index raises an error and is never replaced from the window's cache.
+- **On listing**, the usual path reads only the index. A name read from a copy is written back
+  only if the entry still matches the one that needed it.
+- **If index missing**: scan `saves/` directory and rebuild the index from each `.db` that is a
+  regular file. A link is skipped: the game never makes one, and a player's link to the other
+  build's save must not be upgraded by a listing (#1617). Each save is validated on a copy in a
+  temporary folder, since opening a save migrates it: the rebuild changes no file, and an older
+  save is listed as it is, to be upgraded when it is loaded. The copy is one committed state,
+  taken as a copy from the stable build is (`save_copy::consistent_copy`). The scan runs without
+  the index lock. Once locked, the writer checks again and uses any index published during the
+  scan, including when the index disappeared between loading a career and saving it.
+- **A save that cannot be read just now** (#1640) is neither listed nor dropped. No usable
+  temporary folder, another connection writing it, a journal that cannot be read, a disk that fills
+  while its copy is migrated: the rebuild publishes the careers it could read and names that file
+  in the index's `unread_files`. The Load Game menu lists the careers it has and names the unread
+  files beside them, never "no saves" while it has some. Each listing (`SaveManager::load_saves`)
+  tries the named files again under the import lock (`save_index_manager::try_lock_import`).
+  If the lock is busy or the retry cannot write, the listing keeps the known careers and tries
+  the unread files again on the next visit. The retry checks copies outside the
+  index lock, then takes it to read again, merge and write. It keeps other windows' changes and
+  any newly unread names. When a save competes with a recovered copy of the same career, the
+  rebuild's ordering selects one whole entry by loadability, play time and then file modification
+  time (#1617, item 13). When checking the listed copy, the retry uses the later of the play
+  times in its file and its index entry. It forgets a name only if the file is confirmed gone,
+  replaced by something other than a regular file, or found to hold no save this build lists.
+  Creating and saving a career preserve unread names without retrying the files.
+  Only a verdict leaves a file out: not an SQLite database, one holding no career (no
+  `game_meta` row), a schema this build's migrations do not reach, or one newer than this build's,
+  as before. A save this build refuses for what it holds (a newer format, tables against its
+  version, a career that is not in the file: no manager, a date that is not one) is listed as it
+  always was, and fails when opened. Everything else, however it failed, is named: a failed
+  migration of the copy, since migrating writes, and a read of the game that failed, since the
+  repositories report a SQLite read that failed and a stored value that does not parse alike. So
+  a truly corrupt file of a new kind is named on every visit rather than dropped. A save in
+  write-ahead-log mode, which the game never writes, is named the same way. A listed save with no
+  team name, as every refused save is, has its names filled in from a copy too: the listing never
+  opens a save itself.
+  Limit: an older build ignores `unread_files` and drops it when it writes the index; the files it
+  named are then neither listed nor retried until the index is rebuilt.
 - **If DB invalid**: mark as corrupted in UI, do not crash.
 
 ### 3a. Query Safety and Atomicity

@@ -1,4 +1,5 @@
 use crate::json_column::{self, Cell};
+use crate::stored_enum::{StoredEnum, stored_enum};
 use domain::news::{NewsArticle, NewsCategory};
 use rusqlite::{Connection, params};
 
@@ -15,7 +16,7 @@ pub fn upsert_news(conn: &Connection, article: &NewsArticle) -> Result<(), Strin
         .match_score
         .as_ref()
         .map(|s| serde_json::to_string(s).unwrap_or_default());
-    let category_str = format!("{:?}", article.category);
+    let category_str = article.category.stored().to_string();
 
     let i18n = serde_json::json!({
         "headline_key": article.headline_key,
@@ -87,18 +88,21 @@ pub fn sync_news_list(conn: &Connection, articles: &[NewsArticle]) -> Result<(),
     Ok(())
 }
 
+stored_enum!(NewsCategory {
+    MatchReport => "MatchReport",
+    LeagueRoundup => "LeagueRoundup",
+    StandingsUpdate => "StandingsUpdate",
+    TransferRumour => "TransferRumour",
+    TransferRoundup => "TransferRoundup",
+    InjuryNews => "InjuryNews",
+    ManagerialChange => "ManagerialChange",
+    SeasonPreview => "SeasonPreview",
+    Editorial => "Editorial",
+});
+
+/// A name no variant has loads as an editorial.
 fn parse_news_category(s: &str) -> NewsCategory {
-    match s {
-        "MatchReport" => NewsCategory::MatchReport,
-        "LeagueRoundup" => NewsCategory::LeagueRoundup,
-        "StandingsUpdate" => NewsCategory::StandingsUpdate,
-        "TransferRumour" => NewsCategory::TransferRumour,
-        "TransferRoundup" => NewsCategory::TransferRoundup,
-        "InjuryNews" => NewsCategory::InjuryNews,
-        "ManagerialChange" => NewsCategory::ManagerialChange,
-        "SeasonPreview" => NewsCategory::SeasonPreview,
-        _ => NewsCategory::Editorial,
-    }
+    NewsCategory::from_stored(s).unwrap_or(NewsCategory::Editorial)
 }
 
 /// Load all news articles ordered by date descending.
@@ -169,6 +173,17 @@ fn row_to_news(conn: &Connection, row: &rusqlite::Row) -> rusqlite::Result<NewsA
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Given a stored name no variant has (a newer save's, or damaged)
+    /// When it is read
+    /// Then it loads as the default this repository names, so the save still opens.
+    #[test]
+    fn a_news_category_no_variant_names_loads_as_an_editorial() {
+        assert_eq!(
+            parse_news_category("NoSuchCategory"),
+            NewsCategory::Editorial
+        );
+    }
     use crate::game_database::GameDatabase;
     use domain::news::NewsMatchScore;
     use rusqlite::Connection;
@@ -192,7 +207,7 @@ mod tests {
                     ("Editorial", C::Editorial),
                 ]
             ),
-            |value| format!("{value:?}"),
+            |value| value.stored().to_string(),
             parse_news_category,
         );
     }

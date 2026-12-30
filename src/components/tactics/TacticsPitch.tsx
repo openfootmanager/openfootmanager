@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { getPlayerOvr } from "../../lib/helpers";
 import type { FamiliarityTable } from "../../hooks/useFamiliarity";
 import type { PositionTable } from "../../lib/positionTable";
+import { useConditionBands } from "../../hooks/useConditionBands";
 import { usePositionTable } from "../../hooks/usePositionGroups";
 import type { PlayerData, TeamMatchRolesData } from "../../store/gameStore";
 import { Badge, Card, PitchToken, pitchTokenSummary, type PitchFitTone } from "../ui";
@@ -160,6 +161,7 @@ export default function TacticsPitch({
 }: TacticsPitchProps): JSX.Element {
   const { t } = useTranslation();
   const positionTable = usePositionTable();
+  const conditionOf = useConditionBands();
   const title = `${t("preMatch.startingXI")} - ${formation}`;
 
   // What the drawing says about one slot, in words: the position, the player and, once the lineup
@@ -267,6 +269,7 @@ export default function TacticsPitch({
                         position={slot.position}
                         ovr={getPlayerOvr(player)}
                         condition={player.condition}
+                        conditionTone={conditionOf(player.condition)?.tone}
                         fitTone={fitTone}
                         hidePortrait
                         markers={getRoleMarkers(matchRoles, player.id)}

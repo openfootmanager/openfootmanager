@@ -50,6 +50,17 @@ function parseDateInput(dateStr: string): Date | null {
   return value;
 }
 
+/**
+ * Whether `text` is a real calendar day written `YYYY-MM-DD`, the one form the backend stores and a
+ * package may hold. The round trip is the check: engines differ on 30 February, and some read it as
+ * 2 March.
+ */
+export function isIsoDay(text: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+  const day = new Date(`${text}T00:00:00Z`);
+  return !Number.isNaN(day.getTime()) && day.toISOString().startsWith(text);
+}
+
 export function formatMatchDate(dateStr: string, locale?: string): string {
   const date = parseDateInput(dateStr);
   if (!date) {
@@ -60,6 +71,22 @@ export function formatMatchDate(dateStr: string, locale?: string): string {
     weekday: "short",
     month: "short",
     day: "numeric",
+  });
+}
+
+/**
+ * A moment rather than a day: the date and the time of day, in the reader's time zone. For text
+ * that must tell apart two things from one day, such as two copies of a career (#583). With
+ * `seconds`, two copies within the same minute are told apart too.
+ */
+export function formatDateTime(timestamp: string, locale?: string, seconds = false): string {
+  const moment = new Date(timestamp);
+  if (Number.isNaN(moment.getTime())) {
+    return timestamp;
+  }
+  return moment.toLocaleString(getLocale(locale), {
+    dateStyle: "long",
+    timeStyle: seconds ? "medium" : "short",
   });
 }
 

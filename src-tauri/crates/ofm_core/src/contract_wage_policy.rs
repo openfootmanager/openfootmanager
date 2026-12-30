@@ -7,8 +7,6 @@ use crate::game::Game;
 use domain::team::Team;
 
 const WAGE_SOFT_CAP_PCT: i64 = 110;
-const LEGACY_OVER_BUDGET_GRACE_PCT: i64 = 3;
-const LEGACY_OVER_BUDGET_GRACE_MIN: i64 = 25_000;
 const ERR_PLAYER_HAS_NO_TEAM: &str = "be.error.contracts.playerHasNoTeam";
 
 fn backend_error_with_param(key: &str, param_name: &str, param_value: i64) -> String {
@@ -29,12 +27,22 @@ fn projected_wage_bills(
     offered_wage: u32,
 ) -> (i64, i64) {
     let current_bill = calc_wages(game, team_id);
-    let current_contribution = player_weekly_wage_for_team(player, team_id);
-    let offered_contribution = weekly_commitment_at_wage(player, team_id, i64::from(offered_wage));
     (
         current_bill,
-        current_bill - current_contribution + offered_contribution,
+        projected_bill_from(current_bill, team_id, player, offered_wage),
     )
+}
+
+/// The club's bill once `player` is paid `offered_wage` instead of what he costs it now.
+fn projected_bill_from(
+    current_bill: i64,
+    team_id: &str,
+    player: &domain::player::Player,
+    offered_wage: u32,
+) -> i64 {
+    let current_contribution = player_weekly_wage_for_team(player, team_id);
+    let offered_contribution = weekly_commitment_at_wage(player, team_id, i64::from(offered_wage));
+    current_bill - current_contribution + offered_contribution
 }
 
 pub fn project_contract_offer_financial_impact(
@@ -71,27 +79,23 @@ fn wage_soft_cap(wage_budget: i64) -> i64 {
 
 /// Whether the board lets a club hire staff at `projected_bill`.
 ///
-/// Hires have no renewal grace: a club already over the 110% cap cannot take
-/// on more staff until the bill is cut or the wage envelope is raised.
+/// Hires are judged against the 110% cap alone: unlike a renewal, a hire cannot keep a bill that
+/// is already past it, so a club over the cap takes on no more staff until the bill is cut or the
+/// wage envelope is raised.
 pub fn hire_wage_policy_allows(team: &Team, projected_bill: i64) -> bool {
     projected_bill <= wage_soft_cap(team.wage_budget)
 }
 
+/// Whether the board lets a club pay what `projected_bill` comes to after a renewal, a signing or
+/// a purchase: its bill may reach 110% of the budget and no further, and a club already past
+/// that may keep or lower the bill it has but not raise it.
+///
+/// One total for the club and the same for every club, user or AI. A club over budget used to be
+/// allowed, for each decision, 25,000 (or 3% of the budget) over the bill it had at that moment,
+/// so each renewal passed however many came before it, and a club's bill climbed to twice its
+/// budget (#1535). The squad-floor exception in [`verdict_for_bills`] is the only way past it.
 pub fn wage_policy_allows_projection(team: &Team, current_bill: i64, projected_bill: i64) -> bool {
-    if !wage_bill_over_budget(current_bill, team.wage_budget) {
-        return projected_bill <= wage_soft_cap(team.wage_budget);
-    }
-
-    if projected_bill <= current_bill {
-        return true;
-    }
-
-    let legacy_grace = std::cmp::max(
-        (team.wage_budget * LEGACY_OVER_BUDGET_GRACE_PCT) / 100,
-        LEGACY_OVER_BUDGET_GRACE_MIN,
-    );
-
-    projected_bill <= current_bill + legacy_grace
+    projected_bill <= wage_soft_cap(team.wage_budget).max(current_bill)
 }
 
 pub fn renewal_wage_policy_allows(
@@ -147,6 +151,39 @@ pub fn wage_policy_verdict(
     verdict_for_bills(team, current_bill, projected_bill, || {
         crate::squad_floor::club_needs_him_for_the_floor(game, &team.id, player)
     })
+}
+
+/// What a sweep of [`wage_policy_verdict`]s for one club needs to know about it: its wage bill and
+/// the seniors it keeps past 30 June. Each verdict scans every player in the world twice for them,
+/// and a club past its cap is refused hundreds of players a week; a sweep works them out once and
+/// asks for each verdict from them. The answers are those of [`wage_policy_verdict`].
+///
+/// Valid only while the club's bill and the contracts it counts do not change: a sweep that
+/// renews, signs or releases someone drops it and builds another.
+pub(crate) struct ClubWageFacts {
+    current_bill: i64,
+    staying: crate::squad_floor::StayingSeniors,
+}
+
+impl ClubWageFacts {
+    pub(crate) fn of(game: &Game, team_id: &str) -> Self {
+        Self {
+            current_bill: calc_wages(game, team_id),
+            staying: crate::squad_floor::StayingSeniors::of(game, team_id),
+        }
+    }
+
+    pub(crate) fn verdict(
+        &self,
+        team: &Team,
+        player: &domain::player::Player,
+        offered_wage: u32,
+    ) -> WagePolicyVerdict {
+        let projected_bill = projected_bill_from(self.current_bill, &team.id, player, offered_wage);
+        verdict_for_bills(team, self.current_bill, projected_bill, || {
+            self.staying.club_needs_him(&team.id, player)
+        })
+    }
 }
 
 /// The same verdict for a player *joining* `team` who is not on its wage bill yet,
@@ -326,13 +363,57 @@ mod tests {
     }
 
     /// Given the club is already on the 110% cap
-    /// When another hire is judged under the renewal over-budget grace
-    /// Then the hire policy still refuses.
+    /// When a renewal that would raise the bill is judged, and a hire
+    /// Then both are refused: neither may raise a bill that is on the cap
     #[test]
-    fn hire_wage_policy_does_not_grant_renewal_grace() {
+    fn neither_a_renewal_nor_a_hire_may_raise_a_bill_past_the_cap() {
         let team = team_with_budget(10_000);
-        assert!(wage_policy_allows_projection(&team, 11_000, 12_000));
+        assert!(!wage_policy_allows_projection(&team, 11_000, 12_000));
         assert!(!hire_wage_policy_allows(&team, 12_000));
+    }
+
+    /// Given a club over its budget but under the 110% cap, with a bill of 10,500 on a budget of
+    ///       10,000
+    /// When a renewal that would take the bill to 11,000, and one to 11,001, are judged
+    /// Then the first is allowed and the second refused: the cap is one total for the club, whether it
+    ///      is a little over its budget or under it
+    #[test]
+    fn a_club_a_little_over_budget_may_raise_its_bill_up_to_the_cap_and_no_further() {
+        let team = team_with_budget(10_000);
+
+        assert_eq!(
+            [
+                wage_policy_allows_projection(&team, 10_500, 11_000),
+                wage_policy_allows_projection(&team, 10_500, 11_001),
+            ],
+            [true, false]
+        );
+    }
+
+    /// Given a club past the 110% cap, with a bill of 12,000 on a budget of 10,000
+    /// When a renewal that would raise the bill by one is judged
+    /// Then it is refused: no allowance is given for each decision, however small the rise
+    #[test]
+    fn a_club_past_the_cap_cannot_raise_its_bill_by_any_renewal() {
+        let team = team_with_budget(10_000);
+
+        assert!(!wage_policy_allows_projection(&team, 12_000, 12_001));
+    }
+
+    /// Given a club past the 110% cap, with a bill of 12,000
+    /// When a renewal that leaves the bill as it is, and one that lowers it, are judged
+    /// Then both are allowed: keeping a player at his wage or for less costs the board nothing
+    #[test]
+    fn a_club_past_the_cap_may_renew_at_or_below_the_wage_it_pays() {
+        let team = team_with_budget(10_000);
+
+        assert_eq!(
+            [
+                wage_policy_allows_projection(&team, 12_000, 12_000),
+                wage_policy_allows_projection(&team, 12_000, 9_000),
+            ],
+            [true, true]
+        );
     }
 
     /// Given a hire the board wage policy refuses

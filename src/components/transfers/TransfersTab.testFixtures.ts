@@ -1,7 +1,13 @@
 import type { Mock } from "vitest";
 import { createSeasonContext } from "../../test-utils/factories";
 import type { PlayersPage, PlayersPageQuery, StatusCounts } from "../../services/playersService";
-import type { GameStateData, PlayerData, StaffData, TeamData } from "../../store/gameStore";
+import type {
+  GamePlayerData,
+  GameStateData,
+  PlayerData,
+  StaffData,
+  TeamData,
+} from "../../store/gameStore";
 export function createTeam(overrides: Partial<TeamData> = {}): TeamData {
   return {
     id: "team-1",
@@ -138,7 +144,7 @@ export function createScout(overrides: Partial<StaffData> = {}): StaffData {
     ...overrides,
   };
 }
-export function createGameState(players: PlayerData[] = [createPlayer()]): GameStateData {
+export function createGameState(players: GamePlayerData[] = [createPlayer()]): GameStateData {
   return {
     clock: {
       current_date: "2026-08-01T12:00:00Z",
@@ -191,6 +197,7 @@ export function createGameState(players: PlayerData[] = [createPlayer()]): GameS
       phase: "InSeason",
       season_start: "2026-07-01",
       season_end: "2027-05-31",
+      season_loan_end: "2027-06-01",
       transfer_window: {
         status: "Open",
         opens_on: "2026-06-01",
@@ -224,7 +231,7 @@ export const transferTestTranslation = (key: string, params?: Record<string, str
   if (key === "transfers.offers") return "Offers";
   if (key === "transfers.noFreeAgents") return "No free agents available.";
   if (key === "transfers.counterOffer") return "Counter Offer";
-  if (key === "transfers.counterAmount") return "Counter Amount";
+  if (key === "transfers.counterAmount") return `Counter Amount (${params?.symbol})`;
   if (key === "transfers.submitCounter") return "Submit Counter";
   if (key === "transfers.close") return "Close";
   if (key === "transfers.counter") return "Counter";
@@ -235,7 +242,7 @@ export const transferTestTranslation = (key: string, params?: Record<string, str
   if (key === "transfers.counterLoanOffer") return "Counter Loan Offer";
   if (key === "transfers.makeBid") return "Make Transfer Bid";
   if (key === "transfers.makeLoanOffer") return "Make Loan Offer";
-  if (key === "transfers.bidAmount") return "Bid Amount (€M)";
+  if (key === "transfers.bidAmount") return `Bid Amount (millions of ${params?.symbol})`;
   if (key === "transfers.loanEndDate") return "Loan End Date";
   if (key === "transfers.loanPeriod") return "Loan Length";
   if (key === "transfers.loanPeriodThreeMonths") return "3 months";
@@ -252,7 +259,7 @@ export const transferTestTranslation = (key: string, params?: Record<string, str
   if (key === "transfers.loanWageSummary") return `${params?.percent}% wages: ${params?.wage}`;
   if (key === "transfers.loanToBuyOption") return "Loan-to-buy option";
   if (key === "transfers.loanToBuyOptionDesc") return "Include a permanent purchase clause.";
-  if (key === "transfers.buyOptionFee") return "Buy Option Fee";
+  if (key === "transfers.buyOptionFee") return `Buy Option Fee (${params?.symbol})`;
   if (key === "transfers.buyOptionFeeShort") return `Option ${params?.fee}`;
   if (key === "transfers.loanBuyOptionSummary") return `Permanent option at ${params?.fee}`;
   if (key === "transfers.exerciseBuyOption") return "Exercise Option";
@@ -372,13 +379,13 @@ export const transferTestTranslation = (key: string, params?: Record<string, str
  * tested once in Rust, and a test here only decides what the screen does with the answer.
  */
 export interface ListsByScope {
-  market: PlayerData[];
-  user_listed: PlayerData[];
-  with_offers: PlayerData[];
+  market: GamePlayerData[];
+  user_listed: GamePlayerData[];
+  with_offers: GamePlayerData[];
 }
 
 /** The players the backend would answer a `get_players_page` call with, by the list asked for. */
-export function playersOfScope(payload: unknown, lists: ListsByScope): PlayerData[] {
+export function playersOfScope(payload: unknown, lists: ListsByScope): GamePlayerData[] {
   const { scope } = (payload as { query: PlayersPageQuery }).query;
   if (scope === "user_listed") return lists.user_listed;
   if (scope === "with_offers") return lists.with_offers;
@@ -386,7 +393,7 @@ export function playersOfScope(payload: unknown, lists: ListsByScope): PlayerDat
 }
 
 export function marketPageOf(
-  players: PlayerData[],
+  players: GamePlayerData[],
   {
     total = players.length,
     page = 1,

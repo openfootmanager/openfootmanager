@@ -1,5 +1,5 @@
 import { formatExactMoney } from "../../lib/helpers";
-import type { PlayerData } from "../../store/gameStore";
+import type { GamePlayerData } from "../../store/gameStore";
 import { resolveTranslatedErrorMessage } from "../../utils/errorMessage";
 import { Button, Card, CardBody, CardHeader } from "../ui";
 import { terminationBlockedBy } from "./PlayerProfile.contract";
@@ -8,7 +8,7 @@ import { Decision, Panel, Pending, SECTION, type TranslateFn } from "./contractS
 import type { ContractSheetData } from "./useContractSheetData";
 
 interface PlayerProfileContractDecisionsProps {
-  player: PlayerData;
+  player: GamePlayerData;
   hasLetExpireIntent: boolean;
   /** His weekly wage when the club may see it exactly; `null` otherwise. */
   exactWeeklyWage: number | null;

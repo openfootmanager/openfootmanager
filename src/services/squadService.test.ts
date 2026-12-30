@@ -6,6 +6,7 @@ import {
   getSquad,
   getTacticsBlueprintStatus,
   setPlayerSquadRole,
+  setSlotPosition,
 } from "./squadService";
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -33,6 +34,23 @@ describe("squadService", () => {
     expect(mockedInvoke).toHaveBeenNthCalledWith(1, "get_tactics_blueprint_status", undefined);
     expect(mockedInvoke).toHaveBeenNthCalledWith(2, "get_tactics_blueprint_status", {
       playStyle: "HighPress",
+    });
+  });
+
+  /**
+   * Given a slot of the formation and a position of its line
+   * When the slot is moved
+   * Then the one set_slot_position command is asked, with the slot's index and the position's name.
+   */
+  it("moves a slot through the set_slot_position command", async () => {
+    mockedInvoke.mockResolvedValue({});
+
+    await setSlotPosition(6, "DefensiveMidfielder");
+
+    expect(mockedInvoke).toHaveBeenCalledWith("set_slot_position", {
+      careerToken: 0,
+      slotIndex: 6,
+      position: "DefensiveMidfielder",
     });
   });
 

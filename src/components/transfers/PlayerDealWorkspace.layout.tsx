@@ -2,7 +2,7 @@ import { TransferBudgetCard } from "./TransferBudgetCard";
 import type { ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { PlayerData, TeamData } from "../../store/gameStore";
+import type { GamePlayerData, TeamData } from "../../store/gameStore";
 import { countryName } from "../../lib/countries";
 import { calcAge, formatVal, formatWeeklyWage, getTeamName } from "../../lib/helpers";
 import { type VisibleFigures, visibleRatingText, visibleWageText } from "../../lib/playerKnowledge";
@@ -44,13 +44,13 @@ export function DealWorkspaceHeader({
   transferWindowSummary,
   onClose,
 }: {
-  player: PlayerData;
+  player: GamePlayerData;
   teams: TeamData[];
   transferWindowSummary: string;
   onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
-  const teamName = player.team_id ? getTeamName(teams, player.team_id) : t("common.freeAgent");
+  const teamName = getTeamName(teams, player.team_id, t);
   const age = calcAge(player.date_of_birth);
   return (
     <header className="shrink-0 border-b border-gray-200 bg-white px-4 py-3 shadow-sm dark:shadow-sm dark:border-navy-600 dark:bg-navy-800">
@@ -169,7 +169,7 @@ export function DealWorkspaceFacts({
   myTeam,
   offeredWage,
 }: {
-  player: PlayerData;
+  player: GamePlayerData;
   /** His rating and current wage as the club may see them. */
   figures: VisibleFigures;
   myTeam: TeamData | null;

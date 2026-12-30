@@ -1,4 +1,6 @@
-use crate::end_of_season::{is_league_complete, is_season_complete};
+use crate::end_of_season::{
+    club_league_tables, followed_club, is_league_complete, is_season_complete,
+};
 use crate::game::Game;
 use chrono::{Datelike, Duration, NaiveDate};
 use domain::league::League;
@@ -39,10 +41,26 @@ pub fn derive_season_context(game: &Game) -> SeasonContext {
         phase,
         season_start: season_start.map(format_date),
         season_end: season_end.map(format_date),
+        season_loan_end: last_league_day(game, league)
+            .and_then(|end| end.succ_opt())
+            .map(format_date),
         days_until_season_start,
         transfer_window,
         season_complete: is_season_complete(game),
     }
+}
+
+/// The last day on the followed club's league calendar, played or still to come. A split season has
+/// two tables, and `league`, the one the screens show, may be the half already over.
+fn last_league_day(game: &Game, league: &League) -> Option<NaiveDate> {
+    let club_tables = followed_club(game)
+        .into_iter()
+        .flat_map(|club| club_league_tables(&game.competitions, club));
+
+    std::iter::once(league)
+        .chain(club_tables)
+        .filter_map(|table| league_boundary_date(table, Boundary::End))
+        .max()
 }
 
 #[derive(Copy, Clone)]
@@ -227,6 +245,51 @@ mod tests {
         assert_eq!(context.season_start.as_deref(), Some("2026-08-01"));
     }
 
+    /// Given a league whose last match is on 23 May
+    /// When season context is derived
+    /// Then a season-long loan ends on the 24th, so the borrower has the player for that match
+    #[test]
+    fn a_season_long_loan_ends_the_day_after_the_last_league_match() {
+        let mut league = make_league(vec![
+            make_fixture("f1", "2026-08-01", FixtureStatus::Scheduled, 1),
+            make_fixture("f2", "2027-05-23", FixtureStatus::Scheduled, 2),
+        ]);
+        league.id = "eng-d1".to_string();
+        league.participant_ids = vec!["team1".to_string(), "team2".to_string()];
+        let mut game = make_game((2026, 7, 10), None);
+        game.manager.hire("team1".to_string());
+        game.competitions = vec![league];
+
+        let context = derive_season_context(&game);
+
+        assert_eq!(context.season_end.as_deref(), Some("2027-05-23"));
+        assert_eq!(context.season_loan_end.as_deref(), Some("2027-05-24"));
+    }
+
+    /// Given a split season whose opening half is over and whose closing half, to 6 December, is
+    /// only scheduled
+    /// When season context is derived
+    /// Then a season-long loan ends on the 7th, the day after the closing half
+    #[test]
+    fn a_season_long_loan_in_a_split_season_runs_to_the_end_of_the_closing_half() {
+        let half = |id: &str, date: &str, status: FixtureStatus| {
+            let mut league = make_league(vec![make_fixture(id, date, status, 1)]);
+            league.id = id.to_string();
+            league.participant_ids = vec!["team1".to_string(), "team2".to_string()];
+            league
+        };
+        let mut game = make_game((2026, 6, 15), None);
+        game.manager.hire("team1".to_string());
+        game.competitions = vec![
+            half("apertura", "2026-05-31", FixtureStatus::Completed),
+            half("clausura", "2026-12-06", FixtureStatus::Scheduled),
+        ];
+
+        let context = derive_season_context(&game);
+
+        assert_eq!(context.season_loan_end.as_deref(), Some("2026-12-07"));
+    }
+
     /// Given a manager who has never had a club, and a league sitting in the legacy mirror
     /// When season context is derived
     /// Then it is the default: a never-employed manager follows no division
@@ -281,6 +344,7 @@ mod tests {
                 report: None,
                 home_penalties: None,
                 away_penalties: None,
+                expected_points: None,
             }),
             ..Default::default()
         }
@@ -482,5 +546,37 @@ mod tests {
 
         assert_eq!(context.phase, SeasonPhase::PostSeason);
         assert_eq!(context.season_end.as_deref(), Some("2026-08-08"));
+    }
+}
+
+#[cfg(test)]
+mod date_tests {
+    use super::derive_season_context;
+    use crate::schedule::generate_league;
+    use crate::test_support::game_with_user_at_user;
+
+    /// Given a league that opened on leap day, when its next transfer window is
+    /// shown, then the next opener is clamped without moving this season's bounds.
+    #[test]
+    fn the_next_window_counts_thirty_days_either_side_of_the_clamped_opener() {
+        let mut game = game_with_user_at_user(vec![], vec![]);
+        game.clock.current_date = "2025-01-01T00:00:00Z".parse().unwrap();
+        game.league = Some(generate_league(
+            "League",
+            2024,
+            &["user".into(), "away".into()],
+            "2024-02-29T00:00:00Z".parse().unwrap(),
+        ));
+        let context = derive_season_context(&game);
+        assert_eq!(context.season_start.as_deref(), Some("2024-02-29"));
+        assert_eq!(context.season_end.as_deref(), Some("2024-03-07"));
+        assert_eq!(
+            context.transfer_window.opens_on.as_deref(),
+            Some("2025-01-29")
+        );
+        assert_eq!(
+            context.transfer_window.closes_on.as_deref(),
+            Some("2025-03-30")
+        );
     }
 }

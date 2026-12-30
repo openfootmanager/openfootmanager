@@ -6,20 +6,42 @@ import type { GameStateData, PlayerData, TeamData } from "../../store/gameStore"
 import {
   type BidNegotiationStatusData,
   getBidNegotiationStatus,
+  getResumedTransferFeedback,
   makeTransferBid,
   previewTransferBidFinancialImpact,
 } from "../../services/transfersService";
 import { useTransferBidFlow } from "./useTransferBidFlow";
 import { createSeasonContext } from "../../test-utils/factories";
+import { useSettingsStore } from "../../store/settingsStore";
 
 vi.mock("../../services/transfersService", () => ({
   getBidNegotiationStatus: vi.fn(),
+  getResumedTransferFeedback: vi.fn(),
   makeTransferBid: vi.fn(),
   previewTransferBidFinancialImpact: vi.fn(),
 }));
 
 const mockedMakeTransferBid = vi.mocked(makeTransferBid);
 const mockedNegotiationStatus = vi.mocked(getBidNegotiationStatus);
+const mockedResumed = vi.mocked(getResumedTransferFeedback);
+
+function pendingAnswer() {
+  let release!: () => void;
+  const ready = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { ready, release };
+}
+
+const resumedFeedback = {
+  mood: "guarded" as const,
+  headline_key: "transfers.resumeNegotiationHeadline",
+  detail_key: "transfers.resumeNegotiationDetail",
+  tension: 7,
+  patience: 93,
+  round: 2,
+  params: { fee: "1150000" },
+};
 
 const noNegotiation: BidNegotiationStatusData = {
   offer_id: null,
@@ -221,6 +243,7 @@ function HookHarness({
       </button>
       <output aria-label="live-round">{activeBidOffer?.negotiation_round ?? "none"}</output>
       <output aria-label="feedback">{bidFeedback?.headline_key ?? "none"}</output>
+      <output aria-label="tension">{bidFeedback?.tension ?? "none"}</output>
       <output aria-label="has-existing">{String(hasExistingOffer)}</output>
       <output aria-label="resume-on">{talksResumeOn ?? "none"}</output>
       <output aria-label="submit-disabled">{String(bidSubmitDisabled)}</output>
@@ -259,6 +282,8 @@ describe("useTransferBidFlow", (): void => {
     mockedPreviewTransferBidFinancialImpact.mockResolvedValue(previewAnswer());
     mockedNegotiationStatus.mockReset();
     mockedNegotiationStatus.mockResolvedValue(noNegotiation);
+    mockedResumed.mockReset();
+    mockedResumed.mockResolvedValue(resumedFeedback);
   });
 
   /**
@@ -450,7 +475,7 @@ describe("useTransferBidFlow", (): void => {
 
     expect(screen.getByLabelText("feedback")).toHaveTextContent("none");
     expect(screen.getByLabelText("live-round")).toHaveTextContent("4");
-    expect((screen.getByLabelText("Bid amount") as HTMLInputElement).value).toBe("2.0");
+    expect((screen.getByLabelText("Bid amount") as HTMLInputElement).value).toBe("2");
   });
 
   /**
@@ -555,6 +580,73 @@ describe("useTransferBidFlow", (): void => {
     );
   });
 
+  /**
+   * Given a live negotiation on the player
+   * When a bid starts before status or before resumed feedback arrives
+   * Then only the bid's answer is shown. Without a bid the panel shows the saved numbers.
+   */
+  it.each([
+    ["shows the backend's numbers for a resumed negotiation", "no bid", "7"],
+    ["keeps a bid's answer when the earlier signal arrives late", "late feedback", "60"],
+    ["keeps a bid's answer when opening status arrives during submission", "late status", "60"],
+  ])("%s", async (_name, timing, tension): Promise<void> => {
+    const status = pendingAnswer();
+    const bid = pendingAnswer();
+    const resumed = pendingAnswer();
+    mockedNegotiationStatus.mockImplementation(async () => {
+      await status.ready;
+      return { offer_id: "offer-1", continues_talks: true, talks_resume_on: null };
+    });
+    const target = createPlayer({
+      transfer_offers: [
+        {
+          id: "offer-1",
+          from_team_id: "team-1",
+          fee: 900000,
+          wage_offered: 0,
+          last_manager_fee: 900000,
+          negotiation_round: 2,
+          suggested_counter_fee: 1150000,
+          status: "Pending",
+          date: "2026-08-01",
+        },
+      ],
+    });
+    const gameState = createGameState([target]);
+    mockedResumed.mockReturnValue(resumed.ready.then(() => resumedFeedback));
+    mockedMakeTransferBid.mockImplementation(async () => {
+      await bid.ready;
+      return {
+        decision: "counter_offer" as const,
+        suggested_fee: 1200000,
+        is_terminal: false,
+        feedback: { ...resumedFeedback, tension: 60, round: 3 },
+        game: gameState,
+      };
+    });
+
+    render(<HookHarness gameState={gameState} target={target} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    if (timing !== "late status") {
+      await act(async () => status.release());
+      expect(mockedResumed).toHaveBeenCalledWith(target.id, "offer-1");
+    }
+    if (timing !== "no bid") {
+      await waitFor(() =>
+        expect(screen.getByLabelText("submit-disabled")).toHaveTextContent("false"),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+      expect(mockedMakeTransferBid).toHaveBeenCalledOnce();
+      if (timing === "late status") await act(async () => status.release());
+      await act(async () => bid.release());
+      expect(screen.getByLabelText("tension")).toHaveTextContent("60");
+    }
+    await act(async () => resumed.release());
+
+    expect(screen.getByLabelText("tension")).toHaveTextContent(tension);
+    if (timing === "late status") expect(mockedResumed).not.toHaveBeenCalled();
+  });
+
   it("keeps the acceptance state visible so the modal does not auto-close", async (): Promise<void> => {
     const target = createPlayer();
     const gameState = createGameState([target]);
@@ -623,5 +715,272 @@ describe("useTransferBidFlow", (): void => {
     });
 
     expect(screen.getByLabelText("Bid amount")).toHaveValue("0.65");
+  });
+
+  /**
+   * Given a player the club values at €794,000 and another at €30,000
+   * When the bid panel opens on each
+   * Then the amount is exactly that value in millions (0.794, 0.03), not rounded to a tenth of a
+   *      million (0.8, and 0.0 which no bid can be made from), and a bid made without touching it
+   *      is for the euros shown.
+   */
+  it.each([
+    [794000, "0.794"],
+    [30000, "0.03"],
+    [1000000, "1"],
+    [12500000, "12.5"],
+  ])("opens at the exact market value: %i euros reads %s million", async (euros, shown) => {
+    const target = createPlayer({ market_value: euros });
+    const gameState = createGameState([target]);
+    mockedMakeTransferBid.mockResolvedValue({
+      decision: "accepted",
+      suggested_fee: null,
+      is_terminal: true,
+      feedback: {
+        mood: "firm",
+        headline_key: "transfers.transferFeedbackCounterHeadline",
+        detail_key: "transfers.transferFeedbackCounterDetail",
+        tension: 40,
+        patience: 60,
+        round: 1,
+        params: {},
+      },
+      game: gameState,
+    });
+
+    render(<HookHarness gameState={gameState} target={target} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+
+    expect(screen.getByLabelText("Bid amount")).toHaveValue(shown);
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    await waitFor((): void => {
+      expect(mockedMakeTransferBid).toHaveBeenCalledWith(target.id, euros);
+    });
+  });
+
+  /**
+   * Given a club that counters with €1,234,567
+   * When the counter comes back
+   * Then the amount keeps every euro of it (1.234567), so resubmitting it asks for what was
+   *      suggested and not €4,567 less.
+   */
+  it("pre-fills a counter-offer suggestion without rounding it", async (): Promise<void> => {
+    const target = createPlayer();
+    const gameState = createGameState([target]);
+    mockedMakeTransferBid.mockResolvedValue({
+      decision: "counter_offer",
+      suggested_fee: 1234567,
+      is_terminal: false,
+      feedback: {
+        mood: "firm",
+        headline_key: "transfers.transferFeedbackCounterHeadline",
+        detail_key: "transfers.transferFeedbackCounterDetail",
+        tension: 40,
+        patience: 60,
+        round: 1,
+        params: {},
+      },
+      game: gameState,
+    });
+
+    render(<HookHarness gameState={gameState} target={target} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    await waitFor((): void => {
+      expect(screen.getByLabelText("bid-result")).toHaveTextContent("counter_offer");
+    });
+
+    expect(screen.getByLabelText("Bid amount")).toHaveValue("1.234567");
+  });
+
+  /**
+   * Given a live negotiation whose club suggested €1,234,567 over its own €987,654, and another
+   *       with no suggestion and a stored fee of €1,234,567
+   * When the panel opens on each and the bid is submitted untouched
+   * Then the amount is the suggestion, or the stored fee without one, to the euro (1.234567), and
+   *      the bid sent is for those euros.
+   */
+  it.each([
+    [1234567, 987654, "1.234567", 1234567],
+    [null, 1234567, "1.234567", 1234567],
+  ])(
+    "resumes at the exact amount: suggestion %s over a stored fee of %s",
+    async (suggested, storedFee, shown, sent): Promise<void> => {
+      mockedNegotiationStatus.mockResolvedValue({
+        offer_id: "offer-1",
+        continues_talks: true,
+        talks_resume_on: null,
+      });
+      const target = createPlayer({
+        transfer_offers: [
+          {
+            id: "offer-1",
+            from_team_id: "team-1",
+            fee: storedFee,
+            wage_offered: 0,
+            last_manager_fee: null,
+            negotiation_round: 2,
+            suggested_counter_fee: suggested,
+            status: "Pending",
+            date: "2026-08-01",
+          },
+        ],
+      });
+      const gameState = createGameState([target]);
+      mockedMakeTransferBid.mockResolvedValue({
+        decision: "accepted",
+        suggested_fee: null,
+        is_terminal: true,
+        feedback: {
+          mood: "firm",
+          headline_key: "transfers.transferFeedbackCounterHeadline",
+          detail_key: "transfers.transferFeedbackCounterDetail",
+          tension: 40,
+          patience: 60,
+          round: 1,
+          params: {},
+        },
+        game: gameState,
+      });
+
+      render(<HookHarness gameState={gameState} target={target} />);
+      fireEvent.click(screen.getByRole("button", { name: "Open" }));
+
+      await waitFor((): void => {
+        expect(screen.getByLabelText("Bid amount")).toHaveValue(shown);
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+      await waitFor((): void => {
+        expect(mockedMakeTransferBid).toHaveBeenCalledWith(target.id, sent);
+      });
+    },
+  );
+
+  /**
+   * Given a manager who chose pounds and a player the club values at €1,290,004 (a figure
+   *       £1,109,403 does not convert back to: that round trip loses a euro)
+   * When the bid panel opens and the amount is submitted untouched
+   * Then the input reads the value in pounds (1.109403), not euros, and the bid sent is the stored
+   *      €1,290,004 rather than the €1,290,003 a round trip would send.
+   */
+  it("opens at the market value in the chosen currency and sends the stored euros", async (): Promise<void> => {
+    const currencies = {
+      EUR: { code: "EUR", symbol: "€", exchange_rate: 1 },
+      GBP: { code: "GBP", symbol: "£", exchange_rate: 0.86 },
+    } as const;
+    useSettingsStore.setState((state) => ({
+      settings: { ...state.settings, currency: "GBP" },
+      currency: currencies.GBP,
+      supportedCurrencies: currencies,
+    }));
+
+    try {
+      const target = createPlayer({ market_value: 1_290_004 });
+      const gameState = createGameState([target]);
+      mockedMakeTransferBid.mockResolvedValue({
+        decision: "accepted",
+        suggested_fee: null,
+        is_terminal: true,
+        feedback: {
+          mood: "firm",
+          headline_key: "transfers.transferFeedbackAcceptedHeadline",
+          detail_key: "transfers.transferFeedbackAcceptedDetail",
+          tension: 40,
+          patience: 60,
+          round: 1,
+          params: {},
+        },
+        game: gameState,
+      });
+
+      render(<HookHarness gameState={gameState} target={target} />);
+      fireEvent.click(screen.getByRole("button", { name: "Open" }));
+
+      expect(screen.getByLabelText("Bid amount")).toHaveValue("1.109403");
+      fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+      await waitFor((): void => {
+        expect(mockedMakeTransferBid).toHaveBeenCalledWith(target.id, 1_290_004);
+      });
+    } finally {
+      useSettingsStore.setState((state) => ({
+        settings: { ...state.settings, currency: "EUR" },
+        currency: currencies.EUR,
+        supportedCurrencies: currencies,
+      }));
+    }
+  });
+
+  /**
+   * Given a manager who chose pounds and types £1,000,000 into the bid input
+   * When the bid is submitted
+   * Then the backend is asked for the euros that buys (€1,162,791), not a million euros.
+   */
+  it("sends the euros a typed pound figure buys", async (): Promise<void> => {
+    const currencies = {
+      EUR: { code: "EUR", symbol: "€", exchange_rate: 1 },
+      GBP: { code: "GBP", symbol: "£", exchange_rate: 0.86 },
+    } as const;
+    useSettingsStore.setState((state) => ({
+      settings: { ...state.settings, currency: "GBP" },
+      currency: currencies.GBP,
+      supportedCurrencies: currencies,
+    }));
+
+    try {
+      const target = createPlayer();
+      const gameState = createGameState([target]);
+      mockedMakeTransferBid.mockResolvedValue({
+        decision: "accepted",
+        suggested_fee: null,
+        is_terminal: true,
+        feedback: {
+          mood: "firm",
+          headline_key: "transfers.transferFeedbackAcceptedHeadline",
+          detail_key: "transfers.transferFeedbackAcceptedDetail",
+          tension: 40,
+          patience: 60,
+          round: 1,
+          params: {},
+        },
+        game: gameState,
+      });
+
+      render(<HookHarness gameState={gameState} target={target} />);
+      fireEvent.click(screen.getByRole("button", { name: "Open" }));
+      fireEvent.change(screen.getByLabelText("Bid amount"), { target: { value: "1" } });
+      fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+
+      await waitFor((): void => {
+        expect(mockedMakeTransferBid).toHaveBeenCalledWith(target.id, 1_162_791);
+      });
+    } finally {
+      useSettingsStore.setState((state) => ({
+        settings: { ...state.settings, currency: "EUR" },
+        currency: currencies.EUR,
+        supportedCurrencies: currencies,
+      }));
+    }
+  });
+
+  /**
+   * Given a bid amount typed as 1e303 (a number of millions that is finite, and of euros that is not)
+   * When the panel has it and Submit is pressed
+   * Then Submit is disabled and no bid is sent.
+   */
+  it("sends nothing for an amount no number can hold", async (): Promise<void> => {
+    const target = createPlayer();
+    const gameState = createGameState([target]);
+
+    render(<HookHarness gameState={gameState} target={target} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    fireEvent.change(screen.getByLabelText("Bid amount"), { target: { value: "1e303" } });
+
+    await waitFor((): void => {
+      expect(screen.getByLabelText("submit-disabled")).toHaveTextContent("true");
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(mockedMakeTransferBid).not.toHaveBeenCalled();
   });
 });

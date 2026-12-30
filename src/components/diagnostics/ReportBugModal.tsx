@@ -9,11 +9,13 @@ import {
   reportUploadAvailable,
 } from "../../services/reportService";
 import { useGameStore } from "../../store/gameStore";
+import { useSettingsStore } from "../../store/settingsStore";
 import {
   EMPTY_DRAFT,
   type ReportDraft,
   composeReportText,
   describeCareer,
+  describeResolution,
   missingRequiredFields,
 } from "./ReportBugModal.helpers";
 import { Dialog } from "../ui";
@@ -23,22 +25,38 @@ import { ReportDialogHeader } from "./ReportDialogHeader";
 import { ReportDoneStep } from "./ReportDoneStep";
 import { ReportPreviewStep } from "./ReportPreviewStep";
 import { ReportSentStep } from "./ReportSentStep";
+import { usePackedReportBytes } from "./usePackedReportBytes";
 import { useReportSubmission } from "./useReportSubmission";
 
 type Step = "describe" | "preview" | "done" | "sent";
 
 interface ReportBugModalProps {
   onClose: () => void;
+  /** What the form opens with: empty, or prefilled after a crash (#569). */
+  initialDraft?: ReportDraft;
   /** Called when a report is accepted, even if the dialog was closed while it was being sent. */
   onUploaded?: () => void;
 }
 
-/** Whether OFMHub takes reports, and what this machine is; both fail closed. */
-function useReportEnvironment() {
+/**
+ * Whether OFMHub takes reports, and what this machine is; both fail closed. With online features
+ * off the hub is not asked at all (#583): that question is a network call like any other.
+ *
+ * The diagnostics are the preview the backend holds for the export and the upload to send, so
+ * without them nothing can leave: a failure says so, and `retryDiagnostics` asks again.
+ */
+function useReportEnvironment(onlineFeatures: boolean) {
   const [uploadAvailable, setUploadAvailable] = useState<boolean | null>(null);
   const [diagnostics, setDiagnostics] = useState<DiagnosticsReport | null>(null);
+  const [diagnosticsFailed, setDiagnosticsFailed] = useState(false);
+  const [diagnosticsAttempt, setDiagnosticsAttempt] = useState(0);
+  const retryDiagnostics = useCallback(() => setDiagnosticsAttempt((previous) => previous + 1), []);
 
   useEffect(() => {
+    if (!onlineFeatures) {
+      setUploadAvailable(false);
+      return;
+    }
     let cancelled = false;
     void reportUploadAvailable()
       .then((available) => {
@@ -48,20 +66,29 @@ function useReportEnvironment() {
         logError(`[report] could not tell whether uploads are available: ${String(error)}`);
         if (!cancelled) setUploadAvailable(false);
       });
+    return () => {
+      cancelled = true;
+    };
+  }, [onlineFeatures]);
+
+  // `diagnosticsAttempt` is in the dependencies only to ask again on a retry.
+  useEffect(() => {
+    let cancelled = false;
+    setDiagnosticsFailed(false);
     void collectDiagnostics()
       .then((report) => {
         if (!cancelled) setDiagnostics(report);
       })
       .catch((error: unknown) => {
-        // Not fatal: the report is still worth sending without the machine summary.
         logError(`[report] could not collect diagnostics: ${String(error)}`);
+        if (!cancelled) setDiagnosticsFailed(true);
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [diagnosticsAttempt]);
 
-  return { uploadAvailable, diagnostics };
+  return { uploadAvailable, diagnostics, diagnosticsFailed, retryDiagnostics };
 }
 
 /**
@@ -73,15 +100,22 @@ function useReportEnvironment() {
  * fallback whenever an upload fails.
  */
 
-export function ReportBugModal({ onClose, onUploaded }: ReportBugModalProps) {
+export function ReportBugModal({
+  onClose,
+  onUploaded,
+  initialDraft = EMPTY_DRAFT,
+}: ReportBugModalProps) {
   const { t } = useTranslation();
   const [step, setStep] = useState<Step>("describe");
-  const [draft, setDraft] = useState<ReportDraft>(EMPTY_DRAFT);
+  const [draft, setDraft] = useState<ReportDraft>(initialDraft);
   const [showErrors, setShowErrors] = useState(false);
   const [includeSave, setIncludeSave] = useState(false);
   const [consent, setConsent] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const { uploadAvailable, diagnostics } = useReportEnvironment();
+  const onlineFeatures = useSettingsStore((state) => state.settings.online_features);
+  const updateSettings = useSettingsStore((state) => state.updateSettings);
+  const { uploadAvailable, diagnostics, diagnosticsFailed, retryDiagnostics } =
+    useReportEnvironment(onlineFeatures);
 
   // Where the player was when it broke. The backend deliberately does not duplicate this: the
   // career lives here, and a second copy across the IPC boundary can disagree.
@@ -114,6 +148,18 @@ export function ReportBugModal({ onClose, onUploaded }: ReportBugModalProps) {
       careerLine,
     );
 
+  const packedReport = usePackedReportBytes(reportText(), step === "preview");
+  const reportBytes = packedReport.bytes;
+  const previewFailed = diagnosticsFailed || packedReport.failed;
+  const previewReading = !previewFailed && (diagnostics === null || reportBytes === null);
+  // The Retry button goes with the failure it answers, so the focus goes to the heading rather
+  // than out of the dialog.
+  const retryPreview = () => {
+    headingRef.current?.focus();
+    if (diagnosticsFailed) retryDiagnostics();
+    if (packedReport.failed) packedReport.retry();
+  };
+
   const submission = useReportSubmission(
     {
       draft,
@@ -128,9 +174,20 @@ export function ReportBugModal({ onClose, onUploaded }: ReportBugModalProps) {
   );
   const { working } = submission;
   const busy = working !== null;
-  const canUpload = uploadAvailable === true;
-  // Consent is to a list of files, so it cannot be given before that list has been read and shown.
-  const canConsent = diagnostics !== null && !busy;
+  const canUpload = onlineFeatures && uploadAvailable === true;
+  // The one-tap opt-in the maintainer allowed (#583): the player turns online features on for good,
+  // from the place where they find out they need them.
+  // The button unmounts as the setting turns on, so the focus would fall out of the dialog: it goes
+  // to the heading, then to the consent box once the hub says it takes reports.
+  const [optedInHere, setOptedInHere] = useState(false);
+  const turnOnlineOn = useCallback(() => {
+    setOptedInHere(true);
+    headingRef.current?.focus();
+    void updateSettings({ online_features: true });
+  }, [updateSettings]);
+  // Consent is to the files and the sizes on screen, so it cannot be given before every one of
+  // them has been read and shown: the list, and the size of what the player wrote (#1664).
+  const canConsent = diagnostics !== null && reportBytes !== null && !busy;
 
   // Leaving during an export would let it finish and open the browser on a report the player had
   // just dismissed. An upload is safe to leave: the backend finishes it and records the code.
@@ -140,10 +197,12 @@ export function ReportBugModal({ onClose, onUploaded }: ReportBugModalProps) {
   }, [working, onClose]);
 
   // The backend keeps the first build so a retry resends the same bytes; once the dialog is gone
-  // that copy, which may hold the save, must go too.
+  // that copy, which may hold the save, must go too, with the preview it was built from.
+  const shownSnapshot = useRef<string | null>(null);
+  shownSnapshot.current = diagnostics?.snapshot_id ?? null;
   useEffect(
     () => () => {
-      void discardPreparedReport().catch((error: unknown) => {
+      void discardPreparedReport(shownSnapshot.current).catch((error: unknown) => {
         logError(`[report] could not discard the prepared report: ${String(error)}`);
       });
     },
@@ -172,6 +231,7 @@ export function ReportBugModal({ onClose, onUploaded }: ReportBugModalProps) {
 
   const handleBack = () => {
     setConsent(false);
+    setOptedInHere(false);
     submission.clearFailure();
     setStep("describe");
   };
@@ -205,18 +265,26 @@ export function ReportBugModal({ onClose, onUploaded }: ReportBugModalProps) {
         <ReportPreviewStep
           diagnostics={diagnostics}
           careerLine={careerLine}
+          reportBytes={reportBytes}
+          resolution={describeResolution(window.screen)}
           logBytes={logBytes}
           canAttachSave={canAttachSave}
           includeSave={includeSave}
           onIncludeSaveChange={changeIncludeSave}
           busy={busy}
           canUpload={canUpload}
+          onlineOff={!onlineFeatures}
+          onTurnOnlineOn={turnOnlineOn}
+          focusConsentOnArrival={optedInHere}
           consent={consent}
           canConsent={canConsent}
           onConsentChange={setConsent}
           failure={submission.failure}
           failureKind={submission.failureKind}
           failureDetail={submission.failureDetail}
+          previewFailed={previewFailed}
+          previewReading={previewReading}
+          onRetryPreview={retryPreview}
         />
       )}
       {step === "sent" && submission.receipt && <ReportSentStep receipt={submission.receipt} />}
@@ -228,7 +296,8 @@ export function ReportBugModal({ onClose, onUploaded }: ReportBugModalProps) {
         step={step}
         canUpload={canUpload}
         busy={busy}
-        canSend={consent}
+        canSend={consent && canConsent}
+        canSave={diagnostics !== null}
         onContinue={handleContinue}
         onCancel={requestClose}
         onSend={() => void submission.upload()}

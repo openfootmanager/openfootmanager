@@ -54,7 +54,7 @@ pub fn hall_of_fame_legends(game: &Game) -> Vec<HallOfFameLegend> {
 /// ladder (a blank id, from a save made before records named their competition, or a competition
 /// that has since left the ladder) keeps the old reading, first place, so a past title is never
 /// erased; the cost is that such a record cannot tell a second-division win from a title.
-fn is_league_title(tiers: &HashMap<&str, u32>, record: &TeamSeasonRecord) -> bool {
+pub(crate) fn is_league_title(tiers: &HashMap<&str, u32>, record: &TeamSeasonRecord) -> bool {
     record.league_position == 1
         && tiers
             .get(record.competition_id.as_str())

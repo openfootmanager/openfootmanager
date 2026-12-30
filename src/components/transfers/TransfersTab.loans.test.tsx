@@ -52,12 +52,12 @@ import {
   routedResponses,
   transferTestTranslation,
 } from "./TransfersTab.testFixtures";
-import type { PlayerData } from "../../store/gameStore";
+import type { GamePlayerData } from "../../store/gameStore";
 
 describe("TransfersTab", (): void => {
-  let marketPlayers: PlayerData[] = [];
-  let listedPlayers: PlayerData[] = [];
-  let offeredPlayers: PlayerData[] = [];
+  let marketPlayers: GamePlayerData[] = [];
+  let listedPlayers: GamePlayerData[] = [];
+  let offeredPlayers: GamePlayerData[] = [];
   let routes: ReturnType<typeof routedResponses>;
   beforeEach(function resetMocks(): void {
     mockedInvoke.mockReset();
@@ -195,7 +195,7 @@ describe("TransfersTab", (): void => {
       expect(mockedInvoke).toHaveBeenCalledWith("make_loan_offer", {
         careerToken: 0,
         playerId: "loan-buy-target",
-        endDate: "2027-06-30",
+        endDate: "2027-06-01",
         wageContributionPct: 75,
         buyOptionFee: 1250000,
       });

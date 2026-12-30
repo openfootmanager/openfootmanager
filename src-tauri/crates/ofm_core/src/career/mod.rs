@@ -66,6 +66,8 @@ fn align_clock_to_club_season(game: &mut Game, team_id: &str) {
         rebuild_competitions_for_management_date(game, actual_start);
         game.national_teams.clear();
         ensure_multi_competition_foundations(game);
+        // Stints opened on the date the world was built on would start after the career opens.
+        crate::board_state::reconcile_open_stints(game);
     }
 }
 
@@ -142,6 +144,11 @@ pub fn begin_career(
     );
 
     upgrade_game_player_identities(game);
+    // The career's opening is the board's: a game put together from a world without the world
+    // build's last steps (the season harness's) has no forecast or mandate yet, and an edition
+    // already under way would otherwise never get one. After a world build this issues nothing.
+    crate::board_expectations::issue_missing_forecasts(game);
+    crate::board_expectations::issue_opening_mandates(game);
     Ok(stats_state)
 }
 

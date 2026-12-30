@@ -222,6 +222,7 @@ pub fn process_national_team_fixtures_due(game: &mut Game, today: &str) -> usize
             report: None,
             home_penalties: None,
             away_penalties: None,
+            expected_points: None,
         });
         game.world_history.apply_national_result(
             &crate::world_cup::nation_code_of_national_team(&home_id),

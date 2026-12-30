@@ -10,9 +10,11 @@ use ofm_core::game::Game;
 use ofm_core::state::StateManager;
 use serde_json::Value;
 
-/// `game` as JSON without its `revision`.
+/// `game` as JSON without its `revision`. It is the truthful form (`ofm_core::wire::truthful_value`):
+/// the game's own serializer is a reader's copy that writes every potential as 0, so a refused write
+/// that changed only a potential would compare equal.
 pub(crate) fn game_json(game: &Game) -> Value {
-    let mut value = serde_json::to_value(game).expect("a game serialises");
+    let mut value = ofm_core::wire::truthful_value(game).expect("a game serialises");
     if let Some(fields) = value.as_object_mut() {
         fields.remove("revision");
     }
@@ -58,6 +60,42 @@ mod tests {
 
         assert_eq!(game_json(&base), game_json(&bumped));
         assert_ne!(game_json(&base), game_json(&changed));
+    }
+
+    fn a_game_with_a_player_of_potential(potential: u8) -> Game {
+        let attributes = serde_json::from_value(serde_json::json!({
+            "pace": 50, "stamina": 50, "strength": 50, "agility": 50, "passing": 50,
+            "shooting": 50, "tackling": 50, "dribbling": 50, "defending": 50,
+            "positioning": 50, "vision": 50, "decisions": 50, "composure": 50,
+            "aggression": 50, "teamwork": 50, "leadership": 50,
+            "handling": 50, "reflexes": 50, "aerial": 50
+        }))
+        .expect("attributes");
+        let mut player = domain::player::Player::new(
+            "p1".to_string(),
+            "P".to_string(),
+            "P".to_string(),
+            "2000-01-01".to_string(),
+            "GB".to_string(),
+            domain::player::Position::Midfielder,
+            attributes,
+        );
+        player.potential = potential;
+        let mut game = game();
+        game.players.push(player);
+        game
+    }
+
+    /// Given two games that differ only in one player's potential (70 and 71)
+    /// When both are taken as JSON
+    /// Then they differ: the snapshot reads the truth, so a refused write that changed a potential
+    ///      is seen.
+    #[test]
+    fn a_snapshot_sees_a_change_of_potential() {
+        let before = a_game_with_a_player_of_potential(70);
+        let after = a_game_with_a_player_of_potential(71);
+
+        assert_ne!(game_json(&before), game_json(&after));
     }
 
     /// Given an installed game that a refused write has raised the revision of

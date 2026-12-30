@@ -6,10 +6,14 @@ import type { RatedPlayer } from "./RatedPlayer";
 import type { TeamCardColors } from "./TeamCardColors";
 
 /**
- * One club's squad: its average rating (the club card's rule) and its players, best rated
- * first, so the first eleven are its likely starting side.
+ * One club's squad: its Club OVR (the club card's rule) and its players, best rated first, so the
+ * first eleven are its likely starting side.
  */
-export type ClubSquadRatings = { team_id: string, average_rating: number, players: Array<RatedPlayer>, stadium_name: string, stadium_capacity: number, 
+export type ClubSquadRatings = { team_id: string, 
+/**
+ * None for a club that cannot field eleven.
+ */
+club_ovr: number | null, players: Array<RatedPlayer>, stadium_name: string, stadium_capacity: number, 
 /**
  * Integer euros, as held by the club.
  */
@@ -21,4 +25,8 @@ weekly_wage_budget: number,
 /**
  * Cash on hand in integer euros; may be negative.
  */
-balance: number, colors: TeamCardColors, founded_year: number, competitions: Array<ClubCompetition>, key_players: Array<KeyPlayer>, reputation_key: string, opening_expectation: OpeningExpectation, };
+balance: number, colors: TeamCardColors, founded_year: number, competitions: Array<ClubCompetition>, key_players: Array<KeyPlayer>, reputation_key: string, 
+/**
+ * `None` for a club the board has set no mandate for.
+ */
+opening_expectation: OpeningExpectation | null, };

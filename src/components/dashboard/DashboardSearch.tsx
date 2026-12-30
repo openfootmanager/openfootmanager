@@ -12,7 +12,7 @@ import { useTranslation } from "react-i18next";
 
 import { getTeamName } from "../../lib/helpers";
 import { naturalPositionOf } from "../../lib/positions";
-import type { PlayerData, TeamData } from "../../store/gameStore";
+import type { GamePlayerData, TeamData } from "../../store/gameStore";
 import ContextMenu, { type ContextMenuItem } from "../ContextMenu";
 import {
   buildViewProfileMenuItem,
@@ -35,7 +35,7 @@ function keepFocusInSearch(event: MouseEvent): void {
 }
 
 function renderSearchResults(props: {
-  matchedPlayers: PlayerData[];
+  matchedPlayers: GamePlayerData[];
   matchedTeams: TeamData[];
   onSelectSearchPlayer: (playerId: string) => void;
   onSelectSearchTeam: (teamId: string) => void;
@@ -113,7 +113,7 @@ function renderSearchResults(props: {
                   <PlayerPositionBadge position={naturalPositionOf(player)} />
                   <span className="text-body font-medium text-fg">{player.full_name}</span>
                   <span className="ml-auto text-caption text-fg-subtle">
-                    {getTeamName(teams, player.team_id ?? "")}
+                    {getTeamName(teams, player.team_id, t)}
                   </span>
                 </button>
               </ContextMenu>
@@ -126,7 +126,7 @@ function renderSearchResults(props: {
 }
 
 interface DashboardSearchProps {
-  players: PlayerData[];
+  players: GamePlayerData[];
   teams: TeamData[];
   /** Whether the narrow header has opened the field (it folds to a button below 48rem). */
   expanded: boolean;

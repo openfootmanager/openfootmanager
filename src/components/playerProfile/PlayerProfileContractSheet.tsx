@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import type { PlayerData } from "../../store/gameStore";
+import type { GamePlayerData } from "../../store/gameStore";
 import { Button, Card, CardBody, CardHeader } from "../ui";
 import type { ContractHistoryRow } from "./PlayerProfile.contractHistory";
 import PlayerProfileContractDecisions from "./PlayerProfileContractDecisions";
@@ -10,7 +10,7 @@ import { SECTION, type TranslateFn } from "./contractSheetParts";
 import type { ContractSheetData } from "./useContractSheetData";
 
 export interface PlayerProfileContractSheetProps {
-  player: PlayerData;
+  player: GamePlayerData;
   /** The game's date, for the years left on his contract. */
   currentDate: string;
   /** The manager holds his contract (his own player, or the parent club's player on loan). */

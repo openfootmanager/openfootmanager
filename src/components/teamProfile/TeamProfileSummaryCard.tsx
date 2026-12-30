@@ -12,7 +12,7 @@ interface TeamProfileSummaryCardProps {
   isOwnTeam: boolean;
   viewModel: TeamProfileViewModel;
   /** The squad's average rating as the backend gives it; null when the club may not see it. */
-  averageRating: number | null;
+  clubOvr: number | null;
   t: TeamProfileTranslate;
 }
 
@@ -20,7 +20,7 @@ export default function TeamProfileSummaryCard({
   team,
   isOwnTeam,
   viewModel,
-  averageRating,
+  clubOvr,
   t,
 }: TeamProfileSummaryCardProps) {
   if (isOwnTeam) {
@@ -47,7 +47,11 @@ export default function TeamProfileSummaryCard({
             <InfoRow
               icon={<DollarSign className="w-4 h-4" />}
               label={t("teamProfile.totalWages")}
-              value={formatWeeklyWage(weeklyWageAmount(viewModel.totalWages), "compact")}
+              value={
+                viewModel.totalWages === null
+                  ? "–"
+                  : formatWeeklyWage(weeklyWageAmount(viewModel.totalWages), "compact")
+              }
             />
             <InfoRow
               icon={<DollarSign className="w-4 h-4" />}
@@ -82,7 +86,7 @@ export default function TeamProfileSummaryCard({
           />
           {/* A squad the club does not know shows the club's public standing instead of its
               average: never an average of the few players a scout has seen (maintainer, L2c). */}
-          {averageRating === null ? (
+          {clubOvr === null ? (
             <InfoRow
               icon={<Star className="w-4 h-4" />}
               label={t("manager.reputation")}
@@ -91,8 +95,8 @@ export default function TeamProfileSummaryCard({
           ) : (
             <InfoRow
               icon={<Trophy className="w-4 h-4" />}
-              label={t("teams.avgOvr")}
-              value={String(averageRating)}
+              label={t("clubRating.label")}
+              value={String(clubOvr)}
             />
           )}
         </div>

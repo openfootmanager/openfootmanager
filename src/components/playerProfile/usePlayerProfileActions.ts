@@ -3,7 +3,7 @@ import { getDeployedPosition } from "../squad/SquadTab.helpers";
 import { getRoleOptions } from "../../lib/playerRoles";
 import { naturalPositionOf } from "../../lib/positions";
 import { setPlayerRole as setPlayerRoleService } from "../../services/squadService";
-import type { GameStateData, PlayerData } from "../../store/gameStore";
+import type { GamePlayerData, GameStateData } from "../../store/gameStore";
 import type { PlayerRole } from "../../store/types";
 import { useFreeAgentContractFlow } from "../transfers/useFreeAgentContractFlow";
 import { useTransferBidFlow } from "../transfers/useTransferBidFlow";
@@ -13,7 +13,7 @@ import { useInitialModalIntent } from "./useInitialModalIntent";
 import { useScoutPlayerFlow } from "./useScoutPlayerFlow";
 
 interface UsePlayerProfileActionsArgs {
-  player: PlayerData;
+  player: GamePlayerData;
   gameState: GameStateData;
   isManagerOwnedProfile: boolean;
   hasAssistantManager: boolean;

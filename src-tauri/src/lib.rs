@@ -8,14 +8,26 @@ mod platform;
 mod release_channel;
 mod report;
 mod single_instance;
+mod updater;
 // Only the Linux tests change the environment (the session bus address, the graphics profile).
+#[cfg(test)]
+mod release_workflows;
 #[cfg(all(test, target_os = "linux"))]
 mod test_env;
 #[cfg(test)]
 mod workflow_yaml;
+pub use application::channel_switch::{ChannelSwitchPlan, SwitchOutcome, SwitchRoute};
+pub use application::updates::{UpdateOffer, UpdateRoute};
+pub use commands::channel_save_copy::ChannelSaveCopyOffer;
+pub use commands::channel_save_delete::{CareersPlayedOnThere, DeleteHereOutcome};
 pub use commands::finances::EnvelopeReallocationCommandResponse;
+pub use commands::jobs::JobApplicationResponse;
+pub use commands::package_editor::PackageProjectData;
+pub use commands::settings::KeptCareer;
 pub use commands::world_library::{WorldLibraryRow, WorldsLibrary};
 use commands::*;
+pub use crash::CrashNotice;
+pub use release_channel::ReleaseChannel;
 
 #[cfg(feature = "mcp")]
 mod mcp_server;
@@ -58,6 +70,9 @@ pub fn run() {
     let result = single_instance::guarded_builder(tauri::Builder::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        // Registered with no permission for the webview: checks go through Rust, behind the
+        // online-features gate (`updater`).
+        .plugin(updater::plugin())
         .plugin(
             tauri_plugin_log::Builder::new()
                 .level(log::LevelFilter::Info)
@@ -77,6 +92,8 @@ pub fn run() {
         )
         .manage(state_manager.clone())
         .manage(Arc::new(report::prepared::PreparedUploads::default()))
+        .manage(Arc::new(commands::report::PreviewedReport::default()))
+        .manage(updater::LaunchUpdate::default())
         .setup(move |app| {
             use tauri::Manager as TauriManager;
 
@@ -107,6 +124,12 @@ pub fn run() {
 
             let saves_dir = app_data_dir.join("saves");
             let mut save_manager = SaveManager::init(&saves_dir).map_err(std::io::Error::other)?;
+            // An unread save tried again at a listing is written back under the lock a copy from
+            // the other build takes, so the two never interleave (#1640).
+            match commands::channel_save_copy::DataFolders::of(app.handle()) {
+                Ok(folders) => save_manager.guard_index_writes_with(folders.lock_file()),
+                Err(error) => log::warn!("[setup] no import lock for the save index: {error}"),
+            }
 
             // Run legacy migration if old saves.db exists
             if db::legacy_migration::has_legacy_db(&app_data_dir) {
@@ -175,8 +198,8 @@ pub fn run() {
                                 options: auto_start.options.clone(),
                             },
                         )
-                        .and_then(|save_id| {
-                            save_id.ok_or_else(|| {
+                        .and_then(|career| {
+                            career.save_id.ok_or_else(|| {
                                 crate::commands::game::AUTO_START_NEEDS_CLUB_ERROR.to_string()
                             })
                         }) {
@@ -245,6 +268,7 @@ pub fn run() {
             write_temp_database,
             select_team,
             get_saves,
+            get_unread_save_files,
             load_game,
             get_active_game,
             get_career_stage,
@@ -268,6 +292,7 @@ pub fn run() {
             get_familiarity,
             get_tactics_lineup,
             get_manager_standing,
+            get_board_expectation,
             get_managers_page,
             get_squad,
             get_staff,
@@ -313,6 +338,7 @@ pub fn run() {
             set_training_schedule,
             get_training_focus_attributes,
             get_rating_tiers,
+            get_condition_bands,
             set_training_groups,
             set_player_training_focus,
             set_player_squad_role,
@@ -337,6 +363,7 @@ pub fn run() {
             exercise_loan_buy_option,
             preview_transfer_bid_financial_impact,
             get_bid_negotiation_status,
+            get_resumed_transfer_feedback,
             respond_to_offer,
             respond_to_loan_offer,
             counter_loan_offer,
@@ -348,6 +375,7 @@ pub fn run() {
             check_season_complete,
             advance_to_next_season,
             get_season_awards,
+            get_league_season_awards,
             get_followed_division,
             get_hall_of_fame_legends,
             get_hall_of_fame_champions,
@@ -361,6 +389,9 @@ pub fn run() {
             step_live_match,
             apply_match_command,
             get_match_snapshot,
+            get_live_player_status,
+            get_live_match_user_side,
+            get_roles_after_substitutions,
             finish_live_match,
             generate_player_portrait,
             prewarm_player_portraits,
@@ -386,6 +417,9 @@ pub fn run() {
             run_single_seeded_match,
             create_package_project,
             create_world_project,
+            suggest_package_id,
+            preview_participant_count,
+            default_archive_name,
             read_package_project,
             get_worlds_library,
             validate_package_project,
@@ -406,8 +440,17 @@ pub fn run() {
             commands::report::list_submitted_reports,
             commands::report::crash_notice,
             commands::report::dismiss_crash_notice,
-            commands::stable_save_copy::stable_save_copy_offer,
-            commands::stable_save_copy::answer_stable_save_copy_offer
+            commands::channel_save_copy::channel_save_copy_offer,
+            commands::channel_save_copy::answer_channel_save_copy_offer,
+            commands::channel_save_copy::channel_save_copy_plan,
+            commands::channel_save_copy::copy_other_channel_saves,
+            commands::channel_save_delete::careers_played_on_there,
+            commands::channel_save_delete::delete_career_played_on_there,
+            commands::updates::check_for_update,
+            commands::updates::install_update,
+            commands::updates::dismiss_update,
+            commands::updates::channel_switch_plan,
+            commands::updates::switch_channel
         ])
         .run(tauri::generate_context!());
 

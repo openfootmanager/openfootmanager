@@ -18,7 +18,10 @@ use ts_rs::TS;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub enum ObjectiveType {
     LeaguePosition,
+    /// The league points that meet the board's mandate whatever the table says (#1510).
+    LeaguePoints,
     Wins,
+    /// No longer set: kept so a save from before the mandates still loads its objectives.
     GoalsScored,
     FinancialStability,
 }
@@ -101,7 +104,12 @@ pub struct DayStart {
     pub bracket_fixtures: std::collections::HashSet<(String, String)>,
 }
 
+// `Game`'s JSON is written for a reader, never for the save (`crate::wire`), so the derived
+// serializer is wrapped: `impl Serialize for Game` below sets who the copy is for, then calls it.
+// `remote = "Self"` turns the derived `serialize`/`deserialize` into inherent functions for that.
+// A plain comment, not a doc comment: ts-rs would copy a doc comment into the generated `Game.ts`.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(remote = "Self")]
 pub struct Game {
     pub clock: GameClock,
     pub manager: Manager,
@@ -110,12 +118,18 @@ pub struct Game {
     #[serde(default)]
     pub managers: Vec<Manager>,
     pub teams: Vec<Team>,
+    /// Serialized without potential: the game's JSON only ever goes to a reader (`crate::wire`).
+    #[serde(serialize_with = "crate::wire::players_for_reader")]
+    #[ts(as = "Vec<crate::wire::ReaderPlayer>")]
     pub players: Vec<Player>,
     pub staff: Vec<Staff>,
+    /// Serialized with a youth report's prospects' potential left out, as `players` is.
+    #[serde(serialize_with = "crate::wire::messages_for_reader")]
     pub messages: Vec<InboxMessage>,
     #[serde(default)]
     pub news: Vec<NewsArticle>,
-    #[serde(default)]
+    #[serde(default, serialize_with = "crate::wire::competitions_for_reader")]
+    #[ts(as = "Vec<crate::wire::ReaderCompetition<'static>>")]
     pub competitions: Vec<League>,
     #[serde(default)]
     pub national_teams: Vec<NationalTeam>,
@@ -154,7 +168,7 @@ pub struct Game {
     /// because nothing in the UI reads it yet and it grows every season. Persistence is the
     /// `competition_edition_archive` table, not Game JSON.
     #[serde(skip)]
-    pub edition_archive: Vec<domain::edition_archive::CompletedEdition>,
+    pub edition_archive: domain::edition_archive::EditionArchive,
     /// Players who have stopped playing, frozen at retirement. Skipped on IPC serde like the
     /// edition archive: it only grows. Persistence is the `retired_players` table.
     #[serde(skip)]
@@ -270,8 +284,25 @@ pub struct Game {
     /// the season harness read it to check that it does.
     #[serde(skip)]
     pub squad_floor_top_ups: Vec<crate::squad_floor::SquadFloorTopUp>,
+    /// Manager stints and the club-edition forecasts the board keeps. Skipped on IPC serde like
+    /// the edition archive: nothing in the UI reads it. Persistence is the `game_meta.board_json`
+    /// column, not Game JSON.
+    #[serde(skip)]
+    pub board: domain::board::BoardState,
 }
 
+impl serde::Serialize for Game {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        crate::wire::serialize_game(self, serializer)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for Game {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        // The derived deserializer (`remote = "Self"`): a legacy JSON save reads as it always did.
+        Game::deserialize(deserializer)
+    }
+}
 impl Game {
     /// The manager in charge of `club_id`: one of the AI managers, or the user's own. None for a
     /// club without one, or an id no club has.
@@ -330,7 +361,7 @@ impl Game {
             available_staff_market_last_activity_date: None,
             vacant_team_days: HashMap::new(),
             world_history: WorldHistoryArchive::default(),
-            edition_archive: Vec::new(),
+            edition_archive: Default::default(),
             retired_players: Vec::new(),
             calendar_fingerprint: None,
             day_start: None,
@@ -351,6 +382,11 @@ impl Game {
             cash_journal: CashJournal::default(),
             cash_journal_dirty_ids: Vec::new(),
             squad_floor_top_ups: Vec::new(),
+            // A game made now has nothing to adopt: every step of `board_state` is already in.
+            board: domain::board::BoardState {
+                adoption_version: crate::board_state::CURRENT_ADOPTION_VERSION,
+                ..domain::board::BoardState::default()
+            },
         };
         game.promote_legacy_league();
         crate::football_identity::upgrade_game_football_identities(&mut game);
@@ -397,18 +433,26 @@ impl Game {
         // competition (#1296). One who has never had a club still mirrors the first competition:
         // the season's rollover reads the mirror and must not freeze, and the screens show him
         // nothing of it.
-        if let Some(mirrored) = self
-            .user_competition_index()
-            .map(|index| self.competitions[index].clone())
-            .or_else(|| {
-                crate::end_of_season::followed_club(self)
-                    .and_then(|club| crate::end_of_season::club_league_table(self, club))
-                    .cloned()
-            })
-            .or_else(|| self.competitions.first().cloned())
-        {
-            self.league = Some(mirrored);
+        if let Some(index) = self.mirror_competition_index() {
+            self.league = Some(self.competitions[index].clone());
         }
+    }
+
+    /// Index of the competition the legacy mirror shows: the user's club's competition, else the
+    /// followed club's ladder table, else the first competition. `None` when there are none.
+    ///
+    /// One selector for every writer of the mirror, so a rumour filed against it lands in the
+    /// competition the next sync will mirror (#1449).
+    pub(crate) fn mirror_competition_index(&self) -> Option<usize> {
+        self.user_competition_index()
+            .or_else(|| {
+                let club = crate::end_of_season::followed_club(self)?;
+                let table = crate::end_of_season::club_league_table(self, club)?;
+                self.competitions
+                    .iter()
+                    .position(|competition| competition.id == table.id)
+            })
+            .or((!self.competitions.is_empty()).then_some(0))
     }
 
     /// Every competition the world is actually playing, legacy saves included.
@@ -456,6 +500,31 @@ impl Game {
                     && (fixture.home_team_id == team_id || fixture.away_team_id == team_id)
             })
             .min_by(|a, b| a.date.cmp(&b.date).then(a.id.cmp(&b.id)))
+    }
+
+    /// Every fixture of the user's club, played or not, with the competition it belongs to, by date:
+    /// the matches the schedule screen shows the club in, across the competitions of the career's
+    /// scope. Empty when they manage nobody.
+    pub fn user_fixtures(&self) -> Vec<(&League, &domain::league::Fixture)> {
+        let Some(team_id) = self.manager.team_id.as_deref() else {
+            return Vec::new();
+        };
+        let mut fixtures: Vec<_> = self
+            .competitions_in_play()
+            .iter()
+            .filter(|competition| self.competition_selected(competition))
+            .flat_map(|competition| {
+                competition
+                    .fixtures
+                    .iter()
+                    .map(move |fixture| (competition, fixture))
+            })
+            .filter(|(_, fixture)| {
+                fixture.home_team_id == team_id || fixture.away_team_id == team_id
+            })
+            .collect();
+        fixtures.sort_by(|(_, a), (_, b)| a.date.cmp(&b.date).then(a.id.cmp(&b.id)));
+        fixtures
     }
 
     /// The only league a pre-competitions save has, if the user's club plays in it. `None` once
@@ -571,18 +640,22 @@ impl Game {
             .unwrap_or_else(|| team_id.to_string())
     }
 
+    /// Whether the career follows `competition` by its id; an empty list follows them all.
+    fn competition_selected(&self, competition: &League) -> bool {
+        self.active_competition_ids.is_empty()
+            || self.active_competition_ids.contains(&competition.id)
+    }
+
     /// Whether a competition falls within the player's active simulation scope.
     /// Empty scope sets mean "everything is active" (the legacy, unscoped game),
     /// so this stays backward compatible with worlds that never set a scope.
     pub fn competition_in_active_scope(&self, competition: &League) -> bool {
-        let competition_selected = self.active_competition_ids.is_empty()
-            || self.active_competition_ids.contains(&competition.id);
         let region_selected = self.active_region_ids.is_empty()
             || competition
                 .region_id
                 .as_ref()
                 .is_none_or(|region_id| self.active_region_ids.contains(region_id));
-        competition_selected && region_selected
+        self.competition_selected(competition) && region_selected
     }
 
     /// The set of team ids participating in an actively-simulated competition,
@@ -729,6 +802,43 @@ mod tests {
         game.manager.fire("2025-03-01");
     }
 
+    fn rumour_player(id: &str, team_id: &str) -> Player {
+        let mut player = Player::new(
+            id.to_string(),
+            id.to_string(),
+            id.to_string(),
+            "2000-01-01".to_string(),
+            "England".to_string(),
+            Position::Forward,
+            PlayerAttributes {
+                pace: 60,
+                stamina: 60,
+                strength: 60,
+                agility: 60,
+                passing: 60,
+                shooting: 60,
+                tackling: 60,
+                dribbling: 60,
+                defending: 60,
+                positioning: 60,
+                vision: 60,
+                decisions: 60,
+                composure: 60,
+                aggression: 60,
+                teamwork: 60,
+                leadership: 60,
+                handling: 30,
+                reflexes: 30,
+                aerial: 60,
+            },
+        );
+        player.team_id = Some(team_id.to_string());
+        player.market_value = 1_000_000;
+        player.morale = 70;
+        player.stage_contract_end(Some("2028-06-30".to_string()));
+        player
+    }
+
     fn mirrored(game: &Game) -> Option<&str> {
         game.league.as_ref().map(|league| league.id.as_str())
     }
@@ -785,6 +895,81 @@ mod tests {
         game.sync_legacy_league();
 
         assert_eq!(mirrored(&game), Some("first"));
+    }
+
+    /// Given a manager sacked from a club that played an opening and a closing table, and the
+    ///       stale mirror still holding the opening one
+    /// When the mirror is synced and the weekly rumour writer runs
+    /// Then the mirror follows the later table, and the new rumour is filed against that table,
+    ///      never the opening one.
+    #[test]
+    fn a_sacked_managers_mirror_follows_the_later_split_season_table() {
+        let mut game = two_division_world();
+        let mut opening = League::new(
+            "eng-opening".to_string(),
+            "Opening".to_string(),
+            1,
+            &["b1".to_string(), "b2".to_string()],
+        );
+        let mut closing = League::new(
+            "eng-closing".to_string(),
+            "Closing".to_string(),
+            1,
+            &["b1".to_string(), "b2".to_string()],
+        );
+        let completed = |competition: &str, id: &str, date: &str| domain::league::Fixture {
+            id: id.to_string(),
+            competition_id: competition.to_string(),
+            date: date.to_string(),
+            home_team_id: "b1".to_string(),
+            away_team_id: "b2".to_string(),
+            status: FixtureStatus::Completed,
+            ..Default::default()
+        };
+        opening.fixtures = vec![completed("eng-opening", "opening-1", "2025-01-15")];
+        closing.fixtures = vec![completed("eng-closing", "closing-1", "2025-05-20")];
+        let opening_mirror = opening.clone();
+        game.league = Some(opening.clone());
+        game.competitions = vec![opening, closing];
+        game.players.push(rumour_player("rumour-target", "b2"));
+        sack_from(&mut game, "b1");
+
+        assert_eq!(game.mirror_competition_index(), Some(1));
+        game.sync_legacy_league();
+
+        assert_eq!(mirrored(&game), Some("eng-closing"));
+
+        // Put the stale opening table back in the legacy mirror: the writer must choose the
+        // closing competition from the selector, not whatever the mirror happens to hold.
+        game.league = Some(opening_mirror);
+        let date = "2025-06-15T12:00:00Z";
+        let articles = crate::turn::generate_weekly_rumours_for_test(&mut game, "test", date);
+        let has_target = |league: &League| {
+            league
+                .transfer_rumours
+                .iter()
+                .any(|rumour| rumour.player_id == "rumour-target")
+        };
+
+        assert!(
+            has_target(&game.competitions[1]),
+            "the rumour is filed against the closing table: {:?}",
+            game.competitions[1].transfer_rumours
+        );
+        assert!(
+            game.league.as_ref().is_some_and(has_target),
+            "the synced mirror carries the same rumour"
+        );
+        assert!(
+            game.competitions[0].transfer_rumours.is_empty(),
+            "the opening table receives no rumour"
+        );
+        assert!(
+            articles
+                .iter()
+                .any(|article| article.id.contains("rumour-target")),
+            "the generated article is returned"
+        );
     }
 
     /// Given a save with no competitions and only the legacy league, and the manager hired there

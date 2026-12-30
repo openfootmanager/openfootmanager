@@ -1,12 +1,12 @@
 import { getContractRiskBadgeVariant } from "../../lib/contractUtils";
-import type { PlayerData } from "../../store/gameStore";
+import type { GamePlayerData } from "../../store/gameStore";
 import { Badge, Card, CardBody, CardHeader } from "../ui";
 import type { ContractHistoryRow } from "./PlayerProfile.contractHistory";
 import { formatPlayerWage, formatProfileDay, formatYearsLeft } from "./PlayerProfile.helpers";
 import { Row, SECTION, type TranslateFn } from "./contractSheetParts";
 
 interface PlayerProfileContractSummaryProps {
-  player: PlayerData;
+  player: GamePlayerData;
   /** The game's date, for the years left on his contract. */
   currentDate: string;
   isOwnContract: boolean;

@@ -78,7 +78,7 @@ function buildGameState(): GameStateData {
 function clubFacts(teamId: string, competitionIds: string[], overrides = {}) {
   return {
     team_id: teamId,
-    average_rating: 73,
+    club_ovr: 73,
     players: [{ player_id: "p1", ovr: 77 }],
     stadium_name: "Ground",
     stadium_capacity: 20_000,
@@ -97,7 +97,11 @@ function clubFacts(teamId: string, competitionIds: string[], overrides = {}) {
     })),
     key_players: [{ player_id: "p1", name: "J. Smith", position: "Striker", ovr: 77 }],
     reputation_key: "teamSelect.repAverage",
-    opening_expectation: { target_position: 10, label_key: "teamSelect.expectations.midTable" },
+    opening_expectation: {
+      target_position: 10,
+      points_floor: 47,
+      label_key: "teamSelect.expectations.midTable",
+    },
     ...overrides,
   };
 }

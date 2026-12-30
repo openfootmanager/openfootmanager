@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { GameStateData, PlayerData } from "../../store/gameStore";
+import type { GamePlayerData, GameStateData } from "../../store/gameStore";
 import { getErrorMessage, resolveTranslatedErrorMessage } from "../../utils/errorMessage";
 import { makeLoanOffer, type LoanOfferResponseData } from "../../services/transfersService";
 import {
@@ -10,6 +10,7 @@ import {
   type LoanPeriodOptionId,
   parseTransferFeeInput,
 } from "./TransfersTab.helpers";
+import { baseAmountForInput, type PrefilledMoney, prefillMoney } from "../../lib/valueFormatting";
 interface Input {
   gameState: GameStateData;
   loanRegistrationDate: string;
@@ -22,6 +23,11 @@ export function useLoanOfferFlow({
   onGameUpdate,
   transferWindowBlocksRegistration,
 }: Input) {
+  const loanDates = (contractEnd: string | null | undefined) => ({
+    today: loanRegistrationDate,
+    contractEnd,
+    seasonEnd: gameState.season_context.season_loan_end,
+  });
   // The id, not the player: read from the game state each render, so the dialog sees the player
   // as the game now has him rather than as he was when it opened.
   const [loanTargetId, setLoanTargetId] = useState<string | null>(null);
@@ -30,11 +36,12 @@ export function useLoanOfferFlow({
       ? null
       : (gameState.players.find((player) => player.id === loanTargetId) ?? null);
   const [loanPeriodId, setLoanPeriodId] = useState<LoanPeriodOptionId | "">(
-    getDefaultLoanPeriodId(loanRegistrationDate, null),
+    getDefaultLoanPeriodId(loanDates(null)),
   );
   const [loanWageContributionPct, setLoanWageContributionPct] = useState(100);
   const [loanBuyOptionEnabled, setLoanBuyOptionEnabled] = useState(false);
   const [loanBuyOptionFee, setLoanBuyOptionFee] = useState("");
+  const [loanBuyOptionPrefill, setLoanBuyOptionPrefill] = useState<PrefilledMoney | null>(null);
   const [loanLoading, setLoanLoading] = useState(false);
   const [loanError, setLoanError] = useState<string | null>(null);
   const [loanResult, setLoanResult] = useState<LoanOfferResponseData["decision"] | "error" | null>(
@@ -45,22 +52,24 @@ export function useLoanOfferFlow({
     endDate: string;
     buyOptionFee?: number | null;
   } | null>(null);
-  const openLoanOffer = (player: PlayerData) => {
+  const openLoanOffer = (player: GamePlayerData) => {
     setLoanTargetId(player.id);
-    setLoanPeriodId(getDefaultLoanPeriodId(loanRegistrationDate, player.contract_end));
+    setLoanPeriodId(getDefaultLoanPeriodId(loanDates(player.contract_end)));
     setLoanWageContributionPct(100);
     setLoanBuyOptionEnabled(false);
     setLoanBuyOptionFee("");
+    setLoanBuyOptionPrefill(null);
     setLoanError(null);
     setLoanResult(null);
     setLoanSuggestedTerms(null);
   };
   const closeLoanOffer = () => {
     setLoanTargetId(null);
-    setLoanPeriodId(getDefaultLoanPeriodId(loanRegistrationDate, null));
+    setLoanPeriodId(getDefaultLoanPeriodId(loanDates(null)));
     setLoanWageContributionPct(100);
     setLoanBuyOptionEnabled(false);
     setLoanBuyOptionFee("");
+    setLoanBuyOptionPrefill(null);
     setLoanError(null);
     setLoanResult(null);
     setLoanSuggestedTerms(null);
@@ -74,11 +83,15 @@ export function useLoanOfferFlow({
     setLoanSuggestedTerms(null);
 
     try {
+      // The dialog shows the chosen currency; the backend stores euros.
+      const requestedBuyOptionFee = loanBuyOptionEnabled
+        ? baseAmountForInput(loanBuyOptionFee, loanBuyOptionPrefill, parseTransferFeeInput)
+        : null;
       const response = await makeLoanOffer(
         loanTarget.id,
         selectedLoanPeriodOption.endDate,
         Math.max(0, Math.min(100, Math.round(loanWageContributionPct))),
-        loanBuyOptionEnabled ? parseTransferFeeInput(loanBuyOptionFee) : null,
+        requestedBuyOptionFee,
       );
       setLoanResult(response.decision);
       if (response.decision === "counter_offer") {
@@ -95,18 +108,20 @@ export function useLoanOfferFlow({
         if (response.suggested_end_date) {
           setLoanPeriodId(
             getLoanPeriodIdForEndDate(
-              loanRegistrationDate,
-              loanTarget.contract_end,
+              loanDates(loanTarget.contract_end),
               response.suggested_end_date,
             ),
           );
         }
         if (response.suggested_buy_option_fee !== null) {
           setLoanBuyOptionEnabled(true);
-          setLoanBuyOptionFee(formatTransferFeeInput(response.suggested_buy_option_fee));
+          const prefill = prefillMoney(response.suggested_buy_option_fee, formatTransferFeeInput);
+          setLoanBuyOptionFee(prefill.text);
+          setLoanBuyOptionPrefill(prefill);
         } else {
           setLoanBuyOptionEnabled(false);
           setLoanBuyOptionFee("");
+          setLoanBuyOptionPrefill(null);
         }
       }
       if (onGameUpdate) onGameUpdate(response.game);
@@ -121,7 +136,7 @@ export function useLoanOfferFlow({
     ? parseTransferFeeInput(loanBuyOptionFee)
     : null;
   const loanPeriodOptions = loanTarget
-    ? buildLoanPeriodOptions(loanRegistrationDate, loanTarget.contract_end)
+    ? buildLoanPeriodOptions(loanDates(loanTarget.contract_end))
     : [];
   const selectedLoanPeriodOption =
     loanPeriodOptions.find((option) => option.id === loanPeriodId && !option.disabled) ?? null;

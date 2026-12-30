@@ -2,6 +2,7 @@ import type { TOptions } from "i18next";
 
 import type { PlayerKnowledge, VisibleWage } from "../services/scoutingService";
 import type { PotentialOpinion } from "../store/generated/PotentialOpinion";
+import type { GamePlayerData, PlayerData } from "../store/types";
 
 type TranslateFn = (key: string, options?: TOptions) => string;
 
@@ -47,8 +48,10 @@ export interface KnowledgeRevisionInputs {
   /** The day the last season rolled over: a scout's report from before it is out of date, so the
    *  rollover alone must move the key. */
   rolloverOn?: string | null;
-  /** A profile's player's wage, last, so a renewal moves the key; none for a roster. */
-  wage?: number;
+  /** A new contract adds an entry even when neither its old nor its new wage is public. */
+  movementCount?: number;
+  /** Exact pay when available, last for the profile fixtures. */
+  wage?: number | null;
 }
 
 /** The key the club's knowledge and wage answers are asked again on when it changes. */
@@ -61,7 +64,8 @@ export function knowledgeRevision(inputs: KnowledgeRevisionInputs): string {
     inputs.managerClubId ?? "",
     inputs.seasonStart ?? "",
     inputs.rolloverOn ?? "",
-    inputs.wage ?? 0,
+    inputs.movementCount ?? 0,
+    inputs.wage ?? null,
   ]);
 }
 
@@ -77,11 +81,11 @@ export interface KnowledgeGame {
 /**
  * The knowledge revision of the game a screen shows: its career, date, manager's club and season
  * start, picked here once for every screen, plus a screen's own inputs (a profile's player's club
- * and wage).
+ * and contract).
  */
 export function gameKnowledgeRevision(
   game: KnowledgeGame,
-  screenInputs: Pick<KnowledgeRevisionInputs, "playerClubId" | "wage"> = {},
+  screenInputs: Pick<KnowledgeRevisionInputs, "playerClubId" | "movementCount" | "wage"> = {},
 ): string {
   return knowledgeRevision({
     careerToken: game.career_token,
@@ -106,6 +110,30 @@ export function knowsPlayerRating(knowledge: PlayerKnowledge): boolean {
   return knowledge.kind === "own" || knowledge.kind === "known";
 }
 
+/**
+ * A full player for the squad fallback needs both attributes and pay. A division rival
+ * has the former alone. The club's own players always come through: the game state hides only what the club
+ * cannot know, and it knows its own squad. For the screens that fall back on the game state while
+ * the squad is fetched.
+ */
+export function asKnownPlayer(player: GamePlayerData): PlayerData | null {
+  if (player.attributes === null || player.wage == null) return null;
+  return {
+    ...player,
+    attributes: player.attributes,
+    wage: player.wage,
+    ovr: player.ovr ?? undefined,
+  };
+}
+
+/** The full players available for the squad fallback, in order. */
+export function knownPlayers(players: GamePlayerData[]): PlayerData[] {
+  return players.flatMap((player) => {
+    const known = asKnownPlayer(player);
+    return known ? [known] : [];
+  });
+}
+
 /** Condition, morale and the exact wage are his club's business: only the club's own player shows them. */
 export function knowsPrivateState(knowledge: PlayerKnowledge): boolean {
   return knowledge.kind === "own";
@@ -124,4 +152,13 @@ const WONDERKID = "Wonderkid";
 export function visibleTraits(traits: string[], opinion: PotentialOpinion | null): string[] {
   const attributeTraits = traits.filter((trait) => trait !== WONDERKID);
   return opinion?.wonderkid ? [...attributeTraits, WONDERKID] : attributeTraits;
+}
+
+/**
+ * The traits a list row shows: his attribute traits only. Wonderkid is an opinion of his potential,
+ * and a list never carries one; the profile alone shows it, as the club's verdict
+ * (`visibleTraits`; maintainer, 1 Nov).
+ */
+export function traitsForLists(traits: string[]): string[] {
+  return traits.filter((trait) => trait !== WONDERKID);
 }

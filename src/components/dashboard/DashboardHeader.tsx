@@ -3,16 +3,15 @@ import {
   Calendar as CalendarIcon,
   ChevronDown,
   ChevronRight,
-  Loader2,
   Save,
   Search,
 } from "lucide-react";
 import { type JSX, type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { PlayerData, TeamData } from "../../store/gameStore";
+import type { GamePlayerData, TeamData } from "../../store/gameStore";
 import type { MatchModeType } from "../../hooks/useAdvanceTime";
-import { ThemeToggle } from "../ui";
+import { Spinner, ThemeToggle } from "../ui";
 import DashboardSearch from "./DashboardSearch";
 import { FOCUS_RING, MENU_FOCUS } from "./dashboardStyles";
 
@@ -35,7 +34,7 @@ interface DashboardHeaderProps {
   isSaving: boolean;
   matchMode: MatchModeType;
   /** Every player in the world: what the header search looks through. */
-  players: PlayerData[];
+  players: GamePlayerData[];
   modeMeta: Record<MatchModeType, DashboardMatchModeMeta>;
   onBack: () => void;
   onContinue: () => void;
@@ -79,7 +78,7 @@ function getSaveButtonLabel(
 
 function renderSaveButtonIcon(isSaving: boolean): JSX.Element {
   if (isSaving) {
-    return <Loader2 className="h-4 w-4 motion-safe:animate-spin" />;
+    return <Spinner decorative className="h-4 w-4 border-2 border-current" />;
   }
 
   return <Save className="h-4 w-4" />;

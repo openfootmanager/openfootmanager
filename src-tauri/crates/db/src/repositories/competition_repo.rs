@@ -1,4 +1,5 @@
 use crate::json_column::{self, Cell};
+use crate::stored_enum::{StoredEnum, stored_enum};
 use domain::league::{
     CompetitionRules, CompetitionScope, CompetitionState, CompetitionType, GroupState,
     KnockoutRoundState, StandingEntry,
@@ -8,44 +9,38 @@ use rusqlite::{Connection, params};
 const GAME_PERSISTENCE_LOAD_ERROR: &str = "be.error.gamePersistence.loadFailed";
 const GAME_PERSISTENCE_WRITE_ERROR: &str = "be.error.gamePersistence.writeFailed";
 
+stored_enum!(CompetitionType {
+    League => "League",
+    Cup => "Cup",
+    ContinentalClub => "ContinentalClub",
+    InternationalClub => "InternationalClub",
+    InternationalNation => "InternationalNation",
+    FriendlyCup => "FriendlyCup",
+});
+
+stored_enum!(CompetitionScope {
+    Domestic => "Domestic",
+    Regional => "Regional",
+    Continental => "Continental",
+    International => "International",
+});
+
 fn competition_type_to_string(kind: &CompetitionType) -> &'static str {
-    match kind {
-        CompetitionType::League => "League",
-        CompetitionType::Cup => "Cup",
-        CompetitionType::ContinentalClub => "ContinentalClub",
-        CompetitionType::InternationalClub => "InternationalClub",
-        CompetitionType::InternationalNation => "InternationalNation",
-        CompetitionType::FriendlyCup => "FriendlyCup",
-    }
+    kind.stored()
 }
 
 fn competition_scope_to_string(scope: &CompetitionScope) -> &'static str {
-    match scope {
-        CompetitionScope::Domestic => "Domestic",
-        CompetitionScope::Regional => "Regional",
-        CompetitionScope::Continental => "Continental",
-        CompetitionScope::International => "International",
-    }
+    scope.stored()
 }
 
+/// A name no variant has loads as a league.
 fn parse_competition_type(value: &str) -> CompetitionType {
-    match value {
-        "Cup" => CompetitionType::Cup,
-        "ContinentalClub" => CompetitionType::ContinentalClub,
-        "InternationalClub" => CompetitionType::InternationalClub,
-        "InternationalNation" => CompetitionType::InternationalNation,
-        "FriendlyCup" => CompetitionType::FriendlyCup,
-        _ => CompetitionType::League,
-    }
+    CompetitionType::from_stored(value).unwrap_or(CompetitionType::League)
 }
 
+/// A name no variant has loads as a domestic competition.
 fn parse_competition_scope(value: &str) -> CompetitionScope {
-    match value {
-        "Regional" => CompetitionScope::Regional,
-        "Continental" => CompetitionScope::Continental,
-        "International" => CompetitionScope::International,
-        _ => CompetitionScope::Domestic,
-    }
+    CompetitionScope::from_stored(value).unwrap_or(CompetitionScope::Domestic)
 }
 
 pub fn replace_competitions(
@@ -85,8 +80,8 @@ pub fn replace_competitions(
             .map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
 
         conn.execute(
-            "INSERT INTO competitions (id, name, kind, scope, season, region_id, country_id, required_region_ids_json, participant_ids_json, rules_json, fixtures_json, standings_json, groups_json, knockout_rounds_json, transfer_log_json, transfer_rumours_json, priority, berths_json, season_start_month, season_start_day, calendar_json, name_key)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22)",
+            "INSERT INTO competitions (id, name, kind, scope, season, region_id, country_id, required_region_ids_json, participant_ids_json, rules_json, fixtures_json, standings_json, groups_json, knockout_rounds_json, transfer_log_json, transfer_rumours_json, priority, berths_json, season_start_month, season_start_day, calendar_json, name_key, logo)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23)",
             params![
                 competition.id,
                 competition.name,
@@ -110,6 +105,7 @@ pub fn replace_competitions(
                 competition.season_start_day as i64,
                 calendar_json,
                 competition.name_key,
+                competition.logo,
             ],
         )
         .map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
@@ -120,7 +116,7 @@ pub fn replace_competitions(
 
 pub fn load_competitions(conn: &Connection) -> Result<Vec<CompetitionState>, String> {
     let mut stmt = match conn.prepare(
-        "SELECT id, name, kind, scope, season, region_id, country_id, required_region_ids_json, participant_ids_json, rules_json, fixtures_json, standings_json, groups_json, knockout_rounds_json, transfer_log_json, transfer_rumours_json, priority, berths_json, season_start_month, season_start_day, calendar_json, name_key
+        "SELECT id, name, kind, scope, season, region_id, country_id, required_region_ids_json, participant_ids_json, rules_json, fixtures_json, standings_json, groups_json, knockout_rounds_json, transfer_log_json, transfer_rumours_json, priority, berths_json, season_start_month, season_start_day, calendar_json, name_key, logo
          FROM competitions
          ORDER BY priority ASC, season DESC, name ASC",
     ) {
@@ -211,6 +207,7 @@ pub fn load_competitions(conn: &Connection) -> Result<Vec<CompetitionState>, Str
                 season_start_month: row.get::<_, i64>(18).unwrap_or(8) as u8,
                 season_start_day: row.get::<_, i64>(19).unwrap_or(1) as u8,
                 name_key: row.get(21)?,
+                logo: row.get(22)?,
             })
         })
         .map_err(|_| GAME_PERSISTENCE_LOAD_ERROR.to_string())?;
@@ -233,6 +230,21 @@ pub(crate) fn needs_calendar_backfill(conn: &Connection) -> Result<bool, String>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Given a stored name no variant has (a newer save's, or damaged)
+    /// When it is read
+    /// Then it loads as the default this repository names, so the save still opens.
+    #[test]
+    fn a_competition_name_no_variant_has_loads_as_the_default() {
+        assert_eq!(
+            parse_competition_type("NoSuchType"),
+            CompetitionType::League
+        );
+        assert_eq!(
+            parse_competition_scope("NoSuchScope"),
+            CompetitionScope::Domestic
+        );
+    }
     use crate::game_database::GameDatabase;
     use domain::league::League;
 
@@ -493,6 +505,22 @@ mod tests {
         assert_eq!(by_id("eng-d2").priority, 1);
     }
 
+    /// Given a competition carrying an authored badge
+    /// When it is written and read back
+    /// Then the logo survives the positional round trip, like every other column.
+    #[test]
+    fn an_authored_logo_survives_a_round_trip() {
+        let database = GameDatabase::open_in_memory().expect("an in-memory database");
+        let connection = database.conn();
+
+        let mut competition = division("eng-d1", 0, &["a1", "a2"]);
+        competition.logo = Some("pkg/assets/images/league.png".to_string());
+        replace_competitions(connection, &[competition.clone()]).expect("the write");
+
+        let loaded = load_competitions(connection).expect("the reload");
+        assert_eq!(loaded[0].logo, competition.logo);
+    }
+
     /// A competition retired at rollover — a World Cup edition, a cup that no
     /// longer exists — must not come back on the next load. `replace_` is a
     /// delete-then-insert, and this is what says so.
@@ -603,6 +631,37 @@ mod tests {
             assert_eq!(value["calendar"]["league_legs"], 1);
             assert_eq!(value["calendar"]["season"]["division"]["phase"], "closing");
         }
+    }
+    /// Given a competition's league result judged against what each side was expected to take
+    /// When the competitions are replaced and loaded back
+    /// Then the expectation comes back whole (#1509)
+    #[test]
+    fn a_competition_results_expected_points_survive_a_save() {
+        let db = GameDatabase::open_in_memory().unwrap();
+        let mut competition = calendar_sample();
+        let expected = domain::league::ExpectedPoints {
+            home: 2.012,
+            away: 0.744,
+            home_stint: Some(3),
+            away_stint: None,
+        };
+        competition.fixtures[0]
+            .result
+            .as_mut()
+            .unwrap()
+            .expected_points = Some(expected.clone());
+
+        replace_competitions(db.conn(), &[competition]).unwrap();
+        let loaded = load_competitions(db.conn()).unwrap();
+
+        assert_eq!(
+            loaded[0].fixtures[0]
+                .result
+                .as_ref()
+                .unwrap()
+                .expected_points,
+            Some(expected)
+        );
     }
     /// Given tip-era SQLite JSON, when loaded and replaced, then the ordinal survives the rename.
     #[test]

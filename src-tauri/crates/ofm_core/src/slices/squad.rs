@@ -1,5 +1,6 @@
 use crate::game::Game;
 use crate::match_day_eligibility::match_day_eligible_players;
+use crate::roster::young_enough_for_youth_academy;
 use crate::training::{ConditionStatus, condition_status};
 use domain::player::Player;
 use serde::Serialize;
@@ -13,6 +14,9 @@ pub struct SquadPlayer {
     pub player: Player,
     #[serde(default)]
     pub match_day_eligible: bool,
+    /// Whether he is young enough for the youth academy today (`roster`'s one age rule).
+    #[serde(default)]
+    pub youth_age_eligible: bool,
     /// The band the player's condition is in, with the word and tone the screens show it in.
     pub condition_status: ConditionStatus,
 }
@@ -41,13 +45,17 @@ pub fn query_squad(game: &Game, team_id: &str) -> Result<Vec<SquadPlayer>, Strin
         .into_iter()
         .map(|p| p.id.as_str())
         .collect();
+    let today = game.clock.current_date.date_naive();
     Ok(game
         .players
         .iter()
         .filter(|p| p.team_id.as_deref() == Some(team_id))
         .map(|p| SquadPlayer {
-            player: p.clone(),
+            // A copy for the screens: never the potential (`crate::wire`).
+            player: crate::wire::without_potential(p.clone()),
             match_day_eligible: eligible.contains(p.id.as_str()),
+            youth_age_eligible: young_enough_for_youth_academy(&p.date_of_birth, today)
+                .unwrap_or(false),
             condition_status: condition_status(p.condition),
         })
         .collect())
@@ -95,6 +103,33 @@ mod tests {
         assert_eq!(row("youth-02")["squad_role"], "Youth");
         assert_eq!(rows.len(), 20);
     }
+    /// Given a squad whose players all have a true potential, and the Wonderkid tag read from it
+    /// When the squad is projected for the screens
+    /// Then no row carries either: every potential reads 0, and no Wonderkid tag
+    #[test]
+    fn the_squad_projection_never_sends_a_players_potential() {
+        let mut game = match_day_game(true, 17, 3);
+        for player in &mut game.players {
+            player.potential = 85;
+            player.traits.push(domain::player::PlayerTrait::Wonderkid);
+        }
+
+        let value = serde_json::to_value(query_squad(&game, "club")).unwrap();
+
+        assert!(
+            !value.to_string().contains("\"Wonderkid\""),
+            "no row carries the Wonderkid tag read from his potential"
+        );
+
+        let potentials = crate::wire::potentials_in(&value);
+        assert_eq!(potentials.len(), 20, "every row was looked at");
+        assert!(
+            potentials.iter().all(|(_, potential)| *potential == 0),
+            "{potentials:?}"
+        );
+        assert!(game.players.iter().all(|player| player.potential == 85));
+    }
+
     /// Given a player on 74 and one on 75, either side of the fresh line,
     /// when the squad is projected for the screens,
     /// then each row carries its condition band with the word key and the tone to paint it in,
@@ -153,5 +188,41 @@ mod tests {
                     .any(|p| p.player.id == starter.id && p.match_day_eligible)
             );
         }
+    }
+
+    /// Given two players at the club, one who turns 22 tomorrow and one who turned 22 today
+    /// When the squad is asked for
+    /// Then only the first is young enough for the youth academy: the rule is the game date's.
+    #[test]
+    fn a_squad_row_says_whether_he_is_young_enough_for_the_academy() {
+        let mut game = match_day_game(true, 17, 3);
+        let today = game.clock.current_date.date_naive();
+        let born = |years: i32, days_later: i64| {
+            let day = today + chrono::Duration::days(days_later);
+            chrono::Datelike::with_year(&day, chrono::Datelike::year(&day) - years)
+                .expect("not a leap day")
+                .format("%Y-%m-%d")
+                .to_string()
+        };
+        game.players[0].date_of_birth = born(22, 1);
+        game.players[1].date_of_birth = born(22, 0);
+        let (young, old) = (game.players[0].id.clone(), game.players[1].id.clone());
+        let team_id = game
+            .manager
+            .team_id
+            .clone()
+            .expect("the manager runs a club");
+
+        let squad = query_squad(&game, &team_id).expect("the manager's own squad");
+
+        let eligible = |id: &str| {
+            squad
+                .iter()
+                .find(|row| row.player.id == id)
+                .expect("the player is in the squad")
+                .youth_age_eligible
+        };
+        assert!(eligible(&young));
+        assert!(!eligible(&old));
     }
 }

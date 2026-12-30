@@ -1,5 +1,10 @@
 import { useTranslation } from "react-i18next";
-import type { LoanOfferData, PlayerData, TeamData, TransferOfferData } from "../../store/gameStore";
+import type {
+  GamePlayerData,
+  LoanOfferData,
+  TeamData,
+  TransferOfferData,
+} from "../../store/gameStore";
 import { formatDate } from "../../lib/dateFormatting";
 import { formatExactMoney, getTeamName } from "../../lib/helpers";
 import { getRelevantTransferOffers, getRelevantLoanOffers } from "./TransfersTab.model";
@@ -15,12 +20,12 @@ type SavedOffer =
   | { kind: "loan"; offer: LoanOfferData };
 
 interface PlayerOfferHistoryProps {
-  player: PlayerData;
+  player: GamePlayerData;
   userTeamId: string | null;
   teams: TeamData[];
 }
 
-function getPlayerOffers(player: PlayerData, userTeamId: string | null): SavedOffer[] {
+function getPlayerOffers(player: GamePlayerData, userTeamId: string | null): SavedOffer[] {
   if (!userTeamId) return [];
   const transfers: SavedOffer[] = getRelevantTransferOffers(player, userTeamId).map((offer) => ({
     kind: "transfer",
@@ -43,7 +48,7 @@ function SavedOfferEntry({ entry, teams }: { entry: SavedOffer; teams: TeamData[
         <span className="font-heading font-bold uppercase tracking-wider">
           {entry.kind === "transfer" ? t("transfers.transfer") : t("transfers.loan")}
         </span>
-        <span>{getTeamName(teams, offer.from_team_id, t("common.unknown"))}</span>
+        <span>{getTeamName(teams, offer.from_team_id, t)}</span>
         <Badge variant={getTransferOfferBadgeVariant(offer.status)} size="sm">
           {getTransferOfferStatusLabel(
             t,

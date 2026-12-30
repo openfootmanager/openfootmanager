@@ -6,6 +6,10 @@
 //! compile error: the value saves correctly and loads back as the fallback. That is exactly how
 //! `league_repo` came to load every cup and continental fixture as a league fixture.
 //!
+//! (The enums now get their stored names from `stored_enum!`, whose exhaustive `match` makes a
+//! missing variant a compile error in the shipped build too; what is left here is the pin on the
+//! strings.)
+//!
 //! So each parser's test pins the *literal* strings, in both directions. Deriving them from
 //! `Debug` would only prove the parser agrees with today's variant names; renaming a variant moves
 //! the writer and the parser together and still breaks every existing save.

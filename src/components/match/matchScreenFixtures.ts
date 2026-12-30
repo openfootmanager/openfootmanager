@@ -2,6 +2,8 @@
 // Alpha FC (home) and Beta FC (away, id "team2"), as the match engine and the game state shape them.
 import type { GameStateData } from "../../store/gameStore";
 import type { MatchSnapshot } from "./types";
+import { defaultTeamTraining } from "../../test-utils/factories";
+import { emptyTeamStats } from "../../test-utils/teamStats";
 
 export function makeSnapshot(): MatchSnapshot {
   return {
@@ -105,6 +107,8 @@ export function makeSnapshot(): MatchSnapshot {
     },
     substitutions: [],
     allows_extra_time: false,
+    home_stats: emptyTeamStats(),
+    away_stats: emptyTeamStats(),
     home_yellows: {},
     away_yellows: {},
     sent_off: [],
@@ -155,9 +159,7 @@ export function makeGameState() {
         season_expenses: 0,
         formation: "4-4-2",
         play_style: "Balanced",
-        training_focus: "Physical",
-        training_intensity: "Medium",
-        training_schedule: "Balanced",
+        ...defaultTeamTraining,
         founded_year: 1900,
         colors: { primary: "#00ff00", secondary: "#ffffff" },
         starting_xi_ids: [],
@@ -188,9 +190,7 @@ export function makeGameState() {
         season_expenses: 0,
         formation: "4-4-2",
         play_style: "Balanced",
-        training_focus: "Physical",
-        training_intensity: "Medium",
-        training_schedule: "Balanced",
+        ...defaultTeamTraining,
         founded_year: 1900,
         colors: { primary: "#0000ff", secondary: "#ffffff" },
         starting_xi_ids: [],

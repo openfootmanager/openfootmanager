@@ -22,6 +22,11 @@ export function useDigestAdvance(
   setGameState: (state: GameStateData) => void,
   onFired: () => void,
   onAutoSaveFailed?: (error: string) => void,
+  /**
+   * Asked first when a day fails: whether the caller took the failure over (it knows a way on,
+   * such as the match screen for a match in progress), so the digest does not stop on an error.
+   */
+  onDayFailed?: (error: unknown) => boolean,
 ) {
   const [isRunning, setIsRunning] = useState(false);
   const [isAborting, setIsAborting] = useState(false);
@@ -92,6 +97,7 @@ export function useDigestAdvance(
         }
       }
     } catch (err) {
+      if (onDayFailed?.(err)) return;
       console.error("[useDigestAdvance] error during digest loop:", err);
       setStopReason({ kind: "error" });
     } finally {

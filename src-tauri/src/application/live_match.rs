@@ -4,7 +4,8 @@ use crate::commands::round_summary::{build_round_summary_dto, RoundSummaryDto};
 use domain::league::FixtureStatus;
 use ofm_core::game::Game;
 use ofm_core::live_match_manager::{self, MatchMode};
-use ofm_core::state::{Career, StateManager};
+use ofm_core::live_player_status::{live_club_status, LiveClubStatus};
+use ofm_core::state::{Career, StateManager, NO_ACTIVE_GAME_ERROR};
 use ofm_core::turn::{build_cup_round_summaries, CupRoundSummary};
 use serde::{Deserialize, Serialize};
 
@@ -18,16 +19,49 @@ pub struct FinishLiveMatchResponse {
 
 type FinishedDay = (Game, Option<RoundSummaryDto>, Vec<CupRoundSummary>);
 
+/// The match a screen saw, as far as its snapshot names it: its two clubs, home and away.
+#[derive(Debug, Clone, Copy)]
+pub struct ObservedMatch<'a> {
+    pub home_team_id: &'a str,
+    pub away_team_id: &'a str,
+}
+
+/// Finishes whichever live match is in progress.
 pub fn finish_live_match(
     state: &StateManager,
     career: Career,
 ) -> Result<FinishLiveMatchResponse, String> {
+    finish_observed_live_match(state, career, None)
+}
+
+/// Finishes the live match in progress, and when the caller says which match it saw (`observed`),
+/// only if it is between the same home and away clubs: a screen reads a match and asks to finish
+/// it in two calls, and another match can have taken its place in between. Refused then with the
+/// no-live-match key, which is what the screen's own match now is, and the match in progress is
+/// left as it stands. The two clubs are all a snapshot names, so another fixture between the same
+/// home and away clubs is not told apart.
+pub fn finish_observed_live_match(
+    state: &StateManager,
+    career: Career,
+    observed: Option<ObservedMatch<'_>>,
+) -> Result<FinishLiveMatchResponse, String> {
     let _operation = super::live_session::operation();
     info!("[cmd] finish_live_match");
     // Checked before the session is taken, under the career lock `install_career` also holds, so
-    // a finish meant for another career leaves this one's match where it is.
+    // a finish meant for another career, or for another match, leaves this one where it is.
     state
-        .with_live_match(|session| career.check_token(session.career_token))
+        .with_live_match(|session| {
+            career.check_token(session.career_token)?;
+            let is_the_match_observed = observed.is_none_or(|seen| {
+                session.home_team_id == seen.home_team_id
+                    && session.away_team_id == seen.away_team_id
+            });
+            if is_the_match_observed {
+                Ok(())
+            } else {
+                Err("be.error.noActiveLiveMatch".to_string())
+            }
+        })
         .ok_or("be.error.noActiveLiveMatch")??;
     let mut session = state
         .take_live_match()
@@ -48,6 +82,7 @@ pub fn finish_live_match(
     let league_round_context = session.league_round_context.clone();
     let home_team_id = session.home_team_id.clone();
     let away_team_id = session.away_team_id.clone();
+    let expected_points = session.expected_points.clone();
 
     let report = session.match_state.into_report();
     info!(
@@ -101,16 +136,16 @@ pub fn finish_live_match(
             // A no-op when the day was begun at kick-off; otherwise it notes what was shown before
             // the player's result is applied, which may draw the next round.
             ofm_core::turn::begin_day(game);
-            ofm_core::turn::apply_match_report_with_capture(
+            ofm_core::turn::apply_played_match_with_capture(
                 game,
                 fixture_index,
-                &home_team_id,
-                &away_team_id,
+                (&home_team_id, &away_team_id),
                 &report,
+                expected_points,
                 &mut |capture| captures.push(capture),
             );
 
-            // apply_match_report_with_capture mutates the legacy `game.league`
+            // apply_played_match_with_capture mutates the legacy `game.league`
             // mirror (fixture status, fixture.result, standings). The modern
             // `game.competitions` is the source of truth, and
             // finish_live_match_day's sync_legacy_league would otherwise
@@ -172,6 +207,16 @@ pub fn finish_live_match(
     })
 }
 
+// The commands use lowercase names. The MatchMode variants start with capitals.
+pub(super) fn parse_match_mode(mode: &str) -> Result<MatchMode, String> {
+    match mode {
+        "live" => Ok(MatchMode::Live),
+        "spectator" => Ok(MatchMode::Spectator),
+        "instant" => Ok(MatchMode::Instant),
+        _ => Err("be.error.unknownMatchMode".to_string()),
+    }
+}
+
 pub fn start_live_match_with_identity(
     state: &StateManager,
     career: Career,
@@ -186,11 +231,7 @@ pub fn start_live_match_with_identity(
         "[cmd] start_live_match: fixture={}, mode={}, competition={:?}, fixture_id={:?}",
         fixture_index, mode, competition_id, fixture_id
     );
-    let match_mode = match mode {
-        "spectator" => MatchMode::Spectator,
-        "instant" => MatchMode::Instant,
-        _ => MatchMode::Live,
-    };
+    let match_mode = parse_match_mode(mode)?;
 
     // Everything runs under the game lock (update_game) so a concurrent
     // GUI/MCP write is never clobbered; captures and the live session are
@@ -440,6 +481,103 @@ pub fn apply_match_command(
     Ok(snapshot)
 }
 
+/// How the user's own players stand in the match as it is now (`ofm_core::live_player_status`):
+/// condition by the one band rule, and the club's current morale beside it. Empty when the user is
+/// not playing in the match.
+pub fn live_player_status(state: &StateManager) -> Result<LiveClubStatus, String> {
+    // Held across both reads: a finish or a career change between them would pair the old match's
+    // conditions with the new game's morale, or drop the players altogether.
+    let _operation = super::live_session::operation();
+    // The match first, and its lock let go, then the game: the data locks are taken one at a time.
+    let players_if_playing = state
+        .with_live_match(|session| {
+            let side = session.user_side?;
+            // The snapshot carries each player's live condition, a substitute taken off included.
+            let snapshot = session.snapshot();
+            let (team, bench) = match side {
+                engine::Side::Home => (snapshot.home_team, snapshot.home_bench),
+                engine::Side::Away => (snapshot.away_team, snapshot.away_bench),
+            };
+            let conditions: Vec<(String, u8)> = [team.players, bench]
+                .concat()
+                .into_iter()
+                .map(|player| (player.id, player.condition))
+                .collect();
+            Some(conditions)
+        })
+        .ok_or_else(|| "be.error.noActiveLiveMatch".to_string())?;
+    let Some(conditions) = players_if_playing else {
+        return Ok(LiveClubStatus::default());
+    };
+    state
+        .get_game(|game| {
+            live_club_status(
+                conditions
+                    .iter()
+                    .map(|(id, condition)| (id.as_str(), *condition)),
+                |id| {
+                    game.players
+                        .iter()
+                        .find(|player| player.id == id)
+                        .map(|player| player.morale)
+                },
+            )
+        })
+        .ok_or_else(|| NO_ACTIVE_GAME_ERROR.to_string())
+}
+
+/// One substitution a manager has lined up: the starter coming off and the bench player replacing
+/// him. The screen's plan is an ordered list of these. A missing field reads as an empty id,
+/// which the substitution refuses as a player not on the pitch or the bench: the command's own
+/// refusal, not a request that fails to deserialize.
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct StagedSwap {
+    pub player_off_id: String,
+    pub player_on_id: String,
+}
+
+/// The role each of the user's lined-up substitutions (in this order, as they would be made)
+/// would leave its substitute with, as the session's substitution would leave him: asked
+/// without making any. A later swap meets the state the earlier ones leave. `None` for a swap the
+/// substitution would refuse, and for each after it. `be.error.noActiveLiveMatch` when there is no
+/// match or the user is not playing in it.
+pub fn live_roles_after_substitutions(
+    state: &StateManager,
+    swaps: &[StagedSwap],
+) -> Result<Vec<Option<engine::PlayerRole>>, String> {
+    state
+        .with_live_match(|session| {
+            let side = session
+                .user_side
+                .ok_or_else(|| "be.error.noActiveLiveMatch".to_string())?;
+            let pairs: Vec<(&str, &str)> = swaps
+                .iter()
+                .map(|swap| (swap.player_off_id.as_str(), swap.player_on_id.as_str()))
+                .collect();
+            Ok(session.roles_after_substitutions(side, &pairs))
+        })
+        .ok_or_else(|| "be.error.noActiveLiveMatch".to_string())?
+}
+
+/// Sets the order the user's own side takes its shootout kicks in, for a caller that names no side
+/// and so can only ever set its own. Refused if another career is active. Only the MCP tool asks:
+/// the screen sends its order as a match command.
+#[cfg(feature = "mcp")]
+pub fn set_own_shootout_order(
+    state: &StateManager,
+    career: Career,
+    player_ids: Vec<String>,
+) -> Result<engine::MatchSnapshot, String> {
+    state
+        .with_live_match(|session| {
+            career.check_token(session.career_token)?;
+            session.set_own_shootout_order(player_ids)?;
+            Ok::<engine::MatchSnapshot, String>(session.snapshot())
+        })
+        .ok_or_else(|| "be.error.noActiveLiveMatch".to_string())?
+}
+
 pub fn get_match_snapshot(state: &StateManager) -> Result<engine::MatchSnapshot, String> {
     log::debug!("[cmd] get_match_snapshot");
     let snapshot = state
@@ -452,6 +590,15 @@ pub fn get_match_snapshot(state: &StateManager) -> Result<engine::MatchSnapshot,
     );
 
     Ok(snapshot)
+}
+
+/// The side the user manages in the match in progress, or `None` for one the user only watches (a
+/// spectator match, or one between two other clubs). The snapshot does not say, and a screen that
+/// joins a match it did not start has nothing else to tell a managed match from a watched one.
+pub fn live_match_user_side(state: &StateManager) -> Result<Option<engine::Side>, String> {
+    state
+        .with_live_match(|session| session.user_side)
+        .ok_or_else(|| "be.error.noActiveLiveMatch".to_string())
 }
 
 /// Dials saved before kick-off also reach the match waiting to be played.

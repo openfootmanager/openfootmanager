@@ -36,6 +36,13 @@ goes on only once that process is the one listening (`helpers/driver.mjs`), so a
 running on the default port is never used. A flow that starts a new game must never touch a real
 career. **Do not launch the app any other way against your own home.**
 
+## A pinned world
+
+`run.sh` sets `OFM_WORLD_SEED` (20261202 unless `OFM_E2E_WORLD_SEED` says otherwise), so the random
+world the "Build your world" step generates has the same clubs and players on every run and a red
+night can be replayed. Only a debug build reads it (the suite runs one); a release build never lets
+the environment choose its world.
+
 ## Writing a step
 
 - Drive what the player sees: the English labels (the run sets `LANG=en_US.UTF-8`), the roles the

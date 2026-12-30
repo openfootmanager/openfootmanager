@@ -1,17 +1,25 @@
+import type { TrainingFocus } from "./generated/TrainingFocus";
+import type { TrainingGroup } from "./generated/TrainingGroup";
+import type { TrainingIntensity } from "./generated/TrainingIntensity";
+import type { TrainingSchedule } from "./generated/TrainingSchedule";
+import type { ContractRenewalStateData, PlayerMovementEntry } from "./contractTypes";
+import type { TableZones } from "./generated/TableZones";
+
+export type {
+  ContractSource,
+  PlayerMovementEntry,
+  ReleaseReason,
+} from "./contractTypes";
+
 /** Attribute keys a training focus can improve, by natural position group. */
 export interface TrainingFocusAttributesData {
-  focus: string;
+  focus: TrainingFocus;
   outfield: string[];
   goalkeeper: string[];
 }
 
 /** One training group as the backend stores it. */
-export interface TrainingGroupData {
-  id: string;
-  name: string;
-  focus: string;
-  player_ids: string[];
-}
+export type TrainingGroupData = TrainingGroup;
 
 export interface TeamColors {
   primary: string;
@@ -158,9 +166,9 @@ export interface TeamData {
   financial_ledger?: FinancialTransactionData[];
   formation: string;
   play_style: string;
-  training_focus: string;
-  training_intensity: string;
-  training_schedule: string;
+  training_focus: TrainingFocus;
+  training_intensity: TrainingIntensity;
+  training_schedule: TrainingSchedule;
   /**
    * Optional because a team saved before migration v002 has none. The backend has persisted this
    * since that migration; the frontend type simply never declared it, so every read went through
@@ -230,65 +238,12 @@ export interface CareerEntry {
   from?: string | null;
   until?: string | null;
   season_began_on?: string | null;
-}
-
-export type PlayerMovementKind =
-  | "permanent_transfer"
-  | "loan_start"
-  | "loan_return"
-  | "loan_to_buy"
-  | "free_agent_signing"
-  | "released"
-  | "renewal"
-  | "retired"
-  | "initial_contract";
-
-/** How a contract came to exist. Mirrors `ContractSource` in the domain crate. */
-export type ContractSource = "initial" | "legacy_migrated" | "renewal" | "free_agent" | "transfer";
-
-export type ReleaseReason = "expired" | "terminated";
-
-/** The terms of one agreement, carried by a ledger entry that makes a contract. */
-export interface ContractRecord {
-  /** `null` is an honest unknown (a save from before starts were recorded). */
-  start?: string | null;
-  end?: string | null;
-  /** Per week. */
-  weekly_wage: number;
-  source: ContractSource;
-}
-
-export interface PlayerMovementEntry {
-  date: string;
-  kind: PlayerMovementKind;
-  from_team_id?: string | null;
-  from_team_name?: string | null;
-  to_team_id?: string | null;
-  to_team_name?: string | null;
-  fee?: number | null;
-  loan_end_date?: string | null;
-  contract?: ContractRecord | null;
-  release_reason?: ReleaseReason | null;
-}
-
-export interface ContractExitIntentData {
-  kind: "let_expire";
-  set_on: string;
-  reason?: string | null;
-}
-
-export interface ContractRenewalStateData {
-  // Backend `RenewalSessionStatus` (domain/player.rs) uses serde default enum
-  // representation — PascalCase variant names on the wire. Do not confuse with
-  // the lowercase `session_status` in command responses, which goes through a
-  // dedicated `serialize_session_status()` helper on the Rust side.
-  status: "Idle" | "Open" | "Agreed" | "Blocked" | "Stalled";
-  manager_blocked_until?: string | null;
-  last_attempt_date?: string | null;
-  last_assistant_attempt_date?: string | null;
-  last_outcome?: string | null;
-  conversation_round: number;
-  exit_intent?: ContractExitIntentData | null;
+  /** How he stood at the season's end, kept for a club he appeared for. Left out when not recorded (a row from before they were kept, a package's, a generated past season). A reader never receives `potential`. */
+  ovr?: number | null;
+  potential?: number | null;
+  /** The minutes and the average match rating at this club that season. */
+  minutes?: number | null;
+  average_rating?: number | null;
 }
 
 export interface PlayerMoraleCoreData {
@@ -328,6 +283,8 @@ export interface ConditionStatus {
 export interface PlayerData {
   /** Computed by the backend squad projection; never stored in a save. */
   match_day_eligible?: boolean;
+  /** Young enough for the youth academy: the backend's rule, from the squad projection. */
+  youth_age_eligible?: boolean;
   /** Computed by the backend squad projection; never stored in a save. */
   condition_status?: ConditionStatus;
   birth_country?: string | null;
@@ -344,7 +301,7 @@ export interface PlayerData {
   alternate_positions: string[];
   footedness?: string;
   weak_foot?: number;
-  training_focus: string | null;
+  training_focus: TrainingFocus | null;
   attributes: {
     pace: number;
     stamina: number;
@@ -398,6 +355,19 @@ export interface PlayerData {
   potential?: number;
   /** Jersey/squad number (1–99). Null if unassigned. */
   jersey_number?: number | null;
+}
+
+/**
+ * A player as the game state carries him (`ofm_core::wire::ReaderPlayer`): his rating and attributes
+ * only when the club knows him, its own player or one in its division. Anyone else's are null; a
+ * scouted player's are in the scout's report. `PlayerData` is the full player, as the club's own
+ * squad (`get_squad`) sends him.
+ */
+export interface GamePlayerData extends Omit<PlayerData, "ovr" | "attributes" | "wage"> {
+  /** Only exact pay travels with the game. The wage request supplies any estimate. */
+  wage: number | null;
+  attributes: PlayerData["attributes"] | null;
+  ovr?: number | null;
 }
 
 export interface TransferOfferData {
@@ -600,6 +570,8 @@ export interface ManagerCareerEntry {
   draws: number;
   losses: number;
   best_league_position: number | null;
+  /** The board's stint this spell is; absent for a spell kept from before stints. Nothing reads it yet. */
+  stint_id?: number;
 }
 
 export interface ManagerData {
@@ -729,6 +701,8 @@ export interface CompetitionCalendarData {
 }
 
 export interface LeagueData {
+  /** One-based finishing places on a projected competition. Absent on the legacy mirror. */
+  zones?: TableZones;
   season_start_month?: number;
   season_start_day?: number;
   /** Where finishing places lead (a continental cup, promotion); read by the backend only. */
@@ -748,6 +722,8 @@ export interface LeagueData {
   kind?: string;
   scope?: string;
   season: number;
+  /** The competition's badge, relative to the asset root; absent in legacy saves. */
+  logo?: string | null;
   region_id?: string | null;
   country_id?: string | null;
   required_region_ids?: string[];
@@ -824,6 +800,8 @@ export interface SeasonContextData {
   phase: SeasonPhase;
   season_start: string | null;
   season_end: string | null;
+  /** The end date of a loan that runs to the end of the season. */
+  season_loan_end?: string | null;
   days_until_season_start: number | null;
   transfer_window: TransferWindowContextData;
   /** Whether the rollover to next season is available now. Decided by the
@@ -947,7 +925,7 @@ export interface GameStateData {
   manager: ManagerData;
   managers?: ManagerData[];
   teams: TeamData[];
-  players: PlayerData[];
+  players: GamePlayerData[];
   staff: StaffData[];
   messages: MessageData[];
   news: NewsArticle[];
@@ -960,6 +938,7 @@ export interface GameStateData {
     /** Sent by the backend; the frontend reads awards through get_season_awards instead. */
     rivalries?: unknown[];
     season_awards?: unknown[];
+    departed_contenders?: unknown[];
   };
   active_region_ids?: string[];
   active_competition_ids?: string[];

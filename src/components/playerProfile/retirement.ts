@@ -1,4 +1,4 @@
-import type { PlayerData } from "../../store/gameStore";
+import type { GamePlayerData } from "../../store/gameStore";
 
 /** What the archive kept of how a player's career ended: the day, and the club he left from. */
 export interface Retirement {
@@ -14,7 +14,7 @@ export interface Retirement {
  * has a `Retirement`, with nothing in it: he has retired, and the page says so without inventing
  * a date or a club.
  */
-export function retirementOf(player: PlayerData): Retirement | null {
+export function retirementOf(player: GamePlayerData): Retirement | null {
   if (!player.retired) return null;
   const movement = [...(player.movement_history ?? [])]
     .reverse()

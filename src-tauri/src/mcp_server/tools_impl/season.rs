@@ -1,14 +1,18 @@
 //! MCP tool implementations: season
 
 use mcp_results::season::{
-    AvailableJobs, AwardWinner, JobApplication, JobApplicationOutcome, JobOpening, SeasonAdvanced,
-    SeasonAwards, SeasonStatus,
+    AvailableJobs, AwardWinner, BoardExpectation, BoardMandate, JobApplication,
+    JobApplicationOutcome, JobOpening, SeasonAdvanced, SeasonAwards, SeasonStatus,
 };
+use ofm_core::board_view::{BoardExpectationView, MandateScope};
+use ofm_core::firing::WarningCause;
 
+use crate::commands::season::get_league_season_awards_internal;
 use crate::mcp_server::context::McpContext;
 use crate::mcp_server::tools_impl::helpers::require_game;
+use domain::world_history::HistoricalPlayerAwardWinner;
 use ofm_core::game::Game;
-use ofm_core::state::Career;
+use ofm_core::state::{Career, StateManager};
 use std::sync::Arc;
 
 /// Where the user's season stands, for the agent's status tools.
@@ -94,6 +98,53 @@ fn season_advance_for_state(
 
 // ─── help_find_tool ─────────────────────────────────────────────────────────
 
+// ─── season_board_expectation ───────────────────────────────────────────────
+
+/// The board's target for the agent's league season, read through the command's own adapter.
+pub fn season_board_expectation(ctx: Arc<McpContext>) -> Result<BoardExpectation, String> {
+    let view = crate::commands::slices::get_board_expectation_internal(&ctx.state_manager)?;
+    Ok(board_expectation_result(view))
+}
+
+fn board_expectation_result(view: Option<BoardExpectationView>) -> BoardExpectation {
+    BoardExpectation {
+        mandate: view.map(|view| BoardMandate {
+            competition: view.competition_name,
+            season: view.season,
+            in_play: view.in_play,
+            scope: match view.scope {
+                MandateScope::FullEdition => "full_edition",
+                MandateScope::MatchesLeft => "matches_left",
+            }
+            .to_string(),
+            position_target: view.position_target,
+            points_floor: view.points_floor,
+            requested_points: view.requested_points,
+            games: view.games,
+            place: view.progress.place,
+            clubs: view.progress.clubs,
+            points: view.progress.points,
+            played: view.progress.played,
+            remaining: view.progress.remaining,
+            judged: view.pace.judged,
+            earned: view.pace.earned,
+            expected_points: view.pace.expected,
+            course_line: view.pace.line,
+            on_course: view.pace.on_course,
+            ovr_rank: view.basis.map(|basis| basis.ovr_rank),
+            pressure_results: view.pressure.results,
+            pressure_finance: view.pressure.finance,
+            pressure_review: view.pressure.review,
+            blamed: match view.pressure.cause {
+                WarningCause::Results => "results",
+                WarningCause::Finances => "finances",
+                WarningCause::Both => "both",
+            }
+            .to_string(),
+        }),
+    }
+}
+
 // ─── season_get_awards ──────────────────────────────────────────────────────
 
 /// The club an award names, as the agent reads it. A winner at no club has no name stored (the
@@ -142,7 +193,96 @@ pub fn season_get_awards(ctx: Arc<McpContext>) -> Result<SeasonAwards, String> {
     })
 }
 
-// ─── jobs_available ─────────────────────────────────────────────────────────
+// ─── season_get_league_awards ───────────────────────────────────────────────
+
+/// One league's recorded winners for a finished season, through the read the Tauri command uses.
+pub fn season_get_league_awards(
+    ctx: Arc<McpContext>,
+    competition_id: String,
+    season: u32,
+) -> Result<SeasonAwards, String> {
+    league_awards_for_state(&ctx.state_manager, &competition_id, season)
+}
+
+fn league_awards_for_state(
+    state: &StateManager,
+    competition_id: &str,
+    season: u32,
+) -> Result<SeasonAwards, String> {
+    let record = get_league_season_awards_internal(state, Career::Active, competition_id, season)?;
+    let Some(record) = record else {
+        return Err(state
+            .get_game(|game| no_league_awards(game, competition_id, season))
+            .unwrap_or_else(|| "be.error.noActiveGameSession".to_string()));
+    };
+    let winner = |entry: Option<HistoricalPlayerAwardWinner>| -> Vec<AwardWinner> {
+        entry
+            .into_iter()
+            .map(|e| AwardWinner {
+                team: award_team_label(&e.team_name),
+                name: e.player_name,
+                value: e.value,
+            })
+            .collect()
+    };
+    Ok(SeasonAwards {
+        golden_boot: winner(record.golden_boot),
+        assist_king: winner(record.assist_king),
+        player_of_year: winner(record.player_of_year),
+        clean_sheet_king: winner(record.clean_sheet_king),
+        most_appearances: winner(record.most_appearances),
+        young_player: winner(record.young_player),
+        manager_of_season: record
+            .manager_of_season
+            .into_iter()
+            .map(|e| AwardWinner {
+                team: award_team_label(&e.team_name),
+                name: e.manager_name,
+                value: e.value,
+            })
+            .collect(),
+    })
+}
+
+/// Says which leagues do have awards for the season, or which seasons do: no other tool gives an
+/// agent a league's id.
+fn no_league_awards(game: &Game, competition_id: &str, season: u32) -> String {
+    let recorded = || {
+        game.world_history
+            .season_awards
+            .iter()
+            .filter_map(|record| Some((record.season, record.competition_id.as_deref()?)))
+    };
+    let leagues: Vec<String> = recorded()
+        .filter(|(recorded_season, _)| *recorded_season == season)
+        .map(|(_, id)| {
+            game.competitions
+                .iter()
+                .find(|competition| competition.id == id)
+                .map_or_else(
+                    || id.to_string(),
+                    |league| format!("{id} ({})", league.name),
+                )
+        })
+        .collect();
+    if !leagues.is_empty() {
+        return format!(
+            "No awards are recorded for '{competition_id}' in season {season}. Leagues with awards that season: {}",
+            leagues.join(", ")
+        );
+    }
+    let mut seasons: Vec<u32> = recorded().map(|(season, _)| season).collect();
+    seasons.dedup();
+    if seasons.is_empty() {
+        return "No league's awards are recorded yet: they are kept when its season rolls over"
+            .to_string();
+    }
+    let seasons: Vec<String> = seasons.iter().map(u32::to_string).collect();
+    format!(
+        "No league's awards are recorded for season {season}. Seasons with awards: {}",
+        seasons.join(", ")
+    )
+}
 
 // ─── jobs_available ─────────────────────────────────────────────────────────
 
@@ -168,15 +308,15 @@ pub fn jobs_available(ctx: Arc<McpContext>) -> Result<AvailableJobs, String> {
 
 // ─── jobs_apply ──────────────────────────────────────────────────────────────
 
-pub fn jobs_apply(ctx: Arc<McpContext>, team_id: String) -> Result<JobApplication, String> {
-    // `apply_for_job` reports its outcome as a value rather than an error, and
-    // the old code committed unconditionally — so running it in place changes
-    // nothing except closing the window between the read and the write.
-    let result = ctx
-        .state_manager
-        .update_game_for(ofm_core::state::Career::Active, |game| {
-            ofm_core::job_offers::apply_for_job(game, &team_id)
-        })?;
+pub fn jobs_apply<R: tauri::Runtime>(
+    ctx: Arc<McpContext<R>>,
+    team_id: String,
+) -> Result<JobApplication, String> {
+    let response = crate::commands::jobs::apply_for_job_internal(
+        &ctx.state_manager,
+        Career::Active,
+        &team_id,
+    )?;
 
     {
         use tauri::Emitter;
@@ -184,7 +324,7 @@ pub fn jobs_apply(ctx: Arc<McpContext>, team_id: String) -> Result<JobApplicatio
     }
 
     use ofm_core::job_offers::JobApplicationResult as Applied;
-    let outcome = match result {
+    let outcome = match response.result {
         Applied::Hired => JobApplicationOutcome::Hired,
         Applied::Rejected => JobApplicationOutcome::Rejected,
         Applied::InvalidTeam => JobApplicationOutcome::InvalidTeam,
@@ -200,12 +340,86 @@ pub fn jobs_apply(ctx: Arc<McpContext>, team_id: String) -> Result<JobApplicatio
 
 #[cfg(test)]
 mod tests {
-    use super::{award_team_label, season_advance_for_state, season_status};
+    use super::{
+        award_team_label, board_expectation_result, jobs_apply, league_awards_for_state,
+        season_advance_for_state, season_status,
+    };
     use crate::commands::season::{advance_to_next_season_internal, tests::completed_checkpoint};
+    use crate::mcp_server::tools_impl::testkit::McpTestApp;
     use domain::league::FixtureStatus;
-    use mcp_results::season::SeasonStatus;
+    use mcp_results::season::{JobApplication, JobApplicationOutcome, SeasonStatus};
     use ofm_core::game::{BoardObjective, ObjectiveType};
     use ofm_core::state::StateManager;
+    use std::sync::Arc;
+
+    /// Given the board's view of a contract for the matches left, off course, blamed on both
+    /// When the agent's result is built from it
+    /// Then the agent reads the same target, course and cause the view carries
+    #[test]
+    fn the_agent_reads_the_boards_own_view() {
+        use ofm_core::board_view::{
+            BoardExpectationView, BoardPressureView, MandatePace, MandateProgress, MandateScope,
+        };
+        use ofm_core::firing::WarningCause;
+        let view = BoardExpectationView {
+            competition_id: "l1".into(),
+            competition_name: "Premier Division".into(),
+            season: 2026,
+            in_play: true,
+            scope: MandateScope::MatchesLeft,
+            position_target: None,
+            points_floor: 20,
+            requested_points: 23.0,
+            games: 20,
+            expected_wins: 5,
+            progress: MandateProgress {
+                place: Some(17),
+                clubs: 20,
+                points: 6,
+                played: 8,
+                remaining: 12,
+            },
+            pace: MandatePace {
+                judged: 8,
+                earned: 6,
+                expected: 9.5,
+                line: 8.3,
+                on_course: false,
+            },
+            basis: None,
+            pressure: BoardPressureView {
+                results: -10,
+                finance: -6,
+                review: 0,
+                drift: 1,
+                cause: WarningCause::Both,
+            },
+        };
+
+        let mandate = board_expectation_result(Some(view))
+            .mandate
+            .expect("the board set a target");
+
+        assert_eq!(mandate.scope, "matches_left");
+        assert_eq!((mandate.position_target, mandate.points_floor), (None, 20));
+        assert_eq!((mandate.place, mandate.remaining), (Some(17), 12));
+        assert_eq!((mandate.earned, mandate.course_line), (6, 8.3));
+        assert!(!mandate.on_course);
+        assert_eq!(mandate.ovr_rank, None);
+        assert_eq!(
+            (mandate.pressure_results, mandate.pressure_finance),
+            (-10, -6)
+        );
+        assert_eq!(mandate.blamed, "both");
+    }
+
+    /// Given no board view: the user out of work, or set no target
+    /// When the agent's result is built from it
+    /// Then the agent reads no target
+    #[test]
+    fn the_agent_reads_no_target_without_a_board_view() {
+        assert_eq!(board_expectation_result(None).mandate, None);
+    }
 
     /// Given an award won by a player at no club (no team name stored)
     /// When the agent reads it
@@ -214,6 +428,50 @@ mod tests {
     fn an_award_won_at_no_club_reads_free_agent_to_the_agent() {
         assert_eq!(award_team_label(""), "Free Agent");
         assert_eq!(award_team_label("Alpha FC"), "Alpha FC");
+    }
+
+    /// A career whose league has been rolled over with a nine-goal top scorer, and that league as
+    /// it finished.
+    fn with_a_leagues_awards_recorded() -> (StateManager, domain::league::League) {
+        let mut game = completed_checkpoint();
+        let league = game.competitions[0].clone();
+        game.players[0].league_stats_by_competition.insert(
+            league.id.clone(),
+            domain::player::PlayerSeasonStats {
+                appearances: 2,
+                goals: 9,
+                ..Default::default()
+            },
+        );
+        let state = StateManager::new();
+        state.set_game(game);
+        advance_to_next_season_internal(&state, ofm_core::state::Career::Active).unwrap();
+        (state, league)
+    }
+
+    /// Given a league whose finished season has been rolled over
+    /// When the agent asks for its awards that season
+    /// Then it reads the recorded top scorer.
+    #[test]
+    fn a_leagues_recorded_awards_are_read() {
+        let (state, league) = with_a_leagues_awards_recorded();
+
+        let awards = league_awards_for_state(&state, &league.id, league.season).unwrap();
+
+        assert_eq!(awards.golden_boot.len(), 1);
+        assert_eq!(awards.golden_boot[0].value, 9.0);
+    }
+
+    /// Given a season for which one league has awards
+    /// When the agent asks for a league that has none
+    /// Then the error names the league it can ask for.
+    #[test]
+    fn a_miss_names_the_leagues_that_have_awards() {
+        let (state, league) = with_a_leagues_awards_recorded();
+
+        let miss = league_awards_for_state(&state, "nowhere", league.season).unwrap_err();
+
+        assert!(miss.contains(&league.id), "{miss}");
     }
 
     /// The completed checkpoint with a second English division that has kicked off and still has a
@@ -465,6 +723,77 @@ mod tests {
         assert_eq!(
             command_game, tool_game,
             "same checkpoint must produce an identical game"
+        );
+    }
+
+    /// Given an agent out of work and a vacant club of his standing
+    /// When he applies for the job
+    /// Then the reply says hired, he manages the club and the screens are told once.
+    #[test]
+    fn a_successful_job_application_reads_hired() {
+        let app = McpTestApp::new(crate::commands::jobs::tests::state_in_career(2));
+
+        let applied = jobs_apply(Arc::clone(&app.ctx), "team-9".to_string());
+
+        assert_eq!(
+            applied,
+            Ok(JobApplication {
+                outcome: JobApplicationOutcome::Hired
+            })
+        );
+        assert_eq!(app.game().manager.team_id.as_deref(), Some("team-9"));
+        assert_eq!(app.changes_announced(), 1);
+    }
+
+    /// Given an agent out of work
+    /// When he applies to a club that does not exist
+    /// Then the reply is an outcome, not an error: invalid team, and he is still out of work.
+    #[test]
+    fn a_job_application_to_no_club_reads_invalid_team() {
+        let app = McpTestApp::new(crate::commands::jobs::tests::state_in_career(2));
+
+        let applied = jobs_apply(Arc::clone(&app.ctx), "nowhere".to_string());
+
+        assert_eq!(
+            applied,
+            Ok(JobApplication {
+                outcome: JobApplicationOutcome::InvalidTeam
+            })
+        );
+        assert_eq!(app.game().manager.team_id, None);
+    }
+
+    /// Given the manager of a club
+    /// When he applies for the job he holds
+    /// Then the reply says it is the same team.
+    #[test]
+    fn a_job_application_to_his_own_club_reads_same_team() {
+        let state = crate::commands::jobs::tests::state_in_career(2);
+        state.update_game(|game| game.manager.hire("team-9".to_string()));
+        let app = McpTestApp::new(state);
+
+        let applied = jobs_apply(Arc::clone(&app.ctx), "team-9".to_string());
+
+        assert_eq!(
+            applied,
+            Ok(JobApplication {
+                outcome: JobApplicationOutcome::SameTeam
+            })
+        );
+    }
+
+    /// Given no active game
+    /// When an agent applies for a job
+    /// Then it is told there is no session.
+    #[test]
+    fn a_job_application_needs_an_active_game() {
+        let app = McpTestApp::new(StateManager::new());
+
+        let refused = jobs_apply(Arc::clone(&app.ctx), "team-9".to_string());
+
+        assert_eq!(
+            refused.err().as_deref(),
+            Some("be.error.noActiveGameSession")
         );
     }
 }

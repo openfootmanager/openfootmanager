@@ -2,7 +2,13 @@ import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type GameStateData, useGameStore } from "../store/gameStore";
-import { getMatchSnapshot, stepLiveMatch } from "./liveMatchService";
+import {
+  getLiveMatchUserSide,
+  getLivePlayerStatus,
+  getMatchSnapshot,
+  getRolesAfterSubstitutions,
+  stepLiveMatch,
+} from "./liveMatchService";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -40,5 +46,76 @@ describe("liveMatchService", () => {
 
     await expect(getMatchSnapshot()).resolves.toBe(snapshot);
     expect(mockedInvoke).toHaveBeenCalledWith("get_match_snapshot");
+  });
+
+  /**
+   * Given a live match the user plays in
+   * When the screen asks how his players stand
+   * Then the backend's live-status command answers.
+   */
+  it("reads how the user's players stand in the live match", async () => {
+    const status = { players: {} };
+    mockedInvoke.mockResolvedValueOnce(status);
+
+    await expect(getLivePlayerStatus()).resolves.toBe(status);
+    expect(mockedInvoke).toHaveBeenCalledWith("get_live_player_status");
+  });
+
+  /**
+   * Given a live match the user manages the away side of
+   * When the screen asks which side the user manages
+   * Then the backend's command answers that side.
+   */
+  it("reads the side the user manages in the live match", async () => {
+    mockedInvoke.mockResolvedValueOnce("Away");
+
+    await expect(getLiveMatchUserSide()).resolves.toBe("Away");
+    expect(mockedInvoke).toHaveBeenCalledWith("get_live_match_user_side");
+  });
+
+  /**
+   * Given a live match the user only watches
+   * When the screen asks which side the user manages
+   * Then the answer is none.
+   */
+  it("reads no side for a live match the user only watches", async () => {
+    mockedInvoke.mockResolvedValueOnce(null);
+
+    await expect(getLiveMatchUserSide()).resolves.toBeNull();
+  });
+
+  /**
+   * Given no live match in progress
+   * When the screen asks which side the user manages
+   * Then the backend's refusal reaches the caller as it was given.
+   */
+  it("passes on the refusal when there is no live match", async () => {
+    mockedInvoke.mockRejectedValueOnce("be.error.noActiveLiveMatch");
+
+    await expect(getLiveMatchUserSide()).rejects.toBe("be.error.noActiveLiveMatch");
+  });
+
+  /**
+   * Given two swaps lined up on the user's bench
+   * When the screen asks what role each substitute would have on coming on
+   * Then the backend's roles command answers for both in order, asked with the swaps in its own field names, and
+   *      a swap it would refuse comes back as null.
+   */
+  it("asks the backend what role each lined-up substitute would have, in order", async () => {
+    mockedInvoke.mockResolvedValueOnce(["Standard", null]);
+    const swaps = [
+      { offId: "off1", onId: "on1" },
+      { offId: "off2", onId: "on2" },
+    ];
+
+    await expect(getRolesAfterSubstitutions(swaps)).resolves.toEqual(["Standard", null]);
+    // The wire shape the backend's `StagedSwap` reads (see `the_swaps_arrive_as_the_screen_sends_them`
+    // in src-tauri/src/commands/live_match.rs, which deserializes this same payload).
+    expect(mockedInvoke).toHaveBeenCalledWith("get_roles_after_substitutions", {
+      swaps: [
+        { playerOffId: "off1", playerOnId: "on1" },
+        { playerOffId: "off2", playerOnId: "on2" },
+      ],
+    });
   });
 });

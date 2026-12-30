@@ -141,7 +141,7 @@ pub fn reallocate_board_envelopes(
 mod tests {
     use super::*;
     use crate::clock::GameClock;
-    use crate::finances::{post, CashKind};
+    use crate::finances::{CashKind, post};
     use chrono::{TimeZone, Utc};
     use domain::manager::Manager;
     use domain::player::{Player, PlayerAttributes, Position, TransferOffer, TransferOfferStatus};
@@ -210,6 +210,7 @@ mod tests {
             registration_date: None,
             closed_on: None,
             registration_failure_reason: None,
+            club_mood: None,
         }
     }
 

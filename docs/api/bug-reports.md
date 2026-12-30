@@ -5,6 +5,17 @@ the server code on `feat/launch-prep` at `85109e3` (`app/Http/Controllers/Api/Bu
 `app/Http/Middleware/RequireGameVersion.php`, `app/Services/BugBundleValidator.php`,
 `config/openfoothub.php` → `bug_reports`). The game client in `src-tauri/src/report/hub.rs` implements it.
 
+## The game only calls when the player turned online features on
+
+Since #583 (slice B) the game reaches the network only with the player's "Online features" setting
+on, which is off by default for every install. While it is off the game makes neither call below:
+the report dialog does not fetch the config, offers saving the bundle and the prefilled GitHub form,
+and has a one-tap "turn on online features to send this report". In the backend every call needs
+an `OnlinePermit` from `application::online::ensure_online`, and the client re-reads the setting
+before each request: turning online features off mid-upload stops it before the `POST`, and the
+upload ends with `be.error.online.off`. `tests/online_gate.rs` keeps any other HTTP client out of
+the app.
+
 ## Hosts
 
 | Environment | Base URL | State (2026-10-09) |

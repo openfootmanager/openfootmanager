@@ -10,11 +10,11 @@ import {
   knowsPrivateState,
   visibleTraits,
 } from "../../lib/playerKnowledge";
-import type { GameStateData, PlayerData } from "../../store/gameStore";
+import type { GamePlayerData, GameStateData } from "../../store/gameStore";
 import { useScoutedReport } from "./useScoutedReport";
 
 interface UsePlayerProfileKnowledgeArgs {
-  player: PlayerData;
+  player: GamePlayerData;
   gameState: GameStateData;
   /** His own squad's player: the club never needs a scout's report on him. */
   isManagerSquadProfile: boolean;
@@ -34,6 +34,7 @@ export function usePlayerProfileKnowledge({
 }: UsePlayerProfileKnowledgeArgs) {
   const revision = gameKnowledgeRevision(gameState, {
     playerClubId: player.team_id,
+    movementCount: player.movement_history?.length,
     wage: player.wage,
   });
   const knowledge = usePlayerKnowledge([player.id], revision)(player.id);

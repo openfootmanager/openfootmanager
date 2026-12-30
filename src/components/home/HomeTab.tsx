@@ -1,7 +1,9 @@
 import { useSquadFitness } from "../../hooks/useSquadFitness";
+import { clubOvrRevision, useClubOvr } from "../../hooks/useClubOvr";
 import type { GameStateData } from "../../store/gameStore";
 import { Card, CardHeader, CardBody, Badge } from "../ui";
 import { formatDateShort, getUserCompetition } from "../../lib/helpers";
+import { knownPlayers } from "../../lib/playerKnowledge";
 import { useFetchedSquad } from "../../hooks/useFetchedSquad";
 import { isFirstTeamSquadPlayer } from "../../lib/playerSquad";
 import NextMatchDisplay from "../NextMatchDisplay";
@@ -12,6 +14,7 @@ import {
   getNextOpponentWidgetData,
   getOnboardingCompletionState,
   getRecentResultsForTeam,
+  getStandingPosition,
 } from "./HomeTab.helpers";
 import HomeLeagueDigestCard from "./HomeLeagueDigestCard";
 import HomeLeaguePositionCard from "./HomeLeaguePositionCard";
@@ -39,6 +42,7 @@ import {
 import { useTranslation } from "react-i18next";
 import HomeOnboardingChecklistCard from "./HomeOnboardingChecklistCard";
 import JobOpportunitiesCard from "./JobOpportunitiesCard";
+import { useManagerStanding } from "../manager/useManagerStanding";
 
 interface HomeTabProps {
   gameState: GameStateData;
@@ -74,11 +78,13 @@ export default function HomeTab({
   );
   const league = getUserCompetition(gameState);
   const roster = myTeam
-    ? (fetchedSquad ?? gameState.players).filter(
+    ? (fetchedSquad ?? knownPlayers(gameState.players)).filter(
         (p) => p.team_id === myTeam.id && isFirstTeamSquadPlayer(p),
       )
     : [];
-  const { avgOvr, coldPlayers, hotPlayers, unavailablePlayers } = getHomeRosterOverview(roster);
+  const { coldPlayers, hotPlayers, unavailablePlayers } = getHomeRosterOverview(roster);
+  // The backend's Club OVR (`club_rating`), the same number the club's card shows.
+  const clubOvr = useClubOvr(myTeam?.id ?? null, clubOvrRevision(gameState, myTeam?.id ?? null));
   // Fitness is the backend's: injured players are not in the squad that can play.
   const fitness = useSquadFitness(gameState);
   const avgCondition =
@@ -120,21 +126,8 @@ export default function HomeTab({
             })
           : t("season.windowClosed");
 
-  // League position — sort a copy: sorting the store's array in place is a
-  // state mutation during render. Tiebreak matches the standings table
-  // (points → goal difference → goals for).
-  const myStandingIndex =
-    !isPreseason && league && myTeam
-      ? [...league.standings]
-          .sort(
-            (a, b) =>
-              b.points - a.points ||
-              b.goals_for - b.goals_against - (a.goals_for - a.goals_against) ||
-              b.goals_for - a.goals_for,
-          )
-          .findIndex((s) => s.team_id === myTeam.id)
-      : -1;
-  const myStanding = myStandingIndex >= 0 ? myStandingIndex + 1 : null;
+  const myStanding =
+    !isPreseason && league && myTeam ? getStandingPosition(league, myTeam.id) : null;
   const myStandingData =
     !isPreseason && league && myTeam
       ? (league.standings.find((s) => s.team_id === myTeam.id) ?? null)
@@ -160,6 +153,9 @@ export default function HomeTab({
   const nextOpponent = getNextOpponentWidgetData(gameState, t);
   const leagueDigestArticles = getLeagueDigestArticles(gameState).map(resolveNewsArticle);
   const boardObjectives = (gameState.board_objectives || []).map(resolveBoardObjective);
+  // The count is the board's own: a mandate's place and points are one demand, its wins a
+  // milestone (#1514). The rows above stay as set; only the count is read from the backend.
+  const standing = useManagerStanding(gameState);
   const onboardingState = getOnboardingCompletionState(gameState, visitedOnboardingTabs);
 
   const onboardingSteps = [
@@ -262,7 +258,7 @@ export default function HomeTab({
             <HomeSquadOverviewCard
               avgCondition={avgCondition}
               avgConditionTone={avgConditionTone}
-              avgOvr={avgOvr}
+              clubOvr={clubOvr}
               exhaustedCount={exhaustedCount}
               scheduleIcon={schedIcons.icon}
               scheduleColorClass={schedIcons.color}
@@ -315,15 +311,17 @@ export default function HomeTab({
                     </div>
                   ))}
                 </div>
-                <div className="mt-3 pt-2 border-t border-gray-100 dark:border-navy-700">
-                  <p className="text-[10px] text-gray-400 dark:text-gray-500">
-                    {t("home.objectivesMet", {
-                      done: boardObjectives.filter((o) => o.met).length,
-                      total: boardObjectives.length,
-                      pct: gameState.manager.satisfaction,
-                    })}
-                  </p>
-                </div>
+                {standing && (
+                  <div className="mt-3 pt-2 border-t border-gray-100 dark:border-navy-700">
+                    <p className="text-[10px] text-gray-400 dark:text-gray-500">
+                      {t("home.objectivesMet", {
+                        done: standing.demands.met,
+                        total: standing.demands.total,
+                        pct: gameState.manager.satisfaction,
+                      })}
+                    </p>
+                  </div>
+                )}
               </CardBody>
             </Card>
           )}

@@ -1,4 +1,5 @@
 use crate::json_column::{self, Cell};
+use crate::stored_enum::{StoredEnum, stored_enum};
 use domain::league::{
     CompletedTransfer, Fixture, FixtureStatus, League, StandingEntry, TransferRumour,
 };
@@ -34,7 +35,7 @@ pub fn upsert_league(conn: &Connection, league: &League) -> Result<(), String> {
 
         for f in &league.fixtures {
             let competition_str = fixture_competition_to_string(&f.competition);
-            let status_str = format!("{:?}", f.status);
+            let status_str = f.status.stored().to_string();
             let result_json = f
                 .result
                 .as_ref()
@@ -86,7 +87,8 @@ pub fn upsert_league(conn: &Connection, league: &League) -> Result<(), String> {
                     transfer.from_team_id,
                     transfer.to_team_id,
                     transfer.player_id,
-                    transfer.fee,
+                    i64::try_from(transfer.fee)
+                        .map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?,
                 ],
             )
             .map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
@@ -130,12 +132,15 @@ pub fn upsert_league(conn: &Connection, league: &League) -> Result<(), String> {
     }
 }
 
+stored_enum!(FixtureStatus {
+    Scheduled => "Scheduled",
+    InProgress => "InProgress",
+    Completed => "Completed",
+});
+
+/// A name no variant has loads as a scheduled fixture.
 fn parse_fixture_status(s: &str) -> FixtureStatus {
-    match s {
-        "InProgress" => FixtureStatus::InProgress,
-        "Completed" => FixtureStatus::Completed,
-        _ => FixtureStatus::Scheduled,
-    }
+    FixtureStatus::from_stored(s).unwrap_or(FixtureStatus::Scheduled)
 }
 
 /// Load the league (if any). Returns None if the league table is empty.
@@ -242,7 +247,11 @@ pub fn load_league(conn: &Connection) -> Result<Option<League>, String> {
                 from_team_id: row.get(1)?,
                 to_team_id: row.get(2)?,
                 player_id: row.get(3)?,
-                fee: row.get(4)?,
+                fee: {
+                    let fee: i64 = row.get(4)?;
+                    u64::try_from(fee)
+                        .map_err(|_| rusqlite::Error::IntegralValueOutOfRange(4, fee))?
+                },
             })
         })
         .map_err(|_| GAME_PERSISTENCE_LOAD_ERROR.to_string())?;
@@ -353,6 +362,17 @@ pub fn needs_cleanup(conn: &Connection, active_league_id: Option<&str>) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Given a stored name no variant has (a newer save's, or damaged)
+    /// When it is read
+    /// Then it loads as the default this repository names, so the save still opens.
+    #[test]
+    fn a_fixture_status_no_variant_names_loads_as_scheduled() {
+        assert_eq!(
+            parse_fixture_status("NoSuchStatus"),
+            FixtureStatus::Scheduled
+        );
+    }
     use crate::game_database::GameDatabase;
     use domain::league::{FixtureCompetition, GoalEvent, MatchResult};
     use rusqlite::Connection;
@@ -370,7 +390,7 @@ mod tests {
                     ("Completed", S::Completed),
                 ]
             ),
-            |value| format!("{value:?}"),
+            |value| value.stored().to_string(),
             parse_fixture_status,
         );
     }
@@ -418,6 +438,7 @@ mod tests {
                     report: None,
                     home_penalties: None,
                     away_penalties: None,
+                    expected_points: None,
                 }),
                 ..Default::default()
             },
@@ -500,6 +521,32 @@ mod tests {
         assert_eq!(result.away_goals, 1);
     }
 
+    /// Given a league result judged against what each side was expected to take, home for stint 7
+    ///       and away for stint 9
+    /// When the league is saved and loaded back
+    /// Then the expectation comes back whole, so the board reads the same numbers after a load
+    ///      (#1509)
+    #[test]
+    fn a_results_expected_points_survive_a_save() {
+        let db = test_db();
+        let mut league = sample_league();
+        let expected = domain::league::ExpectedPoints {
+            home: 1.734,
+            away: 0.981,
+            home_stint: Some(7),
+            away_stint: Some(9),
+        };
+        league.fixtures[1].result.as_mut().unwrap().expected_points = Some(expected.clone());
+
+        upsert_league(db.conn(), &league).unwrap();
+        let loaded = load_league(db.conn()).unwrap().unwrap();
+
+        assert_eq!(
+            loaded.fixtures[1].result.as_ref().unwrap().expected_points,
+            Some(expected)
+        );
+    }
+
     #[test]
     fn every_kind_of_fixture_survives_a_save() {
         let db = test_db();
@@ -553,6 +600,56 @@ mod tests {
         assert_eq!(loaded.transfer_log[0].from_team_id, "team-001");
         assert_eq!(loaded.transfer_log[0].to_team_id, "team-002");
         assert_eq!(loaded.transfer_log[0].fee, 1_250_000);
+    }
+
+    /// Given a transfer at the highest fee SQLite's signed integer holds,
+    /// when the league is saved and loaded, then the fee is the same.
+    #[test]
+    fn the_highest_fee_a_save_can_hold_comes_back_whole() {
+        let db = test_db();
+        let mut league = sample_league();
+        league.transfer_log[0].fee = i64::MAX as u64;
+
+        upsert_league(db.conn(), &league).unwrap();
+
+        let loaded = load_league(db.conn()).unwrap().unwrap();
+        assert_eq!(loaded.transfer_log[0].fee, i64::MAX as u64);
+    }
+
+    /// Given a saved league and a fee one above what SQLite's signed integer holds,
+    /// when the league is saved again, then the save fails and the saved league stays as it was.
+    #[test]
+    fn a_fee_too_high_for_a_save_leaves_the_saved_league_alone() {
+        let db = test_db();
+        let mut league = sample_league();
+        upsert_league(db.conn(), &league).unwrap();
+        league.season = 2027;
+        league.transfer_log[0].fee = i64::MAX as u64 + 1;
+
+        assert_eq!(
+            upsert_league(db.conn(), &league),
+            Err(GAME_PERSISTENCE_WRITE_ERROR.to_string())
+        );
+
+        let loaded = load_league(db.conn()).unwrap().unwrap();
+        assert_eq!(loaded.season, 2026);
+        assert_eq!(loaded.transfer_log[0].fee, 1_250_000);
+    }
+
+    /// Given a save whose stored fee is negative,
+    /// when the league is loaded, then the load fails instead of reading a huge fee.
+    #[test]
+    fn a_negative_fee_in_a_save_is_not_read_as_a_huge_one() {
+        let db = test_db();
+        upsert_league(db.conn(), &sample_league()).unwrap();
+        db.conn()
+            .execute("UPDATE transfer_log SET fee = -1", [])
+            .unwrap();
+
+        assert_eq!(
+            load_league(db.conn()).unwrap_err(),
+            GAME_PERSISTENCE_LOAD_ERROR
+        );
     }
 
     #[test]

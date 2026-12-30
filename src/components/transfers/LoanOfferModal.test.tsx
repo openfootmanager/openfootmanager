@@ -1,8 +1,9 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { formatExactMoney } from "../../lib/helpers";
 import type { VisibleWage } from "../../services/scoutingService";
+import { useSettingsStore } from "../../store/settingsStore";
 import { createPlayer, createTeam } from "../../test-utils/factories";
 import LoanOfferModal from "./LoanOfferModal";
 
@@ -10,13 +11,24 @@ import LoanOfferModal from "./LoanOfferModal";
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
   useTranslation: () => ({
-    t: (key: string, options?: { wage?: string }) =>
-      options?.wage === undefined ? key : `${key}(${options.wage})`,
+    t: (
+      key: string,
+      options?: { wage?: string; value?: string; fee?: string; symbol?: string },
+    ) => {
+      if (key === "transfers.playerValue") return `Value ${options?.value}`;
+      if (key === "transfers.loanBuyOptionSummary") return `Option ${options?.fee}`;
+      if (key === "transfers.buyOptionFee") return `Buy Option Fee (${options?.symbol})`;
+      return options?.wage === undefined ? key : `${key}(${options.wage})`;
+    },
     i18n: { language: "en" },
   }),
 }));
 
-function renderLoanForm(visibleWage: VisibleWage, wageContributionPct: number) {
+function renderLoanForm(
+  visibleWage: VisibleWage,
+  wageContributionPct: number,
+  buyOption: { enabled: boolean; fee: string } = { enabled: false, fee: "" },
+) {
   render(
     <LoanOfferModal
       loanTarget={createPlayer({ wage: 12000 })}
@@ -28,8 +40,8 @@ function renderLoanForm(visibleWage: VisibleWage, wageContributionPct: number) {
       onPeriodChange={vi.fn()}
       wageContributionPct={wageContributionPct}
       onWageContributionChange={vi.fn()}
-      buyOptionEnabled={false}
-      buyOptionFee=""
+      buyOptionEnabled={buyOption.enabled}
+      buyOptionFee={buyOption.fee}
       onBuyOptionEnabledChange={vi.fn()}
       onBuyOptionFeeChange={vi.fn()}
       result={null}
@@ -41,6 +53,37 @@ function renderLoanForm(visibleWage: VisibleWage, wageContributionPct: number) {
     />,
   );
 }
+
+describe("the buy option fee in the chosen currency", () => {
+  const currencies = {
+    EUR: { code: "EUR", symbol: "€", exchange_rate: 1 },
+    GBP: { code: "GBP", symbol: "£", exchange_rate: 0.86 },
+  } as const;
+
+  const speak = (currency: "EUR" | "GBP") =>
+    useSettingsStore.setState((state) => ({
+      settings: { ...state.settings, currency },
+      currency: currencies[currency],
+      supportedCurrencies: currencies,
+    }));
+
+  afterEach(() => speak("EUR"));
+
+  /**
+   * Given a manager who chose pounds and a £1,000,000 buy option
+   * When the dialog shows the permanent option
+   * Then it echoes the figure typed, £1,000,000, not the £860,000 a second conversion would show,
+   *      and the field's label names the pound.
+   */
+  it("echoes the typed fee, and labels it with the chosen symbol", () => {
+    speak("GBP");
+
+    renderLoanForm({ kind: "exact", weekly: 12000 }, 100, { enabled: true, fee: "1000000" });
+
+    expect(screen.getByText("Option £1,000,000")).toBeInTheDocument();
+    expect(screen.getByLabelText("Buy Option Fee (£)")).toBeInTheDocument();
+  });
+});
 
 describe("the wage share a loan offer would cover", () => {
   /**
@@ -182,5 +225,38 @@ describe("LoanOfferModal", () => {
 
     expect(onClose).toHaveBeenCalledTimes(1);
     opener.remove();
+  });
+
+  /**
+   * Given a loan target the club values at €794,000
+   * When the loan panel names his value
+   * Then it is the exact amount, not "€794K".
+   */
+  it("names the market value exactly", () => {
+    render(
+      <LoanOfferModal
+        loanTarget={createPlayer({ market_value: 794000 })}
+        visibleWage={{ kind: "hidden" }}
+        teams={[createTeam()]}
+        periodId=""
+        periodOptions={[]}
+        selectedEndDate="2027-01-01"
+        onPeriodChange={vi.fn()}
+        wageContributionPct={50}
+        onWageContributionChange={vi.fn()}
+        buyOptionEnabled={false}
+        buyOptionFee=""
+        onBuyOptionEnabledChange={vi.fn()}
+        onBuyOptionFeeChange={vi.fn()}
+        result={null}
+        error={null}
+        loading={false}
+        submitDisabled={false}
+        onSubmit={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(new RegExp(`Value ${formatExactMoney(794000)}`))).toBeInTheDocument();
   });
 });

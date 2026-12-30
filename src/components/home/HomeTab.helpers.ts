@@ -1,13 +1,12 @@
 import {
   getFixtureCompetitionName,
-  getPlayerOvr,
   getUserCompetition,
   getUserCompetitions,
   getUserNextFixture,
 } from "../../lib/helpers";
-import { averageRating } from "../../lib/playerOvr";
 import type { TFunction } from "i18next";
 import { hasCompetitiveStandings } from "../../lib/seasonContext";
+import { sortedStandings } from "../../lib/standings";
 import type {
   FixtureData,
   GameStateData,
@@ -47,7 +46,6 @@ export interface NextOpponentWidgetData {
 }
 
 export interface HomeRosterOverview {
-  avgOvr: number;
   coldPlayers: PlayerData[];
   hotPlayers: PlayerData[];
   unavailablePlayers: PlayerData[];
@@ -64,25 +62,9 @@ export interface HomeRecentResult {
   resultCode: "W" | "D" | "L";
 }
 
-function getStandingPosition(league: LeagueData, teamId: string): number | null {
-  // Tiebreak matches the standings table (points → goal difference → goals
-  // for) so the opponent's position shown here can't disagree with it.
-  const sortedStandings = [...league.standings].sort((leftEntry, rightEntry) => {
-    return (
-      rightEntry.points - leftEntry.points ||
-      rightEntry.goals_for -
-        rightEntry.goals_against -
-        (leftEntry.goals_for - leftEntry.goals_against) ||
-      rightEntry.goals_for - leftEntry.goals_for
-    );
-  });
-  const standingIndex = sortedStandings.findIndex((entry) => entry.team_id === teamId);
-
-  if (standingIndex === -1) {
-    return null;
-  }
-
-  return standingIndex + 1;
+export function getStandingPosition(league: LeagueData, teamId: string): number | null {
+  const index = sortedStandings(league.standings).findIndex((entry) => entry.team_id === teamId);
+  return index === -1 ? null : index + 1;
 }
 
 export function getNextOpponentWidgetData(
@@ -140,8 +122,6 @@ export function getLeagueDigestArticles(gameState: GameStateData): NewsArticle[]
 }
 
 export function getHomeRosterOverview(roster: PlayerData[]): HomeRosterOverview {
-  // The first team's average, rounded as the backend's team card rounds the whole club's.
-  const avgOvr = averageRating(roster.map(getPlayerOvr));
   const unavailablePlayers = roster
     .filter((player) => player.injury != null)
     .sort((leftPlayer, rightPlayer) => {
@@ -160,7 +140,6 @@ export function getHomeRosterOverview(roster: PlayerData[]): HomeRosterOverview 
     .slice(0, 3);
 
   return {
-    avgOvr,
     coldPlayers,
     hotPlayers,
     unavailablePlayers,

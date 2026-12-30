@@ -45,6 +45,33 @@ function forQuery(query: unknown, generatedFor: unknown, answer: () => unknown):
   return canonicalJson(query) === canonicalJson(generatedFor) ? answer() : UNANSWERED;
 }
 
+/**
+ * The squad asks who of its players passes the filters (`scope: "own"`). The harness answers from
+ * the fixture squad by name and position, the two its cases narrow by.
+ */
+function ownSquadPage(query: {
+  search: string | null;
+  positions: Array<{ group?: string; exact?: string }>;
+  age_min: number | null;
+  age_max: number | null;
+  ovr_min: number | null;
+  ovr_max: number | null;
+}) {
+  // Age and rating bounds are the backend's rules: rather than answer as if none were set, decline.
+  const bounds = [query.age_min, query.age_max, query.ovr_min, query.ovr_max];
+  if (bounds.some((bound) => bound !== null)) return UNANSWERED;
+  const needle = query.search?.trim().toLowerCase() ?? "";
+  const items = fixture.squad.filter(
+    (player) =>
+      `${player.full_name} ${player.match_name}`.toLowerCase().includes(needle) &&
+      (query.positions.length === 0 ||
+        query.positions.some(
+          (filter) => filter.exact === player.natural_position || filter.group === player.position,
+        )),
+  );
+  return { items, total: items.length };
+}
+
 /** The game with the case's patch laid over its player: a state the generated career has none of. */
 function withPlayerPatch(game: typeof fixture.gameState, patch: ReturnType<typeof profileCase>) {
   if (!patch.playerPatch) return game;
@@ -147,8 +174,11 @@ export function fixtureHandlers(
     get_squad: ({ teamId }) => forUserClub(teamId, () => fixture.squad),
     // The user's club only, as in the Rust command.
     get_squad_fitness: () => fixture.squadFitness,
+    // The user's manager, as in the Rust command: Home's count of the board's demands.
+    get_manager_standing: () => fixture.managerStanding,
     get_available_jobs: () => fixture.availableJobs,
     get_rating_tiers: () => fixture.ratingTiers,
+    get_condition_bands: () => fixture.conditionBands,
     get_position_groups: () => fixture.positionGroups,
     // The user's club only, as in the Rust command: the grade the Squad and Tactics pages show.
     get_familiarity: () => fixture.familiarity,
@@ -160,9 +190,18 @@ export function fixtureHandlers(
       );
     },
     get_players_page: ({ query }) =>
-      forQuery(query, fixture.playersPageQuery, () => fixture.playersPage),
+      (query as { scope?: string } | undefined)?.scope === "own"
+        ? ownSquadPage(query as Parameters<typeof ownSquadPage>[0])
+        : forQuery(query, fixture.playersPageQuery, () => fixture.playersPage),
     get_teams_directory: ({ query }) =>
       forQuery(query, { search: null }, () => fixture.teamsDirectory),
+    // A club's card is its card in the directory, one projection in Rust (Home reads the club's
+    // Club OVR from it); null for an id no club has, as in the Rust command.
+    get_team_card: ({ teamId }) =>
+      fixture.teamsDirectory.regions
+        .flatMap((region) => region.leagues)
+        .flatMap((league) => league.teams)
+        .find((card) => card.team.id === teamId) ?? null,
     get_staff: ({ teamId }) => forUserClub(teamId, () => fixture.staff),
     // A new career has no saved tactics of its own, and nothing from an older build to import.
     list_custom_tactics: () => [],

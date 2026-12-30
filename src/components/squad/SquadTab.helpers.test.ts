@@ -17,7 +17,6 @@ import {
   buildPitchRows,
   buildPitchSlotRows,
   buildPromoteToStartingXi,
-  buildStartingXIIds,
   getSquadTacticalFit,
   lineupReady,
   getPitchSlotWidth,
@@ -178,155 +177,6 @@ describe("SquadTab helpers", () => {
     expect(getPitchSlotWidth(1)).toBeGreaterThan(getPitchSlotWidth(4));
   });
 
-  it("prefers persisted starting XI ids when enough valid players remain", () => {
-    const available = [
-      makePlayer("gk", "Goalkeeper"),
-      makePlayer("d1", "Defender"),
-      makePlayer("d2", "Defender"),
-      makePlayer("d3", "Defender"),
-      makePlayer("d4", "Defender"),
-      makePlayer("m1", "Midfielder"),
-      makePlayer("m2", "Midfielder"),
-      makePlayer("m3", "Midfielder"),
-      makePlayer("m4", "Midfielder"),
-      makePlayer("f1", "Forward"),
-      makePlayer("f2", "Forward"),
-      makePlayer("b1", "Forward"),
-    ];
-
-    const ids = buildStartingXIIds(
-      available,
-      ["gk", "d1", "d2", "d3", "d4", "m1", "m2", "m3", "m4", "f1", "f2"],
-      "4-4-2",
-      cannedPositionTable(),
-    );
-
-    expect(ids).toEqual(["gk", "d1", "d2", "d3", "d4", "m1", "m2", "m3", "m4", "f1", "f2"]);
-  });
-
-  it("auto-selects players by formation role when persisted ids are missing", () => {
-    const available = [
-      makePlayer("gk", "Goalkeeper"),
-      makePlayer("d1", "Defender"),
-      makePlayer("d2", "Defender"),
-      makePlayer("d3", "Defender"),
-      makePlayer("d4", "Defender"),
-      makePlayer("m1", "Midfielder"),
-      makePlayer("m2", "Midfielder"),
-      makePlayer("m3", "Midfielder"),
-      makePlayer("m4", "Midfielder"),
-      makePlayer("f1", "Forward"),
-      makePlayer("f2", "Forward"),
-    ];
-
-    const ids = buildStartingXIIds(available, [], "4-4-2", cannedPositionTable());
-
-    expect(ids).toHaveLength(11);
-    expect(ids[0]).toBe("gk");
-    expect(ids.slice(1, 5)).toEqual(["d1", "d2", "d3", "d4"]);
-  });
-
-  /**
-   * Given a squad of twelve and a saved XI of which only three are still in it (fewer than eight,
-   *       so the XI is rebuilt from the pool)
-   * When the starting XI is built
-   * Then it has eleven different players. The three kept ids used to be reserved and then left
-   *      out of the rebuilt XI, so only the nine others were left to pick from: a nine-man XI.
-   */
-  it("rebuilds a full XI when fewer than eight saved players remain", () => {
-    const available = Array.from({ length: 12 }, (_, index) =>
-      makePlayer(`p${index}`, "Midfielder"),
-    );
-
-    const ids = buildStartingXIIds(available, ["p0", "p1", "p2"], "4-4-2", cannedPositionTable());
-
-    expect(ids).toHaveLength(11);
-    expect(new Set(ids).size).toBe(11);
-  });
-
-  /**
-   * Given a squad of twenty whose only goalkeeper is one of three saved players still in it
-   * When the starting XI is rebuilt from the pool (fewer than eight saved)
-   * Then that goalkeeper is in goal: a saved player is not barred from the rebuild, in a squad
-   *      big enough that barring him would not change the count.
-   */
-  it("rebuilds from the whole pool, saved players included", () => {
-    const available = [
-      makePlayer("gk", "Goalkeeper"),
-      ...Array.from({ length: 19 }, (_, index) => makePlayer(`m${index}`, "Midfielder")),
-    ];
-
-    const ids = buildStartingXIIds(available, ["gk", "m0", "m1"], "4-4-2", cannedPositionTable());
-
-    expect(ids[0]).toBe("gk");
-  });
-
-  it("prefers an exact slot match over a higher-ovr same-group player", () => {
-    const available = [
-      makePlayer("gk", "Goalkeeper"),
-      makePlayer("lb", "Left Back", {
-        natural_position: "Left Back",
-        attributes: {
-          pace: 55,
-          stamina: 55,
-          strength: 55,
-          agility: 55,
-          passing: 55,
-          shooting: 40,
-          tackling: 68,
-          dribbling: 50,
-          defending: 68,
-          positioning: 62,
-          vision: 52,
-          decisions: 58,
-          composure: 56,
-          aggression: 58,
-          teamwork: 60,
-          leadership: 50,
-          handling: 10,
-          reflexes: 10,
-          aerial: 10,
-        },
-      }),
-      makePlayer("cb1", "Center Back", {
-        natural_position: "Center Back",
-        attributes: {
-          pace: 70,
-          stamina: 70,
-          strength: 74,
-          agility: 62,
-          passing: 62,
-          shooting: 42,
-          tackling: 78,
-          dribbling: 52,
-          defending: 80,
-          positioning: 74,
-          vision: 58,
-          decisions: 70,
-          composure: 68,
-          aggression: 71,
-          teamwork: 68,
-          leadership: 60,
-          handling: 10,
-          reflexes: 10,
-          aerial: 10,
-        },
-      }),
-      makePlayer("cb2", "Center Back"),
-      makePlayer("rb", "Right Back", { natural_position: "Right Back" }),
-      makePlayer("m1", "Midfielder"),
-      makePlayer("m2", "Midfielder"),
-      makePlayer("m3", "Midfielder"),
-      makePlayer("m4", "Midfielder"),
-      makePlayer("f1", "Forward"),
-      makePlayer("f2", "Forward"),
-    ];
-
-    const ids = buildStartingXIIds(available, [], "4-4-2", cannedPositionTable());
-
-    expect(ids[1]).toBe("lb");
-  });
-
   it("builds pitch slot rows and active position map from xi ids", () => {
     const players = [
       makePlayer("gk", "Goalkeeper"),
@@ -350,47 +200,6 @@ describe("SquadTab helpers", () => {
     expect(activeMap.get("d1")).toBe("LeftBack");
     expect(activeMap.get("m1")).toBe("LeftMidfielder");
     expect(activeMap.get("f2")).toBe("Striker");
-  });
-
-  it("preserves saved xi order for side-specific wide roles", () => {
-    const available = [
-      makePlayer("gk", "Goalkeeper"),
-      makePlayer("rb", "RightBack", {
-        natural_position: "RightBack",
-        footedness: "Right",
-        weak_foot: 1,
-      }),
-      makePlayer("cb1", "CenterBack"),
-      makePlayer("cb2", "CenterBack"),
-      makePlayer("lb", "LeftBack", {
-        natural_position: "LeftBack",
-        footedness: "Left",
-        weak_foot: 1,
-      }),
-      makePlayer("rm", "RightMidfielder", {
-        natural_position: "RightMidfielder",
-        footedness: "Right",
-        weak_foot: 1,
-      }),
-      makePlayer("cm1", "CentralMidfielder"),
-      makePlayer("cm2", "CentralMidfielder"),
-      makePlayer("lm", "LeftMidfielder", {
-        natural_position: "LeftMidfielder",
-        footedness: "Left",
-        weak_foot: 1,
-      }),
-      makePlayer("st1", "Striker"),
-      makePlayer("st2", "Striker"),
-    ];
-
-    const ids = buildStartingXIIds(
-      available,
-      ["gk", "rb", "cb1", "cb2", "lb", "rm", "cm1", "cm2", "lm", "st1", "st2"],
-      "4-4-2",
-      cannedPositionTable(),
-    );
-
-    expect(ids).toEqual(["gk", "rb", "cb1", "cb2", "lb", "rm", "cm1", "cm2", "lm", "st1", "st2"]);
   });
 
   it("supports bench-to-xi and xi-to-xi swap actions", () => {
@@ -877,26 +686,6 @@ describe("getDeployedPosition", () => {
       expect(
         getSquadTacticalFit(leftBack, "LeftBack", cannedPositionTable(), saying(null)),
       ).toBeNull();
-    });
-
-    /**
-     * Given a pool of eighteen and a saved XI of three, with the familiarity not arrived and arrived
-     * When the starting XI is built
-     * Then before it arrives only the three saved players are drawn (nothing is filled by rating
-     *      alone, which would put an outfielder in goal and then reorder), and once it has the
-     *      other eight are filled in.
-     */
-    it("fills the XI only once the familiarity has loaded", () => {
-      // A pool large enough to field eleven besides the three saved (a smaller one is its own bug).
-      const pool = Array.from({ length: 18 }, (_, index) => makePlayer(`p${index}`, "Midfielder"));
-      const saved = ["p0", "p1", "p2"];
-
-      expect(
-        buildStartingXIIds(pool, saved, "4-4-2", cannedPositionTable(), pendingFamiliarityTable()),
-      ).toEqual(saved);
-      expect(
-        buildStartingXIIds(pool, saved, "4-4-2", cannedPositionTable(), saying("natural")),
-      ).toHaveLength(11);
     });
 
     /**

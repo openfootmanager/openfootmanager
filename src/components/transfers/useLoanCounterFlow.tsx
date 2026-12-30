@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { GameStateData, LoanOfferData, PlayerData } from "../../store/gameStore";
+import type { GamePlayerData, GameStateData, LoanOfferData } from "../../store/gameStore";
 import { getErrorMessage, resolveTranslatedErrorMessage } from "../../utils/errorMessage";
 import { counterLoanOffer, type LoanOfferResponseData } from "../../services/transfersService";
 import {
@@ -10,24 +10,35 @@ import {
   type LoanPeriodOptionId,
   parseTransferFeeInput,
 } from "./TransfersTab.helpers";
+import { baseAmountForInput, type PrefilledMoney, prefillMoney } from "../../lib/valueFormatting";
 import type { LoanCounterTarget } from "./TransfersTab.types";
 interface Input {
   loanRegistrationDate: string;
+  /** The backend's end date for a season-long loan. */
+  seasonLoanEnd: string | null | undefined;
   onGameUpdate: ((game: GameStateData) => void) | undefined;
   transferWindowBlocksRegistration: boolean;
 }
 export function useLoanCounterFlow({
   loanRegistrationDate,
+  seasonLoanEnd,
   onGameUpdate,
   transferWindowBlocksRegistration,
 }: Input) {
+  const loanDates = (contractEnd: string | null | undefined) => ({
+    today: loanRegistrationDate,
+    contractEnd,
+    seasonEnd: seasonLoanEnd,
+  });
   const [loanCounterTarget, setLoanCounterTarget] = useState<LoanCounterTarget | null>(null);
   const [loanCounterPeriodId, setLoanCounterPeriodId] = useState<LoanPeriodOptionId | "">(
-    getDefaultLoanPeriodId(loanRegistrationDate, null),
+    getDefaultLoanPeriodId(loanDates(null)),
   );
   const [loanCounterWageContributionPct, setLoanCounterWageContributionPct] = useState(100);
   const [loanCounterBuyOptionEnabled, setLoanCounterBuyOptionEnabled] = useState(false);
   const [loanCounterBuyOptionFee, setLoanCounterBuyOptionFee] = useState("");
+  const [loanCounterBuyOptionPrefill, setLoanCounterBuyOptionPrefill] =
+    useState<PrefilledMoney | null>(null);
   const [loanCounterLoading, setLoanCounterLoading] = useState(false);
   const [loanCounterError, setLoanCounterError] = useState<string | null>(null);
   const [loanCounterResult, setLoanCounterResult] = useState<
@@ -38,12 +49,11 @@ export function useLoanCounterFlow({
     endDate: string;
     buyOptionFee?: number | null;
   } | null>(null);
-  const openLoanCounterOffer = (player: PlayerData, offer: LoanOfferData) => {
+  const openLoanCounterOffer = (player: GamePlayerData, offer: LoanOfferData) => {
     setLoanCounterTarget({ player, offer });
     setLoanCounterPeriodId(
       getLoanPeriodIdForEndDate(
-        loanRegistrationDate,
-        player.contract_end,
+        loanDates(player.contract_end),
         offer.suggested_end_date ?? offer.end_date,
       ),
     );
@@ -58,17 +68,25 @@ export function useLoanCounterFlow({
     );
     const buyOptionFee = offer.suggested_buy_option_fee ?? offer.buy_option_fee ?? null;
     setLoanCounterBuyOptionEnabled(Boolean(buyOptionFee));
-    setLoanCounterBuyOptionFee(buyOptionFee ? formatTransferFeeInput(buyOptionFee) : "");
+    if (buyOptionFee) {
+      const prefill = prefillMoney(buyOptionFee, formatTransferFeeInput);
+      setLoanCounterBuyOptionFee(prefill.text);
+      setLoanCounterBuyOptionPrefill(prefill);
+    } else {
+      setLoanCounterBuyOptionFee("");
+      setLoanCounterBuyOptionPrefill(null);
+    }
     setLoanCounterError(null);
     setLoanCounterResult(null);
     setLoanCounterSuggestedTerms(null);
   };
   const closeLoanCounterOffer = () => {
     setLoanCounterTarget(null);
-    setLoanCounterPeriodId(getDefaultLoanPeriodId(loanRegistrationDate, null));
+    setLoanCounterPeriodId(getDefaultLoanPeriodId(loanDates(null)));
     setLoanCounterWageContributionPct(100);
     setLoanCounterBuyOptionEnabled(false);
     setLoanCounterBuyOptionFee("");
+    setLoanCounterBuyOptionPrefill(null);
     setLoanCounterError(null);
     setLoanCounterResult(null);
     setLoanCounterSuggestedTerms(null);
@@ -82,12 +100,20 @@ export function useLoanCounterFlow({
     setLoanCounterSuggestedTerms(null);
 
     try {
+      // The dialog shows the chosen currency; the backend stores euros.
+      const requestedBuyOptionFee = loanCounterBuyOptionEnabled
+        ? baseAmountForInput(
+            loanCounterBuyOptionFee,
+            loanCounterBuyOptionPrefill,
+            parseTransferFeeInput,
+          )
+        : null;
       const response = await counterLoanOffer(
         loanCounterTarget.player.id,
         loanCounterTarget.offer.id,
         selectedLoanCounterPeriodOption.endDate,
         Math.max(0, Math.min(100, Math.round(loanCounterWageContributionPct))),
-        loanCounterBuyOptionEnabled ? parseTransferFeeInput(loanCounterBuyOptionFee) : null,
+        requestedBuyOptionFee,
       );
       setLoanCounterResult(response.decision);
       if (response.decision === "counter_offer") {
@@ -103,15 +129,16 @@ export function useLoanCounterFlow({
         if (response.suggested_end_date) {
           setLoanCounterPeriodId(
             getLoanPeriodIdForEndDate(
-              loanRegistrationDate,
-              loanCounterTarget.player.contract_end,
+              loanDates(loanCounterTarget.player.contract_end),
               response.suggested_end_date,
             ),
           );
         }
         if (response.suggested_buy_option_fee) {
           setLoanCounterBuyOptionEnabled(true);
-          setLoanCounterBuyOptionFee(formatTransferFeeInput(response.suggested_buy_option_fee));
+          const prefill = prefillMoney(response.suggested_buy_option_fee, formatTransferFeeInput);
+          setLoanCounterBuyOptionFee(prefill.text);
+          setLoanCounterBuyOptionPrefill(prefill);
         }
       }
       if (onGameUpdate) onGameUpdate(response.game);
@@ -132,8 +159,7 @@ export function useLoanCounterFlow({
     null;
   const loanCounterPeriodOptions = loanCounterTarget
     ? buildLoanPeriodOptions(
-        loanRegistrationDate,
-        loanCounterTarget.player.contract_end,
+        loanDates(loanCounterTarget.player.contract_end),
         loanCounterReferenceEndDate,
       )
     : [];

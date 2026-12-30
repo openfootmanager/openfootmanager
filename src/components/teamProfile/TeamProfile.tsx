@@ -13,7 +13,7 @@ import TeamProfileRecentMatchesCard from "./TeamProfileRecentMatchesCard";
 import TeamProfileRosterCard from "./TeamProfileRosterCard";
 import TeamProfileSummaryCard from "./TeamProfileSummaryCard";
 import { useClubLeagueStanding } from "./useClubLeagueStanding";
-import { useTeamAverageRating } from "./useTeamAverageRating";
+import { clubOvrRevision, useClubOvr } from "../../hooks/useClubOvr";
 import { useTeamProfileStats } from "./useTeamProfileStats";
 import { buildTeamProfileViewModel } from "./TeamProfile.viewModel";
 import { usePositionTable } from "../../hooks/usePositionGroups";
@@ -34,15 +34,15 @@ export default function TeamProfile({
     viewModel.roster.map((player) => player.id),
     revision,
   );
-  // The backend's average, never one worked out here: none for a club outside the division.
-  const averageRating = useTeamAverageRating(team.id, revision);
+  // The backend's Club OVR, never one worked out here: none for a club outside the division.
+  const clubOvr = useClubOvr(team.id, clubOvrRevision(gameState, team.id));
 
   return (
     <div className="max-w-6xl mx-auto">
       <TeamProfileHeroCard
         team={team}
         viewModel={viewModel}
-        averageRating={averageRating}
+        clubOvr={clubOvr}
         locale={i18n.language}
         t={t}
       />
@@ -53,7 +53,7 @@ export default function TeamProfile({
           team={team}
           isOwnTeam={isOwnTeam}
           viewModel={viewModel}
-          averageRating={averageRating}
+          clubOvr={clubOvr}
           t={t}
         />
         <TeamProfileLeagueStandingCard standings={viewModel.standings} t={t} />

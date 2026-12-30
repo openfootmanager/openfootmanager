@@ -3,16 +3,16 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
+  GamePlayerData,
   GameStateData,
   PlayerData,
   ScoutingAssignment,
   StaffData,
-  TeamData,
   YouthScoutingAssignment,
 } from "../../store/gameStore";
 import { marketPageOf } from "../transfers/TransfersTab.testFixtures";
 import ScoutingTab from "./ScoutingTab";
-import { createSeasonContext } from "../../test-utils/factories";
+import { createSeasonContext, createTeam } from "../../test-utils/factories";
 
 beforeAll(async () => {
   await i18nReady;
@@ -115,36 +115,6 @@ vi.mock("react-i18next", () => ({
     i18n: { language: "en" },
   }),
 }));
-
-function createTeam(overrides: Partial<TeamData> = {}): TeamData {
-  return {
-    id: "team-1",
-    name: "Alpha FC",
-    short_name: "ALP",
-    country: "GB",
-    city: "London",
-    stadium_name: "Alpha Ground",
-    stadium_capacity: 30000,
-    finance: 500000,
-    manager_id: "manager-1",
-    reputation: 50,
-    wage_budget: 50000,
-    transfer_budget: 250000,
-    season_income: 0,
-    season_expenses: 0,
-    formation: "4-4-2",
-    play_style: "Balanced",
-    training_focus: "General",
-    training_intensity: "Balanced",
-    training_schedule: "Balanced",
-    founded_year: 1900,
-    colors: { primary: "#000000", secondary: "#ffffff" },
-    starting_xi_ids: [],
-    form: [],
-    history: [],
-    ...overrides,
-  };
-}
 
 function createPlayer(overrides: Partial<PlayerData> = {}): PlayerData {
   return {
@@ -279,7 +249,7 @@ function createGameState(options?: {
 describe("ScoutingTab", () => {
   // What the backend answers `get_players_page` with, and the other commands' canned answers; each
   // test that shows rows or calls a command says so. Nothing here filters players.
-  let marketPlayers: PlayerData[] = [];
+  let marketPlayers: GamePlayerData[] = [];
   let answers: Map<string, unknown>;
   const answer = (command: string, value: unknown) => answers.set(command, value);
   beforeEach(() => {
@@ -616,7 +586,7 @@ describe("ScoutingTab", () => {
     await waitFor(() => {
       expect(invokeMock).toHaveBeenCalledWith("preview_transfer_bid_financial_impact", {
         playerId: "player-1",
-        fee: 300000,
+        fee: 350000,
       });
     });
 
@@ -630,7 +600,7 @@ describe("ScoutingTab", () => {
       expect(invokeMock).toHaveBeenCalledWith("make_transfer_bid", {
         careerToken: 0,
         playerId: "player-1",
-        fee: 300000,
+        fee: 350000,
       });
       expect(onGameUpdate).toHaveBeenCalledWith(updatedState);
     });

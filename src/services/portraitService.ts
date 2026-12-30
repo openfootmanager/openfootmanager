@@ -2,7 +2,8 @@ import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
 
 import { findNextFixture } from "../lib/fixtures";
 import { resolveLocalMediaPath } from "../lib/mediaAssets";
-import type { GameStateData, PlayerData } from "../store/gameStore";
+import type { GamePlayerData, GameStateData } from "../store/gameStore";
+import { useSettingsStore } from "../store/settingsStore";
 
 export interface PlayerPortraitIdentity {
   id?: string | null;
@@ -65,6 +66,15 @@ export function canGenerateRuntimePlayerPortraits(): boolean {
   }
 }
 
+/**
+ * Whether the player wants generated portraits at all. Read at call time, not subscribed:
+ * prewarm entry points run once per screen transition, and a change in the settings screen
+ * takes effect from the next one.
+ */
+function portraitsSettingEnabled(): boolean {
+  return useSettingsStore.getState().settings.generate_player_portraits;
+}
+
 export function runtimePortraitIdentityKey(player: PlayerPortraitIdentity): string {
   return [player.id, player.full_name, player.match_name, player.nationality, player.date_of_birth]
     .map((part) => part?.trim().toLowerCase() || "-")
@@ -84,11 +94,11 @@ function toPortraitRequest(player: PlayerPortraitIdentity) {
   };
 }
 
-function isPortraitEligiblePlayer(player: PlayerData): boolean {
+function isPortraitEligiblePlayer(player: GamePlayerData): boolean {
   return !player.retired && !resolveLocalMediaPath(player.media?.face);
 }
 
-export function selectManagerSquadPortraitPlayers(gameState: GameStateData): PlayerData[] {
+export function selectManagerSquadPortraitPlayers(gameState: GameStateData): GamePlayerData[] {
   const teamId = gameState.manager.team_id;
   if (!teamId) {
     return [];
@@ -102,7 +112,7 @@ export function selectManagerSquadPortraitPlayers(gameState: GameStateData): Pla
 export function selectBackgroundPortraitPlayers(
   gameState: GameStateData,
   limit = DEFAULT_BACKGROUND_PREWARM_LIMIT,
-): PlayerData[] {
+): GamePlayerData[] {
   const managerTeamId = gameState.manager.team_id;
   if (!managerTeamId) {
     return [];
@@ -134,7 +144,7 @@ export function selectBackgroundPortraitPlayers(
 
 function backgroundPortraitPrewarmKeyForPlayers(
   gameState: GameStateData,
-  players: PlayerData[],
+  players: GamePlayerData[],
 ): string {
   return [
     gameState.manager.id ?? "-",
@@ -159,7 +169,7 @@ export function getBackgroundPortraitPrewarmKey(
 export async function prewarmPlayerPortraits(
   players: PlayerPortraitIdentity[],
 ): Promise<PrewarmPlayerPortraitsResponse | null> {
-  if (!canGenerateRuntimePlayerPortraits() || players.length === 0) {
+  if (!canGenerateRuntimePlayerPortraits() || !portraitsSettingEnabled() || players.length === 0) {
     return null;
   }
 
@@ -200,7 +210,7 @@ export function queueBackgroundPortraitPrewarm(
     limit?: number;
   } = {},
 ): () => void {
-  if (!canGenerateRuntimePlayerPortraits()) {
+  if (!canGenerateRuntimePlayerPortraits() || !portraitsSettingEnabled()) {
     return noop;
   }
 

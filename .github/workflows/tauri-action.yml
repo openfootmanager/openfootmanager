@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: lts/*
       - name: Refuse an already published stable version
@@ -37,8 +37,32 @@ jobs:
     needs: check-release-state
     uses: ./.github/workflows/build-check.yml
 
-  publish-tauri:
+  # #1551: the one draft every leg uploads to, made before the matrix starts. Each leg used to
+  # make its own (tauri-action does, given a tagName), and two legs starting together could leave
+  # two drafts for one version, which finalize-stable refuses. A re-run reuses the draft.
+  create-stable-draft:
     needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      release_id: ${{ steps.draft.outputs.release_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+      - name: Create the draft release
+        id: draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node .github/scripts/updater-release.mjs create-stable-draft
+
+  publish-tauri:
+    needs: [verify, create-stable-draft]
     environment: ${{ vars.RELEASE_ENVIRONMENT || 'release' }}
     permissions:
       contents: write
@@ -73,7 +97,7 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xdg-utils
 
       - name: setup node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: lts/*
           cache: "npm"
@@ -93,6 +117,40 @@ jobs:
         # If you don't have `beforeBuildCommand` configured you may want to build your frontend here too.
         run: npm ci
 
+      # The Windows bundler downloads WiX and NSIS into %LOCALAPPDATA%\tauri, and the runner starts
+      # with that folder empty, so every run downloaded both, in one unauthenticated attempt. On
+      # 1 Dec 2026 the NSIS download came back as something other than the zip twice ("hash
+      # mismatch of downloaded file") and those nightlies shipped without Windows. The folder is
+      # now kept between runs, keyed on the Tauri CLI version (which decides the tool versions),
+      # so a warm run downloads neither. On a miss, the tested script fetches them authenticated,
+      # retried and hash-checked; if it fails anyway, the bundler downloads them as before.
+      # actions/cache saves only after a successful job, so a bad folder is never kept.
+      - name: Read the Tauri CLI version (windows only)
+        if: matrix.platform == 'windows-latest'
+        id: tauri_cli
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('@tauri-apps/cli/package.json').version")"
+          [ -n "$version" ]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the Windows bundler's tools (windows only)
+        if: matrix.platform == 'windows-latest'
+        id: bundler_tools
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/AppData/Local/tauri
+          key: tauri-bundler-tools-windows-${{ steps.tauri_cli.outputs.version }}
+
+      - name: Fetch the Windows bundler's tools (windows only, on a cache miss)
+        if: matrix.platform == 'windows-latest' && steps.bundler_tools.outputs.cache-hit != 'true'
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/fetch-windows-bundler-tools.sh "$HOME/AppData/Local/tauri"
+
       # #1487: the build date bug reports and crash records carry. A stable release's version is
       # its bare semver, so the date only says when this platform was built. Placed above the release
       # recheck, which must stay the step right before tauri-action (check-stable-release.test.sh).
@@ -101,6 +159,22 @@ jobs:
         shell: bash
         run: echo "date=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
 
+      # #583: a stable release is always signed. The tested script refuses the placeholder public
+      # key and a missing private key, and otherwise writes the overlay that turns the updater files
+      # on. It reads whether the secret is set, never the secret itself. Above the release recheck,
+      # which must stay the step right before tauri-action.
+      - name: Plan the updater signing
+        env:
+          HAS_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+        run: node .github/scripts/updater-release.mjs prepare stable
+
+      # #1551: a later run takes the draft over and points it at its own commit, so a retried leg
+      # of an earlier run checks the draft is still for this commit before it uploads.
+      - name: Refuse a draft a later run took over
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node .github/scripts/updater-release.mjs assert-stable-draft "${{ needs.create-stable-draft.outputs.release_id }}"
+
       # Individual matrix-job retries reuse successful dependencies, so the early check alone
       # cannot protect their uploads after a previous run published the release.
       - name: Refuse a published stable version before upload
@@ -108,7 +182,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bash scripts/check-release-state.sh
 
-      - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
+      - uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1.0.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Bakes the channel into the bundled frontend; the in-app version then
@@ -117,6 +191,9 @@ jobs:
           # #1487: the binary's build identity (src-tauri/src/build_info.rs).
           OFM_BUILD_COMMIT: ${{ github.sha }}
           OFM_BUILD_DATE: ${{ steps.build_stamp.outputs.date }}
+          # #583: signs the updater files the overlay turns on. Only this step has the key.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           # Apple code-signing certificate (.p12 as base64) and identity.
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -125,14 +202,17 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
         with:
-          tagName: v__VERSION__
-          releaseName: "Openfoot Manager v__VERSION__"
-          releaseBody: "Download the installer for your platform below. For feedback and bug reports, please refer to the [Beta Testing Guide](https://github.com/openfootmanager/openfootmanager/blob/v__VERSION__/docs/BETA_TESTING_GUIDE.md)."
-          releaseDraft: true
-          # Stable releases must not be prereleases, or GitHub has no release to
-          # badge as "Latest" and the page falls back to tag-name ordering.
-          prerelease: false
-          args: ${{ matrix.args }}
+          # Only the id of the draft create-stable-draft made: with a releaseId and no tagName,
+          # tauri-action uploads to that release and never creates one (v1.0.0 src/index.ts), so
+          # legs starting together cannot make two (#1551). The name, notes, draft state and
+          # "not a pre-release" are the draft's; finalize-stable publishes it.
+          releaseId: ${{ needs.create-stable-draft.outputs.release_id }}
+          # The overlay "Plan the updater signing" wrote: the updater files, signed (#583).
+          args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json
+          # Each leg would download latest.json, merge its platform in and upload it again, and
+          # legs finishing together drop each other's (v1.0.0 src/upload-version-json.ts).
+          # finalize-stable builds the feed once, from the signatures every leg uploaded.
+          uploadUpdaterJson: false
 
       # #281. If this AppImage ships its own libwayland-client, WebKit shows a white window on any
       # machine using Mesa with a newer libwayland. The details are in docs/LINUX_GRAPHICS.md.
@@ -152,9 +232,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: lts/*
+      # #583: installed stable builds read latest.json on the newest stable release. Built once
+      # from the signatures every leg uploaded, refused unless every platform (the MSI included)
+      # has its updater file with a .sig naming the committed key and this version (the installed
+      # updater verifies the signature itself), and attached while the release is a draft, so the
+      # release is never the newest without its feed. A re-run after publishing does nothing.
+      - name: Attach the updater feed to the draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node .github/scripts/updater-release.mjs feed stable
       - name: Publish the validated stable release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

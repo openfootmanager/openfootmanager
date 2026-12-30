@@ -6,6 +6,8 @@ use super::*;
 #[test]
 fn a_permanent_transfer_creates_a_new_contract_with_the_buyers_terms() {
     let mut player = make_player("player-buyer-terms");
+    // Rated 50, so the buyer's standard wage (about 9,000) is a figure worth comparing with 7,777.
+    player.ovr = 50;
     // The seller's deal: a wage that is not a round thousand and an end date a
     // standard contract would never produce, so carrying either across shows.
     player.stage_wage(7_777);
@@ -34,10 +36,10 @@ fn a_permanent_transfer_creates_a_new_contract_with_the_buyers_terms() {
         Some("2029-06-30"),
         "a 26-year-old's standard contract ends on 30 June in the third year after the move"
     );
-    assert!(
-        record.weekly_wage > 7_777 && record.weekly_wage.is_multiple_of(1_000),
-        "the wage is the buyer's standard wage, not the seller's 7,777: {}",
-        record.weekly_wage
+    // Rated 50 at 26: worth 1,500,000, a wage of 7,500, +5% under 28 (7,875), to the nearest 500.
+    assert_eq!(
+        record.weekly_wage, 8_000,
+        "the wage is the buyer's standard wage, not the seller's 7,777"
     );
     assert_eq!(player.contract_end(), Some("2029-06-30"));
     assert_eq!(player.wage(), record.weekly_wage);

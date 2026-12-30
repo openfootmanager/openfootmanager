@@ -71,6 +71,10 @@ pub fn load(path: &Path) -> Vec<SubmittedReport> {
 }
 
 /// A fresh entry id: random, because a code and a time can both repeat or be missing.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "an id for a local record, not a game outcome: nothing replays it; owner=#597"
+)]
 pub fn new_id() -> String {
     use rand::RngExt as _;
     format!("{:016x}", rand::rng().random::<u64>())
@@ -255,6 +259,10 @@ mod tests {
             .filter(|name| name.starts_with("reports.json.corrupt"))
             .collect();
         assert_eq!(set_aside.len(), 1, "{set_aside:?}");
+        assert_eq!(
+            set_aside[0].replace(|c: char| c.is_ascii_digit(), "0"),
+            "reports.json.corrupt-00000000T000000.000Z"
+        );
         assert_eq!(
             std::fs::read_to_string(dir.path().join(&set_aside[0])).expect("read"),
             "{ half a file"

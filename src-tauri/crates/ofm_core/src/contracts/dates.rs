@@ -55,4 +55,20 @@ mod tests {
     fn a_contract_beyond_the_date_range_has_no_end() {
         assert_eq!(contract_end_after(NaiveDate::MAX, 1), None);
     }
+
+    /// Given signings around leap day and the June boundary, when a term is
+    /// added, then its end is in June of the signing year plus the term.
+    #[test]
+    fn crossing_leap_day_does_not_move_a_contract_off_the_last_day_of_june() {
+        for (start, years, end) in [
+            ("2023-07-01", 1, "2024-06-30"),
+            ("2024-02-28", 2, "2026-06-30"),
+            ("2024-02-29", 2, "2026-06-30"),
+            ("2024-03-01", 2, "2026-06-30"),
+            ("2024-06-30", 1, "2025-06-30"),
+        ] {
+            let actual = contract_end_after(start.parse().unwrap(), years).unwrap();
+            assert_eq!(actual.to_string(), end, "{start}");
+        }
+    }
 }

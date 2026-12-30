@@ -189,6 +189,10 @@ pub struct LiveMatchSession {
     /// What each side's slots were when the match was built: see `SideSlots`.
     home_slots: SideSlots,
     away_slots: SideSlots,
+    /// What each side was expected to take from this league match, frozen when it kicked off
+    /// (#1509): a formation changed in play cannot move what the boards judge it against. `None`
+    /// for a match nobody is judged on.
+    pub expected_points: Option<domain::league::ExpectedPoints>,
 }
 
 impl LiveMatchSession {
@@ -754,6 +758,38 @@ impl LiveMatchSession {
         }
     }
 
+    /// The role each of `swaps` (starter off, bench player on) would leave its substitute with,
+    /// made in this order, as `apply_substitution` would leave him, asked without making any: the
+    /// engine's answer for each, which meets the state the earlier ones leave, then the
+    /// session's own refit (`refit_swapped_in_role`), which restores the role he was meant to
+    /// play when the slot admits it. `None` for a swap the substitution would refuse, and for
+    /// each after it, since a plan stops at its first refusal.
+    pub fn roles_after_substitutions(
+        &self,
+        side: Side,
+        swaps: &[(&str, &str)],
+    ) -> Vec<Option<engine::PlayerRole>> {
+        let slots = self.slots_of(side);
+        self.match_state
+            .arrivals_in_order(side, swaps)
+            .into_iter()
+            .zip(swaps)
+            .map(|(arrival, &(_, on))| {
+                let arrival = arrival.ok()?;
+                // The slot he will stand in is read after his arrival, as `apply_substitution`
+                // reads it: a reserve keeper going in goal for an outfielder takes the
+                // goalkeeper's slot, not the outfielder's.
+                let slot = slots
+                    .get(arrival.off_index)
+                    .map(|slot| slot_at_simulated_line(slot, arrival.position));
+                Some(match slot {
+                    Some(slot) => self.intended_role_at(on, &slot),
+                    None => arrival.role,
+                })
+            })
+            .collect()
+    }
+
     fn apply_substitution(&mut self, cmd: MatchCommand) -> Result<(), String> {
         let MatchCommand::Substitute {
             side, player_on_id, ..
@@ -1022,10 +1058,17 @@ fn create_live_match_with(
     let home_team_id = fixture.home_team_id.clone();
     let away_team_id = fixture.away_team_id.clone();
 
-    // Each club's players are found once and serve its team, its bench and its set-piece takers.
+    // Each club's players are found once and serve its team, its bench, its set-piece takers and
+    // what the board expects of it.
     let (home_club, away_club) = (
         club_players_of(game, lookups, &home_team_id),
         club_players_of(game, lookups, &away_team_id),
+    );
+    let expected_points = crate::board_judgement::expected_for_fixture(
+        game,
+        league,
+        fixture,
+        (&home_club, &away_club),
     );
     let squad_players = home_club
         .iter()
@@ -1117,6 +1160,7 @@ fn create_live_match_with(
         intended_roles,
         home_slots,
         away_slots,
+        expected_points,
     })
 }
 
@@ -1130,6 +1174,8 @@ pub struct UnwatchedFixture {
     /// The user's league round as it stood before this fixture was played, for
     /// the round digest — see [`crate::matchday::user_league_round_context`].
     pub league_round_context: Option<crate::matchday::LeagueRoundContext>,
+    /// What each side was expected to take, frozen at kick-off (#1509).
+    pub expected_points: Option<domain::league::ExpectedPoints>,
 }
 
 /// Play a fixture nobody is watching, start to finish.
@@ -1175,6 +1221,7 @@ pub(crate) fn play_unwatched_fixture_with(
     Ok(UnwatchedFixture {
         home_team_id: session.home_team_id.clone(),
         away_team_id: session.away_team_id.clone(),
+        expected_points: session.expected_points.clone(),
         report: session.match_state.into_report(),
         league_round_context,
     })

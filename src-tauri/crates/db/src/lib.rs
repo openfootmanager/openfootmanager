@@ -5,12 +5,14 @@ mod league_stats_upgrade;
 pub mod legacy_migration;
 pub mod manager_profile;
 pub mod migrations;
+pub mod played_on_there;
 pub mod repositories;
 pub mod save_copy;
 pub mod save_index;
 pub mod save_index_manager;
 pub mod save_load_error;
 pub mod save_manager;
+pub(crate) mod stored_enum;
 #[cfg(test)]
 pub(crate) mod stored_text;
 

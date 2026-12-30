@@ -11,6 +11,9 @@ vi.mock("../../../hooks/useAssetDataUrl", () => ({
   useAssetDataUrl: () => null,
   evictAssetDataUrl: vi.fn(),
 }));
+vi.mock("../../../services/packageEditorService", () => ({
+  previewParticipantCount: vi.fn().mockResolvedValue(null),
+}));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, opts?: { defaultValue?: string }) => opts?.defaultValue ?? key,
@@ -38,8 +41,13 @@ function renderForm(options: { teams?: TeamDef[]; explicit?: string[] } = {}) {
       editing={editing}
       editingIndex={0}
       isBusy={false}
-      teams={options.teams ?? teams(5)}
-      confederations={[]}
+      field={{
+        packageType: "database",
+        teams: options.teams ?? teams(5),
+        countries: [],
+        confederations: [],
+        competitions: [editing],
+      }}
       onBack={() => {}}
       onSave={() => {}}
       updateField={updateField}
@@ -280,7 +288,8 @@ describe("CompetitionForm: the participants picker's focus, composition and empt
 
     const listbox = screen.getByRole("listbox");
     expect(searchBox().getAttribute("aria-controls")).toBe(listbox.id);
-    expect(screen.getByRole("status")).toHaveTextContent("menu.noResults");
+    // The form's preview has a status of its own.
+    expect(screen.getByText("menu.noResults")).toHaveAttribute("role", "status");
   });
 });
 

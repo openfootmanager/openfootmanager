@@ -23,6 +23,14 @@ export interface AppSettings {
   skip_shootout_picker: boolean;
   /** How every list opens: one choice for the whole game, not one per page. */
   list_view: ListView;
+  /** Whether the game may connect to the internet (bug-report upload, update checks). Off by default. */
+  online_features: boolean;
+  /** Whether the main menu looks for an update, while online features are on. Off by default. */
+  auto_update_check: boolean;
+  /** Whether an update found that way installs without asking first. Off by default. */
+  auto_update_install: boolean;
+  /** When a player has no face image, whether the game draws a generated portrait. Off, the initials placeholder shows. */
+  generate_player_portraits: boolean;
 }
 
 export type ListView = "table" | "cards";
@@ -56,9 +64,14 @@ const DEFAULT_SETTINGS: AppSettings = {
   sidebar_collapsed: false,
   skip_shootout_picker: false,
   list_view: "table",
+  online_features: false,
+  auto_update_check: false,
+  auto_update_install: false,
+  generate_player_portraits: true,
 };
 
-const DEFAULT_CURRENCY: CurrencyDefinition = {
+/** Also the currency every stored amount is in, a package's included: the others are worked out from it. */
+export const DEFAULT_CURRENCY: CurrencyDefinition = {
   code: "EUR",
   symbol: "€",
   exchange_rate: 1,

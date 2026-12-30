@@ -1,7 +1,7 @@
 //! Getting a world into memory, and deciding what date it opens on.
 //!
 //! Three sources feed the same `WorldData`: a generated random world, a
-//! `.json` file, and a stack of installed `.ofm` packages merged last-wins.
+//! `.json` file, and a stack of installed `.ofm` packages.
 //! `game_clock_for_world` is where a world's own opinion about its date — a
 //! historical snapshot's `base_year` — is reconciled against the start year
 //! the player picked.
@@ -46,7 +46,7 @@ pub(super) fn load_world_data_from_package(
         return Err(first_package_error_message(&errors));
     }
     let world = ofm_core::generator::build_world_from_package_seeded(
-        rand::random(),
+        ofm_core::seed::fresh_seed(),
         &package,
         None,
         sources,
@@ -78,13 +78,42 @@ pub(super) fn definition_sources(
     ofm_core::generator::DefinitionSources::searching(dirs)
 }
 
+/// The environment variable a debug build reads to pin the random world's seed.
+const WORLD_SEED_ENV: &str = "OFM_WORLD_SEED";
+
+/// The seed `raw` pins: a whole number, else none (a mistyped value draws a fresh world).
+fn pinned_seed(raw: Option<&str>) -> Option<u64> {
+    raw?.trim().parse().ok()
+}
+
+/// The seed the real-UI end-to-end suite pins the random world to, so a red night replays.
+fn pinned_world_seed() -> Option<u64> {
+    // Debug builds only: a shipped game never lets the environment choose its world.
+    if cfg!(debug_assertions) {
+        pinned_seed(std::env::var(WORLD_SEED_ENV).ok().as_deref())
+    } else {
+        None
+    }
+}
+
+/// A random world: from `pinned` when the suite pins one, else from a fresh seed.
+fn random_world(
+    pinned: Option<u64>,
+    sources: &ofm_core::generator::DefinitionSources,
+) -> ofm_core::generator::WorldData {
+    match pinned {
+        Some(seed) => ofm_core::generator::generate_world_data_seeded(seed, sources),
+        None => ofm_core::generator::generate_world_data(sources),
+    }
+}
+
 pub(super) fn load_world_data(
     world_source: Option<&str>,
     sources: &ofm_core::generator::DefinitionSources,
 ) -> Result<LoadedWorld, String> {
     match world_source {
         None | Some("random") => Ok((
-            ofm_core::generator::generate_world_data(sources),
+            random_world(pinned_world_seed(), sources),
             AuthoredReputations::new(),
         )),
         Some(source) => {
@@ -105,7 +134,7 @@ pub(super) fn load_world_data(
 pub(super) type AuthoredReputations = std::collections::HashMap<String, u32>;
 
 /// Load world data from a stack of installed `.ofm` packages (by id).
-/// Packages are merged in order with last-wins semantics for duplicate ids.
+/// Keep selection order here. `merge_world_packages` applies patches last.
 /// Also returns the package lockfile entries for saving alongside the game.
 pub(super) fn load_world_data_from_package_ids(
     packages_dir: &std::path::Path,
@@ -166,7 +195,7 @@ pub(super) fn load_world_data_from_package_ids(
         return Err(first_package_error_message(&errors));
     }
     let world = ofm_core::generator::build_world_from_package_seeded(
-        rand::random(),
+        ofm_core::seed::fresh_seed(),
         &merged,
         opening_year,
         sources,
@@ -223,6 +252,35 @@ mod tests {
     use crate::commands::game::DEFAULT_GENERATED_HISTORY_DEPTH_YEARS;
     use ofm_core::career::StartPhase;
 
+    /// Given the value of the world-seed variable in each shape a person could set it
+    /// When it is read
+    /// Then a whole number pins the seed (spaces ignored), and anything else (unset, empty, text,
+    ///      negative) pins none, so a typo draws a fresh world instead of failing the new game.
+    #[test]
+    fn the_world_seed_is_a_whole_number_or_nothing() {
+        assert_eq!(pinned_seed(Some("20261202")), Some(20_261_202));
+        assert_eq!(pinned_seed(Some(" 7 ")), Some(7));
+        for raw in [None, Some(""), Some("seed"), Some("-3"), Some("1.5")] {
+            assert_eq!(pinned_seed(raw), None, "{raw:?}");
+        }
+    }
+
+    /// Given a pinned seed
+    /// When the random world is drawn
+    /// Then the world records that seed, the one a replay of the game starts from; unpinned, it
+    ///      still records the seed it drew.
+    #[test]
+    fn a_pinned_seed_is_the_one_the_random_world_is_drawn_from() {
+        let sources = ofm_core::generator::DefinitionSources::embedded_only();
+
+        let pinned = random_world(Some(7), &sources);
+        let unpinned = random_world(None, &sources);
+
+        assert_eq!(pinned.generation_seed, Some(7));
+        assert!(unpinned.generation_seed.is_some());
+        assert_ne!(unpinned.generation_seed, Some(7));
+    }
+
     /// A patch package directory that signs a player for a club no package defines.
     fn ghost_club_patch(tag: &str) -> std::path::PathBuf {
         let dir = temp_pkg_dir(tag);
@@ -260,6 +318,40 @@ mod tests {
         std::fs::write(dir.join("base-fc.yaml"), team("base-fc", "Base FC")).unwrap();
         std::fs::write(dir.join("other-fc.yaml"), team("other-fc", "Other FC")).unwrap();
         dir
+    }
+
+    /// Given an already installed database without a license,
+    /// when the library lists it and a career starts, then both clubs still load.
+    #[test]
+    fn an_installed_database_remains_playable_after_install_checks_change() {
+        let source = base_database_dir("legacy-source");
+        let packages = temp_pkg_dir("legacy-installed");
+        std::fs::write(
+            source.join("world.yaml"),
+            "schema: world\nid: base\nname: Base\nversion: 1.0.0\nformatVersion: 1\n",
+        )
+        .unwrap();
+        let archive = packages.join("base.ofm");
+        ofm_core::generator::export_directory_to_ofm(&source, &archive).unwrap();
+        assert!(!ofm_core::generator::stack_check(&archive, &[])
+            .errors
+            .is_empty());
+        for logos in [false, true] {
+            let rows = crate::commands::world::list_installed_packages_in(&packages, logos);
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].id, "base");
+        }
+        let (world, _, _) = super::load_world_data_from_package_ids(
+            &packages,
+            &["base".to_string()],
+            None,
+            None,
+            &ofm_core::generator::DefinitionSources::embedded_only(),
+        )
+        .unwrap();
+        assert_eq!(world.teams.len(), 2);
+        std::fs::remove_dir_all(source).unwrap();
+        std::fs::remove_dir_all(packages).unwrap();
     }
 
     /// A patch directory signing a player for `club`.
@@ -462,5 +554,51 @@ mod tests {
             result.unwrap_err(),
             "be.error.createManager.invalidStartYear"
         );
+    }
+}
+
+#[cfg(test)]
+mod date_tests {
+    use super::{game_clock_for_world, StartupOptions};
+    use ofm_core::career::StartPhase;
+    use ofm_core::generator::{WorldDataKind, WorldDataMetadata};
+
+    /// Given a historical world, when its clock is built, then an instant is converted
+    /// to UTC and a bare or malformed date silently falls back to the opening phase.
+    #[test]
+    fn a_snapshot_needs_a_timestamp_to_override_the_opening_day() {
+        let options = StartupOptions {
+            start_year: 2032,
+            start_phase: StartPhase::SeasonStart,
+            history_depth_years: 0,
+        };
+        let opening = "2032-07-01T00:00:00Z";
+        for (text, expected) in [
+            ("2024-02-29T00:00:00Z", "2024-02-29T00:00:00Z"),
+            ("2024-02-29T00:00:00+00:00", "2024-02-29T00:00:00Z"),
+            ("2024-03-01T01:30:00+02:00", "2024-02-29T23:30:00Z"),
+            ("2026-02-29T00:00:00Z", opening),
+            ("2026-7-1", opening),
+            (" 2026-07-01 ", opening),
+            ("2024-02-29", opening),
+            ("2026-02-29", opening),
+            ("2026-13-01", opening),
+            ("0000-01-01", opening),
+            ("10000-01-01", opening),
+            ("-0001-01-01", opening),
+            ("", opening),
+        ] {
+            let metadata = WorldDataMetadata {
+                kind: WorldDataKind::HistoricalSnapshot,
+                snapshot_date: Some(text.into()),
+                ..Default::default()
+            };
+            let clock = game_clock_for_world(&options, &metadata).unwrap();
+            assert_eq!(
+                serde_json::to_value(clock).unwrap()["current_date"],
+                expected,
+                "{text:?}"
+            );
+        }
     }
 }

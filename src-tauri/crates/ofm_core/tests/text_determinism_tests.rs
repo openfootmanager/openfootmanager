@@ -58,7 +58,7 @@ fn a_season_preview_names_the_same_contenders_each_time() {
     let clubs: Vec<news::PreviewClub> = (0..8)
         .map(|n| news::PreviewClub {
             name: format!("Club {n}"),
-            strength: 40.0 + f64::from(n),
+            strength: Some(40.0 + f64::from(n)),
         })
         .collect();
     let division = news::PreviewDivision {

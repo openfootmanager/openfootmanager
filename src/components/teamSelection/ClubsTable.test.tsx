@@ -44,7 +44,7 @@ function factsFor(
 ): ClubSquadRatings {
   return {
     team_id: team.id,
-    average_rating: 70,
+    club_ovr: 70,
     players: [],
     stadium_name: "Ground",
     stadium_capacity: 10_000,
@@ -56,7 +56,7 @@ function factsFor(
     competitions: [],
     key_players: [],
     reputation_key: reputationKey,
-    opening_expectation: { target_position: 5, label_key: expectationKey },
+    opening_expectation: { target_position: 5, points_floor: 58, label_key: expectationKey },
   };
 }
 const FACTS: Record<string, ClubSquadRatings> = {

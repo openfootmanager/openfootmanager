@@ -500,7 +500,7 @@ Club cash is an append-only journal (`post` / `post_all`). `Team.finance` is a c
 | Field | Description |
 |-------|-------------|
 | `finance` | Cached cash balance (can be negative). Cash moves only through the journal. |
-| `wage_budget` | Cap on committed weekly wages (player + staff, loan-split) |
+| `wage_budget` | Cap on committed weekly wages (player + staff, loan-split): a club's bill may reach 110% of it and no further, and a club already past that may keep or lower the bill it has but not raise it, the same for the player's club and every AI club, except that a deal the club needs to keep its squad at the floor in a position group may take the bill past the cap (the squad-floor waiver: `contract_wage_policy::verdict_for_bills` allows it after the cap check fails, and it is the only way past the cap). An AI club's budget is set again at each season's end, after the squad turnover, by the rule world generation used (its bill over 93-95% usage by reputation) from what its active players are worth at their ratings and ages and its staff's wages (`ai_wage_budget`; a loaned player is split between borrower and parent as the bill splits him). The player's club's budget is not restamped from its squad: the finance lever sets it. At every season's end every club's budget also follows what the club earns (`wage_budget_income`): it is the lower of its ceiling (an AI club's squad figure above; the player's own budget, so income never raises it) and the higher of 85% of the club's weekly income over the last 52 weeks and 90% of the budget it had, so income trims a budget by at most a tenth a season (an AI club whose squad is worth less than that falls to the squad figure). When the player's budget falls, the board sends one message with the old budget, the new one and what income supports. |
 | `transfer_budget` | Board season limit for transfer fees. Settlement does not change this scalar. Available room is the limit minus reserved pending-registration fees minus net settled `TransferFeeOut`/`TransferFeeIn` this season (after `last_season_rollover_on`, or after `last_season_rollover_journal_len` once a season has ended in this build). Sale proceeds raise available room through negative net spend. End of season sets a new limit at 15% of cash for clubs in finished leagues. Clubs whose league is still playing keep their available room: settled spend is folded into the stored limit before the season cutoff advances. A fee posted on the rollover calendar day after that cutoff still counts toward the new season. |
 | `season_income` / `season_expenses` | Gross in/out caches maintained from journal posts |
 
@@ -509,6 +509,14 @@ Stored `Player.wage` / `Staff.wage` are weekly euros. Monday deducts those amoun
 `reallocate_board_envelopes` moves weekly wage permission against the transfer limit (`+Δ` weekly wage ⇔ `−52Δ` transfer) without posting cash. The new transfer limit still has to cover net settled spend plus agreed `PendingRegistration` fees. At season end the board refills the transfer limit to 15% of cash (the same share worldgen uses); wage permission is not refilled.
 
 Gate income is paid for each completed home fixture in any competition. Sponsorship and prize money also post through the journal. The Finances tab reads `get_finance_snapshot`.
+
+Every club, the player's included, is also paid a **standing commercial income** every Monday (`ofm_core::finances::commercial`, one `CashKind::CommercialIncome` post per club per week): sponsorship and merchandise/membership, each a floor plus a share that grows with the club's reputation, and broadcast money by division (the first division is paid most, from the second down less; a club in no listed division is paid the lowest). The division is the club's rung on its country's league ladder (`end_of_season::ladder_tiers`, the ranking prize money uses), so it holds in every save. A reputation-500 club in a top flight is paid about 77,000 a week, one of 200 in a fourth division about 40,000. A sponsor deal the player signs from an offer or a pitch is a separate source, paid on top as a sponsorship; the standing income is not changed by it. The finance snapshot's weekly recurring income counts the standing income, so runway and the board's pressure see it.
+
+A club's wage budget follows what it earns. Once for each league season a club finishes, at the rollover that follows it, the budget is `min(ceiling, max(85% of its weekly income over the last 52 weeks, 90% of the budget it had))`: the ceiling is what an AI club's squad is worth, and for the player's club the budget it has, so income only trims the player's budget and never raises it, and income trims a budget by at most a tenth a season (an AI club whose squad is worth less than that falls to the squad figure). Income is the gate, prize money, sponsor deals, marketing campaigns (net) and other income over the window, plus the standing commercial income at the rule's value for each week; a game under half a season old has none to follow. A club with no league season finished since its last budget keeps it, so a change of job cannot trim one season twice; the two halves of a split season share a year and set one budget between them. A save made before this rule records the day it was first loaded, and no budget is trimmed until its journal holds a year from that day. Renewals and asks are unchanged: the board's 110% cap on a budget that follows income is what stops a club renewing at wages it cannot pay. The player's club is trimmed by the same rule, and the board writes to say so.
+
+A club's stadium capacity follows its reputation (`ofm_core::stadium_capacity`): 10,000 seats at reputation 0 rising in a straight line to 80,000 at 1000, within 10% either way (so two clubs of one reputation differ), quoted to the hundred. A club of reputation 500 has about 45,000 seats, one of 200 about 24,000, one of 900 about 73,000. The same function sizes the grounds of a new world as it is built and, once, those of a save made before the rule (save format 10): **every club in an older save is resized, the player's club included**, so a ground an older save drew at random becomes the size its reputation gives. Nothing already paid is changed; the gate paid from then on uses the new size. A club keeps its ground when it changes division or its reputation moves.
+
+A career started from a world file (a world exported from a career or written in the World Editor) keeps the grounds the file stores: a world file counts as authored, like the stadium capacity a package will be able to carry, and is not resized. A world file made before this rule still holds the old random grounds. The same is true of a save brought over from the old single-file `saves.db`: it is created at the current save format, so it was never resized, as it was never upgraded by any earlier format step either.
 
 ---
 
@@ -563,6 +571,24 @@ when the club would be below the floor without the player. That rule is shared b
 renewals and free-agent signings, the assistant's delegated renewals, AI renewals and planning, and
 the top-up; the manager is told when it applied.
 
+## Player development and retirement
+
+Each rollover records career ratings and potential before applying one year of development.
+The player's age, position and individual curve still determine his development. Scout reports
+from before that rollover become stale.
+
+A player whose league is still running keeps playing. Retirement is reviewed at the rollover
+that renews his finished league, which can be months after the last fixture. A split season
+is judged by its oldest started year, so a veteran who has finished both halves of that year
+can be reviewed while the next opening half is running.
+Loans follow the borrowing club. Free agents and players outside a league keep the usual review.
+
+A review can wait only one rollover. If a move, a change of manager's club or a delayed schedule
+leaves the player in another unfinished season, the next rollover reviews him anyway. The save
+keeps that obligation with his season stints. Contracts still expire on their own dates.
+AI clubs rebuild after retirements and before youth intake. The user gets a warning if their
+club falls below the squad minimum.
+
 ## Youth Intake
 
 Every club, the player's included, takes new youngsters into its academy at each season's end
@@ -593,9 +619,25 @@ of that club's plan. Nothing is created to fill the gap and no money moves. The 
 who joined, and when the board turned any away (`be.msg.youthIntake`).
 
 Measured on a three-nation pyramid of 80 clubs over five seasons and three seeds
-(`tests/youth_intake_wages_probe.rs`, ignored, run in release): the board turned away none of 2,240
-planned recruits. From the second season on, every club sits over its wage budget on the policy's
-25,000-a-week grace, which is allowed per decision, so a recruit at the minimum cannot be refused.
+(`tests/youth_intake_wages_probe.rs`, ignored, run in release, before the cap below): the board
+turned away none of 2,240 planned recruits, because every club sat over its wage budget on a
+25,000-a-week allowance judged per decision, which a recruit at the minimum could not exhaust.
+
+Since #1535 the cap is one total, not an allowance for each decision: a club's bill may reach 110% of
+its wage budget and no further, so a club whose bill is past it refuses every recruit, the youth
+minimum included, until its bill is back under it (an academy player never gets the squad-floor
+waiver). In a world made by the current rules the AI clubs' bills sit at 0.83-0.95 of their budgets
+over twenty seasons and none is past the cap (`season-harness/tests/measure_wage_budget.rs`, ignored;
+it counts the clubs past the cap, not the recruits refused, and a club under the cap with less
+headroom than a recruit's wage would still refuse him: at 0.95 of a budget of about 400,000 a week the
+headroom is some 60,000, against a minimum of 500). A save made before the rule is simulated, not loaded (`season-harness/tests/measure_upgraded_save.rs`,
+ignored): a current-rule world is played for three seasons, then each AI player's wage is scaled by 1.28
+through a recorded renewal (the AI clubs' bill rises 1.27 times) and each AI club's budget is set to a
+1.65th of its bill. Its AI clubs take no youngster at the first season's end (439 of 439: the intake
+is judged before that rollover sets the budgets again); at the second 14 of 439 take none, 27 clubs
+being past the cap; from the third, 0 or 1 of 439. The median bill over budget after each of the eight
+seasons is 0.98, 1.02, 0.99, 0.95, 0.93, 0.94, 0.96 and 0.97 (90th percentile 1.05, 1.09, 1.04, 1.01,
+1.00, 1.01, 1.01 and 1.02), and the clubs past the cap 11, 27, 1, 1, 0, 0, 0 and 0.
 `tests/squad_floor_seasons.rs` fails if a solvent AI club ever goes two season ends running without
 a youngster.
 

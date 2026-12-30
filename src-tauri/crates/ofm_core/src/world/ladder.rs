@@ -8,7 +8,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use domain::league::{CompetitionFormat, CompetitionScope, CompetitionType, League};
+use domain::league::{
+    Berth, BerthRule, CompetitionFormat, CompetitionScope, CompetitionType, League,
+};
 
 use crate::game::Game;
 
@@ -42,9 +44,87 @@ pub fn domestic_tables_by_country(game: &Game) -> BTreeMap<&str, Vec<&League>> {
 /// definition: the ladder, promotion and relegation, the season-end payouts and history ranking,
 /// and the managers' records all ask it.
 pub fn is_ladder_table(competition: &League) -> bool {
-    competition.rules.format == CompetitionFormat::LeagueTable
-        && competition.kind == CompetitionType::League
-        && competition.scope == CompetitionScope::Domestic
+    is_ladder_shape(
+        &competition.kind,
+        &competition.scope,
+        &competition.rules.format,
+    )
+}
+
+/// [`is_ladder_table`] for a competition that is still a definition.
+pub(crate) fn is_ladder_shape(
+    kind: &CompetitionType,
+    scope: &CompetitionScope,
+    format: &CompetitionFormat,
+) -> bool {
+    *format == CompetitionFormat::LeagueTable
+        && *kind == CompetitionType::League
+        && *scope == CompetitionScope::Domestic
+}
+
+/// What a ladder table's level is read from, whether it is a league or still a definition.
+#[derive(Debug, Clone, Copy)]
+pub struct LadderTable<'a> {
+    pub id: &'a str,
+    pub priority: u32,
+    pub berths: &'a [Berth],
+}
+
+impl<'a> From<&'a League> for LadderTable<'a> {
+    fn from(league: &'a League) -> Self {
+        Self {
+            id: &league.id,
+            priority: league.priority,
+            berths: &league.berths,
+        }
+    }
+}
+
+/// The parallel regional groups among `tables`: each set of two or more that send clubs up, by
+/// final position, into the same one of `tables`. A berth into anything else, a continental cup
+/// say, is qualification and makes no group.
+pub(crate) fn parallel_groups<'a>(tables: &[LadderTable<'a>]) -> Vec<Vec<LadderTable<'a>>> {
+    let ids: BTreeSet<&str> = tables.iter().map(|table| table.id).collect();
+    let mut feeders: BTreeMap<&str, Vec<LadderTable<'a>>> = BTreeMap::new();
+    for table in tables {
+        let targets: BTreeSet<&str> = table
+            .berths
+            .iter()
+            .filter(|berth| matches!(berth.rule, BerthRule::PositionRange { .. }))
+            .map(|berth| berth.target.as_str())
+            .filter(|target| ids.contains(target))
+            .collect();
+        for target in targets {
+            feeders.entry(target).or_default().push(*table);
+        }
+    }
+    feeders
+        .into_values()
+        .filter(|group| group.len() > 1)
+        .collect()
+}
+
+/// The level each of `tables` is on, by id, the lower the higher up its pyramid: its priority.
+/// Parallel groups are on one level whatever priorities their author gave them, the highest of
+/// theirs. A table in two of them puts both on that level.
+pub fn ladder_levels<'a>(tables: &[LadderTable<'a>]) -> BTreeMap<&'a str, u32> {
+    let mut levels: BTreeMap<&str, u32> = tables
+        .iter()
+        .map(|table| (table.id, table.priority))
+        .collect();
+    let groups = parallel_groups(tables);
+    // Until nothing moves: raising a table raises the other groups it is in.
+    loop {
+        let before = levels.clone();
+        for group in &groups {
+            if let Some(highest) = group.iter().map(|table| levels[table.id]).min() {
+                levels.extend(group.iter().map(|table| (table.id, highest)));
+            }
+        }
+        if levels == before {
+            return levels;
+        }
+    }
 }
 
 /// Each ladder table's participant count, keyed by id: the "authored size" that
@@ -197,6 +277,42 @@ mod tests {
             .iter_mut()
             .find(|competition| competition.id == id)
             .unwrap_or_else(|| panic!("{id} should exist"))
+    }
+
+    /// Given three regional groups ranked 1, 2 and 3 below two leagues, the middle one sending clubs
+    ///       up to both and each of the others to one,
+    /// When their levels are read,
+    /// Then all three share the highest: the middle one ties the two pairs together.
+    #[test]
+    fn groups_that_share_a_table_are_on_one_level() {
+        let up_to = |target: &str| Berth {
+            target: target.to_string(),
+            rule: BerthRule::PositionRange { from: 1, to: 1 },
+            fallback_to: None,
+        };
+        let (to_west, to_both, to_east) = (
+            [up_to("west-top")],
+            [up_to("east-top"), up_to("west-top")],
+            [up_to("east-top")],
+        );
+        fn rung<'a>(id: &'a str, priority: u32, berths: &'a [Berth]) -> LadderTable<'a> {
+            LadderTable {
+                id,
+                priority,
+                berths,
+            }
+        }
+
+        let levels = ladder_levels(&[
+            rung("east-top", 0, &[]),
+            rung("west-top", 0, &[]),
+            rung("a", 1, &to_west),
+            rung("b", 2, &to_both),
+            rung("c", 3, &to_east),
+        ]);
+
+        assert_eq!(["a", "b", "c"].map(|id| levels[id]), [1, 1, 1]);
+        assert_eq!(["east-top", "west-top"].map(|id| levels[id]), [0, 0]);
     }
 
     #[test]

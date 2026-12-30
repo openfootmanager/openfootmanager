@@ -23,12 +23,22 @@ pub fn message_is_visible(date: &str, today: &str) -> bool {
     crate::slices::news::article_day(date) <= today
 }
 
+/// How many messages in the inbox are unread. A message dated ahead of the clock is not in it yet.
+pub fn unread_count(game: &Game) -> usize {
+    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    game.messages
+        .iter()
+        .filter(|message| !message.read && message_is_visible(&message.date, &today))
+        .count()
+}
+
 pub fn query_messages(game: &Game, _query: &MessagesQuery) -> Vec<InboxMessage> {
     let today = game.clock.current_date.format("%Y-%m-%d").to_string();
     game.messages
         .iter()
         .filter(|message| message_is_visible(&message.date, &today))
-        .cloned()
+        // A copy for the screens: a youth report's prospects without potential (`crate::wire`).
+        .map(crate::wire::message_for_readers)
         .collect()
 }
 
@@ -39,11 +49,18 @@ mod tests {
     #[test]
     fn a_message_dated_after_the_clock_is_not_visible() {
         assert!(!message_is_visible("2026-08-21", "2026-08-20"));
+        for suffix in ["Z", "+00:00"] {
+            assert!(!message_is_visible(
+                &format!("2026-08-21T00:00:00{suffix}"),
+                "2026-08-20"
+            ));
+        }
     }
 
     #[test]
     fn a_message_dated_today_is_visible_in_either_date_shape() {
         assert!(message_is_visible("2026-08-20", "2026-08-20"));
+        assert!(message_is_visible("2026-08-20T18:30:00Z", "2026-08-20"));
         assert!(message_is_visible(
             "2026-08-20T18:30:00+00:00",
             "2026-08-20"

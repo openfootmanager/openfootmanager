@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ratingTierClass } from "../../../lib/ratingTier";
 import { PlayerPreviewCard } from "./PlayerPreviewCard";
+import { emptyAttributes } from "./helpers";
 import type { PlayerDef } from "./types";
 
 vi.mock("../../../hooks/useRatingTiers", async () => {
@@ -126,6 +127,50 @@ describe("PlayerPreviewCard", () => {
 
       expect(screen.queryByText(/playerAgeToday/)).not.toBeInTheDocument();
     });
+  });
+});
+
+describe("PlayerPreviewCard age beside a written one", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-10-12T12:00:00Z"));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  /**
+   * Given a player with a written age and a date of birth still to come, or one that is no real day
+   * When the preview renders
+   * Then no age today is claimed: the written one is his age when a career opens
+   */
+  it.each(["2030-01-01", "1990", "2025-02-30"])(
+    "does not call the written age today's beside %s",
+    (dateOfBirth) => {
+      render(
+        <PlayerPreviewCard editing={makePlayer({ dateOfBirth, age: 19 })} photoDataUrl={null} />,
+      );
+
+      expect(screen.getByText(dateOfBirth)).toBeInTheDocument();
+      expect(screen.queryByText(/playerAgeToday/)).not.toBeInTheDocument();
+    },
+  );
+});
+
+describe("PlayerPreviewCard overall beside attributes", () => {
+  /**
+   * Given a player with an attribute block and an overall beside it, which the generator never reads
+   * When the preview renders
+   * Then the overall is not shown as his: the attributes are what he will be made from
+   */
+  it("shows no overall the attributes override", () => {
+    render(
+      <PlayerPreviewCard
+        editing={makePlayer({ overall: 40, attributes: emptyAttributes() })}
+        photoDataUrl={null}
+      />,
+    );
+
+    expect(screen.queryByText("common.ovr")).not.toBeInTheDocument();
+    expect(screen.queryByText("40")).not.toBeInTheDocument();
   });
 });
 

@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { Plus, Trash2, Users } from "lucide-react";
 
+import type { TrainingFocus } from "../../store/generated/TrainingFocus";
 import type { GameStateData, PlayerData, TeamData } from "../../store/gameStore";
 import {
   setPlayerTrainingFocus,
@@ -9,8 +10,8 @@ import {
   type TrainingGroupData,
 } from "../../services/trainingService";
 import { translatePositionAbbreviation } from "../squad/SquadTab.helpers";
-import { condColor } from "../../lib/playerConditionDisplay";
-import { Card, CardBody, CardHeader, Select } from "../ui";
+import { useConditionBands } from "../../hooks/useConditionBands";
+import { Card, CardBody, CardHeader, Select, toneTextClass } from "../ui";
 import {
   buildPlayerGroupMap,
   reassignPlayerTrainingGroup,
@@ -27,7 +28,7 @@ interface TrainingGroupsCardProps {
   roster: PlayerData[];
   isSaving: boolean;
   setIsSaving: (value: boolean) => void;
-  trainingFocusIds: readonly string[];
+  trainingFocusIds: readonly TrainingFocus[];
   trainingFocusIcons: Record<string, React.ReactNode>;
 }
 
@@ -42,6 +43,7 @@ export default function TrainingGroupsCard({
 }: TrainingGroupsCardProps) {
   const { t } = useTranslation();
   const positions = usePositionTable();
+  const conditionOf = useConditionBands();
   const groups: TrainingGroup[] = team?.training_groups ?? [];
   const teamFocus = team?.training_focus || "Physical";
 
@@ -83,7 +85,7 @@ export default function TrainingGroupsCard({
     saveGroups(groups.filter((group) => group.id !== groupId));
   };
 
-  const updateGroupFocus = (groupId: string, focus: string) => {
+  const updateGroupFocus = (groupId: string, focus: TrainingFocus) => {
     saveGroups(groups.map((group) => (group.id === groupId ? { ...group, focus } : group)));
   };
 
@@ -91,7 +93,7 @@ export default function TrainingGroupsCard({
     saveGroups(groups.map((group) => (group.id === groupId ? { ...group, name } : group)));
   };
 
-  const setPlayerFocus = async (playerId: string, focus: string) => {
+  const setPlayerFocus = async (playerId: string, focus: TrainingFocus | "") => {
     setIsSaving(true);
     try {
       const updated = await setPlayerTrainingFocus(playerId, focus || null);
@@ -156,7 +158,9 @@ export default function TrainingGroupsCard({
                   />
                   <Select
                     value={group.focus}
-                    onChange={(event) => updateGroupFocus(group.id, event.target.value)}
+                    onChange={(event) =>
+                      updateGroupFocus(group.id, event.target.value as TrainingFocus)
+                    }
                     disabled={isSaving}
                     variant="muted"
                     selectSize="xs"
@@ -229,7 +233,7 @@ export default function TrainingGroupsCard({
                         {translatePositionAbbreviation(t, naturalPositionOf(player))}
                       </td>
                       <td
-                        className={`py-1.5 px-3 text-xs font-heading font-bold tabular-nums ${condColor(player.condition)}`}
+                        className={`py-1.5 px-3 text-xs font-heading font-bold tabular-nums ${toneTextClass(conditionOf(player.condition))}`}
                       >
                         {Math.round(player.condition)}%
                       </td>
@@ -254,7 +258,9 @@ export default function TrainingGroupsCard({
                       <td className="py-1.5 px-3">
                         <Select
                           value={player.training_focus || ""}
-                          onChange={(event) => setPlayerFocus(player.id, event.target.value)}
+                          onChange={(event) =>
+                            setPlayerFocus(player.id, event.target.value as TrainingFocus | "")
+                          }
                           disabled={isSaving}
                           variant={hasIndividualFocus ? "highlighted" : "placeholder"}
                           selectSize="xs"

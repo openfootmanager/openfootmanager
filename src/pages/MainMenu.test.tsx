@@ -76,6 +76,9 @@ vi.mock("../components/ui", async () => ({
   Dialog: (
     await vi.importActual<typeof import("../components/ui/Dialog")>("../components/ui/Dialog")
   ).Dialog,
+  Spinner: (
+    await vi.importActual<typeof import("../components/ui/Spinner")>("../components/ui/Spinner")
+  ).Spinner,
   Button: ({
     children,
     iconRight: _iconRight,
@@ -135,25 +138,37 @@ vi.mock("../components/ui/ThemeToggle", () => ({
 // Tested on their own; here they would only add backend calls these tests do not expect. The
 // mock keeps the menu's "careers were copied" callback so a test can fire it.
 let announceSavesCopied: (() => void) | undefined;
+let startupBusy: boolean | undefined;
 vi.mock("../components/menu/StartupPrompts", () => ({
-  StartupPrompts: ({ onSavesCopied }: { onSavesCopied?: () => void }) => {
+  StartupPrompts: ({ onSavesCopied, busy }: { onSavesCopied?: () => void; busy?: boolean }) => {
     announceSavesCopied = onSavesCopied;
+    startupBusy = busy;
     return null;
   },
 }));
 vi.mock("../components/menu/SavesList", () => ({
   default: ({
     saves,
+    unreadFiles,
     onLoad,
+    onClose,
   }: {
     saves?: Array<{ id: string; name: string }>;
+    unreadFiles?: string[];
     onLoad?: (id: string) => void;
+    onClose?: () => void;
   }) => (
     <div data-testid="saves-list">
+      <button type="button" onClick={() => onClose?.()}>
+        saves-list-close
+      </button>
       {(saves ?? []).map((save) => (
         <button key={save.id} type="button" onClick={() => onLoad?.(save.id)}>
           {save.name}
         </button>
+      ))}
+      {(unreadFiles ?? []).map((file) => (
+        <span key={file}>{file}</span>
       ))}
     </div>
   ),
@@ -353,6 +368,53 @@ describe("MainMenu", () => {
     // unaffected and are reset in beforeEach.
     vi.restoreAllMocks();
     resetCountryResourcesCache();
+  });
+
+  /**
+   * Given the create-manager panel has not loaded
+   * When the player chooses New Game
+   * Then a loading status is announced while the panel arrives.
+   */
+  it("announces a loading status while the panel loads", () => {
+    render(<MainMenu />);
+
+    fireEvent.click(screen.getByText("menu.newGame"));
+
+    expect(screen.getByRole("status")).toHaveTextContent("common.loading");
+  });
+
+  /**
+   * Given the main menu before the saves list is opened
+   * When Load Game starts a pending saves request
+   * Then a live region that existed before the list announces the load.
+   */
+  it("announces the initial saves load through a region that existed before it", async () => {
+    let resolveSaves!: (value: unknown) => void;
+    mockedInvoke.mockImplementation((command: string) => {
+      if (command === "list_installed_packages") {
+        return Promise.resolve([]);
+      }
+      if (command === "get_saves") {
+        return new Promise((resolve) => {
+          resolveSaves = resolve;
+        });
+      }
+      return Promise.resolve(null);
+    });
+
+    render(<MainMenu />);
+    const live = document.getElementById("saves-loading-status") as HTMLElement;
+    expect(live).not.toBeNull();
+    expect(live).toBeEmptyDOMElement();
+
+    fireEvent.click(screen.getByText("menu.loadGame"));
+
+    expect(document.getElementById("saves-loading-status")).toBe(live);
+    expect(live).toHaveTextContent("menu.loadingSaves");
+
+    await act(async () => {
+      resolveSaves([]);
+    });
   });
 
   it.each(["es", "de", "fr", "it", "pt", "pt-BR"])(
@@ -556,6 +618,37 @@ describe("MainMenu", () => {
     });
     expect(screen.queryByTestId("package-build-step")).not.toBeInTheDocument();
     expect(screen.queryByTestId("world-select")).not.toBeInTheDocument();
+  });
+
+  /**
+   * Given a first and last name of 30 letters that JavaScript stores as two units each
+   * When the manager is submitted, and then again with one letter more in each name
+   * Then the first goes on to the packages, and the second stays with an error under both names.
+   */
+  it.each([
+    { letters: 30, errors: 0 },
+    { letters: 31, errors: 2 },
+  ])("shows $errors length errors for names of $letters letters", async ({ letters, errors }) => {
+    render(<MainMenu />);
+
+    await openCreateManagerForm();
+    fillManagerDetails();
+    fillCareerStartDetails("2028", "midSeason");
+    await selectNationality("en", "ES");
+    for (const field of ["createManager.placeholderFirst", "createManager.placeholderLast"]) {
+      const input = screen.getByPlaceholderText(field);
+      // fireEvent types past a maxLength, which a browser does not.
+      expect(input).not.toHaveAttribute("maxlength");
+      fireEvent.change(input, { target: { value: "𐐀".repeat(letters) } });
+    }
+
+    fireEvent.click(screen.getByText("createManager.chooseWorld"));
+
+    if (errors === 0) {
+      await advanceThroughPackages();
+      expect(await screen.findByTestId("world-select")).toBeInTheDocument();
+    }
+    expect(screen.queryAllByText("validation.maxLength")).toHaveLength(errors);
   });
 
   it("allows a manager who is 30 by the selected start year to continue", async () => {
@@ -818,6 +911,73 @@ describe("MainMenu", () => {
     expect(navigateMock).not.toHaveBeenCalledWith("/dashboard");
   });
 
+  /**
+   * Given a new career being generated (seconds of world generation)
+   * When the main menu's startup questions are rendered meanwhile
+   * Then they are told the menu is busy, so no update installs and restarts under the new career.
+   */
+  it("tells the startup questions the menu is busy while a new career is generated", async () => {
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "list_installed_packages" || command === "get_manager_profiles") return [];
+      if (command === "start_new_game") return new Promise(() => undefined);
+      return null;
+    });
+    render(<MainMenu />);
+    await openCreateManagerForm();
+    fillManagerDetails();
+    await selectNationality("en", "ES");
+    fireEvent.click(screen.getByText("createManager.chooseWorld"));
+    await advanceThroughPackages();
+    expect(startupBusy).toBe(false);
+
+    fireEvent.click(screen.getByText("start-world"));
+
+    await waitFor(() => expect(startupBusy).toBe(true));
+  });
+
+  /**
+   * Given a saved career loading
+   * When the main menu's startup questions are rendered meanwhile
+   * Then they are told the menu is busy until the load ends.
+   */
+  it("tells the startup questions the menu is busy while a save loads", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    let failLoad: (reason: unknown) => void = () => undefined;
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "list_installed_packages") return [];
+      if (command === "get_saves") {
+        return [
+          {
+            id: "save-1",
+            name: "My Save",
+            manager_name: "Ada Lovelace",
+            db_filename: "save-1.db",
+            checksum: "abc",
+            created_at: "2026-01-01T00:00:00Z",
+            last_played_at: "2026-02-01T00:00:00Z",
+          },
+        ];
+      }
+      if (command === "load_game") {
+        return new Promise((_, reject) => {
+          failLoad = reject;
+        });
+      }
+      return null;
+    });
+    render(<MainMenu />);
+    expect(startupBusy).toBe(false);
+
+    fireEvent.click(screen.getByText("menu.loadGame"));
+    fireEvent.click(await screen.findByText("My Save"));
+
+    await waitFor(() => expect(startupBusy).toBe(true));
+    await act(async () =>
+      failLoad("be.error.saveLoad.incompatibleVersion?saveVersion=99&supported=29"),
+    );
+    await waitFor(() => expect(startupBusy).toBe(false));
+  });
+
   it("passes the selected generated history depth when starting a new career", async () => {
     render(<MainMenu />);
 
@@ -1059,6 +1219,7 @@ describe("MainMenu routing of an active career", () => {
 
   beforeEach(() => {
     navigateMock.mockReset();
+    showErrorMock.mockReset();
   });
 
   /**
@@ -1197,6 +1358,179 @@ describe("MainMenu routing of an active career", () => {
     });
 
     expect(await screen.findByText("Copied Career")).toBeVisible();
+  });
+
+  /**
+   * Given a listing that could read no save file just now, and names the files it could not
+   * When the player opens Load Game
+   * Then the list is handed those names to show (SavesList's own tests cover how) (#1640)
+   */
+  it("a_listing_that_read_nothing_names_the_unread_files", async () => {
+    mockedInvoke.mockReset();
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_active_game") throw "be.error.noActiveGameSession";
+      if (command === "get_saves") return [];
+      if (command === "get_unread_save_files") return ["charlie.db"];
+      if (command === "get_manager_profiles" || command === "list_installed_packages") return [];
+      return null;
+    });
+    render(<MainMenu />);
+    fireEvent.click(screen.getByText("menu.loadGame"));
+
+    expect(await screen.findByText("charlie.db")).toBeVisible();
+  });
+
+  /**
+   * Given a listing that could not read some save files just now
+   * When the list has loaded
+   * Then the persistent live region announces the notice: it appears only after loading, too
+   *      late for a status role of its own to be announced (#1640)
+   */
+  it("the_load_list_announces_the_unread_files", async () => {
+    mockedInvoke.mockReset();
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_active_game") throw "be.error.noActiveGameSession";
+      if (command === "get_saves") return [];
+      if (command === "get_unread_save_files") return ["charlie.db"];
+      if (command === "get_manager_profiles" || command === "list_installed_packages") return [];
+      return null;
+    });
+    const { container } = render(<MainMenu />);
+    fireEvent.click(screen.getByRole("button", { name: "menu.loadGame" }));
+
+    await waitFor(() =>
+      expect(container.querySelector("#saves-loading-status")).toHaveTextContent(
+        "menu.unreadSaves",
+      ),
+    );
+  });
+
+  /**
+   * Given careers that list, and a failure asking which files could not be read
+   * When the player opens Load Game
+   * Then the careers are listed and no error is shown: the names are extra, not the list
+   */
+  it("a_failed_unread_query_keeps_the_careers_listed", async () => {
+    mockedInvoke.mockReset();
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_active_game") throw "be.error.noActiveGameSession";
+      if (command === "get_saves") {
+        return [{ id: "save-1", name: "Kept Career", db_filename: "save-1.db" }];
+      }
+      if (command === "get_unread_save_files") throw "be.error.saveManagerUnavailable";
+      if (command === "get_manager_profiles" || command === "list_installed_packages") return [];
+      return null;
+    });
+    render(<MainMenu />);
+    fireEvent.click(screen.getByRole("button", { name: "menu.loadGame" }));
+
+    expect(await screen.findByText("Kept Career")).toBeVisible();
+    expect(showErrorMock).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Given saves that cannot be listed at all (the folder itself cannot be read)
+   * When the player opens Load Game
+   * Then the menu says so, and does not show an empty list as if there were no careers (#1640)
+   */
+  it("a_failed_listing_shows_an_error_not_an_empty_list", async () => {
+    mockedInvoke.mockReset();
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_active_game") throw "be.error.noActiveGameSession";
+      if (command === "get_saves") throw "be.error.saveIndex.loadFailed";
+      if (command === "get_manager_profiles" || command === "list_installed_packages") return [];
+      return null;
+    });
+    render(<MainMenu />);
+    fireEvent.click(screen.getByRole("button", { name: "menu.loadGame" }));
+
+    await waitFor(() =>
+      expect(showErrorMock).toHaveBeenCalledWith("errors.title", "menu.loadSavesFailed"),
+    );
+    expect(screen.getByRole("button", { name: "menu.loadGame" })).toBeVisible();
+    expect(screen.queryByTestId("saves-list")).toBeNull();
+  });
+
+  /**
+   * Given a Load Game listing still pending when the player closes the list and opens New Game
+   * When that stale listing then fails
+   * Then the error is shown, and the player stays on New Game rather than being sent back
+   */
+  it("a_stale_listing_failure_leaves_the_new_game_form_open", async () => {
+    let failListing: (reason: string) => void = () => {};
+    mockedInvoke.mockReset();
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_active_game") throw "be.error.noActiveGameSession";
+      if (command === "get_saves") {
+        return new Promise((_, reject) => {
+          failListing = reject;
+        });
+      }
+      if (command === "get_manager_profiles" || command === "list_installed_packages") return [];
+      return null;
+    });
+    render(<MainMenu />);
+    fireEvent.click(screen.getByRole("button", { name: "menu.loadGame" }));
+    fireEvent.click(await screen.findByText("saves-list-close"));
+    await openCreateManagerForm();
+
+    await act(async () => {
+      failListing("be.error.saveIndex.loadFailed");
+    });
+
+    expect(showErrorMock).toHaveBeenCalledWith("errors.title", "menu.loadSavesFailed");
+    expect(screen.getByPlaceholderText("createManager.placeholderFirst")).toBeVisible();
+  });
+
+  /**
+   * Given a Load Game listing still pending when the player closes the list and opens it again
+   * When the first listing then fails, and the second one lists a career
+   * Then the error is shown, and the list stays open with the second listing's career: only the
+   *      listing the player is waiting on decides what the menu shows (#1640)
+   */
+  it("a_stale_listing_failure_leaves_a_reopened_list_open", async () => {
+    const listings: Array<{
+      resolve: (saves: unknown) => void;
+      reject: (reason: string) => void;
+    }> = [];
+    mockedInvoke.mockReset();
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_active_game") throw "be.error.noActiveGameSession";
+      if (command === "get_saves") {
+        return new Promise((resolve, reject) => {
+          listings.push({ resolve, reject });
+        });
+      }
+      if (command === "get_manager_profiles" || command === "list_installed_packages") return [];
+      if (command === "get_unread_save_files") return [];
+      return null;
+    });
+    render(<MainMenu />);
+    fireEvent.click(screen.getByRole("button", { name: "menu.loadGame" }));
+    fireEvent.click(await screen.findByText("saves-list-close"));
+    fireEvent.click(screen.getByRole("button", { name: "menu.loadGame" }));
+    await waitFor(() => expect(listings).toHaveLength(2));
+
+    await act(async () => {
+      listings[0].reject("be.error.saveIndex.loadFailed");
+    });
+    await act(async () => {
+      listings[1].resolve([
+        {
+          id: "save-1",
+          name: "My Save",
+          manager_name: "Ada Lovelace",
+          db_filename: "save-1.db",
+          checksum: "abc",
+          created_at: "2026-01-01T00:00:00Z",
+          last_played_at: "2026-02-01T00:00:00Z",
+        },
+      ]);
+    });
+
+    expect(showErrorMock).toHaveBeenCalledWith("errors.title", "menu.loadSavesFailed");
+    expect(screen.getByTestId("saves-list")).toBeVisible();
+    expect(screen.getByRole("button", { name: "My Save" })).toBeVisible();
   });
 
   /**

@@ -329,3 +329,194 @@ fn choosing_a_club_that_does_not_exist_is_refused_and_changes_nothing() {
         "a refused career must leave the game exactly as it was"
     );
 }
+
+// ── Scenario: the board after the clock is set back ─────────────────────────
+
+/// The world awaiting a manager, its two Brazilian clubs each with a full eleven (so the board
+/// rates them), its competitions built on the provisional date, 1 July 2032.
+fn brazilian_world_with_rated_clubs() -> Game {
+    let mut game = world_awaiting_a_manager();
+    for club in ["br-a", "br-b"] {
+        game.players.extend(crate::test_support::natural_eleven(
+            &format!("{club}-xi"),
+            club,
+            65,
+        ));
+    }
+    ensure_multi_competition_foundations(&mut game);
+    game
+}
+
+/// Given a world whose board was never opened (no forecasts, no mandates), as a game put together
+///       from a world without the world build's last steps holds it
+/// When a career opens at eng-a
+/// Then the board has set both English clubs their mandates for the edition before the first day
+///      is played: the career's opening is the board's opening too
+#[test]
+fn a_career_opening_sets_the_boards_mandates() {
+    let mut game = world_awaiting_a_manager();
+    for club in ["eng-a", "eng-b"] {
+        game.players.extend(crate::test_support::natural_eleven(
+            &format!("{club}-xi"),
+            club,
+            65,
+        ));
+    }
+    assert!(game.board.mandates.is_empty());
+
+    begin(&mut game, "eng-a").expect("the career opens");
+
+    for club in ["eng-a", "eng-b"] {
+        assert!(
+            game.board
+                .mandates
+                .iter()
+                .any(|mandate| mandate.club_id == club
+                    && mandate.kind == domain::board::MandateKind::FullEdition),
+            "{club} has its mandate"
+        );
+    }
+}
+
+/// Given a Brazilian club whose AI manager's board stint opened on the provisional date,
+///       1 July 2032
+/// When a career at the other Brazilian club opens, setting the clock back to 15 December 2031
+/// Then no stint starts after the day the career opens, so none can end before it starts
+#[test]
+fn a_brazilian_career_starts_no_board_stint_after_its_opening_day() {
+    let mut game = brazilian_world_with_rated_clubs();
+    let mut ai = crate::world::test_fixtures::unemployed_manager();
+    ai.id = "ai-br-b".into();
+    ai.hire("br-b".into());
+    ai.career_history
+        .push(domain::manager::ManagerCareerEntry::open(
+            "br-b".into(),
+            "br-b".into(),
+            "2032-07-01".into(),
+        ));
+    game.managers.push(ai);
+    game.teams
+        .iter_mut()
+        .find(|team| team.id == "br-b")
+        .expect("br-b")
+        .manager_id = Some("ai-br-b".into());
+    crate::board_state::open_stint(&mut game, "ai-br-b", "br-b", "2032-07-01");
+
+    date_opening_contracts(&mut game, Some("br-a"));
+
+    let opening = game.clock.current_date.date_naive().to_string();
+    assert_eq!(opening, "2031-12-15");
+    let stint = game
+        .board
+        .stints
+        .iter()
+        .find(|stint| stint.manager_id == "ai-br-b")
+        .expect("the AI manager's stint");
+    assert!(stint.started_on <= opening, "starts {}", stint.started_on);
+}
+
+/// Given the board's forecasts issued on the provisional date, 1 July 2032, when Brazil's
+///       2031 edition was already under way (so forecast partial)
+/// When a Brazilian career opens and sets the clock back to 15 December 2031, regenerating
+///      that edition unplayed under the same id and season
+/// Then the edition's forecasts are issued again on the opening day, for a season not started
+#[test]
+fn a_brazilian_career_reissues_the_forecasts_of_its_rewound_season() {
+    let mut game = brazilian_world_with_rated_clubs();
+    crate::board_expectations::issue_missing_forecasts(&mut game);
+
+    date_opening_contracts(&mut game, Some("br-a"));
+
+    let forecast = game
+        .board
+        .forecasts
+        .iter()
+        .find(|forecast| forecast.club_id == "br-a")
+        .expect("a forecast for br-a");
+    assert_eq!(forecast.issued_on, "2031-12-15");
+    assert!(!forecast.partial);
+    assert_eq!(
+        game.board
+            .forecasts
+            .iter()
+            .filter(|forecast| forecast.club_id == "br-a")
+            .count(),
+        1
+    );
+}
+
+/// Given a fresh world built on 1 July 2032 whose twenty-club Brazilian league is caught up to
+///       half way: its 2032 edition is still being played
+/// When the player looks at a Brazilian club, then opens a career there (the clock set back to
+///      15 December 2031 and the edition rebuilt unplayed)
+/// Then the club showed what its board asks before the career opened, and the board then asks the
+///      same place of the new manager
+#[test]
+fn a_brazilian_club_shows_its_board_mandate_before_and_after_the_career_opens() {
+    let mut game = world_awaiting_a_manager();
+    // Two Brazilian clubs play their whole edition in January; twenty play into the autumn.
+    for index in 3..=20 {
+        game.teams
+            .push(nation_team(&format!("br-{index}"), "BR", 300));
+    }
+    for club in ["br-a", "br-b"] {
+        game.players.extend(crate::test_support::natural_eleven(
+            &format!("{club}-xi"),
+            club,
+            65,
+        ));
+    }
+    ensure_multi_competition_foundations(&mut game);
+    crate::board_expectations::issue_missing_forecasts(&mut game);
+    crate::board_expectations::issue_opening_mandates(&mut game);
+    let league = game
+        .competitions
+        .iter()
+        .find(|league| league.id == "br-d1")
+        .expect("Brazil's top flight");
+    assert!(
+        crate::end_of_season::season_has_started(league)
+            && !crate::end_of_season::is_league_complete(league),
+        "the edition is under way on the world's opening day"
+    );
+    // Staged, so a failure names the step that lost the mandate.
+    assert!(
+        game.board
+            .forecasts
+            .iter()
+            .any(|forecast| forecast.club_id == "br-a"),
+        "br-a has a forecast"
+    );
+    let mandate = game
+        .board
+        .mandates
+        .iter()
+        .find(|mandate| mandate.club_id == "br-a")
+        .expect("br-a has a mandate");
+    assert!(
+        mandate.position_target.is_some(),
+        "br-a is asked for a place"
+    );
+    let preview = crate::slices::team_selection::query_team_selection(&game)
+        .clubs
+        .into_iter()
+        .find(|club| club.team_id == "br-a")
+        .and_then(|club| club.opening_expectation)
+        .expect("br-a shows what its board asks");
+
+    begin_career(
+        &mut game,
+        "br-a",
+        CareerScope::default(),
+        StatsState::default(),
+    )
+    .expect("the career opens");
+    crate::board_objectives::generate_objectives(&mut game);
+
+    let place = game
+        .board_objectives
+        .iter()
+        .find(|objective| objective.objective_type == crate::game::ObjectiveType::LeaguePosition)
+        .map(|objective| objective.target);
+    assert_eq!(place, preview.target_position);
+}

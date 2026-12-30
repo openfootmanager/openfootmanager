@@ -1,6 +1,8 @@
 // The live match as the backend sends it (the engine's snapshot, events and step results).
 // They live in the store, not beside the match screens, so a service can name them too.
 
+import type { PlayerRole } from "./types";
+
 export type DangerBand = "Speculative" | "Decent" | "BigChance";
 export type SaveQuality = "Routine" | "Strong" | "WorldClass";
 export type FoulSeverity = "Soft" | "Hard" | "Reckless";
@@ -97,6 +99,28 @@ export interface ShootoutOrder {
   kickers: number;
 }
 
+/** What a side has done so far, counted by the engine's one rule (the post-match report reads it too). */
+export interface TeamStats {
+  goals: number;
+  shots: number;
+  shots_on_target: number;
+  shots_off_target: number;
+  shots_blocked: number;
+  passes_completed: number;
+  passes_intercepted: number;
+  tackles: number;
+  interceptions: number;
+  fouls: number;
+  corners: number;
+  free_kicks: number;
+  penalties: number;
+  /** Cards shown, a second yellow included. */
+  yellow_cards: number;
+  /** Sendings-off, a second yellow included. */
+  red_cards: number;
+  possession_ticks: number;
+}
+
 export interface MatchSnapshot {
   phase: string;
   current_minute: number;
@@ -124,6 +148,14 @@ export interface MatchSnapshot {
   penalty_shootout?: PenaltyShootoutSnapshot | null;
   /** Engine marks out of ten by player id; filled once the match is over. */
   player_ratings?: Record<string, number>;
+  home_stats: TeamStats;
+  away_stats: TeamStats;
+  /**
+   * The roles the slot each starter stands in admits, by player id: the engine's own check of a
+   * role change, so a role picker offers a starter only what the change will not refuse.
+   */
+  home_admitted_roles?: Record<string, PlayerRole[]>;
+  away_admitted_roles?: Record<string, PlayerRole[]>;
 }
 
 export interface MinuteResult {

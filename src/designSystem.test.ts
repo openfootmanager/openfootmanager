@@ -41,6 +41,13 @@ const FINISHED_FOLDERS = [
   // are redrawn.
   "./components/squad/SquadCardsView.tsx",
   "./components/squad/SquadCardGrid.tsx",
+  // The Hall of Fame's legends list: its filters and table. Its cards and the rest of the page wait
+  // for their redraw.
+  "./components/hallOfFame/LegendsSection.tsx",
+  "./components/hallOfFame/LegendsTable.tsx",
+  // The card menu the squad and youth grids share, and the youth prospects' filtered list.
+  "./components/PlayerCardMenu.tsx",
+  "./components/youthAcademy/YouthProspects.tsx",
   // The World Editor's home (the approved sidebar and library, 10 Nov 2026). The editor's own screens
   // and the new-world form join with their redesign.
   "./components/worldEditor/home/",
@@ -48,6 +55,9 @@ const FINISHED_FOLDERS = [
   // table and chosen-club card. The simulation settings it opens are the dialog's slice, T3.
   "./pages/TeamSelection.tsx",
   "./components/teamSelection/",
+  // The substitutions dialog (A+B, approved 8 Dec 2026): its pitch, the two tables, the tray, the
+  // preview and the Shape tab. The half-time page that opens it is not finished.
+  "./components/match/substitutions/",
 ];
 
 /**
@@ -208,7 +218,7 @@ function brandOutsideBrandFiles(path: string, source: string): string[] {
  * tones (round-4 PR 1b adds components/squad). It never covers components/ui, the vocabulary's
  * home, and it grows to all of src/ by round-4 PR 7.
  */
-const VOCABULARY_FOLDERS: string[] = ["./components/squad/"];
+const VOCABULARY_FOLDERS: string[] = ["./components/squad/", "./components/match/substitutions/"];
 
 /**
  * The words a colour may be keyed by only in its one home: the positions, the rating tiers' letters

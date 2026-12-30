@@ -10,6 +10,9 @@
 //! version number and bug reports and crash records carry (`build_info::BuildIdentity`). It decides
 //! nothing.
 
+use serde::Serialize;
+use ts_rs::TS;
+
 /// The stable build's identifier, as `tauri.conf.json` declares it. Its data folder is
 /// `<OS data dir>/<this>`, which is where a nightly looks for saves it can offer to copy.
 pub(crate) const STABLE_IDENTIFIER: &str = "com.sturdyrobot.openfootmanager";
@@ -17,8 +20,18 @@ pub(crate) const STABLE_IDENTIFIER: &str = "com.sturdyrobot.openfootmanager";
 /// The nightly build's identifier, as `tauri.nightly.conf.json` declares it.
 pub(crate) const NIGHTLY_IDENTIFIER: &str = "com.sturdyrobot.openfootmanager.nightly";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ReleaseChannel {
+/// The stable build's product name, as `tauri.conf.json` declares it. Its macOS app is
+/// `<this>.app`, which a channel switch from the nightly places (#583, E1).
+pub(crate) const STABLE_PRODUCT_NAME: &str = "Openfoot Manager";
+
+/// The nightly's product name, as `tauri.nightly.conf.json` declares it.
+pub(crate) const NIGHTLY_PRODUCT_NAME: &str = "Openfoot Manager Nightly";
+
+/// A release channel: the stable releases, or the nightly builds of `develop`. The frontend reads
+/// it as `"stable"` or `"nightly"`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum ReleaseChannel {
     Stable,
     Nightly,
 }
@@ -33,13 +46,50 @@ impl ReleaseChannel {
             Self::Stable
         }
     }
+
+    /// The identifier this channel's build runs with, which names its data folder.
+    pub(crate) fn identifier(self) -> &'static str {
+        match self {
+            Self::Stable => STABLE_IDENTIFIER,
+            Self::Nightly => NIGHTLY_IDENTIFIER,
+        }
+    }
+
+    /// The channel a switch from this one goes to.
+    pub(crate) fn other(self) -> Self {
+        match self {
+            Self::Stable => Self::Nightly,
+            Self::Nightly => Self::Stable,
+        }
+    }
+
+    /// The channel a version was released on: a release has no prerelease part, a nightly's is
+    /// `nightly.<n>`. Anything else (an rc, a beta) is on neither.
+    pub(crate) fn of_version(version: &semver::Version) -> Option<Self> {
+        if version.pre.is_empty() {
+            Some(Self::Stable)
+        } else if version.pre.as_str().starts_with("nightly.") {
+            Some(Self::Nightly)
+        } else {
+            None
+        }
+    }
+
+    /// This channel's product name: the name of its app, its install folder, its shortcuts.
+    pub(crate) fn product_name(self) -> &'static str {
+        match self {
+            Self::Stable => STABLE_PRODUCT_NAME,
+            Self::Nightly => NIGHTLY_PRODUCT_NAME,
+        }
+    }
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    fn config_file(name: &str) -> serde_json::Value {
+    /// A config file beside `Cargo.toml`, parsed. Shared with `updater`'s tests.
+    pub(crate) fn config_file(name: &str) -> serde_json::Value {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(name);
         let text = std::fs::read_to_string(&path)
             .unwrap_or_else(|error| panic!("{} must exist: {error}", path.display()));
@@ -49,6 +99,29 @@ mod tests {
 
     fn string_field<'a>(config: &'a serde_json::Value, key: &str) -> Option<&'a str> {
         config.get(key).and_then(serde_json::Value::as_str)
+    }
+
+    /// Given the data folders used for packages and saves, when a reader follows the platform
+    /// table, then each column ends in the identifier of the corresponding build.
+    #[test]
+    fn the_data_folder_table_matches_both_channels() {
+        let guide = include_str!("../../docs/SAVE_SYSTEM_DESIGN.md");
+        for platform in ["Linux", "macOS", "Windows"] {
+            let prefix = format!("| {platform} |");
+            let row = guide
+                .lines()
+                .find(|line| line.starts_with(&prefix))
+                .unwrap();
+            let mut paths = row.split('|').skip(2);
+            for id in [STABLE_IDENTIFIER, NIGHTLY_IDENTIFIER] {
+                let path = paths.next().unwrap().trim().trim_matches('`');
+                assert_eq!(
+                    path.rsplit(['/', '\\']).find(|part| !part.is_empty()),
+                    Some(id),
+                    "{platform}: {path}"
+                );
+            }
+        }
     }
 
     /// Given the stable build's config,
@@ -101,12 +174,75 @@ mod tests {
         assert!(string_field(&stable, "mainBinaryName").is_none());
     }
 
+    /// Given versions as the feeds announce them
+    /// When the updater asks which channel each was released on
+    /// Then a release is stable, `-nightly.<n>` is the nightly, and any other prerelease is
+    ///      neither, so no rule mistakes an rc for either channel.
+    #[test]
+    fn a_version_says_which_channel_it_is_from() {
+        let channel = |text: &str| {
+            ReleaseChannel::of_version(&semver::Version::parse(text).expect("a test version"))
+        };
+
+        assert_eq!(channel("0.4.0"), Some(ReleaseChannel::Stable));
+        assert_eq!(channel("0.4.1-nightly.12"), Some(ReleaseChannel::Nightly));
+        assert_eq!(channel("0.4.1-rc.1"), None);
+        assert_eq!(channel("0.4.1-nightlyish"), None);
+    }
+
+    /// Given each build's config
+    /// When a channel switch names the other build's app (`<product name>.app` on macOS)
+    /// Then the name is the product name that build really has.
+    #[test]
+    fn each_channel_knows_its_product_name() {
+        let stable = config_file("tauri.conf.json");
+        let overlay = config_file("tauri.nightly.conf.json");
+
+        assert_eq!(
+            string_field(&stable, "productName"),
+            Some(ReleaseChannel::Stable.product_name())
+        );
+        assert_eq!(
+            string_field(&overlay, "productName"),
+            Some(ReleaseChannel::Nightly.product_name())
+        );
+    }
+
+    /// Given the stable build and the nightly, each installed on Windows by its NSIS installer
+    /// When one runs the other's installer (a channel switch, #583 E1)
+    /// Then it installs beside the running build, never over it. Tauri's NSIS template puts the
+    /// install folder (`<Program Files or LocalAppData>\${PRODUCTNAME}`), the uninstall entry and
+    /// the "already installed" registry key (`<manufacturer>\${PRODUCTNAME}`) all under the
+    /// product name, so the names must differ the way Windows compares them, ignoring case, and
+    /// neither build may bring its own template, which could name one folder for both.
+    #[test]
+    fn the_windows_installers_install_into_separate_folders() {
+        let stable = config_file("tauri.conf.json");
+        let overlay = config_file("tauri.nightly.conf.json");
+        let stable_name = string_field(&stable, "productName").expect("stable names its product");
+        let nightly_name =
+            string_field(&overlay, "productName").expect("nightly names its product");
+
+        assert_ne!(
+            stable_name.to_lowercase(),
+            nightly_name.to_lowercase(),
+            "Windows folder and registry names ignore case"
+        );
+        for config in [&stable, &overlay] {
+            assert!(
+                config.pointer("/bundle/windows/nsis/template").is_none(),
+                "a custom NSIS template could install both builds into one folder"
+            );
+        }
+    }
+
     /// Given the overlay is a JSON merge patch, which replaces arrays whole,
     /// when it is merged over the stable config,
-    /// then it changes only the build's names: no window list (one entry would drop every other
-    /// window setting), no icons, no version.
+    /// then it changes only the build's names and the feed its updater reads: no window list (one
+    /// entry would drop every other window setting), no icons, no version, and of the updater's
+    /// settings only `endpoints`, so the public key and the signing rules stay the stable build's.
     #[test]
-    fn nightly_overlay_changes_only_the_names() {
+    fn nightly_overlay_changes_only_the_names_and_the_feed() {
         let overlay = config_file("tauri.nightly.conf.json");
         let keys: Vec<&str> = overlay
             .as_object()
@@ -117,10 +253,25 @@ mod tests {
 
         for key in &keys {
             assert!(
-                ["$schema", "identifier", "productName", "mainBinaryName"].contains(key),
+                [
+                    "$schema",
+                    "identifier",
+                    "productName",
+                    "mainBinaryName",
+                    "plugins"
+                ]
+                .contains(key),
                 "the nightly overlay must not override `{key}`"
             );
         }
+        let plugins = overlay["plugins"]
+            .as_object()
+            .expect("the overlay sets plugins");
+        assert_eq!(plugins.keys().collect::<Vec<_>>(), ["updater"]);
+        let updater = plugins["updater"]
+            .as_object()
+            .expect("the overlay sets plugins.updater");
+        assert_eq!(updater.keys().collect::<Vec<_>>(), ["endpoints"]);
     }
 
     const NIGHTLY_OVERLAY_ARG: &str = "--config src-tauri/tauri.nightly.conf.json";
@@ -200,5 +351,15 @@ jobs:
             ReleaseChannel::from_identifier("org.example.my-fork"),
             ReleaseChannel::Stable
         );
+    }
+
+    /// Given each channel
+    /// When the save copy asks which data folder it uses
+    /// Then the stable build's is the stable identifier and the nightly's the nightly one: the
+    ///      folder each build reads the other's saves from.
+    #[test]
+    fn each_channel_knows_its_identifier() {
+        assert_eq!(ReleaseChannel::Stable.identifier(), STABLE_IDENTIFIER);
+        assert_eq!(ReleaseChannel::Nightly.identifier(), NIGHTLY_IDENTIFIER);
     }
 }

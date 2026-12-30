@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { GameStateData, PlayerData } from "../../store/gameStore";
 import { useGameStore } from "../../store/gameStore";
 import { useFetchedSquad } from "../../hooks/useFetchedSquad";
+import { knownPlayers } from "../../lib/playerKnowledge";
 import { useFamiliarity } from "../../hooks/useFamiliarity";
 import { usePositionTable } from "../../hooks/usePositionGroups";
 import { useAutoSetPieces } from "../../hooks/useAutoSetPieces";
@@ -64,7 +65,7 @@ export function useTacticsLineup({ gameState, onGameUpdate, onWriteError }: UseT
   const [pendingStartingXiIds, setPendingStartingXiIds] = useState<string[] | null>(null);
 
   const team = sessionState?.team ?? gameState?.teams?.find((t) => t.id === teamId) ?? null;
-  const players = fetchedSquad ?? gameState?.players ?? [];
+  const players = fetchedSquad ?? knownPlayers(gameState?.players ?? []);
   const roster = team ? buildTacticsRoster(players, team.id, positionTable) : [];
 
   const formation = team?.formation || "4-4-2";
@@ -204,8 +205,7 @@ export function useTacticsLineup({ gameState, onGameUpdate, onWriteError }: UseT
     lineupReady: canGradeLineup,
     /** The one familiarity table the screen grades with (its count, its writers, its pitch). */
     familiarity,
-    // The backend's side, for the table's per-slot words (role, familiarity) and its groups.
-    lineup: backendLineup.lineup,
+    lineup: backendLineup.lineup, // the backend's side: the table's per-slot words and groups
     team,
     formation,
     activePlayStyle,
@@ -225,6 +225,7 @@ export function useTacticsLineup({ gameState, onGameUpdate, onWriteError }: UseT
     canConfirmSwap: selection.canConfirmSwap,
     swapBlockedReason: selection.swapBlockedReason,
     handleFormationChange: writes.handleFormationChange,
+    handleSlotPositionChange: writes.handleSlotPositionChange,
     handlePlayStyleChange: writes.handlePlayStyleChange,
     handleApplyTacticPreset: writes.handleApplyTacticPreset,
     handleAssignBestFit,

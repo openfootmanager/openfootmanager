@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import type { PlayerData } from "../../store/types";
+import type { GamePlayerData } from "../../store/types";
 
 import { gameState, positionKeyAttributes, positionWeights } from "./fixture.generated";
 import { HARNESS_PROFILES } from "./harnessPage";
-import { profileCase } from "./profileCases";
+import { attributesOf, profileCase } from "./profileCases";
 
 const USER_CLUB = gameState.manager.team_id;
 const playerOf = (id: string) => gameState.players.find((player) => player.id === id);
@@ -80,7 +80,11 @@ describe("the player profile's cases", () => {
       expect(positionRatings, variant).not.toBeNull();
       expect(positionRatings?.rows.length, variant).toBeGreaterThan(0);
       for (const row of positionRatings?.rows ?? []) {
-        const attributes = player?.attributes as unknown as Record<string, number>;
+        // A stranger's game-state attributes are null; the case shows the harness's stand-in.
+        const attributes = (player ? attributesOf(player) : null) as unknown as Record<
+          string,
+          number
+        >;
         const expected = table[row.position].map((attribute) => ({
           attribute,
           value: attributes[attribute],
@@ -183,12 +187,8 @@ describe("the player profile's cases", () => {
     expect(scouted.knowledge).toMatchObject({ kind: "scouted", scouted_on: scoutedOn });
     expect(scouted.scoutedReport).toMatchObject({ player_id: scouted.playerId });
     expect(scouted.opinion?.source).toMatchObject({ kind: "scout", scouted_on: scoutedOn });
-    // A free agent has no contract, so no wage in the fixture: the figure is a stand-in, one
-    // 220th of his market value, rounded to two significant figures, and not zero.
-    expect(scouted.wage).toEqual({
-      kind: "approximate",
-      weekly: Number(Math.round((player?.market_value ?? 0) / 220).toPrecision(2)),
-    });
+    expect(player?.wage).toBeNull();
+    expect(scouted.wage).toEqual({ kind: "approximate", weekly: 16_000 });
     expect(scouted.wage).not.toEqual({ kind: "approximate", weekly: 0 });
   });
 
@@ -228,9 +228,9 @@ describe("the player profile's cases", () => {
   });
 
   /** The player as the profile page shows him: the world's player with the case's patch laid over. */
-  const shown = (variant: (typeof HARNESS_PROFILES)[number]): PlayerData => {
+  const shown = (variant: (typeof HARNESS_PROFILES)[number]): GamePlayerData => {
     const { playerId, playerPatch } = profileCase(variant);
-    return { ...(playerOf(playerId) as PlayerData), ...playerPatch };
+    return { ...(playerOf(playerId) as GamePlayerData), ...playerPatch };
   };
 
   /**
@@ -254,7 +254,7 @@ describe("the player profile's cases", () => {
     // The contract he had is the last one on the ledger, and it ran out on the day he was released.
     const lastContract = [...history].reverse().find((entry) => entry.contract)?.contract;
     expect(lastContract?.end).toBe(last?.date);
-    expect(lastContract?.weekly_wage).toBeGreaterThan(0);
+    expect(lastContract).not.toHaveProperty("weekly_wage");
   });
 
   /**
@@ -303,7 +303,7 @@ describe("the player profile's cases", () => {
         .find((entry) => entry.contract)?.contract;
 
       expect(current?.end, variant).toBe(player.contract_end);
-      expect(current?.weekly_wage, variant).toBe(player.wage);
+      expect(current?.weekly_wage ?? null, variant).toBe(player.wage);
       expect(current?.start ?? null, variant).toBe(player.contract_start ?? null);
     }
   });
@@ -325,14 +325,15 @@ describe("the player profile's cases", () => {
   /**
    * Given a rival's player, whose contract dates and fees are public (his wage is not)
    * When his case is built
-   * Then his history carries dates and a fee, and the wage is hidden by the knowledge answer, not
-   *      by leaving it out of the history
+   * Then his history carries dates and a fee without any of his wages
    */
   it("gives the rival a public history and a hidden wage", () => {
     const rival = profileCase("rival");
     const history = shown("rival").movement_history ?? [];
 
     expect(rival.wage).toEqual({ kind: "hidden" });
+    expect(shown("rival").wage).toBeNull();
+    expect(history.every((entry) => entry.contract?.weekly_wage === undefined)).toBe(true);
     expect(history.some((entry) => (entry.fee ?? 0) > 0)).toBe(true);
     expect(history.every((entry) => entry.date)).toBe(true);
   });

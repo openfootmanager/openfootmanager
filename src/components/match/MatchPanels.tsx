@@ -1,10 +1,12 @@
 import { useTranslation } from "react-i18next";
+import { useConditionBands } from "../../hooks/useConditionBands";
 import { usePositionTable } from "../../hooks/usePositionGroups";
 import type { MatchSnapshot, MatchEvent, EnginePlayerData } from "./types";
 import { getEventDisplay, getEventTypeLabel, getPlayerName } from "./helpers";
 import { getCommentary } from "./commentary";
-import { Badge } from "../ui";
+import { Badge, TONE_TRACK, toneFillClass } from "../ui";
 import { translatePositionAbbreviation } from "../squad/SquadTab.helpers";
+import { homeShare } from "./statShare";
 
 export function EventFeed({
   events,
@@ -105,10 +107,7 @@ export function EventFeed({
 
 export function MatchStats({ snapshot }: { snapshot: MatchSnapshot }) {
   const { t } = useTranslation();
-  const homeEvents = snapshot.events.filter((e) => e.side === "Home");
-  const awayEvents = snapshot.events.filter((e) => e.side === "Away");
-  const ct = (events: MatchEvent[], type: string) =>
-    events.filter((e) => e.event_type === type).length;
+  const { home_stats: home, away_stats: away } = snapshot;
 
   const stats = [
     {
@@ -117,50 +116,17 @@ export function MatchStats({ snapshot }: { snapshot: MatchSnapshot }) {
       away: `${snapshot.away_possession_pct.toFixed(0)}%`,
       homePct: snapshot.home_possession_pct,
     },
-    {
-      label: t("match.shots"),
-      home:
-        ct(homeEvents, "Goal") +
-        ct(homeEvents, "PenaltyGoal") +
-        ct(homeEvents, "ShotSaved") +
-        ct(homeEvents, "ShotOffTarget") +
-        ct(homeEvents, "ShotBlocked"),
-      away:
-        ct(awayEvents, "Goal") +
-        ct(awayEvents, "PenaltyGoal") +
-        ct(awayEvents, "ShotSaved") +
-        ct(awayEvents, "ShotOffTarget") +
-        ct(awayEvents, "ShotBlocked"),
-    },
-    {
-      label: t("match.shotsOnTarget"),
-      home: ct(homeEvents, "Goal") + ct(homeEvents, "PenaltyGoal") + ct(homeEvents, "ShotSaved"),
-      away: ct(awayEvents, "Goal") + ct(awayEvents, "PenaltyGoal") + ct(awayEvents, "ShotSaved"),
-    },
-    {
-      label: t("match.fouls"),
-      home: ct(homeEvents, "Foul"),
-      away: ct(awayEvents, "Foul"),
-    },
-    {
-      label: t("match.corners"),
-      home: ct(homeEvents, "Corner"),
-      away: ct(awayEvents, "Corner"),
-    },
-    {
-      label: t("match.yellowCards"),
-      home: Object.keys(snapshot.home_yellows).length,
-      away: Object.keys(snapshot.away_yellows).length,
-    },
+    { label: t("match.shots"), home: home.shots, away: away.shots },
+    { label: t("match.shotsOnTarget"), home: home.shots_on_target, away: away.shots_on_target },
+    { label: t("match.fouls"), home: home.fouls, away: away.fouls },
+    { label: t("match.corners"), home: home.corners, away: away.corners },
+    { label: t("match.yellowCards"), home: home.yellow_cards, away: away.yellow_cards },
   ];
 
   return (
     <div className="max-w-lg mx-auto flex flex-col gap-3">
       {stats.map((stat, i) => {
-        const hv = typeof stat.home === "number" ? stat.home : 0;
-        const av = typeof stat.away === "number" ? stat.away : 0;
-        const total = hv + av || 1;
-        const pct = stat.homePct ?? (hv / total) * 100;
+        const pct = homeShare(stat.home, stat.away, stat.homePct);
         return (
           <div key={i}>
             <div className="flex justify-between text-xs mb-1">
@@ -175,14 +141,18 @@ export function MatchStats({ snapshot }: { snapshot: MatchSnapshot }) {
               </span>
             </div>
             <div className="flex h-1.5 bg-gray-300 dark:bg-navy-700 rounded-full overflow-hidden transition-colors duration-300">
-              <div
-                className="h-full bg-primary-500 transition-all duration-500"
-                style={{ width: `${pct}%` }}
-              />
-              <div
-                className="h-full bg-indigo-500 transition-all duration-500"
-                style={{ width: `${100 - pct}%` }}
-              />
+              {pct === null ? null : (
+                <>
+                  <div
+                    className="h-full bg-primary-500 transition-all duration-500"
+                    style={{ width: `${pct}%` }}
+                  />
+                  <div
+                    className="h-full bg-indigo-500 transition-all duration-500"
+                    style={{ width: `${100 - pct}%` }}
+                  />
+                </>
+              )}
             </div>
           </div>
         );
@@ -194,6 +164,7 @@ export function MatchStats({ snapshot }: { snapshot: MatchSnapshot }) {
 export function Lineups({ snapshot }: { snapshot: MatchSnapshot }) {
   const { t } = useTranslation();
   const positionTable = usePositionTable();
+  const conditionOf = useConditionBands();
   const renderTeam = (
     team: MatchSnapshot["home_team"],
     bench: EnginePlayerData[],
@@ -239,20 +210,11 @@ export function Lineups({ snapshot }: { snapshot: MatchSnapshot }) {
                 const isOff = sentOff.includes(p.id);
                 const yc = yellows[p.id] || 0;
                 const isSubOn = subbedOnIds.has(p.id);
-                const condColor =
-                  p.condition >= 70
-                    ? "bg-primary-500"
-                    : p.condition >= 40
-                      ? "bg-yellow-500"
-                      : "bg-red-500";
                 return (
-                  <div
-                    key={p.id}
-                    className={`flex items-center gap-2 py-1 px-2 rounded text-xs ${isOff ? "opacity-40" : ""}`}
-                  >
+                  <div key={p.id} className="flex items-center gap-2 py-1 px-2 rounded text-xs">
                     {isSubOn && <span className="text-green-400 text-[10px]">▲</span>}
                     <span
-                      className={`font-medium flex-1 truncate ${isOff ? "line-through text-gray-600 dark:text-gray-500" : "text-gray-700 dark:text-gray-300"}`}
+                      className={`font-medium flex-1 truncate ${isOff ? "line-through text-fg-subtle" : "text-fg-muted"}`}
                     >
                       {p.name}
                     </span>
@@ -263,13 +225,14 @@ export function Lineups({ snapshot }: { snapshot: MatchSnapshot }) {
                     )}
                     {isOff && <span className="w-3 h-4 rounded-sm bg-red-500" />}
                     <div className="w-14 flex items-center gap-1">
-                      <div className="flex-1 h-1.5 bg-gray-300 dark:bg-navy-600 rounded-full overflow-hidden transition-colors duration-300">
+                      <div className={`flex-1 h-1.5 ${TONE_TRACK} rounded-full overflow-hidden`}>
                         <div
-                          className={`h-full ${condColor} rounded-full transition-all`}
+                          data-testid={`lineup-condition-${p.id}`}
+                          className={`h-full ${toneFillClass(conditionOf(p.condition)?.tone)} rounded-full transition-all`}
                           style={{ width: `${p.condition}%` }}
                         />
                       </div>
-                      <span className="text-gray-500 dark:text-gray-400 tabular-nums text-[10px] w-6 text-right">
+                      <span className="text-fg-muted tabular-nums text-caption w-6 text-right">
                         {Math.round(p.condition)}
                       </span>
                     </div>

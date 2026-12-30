@@ -1,10 +1,12 @@
+use super::TeamStanding;
+use super::projection::project_standing;
 use crate::game::Game;
-use domain::league::{CompetitionScope, CompetitionType, League, StandingEntry};
+use domain::league::{CompetitionScope, CompetitionType, League};
 use domain::player::Player;
 use std::collections::HashMap;
 
 pub(super) type LeagueByTeam<'a> = HashMap<&'a str, &'a League>;
-pub(super) type StandingByTeam<'a> = HashMap<&'a str, (u32, &'a StandingEntry)>;
+pub(super) type StandingByTeam = HashMap<String, (u32, TeamStanding)>;
 
 pub(crate) fn index_players_by_team(players: &[Player]) -> HashMap<&str, Vec<&Player>> {
     let mut by_team: HashMap<&str, Vec<&Player>> = HashMap::new();
@@ -30,30 +32,26 @@ pub(super) fn domestic_leagues(game: &Game) -> Vec<&League> {
 
 pub(super) fn index_league_membership<'a>(
     leagues: &[&'a League],
-) -> (LeagueByTeam<'a>, StandingByTeam<'a>) {
+) -> (LeagueByTeam<'a>, StandingByTeam) {
     let mut league_by_team: LeagueByTeam = HashMap::new();
     let mut standing_by_team: StandingByTeam = HashMap::new();
     for league in leagues {
         for team_id in league_member_ids(league) {
             league_by_team.entry(team_id).or_insert(league);
         }
-        let mut sorted: Vec<&StandingEntry> = league.standings.iter().collect();
-        sorted.sort_by(|a, b| {
-            b.points
-                .cmp(&a.points)
-                .then(goal_diff(b).cmp(&goal_diff(a)))
-                .then(b.goals_for.cmp(&a.goals_for))
-        });
-        for (idx, entry) in sorted.iter().enumerate() {
+        for (idx, entry) in league.sorted_standings().into_iter().enumerate() {
+            let standing = project_standing(&entry);
             standing_by_team
-                .entry(entry.team_id.as_str())
-                .or_insert((idx as u32 + 1, entry));
+                .entry(entry.team_id)
+                .or_insert((idx as u32 + 1, standing));
         }
     }
     (league_by_team, standing_by_team)
 }
 
-fn league_member_ids(league: &League) -> Vec<&str> {
+/// The clubs of `league`: its participants, or, for a legacy league that never recorded them, the
+/// clubs of its table.
+pub(crate) fn league_member_ids(league: &League) -> Vec<&str> {
     if !league.participant_ids.is_empty() {
         league.participant_ids.iter().map(String::as_str).collect()
     } else {
@@ -63,8 +61,4 @@ fn league_member_ids(league: &League) -> Vec<&str> {
             .map(|e| e.team_id.as_str())
             .collect()
     }
-}
-
-fn goal_diff(entry: &StandingEntry) -> i32 {
-    entry.goals_for as i32 - entry.goals_against as i32
 }

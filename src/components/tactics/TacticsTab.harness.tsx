@@ -1,10 +1,12 @@
 import { fireEvent, screen } from "@testing-library/react";
+import { cannedConditionStatus } from "../../test-utils/conditionBands";
+import { cannedRatingTier } from "../../test-utils/ratingTiers";
 import { useState } from "react";
 import { vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import type { CustomTactic } from "../../services/customTacticsService";
 import type { GameStateData, PlayerData, TeamData } from "../../store/gameStore";
-import { createSeasonContext } from "../../test-utils/factories";
+import { createSeasonContext, defaultTeamTraining } from "../../test-utils/factories";
 import { familiarityState } from "../../test-utils/tacticsFamiliarityState";
 import TacticsTab from "./TacticsTab";
 
@@ -102,9 +104,7 @@ const makeTeam = (): TeamData => ({
   season_expenses: 0,
   formation: "4-4-2",
   play_style: "Balanced",
-  training_focus: "General",
-  training_intensity: "Balanced",
-  training_schedule: "Balanced",
+  ...defaultTeamTraining,
   founded_year: 1900,
   colors: { primary: "#00ff00", secondary: "#ffffff" },
   starting_xi_ids: ["gk1", "d1", "d2", "d3", "d4", "m1", "m2", "m3", "m4", "f1", "f2"],
@@ -197,6 +197,12 @@ export const knobs = {
   applyCustomTacticReplyGate: null as Promise<void> | null,
   /** The same for `set_formation`: the write is done at once, its reply held. */
   setFormationReplyGate: null as Promise<void> | null,
+  /**
+   * When set, the faked backend answers `get_tactics_lineup` with what this makes of the team (a
+   * suite that draws the lineup's per-slot controls); otherwise it answers as it did before it knew
+   * the command: with the game.
+   */
+  lineup: null as ((team: TeamData) => unknown) | null,
 };
 
 /** The faked backend's own copy of the game, and the tactics its save holds, in the order made. */
@@ -235,6 +241,7 @@ export function resetHarness() {
   knobs.deleteCustomTacticGate = null;
   knobs.applyCustomTacticReplyGate = null;
   knobs.setFormationReplyGate = null;
+  knobs.lineup = null;
 }
 
 /** Puts tactics in the faked save, as if the player had made them earlier. */
@@ -257,6 +264,7 @@ const WRITES = new Set([
   "set_formation",
   "set_play_style",
   "apply_custom_tactic",
+  "set_slot_position",
 ]);
 
 export function fakeBackend(failPreset = false) {
@@ -264,6 +272,13 @@ export function fakeBackend(failPreset = false) {
     const params = (args ?? {}) as Record<string, string>;
     if (knobs.refused.has(command)) throw "be.error.careerChanged";
     if (command === "get_squad") return backend.players;
+    if (command === "get_rating_tiers") {
+      return Array.from({ length: 100 }, (_, rating) => cannedRatingTier(rating));
+    }
+    if (command === "get_condition_bands") {
+      return Array.from({ length: 101 }, (_, condition) => cannedConditionStatus(condition));
+    }
+    if (command === "get_tactics_lineup" && knobs.lineup) return knobs.lineup(backend.teams[0]);
     if (command === "auto_select_set_pieces") {
       return { captain: "m1", penalty_taker: "f1", free_kick_taker: "m1", corner_taker: "d1" };
     }

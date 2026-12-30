@@ -537,7 +537,10 @@ mod tests {
     /// Then it loads, at revision 0.
     #[test]
     fn a_game_without_a_revision_loads_at_zero() {
-        let mut value = serde_json::to_value(make_game_with_fixture()).expect("game serializes");
+        // The truthful form, as a save holds a game: a reader's copy hides a stranger's attributes
+        // and does not load back as a game.
+        let mut value =
+            crate::wire::truthful_value(&make_game_with_fixture()).expect("game serializes");
         value
             .as_object_mut()
             .expect("a game is an object")
