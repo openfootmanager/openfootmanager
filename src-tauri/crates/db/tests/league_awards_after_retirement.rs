@@ -316,11 +316,11 @@ fn a_retirement_deferral_survives_a_mid_season_save() {
         .find(|p| p.id == "veteran")
         .unwrap();
     assert_eq!(retired.retired_on, "2032-05-01");
-    assert!(
-        loaded
-            .world_history
-            .departed_contenders
-            .iter()
-            .any(|c| c.player_id == "veteran")
-    );
+    let contender = loaded
+        .world_history
+        .departed_contenders
+        .iter()
+        .find(|c| c.player_id == "veteran" && c.competition_id == "bra")
+        .expect("the postponed league must keep its retired scorer");
+    assert_eq!(contender.team_id.as_deref(), Some("bra-a"));
 }

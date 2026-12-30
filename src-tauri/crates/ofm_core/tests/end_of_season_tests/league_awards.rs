@@ -273,6 +273,38 @@ fn a_retired_loanees_award_names_the_club_he_played_for() {
     );
 }
 
+/// Given a loanee who already waited once, when he retires with his new league
+/// still running, then the eventual top scorer award names the borrowing club.
+#[test]
+fn a_loanee_who_retires_before_the_final_wins_for_the_borrowing_club() {
+    let mut game = retirement::spring();
+    let mut loanee = veteran("loanee", "bra-a", "bra-1", 30);
+    loanee.season_stints.retirement_deferred = true;
+    loanee.active_loan = Some(brazilian_loan("2026-12-31"));
+    assert_eq!(loanee.contract_club_id(), Some("team3"));
+    game.players.push(loanee);
+    game.players
+        .push(scorer("runner-up", "bra-b", "bra-1", 12, 7.0));
+
+    advance_to_next_season(&mut game).unwrap();
+    assert_retired(&game, "loanee");
+    let contender = game
+        .world_history
+        .departed_contenders
+        .iter()
+        .find(|c| c.player_id == "loanee" && c.competition_id == "bra-1")
+        .expect("the unfinished league must keep its leading scorer");
+    assert_eq!(contender.team_id.as_deref(), Some("bra-a"));
+
+    play_out(&mut game, "bra-1");
+    retirement::following_spring(&mut game);
+    let record = recorded(&game, "bra-1", 2026);
+    assert_eq!(top_scorer(record), ("loanee", 30.0));
+    let winner = record.golden_boot.as_ref().unwrap();
+    assert_eq!(winner.team_id, "bra-a");
+    assert_eq!(winner.team_name, club_name(&game, "bra-a"));
+}
+
 /// Given one veteran in a league that finished and one released by a league still being played
 /// When the rollover retires both, and the second league then finishes
 /// Then only the second is kept for his league's awards, and no one is once they are recorded.
