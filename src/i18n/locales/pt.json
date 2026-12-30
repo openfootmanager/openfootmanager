@@ -162,7 +162,13 @@
       "financeCrisis": "Finanças críticas — saldo {{balance}}, autonomia {{weeks}} semana(s)",
       "financeRunway": "Autonomia de caixa reduzida para {{count}} semana(s)",
       "wagePressure": "Massa salarial em {{percent}}% do orçamento",
-      "lineupUnavailable": "Não foi possível verificar a equipa — tenta novamente daqui a pouco"
+      "lineupUnavailable": "Não foi possível verificar a equipa — tenta novamente daqui a pouco",
+      "boardWarningResults": "A direção avisou-te. O que a preocupa agora: os teus resultados",
+      "boardFinalWarningResults": "Último aviso da direção. O que a preocupa agora: os teus resultados",
+      "boardWarningFinances": "A direção avisou-te. O que a preocupa agora: as finanças do clube",
+      "boardFinalWarningFinances": "Último aviso da direção. O que a preocupa agora: as finanças do clube",
+      "boardWarningBoth": "A direção avisou-te. O que a preocupa agora: os teus resultados e as finanças do clube",
+      "boardFinalWarningBoth": "Último aviso da direção. O que a preocupa agora: os teus resultados e as finanças do clube"
     },
     "unemployedBanner": "Você está atualmente sem clube. Ofertas de emprego podem chegar na sua caixa de entrada.",
     "digestAdvancing": "A avançar...",
@@ -270,7 +276,48 @@
     "noLeagueDigest": "Ainda não há resumo da liga.",
     "objectivesMet": "{{done}}/{{total}} objetivos cumpridos — Satisfação da direção: {{pct}}%",
     "unavailablePlayers": "Jogadores indisponíveis",
-    "daysUnavailable": "{{count}} dia(s) restantes"
+    "daysUnavailable": "{{count}} dia(s) restantes",
+    "board": {
+      "targetPlace": "Objetivo: {{place}} posição ou melhor, ou {{points}} pontos",
+      "targetPoints": "Objetivo: {{points}} pontos",
+      "targetSinceTakeover": "Objetivo: {{points}} pontos nos {{games}} jogos que faltavam quando chegaste",
+      "targetUnavailable": "O objetivo atual não pode ser apresentado neste momento.",
+      "progress": "Agora {{place}} de {{clubs}} · {{points}} pts em {{played}} jogos · faltam {{remaining}}",
+      "progressNoPlace": "{{points}} pts em {{played}} jogos · faltam {{remaining}}",
+      "notStarted": "O primeiro jogo que conta para este objetivo ainda não foi disputado.",
+      "nothingJudged": "Ainda nenhum jogo avaliado.",
+      "onCourse": "No bom caminho",
+      "offCourse": "Abaixo do ritmo",
+      "pace": "{{earned}} pts em {{judged}} jogos avaliados. No bom caminho a partir de {{line}} pts; a direção esperava {{expected}}.",
+      "why": "Porque é que a direção espera isto",
+      "whyRank": "Plantel {{rank}} de {{clubs}} pelo OVR do clube: vale {{points}} pts",
+      "whyLastSeason": "Forma da época passada: {{points}} pts",
+      "whyFactor": "{{factor}}: {{points}} pts",
+      "factor": {
+        "recent_finishes": "Classificações recentes",
+        "honours": "Palmarés",
+        "resources": "Recursos",
+        "staff": "Equipa técnica",
+        "reputation": "Prestígio do clube"
+      },
+      "blames": {
+        "results": "A direção culpa os teus resultados.",
+        "finances": "A direção culpa as finanças do clube.",
+        "both": "A direção culpa os teus resultados e as finanças do clube."
+      },
+      "wageBudgetKept": "Orçamento salarial cumprido",
+      "wageBudgetOverspent": "Orçamento salarial ultrapassado",
+      "whySeasonLimit": "Ajustado ao que os jogos permitem: {{points}} pts",
+      "whyMargin": "Margem que a direção concede: {{points}} pts",
+      "satisfaction": "Satisfação da direção: {{pct}}%",
+      "winsMilestone": "Desejado, não avaliado: {{target}} vitórias no campeonato",
+      "winsSoFar": "{{won}} de {{target}} até agora",
+      "cards": {
+        "league": "Objetivo no campeonato",
+        "wages": "Orçamento salarial",
+        "wins": "Vitórias no campeonato"
+      }
+    }
   },
   "season": {
     "preseasonStatus": "Estado da pré-época",
@@ -2994,6 +3041,9 @@
       "managedTeamNotFound": "Equipa gerida não encontrada",
       "unknownFacilityType": "Tipo de instalação desconhecido",
       "unknownTrainingFocus": "Foco do treino desconhecido",
+      "unknownTrainingIntensity": "Intensidade de treino desconhecida",
+      "unknownTrainingSchedule": "Plano de treino desconhecido",
+      "unknownMatchMode": "Modo de jogo desconhecido",
       "unknownTacticsValue": "Definição tática desconhecida",
       "competitionNotFound": "Competição não encontrada",
       "liveMatch": {
@@ -3001,6 +3051,7 @@
         "noLeague": "Não há dados da liga disponíveis para este jogo.",
         "fixtureNotFound": "Não foi possível encontrar o jogo selecionado.",
         "fixtureNotScheduled": "Este jogo já não está agendado e não pode ser disputado.",
+        "fixtureNotToday": "Este jogo não está marcado para hoje.",
         "emptySquad": "Uma das equipas não tem jogadores disponíveis, por isso o jogo não pode ser disputado.",
         "maxSubstitutionsReached": "Foi atingido o limite máximo de substituições",
         "preMatchSwapTooLate": "As trocas pré-jogo só são permitidas antes do pontapé de saída",
@@ -3015,10 +3066,12 @@
         "playerNotOnBench": "O jogador não está no banco",
         "playerNotInStartingXi": "O jogador não está no onze inicial",
         "pressConferenceAlreadyHeld": "Já deste uma conferência de imprensa sobre este jogo",
+        "unknownPressAnswer": "Resposta desconhecida na conferência de imprensa",
         "pressQuestionAnsweredTwice": "Cada pergunta da conferência de imprensa só pode ser respondida uma vez",
         "noCompletedMatch": "Não foi encontrado nenhum jogo disputado pela tua equipa"
       },
       "teamTalk": {
+        "unknownTone": "Tom desconhecido para a palestra à equipa",
         "notAtABreak": "A palestra à equipa só pode ser feita ao intervalo ou depois do jogo.",
         "alreadyGiven": "Já deste a palestra à equipa para este momento."
       },
@@ -4128,6 +4181,10 @@
     "warning": {
       "package": {
         "countryWithoutRegion": "Este pacote define o país \"{{name}}\" ({{code}}) fora da lista de países do jogo e não o coloca em nenhuma confederação, pelo que os seus clubes ficam na Europa. Atribua-lhe uma confederação.",
+        "blankTeamField": "O campo «{{field}}» do clube «{{id}}» está vazio.",
+        "nonStandardTeamColor": "Use o formato #RRGGBB em «{{field}}» do clube «{{id}}» para que o seletor apresente a cor.",
+        "ratingOutsideRange": "A classificação «{{field}}» de «{{id}}» está fora do intervalo recomendado de {{min}} a {{max}}.",
+        "ratingGroupOutsideRange": "Em {{entities}} registos, a classificação «{{field}}» está fora do intervalo recomendado de {{min}} a {{max}}.",
         "freeAgentFieldIgnored": "O jogador «{{id}}» não tem clube, pelo que é um jogador livre sem contrato: «{{field}}» é ignorado. Atribua-lhe um clube para o usar, ou remova o campo.",
         "repeatedNamePool": "O conjunto de nomes de {{country}} já foi dado em {{first}}; o deste ficheiro substitui-o. Mantenha só um, ou atribua-os a países diferentes.",
         "patchClubRefsUnverified": "Este patch nomeia clubes que não define. Sozinho, não consegue distinguir os clubes da sua base de dados de erros, por isso não foram verificados aqui. O jogo verifica-os quando o patch é empilhado sobre a sua base.",

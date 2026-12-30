@@ -1,11 +1,10 @@
 use domain::negotiation::NegotiationFeedback;
-use domain::player::Position;
 use log::info;
 use std::sync::Arc;
 use tauri::State;
 
 use ofm_core::game::Game;
-use ofm_core::game::{YouthScoutingObjective, YouthScoutingRegion};
+use ofm_core::scouting::{parse_youth_objective, parse_youth_region, parse_youth_target_position};
 use ofm_core::state::{Career, StateManager};
 use ofm_core::transfers::{
     BidNegotiationStatus, LoanOfferDecision, LoanOfferOutcome, TransferBidFinancialProjection,
@@ -13,12 +12,6 @@ use ofm_core::transfers::{
 };
 
 use crate::commands::util::mutate_active_game_for;
-
-const INVALID_YOUTH_SCOUTING_REGION_ERROR: &str = "be.error.transfers.invalidYouthScoutingRegion";
-const INVALID_YOUTH_SCOUTING_OBJECTIVE_ERROR: &str =
-    "be.error.transfers.invalidYouthScoutingObjective";
-const INVALID_YOUTH_SCOUTING_TARGET_POSITION_ERROR: &str =
-    "be.error.transfers.invalidYouthScoutingTargetPosition";
 
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct TransferNegotiationCommandResponse {
@@ -611,45 +604,6 @@ pub fn reassign_youth_scouting_internal<R>(
         ofm_core::scouting::reassign_youth_scouting(game, assignment_id, scout_id)?;
         Ok(project(game))
     })?
-}
-
-fn parse_youth_region(value: Option<&str>) -> Result<YouthScoutingRegion, String> {
-    match value {
-        None | Some("") | Some("Domestic") => Ok(YouthScoutingRegion::Domestic),
-        Some("International") => Ok(YouthScoutingRegion::International),
-        Some(_) => Err(INVALID_YOUTH_SCOUTING_REGION_ERROR.to_string()),
-    }
-}
-
-fn parse_youth_objective(value: Option<&str>) -> Result<YouthScoutingObjective, String> {
-    match value {
-        None | Some("") | Some("Balanced") => Ok(YouthScoutingObjective::Balanced),
-        Some("HighPotential" | "Potential") => Ok(YouthScoutingObjective::HighPotential),
-        Some("ReadySoon" | "Immediate") => Ok(YouthScoutingObjective::ReadySoon),
-        Some(_) => Err(INVALID_YOUTH_SCOUTING_OBJECTIVE_ERROR.to_string()),
-    }
-}
-
-/// The position group a youth search looks for. The screen sends the group's name; an agent may
-/// also send a position code, in any case.
-fn parse_youth_target_position(value: Option<&str>) -> Result<Option<Position>, String> {
-    let Some(value) = value.filter(|value| !value.is_empty()) else {
-        return Ok(None);
-    };
-    let position = match value.to_uppercase().as_str() {
-        "GK" | "GOALKEEPER" => Position::Goalkeeper,
-        "DF" | "DEFENDER" | "CB" | "LCB" | "RCB" | "LB" | "RB" | "LWB" | "RWB" => {
-            Position::Defender
-        }
-        "MF" | "MIDFIELDER" | "DM" | "CDM" | "CM" | "LCM" | "RCM" | "AM" | "CAM" | "LM" | "RM" => {
-            Position::Midfielder
-        }
-        "FW" | "FORWARD" | "ST" | "CF" | "LS" | "RS" | "LW" | "RW" | "LF" | "RF" => {
-            Position::Forward
-        }
-        _ => return Err(INVALID_YOUTH_SCOUTING_TARGET_POSITION_ERROR.to_string()),
-    };
-    Ok(Some(position))
 }
 
 #[cfg(test)]
@@ -1696,69 +1650,5 @@ mod tests {
             response.projection.pending_registration_date.as_deref(),
             Some("2027-01-02"),
         );
-    }
-
-    #[test]
-    fn parse_youth_region_returns_backend_key_when_value_is_unsupported() {
-        let result = super::parse_youth_region(Some("Intergalactic"));
-
-        assert_eq!(
-            result.unwrap_err(),
-            super::INVALID_YOUTH_SCOUTING_REGION_ERROR
-        );
-    }
-
-    #[test]
-    fn parse_youth_objective_returns_backend_key_when_value_is_unsupported() {
-        let result = super::parse_youth_objective(Some("WonderkidOnly"));
-
-        assert_eq!(
-            result.unwrap_err(),
-            super::INVALID_YOUTH_SCOUTING_OBJECTIVE_ERROR
-        );
-    }
-
-    #[test]
-    fn parse_youth_target_position_returns_backend_key_when_value_is_unsupported() {
-        let result = super::parse_youth_target_position(Some("Sweeper"));
-
-        assert_eq!(
-            result.unwrap_err(),
-            super::INVALID_YOUTH_SCOUTING_TARGET_POSITION_ERROR
-        );
-    }
-
-    /// Given the shorthands an agent may send
-    /// When they are read by the parser the screen uses too
-    /// Then each names the option it always did
-    #[test]
-    fn the_shorthands_an_agent_sends_name_the_same_options() {
-        assert_eq!(
-            super::parse_youth_objective(Some("Potential")),
-            Ok(super::YouthScoutingObjective::HighPotential)
-        );
-        assert_eq!(
-            super::parse_youth_objective(Some("Immediate")),
-            Ok(super::YouthScoutingObjective::ReadySoon)
-        );
-        for (code, position) in [
-            ("gk", Position::Goalkeeper),
-            ("LWB", Position::Defender),
-            ("cam", Position::Midfielder),
-            ("ST", Position::Forward),
-        ] {
-            assert_eq!(
-                super::parse_youth_target_position(Some(code)),
-                Ok(Some(position)),
-                "{code}"
-            );
-        }
-    }
-
-    #[test]
-    fn parse_youth_target_position_accepts_goalkeeper() {
-        let result = super::parse_youth_target_position(Some("Goalkeeper"));
-
-        assert_eq!(result.unwrap(), Some(Position::Goalkeeper));
     }
 }

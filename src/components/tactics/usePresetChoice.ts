@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { getTacticsBlueprintStatus } from "../../services/squadService";
 import { useGameStore } from "../../store/gameStore";
 import type { TacticsLibraryEntry } from "./TacticPicker";
-import { useCareerBusy } from "./useCareerBusy";
+import { useCareerBusy } from "../../hooks/useCareerBusy";
 
 /**
  * Choosing a tactic from the picker. A saved tactic applies at once. A preset brings its own

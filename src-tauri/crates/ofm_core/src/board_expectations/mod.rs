@@ -21,8 +21,9 @@ pub(crate) use forecast::{
     rescore_forecasts_on_changed_settlement,
 };
 pub(crate) use mandate::{
-    club_edition_mandate, division_size, issue_missing_mandates, issue_opening_mandates,
-    last_safe_place, mandate_in_force, mandate_met, points_answered_for, relegation_places,
-    results_answered_for, stint_mandate_for_edition, stint_mandate_in_play, stint_mandate_shown,
+    RelegationPlaces, club_edition_mandate, division_size, issue_missing_mandates,
+    issue_opening_mandates, last_safe_place, mandate_in_force, mandate_met, points_answered_for,
+    results_answered_for, stint_current_edition, stint_mandate_for_edition, stint_mandate_in_play,
+    stint_mandate_shown,
 };
 pub(crate) use outcomes::{expected_points as match_expected_points, settlement_of};

@@ -1,5 +1,9 @@
 import type { TeamDef } from "./types";
 
+export function teamDisplayName(team: TeamDef): string {
+  return team.name.trim() || team.id;
+}
+
 /**
  * Club id → display name, so a list row can name a player's or staff member's
  * club without scanning the team array. The lists resolved it with a `find`
@@ -13,7 +17,7 @@ export function buildTeamNameMap(teams: TeamDef[] | undefined): Map<string, stri
   const names = new Map<string, string>();
   teams?.forEach((team) => {
     if (team.id) {
-      names.set(team.id, team.name);
+      names.set(team.id, teamDisplayName(team));
     }
   });
   return names;

@@ -167,7 +167,7 @@ const CAREER_ENTRY_NEEDS_CLUB: &str = "be.error.package.careerEntryNeedsClub";
 /// The largest `value` an author may write: the largest integer a JavaScript number
 /// holds exactly (2^53 - 1). The editor would already have rounded anything larger,
 /// and it sits comfortably inside the signed 64-bit column the game stores it in.
-const MAX_AUTHORED_VALUE: u64 = 9_007_199_254_740_991;
+pub const MAX_AUTHORED_VALUE: u64 = 9_007_199_254_740_991;
 
 /// Whether the author said anything about this player's contract. Only then is the
 /// contract theirs to keep: a player written with no contract fields is given one by

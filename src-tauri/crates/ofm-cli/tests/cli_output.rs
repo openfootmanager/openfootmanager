@@ -17,14 +17,13 @@ fn write(dir: &Path, rel: &str, body: &str) {
     std::fs::write(path, body).expect("written");
 }
 
+const BASE_MANIFEST: &str =
+    r#"{"schema":"world","id":"base","name":"Base","version":"1.0.0","license":"CC0-1.0"}"#;
+
 /// A database package defining one club, "base-fc", and a second so a world could be built.
 fn base_database(name: &str) -> PathBuf {
     let dir = scratch(name);
-    write(
-        &dir,
-        "package.json",
-        r#"{"schema":"world","id":"base","name":"Base","version":"1.0.0","license":"CC0-1.0"}"#,
-    );
+    write(&dir, "package.json", BASE_MANIFEST);
     write(
         &dir,
         "country.json",
@@ -68,6 +67,174 @@ fn ofm_cli(args: &[&std::ffi::OsStr]) -> Output {
 
 fn stdout(output: &Output) -> String {
     String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+// The archive and the project must be cleaned up together, including on assertion failure.
+struct PackWorkspace(PathBuf);
+
+impl PackWorkspace {
+    fn new() -> Self {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        loop {
+            let id = NEXT.fetch_add(1, Ordering::Relaxed);
+            let root = std::env::temp_dir().join(format!("ofm-pack-{}-{id}", std::process::id()));
+            match std::fs::create_dir(&root) {
+                Ok(()) => return Self(root),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => panic!("create package directory: {e}"),
+            }
+        }
+    }
+
+    fn project(&self) -> PathBuf {
+        let project = self.0.join("project");
+        write(&project, "package.json", BASE_MANIFEST);
+        project
+    }
+}
+
+impl Drop for PackWorkspace {
+    fn drop(&mut self) {
+        std::fs::remove_dir_all(&self.0).expect("clean up temporary package");
+    }
+}
+
+/// Given two concurrent fixtures, when one is dropped, then only its own files disappear.
+#[test]
+fn temporary_packages_own_separate_directories() {
+    let first = PackWorkspace::new();
+    let other = PackWorkspace::new();
+    let project = first.project();
+    let retained = other.project();
+    drop(first);
+    assert!(!project.parent().unwrap().exists());
+    assert!(retained.join("package.json").is_file());
+}
+
+fn pack_from(cwd: &Path, dir: &Path) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_ofm-cli"))
+        .current_dir(cwd)
+        .arg("pack")
+        .arg(dir)
+        .output()
+        .unwrap()
+}
+
+/// Given an existing sibling archive, when packing dot from inside the project,
+/// then it is replaced, its full path is printed and it cannot include itself.
+#[test]
+fn packing_dot_writes_beside_the_project_without_including_itself() {
+    let temp = PackWorkspace::new();
+    let project = temp.project();
+    let archive = project.with_file_name("base.ofm");
+    std::fs::write(&archive, b"previous").unwrap();
+    let result = pack_from(&project, Path::new("."));
+    assert!(result.status.success(), "{result:?}");
+    let printed = stdout(&result);
+    assert!(!printed.contains(r"\\?\"));
+    let (_, packed) = printed.split_once("Packed ").unwrap();
+    let path = Path::new(packed.rsplit_once(" (").unwrap().0);
+    assert!(path.is_absolute());
+    assert_eq!(
+        path.canonicalize().unwrap(),
+        archive.canonicalize().unwrap()
+    );
+    assert!(!project.join("base.ofm").exists());
+    let extracted = project.with_file_name("extracted");
+    ofm_core::generator::extract_ofm_to_dir(&archive, &extracted).unwrap();
+    assert!(extracted.join("package.json").is_file());
+    assert_eq!(std::fs::read_dir(extracted).unwrap().count(), 1);
+}
+
+/// Given a manifestless project, when packing .. from a subdirectory,
+/// then the real directory name supplies the sibling archive name.
+#[test]
+fn packing_the_parent_uses_the_project_directory_name_without_a_manifest() {
+    let temp = PackWorkspace::new();
+    let project = temp.0.join("league");
+    write(
+        &project,
+        "clubs/country.json",
+        r#"{"schema":"country","id":"ENG","name":"England"}"#,
+    );
+    let result = pack_from(&project.join("clubs"), Path::new(".."));
+    assert!(result.status.success(), "{result:?}");
+    assert!(project.with_file_name("league.ofm").is_file());
+}
+
+/// Given an absolute source, when packing from a descendant,
+/// then the output goes beside the source.
+#[test]
+fn packing_an_absolute_path_from_below_writes_beside_the_project() {
+    let temp = PackWorkspace::new();
+    let project = temp.project();
+    let child = project.join("assets");
+    std::fs::create_dir(&child).unwrap();
+    let result = pack_from(&child, &project);
+    assert!(result.status.success(), "{result:?}");
+    assert!(project.with_file_name("base.ofm").is_file());
+}
+
+/// Given a source alias elsewhere, when packing through the link from the project,
+/// then the default follows the real source to its parent.
+#[cfg(unix)]
+#[test]
+fn packing_a_symlink_uses_the_real_parent() {
+    let temp = PackWorkspace::new();
+    let project = temp.project();
+    let alias = temp.0.join("links/link");
+    std::fs::create_dir(temp.0.join("links")).unwrap();
+    std::os::unix::fs::symlink(&project, &alias).unwrap();
+    let result = pack_from(&project, &alias);
+    assert!(result.status.success(), "{result:?}");
+    assert!(project.with_file_name("base.ofm").is_file());
+}
+
+/// Given a separate working directory, when packing without an output,
+/// then the archive still goes in the working directory.
+#[test]
+fn packing_from_outside_keeps_the_working_directory() {
+    let temp = PackWorkspace::new();
+    let project = temp.project();
+    let cwd = temp.0.join("outside");
+    std::fs::create_dir(&cwd).unwrap();
+    let result = pack_from(&cwd, &project);
+    assert!(result.status.success(), "{result:?}");
+    assert!(cwd.join("base.ofm").is_file());
+}
+
+/// Given an unusable sibling destination, when packing dot, then the normal
+/// write error reaches the author without a retry inside the project.
+#[test]
+fn a_failed_sibling_write_reports_the_export_error() {
+    let temp = PackWorkspace::new();
+    let project = temp.project();
+    std::fs::create_dir(project.with_file_name("base.ofm")).unwrap();
+    let result = pack_from(&project, Path::new("."));
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("be.error.worldSerializeFailed"));
+    assert!(!project.join("base.ofm").exists());
+}
+
+/// Given an explicit path inside the project, when packing, then the refusal
+/// keeps its key and explains how to choose a safe path.
+#[test]
+fn pack_explains_why_an_explicit_output_inside_the_project_is_refused() {
+    let temp = PackWorkspace::new();
+    let project = temp.project();
+    let result = Command::new(env!("CARGO_BIN_EXE_ofm-cli"))
+        .current_dir(&project)
+        .args(["pack", ".", "--output", "base.ofm"])
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    let error = String::from_utf8_lossy(&result.stderr);
+    assert!(error.contains("be.error.package.outputInsideSource"));
+    assert!(error.contains("inside the package directory"));
+    assert!(error.contains("--output") && error.contains("outside"));
+    assert!(!project.join("base.ofm").exists());
+    assert!(!project.with_file_name("base.ofm").exists());
 }
 
 fn pack(dir: &Path) -> Output {
@@ -182,6 +349,100 @@ fn an_unreadable_base_leaves_the_unchecked_warning_in_place() {
         "{}",
         stdout(&output)
     );
+}
+
+/// Given a club missing its city and a player outside both rating bands,
+/// when validating the directory, then only the required field and potential
+/// fail and the editor's advisory keys are still printed.
+#[test]
+fn every_editor_check_is_a_backend_check() {
+    let temp = PackWorkspace::new();
+    let project = temp.project();
+    write(
+        &project,
+        "teams/other.json",
+        r##"{"schema":"team","items":[
+        {"id":"missing","name":"Missing","country":"ENG","colors":{"primary":"#000000","secondary":"#ffffff"}},
+        {"id":"blank","name":"Blank","city":"","country":"ENG","colors":{"primary":"#abc","secondary":"#ffffff"}}
+    ]}"##,
+    );
+    write(
+        &project,
+        "players.json",
+        r#"{"schema":"player","id":"p","overall":0,"potential":100}"#,
+    );
+    let output = validate(&project, &[]);
+    let printed = stdout(&output);
+    assert_eq!(output.status.code(), Some(1), "{printed}");
+    for code in [
+        "be.error.package.invalidEntity",
+        "be.error.package.potentialOutOfRange",
+        "be.warning.package.ratingOutsideRange",
+        "be.warning.package.blankTeamField",
+        "be.warning.package.nonStandardTeamColor",
+    ] {
+        assert!(printed.contains(code), "{printed}");
+    }
+}
+
+/// Given bulk outliers and one small file, when validating, then each large
+/// file and field has its own count and the isolated problems still name the person.
+#[test]
+fn repeated_rating_warnings_are_counted_by_file_and_field() {
+    use serde_json::json;
+    let temp = PackWorkspace::new();
+    let project = temp.project();
+    for (file, size) in [("first", 1000), ("second", 11), ("third", 1)] {
+        let items: Vec<_> = (0..size).map(|i| json!({
+            "id": format!("{file}-{i}"), "attributes": {
+                "coaching":0, "judgingAbility":255, "judgingPotential":50, "physiotherapy":50
+            }
+        })).collect();
+        let data = json!({"schema":"staff", "items":items});
+        write(&project, &format!("{file}.json"), &data.to_string());
+    }
+    let output = validate(&project, &[]);
+    let printed = stdout(&output);
+    assert!(output.status.success(), "{printed}");
+    let occurrences = |text: &str| printed.matches(text).count();
+    assert_eq!(occurrences("be.warning.package.ratingGroupOutsideRange"), 4);
+    assert_eq!(occurrences("entities=1000"), 2);
+    assert_eq!(occurrences("entities=11"), 2);
+    assert_eq!(occurrences("id=third-0"), 2);
+    assert_eq!(occurrences("field=attributes.coaching"), 3);
+    assert_eq!(occurrences("field=attributes.judgingAbility"), 3);
+}
+
+/// Given playable values outside the editor's guidance, when validating a packed project,
+/// then the archive still loads and reports the same advisory keys as the editor.
+#[test]
+fn validation_warns_about_unusual_values_without_blocking_the_archive() {
+    let temp = PackWorkspace::new();
+    let project = temp.project();
+    write(
+        &project,
+        "teams/teams.json",
+        r##"{"schema":"team","id":"base-fc","name":"FC","city":"","country":"ENG","colors":{"primary":"#abc","secondary":"#aB1234"}}"##,
+    );
+    write(
+        &project,
+        "players.json",
+        r#"{"schema":"player","id":"p","overall":100}"#,
+    );
+    let archive = archive_of(&project);
+    let result = validate(&archive, &[]);
+    let printed = stdout(&result);
+    assert!(result.status.success(), "{printed}");
+    for key in [
+        "blankTeamField",
+        "nonStandardTeamColor",
+        "ratingOutsideRange",
+    ] {
+        assert!(
+            printed.contains(&format!("be.warning.package.{key}")),
+            "{printed}"
+        );
+    }
 }
 
 /// Given a misplaced club field, when validated, then the warning explains where it belongs.

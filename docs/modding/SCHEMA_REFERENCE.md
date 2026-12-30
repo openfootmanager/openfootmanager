@@ -80,7 +80,7 @@ The World Editor and `ofm-cli new` write `CC0-1.0` for `license`, `0.3.0` for `g
 | `license` | string | yes | — | [SPDX license identifier](https://spdx.org/licenses/). Examples: `"CC-BY-4.0"`, `"CC0-1.0"`, `"MIT"`. |
 | `packageType` | string | no | `"database"` | One of: `"database"`, `"patch"`, `"assets"`. Omitting it is fine — it resolves to `"database"`. Only an explicitly empty value (`""`) is rejected. |
 | `gameMinVersion` | string | no | `""` | Minimum OFM version required. Semver string. Example: `"0.3.0"`. Empty = no requirement. |
-| `formatVersion` | integer | no | `1` | Schema format version. Always `1` for the current release. |
+| `formatVersion` | unsigned integer | no | `0` | Package format. New projects use the current value shown below. Older values still load. A newer value fails validation with `unsupportedFormatVersion`. |
 | `baseYear` | integer or null | no | `null` | Season year displayed in the world selector. Example: `2026`. |
 | `defaultActiveRegions` | array of strings | no | `[]` | Region ids that are enabled by default when starting a new game with this package. |
 | `defaultActiveCompetitions` | array of strings | no | `[]` | Competition ids that are enabled by default when starting a new game with this package. |
@@ -101,12 +101,19 @@ If you define your own competitions, this object is ignored.
 
 You do not have to write this by hand — the World Editor exposes all three fields in its **Metadata** section (see [Metadata Section](PACKAGE_EDITOR.md#metadata-section)).
 
-**Minimal valid example:**
+**Example using the current package format**
+
+Use the `formatVersion` that `ofm-cli schema world` prints for your build.
+Omitting it gives the same result as writing zero. The game does not upgrade it.
+When you combine packages, the highest format version must be supported.
+Change `version` when you publish an update to your own package.
+
 ```json
 {
   "schema": "world",
   "id": "my-league-2026",
   "name": "My League 2026",
+  "formatVersion": 1,
   "version": "1.0.0",
   "license": "CC0-1.0",
   "packageType": "database"
@@ -119,9 +126,9 @@ missing any of them is reported as `be.error.package.missingId` (for `id`) or
 the World Editor alike. `packageType` is checked too, but omitting it resolves
 to `"database"`, so only an explicitly empty value fails.
 
-`id` in particular is the install key *and* the packed filename. `ofm-cli pack`
-runs validation first and refuses to build an archive while any of these are
-missing, so a package can no longer be written to an unnamed file.
+The installer uses `id` as the install key. It also gives `ofm-cli pack` its
+default filename. Choosing a different output path leaves the install key unchanged.
+Packing fails if a manifest is present but lacks required fields.
 
 Because it becomes a filename, the `id` must be a plain one, or validation
 reports `be.error.package.invalidPackageId`: it cannot start with a dot, end
@@ -262,12 +269,11 @@ and must not list a position twice.
 |-------|------|-------------|
 | `season` | integer (1–9999) | The calendar year the season began in. |
 | `teamName` | string | The club's name as the profile should read. **Required**, free text. |
-| `teamId` | string or null | A team defined in this package, if the club is one. Omit it for a club the package does not define. |
+| `teamId` | string or null | A team ID in this package or, for a patch, in its base. Omit it for a club outside the world. |
 | `appearances`, `goals`, `assists` | integer | Counts for that spell. Default `0`. |
 
 A club does not have to be in your package: give its `teamName` and leave `teamId` out. A package
-that contains only Real Madrid can still record Zidane's years at Juventus. If you do give a
-`teamId`, it must match a team in the package, and validation says so if it does not. Two entries may
+that contains only Real Madrid can still record Zidane's years at Juventus. Two entries may
 share a season, for a player who moved clubs mid-year.
 
 ### `potential` — the career ceiling
@@ -291,12 +297,16 @@ Three things to know before using it.
   Writing `overall` and `potential` equal is the way to say "this player is finished", and it does
   exactly that: the engine bounds the attribute spread it generates so a player is never created
   above their own ceiling.
-- **It can earn the Wonderkid trait.** A player aged 20 or under whose ceiling is 90 or better and
-  at least 14 points above their current ability is tagged a wonderkid by the engine. Authoring a
-  generational talent therefore also authors the badge — usually what you want, but worth knowing
-  it is not something you set separately.
+- **Wonderkid is a trait.** The [rating rule](../../src-tauri/crates/ofm_core/src/player_rating.rs)
+  requires a player aged 20 or younger with [S-tier potential](../../src-tauri/crates/ofm_core/src/player_tier.rs)
+  at least 14 points above their current overall rating. The game calculates that rating
+  from the player's attributes and natural position. You cannot set the trait directly.
 
-**Position Values:**
+  The profile badge shows your club's opinion. The same rule uses the rating the club knows
+  and the midpoint of its estimated potential range, rounded down. A player can earn the
+  trait and still have no badge, or the reverse. Without an opinion, the club shows no badge.
+
+### Position Values
 
 | Value | Role |
 |-------|------|
@@ -480,7 +490,7 @@ Competitions are the most complex entity. A competition defines a league, cup, o
 | `countryId` | string or null | `null` | Country this competition belongs to (required for `Domestic` scope). |
 | `regionId` | string or null | `null` | Region this competition belongs to (required for `Regional`/`Continental` scope). |
 | `requiredRegionIds` | array of strings | `[]` | Region ids that must be active for this competition to appear. |
-| `priority` | integer | `0` | Tier rank within a country: **lower is the higher division**. Domestic `League` competitions in `LeagueTable` format that share a `countryId` form a promotion/relegation pyramid ordered by it, so a first division is `0` and a second `1`. Gaps are fine — tiers are chained in rank order, not by consecutive numbers — but two tiers of one pyramid must not share a value. A tier that is the target of a `positionRange` berth, or one of several feeders into the same target, is filled through those berths instead and leaves the linear ladder, so it is exempt. A tier that shares its priority with such a berth-fed tier is off the ladder too (its order against the berth-fed tier is arbitrary), so it is promoted and relegated by neither. Also ranks continental cups by prestige, lowest first. |
+| `priority` | integer | `0` | Tier rank within a country: **lower is the higher division**. Domestic `League` competitions in `LeagueTable` format that share a `countryId` form a promotion/relegation pyramid ordered by it, so a first division is `0` and a second `1`. Gaps are fine. Priorities must be unique within a country except for domestic `positionRange` targets and groups of feeders sharing such a target. A tier tied with a berth target or a sibling feeder also skips automatic swaps. When two divisions share a priority, their `positionRange` berths decide which is higher: a division that sends its first place to another sits below it, and one that sends its last place without its first sits above it. A lone berth for middle places goes up. When the berths don't settle it, the competition whose id sorts first is higher. Also ranks continental cups by prestige, lowest first. |
 | `berths` | array | `[]` | Qualification spots this competition awards to other competitions. See [Berths](#berths). |
 | `seasonStartMonth` | integer (1–12) | `8` | Month the season begins. |
 | `seasonStartDay` | integer (1–31) | `1` | Day of the month the season begins. |
@@ -551,7 +561,8 @@ Exactly one of `explicit` or `selector` must be set.
   "explicit": ["team-id-1", "team-id-2", "team-id-3", "team-id-4"]
 }
 ```
-All team ids must exist in the package. Minimum 2 teams.
+List at least two teams. A patch can name clubs from its base. Check those IDs
+with [`validate --base`](INSTALLING_PACKAGES.md#multiple-packages-and-merging).
 
 **Selector:**
 ```json
@@ -688,7 +699,7 @@ Provides first and last name lists for random player name generation. Keyed by I
 
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `version` | integer | no | `1` | Always `1`. |
+| `version` | unsigned integer | no | `0` | Name pool version. New projects write `1`. This field is independent of the package format. Merging keeps the highest pool version. |
 | `description` | string | no | `""` | Optional description of the name pool. |
 | `pools` | object | yes | — | Map of country code → name lists. |
 | `pools.<code>.first_names` | array of strings | yes | — | First name list for this country. |

@@ -5,6 +5,7 @@ import {
   createWorldProject,
   defaultArchiveName,
   getWorldsLibrary,
+  previewParticipantCount,
   savePackageProject,
   suggestPackageId,
   validatePackageProject,
@@ -13,6 +14,63 @@ import {
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 const invokeMock = vi.mocked(invoke);
+
+/** Given an unsaved patch selector, when previewed, then it replaces the old
+ * definition and preserves the unknown count returned without its base. */
+it("previews the current draft in its competition field", async () => {
+  const draft = {
+    id: "cup",
+    name: "Cup",
+    type: "Cup",
+    scope: "Domestic",
+    priority: 0,
+    format: { kind: "Knockout" },
+    participants: { selector: { kind: "topByReputation", country: "ENG", count: 8 } },
+  } as const;
+  const other = { ...draft, id: "other" };
+  const field = {
+    packageType: "patch",
+    teams: [],
+    countries: [],
+    confederations: [],
+    competitions: [other, { ...draft, id: "old" }],
+  };
+  invokeMock.mockResolvedValueOnce(null);
+  await expect(previewParticipantCount(field, draft, 1)).resolves.toBeNull();
+  expect(invokeMock).toHaveBeenCalledWith("preview_participant_count", {
+    ...field,
+    id: "cup",
+    competitions: [other, draft],
+  });
+  expect(field.competitions[1].id).toBe("old");
+});
+
+/** Given an incomplete draft, when the request fails, then no estimate is invented. */
+it("propagates a participant preview failure", async () => {
+  const field = {
+    packageType: "database",
+    teams: [],
+    countries: [],
+    confederations: [],
+    competitions: [],
+  };
+  invokeMock.mockRejectedValueOnce("be.error.package.invalidEntity");
+  await expect(
+    previewParticipantCount(
+      field,
+      {
+        id: "",
+        name: "",
+        type: "League",
+        scope: "Domestic",
+        priority: 0,
+        format: { kind: "LeagueTable" },
+        participants: {},
+      },
+      null,
+    ),
+  ).rejects.toBe("be.error.package.invalidEntity");
+});
 
 /** Given a manual id and sample choices, when creating a world, then
  * the backend receives just the authored fields and the chosen folder. */

@@ -1,3 +1,4 @@
+import { RATING_MIN, RATING_MAX } from "../../../store/generated/PackageRules";
 import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useIdSuggestion } from "./useIdSuggestion";
@@ -66,7 +67,7 @@ export function StaffForm({
   }
 
   function handleAttrChange(key: StaffAttrKey, raw: string) {
-    const v = Math.max(1, Math.min(99, parseInt(raw, 10) || 1));
+    const v = Math.max(RATING_MIN, Math.min(RATING_MAX, parseInt(raw, 10) || RATING_MIN));
     updateField("attributes", {
       ...(editing.attributes ?? {
         coaching: 50,
@@ -214,8 +215,8 @@ export function StaffForm({
                     </label>
                     <input
                       type="number"
-                      min={1}
-                      max={99}
+                      min={RATING_MIN}
+                      max={RATING_MAX}
                       className="w-full rounded-lg border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 px-3 py-2 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-400 transition"
                       value={attrs[key]}
                       onChange={(e) => handleAttrChange(key, e.target.value)}

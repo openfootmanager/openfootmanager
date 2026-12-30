@@ -1,11 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { getManagerStanding } from "../../services/managersService";
-
-import type { GameStateData, TeamData } from "../../store/gameStore";
+import type { GameStateData } from "../../store/gameStore";
+import type { ManagerStanding } from "../../store/generated/ManagerStanding";
 import ManagerTab from "./ManagerTab";
-import { createSeasonContext } from "../../test-utils/factories";
+import { createSeasonContext, createTeam } from "../../test-utils/factories";
 
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
@@ -50,46 +49,14 @@ vi.mock("react-i18next", () => ({
   }),
 }));
 
-vi.mock("../../services/managersService", () => ({
-  getManagerStanding: vi.fn(() =>
-    Promise.resolve({
-      board: "very_pleased",
-      fans: "behind",
-      warning: "none",
-      demands: { met: 0, total: 0 },
-    }),
-  ),
-}));
-
-function createTeam(overrides: Partial<TeamData> = {}): TeamData {
-  return {
-    id: "team-1",
-    name: "Alpha FC",
-    short_name: "ALP",
-    country: "GB",
-    city: "London",
-    stadium_name: "Alpha Ground",
-    stadium_capacity: 30000,
-    finance: 500000,
-    manager_id: "manager-1",
-    reputation: 50,
-    wage_budget: 50000,
-    transfer_budget: 250000,
-    season_income: 0,
-    season_expenses: 0,
-    formation: "4-4-2",
-    play_style: "Balanced",
-    training_focus: "General",
-    training_intensity: "Balanced",
-    training_schedule: "Balanced",
-    founded_year: 1900,
-    colors: { primary: "#000000", secondary: "#ffffff" },
-    starting_xi_ids: [],
-    form: [],
-    history: [],
-    ...overrides,
-  };
-}
+const STANDING: ManagerStanding = {
+  board: "very_pleased",
+  fans: "behind",
+  warning: "none",
+  warning_cause: "results",
+  demands: { met: 0, total: 0, wage_budget_kept: null },
+  objectives: "none",
+};
 
 function createGameState(withHistory: boolean): GameStateData {
   return {
@@ -146,7 +113,7 @@ function createGameState(withHistory: boolean): GameStateData {
 
 describe("ManagerTab", () => {
   it("renders manager profile, win percentage, and career history", () => {
-    render(<ManagerTab gameState={createGameState(true)} />);
+    render(<ManagerTab gameState={createGameState(true)} standing={STANDING} />);
 
     expect(screen.getByText("Jane Doe")).toBeInTheDocument();
     expect(screen.getByText("Manager of Alpha FC")).toBeInTheDocument();
@@ -158,7 +125,13 @@ describe("ManagerTab", () => {
   it("offers team navigation from the current club and career history", () => {
     const onSelectTeam = vi.fn();
 
-    render(<ManagerTab gameState={createGameState(true)} onSelectTeam={onSelectTeam} />);
+    render(
+      <ManagerTab
+        gameState={createGameState(true)}
+        standing={STANDING}
+        onSelectTeam={onSelectTeam}
+      />,
+    );
 
     fireEvent.contextMenu(screen.getByTestId("manager-current-team"));
     fireEvent.click(screen.getByRole("menuitem", { name: "View team" }));
@@ -178,19 +151,18 @@ describe("ManagerTab", () => {
    * Then it shows the backend's words: concerns, not a threat (the tab called anything below 30 a
    *      threat)
    */
-  it("shows the board's and the fans' mood in the backend's words", async () => {
-    vi.mocked(getManagerStanding).mockResolvedValueOnce({
+  it("shows the board's and the fans' mood in the backend's words", () => {
+    const standing: ManagerStanding = {
+      ...STANDING,
       board: "concerned",
       fans: "mixed",
-      warning: "none",
-      demands: { met: 0, total: 0 },
-    });
+    };
     const gameState = createGameState(true);
     gameState.manager = { ...gameState.manager, satisfaction: 27, fan_approval: 45 };
 
-    render(<ManagerTab gameState={gameState} />);
+    render(<ManagerTab gameState={gameState} standing={standing} />);
 
-    expect(await screen.findByText("Board concerns")).toBeInTheDocument();
+    expect(screen.getByText("Board concerns")).toBeInTheDocument();
     expect(screen.getByText("Fans mixed")).toBeInTheDocument();
     expect(screen.queryByText("Board threat")).not.toBeInTheDocument();
   });
@@ -200,19 +172,19 @@ describe("ManagerTab", () => {
    * When the Manager tab shows the board
    * Then it says he is on a final warning, beside the board's mood
    */
-  it("says when the board has put the manager on a final warning", async () => {
-    vi.mocked(getManagerStanding).mockResolvedValueOnce({
+  it("says when the board has put the manager on a final warning", () => {
+    const standing: ManagerStanding = {
+      ...STANDING,
       board: "under_threat",
       fans: "restless",
       warning: "final_warning",
-      demands: { met: 0, total: 0 },
-    });
+    };
     const gameState = createGameState(true);
     gameState.manager = { ...gameState.manager, satisfaction: 15, fan_approval: 30 };
 
-    render(<ManagerTab gameState={gameState} />);
+    render(<ManagerTab gameState={gameState} standing={standing} />);
 
-    expect(await screen.findByText("You are on a final warning")).toBeInTheDocument();
+    expect(screen.getByText("You are on a final warning")).toBeInTheDocument();
     expect(screen.queryByText("The board has warned you")).not.toBeInTheDocument();
   });
 
@@ -221,19 +193,19 @@ describe("ManagerTab", () => {
    * When the Manager tab shows the board
    * Then it says the board has warned him, and never that it is his final warning
    */
-  it("says when the board has warned the manager once", async () => {
-    vi.mocked(getManagerStanding).mockResolvedValueOnce({
+  it("says when the board has warned the manager once", () => {
+    const standing: ManagerStanding = {
+      ...STANDING,
       board: "under_threat",
       fans: "mixed",
       warning: "warned",
-      demands: { met: 0, total: 0 },
-    });
+    };
     const gameState = createGameState(true);
     gameState.manager = { ...gameState.manager, satisfaction: 24, fan_approval: 45 };
 
-    render(<ManagerTab gameState={gameState} />);
+    render(<ManagerTab gameState={gameState} standing={standing} />);
 
-    expect(await screen.findByText("The board has warned you")).toBeInTheDocument();
+    expect(screen.getByText("The board has warned you")).toBeInTheDocument();
     expect(screen.queryByText("You are on a final warning")).not.toBeInTheDocument();
   });
 
@@ -242,18 +214,17 @@ describe("ManagerTab", () => {
    * When the Manager tab shows the board
    * Then no warning line is shown
    */
-  it("shows no warning when the board holds none", async () => {
-    vi.mocked(getManagerStanding).mockResolvedValueOnce({
+  it("shows no warning when the board holds none", () => {
+    const standing: ManagerStanding = {
+      ...STANDING,
       board: "satisfied",
       fans: "behind",
-      warning: "none",
-      demands: { met: 0, total: 0 },
-    });
+    };
     const gameState = createGameState(true);
 
-    render(<ManagerTab gameState={gameState} />);
+    render(<ManagerTab gameState={gameState} standing={standing} />);
 
-    expect(await screen.findByText("Board satisfied")).toBeInTheDocument();
+    expect(screen.getByText("Board satisfied")).toBeInTheDocument();
     expect(screen.queryByText("You are on a final warning")).not.toBeInTheDocument();
     expect(screen.queryByText("The board has warned you")).not.toBeInTheDocument();
   });

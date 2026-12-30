@@ -9,7 +9,7 @@ import { buildViewTeamMenuItem } from "../playerActions/playerContextMenuItems";
 import type { BoardMood } from "../../store/generated/BoardMood";
 import type { BoardWarning } from "../../store/generated/BoardWarning";
 import type { FansMood } from "../../store/generated/FansMood";
-import { useManagerStanding } from "./useManagerStanding";
+import type { ManagerStanding } from "../../store/generated/ManagerStanding";
 
 /** The words for each board mood the backend sends; every mood has one. */
 const BOARD_MOOD_KEYS: Record<BoardMood, string> = {
@@ -36,13 +36,14 @@ const FANS_MOOD_KEYS: Record<FansMood, string> = {
 
 interface ManagerTabProps {
   gameState: GameStateData;
+  /** The board's and the fans' view of the manager; null until the backend has answered. */
+  standing: ManagerStanding | null;
   onSelectTeam?: (id: string) => void;
 }
 
-export default function ManagerTab({ gameState, onSelectTeam }: ManagerTabProps) {
+export default function ManagerTab({ gameState, standing, onSelectTeam }: ManagerTabProps) {
   const { t, i18n } = useTranslation();
   const mgr = gameState.manager;
-  const standing = useManagerStanding(gameState);
   const myTeam = gameState.teams.find((tm) => tm.id === mgr.team_id);
   const stats = mgr.career_stats;
 

@@ -22,7 +22,8 @@ use ofm_core::game::Game;
 use ofm_core::live_player_status::LiveClubStatus;
 use ofm_core::state::{Career, StateManager, NO_ACTIVE_GAME_ERROR};
 use ofm_core::team_talk_moment::{
-    interval_moment, post_match_moment, TeamTalkMoment, ALREADY_GIVEN_ERROR, NOT_AT_A_BREAK_ERROR,
+    interval_moment, post_match_moment, TeamTalkMoment, TeamTalkTone, ALREADY_GIVEN_ERROR,
+    NOT_AT_A_BREAK_ERROR,
 };
 
 // ---------------------------------------------------------------------------
@@ -56,7 +57,7 @@ pub(crate) fn live_phase_tag(state: &ofm_core::state::StateManager) -> String {
 
 pub fn apply_team_talk_internal(
     game: &mut Game,
-    tone: &str,
+    tone: TeamTalkTone<'_>,
     context: &str,
     seed: u64,
 ) -> Result<Vec<serde_json::Value>, String> {
@@ -243,6 +244,7 @@ fn give_team_talk_at(
     moment: &TeamTalkMoment,
     tone: &str,
 ) -> Result<TeamTalkOutcome, String> {
+    let tone = TeamTalkTone::parse(tone)?;
     if !state.claim_team_talk_moment(&moment.key) {
         return Err(ALREADY_GIVEN_ERROR.to_string());
     }
@@ -250,7 +252,7 @@ fn give_team_talk_at(
     let phase = live_phase_tag(state);
     let talk = state
         .update_game_for(career, |game| {
-            let seed = team_talk_seed_in_phase(game, tone, moment.context, &phase);
+            let seed = team_talk_seed_in_phase(game, tone.name(), moment.context, &phase);
             apply_team_talk_internal(game, tone, moment.context, seed)
         })
         .and_then(|talk| talk);
@@ -358,7 +360,9 @@ pub fn submit_press_conference_on(
 
 #[cfg(test)]
 mod tests {
-    use super::{apply_team_talk_internal, finish_live_match_internal, PressConferenceAnswer};
+    use super::{
+        apply_team_talk_internal, finish_live_match_internal, PressConferenceAnswer, TeamTalkTone,
+    };
     use crate::application::press_conference::apply_press_conference;
     use chrono::{TimeZone, Utc};
     use domain::league::{
@@ -1104,6 +1108,41 @@ mod tests {
         }
     }
 
+    /// Given a completed match, when a later answer is unknown, then neither answer takes effect.
+    #[test]
+    fn an_unknown_answer_leaves_the_whole_press_conference_available() {
+        let state = StateManager::new();
+        state.set_game(squad_at(50));
+        let snapshot =
+            || state.get_game(|game| (game.revision, morale_snapshot(game), game.news.len()));
+        let before = snapshot();
+        let answers = [
+            press_answer("result", "confident", ""),
+            press_answer("player_focus", "prasie", "t1_mid0"),
+        ];
+        let career = ofm_core::state::Career::Active;
+        let result = super::submit_press_conference_on(&state, career, &answers);
+        assert_eq!(
+            result.err().as_deref(),
+            Some("be.error.liveMatch.unknownPressAnswer")
+        );
+        assert_eq!(snapshot(), before);
+        super::submit_press_conference_on(&state, career, &answers[..1]).unwrap();
+    }
+
+    /// Given the tactical question, when the answer is brief, then it is published without a morale draw.
+    #[test]
+    fn a_brief_tactical_answer_keeps_the_squad_morale() {
+        let mut game = squad_at(50);
+        let before = morale_snapshot(&game);
+        let articles = game.news.len();
+        let outcome =
+            apply_press_conference(&mut game, &[press_answer("tactics", "brief", "")]).unwrap();
+        assert_eq!(outcome.morale_delta, 0);
+        assert_eq!(morale_snapshot(&game), before);
+        assert_eq!(game.news.len(), articles + 1);
+    }
+
     fn morale_after_a_press_conference(seed: u64) -> Vec<u8> {
         let mut game = game_after_a_match();
         game.seed = seed;
@@ -1158,8 +1197,20 @@ mod tests {
         let mut steady = squad_at(50);
         let mut unhappy = squad_at(0);
 
-        apply_team_talk_internal(&mut steady, "aggressive", "losing", 7).unwrap();
-        apply_team_talk_internal(&mut unhappy, "aggressive", "losing", 7).unwrap();
+        apply_team_talk_internal(
+            &mut steady,
+            TeamTalkTone::parse("aggressive").unwrap(),
+            "losing",
+            7,
+        )
+        .unwrap();
+        apply_team_talk_internal(
+            &mut unhappy,
+            TeamTalkTone::parse("aggressive").unwrap(),
+            "losing",
+            7,
+        )
+        .unwrap();
 
         let expected = expected_from_zero(&steady);
         assert!(
@@ -1923,6 +1974,89 @@ mod tests {
         );
     }
 
+    /// Given a scheduled round, when the start mode is unknown, then no match starts or is played.
+    #[test]
+    fn an_unknown_start_mode_leaves_the_round_unplayed() {
+        let state = StateManager::new();
+        state.set_game(make_game_with_round());
+        for mode in ["spectater", "delegate", ""] {
+            let result = super::start_live_match_internal(
+                &state,
+                ofm_core::state::Career::Active,
+                0,
+                mode,
+                false,
+                Some("league1"),
+                Some("fix1"),
+            );
+            assert_eq!(result.err().as_deref(), Some("be.error.unknownMatchMode"));
+            assert!(state.with_live_match(|_| ()).is_none());
+            assert_eq!(state.get_game(|game| game.revision), Some(0));
+        }
+    }
+
+    /// Given a cup tie next week and a league game today, when the desktop requests the tie,
+    /// then the league stays in place and no player is signed or match started.
+    #[test]
+    fn the_desktop_refuses_next_weeks_cup_tie_before_kick_off() {
+        use crate::commands::{game_json::active_game_json, wrapper_testkit::WrapperApp};
+
+        let mut game = make_game_with_round();
+        game.competitions.push(make_knockout_cup("2025-06-22"));
+        game.players[0].team_id = None;
+        let app = WrapperApp::new(game, false);
+        let before = active_game_json(&app.state());
+
+        let result = super::start_live_match(
+            app.state(),
+            0,
+            "live".into(),
+            false,
+            Some("cup1".into()),
+            Some("cupfix1".into()),
+            app.token,
+        );
+        assert_eq!(result.unwrap_err(), "be.error.liveMatch.fixtureNotToday");
+        assert_eq!(active_game_json(&app.state()), before);
+        assert_eq!(
+            app.state().get_game(|game| game.day_start.is_none()),
+            Some(true)
+        );
+        assert!(app.state().with_live_match(|_| ()).is_none());
+    }
+
+    /// Given a league copy and its competition disagree on the date, when starting by index,
+    /// then neither a stale copy nor a rescheduled fixture can start the match on the wrong day.
+    #[test]
+    fn an_index_start_requires_today_in_both_copies_of_the_fixture() {
+        use crate::commands::game_json::active_game_json;
+
+        for stale_mirror in [false, true] {
+            let mut game = make_game_with_round();
+            let league = if stale_mirror {
+                game.league.as_mut().unwrap()
+            } else {
+                &mut game.competitions[0]
+            };
+            league.fixtures[0].date = "2025-06-14".into();
+            let state = StateManager::new();
+            state.set_game(game);
+            let before = active_game_json(&state);
+            let result = super::start_live_match_internal(
+                &state,
+                ofm_core::state::Career::Active,
+                0,
+                "instant",
+                false,
+                None,
+                None,
+            );
+            assert_eq!(result.unwrap_err(), "be.error.liveMatch.fixtureNotToday");
+            assert_eq!(active_game_json(&state), before);
+            assert!(state.with_live_match(|_| ()).is_none());
+        }
+    }
+
     /// Given a league or knockout fixture and any supported match mode,
     /// when it starts with a contradictory caller flag, then fixture rules decide eligibility.
     #[test]
@@ -2222,6 +2356,35 @@ mod tests {
         let session = state.take_live_match().expect("active cup session");
         assert_eq!(session.competition_id, "cup1");
         assert_eq!(session.fixture_id, "cupfix1");
+    }
+
+    /// Given an older session for next week's cup tie, when it is finished,
+    /// then the session is released without a result and today's league match can still start.
+    #[test]
+    fn finishing_an_old_wrong_day_session_leaves_todays_match_available() {
+        use crate::commands::game_json::active_game_json;
+        use ofm_core::state::Career;
+
+        let mut game = make_game_with_round();
+        let cup = make_knockout_cup("2025-06-22");
+        game.competitions.push(cup.clone());
+        let domestic = game.league.replace(cup);
+        let session =
+            live_match_manager::create_live_match(&game, 0, MatchMode::Live, true).unwrap();
+        game.league = domestic;
+        let state = StateManager::new();
+        state.set_game(game);
+        state.set_live_match(session);
+        let before = active_game_json(&state);
+
+        let error = finish_live_match_internal(&state, Career::Active).unwrap_err();
+        assert_eq!(error, "be.error.liveMatch.fixtureNotToday");
+        assert_eq!(active_game_json(&state), before);
+        assert_eq!(state.get_game(|game| game.day_start.is_none()), Some(true));
+        assert!(state.get_stats_state(|_| ()).is_none());
+        assert!(state.with_live_match(|_| ()).is_none());
+        super::start_live_match_internal(&state, Career::Active, 0, "live", false, None, None)
+            .expect("today's league match is still available");
     }
 
     #[test]
@@ -2524,7 +2687,13 @@ mod tests {
             severity: 70,
         });
 
-        let results = apply_team_talk_internal(&mut game, "aggressive", "winning", 7).unwrap();
+        let results = apply_team_talk_internal(
+            &mut game,
+            TeamTalkTone::parse("aggressive").unwrap(),
+            "winning",
+            7,
+        )
+        .unwrap();
 
         assert!(delta_for(&results, "t1_mid0") > delta_for(&results, "t1_fwd0"));
     }
@@ -2540,8 +2709,20 @@ mod tests {
         player.morale = 50;
         player.morale_core.manager_trust = 70;
 
-        let first = apply_team_talk_internal(&mut game, "motivational", "losing", 13).unwrap();
-        let second = apply_team_talk_internal(&mut game, "motivational", "losing", 13).unwrap();
+        let first = apply_team_talk_internal(
+            &mut game,
+            TeamTalkTone::parse("motivational").unwrap(),
+            "losing",
+            13,
+        )
+        .unwrap();
+        let second = apply_team_talk_internal(
+            &mut game,
+            TeamTalkTone::parse("motivational").unwrap(),
+            "losing",
+            13,
+        )
+        .unwrap();
 
         assert!(delta_for(&second, "t1_mid0") <= delta_for(&first, "t1_mid0"));
     }
@@ -3236,6 +3417,25 @@ mod live_session_tests {
             Some("be.error.teamTalk.notAtABreak")
         );
         assert_eq!(squad_morale(&state), before);
+    }
+
+    /// Given half-time, when the tone is unknown, then the squad and the chance to talk are untouched.
+    #[test]
+    fn an_unknown_tone_does_not_spend_the_half_time_talk() {
+        let state = state_at_half_time();
+        let career = ofm_core::state::Career::Active;
+        let before = squad_morale(&state);
+        let revision = state.get_game(|game| game.revision);
+        for tone in ["motivatinal", "Calm", ""] {
+            let result = super::apply_team_talk_on(&state, career, tone);
+            assert_eq!(
+                result.err().as_deref(),
+                Some("be.error.teamTalk.unknownTone")
+            );
+            assert_eq!(state.get_game(|game| game.revision), revision);
+            assert_eq!(squad_morale(&state), before);
+        }
+        assert!(super::apply_team_talk_on(&state, career, "calm").is_ok());
     }
 
     /// Given a match at half-time and every player's morale at 50, clear of both ends of the scale

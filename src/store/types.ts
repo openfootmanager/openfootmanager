@@ -1,4 +1,9 @@
+import type { TrainingFocus } from "./generated/TrainingFocus";
+import type { TrainingGroup } from "./generated/TrainingGroup";
+import type { TrainingIntensity } from "./generated/TrainingIntensity";
+import type { TrainingSchedule } from "./generated/TrainingSchedule";
 import type { ContractRenewalStateData, PlayerMovementEntry } from "./contractTypes";
+import type { TableZones } from "./generated/TableZones";
 
 export type {
   ContractSource,
@@ -8,18 +13,13 @@ export type {
 
 /** Attribute keys a training focus can improve, by natural position group. */
 export interface TrainingFocusAttributesData {
-  focus: string;
+  focus: TrainingFocus;
   outfield: string[];
   goalkeeper: string[];
 }
 
 /** One training group as the backend stores it. */
-export interface TrainingGroupData {
-  id: string;
-  name: string;
-  focus: string;
-  player_ids: string[];
-}
+export type TrainingGroupData = TrainingGroup;
 
 export interface TeamColors {
   primary: string;
@@ -166,9 +166,9 @@ export interface TeamData {
   financial_ledger?: FinancialTransactionData[];
   formation: string;
   play_style: string;
-  training_focus: string;
-  training_intensity: string;
-  training_schedule: string;
+  training_focus: TrainingFocus;
+  training_intensity: TrainingIntensity;
+  training_schedule: TrainingSchedule;
   /**
    * Optional because a team saved before migration v002 has none. The backend has persisted this
    * since that migration; the frontend type simply never declared it, so every read went through
@@ -301,7 +301,7 @@ export interface PlayerData {
   alternate_positions: string[];
   footedness?: string;
   weak_foot?: number;
-  training_focus: string | null;
+  training_focus: TrainingFocus | null;
   attributes: {
     pace: number;
     stamina: number;
@@ -701,6 +701,8 @@ export interface CompetitionCalendarData {
 }
 
 export interface LeagueData {
+  /** One-based finishing places on a projected competition. Absent on the legacy mirror. */
+  zones?: TableZones;
   season_start_month?: number;
   season_start_day?: number;
   /** Where finishing places lead (a continental cup, promotion); read by the backend only. */

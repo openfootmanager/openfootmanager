@@ -3,7 +3,7 @@ import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GameStateData, PlayerData, TeamData } from "../../store/gameStore";
-import { createPlayer, createSeasonContext } from "../../test-utils/factories";
+import { createPlayer, createSeasonContext, defaultTeamTraining } from "../../test-utils/factories";
 import SquadTab from "./SquadTab";
 import {
   DEFAULT_SQUAD_ROSTER_FILTERS,
@@ -99,9 +99,7 @@ const makeTeam = (): TeamData => ({
   season_expenses: 0,
   formation: "4-4-2",
   play_style: "Balanced",
-  training_focus: "General",
-  training_intensity: "Balanced",
-  training_schedule: "Balanced",
+  ...defaultTeamTraining,
   founded_year: 1900,
   colors: { primary: "#00ff00", secondary: "#ffffff" },
   starting_xi_ids: STARTING_XI,

@@ -162,7 +162,13 @@
       "financeCrisis": "Finances critical — balance {{balance}}, runway {{weeks}} week(s)",
       "financeRunway": "Cash runway down to {{count}} week(s)",
       "wagePressure": "Wage bill at {{percent}}% of budget",
-      "lineupUnavailable": "Couldn't check your lineup — try again shortly"
+      "lineupUnavailable": "Couldn't check your lineup — try again shortly",
+      "boardWarningResults": "The board has warned you. What concerns it now: your results",
+      "boardFinalWarningResults": "You are on a final warning from the board. What concerns it now: your results",
+      "boardWarningFinances": "The board has warned you. What concerns it now: the club's finances",
+      "boardFinalWarningFinances": "You are on a final warning from the board. What concerns it now: the club's finances",
+      "boardWarningBoth": "The board has warned you. What concerns it now: your results and the club's finances",
+      "boardFinalWarningBoth": "You are on a final warning from the board. What concerns it now: your results and the club's finances"
     },
     "unemployedBanner": "You are currently without a club. Job offers may arrive in your inbox.",
     "digestAdvancing": "Advancing...",
@@ -270,7 +276,48 @@
     "inProgress": "In Progress",
     "objectivesMet": "{{done}}/{{total}} objectives met — Board satisfaction: {{pct}}%",
     "unavailablePlayers": "Unavailable Players",
-    "daysUnavailable": "{{count}} day(s) remaining"
+    "daysUnavailable": "{{count}} day(s) remaining",
+    "board": {
+      "targetPlace": "Target: {{place}} or better, or {{points}} points",
+      "targetPoints": "Target: {{points}} points",
+      "targetSinceTakeover": "Target: {{points}} points from the {{games}} matches left when you took over",
+      "targetUnavailable": "The current target can't be shown right now.",
+      "progress": "Now {{place}} of {{clubs}} · {{points}} pts from {{played}} played · {{remaining}} to play",
+      "progressNoPlace": "{{points}} pts from {{played}} played · {{remaining}} to play",
+      "notStarted": "The first match this target covers is still to come.",
+      "nothingJudged": "No match judged yet.",
+      "onCourse": "On course",
+      "offCourse": "Off course",
+      "pace": "{{earned}} pts from {{judged}} judged matches. On course from {{line}} pts; the board expected {{expected}}.",
+      "why": "Why the board expects this",
+      "whyRank": "Squad rated {{rank}} of {{clubs}} by Club OVR: worth {{points}} pts",
+      "whyLastSeason": "Last season's form: {{points}} pts",
+      "whyFactor": "{{factor}}: {{points}} pts",
+      "factor": {
+        "recent_finishes": "Recent finishes",
+        "honours": "Honours",
+        "resources": "Resources",
+        "staff": "Coaching staff",
+        "reputation": "Club stature"
+      },
+      "blames": {
+        "results": "The board blames your results.",
+        "finances": "The board blames the club's finances.",
+        "both": "The board blames your results and the club's finances."
+      },
+      "wageBudgetKept": "Wage budget kept",
+      "wageBudgetOverspent": "Wage budget overspent",
+      "whySeasonLimit": "Held within what the matches can give: {{points}} pts",
+      "whyMargin": "Margin the board allows: {{points}} pts",
+      "satisfaction": "Board satisfaction: {{pct}}%",
+      "winsMilestone": "Hoped for, not judged: {{target}} league wins",
+      "winsSoFar": "{{won}} of {{target}} so far",
+      "cards": {
+        "league": "League target",
+        "wages": "Wage budget",
+        "wins": "League wins"
+      }
+    }
   },
   "season": {
     "preseasonStatus": "Preseason Status",
@@ -3029,6 +3076,9 @@
       "managedTeamNotFound": "Managed team not found",
       "unknownFacilityType": "Unknown facility type",
       "unknownTrainingFocus": "Unknown training focus",
+      "unknownTrainingIntensity": "Unknown training intensity",
+      "unknownTrainingSchedule": "Unknown training schedule",
+      "unknownMatchMode": "Unknown match mode",
       "unknownTacticsValue": "Unknown tactics setting",
       "competitionNotFound": "Competition not found",
       "liveMatch": {
@@ -3036,6 +3086,7 @@
         "noLeague": "No league data is available for this match.",
         "fixtureNotFound": "The selected fixture could not be found.",
         "fixtureNotScheduled": "This fixture is no longer scheduled and cannot be played.",
+        "fixtureNotToday": "This match is not scheduled for today.",
         "emptySquad": "One of the teams has no available players, so the match cannot be played.",
         "maxSubstitutionsReached": "Maximum substitutions reached",
         "preMatchSwapTooLate": "Pre-match swaps are only allowed before kick-off",
@@ -3050,10 +3101,12 @@
         "playerNotOnBench": "Player not on bench",
         "playerNotInStartingXi": "Player not in starting XI",
         "pressConferenceAlreadyHeld": "You have already held a press conference about this match",
+        "unknownPressAnswer": "Unknown press conference answer",
         "pressQuestionAnsweredTwice": "Each press conference question can be answered only once",
         "noCompletedMatch": "No completed match found for your team"
       },
       "teamTalk": {
+        "unknownTone": "Unknown team talk tone",
         "notAtABreak": "A team talk can only be given at half-time or after the match.",
         "alreadyGiven": "You have already given the team talk for this moment."
       },
@@ -4128,6 +4181,10 @@
     "warning": {
       "package": {
         "countryWithoutRegion": "This package defines the country \"{{name}}\" ({{code}}) outside the game's nation list and puts it in no confederation, so its clubs are filed under Europe. Give it a confederation to place it.",
+        "blankTeamField": "Club \"{{id}}\" has a blank \"{{field}}\" field.",
+        "nonStandardTeamColor": "Use #RRGGBB for \"{{field}}\" of club \"{{id}}\" so the colour picker can display it.",
+        "ratingOutsideRange": "The rating \"{{field}}\" for \"{{id}}\" is outside the recommended range of {{min}}–{{max}}.",
+        "ratingGroupOutsideRange": "The rating \"{{field}}\" is outside the recommended range of {{min}}–{{max}} in {{entities}} entries.",
         "freeAgentFieldIgnored": "Player \"{{id}}\" has no club, so is a free agent with no contract: \"{{field}}\" is ignored. Give the player a club to use it, or remove the field.",
         "repeatedNamePool": "The name pool for {{country}} was already given in {{first}}; this file's pool replaces it. Keep one of them, or give them different countries.",
         "patchClubRefsUnverified": "This patch names clubs it does not define. Alone, it cannot tell the clubs of its base database from mistakes, so they were not checked here. The game checks them when the patch is stacked on its base.",

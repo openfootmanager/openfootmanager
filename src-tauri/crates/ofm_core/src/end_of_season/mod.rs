@@ -5,6 +5,7 @@ mod player_statistics;
 mod season_letter;
 mod season_preview;
 use crate::game::Game;
+use crate::promotion::Direction;
 use crate::season_awards::compute_division_season_awards;
 use chrono::{DateTime, Datelike, Duration, Utc};
 pub(crate) use club_league::club_league_tables;
@@ -18,13 +19,11 @@ use domain::staff::{Staff, StaffAttributes, StaffRole};
 use domain::team::{FinancialTransaction, FinancialTransactionKind, TeamSeasonRecord};
 use season_letter::{season_review_body, users_season_verdict};
 pub use season_preview::{division_phase, division_tier};
+use std::collections::HashSet;
 
 mod berths;
 pub(crate) mod season_calendar;
-use berths::{
-    apply_domestic_berth_promotion_relegation, apply_pyramid_promotion_relegation,
-    resolve_domestic_berth_fields,
-};
+pub(crate) use berths::table_zones;
 pub use berths::{
     berth_qualified_entrants, competition_has_incoming_berths, continental_qualified_entrants,
     resolve_continental_fields,
@@ -331,7 +330,7 @@ struct FinishedDivision {
 /// Final standings for every league-table competition that has finished,
 /// falling back to the legacy single league.
 ///
-/// Tier is the rank by `priority` among *all* the leagues sharing a country,
+/// Tier is the division's rank among *all* the leagues sharing a country,
 /// not just the finished ones. Ranking the finished ones alone made a second
 /// division the top flight whenever the first was still playing, and prize
 /// money is halved per tier — so its champion banked a top-flight 5,000,000
@@ -425,22 +424,9 @@ pub(crate) fn ladder_tiers(game: &Game) -> std::collections::HashMap<&str, u32> 
 /// A cup or a regional side competition is not a rung (see `is_ladder_table`), and a table repeated
 /// over the same clubs (an Apertura and its Clausura) is one rung, the half the year ended on.
 pub(crate) fn ladder_rungs(game: &Game) -> Vec<(u32, &League)> {
-    use std::collections::BTreeMap;
-
-    let mut by_country: BTreeMap<&str, Vec<&League>> = BTreeMap::new();
-    for league in game
-        .competitions
-        .iter()
-        .filter(|competition| crate::world::ladder::is_ladder_table(competition))
-    {
-        if let Some(country) = league.country_id.as_deref() {
-            by_country.entry(country).or_default().push(league);
-        }
-    }
-
+    let by_country = crate::world::ladder::domestic_tables_by_country(game);
     let mut rungs: Vec<(u32, &League)> = Vec::new();
     for mut group in by_country.into_values() {
-        group.sort_by_key(|league| league.priority);
         collapse_repeated_divisions(&mut group);
         rungs.extend(
             group
@@ -534,7 +520,6 @@ fn regenerate_competitions_for_new_season(
     // continental field from final domestic standings and cup winners before
     // regeneration resets those standings.
     let berth_fields = resolve_continental_fields(game);
-    let domestic_berth_fields = resolve_domestic_berth_fields(game);
     let continental_entrants: std::collections::HashMap<String, Vec<String>> = game
         .competitions
         .iter()
@@ -554,8 +539,7 @@ fn regenerate_competitions_for_new_season(
         })
         .collect();
 
-    apply_pyramid_promotion_relegation(&mut game.competitions);
-    apply_domestic_berth_promotion_relegation(game, &domestic_berth_fields);
+    berths::move_clubs(&mut game.competitions);
 
     // Re-seed continental competitions with this season's qualified entrants
     // before regeneration resets their brackets. Done as a separate pass so
@@ -832,22 +816,19 @@ fn notify_user_division_change(
         return;
     }
 
-    // Rank decides direction, but two divisions can share a rank — a berth
-    // moves clubs into its target, and nothing makes a target outrank its
-    // feeder. Treat a move along a berth as the promotion it is, rather than
-    // telling a champion they have been relegated.
-    let new_division_id = new_division.id.clone();
-    let promoted_by_berth = game
-        .competitions
-        .iter()
-        .find(|competition| competition.id == old_division_id)
-        .is_some_and(|old_division| {
-            old_division.berths.iter().any(|berth| {
-                berth.target == new_division_id
-                    && matches!(berth.rule, domain::league::BerthRule::PositionRange { .. })
-            })
-        });
-    let promoted = new_division.priority < old_priority || promoted_by_berth;
+    let direction = match game.competition_by_id(&old_division_id) {
+        Some(old) => Direction::between(
+            old,
+            new_division,
+            &crate::world::ladder::division_order(&game.competitions),
+        ),
+        None if new_division.priority < old_priority => Direction::Up,
+        None => Direction::Down,
+    };
+    let kind = match direction {
+        Direction::Up => "promotion",
+        Direction::Down => "relegation",
+    };
     let division_name = new_division.name.clone();
     // A generated division's stored name is an English template; its key, country and edition let
     // the frontend name it in the player's language (a hand-made division has no key).
@@ -858,7 +839,6 @@ fn notify_user_division_change(
     // The renewed edition's own label: a delayed edition renews to the calendar year, which is not
     // always last season plus one.
     let renewed_season = new_division.season;
-    let kind = if promoted { "promotion" } else { "relegation" };
     let msg_id = format!("{kind}_{renewed_season}");
     if crate::inbox::already_emitted(game, &msg_id) {
         return;
@@ -912,6 +892,10 @@ pub fn apply_season_end_squad_turnover(game: &mut Game, date: chrono::NaiveDate,
     game.last_season_rollover_on = Some(date.format("%Y-%m-%d").to_string());
     crate::ai_contracts::plan_every_ai_squad(game);
     crate::youth_intake::apply_youth_intake(game, date, season);
+    // After every EOS journal post: later settlements, including on this calendar
+    // day, belong to the new season. Date-only comparison cannot split the day.
+    game.last_season_rollover_journal_len =
+        Some(u32::try_from(game.cash_journal.len()).unwrap_or(u32::MAX));
 }
 
 /// For a save from before the rollover day was kept: take it from the latest finished edition of a
@@ -1057,6 +1041,7 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
         .map(|division| division.tier)
         .unwrap_or(0);
     let mut user_prize_posted = false;
+    let mut renewed_envelope_clubs = HashSet::new();
     for division in divisions {
         let (division_standings, tier, season, competition_id) = (
             division.standings,
@@ -1113,17 +1098,11 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
                     });
                 }
 
-                // Board rule: refill this season's transfer limit to 15% of
-                // cash, the same share worldgen uses. Settlement still debits
-                // or credits the live transfer-budget scalar, so without this
-                // refill the market would freeze after a few seasons.
-                // Clamp at zero — unlike worldgen (which only ever sees fresh
-                // positive finance), end-of-season runs on live state where a
-                // heavily indebted club can have negative `finance`. A
-                // negative limit would still be rejected by
-                // `make_transfer_bid`, but showing "€-1.2M transfer budget"
-                // in the UI reads worse than a hard zero.
+                // Match generator::build_team_with_identity's 15% of cash, floored
+                // at zero for indebted clubs. Renewal discards unused room and
+                // the rollover cursor excludes fees from the season just ended.
                 team.transfer_budget = ((team.finance as f64 * 0.15) as i64).max(0);
+                renewed_envelope_clubs.insert(team.id.clone());
             }
         }
 
@@ -1133,6 +1112,7 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     // 5. Record player career entries and reset stats
     career_history::record_season_career_entries(game, season);
 
+    crate::transfers::fold_settled_spend_into_unrenewed_limits(game, &renewed_envelope_clubs);
     apply_season_end_squad_turnover(game, game.clock.current_date.date_naive(), season);
     // After the turnover, so the squad each club's budget is set from is the one it starts the next
     // season with.
@@ -2483,6 +2463,10 @@ mod tests {
         );
 
         assert_eq!(game.last_season_rollover_on.as_deref(), Some("2027-05-30"));
+        assert_eq!(
+            game.last_season_rollover_journal_len,
+            Some(game.cash_journal.len() as u32)
+        );
     }
 
     const MY_CLUB: &str = "mine";

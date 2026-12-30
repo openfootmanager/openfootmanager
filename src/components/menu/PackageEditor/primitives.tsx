@@ -64,7 +64,7 @@ export function LabeledInput({
 interface LabeledSelectProps {
   label: string;
   value: string;
-  options: string[];
+  options: readonly string[];
   optionLabels?: Record<string, string>;
   onChange: (v: string) => void;
   help?: string;

@@ -6,8 +6,8 @@
  * and finance silently determines the club's transfer budget.
  */
 
-export const REPUTATION_MIN = 0;
-export const REPUTATION_MAX = 1000;
+import { REPUTATION_MIN, REPUTATION_MAX } from "../../../store/generated/PackageRules";
+export { REPUTATION_MIN, REPUTATION_MAX };
 
 /** Share of a club's finance that becomes its transfer budget at world build. */
 export const TRANSFER_BUDGET_SHARE = 0.15;

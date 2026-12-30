@@ -36,6 +36,8 @@ import {
   SortControl,
   type SortDirection,
   Spinner,
+  StandingsLegend,
+  StandingsPosition,
   Switch,
   TabPanel,
   Tabs,
@@ -53,6 +55,8 @@ import type { StyleGuideOptions } from "./styleGuideOptions";
  * fixtures with no backend. Dev only, and English only: no player ever sees this page.
  * Screenshots of it are the before/after evidence for a primitive PR.
  */
+
+const STANDINGS_ZONES = { promotion: [1], relegation: [3] };
 
 // Full custom-property names on purpose: Tailwind v4 only emits a theme variable whose name it finds
 // in the source, so a name built from fragments would resolve to nothing.
@@ -371,6 +375,26 @@ function DisplaySection() {
         <FormDots results={["L", "L", "D"]} />
         <FormResultMark result="W" className="px-1.5 py-0.5" />
       </Row>
+      {/* A league table's places: one that goes up, one that stays and one that goes down. */}
+      <div className="max-w-xs">
+        <table className="w-full">
+          <tbody>
+            {["Alpha United", "Brussels FC", "Sporting Waregem"].map((club, i) => (
+              <tr key={club}>
+                <StandingsPosition
+                  place={i + 1}
+                  zones={STANDINGS_ZONES}
+                  teamId={club}
+                  testIdPrefix="style-guide"
+                  className="px-4 py-2"
+                />
+                <td className="text-body text-fg">{club}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <StandingsLegend zones={STANDINGS_ZONES} />
+      </div>
       <Row>
         <CountryFlag code="BE" />
         <CountryFlag code="ENG" />

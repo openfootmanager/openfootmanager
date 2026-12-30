@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 
+import type { TrainingFocusAttributesData, TrainingGroupData } from "../store/types";
 import {
   getTrainingFocusAttributes,
   setPlayerTrainingFocus,
@@ -45,7 +46,9 @@ describe("trainingService", () => {
 
   it("calls the set training groups backend command", async () => {
     const response = { manager: { id: "manager-1" } };
-    const groups = [{ id: "grp-1", name: "Attack", focus: "Attacking", player_ids: ["player-1"] }];
+    const groups: TrainingGroupData[] = [
+      { id: "grp-1", name: "Attack", focus: "Attacking", player_ids: ["player-1"] },
+    ];
     mockedInvoke.mockResolvedValueOnce(response);
 
     await expect(setTrainingGroups(groups)).resolves.toBe(response);
@@ -65,7 +68,9 @@ describe("trainingService", () => {
   });
 
   it("loads the focus attribute table from the backend", async () => {
-    const table = [{ focus: "Technical", outfield: ["passing"], goalkeeper: ["handling"] }];
+    const table: TrainingFocusAttributesData[] = [
+      { focus: "Technical", outfield: ["passing"], goalkeeper: ["handling"] },
+    ];
     mockedInvoke.mockResolvedValueOnce(table);
 
     await expect(getTrainingFocusAttributes()).resolves.toEqual(table);

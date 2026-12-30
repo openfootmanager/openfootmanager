@@ -25,7 +25,7 @@ import {
   FileText,
   Shield,
 } from "lucide-react";
-import { invokeForCareer } from "../../services/careerInvoke";
+import { useTeamTalk } from "./useTeamTalk";
 
 interface PostMatchScreenProps {
   snapshot: MatchSnapshot;
@@ -99,19 +99,15 @@ export default function PostMatchScreen({
   const [activeTab, setActiveTab] = useState<PostMatchTab>(
     !isSpectator && userSide ? "teamTalk" : "matchReport",
   );
-  const [selectedTalk, setSelectedTalk] = useState<TeamTalkTone | null>(null);
-  const [talkDelivered, setTalkDelivered] = useState(false);
-  const [talkPending, setTalkPending] = useState(false);
-  const [talkError, setTalkError] = useState<string | null>(null);
-  const [talkResults, setTalkResults] = useState<
-    {
-      player_id: string;
-      player_name: string;
-      old_morale: number;
-      new_morale: number;
-      delta: number;
-    }[]
-  >([]);
+  const {
+    selectedTalk,
+    setSelectedTalk,
+    talkDelivered,
+    talkPending,
+    talkError,
+    talkResults,
+    handleDeliverTalk,
+  } = useTeamTalk();
 
   const homeFullTeam = gameState.teams.find((t) => t.id === snapshot.home_team.id);
   const awayFullTeam = gameState.teams.find((t) => t.id === snapshot.away_team.id);
@@ -162,30 +158,6 @@ export default function PostMatchScreen({
       : resultType === "loss"
         ? ["motivational", "assertive", "disappointed"]
         : ["calm", "motivational", "assertive"];
-
-  const handleDeliverTalk = async () => {
-    if (!selectedTalk || talkPending) return;
-    setTalkPending(true);
-    setTalkError(null);
-    try {
-      const results = await invokeForCareer<
-        {
-          player_id: string;
-          player_name: string;
-          old_morale: number;
-          new_morale: number;
-          delta: number;
-        }[]
-      >("apply_team_talk", { tone: selectedTalk });
-      setTalkResults(results);
-      setTalkDelivered(true);
-    } catch (err) {
-      console.error("Team talk failed:", err);
-      setTalkError(t("match.teamTalkFailed"));
-    } finally {
-      setTalkPending(false);
-    }
-  };
 
   const tabs: { id: PostMatchTab; label: string; icon: React.ReactNode }[] = [
     ...(!isSpectator && userSide
@@ -452,7 +424,11 @@ export default function PostMatchScreen({
                       {talkPending ? t("match.delivering") : t("match.deliverTeamTalk")}
                     </button>
                   )}
-                  {talkError && <p className="text-sm text-red-500 mt-2">{talkError}</p>}
+                  {talkError && (
+                    <p role="alert" className="text-body text-danger mt-2">
+                      {talkError}
+                    </p>
+                  )}
                 </div>
               ) : (
                 <div className="bg-white dark:bg-navy-800 rounded-xl border border-gray-200 dark:border-navy-700 shadow-sm p-6 transition-colors duration-300">

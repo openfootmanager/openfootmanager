@@ -172,11 +172,7 @@ const WAGE_WARNING_PERCENT: u32 = 101;
 /// Every wage threshold reads this rather than `wage_budget_usage_percent`. That percentage is a
 /// whole number rounded down, so a bill up to 1% past a line read as on it: a club 0.5% over
 /// budget was Watch, 110.5% was Warning rather than Critical, and met "wages within budget".
-pub(crate) fn wage_bill_against_percent(
-    wage_bill: i64,
-    wage_budget: i64,
-    percent: u32,
-) -> std::cmp::Ordering {
+fn wage_bill_against_percent(wage_bill: i64, wage_budget: i64, percent: u32) -> std::cmp::Ordering {
     (i128::from(wage_bill) * 100).cmp(&(i128::from(wage_budget) * i128::from(percent)))
 }
 
@@ -184,6 +180,15 @@ pub(crate) fn wage_bill_against_percent(
 /// snapshot's flag, its wage status, the finance director's warning and the board's wage policy.
 pub(crate) fn wage_bill_over_budget(wage_bill: i64, wage_budget: i64) -> bool {
     wage_bill_against_percent(wage_bill, wage_budget, 100) == std::cmp::Ordering::Greater
+}
+
+/// Whether the wages `team_id` is committed to today are within `percent` of its wage budget,
+/// compared exactly; `None` for a club the game does not have. The board's wage demand reads it: it
+/// needs the wages alone, not the income and cash the whole [`team_finance_snapshot`] works out.
+pub(crate) fn wages_within_budget(game: &Game, team_id: &str, percent: u32) -> Option<bool> {
+    let team = game.teams.iter().find(|team| team.id == team_id)?;
+    let against = wage_bill_against_percent(calc_wages(game, team_id), team.wage_budget, percent);
+    Some(against != std::cmp::Ordering::Greater)
 }
 
 fn wage_budget_status(wage_bill: i64, wage_budget: i64, usage_percent: u32) -> FinanceHealthLevel {
@@ -886,7 +891,10 @@ pub fn preview_board_support(game: &Game, team_id: &str) -> Result<BoardSupportR
     );
     let support_amount =
         (reserve_target - team.finance).clamp(BOARD_SUPPORT_MIN_AMOUNT, BOARD_SUPPORT_MAX_AMOUNT);
-    let transfer_budget_reduction = std::cmp::min(team.transfer_budget.max(0), support_amount / 2);
+    let transfer_budget_reduction = snapshot
+        .available_transfer_budget
+        .max(0)
+        .min(support_amount / 2);
 
     Ok(BoardSupportResult {
         support_amount,
@@ -1121,7 +1129,7 @@ pub fn request_board_support(game: &mut Game, team_id: &str) -> Result<BoardSupp
         .iter_mut()
         .find(|team| team.id == team_id)
         .ok_or("be.error.managedTeamNotFound".to_string())?;
-    team.transfer_budget = (team.transfer_budget - transfer_budget_reduction).max(0);
+    team.transfer_budget -= transfer_budget_reduction;
     team.financial_ledger.push(FinancialTransaction {
         date: game.clock.current_date.format("%Y-%m-%d").to_string(),
         description: board_support_description(season),

@@ -5,8 +5,10 @@ import { invoke } from "@tauri-apps/api/core";
 import type { GameStateData, PlayerData, TeamData } from "../../store/gameStore";
 import type { PlayerKnowledge } from "../../services/scoutingService";
 import { ratingTierClass } from "../../lib/ratingTier";
+import { formatExactMoney } from "../../lib/helpers";
+import { wireSnapshot } from "../finances/FinancesTab.testFixtures";
 import TeamProfile from "./TeamProfile";
-import { createSeasonContext } from "../../test-utils/factories";
+import { createSeasonContext, defaultTeamTraining } from "../../test-utils/factories";
 
 vi.mock("../../hooks/usePositionGroups", async () => {
   const { cannedPositionsModule } = await import("../../test-utils/positionTable");
@@ -76,7 +78,7 @@ vi.mock("react-i18next", () => ({
         "teamProfile.perMatch": "Per Match",
         "teamProfile.passAccuracy": "Pass Accuracy",
         "finances.wageBudget": "Wage Budget",
-        "finances.transferBudget": "Transfer Budget",
+        "finances.availableTransferBudget": "Available transfer budget",
         "finances.squadValue": "Squad Value",
         "finances.seasonIncome": "Season Income",
         "finances.perWeekSuffix": "/wk",
@@ -130,9 +132,7 @@ function createTeam(overrides: Partial<TeamData> = {}): TeamData {
     season_expenses: 0,
     formation: "4-4-2",
     play_style: "Balanced",
-    training_focus: "General",
-    training_intensity: "Balanced",
-    training_schedule: "Balanced",
+    ...defaultTeamTraining,
     founded_year: 1900,
     colors: { primary: "#000000", secondary: "#ffffff" },
     starting_xi_ids: [],
@@ -262,6 +262,56 @@ describe("TeamProfile", () => {
     knowledge.current = {};
     vi.mocked(invoke).mockReset();
     vi.mocked(invoke).mockResolvedValue(null);
+  });
+
+  /** Given a purchase, when the manager opens the club profile, then the snapshot supplies the remaining room. */
+  it("shows the available transfer budget on the club profile", async () => {
+    const team = createTeam({ transfer_budget: 3_000_000 });
+    vi.mocked(invoke).mockImplementation(async (command) =>
+      command === "get_finance_snapshot"
+        ? wireSnapshot({ available_transfer_budget: 1_500_000 })
+        : null,
+    );
+
+    render(<TeamProfile team={team} gameState={createGameState(team)} isOwnTeam />);
+
+    const label = screen.getByText("Available transfer budget");
+    await waitFor(() =>
+      expect(label.nextElementSibling).toHaveTextContent(formatExactMoney(1_500_000)),
+    );
+  });
+
+  /** Given sale proceeds and a negative limit, when a new state awaits its snapshot, then neither stale room nor the limit appears. */
+  it("hides the old transfer room while refreshing the profile", async () => {
+    const team = createTeam({ transfer_budget: -35_500 });
+    const gameState = createGameState(team);
+    vi.mocked(invoke).mockImplementation(async (command) =>
+      command === "get_finance_snapshot"
+        ? wireSnapshot({ available_transfer_budget: 164_500 })
+        : null,
+    );
+    const view = render(<TeamProfile team={team} gameState={gameState} isOwnTeam />);
+    const room = () => screen.getByText("Available transfer budget").nextElementSibling;
+    await waitFor(() => expect(room()).toHaveTextContent(formatExactMoney(164_500)));
+
+    vi.mocked(invoke).mockImplementation(() => new Promise(() => {}));
+    view.rerender(<TeamProfile team={team} gameState={{ ...gameState }} isOwnTeam />);
+
+    expect(room()).toHaveTextContent("–");
+  });
+
+  /** Given the finance snapshot cannot be loaded, when the club profile opens, then it says so beside the empty budget. */
+  it("says when the transfer budget could not be loaded", async () => {
+    const team = createTeam({ transfer_budget: 300_000 });
+    vi.mocked(invoke).mockImplementation(async (command) => {
+      if (command === "get_finance_snapshot") throw new Error("boom");
+      return null;
+    });
+
+    render(<TeamProfile team={team} gameState={createGameState(team)} isOwnTeam />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("finances.snapshotLoadFailed");
+    expect(screen.getByText("Available transfer budget").nextElementSibling).toHaveTextContent("–");
   });
 
   /**

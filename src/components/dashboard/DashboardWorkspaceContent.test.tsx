@@ -8,7 +8,7 @@ import {
 } from "./dashboardProfileNavigation";
 import { createDashboardTabContentModel, tabFillsWorkspace } from "./dashboardTabContentModel";
 import DashboardWorkspaceContent from "./DashboardWorkspaceContent";
-import { createPlayer, createSeasonContext } from "../../test-utils/factories";
+import { createPlayer, createSeasonContext, defaultTeamTraining } from "../../test-utils/factories";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -129,9 +129,7 @@ function createGameState(): GameStateData {
         season_expenses: 0,
         formation: "4-4-2",
         play_style: "Balanced",
-        training_focus: "General",
-        training_intensity: "Balanced",
-        training_schedule: "Balanced",
+        ...defaultTeamTraining,
         founded_year: 1900,
         colors: { primary: "#000000", secondary: "#ffffff" },
         starting_xi_ids: [],
@@ -155,9 +153,7 @@ function createGameState(): GameStateData {
         season_expenses: 0,
         formation: "4-3-3",
         play_style: "Balanced",
-        training_focus: "General",
-        training_intensity: "Balanced",
-        training_schedule: "Balanced",
+        ...defaultTeamTraining,
         founded_year: 1901,
         colors: { primary: "#111111", secondary: "#eeeeee" },
         starting_xi_ids: [],

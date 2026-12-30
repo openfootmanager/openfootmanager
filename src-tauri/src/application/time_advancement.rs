@@ -73,11 +73,14 @@ fn scheduled_user_fixture_index(game: &Game, today: &str) -> Option<(Option<usiz
     // it finds there, so a hardcoded zero handed the user a stranger's fixture.
     // When it is not, there is nothing to name, and `None` says so: the mirror
     // already holds the fixture and must be left as it is.
-    let league = game.league.as_ref()?;
+    let mirror = game.league.as_ref()?;
     let mirror_index = game
         .competitions
         .iter()
-        .position(|competition| competition.id == league.id);
+        .position(|competition| competition.id == mirror.id);
+    // The competition's own dates count: a mirror that missed a postponement would start the match
+    // on its old day, and finishing it would be refused every time.
+    let league = mirror_index.map_or(mirror, |index| &game.competitions[index]);
     league
         .fixtures
         .iter()
@@ -101,6 +104,10 @@ pub fn advance_time_with_mode(
 ) -> Result<AdvanceTimeWithModeResponse, String> {
     let _operation = super::live_session::idle_operation(state)?;
     info!("[cmd] advance_time_with_mode: mode={}", mode);
+    // Delegation advances the day without starting a match session.
+    if mode != "delegate" {
+        super::live_match::parse_match_mode(mode)?;
+    }
 
     // The whole day-start sequence runs under the game lock (update_game) so a
     // concurrent GUI/MCP mutation is never clobbered by writing back a stale
@@ -392,6 +399,26 @@ mod tests {
         assert_eq!(
             game.competitions[competition_index].id, "eng-d2",
             "the index must name the mirror's competition, not competitions[0]"
+        );
+    }
+
+    /// Given a mirror that still shows a postponed match today,
+    /// when the day looks for the user's match,
+    /// then there is none, because the competition has the new date.
+    #[test]
+    fn a_stale_mirror_does_not_bring_a_postponed_match_back() {
+        let mirror = league(
+            "eng-d1",
+            vec![scheduled("f1", "2036-05-01", "eng-00", "eng-01")],
+        );
+        let mut current = mirror.clone();
+        current.fixtures[0].date = "2036-05-08".to_string();
+        let game = game_with(vec![current], Some(mirror));
+
+        assert_eq!(scheduled_user_fixture_index(&game, "2036-05-01"), None);
+        assert_eq!(
+            scheduled_user_fixture_index(&game, "2036-05-08"),
+            Some((Some(0), 0))
         );
     }
 

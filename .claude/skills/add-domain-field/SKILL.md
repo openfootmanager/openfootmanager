@@ -1,6 +1,6 @@
 ---
 name: add-domain-field
-description: Add a field to a domain type so it survives save/load. Covers serde(default) for backward compatibility, the five positional edit sites in the db repositories, the SQL migration and MIGRATION_COUNT bump, the round-trip test, and the frontend type plus translated label.
+description: Add a field to a domain type so it survives save/load. Covers serde defaults, repository mappings, schema migrations, round-trip tests and the frontend type and translated label.
 when_to_use: Adding a field to Team, Player, Staff, Manager, League, or any other type in the domain crate; or when a new field works in memory but is empty after saving and reloading.
 argument-hint: "[type and field, e.g. Team.youth_budget]"
 allowed-tools: Read, Edit, Write, Grep, Glob, Bash(cargo test*), Bash(cargo clippy*), Bash(cargo fmt*)
@@ -8,10 +8,9 @@ allowed-tools: Read, Edit, Write, Grep, Glob, Bash(cargo test*), Bash(cargo clip
 
 # Adding a domain field
 
-The trap: `#[serde(default)]` makes old saves *load*, but it does nothing for SQLite. The
-repositories in `src-tauri/crates/db/src/repositories/` use hand-written positional SQL, so a
-field that isn't in the column lists is silently dropped on every save/load round trip — with no
-error, no warning, and a passing test suite.
+A default lets older serialized data load, including JSON stored in SQLite.
+It cannot create a column. If a field needs its own column, update the schema
+and the repository together or the field can disappear on reload.
 
 Start with `/write-tests`: name the GWT scenarios and write the test cases first.
 Include a non-default SQL round-trip via a fresh reader and an old-save fixture with the new
@@ -44,21 +43,19 @@ should look like once loaded — that is what the default has to produce.
 Domain types may hold data, constructors, `Default` and pure value semantics. Outcome-deciding
 game rules and I/O belong in `ofm_core`; follow the root Code quality layering rules.
 
-## 2. The repository — five edit sites
+## 2. The repository
 
-Take `Team` as the worked example; `team_repo.rs` is the reference for the rest.
-Open `src-tauri/crates/db/src/repositories/team_repo.rs` and edit **all five**:
+Check how the repository stores the field. For a new column on `Team`, update
+[team_repo.rs](../../../src-tauri/crates/db/src/repositories/team_repo.rs) in these places.
 
-1. **`save_team`'s `INSERT OR REPLACE INTO teams (…)` column list** — add the column.
+1. Add the column to the `INSERT OR REPLACE INTO teams (…)` list in `upsert_team`.
 2. **Its `VALUES (?1, ?2, …, ?N)` run** — add one more placeholder. The count must match the
    column list exactly or the insert fails at runtime.
 3. **The `params![…]` list** — add the value, in the same position as the column.
 4. **`row_to_team`'s positional mapping** — `row.get(N)?`. Appending at the end is safest;
    inserting in the middle shifts every index after it, and nothing will tell you if you miss one.
-5. **Both `SELECT` column lists** — `load_all_teams` *and* `load_team`. Two separate strings that
-   must stay in sync. For a column added by a migration, wrap it as
-   `COALESCE(youth_budget, <default>)` so rows written before the migration read back as the
-   default — the existing JSON columns (`media_json`, `player_roles_json`, …) show the pattern.
+5. Update both `SELECT` lists in `load_all_teams` and `load_team`. If old rows can
+   contain NULL and the reader expects a value, use `COALESCE(youth_budget, <default>)`.
 
    **`<default>` must be the same value your serde default produces.** These are two independent
    fallbacks for the same field: serde covers a save loaded from JSON, `COALESCE` covers a row
@@ -67,19 +64,14 @@ Open `src-tauri/crates/db/src/repositories/team_repo.rs` and edit **all five**:
    depending on which path it came through. Either match the two, or give the column a non-null
    SQL `DEFAULT` in the migration and drop the `COALESCE`.
 
-Other repositories in that directory (`player_repo.rs`, `staff_repo.rs`, `competition_repo.rs`, …)
-follow the same five-site shape.
+Other repositories can have different numbers of readers and writers. Check each one.
 
 ## 3. The migration
 
-- Add `src-tauri/crates/db/src/sql/vNNN_<short_description>.sql`, numbered after the current
-  highest file.
-- Register it in `src-tauri/crates/db/src/migrations.rs` (`all_migrations()`).
-- **Bump `MIGRATION_COUNT`** at the top of that file — the migration tests assert on it.
-
-Migrations are append-only and must be idempotent; `migrations.rs` has a test that re-applies them
-(`test_migrations_are_idempotent`). Use `ALTER TABLE … ADD COLUMN … DEFAULT …`; never rewrite or
-renumber an existing migration, because shipped saves have already run it.
+For a schema change, follow [Adding a migration](../../../docs/SAVE_SYSTEM_DESIGN.md#adding-a-migration).
+Register the SQL file in `MIGRATIONS`, raise `EXPECTED_MIGRATION_COUNT` and append
+its fingerprint to `SHIPPED`.
+The runner skips scripts already applied to a save.
 
 ## 4. Prove it round-trips
 
@@ -119,13 +111,8 @@ cargo test --manifest-path src-tauri/Cargo.toml --workspace
 
 - [ ] Field added to the `domain` type with `#[serde(default)]` or an explicit default fn
 - [ ] Default value is correct for a save written before the field existed
-- [ ] Repository INSERT column list updated
-- [ ] `VALUES (?1…?N)` placeholder count updated to match
-- [ ] `params![…]` updated, same order
-- [ ] `row_to_*` positional `row.get(N)?` updated
-- [ ] **Both** SELECT lists updated, with `COALESCE` for the migrated column
-- [ ] `sql/vNNN_*.sql` added and registered in `migrations.rs`
-- [ ] `MIGRATION_COUNT` bumped
+- [ ] For a new column, checked every [repository mapping](#2-the-repository) and old row default
+- [ ] For a schema change, migration registered and upgrade from the previous schema tested
 - [ ] Non-default SQL round-trip and absent-field old-save default test, written first and seen failing
 - [ ] `cargo test --workspace` and `cargo clippy --workspace --all-targets` green
 - [ ] `src/store/generated/` regenerated (`OFM_UPDATE_TS_TYPES=1 … --test wire_types`) and committed

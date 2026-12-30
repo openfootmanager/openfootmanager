@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import RoundDigestScreen from "./RoundDigestScreen";
 import type { GameStateData } from "../../store/gameStore";
+import { defaultTeamTraining } from "../../test-utils/factories";
 import type { MatchSnapshot, RoundSummary } from "./types";
 import { emptyTeamStats } from "../../test-utils/teamStats";
 
@@ -148,9 +149,7 @@ function makeGameState(): GameStateData {
         season_expenses: 0,
         formation: "4-4-2",
         play_style: "Balanced",
-        training_focus: "General",
-        training_intensity: "Balanced",
-        training_schedule: "Balanced",
+        ...defaultTeamTraining,
         founded_year: 1900,
         colors: { primary: "#00ff00", secondary: "#ffffff" },
         starting_xi_ids: [],
@@ -174,9 +173,7 @@ function makeGameState(): GameStateData {
         season_expenses: 0,
         formation: "4-4-2",
         play_style: "Balanced",
-        training_focus: "General",
-        training_intensity: "Balanced",
-        training_schedule: "Balanced",
+        ...defaultTeamTraining,
         founded_year: 1900,
         colors: { primary: "#0000ff", secondary: "#ffffff" },
         starting_xi_ids: [],
@@ -200,9 +197,7 @@ function makeGameState(): GameStateData {
         season_expenses: 0,
         formation: "4-4-2",
         play_style: "Balanced",
-        training_focus: "General",
-        training_intensity: "Balanced",
-        training_schedule: "Balanced",
+        ...defaultTeamTraining,
         founded_year: 1900,
         colors: { primary: "#ff0000", secondary: "#ffffff" },
         starting_xi_ids: [],
