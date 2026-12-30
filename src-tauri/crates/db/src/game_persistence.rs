@@ -615,6 +615,7 @@ mod tests {
         archive.upsert_rivalry("team-1", "team-2", 84, Some(2027));
         archive.record_season_awards(HistoricalSeasonAwardsRecord {
             season: 2031,
+            competition_id: Some("league-7".to_string()),
             golden_boot: Some(HistoricalPlayerAwardWinner {
                 player_id: "player-9".to_string(),
                 player_name: "Goals McGee".to_string(),
@@ -636,6 +637,25 @@ mod tests {
                 win_rate: 72.2,
             }),
         });
+        archive
+            .departed_contenders
+            .push(domain::world_history::DepartedContender {
+                competition_id: "league-8".to_string(),
+                player_id: "player-10".to_string(),
+                player_name: "Old Timer".to_string(),
+                date_of_birth: "1990-02-03".to_string(),
+                position: domain::player::Position::Goalkeeper,
+                team_id: Some("team-2".to_string()),
+                former_team_ids: vec!["team-1".to_string()],
+                stats: domain::player::PlayerSeasonStats {
+                    appearances: 31,
+                    clean_sheets: 14,
+                    ..Default::default()
+                },
+                season: 2031,
+                left_on: "2032-05-20".to_string(),
+                players_ahead: 7,
+            });
         archive
     }
 

@@ -2938,6 +2938,7 @@ mod tests {
                             registration_date: None,
                             closed_on: None,
                             registration_failure_reason: None,
+                            club_mood: None,
                         });
                     }
                 }
