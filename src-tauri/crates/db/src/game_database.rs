@@ -109,11 +109,23 @@ fn upgrade_once_kept(
     if data_version_of(conn).map_err(unreadable)? != as_copied {
         return Err(SaveLoadError::InUse);
     }
+    upgrade_as_copied(conn, path, as_copied)
+}
+
+/// Upgrade the career once its copy is kept, unless it was written since `as_copied` was read.
+fn upgrade_as_copied(
+    conn: &mut Connection,
+    path: &Path,
+    as_copied: i64,
+) -> Result<(), SaveLoadError> {
     upgrade_by(&all_migrations_unless_written_since(as_copied), conn).map_err(|e| {
         error!("[game_db] migration failed for {path:?}, whose copy is kept: {e}");
         match upgrade_failure(&e) {
             SaveLoadError::DiskFull => SaveLoadError::DiskFullCopyKept,
             SaveLoadError::InUse => SaveLoadError::InUse,
+            // Another window can have upgraded it first, and these migrations then fail on tables
+            // that are there already.
+            _ if data_version_of(conn).is_ok_and(|now| now != as_copied) => SaveLoadError::InUse,
             _ => SaveLoadError::UpgradeFailedCopyKept,
         }
     })
@@ -713,6 +725,9 @@ mod tests {
         before_upgrade::assert_one_copy_holds(&path, &before);
     }
 
+    const REFUSE_THE_UPGRADE: &str = "CREATE TRIGGER refused BEFORE UPDATE ON players
+         BEGIN SELECT RAISE(ABORT, 'refused'); END;";
+
     /// Given an older save whose tables refuse what the upgrade writes to them
     /// When it is opened, for a load or for a save
     /// Then the player is told that it could not be upgraded and that a copy is kept, and the file
@@ -723,10 +738,7 @@ mod tests {
         let path = save_with_unsplit_league_stats(dir.path());
         Connection::open(&path)
             .unwrap()
-            .execute_batch(
-                "CREATE TRIGGER refused BEFORE UPDATE ON players
-                 BEGIN SELECT RAISE(ABORT, 'refused'); END;",
-            )
+            .execute_batch(REFUSE_THE_UPGRADE)
             .unwrap();
         let before = std::fs::read(&path).unwrap();
 
@@ -810,6 +822,26 @@ mod tests {
 
         assert_eq!(upgrade_failure(&error), SaveLoadError::InUse);
         assert!(std::fs::read(&path).unwrap() == before, "the file changed");
+    }
+
+    /// Given an older save, and another window whose write makes its upgrade fail
+    /// When it is upgraded
+    /// Then the career is in use: the player is not told that nothing changed it.
+    #[test]
+    fn an_upgrade_that_another_window_made_fail_says_the_career_is_in_use() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = save_with_unsplit_league_stats(dir.path());
+        let mut conn = Connection::open(&path).unwrap();
+        let as_copied = data_version_of(&conn).unwrap();
+        Connection::open(&path)
+            .unwrap()
+            .execute_batch(REFUSE_THE_UPGRADE)
+            .unwrap();
+
+        assert_eq!(
+            upgrade_as_copied(&mut conn, &path, as_copied),
+            Err(SaveLoadError::InUse)
+        );
     }
 
     /// Given an older save with a cell that does not read, and no room to set it aside
