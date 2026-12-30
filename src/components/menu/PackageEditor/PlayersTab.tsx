@@ -4,10 +4,11 @@ import { GeneratedAvatar } from "../../ui/GeneratedAvatar";
 import { CountryFlag } from "../../ui/CountryFlag";
 import { isValidCountryCode, normaliseNationality } from "../../../lib/countries";
 import PlayerListFilters from "../../players/PlayerListFilters";
+import { RangeInput } from "../../players/RangeInput";
 import { PLAYERS_OPENING_QUERY } from "../../players/playersOpeningQuery";
 import type { PlayersPageQuery } from "../../../services/playersService";
 import { useAssetDataUrl } from "../../../hooks/useAssetDataUrl";
-import { formatVal, localDateIso } from "../../../lib/valueFormatting";
+import { displayCurrencySymbol, formatVal, localDateIso } from "../../../lib/valueFormatting";
 import { entityRowKey, repeatedIds } from "./helpers";
 import {
   EntityListFooter,
@@ -221,33 +222,6 @@ function PlayerHeader() {
   );
 }
 
-interface ValueBoundProps {
-  label: string;
-  value: number | null;
-  onChange: (value: number | null) => void;
-}
-
-/** A value bound, typed in the player's chosen currency. */
-function ValueBound({ label, value, onChange }: ValueBoundProps) {
-  return (
-    <input
-      type="number"
-      inputMode="numeric"
-      min={0}
-      step={1}
-      aria-label={label}
-      placeholder={label}
-      value={value ?? ""}
-      onChange={(event) => {
-        const typed = Number(event.target.value);
-        const empty = event.target.value === "" || !Number.isFinite(typed);
-        onChange(empty ? null : Math.max(0, Math.trunc(typed)));
-      }}
-      className="w-24 px-2 py-1.5 rounded-lg bg-sunken border border-line text-caption text-fg placeholder:text-fg-subtle outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
-    />
-  );
-}
-
 interface PlayersTabProps {
   players: PlayerDef[];
   teams?: TeamDef[];
@@ -281,6 +255,7 @@ export function PlayersTab({
   const [query, setQuery] = useState<PlayersPageQuery>(PLAYERS_OPENING_QUERY);
   const [broadOnly, setBroadOnly] = useState(false);
   const today = localDateIso();
+  const currencySymbol = displayCurrencySymbol();
   const addButton = useRef<HTMLButtonElement>(null);
 
   const teamNames = useMemo(() => buildTeamNameMap(teams), [teams]);
@@ -328,12 +303,14 @@ export function PlayersTab({
               foldRanges
               foldedExtra={
                 <>
-                  <ValueBound
+                  <RangeInput
+                    unit={currencySymbol}
                     label={t("players.filterValueMin")}
                     value={query.value_min}
                     onChange={(value_min) => change({ value_min })}
                   />
-                  <ValueBound
+                  <RangeInput
+                    unit={currencySymbol}
                     label={t("players.filterValueMax")}
                     value={query.value_max}
                     onChange={(value_max) => change({ value_max })}

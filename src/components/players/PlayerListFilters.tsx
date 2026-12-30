@@ -11,6 +11,7 @@ import type {
 import { translatePositionLabel } from "../squad/SquadTab.helpers";
 import { usePositionTable } from "../../hooks/usePositionGroups";
 import type { PositionTable } from "../../lib/positionTable";
+import { RangeInput } from "./RangeInput";
 
 const chip =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page motion-reduce:transition-none px-3 py-1.5 rounded-lg text-caption font-heading font-bold uppercase tracking-label transition-all";
@@ -131,39 +132,6 @@ function PositionGroupChip({ group, chosen, open, onPress, onToggle }: PositionG
 // typed beyond it is held there instead of failing the whole page request.
 const MAX_RANGE_BOUND = 100;
 
-interface RangeInputProps {
-  label: string;
-  value: number | null;
-  onChange: (value: number | null) => void;
-}
-
-/** A typed bound as a whole number in range, or null when it is empty or not a number. */
-function toRangeBound(raw: string): number | null {
-  if (raw === "") return null;
-  const typed = Number(raw);
-  if (!Number.isFinite(typed)) return null;
-  return Math.min(MAX_RANGE_BOUND, Math.max(0, Math.trunc(typed)));
-}
-
-function RangeInput({ label, value, onChange }: RangeInputProps) {
-  return (
-    <input
-      type="number"
-      inputMode="numeric"
-      min={0}
-      max={MAX_RANGE_BOUND}
-      step={1}
-      aria-label={label}
-      placeholder={label}
-      value={value ?? ""}
-      onChange={(event) => {
-        onChange(toRangeBound(event.target.value));
-      }}
-      className="w-24 px-2 py-1.5 rounded-lg bg-sunken border border-line text-caption text-fg placeholder:text-fg-subtle outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
-    />
-  );
-}
-
 type RangeKey = "age_min" | "age_max" | "ovr_min" | "ovr_max";
 
 const RANGES: { key: RangeKey; labelKey: string }[] = [
@@ -261,6 +229,7 @@ export default function PlayerListFilters({
     <RangeInput
       key={key}
       label={t(labelKey)}
+      max={MAX_RANGE_BOUND}
       value={query[key]}
       onChange={(value) => onChange({ [key]: value })}
     />

@@ -550,17 +550,17 @@ describe("PlayersTab as a table", () => {
   /**
    * Given a currency worth two to the base unit
    * When a value bound is typed
-   * Then it is read in that currency, as the rows show it.
+   * Then its box names the currency, and it is read in it, as the rows show a value.
    */
   it("reads a value bound in the player's currency", () => {
     useSettingsStore.setState({ currency: { code: "GBP", symbol: "£", exchange_rate: 2 } });
     renderTab({ players: [written] });
 
     openFilters();
-    type("players.filterValueMin", "2000000");
+    type("players.filterValueMin (£)", "2000000");
     expect(editButtons()).toHaveLength(1);
 
-    type("players.filterValueMin", "4000000");
+    type("players.filterValueMin (£)", "4000000");
     expect(editButtons()).toHaveLength(0);
   });
 

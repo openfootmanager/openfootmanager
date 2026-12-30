@@ -151,8 +151,8 @@ describe("PlayerForm age", () => {
 // fail to load, and leaves the range to the validator, which says so in words.
 describe.each([
   ["contractLength", "worldEditor.playerContractLength", WIRE_MAX.u32],
-  ["wage", "common.wage", WIRE_MAX.u32],
-  ["value", "common.value", WIRE_MAX.safe],
+  ["wage", "common.wage (€)", WIRE_MAX.u32],
+  ["value", "common.value (€)", WIRE_MAX.safe],
   ["condition", "common.condition", WIRE_MAX.u8],
   ["morale", "common.morale", WIRE_MAX.u8],
   ["weakFoot", "common.weakFoot", WIRE_MAX.u8],
