@@ -399,9 +399,13 @@ fn cmd_new(
         return 1;
     }
 
+    if name.trim().is_empty() {
+        eprintln!("{} Supply a package display name.", "error:".red().bold());
+        return 1;
+    }
     let mut meta = new_package_meta(name, author, version, pkg_type, year);
     if let Some(id) = id {
-        meta.id = id.to_string();
+        meta.id = id.trim().to_string();
     }
     if !is_valid_package_id(&meta.id) {
         eprintln!(
@@ -1290,7 +1294,11 @@ mod tests {
             .to_string();
         assert!(help.contains(&meta.license));
         assert!(help.contains(&meta.game_min_version));
-        assert!(help.contains("current year"));
+        assert!(help
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .contains("current year"));
     }
 
     /// Given a name with no slug, when new receives an explicit id, then it
@@ -1302,11 +1310,35 @@ mod tests {
             |id: &str| cmd_new("東京", Some(&dir), "", "1.0.0", "database", Some(id), 2037);
         assert_eq!(create("CON"), 1);
         assert!(!dir.exists());
-        assert_eq!(create("tokyo"), 0);
+        let parsed = Cli::try_parse_from(["ofm-cli", "new", "東京", "--id", " tokyo "]).unwrap();
+        let Commands::New { id: Some(id), .. } = parsed.command else {
+            panic!("new must accept --id");
+        };
+        assert_eq!(create(&id), 0);
         let meta = load_world_package(&dir).0.meta.unwrap();
         assert_eq!(meta.id, "tokyo");
         assert_eq!(meta.name, "東京");
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Given a valid explicit id, when the display name is blank, then
+    /// new refuses to write a manifest that would fail validation.
+    #[test]
+    fn an_explicit_id_still_requires_a_display_name() {
+        let dir = scratch_dir("blank-display-name");
+        assert_eq!(
+            cmd_new(
+                "  ",
+                Some(&dir),
+                "",
+                "1.0.0",
+                "database",
+                Some("league"),
+                2037
+            ),
+            1
+        );
+        assert!(!dir.exists());
     }
 
     /// Given a reserved, empty or overlong id, when new runs, then no project is written.
