@@ -140,6 +140,28 @@ fn a_streak_moves_morale_the_same_way_from_the_same_seed() {
     }
 }
 
+/// Given the same win as a club's third in a row and, as the control, after a broken run
+/// When it is applied for forty different seeds, twice each
+/// Then what the streak adds is the same for a seed both times, and not the same for every seed
+#[test]
+fn the_seed_decides_what_a_streak_adds() {
+    let what_the_streak_adds = |seed: u64| {
+        let morale_after = |form: [&str; 2]| {
+            let mut game = make_game_with_match();
+            game.seed = seed;
+            game.teams[0].form = form.map(String::from).to_vec();
+            turn::apply_match_report(&mut game, 0, "team1", "team2", &empty_report(1, 0));
+            i16::from(game.players[0].morale)
+        };
+        morale_after(["W", "W"]) - morale_after(["L", "W"])
+    };
+
+    let added: Vec<i16> = (0..40).map(what_the_streak_adds).collect();
+
+    assert_eq!(added, (0..40).map(what_the_streak_adds).collect::<Vec<_>>());
+    assert!(added.iter().any(|lift| *lift != added[0]), "{added:?}");
+}
+
 /// The user's own match, played through the live engine: every goal and every
 /// shot, as the engine reported them.
 fn users_match_with_seed(game: &Game, seed: u64) -> String {

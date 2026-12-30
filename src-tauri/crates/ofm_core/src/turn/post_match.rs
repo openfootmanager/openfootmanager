@@ -628,7 +628,8 @@ fn morale_against_expectation(expected_lead: f64) -> i16 {
 }
 
 /// Update player morale based on the match result, how far it was expected, and individual
-/// performance. A win always lifts and a defeat always hurts, however expected it was.
+/// performance. The result of a win always lifts and that of a defeat always hurts, however
+/// expected it was.
 fn update_post_match_morale(
     game: &mut Game,
     report: &engine::MatchReport,
@@ -639,9 +640,14 @@ fn update_post_match_morale(
     use rand::RngExt;
     let mut rng = game.rng_today(&format!("post-match/morale/{home_team_id}/{away_team_id}"));
 
-    let home_won = report.home_goals > report.away_goals;
-    let away_won = report.away_goals > report.home_goals;
-    let is_draw = report.home_goals == report.away_goals;
+    // A shootout has a winner and a loser too, whatever the goals say.
+    let (home_score, away_score) = domain::league::deciding_score(
+        (report.home_goals, report.away_goals),
+        (report.home_penalties, report.away_penalties),
+    );
+    let home_won = home_score > away_score;
+    let away_won = away_score > home_score;
+    let is_draw = home_score == away_score;
     let home_surprise = morale_against_expectation(expected_home_lead);
     let away_surprise = morale_against_expectation(-expected_home_lead);
 

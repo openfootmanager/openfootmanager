@@ -415,14 +415,23 @@ impl MatchResult {
     /// shootout decides it when the tie went to one, otherwise the goals do
     /// (a level result with no shootout still favours home, as before).
     pub fn advancing_is_home(&self) -> bool {
-        match (self.home_penalties, self.away_penalties) {
-            // A shootout only decides a tie that was level after regulation (and
-            // extra time). Guarding on equal goals keeps a malformed or
-            // mis-deserialized result — penalties set on a non-level score — from
-            // flipping the rightful winner.
-            (Some(home), Some(away)) if self.home_goals == self.away_goals => home >= away,
-            _ => self.home_goals >= self.away_goals,
-        }
+        let (home, away) = deciding_score(
+            (self.home_goals, self.away_goals),
+            (self.home_penalties, self.away_penalties),
+        );
+        home >= away
+    }
+}
+
+/// The score that says who won a match, home side first: the shootout's when the goals are level
+/// and there was one, the goals otherwise.
+///
+/// Guarding on equal goals keeps a malformed or mis-deserialized result, with penalties on a score
+/// that is not level, from flipping the rightful winner.
+pub fn deciding_score(goals: (u8, u8), penalties: (Option<u8>, Option<u8>)) -> (u8, u8) {
+    match penalties {
+        (Some(home), Some(away)) if goals.0 == goals.1 => (home, away),
+        _ => goals,
     }
 }
 

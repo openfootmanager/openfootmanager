@@ -1,7 +1,7 @@
 //! How a player's morale moves, in one place.
 
 use crate::game::Game;
-use chrono::{Datelike, Weekday};
+use chrono::{Datelike, NaiveDate, Weekday};
 use domain::league::FixtureStatus;
 use domain::player::Player;
 use std::collections::HashSet;
@@ -44,38 +44,49 @@ pub fn apply_morale_change(morale: u8, delta: i16) -> u8 {
 /// A club without a match has no results to fade. Its players go the same step back only once a
 /// month, so a squad starts the new season somewhat calmer than it ended the old one but keeps
 /// most of what it built up.
-///
-/// A finished cup can be renewed before the Monday after its last tie, which takes the tie off the
-/// list. Its two clubs then miss that one step.
 pub(crate) fn settle_morale_weekly(game: &mut Game) {
     let monday = game.clock.current_date.date_naive();
     if monday.weekday() != Weekday::Mon {
         return;
     }
+    let first_of_the_month = monday.day() <= 7;
+    let played = if first_of_the_month {
+        HashSet::new()
+    } else {
+        clubs_that_played_in_the_week_to(game, monday)
+    };
+    for player in &mut game.players {
+        let Some(club) = player.team_id.as_deref() else {
+            continue;
+        };
+        if first_of_the_month || played.contains(club) {
+            player.morale = one_step_to_neutral(player);
+        }
+    }
+}
+
+/// The clubs that played for something in the seven days that end on `monday`. A renewed
+/// competition's fixtures are in the archive, so the editions finished in that week count too.
+fn clubs_that_played_in_the_week_to(game: &Game, monday: NaiveDate) -> HashSet<String> {
     let today = monday.to_string();
     let a_week_ago = (monday - chrono::Duration::days(7)).to_string();
-    let first_monday_of_the_month = monday.day() <= 7;
-    let played: HashSet<&str> = game
-        .competitions
+    let archived = game
+        .edition_archive
         .iter()
-        .chain(game.league.as_ref())
-        .flat_map(|league| &league.fixtures)
+        .filter(|edition| edition.completed_on > a_week_ago)
+        .flat_map(|edition| &edition.fixtures);
+    game.competitions_in_play()
+        .iter()
+        .flat_map(|competition| &competition.fixtures)
+        .chain(archived)
         .filter(|fixture| {
             fixture.status == FixtureStatus::Completed
                 && fixture.is_competitive()
                 && fixture.date > a_week_ago
                 && fixture.date <= today
         })
-        .flat_map(|fixture| [fixture.home_team_id.as_str(), fixture.away_team_id.as_str()])
-        .collect();
-    for player in &mut game.players {
-        let Some(club) = player.team_id.as_deref() else {
-            continue;
-        };
-        if first_monday_of_the_month || played.contains(club) {
-            player.morale = one_step_to_neutral(player);
-        }
-    }
+        .flat_map(|fixture| [fixture.home_team_id.clone(), fixture.away_team_id.clone()])
+        .collect()
 }
 
 /// A player's morale a tenth of the way nearer to neutral, to the nearest whole point. Time does
@@ -96,6 +107,7 @@ mod tests {
     use crate::clock::GameClock;
     use crate::test_support::uniform_attributes;
     use chrono::{TimeZone, Utc};
+    use domain::edition_archive::CompletedEdition;
     use domain::league::{Fixture, FixtureCompetition, League};
     use domain::manager::Manager;
     use domain::player::{PlayerIssue, PlayerIssueCategory, Position};
@@ -196,6 +208,32 @@ mod tests {
 
         game.clock.current_date += chrono::Duration::days(7);
         assert_eq!(morale_after_settling(game), [86]);
+    }
+
+    /// Given two clubs whose league ended on a Wednesday and was renewed before the next Monday
+    /// When that Monday comes
+    /// Then the match in the archive still counts, for both of them
+    #[test]
+    fn a_season_renewed_before_monday_still_counts_its_last_round() {
+        let players = vec![
+            player("home", Some("played"), 90),
+            player("away", Some("rival"), 90),
+        ];
+        let mut game = world_on(6, 16, FixtureCompetition::League, players);
+        let fixtures = std::mem::take(&mut game.competitions[0].fixtures);
+        game.edition_archive.push(CompletedEdition {
+            competition_id: "league".into(),
+            season: 1,
+            completed_on: "2025-06-11".into(),
+            champion_id: "played".into(),
+            participant_ids: vec!["played".into(), "rival".into()],
+            standings: vec![],
+            groups: vec![],
+            knockout_rounds: vec![],
+            fixtures,
+        });
+
+        assert_eq!(morale_after_settling(game), [86, 86]);
     }
 
     /// Given a club without a match last week, beside one whose only match was a friendly

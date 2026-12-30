@@ -285,40 +285,108 @@ fn an_away_win_is_judged_by_the_visitors_own_expectation() {
     }
 }
 
-/// Given a cup tie, which no board judges, won at home against a club of the same strength and
-///       against a far stronger one
+/// A match of `competition`, team1 at 50 morale, with `rival_attributes` in every team2 player.
+fn unjudged_match(competition: FixtureCompetition, rival_attributes: Option<u8>) -> Game {
+    let mut game = with_team1_morale(make_game_with_match(), 50);
+    game.league.as_mut().unwrap().fixtures[0].competition = competition;
+    if let Some(value) = rival_attributes {
+        for player in game
+            .players
+            .iter_mut()
+            .filter(|player| player.team_id.as_deref() == Some("team2"))
+        {
+            player.attributes = attributes_all(value);
+        }
+    }
+    game
+}
+
+/// Given a cup tie or a friendly, which no board judges, won at home against a club of the same
+///       strength and against a far stronger one
 /// When morale is applied
 /// Then beating the stronger club lifts the winners more and costs the losers more
 #[test]
-fn a_cup_upset_moves_both_squads_more_than_a_level_tie() {
-    let cup_win = |club: &str, rival_attributes: Option<u8>| {
-        let mut game = with_team1_morale(make_game_with_match(), 50);
-        game.league.as_mut().unwrap().fixtures[0].competition = FixtureCompetition::Cup;
-        if let Some(value) = rival_attributes {
-            for player in game
-                .players
-                .iter_mut()
-                .filter(|player| player.team_id.as_deref() == Some("team2"))
-            {
-                player.attributes = attributes_all(value);
-            }
+fn an_upset_no_board_judges_moves_both_squads_more_than_a_level_match() {
+    for competition in [FixtureCompetition::Cup, FixtureCompetition::Friendly] {
+        let win = |club: &str, rival_attributes: Option<u8>| {
+            let game = unjudged_match(competition.clone(), rival_attributes);
+            moves_of(club, game, |game| {
+                turn::apply_match_report(game, 0, "team1", "team2", &empty_report(1, 0));
+            })
+        };
+
+        for (level, upset) in win("team1", None).iter().zip(win("team1", Some(95))) {
+            assert!(upset > *level, "{competition:?}: {upset} against {level}");
         }
-        moves_of(club, game, |game| {
-            turn::apply_match_report(game, 0, "team1", "team2", &empty_report(1, 0));
+        for (level, upset) in win("team2", None).iter().zip(win("team2", Some(95))) {
+            assert!(upset < *level, "{competition:?}: {upset} against {level}");
+        }
+    }
+}
+
+/// Given a cup tie won by a club with an excellent goalkeeper and a very poor reserve, where the
+///       first is fit throughout, is injured during the match, or was injured before it
+/// When morale is applied
+/// Then the losers take an injury during the match no differently, and one from before it harder:
+///      the sides are judged as they lined up
+#[test]
+fn a_cup_tie_is_judged_by_the_sides_as_they_lined_up() {
+    let losers_moves = |injured_before: bool, injured_during: bool| {
+        let mut game = unjudged_match(FixtureCompetition::Cup, None);
+        let keeper = game.players.iter_mut().find(|p| p.id == "t1_gk").unwrap();
+        keeper.attributes = attributes_all(99);
+        if injured_before {
+            keeper.injury = Some(Injury {
+                name: "Knee".to_string(),
+                days_remaining: 30,
+            });
+        }
+        let mut reserve = make_player("t1_gk2", "Reserve", "team1", Position::Goalkeeper);
+        reserve.attributes = attributes_all(5);
+        game.players.push(reserve);
+        let mut report = empty_report(1, 0);
+        if injured_during {
+            report.events = vec![
+                engine::MatchEvent::new(
+                    30,
+                    engine::EventType::Injury,
+                    Side::Home,
+                    engine::Zone::Midfield,
+                )
+                .with_player("t1_gk"),
+            ];
+        }
+        moves_of("team2", game, |game| {
+            turn::apply_match_report(game, 0, "team1", "team2", &report);
         })
     };
 
-    for (level, upset) in cup_win("team1", None)
-        .iter()
-        .zip(cup_win("team1", Some(95)))
-    {
-        assert!(upset > *level, "the winners: {upset} against {level}");
-    }
-    for (level, upset) in cup_win("team2", None)
-        .iter()
-        .zip(cup_win("team2", Some(95)))
-    {
-        assert!(upset < *level, "the losers: {upset} against {level}");
+    let fit = losers_moves(false, false);
+    assert_eq!(losers_moves(false, true), fit);
+    assert_ne!(losers_moves(true, false), fit);
+}
+
+/// Given a cup tie level after extra time, won on penalties by the favourite or by the outsider
+/// When morale is applied
+/// Then the winners are lifted and the losers hurt: a shootout is no draw
+#[test]
+fn a_shootout_lifts_its_winners_and_hurts_its_losers() {
+    for (penalties, winners, losers) in [((5, 4), "team1", "team2"), ((4, 5), "team2", "team1")] {
+        let moves = |club: &str| {
+            let mut report = empty_report(1, 1);
+            report.home_penalties = Some(penalties.0);
+            report.away_penalties = Some(penalties.1);
+            let game = unjudged_match(FixtureCompetition::Cup, Some(30));
+            moves_of(club, game, |game| {
+                turn::apply_match_report(game, 0, "team1", "team2", &report);
+            })
+        };
+
+        assert!(
+            moves(winners).iter().all(|change| *change >= 1),
+            "{winners}"
+        );
+        assert!(moves(losers).iter().all(|change| *change <= -1), "{losers}");
     }
 }
 
@@ -368,6 +436,37 @@ fn a_monday_settles_the_squads() {
     let squad = morale_of(&game, "team2");
     assert!(!squad.is_empty());
     assert!(squad.iter().all(|(_, morale)| *morale == 86), "{squad:?}");
+}
+
+/// Given two squads at 90 whose only match of the week is on a Monday that is not the first of its
+///       month, played for the league and, as the control, as a friendly
+/// When the day ends
+/// Then both league squads stand a tenth of the way nearer to 50 than the friendly left them: the
+///      day settles morale after its matches, and for visitors too
+#[test]
+fn a_mondays_own_match_settles_both_squads_that_day() {
+    let after_the_day = |competition: FixtureCompetition| {
+        let mut game = make_game_with_match();
+        game.clock.current_date = Utc.with_ymd_and_hms(2025, 6, 16, 12, 0, 0).unwrap();
+        let fixture = &mut game.league.as_mut().unwrap().fixtures[0];
+        fixture.date = "2025-06-16".to_string();
+        fixture.competition = competition;
+        for player in &mut game.players {
+            player.morale = 90;
+        }
+        turn::process_day(&mut game);
+        [morale_of(&game, "team1"), morale_of(&game, "team2")]
+    };
+
+    let league = after_the_day(FixtureCompetition::League);
+    let friendly = after_the_day(FixtureCompetition::Friendly);
+    for (league_squad, friendly_squad) in league.iter().zip(&friendly) {
+        assert!(!league_squad.is_empty());
+        for ((id, settled), (_, unsettled)) in league_squad.iter().zip(friendly_squad) {
+            let step = ((f64::from(*unsettled) - 50.0) / 10.0).round() as u8;
+            assert_eq!(*settled, unsettled - step, "{id}: from {unsettled}");
+        }
+    }
 }
 
 /// Given one home defeat, of a side level with its opponent, of a clear favourite and of an
