@@ -754,12 +754,22 @@ mod tests {
         let import = dir.path().join("import.lock");
         manager.guard_writes_with(import.clone());
         let _held = try_lock_import(&import).unwrap().unwrap();
-        let start = std::time::Instant::now();
 
-        manager.record_new_save(sample_entry()).unwrap();
-        assert!(manager.remove_save("save-1").unwrap());
+        // A slow machine can make one round slow. A wait for the lock makes every round slow.
+        let quickest = (0..10)
+            .map(|_| {
+                let start = std::time::Instant::now();
+                manager.record_new_save(sample_entry()).unwrap();
+                assert!(manager.remove_save("save-1").unwrap());
+                start.elapsed()
+            })
+            .min()
+            .unwrap();
 
-        assert!(start.elapsed() < std::time::Duration::from_millis(100));
+        assert!(
+            quickest < std::time::Duration::from_millis(100),
+            "{quickest:?}"
+        );
         assert!(folder.join("save_index.lock").is_file());
         assert!(index_on_disk(&folder).saves.is_empty());
     }
