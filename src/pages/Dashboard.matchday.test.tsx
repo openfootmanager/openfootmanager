@@ -68,7 +68,7 @@ vi.mock("../components/dashboard/DashboardAlerts", () => ({ default: () => null 
 vi.mock("../components/dashboard/DashboardTabContent", () => ({ default: () => null }));
 vi.mock("../components/dashboard/DashboardHeader", () => ({
   default: ({ onContinue }: { onContinue: () => void }) => (
-    <button type="button" onClick={onContinue}>
+    <button type="button" onClick={() => onContinue()}>
       press-continue
     </button>
   ),
