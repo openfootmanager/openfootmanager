@@ -1082,6 +1082,57 @@ mod tests {
         assert_eq!(fs::read_dir(&packages).unwrap().count(), 1);
     }
 
+    /// Given a patch naming a club from its base, when installed alone,
+    /// then its player is accepted before the stack is selected.
+    #[test]
+    fn a_patch_can_be_installed_before_its_base() {
+        let temp = TempCommandDir::new();
+        let root = temp.path();
+        fs::create_dir(root.join("source")).unwrap();
+        fs::write(
+            root.join("source/player.json"),
+            serde_json::json!({
+                "schema": "player", "id": "p1", "name": "P One", "club": "base-fc",
+                "nationality": "ENG", "position": "Striker", "overall": 70
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let archive = install_candidate(root, "patch", "");
+        let info =
+            super::install_package_internal(&archive, &root.join("packages"), None, &game("1.0.0"))
+                .unwrap();
+        assert_eq!(info.package_type, "patch");
+        assert_eq!(info.player_count, 1);
+        assert!(root.join("packages/league.ofm").is_file());
+    }
+
+    /// Given an artwork-only package, when installed, then the badge
+    /// reaches the artwork directory without any teams in the archive.
+    #[test]
+    fn artwork_installs_without_a_database() {
+        let temp = TempCommandDir::new();
+        let root = temp.path();
+        let images = root.join("source/assets/images");
+        fs::create_dir_all(&images).unwrap();
+        fs::write(images.join("badge.png"), b"badge").unwrap();
+        let archive = install_candidate(root, "assets", "");
+        let art = root.join("art");
+        let info = super::install_package_internal(
+            &archive,
+            &root.join("packages"),
+            Some(&art),
+            &game("1.0.0"),
+        )
+        .unwrap();
+        assert_eq!(info.package_type, "assets");
+        assert_eq!(info.team_count, 0);
+        assert_eq!(
+            fs::read(art.join("league/assets/images/badge.png")).unwrap(),
+            b"badge"
+        );
+    }
+
     /// Given a working installation, when a replacement fails manifest or format
     /// validation, then install returns the CLI finding and preserves the old files.
     #[test]
