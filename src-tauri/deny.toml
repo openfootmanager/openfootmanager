@@ -130,6 +130,8 @@ yanked = "warn"
 # muted within a month, and then miss the vulnerability it exists to catch.
 unmaintained = "workspace"
 
-# Empty, and it should stay that way unless someone writes down why. An entry here silences
+# As short as it can be, and every entry says why. An entry here silences
 # a real advisory: it needs the RUSTSEC id, the reason, and what would let us remove it.
-ignore = []
+ignore = [
+    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained, with no known vulnerability. #1703 replaces it for 0.4.0; remove this entry there." },
+]
