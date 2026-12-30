@@ -204,7 +204,10 @@ mod tests {
     }
 
     /// The change fails with `error`, writes nothing and announces nothing.
-    fn assert_refused(error: &str, change: impl FnOnce(Arc<McpContext>) -> Result<(), String>) {
+    fn assert_refused(
+        error: &str,
+        change: impl FnOnce(Arc<McpContext<tauri::test::MockRuntime>>) -> Result<(), String>,
+    ) {
         let app = training_app();
         let revision = app.game().revision;
         assert_eq!(change(app.ctx.clone()), Err(error.to_string()));
