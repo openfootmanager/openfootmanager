@@ -1944,6 +1944,68 @@ mod tests {
         }
     }
 
+    /// Given a cup tie next week and a league game today, when the desktop requests the tie,
+    /// then the league stays in place and no player is signed or match started.
+    #[test]
+    fn the_desktop_refuses_next_weeks_cup_tie_before_kick_off() {
+        use crate::commands::{game_json::active_game_json, wrapper_testkit::WrapperApp};
+
+        let mut game = make_game_with_round();
+        game.competitions.push(make_knockout_cup("2025-06-22"));
+        game.players[0].team_id = None;
+        let app = WrapperApp::new(game, false);
+        let before = active_game_json(&app.state());
+
+        let result = super::start_live_match(
+            app.state(),
+            0,
+            "live".into(),
+            false,
+            Some("cup1".into()),
+            Some("cupfix1".into()),
+            app.token,
+        );
+        assert_eq!(result.unwrap_err(), "be.error.liveMatch.fixtureNotToday");
+        assert_eq!(active_game_json(&app.state()), before);
+        assert_eq!(
+            app.state().get_game(|game| game.day_start.is_none()),
+            Some(true)
+        );
+        assert!(app.state().with_live_match(|_| ()).is_none());
+    }
+
+    /// Given a league copy and its competition disagree on the date, when starting by index,
+    /// then neither a stale copy nor a rescheduled fixture can start the match on the wrong day.
+    #[test]
+    fn an_index_start_requires_today_in_both_copies_of_the_fixture() {
+        use crate::commands::game_json::active_game_json;
+
+        for stale_mirror in [false, true] {
+            let mut game = make_game_with_round();
+            let league = if stale_mirror {
+                game.league.as_mut().unwrap()
+            } else {
+                &mut game.competitions[0]
+            };
+            league.fixtures[0].date = "2025-06-14".into();
+            let state = StateManager::new();
+            state.set_game(game);
+            let before = active_game_json(&state);
+            let result = super::start_live_match_internal(
+                &state,
+                ofm_core::state::Career::Active,
+                0,
+                "instant",
+                false,
+                None,
+                None,
+            );
+            assert_eq!(result.unwrap_err(), "be.error.liveMatch.fixtureNotToday");
+            assert_eq!(active_game_json(&state), before);
+            assert!(state.with_live_match(|_| ()).is_none());
+        }
+    }
+
     /// Given a league or knockout fixture and any supported match mode,
     /// when it starts with a contradictory caller flag, then fixture rules decide eligibility.
     #[test]
@@ -2243,6 +2305,35 @@ mod tests {
         let session = state.take_live_match().expect("active cup session");
         assert_eq!(session.competition_id, "cup1");
         assert_eq!(session.fixture_id, "cupfix1");
+    }
+
+    /// Given an older session for next week's cup tie, when it is finished,
+    /// then the session is released without a result and today's league match can still start.
+    #[test]
+    fn finishing_an_old_wrong_day_session_leaves_todays_match_available() {
+        use crate::commands::game_json::active_game_json;
+        use ofm_core::state::Career;
+
+        let mut game = make_game_with_round();
+        let cup = make_knockout_cup("2025-06-22");
+        game.competitions.push(cup.clone());
+        let domestic = game.league.replace(cup);
+        let session =
+            live_match_manager::create_live_match(&game, 0, MatchMode::Live, true).unwrap();
+        game.league = domestic;
+        let state = StateManager::new();
+        state.set_game(game);
+        state.set_live_match(session);
+        let before = active_game_json(&state);
+
+        let error = finish_live_match_internal(&state, Career::Active).unwrap_err();
+        assert_eq!(error, "be.error.liveMatch.fixtureNotToday");
+        assert_eq!(active_game_json(&state), before);
+        assert_eq!(state.get_game(|game| game.day_start.is_none()), Some(true));
+        assert!(state.get_stats_state(|_| ()).is_none());
+        assert!(state.with_live_match(|_| ()).is_none());
+        super::start_live_match_internal(&state, Career::Active, 0, "live", false, None, None)
+            .expect("today's league match is still available");
     }
 
     #[test]

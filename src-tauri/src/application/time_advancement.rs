@@ -399,6 +399,36 @@ mod tests {
         );
     }
 
+    /// Given a mirror that still shows a postponed match today, when the manager goes live,
+    /// then the competition's new date stops kick-off before the day begins.
+    #[test]
+    fn a_stale_mirror_cannot_start_a_postponed_match_on_continue() {
+        use crate::commands::game_json::active_game_json;
+
+        let mirror = league(
+            "eng-d1",
+            vec![scheduled("f1", "2036-05-01", "eng-00", "eng-01")],
+        );
+        let mut current = mirror.clone();
+        current.fixtures[0].date = "2036-05-08".into();
+        let mut game = game_with(vec![current], Some(mirror));
+        clubs_for_a_keeperless_user(&mut game);
+        game.players.push(senior(
+            "free-keeper",
+            None,
+            domain::player::Position::Goalkeeper,
+        ));
+        let state = StateManager::new();
+        state.set_game(game);
+        let before = active_game_json(&state);
+
+        let result = advance_time_with_mode(&state, ofm_core::state::Career::Active, "live");
+        assert_eq!(result.unwrap_err(), "be.error.liveMatch.fixtureNotToday");
+        assert_eq!(active_game_json(&state), before);
+        assert_eq!(state.get_game(|game| game.day_start.is_none()), Some(true));
+        assert!(state.with_live_match(|_| ()).is_none());
+    }
+
     /// A save written before competitions existed has only the mirror, so there is no competition
     /// to name and the answer is `None` — which leaves `game.league` alone, correct, because the
     /// mirror already holds the fixture.

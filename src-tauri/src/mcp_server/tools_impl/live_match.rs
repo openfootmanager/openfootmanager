@@ -24,10 +24,10 @@ fn event_line(event: &engine::MatchEvent) -> MatchEventLine {
     }
 }
 
-/// Start a live match for a given fixture index.
+/// Start today's match by index or by competition and fixture ID.
 /// mode: "live" | "spectator" | "instant"
-pub fn match_start(
-    ctx: Arc<McpContext>,
+pub fn match_start<R: tauri::Runtime>(
+    ctx: Arc<McpContext<R>>,
     fixture_index: u32,
     mode: String,
     allows_extra_time: Option<bool>,
@@ -1128,6 +1128,72 @@ mod tests {
         game.competitions.push(league);
         game.promote_legacy_league();
         game
+    }
+
+    fn assert_next_weeks_match_is_refused(competition: Option<String>, fixture: Option<String>) {
+        use crate::commands::game_json::active_game_json;
+
+        let mut game = game_before_a_match(Some("team1"));
+        game.competitions[0].fixtures[0].date = "2026-03-21".into();
+        game.sync_legacy_league();
+        let app = McpTestApp::with_game(game);
+        let state = &app.ctx.state_manager;
+        let before = active_game_json(state);
+        let stats = app.stats();
+        let result = match_start(
+            Arc::clone(&app.ctx),
+            0,
+            "spectator".into(),
+            None,
+            competition,
+            fixture,
+        );
+        let error = result.expect_err("next week's fixture must be refused");
+        assert_eq!(error, "be.error.liveMatch.fixtureNotToday");
+        assert_eq!(
+            crate::mcp_server::formatting::translate_error(&error),
+            "This match is not scheduled for today."
+        );
+        assert_eq!(active_game_json(state), before);
+        assert_eq!(state.get_game(|game| game.day_start.is_none()), Some(true));
+        assert_eq!(app.stats(), stats);
+        assert!(state.with_live_match(|_| ()).is_none());
+        assert_eq!(app.changes_announced(), 0);
+    }
+
+    /// Given a match a week away, when the agent selects its index, then nothing starts or changes.
+    #[test]
+    fn an_agent_cannot_start_next_weeks_match_by_index() {
+        assert_next_weeks_match_is_refused(None, None);
+    }
+
+    /// Given a match a week away, when the agent names both IDs, then nothing starts or changes.
+    #[test]
+    fn an_agent_cannot_start_next_weeks_match_by_id() {
+        assert_next_weeks_match_is_refused(Some("league1".into()), Some("fix1".into()));
+    }
+
+    /// Given a day already begun, when an agent starts today's fixture in any mode,
+    /// then the selected match opens in that mode.
+    #[test]
+    fn an_agent_can_start_todays_match_in_every_mode_after_the_day_begins() {
+        use ofm_core::live_match_manager::MatchMode;
+
+        for (mode, expected) in [
+            ("live", MatchMode::Live),
+            ("spectator", MatchMode::Spectator),
+            ("instant", MatchMode::Instant),
+        ] {
+            let mut game = game_before_a_match(Some("team1"));
+            ofm_core::turn::begin_day(&mut game);
+            let app = McpTestApp::with_game(game);
+            let started = match_start(Arc::clone(&app.ctx), 0, mode.into(), None, None, None)
+                .expect("today's fixture starts");
+            assert_eq!(started.mode, mode);
+            let session = app.ctx.state_manager.take_live_match().expect("open match");
+            assert_eq!(session.fixture_id, "fix1");
+            assert_eq!(session.mode, expected);
+        }
     }
 
     /// The match as the user sees it at the start of its shootout, before the first kick.
