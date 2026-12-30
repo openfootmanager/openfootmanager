@@ -1,6 +1,6 @@
-//! What each club earns and spends in a season, read from the cash journal (#669, #670).
+//! Each club's cash flows, squad and transfer activity (#669, #670, #524).
 //!
-//! Measurement only: nothing here judges the numbers. Money is read only from `Game::cash_journal`,
+//! Money moving in or out is read only from `Game::cash_journal`,
 //! the append-only record of every movement, so the report cannot agree with a bug by sharing its
 //! arithmetic. A season's rows are the posts made since the last season ended (the rollover's prize
 //! money belongs to the season it closes), per club and per kind. The clubs are grouped by whether
@@ -9,6 +9,7 @@
 
 use std::collections::HashMap;
 
+use domain::contract_ledger::ContractSource;
 use domain::finance::CashKind;
 use domain::league::{CompetitionScope, CompetitionType};
 use ofm_core::end_of_season::EndOfSeasonSummary;
@@ -52,7 +53,7 @@ pub struct ClubSeason {
     /// Its reputation when the season ended.
     pub reputation: u32,
     /// Its division's `priority`: a running counter across the world's competitions, which tells
-    /// divisions apart and is NOT the tier (the tier is the rank of the priority within a country).
+    /// divisions apart. Clubs outside the tables sort last with `u32::MAX`.
     pub division_priority: u32,
     /// Its division's tier as the calendar names it (1 is the top flight), `None` for a division
     /// that has none.
@@ -61,9 +62,26 @@ pub struct ClubSeason {
     pub wage_budget: i64,
     /// Its weekly wage bill when the season ended.
     pub weekly_wage_bill: i64,
+    pub squad_size: usize,
+    pub transfer_budget: i64,
+    pub transfers_in: usize,
+    pub transfers_out: usize,
+    /// Contracts in a warning stage at the close, attributed to the employer.
+    pub contracts_expiring: usize,
 }
 
 impl ClubSeason {
+    pub fn metrics(&self) -> [(&'static str, i64); 6] {
+        [
+            ("squad_size", self.squad_size as i64),
+            ("weekly_wage_bill", self.weekly_wage_bill),
+            ("transfer_budget", self.transfer_budget),
+            ("transfers_in", self.transfers_in as i64),
+            ("transfers_out", self.transfers_out as i64),
+            ("contracts_expiring", self.contracts_expiring as i64),
+        ]
+    }
+
     pub fn of(&self, kind: CashKind) -> i64 {
         self.by_kind.get(&kind).copied().unwrap_or(0)
     }
@@ -129,49 +147,113 @@ struct Member {
     group: ClubGroup,
     division_priority: u32,
     division_tier: Option<u32>,
+    transfers: Transfers,
 }
 
-/// Every club in a domestic league, as it is now.
+#[derive(Default)]
+struct Transfers {
+    incoming: usize,
+    outgoing: usize,
+}
+
+/// Read before retirement removes players and regeneration replaces competition logs.
+/// A zero-fee purchase has no cash post. The ledger records it as a transfer all the same.
+fn completed_transfers(game: &Game) -> HashMap<&str, Transfers> {
+    let opening = game.clock.start_date.date_naive().to_string();
+    let since = game.last_season_rollover_on.as_deref().unwrap_or(&opening);
+    let mut transfers = HashMap::<&str, Transfers>::new();
+    for entry in game
+        .players
+        .iter()
+        .flat_map(|player| &player.movement_history)
+    {
+        if entry.date.as_str() < since
+            || entry.contract.as_ref().map(|deal| deal.source) != Some(ContractSource::Transfer)
+        {
+            continue;
+        }
+        if let (Some(from), Some(to)) = (entry.from_team_id.as_deref(), entry.to_team_id.as_deref())
+        {
+            transfers.entry(from).or_default().outgoing += 1;
+            transfers.entry(to).or_default().incoming += 1;
+        }
+    }
+    transfers
+}
+
+/// Every club, with its division and deals before rollover.
 pub fn membership(game: &Game) -> Membership {
+    let mut transfers = completed_transfers(game);
     let user = game.manager.team_id.as_deref();
     let in_users_league = users_league(game);
-    let mut members = Vec::new();
-    let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
-    for division in game
+    let listed = game
         .competitions
         .iter()
         .filter(|c| c.kind == CompetitionType::League && c.scope == CompetitionScope::Domestic)
-    {
-        for team_id in &division.participant_ids {
-            if !game.teams.iter().any(|team| &team.id == team_id) || !seen.insert(team_id.as_str())
-            {
-                continue;
-            }
-            let group = if user == Some(team_id.as_str()) {
-                ClubGroup::User
-            } else if in_users_league.contains(&team_id.as_str()) {
-                ClubGroup::AiInUsersLeague
-            } else {
-                ClubGroup::AiElsewhere
-            };
-            let division_tier = division
-                .calendar
-                .as_ref()
-                .and_then(|calendar| calendar.season.division.as_ref())
-                .map(|identity| identity.tier)
-                .filter(|tier| *tier > 0);
-            members.push(Member {
-                club_id: team_id.clone(),
-                group,
-                division_priority: division.priority,
-                division_tier,
-            });
+        .flat_map(|division| {
+            division
+                .participant_ids
+                .iter()
+                .map(move |id| (id, Some(division)))
+        });
+    // Preserve division order for the income report, then include any unlisted clubs.
+    let all = game.teams.iter().map(|team| (&team.id, None));
+    let mut seen = std::collections::HashSet::new();
+    let mut members = Vec::new();
+    for (team_id, division) in listed.chain(all) {
+        if !seen.insert(team_id) {
+            continue;
         }
+        let group = if user == Some(team_id.as_str()) {
+            ClubGroup::User
+        } else if in_users_league.contains(&team_id.as_str()) {
+            ClubGroup::AiInUsersLeague
+        } else {
+            ClubGroup::AiElsewhere
+        };
+        let division_tier = division
+            .and_then(|league| league.calendar.as_ref())
+            .and_then(|calendar| calendar.season.division.as_ref())
+            .map(|identity| identity.tier)
+            .filter(|tier| *tier > 0);
+        members.push(Member {
+            club_id: team_id.clone(),
+            group,
+            division_priority: division.map_or(u32::MAX, |league| league.priority),
+            division_tier,
+            transfers: transfers.remove(team_id.as_str()).unwrap_or_default(),
+        });
     }
     Membership(members)
 }
 
-/// Every club in a domestic league, with the journal's posts from `from` on summed by kind.
+/// Registrations include the academy and belong to the borrower during a loan.
+pub fn squad_sizes(game: &Game) -> HashMap<&str, usize> {
+    let mut squads = HashMap::new();
+    for club in game
+        .players
+        .iter()
+        .filter_map(|player| player.team_id.as_deref())
+    {
+        *squads.entry(club).or_default() += 1;
+    }
+    squads
+}
+
+fn expiring_contracts(game: &Game) -> HashMap<&str, usize> {
+    let today = game.clock.current_date.date_naive();
+    let mut counts = HashMap::new();
+    for player in &game.players {
+        if let Some(club) = player.contract_club_id()
+            && ofm_core::contracts::contract_warning_stage(player.contract_end(), today).is_some()
+        {
+            *counts.entry(club).or_default() += 1;
+        }
+    }
+    counts
+}
+
+/// Every club, with the journal's posts from `from` on summed by kind.
 pub fn season_rows(game: &Game, from: usize) -> Vec<ClubSeason> {
     season_rows_in(game, from, &membership(game))
 }
@@ -190,6 +272,8 @@ pub fn season_rows_in(game: &Game, from: usize, membership: &Membership) -> Vec<
         }
     }
     let wage_bills = ofm_core::finances::wage_bills_by_club(game);
+    let squads = squad_sizes(game);
+    let expiring = expiring_contracts(game);
     let mut rows = Vec::new();
     for member in &membership.0 {
         let Some(team) = game.teams.iter().find(|team| team.id == member.club_id) else {
@@ -205,6 +289,11 @@ pub fn season_rows_in(game: &Game, from: usize, membership: &Membership) -> Vec<
             division_tier: member.division_tier,
             wage_budget: team.wage_budget,
             weekly_wage_bill: wage_bills.get(&team.id).copied().unwrap_or(0),
+            squad_size: squads.get(team.id.as_str()).copied().unwrap_or_default(),
+            transfer_budget: team.transfer_budget,
+            transfers_in: member.transfers.incoming,
+            transfers_out: member.transfers.outgoing,
+            contracts_expiring: expiring.get(team.id.as_str()).copied().unwrap_or_default(),
         });
     }
     rows
@@ -237,8 +326,10 @@ impl SeasonObserver for EconomyLog {
 mod tests {
     use super::*;
     use chrono::{NaiveDate, TimeZone, Utc};
+    use domain::contract_ledger::ContractRecord;
     use domain::league::League;
     use domain::manager::Manager;
+    use domain::player::{ActiveLoan, Player, PlayerMovementEntry, PlayerMovementKind, Position};
     use domain::team::Team;
     use ofm_core::clock::GameClock;
     use ofm_core::finances::post;
@@ -408,6 +499,164 @@ mod tests {
         }
     }
 
+    fn player(id: &str, club: &str) -> Player {
+        let mut player = Player::new(
+            id.into(),
+            id.into(),
+            id.into(),
+            "2000-01-01".into(),
+            "England".into(),
+            Position::Midfielder,
+            attrs(),
+        );
+        player.team_id = Some(club.into());
+        player
+    }
+
+    /// Given a loan and a long deal, when the season closes, then the borrower registers
+    /// the player, both clubs pay their shares and only the parent faces an expiry.
+    #[test]
+    fn a_loan_counts_in_the_borrowers_squad_and_the_parents_expiries() {
+        let mut game = game();
+        let mut borrowed = player("loan", "user");
+        borrowed.stage_contract(None, Some("2027-06-30".into()), 1_000);
+        borrowed.active_loan = Some(ActiveLoan {
+            parent_team_id: "mate".into(),
+            loan_team_id: "user".into(),
+            start_date: "2026-07-01".into(),
+            end_date: "2027-01-01".into(),
+            wage_contribution_pct: 30,
+            buy_option_fee: None,
+            loan_start_minutes: 0,
+            loan_start_appearances: 0,
+            development_reported_minutes: 0,
+            development_reported_appearances: 0,
+        });
+        let mut permanent = player("long", "user");
+        permanent.stage_contract(None, Some("2028-06-30".into()), 500);
+        game.players = vec![borrowed, permanent];
+        game.teams[0].transfer_budget = 12_345;
+
+        let rows = season_rows(&game, 0);
+
+        let user = rows.iter().find(|row| row.club_id == "user").unwrap();
+        assert_eq!(
+            user.metrics(),
+            [
+                ("squad_size", 2),
+                ("weekly_wage_bill", 800),
+                ("transfer_budget", 12_345),
+                ("transfers_in", 0),
+                ("transfers_out", 0),
+                ("contracts_expiring", 0),
+            ]
+        );
+        let parent = rows.iter().find(|row| row.club_id == "mate").unwrap();
+        assert_eq!(
+            (
+                parent.squad_size,
+                parent.weekly_wage_bill,
+                parent.contracts_expiring
+            ),
+            (0, 700, 1)
+        );
+    }
+
+    /// Given two purchases including a zero-fee move, when a buyer sells again next season,
+    /// then each season counts its own deals even if a player retires at rollover.
+    #[test]
+    fn each_season_counts_only_its_completed_transfers() {
+        let mut game = game();
+        let mut log = EconomyLog::default();
+        let purchase = |date: &str, kind, from: &str, to: &str, fee| PlayerMovementEntry {
+            from_team_id: Some(from.into()),
+            to_team_id: Some(to.into()),
+            fee: Some(fee),
+            contract: Some(ContractRecord {
+                start: Some(date.into()),
+                end: Some("2029-06-30".into()),
+                weekly_wage: 700,
+                source: ContractSource::Transfer,
+            }),
+            ..PlayerMovementEntry::new(date, kind)
+        };
+        let mut first = player("first", "user");
+        first
+            .record_movement(purchase(
+                "2026-08-01",
+                PlayerMovementKind::PermanentTransfer,
+                "far",
+                "user",
+                0,
+            ))
+            .unwrap();
+        let mut second = player("second", "user");
+        second
+            .record_movement(PlayerMovementEntry {
+                from_team_id: Some("mate".into()),
+                to_team_id: Some("user".into()),
+                ..PlayerMovementEntry::new("2026-08-02", PlayerMovementKind::LoanStart)
+            })
+            .unwrap();
+        second
+            .record_movement(purchase(
+                "2026-08-03",
+                PlayerMovementKind::LoanToBuy,
+                "mate",
+                "user",
+                9_000,
+            ))
+            .unwrap();
+        game.players = vec![first, second];
+        game.clock.advance_days(300);
+        log.on_before_rollover(&game, 1);
+        game.players.truncate(1);
+        game.last_season_rollover_on = Some("2027-05-28".into());
+        log.on_season_end(&game, &EndOfSeasonSummary::default(), 1);
+
+        game.players[0].team_id = Some("mate".into());
+        game.players[0]
+            .record_movement(purchase(
+                "2027-05-28",
+                PlayerMovementKind::PermanentTransfer,
+                "user",
+                "mate",
+                3_000,
+            ))
+            .unwrap();
+        game.clock.advance_days(365);
+        log.on_before_rollover(&game, 2);
+        log.on_season_end(&game, &EndOfSeasonSummary::default(), 2);
+
+        let deals = |season: usize, club: &str| {
+            let row = log.after_each_season[season]
+                .iter()
+                .find(|row| row.club_id == club)
+                .unwrap();
+            (row.transfers_in, row.transfers_out)
+        };
+        assert_eq!(deals(0, "user"), (2, 0));
+        assert_eq!(deals(0, "far"), (0, 1));
+        assert_eq!(deals(0, "mate"), (0, 1));
+        assert_eq!(deals(1, "user"), (0, 1));
+        assert_eq!(deals(1, "mate"), (1, 0));
+        assert_eq!(deals(1, "far"), (0, 0));
+    }
+
+    /// Given a split division and a club outside the tables, when the log closes a season,
+    /// then every club has one row even with no players or cash posts.
+    #[test]
+    fn every_club_has_one_row_even_without_a_league_or_a_squad() {
+        let mut game = game();
+        game.competitions[1].participant_ids = vec!["mate".into(), "far".into()];
+
+        let rows = season_rows(&game, 0);
+
+        let mut clubs: Vec<_> = rows.iter().map(|row| row.club_id.as_str()).collect();
+        clubs.sort_unstable();
+        assert_eq!(clubs, ["away", "far", "mate", "user"]);
+    }
+
     /// A calendar naming a second division.
     fn second_division() -> domain::competition_calendar::CalendarMetadata {
         domain::competition_calendar::CalendarMetadata {
@@ -435,16 +684,7 @@ mod tests {
             .find(|t| t.id == "mate")
             .unwrap()
             .wage_budget = 1_500;
-        let mut player = domain::player::Player::new(
-            "p".to_string(),
-            "p".to_string(),
-            "p".to_string(),
-            "2000-01-01".to_string(),
-            "England".to_string(),
-            domain::player::Position::Midfielder,
-            attrs(),
-        );
-        player.team_id = Some("mate".to_string());
+        let mut player = player("p", "mate");
         player.stage_wage(1_000);
         game.players.push(player);
         game.competitions[0].calendar = Some(second_division());
