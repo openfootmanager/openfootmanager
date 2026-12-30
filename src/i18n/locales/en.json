@@ -3049,10 +3049,12 @@
         "playerNotOnBench": "Player not on bench",
         "playerNotInStartingXi": "Player not in starting XI",
         "pressConferenceAlreadyHeld": "You have already held a press conference about this match",
+        "unknownPressAnswer": "Unknown press conference answer",
         "pressQuestionAnsweredTwice": "Each press conference question can be answered only once",
         "noCompletedMatch": "No completed match found for your team"
       },
       "teamTalk": {
+        "unknownTone": "Unknown team talk tone",
         "notAtABreak": "A team talk can only be given at half-time or after the match.",
         "alreadyGiven": "You have already given the team talk for this moment."
       },

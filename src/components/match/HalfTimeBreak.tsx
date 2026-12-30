@@ -7,7 +7,6 @@ import {
   FORMATIONS,
   PLAY_STYLES,
   getTeamTalkOptions,
-  type TeamTalkTone,
 } from "./types";
 import MatchEventSideBadge from "./MatchEventSideBadge";
 import { getEventDisplay, getPlayerName, makeTeamFallback } from "./helpers";
@@ -19,7 +18,7 @@ import { useJerseyNumbers } from "./useJerseyNumbers";
 import { LiveSubstitutionsDialog } from "./substitutions/LiveSubstitutionsDialog";
 import { MoraleValue, MoraleBar, Badge, TeamLogo, ThemeToggle } from "../ui";
 import { Play, RefreshCw, Shield, Zap, Target, Crosshair, Flag, MessageCircle } from "lucide-react";
-import { invokeForCareer } from "../../services/careerInvoke";
+import { useTeamTalk } from "./useTeamTalk";
 
 interface HalfTimeBreakProps {
   snapshot: MatchSnapshot;
@@ -51,21 +50,17 @@ export default function HalfTimeBreak({
 }: HalfTimeBreakProps) {
   const { t } = useTranslation();
   const teamTalkOptions = getTeamTalkOptions(t);
-  const [selectedTalk, setSelectedTalk] = useState<TeamTalkTone | null>(null);
-  const [showSubPanel, setShowSubPanel] = useState(false);
-  const [talkDelivered, setTalkDelivered] = useState(false);
-  const [talkPending, setTalkPending] = useState(false);
-  const [talkError, setTalkError] = useState<string | null>(null);
-  const [talkResults, setTalkResults] = useState<
-    {
-      player_id: string;
-      player_name: string;
-      old_morale: number;
-      new_morale: number;
-      delta: number;
-    }[]
-  >([]);
+  const {
+    selectedTalk,
+    setSelectedTalk,
+    talkDelivered,
+    talkPending,
+    talkError,
+    talkResults,
+    handleDeliverTalk,
+  } = useTeamTalk();
 
+  const [showSubPanel, setShowSubPanel] = useState(false);
   const playerJerseyMap = useJerseyNumbers(gameState.players);
 
   const homeFullTeam = gameState.teams.find((t) => t.id === snapshot.home_team.id);
@@ -91,32 +86,6 @@ export default function HalfTimeBreak({
   );
 
   const shape = useShapeChanges(userSide, onUpdateSnapshot);
-
-  const handleDeliverTalk = async () => {
-    if (!selectedTalk || talkPending) return;
-    setTalkPending(true);
-    setTalkError(null);
-    try {
-      const results = await invokeForCareer<
-        {
-          player_id: string;
-          player_name: string;
-          old_morale: number;
-          new_morale: number;
-          delta: number;
-        }[]
-      >("apply_team_talk", { tone: selectedTalk });
-      setTalkResults(results);
-      // Delivered only once the backend applied it: a refused talk (the career changed, say)
-      // moved no morale, so the choices must stay for another try.
-      setTalkDelivered(true);
-    } catch (err) {
-      console.error("Team talk failed:", err);
-      setTalkError(t("match.teamTalkFailed"));
-    } finally {
-      setTalkPending(false);
-    }
-  };
 
   return (
     <div className="min-h-screen bg-gray-100 text-gray-900 dark:bg-navy-900 dark:text-white flex flex-col transition-colors duration-300">

@@ -1,5 +1,5 @@
 import { useSquadFitness } from "../../hooks/useSquadFitness";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import {
   AlertTriangle,
   BedDouble,
@@ -27,6 +27,7 @@ import { useFetchedSquad } from "../../hooks/useFetchedSquad";
 import { useTrainingFocusAttributes } from "../../hooks/useTrainingFocusAttributes";
 import { setTraining, setTrainingSchedule } from "../../services/trainingService";
 import { MoraleValue, MoraleBar, Card, CardBody, CardHeader, ProgressBar, TONE_TEXT } from "../ui";
+import { useTrainingSave } from "./useTrainingSave";
 import TrainingGroupsCard from "./TrainingGroupsCard";
 import TrainingSettingsPanel from "./TrainingSettingsPanel";
 import { getTrainingStaffAdvice } from "./trainingAdvice";
@@ -92,7 +93,7 @@ function getWeekdayFromDate(dateStr: string): number {
 export default function TrainingTab({ gameState, onGameUpdate }: TrainingTabProps) {
   const { t } = useTranslation();
   const { sessionState } = useGameStore();
-  const [isSaving, setIsSaving] = useState(false);
+  const { save, error, isSaving } = useTrainingSave(onGameUpdate);
   const teamId = sessionState?.manager?.team_id ?? gameState?.manager?.team_id ?? null;
   const clockDate = sessionState?.clock.current_date ?? gameState?.clock.current_date ?? "";
   const [fetchedSquad, setFetchedSquad] = useFetchedSquad(
@@ -128,29 +129,11 @@ export default function TrainingTab({ gameState, onGameUpdate }: TrainingTabProp
   const trainingDays = SCHEDULE_TRAINING_DAYS[currentSchedule] || SCHEDULE_TRAINING_DAYS.Balanced;
   const isTodayTraining = trainingDays.includes(todayWeekday);
 
-  const handleSetTraining = async (focus: TrainingFocus, intensity: TrainingIntensity) => {
-    setIsSaving(true);
-    try {
-      const updated = await setTraining(focus, intensity);
-      onGameUpdate?.(updated);
-    } catch (error) {
-      console.error("Failed to set training:", error);
-    } finally {
-      setIsSaving(false);
-    }
-  };
+  const handleSetTraining = (focus: TrainingFocus, intensity: TrainingIntensity) =>
+    save(() => setTraining(focus, intensity));
 
-  const handleSetSchedule = async (schedule: TrainingSchedule) => {
-    setIsSaving(true);
-    try {
-      const updated = await setTrainingSchedule(schedule);
-      onGameUpdate?.(updated);
-    } catch (error) {
-      console.error("Failed to set schedule:", error);
-    } finally {
-      setIsSaving(false);
-    }
-  };
+  const handleSetSchedule = (schedule: TrainingSchedule) =>
+    save(() => setTrainingSchedule(schedule));
 
   // No advice until the backend has said how fit the squad is: an unanswered 0% is not "tired".
   const staffAdvice =
@@ -205,6 +188,14 @@ export default function TrainingTab({ gameState, onGameUpdate }: TrainingTabProp
           </div>
         ) : null}
 
+        {error && (
+          <p
+            role="alert"
+            className="sticky top-0 z-10 rounded-lg bg-danger-tint p-3 text-body text-danger"
+          >
+            {error}
+          </p>
+        )}
         <TrainingSettingsPanel
           currentFocus={currentFocus}
           currentIntensity={currentIntensity}
@@ -227,19 +218,19 @@ export default function TrainingTab({ gameState, onGameUpdate }: TrainingTabProp
 
         <TrainingGroupsCard
           team={team}
-          onGameUpdate={(game) => {
-            onGameUpdate?.(game);
-            // Patch the useFetchedSquad cache so per-player mutations
-            // (individual training_focus) reflect in the roster without a
-            // clock-advance or remount. Same pattern the youth-promote fix
-            // uses (PR #308).
-            if (teamId) {
-              setFetchedSquad(knownPlayers(game.players.filter((p) => p.team_id === teamId)));
-            }
-          }}
+          save={(change, kind) =>
+            save(change, kind, (game) => {
+              // Patch the useFetchedSquad cache so per-player mutations
+              // (individual training_focus) reflect in the roster without a
+              // clock-advance or remount. Same pattern the youth-promote fix
+              // uses (PR #308).
+              if (teamId) {
+                setFetchedSquad(knownPlayers(game.players.filter((p) => p.team_id === teamId)));
+              }
+            })
+          }
           roster={roster}
           isSaving={isSaving}
-          setIsSaving={setIsSaving}
           trainingFocusIds={TRAINING_FOCUS_IDS}
           trainingFocusIcons={TRAINING_FOCUS_ICONS}
         />

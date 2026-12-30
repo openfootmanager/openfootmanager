@@ -3,6 +3,8 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { i18nReady } from "../../i18n";
 
+import { invoke } from "@tauri-apps/api/core";
+import { i18nReady } from "../../i18n";
 import PostMatchScreen, { computeGoalSources } from "./PostMatchScreen";
 import { makeGameState, makeSnapshot } from "./matchScreenFixtures";
 import type { MatchEvent } from "./types";
@@ -86,6 +88,29 @@ vi.mock("react-i18next", () => ({
 }));
 
 describe("PostMatchScreen", (): void => {
+  /** Given a completed match, when a tone is refused, then the manager sees the reason and can retry. */
+  it("shows the reason for refusing the post match tone", async () => {
+    await i18nReady;
+    render(
+      <ThemeProvider>
+        <PostMatchScreen
+          snapshot={makeSnapshot()}
+          gameState={makeGameState()}
+          userSide="Home"
+          isSpectator={false}
+          importantEvents={[]}
+          onContinue={vi.fn()}
+          onFinish={vi.fn()}
+        />
+      </ThemeProvider>,
+    );
+    vi.mocked(invoke).mockRejectedValueOnce("be.error.teamTalk.unknownTone");
+    fireEvent.click(screen.getByRole("button", { name: /match\.teamTalkOptions\.calm\.label/ }));
+    fireEvent.click(screen.getByRole("button", { name: "match.deliverTeamTalk" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Unknown team talk tone");
+    expect(screen.getByRole("button", { name: "match.deliverTeamTalk" })).toBeEnabled();
+  });
+
   it("renders the Team Talk tab by default for a manager", (): void => {
     render(
       <ThemeProvider>

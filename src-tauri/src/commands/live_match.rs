@@ -22,7 +22,8 @@ use ofm_core::game::Game;
 use ofm_core::live_player_status::LiveClubStatus;
 use ofm_core::state::{Career, StateManager, NO_ACTIVE_GAME_ERROR};
 use ofm_core::team_talk_moment::{
-    interval_moment, post_match_moment, TeamTalkMoment, ALREADY_GIVEN_ERROR, NOT_AT_A_BREAK_ERROR,
+    interval_moment, post_match_moment, TeamTalkMoment, TeamTalkTone, ALREADY_GIVEN_ERROR,
+    NOT_AT_A_BREAK_ERROR,
 };
 
 // ---------------------------------------------------------------------------
@@ -56,7 +57,7 @@ pub(crate) fn live_phase_tag(state: &ofm_core::state::StateManager) -> String {
 
 pub fn apply_team_talk_internal(
     game: &mut Game,
-    tone: &str,
+    tone: TeamTalkTone<'_>,
     context: &str,
     seed: u64,
 ) -> Result<Vec<serde_json::Value>, String> {
@@ -243,6 +244,7 @@ fn give_team_talk_at(
     moment: &TeamTalkMoment,
     tone: &str,
 ) -> Result<TeamTalkOutcome, String> {
+    let tone = TeamTalkTone::parse(tone)?;
     if !state.claim_team_talk_moment(&moment.key) {
         return Err(ALREADY_GIVEN_ERROR.to_string());
     }
@@ -250,7 +252,7 @@ fn give_team_talk_at(
     let phase = live_phase_tag(state);
     let talk = state
         .update_game_for(career, |game| {
-            let seed = team_talk_seed_in_phase(game, tone, moment.context, &phase);
+            let seed = team_talk_seed_in_phase(game, tone.name(), moment.context, &phase);
             apply_team_talk_internal(game, tone, moment.context, seed)
         })
         .and_then(|talk| talk);
@@ -358,7 +360,9 @@ pub fn submit_press_conference_on(
 
 #[cfg(test)]
 mod tests {
-    use super::{apply_team_talk_internal, finish_live_match_internal, PressConferenceAnswer};
+    use super::{
+        apply_team_talk_internal, finish_live_match_internal, PressConferenceAnswer, TeamTalkTone,
+    };
     use crate::application::press_conference::apply_press_conference;
     use chrono::{TimeZone, Utc};
     use domain::league::{
@@ -1104,6 +1108,41 @@ mod tests {
         }
     }
 
+    /// Given a completed match, when a later answer is unknown, then neither answer takes effect.
+    #[test]
+    fn an_unknown_answer_leaves_the_whole_press_conference_available() {
+        let state = StateManager::new();
+        state.set_game(squad_at(50));
+        let snapshot =
+            || state.get_game(|game| (game.revision, morale_snapshot(game), game.news.len()));
+        let before = snapshot();
+        let answers = [
+            press_answer("result", "confident", ""),
+            press_answer("player_focus", "prasie", "t1_mid0"),
+        ];
+        let career = ofm_core::state::Career::Active;
+        let result = super::submit_press_conference_on(&state, career, &answers);
+        assert_eq!(
+            result.err().as_deref(),
+            Some("be.error.liveMatch.unknownPressAnswer")
+        );
+        assert_eq!(snapshot(), before);
+        super::submit_press_conference_on(&state, career, &answers[..1]).unwrap();
+    }
+
+    /// Given the tactical question, when the answer is brief, then it is published without a morale draw.
+    #[test]
+    fn a_brief_tactical_answer_keeps_the_squad_morale() {
+        let mut game = squad_at(50);
+        let before = morale_snapshot(&game);
+        let articles = game.news.len();
+        let outcome =
+            apply_press_conference(&mut game, &[press_answer("tactics", "brief", "")]).unwrap();
+        assert_eq!(outcome.morale_delta, 0);
+        assert_eq!(morale_snapshot(&game), before);
+        assert_eq!(game.news.len(), articles + 1);
+    }
+
     fn morale_after_a_press_conference(seed: u64) -> Vec<u8> {
         let mut game = game_after_a_match();
         game.seed = seed;
@@ -1158,8 +1197,20 @@ mod tests {
         let mut steady = squad_at(50);
         let mut unhappy = squad_at(0);
 
-        apply_team_talk_internal(&mut steady, "aggressive", "losing", 7).unwrap();
-        apply_team_talk_internal(&mut unhappy, "aggressive", "losing", 7).unwrap();
+        apply_team_talk_internal(
+            &mut steady,
+            TeamTalkTone::parse("aggressive").unwrap(),
+            "losing",
+            7,
+        )
+        .unwrap();
+        apply_team_talk_internal(
+            &mut unhappy,
+            TeamTalkTone::parse("aggressive").unwrap(),
+            "losing",
+            7,
+        )
+        .unwrap();
 
         let expected = expected_from_zero(&steady);
         assert!(
@@ -2545,7 +2596,13 @@ mod tests {
             severity: 70,
         });
 
-        let results = apply_team_talk_internal(&mut game, "aggressive", "winning", 7).unwrap();
+        let results = apply_team_talk_internal(
+            &mut game,
+            TeamTalkTone::parse("aggressive").unwrap(),
+            "winning",
+            7,
+        )
+        .unwrap();
 
         assert!(delta_for(&results, "t1_mid0") > delta_for(&results, "t1_fwd0"));
     }
@@ -2561,8 +2618,20 @@ mod tests {
         player.morale = 50;
         player.morale_core.manager_trust = 70;
 
-        let first = apply_team_talk_internal(&mut game, "motivational", "losing", 13).unwrap();
-        let second = apply_team_talk_internal(&mut game, "motivational", "losing", 13).unwrap();
+        let first = apply_team_talk_internal(
+            &mut game,
+            TeamTalkTone::parse("motivational").unwrap(),
+            "losing",
+            13,
+        )
+        .unwrap();
+        let second = apply_team_talk_internal(
+            &mut game,
+            TeamTalkTone::parse("motivational").unwrap(),
+            "losing",
+            13,
+        )
+        .unwrap();
 
         assert!(delta_for(&second, "t1_mid0") <= delta_for(&first, "t1_mid0"));
     }
@@ -3257,6 +3326,25 @@ mod live_session_tests {
             Some("be.error.teamTalk.notAtABreak")
         );
         assert_eq!(squad_morale(&state), before);
+    }
+
+    /// Given half-time, when the tone is unknown, then the squad and the chance to talk are untouched.
+    #[test]
+    fn an_unknown_tone_does_not_spend_the_half_time_talk() {
+        let state = state_at_half_time();
+        let career = ofm_core::state::Career::Active;
+        let before = squad_morale(&state);
+        let revision = state.get_game(|game| game.revision);
+        for tone in ["motivatinal", "Calm", ""] {
+            let result = super::apply_team_talk_on(&state, career, tone);
+            assert_eq!(
+                result.err().as_deref(),
+                Some("be.error.teamTalk.unknownTone")
+            );
+            assert_eq!(state.get_game(|game| game.revision), revision);
+            assert_eq!(squad_morale(&state), before);
+        }
+        assert!(super::apply_team_talk_on(&state, career, "calm").is_ok());
     }
 
     /// Given a match at half-time and every player's morale at 50, clear of both ends of the scale

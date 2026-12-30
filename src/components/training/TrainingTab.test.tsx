@@ -1,8 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { GameStateData, PlayerData } from "../../store/gameStore";
-import type { TrainingFocusAttributesData } from "../../store/types";
+import { useGameStore, type GameStateData, type PlayerData } from "../../store/gameStore";
+import type { TrainingFocusAttributesData, TrainingGroupData } from "../../store/types";
 import TrainingTab from "./TrainingTab";
 import { i18nReady } from "../../i18n";
 
@@ -207,6 +209,186 @@ describe("TrainingTab", () => {
 
     expect(await screen.findByText("handling")).toBeInTheDocument();
     expect(screen.getAllByText("Goalkeepers:").length).toBeGreaterThan(0);
+  });
+
+  /** Given a saved plan, when a change fails, then the tab explains the refusal and keeps the saved selection. */
+  it.each([
+    {
+      setting: "focus",
+      choice: /Technical\.label/,
+      saved: /Tactical\.label/,
+      key: "unknownTrainingFocus",
+      message: "Unknown training focus",
+    },
+    {
+      setting: "intensity",
+      choice: /High\.label/,
+      saved: /Low\.label/,
+      key: "unknownTrainingIntensity",
+      message: "Unknown training intensity",
+    },
+    {
+      setting: "schedule",
+      choice: /Intense\.label/,
+      saved: /Light\.label/,
+      key: "unknownTrainingSchedule",
+      message: "Unknown training schedule",
+    },
+  ])(
+    "keeps the saved $setting and shows why the change failed",
+    async ({ choice, saved, key, message }) => {
+      const game = createGameState(true);
+      game.teams[0] = createTeam({
+        training_focus: "Tactical",
+        training_intensity: "Low",
+        training_schedule: "Light",
+      });
+      const update = vi.fn();
+      render(<TrainingTab gameState={game} onGameUpdate={update} />);
+      invokeMock.mockRejectedValueOnce(`be.error.${key}`);
+      fireEvent.click(screen.getByRole("button", { name: choice }));
+      expect(await screen.findByRole("alert")).toHaveTextContent(message);
+      expect(screen.getByRole("button", { name: saved, pressed: true })).toBeEnabled();
+      expect(screen.getByRole("button", { name: choice, pressed: false })).toBeEnabled();
+      expect(update).not.toHaveBeenCalled();
+    },
+  );
+
+  /** Given a visible refusal, when another career loads with the same club, then the open tab drops the alert. */
+  it("clears the training refusal when another career replaces the open one", async () => {
+    const previous = useGameStore.getState();
+    const game = createGameState(true);
+    game.career_token = 1;
+    game.teams[0] = createTeam({ training_schedule: "Light" });
+    const replacement = createGameState(true);
+    replacement.career_token = 2;
+    replacement.teams[0] = createTeam({ training_schedule: "Balanced" });
+
+    function OpenTrainingTab() {
+      const current = useGameStore((state) => state.gameState);
+      return <TrainingTab gameState={current} />;
+    }
+
+    try {
+      previous.setGameState(game);
+      render(<OpenTrainingTab />);
+      invokeMock.mockRejectedValueOnce("be.error.unknownTrainingSchedule");
+      fireEvent.click(screen.getByRole("button", { name: /Intense\.label/ }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Unknown training schedule");
+
+      await act(async () => previous.setGameState(replacement));
+      expect(screen.getByRole("button", { name: /Balanced\.label/, pressed: true })).toBeEnabled();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    } finally {
+      act(() => useGameStore.setState(previous));
+    }
+  });
+
+  /** Given a player on Recovery, when his change fails, then the shared alert explains the saved selection. */
+  it("shows a player refusal on the training tab and keeps the roster selection", async () => {
+    const game = createGameState(true);
+    game.players[0].training_focus = "Recovery";
+    game.teams[0].training_groups = [
+      { id: "g1", name: "Keepers", focus: "Physical", player_ids: [] },
+    ];
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === "get_squad") return game.players;
+      if (command === "get_squad_fitness") return createSquadFitness();
+      if (command === "set_player_training_focus") throw new Error("be.error.unknownTrainingFocus");
+      return [];
+    });
+    render(<TrainingTab gameState={game} />);
+    const control = await screen.findByRole("combobox", {
+      name: /training.effectiveFocus.*J\. Smith/,
+    });
+    fireEvent.click(control);
+    fireEvent.click(screen.getByRole("option", { name: "Technical.label" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Unknown training focus");
+    expect(control).toHaveTextContent("Recovery.label");
+    expect(control).toBeEnabled();
+  });
+
+  /** Given a draft name, when Add Group blurs the field, then the new group joins the renamed one. */
+  it("adds a group on the first click while the name is being saved", async () => {
+    const user = userEvent.setup();
+    const initial = createGameState(true);
+    const group: TrainingGroupData = {
+      id: "g1",
+      name: "Keepers",
+      focus: "Technical",
+      player_ids: ["player-1"],
+    };
+    initial.teams[0].training_groups = [group];
+    const writes: TrainingGroupData[][] = [];
+    let finishRename!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finishRename = resolve;
+    });
+    invokeMock.mockImplementation(
+      async (command: string, args: { groups: TrainingGroupData[] }) => {
+        if (command === "get_squad") return initial.players;
+        if (command === "get_squad_fitness") return createSquadFitness();
+        if (command !== "set_training_groups") return [];
+        writes.push(args.groups);
+        if (writes.length === 1) await pending;
+        const updated = createGameState(true);
+        updated.teams[0].training_groups = args.groups;
+        return updated;
+      },
+    );
+    function Host() {
+      const [game, setGame] = useState(initial);
+      return <TrainingTab gameState={game} onGameUpdate={setGame} />;
+    }
+    render(<Host />);
+    const add = screen.getByRole("button", { name: "training.groups.addGroup" });
+    const schedule = screen.getByRole("button", { name: /Intense\.label/ });
+    await user.type(screen.getByRole("textbox", { name: "training.groups.groupName" }), " B");
+    await user.click(add);
+    const renamed = { ...group, name: "Keepers B" };
+    expect(writes).toEqual([[renamed]]);
+    expect(schedule).toBeDisabled();
+    await act(async () => finishRename());
+    expect(writes).toEqual([[renamed], [renamed, expect.objectContaining({ focus: "Physical" })]]);
+    expect(screen.getAllByRole("textbox", { name: "training.groups.groupName" })).toHaveLength(2);
+    expect(schedule).toBeEnabled();
+  });
+
+  /** Given a failed schedule, when the manager saves a group, then the old refusal disappears. */
+  it("clears a schedule refusal when a group is saved", async () => {
+    const game = createGameState(true);
+    const update = vi.fn();
+    render(<TrainingTab gameState={game} onGameUpdate={update} />);
+    invokeMock.mockRejectedValueOnce("be.error.unknownTrainingSchedule");
+    fireEvent.click(screen.getByRole("button", { name: /Intense\.label/ }));
+    await screen.findByRole("alert");
+    const updated = createGameState(true);
+    updated.teams[0].training_groups = [
+      { id: "g1", name: "Keepers", focus: "Physical", player_ids: [] },
+    ];
+    invokeMock.mockResolvedValueOnce(updated);
+    fireEvent.click(screen.getByRole("button", { name: "training.groups.addGroup" }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith(updated));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  /** Given a refused schedule, when a retry succeeds, then the returned week replaces the old one and the alert clears. */
+  it("clears the refusal after a successful retry", async () => {
+    function Host() {
+      const [game, setGame] = useState(() => createGameState(true));
+      return <TrainingTab gameState={game} onGameUpdate={setGame} />;
+    }
+    render(<Host />);
+    invokeMock.mockRejectedValueOnce("be.error.unknownTrainingSchedule");
+    const intense = screen.getByRole("button", { name: /Intense\.label/ });
+    fireEvent.click(intense);
+    await screen.findByRole("alert");
+    const updated = createGameState(true);
+    updated.teams[0].training_schedule = "Intense";
+    invokeMock.mockResolvedValueOnce(updated);
+    fireEvent.click(intense);
+    expect(await screen.findByText("Intense.detail")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   /** Given a team's training, when one setting changes, then the command keeps the other. */
