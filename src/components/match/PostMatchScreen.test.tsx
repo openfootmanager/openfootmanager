@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -23,6 +24,10 @@ Object.defineProperty(window, "matchMedia", {
     dispatchEvent: vi.fn(),
   })),
 });
+
+vi.mock("../../hooks/useMoraleBands", () => ({
+  useMoraleBands: () => ({ 82: { label_key: "tactics.moraleLevels.poor", tone: "low" } }),
+}));
 
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
@@ -412,6 +417,42 @@ describe("PostMatchScreen", (): void => {
     expect(figures("match.shots")).toBe("3match.shots1");
     expect(figures("match.fouls")).toBe("7match.fouls2");
     expect(figures("match.corners")).toBe("5match.corners4");
+  });
+
+  /** Given a loss of eight points, when the talk is delivered, then the final score uses its own level. */
+  it("grades post-match morale separately from the change", async () => {
+    vi.mocked(invoke).mockImplementation(async (command) =>
+      command === "apply_team_talk"
+        ? [
+            {
+              player_id: "p1",
+              player_name: "Pat Player",
+              old_morale: 90,
+              new_morale: 82,
+              delta: -8,
+            },
+          ]
+        : undefined,
+    );
+    render(
+      <ThemeProvider>
+        <PostMatchScreen
+          snapshot={makeSnapshot()}
+          gameState={makeGameState()}
+          userSide="Home"
+          isSpectator={false}
+          importantEvents={[]}
+          onContinue={vi.fn()}
+          onFinish={vi.fn()}
+        />
+      </ThemeProvider>,
+    );
+    fireEvent.click(screen.getByText("match.teamTalkOptions.calm.label"));
+    fireEvent.click(screen.getByText("match.deliverTeamTalk"));
+    const level = await screen.findByTitle("common.morale · 82 · tactics.moraleLevels.poor");
+    expect(level).toHaveClass("text-tone-low");
+    expect(level.closest("tr")?.querySelector(".bg-tone-low-solid")).toBeInTheDocument();
+    expect(screen.getByText("-8")).toBeInTheDocument();
   });
 
   it("calls onFinish when manager clicks Skip", (): void => {

@@ -8,6 +8,7 @@ import type { ConditionStatus, PlayerRole } from "../../../store/types";
 import type { EnginePlayerData } from "../types";
 import { RoleSelect } from "./RoleSelect";
 import type { SideView } from "./sideView";
+import { useMoraleFact } from "./useMoraleFact";
 import { conditionWords } from "./trayLines";
 
 export interface PlayerFactsSources {
@@ -28,21 +29,34 @@ function PlayerFacts({
   const { t } = useTranslation();
   const { view, conditionOf, moraleOf, numberOf } = sources;
   const number = numberOf(player.id);
-  const morale = moraleOf(player.id);
+  const moraleFact = useMoraleFact();
+  const morale = moraleFact(moraleOf(player.id));
   const knock = view.knocks[player.id];
   const facts = [
     conditionWords(conditionOf(player.id), player.condition),
     t("common.overallRating", { value: Math.round(player.ovr) }),
-    morale === undefined ? "" : t("substitutions.moraleValue", { value: Math.round(morale) }),
     (view.yellows[player.id] ?? 0) > 0 ? t("match.eventTypes.YellowCard") : "",
     knock === undefined ? "" : t("substitutions.knockAt", { minute: knock }),
   ].filter((fact) => fact !== "");
   return (
     <div className="flex min-w-0 max-w-full items-baseline gap-2">
-      <span className="shrink-0 font-semibold">
+      <span className="min-w-0 truncate font-semibold">
         {number == null ? player.name : `#${number} ${player.name}`}
       </span>
-      <span className="truncate text-caption text-fg-muted">{facts.join(" · ")}</span>
+      <span className="truncate text-caption text-fg-muted" title={facts.join(" · ")}>
+        {facts.join(" · ")}
+      </span>
+      {morale && (
+        <span
+          className={`shrink-0 text-caption ${morale.className}`}
+          role="img"
+          title={morale.text}
+          aria-label={morale.text}
+        >
+          <span className="lg:hidden">{morale.score}</span>
+          <span className="hidden lg:inline">{morale.text}</span>
+        </span>
+      )}
     </div>
   );
 }

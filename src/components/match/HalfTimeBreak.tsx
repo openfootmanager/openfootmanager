@@ -1,3 +1,4 @@
+import { MoraleValue, MoraleBar } from "../ui/MoraleValue";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { GameStateData } from "../../store/gameStore";
@@ -347,15 +348,10 @@ export default function HalfTimeBreak({
                               {r.delta > 0 ? "+" : ""}
                               {r.delta}
                             </span>
-                            <div className="w-12 h-1.5 bg-gray-300 dark:bg-navy-600 rounded-full overflow-hidden transition-colors duration-300">
-                              <div
-                                className={`h-full rounded-full ${r.new_morale >= 70 ? "bg-green-500" : r.new_morale >= 40 ? "bg-yellow-500" : "bg-red-500"}`}
-                                style={{ width: `${r.new_morale}%` }}
-                              />
+                            <div className="w-12">
+                              <MoraleBar value={r.new_morale} />
                             </div>
-                            <span className="text-gray-500 dark:text-gray-400 tabular-nums w-6 text-right">
-                              {r.new_morale}
-                            </span>
+                            <MoraleValue value={r.new_morale} showWord />
                           </div>
                         ))}
                       </div>

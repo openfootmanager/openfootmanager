@@ -25,6 +25,10 @@ Object.defineProperty(window, "matchMedia", {
   })),
 });
 
+vi.mock("../../hooks/useMoraleBands", () => ({
+  useMoraleBands: () => ({ 58: { label_key: "tactics.moraleLevels.poor", tone: "low" } }),
+}));
+
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => {} },
   useTranslation: () => ({ t: (key: string) => key }),
@@ -335,6 +339,9 @@ describe("HalfTimeBreak", () => {
       expect(screen.getByText("Pat Player")).toBeInTheDocument();
       expect(screen.getByText("+8")).toBeInTheDocument();
       expect(screen.getByText("58")).toBeInTheDocument();
+      const level = screen.getByTitle("common.morale · 58 · tactics.moraleLevels.poor");
+      expect(level).toHaveClass("text-tone-low");
+      expect(level.parentElement?.querySelector(".bg-tone-low-solid")).toBeInTheDocument();
       expect(invokeMock).toHaveBeenCalledWith(
         "apply_team_talk",
         expect.objectContaining({ tone: "calm" }),

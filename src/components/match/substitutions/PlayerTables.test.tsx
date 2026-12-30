@@ -7,6 +7,10 @@ import type { ConditionStatus } from "../../../store/types";
 import type { EnginePlayerData } from "../types";
 import { BenchTable, XiTable } from "./PlayerTables";
 
+vi.mock("../../../hooks/useMoraleBands", () => ({
+  useMoraleBands: () => ({ 62: { label_key: "tactics.moraleLevels.poor", tone: "low" } }),
+}));
+
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
   useTranslation: () => ({
@@ -269,9 +273,12 @@ describe("XiTable", () => {
     xiTable();
 
     expect(screen.getByRole("button", { name: /Fullback/ })).toHaveAccessibleName(
-      /substitutions\.moraleValue.*62/,
+      /substitutions\.moraleValue.*62.*tactics\.moraleLevels\.poor/,
     );
     expect(screen.getByRole("button", { name: /Keeper/ })).not.toHaveAccessibleName(/moraleValue/);
+    const cell = screen.getByTitle("common.morale · 62 · tactics.moraleLevels.poor");
+    expect(cell).toHaveTextContent("62");
+    expect(cell).toHaveClass("text-tone-low");
   });
 
   /**

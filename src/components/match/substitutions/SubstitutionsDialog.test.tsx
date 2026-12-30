@@ -9,6 +9,10 @@ import type { EnginePlayerData, MatchSnapshot } from "../types";
 import { useShapeChanges } from "../useShapeChanges";
 import { SubstitutionsDialog } from "./SubstitutionsDialog";
 
+vi.mock("../../../hooks/useMoraleBands", () => ({
+  useMoraleBands: () => ({ 70: { label_key: "tactics.moraleLevels.poor", tone: "low" } }),
+}));
+
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
   useTranslation: () => ({
@@ -435,6 +439,7 @@ describe("SubstitutionsDialog", () => {
 
     const preview = screen.getByRole("region", { name: "substitutions.previewTitle" });
     expect(preview).toHaveTextContent(/Booked/);
+    expect(within(preview).getAllByTitle(/70.*tactics\.moraleLevels\.poor/)).toHaveLength(2);
     expect(preview).toHaveTextContent("match.eventTypes.YellowCard");
     expect(preview).toHaveTextContent(/substitutions\.knockAt.*"minute":52/);
     expect(preview).toHaveTextContent(/substitutions\.moraleValue.*"value":70/);

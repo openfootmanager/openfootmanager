@@ -1,3 +1,4 @@
+import { MoraleValue, MoraleBar } from "../ui/MoraleValue";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { GameStateData } from "../../store/gameStore";
@@ -506,18 +507,12 @@ export default function PostMatchScreen({
                                 {r.delta}
                               </td>
                               <td className="px-3 py-2">
-                                <div className="h-1.5 bg-gray-200 dark:bg-navy-600 rounded-full overflow-hidden">
-                                  <div
-                                    className={`h-full rounded-full transition-all ${
-                                      r.new_morale >= 70
-                                        ? "bg-green-500"
-                                        : r.new_morale >= 40
-                                          ? "bg-yellow-500"
-                                          : "bg-red-500"
-                                    }`}
-                                    style={{ width: `${r.new_morale}%` }}
-                                  />
+                                <div className="w-14">
+                                  <MoraleBar value={r.new_morale} />
                                 </div>
+                              </td>
+                              <td className="px-3 py-2 text-right whitespace-nowrap">
+                                <MoraleValue value={r.new_morale} showWord />
                               </td>
                               <td className="px-3 py-2 text-right text-gray-500 dark:text-gray-400 tabular-nums font-heading">
                                 {r.new_morale}
