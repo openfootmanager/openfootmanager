@@ -467,6 +467,22 @@ fn a_half_upgraded_career_is_copied_when_its_copy_does_not_read() {
     assert_eq!(saves.formats_kept().len(), 2);
 }
 
+/// Given a career of v0.2.0, and a copy of the same play that a nightly had upgraded
+/// When the career is upgraded
+/// Then it is copied all the same: v0.2.0 could not open the other copy. Both are kept.
+#[test]
+fn a_copy_from_a_newer_format_does_not_pass_for_the_career() {
+    let saves = Saves::new();
+    let of_a_nightly = saves.copy("v70.10");
+    fs::create_dir_all(of_a_nightly.parent().unwrap()).unwrap();
+    fs::copy(saves.career(), &of_a_nightly).unwrap();
+
+    saves.manager().load_game(SAVE_ID).expect("it loads");
+
+    assert_eq!(saves.formats_kept(), ["v26.1", "v70.10"]);
+    assert_holds(&saves.copy("v26.1"), &saves.as_v020_left_it);
+}
+
 /// Given a career and its copy
 /// When the saves are listed, with their index and with it rebuilt
 /// Then there is one career, and no file is reported as unread.
