@@ -147,7 +147,7 @@ async fn check(updater: tauri_plugin_updater::Updater) -> Result<Option<Update>,
 }
 
 /// The plugin builds each update it finds with no timeout of its own, whatever the builder had
-/// (2.12: `timeout: None` in `Updater::check`), so its download is bounded here.
+/// (2.14: `timeout: None` in `Updater::check`), so its download is bounded here.
 fn bounded_download(mut update: Update) -> Update {
     update.timeout = Some(DOWNLOAD_TIMEOUT);
     update
