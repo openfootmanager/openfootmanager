@@ -1655,7 +1655,8 @@ mod tests {
             .find(|line| line.starts_with(&prefix))
             .unwrap();
         let default = row.split('|').nth(4).unwrap();
-        code_spans(default).next().unwrap().parse().unwrap()
+        let version = code_spans(default).next().unwrap();
+        version.parse().unwrap()
     }
 
     /// Given a manifest without formatVersion, when it loads, then the world table gives its default.
