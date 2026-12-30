@@ -1,4 +1,5 @@
 use super::*;
+
 use domain::player::{PlayerMovementEntry, PlayerMovementKind};
 use domain::world_history::HistoricalSeasonAwardsRecord;
 
@@ -19,7 +20,7 @@ fn scorer(id: &str, team_id: &str, competition_id: &str, goals: u32, rating: f32
     player
 }
 
-fn recorded<'a>(
+pub(super) fn recorded<'a>(
     game: &'a Game,
     competition_id: &str,
     season: u32,
@@ -29,7 +30,7 @@ fn recorded<'a>(
         .unwrap_or_else(|| panic!("no awards for {competition_id} in season {season}"))
 }
 
-fn top_scorer(record: &HistoricalSeasonAwardsRecord) -> (&str, f64) {
+pub(super) fn top_scorer(record: &HistoricalSeasonAwardsRecord) -> (&str, f64) {
     let winner = record.golden_boot.as_ref().expect("a top scorer");
     (winner.player_id.as_str(), winner.value)
 }
@@ -147,7 +148,28 @@ fn game_with_a_league_still_being_played() -> Game {
     game
 }
 
-fn play_out(game: &mut Game, competition_id: &str) {
+pub(super) fn spring() -> Game {
+    let mut game = game_with_a_league_still_being_played();
+    game.seed = 57;
+    game.competitions[2].season = 2026;
+    game.competitions[2].fixtures[1].date = "2026-08-15".into();
+    game.competitions[2].fixtures[0].date = "2026-02-01".into();
+    game.competitions[2].season_start_month = 2;
+    game.competitions[2].season_start_day = 1;
+    for fixture in &mut game.competitions[2].fixtures {
+        fixture.competition_id = "bra-1".into();
+    }
+    game
+}
+
+pub(super) fn advance_in_may(game: &mut Game, year: i32) {
+    game.clock.current_date = Utc.with_ymd_and_hms(year, 5, 20, 12, 0, 0).unwrap();
+    play_out(game, "eng-1");
+    play_out(game, "eng-2");
+    advance_to_next_season(game).unwrap();
+}
+
+pub(super) fn play_out(game: &mut Game, competition_id: &str) {
     let league = game
         .competitions
         .iter_mut()
@@ -155,17 +177,30 @@ fn play_out(game: &mut Game, competition_id: &str) {
         .unwrap();
     for fixture in &mut league.fixtures {
         fixture.status = FixtureStatus::Completed;
+        fixture.result.get_or_insert_with(MatchResult::default);
     }
 }
 
-/// A scorer old enough that the next rollover certainly retires him.
-fn veteran(id: &str, team_id: &str, competition_id: &str, goals: u32) -> Player {
+// A free agent still retires on the global date. His old league needs his figures until it ends.
+pub(super) fn released_scorer(id: &str, goals: u32) -> Player {
+    let mut released = veteran(id, "bra-a", "bra-1", goals);
+    released
+        .record_movement(PlayerMovementEntry {
+            from_team_id: Some("bra-a".into()),
+            ..PlayerMovementEntry::new("2026-05-01", PlayerMovementKind::Released)
+        })
+        .unwrap();
+    released.team_id = None;
+    released
+}
+
+pub(super) fn veteran(id: &str, team_id: &str, competition_id: &str, goals: u32) -> Player {
     let mut player = scorer(id, team_id, competition_id, goals, 7.0);
     player.date_of_birth = "1980-01-01".into();
     player
 }
 
-fn assert_retired(game: &Game, id: &str) {
+pub(super) fn assert_retired(game: &Game, id: &str) {
     assert!(game.players.iter().all(|player| player.id != id));
     assert!(game.retired_players.iter().any(|player| player.id == id));
 }
@@ -195,7 +230,7 @@ fn a_league_still_being_played_is_recorded_when_it_finishes() {
 #[test]
 fn a_top_scorer_retired_before_his_league_ends_still_wins() {
     let mut game = game_with_a_league_still_being_played();
-    game.players.push(veteran("veteran", "bra-a", "bra-1", 30));
+    game.players.push(released_scorer("veteran", 30));
     game.players
         .push(scorer("runner-up", "bra-b", "bra-1", 11, 6.8));
 
@@ -218,47 +253,85 @@ fn club_name(game: &Game, id: &str) -> String {
     club.expect("the club").name.clone()
 }
 
-/// Given a veteran on loan at a club whose league is still being played
-/// When he retires and the league then finishes
-/// Then his award names the club that had borrowed him, where he played, not his own.
-#[test]
-fn a_retired_loanees_award_names_the_club_he_played_for() {
-    let mut game = game_with_a_league_still_being_played();
-    let mut loanee = veteran("loanee", "bra-a", "bra-1", 30);
-    loanee.active_loan = Some(domain::player::ActiveLoan {
+pub(super) fn brazilian_loan(end: &str) -> domain::player::ActiveLoan {
+    domain::player::ActiveLoan {
         parent_team_id: "team3".into(),
         loan_team_id: "bra-a".into(),
         start_date: "2026-01-10".into(),
-        end_date: "2026-12-31".into(),
+        end_date: end.into(),
         wage_contribution_pct: 100,
         buy_option_fee: None,
         loan_start_minutes: 0,
         loan_start_appearances: 0,
         development_reported_minutes: 0,
         development_reported_appearances: 0,
-    });
+    }
+}
+
+/// Given a veteran on loan at a club whose league is still being played
+/// When his owner's season ends and then the borrower's finishes
+/// Then his award names the club that had borrowed him, where he played, not his own.
+#[test]
+fn a_retired_loanees_award_names_the_club_he_played_for() {
+    let mut game = spring();
+    let mut loanee = veteran("loanee", "bra-a", "bra-1", 30);
+    loanee.active_loan = Some(brazilian_loan("2027-12-31"));
     game.players.push(loanee);
 
-    process_end_of_season(&mut game);
-    assert_retired(&game, "loanee");
+    advance_to_next_season(&mut game).unwrap();
+    let playing = game.players.iter().find(|p| p.id == "loanee").unwrap();
+    assert_eq!(playing.team_id.as_deref(), Some("bra-a"));
+    assert_eq!(playing.contract_club_id(), Some("team3"));
     play_out(&mut game, "bra-1");
-    process_end_of_season(&mut game);
-
-    let winner = recorded(&game, "bra-1", 1).golden_boot.clone().unwrap();
+    advance_in_may(&mut game, 2027);
+    assert_retired(&game, "loanee");
+    let winner = recorded(&game, "bra-1", 2026).golden_boot.clone().unwrap();
     assert_eq!(
         (winner.player_id.as_str(), winner.team_id.as_str()),
         ("loanee", "bra-a")
     );
 }
 
-/// Given one veteran in a league that finished and one in a league still being played
+/// Given a loanee who already waited once, when he retires with his new league
+/// still running, then the eventual top scorer award names the borrowing club.
+#[test]
+fn a_loanee_who_retires_before_the_final_wins_for_the_borrowing_club() {
+    let mut game = spring();
+    let mut loanee = veteran("loanee", "bra-a", "bra-1", 30);
+    loanee.season_stints.retirement_deferred = true;
+    loanee.active_loan = Some(brazilian_loan("2026-12-31"));
+    assert_eq!(loanee.contract_club_id(), Some("team3"));
+    game.players.push(loanee);
+    game.players
+        .push(scorer("runner-up", "bra-b", "bra-1", 12, 7.0));
+
+    advance_to_next_season(&mut game).unwrap();
+    assert_retired(&game, "loanee");
+    let contender = game
+        .world_history
+        .departed_contenders
+        .iter()
+        .find(|c| c.player_id == "loanee" && c.competition_id == "bra-1")
+        .expect("the unfinished league must keep its leading scorer");
+    assert_eq!(contender.team_id.as_deref(), Some("bra-a"));
+
+    play_out(&mut game, "bra-1");
+    advance_in_may(&mut game, 2027);
+    let record = recorded(&game, "bra-1", 2026);
+    assert_eq!(top_scorer(record), ("loanee", 30.0));
+    let winner = record.golden_boot.as_ref().unwrap();
+    assert_eq!(winner.team_id, "bra-a");
+    assert_eq!(winner.team_name, club_name(&game, "bra-a"));
+}
+
+/// Given one veteran in a league that finished and one released by a league still being played
 /// When the rollover retires both, and the second league then finishes
 /// Then only the second is kept for his league's awards, and no one is once they are recorded.
 #[test]
 fn a_retiree_is_kept_only_until_his_league_is_recorded() {
     let mut game = game_with_a_league_still_being_played();
     game.players.push(veteran("done", "team3", "eng-2", 30));
-    game.players.push(veteran("waiting", "bra-a", "bra-1", 30));
+    game.players.push(released_scorer("waiting", 30));
 
     process_end_of_season(&mut game);
     assert_retired(&game, "done");
@@ -281,12 +354,12 @@ fn a_retiree_is_kept_only_until_his_league_is_recorded() {
 /// The veteran retires at that rollover.
 fn top_of_a_tie(roster: [&str; 2]) -> String {
     let mut game = game_with_a_league_still_being_played();
-    let mut idle = veteran("idle", "bra-a", "bra-1", 0);
+    let mut idle = released_scorer("idle", 0);
     idle.league_stats_by_competition.clear();
     game.players.insert(0, idle);
     for (index, id) in roster.into_iter().enumerate() {
         let player = match id {
-            "veteran" => veteran(id, "bra-a", "bra-1", 20),
+            "veteran" => released_scorer(id, 20),
             _ => scorer(id, "bra-b", "bra-1", 20, 7.0),
         };
         game.players.insert(index + 1, player);
@@ -323,14 +396,7 @@ fn retiring_does_not_win_a_player_a_tie_he_was_losing() {
 #[test]
 fn a_top_scorer_released_before_he_retired_is_credited_to_the_club_he_left() {
     let mut game = game_with_a_league_still_being_played();
-    let mut released = veteran("released", "bra-a", "bra-1", 30);
-    released
-        .record_movement(PlayerMovementEntry {
-            from_team_id: Some("bra-a".into()),
-            ..PlayerMovementEntry::new("2026-05-01", PlayerMovementKind::Released)
-        })
-        .unwrap();
-    released.team_id = None;
+    let released = released_scorer("released", 30);
     game.players.push(released);
 
     process_end_of_season(&mut game);
@@ -350,7 +416,7 @@ fn a_top_scorer_released_before_he_retired_is_credited_to_the_club_he_left() {
 #[test]
 fn a_retiree_of_a_league_that_never_finishes_is_kept_for_a_year() {
     let mut game = game_with_a_league_still_being_played();
-    game.players.push(veteran("waiting", "bra-a", "bra-1", 30));
+    game.players.push(released_scorer("waiting", 30));
     process_end_of_season(&mut game);
     let left_on = game.world_history.departed_contenders[0].left_on.clone();
     let left_on = chrono::NaiveDate::parse_from_str(&left_on, "%Y-%m-%d").unwrap();
@@ -371,7 +437,7 @@ fn a_retiree_of_a_league_that_never_finishes_is_kept_for_a_year() {
 #[test]
 fn a_retiree_is_not_kept_for_his_leagues_next_season() {
     let mut game = game_with_a_league_still_being_played();
-    game.players.push(veteran("veteran", "bra-a", "bra-1", 30));
+    game.players.push(released_scorer("veteran", 30));
     process_end_of_season(&mut game);
     assert_eq!(game.world_history.departed_contenders.len(), 1);
 
@@ -414,7 +480,7 @@ fn a_retiree_wins_nothing_in_a_league_he_did_not_play_in() {
     game.competitions.push(other);
     game.teams
         .extend([make_club("arg-a", "AR", 500), make_club("arg-b", "AR", 500)]);
-    game.players.push(veteran("veteran", "bra-a", "bra-1", 30));
+    game.players.push(released_scorer("veteran", 30));
     game.players
         .push(scorer("arg-star", "arg-a", "arg-1", 11, 7.4));
 

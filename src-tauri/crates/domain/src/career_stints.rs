@@ -63,6 +63,10 @@ pub struct ClosedStint {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SeasonStints {
+    /// The previous rollover left this player's retirement review to the next
+    /// one because his playing season was unfinished. A move keeps it with him.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub retirement_deferred: bool,
     /// His season totals when he arrived at the club he is with now. Zero at the start of a season.
     pub stats_at_arrival: StintTally,
     /// The clubs he has left since the season began, oldest first.

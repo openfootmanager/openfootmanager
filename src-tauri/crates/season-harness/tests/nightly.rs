@@ -16,10 +16,35 @@ use ofm_core::squad_floor::{Shortage, can_put_a_side_out, squad_shortfall};
 use ofm_core::world_cup::{is_world_cup_competition, world_cup_champion};
 use season_harness::calendar::{reloaded, unplayed_clashes};
 use season_harness::driver::{RunOptions, SeasonObserver, run_seasons};
+use season_harness::economy::EconomyLog;
 use season_harness::invariants::Invariants;
 use season_harness::worlds::WorldSpec;
 
 const SEEDS: &[u64] = &[1, 2, 3];
+
+/// Given an impossible upper limit, when the driver finishes the first season,
+/// then it returns the offending club and stops before playing another season.
+#[test]
+#[ignore = "nightly tier"]
+fn a_club_above_a_bound_stops_the_run() {
+    let mut game = WorldSpec::gate(1).build().expect("the world builds");
+    let mut invariants = Invariants::new(&game);
+    let mut log = EconomyLog::with_bounds(BTreeMap::from([("squad_size".into(), [i64::MIN, -1])]));
+
+    let error = run_seasons(
+        &mut game,
+        RunOptions::seasons(2),
+        &mut (&mut invariants, &mut log),
+    )
+    .expect_err("even an empty squad exceeds this test limit");
+
+    assert_eq!(log.after_each_season.len(), 1);
+    let rows = &log.after_each_season[0];
+    assert_eq!(rows.len(), game.teams.len());
+    let message = error.to_string();
+    assert!(message.contains("[season 1] squad_size"), "{message}");
+    assert!(message.contains(&rows[0].club_id), "{message}");
+}
 
 /// AI clubs short of the squad floor, named, in the state the game is in right now.
 ///
