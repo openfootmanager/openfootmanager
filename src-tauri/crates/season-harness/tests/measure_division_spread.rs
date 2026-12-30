@@ -5,10 +5,12 @@
 //! its division's place in the nation's pyramid (1 is the top) and its full-strength Club OVR:
 //!
 //! * `DIVISION_CLUB`: the club as a season is about to start (season 1 is the opening), with its
-//!   reputation, cash, wage bill and squad size.
+//!   reputation, cash, weekly wage bill as the game pays it (staff included, a loan shared by its
+//!   two clubs) and the number of players registered with it.
 //! * `DIVISION_SEASON`: the club's league season, against the Club OVR it opened the season with.
-//!   Only for a league whose season lies within England's, whose rollover ends one: Brazil and
-//!   Argentina, among others, have none.
+//!   Only for a league whose season lies within England's, whose rollover ends one. In the first
+//!   season Brazil and Argentina have none: theirs was half over when the world opened. From the
+//!   second on, the game starts theirs again after England's rollover, and they are printed.
 //! * `DIVISION_WORLD`: the whole world as a season is about to start: the shares of S- and A-tier
 //!   seniors, their mean rating, the wonderkids, and who holds the stars.
 //!
@@ -25,10 +27,14 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use domain::league::League;
+use chrono::Duration;
+use domain::league::{FixtureCompetition, FixtureStatus, League};
 use ofm_core::club_rating::{Availability, club_ovr};
 use ofm_core::end_of_season::{EndOfSeasonSummary, is_league_complete};
+use ofm_core::finances::wage_bills_by_club;
 use ofm_core::game::Game;
+use ofm_core::schedule::generate_league;
+use ofm_core::world::start_date_for_year;
 use season_harness::distribution::distribution_report;
 use season_harness::divisions::divisions;
 use season_harness::driver::{RunOptions, SeasonObserver, run_seasons};
@@ -72,9 +78,22 @@ fn jobs() -> Vec<(String, WorldSpec)> {
         .collect()
 }
 
+/// To the last digit: two clubs are level only when their ratings are.
 fn rating(game: &Game, club: &str) -> String {
     club_ovr(game, club, Availability::FullStrength)
-        .map_or_else(|| "-".to_string(), |ovr| format!("{ovr:.4}"))
+        .map_or_else(|| "-".to_string(), |ovr| ovr.to_string())
+}
+
+/// Whether the whole of `league`'s season lies between `rated_on`, the day the clubs were last
+/// rated, and now. The seasons measured are England's, and another league can be in the middle of
+/// its own when one ends, or have begun before the ratings it would be held against.
+fn was_played_since(league: &League, rated_on: &str) -> bool {
+    is_league_complete(league)
+        && league
+            .fixtures
+            .iter()
+            .filter(|fixture| fixture.counts_for_league_standings())
+            .all(|fixture| fixture.date.as_str() >= rated_on)
 }
 
 /// One world's rows, `season` being the one about to start.
@@ -99,18 +118,20 @@ impl SpreadRows {
 
     fn print_start_of(&mut self, game: &Game, season: u32) -> usize {
         self.opened_with.clear();
-        let mut wages: HashMap<&str, (i64, usize)> = HashMap::new();
-        for player in &game.players {
-            if let Some(club) = player.team_id.as_deref() {
-                let (bill, squad) = wages.entry(club).or_default();
-                *bill += i64::from(player.wage());
-                *squad += 1;
-            }
+        let bills = wage_bills_by_club(game);
+        let mut squads: HashMap<&str, usize> = HashMap::new();
+        for club in game
+            .players
+            .iter()
+            .filter_map(|player| player.team_id.as_deref())
+        {
+            *squads.entry(club).or_default() += 1;
         }
         for division in divisions(game) {
             for club in division.clubs {
                 let ovr = rating(game, &club.id);
-                let (bill, squad) = wages.get(club.id.as_str()).copied().unwrap_or_default();
+                let bill = bills.get(&club.id).copied().unwrap_or_default();
+                let squad = squads.get(club.id.as_str()).copied().unwrap_or_default();
                 println!(
                     "DIVISION_CLUB world={} seed={} season={season} nation={} tier={} club={} ovr={ovr} reputation={} cash={} wages={bill} squad={squad}",
                     self.world,
@@ -142,21 +163,9 @@ impl SpreadRows {
         self.opened_with.len()
     }
 
-    /// Whether the whole of `league`'s season lies between the day the clubs were last rated and
-    /// now. The seasons are England's: Brazil's divisions are in the middle of theirs at its
-    /// rollover, and their leader is no champion.
-    fn was_played_since_the_ratings(&self, league: &League) -> bool {
-        is_league_complete(league)
-            && league
-                .fixtures
-                .iter()
-                .filter(|fixture| fixture.counts_for_league_standings())
-                .all(|fixture| fixture.date >= self.rated_on)
-    }
-
     fn print_tables(&self, game: &Game, season: u32) {
         for division in divisions(game) {
-            if !self.was_played_since_the_ratings(division.league) {
+            if !was_played_since(division.league, &self.rated_on) {
                 continue;
             }
             for (index, entry) in division.league.sorted_standings().iter().enumerate() {
@@ -230,4 +239,61 @@ fn how_far_apart_a_divisions_clubs_stay() {
             });
         }
     });
+}
+
+/// A league of four clubs that kicked off on 1 August 2033, every match played.
+fn finished_league() -> League {
+    let clubs: Vec<String> = (0..4).map(|club| format!("club-{club}")).collect();
+    let start = start_date_for_year(2033).expect("a valid start year") + Duration::days(31);
+    let mut league = generate_league("League", 2033, &clubs, start);
+    for fixture in &mut league.fixtures {
+        fixture.status = FixtureStatus::Completed;
+    }
+    league
+}
+
+const OPENING_DAY: &str = "2033-07-01";
+
+/// Given a league whose every match was played after its clubs were rated,
+/// When its season is held against those ratings,
+/// Then it counts.
+#[test]
+fn a_season_played_since_the_ratings_counts() {
+    assert!(was_played_since(&finished_league(), OPENING_DAY));
+}
+
+/// Given a league with one match still to play,
+/// When its season is held against the ratings,
+/// Then it does not count: its leader is no champion yet.
+#[test]
+fn a_season_still_being_played_does_not_count() {
+    let mut league = finished_league();
+    league.fixtures[0].status = FixtureStatus::Scheduled;
+
+    assert!(!was_played_since(&league, OPENING_DAY));
+}
+
+/// Given a finished league whose first match was played the day before its clubs were rated,
+/// When its season is held against those ratings,
+/// Then it does not count: the ratings are not the ones it was opened with.
+#[test]
+fn a_season_begun_before_the_ratings_does_not_count() {
+    let mut league = finished_league();
+    league.fixtures[0].date = "2033-06-30".to_string();
+
+    assert!(!was_played_since(&league, OPENING_DAY));
+}
+
+/// Given a finished league with a friendly on its list from before the ratings,
+/// When its season is held against those ratings,
+/// Then it counts: a friendly is no part of the table.
+#[test]
+fn a_friendly_before_the_ratings_does_not_stop_a_season_counting() {
+    let mut league = finished_league();
+    let mut friendly = league.fixtures[0].clone();
+    friendly.competition = FixtureCompetition::Friendly;
+    friendly.date = "2033-06-30".to_string();
+    league.fixtures.push(friendly);
+
+    assert!(was_played_since(&league, OPENING_DAY));
 }

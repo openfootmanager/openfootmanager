@@ -5,8 +5,9 @@ use season_harness::divisions::spread_by_division_count;
 use season_harness::worlds::WorldSpec;
 
 /// Enough worlds for the comparison to be about the rule. A one-division nation's spread swings
-/// from 2.0 to 3.5 between seeds. This test first read seeds 1 and 2 only and failed with the rule in
-/// place, at 0.868: those nations open unusually far apart there (2.75 against 2.59 over all twelve).
+/// from about 2 to 3.4 between seeds. This test first read seeds 1 and 2 only and failed with the rule
+/// in place, at 0.868: those nations open unusually far apart there (2.68 against 2.53 over all
+/// twelve).
 /// It reads every seed that was looked at to find that out, and the floor did not move.
 const SEEDS: std::ops::RangeInclusive<u64> = 1..=12;
 
