@@ -1,5 +1,5 @@
 import type { GameStateData, PlayerData, TeamData } from "../../store/gameStore";
-import { createPlayer, createSeasonContext } from "../../test-utils/factories";
+import { createPlayer, createSeasonContext, defaultTeamTraining } from "../../test-utils/factories";
 import { familiarityState } from "./SquadTab.testMocks";
 
 /**
@@ -52,9 +52,7 @@ export const makeTeam = (overrides: Partial<TeamData> = {}): TeamData => ({
   season_expenses: 0,
   formation: "4-4-2",
   play_style: "Balanced",
-  training_focus: "General",
-  training_intensity: "Balanced",
-  training_schedule: "Balanced",
+  ...defaultTeamTraining,
   founded_year: 1900,
   colors: { primary: "#00ff00", secondary: "#ffffff" },
   starting_xi_ids: ["gk1", "d1", "d2", "d3", "d4", "m1", "m2", "m3", "m4", "f1", "f2"],

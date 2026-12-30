@@ -6,7 +6,7 @@ import type { GameStateData, PlayerData, TeamData } from "../../store/gameStore"
 import type { PlayerKnowledge } from "../../services/scoutingService";
 import { ratingTierClass } from "../../lib/ratingTier";
 import TeamProfile from "./TeamProfile";
-import { createSeasonContext } from "../../test-utils/factories";
+import { createSeasonContext, defaultTeamTraining } from "../../test-utils/factories";
 
 vi.mock("../../hooks/usePositionGroups", async () => {
   const { cannedPositionsModule } = await import("../../test-utils/positionTable");
@@ -130,9 +130,7 @@ function createTeam(overrides: Partial<TeamData> = {}): TeamData {
     season_expenses: 0,
     formation: "4-4-2",
     play_style: "Balanced",
-    training_focus: "General",
-    training_intensity: "Balanced",
-    training_schedule: "Balanced",
+    ...defaultTeamTraining,
     founded_year: 1900,
     colors: { primary: "#000000", secondary: "#ffffff" },
     starting_xi_ids: [],
