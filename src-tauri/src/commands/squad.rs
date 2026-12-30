@@ -4,6 +4,7 @@ use serde::de::{DeserializeOwned, IntoDeserializer};
 use std::sync::Arc;
 use tauri::State;
 
+use ofm_core::custom_tactics::parse_play_style;
 use ofm_core::game::Game;
 use ofm_core::match_day_eligibility::validate_starting_xi;
 use ofm_core::player_rating::SLOT_POSITION_UNKNOWN_ERROR;
@@ -20,19 +21,8 @@ fn parse_by_name<T: DeserializeOwned>(name: &str, unknown: &str) -> Result<T, St
     T::deserialize(name.into_deserializer()).map_err(|_: ValueError| unknown.to_string())
 }
 
-fn parse_squad_role(squad_role: &str) -> Option<domain::player::SquadRole> {
-    match squad_role {
-        "Senior" => Some(domain::player::SquadRole::Senior),
-        "Youth" => Some(domain::player::SquadRole::Youth),
-        _ => None,
-    }
-}
-
 /// Sets the user's formation and drops roles the new shape no longer admits.
 fn apply_formation(game: &mut Game, formation: &str) -> Result<(), String> {
-    if ofm_core::player_rating::parse_formation(formation).is_none() {
-        return Err(ofm_core::custom_tactics::INVALID_FORMATION_ERROR.to_string());
-    }
     let team_id = user_team_id(game)?;
 
     // Note: `player.position` is intentionally NOT mutated here. A player's
@@ -103,17 +93,6 @@ fn starter_whose_role_the_slot_refuses(
     (!role_valid_for_position(role, &slot)).then(|| starter.clone())
 }
 
-fn parse_play_style(play_style: &str) -> domain::team::PlayStyle {
-    match play_style {
-        "Attacking" => domain::team::PlayStyle::Attacking,
-        "Defensive" => domain::team::PlayStyle::Defensive,
-        "Possession" => domain::team::PlayStyle::Possession,
-        "Counter" => domain::team::PlayStyle::Counter,
-        "HighPress" => domain::team::PlayStyle::HighPress,
-        _ => domain::team::PlayStyle::Balanced,
-    }
-}
-
 /// A save that rewrote the team's roles also reaches the match waiting at kick-off. A hand-off the
 /// match cannot take is logged, not reported: the save is done, and an error here would roll the
 /// screen back to roles that are no longer the saved ones.
@@ -130,6 +109,7 @@ pub fn set_formation_internal(
     career: Career,
     formation: &str,
 ) -> Result<Game, String> {
+    ofm_core::custom_tactics::formation_lines(formation)?;
     // One step against a role save, a swap or a kick-off: the commit and the hand-off to the match.
     let _operation = crate::application::live_session::operation();
     let game = mutate_active_game_for(state, career, |game| apply_formation(game, formation))?;
@@ -146,7 +126,7 @@ pub fn set_formation_internal(
 ///
 /// With `keep_instructions` (the manager answered "Keep mine", or nothing of theirs would be
 /// replaced) the formation and play style are written in the same one mutation and the manager's own
-/// team instructions are left as they are. Nothing is written if the formation is refused.
+/// team instructions are left as they are. A refused style or formation must leave both untouched.
 pub fn apply_tactic_preset_internal(
     state: &StateManager,
     career: Career,
@@ -154,12 +134,13 @@ pub fn apply_tactic_preset_internal(
     play_style: &str,
     keep_instructions: bool,
 ) -> Result<Game, String> {
+    let style = parse_play_style(play_style)?;
+    ofm_core::custom_tactics::formation_lines(formation)?;
     // One step against a role save, a swap or a kick-off: the commit and the hand-off to the match.
     let _operation = crate::application::live_session::operation();
     let game = mutate_active_game_for(state, career, |game| {
         apply_formation(game, formation)?;
 
-        let style = parse_play_style(play_style);
         let team = user_team_mut(game)?;
         if !keep_instructions {
             team.tactics_phase = ofm_core::ai_tactics::blueprint_for(&style);
@@ -207,14 +188,7 @@ pub fn get_tactics_blueprint_status_internal(
     state: &StateManager,
     play_style: Option<&str>,
 ) -> Result<TacticsBlueprintStatus, String> {
-    let asked_style = play_style
-        .map(|style| {
-            serde_json::from_value::<domain::team::PlayStyle>(serde_json::Value::String(
-                style.to_string(),
-            ))
-            .map_err(|_| ofm_core::custom_tactics::INVALID_PLAY_STYLE_ERROR.to_string())
-        })
-        .transpose()?;
+    let asked_style = play_style.map(parse_play_style).transpose()?;
     state
         .get_game(|game| {
             let team_id = user_team_id(game)?;
@@ -373,9 +347,10 @@ pub fn set_play_style_internal(
     career: Career,
     play_style: &str,
 ) -> Result<Game, String> {
+    let style = parse_play_style(play_style)?;
     mutate_active_game_for(state, career, |game| {
         let team = user_team_mut(game)?;
-        team.play_style = parse_play_style(play_style);
+        team.play_style = style;
 
         Ok(())
     })
@@ -442,24 +417,9 @@ pub fn set_training_internal(
     focus: &str,
     intensity: &str,
 ) -> Result<Game, String> {
+    let training_focus = parse_by_name(focus, UNKNOWN_TRAINING_FOCUS)?;
+    let training_intensity = parse_by_name(intensity, "be.error.unknownTrainingIntensity")?;
     mutate_active_game_for(state, career, |game| {
-        let training_focus = match focus {
-            "Physical" => domain::team::TrainingFocus::Physical,
-            "Technical" => domain::team::TrainingFocus::Technical,
-            "Tactical" => domain::team::TrainingFocus::Tactical,
-            "Defending" => domain::team::TrainingFocus::Defending,
-            "Attacking" => domain::team::TrainingFocus::Attacking,
-            "Recovery" => domain::team::TrainingFocus::Recovery,
-            _ => domain::team::TrainingFocus::Physical,
-        };
-
-        let training_intensity = match intensity {
-            "Low" => domain::team::TrainingIntensity::Low,
-            "Medium" => domain::team::TrainingIntensity::Medium,
-            "High" => domain::team::TrainingIntensity::High,
-            _ => domain::team::TrainingIntensity::Medium,
-        };
-
         let team = user_team_mut(game)?;
         team.training_focus = training_focus;
         team.training_intensity = training_intensity;
@@ -501,14 +461,8 @@ pub fn set_training_schedule_internal(
     career: Career,
     schedule: &str,
 ) -> Result<Game, String> {
+    let training_schedule = parse_by_name(schedule, "be.error.unknownTrainingSchedule")?;
     mutate_active_game_for(state, career, |game| {
-        let training_schedule = match schedule {
-            "Intense" => domain::team::TrainingSchedule::Intense,
-            "Balanced" => domain::team::TrainingSchedule::Balanced,
-            "Light" => domain::team::TrainingSchedule::Light,
-            _ => domain::team::TrainingSchedule::Balanced,
-        };
-
         let team = user_team_mut(game)?;
         team.training_schedule = training_schedule;
 
@@ -543,14 +497,14 @@ pub fn set_training_groups_internal(
 pub fn set_player_training_focus(
     state: State<'_, Arc<StateManager>>,
     player_id: String,
-    focus: Option<String>,
+    focus: Option<serde_json::Value>,
     career_token: u64,
 ) -> Result<Game, String> {
     set_player_training_focus_internal(
         &state,
         Career::Token(career_token),
         &player_id,
-        focus.as_deref(),
+        focus.as_ref(),
     )
 }
 
@@ -558,18 +512,19 @@ pub fn set_player_training_focus_internal(
     state: &StateManager,
     career: Career,
     player_id: &str,
-    focus: Option<&str>,
+    focus: Option<&serde_json::Value>,
 ) -> Result<Game, String> {
+    let training_focus = match focus {
+        None | Some(serde_json::Value::Null) => None,
+        Some(serde_json::Value::String(name)) => Some(parse_by_name(name, UNKNOWN_TRAINING_FOCUS)?),
+        Some(_) => return Err(UNKNOWN_TRAINING_FOCUS.to_string()),
+    };
     info!(
         "[cmd] set_player_training_focus: player={}, focus={:?}",
-        player_id, focus
+        player_id, training_focus
     );
     mutate_active_game_for(state, career, |game| {
         let team_id = user_team_id(game)?;
-
-        let training_focus = focus
-            .map(|name| parse_by_name(name, UNKNOWN_TRAINING_FOCUS))
-            .transpose()?;
 
         if let Some(player) = game
             .players
@@ -605,10 +560,9 @@ pub fn set_player_squad_role_internal(
         "[cmd] set_player_squad_role: player={}, squad_role={}",
         player_id, squad_role
     );
+    let target_role = parse_by_name(squad_role, "be.error.invalidSquadRole")?;
     mutate_active_game_for(state, career, |game| {
         let team_id = user_team_id(game)?;
-        let target_role =
-            parse_squad_role(squad_role).ok_or("be.error.invalidSquadRole".to_string())?;
         let current_date = game.clock.current_date.date_naive();
 
         let player_index = game
@@ -1287,6 +1241,60 @@ mod tests {
             .expect("stored game")
     }
 
+    fn counter_attacking_club() -> StateManager {
+        let state = StateManager::new();
+        let mut game = make_game(make_player("1998-01-01"));
+        let club = &mut game.teams[0];
+        club.play_style = PlayStyle::Counter;
+        club.tactics_phase.width = PitchWidth::Wide;
+        club.tactics_phase.tempo = Tempo::Patient;
+        club.slot_positions = ofm_core::player_rating::formation_slots("4-4-2");
+        club.slot_positions[6] = Position::DefensiveMidfielder;
+        state.set_game(game);
+        state
+    }
+
+    fn assert_tactics_unchanged(state: &StateManager, before: &Team) {
+        let club = stored_team(state);
+        assert_eq!(club.formation, before.formation);
+        assert_eq!(club.play_style, before.play_style);
+        assert_eq!(club.tactics_phase, before.tactics_phase);
+        assert_eq!(club.slot_positions, before.slot_positions);
+        assert_eq!(state.get_game(|game| game.revision), Some(0));
+    }
+
+    /// Given a club playing Counter, when the style is unknown, then all its tactics stay put.
+    #[test]
+    fn an_unknown_play_style_leaves_the_tactics_alone() {
+        let state = counter_attacking_club();
+        let before = stored_team(&state);
+        for style in ["Pressing", "balanced", ""] {
+            let result = set_play_style_internal(&state, Career::Active, style);
+            assert_eq!(
+                result.err().as_deref(),
+                Some("be.error.customTactic.invalidPlayStyle")
+            );
+            assert_tactics_unchanged(&state, &before);
+        }
+    }
+
+    /// Given Counter and custom dials, when a new shape comes with an unknown style,
+    /// then neither choice about keeping instructions changes the tactics.
+    #[test]
+    fn a_preset_with_an_unknown_style_leaves_the_tactics_alone() {
+        let state = counter_attacking_club();
+        let before = stored_team(&state);
+        for keep in [false, true] {
+            let result =
+                apply_tactic_preset_internal(&state, Career::Active, "3-4-3", "Pressing", keep);
+            assert_eq!(
+                result.err().as_deref(),
+                Some("be.error.customTactic.invalidPlayStyle")
+            );
+            assert_tactics_unchanged(&state, &before);
+        }
+    }
+
     /// Given a manager with custom dials
     /// When they pick a tactic preset
     /// Then formation and play style change and the phase blueprint becomes that
@@ -1498,14 +1506,30 @@ mod tests {
     fn set_formation_internal_refuses_a_formation_that_does_not_parse() {
         let state = state_with_custom_dials();
         let before = stored_team(&state).formation;
+        let revision = state.get_game(|game| game.revision);
 
         let result = set_formation_internal(&state, Career::Active, "10-0-0");
+        assert_eq!(state.get_game(|game| game.revision), revision);
 
         assert_eq!(
             result.err(),
             Some("be.error.customTactic.invalidFormation".to_string())
         );
         assert_eq!(stored_team(&state).formation, before);
+    }
+
+    /// Given custom tactics, when the preset has a malformed shape, then no write begins.
+    #[test]
+    fn an_unknown_preset_formation_leaves_the_revision_alone() {
+        let state = counter_attacking_club();
+        let before = stored_team(&state);
+        let result =
+            apply_tactic_preset_internal(&state, Career::Active, "4-x-4-2", "Balanced", false);
+        assert_eq!(
+            result.err().as_deref(),
+            Some("be.error.customTactic.invalidFormation")
+        );
+        assert_tactics_unchanged(&state, &before);
     }
 
     #[test]
@@ -1518,6 +1542,19 @@ mod tests {
         assert_eq!(
             set_formation_internal(&state, Career::Active, "4-3-3").err(),
             Some("be.error.noTeamAssigned".into())
+        );
+    }
+
+    /// Given a senior player, when the requested squad role is unknown, then no write begins.
+    #[test]
+    fn an_unknown_squad_role_keeps_the_player_and_the_revision_in_place() {
+        let state = StateManager::new();
+        state.set_game(make_game(make_player("2008-01-01")));
+        let result = set_player_squad_role_internal(&state, Career::Active, "player-1", "Junior");
+        assert_eq!(result.err().as_deref(), Some("be.error.invalidSquadRole"));
+        assert_eq!(
+            state.get_game(|g| (g.revision, g.players[0].squad_role)),
+            Some((0, SquadRole::Senior))
         );
     }
 
@@ -2091,7 +2128,7 @@ mod tests {
             &state,
             Career::Active,
             "player-2",
-            Some("Technical"),
+            Some(&serde_json::json!("Technical")),
         )
         .expect_err("cross-team player should be rejected");
 
@@ -2113,10 +2150,119 @@ mod tests {
         assert_ne!(user_player.training_focus, Some(TrainingFocus::Technical));
     }
 
+    fn club_in_training() -> StateManager {
+        let state = StateManager::new();
+        let mut game = make_game(make_player("1998-01-01"));
+        let club = &mut game.teams[0];
+        club.training_focus = TrainingFocus::Tactical;
+        club.training_intensity = domain::team::TrainingIntensity::High;
+        club.training_schedule = domain::team::TrainingSchedule::Light;
+        state.set_game(game);
+        state
+    }
+
+    /// Given Tactical at High, when the focus is unknown, then even a valid new intensity stays out.
+    #[test]
+    fn an_unknown_club_focus_leaves_both_settings_alone() {
+        let state = club_in_training();
+        let before = stored_team(&state);
+        for focus in ["Physycal", "physical", ""] {
+            let result = super::set_training_internal(&state, Career::Active, focus, "Low");
+            assert_eq!(
+                result.err().as_deref(),
+                Some("be.error.unknownTrainingFocus")
+            );
+            let club = stored_team(&state);
+            assert_eq!(club.training_focus, before.training_focus);
+            assert_eq!(club.training_intensity, before.training_intensity);
+        }
+    }
+
+    /// Given Tactical at High, when the intensity is unknown, then the club keeps both settings.
+    #[test]
+    fn an_unknown_intensity_leaves_both_settings_alone() {
+        let state = club_in_training();
+        let before = stored_team(&state);
+        for intensity in ["Hihg", "low", ""] {
+            let result =
+                super::set_training_internal(&state, Career::Active, "Recovery", intensity);
+            assert_eq!(
+                result.err().as_deref(),
+                Some("be.error.unknownTrainingIntensity")
+            );
+            let club = stored_team(&state);
+            assert_eq!(club.training_focus, before.training_focus);
+            assert_eq!(club.training_intensity, before.training_intensity);
+        }
+    }
+
+    /// Given a Light week, when the schedule is unknown, then the club keeps its Light week.
+    #[test]
+    fn an_unknown_schedule_leaves_the_training_week_alone() {
+        let state = club_in_training();
+        for schedule in ["Intensive", "balanced", ""] {
+            let result = super::set_training_schedule_internal(&state, Career::Active, schedule);
+            assert_eq!(
+                result.err().as_deref(),
+                Some("be.error.unknownTrainingSchedule")
+            );
+            assert_eq!(
+                stored_team(&state).training_schedule,
+                domain::team::TrainingSchedule::Light
+            );
+        }
+    }
+
+    /// Given a Light week, when the manager picks the usual defaults, then all three apply.
+    #[test]
+    fn the_default_training_values_are_valid_choices() {
+        let state = club_in_training();
+        super::set_training_internal(&state, Career::Active, "Physical", "Medium").unwrap();
+        super::set_training_schedule_internal(&state, Career::Active, "Balanced").unwrap();
+        let club = stored_team(&state);
+        assert_eq!(club.training_focus, TrainingFocus::Physical);
+        assert_eq!(
+            club.training_intensity,
+            domain::team::TrainingIntensity::Medium
+        );
+        assert_eq!(
+            club.training_schedule,
+            domain::team::TrainingSchedule::Balanced
+        );
+    }
+
     fn user_player_focus(state: &StateManager) -> Option<TrainingFocus> {
         state
             .get_game(|game| game.players[0].training_focus.clone())
             .expect("a game")
+    }
+
+    /// Given an individual focus, when the request contains a non-text value, then the focus survives.
+    #[test]
+    fn malformed_focus_values_cannot_clear_a_players_training() {
+        let state = StateManager::new();
+        let mut game = make_game(make_player("2008-01-01"));
+        game.players[0].training_focus = Some(TrainingFocus::Tactical);
+        state.set_game(game);
+        for value in [
+            serde_json::json!(false),
+            serde_json::json!(42),
+            serde_json::json!(["Physical"]),
+            serde_json::json!({"Physical": null}),
+        ] {
+            let result = set_player_training_focus_internal(
+                &state,
+                Career::Active,
+                "player-1",
+                Some(&value),
+            );
+            assert_eq!(
+                result.err().as_deref(),
+                Some("be.error.unknownTrainingFocus")
+            );
+            assert_eq!(state.get_game(|g| g.revision), Some(0));
+            assert_eq!(user_player_focus(&state), Some(TrainingFocus::Tactical));
+        }
     }
 
     /// Given a player with a training focus of his own,
@@ -2134,13 +2280,14 @@ mod tests {
                 &state,
                 Career::Active,
                 "player-1",
-                Some(unknown),
+                Some(&serde_json::json!(unknown)),
             );
             assert_eq!(
                 refused.err().as_deref(),
                 Some("be.error.unknownTrainingFocus"),
                 "{unknown:?}"
             );
+            assert_eq!(state.get_game(|g| g.revision), Some(0));
             assert_eq!(user_player_focus(&state), Some(TrainingFocus::Technical));
         }
     }
@@ -2162,8 +2309,13 @@ mod tests {
             (Some("Recovery"), Some(TrainingFocus::Recovery)),
             (None, None),
         ] {
-            set_player_training_focus_internal(&state, Career::Active, "player-1", sent)
-                .expect("a known focus");
+            set_player_training_focus_internal(
+                &state,
+                Career::Active,
+                "player-1",
+                sent.map(serde_json::Value::from).as_ref(),
+            )
+            .expect("a known focus");
             assert_eq!(user_player_focus(&state), expected, "{sent:?}");
         }
     }

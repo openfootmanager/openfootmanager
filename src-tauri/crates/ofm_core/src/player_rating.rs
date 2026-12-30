@@ -336,7 +336,7 @@ pub fn parse_formation(formation: &str) -> Option<Vec<usize>> {
         .map(|part| part.parse::<usize>().ok())
         .collect::<Option<_>>()?;
     let well_formed = matches!(parts.len(), 3 | 4)
-        && parts.iter().all(|&line| line > 0)
+        && parts.iter().all(|line| (1..=10).contains(line))
         && parts.iter().sum::<usize>() == 10;
     well_formed.then_some(parts)
 }

@@ -23,6 +23,18 @@ pub const INVALID_FORMATION_ERROR: &str = "be.error.customTactic.invalidFormatio
 pub const INVALID_PLAY_STYLE_ERROR: &str = "be.error.customTactic.invalidPlayStyle";
 pub const NOT_FOUND_ERROR: &str = "be.error.customTactic.notFound";
 
+/// Read a submitted formation strictly. Save readers can still lay out a legacy value.
+pub fn formation_lines(formation: &str) -> Result<Vec<usize>, String> {
+    parse_formation(formation).ok_or_else(|| INVALID_FORMATION_ERROR.to_string())
+}
+
+/// Only the domain spelling is a style. Each screen adapts its wire format before this point.
+pub fn parse_play_style(name: &str) -> Result<PlayStyle, String> {
+    use serde::de::{Deserialize, IntoDeserializer, value::Error};
+    PlayStyle::deserialize(name.into_deserializer())
+        .map_err(|_: Error| INVALID_PLAY_STYLE_ERROR.to_string())
+}
+
 /// The longest name kept; longer ones are a mistake rather than a name.
 const MAX_NAME_CHARS: usize = 60;
 
@@ -32,15 +44,8 @@ fn validated(tactic: &CustomTactic) -> Result<CustomTactic, String> {
     if tactic.id.trim().is_empty() || name.is_empty() || name.chars().count() > MAX_NAME_CHARS {
         return Err(NAME_REQUIRED_ERROR.to_string());
     }
-    if parse_formation(&tactic.formation).is_none() {
-        return Err(INVALID_FORMATION_ERROR.to_string());
-    }
-    // `PlayStyle` is the one list of styles: what it can deserialize from is what is allowed.
-    if serde_json::from_value::<PlayStyle>(serde_json::Value::String(tactic.play_style.clone()))
-        .is_err()
-    {
-        return Err(INVALID_PLAY_STYLE_ERROR.to_string());
-    }
+    formation_lines(&tactic.formation)?;
+    parse_play_style(&tactic.play_style)?;
     Ok(CustomTactic {
         id: tactic.id.trim().to_string(),
         name: name.to_string(),
@@ -155,12 +160,8 @@ pub fn apply_custom_tactic(game: &mut Game, id: &str) -> Result<Vec<String>, Str
         .find(|tactic| tactic.id.trim() == id)
         .cloned()
         .ok_or_else(|| NOT_FOUND_ERROR.to_string())?;
-    if parse_formation(&tactic.formation).is_none() {
-        return Err(INVALID_FORMATION_ERROR.to_string());
-    }
-    let play_style: PlayStyle =
-        serde_json::from_value(serde_json::Value::String(tactic.play_style.clone()))
-            .map_err(|_| INVALID_PLAY_STYLE_ERROR.to_string())?;
+    formation_lines(&tactic.formation)?;
+    let play_style = parse_play_style(&tactic.play_style)?;
     let team = managed_team(game)?;
     let team_id = team.id.clone();
     let at_the_club: HashSet<String> = game

@@ -4,10 +4,88 @@
 //! one once (#1656). So an article outlives the season's news for as long as its match is in the
 //! game: anything that deletes news must keep those that [`is_about_a_kept_match`] names.
 
+use std::ops::RangeInclusive;
+
 use crate::end_of_season::is_regenerated_at_rollover;
 use crate::game::Game;
 use domain::league::{Fixture, League, MatchResult};
 use domain::news::NewsArticle;
+
+/// The squad and individual morale effects of a recognised press answer.
+#[derive(Clone)]
+pub struct PressReaction {
+    squad: Option<RangeInclusive<i16>>,
+    player: RangeInclusive<i16>,
+}
+
+impl PressReaction {
+    const ANSWERS: &[(&[&str], Self)] = &[
+        (
+            &[
+                "humble",
+                "fair",
+                "positive",
+                "focused",
+                "grateful",
+                "patience",
+                "appreciate",
+                "understand",
+            ],
+            Self::new(Some(1..=3), 0..=3),
+        ),
+        (
+            &["confident", "ambitious", "shared"],
+            Self::new(Some(2..=5), 0..=3),
+        ),
+        (&["defiant", "frustrated"], Self::new(Some(-2..=2), 0..=3)),
+        (&["curt", "evasive"], Self::new(Some(-3..=0), 0..=3)),
+        (
+            &["accept", "detailed", "apologize"],
+            Self::new(Some(0..=2), 0..=3),
+        ),
+        (&["deflect"], Self::new(Some(-1..=1), -2..=1)),
+        (&["praise"], Self::new(Some(3..=6), 4..=8)),
+        (&["demanding"], Self::new(Some(-2..=3), -3..=4)),
+        (&["brief"], Self::new(None, 0..=3)),
+    ];
+
+    const fn new(squad: Option<RangeInclusive<i16>>, player: RangeInclusive<i16>) -> Self {
+        Self { squad, player }
+    }
+
+    /// Advertise these exact spellings to callers submitting conference answers.
+    pub fn response_ids() -> impl Iterator<Item = &'static str> {
+        Self::ANSWERS
+            .iter()
+            .flat_map(|(ids, _)| ids.iter().copied())
+    }
+
+    /// Resolve every response ID before applying any effects so one unknown answer
+    /// can still cancel the whole conference.
+    pub fn for_answer(response_id: &str) -> Result<Self, &'static str> {
+        Self::ANSWERS
+            .iter()
+            .find(|(ids, _)| ids.contains(&response_id))
+            .map(|(_, reaction)| reaction.clone())
+            .ok_or("be.error.liveMatch.unknownPressAnswer")
+    }
+
+    /// `brief` gives zero without a draw, preserving the seeded sequence for later
+    /// answers and the article.
+    pub fn squad_change(&self, rng: &mut impl rand::Rng) -> i16 {
+        use rand::RngExt;
+        self.squad
+            .clone()
+            .map_or(0, |range| rng.random_range(range))
+    }
+
+    /// After `squad_change`, draw this extra change only for a named player in a
+    /// `player_focus` question.
+    pub fn player_change(&self, rng: &mut impl rand::Rng) -> i16 {
+        use rand::RngExt;
+        rng.random_range(self.player.clone())
+    }
+}
 
 const ID_PREFIX: &str = "press_conf_";
 
@@ -95,5 +173,46 @@ fn match_of_the_day<'a>(
     match (candidates.next(), candidates.next()) {
         (Some(only), None) => Some(*only),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PressReaction;
+
+    /// Given every press answer, when its reaction is resolved, then the squad and
+    /// named player each have their own exact morale bounds, including no squad draw for brief.
+    #[test]
+    fn each_press_answer_keeps_its_squad_and_player_morale_ranges() {
+        let expected = [
+            ("accept", Some(0..=2), 0..=3),
+            ("ambitious", Some(2..=5), 0..=3),
+            ("apologize", Some(0..=2), 0..=3),
+            ("appreciate", Some(1..=3), 0..=3),
+            ("brief", None, 0..=3),
+            ("confident", Some(2..=5), 0..=3),
+            ("curt", Some(-3..=0), 0..=3),
+            ("defiant", Some(-2..=2), 0..=3),
+            ("deflect", Some(-1..=1), -2..=1),
+            ("demanding", Some(-2..=3), -3..=4),
+            ("detailed", Some(0..=2), 0..=3),
+            ("evasive", Some(-3..=0), 0..=3),
+            ("fair", Some(1..=3), 0..=3),
+            ("focused", Some(1..=3), 0..=3),
+            ("frustrated", Some(-2..=2), 0..=3),
+            ("grateful", Some(1..=3), 0..=3),
+            ("humble", Some(1..=3), 0..=3),
+            ("patience", Some(1..=3), 0..=3),
+            ("positive", Some(1..=3), 0..=3),
+            ("praise", Some(3..=6), 4..=8),
+            ("shared", Some(2..=5), 0..=3),
+            ("understand", Some(1..=3), 0..=3),
+        ];
+        assert_eq!(PressReaction::response_ids().count(), expected.len());
+        for (id, squad, player) in expected {
+            let reaction = PressReaction::for_answer(id).unwrap();
+            assert_eq!(reaction.squad, squad, "squad morale for {id}");
+            assert_eq!(reaction.player, player, "player morale for {id}");
+        }
     }
 }

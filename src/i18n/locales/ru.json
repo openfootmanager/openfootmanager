@@ -3029,6 +3029,9 @@
       "managedTeamNotFound": "Управляемая команда не найдена",
       "unknownFacilityType": "Неизвестный тип объекта",
       "unknownTrainingFocus": "Неизвестный фокус тренировок",
+      "unknownTrainingIntensity": "Неизвестная интенсивность тренировок",
+      "unknownTrainingSchedule": "Неизвестное расписание тренировок",
+      "unknownMatchMode": "Неизвестный режим матча",
       "unknownTacticsValue": "Неизвестная тактическая настройка",
       "competitionNotFound": "Соревнование не найдено",
       "liveMatch": {
@@ -3050,10 +3053,12 @@
         "playerNotOnBench": "Игрок не на скамейке запасных",
         "playerNotInStartingXi": "Игрок не в стартовом составе",
         "pressConferenceAlreadyHeld": "Вы уже провели пресс-конференцию об этом матче",
+        "unknownPressAnswer": "Неизвестный ответ на пресс-конференции",
         "pressQuestionAnsweredTwice": "На каждый вопрос пресс-конференции можно ответить только один раз",
         "noCompletedMatch": "Для вашей команды не найдено сыгранных матчей"
       },
       "teamTalk": {
+        "unknownTone": "Неизвестный тон речи перед командой",
         "notAtABreak": "Речь перед командой можно произнести только в перерыве или после матча.",
         "alreadyGiven": "Вы уже произнесли речь для этого момента."
       },

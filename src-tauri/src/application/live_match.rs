@@ -207,6 +207,16 @@ pub fn finish_observed_live_match(
     })
 }
 
+// The commands use lowercase names. The MatchMode variants start with capitals.
+pub(super) fn parse_match_mode(mode: &str) -> Result<MatchMode, String> {
+    match mode {
+        "live" => Ok(MatchMode::Live),
+        "spectator" => Ok(MatchMode::Spectator),
+        "instant" => Ok(MatchMode::Instant),
+        _ => Err("be.error.unknownMatchMode".to_string()),
+    }
+}
+
 pub fn start_live_match_with_identity(
     state: &StateManager,
     career: Career,
@@ -221,11 +231,7 @@ pub fn start_live_match_with_identity(
         "[cmd] start_live_match: fixture={}, mode={}, competition={:?}, fixture_id={:?}",
         fixture_index, mode, competition_id, fixture_id
     );
-    let match_mode = match mode {
-        "spectator" => MatchMode::Spectator,
-        "instant" => MatchMode::Instant,
-        _ => MatchMode::Live,
-    };
+    let match_mode = parse_match_mode(mode)?;
 
     // Everything runs under the game lock (update_game) so a concurrent
     // GUI/MCP write is never clobbered; captures and the live session are

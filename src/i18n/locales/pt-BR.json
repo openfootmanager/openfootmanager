@@ -2994,6 +2994,9 @@
       "managedTeamNotFound": "Time comandado não encontrado",
       "unknownFacilityType": "Tipo de instalação desconhecido",
       "unknownTrainingFocus": "Foco do treino desconhecido",
+      "unknownTrainingIntensity": "Intensidade do treino desconhecida",
+      "unknownTrainingSchedule": "Cronograma de treinos desconhecido",
+      "unknownMatchMode": "Modo de partida desconhecido",
       "unknownTacticsValue": "Configuração tática desconhecida",
       "competitionNotFound": "Competição não encontrada",
       "liveMatch": {
@@ -3015,10 +3018,12 @@
         "playerNotOnBench": "O jogador não está no banco",
         "playerNotInStartingXi": "O jogador não está no time titular",
         "pressConferenceAlreadyHeld": "Você já deu uma coletiva de imprensa sobre esta partida",
+        "unknownPressAnswer": "Resposta desconhecida na coletiva de imprensa",
         "pressQuestionAnsweredTwice": "Cada pergunta da coletiva de imprensa só pode ser respondida uma vez",
         "noCompletedMatch": "Nenhuma partida disputada foi encontrada para o seu time"
       },
       "teamTalk": {
+        "unknownTone": "Tom desconhecido para a preleção",
         "notAtABreak": "A preleção só pode ser feita no intervalo ou depois do jogo.",
         "alreadyGiven": "Você já fez a preleção para este momento."
       },
