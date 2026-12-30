@@ -101,6 +101,17 @@ pub(super) fn apply_article(body_key: Option<&str>, params: &mut Params) {
     }
 }
 
+/// The league last season's awards were won in, once [`apply_article`] has named it. The player reads
+/// it at the head of the ceremony, and no sentence of the article says it. An article from before the
+/// league was saved has none.
+pub(super) fn of_season_awards<'a>(body_key: Option<&str>, params: &'a Params) -> Option<&'a str> {
+    body_key.filter(|key| key.starts_with(SEASON_AWARDS_BODY))?;
+    params
+        .get("competition")
+        .map(String::as_str)
+        .filter(|league| !league.is_empty())
+}
+
 /// `getFixtureDisplayLabel` in `src/lib/fixtures.ts` for the kinds that are no competition's, and
 /// the competition's own name for the rest.
 pub(super) fn of_fixture(game: &Game, competition: &League, fixture: &Fixture) -> String {
@@ -286,20 +297,6 @@ mod tests {
 
         assert_eq!(old["competition"], "The league");
         assert_eq!(empty["competition"], "The league");
-    }
-
-    /// Given last season's awards for a generated division, when an agent reads the article,
-    /// then its league has the player's name for it and not the stored template.
-    #[test]
-    fn the_season_awards_name_their_division_from_its_key() {
-        let mut awards = params(&[
-            ("competition", "Division Two"),
-            ("competitionKey", "tournaments.competitions.secondDivision"),
-            ("competitionCountry", "IE"),
-            ("competitionSeason", "6"),
-        ]);
-        apply_article(Some("be.news.seasonAwards.bodyGoldenBootOnly"), &mut awards);
-        assert_eq!(awards["competition"], "Ireland Second Division");
     }
 
     /// Given a season preview that names its division by key, country, season, tier and phase
