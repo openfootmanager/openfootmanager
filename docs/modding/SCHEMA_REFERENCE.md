@@ -68,6 +68,8 @@ Each step fails until you do the next:
 
 The package manifest. Place this in `package.json` (or any file with `"schema": "world"`). Only one world entity is allowed per package.
 
+The World Editor and `ofm-cli new` write `CC0-1.0` for `license`, `0.3.0` for `gameMinVersion` and the current calendar year for `baseYear`. The Default column describes how the game reads omitted fields in existing files.
+
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `id` | string | yes | — | Stable slug used as the install key. Lowercase letters, numbers, and hyphens only. Example: `"bundesliga-2026"`. Must be unique. |
@@ -106,7 +108,7 @@ You do not have to write this by hand — the World Editor exposes all three fie
   "id": "my-league-2026",
   "name": "My League 2026",
   "version": "1.0.0",
-  "license": "CC-BY-4.0",
+  "license": "CC0-1.0",
   "packageType": "database"
 }
 ```

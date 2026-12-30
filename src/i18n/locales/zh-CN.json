@@ -4621,6 +4621,7 @@
     "worldNamePlaceholder": "例如 英超联赛2026",
     "worldId": "世界ID",
     "worldIdHint": "从名称自动生成 — 用作文件夹名",
+    "idSuggestionFailed": "无法根据此名称生成 ID。",
     "worldAuthor": "作者",
     "worldDesc": "描述",
     "createWorld": "创建世界",

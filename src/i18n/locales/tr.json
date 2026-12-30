@@ -4621,6 +4621,7 @@
     "worldNamePlaceholder": "örn. Premier Lig 2026",
     "worldId": "Dünya ID'si",
     "worldIdHint": "Adından türetilir — klasör adı olarak kullanılır",
+    "idSuggestionFailed": "Bu addan bir kimlik oluşturulamadı.",
     "worldAuthor": "Yazar",
     "worldDesc": "Açıklama",
     "createWorld": "Dünya Oluştur",

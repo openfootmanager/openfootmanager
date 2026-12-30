@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useIdSuggestion } from "./useIdSuggestion";
 import { ArrowLeft, CheckCircle, ImagePlus, X } from "lucide-react";
 import { LabeledInput, LabeledSelect, labelClass } from "./primitives";
 import { useAssetPicker } from "./useAssetPicker";
 import { CountryCombobox } from "../../ui/CountryCombobox";
 import { Spinner } from "../../ui/Spinner";
 import JerseyIcon from "../../ui/JerseyIcon";
-import { PLAY_STYLES, makeRange, normalizePlayStyle, parseRangeBound, toSlug } from "./helpers";
+import { PLAY_STYLES, makeRange, normalizePlayStyle, parseRangeBound } from "./helpers";
 import {
   REPUTATION_MAX,
   deriveTransferBudget,
@@ -47,7 +48,9 @@ export function TeamForm({
   onAssetError,
 }: TeamFormProps) {
   const { t, i18n } = useTranslation();
-  const [idAutoMode, setIdAutoMode] = useState(editingTeamIndex === null && !editingTeam.id);
+  const suggestion = useIdSuggestion(editingTeamIndex === null, editingTeam, (id) =>
+    updateField("id", id),
+  );
   const {
     dataUrl: logoDataUrl,
     pick: pickLogo,
@@ -99,11 +102,6 @@ export function TeamForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingTeamIndex]);
 
-  function handleNameChange(v: string) {
-    updateField("name", v);
-    if (idAutoMode) updateField("id", toSlug(v));
-  }
-
   return (
     <div className="flex gap-6 items-start">
       <div className="flex-1 min-w-0 flex flex-col gap-4">
@@ -124,17 +122,15 @@ export function TeamForm({
           <LabeledInput
             label={t("worldEditor.teamId")}
             value={editingTeam.id}
-            onChange={(v) => {
-              setIdAutoMode(false);
-              updateField("id", v);
-            }}
+            onChange={suggestion.edit}
             placeholder="man-utd"
             help={t("worldEditor.help.teamId")}
           />
+          {suggestion.error}
           <LabeledInput
             label={t("worldEditor.teamName")}
             value={editingTeam.name}
-            onChange={handleNameChange}
+            onChange={(v) => updateField("name", v)}
           />
           <LabeledInput
             label={t("worldEditor.teamShortName")}

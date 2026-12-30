@@ -1,11 +1,12 @@
 import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useIdSuggestion } from "./useIdSuggestion";
 import { LabeledInput, LabeledSelect, labelClass } from "./primitives";
 import { EntityFormShell } from "./shared";
 import { CountryCombobox } from "../../ui/CountryCombobox";
 import { DatePicker } from "../../ui/DatePicker";
 import { Checkbox } from "../../ui/Checkbox";
-import { STAFF_ROLES, COACHING_SPECIALIZATIONS, toSlug } from "./helpers";
+import { STAFF_ROLES, COACHING_SPECIALIZATIONS } from "./helpers";
 import type { StaffDef, TeamDef } from "./types";
 
 const STAFF_ATTR_KEYS = [
@@ -38,23 +39,17 @@ export function StaffForm({
   const { t } = useTranslation();
   const dobLabelId = useId();
   const [useAttributes, setUseAttributes] = useState(editing.attributes !== null);
-  const [idAutoMode, setIdAutoMode] = useState(editingIndex === null && !editing.id);
+  const suggestion = useIdSuggestion(
+    editingIndex === null,
+    { id: editing.id, name: `${editing.firstName} ${editing.lastName}`.trim() },
+    (id) => updateField("id", id),
+  );
 
   useEffect(() => {
     setUseAttributes(editing.attributes !== null);
-    setIdAutoMode(editingIndex === null && !editing.id);
     // Reset only when the selected record changes, not as auto-ID populates editing.id
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingIndex]);
-
-  function handleNameChange(field: "firstName" | "lastName", value: string) {
-    updateField(field, value);
-    if (idAutoMode) {
-      const first = field === "firstName" ? value : editing.firstName;
-      const last = field === "lastName" ? value : editing.lastName;
-      updateField("id", toSlug(`${first}-${last}`) || "");
-    }
-  }
 
   function handleToggleAttributes(checked: boolean) {
     setUseAttributes(checked);
@@ -106,35 +101,27 @@ export function StaffForm({
       isBusy={isBusy}
       onBack={onBack}
       onSave={onSave}
+      saveDisabled={suggestion.pending || (editingIndex === null && !editing.id)}
     >
-      {/* ID */}
-      <div className="flex flex-col gap-1">
-        <label className={labelClass}>{t("worldEditor.staffId")}</label>
-        <div className="flex gap-2 items-center">
-          <input
-            className="flex-1 rounded-lg border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 px-3 py-2 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-400 transition"
-            value={editing.id}
-            onChange={(e) => {
-              setIdAutoMode(false);
-              updateField("id", e.target.value);
-            }}
-            placeholder="e.g. alex-ferguson"
-          />
-        </div>
-      </div>
-
+      <LabeledInput
+        label={t("worldEditor.staffId")}
+        value={editing.id}
+        onChange={suggestion.edit}
+        placeholder="e.g. alex-ferguson"
+      />
+      {suggestion.error}
       {/* Name */}
       <div className="grid grid-cols-2 gap-3">
         <LabeledInput
           label={t("worldEditor.staffFirstName")}
           value={editing.firstName}
-          onChange={(v) => handleNameChange("firstName", v)}
+          onChange={(v) => updateField("firstName", v)}
           placeholder={t("worldEditor.staffFirstName")}
         />
         <LabeledInput
           label={t("worldEditor.staffLastName")}
           value={editing.lastName}
-          onChange={(v) => handleNameChange("lastName", v)}
+          onChange={(v) => updateField("lastName", v)}
           placeholder={t("worldEditor.staffLastName")}
         />
       </div>
