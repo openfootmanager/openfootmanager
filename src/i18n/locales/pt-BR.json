@@ -1057,11 +1057,12 @@
     "todayIs": "Hoje é <strong>{{day}}</strong> — {{type}}.",
     "aTrainingDay": "dia de treino",
     "aRestDay": "dia de descanso",
-    "currentlyTraining": "Treinando atualmente: <strong>{{attrs}}</strong> com intensidade <strong>{{intensity}}</strong>.",
+    "currentlyTraining": "Plano do time: <strong>{{attrs}}</strong> com intensidade <strong>{{intensity}}</strong>.",
     "goalkeepersLabel": "Goleiros",
-    "recoveryNote": "Os jogadores focarão em descanso e recuperação de condição em todos os dias.",
+    "recoveryNote": "As sessões de recuperação melhoram a condição sem causar desgaste físico.",
     "effectiveFocus": "Foco",
-    "trainingAppliedNote": "O treino é aplicado nos dias programados quando você avança o tempo. Dias de descanso proporcionam recuperação total.",
+    "reserveSessions": "Com intensidade Média ou Alta, quem está fora do provável time titular e tem mais de 85% de condição pode treinar em intensidade Alta, até na véspera de um jogo. Evolui mais rápido, mas se cansa mais. Com Baixa, o treino é leve para todos.",
+    "trainingAppliedNote": "Quando você avança o tempo, o time segue a programação, exceto nos dias de jogo. Os dias de descanso ajudam na recuperação.",
     "criticalCondition": "{{count}} jogador(es) em condição crítica (<25%)",
     "exhaustedPlayers": "{{count}} jogador(es) exausto(s) (<40%)",
     "staffAlert": "Alerta da Comissão",
@@ -1103,7 +1104,7 @@
       },
       "Recovery": {
         "label": "Recuperação",
-        "desc": "Dia de descanso — recuperação máxima"
+        "desc": "Recupere a condição sem melhorar os atributos"
       }
     },
     "intensities": {

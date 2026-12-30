@@ -1062,8 +1062,10 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
             .map(|e| e.value)
             .unwrap_or(0.0),
         total_teams: final_standings.len() as u32,
-        season_awards: awards.clone(),
+        season_awards: awards,
     };
+    let awards_article =
+        crate::news::season_awards_article(&summary.season_awards, league, &last_fixture_date);
 
     // 3b. Keep every finished league's award winners while their stats are still there.
     league_awards::record_finished_leagues(game);
@@ -1230,11 +1232,8 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
 
     // 6d. Publish the season awards ceremony article (skipped when no marquee winners)
     // The ceremony is of the user's league, so a manager who follows none has none to read.
-    if shows_a_league
-        && let Some(article) =
-            crate::news::season_awards_article(&awards, season, &last_fixture_date)
-    {
-        game.news.push(article);
+    if shows_a_league {
+        game.news.extend(awards_article);
     }
 
     // 6e. Close the board's forecasts with the real tables, and drop the stints too old to keep.

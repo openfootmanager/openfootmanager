@@ -16,6 +16,7 @@ const DIVISION_CHANGE_SUBJECTS: [&str; 2] =
     ["be.msg.promotion.subject", "be.msg.relegation.subject"];
 const REPORT_COMPETITION_BODY: &str = "be.news.matchReport.reportCompetition.body";
 const SEASON_PREVIEW_BODY: &str = "be.news.seasonPreview.body";
+const SEASON_AWARDS_BODY: &str = "be.news.seasonAwards.";
 
 /// The names with a tier in them, which a split-season division's phase is appended to.
 const TIER_TEMPLATES: [&str; 4] = [
@@ -64,13 +65,16 @@ pub(super) fn apply_message(subject_key: Option<&str>, params: &mut Params) {
     params.insert("division".to_string(), name);
 }
 
-/// A competition's match report and a season preview name their competition the same way
+/// A match report, a season preview and the season awards name their competition the same way
 /// (`normalizeReportCompetitionName`: the key, country, season and, when the article carries them,
 /// the tier and phase). A preview written before it named its division has none, and says "The
 /// league" rather than show a placeholder (`normalizeSeasonPreviewDivision`).
 pub(super) fn apply_article(body_key: Option<&str>, params: &mut Params) {
-    let names_a_competition =
-        body_key == Some(REPORT_COMPETITION_BODY) || body_key == Some(SEASON_PREVIEW_BODY);
+    let names_a_competition = body_key.is_some_and(|key| {
+        key == REPORT_COMPETITION_BODY
+            || key == SEASON_PREVIEW_BODY
+            || key.starts_with(SEASON_AWARDS_BODY)
+    });
     if !names_a_competition {
         return;
     }
@@ -95,6 +99,17 @@ pub(super) fn apply_article(body_key: Option<&str>, params: &mut Params) {
         );
         params.insert("competition".to_string(), league);
     }
+}
+
+/// The league last season's awards were won in, once [`apply_article`] has named it. The player reads
+/// it at the head of the ceremony, and no sentence of the article says it. An article from before the
+/// league was saved has none.
+pub(super) fn of_season_awards<'a>(body_key: Option<&str>, params: &'a Params) -> Option<&'a str> {
+    body_key.filter(|key| key.starts_with(SEASON_AWARDS_BODY))?;
+    params
+        .get("competition")
+        .map(String::as_str)
+        .filter(|league| !league.is_empty())
 }
 
 /// `getFixtureDisplayLabel` in `src/lib/fixtures.ts` for the kinds that are no competition's, and
