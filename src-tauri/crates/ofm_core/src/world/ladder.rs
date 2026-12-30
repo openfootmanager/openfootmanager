@@ -106,21 +106,25 @@ pub(crate) fn parallel_groups<'a>(tables: &[LadderTable<'a>]) -> Vec<Vec<LadderT
 
 /// The level each of `tables` is on, by id, the lower the higher up its pyramid: its priority.
 /// Parallel groups are on one level whatever priorities their author gave them, the highest of
-/// theirs.
+/// theirs. A table in two of them puts both on that level.
 pub fn ladder_levels<'a>(tables: &[LadderTable<'a>]) -> BTreeMap<&'a str, u32> {
     let mut levels: BTreeMap<&str, u32> = tables
         .iter()
         .map(|table| (table.id, table.priority))
         .collect();
-    for group in parallel_groups(tables) {
-        let shared = group.iter().map(|table| table.priority).min();
-        for table in &group {
-            if let (Some(level), Some(shared)) = (levels.get_mut(table.id), shared) {
-                *level = shared.min(*level);
+    let groups = parallel_groups(tables);
+    // Until nothing moves: raising a table raises the other groups it is in.
+    loop {
+        let before = levels.clone();
+        for group in &groups {
+            if let Some(highest) = group.iter().map(|table| levels[table.id]).min() {
+                levels.extend(group.iter().map(|table| (table.id, highest)));
             }
         }
+        if levels == before {
+            return levels;
+        }
     }
-    levels
 }
 
 /// Each ladder table's participant count, keyed by id: the "authored size" that
@@ -273,6 +277,42 @@ mod tests {
             .iter_mut()
             .find(|competition| competition.id == id)
             .unwrap_or_else(|| panic!("{id} should exist"))
+    }
+
+    /// Given three regional groups ranked 1, 2 and 3 below two leagues, the middle one sending clubs
+    ///       up to both and each of the others to one,
+    /// When their levels are read,
+    /// Then all three share the highest: the middle one ties the two pairs together.
+    #[test]
+    fn groups_that_share_a_table_are_on_one_level() {
+        let up_to = |target: &str| Berth {
+            target: target.to_string(),
+            rule: BerthRule::PositionRange { from: 1, to: 1 },
+            fallback_to: None,
+        };
+        let (to_west, to_both, to_east) = (
+            [up_to("west-top")],
+            [up_to("east-top"), up_to("west-top")],
+            [up_to("east-top")],
+        );
+        fn rung<'a>(id: &'a str, priority: u32, berths: &'a [Berth]) -> LadderTable<'a> {
+            LadderTable {
+                id,
+                priority,
+                berths,
+            }
+        }
+
+        let levels = ladder_levels(&[
+            rung("east-top", 0, &[]),
+            rung("west-top", 0, &[]),
+            rung("a", 1, &to_west),
+            rung("b", 2, &to_both),
+            rung("c", 3, &to_east),
+        ]);
+
+        assert_eq!(["a", "b", "c"].map(|id| levels[id]), [1, 1, 1]);
+        assert_eq!(["east-top", "west-top"].map(|id| levels[id]), [0, 0]);
     }
 
     #[test]
