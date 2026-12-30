@@ -84,7 +84,7 @@ only throwaway copies and call nothing.
 
 1. Close the game.
 2. Open the saves folder (`saves` in the folder the table below gives for the system).
-3. In `before-upgrade`, open the folder of the version to go back to. `v26.1` is 0.2.0.
+3. In `before-upgrade`, open the folder of the version to go back to. `v26.1` is 0.2.0. If there is a `v26.1-2` or higher as well, the highest number has the latest play.
 4. Copy the career's file from there into `saves`, replacing the one with the same name. What was
    played since the upgrade is in the file being replaced: move that file elsewhere first to have
    both. If a file with the same name and `-journal` at the end is beside it, move it with it: it
