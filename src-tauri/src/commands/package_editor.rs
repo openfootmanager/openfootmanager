@@ -135,11 +135,7 @@ fn load_project(dir: &str) -> Result<(WorldPackage, Vec<PackageIssue>, Vec<Packa
         .cloned()
     {
         // A refused project has no issue panel. Keep the hint alongside its parse error.
-        if let Some(hint) = warnings.into_iter().find(|warning| {
-            error.code == "be.error.package.invalidEntity"
-                && warning.file == error.file
-                && warning.code == "be.warning.package.unknownFieldSuggestion"
-        }) {
+        if let Some(hint) = spelling_hint(&error, warnings) {
             error.params.push(("file".into(), hint.file));
             error.params.extend(hint.params);
         }
@@ -170,6 +166,27 @@ fn load_project(dir: &str) -> Result<(WorldPackage, Vec<PackageIssue>, Vec<Packa
     let warnings = as_issues(warnings);
     let issues = as_issues(errors);
     Ok((pkg, issues, warnings))
+}
+
+fn spelling_hint(
+    error: &ofm_core::generator::PackageError,
+    warnings: Vec<ofm_core::generator::PackageError>,
+) -> Option<ofm_core::generator::PackageError> {
+    if error.code != "be.error.package.invalidEntity" {
+        return None;
+    }
+    // A missing field is quoted in the diagnostic. Prefer it over an unrelated optional typo,
+    // but keep a same-file suggestion even if the diagnostic format changes.
+    let (_, detail) = error.params.iter().find(|(key, _)| key == "detail")?;
+    warnings
+        .into_iter()
+        .filter(|w| w.file == error.file && w.code == "be.warning.package.unknownFieldSuggestion")
+        .min_by_key(|w| {
+            !w.params.iter().any(|(key, value)| {
+                let leaf = value.rsplit('.').next().unwrap_or(value);
+                key == "suggestion" && detail.contains(&format!("`{leaf}`"))
+            })
+        })
 }
 
 /// Load an existing package directory for editing.
@@ -304,8 +321,8 @@ mod tests {
         (archive, project, legacy)
     }
 
-    /// Given a valid manifest and just one unreadable country, when opening or validating,
-    /// then both refuse the project with the original error and that country's spelling hint.
+    /// Given one unreadable country with both optional and required fields misspelt,
+    /// when opening or validating, then the refusal keeps the hint for the missing name.
     #[test]
     fn a_refused_project_keeps_the_required_field_hint() {
         let dir = temp_project(
@@ -317,7 +334,7 @@ mod tests {
                 ),
                 (
                     "z.json",
-                    r#"{"schema":"country","id":"ENG","nmae":"England"}"#,
+                    r#"{"schema":"country","id":"ENG","confedration":"europe","nmae":"England"}"#,
                 ),
             ],
         );
