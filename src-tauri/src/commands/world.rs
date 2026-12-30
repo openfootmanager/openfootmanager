@@ -48,7 +48,7 @@ pub fn export_world_database_internal(
             TEAM_COUNT_PARAM,
             game.teams.len(),
         ),
-        teams: game.teams.clone(),
+        teams: ofm_core::transfers::teams_for_world_snapshot(&game),
         players: game.players.clone(),
         staff: game.staff.clone(),
         managers,
@@ -797,6 +797,51 @@ mod tests {
         assert!(!manifest.world_id.is_empty());
         assert!(raw_json.get("shards").is_some());
         assert!(raw_json.get("compatibility").is_some());
+    }
+
+    /// Given a purchase, a sale and an agreed fee, when the world is exported
+    /// without the journal, then its opening limit reflects only settled fees
+    /// and the career keeps its own limit.
+    #[test]
+    fn a_world_snapshot_preserves_unspent_transfer_room() {
+        use ofm_core::finances::{post, CashKind};
+
+        let dir = TempCommandDir::new();
+        let state = StateManager::new();
+        let mut game = make_game();
+        game.teams[0].transfer_budget = 500_000;
+        let today = game.clock.current_date.date_naive();
+        post(
+            &mut game,
+            "team-1",
+            -300_000,
+            CashKind::TransferFeeOut,
+            today,
+        )
+        .unwrap();
+        post(&mut game, "team-1", 100_000, CashKind::TransferFeeIn, today).unwrap();
+        let mut seller = game.teams[0].clone();
+        seller.id = "team-2".into();
+        game.teams.push(seller);
+        game.players[0].team_id = Some("team-2".into());
+        game.players[0].transfer_offers.push(
+            serde_json::from_value(serde_json::json!({
+                "id": "agreed", "from_team_id": "team-1", "fee": 80_000, "wage_offered": 500,
+                "date": "2026-07-01", "status": "PendingRegistration"
+            }))
+            .unwrap(),
+        );
+        state.set_game(game);
+
+        let path = export_world_database_internal(&state, &dir.path().join("world.json")).unwrap();
+        let world = load_world_from_path(Path::new(&path)).unwrap();
+
+        assert_eq!(world.teams[0].transfer_budget, 300_000);
+        assert_eq!(world.players[0].transfer_offers[0].fee, 80_000);
+        assert_eq!(
+            state.get_game(|live| live.teams[0].transfer_budget),
+            Some(500_000)
+        );
     }
 
     /// Given a game whose managers and retired players have been archived
