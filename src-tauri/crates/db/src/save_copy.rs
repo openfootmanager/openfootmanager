@@ -770,7 +770,16 @@ fn roll_back_on_a_copy(
         discard_staging(&staging);
         return Err(SnapshotFailure::InUse);
     }
-    if roll_back_cut_short_write(&staging).is_err() {
+    #[cfg(test)]
+    test_cleared_away::at(test_cleared_away::Moment::ToRollBack, &staging);
+    let rolled_back = roll_back_cut_short_write(&staging);
+    // Asked last: the journal is only cleared away after the copy, so it was there for a copy that
+    // still is.
+    if !staging.exists() {
+        discard_staging(&staging);
+        return Err(CLEARED_AWAY);
+    }
+    if rolled_back.is_err() {
         discard_staging(&staging);
         return Err(SnapshotFailure::CopyFailed);
     }
@@ -869,18 +878,24 @@ pub(crate) fn is_hot_journal(journal: &Path) -> std::io::Result<bool> {
 }
 
 /// Roll back the write cut short in the staged copy, using the journal copied beside it, the way
-/// SQLite does when it next reads a database with a hot journal. Never run on a source file.
+/// SQLite does when it next reads a database with a hot journal. Never run on a source file. A copy
+/// that is not there is not made: SQLite would take an empty file for a sound database.
 fn roll_back_cut_short_write(staging: &Path) -> Result<(), rusqlite::Error> {
-    let conn = rusqlite::Connection::open(staging)?;
-    conn.query_row("SELECT count(*) FROM sqlite_master", [], |_| Ok(()))?;
+    let journal = sidecar(staging, "-journal");
+    if !journal.exists() {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    let conn = Connection::open_with_flags(staging, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    let tables: i64 = conn.query_row("SELECT count(*) FROM sqlite_master", [], |row| row.get(0))?;
     drop(conn);
-    if sidecar(staging, "-journal").exists() {
+    if tables == 0 || journal.exists() {
         return Err(rusqlite::Error::InvalidQuery);
     }
     Ok(())
 }
 
-/// Remove a staged copy and the journal staged beside it.
+/// Remove a staged copy and then the journal staged beside it, in that order: the copy without its
+/// journal would pass for a whole one.
 pub(crate) fn discard_staging(staging: &Path) {
     remove_leftover(staging);
     remove_leftover(&sidecar(staging, "-journal"));
@@ -1179,6 +1194,8 @@ mod test_cleared_away {
     pub(super) enum Moment {
         Underway,
         Finished,
+        /// Copied with the journal of a write cut short, which is still to be rolled back.
+        ToRollBack,
     }
 
     thread_local! {
@@ -4131,6 +4148,53 @@ pub(crate) mod tests {
             assert_eq!(copied, Err(SnapshotFailure::InUse));
             assert_eq!(fs::read_dir(destination.path()).unwrap().count(), 0);
         }
+    }
+
+    /// Given a save whose last write was cut short, copied with its journal
+    /// When another window clears both away before that write is rolled back on the copy
+    /// Then the save is in use, and no empty database takes the copy's place.
+    #[test]
+    fn a_copy_cleared_away_before_its_rollback_says_the_save_is_in_use() {
+        let source = tempfile::tempdir().unwrap();
+        let destination = tempfile::tempdir().unwrap();
+        let files = stable_saves(source.path(), &["Cut Short"]);
+        let save = source.path().join(&files[0]);
+        write_cut_short(&save);
+        test_cleared_away::install(test_cleared_away::Moment::ToRollBack);
+
+        let copied = consistent_copy(&save, destination.path(), &files[0]);
+
+        assert_eq!(copied, Err(SnapshotFailure::InUse));
+        assert_eq!(fs::read_dir(destination.path()).unwrap().count(), 0);
+    }
+
+    /// Given a copy that is gone, one whose journal is gone, and one that is empty
+    /// When the write cut short is to be rolled back on each
+    /// Then each is refused, and none is made anew.
+    #[test]
+    fn a_rollback_needs_the_copy_its_journal_and_what_they_hold() {
+        let dir = tempfile::tempdir().unwrap();
+        let files = stable_saves(dir.path(), &["Cut Short"]);
+        let save = dir.path().join(&files[0]);
+        write_cut_short(&save);
+        let journal = sidecar(&save, "-journal");
+        let (half, hot) = (fs::read(&save).unwrap(), fs::read(&journal).unwrap());
+
+        fs::remove_file(&save).unwrap();
+        assert!(roll_back_cut_short_write(&save).is_err());
+        assert!(!save.exists());
+
+        fs::write(&save, &half).unwrap();
+        fs::remove_file(&journal).unwrap();
+        assert!(roll_back_cut_short_write(&save).is_err());
+
+        fs::write(&save, b"").unwrap();
+        fs::write(&journal, b"").unwrap();
+        assert!(roll_back_cut_short_write(&save).is_err());
+
+        fs::write(&save, &half).unwrap();
+        fs::write(&journal, &hot).unwrap();
+        assert!(roll_back_cut_short_write(&save).is_ok());
     }
 
     /// How far a backup of 1,000 pages is with `copied` of them copied.

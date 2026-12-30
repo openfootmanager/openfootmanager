@@ -444,12 +444,10 @@ fn discard_unfinished(folder: &Path, file_name: &str) {
     };
     for entry in entries.filter_map(Result::ok) {
         if entry.file_type().is_ok_and(|kind| kind.is_file())
-            && entry
-                .file_name()
-                .to_str()
-                .is_some_and(|name| is_staging_name(name, file_name))
+            && let Some(name) = entry.file_name().to_str()
+            && is_staging_name(name, file_name)
         {
-            remove(&entry.path());
+            discard_staging(&folder.join(name.strip_suffix("-journal").unwrap_or(name)));
         }
     }
 }
