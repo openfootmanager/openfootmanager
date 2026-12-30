@@ -44,9 +44,17 @@ fn upgrade_by(
     migrations: &Migrations<'_>,
     conn: &mut Connection,
 ) -> Result<(), rusqlite_migration::Error> {
-    let upgraded = migrations
-        .to_latest(conn)
-        .and_then(|()| crate::league_stats_upgrade::backfill(conn).map_err(Into::into));
+    // The last migration ends with this backfill, so only a save that needs none can lack it. Once
+    // migrations are committed, nothing may fail: the player would be told that nothing changed.
+    let on_the_latest_tables = conn
+        .pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
+        .is_ok_and(|version| version == MIGRATION_COUNT as i64);
+    let upgraded = migrations.to_latest(conn).and_then(|()| {
+        if on_the_latest_tables {
+            crate::league_stats_upgrade::backfill(conn)?;
+        }
+        Ok(())
+    });
     if upgraded.is_err() {
         put_back_what_was_there(conn);
     }
@@ -777,6 +785,28 @@ mod tests {
 
         assert!(std::fs::read(&path).unwrap() == before, "the file changed");
         before_upgrade::assert_one_copy_holds(&path, &before);
+    }
+
+    /// Given an older save whose players can't be written to from the end of the migrations on
+    /// When it is upgraded
+    /// Then it is: once the migrations are committed, nothing is left that could fail.
+    #[test]
+    fn nothing_can_fail_after_the_migrations() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut conn = Connection::open(save_with_unsplit_league_stats(dir.path())).unwrap();
+        let ((_, last), others) = MIGRATIONS.split_last().unwrap();
+        let mut migrations: Vec<M> = others.iter().map(|(_, sql)| M::up(sql)).collect();
+        migrations.push(M::up_with_hook(last, |upgrade: &rusqlite::Transaction| {
+            upgrade.execute_batch(
+                "CREATE TRIGGER refused BEFORE UPDATE ON players
+                 BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+            )?;
+            Ok(())
+        }));
+
+        let upgraded = upgrade_by(&Migrations::new(migrations), &mut conn);
+
+        assert_eq!(upgraded, Ok(()));
     }
 
     fn write_from_another_window(path: &Path) {
