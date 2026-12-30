@@ -94,6 +94,58 @@ fn a_veteran_finishes_his_own_league_before_retiring() {
     assert!(game.world_history.departed_contenders.is_empty());
 }
 
+/// Given a contracted 32-year-old in a running league, when the user rolls over,
+/// then he keeps his first chance to defer retirement for a later season.
+#[test]
+fn a_player_of_32_keeps_his_first_retirement_deferral() {
+    let mut game = spring();
+    let mut forward = make_player("forward", "Forward", "bra-a", Position::Forward);
+    forward.date_of_birth = "1994-01-01".into();
+    forward.stage_contract_end(Some("2029-06-30".into()));
+    game.players.push(forward);
+
+    advance_to_next_season(&mut game).unwrap();
+
+    assert!(!player(&game, "forward").season_stints.retirement_deferred);
+}
+
+/// Given contracted 33-year-olds whose league has a postponed match,
+/// when the second rollover reviews them, then a survivor can defer again at the third.
+#[test]
+fn a_veteran_who_plays_on_after_review_can_defer_retirement_again() {
+    let mut game = spring();
+    game.competitions[2].fixtures[1].date = "2028-08-15".into();
+    // The retirement roll hashes the id and season. Let the rollover pick a
+    // survivor so the test does not depend on a particular hash implementation.
+    let ids: Vec<_> = (0..12).map(|n| format!("veteran-{n}")).collect();
+    for id in &ids {
+        let mut forward = make_player(id, id, "bra-a", Position::Forward);
+        forward.date_of_birth = "1993-01-01".into();
+        forward.stage_contract_end(Some("2029-06-30".into()));
+        game.players.push(forward);
+    }
+    advance_to_next_season(&mut game).unwrap();
+    for id in &ids {
+        assert!(player(&game, id).season_stints.retirement_deferred);
+    }
+
+    following_spring(&mut game);
+    let reviewed = game
+        .players
+        .iter()
+        .find(|p| ids.contains(&p.id))
+        .expect("at least one of the twelve contracted veterans must play on at 34");
+    assert_eq!(reviewed.contract_end(), Some("2029-06-30"));
+    assert!(!reviewed.season_stints.retirement_deferred);
+    let survivor = reviewed.id.clone();
+
+    play_out(&mut game, "eng-1");
+    play_out(&mut game, "eng-2");
+    game.clock.current_date = Utc.with_ymd_and_hms(2028, 5, 20, 12, 0, 0).unwrap();
+    advance_to_next_season(&mut game).unwrap();
+    assert!(player(&game, &survivor).season_stints.retirement_deferred);
+}
+
 /// Given a veteran selected by the hosts at the May rollover, when his club
 /// plays its final league fixture before the World Cup, then he is still available.
 #[test]
