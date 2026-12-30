@@ -64,6 +64,30 @@ it("shows a translated message when the conference arguments cannot be read", as
   expect(update).not.toHaveBeenCalled();
 });
 
+/** Given a temporary failure, when the manager retries, then the same answers are sent and the conference finishes once. */
+it("retries a failed submission without losing the answers", async () => {
+  await i18nReady;
+  const game = makeGameState();
+  const submit = vi.mocked(invoke).mockClear();
+  submit.mockRejectedValueOnce("Connection lost").mockResolvedValueOnce({ game, morale_delta: 2 });
+  const { finish, update } = answerQuestions();
+  await screen.findByRole("alert");
+  fireEvent.click(screen.getByRole("button", { name: "match.leaveConference" }));
+  await waitFor(() => expect(finish).toHaveBeenCalledOnce());
+  expect(submit).toHaveBeenCalledTimes(2);
+  expect(submit).toHaveBeenLastCalledWith(
+    "submit_press_conference",
+    expect.objectContaining({
+      answers: ["humble", "praise", "detailed", "grateful", "focused"].map((response_id) =>
+        expect.objectContaining({ response_id }),
+      ),
+    }),
+  );
+  expect(submit.mock.calls[1]).toEqual(submit.mock.calls[0]);
+  expect(update).toHaveBeenCalledWith(game);
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
 /** Given five answers, when the conference succeeds, then the manager leaves with the updated game. */
 it("finishes the conference after the answers are accepted", async () => {
   const game = makeGameState();

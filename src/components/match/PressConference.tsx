@@ -5,9 +5,7 @@ import type { GameStateData } from "../../store/gameStore";
 import type { MatchSnapshot } from "./types";
 import { Badge, Button, ThemeToggle } from "../ui";
 import { ChevronRight, Mic, MessageSquare } from "lucide-react";
-import { extractErrorMessage } from "../../utils/errorText";
-import { resolveCommandError } from "../../utils/backendI18n";
-import { invokeForCareer } from "../../services/careerInvoke";
+import { usePressConference, type PressQuestion, type PressResponse } from "./usePressConference";
 
 interface PressConferenceProps {
   snapshot: MatchSnapshot;
@@ -15,37 +13,6 @@ interface PressConferenceProps {
   userSide: "Home" | "Away";
   onFinish: () => void;
   onGameUpdate?: (game: GameStateData) => void;
-}
-
-interface PressQuestion {
-  id: string;
-  journalist: string;
-  outlet: string;
-  question: string;
-  responses: PressResponse[];
-}
-
-interface PressResponse {
-  id: string;
-  tone: string;
-  text: string;
-  textKey: string;
-  textParams?: Record<string, string>;
-}
-
-interface AnswerPayload {
-  question_id: string;
-  response_id: string;
-  response_tone: string;
-  response_text: string;
-  response_text_key: string;
-  response_text_params?: Record<string, string>;
-  question_text: string;
-  player_id?: string;
-}
-
-interface PlayerFocusQuestion extends PressQuestion {
-  playerId?: string;
 }
 
 function response(
@@ -75,7 +42,7 @@ function generateQuestions(
   userSide: "Home" | "Away",
   _gameState: GameStateData,
   t: TFunction,
-): PlayerFocusQuestion[] {
+): PressQuestion[] {
   const userScore = userSide === "Home" ? snapshot.home_score : snapshot.away_score;
   const oppScore = userSide === "Home" ? snapshot.away_score : snapshot.home_score;
   const oppName = userSide === "Home" ? snapshot.away_team.name : snapshot.home_team.name;
@@ -83,7 +50,7 @@ function generateQuestions(
   const isWin = userScore > oppScore;
   const isLoss = userScore < oppScore;
 
-  const questions: PlayerFocusQuestion[] = [];
+  const questions: PressQuestion[] = [];
 
   // 1. Result question
   questions.push({
@@ -170,7 +137,7 @@ function generateQuestions(
   });
 
   // 4. Fan/atmosphere question (contextual)
-  const fanQuestions: PlayerFocusQuestion[] = [
+  const fanQuestions: PressQuestion[] = [
     {
       id: "fans",
       journalist: "James O'Brien",
@@ -226,71 +193,17 @@ export default function PressConference({
 }: PressConferenceProps) {
   const { t } = useTranslation();
   const [questions] = useState(() => generateQuestions(snapshot, userSide, gameState, t));
-  const [currentIdx, setCurrentIdx] = useState(0);
-  const [answers, setAnswers] = useState<Record<string, string>>({});
-  const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-
-  const currentQ = questions[currentIdx];
-  const isLastQuestion = currentIdx === questions.length - 1;
-  const hasAnswered = currentQ ? !!answers[currentQ.id] : false;
-
-  const handleAnswer = (responseId: string) => {
-    if (!currentQ) return;
-    setAnswers((prev) => ({ ...prev, [currentQ.id]: responseId }));
-  };
-
-  const submitToBackend = async () => {
-    setError(null);
-    setSubmitting(true);
-    try {
-      const payloads: AnswerPayload[] = questions
-        .map((q) => {
-          const rid = answers[q.id];
-          const resp = q.responses.find((r) => r.id === rid);
-          return {
-            question_id: q.id,
-            response_id: rid || "",
-            response_tone: resp?.tone || "",
-            response_text: resp?.text || "",
-            response_text_key: resp?.textKey || "",
-            response_text_params: resp?.textParams,
-            question_text: q.question,
-            player_id: (q as PlayerFocusQuestion).playerId || "",
-          };
-        })
-        .filter((p) => p.response_id);
-
-      const result = await invokeForCareer<{
-        game: GameStateData;
-        morale_delta: number;
-      }>("submit_press_conference", {
-        answers: payloads,
-      });
-      if (result.game && onGameUpdate) {
-        onGameUpdate(result.game);
-      }
-    } catch (err) {
-      setError(resolveCommandError(err));
-      // An unknown answer can be on any page. Keep the answers for a transient failure.
-      if (extractErrorMessage(err) === "be.error.liveMatch.unknownPressAnswer") {
-        setAnswers({});
-        setCurrentIdx(0);
-      }
-      return;
-    } finally {
-      setSubmitting(false);
-    }
-    onFinish();
-  };
-
-  const handleNext = () => {
-    if (isLastQuestion) {
-      submitToBackend();
-    } else {
-      setCurrentIdx((prev) => prev + 1);
-    }
-  };
+  const {
+    currentIdx,
+    currentQ,
+    isLastQuestion,
+    hasAnswered,
+    answers,
+    error,
+    submitting,
+    handleAnswer,
+    handleNext,
+  } = usePressConference(questions, onFinish, onGameUpdate);
 
   const userTeamName = userSide === "Home" ? snapshot.home_team.name : snapshot.away_team.name;
 
