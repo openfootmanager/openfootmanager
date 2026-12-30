@@ -1,7 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
-use rusqlite_migration::{M, Migrations};
+use rusqlite::Transaction;
+use rusqlite_migration::{HookResult, M, Migrations};
 
 /// Number of migrations defined.
 pub const MIGRATION_COUNT: usize = MIGRATIONS.len();
@@ -334,7 +335,31 @@ pub(crate) fn first_layout_difference(
 }
 
 pub fn all_migrations() -> Migrations<'static> {
-    Migrations::new(MIGRATIONS.iter().map(|(_, sql)| M::up(sql)).collect())
+    let last = MIGRATIONS.len() - 1;
+    Migrations::new(
+        MIGRATIONS
+            .iter()
+            .enumerate()
+            .map(|(index, (_, sql))| {
+                if index == last {
+                    M::up_with_hook(sql, finish_upgrade)
+                } else {
+                    M::up(sql)
+                }
+            })
+            .collect(),
+    )
+}
+
+/// The part of an upgrade that SQL alone cannot do. It runs in the migrations' own transaction, so
+/// a save is brought all the way to this build's format or not changed at all: a disk that fills
+/// here leaves the file as it was, as the player is told. After the last migration, since it reads
+/// through repositories that expect the latest tables.
+fn finish_upgrade(upgrade: &Transaction) -> HookResult {
+    // The version is written last, so this is still the one the save came with.
+    let came_from = upgrade.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    crate::game_database::mark_missing_weak_foot(upgrade, came_from)?;
+    crate::league_stats_upgrade::backfill_pending(upgrade)
 }
 
 #[cfg(test)]
