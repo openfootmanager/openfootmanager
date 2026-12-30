@@ -401,6 +401,7 @@ pub(crate) fn buyer_counter_offer_ceiling(
     ceiling.min(transfer_fee_ceiling(
         buyer_team,
         committed_transfer_fees(game, &buyer_team.id),
+        settled_transfer_spend(game, &buyer_team.id),
     ))
 }
 pub(crate) fn transfer_outcome(
@@ -451,7 +452,7 @@ pub fn project_transfer_bid_financial_impact(
 
     // Even if the contract end cannot be represented, the buyer can estimate his ask.
     // Using the seller's current wage here would also reveal it through the projected bill.
-    let standard_terms = buyers_standard_terms(game, player, &team.id).ok();
+    let standard_terms = buyers_standard_terms(game, player, &team.id, 0).ok();
     let incoming_wage = i64::from(standard_terms.as_ref().map_or_else(
         || crate::contracts::expected_wage(player, team, game.clock.current_date.date_naive()),
         |(_, wage, _)| *wage,
@@ -621,8 +622,13 @@ fn prepare_outgoing_bid(
         .find(|t| t.id == user_team_id)
         .ok_or("be.error.managedTeamNotFound")?;
 
-    fee_block(my_team, fee, committed_transfer_fees(game, &my_team.id))
-        .map_err(|block| block.error_key().to_string())?;
+    fee_block(
+        my_team,
+        fee,
+        committed_transfer_fees(game, &my_team.id),
+        settled_transfer_spend(game, &my_team.id),
+    )
+    .map_err(|block| block.error_key().to_string())?;
 
     let owner_team = game
         .teams
@@ -692,8 +698,9 @@ fn agree_outgoing_transfer(
         TransferOfferStatus::PendingRegistration
     };
     let registration_date = (!register_immediately).then_some(registration_date_string.clone());
+    let agreed_wage = purchase_agreement_wage(game, player_id, &user_team_id);
     let offer_id = if let Some(p) = game.players.iter_mut().find(|p| p.id == player_id) {
-        upsert_transfer_offer(
+        let offer = upsert_transfer_offer(
             p,
             &user_team_id,
             fee,
@@ -703,15 +710,22 @@ fn agree_outgoing_transfer(
             round,
             None,
             registration_date,
-        )
-        .id
-        .clone()
+        );
+        stamp_offer_wage(offer, agreed_wage);
+        offer.id.clone()
     } else {
         return Err("be.error.playerNotFound".into());
     };
 
     if register_immediately {
-        execute_transfer(game, player_id, &user_team_id, &owner_team_id, fee)?;
+        execute_transfer(
+            game,
+            player_id,
+            &user_team_id,
+            &owner_team_id,
+            fee,
+            agreed_wage,
+        )?;
         close_open_offers_after_sale(game, player_id, &user_team_id, fee, Some(&offer_id))?;
     } else {
         reserve_player_for_pending_transfer(game, player_id, &offer_id)?;
@@ -884,11 +898,13 @@ pub fn respond_to_offer(
         registration_date_string,
         openness_score,
     } = prepare_incoming_response(game, player_id, offer_id, accept)?;
+    let agreed_wage = accept.then(|| purchase_agreement_wage(game, player_id, &from_team_id));
     // Update offer status
     if let Some(p) = game.players.iter_mut().find(|p| p.id == player_id)
         && let Some(o) = p.transfer_offers.iter_mut().find(|o| o.id == offer_id)
     {
-        if accept {
+        if let Some(wage) = agreed_wage {
+            stamp_offer_wage(o, wage);
             o.status = if register_immediately {
                 TransferOfferStatus::Accepted
             } else {
@@ -910,7 +926,14 @@ pub fn respond_to_offer(
 
     if accept {
         if register_immediately {
-            execute_transfer(game, player_id, &from_team_id, &user_team_id, fee)?;
+            execute_transfer(
+                game,
+                player_id,
+                &from_team_id,
+                &user_team_id,
+                fee,
+                agreed_wage.unwrap_or(0),
+            )?;
             close_open_offers_after_sale(game, player_id, &from_team_id, fee, Some(offer_id))?;
         } else {
             reserve_player_for_pending_transfer(game, player_id, offer_id)?;
@@ -1000,6 +1023,7 @@ fn prepare_incoming_response(
             buyer_team,
             fee,
             committed_transfer_fees(game, &buyer_team.id),
+            settled_transfer_spend(game, &buyer_team.id),
         )
         .map_err(|block| {
             if register_immediately
@@ -1033,6 +1057,9 @@ pub fn counter_offer(
 ) -> Result<TransferNegotiationOutcome, String> {
     expire_stale_transfer_offers(game);
     let context = prepare_incoming_counter(game, player_id, offer_id, requested_fee)?;
+    let agreed_wage = context
+        .accepted
+        .then(|| purchase_agreement_wage(game, player_id, &context.buyer_team_id));
     let offer = game
         .players
         .iter_mut()
@@ -1047,7 +1074,8 @@ pub fn counter_offer(
     offer.last_manager_fee = Some(requested_fee);
     offer.negotiation_round = context.round;
     offer.registration_date = None;
-    if context.accepted {
+    if let Some(wage) = agreed_wage {
+        stamp_offer_wage(offer, wage);
         offer.fee = requested_fee;
         offer.suggested_counter_fee = None;
         offer.status = if context.register_immediately {
@@ -1135,8 +1163,11 @@ fn prepare_incoming_counter(
     let (tension, patience) = transfer_negotiation_metrics(round, stalled, respected_signal);
     let counter_ceiling =
         buyer_counter_offer_ceiling(game, current_date, player, offer.fee, buyer_team);
-    let budget_cap =
-        transfer_fee_ceiling(buyer_team, committed_transfer_fees(game, &buyer_team.id));
+    let budget_cap = transfer_fee_ceiling(
+        buyer_team,
+        committed_transfer_fees(game, &buyer_team.id),
+        settled_transfer_spend(game, &buyer_team.id),
+    );
     let goodwill_margin = if respected_signal { 50_000 } else { 0 };
     let accepted = requested_fee
         <= counter_ceiling
@@ -1195,6 +1226,7 @@ fn complete_incoming_counter(
             &buyer_team_id,
             &user_team_id,
             requested_fee,
+            wage_on_offer(game, player_id, offer_id),
         )?;
         close_open_offers_after_sale(
             game,
@@ -1311,7 +1343,7 @@ mod acceptance_tests {
         let preview = |game: &Game| {
             project_transfer_bid_financial_impact(game, "player-award", 600_000).unwrap()
         };
-        assert!(buyers_standard_terms(&game, &game.players[0], "team1").is_err());
+        assert!(buyers_standard_terms(&game, &game.players[0], "team1", 0).is_err());
 
         let before = preview(&game);
         game.players[0].stage_wage(73_451);
@@ -1457,6 +1489,30 @@ mod acceptance_tests {
     #[test]
     fn an_accepted_deferred_counter_notifies_the_seller() {
         incoming(true, true);
+    }
+
+    /// Given a closed window, when the buyer accepts the seller's counter,
+    /// then that offer keeps the wage the buyer would pay today.
+    #[test]
+    fn a_deferred_counter_keeps_the_buyers_wage() {
+        let mut game = acceptance_game("team1", true);
+        let id = incoming_transfer(&mut game);
+        let expected = crate::contracts::expected_wage(
+            &game.players[0],
+            &game.teams[1],
+            game.clock.current_date.date_naive(),
+        );
+        assert!(expected > 0);
+
+        counter_offer(&mut game, "player-award", &id, 650_001).unwrap();
+
+        let offer = game.players[0]
+            .transfer_offers
+            .iter()
+            .find(|offer| offer.id == id)
+            .unwrap();
+        assert_eq!(offer.status, TransferOfferStatus::PendingRegistration);
+        assert_eq!(offer.wage_offered, expected);
     }
 
     /// The user's accepting an AI bid of 600,000 while the window is open, after the bidder's

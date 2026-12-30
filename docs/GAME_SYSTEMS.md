@@ -499,14 +499,16 @@ Club cash is an append-only journal (`post` / `post_all`). `Team.finance` is a c
 
 | Field | Description |
 |-------|-------------|
-| `finance` | Cached cash balance (can be negative) |
+| `finance` | Cached cash balance (can be negative). Cash moves only through the journal. |
 | `wage_budget` | Cap on committed weekly wages (player + staff, loan-split): a club's bill may reach 110% of it and no further, and a club already past that may keep or lower the bill it has but not raise it, the same for the player's club and every AI club, except that a deal the club needs to keep its squad at the floor in a position group may take the bill past the cap (the squad-floor waiver: `contract_wage_policy::verdict_for_bills` allows it after the cap check fails, and it is the only way past the cap). An AI club's budget is set again at each season's end, after the squad turnover, by the rule world generation used (its bill over 93-95% usage by reputation) from what its active players are worth at their ratings and ages and its staff's wages (`ai_wage_budget`; a loaned player is split between borrower and parent as the bill splits him). The player's club's budget is not restamped from its squad: the finance lever sets it. At every season's end every club's budget also follows what the club earns (`wage_budget_income`): it is the lower of its ceiling (an AI club's squad figure above; the player's own budget, so income never raises it) and the higher of 85% of the club's weekly income over the last 52 weeks and 90% of the budget it had, so income trims a budget by at most a tenth a season (an AI club whose squad is worth less than that falls to the squad figure). When the player's budget falls, the board sends one message with the old budget, the new one and what income supports. |
-| `transfer_budget` | Board limit on transfer fees; agreed `PendingRegistration` fees sit against it until settlement |
+| `transfer_budget` | Board season limit for transfer fees. Settlement does not change this scalar. Available room is the limit minus reserved pending-registration fees minus net settled `TransferFeeOut`/`TransferFeeIn` this season (from journal index `last_season_rollover_journal_len`, falling back to dates after `last_season_rollover_on` without a cursor). Sale proceeds raise available room through negative net spend. End of season sets a new limit at 15% of cash for clubs in finished leagues. Wage permission is not refilled at season end. Clubs whose league is still playing keep their available room by folding settled spend into the stored limit before the season cutoff advances. A fee posted on the rollover calendar day after that cutoff still counts toward the new season. |
 | `season_income` / `season_expenses` | Gross in/out caches maintained from journal posts |
 
 Stored `Player.wage` / `Staff.wage` are weekly euros. Monday deducts those amounts (loanees split by `wage_contribution_pct`). Hiring staff commits the wage against the board's 110% policy and posts nothing; payday is the cash event.
 
-`reallocate_board_envelopes` moves weekly wage permission against the transfer limit (`+Δ` weekly wage ⇔ `−52Δ` transfer) without posting cash. Agreed `PendingRegistration` fees still have to fit the new transfer limit. At season end the board refills the transfer limit to 15% of cash (the same share worldgen uses); wage permission is not refilled. Settlement still debits or credits the live transfer-budget scalar.
+The format-11 upgrade sets the journal cursor just after the last post dated on or before the rollover day, or at zero if no such post exists. It then adds net settled fees back to the stored remaining amount once. Emergency board support can only cut available room, leaving agreed fees covered.
+
+`reallocate_board_envelopes` moves weekly wage permission against the transfer limit (`+Δ` weekly wage ⇔ `−52Δ` transfer) without posting cash. The wage limit must stay nonnegative. The transfer limit may be negative if it still covers net settled spend plus agreed `PendingRegistration` fees. For example, after €200,000 in sales, a limit of −€35,500 leaves €164,500 available before reservations.
 
 Gate income is paid for each completed home fixture in any competition. Sponsorship and prize money also post through the journal. The Finances tab reads `get_finance_snapshot`.
 
@@ -529,7 +531,7 @@ The transfer system provides a market for buying, selling, and loaning players.
 Each player has:
 - `transfer_listed: bool` — Whether the player is available for transfer
 - `loan_listed: bool` — Whether the player is available for loan
-- `transfer_offers: Vec<TransferOffer>` — Pending offers
+- `transfer_offers: Vec<TransferOffer>` — Pending offers. An agreement stamps `wage_offered` with the buyer's standard wage so delayed registration uses the frozen wage. A stored 0 still means "use the standard terms on the registration day".
 
 ### Transfer Views (Frontend)
 

@@ -1461,6 +1461,7 @@ mod tests {
                 last_season_rollover_on: None,
                 days_since_last_job_offer: None,
                 board_json: "{}".to_string(),
+                last_season_rollover_journal_len: None,
             },
         )
         .unwrap();
@@ -1593,6 +1594,7 @@ mod tests {
                 last_season_rollover_on: None,
                 days_since_last_job_offer: None,
                 board_json: "{}".to_string(),
+                last_season_rollover_journal_len: None,
             },
         )
         .unwrap();
