@@ -2,9 +2,9 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use crate::save_index::{
-    IndexWrite, SaveEntry, SaveIndex, ScratchFolder, check_unread_files_again,
-    keep_writes_made_since, load_index, load_or_rebuild_index_using, rebuild_index_using,
-    write_index,
+    IndexWrite, NamedFile, SaveEntry, SaveIndex, ScratchFolder, check_unread_files_again,
+    keep_writes_made_since, load_index, load_or_rebuild_index_using, named_file,
+    rebuild_index_using, write_index,
 };
 
 const SAVE_INDEX_WRITE_ERROR: &str = "be.error.saveIndex.writeFailed";
@@ -264,7 +264,7 @@ impl SaveIndexManager {
                     disk.index.update(&entry);
                 }
             }
-            None if full_game && self.saves_dir.join(&entry.db_filename).is_file() => {
+            None if full_game && self.names_a_save(&entry) => {
                 disk.index.add(entry);
             }
             None => return Err(SAVE_INDEX_WRITE_ERROR.to_string()),
@@ -304,12 +304,18 @@ impl SaveIndexManager {
             .find(save_id)
             .zip(disk.index.find(save_id))
             .is_some_and(|(old, now)| {
-                old.db_filename == now.db_filename
-                    && (old == now || !self.saves_dir.join(&now.db_filename).is_file())
+                old.db_filename == now.db_filename && (old == now || !self.names_a_save(now))
             })
             && disk.index.remove(save_id);
         self.publish(disk)?;
         Ok(removed)
+    }
+
+    fn names_a_save(&self, entry: &SaveEntry) -> bool {
+        matches!(
+            named_file(&self.saves_dir, &entry.db_filename),
+            NamedFile::Save(_)
+        )
     }
 
     fn read_for_write(&self) -> Result<IndexWrite, String> {
@@ -663,6 +669,28 @@ mod tests {
             sorted_names(fresh.list_saves().to_vec()),
             ["Alpha", "Bravo"]
         );
+        assert_eq!(fresh.load_game(&id).unwrap().manager.first_name, "Bea");
+    }
+
+    /// Given a career in play that another window deleted, and a list read again since,
+    /// when its statistics alone are saved, and then the whole game,
+    /// then the first is refused and leaves no file, and the second brings the career back.
+    #[test]
+    fn a_full_save_brings_back_a_career_the_list_no_longer_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut first, mut second, id) = two_windows(dir.path());
+        let (mut game, stats) = second.load_career(&id).unwrap();
+        first.delete_save(&id).unwrap();
+        second.reread_index().unwrap();
+        assert!(second.list_saves().is_empty());
+
+        assert!(second.save_stats_state(&stats, &id).is_err());
+        assert!(!dir.path().join(format!("{id}.db")).exists());
+        game.manager.first_name = "Bea".into();
+        second.save_game_with_stats(&game, &stats, &id).unwrap();
+
+        let mut fresh = SaveManager::init(dir.path()).unwrap();
+        assert_eq!(sorted_names(fresh.list_saves().to_vec()), ["Alpha"]);
         assert_eq!(fresh.load_game(&id).unwrap().manager.first_name, "Bea");
     }
 
