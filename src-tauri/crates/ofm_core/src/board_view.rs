@@ -366,6 +366,26 @@ mod tests {
         assert!(view.pace.on_course);
     }
 
+    /// Given the user's edition one match in, drawn
+    /// When the board's expectation is read
+    /// Then the match counts as played and brings a point, but it is no win
+    #[test]
+    fn a_draw_in_the_table_is_not_counted_as_a_win() {
+        let mut game = season_ahead();
+        let league = game.competitions.last_mut().unwrap();
+        for entry in &mut league.standings {
+            entry.played = 1;
+            entry.drawn = 1;
+            entry.points = 1;
+        }
+
+        let progress = board_expectation(&game)
+            .expect("the user has a mandate")
+            .progress;
+
+        assert_eq!((progress.points, progress.won, progress.played), (1, 0, 1));
+    }
+
     /// Given the same edition before its first match
     /// When the board's expectation is read
     /// Then the mandate is shown ahead of the season, not in play, with nothing judged
@@ -484,6 +504,28 @@ mod tests {
         });
         game.competitions.push(league);
         (game, of_a)
+    }
+
+    /// Given a contract for the 3 matches left, and the first of them drawn 1-1
+    /// When the board's expectation is read
+    /// Then the match counts as played and brings a point, but it is no win
+    #[test]
+    fn a_draw_after_a_takeover_is_not_counted_as_a_win() {
+        let (mut game, of_a) = taken_over_after_a_loss();
+        let league = game.competitions.last_mut().unwrap();
+        let drawn = &mut league.fixtures[of_a[1]];
+        drawn.status = FixtureStatus::Completed;
+        drawn.result = Some(MatchResult {
+            home_goals: 1,
+            away_goals: 1,
+            ..MatchResult::default()
+        });
+
+        let progress = board_expectation(&game)
+            .expect("the user has a contract")
+            .progress;
+
+        assert_eq!((progress.points, progress.won, progress.played), (1, 0, 1));
     }
 
     /// Given a contract for the 3 matches left, and the first of them won 1-0 with no kick-off
