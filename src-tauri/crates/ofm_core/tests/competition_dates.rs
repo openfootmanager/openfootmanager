@@ -122,3 +122,16 @@ fn a_season_window_can_end_on_leap_day_but_not_on_an_impossible_date() {
         );
     }
 }
+
+/// Given the exact opener or a second later, when finding the next edition,
+/// then equality keeps this edition and a later instant uses the clamped next year.
+#[test]
+fn the_next_season_start_includes_the_instant_it_is_asked_about() {
+    for (after, expected) in [
+        ("2024-02-29T00:00:00Z", "2024-02-29T00:00:00Z"),
+        ("2024-02-29T00:00:01Z", "2025-02-28T00:00:00Z"),
+    ] {
+        let next = ofm_core::generator::next_season_start(after.parse().unwrap(), 2, 29);
+        assert_eq!(serde_json::to_value(next).unwrap(), expected);
+    }
+}

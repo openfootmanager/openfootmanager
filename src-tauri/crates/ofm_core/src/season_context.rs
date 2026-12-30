@@ -548,3 +548,6 @@ mod tests {
         assert_eq!(context.season_end.as_deref(), Some("2026-08-08"));
     }
 }
+
+#[cfg(test)]
+mod date_tests;

@@ -529,4 +529,25 @@ mod tests {
             crate::contracts::RenewalDecision::Accepted
         );
     }
+
+    /// Given saved contract ends, when counting the days left, then leap day
+    /// counts and an expired deal has a negative balance rather than zero.
+    #[test]
+    fn days_left_count_calendar_days_across_february_and_read_unpadded_saves() {
+        for (today, end, days) in [
+            ("2024-02-28", "2024-03-01", Some(2)),
+            ("2024-02-29", "2024-03-01", Some(1)),
+            ("2024-02-29", "2024-02-29", Some(0)),
+            ("2024-03-01", "2024-02-28", Some(-2)),
+            ("2025-02-28", "2025-03-01", Some(1)),
+            ("2025-02-28", "2025-02-29", None),
+            ("2026-06-30", "2026-7-1", Some(1)),
+        ] {
+            assert_eq!(
+                contract_days_remaining(Some(end), today.parse().unwrap()),
+                days,
+                "{today} to {end}"
+            );
+        }
+    }
 }

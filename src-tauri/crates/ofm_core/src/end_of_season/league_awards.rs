@@ -51,3 +51,6 @@ fn forget_departed_contenders(game: &mut Game) {
             && left_within_a_year(contender)
     });
 }
+
+#[cfg(test)]
+mod date_tests;

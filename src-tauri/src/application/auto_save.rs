@@ -261,4 +261,22 @@ mod tests {
             AutoSave::Skipped
         );
     }
+
+    /// Given advances at New Year, when deciding whether to save, then only
+    /// a change of ISO week or ISO week year triggers a save.
+    #[test]
+    fn a_calendar_year_change_alone_does_not_trigger_a_weekly_save() {
+        for (before, after, save) in [
+            ("2020-12-31", "2021-01-01", false),
+            ("2021-01-03", "2021-01-04", true),
+            ("2024-12-30", "2025-01-05", false),
+            ("2024-01-01", "2024-12-30", true),
+        ] {
+            assert_eq!(
+                crossed_into_new_week(day(before), day(after)),
+                save,
+                "{before} to {after}"
+            );
+        }
+    }
 }
