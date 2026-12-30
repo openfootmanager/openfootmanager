@@ -7,7 +7,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use domain::league::League;
+use domain::league::{Berth, BerthRule, League};
 
 /// Number of clubs that swap between two adjacent divisions, scaled to the
 /// smaller division (roughly one slot per five clubs, at least one). A 20-club
@@ -31,9 +31,46 @@ pub(crate) enum Direction {
 }
 
 impl Direction {
-    /// Lower priority numbers rank higher. A berth breaks a tie in favour of its winner.
-    pub(crate) fn between(from_priority: u32, to_priority: u32, via_berth: bool) -> Self {
-        if to_priority < from_priority || (to_priority == from_priority && via_berth) {
+    pub(crate) fn of_range(source: &League, berth: &Berth) -> Option<Self> {
+        match berth.rule {
+            BerthRule::PositionRange { from: 1, .. } => Some(Self::Up),
+            BerthRule::PositionRange { to, .. } if to as usize == source.participant_ids.len() => {
+                Some(Self::Down)
+            }
+            _ => None,
+        }
+    }
+
+    pub(crate) fn between(from: &League, to: &League, ranked: &[(usize, &League)]) -> Self {
+        if from.priority != to.priority {
+            return if from.priority > to.priority {
+                Self::Up
+            } else {
+                Self::Down
+            };
+        }
+        // A lone middle-place berth promotes its winner without ranking the divisions.
+        let middle_only = |source: &League, target: &League| {
+            let mut ranges = source
+                .berths
+                .iter()
+                .filter(|berth| {
+                    berth.target == target.id
+                        && matches!(berth.rule, BerthRule::PositionRange { .. })
+                })
+                .peekable();
+            ranges.peek()?;
+            Some(ranges.all(|berth| Self::of_range(source, berth).is_none()))
+        };
+        match (middle_only(from, to), middle_only(to, from)) {
+            (Some(true), None) => return Self::Up,
+            (None, Some(true)) => return Self::Down,
+            _ => {}
+        }
+        let higher = ranked
+            .iter()
+            .find(|(_, league)| league.id == from.id || league.id == to.id);
+        if higher.is_some_and(|(_, league)| league.id == to.id) {
             Self::Up
         } else {
             Self::Down

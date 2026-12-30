@@ -13,6 +13,72 @@ use domain::league::{
 };
 
 use crate::game::Game;
+use crate::promotion::Direction;
+
+/// A feeder can also be a target, so settle higher divisions first. Within one priority,
+/// follow the links through the whole chain and ignore only mutually reachable claims
+/// (loops). Taking the lowest ready id keeps independent choices stable across reloads.
+pub(crate) fn division_order(competitions: &[League]) -> Vec<(usize, &League)> {
+    let mut ranked: Vec<_> = competitions.iter().enumerate().collect();
+    ranked.sort_unstable_by_key(|&(_, league)| (league.priority, league.id.as_str()));
+    for peers in ranked.chunk_by_mut(|a, b| a.1.priority == b.1.priority) {
+        if peers.len() < 2 {
+            continue;
+        }
+        let targets: BTreeSet<_> = peers
+            .iter()
+            .filter(|(_, league)| is_ladder_table(league))
+            .map(|&(_, league)| league.id.as_str())
+            .collect();
+        let mut above: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+        for &(_, source) in peers
+            .iter()
+            .filter(|(_, league)| league.rules.format == CompetitionFormat::LeagueTable)
+        {
+            let id = source.id.as_str();
+            for berth in &source.berths {
+                let target = berth.target.as_str();
+                if !targets.contains(target) {
+                    continue;
+                }
+                let (lower, higher) = match Direction::of_range(source, berth) {
+                    Some(Direction::Up) => (id, target),
+                    Some(Direction::Down) => (target, id),
+                    None => continue,
+                };
+                above.entry(lower).or_default().insert(higher);
+            }
+        }
+        if above.is_empty() {
+            continue;
+        }
+        for &(_, league) in peers.iter() {
+            let via = league.id.as_str();
+            if let Some(higher) = above.get(via).cloned() {
+                for parents in above.values_mut().filter(|set| set.contains(via)) {
+                    parents.extend(higher.iter().copied());
+                }
+            }
+        }
+        let mut settled = BTreeSet::new();
+        for start in 0..peers.len() {
+            let next = peers[start..]
+                .iter()
+                .position(|&(_, league)| {
+                    let id = league.id.as_str();
+                    above.get(id).into_iter().flatten().all(|&higher| {
+                        settled.contains(higher)
+                            || above.get(higher).is_some_and(|set| set.contains(id))
+                    })
+                })
+                .unwrap_or(0);
+            peers[start..=start + next].rotate_right(1);
+            let (_, chosen) = peers[start];
+            settled.insert(chosen.id.as_str());
+        }
+    }
+    ranked
+}
 
 /// Each country's domestic league tables: the competitions that make up its
 /// ladder, and so the ones a club can be promoted or relegated between.

@@ -828,17 +828,16 @@ fn notify_user_division_change(
         return;
     }
 
-    let via_berth = game
-        .competitions
-        .iter()
-        .find(|competition| competition.id == old_division_id)
-        .is_some_and(|old_division| {
-            old_division.berths.iter().any(|berth| {
-                berth.target == new_division.id
-                    && matches!(berth.rule, domain::league::BerthRule::PositionRange { .. })
-            })
-        });
-    let kind = match Direction::between(old_priority, new_division.priority, via_berth) {
+    let direction = match game.competition_by_id(&old_division_id) {
+        Some(old) => Direction::between(
+            old,
+            new_division,
+            &crate::world::ladder::division_order(&game.competitions),
+        ),
+        None if new_division.priority < old_priority => Direction::Up,
+        None => Direction::Down,
+    };
+    let kind = match direction {
         Direction::Up => "promotion",
         Direction::Down => "relegation",
     };

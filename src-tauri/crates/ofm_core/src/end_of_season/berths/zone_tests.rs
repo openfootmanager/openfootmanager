@@ -586,9 +586,9 @@ fn every_order_promotes_three_from_the_middle_and_one_from_the_bottom() {
 }
 
 /// Given A and B share a priority but their names sort the other way,
-/// when the chain settles in any order, then A's earlier id gives it first claim.
+/// when the chain settles in any order, then the promotion link gives A first claim.
 #[test]
-fn competition_ids_break_a_tie_between_chained_targets() {
+fn a_tied_chain_ignores_the_divisions_names() {
     check_chain("a", 0);
 }
 
@@ -706,4 +706,195 @@ fn generated_divisions_keep_their_ladder_exchange() {
         participants(&renewed, "eng-d2"),
         ["club-6", "club-7", "club-8", "club-4"]
     );
+}
+
+fn english_chain(priorities: [u32; 3]) -> [League; 3] {
+    let premier = table("premier", priorities[0], 4);
+    let mut championship = table("championship", priorities[1], 4);
+    championship.berths.push(position_berth("premier", 1, 3));
+    let mut third = table("league-one", priorities[2], 4);
+    third.berths.push(position_berth("championship", 1, 2));
+    [premier, championship, third]
+}
+
+/// Given three tied divisions with the top flight last by id, when any listing rolls over,
+/// then third in the Championship goes up and only fourth goes down.
+#[test]
+fn first_place_links_settle_the_top_of_a_tied_chain_first() {
+    let divisions = english_chain([1, 1, 1]);
+    for order in ORDERS {
+        let game = check(in_order(&divisions, order), 8);
+        assert_eq!(
+            participants(&game, "premier"),
+            [
+                "premier-1",
+                "championship-1",
+                "championship-2",
+                "championship-3"
+            ]
+        );
+        assert_eq!(
+            participants(&game, "championship"),
+            ["premier-2", "premier-3", "premier-4", "league-one-1"]
+        );
+        assert_eq!(
+            participants(&game, "league-one"),
+            [
+                "league-one-2",
+                "league-one-3",
+                "league-one-4",
+                "championship-4"
+            ]
+        );
+    }
+}
+
+/// Given reciprocal promotion and relegation places at equal priority, when either listing
+/// rolls over, then exactly three clubs swap and the relegated manager hears the same verdict.
+#[test]
+fn reciprocal_berths_exchange_the_top_three_for_the_bottom_three_once() {
+    let mut premier = table("premier", 1, 20);
+    premier.berths.push(position_berth("championship", 18, 20));
+    let mut lower = table("championship", 1, 20);
+    lower.berths.push(position_berth("premier", 1, 3));
+    for divisions in [
+        vec![premier.clone(), lower.clone()],
+        vec![lower.clone(), premier.clone()],
+    ] {
+        let mut game = world(divisions);
+        game.manager.hire("premier-18".into());
+        for (league, shown) in game.competitions.iter().zip(read_zones(&game)) {
+            let expected = if league.id == "premier" {
+                json!({"promotion":[], "relegation":[18,19,20]})
+            } else {
+                json!({"promotion":[1,2,3], "relegation":[]})
+            };
+            assert_eq!(shown, expected);
+        }
+        renew(&mut game);
+        assert_eq!(
+            participants(&game, "premier"),
+            [&premier.participant_ids[..17], &lower.participant_ids[..3]].concat()
+        );
+        assert_eq!(
+            participants(&game, "championship"),
+            [&lower.participant_ids[3..], &premier.participant_ids[17..]].concat()
+        );
+        crate::end_of_season::notify_user_division_change(
+            &mut game,
+            Some(("premier".into(), 1)),
+            "2027-07-01",
+        );
+        assert!(
+            game.messages
+                .iter()
+                .any(|message| message.id.starts_with("relegation_"))
+        );
+    }
+}
+
+/// Given only a bottom-place link between tied targets, when another feeder offers its
+/// champion to both, then the higher division gets it despite its later id.
+#[test]
+fn bottom_places_rank_the_source_above_the_destination() {
+    let mut top = table("premier", 1, 4);
+    top.berths.push(position_berth("championship", 4, 4));
+    let mut feeder = table("third", 2, 4);
+    feeder.berths = vec![
+        position_berth("championship", 1, 1),
+        position_berth("premier", 1, 1),
+    ];
+    let divisions = [top, table("championship", 1, 4), feeder];
+    for order in ORDERS {
+        let game = check(in_order(&divisions, order), 2);
+        assert_eq!(
+            participants(&game, "premier"),
+            ["premier-1", "premier-2", "premier-3", "third-1"]
+        );
+    }
+}
+
+/// Given a cycle of first-place links, when the season ends in any listing order,
+/// then ids settle A before B before C even though C claims A's winners.
+#[test]
+fn contradictory_links_fall_back_to_id_inside_the_loop() {
+    let mut divisions = [table("a", 1, 4), table("b", 1, 4), table("c", 1, 4)];
+    for (league, target) in divisions.iter_mut().zip(["c", "a", "b"]) {
+        league.berths.push(position_berth(target, 1, 3));
+    }
+    for order in ORDERS {
+        let mut game = in_order(&divisions, order);
+        let expected = [
+            json!({"promotion":[], "relegation":[1,2,3,4]}),
+            json!({"promotion":[1,2,3], "relegation":[4]}),
+            json!({"promotion":[1,4], "relegation":[]}),
+        ];
+        for (shown, index) in read_zones(&game).iter().zip(order) {
+            assert_eq!(shown, &expected[index]);
+        }
+        renew(&mut game);
+        assert_eq!(participants(&game, "a"), ["b-1", "b-2", "b-3", "c-4"]);
+        assert_eq!(participants(&game, "b"), ["a-2", "a-3", "a-4", "c-1"]);
+        assert_eq!(participants(&game, "c"), ["c-2", "c-3", "b-4", "a-1"]);
+    }
+}
+
+/// Given an explicit priority that contradicts a first-place link, when any listing rolls over,
+/// then the higher-ranked Championship takes both entrants before sending its remaining pair.
+#[test]
+fn distinct_priorities_override_the_places_named_by_a_berth() {
+    let divisions = english_chain([1, 0, 2]);
+    for order in ORDERS {
+        let game = check(in_order(&divisions, order), 8);
+        assert_eq!(
+            participants(&game, "premier"),
+            ["premier-1", "premier-2", "championship-1", "championship-2"]
+        );
+        assert_eq!(
+            participants(&game, "championship"),
+            ["league-one-1", "league-one-2", "premier-3", "premier-4"]
+        );
+    }
+}
+
+/// Given a sole relegation berth between tied divisions, when the table previews the exchange,
+/// then the outgoing bottom finishers are marked down and the displaced clubs up.
+#[test]
+fn a_bottom_range_between_tied_divisions_marks_relegation() {
+    let mut game = downward_berth();
+    game.competitions[1].priority = 0;
+    let zones = read_zones(&game);
+    assert_eq!(
+        zones[0],
+        json!({"promotion":[], "relegation":[17,18,19,20]})
+    );
+    assert_eq!(
+        zones[1],
+        json!({"promotion":[17,18,19,20], "relegation":[]})
+    );
+}
+
+/// Given two tied divisions offering each other second place, when the table previews
+/// both exchanges, then the id tie-break gives the two directions opposite marks.
+#[test]
+fn reciprocal_middle_places_cannot_promote_both_divisions() {
+    let mut a = table("a", 1, 4);
+    let mut b = table("b", 1, 4);
+    a.berths.push(position_berth("b", 2, 2));
+    b.berths.push(position_berth("a", 2, 2));
+    let zones = read_zones(&world(vec![b, a]));
+    assert_eq!(zones[0], json!({"promotion":[2,4], "relegation":[]}));
+    assert_eq!(zones[1], json!({"promotion":[], "relegation":[2,4]}));
+}
+
+/// Given a regional table feeding a tied domestic division, when the places are shown,
+/// then the regional champion goes up even if the feeder id comes first.
+#[test]
+fn a_regional_feeder_promotes_its_champion_to_a_tied_division() {
+    let mut regional = table("east", 1, 4);
+    regional.scope = CompetitionScope::Regional;
+    regional.berths.push(position_berth("national", 1, 1));
+    let zones = read_zones(&world(vec![regional, table("national", 1, 4)]));
+    assert_eq!(zones[0], json!({"promotion":[1], "relegation":[]}));
+    assert_eq!(zones[1], json!({"promotion":[], "relegation":[4]}));
 }

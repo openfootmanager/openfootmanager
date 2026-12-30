@@ -36,9 +36,14 @@ fn winners(division: &DivisionPlan, rule: &BerthRule) -> Vec<String> {
 /// not followed: a club that misses its primary target has nowhere to drop to
 /// domestically, so it stays in its own league. Targets without incoming
 /// berths are absent.
-pub(super) fn domestic_fields(competitions: &[League], plan: &[DivisionPlan]) -> Fields {
+pub(super) fn domestic_fields(
+    competitions: &[League],
+    plan: &[DivisionPlan],
+    ranked: &[(usize, &League)],
+) -> Fields {
     resolve_berth_fields(
         competitions,
+        ranked,
         BerthFieldOptions {
             scope_match: |competition: &League| {
                 competition.scope == CompetitionScope::Domestic
@@ -87,24 +92,15 @@ pub(super) fn plan_domestic_berths(
     plan: &mut [DivisionPlan],
     fields: &Fields,
     timing: Timing,
+    ranked: &[(usize, &League)],
 ) {
     if fields.is_empty() {
         return;
     }
 
-    // A target can feed another target. Give the higher division first claim
-    // on the clubs still registered, and use that same order for the return
-    // trips. Keep the original indices for the plan and the live table rows.
-    let mut ranked: Vec<_> = competitions
-        .iter()
-        .enumerate()
-        .filter(|(_, league)| !league.berths.is_empty() || fields.contains_key(&league.id))
-        .collect();
-    ranked.sort_unstable_by_key(|&(_, league)| super::tier_rank(league.priority, &league.id));
-
     // Keep even empty ranges: an unfinished feeder still holds the whole merge.
     let mut sources: HashMap<&str, Vec<usize>> = HashMap::new();
-    for &(index, source) in &ranked {
+    for &(index, source) in ranked {
         for berth in &source.berths {
             if eligible(source, berth) && fields.contains_key(&berth.target) {
                 let feeders = sources.entry(&berth.target).or_default();
@@ -115,7 +111,7 @@ pub(super) fn plan_domestic_berths(
         }
     }
 
-    for (target_index, target) in ranked {
+    for &(target_index, target) in ranked {
         if !is_ladder_table(target) {
             continue;
         }
@@ -134,7 +130,7 @@ pub(super) fn plan_domestic_berths(
             continue;
         }
 
-        exchange(competitions, plan, target_index, indices, field);
+        exchange(competitions, plan, target_index, indices, field, ranked);
     }
 }
 
@@ -144,6 +140,7 @@ fn exchange(
     target_index: usize,
     indices: &[usize],
     field: &[String],
+    ranked: &[(usize, &League)],
 ) {
     let target = &plan[target_index];
     // The field decides eligibility only. A club's first mention there may
@@ -192,9 +189,9 @@ fn exchange(
         winners.retain(|club| placed.contains(club));
         !winners.is_empty()
     });
-    let target_priority = competitions[target_index].priority;
+    let destination = &competitions[target_index];
     for (index, winners) in &feeders {
-        let direction = Direction::between(competitions[*index].priority, target_priority, true);
+        let direction = Direction::between(&competitions[*index], destination, ranked);
         plan[*index].release(winners, direction);
     }
 
@@ -207,11 +204,10 @@ fn exchange(
     let mut rising = HashSet::new();
     let mut falling = HashSet::new();
     for (club, index) in dropouts.into_iter().zip(destinations) {
-        let departing =
-            match Direction::between(target_priority, competitions[index].priority, false) {
-                Direction::Up => &mut rising,
-                Direction::Down => &mut falling,
-            };
+        let departing = match Direction::between(destination, &competitions[index], ranked) {
+            Direction::Up => &mut rising,
+            Direction::Down => &mut falling,
+        };
         departing.insert(club.clone());
         plan[index].roster.push(club);
     }
@@ -227,7 +223,11 @@ fn exchange(
 // The isolated pass tests also supply synthetic fields and run without the ladder.
 #[cfg(test)]
 pub(super) fn resolve_domestic_berth_fields(game: &crate::game::Game) -> Fields {
-    domestic_fields(&game.competitions, &super::divisions(&game.competitions))
+    domestic_fields(
+        &game.competitions,
+        &super::divisions(&game.competitions),
+        &super::division_order(&game.competitions),
+    )
 }
 
 #[cfg(test)]
@@ -236,7 +236,13 @@ pub(super) fn apply_domestic_berth_promotion_relegation(
     fields: &Fields,
 ) {
     let mut plan = super::divisions(&game.competitions);
-    plan_domestic_berths(&game.competitions, &mut plan, fields, Timing::Rollover);
+    plan_domestic_berths(
+        &game.competitions,
+        &mut plan,
+        fields,
+        Timing::Rollover,
+        &super::division_order(&game.competitions),
+    );
     crate::promotion::apply_plan(&mut game.competitions, plan);
 }
 
