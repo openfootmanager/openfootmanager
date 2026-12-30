@@ -7,10 +7,10 @@ import type { LoanOffer } from "./LoanOffer";
 import type { PlayerAttributes } from "./PlayerAttributes";
 import type { PlayerMedia } from "./PlayerMedia";
 import type { PlayerMoraleCore } from "./PlayerMoraleCore";
-import type { PlayerMovementEntry } from "./PlayerMovementEntry";
 import type { PlayerSeasonStats } from "./PlayerSeasonStats";
 import type { PlayerTrait } from "./PlayerTrait";
 import type { Position } from "./Position";
+import type { ReaderMovement } from "./ReaderMovement";
 import type { SquadRole } from "./SquadRole";
 import type { TrainingFocus } from "./TrainingFocus";
 import type { TransferOffer } from "./TransferOffer";
@@ -33,4 +33,4 @@ ovr: number | null, potential: number, market_value: number, stats: PlayerSeason
  * This season's league matches, keyed by the competition where they were played.
  * Transfers preserve the entries; each division ranks only its own matches.
  */
-league_stats_by_competition: { [key in string]: PlayerSeasonStats }, career: Array<CareerEntry>, training_focus: TrainingFocus | null, transfer_listed: boolean, loan_listed: boolean, transfer_offers: Array<TransferOffer>, loan_offers: Array<LoanOffer>, active_loan: ActiveLoan | null, morale_core: PlayerMoraleCore, jersey_number: number | null, movement_history: Array<PlayerMovementEntry>, wage: number, contract_start: string | null, contract_end: string | null, };
+league_stats_by_competition: { [key in string]: PlayerSeasonStats }, career: Array<CareerEntry>, training_focus: TrainingFocus | null, transfer_listed: boolean, loan_listed: boolean, transfer_offers: Array<TransferOffer>, loan_offers: Array<LoanOffer>, active_loan: ActiveLoan | null, morale_core: PlayerMoraleCore, jersey_number: number | null, movement_history: Array<ReaderMovement>, wage: number | null, contract_start: string | null, contract_end: string | null, };
