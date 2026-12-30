@@ -56,6 +56,10 @@ export default function AwardsCeremonyScreen({
   onSelectTeam,
 }: AwardsCeremonyScreenProps) {
   const { t } = useTranslation();
+  // News already resolved the finished edition's name. Even the same id can have a new name today.
+  const league = article
+    ? competitionId && leagueName
+    : localizeCompetitionName(leagueName, gameState.competitions, t, competitionId);
   const goldenBoot = resolvePlayerWinner(
     awards?.golden_boot[0] ?? null,
     article,
@@ -88,15 +92,9 @@ export default function AwardsCeremonyScreen({
               {t("awardsCeremony.title")}
             </p>
             <h2 className="text-2xl font-heading font-bold uppercase tracking-wide text-gray-900 dark:text-gray-100">
-              {t("awardsCeremony.subtitle", {
-                season,
-                league: localizeCompetitionName(
-                  leagueName,
-                  gameState.competitions,
-                  t,
-                  competitionId,
-                ),
-              })}
+              {league
+                ? t("awardsCeremony.subtitle", { season, league })
+                : t("common.season", { n: season })}
             </h2>
           </div>
           <div className="flex flex-wrap gap-2 text-xs">

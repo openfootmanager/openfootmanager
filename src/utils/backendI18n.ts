@@ -87,8 +87,12 @@ export function resolveBackendText(
   key: string | undefined,
   fallback: string,
   params?: Record<string, string>,
+  mode: "message" | "template" = "message",
 ): string {
   if (!key) return fallback;
+  // A named template can be a single package key. Its values (such as a country) are
+  // already localized, so parsing them as backend messages could change their meaning.
+  if (mode === "template") return resolve(key, fallback, { ...params, defaultValue: fallback });
   const parsed = parseBackendMessage(key);
   const mergedParams = {
     ...(parsed.params ?? {}),
@@ -318,6 +322,8 @@ function resolveParamValues(
     }
   }
   for (const [key, value] of Object.entries(resolved)) {
+    // Keep the competition and template identifiers intact after resolving the display name.
+    if (key === "competitionId" || key === "competitionKey") continue;
     // A param may be a key (a position group) or a plain value (a name, a money figure).
     if (isTranslationKey(value)) {
       resolved[key] = i18n.t(value);
@@ -557,7 +563,19 @@ function generatedDivisionName(parts: {
       division_tier: Number.isInteger(tier) && tier > 0 ? tier : undefined,
       calendar: phase ? { season: { division: { phase } } } : undefined,
     },
-    (key, options) => i18n.t(key, options),
+    (key, options) => {
+      if (key !== parts.key) return i18n.t(key, options);
+      return resolveBackendText(
+        key,
+        parts.name ?? "",
+        {
+          country: String(options?.country ?? ""),
+          year: String(options?.year ?? ""),
+          tier: String(options?.tier ?? ""),
+        },
+        "template",
+      );
+    },
   );
 }
 
@@ -571,7 +589,8 @@ function normalizeReportCompetitionName(
 ): Record<string, string> | undefined {
   if (
     (article.body_key !== "be.news.matchReport.reportCompetition.body" &&
-      article.body_key !== "be.news.seasonPreview.body") ||
+      article.body_key !== "be.news.seasonPreview.body" &&
+      !article.body_key?.startsWith("be.news.seasonAwards.")) ||
     !params?.competitionKey
   ) {
     return params;

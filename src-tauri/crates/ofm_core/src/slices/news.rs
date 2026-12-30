@@ -11,7 +11,7 @@ pub struct NewsFeed {
     pub articles: Vec<NewsArticle>,
     /// Team names keyed by ID — only includes teams referenced in articles.
     pub team_names: BTreeMap<String, String>,
-    /// Name of the manager's primary competition, used by AwardsCeremonyScreen.
+    /// Current competition of the manager's club. Past awards carry their own division.
     pub league_name: Option<String>,
     #[serde(default)]
     pub competition_id: Option<String>,
