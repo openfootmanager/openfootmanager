@@ -56,11 +56,31 @@ Output:
 
 ## Multiple Packages and Merging
 
-You can have multiple `.ofm` packages installed at once. When you start a new game and select a world, you choose one package. The game does **not** automatically merge packages.
+Leave everything unselected for a random world. To use packages, select one or more
+databases on **Build Your World**. You can add patches and artwork. The screen
+requires at least one `database` before you can continue with any packages.
 
-However, packages can be designed to work together. A `patch` package can overlay entities on top of a `database` package — if you load them both in the same game setup (a future feature), the engine merges them with last-wins-by-id semantics.
+**Selection order matters.** The game loads `database` and `assets` packages together
+first, then all `patch` packages. Each group follows the order you selected them,
+even though the screen lists artwork under **Patches**. Deselect a package and
+select it again to move it to the end of its group.
 
-For now, each new game uses exactly one installed package.
+If two packages define the same kind of record with the same ID, the later one
+replaces the whole record. For example, a patch replaces a database's club even
+if you selected the patch first. If two patches change that club, the last patch
+you selected wins. Name pools follow the same rule by country code.
+
+- **Warning**. The screen compares clubs, competitions, countries and confederations.
+  Different definitions in the same group can trigger a warning. You can continue.
+  Identical records and patches overriding a database give no warning. Players and
+  staff can also be replaced silently.
+- **Error**. A repeated package ID blocks **Next**. Repeating an entity ID within
+  the same kind in a single package is also an error. At startup the combined
+  world must have clubs and pass validation. A patch that refers to a missing
+  club can therefore install successfully but fail at startup.
+
+To check a patch against its database before distributing it, run
+`ofm-cli validate my-patch --base my-league`. Repeat `--base` for more packages.
 
 ---
 

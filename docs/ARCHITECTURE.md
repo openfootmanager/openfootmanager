@@ -410,7 +410,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `list_installed_packages` | — | `Vec<PackageInfo>` | The `.ofm` packages in the app's packages folder, by name, with their counts and logo |
 | `install_package` | path | `PackageInfo` | Copy a `.ofm` archive into the packages folder and extract its artwork. Refused before anything is copied for an archive over the size limit, one with no manifest, a package that needs a newer game, an unsafe id, or a validation or cross-reference error (the first error's code) |
 | `uninstall_package` | id | — | Delete an installed package's archive and its extracted artwork |
-| `check_package_stack` | package_ids | `Vec<ConflictInfo>` | The id conflicts between installed packages loaded together (`generator::validate_package_stack`): a warning when two database packages or two patches define the same id differently, an error for two packages with the same package id |
+| `check_package_stack` | package_ids | `Vec<ConflictInfo>` | Report [warnings and errors](modding/INSTALLING_PACKAGES.md#multiple-packages-and-merging) from `generator::validate_package_stack` before merging |
 | `inspect_world_package` | path | `{name, teamCount, playerCount, issues}` | Check a world package as the world a career would start on, for the new-game picker. With any issue, the folder name stands in for the name and the counts are 0 |
 | `validate_world_package` | path | `Vec<PackageIssue>` | The issues `inspect_world_package` would find, without building the world |
 | `validate_competition_definitions` | world_source?, definitions_json | `Vec<CompetitionDefinitionIssue>` | Check a competition definition file, JSON or YAML, against a world; empty means valid. A file that does not parse is `be.error.competitionDef.parseFailed` |
@@ -682,34 +682,18 @@ OpenFoot Manager supports user-created content through the `.ofm` package format
 
 ### Package Loading Pipeline
 
-```
-packages/ directory
-    │
-    ▼
-list_world_databases (scan for .ofm files)
-    │
-    ▼
-load_world_package_from_ofm (extract + validate archive)
-  or load_world_package (directory)
-    │
-    ├── load_world_package_files()
-    │     Walk recursively → classify by "schema" field
-    │     → Parse entity structs → check id uniqueness
-    │
-    └── Cross-reference validation
-          countries → confederations
-          teams → countries
-          players → teams + countries
-          competitions → teams, countries, regions, selector sources
-    │
-    ▼
-merge_world_packages (multiple packages: last-wins by id)
-    │
-    ▼
-Game world (passed to world generator)
-```
+The game, editor and CLI share the [package validator](../src-tauri/crates/ofm_core/src/generator/package.rs).
+For installed packages the game runs these steps.
 
-`ofm_core::generator::package` is the authoritative validator — the same code path runs in the game, the CLI, and the Package Editor Tauri commands.
+1. `list_installed_packages` scans the [current build's packages folder](modding/INSTALLING_PACKAGES.md#manual-installation).
+   The list is sorted by name. The new game screen sends IDs in selection order.
+2. `check_package_stack` reports [conflicts](modding/INSTALLING_PACKAGES.md#multiple-packages-and-merging)
+   while the player selects packages. Warnings allow play.
+3. `load_world_data_from_package_ids` reads each selected archive with
+   `load_world_package_from_ofm`. It checks files and IDs before merging.
+4. `merge_world_packages` applies patches last and checks the combined world.
+   This lets a patch name a club from its base. The generator builds the career
+   from the result. Startup rejects a world without clubs.
 
 ### `ofm-cli` Binary Crate
 
@@ -750,7 +734,7 @@ All entity types (`WorldMetaDef`, `ConfederationDef`, `CountryDef`, `TeamDef`, `
 - Standard ZIP with deflate compression
 - Size limits: 256 MB compressed, 1 GB uncompressed, 10,000 files
 - Security: paths validated against zip-slip attacks and symlinks
-- `read_package_manifest_from_ofm()` reads only `package.json` without full extraction (used by `ofm-cli info` and the world selector)
+- `read_package_manifest_from_ofm()` finds a `world` manifest in the archive. The package list also reads the definitions for counts.
 
 ### Build identity
 

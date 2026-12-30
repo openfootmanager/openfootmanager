@@ -268,12 +268,11 @@ and must not list a position twice.
 |-------|------|-------------|
 | `season` | integer (1–9999) | The calendar year the season began in. |
 | `teamName` | string | The club's name as the profile should read. **Required**, free text. |
-| `teamId` | string or null | A team defined in this package, if the club is one. Omit it for a club the package does not define. |
+| `teamId` | string or null | A team ID in this package or, for a patch, in its base. Omit it for a club outside the world. |
 | `appearances`, `goals`, `assists` | integer | Counts for that spell. Default `0`. |
 
 A club does not have to be in your package: give its `teamName` and leave `teamId` out. A package
-that contains only Real Madrid can still record Zidane's years at Juventus. If you do give a
-`teamId`, it must match a team in the package, and validation says so if it does not. Two entries may
+that contains only Real Madrid can still record Zidane's years at Juventus. Two entries may
 share a season, for a player who moved clubs mid-year.
 
 ### `potential` — the career ceiling
@@ -561,7 +560,8 @@ Exactly one of `explicit` or `selector` must be set.
   "explicit": ["team-id-1", "team-id-2", "team-id-3", "team-id-4"]
 }
 ```
-All team ids must exist in the package. Minimum 2 teams.
+List at least two teams. A patch can name clubs from its base. Check those IDs
+with [`validate --base`](INSTALLING_PACKAGES.md#multiple-packages-and-merging).
 
 **Selector:**
 ```json

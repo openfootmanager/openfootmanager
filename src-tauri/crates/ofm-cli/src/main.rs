@@ -216,7 +216,7 @@ const SCHEMA_PLAYER: &str = r##"// Player entity — place inside players/*.json
   "name": "First Last",       // required: full display name
   "firstName": "First",       // required
   "lastName": "Last",         // required
-  "club": "club-id",          // required: team ID matching your teams/*.json
+  "club": "club-id",          // team ID in this package or a patch's base
   "nationality": "ENG",       // required: country ID
   "position": "CentralMidfielder", // required: Goalkeeper | Defender | Midfielder | Forward |
                               //   RightBack | CenterBack | LeftBack | RightWingBack | LeftWingBack |
@@ -256,8 +256,8 @@ const SCHEMA_PLAYER: &str = r##"// Player entity — place inside players/*.json
   "careerHistory": []         // optional: earlier clubs, each
                               //   { "season": 2019, "teamName": "Juventus", "teamId": null,
                               //     "appearances": 30, "goals": 10, "assists": 5 }
-                              //   teamName is free text; teamId, if given, must be a team
-                              //   defined in this package
+                              //   teamName is free text. teamId must match a club
+                              //   in this package or a patch's base if supplied.
 }"##;
 
 const SCHEMA_STAFF: &str = r##"// Staff entity — place inside staff/*.json in the "items" array.

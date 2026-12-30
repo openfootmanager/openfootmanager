@@ -1615,15 +1615,9 @@ impl StackConflict {
 
 /// Inspect a slice of packages for cross-package id conflicts **before** merging.
 ///
-/// Rules:
-/// - Two `database` packages declaring the **same id with different content** →
-///   `Warning` (last-wins, but the user should know).
-/// - Two `database` packages declaring the **same id with identical content** →
-///   no conflict (safe dedup).
-/// - A `patch` package overriding any id from a `database` package →
-///   no conflict (intentional override).
-/// - Two `patch` packages clashing → `Warning`.
-/// - Packages with the same package-level `id` → `Error`.
+/// Duplicate package IDs are errors. For the kinds checked below, warn when
+/// a different definition competes with the current winner in the same group.
+/// A patch overriding a non-patch is intentional. See [`merge_world_packages`].
 pub fn validate_package_stack(packages: &[&WorldPackage]) -> Vec<StackConflict> {
     let mut conflicts = Vec::new();
 
@@ -1729,11 +1723,9 @@ pub fn validate_package_stack(packages: &[&WorldPackage]) -> Vec<StackConflict> 
 
 /// Merge multiple packages into one.
 ///
-/// **Precedence**: `database` packages are processed first (in stack order),
-/// then `patch` packages (in stack order), so patches always win over databases.
-/// Within the same tier, later entries win (last-in-stack wins). This makes
-/// `patch` packages unambiguously override `database` ones without surfacing a
-/// conflict warning.
+/// All packages except `patch` go first, including `assets`. Patches go last.
+/// Each group keeps selection order. A later record with the same kind and ID
+/// replaces the entire earlier record.
 ///
 /// **Meta merging**: `defaultActiveCompetitions` and `defaultActiveRegions` are
 /// unioned across all metas. `baseYear` takes the maximum value. `name` and
@@ -1746,7 +1738,6 @@ pub fn validate_package_stack(packages: &[&WorldPackage]) -> Vec<StackConflict> 
 pub fn merge_world_packages(packages: Vec<WorldPackage>) -> (WorldPackage, Vec<PackageError>) {
     use std::collections::BTreeMap;
 
-    // Split into tiers: database (or unknown) first, patch second.
     let (databases, patches): (Vec<WorldPackage>, Vec<WorldPackage>) =
         packages.into_iter().partition(|p| {
             p.meta
@@ -7779,8 +7770,6 @@ colors:
         std::fs::remove_dir_all(&dir_pl).ok();
         std::fs::remove_dir_all(&dir_cl).ok();
     }
-
-    // --- Patch package override (future: should be silent last-wins) ---------
 
     #[test]
     fn patch_package_overrides_database_team_without_conflict_warning() {

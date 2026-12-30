@@ -53,7 +53,7 @@ Fill in the package's top-level fields:
 | **Base Year** | The in-game season year. Players see this when selecting a world. Example: `2026`. |
 | **Author** | Your name or username. |
 | **License** | [SPDX license identifier](https://spdx.org/licenses/). Use `CC-BY-4.0` for attribution-required, `CC0-1.0` for public domain, or `All Rights Reserved` for proprietary. |
-| **Package Type** | `database` for a full world, `patch` for partial updates, `assets` for art-only packages. |
+| **Package Type** | Use `database` for world data, `patch` for updates and `assets` for artwork. See [how packages merge](INSTALLING_PACKAGES.md#multiple-packages-and-merging). |
 | **Min Game Version** | Minimum OFM version required to use this package. Use `0.3.0` if unsure. Leave empty for no requirement. |
 
 **Fallback League**
@@ -231,7 +231,9 @@ Each competition form has the following sections:
 - **Format Kind** — `LeagueTable`, `Knockout`, or `GroupAndKnockout`.
 
 **Participants — Explicit Mode:**
-Enter team IDs directly, one per line. All listed teams must exist in the package.
+Pick clubs from the project. A patch can also reference clubs from its base by
+ID in the [competition file](SCHEMA_REFERENCE.md#participants). Check the
+combination with `ofm-cli validate my-patch --base my-league`.
 
 **Participants — Selector Mode:**
 Choose a selector kind and its parameters:
