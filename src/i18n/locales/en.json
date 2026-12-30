@@ -691,7 +691,9 @@
     "lastPage": "Last page",
     "sortBy": "Sort by",
     "sortAscending": "Ascending",
-    "lineupLoading": "The squad is still loading, so lineup changes are not available yet."
+    "lineupLoading": "The squad is still loading, so lineup changes are not available yet.",
+    "nationalityShort": "Nat.",
+    "ageShort": "Age"
   },
   "teamSelection": {
     "title": "Choose Your Club",
@@ -1615,11 +1617,16 @@
     "filterAgeMax": "Max age",
     "filterOvrMin": "Min OVR",
     "filterOvrMax": "Max OVR",
+    "filterValueMin": "Min value",
+    "filterValueMax": "Max value",
+    "hiddenByGame": "Hidden because the game decides a filtered figure: {{count}}",
+    "decidedByGame": "Decided by the game",
     "allTeams": "All Teams",
     "nPlayersFound": "{{count}} player(s) found",
     "noMatch": "No players match your filters.",
     "showingFirst": "Showing first {{shown}} of {{total}} players. Refine your search to see more.",
-    "showingRange": "{{from}}–{{to}} of {{total}}"
+    "showingRange": "{{from}}–{{to}} of {{total}}",
+    "filters": "Filters"
   },
   "teams": {
     "searchPlaceholder": "Search clubs…",
@@ -4352,16 +4359,6 @@
       "competition": "New Competition"
     },
     "estimatedRating": "est.",
-    "positionGroupFilter": {
-      "Goalkeeper": "All goalkeepers",
-      "Defender": "All defenders",
-      "Midfielder": "All midfielders",
-      "Forward": "All forwards"
-    },
-    "filterByPosition": "Filter by position",
-    "allPositions": "All positions",
-    "positionFilterByGroup": "By group",
-    "positionFilterBySpecific": "Specific position",
     "showingEntries": "Showing {{shown}} of {{total}}",
     "title": "World Editor",
     "home": {
@@ -4687,7 +4684,8 @@
     },
     "repReadoutSingle": "{{min}}–{{max}} of {{scaleMax}} · {{band}}",
     "repReadoutSpan": "{{min}}–{{max}} of {{scaleMax}} · {{minBand}} to {{maxBand}}",
-    "budgetReadout": "{{min}}–{{max}} per month · transfer budget {{transferMin}}–{{transferMax}}"
+    "budgetReadout": "{{min}}–{{max}} per month · transfer budget {{transferMin}}–{{transferMax}}",
+    "broadPositionOnly": "No exact position"
   },
   "packageBuild": {
     "title": "Build Your World",

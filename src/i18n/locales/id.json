@@ -691,7 +691,9 @@
     "lastPage": "Halaman terakhir",
     "sortBy": "Urutkan berdasarkan",
     "sortAscending": "Naik",
-    "lineupLoading": "Skuad masih dimuat, jadi perubahan susunan pemain belum tersedia."
+    "lineupLoading": "Skuad masih dimuat, jadi perubahan susunan pemain belum tersedia.",
+    "nationalityShort": "WN",
+    "ageShort": "Umur"
   },
   "teamSelection": {
     "title": "Pilih Klub",
@@ -1615,11 +1617,16 @@
     "filterAgeMax": "Usia maks.",
     "filterOvrMin": "OVR min.",
     "filterOvrMax": "OVR maks.",
+    "filterValueMin": "Nilai min.",
+    "filterValueMax": "Nilai maks.",
+    "hiddenByGame": "Disembunyikan karena permainan menentukan angka yang difilter: {{count}}",
+    "decidedByGame": "Ditentukan permainan",
     "allTeams": "Semua Tim",
     "nPlayersFound": "{{count}} pemain ditemukan",
     "noMatch": "Tidak ada pemain yang cocok dengan filter.",
     "showingFirst": "Menampilkan {{shown}} pemain pertama dari {{total}}. Sempurnakan pencarian untuk melihat lebih banyak.",
-    "showingRange": "{{from}}–{{to}} dari {{total}}"
+    "showingRange": "{{from}}–{{to}} dari {{total}}",
+    "filters": "Filter"
   },
   "teams": {
     "searchPlaceholder": "Cari klub…",
@@ -4352,16 +4359,6 @@
       "competition": "Kompetisi baru"
     },
     "estimatedRating": "perk.",
-    "positionGroupFilter": {
-      "Goalkeeper": "Semua penjaga gawang",
-      "Defender": "Semua bek",
-      "Midfielder": "Semua gelandang",
-      "Forward": "Semua penyerang"
-    },
-    "filterByPosition": "Saring menurut posisi",
-    "allPositions": "Semua posisi",
-    "positionFilterByGroup": "Menurut lini",
-    "positionFilterBySpecific": "Posisi tertentu",
     "showingEntries": "Menampilkan {{shown}} dari {{total}}",
     "title": "Editor Dunia",
     "home": {
@@ -4687,7 +4684,8 @@
     },
     "repReadoutSingle": "{{min}}–{{max}} dari {{scaleMax}} · {{band}}",
     "repReadoutSpan": "{{min}}–{{max}} dari {{scaleMax}} · {{minBand}} sampai {{maxBand}}",
-    "budgetReadout": "{{min}}–{{max}} per bulan · anggaran transfer {{transferMin}}–{{transferMax}}"
+    "budgetReadout": "{{min}}–{{max}} per bulan · anggaran transfer {{transferMin}}–{{transferMax}}",
+    "broadPositionOnly": "Tanpa posisi spesifik"
   },
   "packageBuild": {
     "title": "Bangun Dunia Kamu",

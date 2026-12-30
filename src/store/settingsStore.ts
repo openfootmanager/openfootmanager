@@ -70,7 +70,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   generate_player_portraits: true,
 };
 
-const DEFAULT_CURRENCY: CurrencyDefinition = {
+/** Also the currency every stored amount is in, a package's included: the others are worked out from it. */
+export const DEFAULT_CURRENCY: CurrencyDefinition = {
   code: "EUR",
   symbol: "€",
   exchange_rate: 1,

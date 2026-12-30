@@ -691,7 +691,9 @@
     "lastPage": "Última página",
     "sortBy": "Ordenar por",
     "sortAscending": "Crescente",
-    "lineupLoading": "O elenco ainda está carregando, então as alterações na escalação ainda não estão disponíveis."
+    "lineupLoading": "O elenco ainda está carregando, então as alterações na escalação ainda não estão disponíveis.",
+    "nationalityShort": "Nac.",
+    "ageShort": "Idade"
   },
   "teamSelection": {
     "title": "Escolha Seu Clube",
@@ -1615,11 +1617,16 @@
     "filterAgeMax": "Idade máx.",
     "filterOvrMin": "Overall mín.",
     "filterOvrMax": "Overall máx.",
+    "filterValueMin": "Valor mín.",
+    "filterValueMax": "Valor máx.",
+    "hiddenByGame": "Ocultos porque o jogo decide um dado filtrado: {{count}}",
+    "decidedByGame": "Decidido pelo jogo",
     "allTeams": "Todos os Times",
     "nPlayersFound": "{{count}} jogador(es) encontrado(s)",
     "noMatch": "Nenhum jogador corresponde aos seus filtros.",
     "showingFirst": "Mostrando os primeiros {{shown}} de {{total}} jogadores. Refine sua busca para ver mais.",
-    "showingRange": "{{from}}–{{to}} de {{total}}"
+    "showingRange": "{{from}}–{{to}} de {{total}}",
+    "filters": "Filtros"
   },
   "teams": {
     "searchPlaceholder": "Pesquisar clubes…",
@@ -4352,16 +4359,6 @@
       "competition": "Nova competição"
     },
     "estimatedRating": "est.",
-    "positionGroupFilter": {
-      "Goalkeeper": "Todos os goleiros",
-      "Defender": "Todos os defensores",
-      "Midfielder": "Todos os meias",
-      "Forward": "Todos os atacantes"
-    },
-    "filterByPosition": "Filtrar por posição",
-    "allPositions": "Todas as posições",
-    "positionFilterByGroup": "Por setor",
-    "positionFilterBySpecific": "Posição específica",
     "showingEntries": "Mostrando {{shown}} de {{total}}",
     "title": "Editor de Mundo",
     "home": {
@@ -4687,7 +4684,8 @@
     },
     "repReadoutSingle": "{{min}}–{{max}} de {{scaleMax}} · {{band}}",
     "repReadoutSpan": "{{min}}–{{max}} de {{scaleMax}} · de {{minBand}} a {{maxBand}}",
-    "budgetReadout": "{{min}}–{{max}} por mês · verba de transferências {{transferMin}}–{{transferMax}}"
+    "budgetReadout": "{{min}}–{{max}} por mês · verba de transferências {{transferMin}}–{{transferMax}}",
+    "broadPositionOnly": "Sem posição exata"
   },
   "packageBuild": {
     "title": "Monte seu mundo",

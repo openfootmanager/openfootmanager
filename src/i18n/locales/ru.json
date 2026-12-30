@@ -691,7 +691,9 @@
     "lastPage": "Последняя страница",
     "sortBy": "Сортировать по",
     "sortAscending": "По возрастанию",
-    "lineupLoading": "Состав команды ещё загружается, поэтому изменения состава пока недоступны."
+    "lineupLoading": "Состав команды ещё загружается, поэтому изменения состава пока недоступны.",
+    "nationalityShort": "Нац.",
+    "ageShort": "Возр."
   },
   "teamSelection": {
     "title": "Выберите клуб",
@@ -1615,11 +1617,16 @@
     "filterAgeMax": "Макс. возраст",
     "filterOvrMin": "Мин. рейтинг",
     "filterOvrMax": "Макс. рейтинг",
+    "filterValueMin": "Мин. стоимость",
+    "filterValueMax": "Макс. стоимость",
+    "hiddenByGame": "Скрыты, потому что фильтруемое значение определяет игра: {{count}}",
+    "decidedByGame": "Определяет игра",
     "allTeams": "Все команды",
     "nPlayersFound": "{{count}} игроков найдено",
     "noMatch": "Нет игроков, подходящих под фильтры.",
     "showingFirst": "Показаны первые {{shown}} из {{total}} игроков. Уточните свой поиск, чтобы увидеть больше.",
-    "showingRange": "{{from}}–{{to}} из {{total}}"
+    "showingRange": "{{from}}–{{to}} из {{total}}",
+    "filters": "Фильтры"
   },
   "teams": {
     "searchPlaceholder": "Поиск клубов…",
@@ -4352,16 +4359,6 @@
       "competition": "Новый турнир"
     },
     "estimatedRating": "оцен.",
-    "positionGroupFilter": {
-      "Goalkeeper": "Все вратари",
-      "Defender": "Все защитники",
-      "Midfielder": "Все полузащитники",
-      "Forward": "Все нападающие"
-    },
-    "filterByPosition": "Фильтр по позиции",
-    "allPositions": "Все позиции",
-    "positionFilterByGroup": "По линии",
-    "positionFilterBySpecific": "Точная позиция",
     "showingEntries": "Показано {{shown}} из {{total}}",
     "title": "Редактор мира",
     "home": {
@@ -4687,7 +4684,8 @@
     },
     "repReadoutSingle": "{{min}}–{{max}} из {{scaleMax}} · {{band}}",
     "repReadoutSpan": "{{min}}–{{max}} из {{scaleMax}} · от {{minBand}} до {{maxBand}}",
-    "budgetReadout": "{{min}}–{{max}} в месяц · трансферный бюджет {{transferMin}}–{{transferMax}}"
+    "budgetReadout": "{{min}}–{{max}} в месяц · трансферный бюджет {{transferMin}}–{{transferMax}}",
+    "broadPositionOnly": "Без точной позиции"
   },
   "packageBuild": {
     "title": "Создайте свой мир",

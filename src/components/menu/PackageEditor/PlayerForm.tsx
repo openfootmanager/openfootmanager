@@ -106,8 +106,10 @@ export function PlayerForm({
   ) as Record<string, string>;
 
   return (
-    <div className="flex gap-6 items-start">
-      <div className="flex-1 min-w-0">
+    // The card sits beside the form only where the editor's form column (its container) fits both;
+    // in a narrow one it goes below.
+    <div className="flex flex-col gap-6 @min-[33rem]:flex-row @min-[33rem]:items-start">
+      <div className="w-full min-w-0 @min-[33rem]:w-auto @min-[33rem]:flex-1">
         <EntityFormShell
           title={editingIndex === null ? t("worldEditor.addPlayer") : t("worldEditor.editPlayer")}
           onBack={onBack}
@@ -329,7 +331,7 @@ export function PlayerForm({
           />
         </EntityFormShell>
       </div>
-      <div className="w-64 flex-shrink-0 sticky top-0">
+      <div className="w-64 flex-shrink-0 @min-[33rem]:sticky @min-[33rem]:top-0">
         <PlayerPreviewCard
           editing={editing}
           photoDataUrl={photoDataUrl}

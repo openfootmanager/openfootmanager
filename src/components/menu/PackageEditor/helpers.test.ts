@@ -16,6 +16,7 @@ import {
   WIRE_MAX,
   emptyTeam,
   entityRowKey,
+  repeatedIds,
   makeRange,
   mergeFallbackLeague,
   parsePoolText,
@@ -426,6 +427,23 @@ describe("entityRowKey", () => {
    */
   it("gives entities without an id distinct keys", () => {
     expect(entityRowKey({ id: "" })).not.toBe(entityRowKey({ id: "" }));
+  });
+
+  /**
+   * Given two records that share an id and one with an id of its own
+   * When their rows are keyed with the list's repeated ids, and again once one twin is gone
+   * Then the twins have different keys, the other is keyed by its id, and the twin that is left
+   *      keeps the key it had, so its row is not drawn anew under the user
+   */
+  it("gives records that share an id distinct keys that outlast their twin", () => {
+    const records = [{ id: "twin" }, { id: "twin" }, { id: "own" }];
+    const repeated = repeatedIds(records);
+
+    const [first, second, own] = records.map((record) => entityRowKey(record, repeated));
+
+    expect(first).not.toBe(second);
+    expect(own).toBe(entityRowKey({ id: "own" }));
+    expect(entityRowKey(records[1], repeatedIds(records.slice(1)))).toBe(second);
   });
 
   /**
