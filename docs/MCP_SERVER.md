@@ -124,7 +124,7 @@ The `initialize` result's `serverInfo.version` is the package version plus the s
 | `info_game_state` | Full game state as JSON (programmatic access), as the screens receive it: no player's potential (each reads 0) and no wage the club doesn't know exactly (null); see `ofm_core::wire`; not available in competition mode |
 | `dev_full_game_state` | Test infrastructure: the whole game as JSON, true potentials included (`ofm_core::wire::truthful_value`), so the harness can compare it with a saved game. Only with `--dev-full-state`; never in competition mode |
 | `info_standings` | Full league table with goal difference |
-| `info_fixtures` | Your team's upcoming fixtures and last five results, in every competition it plays in; each row names its competition |
+| `info_fixtures` | Your club's upcoming fixtures and last five results across all its competitions. Each scheduled match lists `competition_id` and `fixture_id` for `match_start`. |
 | `info_match_preview` | Next opponent details, form, and standings comparison |
 | `info_season_context` | Current season phase and transfer window status |
 | `info_player_profile` | Read a player card and your club's [resumed transfer feedback](#information-visibility) by player ID. The card shows your own players in full, division rivals by rating and attributes, scouted players as reported, and others by identity only. Potential is never shown. |
@@ -257,11 +257,19 @@ Most of these are **disabled in competition mode** — agents use `--mcp-auto-st
 
 ### Live Match (8 tools)
 
-These tools allow agents to play matches interactively instead of delegating them.
+To manage your club's match, find today's row in `info_fixtures` under `upcoming`.
+Pass its `competition_id` and `fixture_id` to `match_start` with `mode` set to `live`.
+The first ID comes from the competition that holds the match and the second from
+the fixture itself. This works in competition mode without `info_game_state` or a league index.
+
+Only your club's fixtures marked `Scheduled` get IDs. Results and national team
+matches get none. Future fixtures show both IDs, but you must wait until the
+scheduled date to start. An open match still blocks a second start until
+`match_finish`. The list adds no player or financial details.
 
 | Tool | Description |
 |------|-------------|
-| `match_start` | Start a match scheduled for today on the game clock (live, spectator, instant). Use `competition_id` and `fixture_id` together for an exact fixture, including a cup, or `fixture_index` for the current league mirror. Another club's match is refused with `be.error.liveMatch.notYourMatch` while your own is due today. Extra time follows fixture rules. `allows_extra_time` is ignored. |
+| `match_start` | Start a match scheduled for today on the game clock (live, spectator, instant). Copy `competition_id` and `fixture_id` from the same row in `info_fixtures` for a league match or cup tie. You can still use `fixture_index` for the current league mirror. Another club's match is refused with `be.error.liveMatch.notYourMatch` while your own is due today. Extra time follows fixture rules. `allows_extra_time` is ignored. |
 | `match_step` | Advance the live match by N minutes |
 | `match_command` | Apply a tactical command (substitution, formation change, etc.) for your own side only: a command naming the other side, or given in a match you are not playing in, is refused with `be.error.liveMatch.notYourSide` |
 | `match_snapshot` | Get current match state without advancing time; during a shootout, your own side's kicking order (never the opponent's) |
