@@ -35,8 +35,8 @@ fn read_zones(game: &Game) -> Vec<Value> {
     rows.iter().map(|row| row["zones"].clone()).collect()
 }
 
-// In these fixtures a higher destination has a smaller priority. Look for a *new*
-// registration so an existing split-season or continental entry cannot count.
+// Compare registrations, not the position formula. In the tied fixture the
+// declared destination distinguishes promotion from the return journey.
 fn check(mut game: Game, expected_departures: usize) -> Game {
     let zones = read_zones(&game);
     let before = game.competitions.clone();
@@ -62,13 +62,20 @@ fn check(mut game: Game, expected_departures: usize) -> Game {
                 .competitions
                 .iter()
                 .find(|other| {
-                    other.participant_ids.contains(club)
+                    other.scope == CompetitionScope::Domestic
+                        && other.participant_ids.contains(club)
                         && before
                             .iter()
                             .any(|old| old.id == other.id && !old.participant_ids.contains(club))
                 })
                 .expect("a departing club must arrive somewhere");
-            if destination.priority < league.priority {
+            let forward_berth = league
+                .berths
+                .iter()
+                .any(|berth| berth.target == destination.id);
+            if destination.priority < league.priority
+                || (destination.priority == league.priority && forward_berth)
+            {
                 promotion.push(index + 1);
             } else {
                 relegation.push(index + 1);
@@ -318,6 +325,12 @@ fn live_tables_show_places_before_the_last_match() {
     assert_eq!(read_zones(&game), finished);
     assert_eq!(finished[1]["promotion"], json!([1, 2]));
     assert_eq!(finished[3]["relegation"], json!([4]));
+    for league in &mut game.competitions {
+        for row in &mut league.standings {
+            row.played = 1;
+        }
+    }
+    check(game, 10);
 }
 
 /// Given a reader's projection, when it is read back, then no supplied zones enter the stored league.
@@ -353,5 +366,50 @@ fn the_board_counts_the_same_relegated_clubs() {
             .iter()
             .filter(|club| !remaining.contains(club))
             .count()
+    );
+}
+
+/// Given a berth between peers, when clubs exchange, then the winner goes up and the dropout down.
+#[test]
+fn a_direct_berth_between_equal_ranks_has_a_direction() {
+    let mut feeder = table("feeder", 1, 4);
+    feeder.berths.push(position_berth("target", 2, 2));
+    check(world(vec![table("target", 1, 4), feeder]), 2);
+}
+
+/// Given a place offered to two targets, when the season ends, then only the better target drops a club.
+#[test]
+fn a_club_taking_the_higher_berth_displaces_only_one_club() {
+    let mut feeder = table("feeder", 2, 4);
+    feeder.berths = vec![position_berth("second", 2, 2), position_berth("top", 2, 2)];
+    let renewed = check(
+        world(vec![table("second", 1, 4), table("top", 0, 4), feeder]),
+        2,
+    );
+    assert_eq!(
+        renewed.competitions[1]
+            .participant_ids
+            .last()
+            .map(String::as_str),
+        Some("feeder-2")
+    );
+}
+
+/// Given a stale first row, when the ladder promotes the registered winner, then the second row is marked.
+#[test]
+fn unregistered_finishers_leave_gaps_in_the_marks() {
+    let mut lower = table("lower", 1, 5);
+    lower.participant_ids.remove(0);
+    check(world(vec![table("top", 0, 4), lower]), 2);
+}
+
+/// Given a middle table with one finisher, when that club goes up, then nobody can go down from it.
+#[test]
+fn a_short_table_cannot_send_the_same_club_both_ways() {
+    let mut middle = table("middle", 1, 10);
+    middle.standings.truncate(1);
+    check(
+        world(vec![table("top", 0, 10), middle, table("lower", 2, 10)]),
+        2,
     );
 }
