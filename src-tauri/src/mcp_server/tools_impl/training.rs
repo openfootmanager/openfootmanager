@@ -203,24 +203,36 @@ mod tests {
         assert_eq!(app.changes_announced(), 1);
     }
 
-    /// Given a club, when the agent misspells a setting, then no write or announcement occurs.
-    #[test]
-    fn refused_training_changes_never_announce_success() {
+    /// The change fails with `error`, writes nothing and announces nothing.
+    fn assert_refused(error: &str, change: impl FnOnce(Arc<McpContext>) -> Result<(), String>) {
         let app = training_app();
         let revision = app.game().revision;
-        assert_eq!(
-            training_set_focus_intensity(app.ctx.clone(), "Speed".into(), "High".into()),
-            Err("be.error.unknownTrainingFocus".into())
-        );
-        assert_eq!(
-            training_set_focus_intensity(app.ctx.clone(), "Recovery".into(), "Hard".into()),
-            Err("be.error.unknownTrainingIntensity".into())
-        );
-        assert_eq!(
-            training_set_schedule(app.ctx.clone(), "Hard".into()),
-            Err("be.error.unknownTrainingSchedule".into())
-        );
+        assert_eq!(change(app.ctx.clone()), Err(error.to_string()));
         assert_eq!(app.game().revision, revision);
         assert_eq!(app.changes_announced(), 0);
+    }
+
+    /// Given a club, when the agent misspells the focus, then no write or announcement occurs.
+    #[test]
+    fn a_refused_focus_never_announces_success() {
+        assert_refused("be.error.unknownTrainingFocus", |ctx| {
+            training_set_focus_intensity(ctx, "Speed".into(), "High".into()).map(drop)
+        });
+    }
+
+    /// Given a club, when the agent misspells the intensity, then no write or announcement occurs.
+    #[test]
+    fn a_refused_intensity_never_announces_success() {
+        assert_refused("be.error.unknownTrainingIntensity", |ctx| {
+            training_set_focus_intensity(ctx, "Recovery".into(), "Hard".into()).map(drop)
+        });
+    }
+
+    /// Given a club, when the agent misspells the schedule, then no write or announcement occurs.
+    #[test]
+    fn a_refused_schedule_never_announces_success() {
+        assert_refused("be.error.unknownTrainingSchedule", |ctx| {
+            training_set_schedule(ctx, "Hard".into()).map(drop)
+        });
     }
 }
