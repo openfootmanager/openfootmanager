@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invokeForCareer } from "../../services/careerInvoke";
-import { resolveBackendError } from "../../utils/backendI18n";
-import { extractErrorMessage } from "../../utils/errorText";
+import { resolveCommandError } from "../../utils/backendI18n";
 import type { TeamTalkTone } from "./types";
 
 interface Reaction {
@@ -28,10 +27,7 @@ export function useTeamTalk() {
       const results = await invokeForCareer<Reaction[]>("apply_team_talk", { tone: selectedTalk });
       setReactions(results);
     } catch (error) {
-      const message = extractErrorMessage(error);
-      setTalkError(
-        message.startsWith("be.error.") ? resolveBackendError(message) : t("match.teamTalkFailed"),
-      );
+      setTalkError(resolveCommandError(error, t("match.teamTalkFailed")));
     } finally {
       setTalkPending(false);
     }

@@ -6,7 +6,7 @@ import type { MatchSnapshot } from "./types";
 import { Badge, Button, ThemeToggle } from "../ui";
 import { ChevronRight, Mic, MessageSquare } from "lucide-react";
 import { extractErrorMessage } from "../../utils/errorText";
-import { resolveBackendError } from "../../utils/backendI18n";
+import { resolveCommandError } from "../../utils/backendI18n";
 import { invokeForCareer } from "../../services/careerInvoke";
 
 interface PressConferenceProps {
@@ -271,7 +271,7 @@ export default function PressConference({
         onGameUpdate(result.game);
       }
     } catch (err) {
-      setError(resolveBackendError(err));
+      setError(resolveCommandError(err));
       // An unknown answer can be on any page. Keep the answers for a transient failure.
       if (extractErrorMessage(err) === "be.error.liveMatch.unknownPressAnswer") {
         setAnswers({});

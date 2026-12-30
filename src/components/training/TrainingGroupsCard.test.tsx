@@ -319,7 +319,7 @@ describe("TrainingGroupsCard", () => {
     try {
       act(() => useGameStore.setState({ gameState: initial }));
       const editor = editGroup();
-      const finish = delayNextSave(new Error("be.error.unknownTrainingFocus"));
+      const finish = delayNextSave(new Error("be.error.careerChanged"));
       await chooseFocusAfterTyping(editor);
       const updated = createGameState(createTeam({ training_groups: [refreshed] }));
       act(() => useGameStore.setState({ gameState: { ...updated, revision: 1 } }));
@@ -335,10 +335,12 @@ describe("TrainingGroupsCard", () => {
     await i18nReady;
     const { user, input } = editGroup();
     const finishRename = delayNextSave();
-    setTrainingGroupsMock.mockRejectedValueOnce("be.error.unknownTrainingFocus");
+    setTrainingGroupsMock.mockRejectedValueOnce("be.error.careerChanged");
     const focus = await chooseFocusAfterTyping({ user, input });
     await act(async () => finishRename());
-    expect(screen.getByRole("alert")).toHaveTextContent("Unknown training focus");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "The career changed before this could be saved.",
+    );
     expect(input).toHaveValue("Keepers B");
     expect(focus).toHaveTextContent("Technical.label");
     expect(focus).toBeEnabled();
@@ -475,7 +477,9 @@ describe("TrainingGroupsCard", () => {
     }
   });
 
-  function renderGroup() {
+  function renderGroup(
+    focusIds: TrainingGroupData["focus"][] = ["Physical", "Technical", "Recovery"],
+  ) {
     const onGameUpdate = vi.fn();
     render(
       <GroupHost
@@ -484,7 +488,7 @@ describe("TrainingGroupsCard", () => {
         })}
         onGameUpdate={onGameUpdate}
         roster={[createPlayer({ training_focus: "Recovery" })]}
-        trainingFocusIds={["Physical", "Technical", "Recovery"]}
+        trainingFocusIds={focusIds}
         trainingFocusIcons={{}}
       />,
     );
@@ -508,12 +512,19 @@ describe("TrainingGroupsCard", () => {
   /** Given a technical group, when its focus is refused, then the group retains its focus with a translated error. */
   it("keeps the group focus after a refused change", async () => {
     await i18nReady;
-    setTrainingGroupsMock.mockRejectedValueOnce("be.error.unknownTrainingFocus");
-    const update = renderGroup();
+    // A newer screen may offer a focus the installed game cannot decode.
+    const finishing = "Finishing" as TrainingGroupData["focus"];
+    setTrainingGroupsMock.mockRejectedValueOnce(
+      "invalid args `groups` for command `set_training_groups`: unknown variant `Finishing`, expected one of `Physical`, `Technical`, `Tactical`, `Defending`, `Attacking`, `Recovery`",
+    );
+    const update = renderGroup(["Technical", finishing]);
     const control = screen.getByRole("combobox", { name: /Keepers/ });
     fireEvent.click(control);
-    fireEvent.click(screen.getByRole("option", { name: "Physical.label" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Unknown training focus");
+    fireEvent.click(screen.getByRole("option", { name: "Finishing.label" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/^Something went wrong$/);
+    expect(setTrainingGroupsMock).toHaveBeenCalledWith([
+      expect.objectContaining({ focus: finishing }),
+    ]);
     expect(control).toHaveTextContent("Technical.label");
     expect(update).not.toHaveBeenCalled();
   });

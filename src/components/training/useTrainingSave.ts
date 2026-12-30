@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { useCareerBusy } from "../../hooks/useCareerBusy";
 import { isSnapshotNotOlder } from "../../store/gameSnapshot";
 import { useGameStore, type GameStateData } from "../../store/gameStore";
-import { resolveBackendError } from "../../utils/backendI18n";
+import { resolveCommandError } from "../../utils/backendI18n";
 
 export type TrainingChange = (previous?: GameStateData) => Promise<GameStateData>;
 export type TrainingSaveKind = "edit" | "rename";
@@ -48,7 +48,7 @@ export function useTrainingSave(onGameUpdate?: (game: GameStateData) => void) {
         return game;
       } catch (reason) {
         if (stale()) return;
-        setError(resolveBackendError(reason));
+        setError(resolveCommandError(reason));
         return latest;
       }
     }

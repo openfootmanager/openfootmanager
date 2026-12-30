@@ -51,6 +51,19 @@ it("keeps the conference open after an unknown answer", async () => {
   expect(screen.getByRole("button", { name: /result.responses.win.humble/ })).toBeEnabled();
 });
 
+/** Given a submission that fails before the command runs, when the alert appears, then it hides the diagnostic and allows a retry. */
+it("shows a translated message when the conference arguments cannot be read", async () => {
+  await i18nReady;
+  vi.mocked(invoke).mockRejectedValueOnce(
+    "invalid args `answers` for command `submit_press_conference`: missing field `response_id`",
+  );
+  const { finish, update } = answerQuestions();
+  expect(await screen.findByRole("alert")).toHaveTextContent(/^Something went wrong$/);
+  expect(screen.getByRole("button", { name: "match.leaveConference" })).toBeEnabled();
+  expect(finish).not.toHaveBeenCalled();
+  expect(update).not.toHaveBeenCalled();
+});
+
 /** Given five answers, when the conference succeeds, then the manager leaves with the updated game. */
 it("finishes the conference after the answers are accepted", async () => {
   const game = makeGameState();
