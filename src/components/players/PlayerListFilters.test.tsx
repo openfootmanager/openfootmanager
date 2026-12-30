@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -207,7 +207,7 @@ describe("PlayerListFilters", () => {
     expect(panel()).toBeInTheDocument();
 
     const after = screen.getByRole("button", { name: "after" });
-    after.focus();
+    act(() => after.focus());
     expect(panel()).not.toBeInTheDocument();
     expect(after).toHaveFocus();
   });

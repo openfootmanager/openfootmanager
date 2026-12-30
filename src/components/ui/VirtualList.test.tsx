@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { installScrollGeometry } from "../../test-utils/scrollGeometry";
@@ -290,7 +290,7 @@ describe("VirtualList", () => {
    */
   it("hands the focus of a removed row to the row in its place", () => {
     const { rerender } = render(<Harness ids={[0, 1, 2]} />);
-    screen.getByRole("button", { name: "row 1" }).focus();
+    act(() => screen.getByRole("button", { name: "row 1" }).focus());
 
     rerender(<Harness ids={[0, 2]} />);
     expect(item(1)).toHaveFocus();

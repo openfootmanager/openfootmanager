@@ -249,9 +249,12 @@ describe("PlayersTab", () => {
 
   it("reads only the photos of the rows in the window on mount", () => {
     useAssetDataUrl.mockClear();
-    renderTab({ players: players(500, () => ({ photo: "photos/a.png" })), projectDir: "/pkg" });
+    renderTab({ players: players(500, (i) => ({ photo: `photos/${i}.png` })), projectDir: "/pkg" });
 
-    expect(useAssetDataUrl.mock.calls.length).toBeLessThanOrEqual(40);
+    // Distinct photos, not calls: a row may render again once the window has been measured.
+    const asked = new Set((useAssetDataUrl.mock.calls as unknown[][]).map(([photo]) => photo));
+    expect(asked.size).toBeGreaterThan(0);
+    expect(asked.size).toBeLessThanOrEqual(40);
   });
 
   it("keeps the youth and senior lists apart", () => {
