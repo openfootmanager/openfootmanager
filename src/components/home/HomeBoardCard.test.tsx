@@ -369,6 +369,29 @@ describe("HomeBoardCard", () => {
   });
 
   /**
+   * Given an older save, with objectives and no mandate, and the board's final warning on record
+   * When the card is drawn
+   * Then it says what the board blames too: the dashboard's alert leads here for it
+   */
+  it("says what the board blames on an older save with no mandate", () => {
+    draw(null, {
+      standing: standing({ warning: "final_warning", warning_cause: "finances" }),
+      objectives: [
+        {
+          id: "obj1",
+          description: "Finish in the top half",
+          target: 10,
+          objective_type: "LeaguePosition",
+          met: false,
+        },
+      ],
+    });
+
+    expect(screen.getByText("The board blames the club's finances.")).toBeInTheDocument();
+    expect(screen.getByText("Finish in the top half")).toBeInTheDocument();
+  });
+
+  /**
    * Given a season set from a mandate whose target is met (place and points rows met) and whose
    *       wage budget is overspent, the backend counting the target alone, one of one, with the
    *       wage budget apart and not kept

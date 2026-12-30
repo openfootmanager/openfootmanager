@@ -178,6 +178,19 @@ function BoardReasons({
   );
 }
 
+/** What the board blames while a warning stands, as its letter did; nothing with no warning. */
+function WarningCauseLine({ standing }: { standing: ManagerStanding | null }) {
+  const { t } = useTranslation();
+  if (standing === null || standing.warning === "none") {
+    return null;
+  }
+  return (
+    <p className="text-caption font-medium text-warning">
+      {t(`home.board.blames.${standing.warning_cause}`)}
+    </p>
+  );
+}
+
 function ExpectationSummary({
   view,
   standing,
@@ -189,7 +202,6 @@ function ExpectationSummary({
 }) {
   const { t, i18n } = useTranslation();
   const words = numberWords(i18n.language, t);
-  const warned = standing !== null && standing.warning !== "none";
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-col gap-0.5">
@@ -200,11 +212,7 @@ function ExpectationSummary({
       </div>
       <p className="text-body text-fg">{progressText(view, words, t)}</p>
       <CourseVerdict view={view} words={words} />
-      {warned && (
-        <p className="text-caption font-medium text-warning">
-          {t(`home.board.blames.${standing.warning_cause}`)}
-        </p>
-      )}
+      <WarningCauseLine standing={standing} />
       {view.basis && (
         <BoardReasons
           basis={view.basis}
@@ -316,12 +324,14 @@ export default function HomeBoardCard({
         <CardHeader>{t("home.boardObjectives")}</CardHeader>
         <CardBody>
           <div className="flex flex-col gap-3">
-            {expectation && (
+            {expectation ? (
               <ExpectationSummary
                 view={expectation}
                 standing={standing}
                 competitions={competitions}
               />
+            ) : (
+              <WarningCauseLine standing={standing} />
             )}
             {targetRows.length > 0 && <ObjectiveRows objectives={targetRows} />}
             {milestones.length > 0 && <Milestones milestones={milestones} />}
