@@ -24,6 +24,7 @@ const NEAR_MISS_PLACES: u32 = 2;
 /// decides on its managers, so the review is what that decision reads.
 pub(crate) fn review_completed_editions(game: &mut Game) {
     let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let relegation = crate::board_expectations::RelegationPlaces::new(&game.competitions);
     let due: Vec<(u64, EditionReview)> = league_editions(game)
         .filter(|league| crate::end_of_season::is_league_complete(league))
         .flat_map(|league| {
@@ -31,7 +32,7 @@ pub(crate) fn review_completed_editions(game: &mut Game) {
                 .stints
                 .iter()
                 .filter(|stint| stint.ended_on.is_none() && !reviewed(stint, league))
-                .filter_map(|stint| review_of(game, league, stint, &today))
+                .filter_map(|stint| review_of(game, league, stint, &today, &relegation))
                 .collect::<Vec<_>>()
         })
         .collect();
@@ -86,6 +87,7 @@ fn review_of(
     league: &League,
     stint: &Stint,
     today: &str,
+    relegation: &crate::board_expectations::RelegationPlaces<'_>,
 ) -> Option<(u64, EditionReview)> {
     if !Game::club_takes_part_in(league, &stint.club_id) {
         return None;
@@ -106,7 +108,7 @@ fn review_of(
     };
     let last_safe_place = crate::board_expectations::last_safe_place(
         crate::board_expectations::division_size(league) as u32,
-        crate::board_expectations::relegation_places(game, league),
+        relegation.of(league),
     );
     let (verdict, points_short) = verdict(mandate, finish, points, last_safe_place);
     let share = season_share(league, mandate);

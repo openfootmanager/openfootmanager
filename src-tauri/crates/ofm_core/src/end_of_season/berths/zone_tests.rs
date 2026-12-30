@@ -337,3 +337,21 @@ fn zones_are_recomputed_and_never_stored_on_a_league() {
     );
     assert_eq!(read_zones(&restored)[1]["promotion"], json!([1, 2]));
 }
+
+/// Given a berth-fed league, when the board sets its survival line, then it counts actual dropouts.
+#[test]
+fn the_board_counts_the_same_relegated_clubs() {
+    let game = two_region_central_pyramid();
+    let down = crate::board_expectations::RelegationPlaces::new(&game.competitions)
+        .of(&game.competitions[0]);
+    let original = game.competitions[0].participant_ids.clone();
+    let renewed = check(game, 8);
+    let remaining = &renewed.competitions[0].participant_ids;
+    assert_eq!(
+        down as usize,
+        original
+            .iter()
+            .filter(|club| !remaining.contains(club))
+            .count()
+    );
+}
