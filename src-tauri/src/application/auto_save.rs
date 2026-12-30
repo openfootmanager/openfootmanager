@@ -262,21 +262,28 @@ mod tests {
         );
     }
 
-    /// Given advances at New Year, when deciding whether to save, then only
-    /// a change of ISO week or ISO week year triggers a save.
+    fn turns_the_week(before: &str, after: &str) -> bool {
+        crossed_into_new_week(day(before), day(after))
+    }
+
+    /// Given a week that runs across New Year; when the year changes within it; then nothing is
+    /// saved.
     #[test]
     fn a_calendar_year_change_alone_does_not_trigger_a_weekly_save() {
-        for (before, after, save) in [
-            ("2020-12-31", "2021-01-01", false),
-            ("2021-01-03", "2021-01-04", true),
-            ("2024-12-30", "2025-01-05", false),
-            ("2024-01-01", "2024-12-30", true),
-        ] {
-            assert_eq!(
-                crossed_into_new_week(day(before), day(after)),
-                save,
-                "{before} to {after}"
-            );
-        }
+        assert!(!turns_the_week("2020-12-31", "2021-01-01"));
+        assert!(!turns_the_week("2024-12-30", "2025-01-05"));
+    }
+
+    /// Given the last day of week 53; when Monday of week 1 comes; then the career is saved.
+    #[test]
+    fn the_first_monday_after_week_53_triggers_a_weekly_save() {
+        assert!(turns_the_week("2021-01-03", "2021-01-04"));
+    }
+
+    /// Given two days in a week 1, a year apart; when the later one is reached; then the career is
+    /// saved, though the week's number and the calendar year are the same.
+    #[test]
+    fn the_same_week_number_a_year_later_triggers_a_weekly_save() {
+        assert!(turns_the_week("2024-01-01", "2024-12-30"));
     }
 }
