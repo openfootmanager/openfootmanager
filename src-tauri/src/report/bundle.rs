@@ -408,7 +408,7 @@ mod tests {
     }
 
     fn redactor() -> Redactor {
-        Redactor::new(Some("/home/srobot"), Some("srobot"), None)
+        Redactor::new(Some("/home/jmoran"), Some("jmoran"), None)
     }
 
     /// Given two logs, one named after the account and one after the computer
@@ -417,10 +417,10 @@ mod tests {
     #[test]
     fn logs_whose_names_redact_alike_are_numbered() {
         let dir = tempfile::tempdir().expect("temp dir");
-        for name in ["srobot.log", "thinkpad.log"] {
+        for name in ["jmoran.log", "thinkpad.log"] {
             std::fs::write(dir.path().join(name), "a line\n").expect("write log");
         }
-        let redactor = Redactor::new(None, Some("srobot"), Some("thinkpad"));
+        let redactor = Redactor::new(None, Some("jmoran"), Some("thinkpad"));
 
         let packed = pack_logs(dir.path(), &redactor);
 
@@ -467,7 +467,7 @@ mod tests {
             &BundleInputs {
                 logs: &pack_logs(&dir.path().join("logs"), &redactor()),
                 diagnostics_json: "{}",
-                report_text: "it died opening /home/srobot/saves/a.db",
+                report_text: "it died opening /home/jmoran/saves/a.db",
                 crash_json: None,
                 save_path: None,
             },
@@ -481,7 +481,7 @@ mod tests {
             .iter()
             .find(|(name, _)| name == "report.md")
             .expect("the report entry");
-        assert!(!report.1.contains("srobot"), "{report:?}");
+        assert!(!report.1.contains("jmoran"), "{report:?}");
     }
 
     #[test]
@@ -532,7 +532,7 @@ mod tests {
         std::fs::create_dir_all(&logs).expect("logs dir");
         std::fs::write(
             logs.join("app.log"),
-            "[game_db] opening database at /home/srobot/saves/a.db",
+            "[game_db] opening database at /home/jmoran/saves/a.db",
         )
         .expect("write log");
         let out = dir.path().join("report.zip");
@@ -557,7 +557,7 @@ mod tests {
             .find(|(name, _)| name == "logs/app.log")
             .expect("the log entry");
         assert!(log.1.contains("~/saves/a.db"), "{log:?}");
-        assert!(!log.1.contains("srobot"), "{log:?}");
+        assert!(!log.1.contains("jmoran"), "{log:?}");
     }
 
     #[test]
@@ -674,7 +674,7 @@ mod tests {
                 logs: &pack_logs(&dir.path().join("logs"), &redactor()),
                 diagnostics_json: "{}",
                 report_text: "",
-                crash_json: Some("{\"message\":\"boom at /home/srobot/x\"}"),
+                crash_json: Some("{\"message\":\"boom at /home/jmoran/x\"}"),
                 save_path: None,
             },
             &out,
@@ -688,7 +688,7 @@ mod tests {
             .iter()
             .find(|(name, _)| name == "last-crash.json")
             .expect("the crash entry");
-        assert!(!crash.1.contains("srobot"), "{crash:?}");
+        assert!(!crash.1.contains("jmoran"), "{crash:?}");
     }
 
     /// Given an account named after a field of the crash record, `message`, quoted before a colon
