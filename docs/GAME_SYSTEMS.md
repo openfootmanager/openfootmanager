@@ -23,18 +23,15 @@ This document describes the major gameplay systems in OpenFoot Manager beyond ma
 
 ## Turn Processing
 
-The game advances one day at a time via `process_day()` in `ofm_core/turn.rs`. Each day follows this sequence:
+The game advances one day at a time via `process_day()` in `ofm_core/src/turn/mod.rs`. Each day follows this sequence:
 
 ```
 process_day(game)
-├── Is there a match today?
-│   ├── YES → simulate_matchday()
-│   │         ├── For each fixture: build engine teams, simulate, apply results
-│   │         ├── Update standings (points, goal difference)
-│   │         ├── Update player season stats (goals, assists, cards, rating)
-│   │         └── Generate match result news articles
-│   └── NO  → process_training(game, weekday)
-│             └── check_squad_fitness_warnings(game)
+├── Play today's fixtures and update standings, player stats and news
+├── run_training_ground(game)
+│   ├── Pick likely starters and set computer clubs' plans
+│   ├── Run sessions or rest for clubs without a fixture today
+│   └── check_squad_fitness_warnings(game)
 ├── generate_pre_match_messages(game)
 └── clock.advance_days(1)
 ```
@@ -72,7 +69,7 @@ When the user chooses to play a match live:
 
 ## Training System
 
-Training is processed daily on non-match days. The system is controlled by three settings per team:
+Each club trains or rests on days when it has no fixture in any competition. Three settings control the club's plan.
 
 ### Training Focus
 
@@ -83,15 +80,33 @@ Training is processed daily on non-match days. The system is controlled by three
 | **Tactical** | positioning, vision, decisions, composure | Full gain on all 4 |
 | **Defending** | tackling/defending (outfield) or handling/reflexes (GK), plus strength/positioning (half gain) | Mixed defensive |
 | **Attacking** | shooting, dribbling + pace (half gain) | Mixed offensive |
-| **Recovery** | — (no attribute gains) | Maximum condition recovery |
+| **Recovery** | None | No condition cost |
 
 ### Training Intensity
 
 | Intensity | Gain Multiplier | Condition Cost |
 |-----------|----------------|----------------|
-| **Low** | 0.5× | 3 stamina |
-| **Medium** | 1.0× | 6 stamina |
-| **High** | 1.5× | 10 stamina |
+| **Low** | 0.5× | 3 points |
+| **Medium** | 1.0× | 6 points |
+| **High** | 1.5× | 10 points |
+
+### Fresh reserves
+
+At every club, a healthy player **outside the likely eleven** with **more than
+85% condition** trains at High on a scheduled training day if the club has set
+Medium or High and has fewer than two fixtures in the next seven days. That
+includes the day before a single match. Compared with Medium, High gives 50%
+more chance of an attribute gain and costs four more condition points before
+recovery. **Low** keeps sessions light for everyone.
+
+For your club the likely eleven is the side that would start today, including
+saved slots and the usual replacements for unavailable players. Computer clubs
+use the first choices in their formation before rotating tired players. The
+planner uses that same eleven's average condition to set the team's intensity.
+
+Only the session intensity changes. Individual focus still takes priority over
+group focus, then the team default. A player doing Recovery pays no condition
+cost and gains no attributes, even at High.
 
 ### Training Schedule
 
@@ -115,19 +130,16 @@ The gain is **probabilistic**: a gain of 0.3 means a 30% chance of +1 to that at
 
 ### Age Factor
 
-| Age | Factor | Description |
-|-----|--------|-------------|
-| ≤ 21 | 1.5× | Young players develop fastest |
-| 22–25 | 1.2× | Prime development |
-| 26–29 | 1.0× | Standard |
-| 30–33 | 0.6× | Declining growth |
-| 34+ | 0.3× | Minimal growth |
+`development::training_factor` uses the player's age on his development curve,
+adjusted for position and when he peaks. The age multiplier falls smoothly
+from 1.5 at 21 to 1.0 at 26, 0.3 at 30 and zero at 34. The training share
+(0.25) and the room left to grow also scale the chance of a gain.
 
 ### Condition & Recovery
 
 - **Training days**: condition depleted by cost, then partially recovered (base 3, boosted by physio)
 - **Rest days**: no cost, the most recovery of any day (base 10, boosted by physio)
-- **Recovery focus**: no cost, highest recovery (base 9, boosted by physio)
+- **Recovery focus**: no cost, highest recovery on a training day (base 9, boosted by physio)
 - **Injured players**: receive 50% of base recovery, skip training
 
 Recovery is further modified by each player's stamina attribute:
@@ -137,10 +149,9 @@ recovery = base × (0.5 + stamina/100 × 0.5)
 
 ### The near-match taper
 
-No squad does a full session two days before a game, so this is not left to the
-manager. A club within `MATCH_TAPER_DAYS` (2) of its next fixture — in *any*
-competition — runs today's session one step lighter than its standing intensity,
-and a tapered session that lands on Low counts as recovery work rather than a load.
+Within two days of a fixture in any competition, the likely eleven and anyone
+else outside the fresh reserve rule train one step lighter. High becomes Medium.
+Medium and Low become recovery work.
 
 A club facing two or more fixtures inside the coming week goes further: every
 session is recovery work, whatever its standing intensity. One step down from High

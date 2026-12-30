@@ -1,7 +1,7 @@
 //! AI-only daily training policy.
 //!
 //! Applies automated training focus and intensity decisions to all non-user teams
-//! each non-match training day, BEFORE `training::process_training` runs.
+//! each non-match training day, before the session runs.
 //!
 //! Every reading here is taken across the eleven best available players rather
 //! than the whole squad. A squad mean is the average of a group most of whom are
@@ -10,16 +10,8 @@
 //! putting that same eleven through a hard session. See
 //! [`likely_starters_condition`].
 //!
-//! Algorithm:
-//! 1. Skip the user-controlled team entirely.
-//! 2. Skip if today is a rest day for that team's schedule.
-//! 3. If the likely starters' condition < 10 → Recovery focus + Low intensity (no cycle advance).
-//! 4. Otherwise compute intensity from that same reading's band (Low/Medium/High).
-//! 5. Apply near-match / congestion downgrade where applicable.
-//! 6. Pick focus from the style-biased 5-slot weekly cycle (indexed by weekday % 5).
-//! 7. Force Recovery focus when final intensity is Low (fatigue band or downgraded).
-//! 8. Force Tactical focus when congested but intensity is still Medium.
-//! 9. V1 safety rule: Physical + High → downgrade intensity to Medium.
+//! The planner sets a club's normal session. Training applies the fixture
+//! taper and the exception for fresh reserves after that decision.
 
 use crate::game::Game;
 use domain::player::Player;
@@ -51,7 +43,7 @@ const RECOVERY_CRISIS_THRESHOLD: f64 = 10.0;
 /// Below this starters' condition: Low intensity band.
 const LOW_INTENSITY_MAX: f64 = 40.0;
 /// Above this starters' condition: High intensity band (40–85 inclusive is Medium).
-const HIGH_INTENSITY_MIN: f64 = 85.0;
+pub(crate) const HIGH_INTENSITY_MIN: f64 = 85.0;
 
 // ---------------------------------------------------------------------------
 // Style-biased weekly cycle
@@ -117,10 +109,9 @@ fn style_weekly_cycle(play_style: &PlayStyle) -> [TrainingFocus; 5] {
 // Helpers
 // ---------------------------------------------------------------------------
 
-/// Average condition of the eleven this club would pick if nobody were tired.
+/// The eleven this club would pick if nobody were tired.
 ///
-/// This is the number the intensity bands are computed from, and it is
-/// deliberately *not* the squad average. A squad average is dominated by
+/// The intensity bands use their average condition. A squad average is dominated by
 /// whoever is not playing: a first eleven ground down to 50 sitting behind
 /// eleven untouched reserves reads as a comfortable 75, so the planner sees
 /// room to work and puts the same exhausted eleven through a High session. The
@@ -141,151 +132,72 @@ fn style_weekly_cycle(play_style: &PlayStyle) -> [TrainingFocus; 5] {
 /// through the club's formation, not "the eleven best-rated": a generated squad
 /// carries two keepers, a keeper's rating ignores every outfield attribute, and
 /// the spare one — who never plays, so is always fresh — would otherwise count
-/// as a starter. A club with nothing to read is reported fully fit rather than
-/// in crisis: there is nobody for a lighter session to protect.
-fn likely_starters_condition(formation: &str, club: &[&Player]) -> f64 {
+/// as a starter.
+pub(crate) fn likely_starters<'a>(formation: &str, club: &[&'a Player]) -> Vec<&'a Player> {
     let available: Vec<_> = crate::match_day_eligibility::eligible_among(club)
         .into_iter()
         .filter(|p| p.injury.is_none())
         .collect();
+    crate::turn::squad::first_choice_eleven(&available, formation)
+}
 
-    let eleven = crate::turn::squad::first_choice_eleven(&available, formation);
+/// A club with nothing to read is reported fully fit rather than in crisis:
+/// there is nobody for a lighter session to protect.
+pub(crate) fn likely_starters_condition(eleven: &[&Player]) -> f64 {
     if eleven.is_empty() {
         return 100.0;
     }
     eleven.iter().map(|p| f64::from(p.condition)).sum::<f64>() / eleven.len() as f64
 }
 
-// ---------------------------------------------------------------------------
-// Per-team snapshot (immutable read, no borrows retained)
-// ---------------------------------------------------------------------------
-
-struct TeamSnapshot {
-    /// Average condition of the eleven best available players — see
-    /// [`likely_starters_condition`] for why it is not the squad average.
-    starters_condition: f64,
-    play_style: PlayStyle,
-    is_training_day: bool,
-}
-
-fn snapshot_team(
-    teams: &[Team],
-    club: &[&Player],
-    team_id: &str,
-    weekday_num: u32,
-) -> TeamSnapshot {
-    let team = teams.iter().find(|t| t.id == team_id);
-    let (play_style, schedule) = team
-        .map(|t| (t.play_style.clone(), t.training_schedule.clone()))
-        .unwrap_or((
-            PlayStyle::Balanced,
-            domain::team::TrainingSchedule::Balanced,
-        ));
-
-    let is_training_day = schedule.is_training_day(weekday_num);
-
-    TeamSnapshot {
-        starters_condition: likely_starters_condition(
-            team.map_or("4-4-2", |t| t.formation.as_str()),
-            club,
-        ),
-        play_style,
-        is_training_day,
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Public entry point
-// ---------------------------------------------------------------------------
-
-/// Compute and apply AI training decisions to every non-user team.
-///
-/// Must be called BEFORE `training::process_training` so that the planner's
-/// chosen focus and intensity are in effect when training effects are applied.
+/// Apply the computer clubs' settings without running a session.
 pub fn apply_ai_training_policies(game: &mut Game, weekday_num: u32) {
-    let user_team_id = game.manager.team_id.clone();
-    // A club playing today is not training today, so there is no session for a
-    // plan to describe. Skipping it also keeps the daily write off the record for
-    // clubs that would only have it overwritten unread.
-    let playing_today = crate::training::teams_playing_on(
-        game,
-        &game.clock.current_date.format("%Y-%m-%d").to_string(),
-    );
+    plan_training(game, weekday_num);
+}
 
-    // Collect AI team IDs up front to avoid borrow conflicts.
-    let team_ids: Vec<String> = game
-        .teams
-        .iter()
-        .filter(|t| Some(&t.id) != user_team_id.as_ref())
-        .filter(|t| !playing_today.contains(&t.id))
-        .map(|t| t.id.clone())
-        .collect();
-
-    // Every club's players in one pass; reading them borrows `game.players` alone, so the clubs'
-    // own settings below are still written through `game.teams`.
-    let by_club = crate::match_day_eligibility::players_by_club(&game.players);
-
-    for team_id in team_ids {
-        // Snapshot reads immutably and returns owned data — no borrow retained.
-        let club = by_club.get(team_id.as_str()).map_or(&[][..], Vec::as_slice);
-        let snap = snapshot_team(&game.teams, club, &team_id, weekday_num);
-
-        // Rest day: no-op.
-        if !snap.is_training_day {
+/// Keep the same eleven for the session that set the club's intensity.
+pub(crate) fn plan_training(game: &mut Game, weekday_num: u32) -> crate::training::TrainingSquads {
+    let squads = crate::training::TrainingSquads::new(game, weekday_num);
+    for team in &mut game.teams {
+        if game.manager.team_id.as_ref() == Some(&team.id) {
             continue;
         }
-
-        // Recovery crisis: full recovery day, cycle does NOT advance.
-        if snap.starters_condition < RECOVERY_CRISIS_THRESHOLD {
-            if let Some(team) = game.teams.iter_mut().find(|t| t.id == team_id) {
-                team.training_focus = TrainingFocus::Recovery;
-                team.training_intensity = TrainingIntensity::Low;
-            }
-            continue;
+        if let Some(condition) = squads.starters_condition(&team.id) {
+            set_training(team, weekday_num, condition);
         }
+    }
+    squads
+}
 
-        // Base intensity from condition band.
-        let base_intensity = if snap.starters_condition < LOW_INTENSITY_MAX {
-            TrainingIntensity::Low
-        } else if snap.starters_condition <= HIGH_INTENSITY_MIN {
-            TrainingIntensity::Medium
-        } else {
-            TrainingIntensity::High
-        };
+fn set_training(team: &mut Team, weekday_num: u32, starters_condition: f64) {
+    if starters_condition < RECOVERY_CRISIS_THRESHOLD {
+        team.training_focus = TrainingFocus::Recovery;
+        team.training_intensity = TrainingIntensity::Low;
+        return;
+    }
 
-        // The near-match / congestion taper used to live here. It now lives in
-        // `training::tapering_teams`, which applies it to every club — the human's
-        // included — because reducing load before a game is a property of
-        // training, not a manager's insight. What stays here is what a manager
-        // genuinely decides: how hard to work when there is room to, and on what.
-        let intensity = base_intensity;
+    let intensity = if starters_condition < LOW_INTENSITY_MAX {
+        TrainingIntensity::Low
+    } else if starters_condition <= HIGH_INTENSITY_MIN {
+        TrainingIntensity::Medium
+    } else {
+        TrainingIntensity::High
+    };
 
-        // Style-biased weekly cycle; slot is based on weekday mod 5.
-        let cycle = style_weekly_cycle(&snap.play_style);
-        let slot = (weekday_num as usize) % 5;
-        let rotation_focus = cycle[slot].clone();
+    let focus = if intensity == TrainingIntensity::Low {
+        TrainingFocus::Recovery
+    } else {
+        style_weekly_cycle(&team.play_style)[weekday_num as usize % 5].clone()
+    };
 
-        // Focus override based on effective intensity.
-        let focus = match &intensity {
-            // Low intensity band (a tired squad) → recovery-first.
-            TrainingIntensity::Low => TrainingFocus::Recovery,
-            // Healthy band → follow style-biased rotation.
-            _ => rotation_focus,
-        };
-
-        // V1 safety rule: Physical + High is the most punishing combination.
-        let intensity = if focus == TrainingFocus::Physical && intensity == TrainingIntensity::High
-        {
+    // Physical + High is the most punishing combination for the starting eleven.
+    team.training_intensity =
+        if focus == TrainingFocus::Physical && intensity == TrainingIntensity::High {
             TrainingIntensity::Medium
         } else {
             intensity
         };
-
-        if let Some(team) = game.teams.iter_mut().find(|t| t.id == team_id) {
-            team.training_focus = focus;
-            team.training_intensity = intensity;
-        }
-    }
+    team.training_focus = focus;
 }
 
 // ---------------------------------------------------------------------------
@@ -313,7 +225,7 @@ mod tests {
             .iter()
             .find(|t| t.id == team_id)
             .map_or("4-4-2", |t| t.formation.as_str());
-        likely_starters_condition(formation, club)
+        likely_starters_condition(&likely_starters(formation, club))
     }
 
     fn default_attrs() -> PlayerAttributes {

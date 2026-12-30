@@ -45,8 +45,8 @@ fn translate_error_with(key: &str, params: &HashMap<String, String>) -> Option<S
 /// The messages that need no parameter; `Error: <key>` for a key with none.
 fn fixed_message(key: &str) -> String {
     match key {
-        "be.error.liveMatch.inProgress" => {
-            "Finish the current match before saving, advancing, or starting another match."
+        "be.error.liveMatch.notYourMatch" => {
+            "Your club has its own match today. Start that one with match_start, or call time_advance to have it played for you."
                 .to_string()
         }
         "be.error.unknownMatchMode" => {
@@ -371,12 +371,12 @@ mod tests {
         assert!(!message.contains("delegate"));
     }
 
-    /// Given the shared application's live-match refusal key, when rendered for an agent,
-    /// then it is a readable message rather than an untranslated key.
+    /// Given any action blocked by a live match, when the tool explains the refusal,
+    /// then it tells the manager how to proceed without listing only some actions.
     #[test]
-    fn the_live_match_refusal_is_renderable() {
+    fn the_live_match_refusal_tells_the_manager_to_finish_first() {
         let key = "be.error.liveMatch.inProgress";
-        assert!(!translate_error(key).contains(key));
+        assert_eq!(translate_error(key), "Finish the match first.");
     }
 
     /// Given the refusals an agent can meet when it sets its shootout order, substitutes after

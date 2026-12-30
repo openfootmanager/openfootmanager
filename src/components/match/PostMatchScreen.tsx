@@ -10,7 +10,7 @@ import {
 import MatchEventSideBadge from "./MatchEventSideBadge";
 import { getEventDisplay, getPlayerName, makeTeamFallback } from "./helpers";
 import { getTalkIcon } from "./TeamTalkIcons";
-import { Badge, TeamLogo, ThemeToggle } from "../ui";
+import { MoraleValue, MoraleBar, Badge, TeamLogo, ThemeToggle } from "../ui";
 import { QuickStat, renderScorers, PlayerRatingsPanel } from "./PostMatchHelpers";
 import { PossessionDonut } from "./PostMatchCharts";
 import {
@@ -444,7 +444,7 @@ export default function PostMatchScreen({
                     </div>
                   </div>
                   {talkResults.length > 0 && (
-                    <div className="rounded-lg overflow-hidden border border-gray-200 dark:border-navy-700">
+                    <div className="@container/morale rounded-lg overflow-hidden border border-gray-200 dark:border-navy-700">
                       <table className="w-full text-xs">
                         <thead>
                           <tr className="bg-gray-50 dark:bg-navy-700/50">
@@ -482,21 +482,12 @@ export default function PostMatchScreen({
                                 {r.delta}
                               </td>
                               <td className="px-3 py-2">
-                                <div className="h-1.5 bg-gray-200 dark:bg-navy-600 rounded-full overflow-hidden">
-                                  <div
-                                    className={`h-full rounded-full transition-all ${
-                                      r.new_morale >= 70
-                                        ? "bg-green-500"
-                                        : r.new_morale >= 40
-                                          ? "bg-yellow-500"
-                                          : "bg-red-500"
-                                    }`}
-                                    style={{ width: `${r.new_morale}%` }}
-                                  />
+                                <div className="w-14">
+                                  <MoraleBar value={r.new_morale} />
                                 </div>
                               </td>
-                              <td className="px-3 py-2 text-right text-gray-500 dark:text-gray-400 tabular-nums font-heading">
-                                {r.new_morale}
+                              <td className="px-3 py-2 text-right whitespace-nowrap">
+                                <MoraleValue value={r.new_morale} showWord />
                               </td>
                             </tr>
                           ))}

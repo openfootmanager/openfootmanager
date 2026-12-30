@@ -571,7 +571,8 @@ function normalizeReportCompetitionName(
 ): Record<string, string> | undefined {
   if (
     (article.body_key !== "be.news.matchReport.reportCompetition.body" &&
-      article.body_key !== "be.news.seasonPreview.body") ||
+      article.body_key !== "be.news.seasonPreview.body" &&
+      !article.body_key?.startsWith("be.news.seasonAwards.")) ||
     !params?.competitionKey
   ) {
     return params;

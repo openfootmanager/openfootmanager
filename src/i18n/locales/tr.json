@@ -256,9 +256,6 @@
     "viewAll": "Tümünü Gör",
     "noMessages": "Son mesaj yok.",
     "unreadMessages": "{{count}} okunmamış mesaj",
-    "playerMomentum": "Oyuncu Formu",
-    "inForm": "Formda",
-    "lowMorale": "Düşük moral",
     "winningStreak": "Galibiyet serisi",
     "losingStreak": "Mağlubiyet serisi",
     "unbeatenRun": "Yenilmezlik serisi",
@@ -1026,7 +1023,6 @@
     "naturalFit": "Doğal mevki",
     "adaptedFit": "Orada oynayabilir",
     "moraleLevels": {
-      "superb": "Muhteşem",
       "veryGood": "Çok İyi",
       "good": "İyi",
       "okay": "İdare Eder",
@@ -1058,11 +1054,12 @@
     "todayIs": "Bugün <strong>{{day}}</strong> — {{type}}.",
     "aTrainingDay": "antrenman günü",
     "aRestDay": "dinlenme günü",
-    "currentlyTraining": "Şu an <strong>{{attrs}}</strong> üzerinde <strong>{{intensity}}</strong> yoğunlukta çalışılıyor.",
+    "currentlyTraining": "Takım planı: <strong>{{attrs}}</strong>, yoğunluk <strong>{{intensity}}</strong>.",
     "goalkeepersLabel": "Kaleciler",
-    "recoveryNote": "Oyuncular tüm günlerde dinlenme ve kondisyon toparlanmasına odaklanacak.",
+    "recoveryNote": "Toparlanma çalışmaları oyuncuları yormadan kondisyonlarını artırır.",
     "effectiveFocus": "Odak",
-    "trainingAppliedNote": "Antrenman, zaman ilerletildiğinde planlı antrenman günlerinde uygulanır. Dinlenme günleri tam toparlanma sağlar.",
+    "reserveSessions": "Orta veya Yüksek yoğunlukta, muhtemel ilk 11 dışında kalan ve kondisyonu %85’in üzerinde olan oyuncular maçtan bir gün önce bile Yüksek yoğunlukta çalışabilir. Daha hızlı gelişir ama daha çok yorulurlar. Düşük yoğunlukta herkes hafif çalışır.",
+    "trainingAppliedNote": "Zamanı ilerlettiğinizde takım maç günleri dışında programa uyar. Dinlenme günleri oyuncuların toparlanmasına yardımcı olur.",
     "criticalCondition": "{{count}} oyuncu kritik durumda (<25%)",
     "exhaustedPlayers": "{{count}} oyuncu bitkin (<40%)",
     "staffAlert": "Personel Uyarısı",
@@ -1104,7 +1101,7 @@
       },
       "Recovery": {
         "label": "Toparlanma",
-        "desc": "Dinlenme günü — maksimum yenilenme"
+        "desc": "Özellikler gelişmeden kondisyon toparlanır"
       }
     },
     "intensities": {
@@ -3081,7 +3078,7 @@
       "unknownTacticsValue": "Bilinmeyen taktik ayarı",
       "competitionNotFound": "Turnuva bulunamadı",
       "liveMatch": {
-        "inProgress": "Bir maç devam ediyor. Kaydetmeden, zamanı ilerletmeden veya başka bir maç başlatmadan önce bu maçı bitirin.",
+        "inProgress": "Önce maçı bitirin.",
         "noLeague": "Bu maç için lig verisi mevcut değil.",
         "fixtureNotFound": "Seçilen maç bulunamadı.",
         "fixtureNotScheduled": "Bu maç artık fikstürde yer almıyor ve oynanamaz.",
@@ -3093,6 +3090,7 @@
         "noSubstitutionsForShootout": "Uzatmalar bittikten sonra oyuncu değişikliği yapılamaz: penaltı atışlarını son düdükte sahada olan oyuncular kullanır.",
         "shootoutOrderNotNow": "Penaltı sırası yalnızca uzatmalardan sonra, ilk atıştan önce belirlenebilir.",
         "shootoutOrderNotYourSide": "Yalnızca kendi takımınızın penaltı sırasını belirleyebilirsiniz.",
+        "notYourMatch": "Kulübünüz bugün başka bir maçta oynuyor.",
         "notYourSide": "Yalnızca kendi takımınıza talimat verebilirsiniz.",
         "shootoutOrderNotEligible": "Penaltı sırası, atış yapabilecek her oyuncunuzu tam bir kez içermelidir.",
         "playerNotOnPitch": "Oyuncu sahada değil",
@@ -3195,6 +3193,7 @@
         "tooFewParticipants": "En az iki katılımcı gereklidir.",
         "unknownTeam": "Bilinmeyen takım \"{{team}}\".",
         "duplicateTeam": "\"{{team}}\" takımı birden fazla kez listelenmiş.",
+        "overlappingFeeders": "“{{team}}” kulübü hem “{{first}}” hem de “{{second}}” liginde kayıtlı. Aynı lige kulüp gönderen liglerin kulüp listeleri tamamen aynı olmalı ya da hiçbir ortak kulüp içermemelidir.",
         "selectorMissingCountry": "Bu seçici bir ülke gerektiriyor.",
         "selectorCountTooSmall": "Bu seçici en az 2'lik bir sayı gerektiriyor.",
         "selectorMissingRegion": "Bu seçici bir bölge gerektiriyor.",
@@ -3690,7 +3689,7 @@
       },
       "moodReport": {
         "subject": "Soyunma Odası Raporu — Hava: {{mood}}",
-        "body": "İşte haftalık soyunma odası raporunuz:\n\n• Genel hava: {{mood}} (ort. moral: {{avgMorale}})\n• Morali yüksek oyuncular (80+): {{highCount}}\n• Morali düşük oyuncular (<40): {{lowCount}}\n• Toplam kadro: {{total}}"
+        "body": "İşte haftalık soyunma odası raporunuz:\n\n• Genel hava: {{mood}} (ort. moral: {{avgMorale}})\n• Morali yüksek oyuncular: {{highCount}}\n• Morali düşük oyuncular: {{lowCount}}\n• Toplam kadro: {{total}}"
       },
       "boardConfidence": {
         "subject": "Yönetim Toplantısı — Sonuçlar Mercek Altında",
@@ -4180,6 +4179,7 @@
     "warning": {
       "package": {
         "countryWithoutRegion": "Bu paket, oyunun ülke listesinde olmayan \"{{name}}\" ({{code}}) ülkesini tanımlıyor ve hiçbir konfederasyona yerleştirmiyor; bu yüzden kulüpleri Avrupa altında toplanıyor. Ona bir konfederasyon verin.",
+        "blockedReturn": "“{{team}}” kulübü hem “{{competition}}” hem de “{{target}}” liginde oynuyor. Bu kulübün “{{target}}” liginden geri dönmesi gerekirse o sezon bu ligler arasında hiçbir kulüp üst lige yükselemeyecek veya alt lige düşmeyecek.",
         "blankTeamField": "“{{id}}” kulübünün “{{field}}” alanı boş.",
         "nonStandardTeamColor": "Renk seçicinin rengi gösterebilmesi için “{{id}}” kulübünün “{{field}}” alanında #RRGGBB biçimini kullanın.",
         "ratingOutsideRange": "“{{id}}” için “{{field}}” puanı önerilen {{min}}–{{max}} aralığının dışında.",

@@ -208,8 +208,8 @@ pub fn inbox_clear_old(ctx: Arc<McpContext>) -> Result<OldMessagesCleared, Strin
 
 // ─── inbox_resolve_action ───────────────────────────────────────────────────
 
-pub fn inbox_resolve_action(
-    ctx: Arc<McpContext>,
+pub fn inbox_resolve_action<R: tauri::Runtime>(
+    ctx: Arc<McpContext<R>>,
     message_id: String,
     action_id: String,
     option_id: Option<String>,

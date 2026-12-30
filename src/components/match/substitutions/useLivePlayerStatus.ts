@@ -7,8 +7,8 @@ import type { ConditionStatus } from "../../../store/types";
 
 /**
  * What the backend says of the user's players now: `conditionOf(playerId)` is his condition band,
- * word and tone, `moraleOf(playerId)` the club's morale for him (a number, until the morale-band
- * ruling); both undefined for a player it does not know, and before the first answer. The figures
+ * word and tone, `moraleOf(playerId)` the club's score for the shared morale table.
+ * Both are undefined for a player it does not know, and before the first answer. The figures
  * are read again whenever `revision` changes: pass something that changes with the match (its
  * minute and the substitutions made), so a band never outlives the number beside it.
  */
