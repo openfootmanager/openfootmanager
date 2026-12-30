@@ -500,7 +500,7 @@ Club cash is an append-only journal (`post` / `post_all`). `Team.finance` is a c
 | Field | Description |
 |-------|-------------|
 | `finance` | Cached cash balance (can be negative) |
-| `wage_budget` | Cap on committed weekly wages (player + staff, loan-split): a club's bill may reach 110% of it and no further, and a club already past that may keep or lower the bill it has but not raise it, the same for the player's club and every AI club, except that a deal the club needs to keep its squad at the floor in a position group may take the bill past the cap (the squad-floor waiver: `contract_wage_policy::verdict_for_bills` allows it after the cap check fails, and it is the only way past the cap). An AI club's budget is set again at each season's end, after the squad turnover, by the rule world generation used (its bill over 93-95% usage by reputation) from what its active players are worth at their ratings and ages and its staff's wages (`ai_wage_budget`; a loaned player is split between borrower and parent as the bill splits him). The player's club's budget is not restamped from its squad: the finance lever sets it. At every season's end every club's budget also follows what the club earns (`wage_budget_income`): it is the lower of its ceiling (an AI club's squad figure above; the player's own budget, so income never raises it) and the higher of 85% of the club's weekly income over the last 52 weeks and 90% of the budget it had, so income trims a budget by at most a tenth a season (an AI club whose squad is worth less than that falls to the squad figure). When the player's budget falls, the board sends one message with the old budget, the new one and what income supports. |
+| `wage_budget` | Cap on committed weekly wages (player + staff, loan-split): a club's bill may reach 110% of it and no further, and a club already past that may keep or lower the bill it has but not raise it, the same for the player's club and every AI club, except that a deal the club needs to keep its squad at the floor in a position group may take the bill past the cap (the squad-floor waiver: `contract_wage_policy::verdict_for_bills` allows it after the cap check fails), and a recruit from the club's own [youth intake](#youth-intake) can always join on the youth minimum. Those are the only two ways a player takes the bill past the cap. An AI club's budget is set again at each season's end, after the squad turnover, by the rule world generation used (its bill over 93-95% usage by reputation) from what its active players are worth at their ratings and ages and its staff's wages (`ai_wage_budget`; a loaned player is split between borrower and parent as the bill splits him). The player's club's budget is not restamped from its squad: the finance lever sets it. At every season's end every club's budget also follows what the club earns (`wage_budget_income`): it is the lower of its ceiling (an AI club's squad figure above; the player's own budget, so income never raises it) and the higher of 85% of the club's weekly income over the last 52 weeks and 90% of the budget it had, so income trims a budget by at most a tenth a season (an AI club whose squad is worth less than that falls to the squad figure). When the player's budget falls, the board sends one message with the old budget, the new one and what income supports. |
 | `transfer_budget` | Board limit on transfer fees; agreed `PendingRegistration` fees sit against it until settlement |
 | `season_income` / `season_expenses` | Gross in/out caches maintained from journal posts |
 
@@ -566,7 +566,7 @@ Every way a club can lose a player answers to the floor:
 | Kick-off | Every club fixture passes `live_match_manager::prepare_kick_off` (the player's own matches through `kick_off_live_match`). An AI club still short is topped up and logged. The player's club is topped up only if it cannot field a side at all (fewer than eleven seniors, or no senior goalkeeper), and is told who came in and what nobody could fill. |
 | Loading a save, building a world | The same repair: AI clubs topped up, the player's club warned — unless it plays today, when kick-off handles it. |
 
-The board's wage policy yields in exactly one case (`contract_wage_policy::wage_policy_verdict`):
+For a senior, the board's wage policy yields in exactly one case (`contract_wage_policy::wage_policy_verdict`):
 when the club would be below the floor without the player. That rule is shared by the manager's
 renewals and free-agent signings, the assistant's delegated renewals, AI renewals and planning, and
 the top-up; the manager is told when it applied.
@@ -593,35 +593,34 @@ starts that day, recorded in his history as a signing from no club, with a free 
 runs last in the season end's squad turnover, after aging, retirements and every AI club's rebuild,
 so the rebuild cannot promote a youngster on the day he joins.
 
-**The board decides what a recruit is paid**, by the one wage rule every contract a club offers goes
-through, for the player's club and AI clubs alike (`contract_wage_policy::joining_wage_policy_verdict`,
-which counts a recruit's whole wage as new to the bill). He is offered what he asks, then the youth
-minimum of 500 a week; if the board will not pay even that, he is not taken, and neither is the rest
-of that club's plan. Nothing is created to fill the gap and no money moves. The player's club is told
-who joined, and when the board turned any away (`be.msg.youthIntake`).
+**A club can always sign its recruits on the youth minimum** of 500 a week, the player's club and AI
+clubs alike, however far over its wage limit it is (the maintainer's ruling, 29 December 2026, #1694).
+A recruit is offered what he asks first, if the board's wage rule permits it
+(`contract_wage_policy::joining_wage_policy_verdict`, which counts his whole wage as new to the bill,
+the season's earlier recruits already on it); otherwise he joins on the minimum. So a club always
+takes its whole plan. The exception is the intake's alone: seniors, renewals and transfers keep the
+wage rule. No money moves for an intake, and the player's club is told who joined
+(`be.msg.youthIntake.body`). `bodyPartlyRefused` and `bodyAllRefused` stay in the locales only for
+messages in saves from before the ruling, when the board could turn recruits away.
 
-Measured on a three-nation pyramid of 80 clubs over five seasons and three seeds
-(`tests/youth_intake_wages_probe.rs`, ignored, run in release, before the cap below): the board
-turned away none of 2,240 planned recruits, because every club sat over its wage budget on a
-25,000-a-week allowance judged per decision, which a recruit at the minimum could not exhaust.
+It matters because many clubs are over the limit. In the shipped world, over twenty seasons on two seeds
+(`season-harness/tests/measure_wage_budget.rs`, ignored), 24 to 58% of the AI clubs are past 110% of
+their wage budget just after each rollover from the third season's on, with a median bill of 0.98 to
+1.12 of the budget. A save made before the wage limit became one total (#1535) is simulated, not loaded
+(`season-harness/tests/measure_upgraded_save.rs`, ignored): the shipped world is played for three
+seasons, then each AI player's wage is scaled by 1.28 through a recorded renewal and each AI club's
+budget is set to a 1.65th of its bill. AI clubs of its 439 that took no youngster, and their median bill
+over budget, after each of the next eight seasons:
 
-Since #1535 the cap is one total, not an allowance for each decision: a club's bill may reach 110% of
-its wage budget and no further, so a club whose bill is past it refuses every recruit, the youth
-minimum included, until its bill is back under it (an academy player never gets the squad-floor
-waiver). In a world made by the current rules the AI clubs' bills sit at 0.83-0.95 of their budgets
-over twenty seasons and none is past the cap (`season-harness/tests/measure_wage_budget.rs`, ignored;
-it counts the clubs past the cap, not the recruits refused, and a club under the cap with less
-headroom than a recruit's wage would still refuse him: at 0.95 of a budget of about 400,000 a week the
-headroom is some 60,000, against a minimum of 500). A save made before the rule is simulated, not loaded (`season-harness/tests/measure_upgraded_save.rs`,
-ignored): a current-rule world is played for three seasons, then each AI player's wage is scaled by 1.28
-through a recorded renewal (the AI clubs' bill rises 1.27 times) and each AI club's budget is set to a
-1.65th of its bill. Its AI clubs take no youngster at the first season's end (439 of 439: the intake
-is judged before that rollover sets the budgets again); at the second 14 of 439 take none, 27 clubs
-being past the cap; from the third, 0 or 1 of 439. The median bill over budget after each of the eight
-seasons is 0.98, 1.02, 0.99, 0.95, 0.93, 0.94, 0.96 and 0.97 (90th percentile 1.05, 1.09, 1.04, 1.01,
-1.00, 1.01, 1.01 and 1.02), and the clubs past the cap 11, 27, 1, 1, 0, 0, 0 and 0.
-`tests/squad_floor_seasons.rs` fails if a solvent AI club ever goes two season ends running without
-a youngster.
+| Season | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+|---|---|---|---|---|---|---|---|---|
+| Took none, before the ruling | 439 | 204 | 126 | 143 | 88 | 82 | 80 | 98 |
+| Took none, now | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Bill over budget, before | 1.19 | 1.13 | 1.14 | 1.05 | 1.04 | 1.04 | 1.09 | 1.03 |
+| Bill over budget, now | 1.20 | 1.11 | 1.10 | 1.02 | 1.05 | 1.06 | 1.12 | 1.04 |
+
+`tests/squad_floor_seasons.rs` fails if any club, the player's included, ever takes no youngster at a
+season's end.
 
 Measured on a seeded compact world with a league: the world opens below the intake's equilibrium,
 grows for about a dozen seasons, and then holds at about a fifth above its opening size, with around
