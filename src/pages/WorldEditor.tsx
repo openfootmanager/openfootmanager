@@ -123,12 +123,12 @@ export default function WorldEditor() {
   // Recent projects
   const [recentProjects, setRecentProjects] = useState<RecentProject[]>(() => readRecentProjects());
 
-  // The sidebar badge. Every keystroke anywhere in the editor re-renders this
-  // page, and counting the youth players is a pass over the whole squad list.
   const competitionField = useMemo(
     () => ({ teams, countries, confederations, competitions }),
     [teams, countries, confederations, competitions],
   );
+  // The sidebar badge. Every keystroke anywhere in the editor re-renders this
+  // page, and counting the youth players is a pass over the whole squad list.
   const youthCount = useMemo(() => players.filter((p) => p.youth).length, [players]);
 
   // ---------------------------------------------------------------------------

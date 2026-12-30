@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { MousePointerClick } from "lucide-react";
+import type { CompetitionField } from "../../services/packageEditorService";
 import { MetadataForm } from "../menu/PackageEditor/MetadataForm";
 import { TeamForm } from "../menu/PackageEditor/TeamForm";
 import { ConfederationForm } from "../menu/PackageEditor/ConfederationForm";
@@ -42,8 +43,6 @@ type EditorAPI<T> = {
   updateField: <K extends keyof T>(key: K, value: T[K]) => void;
   commitField: <K extends keyof T>(key: K, value: T[K]) => void;
 };
-
-import type { CompetitionField } from "../../services/packageEditorService";
 
 interface WorldEditorFormPanelProps {
   competitionField: CompetitionField;

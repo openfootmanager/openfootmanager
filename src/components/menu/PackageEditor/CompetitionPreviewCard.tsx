@@ -106,14 +106,16 @@ export function CompetitionPreviewCard({
         </div>
 
         {/* Participants */}
-        {participantCount !== null && (
-          <div className="text-[11px] text-gray-500 dark:text-gray-400">
-            <span className="uppercase tracking-wide">
-              {t("worldEditor.competitionExplicitTeams")}{" "}
-            </span>
-            <span className="text-gray-700 dark:text-gray-200 font-mono">{participantCount}</span>
-          </div>
-        )}
+        <output className="text-[11px] text-gray-500 dark:text-gray-400 empty:sr-only">
+          {participantCount !== null && (
+            <>
+              <span className="uppercase tracking-wide">
+                {t("worldEditor.competitionExplicitTeams")}{" "}
+              </span>
+              <span className="text-gray-700 dark:text-gray-200 font-mono">{participantCount}</span>
+            </>
+          )}
+        </output>
 
         {/* Region / Country */}
         {(competition.regionId || competition.countryId) && (

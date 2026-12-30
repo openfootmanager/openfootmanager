@@ -29,9 +29,11 @@ it("displays only the latest resolved participant count", async () => {
     return <CompetitionPreviewCard competition={competition} field={field} logoDataUrl={null} />;
   }
   const { rerender } = render(card(12));
+  const status = screen.getByRole("status");
+  expect(status).toBeEmptyDOMElement();
   rerender(card(16));
   await screen.findByText("0");
   await act(async () => release(7));
-  expect(screen.getByText("0")).toBeInTheDocument();
+  expect(status).toHaveTextContent("0");
   expect(screen.queryByText("16")).toBeNull();
 });

@@ -47,13 +47,7 @@ mod tests {
         );
         let first = definition("first", json!({"explicit":["0"]}));
         assert_eq!(
-            preview_participant_count_internal(
-                "target",
-                teams,
-                vec![],
-                vec![],
-                vec![target, first]
-            ),
+            preview_participant_count("target".into(), teams, vec![], vec![], vec![target, first]),
             Some(1)
         );
     }
