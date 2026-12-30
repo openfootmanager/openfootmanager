@@ -853,6 +853,7 @@ impl SaveManager {
         // Classify load failures (corrupted vs incompatible version) so the UI
         // can explain why, rather than showing a single generic error.
         let db = GameDatabase::open_save(&db_path).map_err(|error| error.i18n_key())?;
+        db.reclaim_free_space();
         let mut game = GamePersistenceReader::read_game(&db)
             .map_err(|_| crate::save_load_error::SaveLoadError::MissingData.i18n_key())?;
 
@@ -4092,8 +4093,8 @@ mod tests {
             let old = rusqlite::Connection::open(saves.join(format!("{id}.db"))).unwrap();
             // The version before the board migration, wherever it sits now: a migration added
             // after it (the competition logo) must not make this fixture claim a layout it does
-            // not have. Every column such a migration adds is dropped, so the file's tables match
-            // the version it is given; a later migration that adds a table needs its own handling.
+            // not have. Every table and column such a migration adds is dropped, and every table it
+            // removes is put back empty, so the file's tables match the version it is given.
             let version_before_the_board = crate::migrations::MIGRATIONS
                 .iter()
                 .position(|(name, _)| *name == "v069_board_state.sql")
@@ -4102,9 +4103,13 @@ mod tests {
             let latest =
                 crate::migrations::expected_layout(crate::migrations::MIGRATION_COUNT).unwrap();
             for (table, columns) in &latest {
-                let kept = before.get(table);
+                let Some(kept) = before.get(table) else {
+                    old.execute(&format!(r#"DROP TABLE "{table}""#), [])
+                        .unwrap();
+                    continue;
+                };
                 for column in columns {
-                    if !kept.is_some_and(|names| names.contains(column)) {
+                    if !kept.contains(column) {
                         old.execute(
                             &format!(r#"ALTER TABLE "{table}" DROP COLUMN "{column}""#),
                             [],
@@ -4113,6 +4118,21 @@ mod tests {
                     }
                 }
             }
+            let mut reference = rusqlite::Connection::open_in_memory().unwrap();
+            crate::migrations::all_migrations()
+                .to_version(&mut reference, version_before_the_board)
+                .unwrap();
+            for table in before.keys().filter(|table| !latest.contains_key(*table)) {
+                let sql: String = reference
+                    .query_row(
+                        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?1",
+                        [table],
+                        |row| row.get(0),
+                    )
+                    .unwrap();
+                old.execute(&sql, []).unwrap();
+            }
+            assert_eq!(crate::migrations::layout_of(&old).unwrap(), before);
             old.pragma_update(None, "user_version", version_before_the_board as i64)
                 .unwrap();
         }
@@ -4297,6 +4317,39 @@ mod tests {
         assert_eq!(loaded_stats.team_matches.len(), 1);
         assert_eq!(loaded_stats.player_matches[0].player_id, "p-001");
         assert_eq!(loaded_stats.team_matches[0].team_id, "team-001");
+    }
+
+    /// Given a career whose file is mostly free space
+    /// When its statistics are read, it is saved, and its statistics are saved
+    /// Then none of them shrinks the file: on a disk with no room to shrink it, each would try and
+    ///      fail again. Loading the career does.
+    #[test]
+    fn only_loading_a_career_shrinks_its_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves_dir = dir.path().join("saves");
+        let mut sm = SaveManager::init(&saves_dir).unwrap();
+        let (game, stats) = (sample_game_with_league(), sample_stats_state());
+        let save_id = sm.create_save_with_stats(&game, &stats, "Career").unwrap();
+        let db_path = saves_dir.join(format!("{save_id}.db"));
+        rusqlite::Connection::open(&db_path)
+            .unwrap()
+            .execute_batch(
+                "CREATE TABLE ballast (bytes BLOB);
+                 INSERT INTO ballast VALUES (zeroblob(16000000));
+                 DROP TABLE ballast;",
+            )
+            .unwrap();
+        let size = || std::fs::metadata(&db_path).unwrap().len();
+        assert!(size() > 16_000_000);
+
+        sm.load_stats_state(&save_id).unwrap();
+        sm.save_game_with_stats(&game, &stats, &save_id).unwrap();
+        sm.save_game(&game, &save_id).unwrap();
+        sm.save_stats_state(&stats, &save_id).unwrap();
+        assert!(size() > 16_000_000);
+
+        sm.load_game(&save_id).unwrap();
+        assert!(size() < 4_000_000);
     }
 
     #[test]

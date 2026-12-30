@@ -103,7 +103,8 @@ flate2 = "1"
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 # The in-app updater (#583). At least 2.12: `requireSignedVersion`, which `updater.rs` turns on,
 # arrived with it; an older plugin would ignore the setting and accept a replayed older installer.
-tauri-plugin-updater = "2.12"
+# At least 2.14.1: the versions before it read archives with zip 4.6, which has six known flaws.
+tauri-plugin-updater = "2.14.1"
 
 [target.'cfg(unix)'.dependencies]
 # The computer name the report redacts where the environment gives none (macOS, #569). Already in
@@ -118,7 +119,7 @@ webkit2gtk = { version = "2.0", features = ["v2_20"] }
 # same call, to leave the plugin out where that would panic. Already in the lock (the plugin and
 # tauri-plugin-opener use it), at the version the plugin resolves; its features (the runtime) come
 # from the plugin, hence none here.
-zbus = { version = "=5.19.0", default-features = false }
+zbus = { version = "=5.19.2", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 gtk = "0.18"
@@ -182,7 +183,7 @@ mcp = ["dep:rmcp", "dep:axum", "dep:tokio"]
 save-snapshots = ["db/save-snapshots"]
 
 [dependencies.rmcp]
-version = "2.1"
+version = "3.17"
 features = ["server", "transport-streamable-http-server", "macros"]
 optional = true
 

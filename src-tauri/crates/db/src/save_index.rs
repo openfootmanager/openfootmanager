@@ -611,7 +611,7 @@ fn check_without_writing(path: &Path, file_name: &str, scratch: ScratchFolder) -
         Ok(false) => return Checked::NotASave(game_meta_missing_error()),
         Err(error) => return not_read(path, &error.to_string()),
     }
-    // Before `validate_db_file`, whose plain migration would let a save whose tables contradict
+    // Before the plain migration below, which would let a save whose tables contradict
     // its version pass for loadable: the save is judged as it is on disk. A refusal is a verdict
     // on the file, listed as before; a failure to read it is not (#1640).
     let loads_here = match crate::save_manager::loadability(&copy) {
@@ -619,7 +619,7 @@ fn check_without_writing(path: &Path, file_name: &str, scratch: ScratchFolder) -
         crate::save_manager::Loadability::Refused(_) => false,
         crate::save_manager::Loadability::NotRead(key) => return not_read(path, &key),
     };
-    match validate_db_file(&copy) {
+    match GameDatabase::open_throwaway_copy(&copy).and_then(|db| save_entry_in(&db, &copy)) {
         Ok(mut entry) => {
             entry.checksum = checksum;
             Checked::Listed(entry, loads_here)
@@ -759,10 +759,13 @@ pub fn save_entry_metadata_from_game(game: &Game) -> (String, String) {
     (manager_name, team_name)
 }
 
-/// Validate a single `.db` file: check schema and extract metadata.
+/// Validate a single `.db` file: check schema and extract metadata. Opening it migrates it, unless
+/// its tables contradict its version: then it is refused.
 pub(crate) fn validate_db_file(path: &Path) -> Result<SaveEntry, String> {
-    let db = GameDatabase::open(path)?;
+    save_entry_in(&GameDatabase::open(path)?, path)
+}
 
+fn save_entry_in(db: &GameDatabase, path: &Path) -> Result<SaveEntry, String> {
     if !db.validate_schema()? {
         return Err(save_index_load_error());
     }
@@ -775,7 +778,7 @@ pub(crate) fn validate_db_file(path: &Path) -> Result<SaveEntry, String> {
         .unwrap_or("unknown.db")
         .to_string();
 
-    let (manager_name, team_name) = GamePersistenceReader::read_game(&db)
+    let (manager_name, team_name) = GamePersistenceReader::read_game(db)
         .map(|game| save_entry_metadata_from_game(&game))
         .unwrap_or_default();
     // After the read: reading can move a cell it cannot parse into unreadable_records, and the

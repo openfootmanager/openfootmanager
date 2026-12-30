@@ -86,7 +86,7 @@ export default function PlayerProfileContractTimeline({
                   className={barClassName(bar)}
                   style={{ left: `${bar.leftPct}%`, width: `${bar.widthPct}%` }}
                 >
-                  {showsWages ? (
+                  {showsWages && bar.weeklyWage !== null ? (
                     <span className="truncate">{formatVal(bar.weeklyWage)}</span>
                   ) : null}
                 </div>
