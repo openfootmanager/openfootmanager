@@ -209,7 +209,7 @@ fn snapshot_from(redactor: Redactor, sources: SnapshotSources) -> ReportSnapshot
 /// `None` for the diagnostics only if they cannot be serialised, which the export then reports as
 /// a failure of its own; a number the preview only displays is not worth failing over.
 fn preview_of(snapshot: &ReportSnapshot, crash_json: Option<&str>) -> ReportPreview {
-    let packed_len = |text: &str| bundle::packed_text(&snapshot.redactor, text).len() as u64;
+    let packed_len = |json: &str| bundle::packed_json(&snapshot.redactor, json).len() as u64;
     ReportPreview {
         snapshot_id: snapshot.id.clone(),
         diagnostics_bytes: diagnostics_json(&snapshot.diagnostics)

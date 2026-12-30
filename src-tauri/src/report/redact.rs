@@ -18,6 +18,7 @@
 //! trade is one-sided: real corruption in exchange for no real privacy.
 
 use std::collections::BTreeSet;
+use std::ops::Range;
 
 /// Names too generic to be worth redacting, and too damaging to redact blindly.
 const GENERIC_NAMES: &[&str] = &[
@@ -137,13 +138,28 @@ impl Redactor {
         )
     }
 
+    /// Redact free text: a log line, a panic message, what the player typed.
     pub fn apply(&self, text: &str) -> String {
+        self.redact(text, is_whole_word)
+    }
+
+    /// Redact a file that is JSON as a whole, keeping its field names so that it still parses.
+    ///
+    /// Never for free text, not even a log line that quotes some JSON: in `profile "alice": access
+    /// denied` the account name reads exactly like a field name, and would be kept.
+    pub fn apply_to_json(&self, json: &str) -> String {
+        self.redact(json, |json, found| {
+            is_whole_word(json, found) && !is_json_key(json, found)
+        })
+    }
+
+    fn redact(&self, text: &str, is_name: impl Fn(&str, &Range<usize>) -> bool) -> String {
         let mut out = text.to_owned();
         for path in &self.paths {
             out = replace_ignoring_ascii_case(&out, path, "~");
         }
         for name in &self.names {
-            out = replace_whole_words(&out, name, "<redacted>");
+            out = replace_whole_words(&out, name, "<redacted>", &is_name);
         }
         out
     }
@@ -213,21 +229,15 @@ fn path_spellings(path: &str) -> Vec<String> {
 
 /// True when the match is the *key* of a JSON object member, rather than a value.
 ///
-/// `diagnostics.json` and `last-crash.json` go through the same redactor as the log text, and an
-/// account name that happens to be an ordinary word — `message`, `thread`, `error`, `path` — would
-/// otherwise rewrite the field names and leave a file nothing can parse. That costs the whole
-/// report: the crash record is the part a triager reads first. The value on the other side of the
-/// colon is still redacted, which is where a name would actually appear.
-fn is_json_key(haystack: &str, start: usize, end: usize) -> bool {
-    let bytes = haystack.as_bytes();
-    if start == 0 || bytes[start - 1] != b'"' {
-        return false;
-    }
-    let after = &haystack[end..];
-    let Some(rest) = after.strip_prefix('"') else {
-        return false;
-    };
-    rest.trim_start().starts_with(':')
+/// An account name that happens to be an ordinary word — `message`, `thread`, `error`, `path` —
+/// would otherwise rewrite the field names of `diagnostics.json` and `last-crash.json`, and leave a
+/// file nothing can parse. That costs the whole report: the crash record is the part a triager
+/// reads first. A quote inside a JSON string is escaped, so only a real key matches.
+fn is_json_key(json: &str, found: &Range<usize>) -> bool {
+    json[..found.start].ends_with('"')
+        && json[found.end..]
+            .strip_prefix('"')
+            .is_some_and(|rest| rest.trim_start().starts_with(':'))
 }
 
 /// True when `byte` can sit inside a name — so a match flanked by one of these is part of a longer
@@ -266,11 +276,23 @@ fn replace_ignoring_ascii_case(haystack: &str, needle: &str, replacement: &str) 
     out
 }
 
-fn replace_whole_words(haystack: &str, needle: &str, replacement: &str) -> String {
+/// True when the match is not part of a longer word, which must be left alone.
+fn is_whole_word(text: &str, found: &Range<usize>) -> bool {
+    let bytes = text.as_bytes();
+    let before = found.start.checked_sub(1).map(|index| bytes[index]);
+    let after = bytes.get(found.end).copied();
+    !before.is_some_and(is_word_byte) && !after.is_some_and(is_word_byte)
+}
+
+fn replace_whole_words(
+    haystack: &str,
+    needle: &str,
+    replacement: &str,
+    is_name: impl Fn(&str, &Range<usize>) -> bool,
+) -> String {
     if needle.is_empty() {
         return haystack.to_owned();
     }
-    let bytes = haystack.as_bytes();
     let lowered_haystack = haystack.to_ascii_lowercase();
     let lowered_needle = needle.to_ascii_lowercase();
     let mut out = String::with_capacity(haystack.len());
@@ -279,11 +301,9 @@ fn replace_whole_words(haystack: &str, needle: &str, replacement: &str) -> Strin
     while let Some(found) = lowered_haystack[cursor..].find(&lowered_needle) {
         let start = cursor + found;
         let end = start + needle.len();
-        let before_ok = start == 0 || !is_word_byte(bytes[start - 1]);
-        let after_ok = end == bytes.len() || !is_word_byte(bytes[end]);
 
         out.push_str(&haystack[cursor..start]);
-        if before_ok && after_ok && !is_json_key(haystack, start, end) {
+        if is_name(haystack, &(start..end)) {
             out.push_str(replacement);
         } else {
             // The text as it was written, not as the needle spells it. Matching folds case, so
@@ -468,7 +488,7 @@ mod tests {
         // record is the part of a bundle a triager reads first.
         let redactor = Redactor::new(None, Some("message"), None);
 
-        let out = redactor.apply(r#"{"message": "it broke", "thread": "main"}"#);
+        let out = redactor.apply_to_json(r#"{"message": "it broke", "thread": "main"}"#);
 
         assert!(out.contains(r#""message":"#), "{out}");
     }
@@ -479,10 +499,56 @@ mod tests {
         // for, and skipping that to protect the file would be the wrong trade.
         let redactor = Redactor::new(None, Some("message"), None);
 
-        let out = redactor.apply(r#"{"user": "message"}"#);
+        let out = redactor.apply_to_json(r#"{"user": "message"}"#);
 
         assert!(!out.contains(r#""message""#), "{out}");
         assert!(out.contains(r#""user":"#), "{out}");
+    }
+
+    fn alices_redactor() -> Redactor {
+        Redactor::new(Some("/home/alice"), Some("alice"), Some("thinkpad-x1"))
+    }
+
+    /// Given the account `alice` on the computer `thinkpad-x1`
+    /// When free text quotes either name before a colon
+    /// Then both are redacted: a quoted name in prose is not a field name (#1666 review)
+    #[test]
+    fn a_quoted_name_before_a_colon_is_redacted_in_free_text() {
+        let out = alices_redactor()
+            .apply(r#"failed to load profile "alice": denied by "thinkpad-x1" : timeout"#);
+
+        assert_eq!(
+            out,
+            r#"failed to load profile "<redacted>": denied by "<redacted>" : timeout"#
+        );
+    }
+
+    /// Given a log line that quotes some JSON with the account name as a field name
+    /// When the log is redacted
+    /// Then the name goes: a log need not parse, so privacy wins
+    #[test]
+    fn json_quoted_in_a_log_line_keeps_no_name() {
+        let out = alices_redactor().apply(r#"[sync] settings {"alice":{"theme":"dark"}}"#);
+
+        assert_eq!(out, r#"[sync] settings {"<redacted>":{"theme":"dark"}}"#);
+    }
+
+    /// Given a crash record whose message quotes the account name before a colon
+    /// When the record is redacted as JSON
+    /// Then the name does not survive inside the message, and the file still parses with its field names
+    #[test]
+    fn a_name_inside_a_json_string_is_redacted_and_the_file_still_parses() {
+        let record = serde_json::json!({
+            "message": "failed to load profile \"alice\": denied",
+        });
+
+        let out = alices_redactor().apply_to_json(&record.to_string());
+
+        let parsed: serde_json::Value = serde_json::from_str(&out).expect("still JSON");
+        assert_eq!(
+            parsed["message"],
+            "failed to load profile \"<redacted>\": denied"
+        );
     }
 
     #[test]
