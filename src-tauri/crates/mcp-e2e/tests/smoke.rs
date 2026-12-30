@@ -72,10 +72,10 @@ fn match_day_today(app: &App) -> Option<String> {
 }
 
 /// Advances a day the way an agent does: it asks, and when a warning stops it, it reads what stands
-/// and asks to continue anyway.
-fn advance_a_day(app: &App) {
+/// and asks to continue anyway. Returns the warnings that stopped it, by id.
+fn advance_a_day(app: &App) -> Vec<String> {
     match app.client().time_advance() {
-        Ok(_) => {}
+        Ok(_) => Vec::new(),
         Err(CallError::Refused(refusal)) => {
             let warnings = app.client().time_check_blockers().unwrap().blockers;
             assert!(
@@ -83,14 +83,17 @@ fn advance_a_day(app: &App) {
                 "refused with no warning standing: {refusal:?}"
             );
             app.client().time_advance_anyway().unwrap();
+            warnings.into_iter().map(|warning| warning.id).collect()
         }
         Err(error) => panic!("{error}"),
     }
 }
 
-/// Goes to my club's next match day and returns its date. The skip does not go past a warning, so
-/// where one stops it the agent walks on a day at a time, never past a match of its own.
-fn go_to_match_day(app: &App) -> String {
+/// Goes to my club's next match day and returns its date, with the warnings it went past. The skip
+/// does not go past a warning, so where one stops it the agent walks on a day at a time, never past
+/// a match of its own.
+fn go_to_match_day(app: &App) -> (String, Vec<String>) {
+    let mut passed = Vec::new();
     for _ in 0..DAYS_TO_THE_FIRST_MATCH {
         let outcome = app.client().time_skip_to_match_day().unwrap();
         let today = match_day_today(app);
@@ -100,8 +103,15 @@ fn go_to_match_day(app: &App) -> String {
                 | SkipToMatchDay::Skipped { .. }
                 | SkipToMatchDay::Blocked { .. },
                 Some(today),
-            ) => return today,
-            (SkipToMatchDay::Blocked { .. }, None) => advance_a_day(app),
+            ) => return (today, passed),
+            (SkipToMatchDay::Blocked { .. }, None) => {
+                let warnings = advance_a_day(app);
+                assert!(
+                    !warnings.is_empty(),
+                    "a warning stopped the skip, and time_advance went past it unasked"
+                );
+                passed.extend(warnings);
+            }
             (outcome, today) => panic!("no match day reached: {outcome:?}, match today: {today:?}"),
         }
     }
@@ -109,13 +119,13 @@ fn go_to_match_day(app: &App) -> String {
 }
 
 /// The delegated matchday scenario in the world `seed` makes, up to the first match day past any
-/// warning on the way.
-fn assert_a_delegated_matchday_plays_everything(seed: u64) {
+/// warning on the way. Returns the warnings gone past, that day's included.
+fn assert_a_delegated_matchday_plays_everything(seed: u64) -> Vec<String> {
     let app = App::launch(&AppConfig::default()).unwrap();
     let career = begin(&app, seed, "seasonStart", "ENG").unwrap();
-    let match_day = go_to_match_day(&app);
+    let (match_day, mut passed) = go_to_match_day(&app);
 
-    advance_a_day(&app);
+    passed.extend(advance_a_day(&app));
 
     let game = game_state(&app).unwrap();
     let all = fixtures(&game);
@@ -144,6 +154,7 @@ fn assert_a_delegated_matchday_plays_everything(seed: u64) {
         .unwrap()
         .to_string();
     assert_eq!(today(&game), next_day, "the date should move one day");
+    passed
 }
 
 /// Given the first match day of the night's world
@@ -158,21 +169,38 @@ fn a_delegated_matchday_plays_everything_dated_today() {
 
 /// The same matchday in worlds that are the same every night, whatever `OFM_E2E_SEED` says: the
 /// night's own seed changes daily, so a world that once failed would not come round for a year.
-macro_rules! delegated_matchday_in_a_fixed_world {
+///
+/// Given the first match day of world 7
+/// When `time_advance` is called, and asked to continue if a warning stands
+/// Then the day plays as it does in the night's world.
+#[test]
+#[ignore = "needs a built MCP binary and a display; run via --ignored by the nightly"]
+fn a_delegated_matchday_plays_everything_in_world_7() {
+    assert_a_delegated_matchday_plays_everything(7);
+}
+
+/// Given worlds where a key player's contract runs out before the first match day
+/// When `time_advance` is called
+/// Then it is refused on that warning, and once asked to continue the day plays as in any other.
+///
+/// A change to world generation can take the warning out of these worlds. Then this fails and
+/// needs other seeds: without a warning it would no longer test the way past one.
+macro_rules! delegated_matchday_past_a_contract_warning {
     ($($test:ident => $seed:literal),+ $(,)?) => {$(
-        /// Given the first match day of a world that is the same every night
-        /// When `time_advance` is called, and asked to continue if a warning stands
-        /// Then the day plays as it does in the night's world.
         #[test]
         #[ignore = "needs a built MCP binary and a display; run via --ignored by the nightly"]
         fn $test() {
-            assert_a_delegated_matchday_plays_everything($seed);
+            let passed = assert_a_delegated_matchday_plays_everything($seed);
+            assert!(
+                passed.iter().any(|id| id == "key_contract_risk"),
+                "no contract warning in world {}: {passed:?}",
+                $seed
+            );
         }
     )+};
 }
 
-delegated_matchday_in_a_fixed_world!(
-    a_delegated_matchday_plays_everything_in_world_7 => 7,
+delegated_matchday_past_a_contract_warning!(
     a_delegated_matchday_plays_everything_in_world_358 => 358,
     a_delegated_matchday_plays_everything_in_world_363 => 363,
 );
