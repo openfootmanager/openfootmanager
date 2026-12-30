@@ -154,7 +154,7 @@ jobs:
       # defaults and advisory handling change between releases, so an unpinned tool turns
       # someone else's release into a red build on an unrelated PR.
       - name: Install cargo-deny
-        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2
+        uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2
         with:
           tool: cargo-deny@0.20.2
 
@@ -184,7 +184,7 @@ jobs:
       # Pinned for the same reason cargo-deny is: the heuristic changes between releases, and
       # an unpinned tool turns someone else's release into a red build on an unrelated PR.
       - name: Install cargo-machete
-        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2
+        uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2
         with:
           tool: cargo-machete@0.9.2
 
