@@ -11,8 +11,9 @@ import type {
   TeamData,
   YouthScoutingAssignment,
 } from "../../store/gameStore";
-import type { HeldPlayersQueries } from "../../hooks/useHeldPlayersQueries";
+import { useGameStore } from "../../store/gameStore";
 import { marketPageOf } from "../transfers/TransfersTab.testFixtures";
+import PlayersListTab from "../players/PlayersListTab";
 import ScoutingTab from "./ScoutingTab";
 import { createSeasonContext } from "../../test-utils/factories";
 
@@ -285,6 +286,8 @@ describe("ScoutingTab", () => {
   let answers: Map<string, unknown>;
   const answer = (command: string, value: unknown) => answers.set(command, value);
   beforeEach(() => {
+    // Each test is a career of its own: what a list was asked is kept with the career.
+    useGameStore.getState().clearGame();
     invokeMock.mockReset();
     marketPlayers = [];
     answers = new Map();
@@ -436,11 +439,9 @@ describe("ScoutingTab", () => {
    * Then it asks for the same page of the same search.
    */
   it("finds the search as it was left after a visit to a profile", async () => {
-    const heldQueries: HeldPlayersQueries = new Map();
     const tab = (
       <ScoutingTab
         gameState={createGameState({ scouts: [createScout()] })}
-        heldQueries={heldQueries}
         onGameUpdate={vi.fn()}
       />
     );
@@ -465,6 +466,135 @@ describe("ScoutingTab", () => {
       "aria-sort",
       "descending",
     );
+  });
+
+  /** The search table's header of this name, and the last query the backend was asked. */
+  const header = (name: string) => screen.getByRole("columnheader", { name });
+  const press = (name: string) => fireEvent.click(within(header(name)).getByRole("button"));
+  const lastQuery = () =>
+    invokeMock.mock.calls.filter(([command]) => command === "get_players_page").pop()?.[1].query;
+
+  /**
+   * Given the scouting table
+   * When a column's header is pressed
+   * Then the backend is asked for that column, a name from A to Z and the rest from the highest,
+   *      and the header says so.
+   */
+  it.each([
+    ["Player", "name", true],
+    ["Pos", "position", false],
+    ["Age", "age", false],
+    ["Team", "team", false],
+    ["Value", "value", false],
+  ])("sorts by the %s header", async (label, sort_key, sort_asc) => {
+    render(
+      <ScoutingTab
+        gameState={createGameState({ scouts: [createScout()] })}
+        onGameUpdate={vi.fn()}
+      />,
+    );
+    press(label);
+    await waitFor(() => expect(lastQuery()).toMatchObject({ sort_key, sort_asc }));
+    expect(header(label)).toHaveAttribute("aria-sort", sort_asc ? "ascending" : "descending");
+  });
+
+  /**
+   * Given the scouting table
+   * When the Player header is pressed twice
+   * Then the backend is asked for the names from A to Z and then from Z to A, and the header says
+   *      each.
+   */
+  it("turns the order round when the same header is pressed again", async () => {
+    render(
+      <ScoutingTab
+        gameState={createGameState({ scouts: [createScout()] })}
+        onGameUpdate={vi.fn()}
+      />,
+    );
+    press("Player");
+    await waitFor(() => expect(lastQuery()).toMatchObject({ sort_key: "name", sort_asc: true }));
+    expect(header("Player")).toHaveAttribute("aria-sort", "ascending");
+    press("Player");
+    await waitFor(() => expect(lastQuery()).toMatchObject({ sort_key: "name", sort_asc: false }));
+    expect(header("Player")).toHaveAttribute("aria-sort", "descending");
+  });
+
+  /**
+   * Given the second page of a search
+   * When a sort by value fails, and then one by age is answered
+   * Then the failure is told in place of the earlier rows and page count, without claiming that
+   *      nobody matches, and the answer brings the rows back and takes the message away.
+   */
+  it("shows no rows under a sort that failed, and recovers with the next answer", async () => {
+    const state = createGameState({ scouts: [createScout()] });
+    const page = { ...marketPageOf(state.players), total: 45 };
+    answer("get_players_page", page);
+    render(<ScoutingTab gameState={state} onGameUpdate={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "scouting.nextPage" }));
+    await screen.findByText("John Smith");
+
+    answer("get_players_page", new Error("The search failed"));
+    press("Value");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("The search failed");
+    expect(screen.queryByText("John Smith")).toBeNull();
+    expect(screen.queryByRole("button", { name: "scouting.nextPage" })).toBeNull();
+    expect(screen.queryByText("No players found")).toBeNull();
+
+    answer("get_players_page", page);
+    press("Age");
+
+    expect(await screen.findByText("John Smith")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(header("Age")).toHaveAttribute("aria-sort", "descending");
+  });
+
+  /**
+   * Given a search kept from before
+   * When the tab opens on it and the backend fails
+   * Then the failure is told, not that nobody matches.
+   */
+  it("does not say nobody matches when the search it opens with fails", async () => {
+    answer("get_players_page", new Error("The search failed"));
+    render(
+      <ScoutingTab
+        gameState={createGameState({ scouts: [createScout()] })}
+        onGameUpdate={vi.fn()}
+      />,
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("The search failed");
+    expect(screen.queryByText("No players found")).toBeNull();
+  });
+
+  /**
+   * Given a search left in the Players list
+   * When the Scouting tab is opened, searched and left, and the Players list opened again
+   * Then Scouting starts from its own search, and each list keeps to its own.
+   */
+  it("keeps its search apart from the Players list's", async () => {
+    const gameState = createGameState({ scouts: [createScout()] });
+    const players = (
+      <PlayersListTab gameState={gameState} onSelectPlayer={vi.fn()} onSelectTeam={vi.fn()} />
+    );
+    const scouting = <ScoutingTab gameState={gameState} onGameUpdate={vi.fn()} />;
+    const searchFor = (placeholder: string, text: string) =>
+      fireEvent.change(screen.getByPlaceholderText(placeholder), { target: { value: text } });
+    const kept = async (query: object) =>
+      waitFor(() => expect(lastQuery()).toMatchObject(query), { timeout: 2000 });
+
+    const firstVisit = render(players);
+    searchFor("players.searchPlaceholder", "ricci");
+    await kept({ search: "ricci", scope: "all", page_size: 30 });
+    firstVisit.unmount();
+
+    const scoutingVisit = render(scouting);
+    await kept({ search: null, scope: "scoutable", page_size: 20 });
+    searchFor("Search players", "smith");
+    await kept({ search: "smith", scope: "scoutable", page_size: 20 });
+    scoutingVisit.unmount();
+
+    render(players);
+    await kept({ search: "ricci", scope: "all", page_size: 30 });
   });
 
   it("starts a youth scouting search and forwards the updated state", async () => {

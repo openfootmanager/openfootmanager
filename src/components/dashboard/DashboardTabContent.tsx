@@ -44,7 +44,6 @@ export default function DashboardTabContent({ viewModel }: DashboardTabContentPr
     seasonComplete,
     squadListSortState,
     squadListFilters,
-    heldPlayersQueries,
     visitedOnboardingTabs,
     handlers: {
       onGameUpdate,
@@ -155,7 +154,6 @@ export default function DashboardTabContent({ viewModel }: DashboardTabContentPr
         // A career loaded over this one, as an MCP agent can, opens its lists afresh.
         key={gameState.career_token}
         gameState={gameState}
-        heldQueries={heldPlayersQueries}
         onGameUpdate={onGameUpdate}
         onSelectPlayer={onSelectPlayer}
         onSelectTeam={onSelectTeam}
@@ -181,7 +179,6 @@ export default function DashboardTabContent({ viewModel }: DashboardTabContentPr
         // A career loaded over this one, as an MCP agent can, opens its lists afresh.
         key={gameState.career_token}
         gameState={gameState}
-        heldQueries={heldPlayersQueries}
         onGameUpdate={onGameUpdate}
         onSelectPlayer={onSelectPlayer}
         onSelectTeam={onSelectTeam}

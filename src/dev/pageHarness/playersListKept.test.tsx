@@ -114,6 +114,23 @@ describe("The Players page's search on the real dashboard", () => {
 
   /**
    * Given the Players page sorted by age
+   * When the manager opens Settings from the sidebar and comes back to the page
+   * Then it lists the players by age as before: the dashboard went away, the career did not.
+   */
+  it("keeps the players' sort through a visit to Settings", async () => {
+    const { view, age } = await openPlayersByAge();
+    fireEvent.click(view.getByRole("button", { name: "Settings" }));
+    await view.findByRole("heading", { name: "Settings" });
+    expect(view.queryByRole("columnheader", { name: "Age" })).toBeNull();
+    // The arrow back is the header's first button.
+    fireEvent.click(within(view.getByRole("banner")).getAllByRole("button")[0]);
+
+    expect(await age()).toHaveAttribute("aria-sort", "descending");
+    await waitFor(() => expect(listed(view)[0]).toContain(OLDEST_FIRST[0].match_name));
+  });
+
+  /**
+   * Given the Players page sorted by age
    * When another career is loaded while the page is open
    * Then the page opens as it does the first time.
    */

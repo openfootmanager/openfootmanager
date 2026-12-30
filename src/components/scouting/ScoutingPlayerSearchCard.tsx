@@ -45,6 +45,8 @@ interface ScoutingPlayerSearchCardProps {
   teams: TeamData[];
   query: PlayersPageQuery;
   errorMessage?: string | null;
+  /** The search on screen got no answer, so having no players does not mean that none match. */
+  searchFailed?: boolean;
   alreadyScoutingIds: Set<string>;
   availableScoutCount: number;
   sendingPlayerId: string | null;
@@ -67,6 +69,7 @@ export default function ScoutingPlayerSearchCard({
   teams,
   query,
   errorMessage,
+  searchFailed = false,
   alreadyScoutingIds,
   availableScoutCount,
   sendingPlayerId,
@@ -189,7 +192,7 @@ export default function ScoutingPlayerSearchCard({
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="text-xs text-gray-500 dark:text-gray-400 border-b border-gray-100 dark:border-navy-700">
+                <tr className="border-b border-line-strong">
                   {TABLE_COLUMNS.map(({ key, labelKey }) => (
                     <PlayerSortHeader
                       key={key}
@@ -248,13 +251,11 @@ export default function ScoutingPlayerSearchCard({
                       <td className="py-2 px-1">
                         <PlayerPositionBadge position={naturalPositionOf(player)} />
                       </td>
-                      <td className="py-2 px-1 text-gray-600 dark:text-gray-400">
-                        {calcAge(player.date_of_birth)}
-                      </td>
-                      <td className="py-2 px-1 text-gray-600 dark:text-gray-400 text-xs truncate max-w-[120px]">
+                      <td className="py-2 px-1 text-fg-muted">{calcAge(player.date_of_birth)}</td>
+                      <td className="py-2 px-1 text-fg-muted text-caption truncate max-w-[120px]">
                         {team}
                       </td>
-                      <td className="py-2 px-1 text-gray-600 dark:text-gray-400 text-xs">
+                      <td className="py-2 px-1 text-fg-muted text-caption">
                         {formatVal(player.market_value)}
                       </td>
                       <td className="py-2 px-2">
@@ -278,7 +279,7 @@ export default function ScoutingPlayerSearchCard({
             </table>
           </div>
         ) : null}
-        {players.length === 0 && (
+        {players.length === 0 && !searchFailed && (
           <p className="text-center text-sm text-gray-400 py-4">{t("scouting.noPlayersFound")}</p>
         )}
 
