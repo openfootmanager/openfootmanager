@@ -22,6 +22,7 @@ const diagnostic = { code: "test.finding", file: "world.json", params: {} };
 
 afterEach(() => {
   localStorage.clear();
+  vi.clearAllMocks();
   vi.restoreAllMocks();
 });
 
@@ -67,6 +68,7 @@ function recentProject({
       };
     }
     if (command === "default_archive_name") return "package.ofm";
+    if (command === "export_teams_csv" || command === "export_players_csv") return;
     if (command === "save_package_project") return { saved: [], filesWritten: 0 };
     if (command === "validate_package_project") {
       if (validationError) throw validationError;
@@ -104,7 +106,7 @@ it.each([
   { section: /worldEditor.sectionPlayers/, collection: "players" },
 ])("uses the checked archive stem for $collection", async ({ section, collection }) => {
   const page = recentProject({ id: "../escape" });
-  vi.mocked(save).mockResolvedValueOnce(null);
+  vi.mocked(save).mockResolvedValueOnce("/chosen.csv");
   render(page());
   fireEvent.click(await screen.findByRole("button", { name: /worldEditor.home.openNamed/ }));
   fireEvent.click(await screen.findByRole("button", { name: section }));
@@ -115,6 +117,12 @@ it.each([
     );
   });
   expect(invoke).toHaveBeenCalledWith("default_archive_name", { id: "../escape" });
+  await waitFor(() => {
+    expect(invoke).toHaveBeenCalledWith(`export_${collection}_csv`, {
+      [collection]: [],
+      output: "/chosen.csv",
+    });
+  });
 });
 
 /** Given a project that became unreadable, when validation fails, then the translated hint accompanies the error. */

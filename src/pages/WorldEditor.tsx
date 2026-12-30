@@ -40,6 +40,7 @@ import {
   type NewWorldInput,
   createWorldProject,
   defaultArchiveName,
+  exportPackageCsv,
   savePackageProject,
   validatePackageProject,
 } from "../services/packageEditorService";
@@ -466,8 +467,7 @@ export default function WorldEditor() {
     if (typeof outPath !== "string") return;
     setIsBusy(true);
     try {
-      if (collection === "teams") await invoke("export_teams_csv", { teams, output: outPath });
-      else await invoke("export_players_csv", { players, output: outPath });
+      await exportPackageCsv(collection === "teams" ? { teams } : { players }, outPath);
       flashSuccess(t("worldEditor.exportCsvSuccess"));
     } catch (err) {
       flashError(resolveBackendError(err));

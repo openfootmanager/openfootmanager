@@ -16,6 +16,14 @@ export function defaultArchiveName(id: string): Promise<string> {
   return invoke<string>("default_archive_name", { id });
 }
 
+export function exportPackageCsv(
+  records: Pick<PackageCollections, "teams"> | Pick<PackageCollections, "players">,
+  output: string,
+): Promise<void> {
+  const command = "teams" in records ? "export_teams_csv" : "export_players_csv";
+  return invoke<void>(command, { ...records, output });
+}
+
 export function suggestPackageId(name: string): Promise<string> {
   return invoke<string>("suggest_package_id", { name });
 }
