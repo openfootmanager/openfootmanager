@@ -176,8 +176,11 @@ See the [Error Codes Reference](#error-codes) below for a full list of error cod
 ### `ofm-cli pack <dir>`
 
 Validate a package directory and, if valid, build a `.ofm` archive.
-Choose an output outside the package directory so the archive cannot include itself.
-From inside the project, use `ofm-cli pack . --output ../my-league.ofm`.
+By default the archive goes in the current directory. If you run the command
+from the package directory or one of its subdirectories, the archive goes
+beside the package in its parent directory. For example, running
+`ofm-cli pack .` inside `my-league` writes `../my-league.ofm` if the package ID
+is `my-league`. An existing archive at that path is replaced.
 
 ```bash
 ofm-cli pack my-league
@@ -194,7 +197,7 @@ ofm-cli pack my-league --output ~/releases/my-league-1.0.0.ofm
 
 | Flag | Default | Description |
 |------|---------|-------------|
-| `--output <path>` | `<id>.ofm` in current directory | Output file path |
+| `--output <path>` | `<id>.ofm` in the current directory or beside the package as described above | Choose a path outside the package so the archive cannot include itself. |
 
 **Notes:**
 - Runs the package's own checks first; if there are errors the archive is not created and a full error list is printed. It does not check a patch's references to its base database (it prints a note saying so): use `validate --base` for that

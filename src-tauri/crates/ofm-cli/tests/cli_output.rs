@@ -17,14 +17,13 @@ fn write(dir: &Path, rel: &str, body: &str) {
     std::fs::write(path, body).expect("written");
 }
 
+const BASE_MANIFEST: &str =
+    r#"{"schema":"world","id":"base","name":"Base","version":"1.0.0","license":"CC0-1.0"}"#;
+
 /// A database package defining one club, "base-fc", and a second so a world could be built.
 fn base_database(name: &str) -> PathBuf {
     let dir = scratch(name);
-    write(
-        &dir,
-        "package.json",
-        r#"{"schema":"world","id":"base","name":"Base","version":"1.0.0","license":"CC0-1.0"}"#,
-    );
+    write(&dir, "package.json", BASE_MANIFEST);
     write(
         &dir,
         "country.json",
@@ -70,19 +69,119 @@ fn stdout(output: &Output) -> String {
     String::from_utf8_lossy(&output.stdout).into_owned()
 }
 
-/// Given a project as the working directory, when pack defaults to a bare filename,
-/// then it refuses to include its own output and leaves the project untouched.
+// Each archive needs its own parent because the manifest always names it base.ofm.
+fn pack_project(name: &str) -> PathBuf {
+    let project = scratch(name).canonicalize().unwrap().join("project");
+    write(&project, "package.json", BASE_MANIFEST);
+    project
+}
+
+fn pack_from(cwd: &Path, dir: &Path) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_ofm-cli"))
+        .current_dir(cwd)
+        .arg("pack")
+        .arg(dir)
+        .output()
+        .unwrap()
+}
+
+/// Given an existing sibling archive, when packing dot from inside the project,
+/// then it is replaced, its full path is printed and it cannot include itself.
 #[test]
-fn pack_refuses_to_write_into_the_current_project() {
-    let project = base_database("pack-in-project");
+fn packing_dot_writes_beside_the_project_without_including_itself() {
+    let project = pack_project("pack-dot");
+    let archive = project.with_file_name("base.ofm");
+    std::fs::write(&archive, b"previous").unwrap();
+    let result = pack_from(&project, Path::new("."));
+    assert!(result.status.success(), "{result:?}");
+    assert!(stdout(&result).contains(&format!("Packed {}", archive.display())));
+    assert!(!project.join("base.ofm").exists());
+    let extracted = project.with_file_name("extracted");
+    ofm_core::generator::extract_ofm_to_dir(&archive, &extracted).unwrap();
+    assert!(extracted.join("package.json").is_file());
+    assert_eq!(std::fs::read_dir(extracted).unwrap().count(), 1);
+}
+
+/// Given a manifestless project, when packing .. from a subdirectory,
+/// then the real directory name supplies the sibling archive name.
+#[test]
+fn packing_the_parent_uses_the_project_directory_name_without_a_manifest() {
+    let project = scratch("pack-parent").join("league");
+    write(
+        &project,
+        "clubs/country.json",
+        r#"{"schema":"country","id":"ENG","name":"England"}"#,
+    );
+    let result = pack_from(&project.join("clubs"), Path::new(".."));
+    assert!(result.status.success(), "{result:?}");
+    assert!(project.with_file_name("league.ofm").is_file());
+}
+
+/// Given an absolute source, when packing from a descendant,
+/// then the output goes beside the source.
+#[test]
+fn packing_an_absolute_path_from_below_writes_beside_the_project() {
+    let project = pack_project("pack-absolute");
+    let child = project.join("assets");
+    std::fs::create_dir(&child).unwrap();
+    let result = pack_from(&child, &project);
+    assert!(result.status.success(), "{result:?}");
+    assert!(project.with_file_name("base.ofm").is_file());
+}
+
+/// Given a source alias elsewhere, when packing through the link from the project,
+/// then the default follows the real source to its parent.
+#[cfg(unix)]
+#[test]
+fn packing_a_symlink_uses_the_real_parent() {
+    let project = pack_project("pack-real");
+    let alias = scratch("pack-alias").join("link");
+    std::os::unix::fs::symlink(&project, &alias).unwrap();
+    let result = pack_from(&project, &alias);
+    assert!(result.status.success(), "{result:?}");
+    assert!(project.with_file_name("base.ofm").is_file());
+}
+
+/// Given a separate working directory, when packing without an output,
+/// then the archive still goes in the working directory.
+#[test]
+fn packing_from_outside_keeps_the_working_directory() {
+    let project = pack_project("pack-source");
+    let cwd = scratch("pack-outside");
+    let result = pack_from(&cwd, &project);
+    assert!(result.status.success(), "{result:?}");
+    assert!(cwd.join("base.ofm").is_file());
+}
+
+/// Given an unusable sibling destination, when packing dot, then the normal
+/// write error reaches the author without a retry inside the project.
+#[test]
+fn a_failed_sibling_write_reports_the_export_error() {
+    let project = pack_project("pack-unwritable");
+    std::fs::create_dir(project.with_file_name("base.ofm")).unwrap();
+    let result = pack_from(&project, Path::new("."));
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("be.error.worldSerializeFailed"));
+    assert!(!project.join("base.ofm").exists());
+}
+
+/// Given an explicit path inside the project, when packing, then the refusal
+/// keeps its key and explains how to choose a safe path.
+#[test]
+fn pack_explains_why_an_explicit_output_inside_the_project_is_refused() {
+    let project = pack_project("pack-in-project");
     let result = Command::new(env!("CARGO_BIN_EXE_ofm-cli"))
         .current_dir(&project)
-        .args(["pack", "."])
+        .args(["pack", ".", "--output", "base.ofm"])
         .output()
         .unwrap();
     assert!(!result.status.success());
-    assert!(String::from_utf8_lossy(&result.stderr).contains("be.error.package.outputInsideSource"));
+    let error = String::from_utf8_lossy(&result.stderr);
+    assert!(error.contains("be.error.package.outputInsideSource"));
+    assert!(error.contains("inside the package directory"));
+    assert!(error.contains("--output") && error.contains("outside"));
     assert!(!project.join("base.ofm").exists());
+    assert!(!project.with_file_name("base.ofm").exists());
 }
 
 fn pack(dir: &Path) -> Output {

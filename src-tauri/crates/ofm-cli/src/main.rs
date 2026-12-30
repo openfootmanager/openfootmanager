@@ -72,7 +72,8 @@ enum Commands {
     /// Pack a package directory into a .ofm archive
     Pack {
         dir: PathBuf,
-        /// Output path (default: <id>.ofm in current directory)
+        /// Output path outside the package. Defaults to <id>.ofm in the current
+        /// directory, or beside the package when run from within it.
         #[arg(long)]
         output: Option<PathBuf>,
     },
@@ -719,16 +720,25 @@ fn issue_text(issue: &ofm_core::generator::PackageError) -> String {
         .iter()
         .map(|(k, v)| format!("{}={}", k, v))
         .collect();
-    if issue.code == "be.warning.package.fieldOutsideItems" {
-        format!(
-            "{} ({}) — If the field belongs to an entry, move it into that entry in items.",
-            issue.code,
-            params.join(", ")
-        )
-    } else if params.is_empty() {
+    let mut text = if params.is_empty() {
         issue.code.clone()
     } else {
         format!("{} ({})", issue.code, params.join(", "))
+    };
+    text.push_str(issue_hint(&issue.code));
+    text
+}
+
+fn issue_hint(code: &str) -> &'static str {
+    match code {
+        "be.warning.package.fieldOutsideItems" => {
+            " — If the field belongs to an entry, move it into that entry in items."
+        }
+        "be.error.package.outputInsideSource" => {
+            " — An archive inside the package directory would include itself. \
+             Omit --output or choose a path outside the package directory."
+        }
+        _ => "",
     }
 }
 
@@ -748,14 +758,20 @@ fn issue_text(issue: &ofm_core::generator::PackageError) -> String {
 /// The same goes for any id the installer would refuse, not only a blank one:
 /// `"."` passed the old check and named the archive `..ofm` (#470).
 fn default_pack_path(meta_id: Option<&str>, dir: &Path) -> PathBuf {
-    let fallback = dir
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("package");
-    PathBuf::from(ofm_core::generator::scaffold::default_archive_name(
-        meta_id.map(str::trim),
-        fallback,
-    ))
+    let filename = |source: &Path| {
+        let fallback = source
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("package");
+        ofm_core::generator::scaffold::default_archive_name(meta_id.map(str::trim), fallback)
+    };
+    // Resolve both sides so dot, parent references and symlinks agree with the exporter.
+    match (dir.canonicalize(), Path::new(".").canonicalize()) {
+        (Ok(source), Ok(cwd)) if cwd.starts_with(&source) => {
+            source.with_file_name(filename(&source))
+        }
+        _ => PathBuf::from(filename(dir)),
+    }
 }
 
 fn cmd_pack(dir: &Path, output: Option<&Path>) -> i32 {
@@ -811,7 +827,12 @@ fn cmd_pack(dir: &Path, output: Option<&Path>) -> i32 {
             0
         }
         Err(e) => {
-            eprintln!("{} Pack failed: {}", "error:".red().bold(), e);
+            eprintln!(
+                "{} Pack failed: {}{}",
+                "error:".red().bold(),
+                e,
+                issue_hint(&e)
+            );
             1
         }
     }
