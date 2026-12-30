@@ -84,7 +84,7 @@ fn keep_staged(
             change_counter_of(save) != writes_before,
         ));
     }
-    let kept = publish(staged, save, put_in_place)?;
+    let kept = publish(staged, save, put_in_place).map_err(|failure| not_kept(&failure, save))?;
     drop_copies_in_between(save, &kept);
     Ok(())
 }
@@ -232,7 +232,7 @@ fn kind_of(path: &Path) -> std::io::Result<Option<fs::FileType>> {
 /// the time, and an upgrade does not, so this also knows a career whose upgrade was cut short
 /// between its two steps.
 fn same_play_is_kept(save: &Path, as_read: &Path) -> Result<bool, SaveLoadError> {
-    let copies = copies_of(save).map_err(|error| not_put_away(&error, save))?;
+    let copies = copies_of(save).map_err(|error| not_kept(&error.into(), save))?;
     let Some(play) = last_played_in(as_read) else {
         return Ok(false);
     };
@@ -320,14 +320,12 @@ fn publish(
     staged: &Path,
     save: &Path,
     put_in_place: impl Fn(&Path, &Path) -> std::io::Result<bool>,
-) -> Result<PathBuf, SaveLoadError> {
+) -> Result<PathBuf, SnapshotFailure> {
     let (Some(folder), Some(file_name)) = (folder_of(save), save.file_name()) else {
-        return Err(SaveLoadError::CopyNotKept);
+        return Err(SnapshotFailure::CopyFailed);
     };
-    let failed = |error: std::io::Error| not_put_away(&error, save);
-    let format = Format::of(staged).map_err(|error| failed(std::io::Error::other(error)))?;
-    let last_number = copies_of(save)
-        .map_err(failed)?
+    let format = Format::of(staged).map_err(|_| SnapshotFailure::CopyFailed)?;
+    let last_number = copies_of(save)?
         .iter()
         .filter(|copy| copy.format == format)
         .map(|copy| copy.number)
@@ -338,28 +336,20 @@ fn publish(
         let folder = folder.join(format.folder_name(number));
         match fs::create_dir(&folder) {
             Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => {
-                return Err(failed(error));
+                return Err(error.into());
             }
             _ => {}
         }
-        let is_a_folder = kind_of(&folder)
-            .map_err(failed)?
-            .is_some_and(|kind| kind.is_dir());
-        if !is_a_folder {
+        if !kind_of(&folder)?.is_some_and(|kind| kind.is_dir()) {
             continue;
         }
         let kept = folder.join(file_name);
-        if put_in_place(staged, &kept).map_err(failed)? {
-            settle(&folder).map_err(failed)?;
+        if put_in_place(staged, &kept)? {
+            settle(&folder)?;
             return Ok(kept);
         }
     }
-    Err(SaveLoadError::CopyNotKept)
-}
-
-fn not_put_away(error: &std::io::Error, save: &Path) -> SaveLoadError {
-    log::error!("[before_upgrade] the copy of {save:?} could not be put away: {error}");
-    SaveLoadError::CopyNotKept
+    Err(SnapshotFailure::CopyFailed)
 }
 
 /// Make the new names in `folder` last through a power cut, before the upgrade that relies on them:
@@ -552,6 +542,26 @@ mod tests {
         );
         assert!(same_content(&save, &kept).unwrap());
         assert_eq!(fs::read(&first).unwrap(), b"the other window's");
+    }
+
+    /// Given a finished copy, and a disk that has no room left for its name
+    /// When it is put in its place
+    /// Then the player is told how much room is needed, as when the copy itself does not fit.
+    #[test]
+    fn a_disk_too_full_to_put_the_copy_away_asks_for_room() {
+        let dir = tempfile::tempdir().unwrap();
+        let save = save_of(dir.path(), 5);
+        let staged = consistent_copy(&save, &dir.path().join(FOLDER), "career.db").unwrap();
+
+        let failure = publish(&staged, &save, |_, _| {
+            Err(std::io::ErrorKind::StorageFull.into())
+        })
+        .unwrap_err();
+
+        assert_eq!(
+            not_kept(&failure, &save),
+            SaveLoadError::NoRoomForCopy { megabytes: 1 }
+        );
     }
 
     /// Given the folders copies are kept in, and others
