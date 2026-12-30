@@ -2984,6 +2984,9 @@
       "seasonNotComplete": "赛季尚未结束",
       "managedTeamNotFound": "未找到你执教的球队",
       "unknownFacilityType": "未知的设施类型",
+      "unknownTrainingFocus": "未知的训练重点",
+      "unknownTacticsValue": "未知的战术设置",
+      "competitionNotFound": "未找到赛事",
       "liveMatch": {
         "inProgress": "比赛正在进行。请先结束比赛，再保存、推进时间或开始另一场比赛。",
         "noLeague": "该比赛暂无联赛数据。",
