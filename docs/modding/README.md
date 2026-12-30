@@ -33,8 +33,9 @@ confederations
 names (name pools keyed by country code, for random player name generation)
 ```
 
-A team must name a country in the package or the built-in catalog. A patch can
-refer to clubs from its base. The game checks those references after merging.
+If a team gives a country code, it must match a country in the package or the
+built-in catalog. A patch can refer to clubs from its base. The game checks
+those references after merging.
 
 ### Built-in Catalog
 

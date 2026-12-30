@@ -358,7 +358,7 @@ const SCHEMA_NAMES: &str = r##"// Names entity — place inside names/*.json in 
   "version": 1,                 // optional. Defaults to 0. Separate from the package format.
   "description": "Name pools",  // optional
   "pools": {
-    // One entry per country ID. The engine merges all pools from all packages.
+    // One entry per country ID. A later package replaces the whole pool for that country.
     "ENG": {
       "first_names": ["James", "Oliver", "Harry"],
       "last_names":  ["Smith", "Jones", "Williams"]
