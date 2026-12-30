@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { GameStateData, PlayerData } from "../../store/gameStore";
+import { useGameStore, type GameStateData, type PlayerData } from "../../store/gameStore";
 import type { TrainingFocusAttributesData, TrainingGroupData } from "../../store/types";
 import TrainingTab from "./TrainingTab";
 import { i18nReady } from "../../i18n";
@@ -249,6 +249,36 @@ describe("TrainingTab", () => {
       expect(update).not.toHaveBeenCalled();
     },
   );
+
+  /** Given a visible refusal, when another career loads with the same club, then the open tab drops the alert. */
+  it("clears the training refusal when another career replaces the open one", async () => {
+    const previous = useGameStore.getState();
+    const game = createGameState(true);
+    game.career_token = 1;
+    game.teams[0] = createTeam({ training_schedule: "Light" });
+    const replacement = createGameState(true);
+    replacement.career_token = 2;
+    replacement.teams[0] = createTeam({ training_schedule: "Balanced" });
+
+    function OpenTrainingTab() {
+      const current = useGameStore((state) => state.gameState);
+      return <TrainingTab gameState={current} />;
+    }
+
+    try {
+      previous.setGameState(game);
+      render(<OpenTrainingTab />);
+      invokeMock.mockRejectedValueOnce("be.error.unknownTrainingSchedule");
+      fireEvent.click(screen.getByRole("button", { name: /Intense\.label/ }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Unknown training schedule");
+
+      await act(async () => previous.setGameState(replacement));
+      expect(screen.getByRole("button", { name: /Balanced\.label/, pressed: true })).toBeEnabled();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    } finally {
+      act(() => useGameStore.setState(previous));
+    }
+  });
 
   /** Given a player on Recovery, when his change fails, then the shared alert explains the saved selection. */
   it("shows a player refusal on the training tab and keeps the roster selection", async () => {

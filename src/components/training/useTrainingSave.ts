@@ -16,7 +16,9 @@ interface PendingSave {
  * needs the last accepted game, including when an intervening change was refused. */
 export function useTrainingSave(onGameUpdate?: (game: GameStateData) => void) {
   const { busy: isSaving, begin } = useCareerBusy();
-  const [error, setError] = useState<string | null>(null);
+  const careerEpoch = useGameStore((state) => state.careerEpoch);
+  const [refusal, setRefusal] = useState<{ epoch: number; message: string } | null>(null);
+  const error = refusal?.epoch === careerEpoch ? refusal.message : null;
   const pending = useRef<PendingSave | null>(null);
 
   async function save(
@@ -33,7 +35,7 @@ export function useTrainingSave(onGameUpdate?: (game: GameStateData) => void) {
     }
     // A rename queues on blur, so locking controls between mouse down and click would lose the click.
     const release = kind === "rename" ? undefined : begin();
-    setError(null);
+    setRefusal(null);
 
     async function applyChange() {
       const previous = prior ? await prior : undefined;
@@ -48,7 +50,7 @@ export function useTrainingSave(onGameUpdate?: (game: GameStateData) => void) {
         return game;
       } catch (reason) {
         if (stale()) return;
-        setError(resolveCommandError(reason));
+        setRefusal({ epoch, message: resolveCommandError(reason) });
         return latest;
       }
     }
