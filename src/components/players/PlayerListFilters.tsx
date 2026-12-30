@@ -154,6 +154,126 @@ interface PositionChoice {
   onChange: (pressed: boolean) => void;
 }
 
+interface PositionChipsProps {
+  positions: PositionFilter[];
+  onChange: (positions: PositionFilter[]) => void;
+  choice?: PositionChoice;
+  /** Takes the whole row, where the chips stand under the search box. */
+  ownRow: boolean;
+}
+
+/** The position groups, each narrowed to exact positions in a panel of its own; one is open at a time. */
+function PositionChips({ positions, onChange, choice, ownRow }: PositionChipsProps) {
+  const { t } = useTranslation();
+  const table = usePositionTable();
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
+  const positionsRef = useRef<HTMLDivElement | null>(null);
+  const chosen = chosenPositions(positions, table);
+  const anyPosition = chosen.size === 0 && !choice?.pressed;
+
+  useEffect(() => {
+    if (!openGroup) return;
+    const closeOnOutsideClick = (event: MouseEvent) => {
+      if (positionsRef.current?.contains(event.target as Node)) return;
+      setOpenGroup(null);
+    };
+    // Not a modal, so Escape only closes the panel and puts focus back on the chip that opened it.
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      positionsRef.current?.querySelector<HTMLElement>('[aria-expanded="true"]')?.focus();
+      setOpenGroup(null);
+    };
+    document.addEventListener("mousedown", closeOnOutsideClick);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("mousedown", closeOnOutsideClick);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [openGroup]);
+
+  const pressGroup = (group: string) => {
+    const members = table.membersOf(group);
+    if (members.length <= 1) {
+      const next = new Set(chosen);
+      if (next.has(group)) next.delete(group);
+      else next.add(group);
+      onChange(toPositionFilters(next, table));
+      setOpenGroup(null);
+      return;
+    }
+    // Pressing the chip whose panel is open just closes it: the player is done refining.
+    if (openGroup === group) {
+      setOpenGroup(null);
+      return;
+    }
+    // A chip that has the whole group chosen takes it back, so a group can be un-chosen without
+    // clearing the others; to refine, press it again and its panel opens.
+    if (members.every((member) => chosen.has(member))) {
+      const rest = new Set(chosen);
+      for (const member of members) rest.delete(member);
+      onChange(toPositionFilters(rest, table));
+      return;
+    }
+    // Otherwise the group is chosen whole, which is a shortcut that keeps earlier picks elsewhere.
+    onChange(toPositionFilters(new Set([...chosen, ...members]), table));
+    setOpenGroup(group);
+  };
+
+  const togglePosition = (position: string) => {
+    const next = new Set(chosen);
+    if (next.has(position)) next.delete(position);
+    else next.add(position);
+    onChange(toPositionFilters(next, table));
+  };
+
+  return (
+    <div
+      ref={positionsRef}
+      // Tabbing on closes the panel: it lies over what comes next. A blur to nowhere (another
+      // window, a click where buttons take no focus) is not the user moving on.
+      onBlur={(event) => {
+        const next = event.relatedTarget;
+        if (next && !event.currentTarget.contains(next)) setOpenGroup(null);
+      }}
+      className={`relative flex flex-wrap gap-1.5 ${ownRow ? "w-full" : ""}`}
+    >
+      <button
+        type="button"
+        onClick={() => {
+          onChange([]);
+          choice?.onChange(false);
+          setOpenGroup(null);
+        }}
+        aria-pressed={anyPosition}
+        aria-label={t("transfers.allPositions")}
+        className={`${chip} ${anyPosition ? chipOn : chipOff}`}
+      >
+        {t("common.all")}
+      </button>
+      {table.lines().map((group) => (
+        <PositionGroupChip
+          key={group}
+          group={group}
+          chosen={chosen}
+          open={openGroup === group}
+          onPress={() => pressGroup(group)}
+          onToggle={togglePosition}
+        />
+      ))}
+      {choice && (
+        <button
+          type="button"
+          onClick={() => choice.onChange(!choice.pressed)}
+          aria-pressed={choice.pressed}
+          className={`${chip} ${choice.pressed ? chipOn : chipOff}`}
+        >
+          {choice.label}
+        </button>
+      )}
+    </div>
+  );
+}
+
 interface FiltersButtonProps {
   count: number;
   open: boolean;
@@ -203,7 +323,7 @@ interface PlayerListFiltersProps {
 /**
  * The filters every list of players shares: search, position (a group, narrowed to exact
  * positions), status, age / rating / value ranges and, where it makes sense, "in budget". It
- * holds no filter state of its own beyond which refinement panel is open: the query is the owner's.
+ * holds no filter state of its own beyond which panels are open: the query is the owner's.
  */
 export default function PlayerListFilters({
   query,
@@ -218,13 +338,8 @@ export default function PlayerListFilters({
   foldedExtra,
 }: PlayerListFiltersProps) {
   const { t } = useTranslation();
-  const table = usePositionTable();
-  const [openGroup, setOpenGroup] = useState<string | null>(null);
   const [rangesOpen, setRangesOpen] = useState(false);
   const rangesId = useId();
-  const positionsRef = useRef<HTMLDivElement | null>(null);
-  const chosen = chosenPositions(query.positions, table);
-  const anyPosition = chosen.size === 0 && !positionChoice?.pressed;
   const ranges = RANGES.map(({ key, labelKey }) => (
     <RangeInput
       key={key}
@@ -235,61 +350,6 @@ export default function PlayerListFilters({
       onChange={(value) => onChange({ [key]: value })}
     />
   ));
-
-  useEffect(() => {
-    if (!openGroup) return;
-    const closeOnOutsideClick = (event: MouseEvent) => {
-      if (positionsRef.current?.contains(event.target as Node)) return;
-      setOpenGroup(null);
-    };
-    // Not a modal, so Escape only closes the panel and puts focus back on the chip that opened it.
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      positionsRef.current?.querySelector<HTMLElement>('[aria-expanded="true"]')?.focus();
-      setOpenGroup(null);
-    };
-    document.addEventListener("mousedown", closeOnOutsideClick);
-    document.addEventListener("keydown", closeOnEscape);
-    return () => {
-      document.removeEventListener("mousedown", closeOnOutsideClick);
-      document.removeEventListener("keydown", closeOnEscape);
-    };
-  }, [openGroup]);
-
-  const pressGroup = (group: string) => {
-    const members = table.membersOf(group);
-    if (members.length <= 1) {
-      const next = new Set(chosen);
-      if (next.has(group)) next.delete(group);
-      else next.add(group);
-      onChange({ positions: toPositionFilters(next, table) });
-      setOpenGroup(null);
-      return;
-    }
-    // Pressing the chip whose panel is open just closes it: the player is done refining.
-    if (openGroup === group) {
-      setOpenGroup(null);
-      return;
-    }
-    // A chip that has the whole group chosen takes it back, so a group can be un-chosen without
-    // clearing the others; to refine, press it again and its panel opens.
-    if (members.every((member) => chosen.has(member))) {
-      const rest = new Set(chosen);
-      for (const member of members) rest.delete(member);
-      onChange({ positions: toPositionFilters(rest, table) });
-      return;
-    }
-    // Otherwise the group is chosen whole, which is a shortcut that keeps earlier picks elsewhere.
-    onChange({ positions: toPositionFilters(new Set([...chosen, ...members]), table) });
-    setOpenGroup(group);
-  };
-
-  const togglePosition = (position: string) => {
-    const next = new Set(chosen);
-    if (next.has(position)) next.delete(position);
-    else next.add(position);
-    onChange({ positions: toPositionFilters(next, table) });
-  };
 
   return (
     <div className="flex flex-wrap gap-3 mb-4 items-center">
@@ -327,50 +387,12 @@ export default function PlayerListFilters({
         </>
       )}
 
-      <div
-        ref={positionsRef}
-        // Tabbing on closes the panel: it lies over what comes next. A blur to nowhere (another
-        // window, a click where buttons take no focus) is not the user moving on.
-        onBlur={(event) => {
-          const next = event.relatedTarget;
-          if (next && !event.currentTarget.contains(next)) setOpenGroup(null);
-        }}
-        className={`relative flex flex-wrap gap-1.5 ${foldRanges ? "w-full" : ""}`}
-      >
-        <button
-          type="button"
-          onClick={() => {
-            onChange({ positions: [] });
-            positionChoice?.onChange(false);
-            setOpenGroup(null);
-          }}
-          aria-pressed={anyPosition}
-          aria-label={t("transfers.allPositions")}
-          className={`${chip} ${anyPosition ? chipOn : chipOff}`}
-        >
-          {t("common.all")}
-        </button>
-        {table.lines().map((group) => (
-          <PositionGroupChip
-            key={group}
-            group={group}
-            chosen={chosen}
-            open={openGroup === group}
-            onPress={() => pressGroup(group)}
-            onToggle={togglePosition}
-          />
-        ))}
-        {positionChoice && (
-          <button
-            type="button"
-            onClick={() => positionChoice.onChange(!positionChoice.pressed)}
-            aria-pressed={positionChoice.pressed}
-            className={`${chip} ${positionChoice.pressed ? chipOn : chipOff}`}
-          >
-            {positionChoice.label}
-          </button>
-        )}
-      </div>
+      <PositionChips
+        positions={query.positions}
+        onChange={(positions) => onChange({ positions })}
+        choice={positionChoice}
+        ownRow={foldRanges}
+      />
 
       {/* Nothing to offer, nothing drawn: an empty box would still take its gap in the row. */}
       {(statusOptions.length > 0 || showInBudget) && (
