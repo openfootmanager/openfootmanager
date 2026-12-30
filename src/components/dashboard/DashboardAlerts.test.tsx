@@ -72,6 +72,23 @@ describe("DashboardAlerts", () => {
     expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" });
   });
 
+  /**
+   * Given an alert with nothing to open
+   * When it is drawn
+   * Then its words are there and it is not a button
+   */
+  it("draws an alert that opens nothing as a notice, not a button", () => {
+    render(
+      <DashboardAlerts
+        alerts={[{ id: "board", severity: "warn", tab: null, text: "Warned" }]}
+        onNavigate={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Warned")).toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
   it("draws nothing without alerts", () => {
     const { container } = render(<DashboardAlerts alerts={[]} onNavigate={vi.fn()} scrolls />);
 

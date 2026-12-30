@@ -163,12 +163,12 @@
       "financeRunway": "Margen de caja reducido a {{count}} semana(s)",
       "wagePressure": "Masa salarial al {{percent}}% del presupuesto",
       "lineupUnavailable": "No se pudo comprobar la alineación — inténtalo de nuevo en un momento",
-      "boardWarningResults": "La directiva te ha advertido por tus resultados: mira qué espera",
-      "boardFinalWarningResults": "Última advertencia de la directiva por tus resultados: mira qué espera",
-      "boardWarningFinances": "La directiva te ha advertido por las finanzas del club: mira qué espera",
-      "boardFinalWarningFinances": "Última advertencia de la directiva por las finanzas del club: mira qué espera",
-      "boardWarningBoth": "La directiva te ha advertido por tus resultados y las finanzas del club: mira qué espera",
-      "boardFinalWarningBoth": "Última advertencia de la directiva por tus resultados y las finanzas del club: mira qué espera"
+      "boardWarningResults": "La directiva te ha advertido. Ahora le preocupan tus resultados",
+      "boardFinalWarningResults": "Última advertencia de la directiva. Ahora le preocupan tus resultados",
+      "boardWarningFinances": "La directiva te ha advertido. Ahora le preocupan las finanzas del club",
+      "boardFinalWarningFinances": "Última advertencia de la directiva. Ahora le preocupan las finanzas del club",
+      "boardWarningBoth": "La directiva te ha advertido. Ahora le preocupan tus resultados y las finanzas del club",
+      "boardFinalWarningBoth": "Última advertencia de la directiva. Ahora le preocupan tus resultados y las finanzas del club"
     },
     "unemployedBanner": "Actualmente no tiene club. Las ofertas de trabajo pueden llegar a su bandeja de entrada.",
     "digestAdvancing": "Avanzando...",

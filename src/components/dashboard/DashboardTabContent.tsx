@@ -1,6 +1,6 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense } from "react";
 import { Spinner } from "../ui";
-import EndOfSeasonScreen, { type SeasonTransition } from "../EndOfSeasonScreen";
+import EndOfSeasonScreen from "../EndOfSeasonScreen";
 import HomeTab from "../home/HomeTab";
 import type { DashboardTabContentModel } from "./dashboardTabContentModel";
 
@@ -42,6 +42,9 @@ export default function DashboardTabContent({ viewModel }: DashboardTabContentPr
     initialMessageId,
     managerId,
     seasonComplete,
+    seasonTransition,
+    managerStanding,
+    boardExpectation,
     squadListSortState,
     squadListFilters,
     visitedOnboardingTabs,
@@ -52,12 +55,9 @@ export default function DashboardTabContent({ viewModel }: DashboardTabContentPr
       onSelectTeam,
       onSquadListSortChange,
       onSquadListFiltersChange,
+      onSeasonTransitionChange = () => {},
     },
   } = viewModel;
-
-  // Held here, which stays mounted across tabs: the season's end screen must outlast the game
-  // update that starts the next season (it says the season is no longer complete).
-  const [seasonTransition, setSeasonTransition] = useState<SeasonTransition | null>(null);
 
   const renderHomeContent = () => {
     if (seasonComplete || seasonTransition) {
@@ -66,7 +66,7 @@ export default function DashboardTabContent({ viewModel }: DashboardTabContentPr
           gameState={gameState}
           onGameUpdate={onGameUpdate}
           transition={seasonTransition}
-          onTransitionChange={setSeasonTransition}
+          onTransitionChange={onSeasonTransitionChange}
         />
       );
     }
@@ -77,6 +77,8 @@ export default function DashboardTabContent({ viewModel }: DashboardTabContentPr
         onNavigate={onNavigate}
         onGameUpdate={onGameUpdate}
         visitedOnboardingTabs={visitedOnboardingTabs}
+        managerStanding={managerStanding}
+        boardExpectation={boardExpectation}
       />
     );
   };
@@ -198,7 +200,9 @@ export default function DashboardTabContent({ viewModel }: DashboardTabContentPr
       />
     );
   } else if (activeTab === "Manager") {
-    content = <ManagerTab gameState={gameState} onSelectTeam={onSelectTeam} />;
+    content = (
+      <ManagerTab gameState={gameState} standing={managerStanding} onSelectTeam={onSelectTeam} />
+    );
   } else if (activeTab === "News") {
     content = <NewsTab gameState={gameState} onSelectTeam={onSelectTeam} />;
   } else {

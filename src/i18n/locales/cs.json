@@ -163,12 +163,12 @@
       "financeRunway": "Finanční rezerva klesla na týdnů: {{count}}",
       "wagePressure": "Platový rozpočet je na {{percent}} %",
       "lineupUnavailable": "Sestavu se nepodařilo zkontrolovat — zkuste to za chvíli znovu",
-      "boardWarningResults": "Vedení vás varovalo kvůli vašim výsledkům — podívejte se, co očekává",
-      "boardFinalWarningResults": "Poslední varování vedení kvůli vašim výsledkům — podívejte se, co očekává",
-      "boardWarningFinances": "Vedení vás varovalo kvůli financím klubu — podívejte se, co očekává",
-      "boardFinalWarningFinances": "Poslední varování vedení kvůli financím klubu — podívejte se, co očekává",
-      "boardWarningBoth": "Vedení vás varovalo kvůli vašim výsledkům a financím klubu — podívejte se, co očekává",
-      "boardFinalWarningBoth": "Poslední varování vedení kvůli vašim výsledkům a financím klubu — podívejte se, co očekává"
+      "boardWarningResults": "Vedení vás varovalo. Nyní ho znepokojují vaše výsledky",
+      "boardFinalWarningResults": "Máte poslední varování vedení. Nyní ho znepokojují vaše výsledky",
+      "boardWarningFinances": "Vedení vás varovalo. Nyní ho znepokojují finance klubu",
+      "boardFinalWarningFinances": "Máte poslední varování vedení. Nyní ho znepokojují finance klubu",
+      "boardWarningBoth": "Vedení vás varovalo. Nyní ho znepokojují vaše výsledky a finance klubu",
+      "boardFinalWarningBoth": "Máte poslední varování vedení. Nyní ho znepokojují vaše výsledky a finance klubu"
     },
     "unemployedBanner": "Momentálně jste bez angažmá. Nabídky práce vám mohou přijít do doručené pošty.",
     "digestAdvancing": "Postup v čase...",

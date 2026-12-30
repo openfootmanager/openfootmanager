@@ -49,6 +49,9 @@ import {
   getUnreadMessagesCount,
 } from "../components/dashboard/dashboardHelpers";
 import { boardWarningAlert } from "../components/dashboard/boardWarningAlert";
+import type { SeasonTransition } from "../components/EndOfSeasonScreen";
+import { hasBoardCard } from "../components/home/boardCardId";
+import { useBoardExpectation } from "../components/home/useBoardExpectation";
 import { useManagerStanding } from "../components/manager/useManagerStanding";
 import { useAdvanceTime } from "../hooks/useAdvanceTime";
 import { Cpu, Eye, Gamepad2 } from "lucide-react";
@@ -153,7 +156,12 @@ export default function Dashboard({
   // The roster's sort and filters have this one owner, and a different career starts them afresh.
   const squadList = useSquadListState(gameState?.career_token ?? 0);
   const squadFitness = useSquadFitness(gameState);
+  // Asked once here for the alert and for the tab that shows them, so the two never disagree.
   const managerStanding = useManagerStanding(gameState);
+  const boardExpectation = useBoardExpectation(gameState);
+  // Held here, above the tabs: the season's end screen must outlast the game update that starts the
+  // next season (it says the season is no longer complete).
+  const [seasonTransition, setSeasonTransition] = useState<SeasonTransition | null>(null);
   const [financeVerdict, setFinanceVerdict] = useState<{
     teamId: string;
     snapshot: TeamFinanceSnapshotData;
@@ -535,7 +543,12 @@ export default function Dashboard({
   const currentFinanceVerdict =
     financeVerdict?.teamId === gameState.manager.team_id ? financeVerdict.snapshot : null;
   // The board's warning leads: it is the one that can cost the manager the job.
-  const boardAlert = boardWarningAlert(managerStanding, t);
+  const homeShowsBoardCard =
+    gameState.manager.team_id !== null &&
+    !seasonComplete &&
+    seasonTransition === null &&
+    hasBoardCard(boardExpectation, gameState.board_objectives ?? []);
+  const boardAlert = boardWarningAlert(managerStanding, homeShowsBoardCard, t);
   const dashboardAlerts = [
     ...(boardAlert ? [boardAlert] : []),
     ...getDashboardAlerts(
@@ -559,6 +572,9 @@ export default function Dashboard({
     activeTab: profileNavigation.activeTab,
     gameState,
     seasonComplete,
+    seasonTransition,
+    managerStanding,
+    boardExpectation,
     visitedOnboardingTabs,
     squadListSortState: squadList.sort,
     squadListFilters: squadList.filters,
@@ -570,6 +586,7 @@ export default function Dashboard({
       onNavigate: handleNavigate,
       onSquadListSortChange: squadList.setSort,
       onSquadListFiltersChange: squadList.setFilters,
+      onSeasonTransitionChange: setSeasonTransition,
     },
   });
 
@@ -641,6 +658,11 @@ export default function Dashboard({
             {resolveBackendError(saveError)}
           </p>
         ) : null}
+        {/* Always here and apart from the alert, whose button would be read again on every change:
+            a warning that arrives or worsens while the player's focus is elsewhere is announced. */}
+        <p role="status" className="sr-only">
+          {boardAlert?.text}
+        </p>
         <DashboardHeader
           title={headerTitle}
           currentDate={currentDate}

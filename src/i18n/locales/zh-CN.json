@@ -163,12 +163,12 @@
       "financeRunway": "现金续航仅剩 {{count}} 周",
       "wagePressure": "工资支出已达预算的 {{percent}}%",
       "lineupUnavailable": "无法检查阵容 — 请稍后重试",
-      "boardWarningResults": "董事会因你的战绩向你发出警告——查看其期望",
-      "boardFinalWarningResults": "董事会因你的战绩向你发出最后警告——查看其期望",
-      "boardWarningFinances": "董事会因俱乐部的财务向你发出警告——查看其期望",
-      "boardFinalWarningFinances": "董事会因俱乐部的财务向你发出最后警告——查看其期望",
-      "boardWarningBoth": "董事会因你的战绩和俱乐部的财务向你发出警告——查看其期望",
-      "boardFinalWarningBoth": "董事会因你的战绩和俱乐部的财务向你发出最后警告——查看其期望"
+      "boardWarningResults": "董事会已向你发出警告。目前令其担忧的是你的战绩",
+      "boardFinalWarningResults": "董事会已向你发出最后警告。目前令其担忧的是你的战绩",
+      "boardWarningFinances": "董事会已向你发出警告。目前令其担忧的是俱乐部的财务",
+      "boardFinalWarningFinances": "董事会已向你发出最后警告。目前令其担忧的是俱乐部的财务",
+      "boardWarningBoth": "董事会已向你发出警告。目前令其担忧的是你的战绩和俱乐部的财务",
+      "boardFinalWarningBoth": "董事会已向你发出最后警告。目前令其担忧的是你的战绩和俱乐部的财务"
     },
     "unemployedBanner": "您目前没有俱乐部。工作邀请可能会送达您的收件箱。",
     "digestAdvancing": "推进中...",

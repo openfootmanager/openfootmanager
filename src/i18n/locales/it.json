@@ -163,12 +163,12 @@
       "financeRunway": "Autonomia di cassa ridotta a {{count}} settimana/e",
       "wagePressure": "Monte ingaggi al {{percent}}% del budget",
       "lineupUnavailable": "Impossibile controllare la formazione — riprova tra un attimo",
-      "boardWarningResults": "Ammonimento della dirigenza per i tuoi risultati: guarda cosa si aspetta",
-      "boardFinalWarningResults": "Ultimo avvertimento della dirigenza per i tuoi risultati: guarda cosa si aspetta",
-      "boardWarningFinances": "Ammonimento della dirigenza per le finanze del club: guarda cosa si aspetta",
-      "boardFinalWarningFinances": "Ultimo avvertimento della dirigenza per le finanze del club: guarda cosa si aspetta",
-      "boardWarningBoth": "Ammonimento della dirigenza per i tuoi risultati e le finanze del club: guarda cosa si aspetta",
-      "boardFinalWarningBoth": "Ultimo avvertimento della dirigenza per i tuoi risultati e le finanze del club: guarda cosa si aspetta"
+      "boardWarningResults": "Ammonimento della dirigenza. Ora la preoccupano i tuoi risultati",
+      "boardFinalWarningResults": "Ultimo avvertimento della dirigenza. Ora la preoccupano i tuoi risultati",
+      "boardWarningFinances": "Ammonimento della dirigenza. Ora la preoccupano le finanze del club",
+      "boardFinalWarningFinances": "Ultimo avvertimento della dirigenza. Ora la preoccupano le finanze del club",
+      "boardWarningBoth": "Ammonimento della dirigenza. Ora la preoccupano i tuoi risultati e le finanze del club",
+      "boardFinalWarningBoth": "Ultimo avvertimento della dirigenza. Ora la preoccupano i tuoi risultati e le finanze del club"
     },
     "unemployedBanner": "Attualmente sei senza club. Le offerte di lavoro potrebbero arrivare nella tua casella di posta.",
     "digestAdvancing": "Avanzamento...",

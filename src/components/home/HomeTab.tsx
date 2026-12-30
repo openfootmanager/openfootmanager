@@ -31,15 +31,19 @@ import { Dumbbell, Mail, Flame, Scale, Feather, Users, Crosshair, UserCog } from
 import { useTranslation } from "react-i18next";
 import HomeOnboardingChecklistCard from "./HomeOnboardingChecklistCard";
 import JobOpportunitiesCard from "./JobOpportunitiesCard";
-import { useManagerStanding } from "../manager/useManagerStanding";
+import type { BoardExpectationView } from "../../store/generated/BoardExpectationView";
+import type { ManagerStanding } from "../../store/generated/ManagerStanding";
 import HomeBoardCard from "./HomeBoardCard";
-import { useBoardExpectation } from "./useBoardExpectation";
 
 interface HomeTabProps {
   gameState: GameStateData;
   onNavigate?: (tab: string, context?: { messageId?: string }) => void;
   onGameUpdate?: (state: GameStateData) => void;
   visitedOnboardingTabs: ReadonlySet<string>;
+  /** The board's warning and its count of its demands; null until the backend has answered. */
+  managerStanding: ManagerStanding | null;
+  /** The board's target; null until the backend has answered, and with no mandate. */
+  boardExpectation: BoardExpectationView | null;
 }
 
 const SCHEDULE_ICONS: Record<string, { icon: React.ReactNode; color: string }> = {
@@ -59,6 +63,8 @@ export default function HomeTab({
   onNavigate,
   onGameUpdate,
   visitedOnboardingTabs,
+  managerStanding,
+  boardExpectation,
 }: HomeTabProps) {
   const { t, i18n } = useTranslation();
   const myTeam = gameState.teams.find((tm) => tm.id === gameState.manager.team_id);
@@ -144,10 +150,6 @@ export default function HomeTab({
   const nextOpponent = getNextOpponentWidgetData(gameState, t);
   const leagueDigestArticles = getLeagueDigestArticles(gameState).map(resolveNewsArticle);
   const boardObjectives = (gameState.board_objectives || []).map(resolveBoardObjective);
-  // The count is the board's own: a mandate's place and points are one demand, its wins a
-  // milestone (#1514). The rows above stay as set; only the count is read from the backend.
-  const standing = useManagerStanding(gameState);
-  const boardExpectation = useBoardExpectation(gameState);
   const onboardingState = getOnboardingCompletionState(gameState, visitedOnboardingTabs);
 
   const onboardingSteps = [
@@ -277,7 +279,7 @@ export default function HomeTab({
 
           <HomeBoardCard
             expectation={boardExpectation}
-            standing={standing}
+            standing={managerStanding}
             objectives={boardObjectives}
             satisfaction={gameState.manager.satisfaction}
             competitions={gameState.competitions}

@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { assert, describe, expect, it, vi } from "vitest";
 
-import HomeTab from "./HomeTab";
 import type {
   FixtureData,
   GameStateData,
@@ -9,12 +9,15 @@ import type {
   PlayerData,
   TeamData,
 } from "../../store/gameStore";
+import type { BoardExpectationView } from "../../store/generated/BoardExpectationView";
+import type { ManagerStanding } from "../../store/generated/ManagerStanding";
 import {
   createConditionStatus,
   createSeasonContext,
   createSquadFitness,
 } from "../../test-utils/factories";
 import { tableOrderCases } from "../../test-utils/tableOrder";
+import HomeTab from "./HomeTab";
 
 const squadMocks = vi.hoisted(() => ({
   getSquad: vi.fn().mockResolvedValue([]),
@@ -29,26 +32,6 @@ const backendI18nMocks = vi.hoisted(() => ({
   resolveBoardObjective: vi.fn((value: unknown) => value),
   resolveMessage: vi.fn((value: unknown) => value),
   resolveNewsArticle: vi.fn((value: unknown) => value),
-}));
-
-const standingMocks = vi.hoisted(() => ({
-  getManagerStanding: vi.fn().mockResolvedValue({
-    board: "satisfied",
-    fans: "behind",
-    warning: "none",
-    warning_cause: "results",
-    demands: { met: 0, total: 0, wage_budget_kept: null },
-  }),
-}));
-vi.mock("../../services/managersService", () => ({
-  getManagerStanding: standingMocks.getManagerStanding,
-}));
-
-const boardMocks = vi.hoisted(() => ({
-  getBoardExpectation: vi.fn().mockResolvedValue(null),
-}));
-vi.mock("../../services/boardService", () => ({
-  getBoardExpectation: boardMocks.getBoardExpectation,
 }));
 
 vi.mock("../NextMatchDisplay", () => ({
@@ -118,6 +101,44 @@ vi.mock("react-i18next", () => ({
     },
   }),
 }));
+
+const STANDING: ManagerStanding = {
+  board: "satisfied",
+  fans: "behind",
+  warning: "none",
+  warning_cause: "results",
+  demands: { met: 0, total: 1, wage_budget_kept: null },
+};
+
+/** 5th or 53 points, the club 8th and off course. */
+const EXPECTATION: BoardExpectationView = {
+  competition_id: "l1",
+  competition_name: "Premier Division",
+  season: 2026,
+  in_play: true,
+  scope: "full_edition",
+  position_target: 5,
+  points_floor: 53,
+  requested_points: 57.5,
+  games: 38,
+  expected_wins: 15,
+  progress: { place: 8, clubs: 20, points: 26, played: 20, remaining: 18 },
+  pace: { judged: 20, earned: 26, expected: 30.4, line: 28, on_course: false },
+  basis: null,
+  pressure: { results: -6, finance: 0, review: 0, drift: 0, cause: "results" },
+};
+
+/** Home as the dashboard draws it, the board's answers still to come unless given. */
+function Home({
+  managerStanding = null,
+  boardExpectation = null,
+  ...props
+}: Omit<ComponentProps<typeof HomeTab>, "managerStanding" | "boardExpectation"> &
+  Partial<Pick<ComponentProps<typeof HomeTab>, "managerStanding" | "boardExpectation">>) {
+  return (
+    <HomeTab {...props} managerStanding={managerStanding} boardExpectation={boardExpectation} />
+  );
+}
 
 function createTeam(overrides: Partial<TeamData> = {}): TeamData {
   return {
@@ -333,7 +354,7 @@ describe("HomeTab", (): void => {
     assert(game.league);
     game.league.standings = standings;
 
-    render(<HomeTab gameState={game} visitedOnboardingTabs={new Set<string>()} />);
+    render(<Home gameState={game} visitedOnboardingTabs={new Set<string>()} />);
 
     expect(screen.getByText(`Place ${order.indexOf("Alpha FC") + 1}`)).toBeInTheDocument();
     expect(screen.getByText(`#${order.indexOf("Beta FC") + 1}`)).toBeInTheDocument();
@@ -348,7 +369,7 @@ describe("HomeTab", (): void => {
     }));
 
     render(
-      <HomeTab
+      <Home
         gameState={createGameState({
           news: [
             createNewsArticle({
@@ -376,7 +397,7 @@ describe("HomeTab", (): void => {
 
   it("renders the next opponent and league digest widgets when data is available", (): void => {
     render(
-      <HomeTab
+      <Home
         gameState={createGameState({
           news: [
             createNewsArticle({
@@ -399,7 +420,7 @@ describe("HomeTab", (): void => {
 
   it("renders widget empty states when opponent and digest data are unavailable", (): void => {
     render(
-      <HomeTab
+      <Home
         gameState={createGameState({
           league: {
             id: "league-1",
@@ -426,13 +447,10 @@ describe("HomeTab", (): void => {
   //      milestone and the wage budget its own line, so the screen never says 3/4 (#1514;
   //      maintainer ruling, 23 Dec)
   it("counts the board's demands as the backend does, not the rows", async () => {
-    standingMocks.getManagerStanding.mockResolvedValueOnce({
-      board: "satisfied",
-      fans: "behind",
-      warning: "none",
-      warning_cause: "results",
+    const managerStanding: ManagerStanding = {
+      ...STANDING,
       demands: { met: 1, total: 1, wage_budget_kept: false },
-    });
+    };
     const row = (id: string, objective_type: string, met: boolean) => ({
       id,
       description: id,
@@ -441,7 +459,7 @@ describe("HomeTab", (): void => {
       met,
     });
     render(
-      <HomeTab
+      <Home
         gameState={createGameState({
           board_objectives: [
             row("obj_position", "LeaguePosition", true),
@@ -451,6 +469,7 @@ describe("HomeTab", (): void => {
           ],
         })}
         visitedOnboardingTabs={new Set()}
+        managerStanding={managerStanding}
       />,
     );
 
@@ -459,27 +478,17 @@ describe("HomeTab", (): void => {
     expect(screen.getByText("home.board.wageBudgetOverspent")).toBeInTheDocument();
   });
 
-  // Given the board's expectation from the backend: 5th or 52 points, the club 8th, off course
+  // Given the board's expectation from the backend: 5th or 53 points, the club 8th, off course
   // When Home is drawn
   // Then the board's card shows that target and the guard's verdict, with no older objectives
   it("shows the board's target and verdict from the backend", async () => {
-    boardMocks.getBoardExpectation.mockResolvedValueOnce({
-      competition_id: "l1",
-      competition_name: "Premier Division",
-      season: 2026,
-      in_play: true,
-      scope: "full_edition",
-      position_target: 5,
-      points_floor: 52,
-      requested_points: 57.5,
-      games: 38,
-      expected_wins: 15,
-      progress: { place: 8, clubs: 20, points: 26, played: 20, remaining: 18 },
-      pace: { judged: 20, earned: 26, expected: 30.4, line: 27.8, on_course: false },
-      basis: null,
-      pressure: { results: -9, finance: -2, review: 0, drift: 1, cause: "results" },
-    });
-    render(<HomeTab gameState={createGameState()} visitedOnboardingTabs={new Set()} />);
+    render(
+      <Home
+        gameState={createGameState()}
+        visitedOnboardingTabs={new Set()}
+        boardExpectation={EXPECTATION}
+      />,
+    );
 
     expect(await screen.findByText("home.board.targetPlace")).toBeInTheDocument();
     expect(screen.getByText("home.board.offCourse")).toBeInTheDocument();
@@ -491,7 +500,7 @@ describe("HomeTab", (): void => {
   it("draws no board card for a manager without a club", async () => {
     const state = createGameState();
     render(
-      <HomeTab
+      <Home
         gameState={{
           ...state,
           manager: { ...state.manager, team_id: null },
@@ -506,10 +515,11 @@ describe("HomeTab", (): void => {
           ],
         }}
         visitedOnboardingTabs={new Set()}
+        managerStanding={STANDING}
+        boardExpectation={EXPECTATION}
       />,
     );
 
-    await waitFor(() => expect(standingMocks.getManagerStanding).toHaveBeenCalled());
     expect(screen.queryByRole("region", { name: "home.boardObjectives" })).not.toBeInTheDocument();
     expect(screen.queryByText("obj_points")).not.toBeInTheDocument();
   });
@@ -523,7 +533,7 @@ describe("HomeTab", (): void => {
     squadMocks.getSquadFitness.mockResolvedValueOnce(
       createSquadFitness({ average_condition: 45, exhausted_count: 4, critical_count: 1 }),
     );
-    render(<HomeTab gameState={createGameState()} visitedOnboardingTabs={new Set()} />);
+    render(<Home gameState={createGameState()} visitedOnboardingTabs={new Set()} />);
     await waitFor(() => expect(screen.getByTestId("home-squad-overview")).toHaveTextContent("45|"));
     expect(screen.getByTestId("home-squad-overview")).toHaveTextContent("45|71|4");
   });
@@ -539,7 +549,7 @@ describe("HomeTab", (): void => {
         average_status: createConditionStatus("Critical"),
       }),
     );
-    render(<HomeTab gameState={createGameState()} visitedOnboardingTabs={new Set()} />);
+    render(<Home gameState={createGameState()} visitedOnboardingTabs={new Set()} />);
     await waitFor(() =>
       expect(screen.getByTestId("home-squad-overview")).toHaveTextContent("90|71|0|tone:bad"),
     );
@@ -552,7 +562,7 @@ describe("HomeTab", (): void => {
     squadMocks.getSquadFitness.mockResolvedValueOnce(
       createSquadFitness({ players: 0, average_condition: null }),
     );
-    render(<HomeTab gameState={createGameState()} visitedOnboardingTabs={new Set()} />);
+    render(<Home gameState={createGameState()} visitedOnboardingTabs={new Set()} />);
 
     expect(screen.getByTestId("home-squad-overview")).toHaveTextContent("null|");
     await waitFor(() => expect(squadMocks.getSquadFitness).toHaveBeenCalled());
@@ -567,7 +577,7 @@ describe("HomeTab", (): void => {
     clubOvrMocks.useClubOvr.mockReturnValue(58);
     const players = [createPlayer({ id: "senior-1", ovr: 40 })];
     const gameState = createGameState({ players });
-    render(<HomeTab gameState={gameState} visitedOnboardingTabs={new Set<string>()} />);
+    render(<Home gameState={gameState} visitedOnboardingTabs={new Set<string>()} />);
 
     await waitFor(() =>
       expect(screen.getByTestId("home-squad-overview")).toHaveTextContent(/^[^|]*\|58\|/),
@@ -585,15 +595,12 @@ describe("HomeTab", (): void => {
   it("asks for the Club OVR again after a same-day write", () => {
     const gameState = { ...createGameState(), revision: 1 };
     const { rerender } = render(
-      <HomeTab gameState={gameState} visitedOnboardingTabs={new Set<string>()} />,
+      <Home gameState={gameState} visitedOnboardingTabs={new Set<string>()} />,
     );
     const keyBefore = clubOvrMocks.useClubOvr.mock.lastCall?.[1];
 
     rerender(
-      <HomeTab
-        gameState={{ ...gameState, revision: 2 }}
-        visitedOnboardingTabs={new Set<string>()}
-      />,
+      <Home gameState={{ ...gameState, revision: 2 }} visitedOnboardingTabs={new Set<string>()} />,
     );
 
     expect(clubOvrMocks.useClubOvr.mock.lastCall?.[1]).not.toBe(keyBefore);
@@ -626,10 +633,7 @@ describe("HomeTab", (): void => {
     ];
     squadMocks.getSquad.mockResolvedValueOnce(players);
     render(
-      <HomeTab
-        gameState={createGameState({ players })}
-        visitedOnboardingTabs={new Set<string>()}
-      />,
+      <Home gameState={createGameState({ players })} visitedOnboardingTabs={new Set<string>()} />,
     );
 
     await waitFor(() =>
@@ -684,7 +688,7 @@ describe("HomeTab", (): void => {
     const newsOrder = newsBefore.map((article) => article.id);
     const standingsOrder = standingsBefore.map((entry) => entry.team_id);
 
-    render(<HomeTab gameState={gameState} visitedOnboardingTabs={new Set<string>()} />);
+    render(<Home gameState={gameState} visitedOnboardingTabs={new Set<string>()} />);
 
     expect(gameState.news).toBe(newsBefore);
     expect(gameState.news.map((article) => article.id)).toEqual(newsOrder);

@@ -12,7 +12,8 @@ import { isMessageVisible } from "../../utils/newsVisibility";
 export interface DashboardAlert {
   id: string;
   text: string;
-  tab: string;
+  /** The tab it opens; null when there is nothing to open, and the alert is only a notice. */
+  tab: string | null;
   /** The id of the part of that tab the alert is about, when it is not the tab as a whole. */
   sectionId?: string;
   severity: "warn" | "info";

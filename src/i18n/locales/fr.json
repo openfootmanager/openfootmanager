@@ -163,12 +163,12 @@
       "financeRunway": "Autonomie de trésorerie réduite à {{count}} semaine(s)",
       "wagePressure": "Masse salariale à {{percent}}% du budget",
       "lineupUnavailable": "Impossible de vérifier la composition — réessayez dans un instant",
-      "boardWarningResults": "Avertissement du conseil à cause de vos résultats — voyez ce qu'il attend",
-      "boardFinalWarningResults": "Dernier avertissement du conseil à cause de vos résultats — voyez ce qu'il attend",
-      "boardWarningFinances": "Avertissement du conseil à cause de la situation financière du club — voyez ce qu'il attend",
-      "boardFinalWarningFinances": "Dernier avertissement du conseil à cause de la situation financière du club — voyez ce qu'il attend",
-      "boardWarningBoth": "Avertissement du conseil à cause de vos résultats et de la situation financière du club — voyez ce qu'il attend",
-      "boardFinalWarningBoth": "Dernier avertissement du conseil à cause de vos résultats et de la situation financière du club — voyez ce qu'il attend"
+      "boardWarningResults": "Avertissement du conseil. Ce qui l'inquiète à présent : vos résultats",
+      "boardFinalWarningResults": "Dernier avertissement du conseil. Ce qui l'inquiète à présent : vos résultats",
+      "boardWarningFinances": "Avertissement du conseil. Ce qui l'inquiète à présent : la situation financière du club",
+      "boardFinalWarningFinances": "Dernier avertissement du conseil. Ce qui l'inquiète à présent : la situation financière du club",
+      "boardWarningBoth": "Avertissement du conseil. Ce qui l'inquiète à présent : vos résultats et la situation financière du club",
+      "boardFinalWarningBoth": "Dernier avertissement du conseil. Ce qui l'inquiète à présent : vos résultats et la situation financière du club"
     },
     "unemployedBanner": "Vous êtes actuellement sans club. Des offres d'emploi pourraient arriver dans votre boîte de réception.",
     "digestAdvancing": "Avancement...",

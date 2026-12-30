@@ -163,12 +163,12 @@
       "financeRunway": "Nakit yeterliliği {{count}} haftaya düştü",
       "wagePressure": "Maaş yükü bütçenin %{{percent}}'i seviyesinde",
       "lineupUnavailable": "Kadro kontrol edilemedi, birazdan tekrar deneyin",
-      "boardWarningResults": "Yönetim sonuçlarınız nedeniyle sizi uyardı — beklentilerine bakın",
-      "boardFinalWarningResults": "Yönetimden sonuçlarınız nedeniyle son uyarı — beklentilerine bakın",
-      "boardWarningFinances": "Yönetim kulübün mali durumu nedeniyle sizi uyardı — beklentilerine bakın",
-      "boardFinalWarningFinances": "Yönetimden kulübün mali durumu nedeniyle son uyarı — beklentilerine bakın",
-      "boardWarningBoth": "Yönetim sonuçlarınız ve kulübün mali durumu nedeniyle sizi uyardı — beklentilerine bakın",
-      "boardFinalWarningBoth": "Yönetimden sonuçlarınız ve kulübün mali durumu nedeniyle son uyarı — beklentilerine bakın"
+      "boardWarningResults": "Yönetim sizi uyardı. Şu anki endişesi: sonuçlarınız",
+      "boardFinalWarningResults": "Yönetimden son uyarı. Şu anki endişesi: sonuçlarınız",
+      "boardWarningFinances": "Yönetim sizi uyardı. Şu anki endişesi: kulübün mali durumu",
+      "boardFinalWarningFinances": "Yönetimden son uyarı. Şu anki endişesi: kulübün mali durumu",
+      "boardWarningBoth": "Yönetim sizi uyardı. Şu anki endişesi: sonuçlarınız ve kulübün mali durumu",
+      "boardFinalWarningBoth": "Yönetimden son uyarı. Şu anki endişesi: sonuçlarınız ve kulübün mali durumu"
     },
     "unemployedBanner": "Şu anda kulüpsüzsünüz. Gelen kutunuza iş teklifleri gelebilir.",
     "digestAdvancing": "İlerliyor...",

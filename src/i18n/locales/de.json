@@ -163,12 +163,12 @@
       "financeRunway": "Liquidität reicht nur noch für {{count}} Woche(n)",
       "wagePressure": "Lohnkosten bei {{percent}}% des Budgets",
       "lineupUnavailable": "Aufstellung konnte nicht geprüft werden — versuche es gleich noch einmal",
-      "boardWarningResults": "Der Vorstand hat dich wegen deiner Ergebnisse verwarnt — sieh dir seine Erwartungen an",
-      "boardFinalWarningResults": "Letzte Warnung des Vorstands wegen deiner Ergebnisse — sieh dir seine Erwartungen an",
-      "boardWarningFinances": "Der Vorstand hat dich wegen der Vereinsfinanzen verwarnt — sieh dir seine Erwartungen an",
-      "boardFinalWarningFinances": "Letzte Warnung des Vorstands wegen der Vereinsfinanzen — sieh dir seine Erwartungen an",
-      "boardWarningBoth": "Der Vorstand hat dich wegen deiner Ergebnisse und der Vereinsfinanzen verwarnt — sieh dir seine Erwartungen an",
-      "boardFinalWarningBoth": "Letzte Warnung des Vorstands wegen deiner Ergebnisse und der Vereinsfinanzen — sieh dir seine Erwartungen an"
+      "boardWarningResults": "Der Vorstand hat dich verwarnt. Sorge bereiten ihm jetzt deine Ergebnisse",
+      "boardFinalWarningResults": "Letzte Warnung des Vorstands. Sorge bereiten ihm jetzt deine Ergebnisse",
+      "boardWarningFinances": "Der Vorstand hat dich verwarnt. Sorge bereiten ihm jetzt die Vereinsfinanzen",
+      "boardFinalWarningFinances": "Letzte Warnung des Vorstands. Sorge bereiten ihm jetzt die Vereinsfinanzen",
+      "boardWarningBoth": "Der Vorstand hat dich verwarnt. Sorge bereiten ihm jetzt deine Ergebnisse und die Vereinsfinanzen",
+      "boardFinalWarningBoth": "Letzte Warnung des Vorstands. Sorge bereiten ihm jetzt deine Ergebnisse und die Vereinsfinanzen"
     },
     "unemployedBanner": "Sie sind derzeit ohne Verein. Jobangebote könnten in Ihrem Posteingang eintreffen.",
     "digestAdvancing": "Vorrücken...",

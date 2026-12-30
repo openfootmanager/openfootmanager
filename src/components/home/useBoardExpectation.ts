@@ -5,8 +5,8 @@ import type { BoardExpectationView } from "../../store/generated/BoardExpectatio
 
 /**
  * What the board expects of the user's season, as the backend reads it. Asked again whenever the
- * game changes; null until it answers for the club, and null when the board has set no mandate.
+ * game changes; null until it answers for the club, with no mandate set, and with no game loaded.
  */
-export function useBoardExpectation(gameState: GameStateData): BoardExpectationView | null {
+export function useBoardExpectation(gameState: GameStateData | null): BoardExpectationView | null {
   return useClubAnswer(gameState, getBoardExpectation, "the board's expectation");
 }

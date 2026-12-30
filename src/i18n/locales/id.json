@@ -163,12 +163,12 @@
       "financeRunway": "Sisa kas tinggal {{count}} minggu",
       "wagePressure": "Beban gaji mencapai {{percent}}% dari anggaran",
       "lineupUnavailable": "Susunan pemain tidak dapat diperiksa — coba lagi sebentar lagi",
-      "boardWarningResults": "Manajemen memperingatkanmu karena hasil pertandinganmu — lihat apa yang mereka harapkan",
-      "boardFinalWarningResults": "Peringatan terakhir dari manajemen karena hasil pertandinganmu — lihat apa yang mereka harapkan",
-      "boardWarningFinances": "Manajemen memperingatkanmu karena keuangan klub — lihat apa yang mereka harapkan",
-      "boardFinalWarningFinances": "Peringatan terakhir dari manajemen karena keuangan klub — lihat apa yang mereka harapkan",
-      "boardWarningBoth": "Manajemen memperingatkanmu karena hasil pertandinganmu dan keuangan klub — lihat apa yang mereka harapkan",
-      "boardFinalWarningBoth": "Peringatan terakhir dari manajemen karena hasil pertandinganmu dan keuangan klub — lihat apa yang mereka harapkan"
+      "boardWarningResults": "Manajemen telah memperingatkanmu. Yang mereka khawatirkan sekarang: hasil pertandinganmu",
+      "boardFinalWarningResults": "Peringatan terakhir dari manajemen. Yang mereka khawatirkan sekarang: hasil pertandinganmu",
+      "boardWarningFinances": "Manajemen telah memperingatkanmu. Yang mereka khawatirkan sekarang: keuangan klub",
+      "boardFinalWarningFinances": "Peringatan terakhir dari manajemen. Yang mereka khawatirkan sekarang: keuangan klub",
+      "boardWarningBoth": "Manajemen telah memperingatkanmu. Yang mereka khawatirkan sekarang: hasil pertandinganmu dan keuangan klub",
+      "boardFinalWarningBoth": "Peringatan terakhir dari manajemen. Yang mereka khawatirkan sekarang: hasil pertandinganmu dan keuangan klub"
     },
     "unemployedBanner": "Kamu sedang tanpa klub. Tawaran pekerjaan akan tiba di kotak masuk.",
     "digestAdvancing": "Melanjutkan...",
