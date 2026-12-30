@@ -30,9 +30,10 @@ fn divisions(competitions: &[League]) -> Vec<DivisionPlan> {
 fn division_changes(competitions: &[League], timing: Timing) -> Vec<DivisionPlan> {
     let mut plan = divisions(competitions);
     let ranked = division_order(competitions);
-    let fields = domestic::domestic_fields(competitions, &plan, &ranked);
-    pyramid::plan_pyramid(competitions, &mut plan, timing, &ranked);
-    domestic::plan_domestic_berths(competitions, &mut plan, &fields, timing, &ranked);
+    let by_table = crate::world::ladder::league_divisions(competitions.iter());
+    let fields = domestic::domestic_fields(competitions, &plan, &ranked, &by_table);
+    pyramid::plan_pyramid(competitions, &mut plan, timing, &ranked, &by_table);
+    domestic::plan_domestic_berths(competitions, &mut plan, &fields, timing, &ranked, &by_table);
     plan
 }
 

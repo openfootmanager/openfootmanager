@@ -3044,7 +3044,7 @@
       "unknownTacticsValue": "Réglage tactique inconnu",
       "competitionNotFound": "Compétition introuvable",
       "liveMatch": {
-        "inProgress": "Un match est en cours. Terminez-le avant de sauvegarder, d’avancer dans le temps ou de commencer un autre match.",
+        "inProgress": "Terminez d’abord le match.",
         "noLeague": "Aucune donnée de ligue n'est disponible pour ce match.",
         "fixtureNotFound": "Le match sélectionné est introuvable.",
         "fixtureNotScheduled": "Ce match n’est plus programmé et ne peut pas être joué.",
@@ -3151,6 +3151,7 @@
         "tooFewParticipants": "Au moins deux participants sont requis.",
         "unknownTeam": "Équipe inconnue \"{{team}}\".",
         "duplicateTeam": "L'équipe \"{{team}}\" figure plus d'une fois.",
+        "overlappingFeeders": "Le club « {{team}} » figure à la fois dans « {{first}} » et « {{second}} ». Les championnats qui envoient des clubs dans une même division doivent réunir exactement les mêmes clubs ou n’avoir aucun club en commun.",
         "selectorMissingCountry": "Ce sélecteur nécessite un pays.",
         "selectorCountTooSmall": "Ce sélecteur nécessite un nombre d'au moins 2.",
         "selectorMissingRegion": "Ce sélecteur nécessite une région.",
@@ -4179,6 +4180,7 @@
     "warning": {
       "package": {
         "countryWithoutRegion": "Ce paquet définit le pays « {{name}} » ({{code}}) en dehors de la liste des pays du jeu et ne le place dans aucune confédération ; ses clubs sont donc classés en Europe. Donnez-lui une confédération.",
+        "blockedReturn": "Le club « {{team}} » joue dans « {{competition}} » et « {{target}} ». Si ce club doit revenir de « {{target}} », aucun club ne montera ni ne descendra entre ces championnats cette saison-là.",
         "blankTeamField": "Le champ « {{field}} » du club « {{id}} » est vide.",
         "nonStandardTeamColor": "Utilisez le format #RRGGBB pour « {{field}} » du club « {{id}} » afin que le sélecteur affiche la couleur.",
         "ratingOutsideRange": "La note « {{field}} » de « {{id}} » est en dehors de la plage recommandée de {{min}} à {{max}}.",

@@ -3044,7 +3044,7 @@
       "unknownTacticsValue": "未知的战术设置",
       "competitionNotFound": "未找到赛事",
       "liveMatch": {
-        "inProgress": "比赛正在进行。请先结束比赛，再保存、推进时间或开始另一场比赛。",
+        "inProgress": "请先结束比赛。",
         "noLeague": "该比赛暂无联赛数据。",
         "fixtureNotFound": "未找到所选比赛。",
         "fixtureNotScheduled": "这场比赛已不在赛程中，无法进行。",
@@ -3151,6 +3151,7 @@
         "tooFewParticipants": "至少需要两个参赛者。",
         "unknownTeam": "未知球队“{{team}}”。",
         "duplicateTeam": "球队“{{team}}”被重复列出。",
+        "overlappingFeeders": "俱乐部“{{team}}”同时参加了“{{first}}”和“{{second}}”。若两个联赛的俱乐部可转入同一联赛，两个联赛的参赛俱乐部名单必须完全相同，或者没有任何共同的俱乐部。",
         "selectorMissingCountry": "该选择器需要一个国家。",
         "selectorCountTooSmall": "该选择器的数量至少为 2。",
         "selectorMissingRegion": "该选择器需要一个地区。",
@@ -4179,6 +4180,7 @@
     "warning": {
       "package": {
         "countryWithoutRegion": "该包定义了不在游戏国家列表中的国家“{{name}}”（{{code}}），且未将其归入任何联合会，因此其俱乐部会被归入欧洲。请为其指定一个联合会。",
+        "blockedReturn": "俱乐部“{{team}}”同时参加了“{{competition}}”和“{{target}}”。如果该俱乐部应从“{{target}}”返回，该赛季这些联赛之间就不会有任何俱乐部升降级。",
         "blankTeamField": "俱乐部“{{id}}”的“{{field}}”字段为空。",
         "nonStandardTeamColor": "请为俱乐部“{{id}}”的“{{field}}”使用 #RRGGBB 格式，以便颜色选择器显示该颜色。",
         "ratingOutsideRange": "“{{id}}”的“{{field}}”评分超出了建议范围 {{min}}–{{max}}。",

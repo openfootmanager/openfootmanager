@@ -3044,7 +3044,7 @@
       "unknownTacticsValue": "Unbekannte Taktikeinstellung",
       "competitionNotFound": "Wettbewerb nicht gefunden",
       "liveMatch": {
-        "inProgress": "Ein Spiel läuft. Beende es, bevor du speicherst, die Zeit vorspulst oder ein weiteres Spiel startest.",
+        "inProgress": "Beende zuerst die laufende Partie.",
         "noLeague": "Für dieses Spiel sind keine Ligadaten verfügbar.",
         "fixtureNotFound": "Das ausgewählte Spiel konnte nicht gefunden werden.",
         "fixtureNotScheduled": "Diese Partie ist nicht mehr angesetzt und kann nicht gespielt werden.",
@@ -3151,6 +3151,7 @@
         "tooFewParticipants": "Mindestens zwei Teilnehmer sind erforderlich.",
         "unknownTeam": "Unbekanntes Team \"{{team}}\".",
         "duplicateTeam": "Team \"{{team}}\" ist mehrfach aufgeführt.",
+        "overlappingFeeders": "Der Verein „{{team}}“ spielt in „{{first}}“ und „{{second}}“. Ligen, aus denen Vereine in dieselbe Spielklasse wechseln, müssen genau dieselben Vereine umfassen oder dürfen keinen Verein gemeinsam haben.",
         "selectorMissingCountry": "Dieser Selektor benötigt ein Land.",
         "selectorCountTooSmall": "Dieser Selektor benötigt eine Anzahl von mindestens 2.",
         "selectorMissingRegion": "Dieser Selektor benötigt eine Region.",
@@ -4179,6 +4180,7 @@
     "warning": {
       "package": {
         "countryWithoutRegion": "Dieses Paket definiert das Land „{{name}}“ ({{code}}) außerhalb der Länderliste des Spiels und ordnet es keinem Verband zu, daher werden seine Vereine unter Europa geführt. Weise ihm einen Verband zu.",
+        "blockedReturn": "Der Verein „{{team}}“ spielt in „{{competition}}“ und „{{target}}“. Müsste der Verein aus „{{target}}“ zurückkehren, steigt in dieser Saison kein Verein zwischen diesen Ligen auf oder ab.",
         "blankTeamField": "Beim Verein „{{id}}“ ist das Feld „{{field}}“ leer.",
         "nonStandardTeamColor": "Verwende für „{{field}}“ des Vereins „{{id}}“ das Format #RRGGBB, damit die Farbauswahl die Farbe anzeigen kann.",
         "ratingOutsideRange": "Der Wert „{{field}}“ für „{{id}}“ liegt außerhalb des empfohlenen Bereichs von {{min}} bis {{max}}.",

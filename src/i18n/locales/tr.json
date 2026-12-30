@@ -3079,7 +3079,7 @@
       "unknownTacticsValue": "Bilinmeyen taktik ayarı",
       "competitionNotFound": "Turnuva bulunamadı",
       "liveMatch": {
-        "inProgress": "Bir maç devam ediyor. Kaydetmeden, zamanı ilerletmeden veya başka bir maç başlatmadan önce bu maçı bitirin.",
+        "inProgress": "Önce maçı bitirin.",
         "noLeague": "Bu maç için lig verisi mevcut değil.",
         "fixtureNotFound": "Seçilen maç bulunamadı.",
         "fixtureNotScheduled": "Bu maç artık fikstürde yer almıyor ve oynanamaz.",
@@ -3194,6 +3194,7 @@
         "tooFewParticipants": "En az iki katılımcı gereklidir.",
         "unknownTeam": "Bilinmeyen takım \"{{team}}\".",
         "duplicateTeam": "\"{{team}}\" takımı birden fazla kez listelenmiş.",
+        "overlappingFeeders": "“{{team}}” kulübü hem “{{first}}” hem de “{{second}}” liginde kayıtlı. Aynı lige kulüp gönderen liglerin kulüp listeleri tamamen aynı olmalı ya da hiçbir ortak kulüp içermemelidir.",
         "selectorMissingCountry": "Bu seçici bir ülke gerektiriyor.",
         "selectorCountTooSmall": "Bu seçici en az 2'lik bir sayı gerektiriyor.",
         "selectorMissingRegion": "Bu seçici bir bölge gerektiriyor.",
@@ -4179,6 +4180,7 @@
     "warning": {
       "package": {
         "countryWithoutRegion": "Bu paket, oyunun ülke listesinde olmayan \"{{name}}\" ({{code}}) ülkesini tanımlıyor ve hiçbir konfederasyona yerleştirmiyor; bu yüzden kulüpleri Avrupa altında toplanıyor. Ona bir konfederasyon verin.",
+        "blockedReturn": "“{{team}}” kulübü hem “{{competition}}” hem de “{{target}}” liginde oynuyor. Bu kulübün “{{target}}” liginden geri dönmesi gerekirse o sezon bu ligler arasında hiçbir kulüp üst lige yükselemeyecek veya alt lige düşmeyecek.",
         "blankTeamField": "“{{id}}” kulübünün “{{field}}” alanı boş.",
         "nonStandardTeamColor": "Renk seçicinin rengi gösterebilmesi için “{{id}}” kulübünün “{{field}}” alanında #RRGGBB biçimini kullanın.",
         "ratingOutsideRange": "“{{id}}” için “{{field}}” puanı önerilen {{min}}–{{max}} aralığının dışında.",

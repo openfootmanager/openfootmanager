@@ -3079,7 +3079,7 @@
       "unknownTacticsValue": "Pengaturan taktik tidak dikenal",
       "competitionNotFound": "Kompetisi tidak ditemukan",
       "liveMatch": {
-        "inProgress": "Pertandingan sedang berlangsung. Selesaikan sebelum menyimpan, memajukan waktu, atau memulai pertandingan lain.",
+        "inProgress": "Selesaikan pertandingan terlebih dahulu.",
         "noLeague": "Tidak ada data liga yang tersedia untuk pertandingan ini.",
         "fixtureNotFound": "Jadwal yang dipilih tidak dapat ditemukan.",
         "fixtureNotScheduled": "Pertandingan ini tidak lagi dijadwalkan dan tidak dapat dimainkan.",
@@ -3194,6 +3194,7 @@
         "tooFewParticipants": "Setidaknya dua peserta diperlukan.",
         "unknownTeam": "Tim \"{{team}}\" tidak dikenal.",
         "duplicateTeam": "Tim \"{{team}}\" tercantum lebih dari sekali.",
+        "overlappingFeeders": "Klub “{{team}}” terdaftar di “{{first}}” dan “{{second}}”. Liga yang mengirim klub ke divisi yang sama harus memiliki daftar klub yang persis sama atau tidak memiliki satu pun klub yang sama.",
         "selectorMissingCountry": "Pemilih ini membutuhkan negara.",
         "selectorCountTooSmall": "Pemilih ini membutuhkan jumlah minimal 2.",
         "selectorMissingRegion": "Pemilih ini membutuhkan wilayah.",
@@ -4179,6 +4180,7 @@
     "warning": {
       "package": {
         "countryWithoutRegion": "Paket ini mendefinisikan negara \"{{name}}\" ({{code}}) di luar daftar negara permainan dan tidak menempatkannya di konfederasi mana pun, sehingga klubnya dikelompokkan di Eropa. Berikan konfederasi untuknya.",
+        "blockedReturn": "Klub “{{team}}” bermain di “{{competition}}” dan “{{target}}”. Jika klub ini harus kembali dari “{{target}}”, tidak ada klub yang akan naik atau turun di antara liga-liga ini pada musim itu.",
         "blankTeamField": "Kolom \"{{field}}\" untuk klub \"{{id}}\" kosong.",
         "nonStandardTeamColor": "Gunakan format #RRGGBB pada \"{{field}}\" klub \"{{id}}\" agar pemilih warna dapat menampilkan warnanya.",
         "ratingOutsideRange": "Nilai \"{{field}}\" untuk \"{{id}}\" berada di luar rentang yang disarankan, yaitu {{min}}–{{max}}.",

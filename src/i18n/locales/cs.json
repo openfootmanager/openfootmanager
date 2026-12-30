@@ -3079,7 +3079,7 @@
       "unknownTacticsValue": "Neznámé taktické nastavení",
       "competitionNotFound": "Soutěž nebyla nalezena",
       "liveMatch": {
-        "inProgress": "Probíhá zápas. Před uložením, posunem času nebo zahájením dalšího zápasu jej dokončete.",
+        "inProgress": "Nejdřív dokončete zápas.",
         "noLeague": "Pro tento zápas nejsou k dispozici žádná data o lize.",
         "fixtureNotFound": "Vybrané utkání nebylo nalezeno.",
         "fixtureNotScheduled": "Tento zápas již není naplánován a nelze ho odehrát.",
@@ -3194,6 +3194,7 @@
         "tooFewParticipants": "Je vyžadována účast alespoň dvou účastníků.",
         "unknownTeam": "Neznámý tým „{{team}}“.",
         "duplicateTeam": "Tým „{{team}}“ je uveden vícekrát.",
+        "overlappingFeeders": "Klub „{{team}}“ je v soutěžích „{{first}}“ i „{{second}}“. Ligy, ze kterých kluby přecházejí do téže soutěže, musí mít přesně stejné kluby, nebo nesmějí mít žádný společný klub.",
         "selectorMissingCountry": "Tento selektor vyžaduje zemi.",
         "selectorCountTooSmall": "Tento selektor vyžaduje počet alespoň 2.",
         "selectorMissingRegion": "Tento selektor vyžaduje region.",
@@ -4179,6 +4180,7 @@
     "warning": {
       "package": {
         "countryWithoutRegion": "Tento balíček definuje zemi „{{name}}“ ({{code}}), která není v seznamu zemí hry, a nezařazuje ji do žádné konfederace, takže její kluby jsou vedeny v Evropě. Přiřaďte jí konfederaci.",
+        "blockedReturn": "Klub „{{team}}“ hraje v soutěžích „{{competition}}“ i „{{target}}“. Pokud se má tento klub vrátit ze soutěže „{{target}}“, v této sezóně mezi těmito ligami žádný klub nepostoupí ani nesestoupí.",
         "blankTeamField": "Klub „{{id}}“ má prázdné pole „{{field}}“.",
         "nonStandardTeamColor": "Pro pole „{{field}}“ klubu „{{id}}“ použijte formát #RRGGBB, aby se barva zobrazila ve výběru barev.",
         "ratingOutsideRange": "Hodnocení „{{field}}“ u „{{id}}“ je mimo doporučený rozsah {{min}}–{{max}}.",

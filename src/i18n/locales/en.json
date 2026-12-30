@@ -3079,7 +3079,7 @@
       "unknownTacticsValue": "Unknown tactics setting",
       "competitionNotFound": "Competition not found",
       "liveMatch": {
-        "inProgress": "A match is in progress. Finish it before saving, advancing time or starting another match.",
+        "inProgress": "Finish the match first.",
         "noLeague": "No league data is available for this match.",
         "fixtureNotFound": "The selected fixture could not be found.",
         "fixtureNotScheduled": "This fixture is no longer scheduled and cannot be played.",
@@ -3194,6 +3194,7 @@
         "tooFewParticipants": "At least two participants are required.",
         "unknownTeam": "Unknown team \"{{team}}\".",
         "duplicateTeam": "Team \"{{team}}\" is listed more than once.",
+        "overlappingFeeders": "Club “{{team}}” is in both “{{first}}” and “{{second}}”. Leagues that send clubs to the same division must have exactly the same clubs or no club in common.",
         "selectorMissingCountry": "This selector needs a country.",
         "selectorCountTooSmall": "This selector needs a count of at least 2.",
         "selectorMissingRegion": "This selector needs a region.",
@@ -4179,6 +4180,7 @@
     "warning": {
       "package": {
         "countryWithoutRegion": "This package defines the country \"{{name}}\" ({{code}}) outside the game's nation list and puts it in no confederation, so its clubs are filed under Europe. Give it a confederation to place it.",
+        "blockedReturn": "Club “{{team}}” plays in both “{{competition}}” and “{{target}}”. If it is due to return from “{{target}}”, no club will go up or down between these leagues that season.",
         "blankTeamField": "Club \"{{id}}\" has a blank \"{{field}}\" field.",
         "nonStandardTeamColor": "Use #RRGGBB for \"{{field}}\" of club \"{{id}}\" so the colour picker can display it.",
         "ratingOutsideRange": "The rating \"{{field}}\" for \"{{id}}\" is outside the recommended range of {{min}}–{{max}}.",
