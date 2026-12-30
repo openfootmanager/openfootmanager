@@ -870,13 +870,17 @@ pub(crate) fn uses_write_ahead_log(source: &Path) -> bool {
 
 /// How long the source may stay locked before the copy gives up, in one continuous stretch.
 const LOCK_WAIT: Duration = Duration::from_millis(250);
-/// How much total work one snapshot may do. SQLite restarts a backup whenever the source changes,
-/// so repeated `More` results need their own bound, separate from the lock wait.
-const WORK_BUDGET: Duration = Duration::from_secs(30);
+/// SQLite starts a backup over whenever the source changes. This long, and this many times, are
+/// waited out before a source that keeps changing is given up on. A copy that only gets on slowly
+/// has no limit: a long career on a slow disk takes minutes.
+const RESTARTS_WAIT: Duration = Duration::from_secs(30);
+const RESTARTS_WAITED_OUT: u32 = 3;
 
-/// The time budgets for one backup.
+/// Tells a backup that gets on, however slowly, from one that never will.
 struct BackupBudget {
-    work_deadline: Instant,
+    restarts_deadline: Instant,
+    restarts: u32,
+    pages_copied: i32,
     busy_since: Option<Instant>,
 }
 
@@ -889,20 +893,36 @@ enum BackupVerdict {
 impl BackupBudget {
     fn new(now: Instant) -> Self {
         Self {
-            work_deadline: now + WORK_BUDGET,
+            restarts_deadline: now + RESTARTS_WAIT,
+            restarts: 0,
+            pages_copied: 0,
             busy_since: None,
         }
     }
 
-    /// Judge a step that is not `Done`. `More` means progress, so it clears any lock wait; a
-    /// retryable result starts the lock clock, which only counts continuous contention.
-    fn judge(&mut self, step: &rusqlite::backup::StepResult, now: Instant) -> BackupVerdict {
+    /// Judge a step that is not `Done`. `More` copied pages, so it clears any lock wait, but a step
+    /// that leaves no more of them copied than the one before has started over. A retryable result
+    /// starts the lock clock, which only counts continuous contention.
+    fn judge(
+        &mut self,
+        step: &rusqlite::backup::StepResult,
+        progress: rusqlite::backup::Progress,
+        now: Instant,
+    ) -> BackupVerdict {
         if matches!(step, rusqlite::backup::StepResult::More) {
             self.busy_since = None;
-            if now >= self.work_deadline {
-                return BackupVerdict::Stop;
+            let pages_copied = progress.pagecount - progress.remaining;
+            let started_over = pages_copied <= self.pages_copied;
+            self.pages_copied = pages_copied;
+            if !started_over {
+                return BackupVerdict::Continue;
             }
-            return BackupVerdict::Continue;
+            self.restarts += 1;
+            return if self.restarts >= RESTARTS_WAITED_OUT && now >= self.restarts_deadline {
+                BackupVerdict::Stop
+            } else {
+                BackupVerdict::Continue
+            };
         }
         let since = *self.busy_since.get_or_insert(now);
         if now.saturating_duration_since(since) >= LOCK_WAIT {
@@ -983,7 +1003,11 @@ fn snapshot_into_classified(
             if matches!(step, rusqlite::backup::StepResult::Done) {
                 return Ok(true);
             }
-            if matches!(budget.judge(&step, Instant::now()), BackupVerdict::Stop) {
+            let now = Instant::now();
+            #[cfg(test)]
+            let now = now + test_slow_disk::time_lost();
+            let verdict = budget.judge(&step, backup.progress(), now);
+            if matches!(verdict, BackupVerdict::Stop) {
                 return Ok(false);
             }
             if !matches!(step, rusqlite::backup::StepResult::More) {
@@ -1049,6 +1073,44 @@ fn snapshot_failure(error: &rusqlite::Error) -> SnapshotFailure {
         SnapshotFailure::InUse
     } else {
         SnapshotFailure::CopyFailed
+    }
+}
+
+/// TEST-ONLY: has every step of this thread's snapshots seem to take a minute, as they would on a
+/// very slow disk.
+#[cfg(test)]
+pub(crate) mod test_slow_disk {
+    use std::cell::Cell;
+    use std::time::Duration;
+
+    thread_local! {
+        static STEPS: Cell<Option<u32>> = const { Cell::new(None) };
+    }
+
+    /// The disk is as fast as it is again once this is dropped.
+    pub(crate) struct SlowDisk;
+
+    impl Drop for SlowDisk {
+        fn drop(&mut self) {
+            STEPS.set(None);
+        }
+    }
+
+    pub(crate) fn install() -> SlowDisk {
+        STEPS.set(Some(0));
+        SlowDisk
+    }
+
+    /// How much longer than it did the snapshot seems to have taken, counting one more step.
+    pub(super) fn time_lost() -> Duration {
+        let steps = STEPS.get().map(|steps| steps + 1);
+        STEPS.set(steps);
+        Duration::from_secs(60) * steps.unwrap_or(0)
+    }
+
+    /// The steps slowed down so far.
+    pub(crate) fn steps() -> u32 {
+        STEPS.get().unwrap_or(0)
     }
 }
 
@@ -3936,23 +3998,122 @@ pub(crate) mod tests {
         writer.execute_batch("ROLLBACK").unwrap();
     }
 
+    /// How far a backup of 1,000 pages is with `copied` of them copied.
+    fn progress(copied: i32) -> rusqlite::backup::Progress {
+        rusqlite::backup::Progress {
+            remaining: 1000 - copied,
+            pagecount: 1000,
+        }
+    }
+
+    /// Given a backup that copies a little more at every step, for an hour
+    /// When each step is judged
+    /// Then it goes on: a slow disk is no reason to give up.
     #[test]
-    fn the_backup_stops_after_the_work_budget_of_more_results() {
+    fn a_backup_that_gets_on_slowly_is_never_stopped() {
         use rusqlite::backup::StepResult;
 
         let start = Instant::now();
         let mut budget = BackupBudget::new(start);
-        assert_eq!(
-            budget.judge(
-                &StepResult::More,
-                start + WORK_BUDGET - Duration::from_millis(1)
-            ),
-            BackupVerdict::Continue
+
+        for step in 1..=60 {
+            assert_eq!(
+                budget.judge(
+                    &StepResult::More,
+                    progress(step as i32 * 10),
+                    start + Duration::from_secs(60) * step
+                ),
+                BackupVerdict::Continue,
+                "after {step} minutes"
+            );
+        }
+    }
+
+    /// Given a save, and another window that writes to it between the steps of its backup
+    /// When SQLite starts the backup over each time
+    /// Then that is waited out at first, stops a backup that has gone on too long, and no longer
+    ///      counts once the save is left alone.
+    #[test]
+    fn a_backup_that_keeps_starting_over_is_stopped() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("career.db");
+        let writer = Connection::open(&path).unwrap();
+        writer
+            .execute_batch(
+                "CREATE TABLE play (day INTEGER, x BLOB);
+                 WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 100)
+                 INSERT INTO play SELECT i, randomblob(5000) FROM n;",
+            )
+            .unwrap();
+        let from = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+        let start = Instant::now();
+
+        for (after, stops) in [
+            (Duration::ZERO, false),
+            (RESTARTS_WAIT - Duration::from_millis(1), false),
+            (RESTARTS_WAIT, true),
+        ] {
+            let mut copy = Connection::open_in_memory().unwrap();
+            let backup = rusqlite::backup::Backup::new(&from, &mut copy).unwrap();
+            let mut budget = BackupBudget::new(start);
+            let mut step_at = |now| {
+                let step = backup.step(5).unwrap();
+                assert!(matches!(step, rusqlite::backup::StepResult::More));
+                budget.judge(&step, backup.progress(), now)
+            };
+            assert_eq!(step_at(start), BackupVerdict::Continue);
+            for restart in 1..=RESTARTS_WAITED_OUT {
+                assert_eq!(
+                    step_at(start),
+                    BackupVerdict::Continue,
+                    "it gets on before restart {restart}"
+                );
+                writer.execute("UPDATE play SET day = day + 1", []).unwrap();
+                let last = restart == RESTARTS_WAITED_OUT;
+                assert_eq!(
+                    step_at(start + after) == BackupVerdict::Stop,
+                    last && stops,
+                    "restart {restart} after {after:?}"
+                );
+            }
+            assert_eq!(
+                step_at(start + RESTARTS_WAIT * 10),
+                BackupVerdict::Continue,
+                "left alone, it gets on again"
+            );
+        }
+    }
+
+    /// Given a career whose copy takes minutes, on a disk that is slow but works
+    /// When it is copied from the other version, when the list of saves is rebuilt, and when it is
+    ///      upgraded
+    /// Then each succeeds, and nobody is said to be using the career.
+    #[test]
+    fn a_career_on_a_slow_disk_is_copied_listed_and_upgraded() {
+        use crate::v020_saves::{SAVE_ID, v020_saves};
+        let (stable, _) = v020_saves();
+        let this = tempfile::tempdir().unwrap();
+        let _slow = test_slow_disk::install();
+        let slowed_since = |before: u32| test_slow_disk::steps() > before;
+
+        let report = copy_saves_into(
+            &mut SaveManager::init(this.path()).unwrap(),
+            from_stable(stable.path()),
         );
-        assert_eq!(
-            budget.judge(&StepResult::More, start + WORK_BUDGET),
-            BackupVerdict::Stop
-        );
+        assert_eq!(report.copied.len(), 1, "{:?}", report.failed);
+        assert!(slowed_since(0), "the copy took no time");
+
+        let before = test_slow_disk::steps();
+        let (index, _) = crate::save_index::rebuild_index(stable.path()).unwrap();
+        assert_eq!(index.saves.len(), 1, "unread: {:?}", index.unread_files);
+        assert!(slowed_since(before), "the rebuild took no time");
+
+        let before = test_slow_disk::steps();
+        SaveManager::init(stable.path())
+            .unwrap()
+            .load_game(SAVE_ID)
+            .expect("it loads");
+        assert!(slowed_since(before), "the upgrade took no time");
     }
 
     #[test]
@@ -3961,38 +4122,33 @@ pub(crate) mod tests {
 
         let start = Instant::now();
         let mut budget = BackupBudget::new(start);
-        let late = start + WORK_BUDGET - LOCK_WAIT;
+        let mut judge = |step: StepResult, copied: i32, after: Duration| {
+            budget.judge(&step, progress(copied), start + after)
+        };
+        let late = Duration::from_secs(20);
+        let (moment, a_while) = (Duration::from_millis(1), Duration::from_millis(200));
 
         // A long successful pass does not spend the lock budget.
+        assert_eq!(judge(StepResult::More, 10, late), BackupVerdict::Continue);
         assert_eq!(
-            budget.judge(&StepResult::More, late),
-            BackupVerdict::Continue
-        );
-        assert_eq!(
-            budget.judge(&StepResult::Busy, late + Duration::from_millis(1)),
+            judge(StepResult::Busy, 10, late + moment),
             BackupVerdict::Continue
         );
         // Progress clears the wait, so the next busy stretch starts over.
         assert_eq!(
-            budget.judge(&StepResult::More, late + Duration::from_millis(200)),
+            judge(StepResult::More, 20, late + a_while),
             BackupVerdict::Continue
         );
         assert_eq!(
-            budget.judge(&StepResult::Busy, late + Duration::from_millis(200)),
+            judge(StepResult::Busy, 20, late + a_while),
             BackupVerdict::Continue
         );
         assert_eq!(
-            budget.judge(
-                &StepResult::Locked,
-                late + Duration::from_millis(200) + LOCK_WAIT - Duration::from_millis(1)
-            ),
+            judge(StepResult::Locked, 20, late + a_while + LOCK_WAIT - moment),
             BackupVerdict::Continue
         );
         assert_eq!(
-            budget.judge(
-                &StepResult::Locked,
-                late + Duration::from_millis(200) + LOCK_WAIT
-            ),
+            judge(StepResult::Locked, 20, late + a_while + LOCK_WAIT),
             BackupVerdict::Stop
         );
     }
