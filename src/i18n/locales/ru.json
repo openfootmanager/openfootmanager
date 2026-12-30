@@ -272,7 +272,7 @@
     "home": "Дом",
     "away": "В гостях",
     "matchdayN": "Тур {{n}}",
-    "met": "Встречались",
+    "met": "Выполнено",
     "inProgress": "Идёт",
     "objectivesMet": "Выполнено целей: {{done}}/{{total}} — удовлетворённость совета: {{pct}}%",
     "unavailablePlayers": "Недоступные игроки",
