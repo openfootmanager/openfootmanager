@@ -341,10 +341,10 @@ fn remove(path: &Path) {
     }
 }
 
-/// The room a career needs for its copy and the upgrade after it, which has been measured to take up
-/// to a quarter of the career's size.
+/// The room a career needs for its copy, and as much again for the upgrade after it. That has been
+/// measured to take a third of the career's size, with SQLite's temporary files on the same disk.
 fn megabytes_to_upgrade(career_bytes: u64) -> u64 {
-    (career_bytes + career_bytes * 3 / 10).div_ceil(1024 * 1024)
+    (career_bytes * 2).div_ceil(1024 * 1024)
 }
 
 fn not_kept(failure: &SnapshotFailure, save: &Path) -> SaveLoadError {
@@ -443,12 +443,16 @@ mod tests {
         }
     }
 
-    /// Given two long careers, and the room their first load was measured to take on a disk
+    /// Given long careers, and the room their first load was measured to take on a disk
     /// When a full disk stops their copy
     /// Then the room the player is told to make is enough
     #[test]
     fn the_room_asked_for_is_enough_for_the_upgrade_too() {
-        for (career, taken) in [(350_896_128, 395_853_824), (548_876_288, 681_963_520)] {
+        for (career, taken) in [
+            (224_079_872, 298_844_160),
+            (350_896_128, 395_853_824),
+            (548_876_288, 681_963_520),
+        ] {
             assert!(megabytes_to_upgrade(career) * 1024 * 1024 >= taken);
         }
     }

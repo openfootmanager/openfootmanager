@@ -53,8 +53,8 @@ only throwaway copies and call nothing.
   in use. A lock held from the copy to the upgrade would not do: on Unix, closing any handle to a
   file drops every lock the process has on it.
 - **When no copy can be made** the career is neither upgraded nor changed, and the player is told
-  why. For a full disk that includes the room needed: the career's size and three tenths. The
-  upgrade after the copy has been measured to take up to a quarter of the career's size.
+  why. For a full disk that includes the room needed: twice the career's size. The upgrade
+  after the copy has been measured to take a third of it.
 - **Where.** `before-upgrade/v<schema>.<save format>/<career>.db`. A second copy from the same
   format, of a career put back and played on, goes in `v<schema>.<save format>-2`: no copy replaces
   another. Listing, index rebuilds and the copy between stable and nightly read only the files
