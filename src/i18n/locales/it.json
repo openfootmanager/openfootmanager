@@ -3043,7 +3043,7 @@
       "unknownTacticsValue": "Impostazione tattica sconosciuta",
       "competitionNotFound": "Competizione non trovata",
       "liveMatch": {
-        "inProgress": "Termina prima la partita.",
+        "inProgress": "Termina prima la partita in corso.",
         "noLeague": "Non ci sono dati di campionato disponibili per questa partita.",
         "fixtureNotFound": "Impossibile trovare la partita selezionata.",
         "fixtureNotScheduled": "Questa partita non è più in programma e non può essere giocata.",
