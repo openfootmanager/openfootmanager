@@ -333,6 +333,97 @@ fn unrelated_targets_do_not_excuse_a_tie_in_a_patch() {
     assert_eq!(stdout(&result).matches("duplicateTierPriority").count(), 2);
 }
 
+fn return_warning(path: &Path, bases: &[&Path]) -> String {
+    let result = validate(path, bases);
+    let printed = stdout(&result);
+    assert!(result.status.success(), "{printed}");
+    assert!(!printed.contains("patchClubRefsUnverified"), "{printed}");
+    let warnings: Vec<_> = printed
+        .lines()
+        .filter(|line| line.contains("blockedReturn"))
+        .collect();
+    assert_eq!(warnings.len(), 1, "{printed}");
+    for detail in ["south.json", "team=q", "competition=south", "target=top"] {
+        assert!(warnings[0].contains(detail), "{printed}");
+    }
+    warnings[0].to_owned()
+}
+
+/// Given a patch changes the target of a base feeder and the base has an unrelated risk,
+/// when validated together, then only the affected return is reported, as in a full database.
+#[test]
+fn a_patched_target_warns_about_a_base_feeder() {
+    let base = league_base("return-base");
+    league(&base, "top", 0, &["p", "base-fc"], None);
+    league(&base, "south", 1, &["a", "q"], Some("top"));
+    league(&base, "other", 2, &["b", "c"], None);
+    league(&base, "old", 3, &["c", "d"], Some("other"));
+    let patch = patch_signing_for("return-target", "base-fc");
+    league(&patch, "top", 0, &["p", "q"], None);
+
+    let full = league_base("return-full");
+    league(&full, "top", 0, &["p", "q"], None);
+    league(&full, "south", 1, &["a", "q"], Some("top"));
+    assert_eq!(return_warning(&patch, &[&base]), return_warning(&full, &[]));
+}
+
+/// Given the base provides the target and shared club, when a patch adds a feeder,
+/// then its return warning appears alongside the patch's own authoring warning.
+#[test]
+fn a_patch_feeding_a_base_target_keeps_its_own_warnings() {
+    let base = league_base("return-target-base");
+    league(&base, "top", 0, &["p", "q"], None);
+    let patch = patch_signing_for("return-feeder", "base-fc");
+    league(&patch, "south", 1, &["a", "q"], Some("top"));
+    write(
+        &patch,
+        "extra.json",
+        r#"{"schema":"country","id":"QQ","name":"Extra"}"#,
+    );
+    let result = validate(&patch, &[&base]);
+    let printed = stdout(&result);
+    assert!(result.status.success(), "{printed}");
+    assert!(printed.contains("countryWithoutRegion"), "{printed}");
+    assert!(printed.contains("blockedReturn"), "{printed}");
+    assert!(printed.contains("team=q"), "{printed}");
+}
+
+/// Given a base feeder's place is unreachable, when a patch adds a sibling that can send a winner,
+/// then the new risk in the original feeder is reported even though both leagues predate the patch.
+#[test]
+fn a_new_sibling_can_activate_a_return_in_the_base() {
+    let base = league_base("inactive-base");
+    league(&base, "top", 0, &["p", "q"], None);
+    let extra = patch_signing_for("inactive-feeder", "base-fc");
+    write(
+        &extra,
+        "south.json",
+        r#"{
+        "schema":"competition","id":"south","name":"South","type":"League","scope":"Domestic",
+        "countryId":"ENG","priority":1,"format":{"kind":"LeagueTable"},
+        "participants":{"explicit":["a","q"]},
+        "berths":[{"target":"top","rule":{"kind":"positionRange","from":3,"to":3}}]
+    }"#,
+    );
+    let patch = patch_signing_for("active-north", "base-fc");
+    league(&patch, "north", 2, &["b", "c"], Some("top"));
+    return_warning(&patch, &[&base, &extra]);
+}
+
+/// Given a patch names a missing target, when its base lacks it too,
+/// then the merged validation still rejects that berth.
+#[test]
+fn a_base_must_supply_a_missing_berth_target() {
+    let base = league_base("missing-target-base");
+    let patch = patch_signing_for("missing-target-patch", "base-fc");
+    league(&patch, "south", 1, &["a", "q"], Some("missing"));
+    let result = validate(&patch, &[&base]);
+    let printed = stdout(&result);
+    assert!(!result.status.success(), "{printed}");
+    assert_eq!(printed.matches("berthUnknownTarget").count(), 1);
+    assert!(printed.contains("target=missing"), "{printed}");
+}
+
 /// Given a patch package, and a database package
 /// When each is packed
 /// Then the patch's output carries the guidance (references are not checked by pack; use

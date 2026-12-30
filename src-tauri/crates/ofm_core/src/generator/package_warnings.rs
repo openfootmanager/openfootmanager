@@ -36,13 +36,26 @@ pub fn package_warnings(package: &WorldPackage) -> Vec<PackageError> {
     warnings
 }
 
-/// The warnings of a package whose club references were checked on its base (`ofm-cli validate
-/// --base`): everything [`package_warnings`] says except that those references were not checked.
-pub fn stack_checked_warnings(package: &WorldPackage) -> Vec<PackageError> {
-    package_warnings(package)
-        .into_iter()
-        .filter(|warning| warning.code != PATCH_CLUB_REFS_UNVERIFIED)
-        .collect()
+/// Keep the package's own advice. A newly reachable place can make a return
+/// unsafe even when both leagues named in the warning came from the base.
+pub(super) fn stack_checked_warnings(
+    package: &WorldPackage,
+    merged: &WorldPackage,
+    prior: &[PackageError],
+) -> Vec<PackageError> {
+    let mut warnings = package_warnings(package);
+    warnings.retain(|warning| warning.code != PATCH_CLUB_REFS_UNVERIFIED);
+    for warning in super::package::competition_findings(merged).1 {
+        let touched = warning.params.iter().any(|(key, id)| match key.as_str() {
+            "competition" | "target" => package.competitions.iter().any(|league| league.id == *id),
+            "team" => package.teams.iter().any(|team| team.id == *id),
+            _ => false,
+        });
+        if (touched || !prior.contains(&warning)) && !warnings.contains(&warning) {
+            warnings.push(warning);
+        }
+    }
+    warnings
 }
 
 /// A patch naming clubs it does not define: in its players and staff, in the team ids of its

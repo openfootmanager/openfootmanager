@@ -569,6 +569,8 @@ fn validate_berths(
     }
 }
 
+pub(super) const UNKNOWN_BERTH_TARGET: &str = "be.error.competitionDef.berthUnknownTarget";
+
 fn check_berth_target(
     competition: &CompetitionDefinition,
     target: &str,
@@ -577,11 +579,8 @@ fn check_berth_target(
 ) {
     if !known_ids.contains(target) {
         errors.push(
-            DefinitionError::new(
-                "be.error.competitionDef.berthUnknownTarget",
-                &competition.id,
-            )
-            .with("target", target.to_string()),
+            DefinitionError::new(UNKNOWN_BERTH_TARGET, &competition.id)
+                .with("target", target.to_string()),
         );
         return;
     }
