@@ -20,14 +20,6 @@ fn parse_by_name<T: DeserializeOwned>(name: &str, unknown: &str) -> Result<T, St
     T::deserialize(name.into_deserializer()).map_err(|_: ValueError| unknown.to_string())
 }
 
-fn parse_squad_role(squad_role: &str) -> Option<domain::player::SquadRole> {
-    match squad_role {
-        "Senior" => Some(domain::player::SquadRole::Senior),
-        "Youth" => Some(domain::player::SquadRole::Youth),
-        _ => None,
-    }
-}
-
 /// Sets the user's formation and drops roles the new shape no longer admits.
 fn apply_formation(game: &mut Game, formation: &str) -> Result<(), String> {
     let team_id = user_team_id(game)?;
@@ -511,14 +503,14 @@ pub fn set_training_groups_internal(
 pub fn set_player_training_focus(
     state: State<'_, Arc<StateManager>>,
     player_id: String,
-    focus: Option<String>,
+    focus: Option<serde_json::Value>,
     career_token: u64,
 ) -> Result<Game, String> {
     set_player_training_focus_internal(
         &state,
         Career::Token(career_token),
         &player_id,
-        focus.as_deref(),
+        focus.as_ref(),
     )
 }
 
@@ -526,18 +518,19 @@ pub fn set_player_training_focus_internal(
     state: &StateManager,
     career: Career,
     player_id: &str,
-    focus: Option<&str>,
+    focus: Option<&serde_json::Value>,
 ) -> Result<Game, String> {
+    let training_focus = match focus {
+        None | Some(serde_json::Value::Null) => None,
+        Some(serde_json::Value::String(name)) => Some(parse_by_name(name, UNKNOWN_TRAINING_FOCUS)?),
+        Some(_) => return Err(UNKNOWN_TRAINING_FOCUS.to_string()),
+    };
     info!(
         "[cmd] set_player_training_focus: player={}, focus={:?}",
-        player_id, focus
+        player_id, training_focus
     );
     mutate_active_game_for(state, career, |game| {
         let team_id = user_team_id(game)?;
-
-        let training_focus = focus
-            .map(|name| parse_by_name(name, UNKNOWN_TRAINING_FOCUS))
-            .transpose()?;
 
         if let Some(player) = game
             .players
@@ -573,10 +566,9 @@ pub fn set_player_squad_role_internal(
         "[cmd] set_player_squad_role: player={}, squad_role={}",
         player_id, squad_role
     );
+    let target_role = parse_by_name(squad_role, "be.error.invalidSquadRole")?;
     mutate_active_game_for(state, career, |game| {
         let team_id = user_team_id(game)?;
-        let target_role =
-            parse_squad_role(squad_role).ok_or("be.error.invalidSquadRole".to_string())?;
         let current_date = game.clock.current_date.date_naive();
 
         let player_index = game
@@ -1559,6 +1551,19 @@ mod tests {
         );
     }
 
+    /// Given a senior player, when the requested squad role is unknown, then no write begins.
+    #[test]
+    fn an_unknown_squad_role_keeps_the_player_and_the_revision_in_place() {
+        let state = StateManager::new();
+        state.set_game(make_game(make_player("2008-01-01")));
+        let result = set_player_squad_role_internal(&state, Career::Active, "player-1", "Junior");
+        assert_eq!(result.err().as_deref(), Some("be.error.invalidSquadRole"));
+        assert_eq!(
+            state.get_game(|g| (g.revision, g.players[0].squad_role)),
+            Some((0, SquadRole::Senior))
+        );
+    }
+
     #[test]
     fn set_player_squad_role_internal_reports_a_team_id_that_matches_no_club() {
         let state = StateManager::new();
@@ -2129,7 +2134,7 @@ mod tests {
             &state,
             Career::Active,
             "player-2",
-            Some("Technical"),
+            Some(&serde_json::json!("Technical")),
         )
         .expect_err("cross-team player should be rejected");
 
@@ -2238,6 +2243,34 @@ mod tests {
             .expect("a game")
     }
 
+    /// Given an individual focus, when the request contains a non-text value, then the focus survives.
+    #[test]
+    fn malformed_focus_values_cannot_clear_a_players_training() {
+        let state = StateManager::new();
+        let mut game = make_game(make_player("2008-01-01"));
+        game.players[0].training_focus = Some(TrainingFocus::Tactical);
+        state.set_game(game);
+        for value in [
+            serde_json::json!(false),
+            serde_json::json!(42),
+            serde_json::json!(["Physical"]),
+            serde_json::json!({"Physical": null}),
+        ] {
+            let result = set_player_training_focus_internal(
+                &state,
+                Career::Active,
+                "player-1",
+                Some(&value),
+            );
+            assert_eq!(
+                result.err().as_deref(),
+                Some("be.error.unknownTrainingFocus")
+            );
+            assert_eq!(state.get_game(|g| g.revision), Some(0));
+            assert_eq!(user_player_focus(&state), Some(TrainingFocus::Tactical));
+        }
+    }
+
     /// Given a player with a training focus of his own,
     /// When a focus nobody defined is sent for him,
     /// Then it is refused and he keeps the focus he had.
@@ -2253,13 +2286,14 @@ mod tests {
                 &state,
                 Career::Active,
                 "player-1",
-                Some(unknown),
+                Some(&serde_json::json!(unknown)),
             );
             assert_eq!(
                 refused.err().as_deref(),
                 Some("be.error.unknownTrainingFocus"),
                 "{unknown:?}"
             );
+            assert_eq!(state.get_game(|g| g.revision), Some(0));
             assert_eq!(user_player_focus(&state), Some(TrainingFocus::Technical));
         }
     }
@@ -2281,8 +2315,13 @@ mod tests {
             (Some("Recovery"), Some(TrainingFocus::Recovery)),
             (None, None),
         ] {
-            set_player_training_focus_internal(&state, Career::Active, "player-1", sent)
-                .expect("a known focus");
+            set_player_training_focus_internal(
+                &state,
+                Career::Active,
+                "player-1",
+                sent.map(serde_json::Value::from).as_ref(),
+            )
+            .expect("a known focus");
             assert_eq!(user_player_focus(&state), expected, "{sent:?}");
         }
     }

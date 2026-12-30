@@ -1022,7 +1022,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
                 Ok(v) => v,
                 Err(e) => return Ok(e),
             };
-            let focus = extract_string_param(args, "focus");
+            let focus = present_param(args, "focus");
             match tools_impl::training::training_set_player_focus(ctx, pid, focus) {
                 Ok(value) => Ok(success(value)),
                 Err(e) => Ok(err_result(&e)),
