@@ -24,7 +24,7 @@ describe("KeptCopiesNotice", () => {
 
     await waitFor(() =>
       expect(screen.getByRole("status")).toHaveTextContent(
-        "What was kept of it from before an update is deleted too (566 MB).",
+        "Its copies from before an update are deleted too (566 MB).",
       ),
     );
     expect(invokeMock).toHaveBeenCalledWith("get_bytes_kept_from_before_upgrades", {

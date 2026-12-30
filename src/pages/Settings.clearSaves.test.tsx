@@ -34,7 +34,7 @@ describe("Clear All Saves", () => {
     invoke.mockResolvedValue({ save_id: "save-1", name: "be.save.defaultName?manager=Jane%20Doe" });
     render(<ClearSavesSetting />);
     expect(screen.getByRole("button", { name: "Clear" })).toHaveAccessibleDescription(
-      "Permanently delete all saved games except the open career, with what was kept of them from before an update",
+      "Permanently delete all saved games except the open career, with their copies from before an update",
     );
 
     confirmClear();
@@ -50,7 +50,7 @@ describe("Clear All Saves", () => {
     invoke.mockResolvedValue(null);
     render(<ClearSavesSetting />);
     expect(screen.getByRole("button", { name: "Clear" })).toHaveAccessibleDescription(
-      "Permanently delete all saved games, with what was kept of them from before an update",
+      "Permanently delete all saved games, with their copies from before an update",
     );
 
     confirmClear();
