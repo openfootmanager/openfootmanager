@@ -438,8 +438,8 @@ fn is_second_career_filename(filename: &str) -> bool {
         .is_some_and(|id| id.get_version_num() == 8)
 }
 
-/// What an unindexed second-career save carries in its own database, read without opening it
-/// for migration or writing. Manager and team names are best-effort, so a file that cannot
+/// What an unindexed second-career save carries in its own database, read without migrating or
+/// writing it. Manager and team names are best-effort, so a file that cannot
 /// load still reports its identity for the failure list.
 struct StaleSecondCareer {
     save_id: String,
@@ -448,7 +448,18 @@ struct StaleSecondCareer {
     team_name: String,
 }
 
+/// A second career whose conversion was cut short has a journal beside it that a read-only
+/// connection cannot roll back, so its identity is read from a copy where it is (#1709).
 fn second_career_identity(path: &Path) -> Option<StaleSecondCareer> {
+    if !matches!(is_hot_journal(&sidecar(path, "-journal")), Ok(true)) {
+        return identity_in(path);
+    }
+    let folder = tempfile::tempdir().ok()?;
+    let as_it_was = consistent_copy(path, folder.path(), path.file_name()?.to_str()?).ok()?;
+    identity_in(&as_it_was)
+}
+
+fn identity_in(path: &Path) -> Option<StaleSecondCareer> {
     let conn = Connection::open_with_flags(
         path,
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
@@ -3036,6 +3047,41 @@ pub(crate) mod tests {
             vec![
                 "Treble".to_string(),
                 format!("Treble [stable {LATER_INDEX}]"),
+                format!("Treble [stable {LATER_STILL}]"),
+            ]
+        );
+    }
+
+    /// Given a second career whose conversion here was cut short by a kill, leaving a journal that
+    ///       must be rolled back first, and a source played on again since
+    /// When the saves are copied again
+    /// Then the second career is indexed and listed beside the newer one, and nothing is reported as
+    ///      failed.
+    #[test]
+    fn a_second_career_cut_short_mid_write_is_adopted_after_the_source_moved_on() {
+        let (stable, here, file) = copied_then_played_on(LATER);
+        let mut manager = SaveManager::init(here.path()).unwrap();
+        copy_saves_into(&mut manager, from_stable(stable.path()));
+        let second_file = listed(here.path())
+            .into_iter()
+            .map(|(filename, _)| filename)
+            .find(|filename| filename != &file)
+            .unwrap();
+        unlist_all_but(here.path(), &file);
+        write_cut_short(&here.path().join(&second_file));
+        play_on(stable.path(), &file, LATER_STILL);
+        let mut restarted = SaveManager::init(here.path()).unwrap();
+
+        let report = copy_saves_into(&mut restarted, from_stable(stable.path()));
+
+        assert!(report.failed.is_empty(), "{report:?}");
+        let mut names_here: Vec<String> = listed(here.path()).into_iter().map(|(_, n)| n).collect();
+        names_here.sort();
+        assert_eq!(
+            names_here,
+            vec![
+                "Treble".to_string(),
+                format!("Treble [stable {LATER}]"),
                 format!("Treble [stable {LATER_STILL}]"),
             ]
         );
