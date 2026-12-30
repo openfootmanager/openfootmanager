@@ -66,6 +66,6 @@ describe("DashboardTabContent player lists", () => {
     await screen.findByText("The list");
     rerender(content(tab, 2, second));
     await screen.findByText("The list");
-    expect(lists.held.at(-1)).toBe(second);
+    expect(lists.held[lists.held.length - 1]).toBe(second);
   });
 });

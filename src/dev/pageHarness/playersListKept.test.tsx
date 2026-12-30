@@ -1,5 +1,3 @@
-import { isDeepStrictEqual } from "node:util";
-
 import { act, fireEvent, waitFor, within } from "@testing-library/react";
 import { clearMocks } from "@tauri-apps/api/mocks";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -13,7 +11,18 @@ import { profileCase } from "./profileCases";
 
 /** A player on the opening page whose profile the harness can answer for. */
 const PLAYER = profileCase("rival").playerId;
-const BY_AGE = { ...playersPageQuery, sort_key: "age", sort_asc: false };
+/** The page's players, the oldest first. */
+const OLDEST_FIRST = [...playersPage.items].sort((a, b) => b.age - a.age);
+
+/** Whether a query is the opening one sorted by age, and nothing else about it changed. */
+function isByAge(query: unknown): boolean {
+  const { sort_key, ...rest } = query as Record<string, unknown>;
+  const { sort_key: _, ...opening } = playersPageQuery as Record<string, unknown>;
+  const isSame = Object.entries(rest).every(
+    ([field, value]) => JSON.stringify(value) === JSON.stringify(opening[field]),
+  );
+  return sort_key === "age" && isSame;
+}
 
 // The fixture answers the Players page's opening query and no profile there: this adds the same
 // players by age, for that query only, and one player's profile.
@@ -26,8 +35,8 @@ vi.mock("./fixtureAnswers", async (importOriginal) => {
       return {
         ...handlers,
         get_players_page: (args) =>
-          isDeepStrictEqual(args.query, BY_AGE)
-            ? { ...playersPage, items: playersPage.items.toSorted((a, b) => b.age - a.age) }
+          isByAge(args.query)
+            ? { ...playersPage, items: OLDEST_FIRST }
             : handlers.get_players_page(args),
       };
     }) satisfies typeof original.fixtureHandlers,
@@ -87,8 +96,7 @@ describe("The Players page's search on the real dashboard", () => {
    */
   it("keeps the players' sort through a visit to a profile", async () => {
     const { view, age } = await openPlayersByAge();
-    const oldest = playersPage.items.toSorted((a, b) => b.age - a.age)[0];
-    await waitFor(() => expect(listed(view)[0]).toContain(oldest.match_name));
+    await waitFor(() => expect(listed(view)[0]).toContain(OLDEST_FIRST[0].match_name));
     const before = listed(view);
     const name = playersPage.items.find(({ id }) => id === PLAYER)?.match_name;
     if (!name) throw new Error("Expected the harness's player on the opening page");
