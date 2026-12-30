@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { GameStateData, PlayerData, TeamData } from "../../store/gameStore";
+import type { GameStateData, PlayerData } from "../../store/gameStore";
 import TrainingTab from "./TrainingTab";
 import { i18nReady } from "../../i18n";
 
@@ -9,6 +9,7 @@ import {
   createConditionStatus,
   createSeasonContext,
   createSquadFitness,
+  createTeam,
 } from "../../test-utils/factories";
 
 beforeAll(async () => {
@@ -63,36 +64,6 @@ vi.mock("react-i18next", () => ({
     },
   }),
 }));
-
-function createTeam(overrides: Partial<TeamData> = {}): TeamData {
-  return {
-    id: "team-1",
-    name: "Alpha FC",
-    short_name: "ALP",
-    country: "GB",
-    city: "London",
-    stadium_name: "Alpha Ground",
-    stadium_capacity: 30000,
-    finance: 500000,
-    manager_id: "manager-1",
-    reputation: 50,
-    wage_budget: 50000,
-    transfer_budget: 250000,
-    season_income: 0,
-    season_expenses: 0,
-    formation: "4-4-2",
-    play_style: "Balanced",
-    training_focus: "Physical",
-    training_intensity: "Medium",
-    training_schedule: "Balanced",
-    founded_year: 1900,
-    colors: { primary: "#000000", secondary: "#ffffff" },
-    starting_xi_ids: [],
-    form: [],
-    history: [],
-    ...overrides,
-  };
-}
 
 function createPlayer(overrides: Partial<PlayerData> = {}): PlayerData {
   return {
@@ -233,18 +204,43 @@ describe("TrainingTab", () => {
     expect(screen.getAllByText("Goalkeepers:").length).toBeGreaterThan(0);
   });
 
+  /** Given a new team, when one setting changes, then the command keeps the other default. */
+  it.each([
+    { choice: /Technical\.label/, focus: "Technical", intensity: "Medium" },
+    { choice: /High\.label/, focus: "Physical", intensity: "High" },
+  ])(
+    "sends $focus and $intensity when changing one training setting",
+    async ({ choice, focus, intensity }) => {
+      render(<TrainingTab gameState={createGameState(true)} />);
+
+      fireEvent.click(screen.getByRole("button", { name: choice }));
+
+      await waitFor(() => {
+        expect(invokeMock).toHaveBeenCalledWith("set_training", {
+          careerToken: 0,
+          focus,
+          intensity,
+        });
+      });
+    },
+  );
+
+  /** Given a balanced week, when the manager chooses Intense, then the tab forwards the new week. */
   it("updates the weekly schedule and forwards the refreshed state", async () => {
     const updatedState = createGameState(true);
+    updatedState.teams[0].training_schedule = "Intense";
     const defaultRoster = updatedState.players.filter((p) => p.team_id === "team-1");
     const onGameUpdate = vi.fn();
     invokeMock.mockImplementation(async (command: string) => {
       if (command === "get_squad") return defaultRoster;
+      if (command === "get_training_focus_attributes") return [];
       if (command === "get_squad_fitness") return createSquadFitness();
       return updatedState;
     });
 
     render(<TrainingTab gameState={createGameState(true)} onGameUpdate={onGameUpdate} />);
 
+    expect(screen.getByText("Balanced.detail")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Intense.label/i }));
 
     await waitFor(() => {

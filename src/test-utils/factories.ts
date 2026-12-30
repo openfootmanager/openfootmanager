@@ -1,6 +1,14 @@
 import type { PlayerData, SeasonContextData, TeamData } from "../store/gameStore";
 import type { SquadFitness } from "../services/squadService";
+import type { Team } from "../store/generated/Team";
 import type { ConditionBand, ConditionStatus, RatedTone } from "../store/types";
+
+/** Defaults from Team::new. A fixture can override one setting and keep the other two. */
+export const defaultTeamTraining = {
+  training_focus: "Physical",
+  training_intensity: "Medium",
+  training_schedule: "Balanced",
+} as const satisfies Pick<Team, "training_focus" | "training_intensity" | "training_schedule">;
 
 export function createTeam(overrides: Partial<TeamData> = {}): TeamData {
   return {
@@ -20,9 +28,7 @@ export function createTeam(overrides: Partial<TeamData> = {}): TeamData {
     season_expenses: 0,
     formation: "4-4-2",
     play_style: "Balanced",
-    training_focus: "General",
-    training_intensity: "Balanced",
-    training_schedule: "Balanced",
+    ...defaultTeamTraining,
     founded_year: 1900,
     colors: { primary: "#000000", secondary: "#ffffff" },
     starting_xi_ids: [],
