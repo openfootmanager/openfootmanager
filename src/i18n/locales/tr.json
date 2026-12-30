@@ -3053,10 +3053,12 @@
         "playerNotOnBench": "Oyuncu yedek kulübesinde değil",
         "playerNotInStartingXi": "Oyuncu ilk 11'de değil",
         "pressConferenceAlreadyHeld": "Bu maç hakkında zaten bir basın toplantısı düzenlediniz",
+        "unknownPressAnswer": "Basın toplantısı için bilinmeyen yanıt",
         "pressQuestionAnsweredTwice": "Basın toplantısındaki her soru yalnızca bir kez yanıtlanabilir",
         "noCompletedMatch": "Takımınız için tamamlanmış bir maç bulunamadı"
       },
       "teamTalk": {
+        "unknownTone": "Bilinmeyen takım konuşması tonu",
         "notAtABreak": "Takım konuşması yalnızca devre arasında veya maçtan sonra yapılabilir.",
         "alreadyGiven": "Bu an için takım konuşmasını zaten yaptınız."
       },

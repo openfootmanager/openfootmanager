@@ -89,6 +89,8 @@ const REQUIRED_KEYS = [
   "be.error.seasonNotComplete",
   "be.error.managedTeamNotFound",
   "be.error.unknownFacilityType",
+  "be.error.teamTalk.unknownTone",
+  "be.error.liveMatch.unknownPressAnswer",
   "be.error.unknownTrainingFocus",
   "be.error.unknownTrainingIntensity",
   "be.error.unknownTrainingSchedule",

@@ -9,6 +9,50 @@ use crate::game::Game;
 use domain::league::{Fixture, League, MatchResult};
 use domain::news::NewsArticle;
 
+/// An answer's effect on the squad. A brief answer makes no draw, so it must not
+/// advance the seeded sequence for later answers or the article.
+pub struct PressReaction {
+    squad: Option<std::ops::RangeInclusive<i16>>,
+    player: std::ops::RangeInclusive<i16>,
+}
+
+impl PressReaction {
+    pub fn for_answer(response_id: &str) -> Result<Self, &'static str> {
+        let squad = match response_id {
+            "humble" | "fair" | "positive" | "focused" | "grateful" | "patience" | "appreciate"
+            | "understand" => Some(1..=3),
+            "confident" | "ambitious" | "shared" => Some(2..=5),
+            "defiant" | "frustrated" => Some(-2..=2),
+            "curt" | "evasive" => Some(-3..=0),
+            "accept" | "detailed" | "apologize" => Some(0..=2),
+            "deflect" => Some(-1..=1),
+            "praise" => Some(3..=6),
+            "demanding" => Some(-2..=3),
+            "brief" => None,
+            _ => return Err("be.error.liveMatch.unknownPressAnswer"),
+        };
+        let player = match response_id {
+            "praise" => 4..=8,
+            "demanding" => -3..=4,
+            "deflect" => -2..=1,
+            _ => 0..=3,
+        };
+        Ok(Self { squad, player })
+    }
+
+    pub fn squad_change(&self, rng: &mut impl rand::Rng) -> i16 {
+        use rand::RngExt;
+        self.squad
+            .clone()
+            .map_or(0, |range| rng.random_range(range))
+    }
+
+    pub fn player_change(&self, rng: &mut impl rand::Rng) -> i16 {
+        use rand::RngExt;
+        rng.random_range(self.player.clone())
+    }
+}
+
 const ID_PREFIX: &str = "press_conf_";
 
 /// The id of the article about `team_id`'s conference after `fixture`. The club is in it because a

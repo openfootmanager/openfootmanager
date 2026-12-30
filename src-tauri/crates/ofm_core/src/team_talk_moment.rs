@@ -16,6 +16,25 @@ pub const NOT_AT_A_BREAK_ERROR: &str = "be.error.teamTalk.notAtABreak";
 /// The team talk of this moment has been given.
 pub const ALREADY_GIVEN_ERROR: &str = "be.error.teamTalk.alreadyGiven";
 
+/// Only a recognised tone may claim a talk. Keep its exact spelling in seeds and treatment history.
+#[derive(Clone, Copy)]
+pub struct TeamTalkTone<'a>(&'a str);
+
+impl<'a> TeamTalkTone<'a> {
+    pub fn parse(name: &'a str) -> Result<Self, &'static str> {
+        match name {
+            "calm" | "motivational" | "assertive" | "aggressive" | "praise" | "disappointed" => {
+                Ok(Self(name))
+            }
+            _ => Err("be.error.teamTalk.unknownTone"),
+        }
+    }
+
+    pub fn name(self) -> &'a str {
+        self.0
+    }
+}
+
 /// A moment a talk may be given in: its identity (one talk per key) and how the match stands for
 /// the user's side.
 #[derive(Debug, Clone, PartialEq, Eq)]
