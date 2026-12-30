@@ -283,7 +283,7 @@
       "targetSinceTakeover": "Objetivo: {{points}} puntos de los {{games}} partidos que quedaban cuando llegaste",
       "progress": "Ahora {{place}} de {{clubs}} · {{points}} pts en {{played}} jugados · quedan {{remaining}}",
       "progressNoPlace": "{{points}} pts en {{played}} jugados · quedan {{remaining}}",
-      "notStarted": "La temporada aún no ha empezado: no se juzga nada antes del primer partido.",
+      "notStarted": "El primer partido que cubre este objetivo aún está por jugarse.",
       "nothingJudged": "Aún no se ha juzgado ningún partido.",
       "onCourse": "En el buen camino",
       "offCourse": "Por debajo del ritmo",

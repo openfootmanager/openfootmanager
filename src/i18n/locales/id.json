@@ -283,7 +283,7 @@
       "targetSinceTakeover": "Target: {{points}} poin dari {{games}} laga yang tersisa saat kamu mengambil alih",
       "progress": "Kini {{place}} dari {{clubs}} · {{points}} poin dari {{played}} laga · sisa {{remaining}}",
       "progressNoPlace": "{{points}} poin dari {{played}} laga · sisa {{remaining}}",
-      "notStarted": "Musim belum dimulai: tidak ada yang dinilai sebelum laga pertama.",
+      "notStarted": "Laga pertama yang dihitung untuk target ini belum dimainkan.",
       "nothingJudged": "Belum ada laga yang dinilai.",
       "onCourse": "Sesuai jalur",
       "offCourse": "Di bawah target",

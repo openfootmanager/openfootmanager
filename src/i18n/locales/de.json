@@ -283,7 +283,7 @@
       "targetSinceTakeover": "Ziel: {{points}} Punkte aus den {{games}} Spielen, die bei deiner Übernahme noch übrig waren",
       "progress": "Aktuell {{place}} Platz von {{clubs}} · {{points}} Pkt. aus {{played}} Spielen · noch {{remaining}} zu spielen",
       "progressNoPlace": "{{points}} Pkt. aus {{played}} Spielen · noch {{remaining}} zu spielen",
-      "notStarted": "Die Saison hat noch nicht begonnen: Vor dem ersten Spiel wird nichts bewertet.",
+      "notStarted": "Das erste Spiel, für das dieses Ziel gilt, steht noch aus.",
       "nothingJudged": "Noch kein Spiel bewertet.",
       "onCourse": "Auf Kurs",
       "offCourse": "Nicht auf Kurs",

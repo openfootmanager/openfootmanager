@@ -283,7 +283,7 @@
       "targetSinceTakeover": "Cíl: bodů {{points}} ze zápasů, které zbývaly při vašem příchodu (počet: {{games}})",
       "progress": "Nyní {{place}} z {{clubs}} · bodů: {{points}}, odehráno: {{played}} · zbývá: {{remaining}}",
       "progressNoPlace": "Bodů: {{points}}, odehráno: {{played}} · zbývá: {{remaining}}",
-      "notStarted": "Sezóna ještě nezačala: před prvním zápasem se nic nehodnotí.",
+      "notStarted": "První zápas, kterého se tento cíl týká, se teprve odehraje.",
       "nothingJudged": "Zatím nebyl hodnocen žádný zápas.",
       "onCourse": "V plánu",
       "offCourse": "Mimo plán",

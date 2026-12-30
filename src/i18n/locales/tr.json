@@ -283,7 +283,7 @@
       "targetSinceTakeover": "Hedef: göreve geldiğinizde kalan {{games}} maçtan {{points}} puan",
       "progress": "Şu an {{clubs}} takım içinde {{place}} · {{played}} maçta {{points}} puan · {{remaining}} maç kaldı",
       "progressNoPlace": "{{played}} maçta {{points}} puan · {{remaining}} maç kaldı",
-      "notStarted": "Sezon henüz başlamadı: ilk maçtan önce hiçbir şey değerlendirilmez.",
+      "notStarted": "Bu hedefin kapsadığı ilk maç henüz oynanmadı.",
       "nothingJudged": "Henüz değerlendirilen maç yok.",
       "onCourse": "Hedef doğrultusunda",
       "offCourse": "Hedefin gerisinde",

@@ -58,7 +58,8 @@ function standing(overrides: Partial<ManagerStanding> = {}): ManagerStanding {
 function draw(
   view: BoardExpectationView | null,
   options: {
-    standing?: ManagerStanding;
+    /** Null for a standing that has not answered. */
+    standing?: ManagerStanding | null;
     objectives?: BoardObjective[];
     competitions?: NamedCompetition[];
   } = {},
@@ -66,12 +67,30 @@ function draw(
   return render(
     <HomeBoardCard
       expectation={view}
-      standing={options.standing ?? standing()}
+      standing={options.standing === undefined ? standing() : options.standing}
       objectives={options.objectives ?? []}
       satisfaction={40}
       competitions={options.competitions}
     />,
   );
+}
+
+function row(
+  objective_type: BoardObjective["objective_type"],
+  target: number,
+  met = false,
+): BoardObjective {
+  return { id: `obj_${objective_type}`, description: objective_type, target, objective_type, met };
+}
+
+/** The rows a mandate sets: its place, its points and its wins, all met or none. */
+function mandateRows(place: number, points: number, wins: number, met = false): BoardObjective[] {
+  return [
+    row("LeaguePosition", place, met),
+    row("LeaguePoints", points, met),
+    row("Wins", wins, met),
+    row("FinancialStability", 100, met),
+  ];
 }
 
 describe("HomeBoardCard", () => {
@@ -133,6 +152,27 @@ describe("HomeBoardCard", () => {
   });
 
   /**
+   * Given one point from a hard opening match, under a line of 1.0077 the guard reads off course
+   * When the card is drawn
+   * Then the points to reach read 1.1: rounded to the nearest they would read 1, the point the
+   *      club already has, under a verdict of off course
+   */
+  it("never gives a line the club has reached while it says off course", () => {
+    draw(
+      expectation({
+        pace: { judged: 1, earned: 1, expected: 1.1261, line: 1.0077, on_course: false },
+      }),
+    );
+
+    expect(screen.getByText("Off course")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "1 pts from 1 judged matches. On course from 1.1 pts; the board expected 1.1.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  /**
    * Given the guard reads the same matches on course
    * When the card is drawn
    * Then it says on course, and not off course
@@ -149,12 +189,14 @@ describe("HomeBoardCard", () => {
   });
 
   /**
-   * Given the edition before its first match, nothing judged
+   * Given the edition before its first match, nothing judged: a season's opening, or the gap
+   *       between the phases of a split season
    * When the card is drawn
-   * Then it shows the target and says nothing is judged yet, with no course verdict and no place:
-   *      either would be vacuous, the table being an order of clubs with no points
+   * Then it shows the target and says its first match is still to come, with no course verdict and
+   *      no place: either would be vacuous, the table being an order of clubs with no points. It
+   *      does not say the season has not started, which is untrue between two phases
    */
-  it("gives no verdict before the season starts", () => {
+  it("gives no verdict before the first match the target covers", () => {
     draw(
       expectation({
         in_play: false,
@@ -165,8 +207,9 @@ describe("HomeBoardCard", () => {
 
     expect(screen.getByText("Target: 5th or better, or 52 points")).toBeInTheDocument();
     expect(
-      screen.getByText("The season has not started yet: nothing is judged before the first match."),
+      screen.getByText("The first match this target covers is still to come."),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/has not started/)).not.toBeInTheDocument();
     expect(screen.getByText("0 pts from 0 played · 38 to play")).toBeInTheDocument();
     expect(screen.queryByText(/3rd of 20/)).not.toBeInTheDocument();
     expect(screen.queryByText("On course")).not.toBeInTheDocument();
@@ -250,6 +293,40 @@ describe("HomeBoardCard", () => {
   });
 
   /**
+   * Given a squad worth 52.4073 points, +1.14 for resources, -0.38 for the staff and a target of 48
+   * When the player opens the reasons
+   * Then the points listed add up to the 48 the target names, not to the 47.9 they make when each
+   *      is rounded by itself
+   */
+  it("lists reasons that add up to the target it names", () => {
+    draw(
+      expectation({
+        points_floor: 48,
+        requested_points: 53.1673,
+        basis: {
+          ovr_rank: 6,
+          clubs: 20,
+          squad_points: 52.4073,
+          last_season_points: 0,
+          ambition: [
+            { factor: "resources", points: 1.14 },
+            { factor: "staff", points: -0.38 },
+          ],
+          season_limit_points: 0,
+        },
+      }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Why the board expects this" }));
+
+    const listed = within(screen.getByRole("list"))
+      .getAllByRole("listitem")
+      .map((reason) => Number(/([+-]?[\d.]+) pts$/.exec(reason.textContent ?? "")?.[1]));
+    expect(listed).toEqual([52.4, 1.2, -0.4, -5.2]);
+    expect(listed.reduce((sum, points) => sum + points, 0)).toBeCloseTo(48, 9);
+  });
+
+  /**
    * Given a contract for the matches left whose parts came to more than those matches can give,
    *       held 1.2 points lower
    * When the player opens the reasons
@@ -297,30 +374,120 @@ describe("HomeBoardCard", () => {
   /**
    * Given the board's target answered and the standing still to come, or failed
    * When the card is drawn
-   * Then the target stands alone: its place and points rows are not drawn under it, since only the
-   *      standing says whether they repeat it
+   * Then the target stands alone: the mandate's saved rows, which repeat it, are not drawn under it
    */
   it("shows the target alone until the standing answers", () => {
-    render(
-      <HomeBoardCard
-        expectation={expectation()}
-        standing={null}
-        objectives={[
-          {
-            id: "obj_position",
-            description: "Finish in the top 5",
-            target: 5,
-            objective_type: "LeaguePosition",
-            met: false,
-          },
-        ]}
-        satisfaction={40}
-        competitions={undefined}
-      />,
-    );
+    draw(expectation(), { standing: null, objectives: mandateRows(5, 52, 15) });
 
     expect(screen.getByText("Target: 5th or better, or 52 points")).toBeInTheDocument();
-    expect(screen.queryByText("Finish in the top 5")).not.toBeInTheDocument();
+    expect(screen.queryByText("LeaguePosition")).not.toBeInTheDocument();
+    expect(screen.queryByText("In Progress")).not.toBeInTheDocument();
+  });
+
+  /**
+   * Given a takeover contract hoping for 6 wins from the matches left, whose saved row reads 10: the
+   *       4 the club already had, and those 6
+   * When the card is drawn
+   * Then it hopes for the 6: the target above it covers the matches left only
+   */
+  it("hopes for the wins of the matches a takeover target covers", () => {
+    draw(
+      expectation({
+        scope: "matches_left",
+        position_target: null,
+        points_floor: 21,
+        games: 18,
+        expected_wins: 6,
+      }),
+      { objectives: [row("LeaguePoints", 38), row("Wins", 10)] },
+    );
+
+    expect(screen.getByText("Hoped for, not judged: 6 league wins")).toBeInTheDocument();
+    expect(screen.queryByText(/10 league wins/)).not.toBeInTheDocument();
+  });
+
+  /**
+   * Given a split season between its phases: the saved rows are the first phase's, with 9 wins, and
+   *       the board already shows the second phase's target, with 7
+   * When the card is drawn
+   * Then it hopes for the 7 of the target it names
+   */
+  it("hopes for the wins of the phase whose target it names", () => {
+    draw(expectation({ in_play: false, points_floor: 28, games: 19, expected_wins: 7 }), {
+      objectives: mandateRows(5, 31, 9),
+    });
+
+    expect(screen.getByText("Target: 5th or better, or 28 points")).toBeInTheDocument();
+    expect(screen.getByText("Hoped for, not judged: 7 league wins")).toBeInTheDocument();
+    expect(screen.queryByText(/9 league wins/)).not.toBeInTheDocument();
+  });
+
+  /**
+   * Given a contract for so few matches that the board hopes for no win from them
+   * When the card is drawn
+   * Then it says nothing of wins
+   */
+  it("says nothing of wins when it hopes for none", () => {
+    draw(expectation({ expected_wins: 0 }), { objectives: mandateRows(5, 52, 0) });
+
+    expect(screen.queryByText(/league wins/)).not.toBeInTheDocument();
+  });
+
+  /**
+   * Given a mandate season whose edition is over while another division still plays, so the board
+   *       has no target to show, and a club asked for 1st or 48 points that came 2nd on its points:
+   *       the board marks both rows met
+   * When the card is drawn
+   * Then the two are one target with no status of its own, so a club in 2nd is not told it finished
+   *      1st; the wins are a note with no badge; and the backend's count says the target is met
+   */
+  it("keeps a finished mandate one target, with no status on its place", () => {
+    draw(null, {
+      standing: standing({ demands: { met: 1, total: 1, wage_budget_kept: true } }),
+      objectives: mandateRows(1, 48, 13, true),
+    });
+
+    expect(screen.getByText("Target: 1st or better, or 48 points")).toBeInTheDocument();
+    expect(screen.getByText("Hoped for, not judged: 13 league wins")).toBeInTheDocument();
+    expect(screen.queryByText("LeaguePosition")).not.toBeInTheDocument();
+    expect(screen.queryByText("Met")).not.toBeInTheDocument();
+    expect(screen.getByText("1/1 objectives met — Board satisfaction: 40%")).toBeInTheDocument();
+    expect(screen.getByText("Wage budget kept")).toBeInTheDocument();
+  });
+
+  /**
+   * Given a mandate season with the board's target still to come, or failed, and the standing
+   *       answered or not
+   * When the card is drawn
+   * Then the saved rows are one target, points alone for a takeover, and nothing has a badge
+   */
+  it("shows a mandate's saved rows as one target while the board's view is missing", () => {
+    const { unmount } = draw(null, { standing: null, objectives: mandateRows(5, 52, 15) });
+    expect(screen.getByText("Target: 5th or better, or 52 points")).toBeInTheDocument();
+    expect(screen.queryByText("In Progress")).not.toBeInTheDocument();
+    unmount();
+
+    draw(null, { objectives: [row("LeaguePoints", 38), row("Wins", 10)] });
+    expect(screen.getByText("Target: 38 points")).toBeInTheDocument();
+    expect(screen.queryByText("In Progress")).not.toBeInTheDocument();
+  });
+
+  /**
+   * Given an older save still on the objectives it was given, with the next edition's mandate
+   *       already set
+   * When the card is drawn
+   * Then its objectives stay listed and counted, each a demand of the season under way
+   */
+  it("keeps an older save's objectives beside the next season's target", () => {
+    draw(expectation({ in_play: false }), {
+      standing: standing({ demands: { met: 1, total: 2, wage_budget_kept: null } }),
+      objectives: [row("LeaguePosition", 8), row("Wins", 14, true)],
+    });
+
+    expect(screen.getByText("LeaguePosition")).toBeInTheDocument();
+    expect(screen.getByText("Met")).toBeInTheDocument();
+    expect(screen.queryByText(/Hoped for/)).not.toBeInTheDocument();
+    expect(screen.getByText("1/2 objectives met — Board satisfaction: 40%")).toBeInTheDocument();
   });
 
   /**
@@ -427,7 +594,7 @@ describe("HomeBoardCard", () => {
    * When the card is drawn
    * Then the target line is the one demand: the place and points rows are not drawn again as two
    *      more, there is no one-of-one count beside the verdict, only the board's satisfaction, and
-   *      the wins are a note that says they are not judged, with no "In progress" badge (14 Dec
+   *      the wins are a note that says they are not judged, with no "In Progress" badge (14 Dec
    *      ruling: place and points are one demand, wins are not judged)
    */
   it("draws a mandate's target once, with its wins as a milestone and not a demand", () => {
@@ -457,7 +624,7 @@ describe("HomeBoardCard", () => {
     expect(screen.queryByText("Reach at least 52 league points")).not.toBeInTheDocument();
     expect(screen.getByText("Hoped for, not judged: 15 league wins")).toBeInTheDocument();
     expect(screen.queryByText("Milestone: 15 league wins")).not.toBeInTheDocument();
-    expect(screen.queryByText("In progress")).not.toBeInTheDocument();
+    expect(screen.queryByText("In Progress")).not.toBeInTheDocument();
     expect(screen.queryByText(/objectives met/)).not.toBeInTheDocument();
     expect(screen.getByText("Board satisfaction: 40%")).toBeInTheDocument();
   });

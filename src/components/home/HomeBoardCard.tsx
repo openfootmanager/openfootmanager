@@ -1,5 +1,5 @@
 import { AlertTriangle, CheckCircle2, ChevronDown, Circle } from "lucide-react";
-import { type JSX, type ReactNode, useId, useState } from "react";
+import { type JSX, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { localizeCompetitionName, type NamedCompetition } from "../../lib/competitionName";
@@ -9,14 +9,15 @@ import type { BoardExpectationView } from "../../store/generated/BoardExpectatio
 import type { ExpectationBasis } from "../../store/generated/ExpectationBasis";
 import type { ManagerStanding } from "../../store/generated/ManagerStanding";
 import { Badge, Card, CardBody, CardHeader } from "../ui";
-import { BOARD_CARD_ID } from "./boardCardId";
+import { BOARD_CARD_ID, hasBoardCard } from "./boardCardId";
+import { partsToOneDecimal, pointsToReach } from "./boardPoints";
 
 interface HomeBoardCardProps {
   /** The board's target and the user's progress (`get_board_expectation`); null with no mandate. */
   expectation: BoardExpectationView | null;
   /** The board's warning and what it blames (`get_manager_standing`); null until it answers. */
   standing: ManagerStanding | null;
-  /** An older save's objectives, already translated. */
+  /** The season's saved objectives, already translated: an older save's, or a mandate's rows. */
   objectives: BoardObjective[];
   satisfaction: number;
   /** The game's competitions, for the target's league name in the player's language. */
@@ -26,10 +27,21 @@ interface HomeBoardCardProps {
 type Translate = ReturnType<typeof useTranslation>["t"];
 
 /**
- * The objective type a mandate sets as a milestone: shown, never judged (14 Dec ruling). A
- * mandate sets no goals row until a goals link is fitted (design §7).
+ * The saved row of a kind among a mandate's: its place and points are one target, met by either,
+ * and its wins a milestone, never judged (14 Dec ruling).
  */
-const MILESTONE_TYPE: BoardObjective["objective_type"] = "Wins";
+function rowOf(objectives: BoardObjective[], type: BoardObjective["objective_type"]) {
+  return objectives.find((objective) => objective.objective_type === type);
+}
+
+/**
+ * Whether the objectives were set from a mandate: only a mandate sets a points row
+ * (`board_objectives::set_from_a_mandate`). Read from the rows so it is known before the backend
+ * has answered, and when it cannot.
+ */
+function setFromAMandate(objectives: BoardObjective[]): boolean {
+  return rowOf(objectives, "LeaguePoints") !== undefined;
+}
 
 interface NumberWords {
   points: (value: number) => string;
@@ -98,7 +110,7 @@ function CourseVerdict({ view, words }: { view: BoardExpectationView; words: Num
         {t("home.board.pace", {
           earned: view.pace.earned,
           judged: view.pace.judged,
-          line: words.points(view.pace.line),
+          line: words.points(pointsToReach(view.pace.line)),
           expected: words.points(view.pace.expected),
         })}
       </p>
@@ -106,9 +118,64 @@ function CourseVerdict({ view, words }: { view: BoardExpectationView; words: Num
   );
 }
 
-/** One reason. Points are shown to one decimal, so a part that rounds to nothing is no reason. */
-function Reason({ points, children }: { points: number; children: ReactNode }) {
-  return Math.round(points * 10) === 0 ? null : <li>{children}</li>;
+interface Reason {
+  id: string;
+  points: number;
+  /** The reason in words, worth `points`. */
+  say: (points: number) => string;
+}
+
+/**
+ * The reasons for the target, each worth points to one decimal that still add up to it. One worth
+ * nothing is no reason and is left out, all but the squad's own worth.
+ */
+function reasonLines(
+  basis: ExpectationBasis,
+  margin: number,
+  words: NumberWords,
+  t: Translate,
+): { id: string; text: string }[] {
+  const reasons: Reason[] = [
+    {
+      id: "squad",
+      points: basis.squad_points,
+      say: (points) =>
+        t("home.board.whyRank", {
+          rank: basis.ovr_rank,
+          clubs: basis.clubs,
+          points: words.points(points),
+        }),
+    },
+    {
+      id: "last_season",
+      points: basis.last_season_points,
+      say: (points) => t("home.board.whyLastSeason", { points: words.signed(points) }),
+    },
+    ...basis.ambition.map((contribution) => ({
+      id: contribution.factor,
+      points: contribution.points,
+      say: (points: number) =>
+        t("home.board.whyFactor", {
+          factor: t(`home.board.factor.${contribution.factor}`),
+          points: words.signed(points),
+        }),
+    })),
+    {
+      id: "season_limit",
+      points: basis.season_limit_points,
+      say: (points) => t("home.board.whySeasonLimit", { points: words.signed(points) }),
+    },
+    {
+      id: "margin",
+      points: margin,
+      say: (points) => t("home.board.whyMargin", { points: words.signed(points) }),
+    },
+  ];
+  const shown = partsToOneDecimal(reasons.map((reason) => reason.points));
+  return reasons
+    .map(({ id, say }, index) => ({ id, points: shown[index], say }))
+    .filter(({ id, points }) => id === "squad" || points !== 0)
+    .map(({ id, points, say }) => ({ id, text: say(points) }));
 }
 
 /**
@@ -149,36 +216,15 @@ function BoardReasons({
         hidden={!open}
         className="flex flex-col gap-1 text-caption text-fg"
       >
-        <li>
-          {t("home.board.whyRank", {
-            rank: basis.ovr_rank,
-            clubs: basis.clubs,
-            points: words.points(basis.squad_points),
-          })}
-        </li>
-        <Reason points={basis.last_season_points}>
-          {t("home.board.whyLastSeason", { points: words.signed(basis.last_season_points) })}
-        </Reason>
-        {basis.ambition.map((contribution) => (
-          <Reason key={contribution.factor} points={contribution.points}>
-            {t("home.board.whyFactor", {
-              factor: t(`home.board.factor.${contribution.factor}`),
-              points: words.signed(contribution.points),
-            })}
-          </Reason>
+        {reasonLines(basis, margin, words, t).map((reason) => (
+          <li key={reason.id}>{reason.text}</li>
         ))}
-        <Reason points={basis.season_limit_points}>
-          {t("home.board.whySeasonLimit", { points: words.signed(basis.season_limit_points) })}
-        </Reason>
-        <Reason points={margin}>
-          {t("home.board.whyMargin", { points: words.signed(margin) })}
-        </Reason>
       </ul>
     </div>
   );
 }
 
-/** What the board blames while a warning stands, as its letter did; nothing with no warning. */
+/** What the board blames now, while a warning stands; nothing with no warning. */
 function WarningCauseLine({ standing }: { standing: ManagerStanding | null }) {
   const { t } = useTranslation();
   if (standing === null || standing.warning === "none") {
@@ -242,16 +288,33 @@ function WageBudgetLine({ kept }: { kept: boolean }) {
  * A mandate's wins: a milestone the board would like to see and never judges, so a muted note
  * that says so, with no badge or icon that would make it read as a demand.
  */
-function Milestones({ milestones }: { milestones: BoardObjective[] }) {
+function WinsMilestone({ wins }: { wins: number }) {
   const { t } = useTranslation();
+  if (wins === 0) {
+    return null;
+  }
   return (
-    <div className="flex flex-col gap-1">
-      {milestones.map((milestone) => (
-        <p key={milestone.id} className="text-caption text-fg-muted">
-          {t("home.board.winsMilestone", { target: milestone.target })}
-        </p>
-      ))}
-    </div>
+    <p className="text-caption text-fg-muted">{t("home.board.winsMilestone", { target: wins })}</p>
+  );
+}
+
+/**
+ * A mandate's target from its saved rows, for when the board's own view of it is missing: not
+ * answered yet, failed, or the edition is over while others play on. One target with no status of
+ * its own: the rows say a club that met it by its points also met its place, and the backend's
+ * count below says whether it is met.
+ */
+function SavedTarget({ objectives }: { objectives: BoardObjective[] }) {
+  const { t, i18n } = useTranslation();
+  const words = numberWords(i18n.language, t);
+  const place = rowOf(objectives, "LeaguePosition")?.target;
+  const points = rowOf(objectives, "LeaguePoints")?.target;
+  return (
+    <p className="text-body font-heading font-bold text-fg">
+      {place === undefined
+        ? t("home.board.targetPoints", { points })
+        : t("home.board.targetPlace", { place: words.place(place), points })}
+    </p>
   );
 }
 
@@ -291,28 +354,21 @@ export default function HomeBoardCard({
   competitions,
 }: HomeBoardCardProps): JSX.Element | null {
   const { t } = useTranslation();
-  if (!expectation && objectives.length === 0) {
+  if (!hasBoardCard(expectation, objectives)) {
     return null;
   }
-  // The backend counts a mandate season's target alone and reports the wage budget apart; on
-  // older objectives it is one of the demands, and stays a row like the others.
+  const fromAMandate = setFromAMandate(objectives);
+  // Objectives set before the mandates are each a demand, listed even beside the next edition's
+  // mandate. A mandate's rows are its one target, which the summary states.
+  const olderObjectives = fromAMandate ? [] : objectives;
+  // The board's own view covers the target it shows; the saved rows are season totals, the matches
+  // before a takeover included, and may be an earlier phase's of a split season.
+  const winsHopedFor = expectation
+    ? expectation.expected_wins
+    : (rowOf(objectives, "Wins")?.target ?? 0);
+  // The verdict says more than a one-of-one count would, so it stands without one.
+  const countsDemands = expectation === null || olderObjectives.length > 0;
   const wageBudgetKept = standing?.demands.wage_budget_kept ?? null;
-  const mandateSeason = wageBudgetKept !== null;
-  // A mandate's place and points rows are its one target, which the summary already states;
-  // drawn again they would read as two more demands, and a one-of-one count says less than the
-  // verdict, so the board's satisfaction stands alone. Its wins are a milestone, not judged.
-  const summarised = mandateSeason && expectation !== null;
-  // Until the standing answers, whether the rows repeat the target is not known, so none is drawn.
-  const awaitingStanding = expectation !== null && standing === null;
-  const targetRows =
-    summarised || awaitingStanding
-      ? []
-      : objectives.filter(
-          (objective) => !mandateSeason || objective.objective_type !== "FinancialStability",
-        );
-  const milestones = summarised
-    ? objectives.filter((objective) => objective.objective_type === MILESTONE_TYPE)
-    : [];
   return (
     <section
       id={BOARD_CARD_ID}
@@ -331,21 +387,27 @@ export default function HomeBoardCard({
                 competitions={competitions}
               />
             ) : (
-              <WarningCauseLine standing={standing} />
+              <>
+                {fromAMandate && <SavedTarget objectives={objectives} />}
+                <WarningCauseLine standing={standing} />
+              </>
             )}
-            {targetRows.length > 0 && <ObjectiveRows objectives={targetRows} />}
-            {milestones.length > 0 && <Milestones milestones={milestones} />}
+            {olderObjectives.length > 0 ? (
+              <ObjectiveRows objectives={olderObjectives} />
+            ) : (
+              <WinsMilestone wins={winsHopedFor} />
+            )}
           </div>
           {standing && (
             <div className="mt-3 flex flex-col gap-1.5 border-t border-line pt-2">
               <p className="text-caption text-fg-subtle">
-                {summarised
-                  ? t("home.board.satisfaction", { pct: satisfaction })
-                  : t("home.objectivesMet", {
+                {countsDemands
+                  ? t("home.objectivesMet", {
                       done: standing.demands.met,
                       total: standing.demands.total,
                       pct: satisfaction,
-                    })}
+                    })
+                  : t("home.board.satisfaction", { pct: satisfaction })}
               </p>
               {wageBudgetKept !== null && <WageBudgetLine kept={wageBudgetKept} />}
             </div>

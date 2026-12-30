@@ -283,7 +283,7 @@
       "targetSinceTakeover": "目标：在你接手时剩余的 {{games}} 场比赛中拿到 {{points}} 分",
       "progress": "目前 {{clubs}} 队中排{{place}} · {{played}} 场得 {{points}} 分 · 还剩 {{remaining}} 场",
       "progressNoPlace": "{{played}} 场得 {{points}} 分 · 还剩 {{remaining}} 场",
-      "notStarted": "赛季尚未开始：首场比赛前不作任何评判。",
+      "notStarted": "该目标涵盖的首场比赛尚未进行。",
       "nothingJudged": "尚无评判过的比赛。",
       "onCourse": "进度达标",
       "offCourse": "进度落后",

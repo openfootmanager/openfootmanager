@@ -283,7 +283,7 @@
       "targetSinceTakeover": "Meta: {{points}} pontos nos {{games}} jogos que restavam quando você assumiu",
       "progress": "Agora {{place}} de {{clubs}} · {{points}} pts em {{played}} jogos · faltam {{remaining}}",
       "progressNoPlace": "{{points}} pts em {{played}} jogos · faltam {{remaining}}",
-      "notStarted": "A temporada ainda não começou: nada é avaliado antes do primeiro jogo.",
+      "notStarted": "O primeiro jogo que vale para esta meta ainda não foi disputado.",
       "nothingJudged": "Nenhum jogo avaliado ainda.",
       "onCourse": "No caminho certo",
       "offCourse": "Abaixo do ritmo",
