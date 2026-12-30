@@ -1198,18 +1198,17 @@ mod tests {
         fingerprint(&game)
     }
 
-    /// Given a loan offer and its notice, when only the generated id changes,
-    /// then the replay agrees but still distinguishes a different wage share or notice target.
-    #[test]
-    fn a_loan_offer_replays_with_its_terms_and_its_notice() {
+    /// The lines of a player with one loan offer, whose id is `offer_id` and whose borrower pays
+    /// `share` percent, and of the notice about the offer `notice_id`.
+    fn loan_offer_and_notice(offer_id: &str, notice_id: &str, share: u8) -> (String, String) {
         let mut game = built();
         game.players[0].loan_offers = vec![domain::player::LoanOffer {
-            id: RANDOM_A.into(),
+            id: offer_id.into(),
             from_team_id: "borrower".into(),
             parent_team_id: "parent".into(),
             start_date: "2033-07-02".into(),
             end_date: "2034-01-01".into(),
-            wage_contribution_pct: 40,
+            wage_contribution_pct: share,
             buy_option_fee: None,
             last_manager_wage_contribution_pct: None,
             last_manager_end_date: None,
@@ -1223,21 +1222,40 @@ mod tests {
             closed_on: None,
         }];
         let mut notice = a_message("Loan", "Offer", "Assistant");
-        let mut read = |offer_id: &str, notice_id: &str, share| {
-            let offer = &mut game.players[0].loan_offers[0];
-            offer.id = offer_id.into();
-            offer.wage_contribution_pct = share;
-            notice.id = format!("loan_offer_{notice_id}");
-            let mut ids = super::Ids::of(&game);
-            (
-                super::player_line(&game.players[0], &mut ids),
-                super::message_line(&notice, &mut ids),
-            )
-        };
-        let first = read(RANDOM_A, RANDOM_A, 40);
-        assert_eq!(first, read(RANDOM_B, RANDOM_B, 40));
-        assert_ne!(first, read(RANDOM_B, RANDOM_B, 60));
-        assert_ne!(first, read(RANDOM_B, RANDOM_A, 40));
+        notice.id = format!("loan_offer_{notice_id}");
+        let mut ids = super::Ids::of(&game);
+        (
+            super::player_line(&game.players[0], &mut ids),
+            super::message_line(&notice, &mut ids),
+        )
+    }
+
+    /// Given a loan offer and its notice, when only the random id of the offer changes, then it is
+    /// the same world.
+    #[test]
+    fn the_random_id_of_a_loan_offer_is_not_a_difference() {
+        assert_eq!(
+            loan_offer_and_notice(RANDOM_A, RANDOM_A, 40),
+            loan_offer_and_notice(RANDOM_B, RANDOM_B, 40)
+        );
+    }
+
+    /// Given a loan offer, when the borrower pays another share of the wage, then the worlds differ.
+    #[test]
+    fn a_loan_offers_wage_share_is_a_difference() {
+        assert_ne!(
+            loan_offer_and_notice(RANDOM_A, RANDOM_A, 40),
+            loan_offer_and_notice(RANDOM_B, RANDOM_B, 60)
+        );
+    }
+
+    /// Given a loan offer, when its notice is about another offer, then the worlds differ.
+    #[test]
+    fn which_loan_offer_a_notice_is_about_is_a_difference() {
+        assert_ne!(
+            loan_offer_and_notice(RANDOM_A, RANDOM_A, 40),
+            loan_offer_and_notice(RANDOM_B, RANDOM_A, 40)
+        );
     }
 
     /// Given two bids whose ids are minted at random, a letter about the first, and both announced
