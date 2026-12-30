@@ -171,7 +171,7 @@ A request a screen sends can arrive after another career has been installed (a l
 an agent switching careers). So every screen command that changes the active game carries the
 career token the screen was given, and the check is made **inside the write**:
 
-- `Game::career_token` is stamped by `install_career` (from `StateManager::next_career_token`, never
+- `Game::career_token` is stamped by `install_career_locked` (from `StateManager::next_career_token`, never
   repeated, never 0) and travels to the screen with the game. It is not saved. A live match carries
   its career's token too (`LiveMatchSession::career_token`).
 - `ofm_core::state::Career` is `Active` (an agent or in-process caller acting on whichever career is
@@ -220,7 +220,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `list_world_databases` | — | `Vec<WorldDatabaseInfo>` | Scan for available world databases |
 | `start_new_game` | first_name, last_name, dob, nationality, startup_options?, world_source?, competition_definitions_json?, package_ids? | — | Create game, generate or load world |
 | `validate_manager_dob` | dob, start_year, start_phase | `Option<String>` | The translation key of what is wrong with a manager's date of birth on the day a generated-world career opens (1 June in a World Cup summer, else 1 July, plus 120 days mid-season), or null. The one age rule `start_new_game` applies; the create-manager form shows the answer. A historical package can set its own opening date, so `start_new_game` still has the last word |
-| `select_team` | team_id, active_region_ids?, active_competition_ids? | `Game` | Put the manager in charge of a club and open the career (`ofm_core::career::begin_career`): the chosen club's region and competitions are always simulated, plus the regions and competitions named here. Saves the career at once, into the loaded save or a new one, and installs it. Refused with `be.error.teamNotFound` for an id no club has; the active game is left as it was on a refusal |
+| `select_team` | team_id, active_region_ids?, active_competition_ids? | `Game` | Put the manager in charge of a club and open the career (`ofm_core::career::begin_career`): the chosen club's region and competitions are always simulated, plus the regions and competitions named here. Saves the career at once, into the loaded save or a new one, and installs it. An unknown club gives `be.error.teamNotFound`. An open match gives `be.error.liveMatch.inProgress` before any save or change to the career |
 | `get_active_game` | — | `GameStateData` | Get current game state |
 | `get_career_stage` | — | `awaitingClub` \| `unemployed` \| `employed` | Decided in Rust (`career_stage`): a manager with no club who has never held one is awaiting a club, so the menu and dashboard send them to team selection; a sacked manager stays on the dashboard |
 | `advance_time` | career_token | `Game` | Advance one day |
@@ -357,7 +357,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `delete_message` | message_id, career_token | `Vec<InboxMessage>` | Delete one message |
 | `delete_messages` | message_ids, career_token | `Vec<InboxMessage>` | Delete several messages |
 | `clear_old_messages` | career_token | `Vec<InboxMessage>` | Delete read messages older than 14 days, keeping any with an action still to answer |
-| `resolve_message_action` | message_id, action_id, option_id?, career_token | `{game, effect, effect_i18n_key, effect_i18n_params}` | Answer a message's action. With an option, the player, random event, job offer or youth recruitment handler that owns it applies its effect. A message not yet visible or not there, or an unknown action, is `be.error.actionNotFound`; an answered one is `be.error.actionAlreadyResolved`; a choice answered without one of its own options is `be.error.actionOptionRequired` |
+| `resolve_message_action` | message_id, action_id, option_id?, career_token | `{game, effect, effect_i18n_key, effect_i18n_params}` | Answer a message's action. During a match, accepting a job offer returns `be.error.liveMatch.inProgress` and leaves the offer open. Declines and other replies still work. With an option, the player, random event, job offer or youth recruitment handler that owns it applies its effect. A message not yet visible or not there, or an unknown action, is `be.error.actionNotFound`; an answered one is `be.error.actionAlreadyResolved`; a choice answered without one of its own options is `be.error.actionOptionRequired` |
 | `get_news_feed` | query (`{}`) | `NewsFeed` | The news articles dated today or earlier, the names of the clubs they mention, and the user's league name |
 
 ### Club and Finance Commands
@@ -401,7 +401,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | Command | Parameters | Returns | Description |
 |---------|-----------|---------|-------------|
 | `get_available_jobs` | — | `Vec<JobOpportunity>` | Up to 4 clubs without a manager, best reputation first: for a manager out of work, those within his reputation's reach; for one in a job, only clubs that are a step up |
-| `apply_for_job` | team_id, career_token | `{result, game}` | Apply for a vacant club's job. `result` is `hired`, `rejected`, `invalid_team` (no such club, or it has a manager), `same_team` or `not_better_club`. The chance of being hired falls as the club's reputation rises above the manager's |
+| `apply_for_job` | team_id, career_token | `{result, game}` | Apply for a vacant club's job. An open match gives `be.error.liveMatch.inProgress` without recording an application. Otherwise `result` is `hired`, `rejected`, `invalid_team` (no such club, or it has a manager), `same_team` or `not_better_club`. The chance of being hired falls as the club's reputation rises above the manager's |
 
 ### Packages and World Commands
 
