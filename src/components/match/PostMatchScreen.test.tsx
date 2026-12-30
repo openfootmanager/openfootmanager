@@ -447,12 +447,14 @@ describe("PostMatchScreen", (): void => {
         />
       </ThemeProvider>,
     );
-    fireEvent.click(screen.getByText("match.teamTalkOptions.calm.label"));
-    fireEvent.click(screen.getByText("match.deliverTeamTalk"));
+    fireEvent.click(screen.getByRole("button", { name: /match\.teamTalkOptions\.calm\.label/ }));
+    fireEvent.click(screen.getByRole("button", { name: /match\.deliverTeamTalk/ }));
     const level = await screen.findByTitle("common.morale · 82 · tactics.moraleLevels.poor");
     expect(level).toHaveClass("text-tone-low");
     expect(level.closest("tr")?.querySelector(".bg-tone-low-solid")).toBeInTheDocument();
     expect(screen.getByText("-8")).toBeInTheDocument();
+    const table = level.closest("table") as HTMLTableElement;
+    expect(table.tBodies[0].rows[0].cells).toHaveLength(table.tHead?.rows[0].cells.length ?? 0);
   });
 
   it("calls onFinish when manager clicks Skip", (): void => {

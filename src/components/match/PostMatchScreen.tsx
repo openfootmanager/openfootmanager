@@ -514,9 +514,6 @@ export default function PostMatchScreen({
                               <td className="px-3 py-2 text-right whitespace-nowrap">
                                 <MoraleValue value={r.new_morale} showWord />
                               </td>
-                              <td className="px-3 py-2 text-right text-gray-500 dark:text-gray-400 tabular-nums font-heading">
-                                {r.new_morale}
-                              </td>
                             </tr>
                           ))}
                         </tbody>
