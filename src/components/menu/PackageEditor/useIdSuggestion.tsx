@@ -21,9 +21,11 @@ export function useIdSuggestion(
     if (!enabled || manual) return;
     let cancelled = false;
     apply("");
-    setFailed(false);
     setPending(Boolean(name.trim()));
-    if (!name.trim()) return;
+    if (!name.trim()) {
+      setFailed(false);
+      return;
+    }
     suggestPackageId(name)
       .then((value) => {
         if (cancelled) return;

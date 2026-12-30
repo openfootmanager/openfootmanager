@@ -79,6 +79,28 @@ it("resumes a pending suggestion when a draft reopens", async () => {
   expect(screen.getByLabelText("worldEditor.confederationId")).toHaveValue("draft");
 });
 
+/** Given an empty suggestion, when another name is pending, then the same
+ * alert stays mounted until a usable answer arrives or the name is cleared. */
+it("keeps a single alert across empty suggestions", async () => {
+  render(<Host />);
+  const name = "worldEditor.confederationName";
+  vi.mocked(invoke).mockResolvedValueOnce("").mockResolvedValueOnce("").mockResolvedValueOnce("a");
+  change(name, "東");
+  const alert = await screen.findByRole("alert");
+  change(name, "東京");
+  expect(screen.getByRole("alert")).toBe(alert);
+  await act(async () => Promise.resolve());
+  expect(screen.getByRole("alert")).toBe(alert);
+  change(name, "東京 A");
+  await screen.findByDisplayValue("a");
+  expect(screen.queryByRole("alert")).toBeNull();
+  vi.mocked(invoke).mockResolvedValueOnce("");
+  change(name, "東京");
+  await screen.findByRole("alert");
+  change(name, "");
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
 /** Given a failed lookup, when the author enters an id manually, then the alert clears. */
 it("reports a failed suggestion until the author supplies an id", async () => {
   render(<Host />);
