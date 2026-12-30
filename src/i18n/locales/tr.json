@@ -825,6 +825,10 @@
     }
   },
   "tactics": {
+    "injuredStarters": {
+      "notice": "Sakat ama hâlâ kayıtlı kadronda: {{injured}}. Yerine oynayan: {{replacements}}.",
+      "keepLineup": "Bu kadroyu koru"
+    },
     "formationStyle": "Diziliş ve Stil",
     "formation": "Diziliş",
     "playStyle": "Oyun stili",

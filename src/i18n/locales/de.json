@@ -825,6 +825,10 @@
     "sendToBench": "Auf die Bank"
   },
   "tactics": {
+    "injuredStarters": {
+      "notice": "Verletzt, aber noch in deiner gespeicherten Aufstellung: {{injured}}. Stattdessen spielt: {{replacements}}.",
+      "keepLineup": "Aufstellung übernehmen"
+    },
     "formationStyle": "Formation & Stil",
     "formation": "Formation",
     "playStyle": "Spielweise",

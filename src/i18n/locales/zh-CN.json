@@ -825,6 +825,10 @@
     "sendToBench": "放到替补席"
   },
   "tactics": {
+    "injuredStarters": {
+      "notice": "已受伤但仍在保存的首发阵容中：{{injured}}。替代出场：{{replacements}}。",
+      "keepLineup": "保留此阵容"
+    },
     "formationStyle": "阵型与风格",
     "formation": "阵型",
     "playStyle": "比赛风格",

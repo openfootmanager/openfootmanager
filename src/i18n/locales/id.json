@@ -825,6 +825,10 @@
     }
   },
   "tactics": {
+    "injuredStarters": {
+      "notice": "Cedera tetapi masih ada di susunan tersimpan: {{injured}}. Bermain sebagai pengganti: {{replacements}}.",
+      "keepLineup": "Pakai susunan ini"
+    },
     "formationStyle": "Formasi & Gaya",
     "formation": "Formasi",
     "playStyle": "Gaya bermain",

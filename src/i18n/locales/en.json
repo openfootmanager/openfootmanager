@@ -825,6 +825,10 @@
     }
   },
   "tactics": {
+    "injuredStarters": {
+      "notice": "Injured but still in your saved lineup: {{injured}}. Playing instead: {{replacements}}.",
+      "keepLineup": "Keep this lineup"
+    },
     "formationStyle": "Formation & Style",
     "formation": "Formation",
     "playStyle": "Play style",

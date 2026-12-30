@@ -23,6 +23,7 @@ import {
   buildTacticsRoster,
   countOutOfPositionPlayers,
   findTacticsPresetBySetup,
+  injuredStartersCover,
 } from "./TacticsTab.helpers";
 import { resolveEffectiveMatchRoles } from "./TacticsRoles.helpers";
 import { isMatchDayEligible } from "../../lib/playerSquad";
@@ -142,6 +143,17 @@ export function useTacticsLineup({ gameState, onGameUpdate, onWriteError }: UseT
     persistStartingXI: writes.persistStartingXI,
   });
 
+  // Not while a save is out: the eleven shown is then the manager's own, on its way to being saved.
+  const injuredCover =
+    canGradeLineup && !pendingStartingXiIds
+      ? injuredStartersCover(team?.starting_xi_ids ?? [], startingXI, playersById)
+      : null;
+
+  /** Saves the eleven on the screen, so the saved one no longer names the injured. */
+  async function handleKeepLineup(): Promise<void> {
+    if (await writes.persistStartingXI(startingXiIds)) selection.clearLineupSelection();
+  }
+
   async function handleAssignBestFit(playerId: string): Promise<void> {
     const nextXiIds = buildAssignBestFitSlot(
       startingXiIds,
@@ -228,6 +240,8 @@ export function useTacticsLineup({ gameState, onGameUpdate, onWriteError }: UseT
     handleSlotPositionChange: writes.handleSlotPositionChange,
     handlePlayStyleChange: writes.handlePlayStyleChange,
     handleApplyTacticPreset: writes.handleApplyTacticPreset,
+    injuredCover,
+    handleKeepLineup,
     handleAssignBestFit,
     handlePromoteBenchPlayer,
     handleDemoteStarter,

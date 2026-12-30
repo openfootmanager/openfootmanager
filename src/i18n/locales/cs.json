@@ -825,6 +825,10 @@
     }
   },
   "tactics": {
+    "injuredStarters": {
+      "notice": "Zranění, ale stále v uložené sestavě: {{injured}}. Místo nich hrají: {{replacements}}.",
+      "keepLineup": "Ponechat tuto sestavu"
+    },
     "formationStyle": "Rozestavení a styl",
     "formation": "Rozestavení",
     "playStyle": "Herní styl",

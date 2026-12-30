@@ -172,6 +172,31 @@ export function effectivePlayerRoles(
   return roles;
 }
 
+/** The injured men a saved eleven still names, and those the match fields without being asked to. */
+export interface InjuredStartersCover {
+  injured: PlayerData[];
+  replacements: PlayerData[];
+}
+
+/**
+ * What the match has changed in the saved eleven because of injuries, or null when it has not: an
+ * injured starter nobody fit can replace still plays, and saving the eleven shown would not help.
+ */
+export function injuredStartersCover(
+  savedIds: readonly string[],
+  fielded: readonly PlayerData[],
+  playersById: ReadonlyMap<string, PlayerData>,
+): InjuredStartersCover | null {
+  const fieldedIds = new Set(fielded.map((player) => player.id));
+  const injured = savedIds
+    .map((id) => playersById.get(id))
+    .filter((player): player is PlayerData =>
+      Boolean(player?.injury && !fieldedIds.has(player.id)),
+    );
+  const replacements = fielded.filter((player) => !savedIds.includes(player.id));
+  return injured.length > 0 && replacements.length > 0 ? { injured, replacements } : null;
+}
+
 /**
  * The formation and play style a team plays, as one comparable string: what a preset's write
  * changes, and what the screen compares to know the setup changed under a choice.
