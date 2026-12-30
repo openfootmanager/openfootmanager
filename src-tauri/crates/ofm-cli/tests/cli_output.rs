@@ -199,6 +199,37 @@ fn an_unreadable_base_leaves_the_unchecked_warning_in_place() {
     );
 }
 
+/// Given playable values outside the editor's guidance, when validating a packed project,
+/// then the archive still loads and reports the same advisory keys as the editor.
+#[test]
+fn validation_warns_about_unusual_values_without_blocking_the_archive() {
+    let project = base_database("authoring");
+    write(
+        &project,
+        "teams/teams.json",
+        r##"{"schema":"team","id":"base-fc","name":"FC","city":"","country":"ENG","colors":{"primary":"#abc","secondary":"#aB1234"}}"##,
+    );
+    write(
+        &project,
+        "players.json",
+        r#"{"schema":"player","id":"p","overall":100}"#,
+    );
+    let archive = archive_of(&project);
+    let result = validate(&archive, &[]);
+    let printed = stdout(&result);
+    assert!(result.status.success(), "{printed}");
+    for key in [
+        "blankTeamField",
+        "nonStandardTeamColor",
+        "ratingOutsideRange",
+    ] {
+        assert!(
+            printed.contains(&format!("be.warning.package.{key}")),
+            "{printed}"
+        );
+    }
+}
+
 /// Given a misplaced club field, when validated, then the warning explains where it belongs.
 #[test]
 fn a_misplaced_club_field_gets_a_move_hint() {

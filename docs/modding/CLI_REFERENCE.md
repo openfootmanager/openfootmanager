@@ -133,6 +133,11 @@ Validate a package directory or a `.ofm` archive. Reports all errors with file l
 
 A **patch** package (`packageType: "patch"`) names clubs that its base database defines, so alone it cannot be told apart from a package with a typo: its club references are not errors, and validation prints a warning that they were not checked. Give it its base to check them as the game does when it starts a career on the stack: `ofm-cli validate my-patch --base my-league` (repeat `--base` for several; each is a directory or a `.ofm`). A club that no package in the stack defines is then reported as `unknownTeam`, the same finding the game gives.
 
+The editor and `validate` also warn about blank club names, cities or countries,
+club colours outside `#RRGGBB`, and player overall or player and staff attributes
+outside 1–99. These warnings do not prevent packing. Missing required fields,
+invalid potential and out-of-range reputation remain errors.
+
 The game ignores unrecognized fields. They produce warnings and the package still loads, validates and packs. Each warning names the file, the field, how many entries carry it and, for a likely typo, the suggested spelling. A dot separates nested fields. A literal dot in a key appears as `\.`.
 
 In a bulk file, `fieldOutsideItems` reports an ignored key beside `items` separately, without counting it as an entry. Move a misplaced field into the entry it belongs to. A names file can still supply top-level `pools` alongside `items`.

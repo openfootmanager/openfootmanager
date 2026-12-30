@@ -114,6 +114,7 @@ fn package_choices_are_exported_with_the_wire_types() {
     ] {
         assert!(choices.contains(&format!("\"{value}\"")), "{value}");
     }
+    assert!(choices.contains("export const TEAM_COLOR = /^#[0123456789abcdefABCDEF]{6}$/;"));
 }
 
 fn export_wire_types(out_dir: &Path) -> Result<(), String> {
@@ -129,7 +130,8 @@ fn export_wire_types(out_dir: &Path) -> Result<(), String> {
 
 fn export_package_rules(dir: &Path) -> Result<(), String> {
     use ofm_core::generator::package::{
-        MAX_AUTHORED_VALUE, MAX_REPUTATION, RATING_MAX, RATING_MIN,
+        MAX_AUTHORED_VALUE, MAX_REPUTATION, RATING_MAX, RATING_MIN, TEAM_COLOR_DIGITS,
+        TEAM_COLOR_HEX,
     };
     use ofm_core::generator::scaffold::PACKAGE_TYPES;
     let mut output = String::from("// Generated from the package wire types.\n");
@@ -169,6 +171,9 @@ fn export_package_rules(dir: &Path) -> Result<(), String> {
         u8::MAX,
         u32::MAX,
         u32::MIN
+    ));
+    output.push_str(&format!(
+        "export const TEAM_COLOR = /^#[{TEAM_COLOR_HEX}]{{{TEAM_COLOR_DIGITS}}}$/;\n"
     ));
     std::fs::write(dir.join("PackageRules.ts"), output).map_err(|e| e.to_string())
 }

@@ -497,11 +497,13 @@ const POTENTIAL_BELOW_ATTRIBUTES: &str = "be.error.package.potentialBelowAttribu
 const POTENTIAL_BELOW_OVERALL: &str = "be.error.package.potentialBelowOverall";
 const POTENTIAL_BELOW_DEFAULT: &str = "be.error.package.potentialBelowDefaultAbility";
 
-/// Maximum team reputation. Reputation is a `u32`, so it cannot go below 0.
 pub use super::authored_player::MAX_AUTHORED_VALUE;
+/// Maximum team reputation. Reputation is a `u32`, so it cannot go below 0.
 pub const MAX_REPUTATION: u32 = 1000;
 pub const RATING_MIN: u8 = 1;
 pub const RATING_MAX: u8 = 99;
+pub const TEAM_COLOR_DIGITS: usize = 6;
+pub const TEAM_COLOR_HEX: &str = "0123456789abcdefABCDEF";
 
 /// A structured problem found while loading a package. `code` is an i18n key,
 /// `file` locates the offending file (empty for aggregate-level problems), and

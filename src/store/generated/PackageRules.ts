@@ -15,3 +15,4 @@ export const RATING_MIN = 1;
 export const RATING_MAX = 99;
 export const REPUTATION_MIN = 0;
 export const REPUTATION_MAX = 1000;
+export const TEAM_COLOR = /^#[0123456789abcdefABCDEF]{6}$/;
