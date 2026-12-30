@@ -301,7 +301,11 @@ describe("HomeBoardCard", () => {
    *      ruling: place and points are one demand, wins are not judged)
    */
   it("draws a mandate's target once, with its wins as a milestone and not a demand", () => {
-    const row = (id: string, objective_type: BoardObjective["objective_type"], description: string) => ({
+    const row = (
+      id: string,
+      objective_type: BoardObjective["objective_type"],
+      description: string,
+    ) => ({
       id,
       description,
       target: 15,

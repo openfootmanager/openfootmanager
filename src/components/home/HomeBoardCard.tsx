@@ -132,9 +132,9 @@ function BoardReasons({
         />
         {t("home.board.why")}
       </button>
-      {/* biome-ignore lint/a11y/noRedundantRoles: WebKit drops a list's semantics under list-style: none, so the role is restated. */}
       <ul
         id={panelId}
+        // biome-ignore lint/a11y/noRedundantRoles: WebKit drops a list's semantics under list-style: none, so the role is restated.
         role="list"
         hidden={!open}
         className="flex flex-col gap-1 text-caption text-fg"

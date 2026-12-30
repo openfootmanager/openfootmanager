@@ -165,11 +165,7 @@ export function boardCase(board: HarnessBoard): BoardCase {
           warning: "none",
           demands: { met: 0, total: 1, wage_budget_kept: true },
         },
-        objectives: [
-          row("LeaguePoints", 21, false),
-          row("Wins", 6, false),
-          WAGE_BUDGET_ROW(true),
-        ],
+        objectives: [row("LeaguePoints", 21, false), row("Wins", 6, false), WAGE_BUDGET_ROW(true)],
       };
     case "unjudged":
       // The edition under way, the club's first match still to come: no verdict yet.
