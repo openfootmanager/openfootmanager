@@ -4,7 +4,7 @@ use domain::league::FixtureStatus;
 use ofm_core::game::Game;
 use ofm_core::turn;
 
-use super::fixtures::make_game_with_match;
+use super::fixtures::{empty_report, make_game_with_match};
 
 /// The scorelines of every club fixture that has been played.
 fn scorelines(game: &Game) -> Vec<String> {
