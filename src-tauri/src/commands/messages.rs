@@ -201,6 +201,7 @@ fn validate_reply(
         })
         .and_then(|message| message.actions.iter().find(|action| action.id == action_id))
         .ok_or("be.error.actionNotFound")?;
+    // Some handlers apply effects before marking the answer, so a retry could apply them twice.
     if action.resolved {
         return Err("be.error.actionAlreadyResolved".to_string());
     }
@@ -1012,6 +1013,53 @@ pub(crate) mod tests {
                 .collect(),
         };
         message
+    }
+
+    /// Given an acceptance waiting for the operation lock
+    /// When another reply declines the offer before the lock is released
+    /// Then the acceptance finds the offer answered and the manager stays clubless.
+    #[test]
+    fn an_offer_declined_while_acceptance_waits_cannot_hire_the_manager() {
+        const OFFER: &str = "job_offer_team-1_2026-08-20";
+        const ACTION: &str = "respond_team-1";
+        let mut game = make_game();
+        game.manager.team_id = None;
+        game.teams[0].manager_id = None;
+        game.sync_user_manager_record();
+        let mut offer = choice_message(OFFER, &["accept", "decline"]);
+        offer.context.team_id = Some("team-1".into());
+        offer.actions[0].id = ACTION.into();
+        game.messages = vec![offer];
+        let state = std::sync::Arc::new(StateManager::new());
+        state.set_game(game);
+
+        let operation = crate::application::live_session::operation();
+        let (started_tx, started_rx) = std::sync::mpsc::channel();
+        let worker = state.clone();
+        let acceptance = std::thread::spawn(move || {
+            crate::application::live_session::GATE_ATTEMPT
+                .with(|hook| *hook.borrow_mut() = Some(started_tx));
+            resolve_message_action_internal(&worker, Career::Active, OFFER, ACTION, Some("accept"))
+        });
+        started_rx
+            .recv_timeout(std::time::Duration::from_secs(2))
+            .expect("acceptance reached the lock after reading the offer");
+        state
+            .update_game_for(Career::Active, |game| {
+                ofm_core::job_offers::apply_job_offer_response(game, OFFER, ACTION, "decline")
+            })
+            .unwrap()
+            .expect("decline the offer");
+        drop(operation);
+
+        assert_eq!(
+            acceptance.join().unwrap().unwrap_err(),
+            "be.error.actionAlreadyResolved"
+        );
+        assert_eq!(
+            state.get_game(|game| game.manager.team_id.clone()),
+            Some(None)
+        );
     }
 
     const CONCERN: &str = "contract_concern_player-1_2026-08-20";
