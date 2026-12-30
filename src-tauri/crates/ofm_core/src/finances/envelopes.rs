@@ -63,10 +63,13 @@ pub fn projected_envelope_reallocation(
         .transfer_budget
         .checked_sub(transfer_delta)
         .ok_or_else(|| ERR_REALLOCATION_INVALID.to_string())?;
-    if new_wage < 0 || new_transfer < 0 {
+    // Sale proceeds can back a negative limit. Only the room left after
+    // settled fees has to cover the agreed purchases.
+    let unspent = new_transfer.saturating_sub(spent);
+    if new_wage < 0 || unspent < 0 {
         return Err(ERR_REALLOCATION_INVALID.to_string());
     }
-    if new_transfer.saturating_sub(spent).saturating_sub(reserved) < 0 {
+    if unspent < reserved {
         return Err(ERR_REALLOCATION_RESERVATIONS.to_string());
     }
     Ok(EnvelopeReallocation {
@@ -336,10 +339,78 @@ mod tests {
         assert_eq!(game.teams[0].transfer_budget, 1_480_000);
     }
 
-    /// Given a transfer limit smaller than 52× the wage step, when the wage cap
+    fn club_with_sale_proceeds() -> Game {
+        let mut game = make_game();
+        game.teams[0].transfer_budget = -87_500;
+        let today = game.clock.current_date.date_naive();
+        post(&mut game, "buyer", 200_000, CashKind::TransferFeeIn, today).unwrap();
+        game
+    }
+
+    /// Given a negative limit backed by a sale, when wages fall by 1,000 per week,
+    /// then preview and execution allow a -35,500 limit with 164,500 available.
+    #[test]
+    fn sale_proceeds_allow_reallocation_to_a_negative_transfer_limit() {
+        let mut game = club_with_sale_proceeds();
+        let preview = envelope_reallocation_preview(&game, "buyer", -1_000);
+        assert!(preview.allowed);
+        assert_eq!(preview.block_reason, None);
+        assert_eq!(preview.next_transfer_budget, -35_500);
+
+        let limits = reallocate_board_envelopes(&mut game, "buyer", -1_000).unwrap();
+
+        assert_eq!(limits.transfer_budget, -35_500);
+        assert_eq!(game.teams[0].transfer_budget, -35_500);
+        assert_eq!(game.teams[0].wage_budget, 199_000);
+        assert_eq!(
+            crate::transfers::available_transfer_budget(&game, &game.teams[0]),
+            164_500
+        );
+        assert_eq!(game.teams[0].finance, 5_200_000);
+    }
+
+    /// Given a sale and an agreed fee, when a wage raise leaves exactly that fee,
+    /// then the move is allowed even though the transfer limit falls further below zero.
+    #[test]
+    fn a_negative_limit_may_exactly_cover_an_agreed_fee() {
+        let mut game = club_with_sale_proceeds();
+        game.players
+            .push(listed_player(pending_registration("buyer", 60_500)));
+
+        let limits = reallocate_board_envelopes(&mut game, "buyer", 1_000).unwrap();
+
+        assert_eq!(limits.transfer_budget, -139_500);
+        assert_eq!(
+            crate::transfers::available_transfer_budget(&game, &game.teams[0]),
+            0
+        );
+    }
+
+    /// Given a sale and an agreed fee, when a wage raise leaves the fee one euro short,
+    /// then both routes refuse the move and neither limit changes.
+    #[test]
+    fn sale_proceeds_do_not_excuse_an_uncovered_reservation() {
+        let mut game = club_with_sale_proceeds();
+        game.players
+            .push(listed_player(pending_registration("buyer", 60_501)));
+
+        let preview = envelope_reallocation_preview(&game, "buyer", 1_000);
+        let err = reallocate_board_envelopes(&mut game, "buyer", 1_000).unwrap_err();
+
+        assert!(!preview.allowed);
+        assert_eq!(
+            preview.block_reason.as_deref(),
+            Some(ERR_REALLOCATION_RESERVATIONS)
+        );
+        assert_eq!(err, ERR_REALLOCATION_RESERVATIONS);
+        assert_eq!(game.teams[0].transfer_budget, -87_500);
+        assert_eq!(game.teams[0].wage_budget, 200_000);
+    }
+
+    /// Given no sales and less transfer room than 52× the wage step, when the wage cap
     /// is raised, then the move is refused as invalid.
     #[test]
-    fn reallocation_rejects_a_move_that_would_take_a_limit_below_zero() {
+    fn reallocation_rejects_a_move_that_would_leave_negative_room() {
         let mut game = make_game();
         game.teams[0].transfer_budget = 500_000;
         let err = reallocate_board_envelopes(&mut game, "buyer", 10_000).unwrap_err();
