@@ -397,7 +397,8 @@ impl ReaderPlayer {
 }
 
 /// `message` as a reader may receive it: a youth scouting report's prospects without their
-/// potential or the Wonderkid tag read from it.
+/// potential or the Wonderkid tag read from it. A recruit's staged terms are the offer in
+/// the report. Signing records the agreement on a separate player (`apply_youth_recruitment_response`).
 pub fn message_for_readers(message: &InboxMessage) -> InboxMessage {
     let mut wire = message.clone();
     if let Some(prospects) = wire.context.youth_prospects.as_mut() {
@@ -556,7 +557,7 @@ mod tests {
     }
 
     fn record_contracts(player: &mut Player) {
-        let club = player.team_id.clone();
+        let club = player.contract_club_id().map(str::to_owned);
         player
             .record_movement(PlayerMovementEntry {
                 from_team_id: Some("former".into()),
