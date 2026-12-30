@@ -6,29 +6,23 @@ This guide is for players who want to install community-created `.ofm` packages.
 
 ## In-Game Installation (Recommended)
 
-1. Launch OpenFoot Manager
-2. Click **New Game** on the main menu
-3. On the world selection screen, click the **+** (Install Package) button
-4. Navigate to and select the `.ofm` file
-5. The package appears in the world list immediately
+1. Open **New Game** and complete the manager details.
+2. On **Build Your World**, choose **Install Package (.ofm)** beside **Databases**.
+3. Select the archive. When it appears in the list, select it to use it in this career.
 
-The in-game installer copies the `.ofm` file to the correct directory automatically.
+The installer checks the package and copies it as `<id>.ofm` using the manifest ID.
+Installing another version with the same ID replaces that copy.
 
 ---
 
 ## Manual Installation
 
-You can also drop a `.ofm` file directly into the packages directory and restart the game.
-
-**Directory locations:**
-
-| OS | Path |
-|----|------|
-| **Linux** | `~/.local/share/openfootmanager/packages/` |
-| **macOS** | `~/Library/Application Support/openfootmanager/packages/` |
-| **Windows** | `%APPDATA%\openfootmanager\packages\` |
-
-Create the `packages/` directory if it does not exist, place the `.ofm` file inside, then restart the game.
+1. Find your row and build in the [Linux, macOS and Windows data folder table](../SAVE_SYSTEM_DESIGN.md#stable-and-nightly-keep-separate-folders-583).
+   Stable and nightly keep separate copies. Updates within one channel share its folder.
+2. Open the `packages` folder directly inside that data folder. Create it if needed.
+3. Copy the archive there as `<id>.ofm` and restart the game. For example, a package
+   with `"id": "my-league"` goes in `packages/my-league.ofm`. The game can list a
+   renamed archive but will look for the ID when starting the career.
 
 ---
 
@@ -72,9 +66,8 @@ For now, each new game uses exactly one installed package.
 
 ## Removing a Package
 
-Delete the `.ofm` file from the packages directory and restart the game. The package will no longer appear in the world selector.
-
-**Existing saves are not affected** — a save file embeds the world data at save time, so deleting the package does not break ongoing careers.
+Use **Remove** on **Build Your World** to delete the archive and its extracted artwork.
+Existing careers keep their world data but can lose the artwork.
 
 ---
 
@@ -83,7 +76,8 @@ Delete the `.ofm` file from the packages directory and restart the game. The pac
 **Package doesn't appear after installation**
 - Make sure the file has a `.ofm` extension (not `.ofm.zip`)
 - Restart the game if you placed the file manually
-- Check that `gameMinVersion` in the package is ≤ your current game version
+- Check the build's data folder. A package installed in stable will not appear in nightly.
+- If the installer refuses the file, check its `gameMinVersion` and run `ofm-cli validate <path>`.
 
 **"Invalid package" error when starting a new game**
 - The package may be corrupt; try re-downloading it

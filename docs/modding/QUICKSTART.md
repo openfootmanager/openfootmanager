@@ -215,13 +215,9 @@ Build packages with `ofm-cli pack` or the World Editor's **Build .ofm** button. 
 
 ## Step 6 — Install In-Game
 
-1. Open OpenFoot Manager
-2. On the main menu, click **New Game**
-3. On the world selection screen, click the **+** button (Install Package)
-4. Select your `.ofm` file
-5. Your package appears in the world list — select it and start a new game
-
-Alternatively, you can drop the `.ofm` file into the packages directory and restart the game. See [INSTALLING_PACKAGES.md](INSTALLING_PACKAGES.md) for the exact directory path on each OS.
+Start **New Game** and complete the manager details. On **Build Your World**, use
+**Install Package (.ofm)** to install the archive. Select your league and click **Next**.
+See [Installing Packages](INSTALLING_PACKAGES.md) for manual installation and load order.
 
 ---
 

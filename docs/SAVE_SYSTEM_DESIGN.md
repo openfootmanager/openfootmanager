@@ -27,6 +27,8 @@ managed through migrations.
 │   └── ...
 ├── settings.json            # App settings (unchanged)
 ├── databases/               # User-imported world databases (unchanged)
+├── packages/                # Installed archives named <id>.ofm
+├── package-assets/          # Artwork extracted by package ID
 └── saves.db.migrated        # Renamed legacy file (if existed)
 ```
 
@@ -42,6 +44,10 @@ build is `com.sturdyrobot.openfootmanager.nightly`, from the overlay
 | Linux | `~/.local/share/com.sturdyrobot.openfootmanager/` | `~/.local/share/com.sturdyrobot.openfootmanager.nightly/` |
 | macOS | `~/Library/Application Support/com.sturdyrobot.openfootmanager/` | `~/Library/Application Support/com.sturdyrobot.openfootmanager.nightly/` |
 | Windows | `%APPDATA%\com.sturdyrobot.openfootmanager\` | `%APPDATA%\com.sturdyrobot.openfootmanager.nightly\` |
+
+On Linux, an absolute `XDG_DATA_HOME` replaces `~/.local/share`.
+For [manual installation](modding/INSTALLING_PACKAGES.md#manual-installation), put each
+`<id>.ofm` in the `packages` subfolder of the selected path.
 
 Everything under the folder is separate: saves, `settings.json`, logs, reports and installed
 packages. The separation exists because a save opened in a nightly gains that build's migrations,
