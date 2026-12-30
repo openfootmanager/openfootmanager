@@ -320,7 +320,7 @@ impl<'a> WorldValidationContext<'a> {
                 .flat_map(|region| region.country_codes.iter().map(String::as_str)),
         );
         // Include builtin nations so competition selectors that reference them
-        // pass validation here, matching what validate_competition_references
+        // pass validation here, matching what competition_findings
         // uses at build/install time. `all_nations()`, not the World Cup pool:
         // being a World Cup entrant has nothing to do with being able to host a
         // league, and entity validation already accepts all 211 (#458).
@@ -797,10 +797,20 @@ pub fn validate_definitions_for_field(
     field: &CompetitionField,
     basis: ReputationBasis<'_>,
 ) -> Vec<DefinitionError> {
+    definition_findings(file, field, basis).0
+}
+
+/// Blocking errors and conditional warnings use the same resolved fields.
+pub(super) fn definition_findings(
+    file: &CompetitionDefinitionFile,
+    field: &CompetitionField,
+    basis: ReputationBasis<'_>,
+) -> (Vec<DefinitionError>, Vec<DefinitionError>) {
     let mut errors = validate_entries(file, &WorldValidationContext::from_field(field));
+    let mut warnings = Vec::new();
     if !errors.is_empty() {
         detect_duplicate_tier_priorities(file, &BTreeMap::new(), &mut errors);
-        return errors;
+        return (errors, warnings);
     }
     let participants = resolve_definition_participants(file, field, basis);
     let divisions = crate::world::ladder::receiving_divisions(
@@ -816,7 +826,7 @@ pub fn validate_definitions_for_field(
             }),
     );
     detect_duplicate_tier_priorities(file, &divisions, &mut errors);
-    validate_feeder_rosters(file, &participants, &divisions, &mut errors);
+    validate_feeder_rosters(file, &participants, &divisions, &mut errors, &mut warnings);
     for (index, competition) in file.competitions.iter().enumerate() {
         if competition.participants.selector.is_none() {
             continue; // Explicit lists were checked by validate_format.
@@ -831,7 +841,13 @@ pub fn validate_definitions_for_field(
             error.competition_index = Some(index);
         }
     }
-    errors
+    (errors, warnings)
+}
+
+struct FeederRoute<'a> {
+    index: usize,
+    target: &'a str,
+    has_reachable_place: bool,
 }
 
 /// Match the domestic exchange: any table can award a place, but only a domestic
@@ -841,6 +857,7 @@ fn validate_feeder_rosters(
     participants: &HashMap<String, Vec<String>>,
     divisions: &BTreeMap<&str, &str>,
     errors: &mut Vec<DefinitionError>,
+    warnings: &mut Vec<DefinitionError>,
 ) {
     let built = file
         .competitions
@@ -850,23 +867,30 @@ fn validate_feeder_rosters(
             definition.format.kind == CompetitionFormat::LeagueTable
                 && participants[&definition.id].len() >= 2
         });
-    let mut targets: BTreeMap<_, BTreeMap<_, _>> = BTreeMap::new();
+    let mut targets: BTreeMap<_, BTreeMap<_, FeederRoute<'_>>> = BTreeMap::new();
     for (index, source) in built {
         for berth in &source.berths {
-            if matches!(berth.rule, BerthRule::PositionRange { .. })
+            if let BerthRule::PositionRange { from, .. } = berth.rule
                 && let Some(&division) = divisions.get(berth.target.as_str())
             {
-                targets
+                let route = targets
                     .entry(division)
                     .or_default()
-                    .insert(source.id.as_str(), index);
+                    .entry(source.id.as_str())
+                    .or_insert(FeederRoute {
+                        index,
+                        target: &berth.target,
+                        has_reachable_place: false,
+                    });
+                route.target = route.target.min(berth.target.as_str());
+                route.has_reachable_place |= from as usize <= participants[&source.id].len();
             }
         }
     }
-    for feeders in targets.into_values().filter(|group| group.len() > 1) {
+    for (division, feeders) in targets {
         let fields = feeders
-            .into_iter()
-            .map(|(id, index)| (index, participants[id].as_slice()));
+            .iter()
+            .map(|(&id, route)| (route.index, participants[id].as_slice()));
         if let Some((first, second, club)) = crate::world::ladder::partial_feeder_overlap(fields) {
             let other = &file.competitions[second].id;
             let mut error =
@@ -876,6 +900,42 @@ fn validate_feeder_rosters(
                     .with("second", other);
             error.competition_index = Some(second);
             errors.push(error);
+        } else {
+            warn_about_returns(participants, division, &feeders, warnings);
+        }
+    }
+}
+
+/// Only real results tell us who will return. A return is possible only if
+/// some feeder can send an outsider, but it can then collide with any sibling.
+fn warn_about_returns(
+    participants: &HashMap<String, Vec<String>>,
+    division: &str,
+    feeders: &BTreeMap<&str, FeederRoute<'_>>,
+    warnings: &mut Vec<DefinitionError>,
+) {
+    let registered: HashSet<_> = participants[division].iter().collect();
+    let arrivals_possible = feeders.iter().any(|(&id, route)| {
+        route.has_reachable_place
+            && participants[id]
+                .iter()
+                .any(|club| !registered.contains(club))
+    });
+    if !arrivals_possible {
+        return;
+    }
+    for (&id, route) in feeders {
+        let roster = &participants[id];
+        if let Some(club) = roster
+            .iter()
+            .filter(|club| registered.contains(*club))
+            .min()
+        {
+            let mut warning = DefinitionError::new("be.warning.package.blockedReturn", id)
+                .with("team", club)
+                .with("target", route.target);
+            warning.competition_index = Some(route.index);
+            warnings.push(warning);
         }
     }
 }

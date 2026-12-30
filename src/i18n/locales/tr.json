@@ -4129,6 +4129,7 @@
     "warning": {
       "package": {
         "countryWithoutRegion": "Bu paket, oyunun ülke listesinde olmayan \"{{name}}\" ({{code}}) ülkesini tanımlıyor ve hiçbir konfederasyona yerleştirmiyor; bu yüzden kulüpleri Avrupa altında toplanıyor. Ona bir konfederasyon verin.",
+        "blockedReturn": "“{{team}}” kulübü hem “{{competition}}” hem de “{{target}}” liginde oynuyor. Bu değişimde “{{target}}” liginden ayrılması gerekirse değişimin tamamı iptal edilir.",
         "blankTeamField": "“{{id}}” kulübünün “{{field}}” alanı boş.",
         "nonStandardTeamColor": "Renk seçicinin rengi gösterebilmesi için “{{id}}” kulübünün “{{field}}” alanında #RRGGBB biçimini kullanın.",
         "ratingOutsideRange": "“{{id}}” için “{{field}}” puanı önerilen {{min}}–{{max}} aralığının dışında.",

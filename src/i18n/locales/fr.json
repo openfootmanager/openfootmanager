@@ -4129,6 +4129,7 @@
     "warning": {
       "package": {
         "countryWithoutRegion": "Ce paquet définit le pays « {{name}} » ({{code}}) en dehors de la liste des pays du jeu et ne le place dans aucune confédération ; ses clubs sont donc classés en Europe. Donnez-lui une confédération.",
+        "blockedReturn": "Le club « {{team}} » joue dans « {{competition}} » et « {{target}} ». S’il doit quitter « {{target}} » lors de cet échange, l’échange sera entièrement annulé.",
         "blankTeamField": "Le champ « {{field}} » du club « {{id}} » est vide.",
         "nonStandardTeamColor": "Utilisez le format #RRGGBB pour « {{field}} » du club « {{id}} » afin que le sélecteur affiche la couleur.",
         "ratingOutsideRange": "La note « {{field}} » de « {{id}} » est en dehors de la plage recommandée de {{min}} à {{max}}.",

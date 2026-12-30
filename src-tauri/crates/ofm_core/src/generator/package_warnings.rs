@@ -28,7 +28,9 @@ pub fn package_warnings(package: &WorldPackage) -> Vec<PackageError> {
     warnings.extend(free_agent_warnings(package));
     warnings.extend(repeated_name_pool_warnings(package));
     warnings.extend(incomplete_name_pool_warnings(package));
-    warnings.extend(patch_club_warnings(package));
+    let (errors, competition_warnings) = super::package::competition_findings(package);
+    warnings.extend(competition_warnings);
+    warnings.extend(patch_club_warnings(package, errors));
     warnings.extend(super::unknown_fields::unknown_field_warnings(package));
     warnings.extend(authoring::warnings(package));
     warnings
@@ -48,7 +50,10 @@ pub fn stack_checked_warnings(package: &WorldPackage) -> Vec<PackageError> {
 /// a club its base database defines from one nothing defines, so this is not an error (#1271); the
 /// game checks it when the patch is stacked, and `ofm-cli validate --base` checks it the same way.
 /// One warning for each source file, naming how many distinct clubs of that file went unchecked.
-fn patch_club_warnings(package: &WorldPackage) -> Vec<PackageError> {
+fn patch_club_warnings(
+    package: &WorldPackage,
+    competition_errors: Vec<PackageError>,
+) -> Vec<PackageError> {
     use std::collections::{BTreeMap, BTreeSet};
 
     let is_patch = package
@@ -78,7 +83,7 @@ fn patch_club_warnings(package: &WorldPackage) -> Vec<PackageError> {
     }
     // The competition rules already say which participants a package does not define: the very
     // findings a patch's validation defers.
-    for finding in super::package::validate_competition_references(package)
+    for finding in competition_errors
         .into_iter()
         .filter(|finding| finding.code == super::competition_def::UNKNOWN_TEAM)
     {
@@ -189,6 +194,143 @@ fn free_agent_warnings(package: &WorldPackage) -> Vec<PackageError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn return_warnings(edit: impl FnOnce(&mut serde_json::Value)) -> Vec<PackageError> {
+        use serde_json::json;
+        let dir = package_dir("returns");
+        let teams = ["p", "q", "r", "a", "b", "c", "d", "f"].map(|id| {
+            json!({
+                "id": id, "name":id, "city":"City", "country":"ENG",
+                "colors":{"primary":"#000000","secondary":"#ffffff"}
+            })
+        });
+        write(
+            &dir,
+            "teams.json",
+            &json!({"schema":"team","items":teams}).to_string(),
+        );
+        let mut leagues = json!({});
+        for (priority, (id, clubs)) in [
+            ("top", ["p", "q", "r"]),
+            ("north", ["a", "b", "c"]),
+            ("south", ["d", "r", "f"]),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            leagues[id] = json!({
+                "schema":"competition","id":id,"name":id,"type":"League","scope":"Domestic",
+                "priority":priority,"countryId":"ENG","format":{"kind":"LeagueTable"},
+                "participants":{"explicit":clubs}
+            });
+            if id != "top" {
+                leagues[id]["berths"] = json!([{
+                    "target":"top","rule":{"kind":"positionRange","from":1,"to":1}
+                }]);
+            }
+        }
+        edit(&mut leagues);
+        for (id, league) in leagues.as_object().unwrap() {
+            write(&dir, &format!("{id}.json"), &league.to_string());
+        }
+        let (package, errors) = load_world_package(&dir);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(errors.is_empty(), "{errors:?}");
+        package_warnings(&package)
+            .into_iter()
+            .filter(|warning| warning.code == "be.warning.package.blockedReturn")
+            .collect()
+    }
+
+    /// Given one group shares a club with the target, when a package is checked,
+    /// then it loads with a warning naming the file, the club and both tables.
+    #[test]
+    fn a_possible_duplicate_return_warns_the_author() {
+        let warnings = return_warnings(|_| {});
+        assert_eq!(warnings.len(), 1);
+        assert_eq!(warnings[0].file, "south.json");
+        for (key, value) in [("team", "r"), ("competition", "south"), ("target", "top")] {
+            assert!(warnings[0].params.contains(&(key.into(), value.into())));
+        }
+    }
+
+    /// Given a sole feeder shares a club with its target, when a place goes down,
+    /// then the risk of a duplicate return is still reported.
+    #[test]
+    fn one_feeder_can_also_block_a_return() {
+        let warnings = return_warnings(|leagues| {
+            leagues.as_object_mut().unwrap().remove("north").unwrap();
+            leagues["south"]["berths"][0]["rule"] =
+                serde_json::json!({"kind":"positionRange","from":3,"to":3});
+        });
+        assert_eq!(warnings.len(), 1);
+    }
+
+    /// Given a shared club in a feeder to a second half with no reachable place,
+    /// when the first half can take a winner, then its return can still collide there.
+    #[test]
+    fn a_return_can_collide_across_the_two_receiving_halves() {
+        let warnings = return_warnings(|leagues| {
+            let mut closing = leagues["top"].clone();
+            closing["id"] = serde_json::json!("closing");
+            closing["participants"]["explicit"] = serde_json::json!(["r", "p", "q"]);
+            leagues["closing"] = closing;
+            leagues["south"]["berths"][0] = serde_json::json!({
+                "target":"closing", "rule":{"kind":"positionRange","from":4,"to":4}
+            });
+        });
+        assert_eq!(warnings.len(), 1);
+        assert!(
+            warnings[0]
+                .params
+                .contains(&("target".into(), "closing".into()))
+        );
+        assert_eq!(warnings[0].file, "south.json");
+    }
+
+    /// Given a place into another table of the same clubs, when nobody new can arrive,
+    /// then there can be no blocked return.
+    #[test]
+    fn identical_tables_alone_have_no_return_to_block() {
+        let warnings = return_warnings(|leagues| {
+            leagues.as_object_mut().unwrap().remove("north").unwrap();
+            leagues["south"]["participants"]["explicit"] = serde_json::json!(["r", "q", "p"]);
+        });
+        assert!(warnings.is_empty());
+    }
+
+    /// Given only a place below the last position, when no one can qualify,
+    /// then a shared club cannot be sent back.
+    #[test]
+    fn an_empty_place_range_has_no_return_to_block() {
+        let warnings = return_warnings(|leagues| {
+            leagues.as_object_mut().unwrap().remove("north").unwrap();
+            leagues["south"]["berths"][0]["rule"] =
+                serde_json::json!({"kind":"positionRange","from":4,"to":4});
+        });
+        assert!(warnings.is_empty());
+    }
+
+    /// Given the receiving table is a cup, when a qualifier already plays in it,
+    /// then qualification does not move a club back.
+    #[test]
+    fn a_table_cup_has_no_return_to_block() {
+        let warnings = return_warnings(|leagues| {
+            leagues["top"]["type"] = serde_json::json!("Cup");
+        });
+        assert!(warnings.is_empty());
+    }
+
+    /// Given a club shared only with a fallback, when the primary fields are disjoint,
+    /// then the unused domestic fallback creates no risk.
+    #[test]
+    fn a_fallback_place_does_not_trigger_a_return_warning() {
+        let warnings = return_warnings(|leagues| {
+            leagues["south"]["berths"][0]["target"] = serde_json::json!("north");
+            leagues["south"]["berths"][0]["fallbackTo"] = serde_json::json!("top");
+        });
+        assert!(warnings.is_empty());
+    }
 
     /// Given a patch package whose player is at a club the patch does not define (its base would)
     /// When its warnings are listed

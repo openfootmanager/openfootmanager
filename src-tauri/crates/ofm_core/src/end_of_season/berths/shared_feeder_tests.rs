@@ -354,6 +354,19 @@ fn a_return_trip_cannot_register_a_club_twice() {
     unchanged(feeders(["a", "b", "c"], ["d", "r", "f"]));
 }
 
+/// Given the same registrations but the shared club finishes first in the target,
+/// when the two other clubs return, then the exchange can settle safely.
+#[test]
+fn a_shared_club_outside_the_returns_does_not_block_the_exchange() {
+    let mut leagues = feeders(["a", "b", "c"], ["d", "r", "f"]);
+    leagues[0] = three("central", 0, ["r", "p", "q"]);
+    expect_exchange(
+        leagues,
+        [["r", "a", "d"], ["b", "c", "p"], ["r", "f", "q"]],
+        [&[2, 3], &[1], &[1]],
+    );
+}
+
 /// Given the last club also plays in the other group, when it would move to its sibling,
 /// then no exchange creates a partial overlap for next season.
 #[test]
