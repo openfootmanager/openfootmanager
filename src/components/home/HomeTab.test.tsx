@@ -1,7 +1,9 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import type { ComponentProps } from "react";
-import { assert, describe, expect, it, vi } from "vitest";
+import { assert, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { i18nReady } from "../../i18n";
+import type { MoraleStatus } from "../../store/generated/MoraleStatus";
 import type {
   FixtureData,
   GameStateData,
@@ -19,12 +21,21 @@ import {
 import { tableOrderCases } from "../../test-utils/tableOrder";
 import HomeTab from "./HomeTab";
 
+beforeAll(async () => {
+  await i18nReady;
+});
+
 const squadMocks = vi.hoisted(() => ({
   getSquad: vi.fn().mockResolvedValue([]),
   getSquadFitness: vi.fn().mockResolvedValue(null),
 }));
 vi.mock("../../services/squadService", () => ({
   getSquad: squadMocks.getSquad,
+  getMoraleBands: async () => {
+    const bands: MoraleStatus[] = [];
+    bands[50] = { label_key: "tactics.moraleLevels.veryGood", tone: "top", high: true, low: false };
+    return bands;
+  },
   getSquadFitness: squadMocks.getSquadFitness,
 }));
 
@@ -72,13 +83,15 @@ vi.mock("./HomeUnavailablePlayersCard", () => ({
   ),
 }));
 
-vi.mock("../../utils/backendI18n", () => ({
+vi.mock("../../utils/backendI18n", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../utils/backendI18n")>()),
   resolveBoardObjective: backendI18nMocks.resolveBoardObjective,
   resolveMessage: backendI18nMocks.resolveMessage,
   resolveNewsArticle: backendI18nMocks.resolveNewsArticle,
 }));
 
 vi.mock("react-i18next", () => ({
+  initReactI18next: { type: "3rdParty", init: () => undefined },
   useTranslation: () => ({
     i18n: { language: "en" },
     t: (key: string, params?: Record<string, string | number>) => {
@@ -357,6 +370,16 @@ function createGameState(overrides: Partial<GameStateData> = {}): GameStateData 
 }
 
 describe("HomeTab", (): void => {
+  /** Given a table marking 50 high, when the squad arrives, then the card uses that exact entry. */
+  it("selects and labels from the same server table", async () => {
+    const players = [createPlayer({ morale: 50, full_name: "Test Forward" })];
+    squadMocks.getSquad.mockResolvedValueOnce(players);
+    render(
+      <Home gameState={createGameState({ players })} visitedOnboardingTabs={new Set<string>()} />,
+    );
+    expect(await screen.findByTitle("common.morale · 50 · Very Good")).toHaveClass("text-tone-top");
+  });
+
   /** Given a league fixture, when Home opens, then both clubs show their table positions without moving the stored rows. */
   it.each(tableOrderCases())("uses $rule for both clubs", ({ standings, order }) => {
     const game = createGameState({ season_context: createSeasonContext({ phase: "InSeason" }) });

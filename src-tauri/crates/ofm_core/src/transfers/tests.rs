@@ -3,7 +3,9 @@ use crate::clock::GameClock;
 use crate::game::Game;
 use chrono::{NaiveDate, TimeZone, Utc};
 use domain::manager::Manager;
-use domain::player::{LoanOfferStatus, Player, PlayerAttributes, Position, TransferOfferStatus};
+use domain::player::{
+    LoanOfferStatus, Player, PlayerAttributes, PlayerMovementKind, Position, TransferOfferStatus,
+};
 use domain::season::TransferWindowStatus;
 use domain::team::Team;
 
@@ -373,7 +375,7 @@ fn a_buyer_moves_on_from_a_target_its_board_would_refuse() {
     modest.ovr = 50;
     let wage_for_a = |game: &Game, player: &Player| {
         i64::from(
-            super::execution::buyers_standard_terms(game, player, "a")
+            super::execution::buyers_standard_terms(game, player, "a", 0)
                 .expect("the buyer can be given a standard contract")
                 .1,
         )
@@ -511,14 +513,16 @@ fn the_user_is_told_once_when_another_clubs_purchase_ends_their_talks() {
         1,
         "one letter for the sale, not one per approach"
     );
-    let buyer = game.teams.iter().find(|team| team.id == "b").unwrap();
     let wanted = game.players.iter().find(|p| p.id == "wanted").unwrap();
+    let fee = wanted
+        .movement_history
+        .iter()
+        .find(|entry| entry.kind == PlayerMovementKind::PermanentTransfer)
+        .and_then(|entry| entry.fee)
+        .expect("the sale records its fee");
     assert_eq!(letters[0].i18n_params["player"], wanted.full_name);
     assert_eq!(letters[0].i18n_params["buyer"], "Beta FC");
-    assert_eq!(
-        letters[0].i18n_params["fee"],
-        (5_000_000 - buyer.transfer_budget).to_string()
-    );
+    assert_eq!(letters[0].i18n_params["fee"], fee.to_string());
     assert_eq!(letters[0].context.player_id.as_deref(), Some("wanted"));
     // The card is the club that signed him, not the user's own.
     assert_eq!(letters[0].context.team_id.as_deref(), Some("b"));
@@ -608,4 +612,46 @@ fn an_open_player_lowers_the_asking_price_by_a_tenth() {
     );
 
     assert_eq!(asking, 1_100_000);
+}
+
+/// Given a fringe player, when morale rises past 40, then the seller's discount ends.
+#[test]
+fn the_seller_discounts_a_player_at_forty() {
+    let mut game = make_game();
+    let player = &mut game.players[0];
+    let fees = [40, 41].map(|morale| {
+        player.morale = morale;
+        super::minimum_acceptable_fee(
+            game.clock.current_date.date_naive(),
+            player,
+            &game.teams[0],
+            &game.teams[1],
+        )
+    });
+    assert_eq!(fees, [690_000, 720_000]);
+}
+
+/// Given a buying club, when morale crosses 45, then the incoming bid discount ends.
+#[test]
+fn the_buyer_discounts_a_player_through_forty_five() {
+    let mut game = make_game();
+    let player = &mut game.players[0];
+    let fees = [45, 46].map(|morale| {
+        player.morale = morale;
+        super::suggested_incoming_fee(game.clock.current_date.date_naive(), player)
+    });
+    assert_eq!(fees, [570_000, 600_000]);
+}
+
+/// Given a listed loan, when morale rises past 55, then interest loses five points.
+#[test]
+fn loan_interest_is_higher_through_fifty_five() {
+    let mut game = make_game();
+    let player = &mut game.players[0];
+    player.loan_listed = true;
+    let [lower, higher] = [55, 56].map(|morale| {
+        player.morale = morale;
+        super::incoming_loan_interest_score(player)
+    });
+    assert_eq!(lower, higher + 5);
 }

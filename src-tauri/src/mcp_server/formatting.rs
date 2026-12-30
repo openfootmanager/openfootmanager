@@ -49,6 +49,10 @@ fn fixed_message(key: &str) -> String {
             "Finish the current match before saving, advancing, or starting another match."
                 .to_string()
         }
+        "be.error.liveMatch.notYourMatch" => {
+            "Your club has its own match today. Start that one with match_start, or call time_advance to have it played for you."
+                .to_string()
+        }
         "be.error.unknownMatchMode" => {
             "Unknown match mode. Use live, spectator or instant.".to_string()
         }

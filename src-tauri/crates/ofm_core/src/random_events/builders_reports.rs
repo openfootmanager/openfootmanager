@@ -23,15 +23,9 @@ pub(super) fn mood_report_message(
     total: usize,
     date: &str,
 ) -> InboxMessage {
-    let mood = if avg_morale >= 75.0 {
-        "common.moods.excellent"
-    } else if avg_morale >= 60.0 {
-        "common.moods.good"
-    } else if avg_morale >= 45.0 {
-        "common.moods.mixed"
-    } else {
-        "common.moods.poor"
-    };
+    // The word describes the printed number. Priority still uses the unrounded average.
+    let displayed = avg_morale.round() as u8;
+    let mood = crate::morale::morale_status(displayed).label_key;
 
     InboxMessage::new(
         msg_id.to_string(),
@@ -55,7 +49,7 @@ pub(super) fn mood_report_message(
     ))
     .with_i18n("be.msg.moodReport.subject", "be.msg.moodReport.body", {
         let mut p = params(&[("mood", mood)]);
-        p.insert("avgMorale".to_string(), format!("{:.0}", avg_morale));
+        p.insert("avgMorale".to_string(), displayed.to_string());
         p.insert("highCount".to_string(), high_count.to_string());
         p.insert("lowCount".to_string(), low_count.to_string());
         p.insert("total".to_string(), total.to_string());
@@ -213,6 +207,51 @@ pub(super) fn rival_interest_message(
 mod tests {
     use super::{board_confidence_message, mood_report_message};
     use domain::message::ActionType;
+
+    /// Given an average of 39.5 and 2 low players, when reported, then 40 determines the word and the raw figures determine priority.
+    #[test]
+    fn mood_at_39_5_with_2_low_players() {
+        let report = mood_report_message("m", 39.5, 2, 0, 20, "2026-07-01");
+        assert_eq!(report.i18n_params["avgMorale"], "40");
+        assert_eq!(report.i18n_params["mood"], "tactics.moraleLevels.okay");
+        assert_eq!(report.priority, domain::message::MessagePriority::High);
+    }
+
+    /// Given an average of 59.6 and 2 low players, when reported, then 60 determines the word and the raw figures determine priority.
+    #[test]
+    fn mood_at_59_6_with_2_low_players() {
+        let report = mood_report_message("m", 59.6, 2, 0, 20, "2026-07-01");
+        assert_eq!(report.i18n_params["avgMorale"], "60");
+        assert_eq!(report.i18n_params["mood"], "tactics.moraleLevels.okay");
+        assert_eq!(report.priority, domain::message::MessagePriority::Low);
+    }
+
+    /// Given an average of 60.5 and 0 low players, when reported, then 61 determines the word and the raw figures determine priority.
+    #[test]
+    fn mood_at_60_5_with_0_low_players() {
+        let report = mood_report_message("m", 60.5, 0, 0, 20, "2026-07-01");
+        assert_eq!(report.i18n_params["avgMorale"], "61");
+        assert_eq!(report.i18n_params["mood"], "tactics.moraleLevels.good");
+        assert_eq!(report.priority, domain::message::MessagePriority::Low);
+    }
+
+    /// Given an average of 79.5 and 0 low players, when reported, then 80 determines the word and the raw figures determine priority.
+    #[test]
+    fn mood_at_79_5_with_0_low_players() {
+        let report = mood_report_message("m", 79.5, 0, 0, 20, "2026-07-01");
+        assert_eq!(report.i18n_params["avgMorale"], "80");
+        assert_eq!(report.i18n_params["mood"], "tactics.moraleLevels.veryGood");
+        assert_eq!(report.priority, domain::message::MessagePriority::Low);
+    }
+
+    /// Given an average of 40.0 and 3 low players, when reported, then 40 determines the word and the raw figures determine priority.
+    #[test]
+    fn mood_at_40_0_with_3_low_players() {
+        let report = mood_report_message("m", 40.0, 3, 0, 20, "2026-07-01");
+        assert_eq!(report.i18n_params["avgMorale"], "40");
+        assert_eq!(report.i18n_params["mood"], "tactics.moraleLevels.okay");
+        assert_eq!(report.priority, domain::message::MessagePriority::High);
+    }
 
     #[test]
     fn mood_report_message_uses_i18n_keys_without_raw_fallbacks() {

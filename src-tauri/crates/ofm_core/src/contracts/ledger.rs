@@ -62,7 +62,7 @@ pub(crate) fn record_movement(player: &mut Player, entry: PlayerMovementEntry) {
 
 /// What a club offers a player it has just bought: its standard terms, the same
 /// model a renewal uses. A bid that named a wage keeps it; a bid that named none
-/// (every bid today) gets the wage the player would expect from that club.
+/// gets the wage the player would expect from that club at registration.
 ///
 /// `None` only when the end date cannot be calculated.
 pub(crate) fn standard_contract_terms(

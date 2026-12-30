@@ -256,9 +256,6 @@
     "viewAll": "Vedi tutto",
     "noMessages": "Nessun messaggio recente.",
     "unreadMessages": "{{count}} messaggio/i non letto/i",
-    "playerMomentum": "Momento giocatori",
-    "inForm": "In forma",
-    "lowMorale": "Morale basso",
     "winningStreak": "Serie di vittorie!",
     "losingStreak": "Serie negativa",
     "unbeatenRun": "Serie positiva",
@@ -1051,7 +1048,6 @@
     "responsibilities": "Responsabilità",
     "noSpecialRoles": "Nessun ruolo speciale",
     "moraleLevels": {
-      "superb": "Superbo",
       "veryGood": "Molto buono",
       "good": "Buono",
       "okay": "Discreto",
@@ -3051,6 +3047,7 @@
         "noLeague": "Non ci sono dati di campionato disponibili per questa partita.",
         "fixtureNotFound": "Impossibile trovare la partita selezionata.",
         "fixtureNotScheduled": "Questa partita non è più in programma e non può essere giocata.",
+        "fixtureNotToday": "Questa partita non è in programma oggi.",
         "emptySquad": "Una delle squadre non ha giocatori disponibili, quindi la partita non può essere giocata.",
         "maxSubstitutionsReached": "Raggiunto il numero massimo di sostituzioni",
         "preMatchSwapTooLate": "Gli scambi pre-partita sono consentiti solo prima del calcio d'inizio",
@@ -3058,6 +3055,7 @@
         "noSubstitutionsForShootout": "Nessuna sostituzione dopo i tempi supplementari: i rigori li calciano i giocatori in campo al fischio finale.",
         "shootoutOrderNotNow": "L'ordine dei rigoristi si può decidere solo dopo i supplementari, prima del primo tiro.",
         "shootoutOrderNotYourSide": "Puoi decidere solo l'ordine dei rigoristi della tua squadra.",
+        "notYourMatch": "Oggi il tuo club gioca un’altra partita.",
         "notYourSide": "Puoi dare ordini solo alla tua squadra.",
         "shootoutOrderNotEligible": "L'ordine dei rigoristi deve includere una sola volta ciascuno dei tuoi giocatori disponibili.",
         "playerNotOnPitch": "Il giocatore non è in campo",
@@ -3152,6 +3150,7 @@
         "tooFewParticipants": "Sono richiesti almeno due partecipanti.",
         "unknownTeam": "Squadra sconosciuta \"{{team}}\".",
         "duplicateTeam": "La squadra \"{{team}}\" è elencata più di una volta.",
+        "overlappingFeeders": "Il club «{{team}}» è iscritto sia a «{{first}}» che a «{{second}}». I campionati che mandano club nella stessa divisione devono avere esattamente gli stessi club o nessun club in comune.",
         "selectorMissingCountry": "Questo selettore richiede un paese.",
         "selectorCountTooSmall": "Questo selettore richiede un numero di almeno 2.",
         "selectorMissingRegion": "Questo selettore richiede una regione.",
@@ -3690,7 +3689,7 @@
       },
       "moodReport": {
         "subject": "Rapporto spogliatoio — Umore: {{mood}}",
-        "body": "Ecco il tuo rapporto settimanale sullo spogliatoio:\n\n• Umore generale: {{mood}} (morale medio: {{avgMorale}})\n• Giocatori di ottimo umore (80+): {{highCount}}\n• Giocatori con morale basso (<40): {{lowCount}}\n• Totale rosa: {{total}}"
+        "body": "Ecco il tuo rapporto settimanale sullo spogliatoio:\n\n• Umore generale: {{mood}} (morale medio: {{avgMorale}})\n• Giocatori di ottimo umore: {{highCount}}\n• Giocatori con morale basso: {{lowCount}}\n• Totale rosa: {{total}}"
       },
       "boardConfidence": {
         "subject": "Riunione con la dirigenza — risultati sotto esame",
@@ -4180,6 +4179,7 @@
     "warning": {
       "package": {
         "countryWithoutRegion": "Questo pacchetto definisce il paese \"{{name}}\" ({{code}}) fuori dall'elenco dei paesi del gioco e non lo colloca in nessuna confederazione, quindi i suoi club sono archiviati in Europa. Assegnagli una confederazione.",
+        "blockedReturn": "Il club «{{team}}» gioca sia in «{{competition}}» sia in «{{target}}». Se questo club deve tornare da «{{target}}», nessun club sarà promosso o retrocesso tra questi campionati in quella stagione.",
         "blankTeamField": "Il campo «{{field}}» del club «{{id}}» è vuoto.",
         "nonStandardTeamColor": "Usa il formato #RRGGBB per «{{field}}» del club «{{id}}» affinché il selettore mostri il colore.",
         "ratingOutsideRange": "La valutazione «{{field}}» di «{{id}}» è fuori dall’intervallo consigliato da {{min}} a {{max}}.",
@@ -4958,7 +4958,7 @@
     "roleComingOff": "Esce, quindi il suo ruolo non può cambiare",
     "roleOnComingOn": "Ruolo quando entra: {{role}}",
     "otherLine": "Altro reparto",
-    "moraleColumn": "Umore",
-    "moraleValue": "Umore {{value}}"
+    "moraleColumn": "Morale",
+    "moraleValue": "Morale {{value}}"
   }
 }

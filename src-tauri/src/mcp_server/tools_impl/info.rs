@@ -371,7 +371,7 @@ fn game_summary_from(game: &Game) -> Result<GameSummary, String> {
         league,
         balance: team.finance,
         wage_budget: team.wage_budget,
-        transfer_budget: team.transfer_budget,
+        transfer_budget: ofm_core::transfers::available_transfer_budget(game, team),
         avg_condition: average(|p| p.condition),
         avg_ovr: average(|p| p.ovr),
         injured: squad.iter().filter(|p| p.injury.is_some()).count(),
@@ -572,6 +572,29 @@ mod competition_mirror_tests {
         game.league = Some(cup.clone());
         game.competitions = vec![league, cup];
         game
+    }
+
+    /// Given a club that spent 300,000 of its 500,000 limit, when the agent
+    /// reads the summary, then the transfer budget shows 200,000 available.
+    #[test]
+    fn the_game_summary_reports_unspent_transfer_room() {
+        use ofm_core::finances::{post, CashKind};
+
+        let mut game = game_with_cup_tomorrow();
+        game.teams[0].transfer_budget = 500_000;
+        let today = game.clock.current_date.date_naive();
+        post(
+            &mut game,
+            "alpha",
+            -300_000,
+            CashKind::TransferFeeOut,
+            today,
+        )
+        .unwrap();
+
+        let summary = game_summary_from(&game).unwrap();
+
+        assert_eq!(summary.transfer_budget, 200_000);
     }
 
     /// Given a cup sitting in the legacy mirror and the user's domestic league in competitions

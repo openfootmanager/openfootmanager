@@ -1,3 +1,4 @@
+import { useMoraleBands } from "../../hooks/useMoraleBands";
 import { useSquadFitness } from "../../hooks/useSquadFitness";
 import { clubOvrRevision, useClubOvr } from "../../hooks/useClubOvr";
 import type { GameStateData } from "../../store/gameStore";
@@ -20,7 +21,7 @@ import HomeLeagueDigestCard from "./HomeLeagueDigestCard";
 import HomeLeaguePositionCard from "./HomeLeaguePositionCard";
 import HomeLatestNewsCard from "./HomeLatestNewsCard";
 import HomeNextOpponentCard from "./HomeNextOpponentCard";
-import HomePlayerMomentumCard from "./HomePlayerMomentumCard";
+import HomeMoraleCard from "./HomeMoraleCard";
 import HomeRecentResultsCard from "./HomeRecentResultsCard";
 import HomeRecentMessagesCard from "./HomeRecentMessagesCard";
 import HomeSquadOverviewCard from "./HomeSquadOverviewCard";
@@ -82,7 +83,11 @@ export default function HomeTab({
         (p) => p.team_id === myTeam.id && isFirstTeamSquadPlayer(p),
       )
     : [];
-  const { coldPlayers, hotPlayers, unavailablePlayers } = getHomeRosterOverview(roster);
+  const moraleBands = useMoraleBands();
+  const { coldPlayers, hotPlayers, unavailablePlayers } = getHomeRosterOverview(
+    roster,
+    moraleBands,
+  );
   // The backend's Club OVR (`club_rating`), the same number the club's card shows.
   const clubOvr = useClubOvr(myTeam?.id ?? null, clubOvrRevision(gameState, myTeam?.id ?? null));
   // Fitness is the backend's: injured players are not in the squad that can play.
@@ -199,7 +204,8 @@ export default function HomeTab({
   ];
   const completedSteps = onboardingState.completedSteps;
 
-  const hasMomentum = roster.length > 0 && (hotPlayers.length > 0 || coldPlayers.length > 0);
+  const hasMoraleHighlights =
+    roster.length > 0 && (hotPlayers.length > 0 || coldPlayers.length > 0);
 
   return (
     <div className="flex flex-col gap-5">
@@ -295,15 +301,15 @@ export default function HomeTab({
             onNavigate={onNavigate}
           />
 
-          {/* Row 3: League Digest + Player Momentum */}
-          <div className={`grid grid-cols-1 gap-5 ${hasMomentum ? "md:grid-cols-2" : ""}`}>
+          {/* Row 3: League Digest + Morale */}
+          <div className={`grid grid-cols-1 gap-5 ${hasMoraleHighlights ? "md:grid-cols-2" : ""}`}>
             <HomeLeagueDigestCard
               articles={leagueDigestArticles}
               lang={lang}
               onNavigate={onNavigate}
             />
-            {hasMomentum && (
-              <HomePlayerMomentumCard
+            {hasMoraleHighlights && (
+              <HomeMoraleCard
                 hotPlayers={hotPlayers}
                 coldPlayers={coldPlayers}
                 onNavigate={onNavigate}

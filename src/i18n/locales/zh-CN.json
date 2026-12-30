@@ -256,9 +256,6 @@
     "viewAll": "查看全部",
     "noMessages": "暂无近期消息。",
     "unreadMessages": "{{count}} 条未读消息",
-    "playerMomentum": "球员势头",
-    "inForm": "状态火热",
-    "lowMorale": "士气低落",
     "winningStreak": "连胜中！",
     "losingStreak": "连败中",
     "unbeatenRun": "不败纪录",
@@ -1032,7 +1029,6 @@
     "responsibilities": "职责",
     "noSpecialRoles": "没有特殊角色",
     "moraleLevels": {
-      "superb": "极佳",
       "veryGood": "很好",
       "good": "良好",
       "okay": "一般",
@@ -3051,6 +3047,7 @@
         "noLeague": "该比赛暂无联赛数据。",
         "fixtureNotFound": "未找到所选比赛。",
         "fixtureNotScheduled": "这场比赛已不在赛程中，无法进行。",
+        "fixtureNotToday": "这场比赛不在今天的赛程中。",
         "emptySquad": "其中一支球队没有可用球员，因此无法进行比赛。",
         "maxSubstitutionsReached": "已达到最大换人次数",
         "preMatchSwapTooLate": "赛前对调只能在开球前进行",
@@ -3058,6 +3055,7 @@
         "noSubstitutionsForShootout": "加时赛结束后不能再换人：点球大战由终场哨响时在场上的球员主罚。",
         "shootoutOrderNotNow": "只能在加时赛结束后、第一轮点球之前设定罚球顺序。",
         "shootoutOrderNotYourSide": "你只能设定本队的罚球顺序。",
+        "notYourMatch": "你的俱乐部今天参加的是另一场比赛。",
         "notYourSide": "你只能向本队下达指令。",
         "shootoutOrderNotEligible": "罚球顺序必须包含你每一名可以罚球的球员，且每人仅出现一次。",
         "playerNotOnPitch": "球员不在场上",
@@ -3152,6 +3150,7 @@
         "tooFewParticipants": "至少需要两个参赛者。",
         "unknownTeam": "未知球队“{{team}}”。",
         "duplicateTeam": "球队“{{team}}”被重复列出。",
+        "overlappingFeeders": "俱乐部“{{team}}”同时参加了“{{first}}”和“{{second}}”。若两个联赛的俱乐部可转入同一联赛，两个联赛的参赛俱乐部名单必须完全相同，或者没有任何共同的俱乐部。",
         "selectorMissingCountry": "该选择器需要一个国家。",
         "selectorCountTooSmall": "该选择器的数量至少为 2。",
         "selectorMissingRegion": "该选择器需要一个地区。",
@@ -3690,7 +3689,7 @@
       },
       "moodReport": {
         "subject": "更衣室报告——氛围:{{mood}}",
-        "body": "以下是本周的更衣室报告:\n\n• 整体氛围:{{mood}}(平均士气:{{avgMorale}})\n• 士气高涨的球员(80分以上):{{highCount}}\n• 士气低迷的球员(40分以下):{{lowCount}}\n• 阵容总人数:{{total}}"
+        "body": "以下是本周的更衣室报告:\n\n• 整体氛围:{{mood}}(平均士气:{{avgMorale}})\n• 士气高涨的球员:{{highCount}}\n• 士气低迷的球员:{{lowCount}}\n• 阵容总人数:{{total}}"
       },
       "boardConfidence": {
         "subject": "董事会会议——战绩受审视",
@@ -4180,6 +4179,7 @@
     "warning": {
       "package": {
         "countryWithoutRegion": "该包定义了不在游戏国家列表中的国家“{{name}}”（{{code}}），且未将其归入任何联合会，因此其俱乐部会被归入欧洲。请为其指定一个联合会。",
+        "blockedReturn": "俱乐部“{{team}}”同时参加了“{{competition}}”和“{{target}}”。如果该俱乐部应从“{{target}}”返回，该赛季这些联赛之间就不会有任何俱乐部升降级。",
         "blankTeamField": "俱乐部“{{id}}”的“{{field}}”字段为空。",
         "nonStandardTeamColor": "请为俱乐部“{{id}}”的“{{field}}”使用 #RRGGBB 格式，以便颜色选择器显示该颜色。",
         "ratingOutsideRange": "“{{id}}”的“{{field}}”评分超出了建议范围 {{min}}–{{max}}。",

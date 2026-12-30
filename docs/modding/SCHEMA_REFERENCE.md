@@ -600,6 +600,14 @@ The target is left out of the linear adjacent-tier swap so sibling regional grou
 
 `CupWinner`, `PlayoffWinner`, and `fallbackTo` targets do not take a league out of that ladder. `fallbackTo` is a continental cascade only — it never awards a domestic promotion place, because a club that misses its primary target simply stays in its own league.
 
+Receiving tables in the same country with the same clubs count as one division, even when two berths name different halves. Each named table supplies its own bottom finishers. For unrelated destinations, a club qualifying for both takes the higher-ranked offer and keeps its registration in the other feeder.
+
+Leagues sending clubs to the same domestic division must have exactly the same clubs or no club in common after selectors resolve. For a split season, both halves' declared places count. A club qualifying twice goes up once, and the runner-up gets no extra place. Both halves lose the promoted clubs and receive the same replacements, even if only one half awards places.
+
+A `positionRange` berth from one half to the other still lets the target share the source's priority. It moves no clubs and does not rank one half above the other. Sharing clubs alone gives no priority exemption. In a country with repeated league registrations, only declared berths move clubs between divisions. This applies even to lower divisions with separate club lists.
+
+In an existing career, the game skips the exchange at every rollover while feeder rosters partially overlap. This includes halves that have already drifted apart. The game leaves their rosters intact and logs the leagues and the reason each time. It also skips the exchange whenever a returning club is already registered in a feeder.
+
 Regional groups feeding one Central League:
 
 ```json

@@ -1995,6 +1995,236 @@ mod tests {
         }
     }
 
+    /// Given a cup tie next week and a league game today, when the desktop requests the tie,
+    /// then the league stays in place and no player is signed or match started.
+    #[test]
+    fn the_desktop_refuses_next_weeks_cup_tie_before_kick_off() {
+        use crate::commands::{game_json::active_game_json, wrapper_testkit::WrapperApp};
+
+        let mut game = make_game_with_round();
+        game.competitions.push(make_knockout_cup("2025-06-22"));
+        game.players[0].team_id = None;
+        let app = WrapperApp::new(game, false);
+        let before = active_game_json(&app.state());
+
+        let result = super::start_live_match(
+            app.state(),
+            0,
+            "live".into(),
+            false,
+            Some("cup1".into()),
+            Some("cupfix1".into()),
+            app.token,
+        );
+        assert_eq!(result.unwrap_err(), "be.error.liveMatch.fixtureNotToday");
+        assert_eq!(active_game_json(&app.state()), before);
+        assert_eq!(
+            app.state().get_game(|game| game.day_start.is_none()),
+            Some(true)
+        );
+        assert!(app.state().with_live_match(|_| ()).is_none());
+    }
+
+    /// Given a league copy and its competition disagree on the date, when starting by index,
+    /// then neither a stale copy nor a rescheduled fixture can start the match on the wrong day.
+    #[test]
+    fn an_index_start_requires_today_in_both_copies_of_the_fixture() {
+        use crate::commands::game_json::active_game_json;
+
+        for stale_mirror in [false, true] {
+            let mut game = make_game_with_round();
+            let league = if stale_mirror {
+                game.league.as_mut().unwrap()
+            } else {
+                &mut game.competitions[0]
+            };
+            league.fixtures[0].date = "2025-06-14".into();
+            let state = StateManager::new();
+            state.set_game(game);
+            let before = active_game_json(&state);
+            let result = super::start_live_match_internal(
+                &state,
+                ofm_core::state::Career::Active,
+                0,
+                "instant",
+                false,
+                None,
+                None,
+            );
+            assert_eq!(result.unwrap_err(), "be.error.liveMatch.fixtureNotToday");
+            assert_eq!(active_game_json(&state), before);
+            assert!(state.with_live_match(|_| ()).is_none());
+        }
+    }
+
+    fn assert_other_match_refused(mut game: Game, index: usize, fixture_id: Option<&str>) {
+        use crate::commands::game_json::active_game_json;
+
+        game.seed = 1747;
+        let state = StateManager::new();
+        state.set_game(game);
+        // Includes the clock and the seed from which match RNGs are derived, but not day_start.
+        let before = active_game_json(&state);
+        let result = super::start_live_match_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            index,
+            "spectator",
+            false,
+            fixture_id.map(|_| "league1"),
+            fixture_id,
+        );
+        assert_eq!(result.unwrap_err(), "be.error.liveMatch.notYourMatch");
+        assert_eq!(active_game_json(&state), before);
+        assert_eq!(state.get_game(|game| game.day_start.is_none()), Some(true));
+        assert!(state.get_stats_state(|_| ()).is_none());
+        assert!(state.with_live_match(|_| ()).is_none());
+    }
+
+    /// Given my league match today, when I pick the other index, then the round stays unplayed.
+    #[test]
+    fn another_clubs_match_is_refused_by_index() {
+        assert_other_match_refused(make_game_with_round(), 1, None);
+    }
+
+    /// Given my match at index zero, when the IDs name another match, then even the old mirror stays.
+    #[test]
+    fn another_clubs_match_is_refused_by_id() {
+        let mut game = make_game_with_round();
+        game.league.as_mut().unwrap().name = "Old league name".into();
+        assert_other_match_refused(game, 0, Some("fix2"));
+    }
+
+    /// Given a legacy save with only a league, when I pick another match, then mine stays unplayed.
+    #[test]
+    fn a_mirror_only_save_still_protects_my_clubs_match() {
+        let mut game = make_game_with_round();
+        game.competitions.clear();
+        assert_other_match_refused(game, 1, None);
+    }
+
+    /// Given stale teams under the same ID, when I start by index, then both copies must include my club.
+    #[test]
+    fn an_index_cannot_pass_off_another_clubs_match_as_mine() {
+        for stale_index in [0, 1] {
+            let mut game = make_game_with_round();
+            let mirror = game.league.as_mut().unwrap();
+            mirror.fixtures.swap(0, 1);
+            mirror.fixtures[0].id = "fix1".into();
+            mirror.fixtures[1].id = "fix2".into();
+            assert_other_match_refused(game, stale_index, None);
+        }
+    }
+
+    fn assert_own_match_starts_after_a_wrong_choice(by_id: bool) {
+        let mut game = make_game_with_round();
+        game.manager.hire("team2".into());
+        let state = StateManager::new();
+        state.set_game(game);
+        // With IDs the raw index deliberately points at the other match.
+        let start = |index: usize, id: &str| {
+            super::start_live_match_internal(
+                &state,
+                ofm_core::state::Career::Active,
+                if by_id { 1 - index } else { index },
+                "live",
+                false,
+                by_id.then_some("league1"),
+                by_id.then_some(id),
+            )
+        };
+        start(1, "fix2").expect_err("the wrong choice must leave our match available");
+        start(0, "fix1").expect("start our away match");
+        let session = state.take_live_match().unwrap();
+        assert_eq!(session.fixture_id, "fix1");
+        assert_eq!(session.user_side, Some(engine::Side::Away));
+        let fixtures = state
+            .get_game(|game| game.competitions[0].fixtures.clone())
+            .unwrap();
+        assert_eq!(fixtures[0].status, FixtureStatus::Scheduled);
+        assert!(fixtures[0].result.is_none());
+        assert_eq!(fixtures[1].status, FixtureStatus::Completed);
+        assert!(fixtures[1].result.is_some());
+    }
+
+    /// Given a wrong index, when I retry with my own, then only the rest of the round is simulated.
+    #[test]
+    fn my_own_match_starts_by_index_after_a_wrong_choice() {
+        assert_own_match_starts_after_a_wrong_choice(false);
+    }
+
+    /// Given a wrong fixture ID, when I name my own match, then only the other match is simulated.
+    #[test]
+    fn my_own_match_starts_by_id_after_a_wrong_choice() {
+        assert_own_match_starts_after_a_wrong_choice(true);
+    }
+
+    fn game_with_only_a_cup_tie_for_my_club_today() -> Game {
+        let mut game = make_game_with_round();
+        game.competitions[0].fixtures[0].date = "2025-06-22".into();
+        game.sync_legacy_league();
+        let mut cup = make_knockout_cup("2025-06-15");
+        cup.fixtures[0].away_team_id = "team2".into();
+        game.competitions.push(cup);
+        game
+    }
+
+    /// Given my cup tie today, when I pick a league index, then neither competition changes.
+    #[test]
+    fn a_cup_tie_protects_my_match_from_a_league_start_by_index() {
+        assert_other_match_refused(game_with_only_a_cup_tie_for_my_club_today(), 1, None);
+    }
+
+    /// Given my cup tie today, when I name a league fixture, then neither competition changes.
+    #[test]
+    fn a_cup_tie_protects_my_match_from_a_league_start_by_id() {
+        assert_other_match_refused(
+            game_with_only_a_cup_tie_for_my_club_today(),
+            0,
+            Some("fix2"),
+        );
+    }
+
+    /// Given only an inactive cup tie today, when I pick a league match, then I can watch it.
+    #[test]
+    fn a_cup_outside_the_active_competitions_does_not_block_a_league_match() {
+        let mut game = game_with_only_a_cup_tie_for_my_club_today();
+        game.active_competition_ids = vec!["league1".into()];
+        let state = StateManager::new();
+        state.set_game(game);
+        super::start_live_match_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            1,
+            "spectator",
+            false,
+            None,
+            None,
+        )
+        .expect("no club match due today");
+        assert_eq!(state.take_live_match().unwrap().fixture_id, "fix2");
+    }
+
+    /// Given no club, when I name a league fixture, then I can still watch it.
+    #[test]
+    fn a_manager_without_a_club_can_still_watch_a_match() {
+        let mut game = make_game_with_round();
+        game.manager.team_id = None;
+        let state = StateManager::new();
+        state.set_game(game);
+        super::start_live_match_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            0,
+            "spectator",
+            false,
+            Some("league1"),
+            Some("fix2"),
+        )
+        .expect("watch a match without a club");
+        assert_eq!(state.take_live_match().unwrap().fixture_id, "fix2");
+    }
+
     /// Given a league or knockout fixture and any supported match mode,
     /// when it starts with a contradictory caller flag, then fixture rules decide eligibility.
     #[test]
@@ -2294,6 +2524,35 @@ mod tests {
         let session = state.take_live_match().expect("active cup session");
         assert_eq!(session.competition_id, "cup1");
         assert_eq!(session.fixture_id, "cupfix1");
+    }
+
+    /// Given an older session for next week's cup tie, when it is finished,
+    /// then the session is released without a result and today's league match can still start.
+    #[test]
+    fn finishing_an_old_wrong_day_session_leaves_todays_match_available() {
+        use crate::commands::game_json::active_game_json;
+        use ofm_core::state::Career;
+
+        let mut game = make_game_with_round();
+        let cup = make_knockout_cup("2025-06-22");
+        game.competitions.push(cup.clone());
+        let domestic = game.league.replace(cup);
+        let session =
+            live_match_manager::create_live_match(&game, 0, MatchMode::Live, true).unwrap();
+        game.league = domestic;
+        let state = StateManager::new();
+        state.set_game(game);
+        state.set_live_match(session);
+        let before = active_game_json(&state);
+
+        let error = finish_live_match_internal(&state, Career::Active).unwrap_err();
+        assert_eq!(error, "be.error.liveMatch.fixtureNotToday");
+        assert_eq!(active_game_json(&state), before);
+        assert_eq!(state.get_game(|game| game.day_start.is_none()), Some(true));
+        assert!(state.get_stats_state(|_| ()).is_none());
+        assert!(state.with_live_match(|_| ()).is_none());
+        super::start_live_match_internal(&state, Career::Active, 0, "live", false, None, None)
+            .expect("today's league match is still available");
     }
 
     #[test]
