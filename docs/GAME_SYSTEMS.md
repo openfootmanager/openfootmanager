@@ -579,13 +579,15 @@ from before that rollover become stale.
 
 A player whose league is still running keeps playing. Retirement is reviewed at the rollover
 that renews his finished league, which can be months after the last fixture. A split season
-finishes when both halves of that year are over, even if the next opening stage has begun.
+is judged by its oldest started year, so a veteran who has finished both halves of that year
+can be reviewed while the next opening half is running.
 Loans follow the borrowing club. Free agents and players outside a league keep the usual review.
 
 A review can wait only one rollover. If a move, a change of manager's club or a delayed schedule
 leaves the player in another unfinished season, the next rollover reviews him anyway. The save
 keeps that obligation with his season stints. Contracts still expire on their own dates.
-Clubs rebuild after retirements and before youth intake.
+AI clubs rebuild after retirements and before youth intake. The user gets a warning if their
+club falls below the squad minimum.
 
 ## Youth Intake
 
