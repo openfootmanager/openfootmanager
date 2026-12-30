@@ -8,7 +8,7 @@ use crate::migrations::{
     MIGRATION_COUNT, WRITTEN_SINCE_ITS_COPY, all_migrations, all_migrations_unless_written_since,
     data_version_of, expected_layout, first_layout_difference, layout_of, migration_owned_tables,
 };
-use crate::repositories::meta_repo::CURRENT_SAVE_FORMAT_VERSION;
+use crate::repositories::meta_repo::{CURRENT_SAVE_FORMAT_VERSION, save_format_of};
 use crate::save_copy::{header_of, is_hot_journal, sidecar};
 use crate::save_load_error::SaveLoadError;
 
@@ -70,11 +70,8 @@ fn needs_upgrade(conn: &Connection) -> rusqlite::Result<bool> {
     if version != MIGRATION_COUNT as i64 {
         return Ok((1..MIGRATION_COUNT as i64).contains(&version));
     }
-    conn.query_row(
-        "SELECT EXISTS (SELECT 1 FROM game_meta WHERE save_format_version < ?1)",
-        [CURRENT_SAVE_FORMAT_VERSION],
-        |row| row.get(0),
-    )
+    let save_format = save_format_of(conn)?;
+    Ok(save_format.is_some_and(|format| format < CURRENT_SAVE_FORMAT_VERSION))
 }
 
 /// Upgrade the player's career at `path`, open in `conn`, once a copy of it as it is has been kept

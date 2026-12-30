@@ -156,6 +156,33 @@ fn a_career_of_an_older_save_format_is_copied() {
     assert_holds(&saves.copy(&format), &before);
 }
 
+/// Given a career on this build's tables whose save format is no number, or too large for one
+/// When it is loaded
+/// Then it is copied: the load takes it for an old format, and upgrades it.
+#[test]
+fn a_career_whose_save_format_does_not_read_is_copied() {
+    for unreadable in ["'bad'", "4294967296"] {
+        let saves = Saves::new();
+        saves.manager().load_game(SAVE_ID).expect("it loads");
+        let conn = Connection::open(saves.career()).unwrap();
+        conn.execute_batch(&format!(
+            "UPDATE game_meta SET save_format_version = {unreadable}"
+        ))
+        .unwrap();
+        let schema: i64 = conn
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        drop(conn);
+        let before = fs::read(saves.career()).unwrap();
+
+        saves.manager().load_game(SAVE_ID).expect("it loads");
+
+        let format = format!("v{schema}.2");
+        assert_eq!(saves.formats_kept(), ["v26.1", format.as_str()]);
+        assert_holds(&saves.copy(&format), &before);
+    }
+}
+
 /// Given a career that only its save format makes older, with two copies of earlier play
 /// When the player loads it and the upgraded career can't be written, and then when it can
 /// Then the failure leaves all three copies, and the success the oldest and the newest.

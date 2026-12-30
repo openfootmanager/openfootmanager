@@ -1,4 +1,4 @@
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
 const GAME_PERSISTENCE_LOAD_ERROR: &str = "be.error.gamePersistence.loadFailed";
@@ -170,6 +170,21 @@ pub fn upsert_meta(conn: &Connection, meta: &GameMeta) -> Result<(), String> {
 }
 
 /// Load the singleton game_meta row. Returns None if no meta exists.
+/// The save format of the career in `conn`, as [`load_meta`] reads it, or `None` without a career.
+pub(crate) fn save_format_of(conn: &Connection) -> rusqlite::Result<Option<u32>> {
+    conn.query_row(
+        "SELECT save_format_version FROM game_meta WHERE id = 'singleton'",
+        [],
+        |row| Ok(save_format_in(row, 0)),
+    )
+    .optional()
+}
+
+/// One that is no such number is read as an old format, which a load then upgrades.
+fn save_format_in(row: &Row, column: usize) -> u32 {
+    row.get(column).unwrap_or(default_save_format_version())
+}
+
 pub fn load_meta(conn: &Connection) -> Result<Option<GameMeta>, String> {
     let mut stmt = conn
         .prepare(
@@ -191,7 +206,7 @@ pub fn load_meta(conn: &Connection) -> Result<Option<GameMeta>, String> {
                 vacant_team_days_json: row.get(7)?,
                 world_history_json: row.get(8)?,
                 available_staff_market_last_activity_date: row.get(9)?,
-                save_format_version: row.get(10).unwrap_or(default_save_format_version()),
+                save_format_version: save_format_in(row, 10),
                 world_format_version: row.get(11).unwrap_or(default_world_format_version()),
                 app_version: row.get(12).unwrap_or_default(),
                 source_world_id: row.get(13).unwrap_or_default(),

@@ -30,6 +30,7 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, OpenFlags};
 
+use crate::repositories::meta_repo::save_format_of;
 use crate::save_copy::{
     SnapshotFailure, change_counter_of, consistent_copy, discard_staging, is_hot_journal,
     is_staging_name, put_in_place, sidecar,
@@ -179,11 +180,7 @@ impl Format {
         Ok(Self {
             schema: conn.pragma_query_value(None, "user_version", |row| row.get(0))?,
             // The first save format had no column for it.
-            save_format: conn
-                .query_row("SELECT save_format_version FROM game_meta", [], |row| {
-                    row.get(0)
-                })
-                .unwrap_or(1),
+            save_format: save_format_of(conn).ok().flatten().map_or(1, i64::from),
         })
     }
 
