@@ -812,8 +812,7 @@ mod tests {
 
         let name = suggested_file_name(at);
 
-        assert!(name.starts_with("ofm-report-"), "{name}");
-        assert!(name.ends_with(".zip"), "{name}");
+        assert_eq!(name, "ofm-report-20250904-1533.zip");
         assert_ne!(name, suggested_file_name(at + chrono::Duration::minutes(1)));
     }
 }

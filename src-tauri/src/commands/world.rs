@@ -1293,3 +1293,6 @@ mod tests {
         assert_eq!(check_game_min_version("three", &stable), too_old);
     }
 }
+
+#[cfg(test)]
+mod date_tests;
