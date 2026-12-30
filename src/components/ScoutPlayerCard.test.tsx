@@ -126,6 +126,7 @@ describe("ScoutPlayerCard", () => {
   it("shows morale when available", () => {
     render(<ScoutPlayerCard report={fullReport()} />);
     expect(screen.getByText(/75\/100/)).toBeInTheDocument();
+    expect(screen.getByText("tactics.moraleLevels.poor")).toBeInTheDocument();
     expect(screen.getByTitle("common.morale · 75/100 · tactics.moraleLevels.poor")).toHaveClass(
       "text-tone-low",
     );

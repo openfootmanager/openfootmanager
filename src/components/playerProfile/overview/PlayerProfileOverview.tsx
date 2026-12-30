@@ -101,7 +101,7 @@ function NowCard({
         )}
       </OverviewRow>
       <OverviewRow label={t("common.morale")}>
-        {showsPrivateState ? <MoraleValue value={player.morale} suffix="%" /> : NO_VALUE}
+        {showsPrivateState ? <MoraleValue value={player.morale} suffix="%" showWord /> : NO_VALUE}
       </OverviewRow>
       {form.length > 0 ? (
         <OverviewRow label={t("common.recentForm")}>

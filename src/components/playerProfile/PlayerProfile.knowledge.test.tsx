@@ -419,7 +419,7 @@ describe("PlayerProfile shows only what the club knows", () => {
     render(<PlayerProfile player={player} gameState={createGameState(player)} isOwnClub />);
 
     expect(nowValue("Condition")).toContain("80");
-    expect(nowValue("Morale")).toBe("75%");
+    expect(nowValue("Morale")).toContain("75%");
     expect(screen.getByTitle(/Morale · 75% ·/)).toHaveClass("text-tone-low");
     expect(showsWage()).toBe(true);
     expect(contractWageValue()).not.toBe("–");

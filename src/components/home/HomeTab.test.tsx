@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { assert, describe, expect, it, vi } from "vitest";
 
+import type { MoraleStatus } from "../../store/generated/MoraleStatus";
 import HomeTab from "./HomeTab";
 import type {
   FixtureData,
@@ -22,6 +23,11 @@ const squadMocks = vi.hoisted(() => ({
 }));
 vi.mock("../../services/squadService", () => ({
   getSquad: squadMocks.getSquad,
+  getMoraleBands: async () => {
+    const bands: MoraleStatus[] = [];
+    bands[50] = { label_key: "tactics.moraleLevels.veryGood", tone: "top", high: true, low: false };
+    return bands;
+  },
   getSquadFitness: squadMocks.getSquadFitness,
 }));
 
@@ -319,6 +325,21 @@ function createGameState(overrides: Partial<GameStateData> = {}): GameStateData 
 }
 
 describe("HomeTab", (): void => {
+  /** Given a table marking 50 high, when the squad arrives, then the card uses that exact entry. */
+  it("selects and labels from the same server table", async () => {
+    const players = [createPlayer({ morale: 50, full_name: "Test Forward" })];
+    squadMocks.getSquad.mockResolvedValueOnce(players);
+    render(
+      <HomeTab
+        gameState={createGameState({ players })}
+        visitedOnboardingTabs={new Set<string>()}
+      />,
+    );
+    expect(
+      await screen.findByTitle("common.morale · 50 · tactics.moraleLevels.veryGood"),
+    ).toHaveClass("text-tone-top");
+  });
+
   /** Given a league fixture, when Home opens, then both clubs show their table positions without moving the stored rows. */
   it.each(tableOrderCases())("uses $rule for both clubs", ({ standings, order }) => {
     const game = createGameState({ season_context: createSeasonContext({ phase: "InSeason" }) });

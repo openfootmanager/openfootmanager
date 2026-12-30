@@ -103,7 +103,7 @@ export default function ScoutPlayerCard({ report, onPlayerClick }: ScoutPlayerCa
           )}
           {report.morale !== null && (
             <span className="flex items-center gap-1">
-              {t("scouting.morale")}: <MoraleValue value={report.morale} suffix="/100" />
+              {t("scouting.morale")}: <MoraleValue value={report.morale} suffix="/100" showWord />
             </span>
           )}
         </div>
