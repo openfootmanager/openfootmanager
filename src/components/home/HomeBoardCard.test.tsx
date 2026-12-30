@@ -119,8 +119,8 @@ describe("HomeBoardCard", () => {
   /**
    * Given the edition before its first match, nothing judged
    * When the card is drawn
-   * Then it shows the target and says nothing is judged yet, with no course verdict: on course
-   *      would be vacuous
+   * Then it shows the target and says nothing is judged yet, with no course verdict and no place:
+   *      either would be vacuous, the table being an order of clubs with no points
    */
   it("gives no verdict before the season starts", () => {
     draw(
@@ -135,6 +135,8 @@ describe("HomeBoardCard", () => {
     expect(
       screen.getByText("The season has not started yet: nothing is judged before the first match."),
     ).toBeInTheDocument();
+    expect(screen.getByText("0 pts from 0 played · 38 to play")).toBeInTheDocument();
+    expect(screen.queryByText(/3rd of 20/)).not.toBeInTheDocument();
     expect(screen.queryByText("On course")).not.toBeInTheDocument();
   });
 
@@ -228,6 +230,64 @@ describe("HomeBoardCard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Why the board expects this" }));
 
     expect(screen.getByText("Held within what the matches can give: -1.2 pts")).toBeInTheDocument();
+  });
+
+  /**
+   * Given a career's first season: no last season to carry form from, no recent finishes, and a
+   *       share of honours that rounds to nothing
+   * When the player opens the reasons
+   * Then only the reasons that move the target are listed: "last season's form: 0" would claim a
+   *      season that was never played
+   */
+  it("leaves out the reasons worth nothing, as in a first season", () => {
+    const view = expectation();
+    draw({
+      ...view,
+      basis: view.basis && {
+        ...view.basis,
+        last_season_points: 0,
+        ambition: [
+          { factor: "recent_finishes", points: 0 },
+          { factor: "honours", points: -0.04 },
+          { factor: "staff", points: 1 },
+        ],
+      },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Why the board expects this" }));
+
+    expect(screen.getByText("Coaching staff: +1 pts")).toBeInTheDocument();
+    expect(screen.queryByText(/Last season's form/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Recent finishes/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Honours/)).not.toBeInTheDocument();
+  });
+
+  /**
+   * Given the board's target answered and the standing still to come, or failed
+   * When the card is drawn
+   * Then the target stands alone: its place and points rows are not drawn under it, since only the
+   *      standing says whether they repeat it
+   */
+  it("shows the target alone until the standing answers", () => {
+    render(
+      <HomeBoardCard
+        expectation={expectation()}
+        standing={null}
+        objectives={[
+          {
+            id: "obj_position",
+            description: "Finish in the top 5",
+            target: 5,
+            objective_type: "LeaguePosition",
+            met: false,
+          },
+        ]}
+        satisfaction={40}
+      />,
+    );
+
+    expect(screen.getByText("Target: 5th or better, or 52 points")).toBeInTheDocument();
+    expect(screen.queryByText("Finish in the top 5")).not.toBeInTheDocument();
   });
 
   /**

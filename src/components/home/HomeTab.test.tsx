@@ -485,6 +485,35 @@ describe("HomeTab", (): void => {
     expect(screen.getByText("home.board.offCourse")).toBeInTheDocument();
   });
 
+  // Given a manager between clubs, with the last club's objectives still on record
+  // When Home is drawn
+  // Then there is no board card: there is no board
+  it("draws no board card for a manager without a club", async () => {
+    const state = createGameState();
+    render(
+      <HomeTab
+        gameState={{
+          ...state,
+          manager: { ...state.manager, team_id: null },
+          board_objectives: [
+            {
+              id: "obj_points",
+              description: "obj_points",
+              target: 52,
+              objective_type: "LeaguePoints",
+              met: false,
+            },
+          ],
+        }}
+        visitedOnboardingTabs={new Set()}
+      />,
+    );
+
+    await waitFor(() => expect(standingMocks.getManagerStanding).toHaveBeenCalled());
+    expect(screen.queryByRole("region", { name: "home.boardObjectives" })).not.toBeInTheDocument();
+    expect(screen.queryByText("obj_points")).not.toBeInTheDocument();
+  });
+
   // Given the backend's fitness summary for the squad (45 on average, four exhausted of whom one
   //       is critical)
   // When Home shows the squad overview

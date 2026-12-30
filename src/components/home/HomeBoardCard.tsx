@@ -1,5 +1,5 @@
 import { AlertTriangle, CheckCircle2, ChevronDown, Circle } from "lucide-react";
-import { type JSX, useId, useState } from "react";
+import { type JSX, type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { formatOrdinal } from "../../lib/ordinal";
@@ -61,7 +61,8 @@ function targetText(view: BoardExpectationView, words: NumberWords, t: Translate
 
 function progressText(view: BoardExpectationView, words: NumberWords, t: Translate): string {
   const { place, clubs, points, played, remaining } = view.progress;
-  if (place === null) {
+  // Before the edition's first match the table is only an order of clubs with no points.
+  if (place === null || !view.in_play) {
     return t("home.board.progressNoPlace", { points, played, remaining });
   }
   return t("home.board.progress", { place: words.place(place), clubs, points, played, remaining });
@@ -99,6 +100,11 @@ function CourseVerdict({ view, words }: { view: BoardExpectationView; words: Num
       </p>
     </div>
   );
+}
+
+/** One reason. Points are shown to one decimal, so a part that rounds to nothing is no reason. */
+function Reason({ points, children }: { points: number; children: ReactNode }) {
+  return Math.round(points * 10) === 0 ? null : <li>{children}</li>;
 }
 
 /**
@@ -146,24 +152,23 @@ function BoardReasons({
             points: words.points(basis.squad_points),
           })}
         </li>
-        <li>{t("home.board.whyLastSeason", { points: words.signed(basis.last_season_points) })}</li>
+        <Reason points={basis.last_season_points}>
+          {t("home.board.whyLastSeason", { points: words.signed(basis.last_season_points) })}
+        </Reason>
         {basis.ambition.map((contribution) => (
-          <li key={contribution.factor}>
+          <Reason key={contribution.factor} points={contribution.points}>
             {t("home.board.whyFactor", {
               factor: t(`home.board.factor.${contribution.factor}`),
               points: words.signed(contribution.points),
             })}
-          </li>
+          </Reason>
         ))}
-        {/* Points are shown to one decimal: a hold that rounds to nothing is no reason. */}
-        {Math.round(basis.season_limit_points * 10) !== 0 && (
-          <li>
-            {t("home.board.whySeasonLimit", { points: words.signed(basis.season_limit_points) })}
-          </li>
-        )}
-        {Math.round(margin * 10) !== 0 && (
-          <li>{t("home.board.whyMargin", { points: words.signed(margin) })}</li>
-        )}
+        <Reason points={basis.season_limit_points}>
+          {t("home.board.whySeasonLimit", { points: words.signed(basis.season_limit_points) })}
+        </Reason>
+        <Reason points={margin}>
+          {t("home.board.whyMargin", { points: words.signed(margin) })}
+        </Reason>
       </ul>
     </div>
   );
@@ -280,11 +285,14 @@ export default function HomeBoardCard({
   // drawn again they would read as two more demands, and a one-of-one count says less than the
   // verdict, so the board's satisfaction stands alone. Its wins are a milestone, not judged.
   const summarised = mandateSeason && expectation !== null;
-  const targetRows = summarised
-    ? []
-    : objectives.filter(
-        (objective) => !mandateSeason || objective.objective_type !== "FinancialStability",
-      );
+  // Until the standing answers, whether the rows repeat the target is not known, so none is drawn.
+  const awaitingStanding = expectation !== null && standing === null;
+  const targetRows =
+    summarised || awaitingStanding
+      ? []
+      : objectives.filter(
+          (objective) => !mandateSeason || objective.objective_type !== "FinancialStability",
+        );
   const milestones = summarised
     ? objectives.filter((objective) => objective.objective_type === MILESTONE_TYPE)
     : [];
