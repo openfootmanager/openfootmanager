@@ -1727,9 +1727,9 @@ pub fn validate_package_stack(packages: &[&WorldPackage]) -> Vec<StackConflict> 
 /// Each group keeps selection order. A later record with the same kind and ID
 /// replaces the entire earlier record.
 ///
-/// **Meta merging**: `defaultActiveCompetitions` and `defaultActiveRegions` are
-/// unioned across all metas. `baseYear` takes the maximum value. `name` and
-/// other scalar fields come from the last non-empty value across all metas.
+/// Combine the default competitions and regions without duplicates. Keep the
+/// highest `baseYear` and `formatVersion` so a later package cannot hide a newer
+/// format. For text such as `name`, keep the last nonempty value.
 ///
 /// After merging, entity ids, references, and format are validated on the
 /// combined result. Manifest metadata errors are authoring issues; installed
@@ -1774,7 +1774,6 @@ pub fn merge_world_packages(packages: Vec<WorldPackage>) -> (WorldPackage, Vec<P
 
     for package in databases.into_iter().chain(patches) {
         if let Some(meta) = package.meta {
-            // Union the list fields; scalar fields take the last non-empty value.
             for id in &meta.default_active_competitions {
                 if !id.is_empty() && all_default_active_competitions_seen.insert(id.clone()) {
                     all_default_active_competitions.push(id.clone());
@@ -1822,9 +1821,7 @@ pub fn merge_world_packages(packages: Vec<WorldPackage>) -> (WorldPackage, Vec<P
             } else {
                 merged_meta_base = Some(meta);
             }
-            // Track the manifest alongside the metadata it carries, so an error
-            // about a merged stack names a file that exists. Last-wins, matching
-            // how the scalar fields above merge.
+            // Keep a real manifest path for errors about the combined world.
             if !package.manifest_file.is_empty() {
                 merged_manifest_file = package.manifest_file.clone();
             }

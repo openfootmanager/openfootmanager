@@ -70,12 +70,13 @@ replaces the whole record. For example, a patch replaces a database's club even
 if you selected the patch first. If two patches change that club, the last patch
 you selected wins. Name pools follow the same rule by country code.
 
-- **Warning**. The screen compares clubs, competitions, countries and confederations.
-  Different definitions in the same group can trigger a warning. You can continue.
+- **Warnings allow play.** The screen compares clubs, competitions, countries and
+  confederations. It warns if a definition differs from the current winner and
+  both packages belong to the same group.
   Identical records and patches overriding a database give no warning. Players and
   staff can also be replaced silently.
-- **Error**. A repeated package ID blocks **Next**. Repeating an entity ID within
-  the same kind in a single package is also an error. At startup the combined
+- **Errors block play.** A repeated package ID blocks **Next**. Repeating an entity ID
+  within the same kind in a single package is also an error. At startup the combined
   world must have clubs and pass validation. A patch that refers to a missing
   club can therefore install successfully but fail at startup.
 

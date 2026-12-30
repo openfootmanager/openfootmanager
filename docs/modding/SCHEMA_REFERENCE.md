@@ -105,6 +105,7 @@ You do not have to write this by hand — the World Editor exposes all three fie
 
 Use the `formatVersion` that `ofm-cli schema world` prints for your build.
 Omitting it gives the same result as writing zero. The game does not upgrade it.
+When you combine packages, the highest format version must be supported.
 Change `version` when you publish an update to your own package.
 
 ```json
