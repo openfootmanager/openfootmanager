@@ -69,6 +69,12 @@ function editButtons() {
 }
 
 describe("TeamsTab", () => {
+  /** Given a club with just an id, when the list opens, then its row has a visible title. */
+  it("shows the id of an unnamed club", () => {
+    renderTab({ teams: [{ ...emptyTeam(), id: "unnamed-fc" }] });
+    expect(screen.getByText("unnamed-fc")).toBeInTheDocument();
+  });
+
   it("renders a window of rows rather than every team", () => {
     renderTab();
 
