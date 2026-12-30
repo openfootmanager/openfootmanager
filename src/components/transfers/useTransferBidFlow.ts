@@ -9,6 +9,7 @@ import type {
 import {
   type BidNegotiationStatusData,
   getBidNegotiationStatus,
+  getResumedTransferFeedback,
   makeTransferBid,
   previewTransferBidFinancialImpact,
   type TransferBidProjectionData,
@@ -18,7 +19,6 @@ import {
 import { getErrorMessage, resolveTranslatedErrorMessage } from "../../utils/errorMessage";
 import { baseAmountForInput, type PrefilledMoney, prefillMoney } from "../../lib/valueFormatting";
 import {
-  buildResumedBidFeedback,
   formatMillionsInput,
   normalizeTransferNegotiationFeedback,
   parseMillionsInput,
@@ -51,11 +51,7 @@ interface UseTransferBidFlowResult {
   handleMakeBid: () => Promise<void>;
 }
 
-export function useTransferBidFlow({
-  gameState,
-  onGameUpdate,
-}: UseTransferBidFlowArgs): UseTransferBidFlowResult {
-  const myTeam = gameState.teams.find((team) => team.id === gameState.manager.team_id) ?? null;
+function useBidNegotiation(gameState: GameStateData) {
   // The id, not the player: the player is read from the game state on every render, so the panel
   // sees the round and the offers a bid has just advanced instead of the ones it opened with.
   const [bidTargetId, setBidTargetId] = useState<string | null>(null);
@@ -67,19 +63,7 @@ export function useTransferBidFlow({
   // What the field was prefilled with, so an untouched amount sends the stored fee exactly rather
   // than a display round trip that can land a unit away.
   const [bidPrefill, setBidPrefill] = useState<PrefilledMoney | null>(null);
-  const [bidResult, setBidResult] = useState<
-    TransferNegotiationResponseData["decision"] | "error" | null
-  >(null);
-  const [bidLoading, setBidLoading] = useState(false);
   const [bidFeedback, setBidFeedback] = useState<TransferNegotiationFeedbackData | null>(null);
-  // Separate from `bidResult` on purpose. `bidResult` is the backend's *decision* and the UI
-  // switches on it; the message explaining a failure is a different thing and needs
-  // translating. Before this they shared one variable, which only type-checked because the
-  // catch clause was `any`.
-  const [bidError, setBidError] = useState<string | null>(null);
-  const [bidProjection, setBidProjection] = useState<
-    TransferBidProjectionData["projection"] | null
-  >(null);
 
   // What the backend says the next bid continues (or that talks are broken off until a day): the
   // cooldown is its rule, so the panel asks rather than computing it from the offers.
@@ -113,6 +97,8 @@ export function useTransferBidFlow({
   // Resuming a negotiation pre-fills the amount and the feedback once per opening, when the
   // backend's answer first names one; a later answer (after a bid) must not overwrite them.
   const resumedFor = useRef<string | null>(null);
+  // Which opening or answer the panel's feedback belongs to.
+  const feedbackTurn = useRef(0);
   useEffect(() => {
     // Broken-off talks resume nothing: the panel shows the day they can instead of the form.
     if (!bidTarget || !activeBidOffer || talksResumeOn !== null) return;
@@ -124,10 +110,89 @@ export function useTransferBidFlow({
     );
     setBidAmount(prefill.text);
     setBidPrefill(prefill);
-    setBidFeedback(buildResumedBidFeedback(activeBidOffer));
+    const turn = ++feedbackTurn.current;
+    getResumedTransferFeedback(bidTarget.id, activeBidOffer.id)
+      .then((feedback) => {
+        if (turn === feedbackTurn.current) {
+          setBidFeedback(normalizeTransferNegotiationFeedback(feedback));
+        }
+      })
+      .catch((error: unknown) => {
+        console.error("Failed to load the negotiation:", error);
+      });
   }, [bidTarget, activeBidOffer, talksResumeOn]);
-  // The input holds the chosen currency; the backend stores euros.
-  const bidFee = baseAmountForInput(bidAmount, bidPrefill, parseMillionsInput);
+
+  function resetOpening(player: GamePlayerData | null) {
+    resumedFor.current = null;
+    feedbackTurn.current += 1;
+    setNegotiation(null);
+    setBidFeedback(null);
+    setBidTargetId(player?.id ?? null);
+    if (player) setOpenings((count) => count + 1);
+    const prefill = player ? prefillMoney(player.market_value, formatMillionsInput) : null;
+    setBidAmount(prefill?.text ?? "");
+    setBidPrefill(prefill);
+  }
+
+  function startBid(playerId: string) {
+    // A late opening status must not start a resume load while this bid is in flight.
+    resumedFor.current = playerId;
+    feedbackTurn.current += 1;
+    setBidFeedback(null);
+  }
+
+  function prefillFee(fee: number) {
+    // The club names raw euros. The field shows millions in the chosen currency.
+    const prefill = prefillMoney(fee, formatMillionsInput);
+    setBidAmount(prefill.text);
+    setBidPrefill(prefill);
+  }
+
+  return {
+    bidTarget,
+    activeBidOffer,
+    talksResumeOn,
+    bidAmount,
+    setBidAmount,
+    bidFee: baseAmountForInput(bidAmount, bidPrefill, parseMillionsInput),
+    bidFeedback,
+    resetOpening,
+    startBid,
+    setBidFeedback,
+    prefillFee,
+  };
+}
+
+export function useTransferBidFlow({
+  gameState,
+  onGameUpdate,
+}: UseTransferBidFlowArgs): UseTransferBidFlowResult {
+  const myTeam = gameState.teams.find((team) => team.id === gameState.manager.team_id) ?? null;
+  const {
+    bidTarget,
+    activeBidOffer,
+    talksResumeOn,
+    bidAmount,
+    setBidAmount,
+    bidFee,
+    bidFeedback,
+    resetOpening,
+    startBid,
+    setBidFeedback,
+    prefillFee,
+  } = useBidNegotiation(gameState);
+  const [bidResult, setBidResult] = useState<
+    TransferNegotiationResponseData["decision"] | "error" | null
+  >(null);
+  const [bidLoading, setBidLoading] = useState(false);
+  // Separate from `bidResult` on purpose. `bidResult` is the backend's *decision* and the UI
+  // switches on it; the message explaining a failure is a different thing and needs
+  // translating. Before this they shared one variable, which only type-checked because the
+  // catch clause was `any`.
+  const [bidError, setBidError] = useState<string | null>(null);
+  const [bidProjection, setBidProjection] = useState<
+    TransferBidProjectionData["projection"] | null
+  >(null);
 
   useEffect(() => {
     if (!bidTarget || bidFee === null || bidFee <= 0) {
@@ -158,28 +223,10 @@ export function useTransferBidFlow({
     };
   }, [bidFee, bidTarget]);
 
-  const openBidNegotiation = (player: GamePlayerData): void => {
-    resumedFor.current = null;
-    setOpenings((count) => count + 1);
-    setBidTargetId(player.id);
-    const prefill = prefillMoney(player.market_value, formatMillionsInput);
-    setBidAmount(prefill.text);
-    setBidPrefill(prefill);
+  const resetBid = (player: GamePlayerData | null): void => {
+    resetOpening(player);
     setBidResult(null);
     setBidError(null);
-    setBidFeedback(null);
-    setBidProjection(null);
-    setNegotiation(null);
-  };
-
-  const closeBidNegotiation = (): void => {
-    resumedFor.current = null;
-    setBidTargetId(null);
-    setBidAmount("");
-    setBidPrefill(null);
-    setBidResult(null);
-    setBidError(null);
-    setBidFeedback(null);
     setBidProjection(null);
   };
 
@@ -188,30 +235,18 @@ export function useTransferBidFlow({
       return;
     }
 
+    startBid(bidTarget.id);
     setBidLoading(true);
     setBidResult(null);
     setBidError(null);
-    setBidFeedback(null);
 
     try {
       const response = await makeTransferBid(bidTarget.id, bidFee);
-      // The player is handled now: an offer the game update brings is this bid's own, and its
-      // feedback is the response's, not a "resumed negotiation" one.
-      resumedFor.current = bidTarget.id;
       setBidResult(response.decision);
       setBidError(null);
       setBidFeedback(normalizeTransferNegotiationFeedback(response.feedback));
       onGameUpdate?.(response.game);
-
-      // `suggested_fee` is in raw euros, but this input is denominated in
-      // millions of the chosen currency (see `bidFee` above and
-      // `openBidNegotiation`). Convert before pre-filling, or the next submit
-      // sends 1,000,000× the value.
-      if (response.suggested_fee !== null) {
-        const prefill = prefillMoney(response.suggested_fee, formatMillionsInput);
-        setBidAmount(prefill.text);
-        setBidPrefill(prefill);
-      }
+      if (response.suggested_fee !== null) prefillFee(response.suggested_fee);
     } catch (error: unknown) {
       setBidResult("error");
       setBidError(resolveTranslatedErrorMessage(getErrorMessage(error)));
@@ -245,8 +280,8 @@ export function useTransferBidFlow({
       bidProjection.exceeds_transfer_budget ||
       bidProjection.exceeds_finance ||
       bidProjection.blocked_by_wage_policy,
-    openBidNegotiation,
-    closeBidNegotiation,
+    openBidNegotiation: (player) => resetBid(player),
+    closeBidNegotiation: () => resetBid(null),
     handleMakeBid,
   };
 }

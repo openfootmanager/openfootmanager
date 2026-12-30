@@ -2,7 +2,9 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import TacticsTab from "./TacticsTab";
+import { resetConditionBandsCache } from "../../hooks/useConditionBands";
 import { resetTacticsLineupCache } from "../../hooks/useTacticsLineupProjection";
+import { cannedConditionStatus } from "../../test-utils/conditionBands";
 import {
   familiarityState,
   focusableIn,
@@ -72,6 +74,17 @@ vi.mock("@tauri-apps/api/core", () => ({
 
 const mockedInvoke = vi.mocked(invoke);
 
+function answerPitchRequests(state: ReturnType<typeof makeGameState>, bandsReady?: Promise<void>) {
+  mockedInvoke.mockImplementation(async (command: string) => {
+    if (command === "get_squad") return state.players.filter((p) => p.team_id === "team1");
+    if (command === "get_condition_bands") {
+      if (bandsReady) await bandsReady;
+      return Array.from({ length: 101 }, (_, condition) => cannedConditionStatus(condition));
+    }
+    return state;
+  });
+}
+
 /** The Tactics screen's pitch: what it shows, what it says in words, and that it has no controls. */
 /** A 4-4-2's slots, as the backend lists them: the only positions its lineup can name for one. */
 const FOUR_FOUR_TWO = [
@@ -92,13 +105,66 @@ describe("TacticsTab pitch", () => {
   beforeEach(() => {
     localStorage.clear();
     resetTacticsLineupCache();
+    resetConditionBandsCache();
     mockedInvoke.mockReset();
-    const defaultGameState = makeGameState();
-    const defaultRoster = defaultGameState.players.filter((p) => p.team_id === "team1");
-    mockedInvoke.mockImplementation(async (command: string) => {
-      if (command === "get_squad") return defaultRoster;
-      return defaultGameState;
+    answerPitchRequests(makeGameState());
+  });
+
+  /**
+   * Given a keeper at 30% condition, which the backend calls exhausted
+   * When the pitch is drawn
+   * Then the bar on the keeper's token is filled in that band's tone.
+   */
+  it("fills a token's condition bar in the backend's band", async () => {
+    const state = makeGameState();
+    state.players = state.players.map((player) =>
+      player.id === "gk1" ? { ...player, condition: 30 } : player,
+    );
+    answerPitchRequests(state);
+
+    render(<TacticsTab gameState={state} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />);
+
+    await waitFor(() =>
+      expect(
+        within(screen.getByTestId("pitch-player-gk1")).getByTestId("pitch-token-condition-fill"),
+      ).toHaveClass("bg-tone-low-solid"),
+    );
+  });
+
+  /**
+   * Given a keeper at 85%, light high-contrast mode and a delayed condition table
+   * When the keeper's token appears and the table then arrives
+   * Then the neutral fill on chrome gives way to the fresh band's fill.
+   */
+  it("keeps the keeper's bar visible while a high-contrast pitch waits for bands", async () => {
+    const state = makeGameState();
+    state.players = state.players.map((player) =>
+      player.id === "gk1" ? { ...player, condition: 85 } : player,
+    );
+    let releaseBands = () => {};
+    const bandsReady = new Promise<void>((resolve) => {
+      releaseBands = resolve;
     });
+    answerPitchRequests(state, bandsReady);
+
+    const root = document.documentElement;
+    const originalClasses = root.className;
+    try {
+      root.classList.remove("dark");
+      root.classList.add("high-contrast");
+      render(<TacticsTab gameState={state} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />);
+      await screen.findByTestId("pitch-player-gk1");
+      const fill = () =>
+        within(screen.getByTestId("pitch-player-gk1")).getByTestId("pitch-token-condition-fill");
+      expect(fill()).toHaveStyle({ width: "85%" });
+      expect(fill().parentElement).toHaveClass("bg-chrome");
+      expect(fill()).toHaveClass("bg-chrome-fg-muted");
+
+      await act(async () => releaseBands());
+      expect(fill()).toHaveClass("bg-tone-good-solid");
+    } finally {
+      root.className = originalClasses;
+    }
   });
 
   /** Given a tactics pitch token, when its player name is hovered,

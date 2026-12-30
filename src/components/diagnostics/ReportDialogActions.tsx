@@ -8,6 +8,8 @@ interface ReportDialogActionsProps {
   canUpload: boolean;
   busy: boolean;
   canSend: boolean;
+  /** The preview is held: a bundle can only be built from the report the player saw. */
+  canSave: boolean;
   onContinue: () => void;
   onCancel: () => void;
   onSend: () => void;
@@ -21,6 +23,7 @@ export function ReportDialogActions({
   canUpload,
   busy,
   canSend,
+  canSave,
   onContinue,
   onCancel,
   onSend,
@@ -43,7 +46,7 @@ export function ReportDialogActions({
       )}
       {step === "preview" && !canUpload && (
         <>
-          <Button className="flex-1" disabled={busy} onClick={onSaveInstead}>
+          <Button className="flex-1" disabled={busy || !canSave} onClick={onSaveInstead}>
             {busy ? t("reportBug.working") : t("reportBug.saveAndOpen")}
           </Button>
           <Button variant="outline" disabled={busy} onClick={onBack}>
@@ -62,7 +65,12 @@ export function ReportDialogActions({
             {busy ? t("reportBug.working") : t("reportBug.send")}
           </Button>
           <div className="flex gap-3">
-            <Button variant="outline" className="flex-1" disabled={busy} onClick={onSaveInstead}>
+            <Button
+              variant="outline"
+              className="flex-1"
+              disabled={busy || !canSave}
+              onClick={onSaveInstead}
+            >
               {t("reportBug.saveAndOpenInstead")}
             </Button>
             <Button variant="outline" disabled={busy} onClick={onBack}>

@@ -1,9 +1,10 @@
 import { useTranslation } from "react-i18next";
+import { useConditionBands } from "../../hooks/useConditionBands";
 import { usePositionTable } from "../../hooks/usePositionGroups";
 import type { MatchSnapshot, MatchEvent, EnginePlayerData } from "./types";
 import { getEventDisplay, getEventTypeLabel, getPlayerName } from "./helpers";
 import { getCommentary } from "./commentary";
-import { Badge } from "../ui";
+import { Badge, TONE_TRACK, toneFillClass } from "../ui";
 import { translatePositionAbbreviation } from "../squad/SquadTab.helpers";
 import { homeShare } from "./statShare";
 
@@ -163,6 +164,7 @@ export function MatchStats({ snapshot }: { snapshot: MatchSnapshot }) {
 export function Lineups({ snapshot }: { snapshot: MatchSnapshot }) {
   const { t } = useTranslation();
   const positionTable = usePositionTable();
+  const conditionOf = useConditionBands();
   const renderTeam = (
     team: MatchSnapshot["home_team"],
     bench: EnginePlayerData[],
@@ -208,20 +210,11 @@ export function Lineups({ snapshot }: { snapshot: MatchSnapshot }) {
                 const isOff = sentOff.includes(p.id);
                 const yc = yellows[p.id] || 0;
                 const isSubOn = subbedOnIds.has(p.id);
-                const condColor =
-                  p.condition >= 70
-                    ? "bg-primary-500"
-                    : p.condition >= 40
-                      ? "bg-yellow-500"
-                      : "bg-red-500";
                 return (
-                  <div
-                    key={p.id}
-                    className={`flex items-center gap-2 py-1 px-2 rounded text-xs ${isOff ? "opacity-40" : ""}`}
-                  >
+                  <div key={p.id} className="flex items-center gap-2 py-1 px-2 rounded text-xs">
                     {isSubOn && <span className="text-green-400 text-[10px]">▲</span>}
                     <span
-                      className={`font-medium flex-1 truncate ${isOff ? "line-through text-gray-600 dark:text-gray-500" : "text-gray-700 dark:text-gray-300"}`}
+                      className={`font-medium flex-1 truncate ${isOff ? "line-through text-fg-subtle" : "text-fg-muted"}`}
                     >
                       {p.name}
                     </span>
@@ -232,13 +225,14 @@ export function Lineups({ snapshot }: { snapshot: MatchSnapshot }) {
                     )}
                     {isOff && <span className="w-3 h-4 rounded-sm bg-red-500" />}
                     <div className="w-14 flex items-center gap-1">
-                      <div className="flex-1 h-1.5 bg-gray-300 dark:bg-navy-600 rounded-full overflow-hidden transition-colors duration-300">
+                      <div className={`flex-1 h-1.5 ${TONE_TRACK} rounded-full overflow-hidden`}>
                         <div
-                          className={`h-full ${condColor} rounded-full transition-all`}
+                          data-testid={`lineup-condition-${p.id}`}
+                          className={`h-full ${toneFillClass(conditionOf(p.condition)?.tone)} rounded-full transition-all`}
                           style={{ width: `${p.condition}%` }}
                         />
                       </div>
-                      <span className="text-gray-500 dark:text-gray-400 tabular-nums text-[10px] w-6 text-right">
+                      <span className="text-fg-muted tabular-nums text-caption w-6 text-right">
                         {Math.round(p.condition)}
                       </span>
                     </div>

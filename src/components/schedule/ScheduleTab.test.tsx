@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { assert, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 
 import type { FixtureData, GameStateData, TeamData } from "../../store/gameStore";
@@ -7,6 +7,7 @@ import type { MatchdayGroup, ScheduleSlice } from "../../services/scheduleServic
 import { formatMatchDate } from "../../lib/dateFormatting";
 import ScheduleTab from "./ScheduleTab";
 import { createSeasonContext } from "../../test-utils/factories";
+import { tableOrderCases } from "../../test-utils/tableOrder";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -416,6 +417,20 @@ describe("ScheduleTab", () => {
     });
     fireEvent.click(screen.getByText("Beta FC"));
     expect(onSelectTeam).toHaveBeenCalledWith("team-2");
+  });
+
+  /** Given the active competition, when standings open, then the rows follow league order. */
+  it.each(tableOrderCases())("uses $rule in the schedule", async ({ standings, order }) => {
+    const game = makeGameState(true);
+    const league = game.competitions?.[0];
+    assert(league);
+    league.standings = standings;
+    render(<ScheduleTab gameState={game} onSelectTeam={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Standings" }));
+
+    const clubs = await screen.findAllByRole("cell", { name: /^(Alpha|Beta) FC$/ });
+    expect(clubs.map((cell) => cell.textContent)).toEqual(order);
   });
 
   it("marks promotion and relegation zones in standings", async () => {
