@@ -53,24 +53,10 @@ fn upgrade_failure(error: &rusqlite_migration::Error) -> SaveLoadError {
 /// Free pages below this many (4 MB) are left for the next saves to fill.
 const FREE_PAGES_WORTH_RECLAIMING: i64 = 1_024;
 
-/// Shrink a file that is at least a quarter free space, as a migration that rewrites a large table
-/// leaves it: every save reads the whole file for its checksum, free space included.
-///
-/// It cannot be part of the migration, since SQLite only does this outside a transaction. A file
-/// that could not be shrunk (it needs disk space of its own) is whole and stays usable, so the
-/// failure is logged and the next open tries again.
-fn reclaim_free_space(conn: &Connection) {
-    let pages = |pragma: &str| conn.pragma_query_value(None, pragma, |row| row.get::<_, i64>(0));
-    let (Ok(free), Ok(all)) = (pages("freelist_count"), pages("page_count")) else {
-        return;
-    };
-    if free < FREE_PAGES_WORTH_RECLAIMING || free < all / 4 {
-        return;
-    }
-    match conn.execute_batch("VACUUM") {
-        Ok(()) => info!("[game_db] reclaimed {free} free pages of {all}"),
-        Err(e) => error!("[game_db] could not reclaim {free} free pages of {all}: {e}"),
-    }
+/// Whether a file of `all` pages, `free` of them unused, is worth shrinking: a quarter or more of it
+/// is free space.
+fn is_worth_reclaiming(free: i64, all: i64) -> bool {
+    free >= FREE_PAGES_WORTH_RECLAIMING && free * 4 >= all
 }
 
 fn verify_layout_matches_version(
@@ -181,7 +167,6 @@ impl GameDatabase {
                 _ => GAME_DATABASE_MIGRATION_FAILED.to_string(),
             }
         })?;
-        reclaim_free_space(&conn);
         info!("[game_db] database ready at {:?}", path);
         Ok(Self {
             conn,
@@ -199,7 +184,6 @@ impl GameDatabase {
             error!("[game_db] migration failed for save {:?}: {}", path, e);
             upgrade_failure(&e)
         })?;
-        reclaim_free_space(&conn);
         info!("[game_db] save ready at {:?}", path);
         Ok(Self {
             conn,
@@ -221,6 +205,31 @@ impl GameDatabase {
         })?;
 
         Ok(Self { conn, path: None })
+    }
+
+    /// Shrink a file that is at least a quarter free space, as a migration that rewrites a large
+    /// table leaves it: every save reads the whole file for its checksum, free space included.
+    ///
+    /// For the load of a career, once: a file that could not be shrunk (it needs disk space of its
+    /// own) stays as it is, whole and usable, and trying again at every save would cost seconds
+    /// each time for nothing. The failure is logged and the next load tries again.
+    ///
+    /// It cannot be part of the migration, since SQLite only does this outside a transaction.
+    pub fn reclaim_free_space(&self) {
+        let pages = |pragma: &str| {
+            self.conn
+                .pragma_query_value(None, pragma, |row| row.get::<_, i64>(0))
+        };
+        let (Ok(free), Ok(all)) = (pages("freelist_count"), pages("page_count")) else {
+            return;
+        };
+        if !is_worth_reclaiming(free, all) {
+            return;
+        }
+        match self.conn.execute_batch("VACUUM") {
+            Ok(()) => info!("[game_db] reclaimed {free} free pages of {all}"),
+            Err(e) => error!("[game_db] could not reclaim {free} free pages of {all}: {e}"),
+        }
     }
 
     /// Get a reference to the underlying connection (for repositories).
@@ -399,6 +408,17 @@ mod tests {
 
         let db = GameDatabase::open_save(&db_path).expect("a current save should open");
         assert!(db.validate_schema().unwrap());
+    }
+
+    /// Given a file of 4,099 pages, whose quarter is not a whole number of pages
+    /// When 1,024 of them are free, just under a quarter, and then one more
+    /// Then only the second is worth shrinking; an exact quarter is too, and a small file never is.
+    #[test]
+    fn only_a_file_at_least_a_quarter_free_is_worth_shrinking() {
+        assert!(!is_worth_reclaiming(1_024, 4_099));
+        assert!(is_worth_reclaiming(1_025, 4_099));
+        assert!(is_worth_reclaiming(1_024, 4_096));
+        assert!(!is_worth_reclaiming(1_023, 1_023));
     }
 
     fn save_claiming_version(dir: &Path, claimed: usize, extra_sql: &str) -> PathBuf {

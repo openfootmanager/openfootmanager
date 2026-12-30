@@ -853,6 +853,7 @@ impl SaveManager {
         // Classify load failures (corrupted vs incompatible version) so the UI
         // can explain why, rather than showing a single generic error.
         let db = GameDatabase::open_save(&db_path).map_err(|error| error.i18n_key())?;
+        db.reclaim_free_space();
         let mut game = GamePersistenceReader::read_game(&db)
             .map_err(|_| crate::save_load_error::SaveLoadError::MissingData.i18n_key())?;
 
@@ -4311,6 +4312,39 @@ mod tests {
         assert_eq!(loaded_stats.team_matches.len(), 1);
         assert_eq!(loaded_stats.player_matches[0].player_id, "p-001");
         assert_eq!(loaded_stats.team_matches[0].team_id, "team-001");
+    }
+
+    /// Given a career whose file is mostly free space
+    /// When its statistics are read, it is saved, and its statistics are saved
+    /// Then none of them shrinks the file: on a disk with no room to shrink it, each would try and
+    ///      fail again. Loading the career does.
+    #[test]
+    fn only_loading_a_career_shrinks_its_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves_dir = dir.path().join("saves");
+        let mut sm = SaveManager::init(&saves_dir).unwrap();
+        let (game, stats) = (sample_game_with_league(), sample_stats_state());
+        let save_id = sm.create_save_with_stats(&game, &stats, "Career").unwrap();
+        let db_path = saves_dir.join(format!("{save_id}.db"));
+        rusqlite::Connection::open(&db_path)
+            .unwrap()
+            .execute_batch(
+                "CREATE TABLE ballast (bytes BLOB);
+                 INSERT INTO ballast VALUES (zeroblob(16000000));
+                 DROP TABLE ballast;",
+            )
+            .unwrap();
+        let size = || std::fs::metadata(&db_path).unwrap().len();
+        assert!(size() > 16_000_000);
+
+        sm.load_stats_state(&save_id).unwrap();
+        sm.save_game_with_stats(&game, &stats, &save_id).unwrap();
+        sm.save_game(&game, &save_id).unwrap();
+        sm.save_stats_state(&stats, &save_id).unwrap();
+        assert!(size() > 16_000_000);
+
+        sm.load_game(&save_id).unwrap();
+        assert!(size() < 4_000_000);
     }
 
     #[test]

@@ -391,7 +391,7 @@ fn saving_after_the_move_adds_to_the_records_it_moved() {
 }
 
 /// Given an older save whose statistics are most of it
-/// When this build opens it
+/// When this build opens it to load the career, and shrinks it
 /// Then the file is less than half as large, and holds every record in order.
 #[test]
 fn an_older_save_takes_less_room_once_opened() {
@@ -402,6 +402,7 @@ fn an_older_save_takes_less_room_once_opened() {
     let before = size(&path);
 
     let save = GameDatabase::open_save(&path).unwrap();
+    save.reclaim_free_space();
 
     assert_same(&load_stats_state(save.conn()).unwrap(), &history);
     drop(save);
