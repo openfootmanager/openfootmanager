@@ -230,6 +230,7 @@ export default function PlayerListFilters({
       key={key}
       label={t(labelKey)}
       max={MAX_RANGE_BOUND}
+      fill={foldRanges}
       value={query[key]}
       onChange={(value) => onChange({ [key]: value })}
     />
@@ -315,9 +316,10 @@ export default function PlayerListFilters({
             onPress={() => setRangesOpen((now) => !now)}
           />
           {trailing}
-          {/* Straight after the button, where Tab goes next. */}
+          {/* Straight after the button, where Tab goes next. Each range is a row, its two ends side by
+              side and wide enough for their names in every language. */}
           {rangesOpen && (
-            <div id={rangesId} className="flex w-full flex-wrap gap-1.5">
+            <div id={rangesId} className="grid w-full grid-cols-2 gap-1.5">
               {ranges}
               {foldedExtra}
             </div>

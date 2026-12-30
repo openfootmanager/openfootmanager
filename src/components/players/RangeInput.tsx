@@ -6,6 +6,8 @@ interface RangeInputProps {
   max?: number;
   /** What the number counts (a currency's symbol), shown in the box and said with its name. */
   unit?: string;
+  /** Takes the width it is given, rather than the usual one of a row of boxes. */
+  fill?: boolean;
 }
 
 /** A typed bound as a whole number in range, or null when it is empty or not a number. */
@@ -17,10 +19,10 @@ function toRangeBound(raw: string, max: number): number | null {
 }
 
 /** One end of a range a list of players is filtered by. */
-export function RangeInput({ label, value, onChange, max, unit }: RangeInputProps) {
+export function RangeInput({ label, value, onChange, max, unit, fill }: RangeInputProps) {
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-lg border border-line bg-sunken px-2 text-caption has-focus-visible:ring-2 has-focus-visible:ring-focus has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-page ${unit ? "w-32" : "w-24"}`}
+      className={`inline-flex items-center gap-1 rounded-lg border border-line bg-sunken px-2 text-caption has-focus-visible:ring-2 has-focus-visible:ring-focus has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-page ${fill ? "w-full" : "w-24"}`}
     >
       {unit && (
         <span aria-hidden="true" className="text-fg-muted">

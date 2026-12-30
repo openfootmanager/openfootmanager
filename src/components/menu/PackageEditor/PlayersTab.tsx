@@ -30,11 +30,13 @@ import { usePositionTable } from "../../../hooks/usePositionGroups";
  * longest way a language writes a figure ("14,3 Mio. €"); the last, three 24px buttons at any scale.
  */
 const COLUMNS =
-  "grid gap-x-1 grid-cols-[minmax(0,1fr)_2rem_1.75rem_max(4.5rem,72px)] @min-[26rem]:grid-cols-[minmax(0,1fr)_2rem_1.75rem_1.75rem_1.75rem_4.25rem_max(4.5rem,72px)]";
+  "grid gap-x-1 grid-cols-[minmax(0,1fr)_2rem_1.75rem_max(4.5rem,72px)] @min-[26rem]:grid-cols-[minmax(0,1fr)_2rem_2rem_1.75rem_1.75rem_4.25rem_max(4.5rem,72px)]";
 /** A plain table row: two tight lines of text, and no space between rows. */
 const ROW_HEIGHT_REM = 2.25;
 /** A column only the wide list has room for. */
 const WIDE_ONLY = "hidden @min-[26rem]:block";
+/** The same for a picture or a chip, which a line of text would set off its row's middle. */
+const WIDE_ONLY_CENTRED = "hidden @min-[26rem]:flex items-center";
 
 const playerName = (player: PlayerDef) =>
   player.name || `${player.firstName} ${player.lastName}`.trim() || player.id;
@@ -152,13 +154,16 @@ function PlayerRow({
         <span aria-hidden="true">{posAbbr}</span>
       </span>
       {labelled(t("common.age"), authoredAge(player, today))}
-      <span className={WIDE_ONLY}>
+      <span className={WIDE_ONLY_CENTRED}>
         <span className="sr-only">{`${t("common.nationality")}: `}</span>
         {/* A code with no flag is shown as written rather than as a blank cell. */}
         {isValidCountryCode(normaliseNationality(player.nationality)) ? (
           <CountryFlag code={player.nationality} locale={i18n.language} className="w-5" />
         ) : (
-          <span className="block truncate text-caption text-fg-muted">
+          <span
+            className="truncate text-caption text-fg-muted"
+            title={player.nationality || undefined}
+          >
             {player.nationality || openFigure}
           </span>
         )}
@@ -166,7 +171,7 @@ function PlayerRow({
       {overall === null ? (
         labelled(t("common.ovr"), null, WIDE_ONLY)
       ) : (
-        <span className={WIDE_ONLY}>
+        <span className={WIDE_ONLY_CENTRED}>
           <RatingChip value={overall} tier={tierOf(overall)} />
         </span>
       )}
@@ -313,12 +318,14 @@ export function PlayersTab({
               foldedExtra={
                 <>
                   <RangeInput
+                    fill
                     unit={currencySymbol}
                     label={t("players.filterValueMin")}
                     value={query.value_min}
                     onChange={(value_min) => change({ value_min })}
                   />
                   <RangeInput
+                    fill
                     unit={currencySymbol}
                     label={t("players.filterValueMax")}
                     value={query.value_max}
