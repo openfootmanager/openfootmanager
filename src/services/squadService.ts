@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 import type { GameStateData, PlayerData, TeamMatchRolesData } from "../store/gameStore";
+import type { MoraleStatus } from "../store/generated/MoraleStatus";
 import type { PlayerTier } from "../store/generated/PlayerTier";
 import type {
   ConditionStatus,
@@ -22,6 +23,10 @@ export async function getRatingTiers(): Promise<RatingTier[]> {
 /** The band of every condition from 0 to 100, indexed by condition: the backend's one rule. */
 export async function getConditionBands(): Promise<ConditionStatus[]> {
   return invoke<ConditionStatus[]>("get_condition_bands");
+}
+
+export async function getMoraleBands(): Promise<MoraleStatus[]> {
+  return invoke<MoraleStatus[]>("get_morale_bands");
 }
 
 export async function getSquad(teamId: string): Promise<PlayerData[]> {
