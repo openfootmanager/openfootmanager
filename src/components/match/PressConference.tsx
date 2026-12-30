@@ -5,6 +5,8 @@ import type { GameStateData } from "../../store/gameStore";
 import type { MatchSnapshot } from "./types";
 import { Badge, ThemeToggle } from "../ui";
 import { ChevronRight, Mic, MessageSquare } from "lucide-react";
+import { extractErrorMessage } from "../../utils/errorText";
+import { resolveBackendError } from "../../utils/backendI18n";
 import { invokeForCareer } from "../../services/careerInvoke";
 
 interface PressConferenceProps {
@@ -132,7 +134,7 @@ function generateQuestions(
       ? userTeam.players.find((p) => p.id === goalEvents[0].player_id)
       : userTeam.players[Math.floor(Math.random() * Math.min(userTeam.players.length, 5))];
   if (focusPlayer) {
-    const scored = goalEvents.some((e) => e.player_id === focusPlayer!.id);
+    const scored = goalEvents.some((e) => e.player_id === focusPlayer.id);
     const playerName = focusPlayer.name;
     questions.push({
       id: "player_focus",
@@ -226,6 +228,7 @@ export default function PressConference({
   const [questions] = useState(() => generateQuestions(snapshot, userSide, gameState, t));
   const [currentIdx, setCurrentIdx] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const currentQ = questions[currentIdx];
@@ -238,6 +241,7 @@ export default function PressConference({
   };
 
   const submitToBackend = async () => {
+    setError(null);
     setSubmitting(true);
     try {
       const payloads: AnswerPayload[] = questions
@@ -267,11 +271,17 @@ export default function PressConference({
         onGameUpdate(result.game);
       }
     } catch (err) {
-      console.error("Failed to submit press conference:", err);
+      setError(resolveBackendError(err));
+      // An unknown answer can be on any page. Keep the answers for a transient failure.
+      if (extractErrorMessage(err) === "be.error.liveMatch.unknownPressAnswer") {
+        setAnswers({});
+        setCurrentIdx(0);
+      }
+      return;
     } finally {
       setSubmitting(false);
-      onFinish();
     }
+    onFinish();
   };
 
   const handleNext = () => {
@@ -320,6 +330,11 @@ export default function PressConference({
       <div className="flex-1 flex items-center justify-center p-6">
         {currentQ && (
           <div className="max-w-2xl w-full">
+            {error && (
+              <p role="alert" className="mb-4 rounded-lg bg-danger-tint p-3 text-body text-danger">
+                {error}
+              </p>
+            )}
             {/* Journalist */}
             <div className="flex items-start gap-4 mb-8">
               <div className="w-12 h-12 rounded-full bg-gray-200 dark:bg-navy-700 flex items-center justify-center flex-shrink-0 transition-colors duration-300">
@@ -379,7 +394,8 @@ export default function PressConference({
                 <button
                   type="button"
                   onClick={handleNext}
-                  className="flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-primary-500 to-primary-600 hover:from-primary-600 hover:to-primary-700 rounded-xl font-heading font-bold uppercase tracking-wider text-sm text-white shadow-lg shadow-primary-500/20 transition-all"
+                  disabled={submitting}
+                  className="disabled:opacity-50 flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-primary-500 to-primary-600 hover:from-primary-600 hover:to-primary-700 rounded-xl font-heading font-bold uppercase tracking-wider text-sm text-white shadow-lg shadow-primary-500/20 transition-all"
                 >
                   {submitting
                     ? t("match.submitting")
@@ -400,7 +416,8 @@ export default function PressConference({
           <button
             type="button"
             onClick={onFinish}
-            className="text-xs font-heading uppercase tracking-wider text-gray-600 hover:text-gray-800 dark:text-gray-500 dark:hover:text-gray-300 transition-colors"
+            disabled={submitting}
+            className="disabled:opacity-50 text-xs font-heading uppercase tracking-wider text-gray-600 hover:text-gray-800 dark:text-gray-500 dark:hover:text-gray-300 transition-colors"
           >
             {t("match.skipConference")}
           </button>
