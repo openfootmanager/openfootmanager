@@ -69,7 +69,8 @@ Other repositories can have different numbers of readers and writers. Check each
 ## 3. The migration
 
 For a schema change, follow [Adding a migration](../../../docs/SAVE_SYSTEM_DESIGN.md#adding-a-migration).
-Append the SQL file to `MIGRATIONS` and raise `EXPECTED_MIGRATION_COUNT`.
+Register the SQL file in `MIGRATIONS`, raise `EXPECTED_MIGRATION_COUNT` and append
+its fingerprint to `SHIPPED`.
 The runner skips scripts already applied to a save.
 
 ## 4. Prove it round-trips

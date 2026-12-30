@@ -244,7 +244,11 @@ can use a deserialization default if the repository already reads and writes it.
    against `MIGRATION_COUNT`, which comes from the list length. Leave
    `all_migrations()` alone. It builds the runner from the list and attaches
    the upgrade hook to the last entry.
-4. Test an upgrade from the previous schema and check the old rows. Run the
+4. Append the filename and its SQL fingerprint to `SHIPPED` in the same file.
+   Use the value from `fingerprint` for the new script. It ignores carriage
+   returns. Keep earlier fingerprints intact. The test
+   `shipped_migrations_are_never_edited_in_place` checks every entry.
+5. Test an upgrade from the previous schema and check the old rows. Run the
    upgrade again. It should skip applied scripts. Check a non-default value
    through a save and a fresh read.
 

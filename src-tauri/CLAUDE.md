@@ -62,8 +62,8 @@ written before the field existed deserialize at all.
 
 **b) SQLite.** Trace the field through its repository in `crates/db/src/repositories/`.
 A new column needs a [migration](../docs/SAVE_SYSTEM_DESIGN.md#adding-a-migration).
-Append to `MIGRATIONS` and raise `EXPECTED_MIGRATION_COUNT`. Keep positional SQL
-and row mappings in sync on every read and write path. See the
+Append to `MIGRATIONS`, raise `EXPECTED_MIGRATION_COUNT` and add the fingerprint to `SHIPPED`.
+Keep positional SQL and row mappings in sync on every read and write path. See the
 [Team example](../.claude/skills/add-domain-field/SKILL.md#2-the-repository).
 Prove a non-default value survives a save and a fresh read.
 
