@@ -87,6 +87,12 @@ fn build_schema(
 /// The parameter with which an agent goes past the warnings that stop `time_advance`.
 const CONTINUE_ANYWAY: &str = "continue_anyway";
 
+const TRAINING_PLAN_DESCRIPTION: &str =
+    "Set team training focus and intensity. On Medium or High, healthy players outside the likely XI \
+     with over 85% condition train at High for faster growth and more fatigue, even before one match. \
+     Two or more fixtures in the next seven days mean recovery for all. Low keeps sessions light for \
+     everyone. Recovery costs no condition.";
+
 fn time_advance_schema() -> Arc<serde_json::Map<String, serde_json::Value>> {
     build_schema(
         &[(
@@ -952,7 +958,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     // training_set_focus_intensity
     custom_tool!(
         "training_set_focus_intensity",
-        "Set team training focus and intensity",
+        TRAINING_PLAN_DESCRIPTION,
         build_schema(
             &[
                 (
@@ -2208,7 +2214,7 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
         ("training_get", "Training settings overview", "Training"),
         (
             "training_set_focus_intensity",
-            "Set training focus and intensity",
+            TRAINING_PLAN_DESCRIPTION,
             "Training",
         ),
         (
@@ -2513,6 +2519,19 @@ mod tests {
             .unwrap();
 
         assert!(description.contains("seed") && description.contains("clubless"));
+    }
+
+    /// Given a manager looking up intensity, when help lists the training tool,
+    /// then it explains which reserves work harder and how to keep sessions light.
+    #[test]
+    fn the_catalog_explains_how_low_intensity_spares_the_reserves() {
+        let (_, description, _) = tool_catalog()
+            .into_iter()
+            .find(|(name, _, _)| *name == "training_set_focus_intensity")
+            .unwrap();
+        assert!(description.contains("outside the likely XI"));
+        assert!(description.contains("over 85% condition train at High"));
+        assert!(description.contains("Low keeps sessions light for everyone"));
     }
 
     /// Given an agent looking for "recent results"
