@@ -48,7 +48,9 @@ export interface KnowledgeRevisionInputs {
   /** The day the last season rolled over: a scout's report from before it is out of date, so the
    *  rollover alone must move the key. */
   rolloverOn?: string | null;
-  /** A profile's player's wage, last, so a renewal moves the key; none for a roster. */
+  /** A new contract adds an entry even when neither its old nor its new wage is public. */
+  movementCount?: number;
+  /** Exact pay when available, last for the profile fixtures. */
   wage?: number | null;
 }
 
@@ -62,6 +64,7 @@ export function knowledgeRevision(inputs: KnowledgeRevisionInputs): string {
     inputs.managerClubId ?? "",
     inputs.seasonStart ?? "",
     inputs.rolloverOn ?? "",
+    inputs.movementCount ?? 0,
     inputs.wage ?? null,
   ]);
 }
@@ -78,11 +81,11 @@ export interface KnowledgeGame {
 /**
  * The knowledge revision of the game a screen shows: its career, date, manager's club and season
  * start, picked here once for every screen, plus a screen's own inputs (a profile's player's club
- * and wage).
+ * and contract).
  */
 export function gameKnowledgeRevision(
   game: KnowledgeGame,
-  screenInputs: Pick<KnowledgeRevisionInputs, "playerClubId" | "wage"> = {},
+  screenInputs: Pick<KnowledgeRevisionInputs, "playerClubId" | "movementCount" | "wage"> = {},
 ): string {
   return knowledgeRevision({
     careerToken: game.career_token,
