@@ -84,12 +84,15 @@ fn keep_staged(
     };
     if !whole {
         log::error!("[before_upgrade] the copy of {save:?} is not what the file holds");
-        return Err(why_not_whole(
+        let written_meanwhile = change_counter_of(save) != writes_before;
+        return Err(in_use_or(
+            SaveLoadError::CopyNotKept,
             staged,
-            change_counter_of(save) != writes_before,
+            written_meanwhile,
         ));
     }
-    let kept = publish(staged, save, put_in_place).map_err(|failure| not_kept(&failure, save))?;
+    let kept = publish(staged, save, put_in_place)
+        .map_err(|failure| in_use_or(not_kept(&failure, save), staged, false))?;
     finish(&kept, save)
 }
 
@@ -104,11 +107,11 @@ fn finish(kept: &KeptCopy, save: &Path) -> Result<(), SaveLoadError> {
 
 /// Another window can write the career while it is copied, or open it too and clear the copy away as
 /// unfinished ([`discard_unfinished`]). Neither is a fault of the disk.
-fn why_not_whole(staged: &Path, written_meanwhile: bool) -> SaveLoadError {
+fn in_use_or(otherwise: SaveLoadError, staged: &Path, written_meanwhile: bool) -> SaveLoadError {
     if written_meanwhile || !staged.exists() {
         SaveLoadError::InUse
     } else {
-        SaveLoadError::CopyNotKept
+        otherwise
     }
 }
 
@@ -575,10 +578,11 @@ mod tests {
         let staged = dir.path().join("career.db.ours.copying");
         fs::write(&staged, "SQLite").unwrap();
 
-        assert_eq!(why_not_whole(&staged, true), SaveLoadError::InUse);
-        assert_eq!(why_not_whole(&staged, false), SaveLoadError::CopyNotKept);
+        let told = |written| in_use_or(SaveLoadError::CopyNotKept, &staged, written);
+        assert_eq!(told(true), SaveLoadError::InUse);
+        assert_eq!(told(false), SaveLoadError::CopyNotKept);
         fs::remove_file(&staged).unwrap();
-        assert_eq!(why_not_whole(&staged, false), SaveLoadError::InUse);
+        assert_eq!(told(false), SaveLoadError::InUse);
     }
 
     /// Given a folder for copies that is not there, and one that cannot be listed

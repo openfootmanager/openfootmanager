@@ -1031,8 +1031,10 @@ fn snapshot_into_classified(
     from.busy_timeout(Duration::ZERO)
         .map_err(|error| snapshot_failure(&error))?;
 
+    let mut begun = false;
     let result = (|| -> Result<bool, rusqlite::Error> {
         let mut copy = Connection::open(&staging)?;
+        begun = true;
         let backup = rusqlite::backup::Backup::new(&from, &mut copy)?;
         let mut budget = BackupBudget::new(Instant::now());
         loop {
@@ -1047,6 +1049,8 @@ fn snapshot_into_classified(
             if matches!(verdict, BackupVerdict::Stop) {
                 return Ok(false);
             }
+            #[cfg(test)]
+            test_cleared_away::at(test_cleared_away::Moment::Underway, &staging);
             if !matches!(step, rusqlite::backup::StepResult::More) {
                 #[cfg(test)]
                 test_busy_hook::notify(source);
@@ -1062,11 +1066,18 @@ fn snapshot_into_classified(
         }
         // A disk that filled up leaves the copy's own journal behind too.
         Err(error) => {
+            let failure = if begun && !staging.exists() {
+                CLEARED_AWAY
+            } else {
+                snapshot_failure(&error)
+            };
             discard_staging(&staging);
-            return Err(snapshot_failure(&error));
+            return Err(failure);
         }
     }
     drop(from);
+    #[cfg(test)]
+    test_cleared_away::at(test_cleared_away::Moment::Finished, &staging);
 
     match fs::OpenOptions::new()
         .write(true)
@@ -1074,12 +1085,17 @@ fn snapshot_into_classified(
         .and_then(|file| file.sync_all())
     {
         Ok(()) => Ok(staging),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(CLEARED_AWAY),
         Err(error) => {
             discard_staging(&staging);
             Err(error.into())
         }
     }
 }
+
+/// Why a copy that is suddenly gone was not made: another window opened the same career, and cleared
+/// the copy away as one that a killed game had left.
+const CLEARED_AWAY: SnapshotFailure = SnapshotFailure::InUse;
 
 /// Why a snapshot could not be taken: a source another connection is writing, or a source that is
 /// no longer readable as a database. A busy source is not a corrupt one, and the player is told the
@@ -1148,6 +1164,35 @@ pub(crate) mod test_slow_disk {
     /// The steps slowed down so far.
     pub(crate) fn steps() -> u32 {
         STEPS.get().unwrap_or(0)
+    }
+}
+
+/// TEST-ONLY: has this thread's next snapshot cleared away, as another window does that opens the
+/// same career.
+#[cfg(test)]
+mod test_cleared_away {
+    use std::cell::Cell;
+    use std::path::Path;
+
+    #[derive(Clone, Copy, PartialEq)]
+    pub(super) enum Moment {
+        Underway,
+        Finished,
+    }
+
+    thread_local! {
+        static NEXT: Cell<Option<Moment>> = const { Cell::new(None) };
+    }
+
+    pub(super) fn install(moment: Moment) {
+        NEXT.set(Some(moment));
+    }
+
+    pub(super) fn at(moment: Moment, staging: &Path) {
+        if NEXT.get() == Some(moment) {
+            NEXT.set(None);
+            std::fs::remove_file(staging).unwrap();
+        }
     }
 }
 
@@ -4065,6 +4110,26 @@ pub(crate) mod tests {
             "a refused snapshot leaves no staging file behind"
         );
         writer.execute_batch("ROLLBACK").unwrap();
+    }
+
+    /// Given a career that is being copied
+    /// When another window opens it too and clears the unfinished copy away
+    /// Then the career is in use: nothing is wrong with the disk.
+    #[test]
+    #[cfg(unix)]
+    fn a_copy_another_window_cleared_away_says_the_save_is_in_use() {
+        use test_cleared_away::Moment;
+
+        let (_saves, career) = crate::v020_saves::v020_saves();
+        for moment in [Moment::Underway, Moment::Finished] {
+            let destination = tempfile::tempdir().unwrap();
+            test_cleared_away::install(moment);
+
+            let copied = snapshot_into_classified(&career, destination.path(), "career.db");
+
+            assert_eq!(copied, Err(SnapshotFailure::InUse));
+            assert_eq!(fs::read_dir(destination.path()).unwrap().count(), 0);
+        }
     }
 
     /// How far a backup of 1,000 pages is with `copied` of them copied.
