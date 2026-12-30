@@ -271,7 +271,7 @@ export default function TrainingTab({ gameState, onGameUpdate }: TrainingTabProp
                 />
               </div>
               <div>
-                <div className="flex justify-between text-sm mb-1">
+                <div className="@container/morale flex flex-wrap justify-between gap-x-1 text-sm mb-1">
                   <span className="text-gray-600 dark:text-gray-400">
                     {t("training.avgMorale")}
                   </span>

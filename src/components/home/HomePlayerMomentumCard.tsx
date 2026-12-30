@@ -47,7 +47,7 @@ export default function HomePlayerMomentumCard({
                 {group.map((player) => (
                   <div
                     key={player.id}
-                    className="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-sunken text-caption"
+                    className="@container/morale flex items-center gap-2 px-2 py-1.5 rounded-lg bg-sunken text-caption"
                   >
                     <PlayerAvatar
                       player={player}

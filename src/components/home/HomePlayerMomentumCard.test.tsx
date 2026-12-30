@@ -92,6 +92,9 @@ describe("HomePlayerMomentumCard", () => {
     );
 
     expect(screen.getByText("Morale")).toBeInTheDocument();
+    expect(
+      screen.getByText("tactics.moraleLevels.veryGood").closest('[class~="@container/morale"]'),
+    ).toBeInTheDocument();
     expect(screen.getByText("tactics.moraleLevels.veryGood")).toBeInTheDocument();
     expect(screen.getByText("tactics.moraleLevels.poor")).toBeInTheDocument();
     expect(screen.getByText("John Smith")).toBeInTheDocument();

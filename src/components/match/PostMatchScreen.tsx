@@ -469,7 +469,7 @@ export default function PostMatchScreen({
                     </div>
                   </div>
                   {talkResults.length > 0 && (
-                    <div className="rounded-lg overflow-hidden border border-gray-200 dark:border-navy-700">
+                    <div className="@container/morale rounded-lg overflow-hidden border border-gray-200 dark:border-navy-700">
                       <table className="w-full text-xs">
                         <thead>
                           <tr className="bg-gray-50 dark:bg-navy-700/50">

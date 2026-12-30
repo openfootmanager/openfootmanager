@@ -340,6 +340,7 @@ describe("HalfTimeBreak", () => {
       expect(screen.getByText("+8")).toBeInTheDocument();
       expect(screen.getByText("58")).toBeInTheDocument();
       const level = screen.getByTitle("common.morale · 58 · tactics.moraleLevels.poor");
+      expect(level.closest('[class~="@container/morale"]')).toBeInTheDocument();
       expect(level).toHaveClass("text-tone-low");
       expect(level.parentElement?.querySelector(".bg-tone-low-solid")).toBeInTheDocument();
       expect(invokeMock).toHaveBeenCalledWith(

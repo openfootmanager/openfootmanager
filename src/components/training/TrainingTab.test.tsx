@@ -441,6 +441,9 @@ describe("TrainingTab", () => {
     expect(await screen.findByTitle("common.morale · 88% · tactics.moraleLevels.poor")).toHaveClass(
       "text-tone-low",
     );
+    expect(
+      screen.getByText("tactics.moraleLevels.poor").closest('[class~="@container/morale"]'),
+    ).toBeInTheDocument();
     expect(screen.getByText("tactics.moraleLevels.poor")).toBeInTheDocument();
   });
 

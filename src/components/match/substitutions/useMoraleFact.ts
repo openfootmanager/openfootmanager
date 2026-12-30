@@ -12,6 +12,6 @@ export function useMoraleFact() {
     const status = bands[score];
     const number = t("substitutions.moraleValue", { value: score });
     const text = status ? [number, t(status.label_key)].join(" · ") : number;
-    return { text, score, className: toneTextClass(status) };
+    return { text, className: toneTextClass(status) };
   };
 }

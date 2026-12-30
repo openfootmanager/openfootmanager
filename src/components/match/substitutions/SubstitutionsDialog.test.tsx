@@ -439,7 +439,12 @@ describe("SubstitutionsDialog", () => {
 
     const preview = screen.getByRole("region", { name: "substitutions.previewTitle" });
     expect(preview).toHaveTextContent(/Booked/);
-    expect(within(preview).getAllByTitle(/70.*tactics\.moraleLevels\.poor/)).toHaveLength(2);
+    const moraleFacts = within(preview).getAllByTitle(/70.*tactics\.moraleLevels\.poor/);
+    expect(moraleFacts).toHaveLength(2);
+    for (const fact of moraleFacts) {
+      expect(fact.textContent).toBe(fact.title);
+      expect(fact).toHaveAccessibleName(fact.title);
+    }
     expect(preview).toHaveTextContent("match.eventTypes.YellowCard");
     expect(preview).toHaveTextContent(/substitutions\.knockAt.*"minute":52/);
     expect(preview).toHaveTextContent(/substitutions\.moraleValue.*"value":70/);

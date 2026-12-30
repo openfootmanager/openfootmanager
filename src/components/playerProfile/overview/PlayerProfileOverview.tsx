@@ -92,7 +92,7 @@ function NowCard({
   const { t } = useTranslation();
   const form = formOf(recentMatches);
   return (
-    <OverviewCard title={t("playerProfile.overview.now")}>
+    <OverviewCard className="@container/morale" title={t("playerProfile.overview.now")}>
       <OverviewRow label={t("common.condition")}>
         {showsPrivateState ? (
           <ConditionMeter value={player.condition} status={player.condition_status} />

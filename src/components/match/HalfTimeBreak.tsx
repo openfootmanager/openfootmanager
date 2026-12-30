@@ -337,7 +337,7 @@ export default function HalfTimeBreak({
                         {talkResults.map((r) => (
                           <div
                             key={r.player_id}
-                            className="flex items-center gap-2 px-2 py-1 text-xs"
+                            className="@container/morale flex items-center gap-2 px-2 py-1 text-xs"
                           >
                             <span className="text-gray-500 dark:text-gray-400 flex-1 truncate">
                               {r.player_name}
@@ -348,7 +348,7 @@ export default function HalfTimeBreak({
                               {r.delta > 0 ? "+" : ""}
                               {r.delta}
                             </span>
-                            <div className="w-12">
+                            <div className="w-6 @[17rem]/morale:w-12">
                               <MoraleBar value={r.new_morale} />
                             </div>
                             <MoraleValue value={r.new_morale} showWord />

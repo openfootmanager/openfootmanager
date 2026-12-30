@@ -450,6 +450,7 @@ describe("PostMatchScreen", (): void => {
     fireEvent.click(screen.getByRole("button", { name: /match\.teamTalkOptions\.calm\.label/ }));
     fireEvent.click(screen.getByRole("button", { name: /match\.deliverTeamTalk/ }));
     const level = await screen.findByTitle("common.morale · 82 · tactics.moraleLevels.poor");
+    expect(level.closest('[class~="@container/morale"]')).toBeInTheDocument();
     expect(level).toHaveClass("text-tone-low");
     expect(level.closest("tr")?.querySelector(".bg-tone-low-solid")).toBeInTheDocument();
     expect(screen.getByText("-8")).toBeInTheDocument();

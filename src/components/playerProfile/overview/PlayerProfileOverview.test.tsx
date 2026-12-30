@@ -153,6 +153,7 @@ describe("PlayerProfileOverview", () => {
 
     expect(now.getByText("92")).toBeInTheDocument();
     expect(now.getByText("75%")).toBeInTheDocument();
+    expect(now.getByText("Good").closest('[class~="@container/morale"]')).toBeInTheDocument();
     expect(now.getByText("Good")).toBeInTheDocument();
     expect(now.getByTitle("Morale · 75% · Good")).toHaveAccessibleName("Morale · 75% · Good");
     const form = now.getByRole("list", { name: "Recent form" });

@@ -87,7 +87,7 @@ export default function ScoutPlayerCard({ report, onPlayerClick }: ScoutPlayerCa
 
       <div className="p-4 space-y-4">
         {/* Basic info row */}
-        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
+        <div className="@container/morale flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
           {report.team_name && (
             <span className="flex items-center gap-1">
               <Shield className="w-3 h-3 text-primary-500" /> {report.team_name}

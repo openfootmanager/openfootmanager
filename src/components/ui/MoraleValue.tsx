@@ -5,7 +5,7 @@ import { toneTextClass } from "./ratedTone";
 
 type Morale = number | null | undefined;
 
-/** The number always fits. A compact row keeps the word in the name and the tooltip. */
+/** For showWord, mark the available row or panel with @container/morale. Compact rows keep the tooltip and name. */
 export function MoraleValue({
   value,
   suffix = "",
@@ -31,7 +31,7 @@ export function MoraleValue({
       className={`inline-flex items-baseline gap-1 tabular-nums font-semibold ${toneTextClass(status)}`}
     >
       <span>{number}</span>
-      {showWord && word && <span className="hidden lg:inline">{word}</span>}
+      {showWord && word && <span className="hidden @[12rem]/morale:inline">{word}</span>}
     </span>
   );
 }

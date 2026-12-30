@@ -24,12 +24,12 @@ afterEach(() => {
 });
 
 /** Given the server calls zero very good, when a narrow cell renders, then it keeps the number and names its level. */
-it.each(["light", "dark"])("uses the supplied word and tone at zero in %s mode", async (theme) => {
+it("uses the supplied word and tone at zero", async () => {
   const { container } = render(
-    <div className={theme}>
+    <>
       <MoraleValue value={0} />
       <MoraleBar value={0} />
-    </div>,
+    </>,
   );
   const name = "common.morale · 0 · tactics.moraleLevels.veryGood";
   const cell = await screen.findByRole("img", { name });
@@ -38,6 +38,18 @@ it.each(["light", "dark"])("uses the supplied word and tone at zero in %s mode",
   expect(cell).toHaveClass("text-tone-top");
   expect(container.querySelector(".bg-tone-top-solid")).toBeInTheDocument();
   expect(request).toHaveBeenCalledTimes(1);
+});
+
+/** Given a requested word, when its row has room, then the row's scaled width controls visibility. */
+it("uses the morale container instead of a viewport breakpoint", async () => {
+  render(
+    <div className="@container/morale">
+      <MoraleValue value={0} showWord />
+    </div>,
+  );
+  const word = await screen.findByText(unusual.label_key);
+  expect(word).toHaveClass("hidden", "@[12rem]/morale:inline");
+  expect(word).not.toHaveClass("lg:inline");
 });
 
 /** Given missing morale, when a cell renders, then no level or zero is claimed. */

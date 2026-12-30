@@ -53,8 +53,7 @@ function PlayerFacts({
           title={morale.text}
           aria-label={morale.text}
         >
-          <span className="lg:hidden">{morale.score}</span>
-          <span className="hidden lg:inline">{morale.text}</span>
+          {morale.text}
         </span>
       )}
     </div>
