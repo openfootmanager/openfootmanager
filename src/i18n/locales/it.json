@@ -3150,6 +3150,7 @@
         "tooFewParticipants": "Sono richiesti almeno due partecipanti.",
         "unknownTeam": "Squadra sconosciuta \"{{team}}\".",
         "duplicateTeam": "La squadra \"{{team}}\" è elencata più di una volta.",
+        "overlappingFeeders": "Il club «{{team}}» è iscritto sia a «{{first}}» che a «{{second}}». I campionati che mandano club nella stessa divisione devono avere esattamente gli stessi club o nessun club in comune.",
         "selectorMissingCountry": "Questo selettore richiede un paese.",
         "selectorCountTooSmall": "Questo selettore richiede un numero di almeno 2.",
         "selectorMissingRegion": "Questo selettore richiede una regione.",
@@ -4178,6 +4179,7 @@
     "warning": {
       "package": {
         "countryWithoutRegion": "Questo pacchetto definisce il paese \"{{name}}\" ({{code}}) fuori dall'elenco dei paesi del gioco e non lo colloca in nessuna confederazione, quindi i suoi club sono archiviati in Europa. Assegnagli una confederazione.",
+        "blockedReturn": "Il club «{{team}}» gioca sia in «{{competition}}» sia in «{{target}}». Se questo club deve tornare da «{{target}}», nessun club sarà promosso o retrocesso tra questi campionati in quella stagione.",
         "blankTeamField": "Il campo «{{field}}» del club «{{id}}» è vuoto.",
         "nonStandardTeamColor": "Usa il formato #RRGGBB per «{{field}}» del club «{{id}}» affinché il selettore mostri il colore.",
         "ratingOutsideRange": "La valutazione «{{field}}» di «{{id}}» è fuori dall’intervallo consigliato da {{min}} a {{max}}.",

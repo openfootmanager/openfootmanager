@@ -268,20 +268,30 @@ fn has_a_fixture_still_to_come(competition: &League, today: &str) -> bool {
     })
 }
 
-/// Reduce a country's tables to one per division.
-///
-/// A split-season country plays the same clubs through an Apertura and a
-/// Clausura, which are two competitions over one division. Counted separately
-/// they were ranked as though the second were a tier below the first, so an
-/// Argentine club banked a top-flight prize for one half and a second-division
-/// prize for the other — 7,500,000 for a single year — and its career history
-/// gained two entries every season.
-///
-/// The half that finishes last is the one kept: it is the table the club ends
-/// its year on. `group` is already ordered by rank, and that order is preserved.
 /// The clubs a competition registers.
 fn division_roster(league: &League) -> std::collections::BTreeSet<&str> {
     league.participant_ids.iter().map(String::as_str).collect()
+}
+
+fn domestic_division(league: &League) -> Option<(Option<&str>, std::collections::BTreeSet<&str>)> {
+    (!league.participant_ids.is_empty() && crate::world::ladder::is_ladder_table(league))
+        .then(|| (league.country_id.as_deref(), division_roster(league)))
+}
+
+/// All tables of repeated domestic divisions, including the first half seen.
+pub(crate) fn split_table_ids(competitions: &[League]) -> std::collections::HashSet<&str> {
+    let mut first = std::collections::HashMap::new();
+    let mut split = std::collections::HashSet::new();
+    for league in competitions {
+        let Some(key) = domestic_division(league) else {
+            continue;
+        };
+        let id = league.id.as_str();
+        if let Some(other) = first.insert(key, id) {
+            split.extend([other, id]);
+        }
+    }
+    split
 }
 
 /// The date a competition last played, or `None` if it never has.
@@ -300,6 +310,17 @@ fn division_finished_on(league: &League) -> Option<&str> {
         .max()
 }
 
+/// Reduce a country's tables to one per division.
+///
+/// A split-season country plays the same clubs through an Apertura and a
+/// Clausura, which are two competitions over one division. Counted separately
+/// they were ranked as though the second were a tier below the first, so an
+/// Argentine club banked a top-flight prize for one half and a second-division
+/// prize for the other — 7,500,000 for a single year — and its career history
+/// gained two entries every season.
+///
+/// The half that finishes last is the one kept: it is the table the club ends
+/// its year on. `group` is already ordered by rank, and that order is preserved.
 fn collapse_repeated_divisions(group: &mut Vec<&League>) {
     let roster = division_roster;
     let finished_on = division_finished_on;
@@ -793,6 +814,18 @@ pub(crate) fn rollover_division(game: &Game) -> Option<&League> {
         .or(game.league.as_ref())
 }
 
+fn renew_and_notify(
+    game: &mut Game,
+    next_season: u32,
+    rollover_anchor: DateTime<Utc>,
+    last_fixture_date: &str,
+) {
+    let user_division_before =
+        rollover_division(game).map(|division| (division.id.clone(), division.priority));
+    regenerate_competitions_for_new_season(game, next_season, rollover_anchor);
+    notify_user_division_change(game, user_division_before, last_fixture_date);
+}
+
 /// Send a board message when the user's club starts the new season in a
 /// different division of its pyramid (promoted when the new division ranks
 /// higher, relegated when it ranks lower).
@@ -817,11 +850,20 @@ fn notify_user_division_change(
     }
 
     let direction = match game.competition_by_id(&old_division_id) {
-        Some(old) => Direction::between(
-            old,
-            new_division,
-            &crate::world::ladder::division_order(&game.competitions),
-        ),
+        // Compare the two tables in the renewed season. Other clubs moving
+        // would make last year's field differ even for a club that stayed up.
+        Some(old) => {
+            if let Some(division) = domestic_division(old)
+                && Some(division) == domestic_division(new_division)
+            {
+                return;
+            }
+            Direction::between(
+                old,
+                new_division,
+                &crate::world::ladder::division_order(&game.competitions),
+            )
+        }
         None if new_division.priority < old_priority => Direction::Up,
         None => Direction::Down,
     };
@@ -1208,10 +1250,7 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     //    season_start_month; `rollover_anchor` is just the global trigger point.
     let next_season = season + 1;
     let rollover_anchor = game.clock.current_date + Duration::days(28);
-    let user_division_before =
-        rollover_division(game).map(|division| (division.id.clone(), division.priority));
-    regenerate_competitions_for_new_season(game, next_season, rollover_anchor);
-    notify_user_division_change(game, user_division_before, &last_fixture_date);
+    renew_and_notify(game, next_season, rollover_anchor, &last_fixture_date);
     // After the competitions move on, so the warning is keyed to the season a load reads (#1555).
     crate::squad_floor::warn_users_club_after_the_rollover(game);
 
