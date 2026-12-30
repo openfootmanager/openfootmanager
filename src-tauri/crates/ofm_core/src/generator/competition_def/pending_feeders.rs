@@ -14,8 +14,7 @@ pub(super) fn awaiting_base<'a>(
         .map(|table| (table.id.as_str(), table))
         .collect();
     let mut pending = HashSet::new();
-    let mut feeders = HashMap::<_, HashSet<&str>>::new();
-    let mut selected = HashSet::new();
+    let mut by_country = HashMap::<_, Vec<_>>::new();
     for tier in tiers {
         for berth in tier.berths {
             if !matches!(berth.rule, BerthRule::PositionRange { .. }) {
@@ -28,18 +27,32 @@ pub(super) fn awaiting_base<'a>(
             if !target.is_ladder_table() {
                 continue;
             }
-            // Only defer the tie in question. A selector on another rung
-            // cannot settle a conflict between two explicit destinations.
-            let tie = (tier.country_id, tier.priority, target.country_id.as_deref());
-            feeders.entry(tie).or_default().insert(tier.id);
-            if target.participants.selector.is_some() {
-                selected.insert(tie);
-            }
+            by_country
+                .entry(target.country_id.as_deref())
+                .or_default()
+                .push((tier.id, *target));
         }
     }
-    for (tie, sources) in feeders {
-        if sources.len() > 1 && selected.contains(&tie) {
-            pending.extend(sources);
+    // Parallel feeders can have different priorities. Either might share
+    // its priority with an ordinary tier until both destinations resolve.
+    for routes in by_country.values() {
+        for &(source, target) in routes {
+            let Some(selector) = &target.participants.selector else {
+                continue;
+            };
+            let limit = selector.participant_limit();
+            for &(other, destination) in routes {
+                if source != other
+                    && target.id != destination.id
+                    && destination
+                        .participants
+                        .explicit
+                        .as_ref()
+                        .is_none_or(|clubs| clubs.len() <= limit)
+                {
+                    pending.extend([source, other]);
+                }
+            }
         }
     }
     pending

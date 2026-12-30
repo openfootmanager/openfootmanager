@@ -201,6 +201,17 @@ pub enum SelectorKind {
     ChampionsOf,
 }
 
+impl SelectorSpec {
+    fn participant_limit(&self) -> usize {
+        match self.kind {
+            SelectorKind::TopByReputation | SelectorKind::ChampionsOf => {
+                self.count.map_or(usize::MAX, |count| count as usize)
+            }
+            SelectorKind::AllInCountry | SelectorKind::AllInRegion => usize::MAX,
+        }
+    }
+}
+
 /// A single validation problem. `code` is an i18n key; `params` fills its
 /// placeholders. `competition_id` locates the offending entry (empty for
 /// file-level problems).
@@ -821,19 +832,15 @@ pub(super) fn definition_findings(
 ) -> (Vec<DefinitionError>, Vec<DefinitionError>) {
     let mut errors = validate_entries(file, &WorldValidationContext::from_field(field));
     let mut warnings = Vec::new();
-    if !errors.is_empty() {
-        detect_duplicate_tier_priorities(
-            file,
-            &receiving_tables(file, None),
-            is_patch,
-            &mut errors,
-        );
-        return (errors, warnings);
-    }
-    let participants = resolve_definition_participants(file, field, basis);
-    let divisions = receiving_tables(file, Some(&participants));
+    let participants = errors
+        .is_empty()
+        .then(|| resolve_definition_participants(file, field, basis));
+    let divisions = receiving_tables(file, participants.as_ref());
     detect_duplicate_tier_priorities(file, &divisions, is_patch, &mut errors);
-    validate_feeder_rosters(file, &participants, &divisions, &mut errors, &mut warnings);
+    let Some(participants) = participants.as_ref() else {
+        return (errors, warnings);
+    };
+    validate_feeder_rosters(file, participants, &divisions, &mut errors, &mut warnings);
     for (index, competition) in file.competitions.iter().enumerate() {
         if competition.participants.selector.is_none() {
             continue; // Explicit lists were checked by validate_format.
@@ -897,7 +904,7 @@ fn validate_feeder_rosters(
             }
         }
     }
-    shared_clubs::warn(file, participants, divisions, &targets, warnings);
+    shared_clubs::warn_about_offers(file, participants, divisions, &targets, warnings);
     for (division, feeders) in targets {
         let fields = feeders
             .iter()
@@ -912,41 +919,7 @@ fn validate_feeder_rosters(
             error.competition_index = Some(second);
             errors.push(error);
         } else {
-            warn_about_returns(participants, division, &feeders, warnings);
-        }
-    }
-}
-
-/// Only real results tell us who will return. A return is possible only if
-/// some feeder can send an outsider, but it can then collide with any sibling.
-fn warn_about_returns(
-    participants: &HashMap<String, Vec<String>>,
-    division: &str,
-    feeders: &BTreeMap<&str, FeederRoute<'_>>,
-    warnings: &mut Vec<DefinitionError>,
-) {
-    let registered: HashSet<_> = participants[division].iter().collect();
-    let arrivals_possible = feeders.iter().any(|(&id, route)| {
-        route.has_reachable_place
-            && participants[id]
-                .iter()
-                .any(|club| !registered.contains(club))
-    });
-    if !arrivals_possible {
-        return;
-    }
-    for (&id, route) in feeders {
-        let roster = &participants[id];
-        if let Some(club) = roster
-            .iter()
-            .filter(|club| registered.contains(*club))
-            .min()
-        {
-            let mut warning = DefinitionError::new("be.warning.package.blockedReturn", id)
-                .with("team", club)
-                .with("target", route.target);
-            warning.competition_index = Some(route.index);
-            warnings.push(warning);
+            shared_clubs::warn_about_returns(participants, division, &feeders, warnings);
         }
     }
 }
@@ -1258,8 +1231,6 @@ fn resolve_participants(
         .flat_map(|id| resolved.get(id).cloned().unwrap_or_default())
         .collect();
 
-    let take = selector.count.map(|c| c as usize);
-
     match selector.kind {
         SelectorKind::TopByReputation => {
             let country = selector.country.clone().unwrap_or_default();
@@ -1272,7 +1243,7 @@ fn resolve_participants(
             clubs.sort_by(|a, b| basis.of(b).cmp(&basis.of(a)).then(a.id.cmp(&b.id)));
             clubs
                 .into_iter()
-                .take(take.unwrap_or(usize::MAX))
+                .take(selector.participant_limit())
                 .map(|team| team.id.clone())
                 .collect()
         }
@@ -1318,7 +1289,7 @@ fn resolve_participants(
             clubs.sort_by(|a, b| basis.of(b).cmp(&basis.of(a)).then(a.id.cmp(&b.id)));
             clubs
                 .into_iter()
-                .take(take.unwrap_or(usize::MAX))
+                .take(selector.participant_limit())
                 .map(|team| team.id.clone())
                 .collect()
         }

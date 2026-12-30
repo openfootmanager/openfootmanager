@@ -1,6 +1,6 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use super::{CompetitionDefinitionFile, DefinitionError, FeedersByDivision};
+use super::{CompetitionDefinitionFile, DefinitionError, FeederRoute, FeedersByDivision};
 use crate::world::ladder::{receiving_divisions, same_division};
 use domain::league::{CompetitionFormat, CompetitionScope, CompetitionType};
 
@@ -35,7 +35,7 @@ fn feeder_divisions<'a>(
 
 /// A winner leaves both halves of its own division, but keeps its place
 /// in an independent feeder. Compare only offers a club could actually earn.
-pub(super) fn warn(
+pub(super) fn warn_about_offers(
     file: &CompetitionDefinitionFile,
     participants: &HashMap<String, Vec<String>>,
     divisions: &BTreeMap<&str, &str>,
@@ -80,6 +80,40 @@ pub(super) fn warn(
                 warning.competition_index = Some(index);
                 warnings.push(warning);
             }
+        }
+    }
+}
+
+/// Only real results tell us who will return. A return is possible only if
+/// some feeder can send an outsider, but it can then collide with any sibling.
+pub(super) fn warn_about_returns(
+    participants: &HashMap<String, Vec<String>>,
+    division: &str,
+    feeders: &BTreeMap<&str, FeederRoute<'_>>,
+    warnings: &mut Vec<DefinitionError>,
+) {
+    let registered: HashSet<_> = participants[division].iter().collect();
+    let arrivals_possible = feeders.iter().any(|(&id, route)| {
+        route.has_reachable_place
+            && participants[id]
+                .iter()
+                .any(|club| !registered.contains(club))
+    });
+    if !arrivals_possible {
+        return;
+    }
+    for (&id, route) in feeders {
+        let roster = &participants[id];
+        if let Some(club) = roster
+            .iter()
+            .filter(|club| registered.contains(*club))
+            .min()
+        {
+            let mut warning = DefinitionError::new("be.warning.package.blockedReturn", id)
+                .with("team", club)
+                .with("target", route.target);
+            warning.competition_index = Some(route.index);
+            warnings.push(warning);
         }
     }
 }

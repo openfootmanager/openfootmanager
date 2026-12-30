@@ -356,18 +356,36 @@ fn selected_half_patch(name: &str, closing: &[&str]) -> PathBuf {
     patch
 }
 
-/// Given two tied feeders with different explicit targets and a selector elsewhere,
-/// when the patch is checked alone, then the unrelated selector cannot excuse their tie.
+/// Given two tied feeders to three-club tables, when a third feeder targets a selector
+/// capped at two clubs, then that selector cannot excuse the tie.
 #[test]
-fn a_selector_on_another_tier_does_not_hide_an_explicit_priority_conflict() {
+fn a_selector_too_small_for_either_half_cannot_hide_a_priority_conflict() {
     let patch = tied_feeder_patch("separate-selector", &["p", "q", "r"]);
     league(&patch, "opening", 0, &["p", "q", "s"], None);
     league(&patch, "other", 3, &["x", "y"], None);
     select_two(&patch, "other");
-    league(&patch, "east", 4, &["e", "f"], Some("other"));
-    let result = validate(&patch, &[]);
-    assert!(!result.status.success());
-    assert_eq!(stdout(&result).matches("duplicateTierPriority").count(), 2);
+    for (priority, conflicts) in [(4, 2), (2, 3)] {
+        league(&patch, "east", priority, &["e", "f"], Some("other"));
+        let result = validate(&patch, &[]);
+        assert!(!result.status.success());
+        assert_eq!(
+            stdout(&result).matches("duplicateTierPriority").count(),
+            conflicts
+        );
+    }
+}
+
+/// Given a feeder tied with an ordinary league, when a differently ranked feeder
+/// names the other half, then both feeders leave the priority check on the base.
+#[test]
+fn feeders_on_different_levels_can_still_leave_an_ordinary_league_on_its_own() {
+    let base = league_base("mixed-level-base");
+    let patch = selected_half_patch("mixed-level-feeders", &["b", "a"]);
+    league(&patch, "south", 3, &["c", "d"], Some("closing"));
+    league(&patch, "ordinary", 2, &["base-fc", "a"], None);
+    let result = validate(&patch, &[&base]);
+    assert!(result.status.success(), "{}", stdout(&result));
+    assert!(!stdout(&result).contains("patchClubRefsUnverified"));
 }
 
 /// Given the opening table selects its clubs from the base, when the patch is packed,
