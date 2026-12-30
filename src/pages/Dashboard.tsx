@@ -49,7 +49,7 @@ import {
   getUnreadMessagesCount,
 } from "../components/dashboard/dashboardHelpers";
 import { boardWarningAlert } from "../components/dashboard/boardWarningAlert";
-import type { SeasonTransition } from "../components/EndOfSeasonScreen";
+import { useSeasonTransition } from "../components/dashboard/useSeasonTransition";
 import { hasBoardCard } from "../components/home/boardCardId";
 import { useBoardExpectation } from "../components/home/useBoardExpectation";
 import { useManagerStanding } from "../components/manager/useManagerStanding";
@@ -159,9 +159,8 @@ export default function Dashboard({
   // Asked once here for the alert and for the tab that shows them, so the two never disagree.
   const managerStanding = useManagerStanding(gameState).value;
   const boardExpectation = useBoardExpectation(gameState).value;
-  // Held here, above the tabs: the season's end screen must outlast the game update that starts the
-  // next season (it says the season is no longer complete).
-  const [seasonTransition, setSeasonTransition] = useState<SeasonTransition | null>(null);
+  const { transition: seasonTransition, changeTransition: changeSeasonTransition } =
+    useSeasonTransition(gameState?.career_token ?? 0);
   const [financeVerdict, setFinanceVerdict] = useState<{
     teamId: string;
     snapshot: TeamFinanceSnapshotData;
@@ -586,7 +585,7 @@ export default function Dashboard({
       onNavigate: handleNavigate,
       onSquadListSortChange: squadList.setSort,
       onSquadListFiltersChange: squadList.setFilters,
-      onSeasonTransitionChange: setSeasonTransition,
+      onSeasonTransitionChange: changeSeasonTransition,
     },
   });
 

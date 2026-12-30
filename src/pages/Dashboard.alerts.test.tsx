@@ -84,18 +84,25 @@ vi.mock("../components/dashboard/DashboardHeader", () => ({
 vi.mock("../components/dashboard/DashboardOverlays", () => ({ default: () => null }));
 vi.mock("../components/dashboard/FiredModal", () => ({ default: () => null }));
 
+type ChangeTransition = (transition: unknown) => void;
+/** What the end-of-season screen last had to report its rollover to, for a report that comes late. */
+let reportRollover: ChangeTransition | null = null;
+
 /** The end-of-season screen's part here: it stands in Home's place until its last button. */
 vi.mock("../components/EndOfSeasonScreen", () => ({
-  default: ({ onTransitionChange }: { onTransitionChange: (transition: unknown) => void }) => (
-    <>
-      <button type="button" onClick={() => onTransitionChange({ summary: {}, step: "ceremony" })}>
-        start-ceremony
-      </button>
-      <button type="button" onClick={() => onTransitionChange(null)}>
-        finish-ceremony
-      </button>
-    </>
-  ),
+  default: ({ onTransitionChange }: { onTransitionChange: ChangeTransition }) => {
+    reportRollover = onTransitionChange;
+    return (
+      <>
+        <button type="button" onClick={() => onTransitionChange({ summary: {}, step: "ceremony" })}>
+          start-ceremony
+        </button>
+        <button type="button" onClick={() => onTransitionChange(null)}>
+          finish-ceremony
+        </button>
+      </>
+    );
+  },
 }));
 
 // Home itself is real, with the board's card; the cards beside it are not what is asked here.
@@ -159,6 +166,7 @@ describe("the dashboard's alerts", () => {
     await i18nReady;
     await i18n.changeLanguage("en");
     window.localStorage.clear();
+    reportRollover = null;
     gameState = nextGame();
     answers = {
       get_active_game: () => gameState,
@@ -266,6 +274,60 @@ describe("the dashboard's alerts", () => {
       fireEvent.click(screen.getByRole("button", { name: "finish-ceremony" }));
       expect(alertLink(/The board has warned you/)).toBeInTheDocument();
       expect(boardCard()).toBeInTheDocument();
+    });
+
+    /** A season just finished, in the career `careerToken`. */
+    const finishedSeason = (careerToken: number) =>
+      nextGame({
+        career_token: careerToken,
+        season_context: createSeasonContext({ season_complete: true }),
+      });
+
+    /**
+     * Given a career in its rollover's ceremony
+     * When another career is loaded in its place
+     * Then the ceremony is gone: the new career has its board card, and its warning leads there
+     */
+    it("leads to the board's card in a career loaded during another's ceremony", async () => {
+      answers.get_manager_standing = () => standing();
+      answers.get_board_expectation = () => TARGET;
+      gameState = finishedSeason(1);
+      const { rerender } = render(<Dashboard />);
+      fireEvent.click(await screen.findByRole("button", { name: "start-ceremony" }));
+
+      gameState = nextGame({ career_token: 2 });
+      await act(async () => rerender(<Dashboard />));
+
+      expect(screen.queryByRole("button", { name: "finish-ceremony" })).not.toBeInTheDocument();
+      expect(
+        await screen.findByRole("button", { name: /^The board has warned you/ }),
+      ).toBeInTheDocument();
+      expect(boardCard()).toBeInTheDocument();
+    });
+
+    /**
+     * Given a career whose rollover is still being worked out when another is loaded, and that one
+     *       in a ceremony of its own
+     * When the first career's rollover reports at last
+     * Then the second career's ceremony stands
+     */
+    it("keeps a career's ceremony when an older career's rollover reports late", async () => {
+      answers.get_board_expectation = () => TARGET;
+      gameState = finishedSeason(1);
+      const { rerender } = render(<Dashboard />);
+      await screen.findByRole("button", { name: "start-ceremony" });
+      const reportOldRollover = reportRollover;
+
+      gameState = finishedSeason(2);
+      await act(async () => rerender(<Dashboard />));
+      fireEvent.click(screen.getByRole("button", { name: "start-ceremony" }));
+      gameState = nextGame({ career_token: 2 });
+      await act(async () => rerender(<Dashboard />));
+      await act(async () => reportOldRollover?.({ summary: {}, step: "ceremony" }));
+
+      expect(reportOldRollover).not.toBeNull();
+      expect(screen.getByRole("button", { name: "finish-ceremony" })).toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "Board Objectives" })).not.toBeInTheDocument();
     });
 
     /**
