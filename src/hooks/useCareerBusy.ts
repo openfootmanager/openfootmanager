@@ -1,12 +1,10 @@
 import { useCallback, useRef, useState } from "react";
 
-import { useGameStore } from "../../store/gameStore";
+import { useGameStore } from "../store/gameStore";
 
 /**
- * Whether a write to the team's tactic that the open career started is still out. Each operation is
- * counted under the career epoch it began in: a career change leaves a held operation of the old
- * career behind without keeping the new career's controls off, and when it finally completes it
- * removes only itself, never an operation the new career has started since.
+ * Only operations begun in the open career keep its controls busy. Each completion
+ * releases its own operation, even if another career has opened in the meantime.
  */
 export function useCareerBusy(): { busy: boolean; begin: () => () => void } {
   const careerEpoch = useGameStore((state) => state.careerEpoch);

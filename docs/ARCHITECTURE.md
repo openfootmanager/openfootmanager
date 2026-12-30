@@ -236,8 +236,8 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 
 | Command | Parameters | Returns | Description |
 |---------|-----------|---------|-------------|
-| `apply_team_talk` | tone, career_token | per player, the morale change (`player_id`, `new_morale` and the rest) | Give a team talk at half-time, at half-time of extra time, or after the user's match (a result dated today or yesterday). The game works out whether the side is winning, losing or drawing from the score. Each moment takes one talk: a second is refused with `be.error.teamTalk.alreadyGiven`, and any other time with `be.error.teamTalk.notAtABreak`. In a live match the new morale reaches the players at once |
-| `submit_press_conference` | answers, career_token | `{game, morale_delta}` | Answer the post-match press conference: moves the morale of named players and the squad, and files a news article on the user's last completed match. One per game day (`be.error.liveMatch.pressConferenceAlreadyHeld`); every named player must be at the user's club (`be.error.playerNotInSquad`), and the club must have a completed match (`be.error.liveMatch.noCompletedMatch`). The team and score come from the game, never from the caller |
+| `apply_team_talk` | tone, career_token | per player, the morale change (`player_id`, `new_morale` and the rest) | Give a team talk at half-time, at half-time of extra time, or after the user's match (a result dated today or yesterday). The game works out whether the side is winning, losing or drawing from the score. An unknown tone leaves the talk available. Each moment takes one talk: a second is refused with `be.error.teamTalk.alreadyGiven`, and any other time with `be.error.teamTalk.notAtABreak`. In a live match the new morale reaches the players at once |
+| `submit_press_conference` | answers, career_token | `{game, morale_delta}` | Answer the post-match press conference: moves the morale of named players and the squad, and files a news article on the user's last completed match. An unknown response ID rejects the entire submission. One per match (`be.error.liveMatch.pressConferenceAlreadyHeld`); every named player must be at the user's club (`be.error.playerNotInSquad`), and the club must have a completed match (`be.error.liveMatch.noCompletedMatch`). The team and score come from the game, never from the caller |
 | `start_live_match` | fixture_index, mode, allows_extra_time, competition_id, fixture_id, career_token | `MatchSnapshot` | Start a match in `live`, `spectator` or `instant` mode. Unknown modes are refused. Omitting either `competition_id` or `fixture_id` returns `be.error.liveMatch.fixtureNotFound` |
 | `step_live_match` | minutes, career_token | `Vec<MinuteResult>` | Advance simulation by N minutes |
 | `apply_match_command` | command, career_token | `MatchSnapshot` | Send a tactical command |
@@ -425,11 +425,11 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 
 ### Simulation Lab Commands
 
-A developer tool for tuning the match engine: the `/sim-lab` page. It builds synthetic teams and needs no game. Its errors are plain English.
+The `/sim-lab` page builds synthetic teams to tune the match engine without a loaded game. An invalid play style or formation returns a translation key starting with `be.error.customTactic.`. Other errors are in plain English.
 
 | Command | Parameters | Returns | Description |
 |---------|-----------|---------|-------------|
-| `run_sim_batch` | config | `SimBatchResults` | Play 1 to 100,000 matches between two synthetic teams of the given ratings, styles and formations, with optional engine probability overrides, and return aggregate statistics including the actual seed as a decimal string. A missing or null seed requests a fresh seed; submit the returned string with the same config to reproduce the match statistics. Legacy numeric seed requests remain accepted |
+| `run_sim_batch` | config | `SimBatchResults` | Play 1 to 100,000 matches between two synthetic teams of the given ratings, styles and formations, with optional engine probability overrides, and return aggregate statistics including the actual seed as a decimal string. Both sides must have a valid formation, as in a single seeded match. A missing or null seed requests a fresh seed; submit the returned string with the same config to reproduce the match statistics. Legacy numeric seed requests remain accepted |
 | `run_single_seeded_match` | seed, home_style, away_style, home_formation, away_formation, home_rating, away_rating | `SingleMatchResult` | Play one seeded match with the default engine settings and return its score, possession, shots, cards, corners and fouls |
 
 ### Settings Commands

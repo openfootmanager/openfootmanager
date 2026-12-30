@@ -31,6 +31,7 @@ pub use round_summary::{
     NotableUpset, RoundResultSummary, RoundSummary, StandingDelta, TopScorerDelta,
     build_round_summary,
 };
+pub use squad::domain_to_engine_play_style;
 
 /// Progress injury recovery by one day for all currently injured players.
 /// Players with 1 day remaining are cleared (fully recovered).

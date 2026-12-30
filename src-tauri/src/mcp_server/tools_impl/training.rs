@@ -128,25 +128,23 @@ pub fn training_set_groups(
 
 // ─── training_set_player_focus ──────────────────────────────────────────────
 
-pub fn training_set_player_focus(
-    ctx: Arc<McpContext>,
+pub fn training_set_player_focus<R: tauri::Runtime>(
+    ctx: Arc<McpContext<R>>,
     player_id: String,
-    focus: Option<String>,
+    focus: Option<&serde_json::Value>,
 ) -> Result<PlayerTrainingFocusUpdated, String> {
-    crate::commands::squad::set_player_training_focus_internal(
+    let game = crate::commands::squad::set_player_training_focus_internal(
         &ctx.state_manager,
         Career::Active,
         &player_id,
-        focus.as_deref(),
+        focus,
     )?;
 
-    let game = require_game(&ctx.state_manager)?;
-    let player_name = game
+    let player = game
         .players
         .iter()
         .find(|p| p.id == player_id)
-        .map(|p| p.match_name.clone())
-        .unwrap_or_else(|| player_id.clone());
+        .ok_or("be.error.playerNotFound")?;
 
     {
         use tauri::Emitter;
@@ -155,8 +153,8 @@ pub fn training_set_player_focus(
 
     Ok(PlayerTrainingFocusUpdated {
         player_id,
-        player_name,
-        focus,
+        player_name: player.match_name.clone(),
+        focus: player.training_focus.as_ref().map(serde_label),
     })
 }
 
@@ -171,6 +169,66 @@ mod tests {
         let mut game = make_bootstrap_test_game();
         game.manager.hire("team2".to_string());
         McpTestApp::with_game(game)
+    }
+
+    fn individual_training_app() -> McpTestApp {
+        let mut game = make_bootstrap_test_game();
+        game.manager.hire("team1".into());
+        game.players[0].training_focus = Some(TrainingFocus::Recovery);
+        McpTestApp::with_game(game)
+    }
+
+    /// Given recovery training, when an agent sends a number, then the player keeps training and no change is announced.
+    #[test]
+    fn a_numeric_focus_never_clears_a_players_training() {
+        let app = individual_training_app();
+        let revision = app.game().revision;
+        let result = training_set_player_focus(
+            app.ctx.clone(),
+            "team1-player-0".into(),
+            Some(&serde_json::json!(0)),
+        );
+        assert_eq!(
+            result.err().as_deref(),
+            Some("be.error.unknownTrainingFocus")
+        );
+        assert_eq!(
+            app.game().players[0].training_focus,
+            Some(TrainingFocus::Recovery)
+        );
+        assert_eq!(app.game().revision, revision);
+        assert_eq!(app.changes_announced(), 0);
+    }
+
+    /// Given recovery training, when the agent omits the focus or sends null, then the reply confirms the clear.
+    #[test]
+    fn a_player_returns_to_team_training_when_the_focus_is_cleared() {
+        for focus in [None, Some(&serde_json::Value::Null)] {
+            let app = individual_training_app();
+            let reply =
+                training_set_player_focus(app.ctx.clone(), "team1-player-0".into(), focus).unwrap();
+            assert_eq!(app.game().players[0].training_focus, None);
+            assert_eq!(reply.focus, None);
+            assert_eq!(app.changes_announced(), 1);
+        }
+    }
+
+    /// Given recovery training, when a new focus is set, then the agent hears which focus took effect.
+    #[test]
+    fn the_player_focus_reply_names_the_new_focus() {
+        let app = individual_training_app();
+        let reply = training_set_player_focus(
+            app.ctx.clone(),
+            "team1-player-0".into(),
+            Some(&serde_json::json!("Technical")),
+        )
+        .unwrap();
+        assert_eq!(
+            app.game().players[0].training_focus,
+            Some(TrainingFocus::Technical)
+        );
+        assert_eq!(reply.focus.as_deref(), Some("Technical"));
+        assert_eq!(app.changes_announced(), 1);
     }
 
     /// Given two clubs, when the agent sets training, then the reply matches the managed club.

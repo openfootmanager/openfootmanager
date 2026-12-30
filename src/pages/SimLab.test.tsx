@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+import { i18nReady } from "../i18n";
 import SimLab from "./SimLab";
 
 const invokeMock = vi.fn((_command: string, _args?: unknown) => new Promise(() => undefined));
@@ -10,12 +11,24 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 
 vi.mock("react-i18next", () => ({
+  initReactI18next: { type: "3rdParty", init: () => undefined },
   useTranslation: () => ({
     t: (key: string, options?: { games?: number }) => `${key}:${options?.games ?? ""}`,
   }),
 }));
 
 describe("SimLab", () => {
+  /** Given a rejected formation, when a batch fails, then the lab shows its translated error. */
+  it("explains a refused formation in the manager's language", async () => {
+    await i18nReady;
+    invokeMock.mockRejectedValueOnce("be.error.customTactic.invalidFormation");
+    render(<SimLab />);
+    fireEvent.click(screen.getByRole("button", { name: /Run/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "That formation isn't one the game knows.",
+    );
+  });
+
   /** Given a blank seed, when a batch finishes, then Benchmark shows the seed without autofilling. */
   it("shows the returned seed and lets the user replay it manually", async () => {
     const seed = "18446744073709551615";

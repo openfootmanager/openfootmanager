@@ -3052,10 +3052,12 @@
         "playerNotOnBench": "Hráč není na lavički",
         "playerNotInStartingXi": "Hráč není v základní sestavě",
         "pressConferenceAlreadyHeld": "Tisková konference k tomuto zápasu už proběhla",
+        "unknownPressAnswer": "Neznámá odpověď na tiskové konferenci",
         "pressQuestionAnsweredTwice": "Na každou otázku tiskové konference lze odpovědět jen jednou",
         "noCompletedMatch": "Pro váš tým nebyl nalezen žádný odehraný zápas"
       },
       "teamTalk": {
+        "unknownTone": "Neznámý tón proslovu k týmu",
         "notAtABreak": "Proslov k týmu lze pronést jen v poločase nebo po zápase.",
         "alreadyGiven": "Proslov pro tuto chvíli jste už pronesli."
       },
