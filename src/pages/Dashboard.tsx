@@ -50,6 +50,7 @@ import {
 } from "../components/dashboard/dashboardHelpers";
 import { boardWarningAlert } from "../components/dashboard/boardWarningAlert";
 import { useSeasonTransition } from "../components/dashboard/useSeasonTransition";
+import { useWarningToAnnounce } from "../components/dashboard/useWarningToAnnounce";
 import { hasBoardCard } from "../components/home/boardCardId";
 import { useBoardExpectation } from "../components/home/useBoardExpectation";
 import { useManagerStanding } from "../components/manager/useManagerStanding";
@@ -159,6 +160,7 @@ export default function Dashboard({
   // Asked once here for the alert and for the tab that shows them, so the two never disagree.
   const managerStanding = useManagerStanding(gameState).value;
   const boardExpectation = useBoardExpectation(gameState).value;
+  const warningToAnnounce = useWarningToAnnounce(gameState, managerStanding?.warning ?? null);
   const { transition: seasonTransition, changeTransition: changeSeasonTransition } =
     useSeasonTransition(gameState?.career_token ?? 0);
   const [financeVerdict, setFinanceVerdict] = useState<{
@@ -657,10 +659,11 @@ export default function Dashboard({
             {resolveBackendError(saveError)}
           </p>
         ) : null}
-        {/* Always here and apart from the alert, whose button would be read again on every change:
-            a warning that arrives or worsens while the player's focus is elsewhere is announced. */}
+        {/* Always here and apart from the alert, whose words also change with the board's concern:
+            this says a warning only as it arrives or worsens, wherever the player's focus is. */}
         <p role="status" className="sr-only">
-          {boardAlert?.text}
+          {warningToAnnounce === "warned" && t("manager.boardWarned")}
+          {warningToAnnounce === "final_warning" && t("manager.boardFinalWarning")}
         </p>
         <DashboardHeader
           title={headerTitle}

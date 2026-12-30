@@ -385,7 +385,8 @@ describe("the dashboard's alerts", () => {
       render(<Dashboard />);
       fireEvent.click(screen.getByRole("button", { name: "nav-manager" }));
 
-      expect(await screen.findByText(i18n.t("manager.boardFinalWarning"))).toBeInTheDocument();
+      // The tab's own line, and the region that announces the warning.
+      expect(await screen.findAllByText(i18n.t("manager.boardFinalWarning"))).toHaveLength(2);
       const asked = invokeMock.mock.calls.filter(([command]) => command === "get_manager_standing");
       expect(asked).toHaveLength(1);
     });
@@ -407,15 +408,91 @@ describe("the dashboard's alerts", () => {
 
       await act(async () => requests[0]?.resolve(standing()));
       expect(announcer()).toBe(region);
-      expect(region).toHaveTextContent(/^The board has warned you/);
+      expect(region).toHaveTextContent(/^The board has warned you\.$/);
       expect(region?.closest("button")).toBeNull();
 
       gameState = nextGame();
       rerender(<Dashboard />);
       await act(async () => requests[1]?.resolve(standing({ warning: "final_warning" })));
       expect(announcer()).toBe(region);
-      expect(region).toHaveTextContent(/^You are on a final warning from the board/);
+      expect(region).toHaveTextContent(/^You are on a final warning\.$/);
       expect(focused).toHaveFocus();
+    });
+
+    /**
+     * Given a warning over results already announced
+     * When the board's concern moves to the finances
+     * Then the alert's words change and the region's do not: it is the same warning
+     */
+    it("is not announced again when only the board's concern moves", async () => {
+      const requests = control<ManagerStanding>("get_manager_standing");
+      const { rerender } = render(<Dashboard />);
+      await act(async () => requests[0]?.resolve(standing({ warning_cause: "results" })));
+      const announced = announcer()?.textContent;
+      expect(announced).toBe("The board has warned you.");
+
+      gameState = nextGame();
+      rerender(<Dashboard />);
+      await act(async () => requests[1]?.resolve(standing({ warning_cause: "finances" })));
+
+      expect(screen.getByText(/What concerns it now: the club's finances$/)).toBeInTheDocument();
+      expect(announcer()?.textContent).toBe(announced);
+    });
+
+    /**
+     * Given a warning already announced, and a refresh that then fails
+     * When the next one answers with the same warning, and a later one with a final warning
+     * Then the alert is back with no second announcement, and the final warning is announced
+     */
+    it("is not announced again when an answer returns after a failure", async () => {
+      const requests = control<ManagerStanding>("get_manager_standing");
+      const { rerender } = render(<Dashboard />);
+      const refresh = async (settle: (request: Requests<ManagerStanding>[number]) => void) => {
+        gameState = nextGame();
+        rerender(<Dashboard />);
+        const latest = requests[requests.length - 1];
+        await act(async () => latest && settle(latest));
+      };
+      await act(async () => requests[0]?.resolve(standing()));
+      await refresh((request) => request.reject(new Error("no answer")));
+
+      await refresh((request) => request.resolve(standing()));
+      expect(screen.getByText(/^The board has warned you/)).toBeInTheDocument();
+      expect(announcer()).toBeEmptyDOMElement();
+
+      await refresh((request) => request.resolve(standing({ warning: "final_warning" })));
+      expect(announcer()).toHaveTextContent("You are on a final warning.");
+    });
+
+    /**
+     * Given a warning announced at one club, lifted there or left behind by a move
+     * When the board warns the manager again
+     * Then it is announced: it is a new warning
+     */
+    it.each([
+      { after: "it was lifted", teamId: "team-1", between: "none" as const },
+      { after: "a move to another club", teamId: "team-2", between: null },
+    ])("is announced again after $after", async ({ teamId, between }) => {
+      const requests = control<ManagerStanding>("get_manager_standing");
+      const { rerender } = render(<Dashboard />);
+      await act(async () => requests[0]?.resolve(standing()));
+      if (between) {
+        gameState = nextGame();
+        rerender(<Dashboard />);
+        await act(async () => requests[1]?.resolve(standing({ warning: between })));
+      } else {
+        gameState = nextGame();
+        gameState.manager.team_id = teamId;
+        rerender(<Dashboard />);
+      }
+      expect(announcer()).toBeEmptyDOMElement();
+
+      gameState = nextGame();
+      gameState.manager.team_id = teamId;
+      rerender(<Dashboard />);
+      const latest = requests[requests.length - 1];
+      await act(async () => latest?.resolve(standing()));
+      expect(announcer()).toHaveTextContent("The board has warned you.");
     });
   });
 
