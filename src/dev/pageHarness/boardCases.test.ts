@@ -163,6 +163,42 @@ describe("boardCases", () => {
   /**
    * Given every in-season state
    * When the harness answers Home
+   * Then no factor of the board's ambition asks for more than its weight allows, in points a
+   *      match, over the matches the target covers
+   */
+  it("keeps every factor of the ambition within what the board can ask", () => {
+    const mostAMatch: Record<string, number> = { honours: 0.02, resources: 0.03, staff: 0.01 };
+    for (const board of MANDATE_SEASON) {
+      const { expectation } = boardCase(board);
+      if (!expectation?.basis) throw new Error(`the ${board} state has no reasons`);
+      for (const { factor, points } of expectation.basis.ambition) {
+        const most = (mostAMatch[factor] ?? 0) * expectation.games;
+        expect(Math.abs(points), `${board}, ${factor}`).toBeLessThanOrEqual(most);
+      }
+    }
+  });
+
+  /**
+   * Given every in-season state, the club in debt whose wages are within budget among them
+   * When the harness answers the game
+   * Then no saved row is met: the board marks them once the league is complete, whatever the wage
+   *      budget reads today
+   */
+  it("meets no saved row before the season is over", () => {
+    for (const board of MANDATE_SEASON) {
+      const rows = boardCase(board).objectives ?? [];
+      expect(rows.length, board).toBeGreaterThan(0);
+      expect(
+        rows.filter((row) => row.met),
+        board,
+      ).toEqual([]);
+    }
+    expect(boardCase("inDebt").standing.demands.wage_budget_kept).toBe(true);
+  });
+
+  /**
+   * Given every in-season state
+   * When the harness answers Home
    * Then the floor and the line are the backend's for what is asked: 57.5 points over 38 matches
    *      allow a margin of 4.5, 24 over 18 one of 3, and the line is the points expected less
    *      the part of the margin already played, with the points that reach it and the verdict

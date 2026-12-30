@@ -19,15 +19,16 @@ const LEAGUE = {
   season: boardExpectation?.season ?? 2026,
 };
 
+/** The edition's basis, over its 38 matches: its parts add up to the 57.5 asked. */
 const BASIS: BoardExpectationView["basis"] = {
   ovr_rank: 6,
   clubs: 20,
-  squad_points: 54.5,
+  squad_points: 55.84,
   last_season_points: 1.5,
   ambition: [
-    { factor: "honours", points: 2 },
-    { factor: "resources", points: -1.5 },
-    { factor: "staff", points: 1 },
+    { factor: "honours", points: 0.52 },
+    { factor: "resources", points: -0.66 },
+    { factor: "staff", points: 0.3 },
   ],
   season_limit_points: 0,
 };
@@ -36,12 +37,12 @@ const BASIS: BoardExpectationView["basis"] = {
 const TAKEOVER_BASIS: BoardExpectationView["basis"] = {
   ovr_rank: 6,
   clubs: 20,
-  squad_points: 22.4,
+  squad_points: 23.22,
   last_season_points: 0.7,
   ambition: [
-    { factor: "honours", points: 0.8 },
-    { factor: "resources", points: -0.2 },
-    { factor: "staff", points: 0.3 },
+    { factor: "honours", points: 0.25 },
+    { factor: "resources", points: -0.31 },
+    { factor: "staff", points: 0.14 },
   ],
   season_limit_points: 0,
 };
@@ -112,18 +113,18 @@ function row(
 
 /**
  * The rows a mandate sets: its target, met by its place or its points, its wins and the wage
- * budget. Their numbers are the season's, so a takeover's add what the club had `banked` before it.
+ * budget. None is met before the league is complete. Their numbers are the season's, so a
+ * takeover's add what the club had `banked` before it.
  */
 function mandateRows(
   { position_target, points_floor, expected_wins }: BoardExpectationView,
-  wageBudgetKept: boolean,
   banked = { points: 0, wins: 0 },
 ): BoardObjective[] {
   return [
     ...(position_target === null ? [] : [row("LeaguePosition", position_target, false)]),
     row("LeaguePoints", banked.points + points_floor, false),
     row("Wins", banked.wins + expected_wins, false),
-    row("FinancialStability", 100, wageBudgetKept),
+    row("FinancialStability", 100, false),
   ];
 }
 
@@ -147,7 +148,7 @@ export function boardCase(board: HarnessBoard): BoardCase {
           demands: { met: 0, total: 1, wage_budget_kept: true },
         },
         satisfaction: 55,
-        objectives: mandateRows(MIDSEASON, true),
+        objectives: mandateRows(MIDSEASON),
       };
     case "offCourse":
       // From 50: 10.6 points behind what was expected cost 13, and seven weeks over the wage
@@ -175,7 +176,7 @@ export function boardCase(board: HarnessBoard): BoardCase {
         },
         satisfaction: 23,
         finances: "overWageBudget",
-        objectives: mandateRows(MIDSEASON, false),
+        objectives: mandateRows(MIDSEASON),
       };
     case "takeover": {
       const contract: BoardExpectationView = {
@@ -206,7 +207,7 @@ export function boardCase(board: HarnessBoard): BoardCase {
           demands: { met: 0, total: 1, wage_budget_kept: true },
         },
         satisfaction: 50,
-        objectives: mandateRows(contract, true, { points: 17, wins: 4 }),
+        objectives: mandateRows(contract, { points: 17, wins: 4 }),
       };
     }
     case "finalWarning":
@@ -227,7 +228,7 @@ export function boardCase(board: HarnessBoard): BoardCase {
         },
         satisfaction: 17,
         finances: "overWageBudget",
-        objectives: mandateRows(MIDSEASON, false),
+        objectives: mandateRows(MIDSEASON),
       };
     case "unjudged":
       // The edition under way, the club's first match still to come: no verdict yet.
