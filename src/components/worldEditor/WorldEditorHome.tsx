@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 import { Spinner } from "../ui/Spinner";
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import type { NewWorldInput } from "../../services/packageEditorService";
-import { LabeledInput } from "../menu/PackageEditor/primitives";
 import { SAMPLE_PACKAGES, type SamplePackage } from "../menu/PackageEditor/sampleData";
 import { useIdSuggestion } from "../menu/PackageEditor/useIdSuggestion";
 import WorldsHome from "./home/WorldsHome";
@@ -12,6 +11,12 @@ import WorldsHome from "./home/WorldsHome";
 import type { RecentProject } from "../../store/packageEditorTypes";
 
 type HomeView = "home" | "new-form";
+
+/** The new-world form's fields, drawn alike. */
+const fieldLabel =
+  "block text-caption font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1";
+const fieldInput =
+  "w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 text-gray-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-primary-500";
 
 function WorldIdField({
   id,
@@ -23,10 +28,20 @@ function WorldIdField({
   setId: (id: string) => void;
 }) {
   const { t } = useTranslation();
+  const field = useId();
   const suggestion = useIdSuggestion(true, { id, name }, setId);
   return (
     <div>
-      <LabeledInput label={t("worldEditor.worldId")} value={id} onChange={suggestion.edit} />
+      <label htmlFor={field} className={fieldLabel}>
+        {t("worldEditor.worldId")}
+      </label>
+      <input
+        id={field}
+        type="text"
+        value={id}
+        onChange={(event) => suggestion.edit(event.target.value)}
+        className={fieldInput}
+      />
       {!suggestion.manual && !suggestion.error && (
         <p className="text-caption text-fg-muted mt-1">{t("worldEditor.worldIdHint")}</p>
       )}
@@ -140,10 +155,7 @@ export function WorldEditorHome({
 
             <div className="flex flex-col gap-4">
               <div>
-                <label
-                  htmlFor={nameField}
-                  className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1"
-                >
+                <label htmlFor={nameField} className={fieldLabel}>
                   {t("worldEditor.worldName")} *
                 </label>
                 <input
@@ -154,33 +166,29 @@ export function WorldEditorHome({
                   placeholder={t("worldEditor.worldNamePlaceholder")}
                   // biome-ignore lint/a11y/noAutofocus: this is the new-world form, reached by clicking through from the home view.
                   autoFocus
-                  className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 text-gray-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  className={fieldInput}
                 />
               </div>
 
               <WorldIdField id={worldId} name={formName} setId={setWorldId} />
 
               <div>
-                <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1">
-                  {t("worldEditor.worldAuthor")}
-                </label>
+                <label className={fieldLabel}>{t("worldEditor.worldAuthor")}</label>
                 <input
                   type="text"
                   value={formAuthor}
                   onChange={(e) => setFormAuthor(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 text-gray-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  className={fieldInput}
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1">
-                  {t("worldEditor.worldDesc")}
-                </label>
+                <label className={fieldLabel}>{t("worldEditor.worldDesc")}</label>
                 <textarea
                   value={formDesc}
                   onChange={(e) => setFormDesc(e.target.value)}
                   rows={3}
-                  className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 text-gray-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 resize-none"
+                  className={`${fieldInput} resize-none`}
                 />
               </div>
             </div>
