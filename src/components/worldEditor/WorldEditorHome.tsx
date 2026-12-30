@@ -1,9 +1,10 @@
-import { type ReactNode, useId, useState } from "react";
+import { useId, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Spinner } from "../ui/Spinner";
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import type { WorldMetaDef } from "../menu/PackageEditor/types";
+import { LabeledInput } from "../menu/PackageEditor/primitives";
 import { SAMPLE_PACKAGES, type SamplePackage } from "../menu/PackageEditor/sampleData";
 import { useIdSuggestion } from "../menu/PackageEditor/useIdSuggestion";
 import WorldsHome from "./home/WorldsHome";
@@ -12,9 +13,26 @@ import type { RecentProject } from "../../store/packageEditorTypes";
 
 type HomeView = "home" | "new-form";
 
-function WorldIdPreview({ id, error }: { id: string; error: ReactNode }) {
+function WorldIdField({
+  id,
+  name,
+  setId,
+}: {
+  id: string;
+  name: string;
+  setId: (id: string) => void;
+}) {
   const { t } = useTranslation();
   const field = useId();
+  const suggestion = useIdSuggestion(true, { id, name }, setId);
+  if (suggestion.error || suggestion.manual) {
+    return (
+      <div>
+        <LabeledInput label={t("worldEditor.worldId")} value={id} onChange={suggestion.edit} />
+        {suggestion.error}
+      </div>
+    );
+  }
   return (
     <div>
       <label htmlFor={field} className="block text-caption font-semibold text-fg-muted mb-1">
@@ -27,7 +45,6 @@ function WorldIdPreview({ id, error }: { id: string; error: ReactNode }) {
         {id || "—"}
       </output>
       <p className="text-caption text-fg-muted mt-1">{t("worldEditor.worldIdHint")}</p>
-      {error}
     </div>
   );
 }
@@ -68,11 +85,12 @@ export function WorldEditorHome({
   const [formAuthor, setFormAuthor] = useState("");
   const [formDesc, setFormDesc] = useState("");
   const [pendingSample, setPendingSample] = useState<SamplePackage | null>(null);
-  const [derivedSlug, setDerivedSlug] = useState("");
+  const [worldId, setWorldId] = useState("");
   const nameField = useId();
-  const suggestion = useIdSuggestion(true, { id: derivedSlug, name: formName }, setDerivedSlug);
+  const canCreate = Boolean(worldId.trim() && formName.trim());
 
   function openNewForm(sample?: SamplePackage) {
+    setWorldId("");
     if (sample) {
       setFormName(sample.meta.name);
       setFormAuthor(sample.meta.author);
@@ -88,10 +106,10 @@ export function WorldEditorHome({
   }
 
   function handleCreate() {
-    if (!derivedSlug) return;
+    if (!canCreate) return;
     const meta: WorldMetaDef = {
-      id: derivedSlug,
-      name: formName.trim() || derivedSlug,
+      id: worldId,
+      name: formName.trim(),
       description: formDesc.trim(),
       version: "1.0.0",
       author: formAuthor.trim(),
@@ -162,7 +180,7 @@ export function WorldEditorHome({
                 />
               </div>
 
-              <WorldIdPreview id={derivedSlug} error={suggestion.error} />
+              <WorldIdField id={worldId} name={formName} setId={setWorldId} />
 
               <div>
                 <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1">
@@ -201,7 +219,7 @@ export function WorldEditorHome({
               <button
                 type="button"
                 onClick={handleCreate}
-                disabled={isBusy || !derivedSlug}
+                disabled={isBusy || !canCreate}
                 className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-primary-500 to-primary-600 hover:from-primary-600 hover:to-primary-700 text-white rounded-xl font-heading font-bold uppercase tracking-wide text-sm transition-all disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 {isBusy ? (

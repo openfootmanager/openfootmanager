@@ -53,5 +53,5 @@ export function useIdSuggestion(
       {t("worldEditor.idSuggestionFailed")}
     </p>
   );
-  return { edit, pending, error };
+  return { edit, pending, error, manual };
 }

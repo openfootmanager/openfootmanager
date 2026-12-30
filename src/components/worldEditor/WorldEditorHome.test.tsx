@@ -99,6 +99,40 @@ it("creates the world with the current suggested id", async () => {
   expect(onNewPackage).toHaveBeenCalledWith(expect.objectContaining({ id: "a-b-c" }), null);
 });
 
+/** Given a world name without a slug, when the author supplies an id,
+ * then Create uses it and the next new world starts without it. */
+it("accepts a manual world id when the name yields no suggestion", async () => {
+  const { onNewPackage } = renderHome({});
+  const start = () =>
+    fireEvent.click(screen.getByRole("button", { name: "worldEditor.home.newWorld" }));
+  const create = () => screen.getByRole("button", { name: "worldEditor.createWorld" });
+  start();
+  invoke.mockResolvedValueOnce("");
+  fireEvent.change(screen.getByRole("textbox", { name: /worldEditor.worldName/ }), {
+    target: { value: "東京" },
+  });
+  expect(await screen.findByRole("alert")).toHaveTextContent("worldEditor.idSuggestionFailed");
+  expect(create()).toBeDisabled();
+  fireEvent.change(screen.getByRole("textbox", { name: "worldEditor.worldId" }), {
+    target: { value: "tokyo" },
+  });
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  fireEvent.click(create());
+  expect(onNewPackage).toHaveBeenCalledWith(
+    expect.objectContaining({ name: "東京", id: "tokyo" }),
+    null,
+  );
+  fireEvent.click(screen.getAllByRole("button", { name: "common.back" })[0]);
+  start();
+  expect(create()).toBeDisabled();
+  expect(screen.queryByDisplayValue("tokyo")).not.toBeInTheDocument();
+  invoke.mockResolvedValueOnce("next");
+  fireEvent.change(screen.getByRole("textbox", { name: /worldEditor.worldName/ }), {
+    target: { value: "Next" },
+  });
+  expect(await screen.findByText("next")).toBeInTheDocument();
+});
+
 describe("opening an installed package from the editor home", () => {
   it("opens it as an archive, not as a project directory (Edit a copy)", async () => {
     // Reported from real use: "Open in Editor" on an installed package showed
