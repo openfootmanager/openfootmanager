@@ -236,7 +236,7 @@ The `initialize` result's `serverInfo.version` is the package version plus the s
 | `season_advance` | Roll over a completed season through the same command as the UI, returning its summary and any dismissal. Refuses an incomplete season; use `time_advance` for a day. |
 | `season_get_awards` | View end-of-season awards (Golden Boot, Player of the Year, etc.) |
 | `season_get_league_awards` | The winners recorded for one league's finished season, by `competition_id` and `season`. When that league has none, the error lists the leagues that have awards that season, or the seasons that have any |
-| `season_board_expectation` | The board's target for the agent's league season (a place or a points total, or points only for the matches left after a mid-season takeover), the club's place and points, the off-course guard's own reading of the judged matches (points earned, expected at kick-off, the line they must reach, on course or not), the club's Club OVR rank in the edition, and what the board blames for any fall since it was last satisfied (`results`, `finances` or `both`). The same projection as `get_board_expectation` (`ofm_core::board_view`). |
+| `season_board_expectation` | The board's target for the agent's league season (a place or a points total, or points only for the matches left after a mid-season takeover), the club's place and points, the off-course guard's own reading of the judged matches (points earned, expected at kick-off, the fewest that count as on course, on course or not, and "not judged" before the first judged match), the club's Club OVR rank in the edition, and what the board blames for any fall since it was last satisfied (`results`, `finances` or `both`). The same projection as `get_board_expectation` (`ofm_core::board_view`). |
 
 ### Game Lifecycle (10 tools)
 
@@ -268,7 +268,7 @@ These tools allow agents to play matches interactively instead of delegating the
 | `match_set_shootout_order` | Set your side's penalty shootout order: all your eligible players, reordered, once the shootout has started and before its first kick. A multi-minute `match_step` stops when the shootout starts, so there is always a chance to set it |
 | `match_finish` | Finish the match, apply results, and clean up. A match not yet over is simulated to the end, with the AI managing your side too |
 | `match_team_talk` | Give a team talk (`tone` only) at half-time, half-time of extra time or right after the match, once per moment: the game reads the score for your side and reports the context it used. Refused at any other time, and for a second talk in the same moment |
-| `match_press_conference` | Submit press conference answers affecting squad morale; one conference per match |
+| `match_press_conference` | Submit one press conference per match to affect squad morale. Each `response_id` must exactly match one of the IDs listed in the `answers_json` description. An unknown ID rejects the whole submission and lets you retry. |
 
 ### Jobs (2 tools)
 

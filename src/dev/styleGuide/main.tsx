@@ -5,6 +5,7 @@ import "../../App.css";
 import { ThemeProvider } from "../../context/ThemeContext";
 import { i18nReady } from "../../i18n";
 import {
+  readHarnessBoard,
   readHarnessLanguage,
   readHarnessPage,
   readHarnessProfile,
@@ -41,6 +42,7 @@ if (rootElement && worlds) {
         options,
         readHarnessLanguage(window.location.search),
         readHarnessProfile(window.location.search),
+        readHarnessBoard(window.location.search),
       ),
     );
 } else if (rootElement) {
