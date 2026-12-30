@@ -3,13 +3,14 @@ import { createInstance } from "i18next";
 import { describe, expect, it, vi } from "vitest";
 
 import en from "../../../i18n/locales/en.json";
+import tr from "../../../i18n/locales/tr.json";
 import { IssueList } from "./IssueList";
 import type { PackageIssue } from "./types";
 
 const translations = createInstance();
 await translations.init({
   lng: "en",
-  resources: { en: { translation: en } },
+  resources: { en: { translation: en }, tr: { translation: tr } },
   interpolation: { escapeValue: false },
 });
 
@@ -24,6 +25,17 @@ const countryWarning = {
 };
 
 describe("IssueList", () => {
+  /** Given a Turkish suggestion ending in o, when translated, then the question uses a fixed verb. */
+  it("keeps the Turkish question particle independent of the suggested field", () => {
+    const hint = translations.t("be.warning.package.unknownFieldSuggestion", {
+      lng: "tr",
+      field: "ot",
+      suggestion: "to",
+      entities: "1",
+    });
+    expect(hint).toContain('Demek istediğiniz "to" olabilir mi?');
+  });
+
   /** Given repeated fields, when warnings render, then each shows its own entry count. */
   it("shows affected entries with and without a spelling hint", () => {
     const issues: PackageIssue[] = [
