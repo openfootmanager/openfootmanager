@@ -340,6 +340,7 @@ pub fn run() {
             get_training_focus_attributes,
             get_rating_tiers,
             get_condition_bands,
+            get_morale_bands,
             set_training_groups,
             set_player_training_focus,
             set_player_squad_role,

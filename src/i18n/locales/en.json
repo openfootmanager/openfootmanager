@@ -258,9 +258,6 @@
     "viewAll": "View All",
     "noMessages": "No recent messages.",
     "unreadMessages": "{{count}} unread message(s)",
-    "playerMomentum": "Player Momentum",
-    "inForm": "In Form",
-    "lowMorale": "Low Morale",
     "winningStreak": "Winning streak!",
     "losingStreak": "Losing streak",
     "unbeatenRun": "Unbeaten run",
@@ -1029,7 +1026,6 @@
     "naturalFit": "Natural position",
     "adaptedFit": "Can play there",
     "moraleLevels": {
-      "superb": "Superb",
       "veryGood": "Very Good",
       "good": "Good",
       "okay": "Okay",
@@ -3096,6 +3092,7 @@
         "noSubstitutionsForShootout": "No substitutions once extra time is over: the shootout is taken by the players on the pitch at the final whistle.",
         "shootoutOrderNotNow": "The shootout order can only be set after extra time, before the first kick.",
         "shootoutOrderNotYourSide": "You can only set your own side's shootout order.",
+        "notYourMatch": "Your club is playing in a different match today.",
         "notYourSide": "You can only give orders to your own team.",
         "shootoutOrderNotEligible": "The shootout order must list each of your eligible players exactly once.",
         "playerNotOnPitch": "Player not on pitch",
@@ -3198,6 +3195,7 @@
         "tooFewParticipants": "At least two participants are required.",
         "unknownTeam": "Unknown team \"{{team}}\".",
         "duplicateTeam": "Team \"{{team}}\" is listed more than once.",
+        "overlappingFeeders": "Club “{{team}}” is in both “{{first}}” and “{{second}}”. Leagues that send clubs to the same division must have exactly the same clubs or no club in common.",
         "selectorMissingCountry": "This selector needs a country.",
         "selectorCountTooSmall": "This selector needs a count of at least 2.",
         "selectorMissingRegion": "This selector needs a region.",
@@ -3699,7 +3697,7 @@
       },
       "moodReport": {
         "subject": "Dressing Room Report — Mood: {{mood}}",
-        "body": "Here is your weekly dressing room report:\n\n• Overall mood: {{mood}} (avg morale: {{avgMorale}})\n• Players in high spirits (80+): {{highCount}}\n• Players with low morale (<40): {{lowCount}}\n• Total squad: {{total}}"
+        "body": "Here is your weekly dressing room report:\n\n• Overall mood: {{mood}} (avg morale: {{avgMorale}})\n• Players in high spirits: {{highCount}}\n• Players with low morale: {{lowCount}}\n• Total squad: {{total}}"
       },
       "boardConfidence": {
         "subject": "Board Meeting — Results Under Scrutiny",
@@ -4189,6 +4187,7 @@
     "warning": {
       "package": {
         "countryWithoutRegion": "This package defines the country \"{{name}}\" ({{code}}) outside the game's nation list and puts it in no confederation, so its clubs are filed under Europe. Give it a confederation to place it.",
+        "blockedReturn": "Club “{{team}}” plays in both “{{competition}}” and “{{target}}”. If it is due to return from “{{target}}”, no club will go up or down between these leagues that season.",
         "blankTeamField": "Club \"{{id}}\" has a blank \"{{field}}\" field.",
         "nonStandardTeamColor": "Use #RRGGBB for \"{{field}}\" of club \"{{id}}\" so the colour picker can display it.",
         "ratingOutsideRange": "The rating \"{{field}}\" for \"{{id}}\" is outside the recommended range of {{min}}–{{max}}.",

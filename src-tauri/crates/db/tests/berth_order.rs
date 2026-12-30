@@ -154,6 +154,55 @@ fn saving_and_reloading_does_not_change_which_clubs_go_up_or_down() {
     assert_eq!(finish(&mut loaded), uninterrupted);
 }
 
+// Construct the registrations directly: legacy saves do not pass through today's package rules.
+fn sibling_career(clubs: [&str; 4]) -> Game {
+    let mut game = career("a");
+    let mut place = game.competitions[1].berths[0].clone();
+    place.rule = domain::league::BerthRule::PositionRange { from: 1, to: 1 };
+    game.competitions[1].berths = vec![place.clone()];
+    let sibling = &mut game.competitions[2];
+    sibling.berths = vec![place];
+    sibling.participant_ids = clubs.map(String::from).into();
+    ofm_core::schedule::regenerate_league_for_season(
+        sibling,
+        2030,
+        Utc.with_ymd_and_hms(2030, 8, 1, 0, 0, 0).unwrap(),
+    );
+    game.teams
+        .retain(|team| !team.id.starts_with('c') || clubs.contains(&team.id.as_str()));
+    play_through(&mut game, 3);
+    game.clock.current_date = Utc.with_ymd_and_hms(2030, 8, 16, 12, 0, 0).unwrap();
+    game
+}
+
+/// Given an old save with a shared leader in otherwise separate groups,
+/// when a fresh reader finishes its season, then the unsafe exchange leaves every roster intact.
+#[test]
+fn a_reloaded_career_with_partial_overlap_can_finish_the_season() {
+    let original = sibling_career(["b1", "c2", "c3", "c4"]);
+    let mut loaded = reload(&original);
+    assert!(!is_season_complete(&loaded));
+    let [top, north, south] = finish(&mut loaded);
+    assert_eq!(top, ["a1", "a2", "a3", "a4"]);
+    assert_eq!(north, ["b1", "b2", "b3", "b4"]);
+    assert_eq!(south, ["b1", "c2", "c3", "c4"]);
+    assert!(!is_season_complete(&loaded));
+}
+
+/// Given a split division saved halfway through both tables,
+/// when a fresh reader finishes the season, then the double winner swaps once on both halves.
+#[test]
+fn reloading_preserves_one_place_for_a_double_champion() {
+    let mut original = sibling_career(["b1", "b2", "b3", "b4"]);
+    let mut loaded = reload(&original);
+    assert_ne!(ids(&original), ids(&loaded));
+    let uninterrupted = finish(&mut original);
+    assert_eq!(uninterrupted[0], ["a1", "a2", "a3", "b1"]);
+    assert_eq!(uninterrupted[1], ["b2", "b3", "b4", "a4"]);
+    assert_eq!(uninterrupted[2], uninterrupted[1]);
+    assert_eq!(finish(&mut loaded), uninterrupted);
+}
+
 /// Given two tied divisions whose names and ids put the lower one first,
 /// when the original and a fresh midseason reload finish,
 /// then each champion earns its own division's prize and only the top title counts.

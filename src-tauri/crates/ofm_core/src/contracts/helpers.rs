@@ -402,6 +402,38 @@ mod tests {
         );
     }
 
+    /// Given the same 27-year-old, when morale crosses 50, then the premium ends at 51.
+    #[test]
+    fn the_wage_premium_includes_neutral_match_morale() {
+        let mut player = rated_and_paid("1999-01-01", 65, 100_000);
+        let asks = [49, 50, 51].map(|morale| {
+            player.morale = morale;
+            expected_wage(&player, &club_of_standing(), first_of_august())
+        });
+        assert_eq!(asks, [14_500, 14_500, 13_500]);
+    }
+
+    /// Given an open renewal, when only morale varies, then tension drops at 41 and 61.
+    #[test]
+    fn renewal_pressure_keeps_both_of_its_own_steps() {
+        let mut player = on_the_books("1999-01-01", 10_000, 100_000);
+        player.morale_core.manager_trust = 50;
+        let tensions = [40, 41, 60, 61].map(|morale| {
+            player.morale = morale;
+            crate::contracts::renewals::build_renewal_feedback(
+                &player,
+                first_of_august(),
+                RenewalDecision::Rejected,
+                RenewalSessionStatus::Open,
+                1,
+                10_000,
+                false,
+            )
+            .tension
+        });
+        assert_eq!(tensions, [62, 50, 50, 38]);
+    }
+
     /// Given wages of 12,249.6 and 12,250 (either side of the halfway point between 12,000 and 12,500)
     ///       and 100
     /// When each is rounded to the nearest 500

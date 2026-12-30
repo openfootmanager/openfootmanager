@@ -258,9 +258,6 @@
     "viewAll": "Ver Tudo",
     "noMessages": "Nenhuma mensagem recente.",
     "unreadMessages": "{{count}} mensagem(ns) não lida(s)",
-    "playerMomentum": "Momento dos Jogadores",
-    "inForm": "Em Forma",
-    "lowMorale": "Moral Baixa",
     "winningStreak": "Sequência de vitórias!",
     "losingStreak": "Sequência de derrotas",
     "unbeatenRun": "Invicto",
@@ -684,8 +681,8 @@
     },
     "moods": {
       "excellent": "Excelente",
-      "good": "Bom",
-      "mixed": "Misto",
+      "good": "Boa",
+      "mixed": "Mista",
       "poor": "Ruim"
     },
     "injuries": {
@@ -1034,7 +1031,6 @@
     "responsibilities": "Responsabilidades",
     "noSpecialRoles": "Sem funções especiais",
     "moraleLevels": {
-      "superb": "Excelente",
       "veryGood": "Muito boa",
       "good": "Boa",
       "okay": "Ok",
@@ -1055,7 +1051,7 @@
     "squadFitness": "Forma Física do Elenco",
     "playerFitness": "Forma Física dos Jogadores",
     "avgCondition": "Condição Média",
-    "avgMorale": "Moral Médio",
+    "avgMorale": "Média do moral",
     "train": "Treino",
     "rest": "Descanso",
     "todayIs": "Hoje é <strong>{{day}}</strong> — {{type}}.",
@@ -3061,6 +3057,7 @@
         "noSubstitutionsForShootout": "Não há substituições depois da prorrogação: a disputa de pênaltis é feita pelos jogadores em campo no apito final.",
         "shootoutOrderNotNow": "A ordem dos cobradores só pode ser definida depois da prorrogação, antes da primeira cobrança.",
         "shootoutOrderNotYourSide": "Você só pode definir a ordem dos cobradores do seu time.",
+        "notYourMatch": "Seu clube joga outra partida hoje.",
         "notYourSide": "Você só pode dar ordens ao seu próprio time.",
         "shootoutOrderNotEligible": "A ordem dos cobradores deve incluir uma única vez cada um dos seus jogadores disponíveis.",
         "playerNotOnPitch": "O jogador não está em campo",
@@ -3155,6 +3152,7 @@
         "tooFewParticipants": "São necessários pelo menos dois participantes.",
         "unknownTeam": "Time desconhecido \"{{team}}\".",
         "duplicateTeam": "O time \"{{team}}\" aparece mais de uma vez.",
+        "overlappingFeeders": "O clube “{{team}}” está inscrito em “{{first}}” e “{{second}}”. As ligas que enviam clubes para a mesma divisão devem ter exatamente os mesmos clubes ou nenhum clube em comum.",
         "selectorMissingCountry": "Este seletor precisa de um país.",
         "selectorCountTooSmall": "Este seletor precisa de uma contagem de pelo menos 2.",
         "selectorMissingRegion": "Este seletor precisa de uma região.",
@@ -3698,8 +3696,8 @@
         "body2": "O clube organizou uma iniciativa beneficente em parceria com uma fundação local.\n\nO {{team}} continua construindo laços fortes com a comunidade. A diretoria está satisfeita com a imagem positiva."
       },
       "moodReport": {
-        "subject": "Relatório do Vestiário — Humor: {{mood}}",
-        "body": "Aqui está seu relatório semanal do vestiário:\n\n• Humor geral: {{mood}} (moral média: {{avgMorale}})\n• Jogadores de alto astral (80+): {{highCount}}\n• Jogadores com moral baixa (<40): {{lowCount}}\n• Total do elenco: {{total}}"
+        "subject": "Relatório do Vestiário — Avaliação do moral: {{mood}}",
+        "body": "Aqui está seu relatório semanal do vestiário:\n\n• Avaliação geral do moral: {{mood}} (média do moral: {{avgMorale}})\n• Jogadores de alto astral: {{highCount}}\n• Jogadores com o moral baixo: {{lowCount}}\n• Total do elenco: {{total}}"
       },
       "boardConfidence": {
         "subject": "Reunião da Diretoria — Resultados em Questão",
@@ -4189,6 +4187,7 @@
     "warning": {
       "package": {
         "countryWithoutRegion": "Este pacote define o país \"{{name}}\" ({{code}}) fora da lista de países do jogo e não o coloca em nenhuma confederação, então seus clubes ficam em Europa. Dê a ele uma confederação.",
+        "blockedReturn": "O clube “{{team}}” joga em “{{competition}}” e em “{{target}}”. Se o clube tiver que voltar de “{{target}}”, nenhum clube subirá ou cairá entre essas ligas nessa temporada.",
         "blankTeamField": "O campo \"{{field}}\" do clube \"{{id}}\" está vazio.",
         "nonStandardTeamColor": "Use o formato #RRGGBB em \"{{field}}\" do clube \"{{id}}\" para que o seletor exiba a cor.",
         "ratingOutsideRange": "A nota \"{{field}}\" de \"{{id}}\" está fora do intervalo recomendado de {{min}} a {{max}}.",

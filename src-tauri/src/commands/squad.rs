@@ -435,6 +435,11 @@ pub fn get_rating_tiers() -> Vec<ofm_core::player_tier::PlayerTier> {
     ofm_core::player_tier::rating_tiers()
 }
 
+#[tauri::command]
+pub fn get_morale_bands() -> Vec<ofm_core::morale::MoraleStatus> {
+    ofm_core::morale::morale_bands()
+}
+
 /// The band of every condition from 0 to 100, indexed by condition. It needs no game.
 #[tauri::command]
 pub fn get_condition_bands() -> Vec<ofm_core::training::ConditionStatus> {
@@ -2453,6 +2458,12 @@ mod tests {
         assert_eq!(tiers[76], PlayerTier::B);
         assert_eq!(tiers[77], PlayerTier::A);
         assert_eq!(tiers[81], PlayerTier::S);
+    }
+
+    /// Given no career, when the screen asks for the scale, then the command returns the complete core table.
+    #[test]
+    fn morale_bands_need_no_active_game() {
+        assert_eq!(super::get_morale_bands(), ofm_core::morale::morale_bands());
     }
 
     /// Given no game at all

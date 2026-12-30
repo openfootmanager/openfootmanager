@@ -258,9 +258,6 @@
     "viewAll": "Lihat Semua",
     "noMessages": "Tidak ada pesan terbaru.",
     "unreadMessages": "{{count}} pesan belum dibaca",
-    "playerMomentum": "Momentum Pemain",
-    "inForm": "Dalam Performa",
-    "lowMorale": "Moral Rendah",
     "winningStreak": "Kemenangan beruntun!",
     "losingStreak": "Kekalahan beruntun",
     "unbeatenRun": "Tak terkalahkan",
@@ -1029,7 +1026,6 @@
     "naturalFit": "Posisi alami",
     "adaptedFit": "Bisa bermain di sana",
     "moraleLevels": {
-      "superb": "Luar Biasa",
       "veryGood": "Sangat Baik",
       "good": "Baik",
       "okay": "Cukup",
@@ -3096,6 +3092,7 @@
         "noSubstitutionsForShootout": "Tidak ada pergantian pemain setelah babak tambahan selesai: adu penalti diambil oleh pemain yang ada di lapangan saat peluit akhir.",
         "shootoutOrderNotNow": "Urutan penendang hanya bisa diatur setelah babak tambahan, sebelum tendangan pertama.",
         "shootoutOrderNotYourSide": "Kamu hanya bisa mengatur urutan penendang timmu sendiri.",
+        "notYourMatch": "Klubmu bertanding di laga lain hari ini.",
         "notYourSide": "Kamu hanya bisa memberi instruksi kepada timmu sendiri.",
         "shootoutOrderNotEligible": "Urutan penendang harus memuat setiap pemainmu yang berhak menendang tepat satu kali.",
         "playerNotOnPitch": "Pemain tidak berada di lapangan",
@@ -3198,6 +3195,7 @@
         "tooFewParticipants": "Setidaknya dua peserta diperlukan.",
         "unknownTeam": "Tim \"{{team}}\" tidak dikenal.",
         "duplicateTeam": "Tim \"{{team}}\" tercantum lebih dari sekali.",
+        "overlappingFeeders": "Klub “{{team}}” terdaftar di “{{first}}” dan “{{second}}”. Liga yang mengirim klub ke divisi yang sama harus memiliki daftar klub yang persis sama atau tidak memiliki satu pun klub yang sama.",
         "selectorMissingCountry": "Pemilih ini membutuhkan negara.",
         "selectorCountTooSmall": "Pemilih ini membutuhkan jumlah minimal 2.",
         "selectorMissingRegion": "Pemilih ini membutuhkan wilayah.",
@@ -3699,7 +3697,7 @@
       },
       "moodReport": {
         "subject": "Laporan Ruang Ganti — Mood: {{mood}}",
-        "body": "Berikut laporan ruang ganti mingguan kamu:\n\n• Mood keseluruhan: {{mood}} (moral rata-rata: {{avgMorale}})\n• Pemain dalam semangat tinggi (80+): {{highCount}}\n• Pemain dengan moral rendah (<40): {{lowCount}}\n• Total skuad: {{total}}"
+        "body": "Berikut laporan ruang ganti mingguan kamu:\n\n• Mood keseluruhan: {{mood}} (moral rata-rata: {{avgMorale}})\n• Pemain dalam semangat tinggi: {{highCount}}\n• Pemain dengan moral rendah: {{lowCount}}\n• Total skuad: {{total}}"
       },
       "boardConfidence": {
         "subject": "Rapat Manajemen — Hasil Dipertanyakan",
@@ -4189,6 +4187,7 @@
     "warning": {
       "package": {
         "countryWithoutRegion": "Paket ini mendefinisikan negara \"{{name}}\" ({{code}}) di luar daftar negara permainan dan tidak menempatkannya di konfederasi mana pun, sehingga klubnya dikelompokkan di Eropa. Berikan konfederasi untuknya.",
+        "blockedReturn": "Klub “{{team}}” bermain di “{{competition}}” dan “{{target}}”. Jika klub ini harus kembali dari “{{target}}”, tidak ada klub yang akan naik atau turun di antara liga-liga ini pada musim itu.",
         "blankTeamField": "Kolom \"{{field}}\" untuk klub \"{{id}}\" kosong.",
         "nonStandardTeamColor": "Gunakan format #RRGGBB pada \"{{field}}\" klub \"{{id}}\" agar pemilih warna dapat menampilkan warnanya.",
         "ratingOutsideRange": "Nilai \"{{field}}\" untuk \"{{id}}\" berada di luar rentang yang disarankan, yaitu {{min}}–{{max}}.",
