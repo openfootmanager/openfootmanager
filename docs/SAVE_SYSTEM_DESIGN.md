@@ -24,11 +24,56 @@ managed through migrations.
 │   ├── save_index.lock     # Shared by this build's index writers
 │   ├── <uuid1>.db          # Save session 1
 │   ├── <uuid2>.db          # Save session 2
-│   └── ...
+│   ├── ...
+│   └── before-upgrade/     # Careers as they were before an upgrade, see below
+│       └── v26.1/
+│           └── <uuid1>.db
 ├── settings.json            # App settings (unchanged)
 ├── databases/               # User-imported world databases (unchanged)
 └── saves.db.migrated        # Renamed legacy file (if existed)
 ```
+
+#### A career is copied before it is upgraded (#1704)
+
+Opening a career an older version saved upgrades its file in place, and that version then refuses
+it. So `db::before_upgrade::keep` copies the file first. `GameDatabase::open` and `open_save`, the
+only ways to open a career for writing, call it whenever the career needs an upgrade: a schema
+version below `MIGRATION_COUNT`, or a save format below `CURRENT_SAVE_FORMAT_VERSION`. A new
+migration or save format is covered without any code of its own. Listing and index rebuilds upgrade
+only throwaway copies and call nothing.
+
+- **What is copied.** One committed state, taken as a copy from the stable build is
+  (`save_copy::consistent_copy`). A career whose last write was cut short is copied with its
+  journal and rolled back on the copy, before anything opens the career itself.
+- **What is checked.** The copy is written under a temporary name, synced, compared with the career
+  page for page and only then renamed. A rolled-back copy has nothing to be compared with and goes
+  through SQLite's `quick_check`. What a copy cut short left is removed at the next attempt.
+- **Another window.** The upgrade's transaction reads `PRAGMA data_version`, and undoes itself when
+  another connection has written the career since before the copy. The player is told the career is
+  in use. A lock held from the copy to the upgrade would not do: on Unix, closing any handle to a
+  file drops every lock the process has on it.
+- **When no copy can be made** the career is neither upgraded nor changed, and the player is told
+  why. For a full disk that includes the room needed: the career's size and a tenth, which is what
+  an upgrade itself has been measured to take.
+- **Where.** `before-upgrade/v<schema>.<save format>/<career>.db`. A second copy from the same
+  format, of a career put back and played on, goes in `v<schema>.<save format>-2`: no copy replaces
+  another. Listing, index rebuilds and the copy between stable and nightly read only the files
+  directly in `saves/`, in released versions too.
+- **How many.** Two per career (`COPIES_KEPT`): the oldest, and the one just made. A career already
+  copied, by its id and last-played time, is not copied again, so an upgrade cut short and tried
+  again adds nothing.
+- **Deleting the career** deletes its copies once the career's own file is gone. The confirmation
+  says so first, with their size (`get_bytes_kept_from_before_upgrades`). A career deleted in 0.2.0
+  leaves its copy behind.
+
+**To go back to the version that made a career:**
+
+1. Close the game.
+2. Open the saves folder (`saves` in the folder the table below gives for the system).
+3. In `before-upgrade`, open the folder of the version to go back to. `v26.1` is 0.2.0.
+4. Copy the career's file from there into `saves`, replacing the one with the same name. What was
+   played since the upgrade is in the file being replaced: keep a copy of it elsewhere to have both.
+5. Open the older version and load the career.
 
 #### Stable and nightly keep separate folders (#583)
 
