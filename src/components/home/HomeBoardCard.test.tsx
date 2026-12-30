@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { i18nReady } from "../../i18n";
+import type { NamedCompetition } from "../../lib/competitionName";
 import type { BoardObjective } from "../../store/gameStore";
 import type { BoardExpectationView } from "../../store/generated/BoardExpectationView";
 import type { ManagerStanding } from "../../store/generated/ManagerStanding";
@@ -56,7 +57,11 @@ function standing(overrides: Partial<ManagerStanding> = {}): ManagerStanding {
 
 function draw(
   view: BoardExpectationView | null,
-  options: { standing?: ManagerStanding; objectives?: BoardObjective[] } = {},
+  options: {
+    standing?: ManagerStanding;
+    objectives?: BoardObjective[];
+    competitions?: NamedCompetition[];
+  } = {},
 ) {
   return render(
     <HomeBoardCard
@@ -64,6 +69,7 @@ function draw(
       standing={options.standing ?? standing()}
       objectives={options.objectives ?? []}
       satisfaction={40}
+      competitions={options.competitions}
     />,
   );
 }
@@ -81,6 +87,31 @@ describe("HomeBoardCard", () => {
     expect(
       screen.getByText("Now 8th of 20 · 26 pts from 20 played · 18 to play"),
     ).toBeInTheDocument();
+  });
+
+  /**
+   * Given the target set in a generated league, whose stored name is English and whose name key
+   *       is a template for its nation
+   * When the card is drawn
+   * Then the league reads by its key, in the player's language, as the sidebar has it; a league
+   *      with no key keeps its own name
+   */
+  it("names the target's league in the player's language", () => {
+    const { unmount } = draw(expectation(), {
+      competitions: [
+        {
+          id: "l1",
+          name: "Premier Division",
+          name_key: "tournaments.competitions.league",
+          country_id: "SCO",
+        },
+      ],
+    });
+    expect(screen.getByText("Scotland League")).toBeInTheDocument();
+    unmount();
+
+    draw(expectation(), { competitions: [{ id: "l1", name: "Premier Division" }] });
+    expect(screen.getByText("Premier Division")).toBeInTheDocument();
   });
 
   /**
@@ -284,6 +315,7 @@ describe("HomeBoardCard", () => {
           },
         ]}
         satisfaction={40}
+        competitions={undefined}
       />,
     );
 

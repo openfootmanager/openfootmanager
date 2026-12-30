@@ -2,6 +2,7 @@ import { AlertTriangle, CheckCircle2, ChevronDown, Circle } from "lucide-react";
 import { type JSX, type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { localizeCompetitionName, type NamedCompetition } from "../../lib/competitionName";
 import { formatOrdinal } from "../../lib/ordinal";
 import type { BoardObjective } from "../../store/gameStore";
 import type { BoardExpectationView } from "../../store/generated/BoardExpectationView";
@@ -18,6 +19,8 @@ interface HomeBoardCardProps {
   /** An older save's objectives, already translated. */
   objectives: BoardObjective[];
   satisfaction: number;
+  /** The game's competitions, for the target's league name in the player's language. */
+  competitions: readonly NamedCompetition[] | undefined;
 }
 
 type Translate = ReturnType<typeof useTranslation>["t"];
@@ -178,9 +181,11 @@ function BoardReasons({
 function ExpectationSummary({
   view,
   standing,
+  competitions,
 }: {
   view: BoardExpectationView;
   standing: ManagerStanding | null;
+  competitions: HomeBoardCardProps["competitions"];
 }) {
   const { t, i18n } = useTranslation();
   const words = numberWords(i18n.language, t);
@@ -189,7 +194,9 @@ function ExpectationSummary({
     <div className="flex flex-col gap-2">
       <div className="flex flex-col gap-0.5">
         <p className="text-body font-heading font-bold text-fg">{targetText(view, words, t)}</p>
-        <p className="text-caption text-fg-muted">{view.competition_name}</p>
+        <p className="text-caption text-fg-muted">
+          {localizeCompetitionName(view.competition_name, competitions, t, view.competition_id)}
+        </p>
       </div>
       <p className="text-body text-fg">{progressText(view, words, t)}</p>
       <CourseVerdict view={view} words={words} />
@@ -273,6 +280,7 @@ export default function HomeBoardCard({
   standing,
   objectives,
   satisfaction,
+  competitions,
 }: HomeBoardCardProps): JSX.Element | null {
   const { t } = useTranslation();
   if (!expectation && objectives.length === 0) {
@@ -308,7 +316,13 @@ export default function HomeBoardCard({
         <CardHeader>{t("home.boardObjectives")}</CardHeader>
         <CardBody>
           <div className="flex flex-col gap-3">
-            {expectation && <ExpectationSummary view={expectation} standing={standing} />}
+            {expectation && (
+              <ExpectationSummary
+                view={expectation}
+                standing={standing}
+                competitions={competitions}
+              />
+            )}
             {targetRows.length > 0 && <ObjectiveRows objectives={targetRows} />}
             {milestones.length > 0 && <Milestones milestones={milestones} />}
           </div>

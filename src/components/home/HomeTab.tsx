@@ -280,6 +280,7 @@ export default function HomeTab({
             standing={standing}
             objectives={boardObjectives}
             satisfaction={gameState.manager.satisfaction}
+            competitions={gameState.competitions}
           />
 
           <HomeUnavailablePlayersCard
