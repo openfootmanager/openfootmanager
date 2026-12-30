@@ -116,7 +116,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join(file), content).unwrap();
         let (package, errors) = crate::generator::load_world_package(&dir);
-        std::fs::remove_dir_all(&dir).ok();
+        std::fs::remove_dir_all(&dir).expect("clean up temporary package");
         assert!(errors.is_empty(), "{errors:?}");
         let param = |warning: &PackageError, name: &str| -> String {
             let found = warning.params.iter().find(|(key, _)| key == name);

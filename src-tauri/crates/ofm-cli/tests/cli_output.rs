@@ -69,11 +69,47 @@ fn stdout(output: &Output) -> String {
     String::from_utf8_lossy(&output.stdout).into_owned()
 }
 
-// Each archive needs its own parent because the manifest always names it base.ofm.
-fn pack_project(name: &str) -> PathBuf {
-    let project = scratch(name).canonicalize().unwrap().join("project");
-    write(&project, "package.json", BASE_MANIFEST);
-    project
+// The archive and the project must be cleaned up together, including on assertion failure.
+struct PackWorkspace(PathBuf);
+
+impl PackWorkspace {
+    fn new() -> Self {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        loop {
+            let id = NEXT.fetch_add(1, Ordering::Relaxed);
+            let root = std::env::temp_dir().join(format!("ofm-pack-{}-{id}", std::process::id()));
+            match std::fs::create_dir(&root) {
+                Ok(()) => return Self(root),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => panic!("create package directory: {e}"),
+            }
+        }
+    }
+
+    fn project(&self) -> PathBuf {
+        let project = self.0.join("project");
+        write(&project, "package.json", BASE_MANIFEST);
+        project
+    }
+}
+
+impl Drop for PackWorkspace {
+    fn drop(&mut self) {
+        std::fs::remove_dir_all(&self.0).expect("clean up temporary package");
+    }
+}
+
+/// Given two concurrent fixtures, when one is dropped, then only its own files disappear.
+#[test]
+fn temporary_packages_own_separate_directories() {
+    let first = PackWorkspace::new();
+    let other = PackWorkspace::new();
+    let project = first.project();
+    let retained = other.project();
+    drop(first);
+    assert!(!project.parent().unwrap().exists());
+    assert!(retained.join("package.json").is_file());
 }
 
 fn pack_from(cwd: &Path, dir: &Path) -> Output {
@@ -89,7 +125,8 @@ fn pack_from(cwd: &Path, dir: &Path) -> Output {
 /// then it is replaced, its full path is printed and it cannot include itself.
 #[test]
 fn packing_dot_writes_beside_the_project_without_including_itself() {
-    let project = pack_project("pack-dot");
+    let temp = PackWorkspace::new();
+    let project = temp.project();
     let archive = project.with_file_name("base.ofm");
     std::fs::write(&archive, b"previous").unwrap();
     let result = pack_from(&project, Path::new("."));
@@ -114,7 +151,8 @@ fn packing_dot_writes_beside_the_project_without_including_itself() {
 /// then the real directory name supplies the sibling archive name.
 #[test]
 fn packing_the_parent_uses_the_project_directory_name_without_a_manifest() {
-    let project = scratch("pack-parent").join("league");
+    let temp = PackWorkspace::new();
+    let project = temp.0.join("league");
     write(
         &project,
         "clubs/country.json",
@@ -129,7 +167,8 @@ fn packing_the_parent_uses_the_project_directory_name_without_a_manifest() {
 /// then the output goes beside the source.
 #[test]
 fn packing_an_absolute_path_from_below_writes_beside_the_project() {
-    let project = pack_project("pack-absolute");
+    let temp = PackWorkspace::new();
+    let project = temp.project();
     let child = project.join("assets");
     std::fs::create_dir(&child).unwrap();
     let result = pack_from(&child, &project);
@@ -142,8 +181,10 @@ fn packing_an_absolute_path_from_below_writes_beside_the_project() {
 #[cfg(unix)]
 #[test]
 fn packing_a_symlink_uses_the_real_parent() {
-    let project = pack_project("pack-real");
-    let alias = scratch("pack-alias").join("link");
+    let temp = PackWorkspace::new();
+    let project = temp.project();
+    let alias = temp.0.join("links/link");
+    std::fs::create_dir(temp.0.join("links")).unwrap();
     std::os::unix::fs::symlink(&project, &alias).unwrap();
     let result = pack_from(&project, &alias);
     assert!(result.status.success(), "{result:?}");
@@ -154,8 +195,10 @@ fn packing_a_symlink_uses_the_real_parent() {
 /// then the archive still goes in the working directory.
 #[test]
 fn packing_from_outside_keeps_the_working_directory() {
-    let project = pack_project("pack-source");
-    let cwd = scratch("pack-outside");
+    let temp = PackWorkspace::new();
+    let project = temp.project();
+    let cwd = temp.0.join("outside");
+    std::fs::create_dir(&cwd).unwrap();
     let result = pack_from(&cwd, &project);
     assert!(result.status.success(), "{result:?}");
     assert!(cwd.join("base.ofm").is_file());
@@ -165,7 +208,8 @@ fn packing_from_outside_keeps_the_working_directory() {
 /// write error reaches the author without a retry inside the project.
 #[test]
 fn a_failed_sibling_write_reports_the_export_error() {
-    let project = pack_project("pack-unwritable");
+    let temp = PackWorkspace::new();
+    let project = temp.project();
     std::fs::create_dir(project.with_file_name("base.ofm")).unwrap();
     let result = pack_from(&project, Path::new("."));
     assert!(!result.status.success());
@@ -177,7 +221,8 @@ fn a_failed_sibling_write_reports_the_export_error() {
 /// keeps its key and explains how to choose a safe path.
 #[test]
 fn pack_explains_why_an_explicit_output_inside_the_project_is_refused() {
-    let project = pack_project("pack-in-project");
+    let temp = PackWorkspace::new();
+    let project = temp.project();
     let result = Command::new(env!("CARGO_BIN_EXE_ofm-cli"))
         .current_dir(&project)
         .args(["pack", ".", "--output", "base.ofm"])
@@ -311,7 +356,8 @@ fn an_unreadable_base_leaves_the_unchecked_warning_in_place() {
 /// fail and the editor's advisory keys are still printed.
 #[test]
 fn every_editor_check_is_a_backend_check() {
-    let project = base_database("editor-checks");
+    let temp = PackWorkspace::new();
+    let project = temp.project();
     write(
         &project,
         "teams/other.json",
@@ -343,7 +389,8 @@ fn every_editor_check_is_a_backend_check() {
 /// then the archive still loads and reports the same advisory keys as the editor.
 #[test]
 fn validation_warns_about_unusual_values_without_blocking_the_archive() {
-    let project = base_database("authoring");
+    let temp = PackWorkspace::new();
+    let project = temp.project();
     write(
         &project,
         "teams/teams.json",

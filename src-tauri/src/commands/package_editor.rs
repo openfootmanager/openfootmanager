@@ -1200,25 +1200,26 @@ mod tests {
     /// on the source field and none prevents loading the package.
     #[test]
     fn the_editor_reports_each_advisory_on_its_source_field() {
-        let dir = temp_project(
-            "authoring",
-            &[
-                (
-                    "clubs.json",
-                    r##"{"schema":"team","id":"fc","name":" ","city":"","country":"","colors":{"primary":"#abc","secondary":"#ABCDEG"},"reputationRange":[0,1000]}"##,
-                ),
-                (
-                    "players.json",
-                    r#"{"schema":"player","items":[{"id":"p","overall":100},{"id":"q","attributes":{"pace":0,"stamina":1,"strength":99,"passing":50,"shooting":50,"tackling":50,"dribbling":50,"defending":50,"positioning":50,"vision":50,"decisions":50}}]}"#,
-                ),
-                (
-                    "staff.json",
-                    r#"{"schema":"staff","id":"s","attributes":{"coaching":1,"judgingAbility":255,"judgingPotential":99,"physiotherapy":50}}"#,
-                ),
-            ],
-        );
+        let workspace = tempfile::tempdir().unwrap();
+        let dir = workspace.path();
+        for (name, body) in [
+            (
+                "clubs.json",
+                r##"{"schema":"team","id":"fc","name":" ","city":"","country":"","colors":{"primary":"#abc","secondary":"#ABCDEG"},"reputationRange":[0,1000]}"##,
+            ),
+            (
+                "players.json",
+                r#"{"schema":"player","items":[{"id":"p","overall":100},{"id":"q","attributes":{"pace":0,"stamina":1,"strength":99,"passing":50,"shooting":50,"tackling":50,"dribbling":50,"defending":50,"positioning":50,"vision":50,"decisions":50}}]}"#,
+            ),
+            (
+                "staff.json",
+                r#"{"schema":"staff","id":"s","attributes":{"coaching":1,"judgingAbility":255,"judgingPotential":99,"physiotherapy":50}}"#,
+            ),
+        ] {
+            std::fs::write(dir.join(name), body).unwrap();
+        }
         let validated = validate_package_project(dir.to_string_lossy().into_owned()).unwrap();
-        let (pkg, errors) = load_world_package(&dir);
+        let (pkg, errors) = load_world_package(dir);
         assert!(errors.is_empty(), "{errors:?}");
         assert!(validated.issues.is_empty());
         let warnings = ofm_core::generator::package_warnings(&pkg);
@@ -1249,27 +1250,28 @@ mod tests {
                 && w.file == file
                 && w.params.contains(&("field".into(), field.into()))));
         }
-        std::fs::remove_dir_all(dir).unwrap();
+        workspace.close().unwrap();
     }
 
     /// Given a package breaking existing hard limits, when validating it,
     /// then the editor, command line and game still agree on the error keys.
     #[test]
     fn invalid_wire_values_and_team_ranges_still_fail_validation() {
-        let dir = temp_project(
-            "wire-errors",
-            &[
-                (
-                    "clubs.json",
-                    r##"{"schema":"team","items":[{"id":"fc","name":"FC","city":"City","country":"ENG","colors":{"primary":"#abcdef","secondary":"#000000"},"reputationRange":[1001,1]},{"id":"missing","name":"No city"}]}"##,
-                ),
-                (
-                    "players.json",
-                    r#"{"schema":"player","items":[{"id":"p","potential":0},{"id":"q","overall":256},{"id":"r","age":4294967296},{"id":"s","value":9007199254740992}]}"#,
-                ),
-            ],
-        );
-        let [editor, cli, game] = editor_cli_and_game_findings(&dir);
+        let workspace = tempfile::tempdir().unwrap();
+        let dir = workspace.path();
+        for (name, body) in [
+            (
+                "clubs.json",
+                r##"{"schema":"team","items":[{"id":"fc","name":"FC","city":"City","country":"ENG","colors":{"primary":"#abcdef","secondary":"#000000"},"reputationRange":[1001,1]},{"id":"missing","name":"No city"}]}"##,
+            ),
+            (
+                "players.json",
+                r#"{"schema":"player","items":[{"id":"p","potential":0},{"id":"q","overall":256},{"id":"r","age":4294967296},{"id":"s","value":9007199254740992}]}"#,
+            ),
+        ] {
+            std::fs::write(dir.join(name), body).unwrap();
+        }
+        let [editor, cli, game] = editor_cli_and_game_findings(dir);
         assert_eq!(editor, cli);
         assert_eq!(editor, game);
         for key in [
@@ -1293,7 +1295,7 @@ mod tests {
             3,
             "{editor:?}"
         );
-        std::fs::remove_dir_all(dir).unwrap();
+        workspace.close().unwrap();
     }
 
     /// The same package, asked of its three entry points: the package editor's Validate, the one
