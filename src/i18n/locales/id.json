@@ -2117,6 +2117,7 @@
     "exportedTo": "Diekspor ke: {{path}}",
     "clearSaves": "Hapus Semua Simpanan",
     "clearSavesDesc": "Hapus permanen semua permainan tersimpan",
+    "clearSavesDuringCareerDesc": "Hapus permanen semua permainan tersimpan kecuali karier yang sedang dibuka",
     "clear": "Hapus",
     "savesCleared": "Simpanan dihapus!",
     "about": "Tentang",

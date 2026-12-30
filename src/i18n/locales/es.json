@@ -2117,6 +2117,7 @@
     "exportedTo": "Exportado a: {{path}}",
     "clearSaves": "Borrar Todos los Guardados",
     "clearSavesDesc": "Eliminar permanentemente todas las partidas guardadas",
+    "clearSavesDuringCareerDesc": "Eliminar permanentemente todas las partidas guardadas excepto la carrera abierta",
     "clear": "Borrar",
     "savesCleared": "¡Guardados borrados!",
     "about": "Acerca de",

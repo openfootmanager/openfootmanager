@@ -2117,6 +2117,7 @@
     "exportedTo": "Exported to: {{path}}",
     "clearSaves": "Clear All Saves",
     "clearSavesDesc": "Permanently delete all saved games",
+    "clearSavesDuringCareerDesc": "Permanently delete all saved games except the open career",
     "clear": "Clear",
     "savesCleared": "Saves cleared!",
     "about": "About",
