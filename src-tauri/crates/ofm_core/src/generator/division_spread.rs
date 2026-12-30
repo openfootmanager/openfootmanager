@@ -151,22 +151,21 @@ pub(super) fn places_in_competitions(
         .iter()
         .enumerate()
         .filter(|(_, competition)| competition.is_ladder_table())
+        .filter_map(|(table, league)| {
+            let clubs = entrants.get(&league.id).filter(|clubs| clubs.len() >= 2)?;
+            Some((table, league, league.country_id.as_deref()?, clubs))
+        })
         .collect();
-    tables.sort_by_key(|(_, league)| league.priority);
+    tables.sort_by_key(|(_, league, ..)| league.priority);
+    // Only the leagues that are built: two that feed one nobody can enter are not parallel groups.
     let levels = ladder_levels(
         &tables
             .iter()
-            .map(|(_, league)| LadderTable::from(*league))
+            .map(|(_, league, ..)| LadderTable::from(*league))
             .collect::<Vec<_>>(),
     );
     let mut place_of: HashMap<&str, DivisionPlace> = HashMap::new();
-    for (table, league) in tables {
-        let Some(clubs) = entrants.get(&league.id).filter(|clubs| clubs.len() >= 2) else {
-            continue;
-        };
-        let Some(pyramid) = league.country_id.as_deref() else {
-            continue;
-        };
+    for (table, league, pyramid, clubs) in tables {
         for club in clubs {
             place_of
                 .entry(club.as_str())
@@ -703,6 +702,43 @@ mod tests {
                 place("BR", 1, 2),
                 place("BR", 1, 3),
                 place("BR", 1, 3),
+            ]
+        );
+    }
+
+    /// Given two divisions that both send clubs up to a league nobody can enter,
+    /// When the clubs are placed,
+    /// Then they keep a level each: that league is never built, so they are no parallel groups.
+    #[test]
+    fn leagues_feeding_one_that_is_never_built_keep_their_own_levels() {
+        let clubs = ["a", "b", "c", "d"].map(|id| (id, "ENG"));
+        let nobody =
+            serde_json::json!({ "selector": { "kind": "allInCountry", "country": "ZZZ" } });
+
+        let placed = places(
+            &clubs,
+            [
+                competition("empty", LEAGUE, 0, nobody),
+                feeding(
+                    "empty",
+                    competition("first", LEAGUE, 1, explicit(&["a", "b"])),
+                ),
+                feeding(
+                    "empty",
+                    competition("second", LEAGUE, 2, explicit(&["c", "d"])),
+                ),
+            ]
+            .map(|league| of_country("ENG", league))
+            .into(),
+        );
+
+        assert_eq!(
+            placed,
+            [
+                place("ENG", 1, 1),
+                place("ENG", 1, 1),
+                place("ENG", 2, 2),
+                place("ENG", 2, 2),
             ]
         );
     }
