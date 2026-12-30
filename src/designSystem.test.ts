@@ -20,6 +20,8 @@ const FINISHED_FOLDERS = [
   // The header's search and the class names it shares with the header.
   "./components/dashboard/DashboardSearch.tsx",
   "./components/dashboard/dashboardStyles.ts",
+  // Home's board card, built on the tokens from its first commit (#1512).
+  "./components/home/HomeBoardCard.tsx",
   "./components/dashboard/DashboardSidebar.tsx",
   "./components/dashboard/DashboardWorkspaceContent.tsx",
   "./pages/Dashboard.tsx",

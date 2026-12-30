@@ -433,7 +433,8 @@
     "playerProfile.overview.axes.vision",
     "playerProfile.overview.axes.composure",
     "playerProfile.overview.axes.reflexes",
-    "playerProfile.overview.axes.agility"
+    "playerProfile.overview.axes.agility",
+    "home.board.whyFactor"
   ],
   "pt-BR": [
     "settings.sidebarBehaviourOptions.normal",
@@ -484,7 +485,8 @@
     "playerProfile.overview.axes.vision",
     "playerProfile.overview.axes.composure",
     "playerProfile.overview.axes.reflexes",
-    "playerProfile.overview.axes.agility"
+    "playerProfile.overview.axes.agility",
+    "home.board.whyFactor"
   ],
   "pt": [
     "settings.sidebarBehaviourOptions.normal",
@@ -533,7 +535,8 @@
     "playerProfile.overview.axes.vision",
     "playerProfile.overview.axes.composure",
     "playerProfile.overview.axes.reflexes",
-    "playerProfile.overview.axes.agility"
+    "playerProfile.overview.axes.agility",
+    "home.board.whyFactor"
   ],
   "ru": ["dashboard.recapTransferLine"],
   "zh-CN": ["be.news.roundup.resultLine", "be.news.preseasonDigest.resultLine"],
