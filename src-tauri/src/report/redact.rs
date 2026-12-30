@@ -156,10 +156,10 @@ impl Redactor {
     fn redact(&self, text: &str, is_name: impl Fn(&str, &Range<usize>) -> bool) -> String {
         let mut out = text.to_owned();
         for path in &self.paths {
-            out = replace_ignoring_ascii_case(&out, path, "~");
+            out = replace_spellings(&out, path, "~", |_, _| true);
         }
         for name in &self.names {
-            out = replace_whole_words(&out, name, "<redacted>", &is_name);
+            out = replace_spellings(&out, name, "<redacted>", &is_name);
         }
         out
     }
@@ -195,10 +195,11 @@ fn host_name(
     (!full.is_empty()).then_some(full)
 }
 
-/// Every way one sensitive path can be written by the time it reaches a log line.
+/// Every way the separators of one sensitive path can be written by the time it reaches a log line.
 ///
 /// Missing any single spelling ships the whole home directory, so this is deliberately generous —
-/// a spelling that never occurs costs one failed substring search.
+/// a spelling that never occurs costs one failed search. Percent-encoding is not listed here:
+/// [`spelled_length`] reads it wherever it occurs.
 ///
 /// - `{:?}` of a `Path` goes through `OsStr` Debug and `char::escape_debug`, which DOUBLES every
 ///   backslash. That is how `game_database.rs` writes the save path on every launch, and
@@ -206,23 +207,12 @@ fn host_name(
 /// - **Doubled twice.** A panic message that already holds a `{:?}` path is itself serialised
 ///   into `last-crash.json`, and the escaping runs a second time over the escapes.
 /// - Forward slashes turn up when a path came from a URL rather than from `Path`.
-/// - Percent-encoding turns up in `asset://` URLs, and anywhere a path with a space in it — which
-///   is most Windows profile folders named after a person — is put in a URL.
 fn path_spellings(path: &str) -> Vec<String> {
     let mut spellings = vec![path.to_owned()];
     if path.contains('\\') {
         spellings.push(path.replace('\\', "/"));
         spellings.push(path.replace('\\', "\\\\"));
         spellings.push(path.replace('\\', "\\\\\\\\"));
-    }
-    for spelling in spellings.clone() {
-        let encoded = spelling
-            .replace('%', "%25")
-            .replace(' ', "%20")
-            .replace('\\', "%5C");
-        if encoded != spelling {
-            spellings.push(encoded);
-        }
     }
     spellings
 }
@@ -240,80 +230,91 @@ fn is_json_key(json: &str, found: &Range<usize>) -> bool {
             .is_some_and(|rest| rest.trim_start().starts_with(':'))
 }
 
-/// True when `byte` can sit inside a name — so a match flanked by one of these is part of a longer
-/// word and must be left alone.
+/// True when the match is not part of a longer word, which must be left alone.
+fn is_whole_word(text: &str, found: &Range<usize>) -> bool {
+    let bytes = text.as_bytes();
+    !ends_inside_a_word(&bytes[..found.start])
+        && !bytes.get(found.end).copied().is_some_and(is_word_byte)
+}
+
 fn is_word_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_'
 }
 
-/// Case-insensitive replace, ASCII only.
-///
-/// `to_ascii_lowercase` is deliberate rather than `to_lowercase`: it preserves byte length, so an
-/// index found in the lowered copy is valid in the original. Full Unicode folding can change the
-/// length (`İ` lowers to two chars) and the offsets would no longer line up. The cost is that a
-/// non-ASCII account name is matched case-sensitively, which is the safe direction — it can only
-/// fail to redact a spelling that never appears, never corrupt one that does.
-///
-/// Windows paths are case-insensitive, and Windows reports `USERNAME` as the account was typed
-/// while the profile folder keeps the case it was created with. Matching exactly is how a home
-/// directory survives redaction on the platform.
-fn replace_ignoring_ascii_case(haystack: &str, needle: &str, replacement: &str) -> String {
-    if needle.is_empty() {
-        return haystack.to_owned();
+/// The last character of an escape is a letter or a digit but no part of the word after it: the
+/// `F` of `%2Falice`, or the `n` of a line break written `\nalice` in JSON and `{:?}` output.
+fn ends_inside_a_word(text: &[u8]) -> bool {
+    if let [.., b'\\', b'n' | b'r' | b't'] = text {
+        return false;
     }
-    let lowered_haystack = haystack.to_ascii_lowercase();
-    let lowered_needle = needle.to_ascii_lowercase();
-    let mut out = String::with_capacity(haystack.len());
-    let mut cursor = 0;
-
-    while let Some(found) = lowered_haystack[cursor..].find(&lowered_needle) {
-        let start = cursor + found;
-        out.push_str(&haystack[cursor..start]);
-        out.push_str(replacement);
-        cursor = start + needle.len();
-    }
-    out.push_str(&haystack[cursor..]);
-    out
+    let escaped = text
+        .len()
+        .checked_sub(3)
+        .and_then(|start| percent_decoded(&text[start..]));
+    escaped.or(text.last().copied()).is_some_and(is_word_byte)
 }
 
-/// True when the match is not part of a longer word, which must be left alone.
-fn is_whole_word(text: &str, found: &Range<usize>) -> bool {
-    let bytes = text.as_bytes();
-    let before = found.start.checked_sub(1).map(|index| bytes[index]);
-    let after = bytes.get(found.end).copied();
-    !before.is_some_and(is_word_byte) && !after.is_some_and(is_word_byte)
+/// The byte a leading `%2F` stands for, in either case of hex.
+fn percent_decoded(text: &[u8]) -> Option<u8> {
+    let [b'%', high, low, ..] = text else {
+        return None;
+    };
+    let high = char::from(*high).to_digit(16)?;
+    let low = char::from(*low).to_digit(16)?;
+    u8::try_from(high * 16 + low).ok()
 }
 
-fn replace_whole_words(
-    haystack: &str,
+/// How many bytes at the start of `text` spell `needle`, if they do.
+///
+/// Each byte may be percent-encoded or not: `encodeURIComponent`, which `asset://` URLs go
+/// through, encodes the separators and the drive colon, other encoders leave those, and all of
+/// them write a non-ASCII letter as one escape for each of its UTF-8 bytes.
+///
+/// Case is ignored for ASCII only. Windows paths are case-insensitive, and Windows reports
+/// `USERNAME` as the account was typed while the profile folder keeps the case it was created
+/// with. A non-ASCII letter is matched exactly, which can only fail to redact a spelling that
+/// never appears.
+fn spelled_length(text: &[u8], needle: &[u8]) -> Option<usize> {
+    let mut length = 0;
+    for expected in needle {
+        let rest = &text[length..];
+        let is_expected = |byte: &u8| byte.eq_ignore_ascii_case(expected);
+        length += if percent_decoded(rest).as_ref().is_some_and(is_expected) {
+            3
+        } else if rest.first().is_some_and(is_expected) {
+            1
+        } else {
+            return None;
+        };
+    }
+    Some(length)
+}
+
+/// Replace every spelling of `needle` that `redacts` accepts, and leave the rest as written.
+/// `needle` is never empty: [`Redactor`] keeps nothing shorter than [`MIN_NAME_LEN`].
+fn replace_spellings(
+    text: &str,
     needle: &str,
     replacement: &str,
-    is_name: impl Fn(&str, &Range<usize>) -> bool,
+    redacts: impl Fn(&str, &Range<usize>) -> bool,
 ) -> String {
-    if needle.is_empty() {
-        return haystack.to_owned();
-    }
-    let lowered_haystack = haystack.to_ascii_lowercase();
-    let lowered_needle = needle.to_ascii_lowercase();
-    let mut out = String::with_capacity(haystack.len());
-    let mut cursor = 0;
-
-    while let Some(found) = lowered_haystack[cursor..].find(&lowered_needle) {
-        let start = cursor + found;
-        let end = start + needle.len();
-
-        out.push_str(&haystack[cursor..start]);
-        if is_name(haystack, &(start..end)) {
+    let mut out = String::with_capacity(text.len());
+    let mut copied = 0;
+    let mut at = 0;
+    while at < text.len() {
+        let Some(length) = spelled_length(&text.as_bytes()[at..], needle.as_bytes()) else {
+            at += 1;
+            continue;
+        };
+        let found = at..at + length;
+        at = found.end;
+        if redacts(text, &found) {
+            out.push_str(&text[copied..found.start]);
             out.push_str(replacement);
-        } else {
-            // The text as it was written, not as the needle spells it. Matching folds case, so
-            // these differ — and putting the needle back would rewrite a word the rule just
-            // decided *not* to redact.
-            out.push_str(&haystack[start..end]);
+            copied = found.end;
         }
-        cursor = end;
     }
-    out.push_str(&haystack[cursor..]);
+    out.push_str(&text[copied..]);
     out
 }
 
@@ -533,13 +534,14 @@ mod tests {
         assert_eq!(out, r#"[sync] settings {"<redacted>":{"theme":"dark"}}"#);
     }
 
-    /// Given a crash record whose message quotes the account name before a colon
+    /// Given a crash record whose message quotes the account name before a colon, and has it
+    ///      again at the start of a line
     /// When the record is redacted as JSON
-    /// Then the name does not survive inside the message, and the file still parses with its field names
+    /// Then neither survives inside the message, and the file still parses with its field names
     #[test]
     fn a_name_inside_a_json_string_is_redacted_and_the_file_still_parses() {
         let record = serde_json::json!({
-            "message": "failed to load profile \"alice\": denied",
+            "message": "failed to load profile \"alice\": denied\nalice was signed in",
         });
 
         let out = alices_redactor().apply_to_json(&record.to_string());
@@ -547,8 +549,101 @@ mod tests {
         let parsed: serde_json::Value = serde_json::from_str(&out).expect("still JSON");
         assert_eq!(
             parsed["message"],
-            "failed to load profile \"<redacted>\": denied"
+            "failed to load profile \"<redacted>\": denied\n<redacted> was signed in"
         );
+    }
+
+    /// Given a home folder, on Unix and on Windows
+    /// When its path is in an `asset://` URL, which encodes every separator and the drive colon,
+    ///      with the hex in upper or lower case
+    /// Then the folder is replaced, whichever case the hex is in (#1666 review)
+    #[test]
+    fn a_home_folder_encoded_whole_in_a_url_is_redacted() {
+        // No account name is given, so the path rule is the only thing that can satisfy this.
+        for (home, url, expected) in [
+            (
+                "/home/alice",
+                "asset://localhost/%2Fhome%2Falice%2Fportrait.png",
+                "asset://localhost/~%2Fportrait.png",
+            ),
+            (
+                "/home/alice",
+                "asset://localhost/%2fhome%2falice%2fportrait.png",
+                "asset://localhost/~%2fportrait.png",
+            ),
+            (
+                r"C:\Users\Alice",
+                "http://asset.localhost/C%3A%5CUsers%5CAlice%5Cportrait.png",
+                "http://asset.localhost/~%5Cportrait.png",
+            ),
+            (
+                r"C:\Users\Alice",
+                "http://asset.localhost/c%3a%5cusers%5calice%5cportrait.png",
+                "http://asset.localhost/~%5cportrait.png",
+            ),
+        ] {
+            let out = Redactor::new(Some(home), None, None).apply(url);
+
+            assert_eq!(out, expected, "{url}");
+        }
+    }
+
+    /// Given a home folder with letters outside ASCII and a space, `/home/Zoë Müller`
+    /// When its path is in a URL, as one escape for each UTF-8 byte, with the separators encoded
+    ///      or left as they are
+    /// Then the folder is replaced
+    #[test]
+    fn a_home_folder_with_non_ascii_letters_is_redacted_in_a_url() {
+        let redactor = Redactor::new(Some("/home/Zoë Müller"), None, None);
+
+        for (url, expected) in [
+            (
+                "asset://localhost/%2Fhome%2FZo%C3%AB%20M%C3%BCller%2Fa.png",
+                "asset://localhost/~%2Fa.png",
+            ),
+            (
+                "asset://localhost/%2fhome%2fZo%c3%ab%20M%c3%bcller%2fa.png",
+                "asset://localhost/~%2fa.png",
+            ),
+            (
+                "file:///home/Zo%C3%AB%20M%C3%BCller/a.png",
+                "file://~/a.png",
+            ),
+        ] {
+            assert_eq!(redactor.apply(url), expected, "{url}");
+        }
+    }
+
+    /// Given an account name in an encoded path that is under none of the folders the redactor
+    ///      knows, such as a second drive
+    /// When the URL is redacted
+    /// Then the name is still found as a whole word: the `F` of the `%2F` before it is no letter
+    #[test]
+    fn a_name_after_a_percent_escape_is_a_whole_word() {
+        for (account, url) in [
+            ("alice", "asset://localhost/%2Fmnt%2Falice%2Fa.png"),
+            (
+                "Zoë Müller",
+                "asset://localhost/%2Fmnt%2FZo%C3%AB%20M%C3%BCller%2Fa.png",
+            ),
+        ] {
+            let out = Redactor::new(None, Some(account), None).apply(url);
+
+            assert_eq!(
+                out, "asset://localhost/%2Fmnt%2F<redacted>%2Fa.png",
+                "{account}"
+            );
+        }
+    }
+
+    /// Given text with percent signs and escapes that spell no name
+    /// When it is redacted
+    /// Then it is left as it is, a word that only contains the name included
+    #[test]
+    fn a_percent_sign_that_spells_no_name_is_left_alone() {
+        let line = "loaded 100% of m%61lice%2Fpack, 5%é, %2Fmnt%2Fmalice and a trailing %2";
+
+        assert_eq!(alices_redactor().apply(line), line);
     }
 
     #[test]
