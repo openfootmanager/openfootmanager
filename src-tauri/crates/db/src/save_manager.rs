@@ -18,7 +18,9 @@ use ofm_core::player_rating::{
 use crate::game_database::GameDatabase;
 use crate::game_persistence::{GamePersistenceReader, GamePersistenceWriter};
 use crate::repositories::{league_repo, meta_repo};
-use crate::save_index::{SaveEntry, compute_checksum, file_in, save_entry_metadata_from_game};
+use crate::save_index::{
+    NamedFile, SaveEntry, compute_checksum, named_file, save_entry_metadata_from_game,
+};
 use crate::save_index_manager::SaveIndexManager;
 use crate::save_load_error::SaveLoadError;
 
@@ -494,10 +496,21 @@ impl SaveManager {
         })
     }
 
-    /// Where `entry`'s file is. Not found when its name reaches outside the saves folder, which
-    /// only an edited index can hold: that file is not the game's to open or delete (#1709).
+    /// Where `entry`'s file is. Not found when there is none, or when the entry names something that
+    /// is not the game's to open or delete, which only an edited index does (#1709).
     fn file_of(&self, entry: &SaveEntry) -> Result<PathBuf, String> {
-        file_in(&self.saves_dir, &entry.db_filename).ok_or_else(|| save_not_found_error(&entry.id))
+        match named_file(&self.saves_dir, &entry.db_filename) {
+            NamedFile::Save(path) => Ok(path),
+            NamedFile::Free(_) | NamedFile::NotASave => Err(save_not_found_error(&entry.id)),
+        }
+    }
+
+    /// Where a full save of `entry` goes: its file, there or not.
+    fn file_to_write(&self, entry: &SaveEntry) -> Result<PathBuf, String> {
+        match named_file(&self.saves_dir, &entry.db_filename) {
+            NamedFile::Save(path) | NamedFile::Free(path) => Ok(path),
+            NamedFile::NotASave => Err(save_not_found_error(&entry.id)),
+        }
     }
 
     /// The folder this manager keeps its save files in.
@@ -711,7 +724,7 @@ impl SaveManager {
         self.ensure_save_index_ready()?;
 
         let entry = self.career_to_save(save_id)?;
-        let db_path = self.file_of(&entry)?;
+        let db_path = self.file_to_write(&entry)?;
         let save_name = entry.name.clone();
         let mut persisted_game = game.clone();
 
@@ -776,7 +789,7 @@ impl SaveManager {
         self.ensure_save_index_ready()?;
 
         let entry = self.career_to_save(save_id)?;
-        let db_path = self.file_of(&entry)?;
+        let db_path = self.file_to_write(&entry)?;
         let total_timer = Instant::now();
 
         let clone_timer = Instant::now();
@@ -929,10 +942,8 @@ impl SaveManager {
             None => return Ok(false),
         };
 
-        // An entry that names a file outside the folder is only forgotten.
-        if let Ok(db_path) = self.file_of(&entry)
-            && db_path.exists()
-        {
+        // An entry that names no save of the folder is only forgotten.
+        if let Ok(db_path) = self.file_of(&entry) {
             fs::remove_file(&db_path).map_err(|_| SAVE_DELETE_ERROR.to_string())?;
         }
 

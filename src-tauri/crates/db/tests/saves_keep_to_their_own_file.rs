@@ -123,6 +123,58 @@ fn a_file_outside_the_saves_folder_is_neither_loaded_nor_deleted() {
     assert!(manager.list_saves().is_empty());
 }
 
+/// Given an index whose entry names a link to a save outside the folder
+/// When the career is listed, loaded, saved, and then deleted
+/// Then it is not found, and the save outside and the link to it are as they were
+#[cfg(unix)]
+#[test]
+fn a_link_to_a_save_outside_the_folder_is_never_followed() {
+    let edited = EditedIndex::write(|index, _| index.add(entry_naming("linked.db")));
+    let link = edited.dir.path().join("saves/linked.db");
+    std::os::unix::fs::symlink(&edited.outside, &link).expect("a link");
+    let own = tempfile::tempdir().expect("a temp dir");
+    v020_save_at(&own.path().join(format!("{SAVE_ID}.db")));
+    let (game, stats) = SaveManager::init(own.path())
+        .expect("the saves folder opens")
+        .load_career(SAVE_ID)
+        .expect("a career to save");
+    let mut manager = edited.manager();
+    let not_found = Some(format!("be.error.saveNotFound?saveId={SAVE_ID}"));
+
+    manager.load_saves().expect("the saves are listed");
+    assert_eq!(manager.load_game(SAVE_ID).err(), not_found);
+    assert_eq!(manager.load_stats_state(SAVE_ID).err(), not_found);
+    assert_eq!(manager.save_db_path(SAVE_ID), None);
+    assert_eq!(manager.save_stats_state(&stats, SAVE_ID).err(), not_found);
+    assert_eq!(manager.save_game(&game, SAVE_ID).err(), not_found);
+    assert_eq!(
+        manager.save_game_with_stats(&game, &stats, SAVE_ID).err(),
+        not_found
+    );
+    assert_eq!(manager.delete_save(SAVE_ID), Ok(true));
+
+    edited.assert_the_file_outside_is_as_it_was();
+    assert!(link.is_symlink());
+}
+
+/// Given an index whose entry names another career's journal, or the lock beside the index
+/// When that entry is deleted
+/// Then the file stays, and only the entry goes
+#[test]
+fn deleting_an_entry_never_deletes_a_file_that_is_no_save() {
+    for file_name in ["other.db-journal", "save_index.lock"] {
+        let edited = EditedIndex::write(|index, _| index.add(entry_naming(file_name)));
+        let file = edited.dir.path().join("saves").join(file_name);
+        fs::write(&file, b"kept").expect("the file");
+        let mut manager = edited.manager();
+
+        assert_eq!(manager.delete_save(SAVE_ID), Ok(true), "{file_name}");
+
+        assert_eq!(fs::read(&file).expect("the file stays"), b"kept");
+        assert!(manager.list_saves().is_empty());
+    }
+}
+
 fn first_name_in(save: &Path) -> String {
     rusqlite::Connection::open(save)
         .expect("the save opens")
