@@ -3,7 +3,8 @@ import { useTranslation } from "react-i18next";
 import ContextMenu from "../ContextMenu";
 import { buildViewTeamMenuItem } from "../playerActions/playerContextMenuItems";
 import type { TournamentsTeamLookup } from "./teamLookup";
-import type { StandingData } from "../../store/gameStore";
+import { StandingsPosition } from "../ui";
+import type { LeagueData, StandingData } from "../../store/gameStore";
 
 interface StandingsTableProps {
   standings: StandingData[];
@@ -16,7 +17,7 @@ interface StandingsTableProps {
   teams: TournamentsTeamLookup;
   /** Rows get `${testIdPrefix}-${team_id}`, so the two tables stay tellable apart. */
   testIdPrefix: string;
-  zones?: { promotionSlots: number; relegationSlots: number };
+  zones?: LeagueData["zones"];
 }
 
 /** Already sorted by the caller — this only decides how a table looks. */
@@ -87,10 +88,6 @@ export default function StandingsTable({
         {standings.map((entry, idx) => {
           const isUser = entry.team_id === userTeamId;
           const gd = entry.goals_for - entry.goals_against;
-          const inPromotionZone = idx < (zones?.promotionSlots ?? 0);
-          const inRelegationZone =
-            (zones?.relegationSlots ?? 0) > 0 &&
-            idx >= standings.length - (zones?.relegationSlots ?? 0);
 
           // A qualifying group with no groups defined lands national teams in
           // this table, and those have no team page to open.
@@ -106,24 +103,13 @@ export default function StandingsTable({
                 className={`transition-colors ${clickable ? "cursor-pointer" : ""} ${isUser ? "bg-primary-50 dark:bg-primary-500/10" : "hover:bg-gray-50 dark:hover:bg-navy-700/50"}`}
                 data-testid={`${testIdPrefix}-${entry.team_id}`}
               >
-                <td
-                  className={`${pad} font-heading font-bold text-sm ${
-                    inPromotionZone
-                      ? "border-l-2 border-primary-500 text-primary-500 dark:text-primary-400"
-                      : inRelegationZone
-                        ? "border-l-2 border-red-500 text-red-500 dark:text-red-400"
-                        : "text-gray-400 dark:text-gray-500"
-                  }`}
-                  data-testid={
-                    inPromotionZone
-                      ? `tournaments-promotion-${entry.team_id}`
-                      : inRelegationZone
-                        ? `tournaments-relegation-${entry.team_id}`
-                        : undefined
-                  }
-                >
-                  {idx + 1}
-                </td>
+                <StandingsPosition
+                  place={idx + 1}
+                  zones={zones}
+                  teamId={entry.team_id}
+                  testIdPrefix="tournaments"
+                  className={pad}
+                />
                 <td
                   className={`${pad} font-semibold text-sm ${isUser ? "text-primary-600 dark:text-primary-400" : "text-gray-800 dark:text-gray-200"}`}
                 >

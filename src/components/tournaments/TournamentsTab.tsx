@@ -18,11 +18,7 @@ import type { TournamentsTeamLookup } from "./teamLookup";
 import { nationalTeamDisplayName } from "../../lib/nationalTeams";
 import { Card, CardBody, Badge } from "../ui";
 import { Trophy } from "lucide-react";
-import {
-  getCompetitiveFixtures,
-  getPromotionRelegationZones,
-  formatMatchDate,
-} from "../../lib/helpers";
+import { getCompetitiveFixtures, formatMatchDate } from "../../lib/helpers";
 import { useTranslation } from "react-i18next";
 import { isSeasonComplete } from "../../lib/seasonContext";
 import { sortedStandings } from "../../lib/standings";
@@ -75,9 +71,6 @@ export default function TournamentsTab({
   const isKnockout = isKnockoutCompetition(league);
   const knockoutRounds = league.knockout_rounds ?? [];
   const groups = league.groups ?? [];
-  const zones = isKnockout
-    ? { promotionSlots: 0, relegationSlots: 0 }
-    : getPromotionRelegationZones(activeCompetitions, league);
   const participantCount = league.participant_ids?.length ?? league.standings.length;
 
   const competitiveFixtures = getCompetitiveFixtures(league.fixtures);
@@ -186,7 +179,6 @@ export default function TournamentsTab({
           knockoutRounds={knockoutRounds}
           isKnockout={isKnockout}
           isPreseason={isPreseason}
-          zones={zones}
           teams={teams}
         />
       )}

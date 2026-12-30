@@ -568,7 +568,8 @@ describe("TournamentsTab", () => {
     expect(screen.queryByText("tournaments.worldCupChampion:")).not.toBeInTheDocument();
   });
 
-  it("marks the relegation zone in pyramid standings", () => {
+  /** Given a mid-table berth, when standings open, then only the payload's rows are marked. */
+  it("draws the supplied places in the tournaments table", () => {
     const state = createGameState(true);
     const standing = (teamId: string, points: number) => ({
       team_id: teamId,
@@ -587,6 +588,7 @@ describe("TournamentsTab", () => {
         season: 1,
         country_id: "ENG",
         priority: 0,
+        zones: { promotion: [2], relegation: [4] },
         participant_ids: ["team-1", "team-2", "team-3", "team-4"],
         fixtures: [],
         standings: [
@@ -613,7 +615,51 @@ describe("TournamentsTab", () => {
 
     expect(screen.getByTestId("tournaments-relegation-team-4")).toBeInTheDocument();
     expect(screen.queryByTestId("tournaments-relegation-team-3")).not.toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "2 Promotion" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "4 Relegation" })).toBeInTheDocument();
+    expect(screen.getByTestId("tournaments-promotion-team-2")).toBeInTheDocument();
     expect(screen.getByText("Relegation")).toBeInTheDocument();
+    expect(screen.queryByTestId("tournaments-promotion-team-1")).toBeNull();
+  });
+
+  /** Given a neighbour and no marks, when standings open, then the screen invents no swap. */
+  it("leaves a table without projected places unmarked", () => {
+    const state = createGameState(true);
+    const league = state.league;
+    assert(league);
+    state.competitions = [
+      { ...league, country_id: "ENG", priority: 0, participant_ids: ["team-1", "team-2"] },
+      {
+        ...league,
+        id: "lower",
+        country_id: "ENG",
+        priority: 1,
+        participant_ids: ["a", "b"],
+        standings: [],
+      },
+    ];
+    render(<TournamentsTab gameState={state} onSelectTeam={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: /Standings/i }));
+
+    expect(screen.getByTestId("tournaments-standing-team-2")).toBeInTheDocument();
+    expect(screen.queryByText("Relegation")).toBeNull();
+  });
+
+  /** Given a fetched table, when it replaces the first paint, then it brings its own zones. */
+  it("reads the places on the competitions slice", async () => {
+    const state = createGameState(true);
+    const league = state.league;
+    assert(league);
+    state.competitions = [{ ...league, zones: { promotion: [1], relegation: [] } }];
+    vi.mocked(invoke).mockResolvedValue({
+      competitions: [{ ...league, zones: { promotion: [], relegation: [2] } }],
+      active_competition_ids: [league.id],
+    });
+    render(<TournamentsTab gameState={state} onSelectTeam={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: /Standings/i }));
+
+    expect(await screen.findByRole("cell", { name: "2 Relegation" })).toBeInTheDocument();
+    expect(screen.queryByRole("cell", { name: "1 Promotion" })).toBeNull();
   });
 
   it("shows competitions overview when multiple competitions are active", () => {

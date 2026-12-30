@@ -6,7 +6,6 @@ import {
   getActiveCompetitions,
   getNationalTeamFixtures,
   getNationalTeamName,
-  getPromotionRelegationZones,
   getTeamName,
   formatMatchDate,
   getFixtureDisplayLabel,
@@ -23,7 +22,7 @@ import {
 } from "../../services/scheduleService";
 import { getErrorMessage, resolveTranslatedErrorMessage } from "../../utils/errorMessage";
 import ContextMenu, { type ContextMenuItem } from "../ContextMenu";
-import { Badge, Card, CardBody, Select } from "../ui";
+import { Badge, Card, CardBody, Select, StandingsLegend, StandingsPosition } from "../ui";
 import ScheduleCalendarGrid from "./ScheduleCalendarGrid";
 import MovedFromNote from "./MovedFromNote";
 
@@ -678,9 +677,7 @@ function StandingsView({
   t: ReturnType<typeof useTranslation>["t"];
 }) {
   const standings = competition ? sortedStandings(competition.standings) : [];
-  const zones = competition
-    ? getPromotionRelegationZones(getActiveCompetitions(gameState), competition)
-    : { promotionSlots: 0, relegationSlots: 0 };
+  const zones = competition?.zones;
 
   if (isPreseason) {
     return (
@@ -723,7 +720,7 @@ function StandingsView({
             <thead>
               <tr className="border-b border-gray-200 bg-gray-50 text-xs dark:border-navy-600 dark:bg-navy-800">
                 {[
-                  "#",
+                  t("common.rank"),
                   t("common.team"),
                   t("common.played"),
                   t("common.won"),
@@ -736,6 +733,8 @@ function StandingsView({
                 ].map((header, idx) => (
                   <th
                     key={idx}
+                    scope="col"
+                    aria-label={idx === 0 ? t("common.position") : undefined}
                     className={`px-4 py-3 font-heading font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 ${idx === 0 ? "w-8" : ""} ${idx >= 2 ? "text-center" : ""}`}
                   >
                     {header}
@@ -747,9 +746,6 @@ function StandingsView({
               {standings.map((entry, index) => {
                 const isUser = entry.team_id === userTeamId;
                 const gd = entry.goals_for - entry.goals_against;
-                const inPromotionZone = index < zones.promotionSlots;
-                const inRelegationZone =
-                  zones.relegationSlots > 0 && index >= standings.length - zones.relegationSlots;
                 const contextItems = [buildTeamMenuItem(t("common.viewTeam"), entry.team_id)];
 
                 return (
@@ -762,24 +758,13 @@ function StandingsView({
                       }`}
                       data-testid={`schedule-standings-row-${entry.team_id}`}
                     >
-                      <td
-                        className={`px-4 py-3 font-heading text-sm font-bold ${
-                          inPromotionZone
-                            ? "border-l-2 border-primary-500 text-primary-500"
-                            : inRelegationZone
-                              ? "border-l-2 border-red-500 text-red-500"
-                              : "text-gray-400 dark:text-gray-500"
-                        }`}
-                        data-testid={
-                          inPromotionZone
-                            ? `standings-promotion-${entry.team_id}`
-                            : inRelegationZone
-                              ? `standings-relegation-${entry.team_id}`
-                              : undefined
-                        }
-                      >
-                        {index + 1}
-                      </td>
+                      <StandingsPosition
+                        place={index + 1}
+                        zones={zones}
+                        teamId={entry.team_id}
+                        testIdPrefix="standings"
+                        className="px-4 py-3"
+                      />
                       <td
                         onClick={() => onSelectTeam(entry.team_id)}
                         className={`cursor-pointer px-4 py-3 text-sm font-semibold hover:underline ${
@@ -825,22 +810,7 @@ function StandingsView({
               })}
             </tbody>
           </table>
-          {(zones.promotionSlots > 0 || zones.relegationSlots > 0) && (
-            <div className="flex gap-5 border-t border-gray-100 px-4 py-2.5 text-xs text-gray-500 dark:border-navy-600 dark:text-gray-400">
-              {zones.promotionSlots > 0 && (
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full bg-primary-500" />
-                  {t("schedule.promotionZone")}
-                </span>
-              )}
-              {zones.relegationSlots > 0 && (
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full bg-red-500" />
-                  {t("schedule.relegationZone")}
-                </span>
-              )}
-            </div>
-          )}
+          <StandingsLegend zones={zones} />
         </div>
       )}
     </Card>

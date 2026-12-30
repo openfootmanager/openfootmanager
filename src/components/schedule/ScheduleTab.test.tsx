@@ -433,7 +433,8 @@ describe("ScheduleTab", () => {
     expect(clubs.map((cell) => cell.textContent)).toEqual(order);
   });
 
-  it("marks promotion and relegation zones in standings", async () => {
+  /** Given a mid-table berth, when standings open, then only the supplied places are marked. */
+  it("draws the supplied places in the schedule table", async () => {
     const state = makeGameState(true);
     const standing = (teamId: string, points: number) => ({
       team_id: teamId,
@@ -449,6 +450,7 @@ describe("ScheduleTab", () => {
       {
         id: "eng-1",
         name: "First Division",
+        zones: { promotion: [2], relegation: [3, 4] },
         season: 1,
         country_id: "ENG",
         priority: 0,
@@ -480,8 +482,12 @@ describe("ScheduleTab", () => {
     await waitFor(() => {
       expect(screen.getByTestId("standings-relegation-team-4")).toBeInTheDocument();
     });
-    expect(screen.queryByTestId("standings-relegation-team-3")).not.toBeInTheDocument();
+    expect(screen.getByTestId("standings-relegation-team-3")).toHaveAccessibleName("3 Relegation");
+    expect(screen.queryByTestId("standings-relegation-team-2")).not.toBeInTheDocument();
     expect(screen.queryByTestId("standings-promotion-team-1")).not.toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "2 Promotion" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "4 Relegation" })).toBeInTheDocument();
+    expect(screen.getByTestId("standings-promotion-team-2")).toBeInTheDocument();
     expect(screen.getByText("Relegation")).toBeInTheDocument();
   });
 

@@ -19,7 +19,6 @@ export {
   getUserCalledUpPlayers,
   nationalTeamDisplayName,
 } from "./nationalTeams";
-export { getPromotionRelegationZones } from "./pyramid";
 
 export {
   formatDate,
