@@ -2051,6 +2051,8 @@
     "teamStyle": "Team Style"
   },
   "simLab": {
+    "batchSeed": "Batch seed",
+    "invalidSeed": "Enter a whole number from 0 to 18446744073709551615 or leave the field blank.",
     "simulatingGames": "Simulating games: {{games}}"
   },
   "settings": {
@@ -4775,7 +4777,8 @@
     "title": "The game closed unexpectedly",
     "body": "Your last session ended in a crash. Reporting it helps us fix it — you will see everything that would be sent before anything leaves your computer.",
     "report": "Report it",
-    "notNow": "Not now"
+    "notNow": "Not now",
+    "prefill": "The game closed unexpectedly on {{date}} (version {{version}}). The error was: {{message}}"
   },
   "stableSaveCopy": {
     "title": "Bring your careers over from the stable version?",

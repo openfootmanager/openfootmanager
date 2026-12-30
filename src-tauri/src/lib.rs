@@ -25,6 +25,7 @@ pub use commands::jobs::JobApplicationResponse;
 pub use commands::package_editor::PackageProjectData;
 pub use commands::world_library::{WorldLibraryRow, WorldsLibrary};
 use commands::*;
+pub use crash::CrashNotice;
 pub use release_channel::ReleaseChannel;
 
 #[cfg(feature = "mcp")]
