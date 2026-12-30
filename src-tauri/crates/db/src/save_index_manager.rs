@@ -2,9 +2,9 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use crate::save_index::{
-    IndexWrite, SaveEntry, SaveIndex, ScratchFolder, check_unread_files_again,
-    keep_writes_made_since, load_index, load_or_rebuild_index_using, rebuild_index_using,
-    write_index,
+    IndexWrite, NamedFile, SaveEntry, SaveIndex, ScratchFolder, check_unread_files_again,
+    keep_writes_made_since, load_index, load_or_rebuild_index_using, named_file,
+    rebuild_index_using, write_index,
 };
 
 const SAVE_INDEX_WRITE_ERROR: &str = "be.error.saveIndex.writeFailed";
@@ -264,7 +264,7 @@ impl SaveIndexManager {
                     disk.index.update(&entry);
                 }
             }
-            None if full_game && self.saves_dir.join(&entry.db_filename).is_file() => {
+            None if full_game && self.names_a_save(&entry) => {
                 disk.index.add(entry);
             }
             None => return Err(SAVE_INDEX_WRITE_ERROR.to_string()),
@@ -304,12 +304,18 @@ impl SaveIndexManager {
             .find(save_id)
             .zip(disk.index.find(save_id))
             .is_some_and(|(old, now)| {
-                old.db_filename == now.db_filename
-                    && (old == now || !self.saves_dir.join(&now.db_filename).is_file())
+                old.db_filename == now.db_filename && (old == now || !self.names_a_save(now))
             })
             && disk.index.remove(save_id);
         self.publish(disk)?;
         Ok(removed)
+    }
+
+    fn names_a_save(&self, entry: &SaveEntry) -> bool {
+        matches!(
+            named_file(&self.saves_dir, &entry.db_filename),
+            NamedFile::Save(_)
+        )
     }
 
     fn read_for_write(&self) -> Result<IndexWrite, String> {

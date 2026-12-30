@@ -182,6 +182,30 @@ fn a_file_outside_the_folder_never_beats_a_save_in_it() {
     assert_eq!(listed[0].db_filename, "own.db");
 }
 
+/// Given an entry that names a file outside the folder, renamed by another window since this one read
+///       the list
+/// When the career is deleted
+/// Then the entry goes, and the file is as it was
+#[test]
+fn an_entry_for_a_file_outside_the_folder_is_deleted_after_another_window_changed_it() {
+    let edited = EditedIndex::write(|index, outside| index.add(entry_naming(outside)));
+    let mut manager = edited.manager();
+    let index_path = edited.dir.path().join("saves/save_index.json");
+    let mut index = load_index(&index_path)
+        .expect("the index reads")
+        .expect("an index");
+    index.saves[0].name = "Renamed".to_string();
+    write_index(&index_path, &index).expect("another window's write");
+
+    assert_eq!(manager.delete_save(SAVE_ID), Ok(true));
+
+    edited.assert_the_file_outside_is_as_it_was();
+    let index = load_index(&index_path)
+        .expect("the index reads")
+        .expect("an index");
+    assert!(index.saves.is_empty());
+}
+
 /// Given an index whose entry names another career's journal, or the lock beside the index
 /// When that entry is deleted
 /// Then the file stays, and only the entry goes
