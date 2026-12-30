@@ -519,7 +519,9 @@ mod tests {
         )];
         game.sync_legacy_league();
         let snapshot = crate::finances::team_finance_snapshot(&game, "user").unwrap();
-        let forecast = snapshot.weekly_recurring_income - snapshot.weekly_sponsor_income;
+        let forecast = snapshot.weekly_recurring_income
+            - snapshot.weekly_sponsor_income
+            - crate::finances::commercial::weekly_commercial_income(&game, "user");
 
         let fixture = &mut game.competitions[0].fixtures[0];
         fixture.status = FixtureStatus::Completed;
@@ -627,7 +629,9 @@ mod tests {
         game.sync_legacy_league();
 
         let snapshot = crate::finances::team_finance_snapshot(&game, "user").unwrap();
-        let forecast = snapshot.weekly_recurring_income - snapshot.weekly_sponsor_income;
+        let forecast = snapshot.weekly_recurring_income
+            - snapshot.weekly_sponsor_income
+            - crate::finances::commercial::weekly_commercial_income(&game, "user");
 
         assert_eq!(forecast, gate_for(&game, "today"));
     }

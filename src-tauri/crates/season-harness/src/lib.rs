@@ -23,9 +23,11 @@
 //! * [`invariants`] are the rules, held to after every day and every rollover.
 
 pub mod ageing;
+pub mod board_fit;
 pub mod calendar;
 pub mod distribution;
 pub mod driver;
+pub mod economy;
 pub mod fingerprint;
 pub mod invariants;
 pub mod pyramid;

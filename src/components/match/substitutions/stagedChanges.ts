@@ -15,6 +15,11 @@ export const EMPTY_PLAN: StagedPlan = [];
 const isSwap = (change: StagedChange): change is Extract<StagedChange, { kind: "swap" }> =>
   change.kind === "swap";
 
+/** The swaps of a plan, in the order they would be sent. */
+export function stagedSwaps(plan: StagedPlan): Extract<StagedChange, { kind: "swap" }>[] {
+  return plan.filter(isSwap);
+}
+
 function sameChange(left: StagedChange, right: StagedChange): boolean {
   if (left.kind === "swap" && right.kind === "swap") {
     return left.offId === right.offId && left.onId === right.onId;
@@ -93,6 +98,24 @@ export function unstage(plan: StagedPlan, change: StagedChange): StagedPlan {
 /** How many substitutions the plan uses; a role uses none. */
 export function swapsStaged(plan: StagedPlan): number {
   return plan.filter(isSwap).length;
+}
+
+/**
+ * The plan without the staged roles the engine would now refuse: a role staged for a starter whose
+ * admitted roles, as the engine last said them, no longer include it (a formation change moved him
+ * to a slot that does not admit it). The same plan when nothing is refused; a player the engine
+ * lists no roles for keeps his.
+ */
+export function withoutRefusedRoles(
+  plan: StagedPlan,
+  admitted: Readonly<Record<string, readonly PlayerRole[]>>,
+): StagedPlan {
+  const kept = plan.filter((change) => {
+    if (change.kind !== "role") return true;
+    const roles = admitted[change.playerId];
+    return roles === undefined || roles.includes(change.role);
+  });
+  return kept.length === plan.length ? plan : kept;
 }
 
 /** The role staged for a player, if any. */

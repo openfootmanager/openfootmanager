@@ -80,6 +80,19 @@ impl Game {
     }
 }
 
+/// A new seed, from the operating system: the one draw the game makes that nothing replays.
+///
+/// Call it only to start something that then keeps the seed — a world (`WorldData::generation_seed`)
+/// or a game (`Game::seed`) — or that is saved whole once made. Everything random after that derives
+/// from the kept seed, which is what lets a save replay (#597).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the sanctioned entropy draw: its caller keeps the seed; owner=#597"
+)]
+pub fn fresh_seed() -> u64 {
+    rand::random()
+}
+
 /// A generator from a bare `u64`, for callers handed only a number (a team talk's seed). The
 /// same algorithm as [`Game::rng_for`], so nothing on the day path depends on `StdRng`.
 pub fn rng_from_u64(seed: u64) -> ChaCha12Rng {
@@ -148,9 +161,9 @@ pub(crate) fn standard_normal_at(quantile: f64) -> f64 {
     }
 }
 
-/// The standard normal's cumulative distribution at `z`, for tests that hold a generated bell to a
-/// normal's shape (Abramowitz and Stegun 7.1.26, |error| < 1.5e-7).
-#[cfg(test)]
+/// The standard normal's cumulative distribution at `z` (Abramowitz and Stegun 7.1.26,
+/// |error| < 1.5e-7): the board's expected finishes, and tests that hold a generated bell to a
+/// normal's shape.
 pub(crate) fn normal_cdf(z: f64) -> f64 {
     let x = z.abs() / std::f64::consts::SQRT_2;
     let t = 1.0 / (1.0 + 0.327_591_1 * x);

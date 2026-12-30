@@ -1238,6 +1238,160 @@ fn a_role_saved_on_the_bench_is_played_after_a_swap_into_a_slot_that_admits_it()
     );
 }
 
+/// Given the keeper sent off and a reserve keeper saved as a Sweeper Keeper,
+/// When his substitution for the left-back is asked about without being made, and then made,
+/// Then the answer is Sweeper Keeper, as the substitution gives: he goes in goal, so the slot he
+/// stands in is the keeper's, not the left-back's that would refuse the role.
+#[test]
+fn a_reserve_keeper_for_a_left_back_is_asked_about_as_the_keeper_he_becomes() {
+    let mut game = make_game_with_fixture();
+    let mut session = waiting_session(&game);
+    let (left_back, reserve_keeper) =
+        home_starter_and_bench_player(&session, 1, engine::Position::Goalkeeper);
+    game.teams[0].player_roles.insert(
+        reserve_keeper.clone(),
+        domain::team::PlayerRole::SweeperKeeper,
+    );
+    session
+        .follow_saved_role_before_kick_off(&game, &reserve_keeper)
+        .unwrap();
+    session.step();
+    let keeper = session.match_state.team(engine::Side::Home).players[0]
+        .id
+        .clone();
+    session.match_state.test_send_off(&keeper);
+
+    let asked = session.roles_after_substitutions(
+        engine::Side::Home,
+        &[(left_back.as_str(), reserve_keeper.as_str())],
+    );
+
+    assert_eq!(asked, vec![Some(engine::PlayerRole::SweeperKeeper)]);
+    session
+        .apply_command(engine::MatchCommand::Substitute {
+            side: engine::Side::Home,
+            player_off_id: left_back,
+            player_on_id: reserve_keeper.clone(),
+        })
+        .unwrap();
+    assert_eq!(Some(home_role_of(&session, &reserve_keeper)), asked[0]);
+}
+
+/// Given the keeper sent off, two reserve keepers saved as Sweeper Keeper, and a plan that sends
+/// one on for the left-back and the other for a centre-back,
+/// When the plan's roles are asked and the plan is then made through the session,
+/// Then the second confirmed role is the one predicted (Standard: a keeper is already in goal),
+/// where the second swap asked about alone would have said Sweeper Keeper.
+#[test]
+fn the_second_role_of_a_plan_is_the_one_confirmation_gives() {
+    let mut game = make_game_with_fixture();
+    let (left_back, centre_back, first_keeper, second_keeper) = {
+        let probe = waiting_session(&game);
+        let (left_back, first_keeper) =
+            home_starter_and_bench_player(&probe, 1, engine::Position::Goalkeeper);
+        let (_, bench_defender) =
+            home_starter_and_bench_player(&probe, 1, engine::Position::Defender);
+        let centre_back = probe.match_state.team(engine::Side::Home).players[2]
+            .id
+            .clone();
+        (left_back, centre_back, first_keeper, bench_defender)
+    };
+    let converted = game
+        .players
+        .iter_mut()
+        .find(|player| player.id == second_keeper)
+        .expect("the bench defender is in the squad");
+    converted.position = Position::Goalkeeper;
+    converted.natural_position = Position::Goalkeeper;
+    for keeper in [&first_keeper, &second_keeper] {
+        game.teams[0]
+            .player_roles
+            .insert(keeper.clone(), domain::team::PlayerRole::SweeperKeeper);
+    }
+    let mut session = waiting_session(&game);
+    session.step();
+    let sent_off = session.match_state.team(engine::Side::Home).players[0]
+        .id
+        .clone();
+    session.match_state.test_send_off(&sent_off);
+    let plan = [
+        (left_back.as_str(), first_keeper.as_str()),
+        (centre_back.as_str(), second_keeper.as_str()),
+    ];
+
+    let predicted = session.roles_after_substitutions(engine::Side::Home, &plan);
+    let second_alone = session.roles_after_substitutions(engine::Side::Home, &plan[1..]);
+    for (off, on) in plan {
+        session
+            .apply_command(engine::MatchCommand::Substitute {
+                side: engine::Side::Home,
+                player_off_id: off.to_string(),
+                player_on_id: on.to_string(),
+            })
+            .expect("each swap of the plan is legal in turn");
+    }
+
+    assert_eq!(second_alone, vec![Some(engine::PlayerRole::SweeperKeeper)]);
+    assert_eq!(
+        predicted,
+        vec![
+            Some(engine::PlayerRole::SweeperKeeper),
+            Some(engine::PlayerRole::Standard)
+        ]
+    );
+    assert_eq!(Some(home_role_of(&session, &first_keeper)), predicted[0]);
+    assert_eq!(
+        Some(home_role_of(&session, &second_keeper)),
+        predicted[1],
+        "the second role confirmed is the one predicted"
+    );
+}
+
+/// Given a match at 4-4-2, with a left-back in the second slot and a centre-back in the third,
+/// When the snapshot is taken,
+/// Then each starter is offered the roles of his slot: the left-back is not offered the
+/// centre-back's Stopper that the defender line he plays in would suggest, the centre-back is.
+#[test]
+fn a_starter_is_offered_the_roles_of_his_slot_not_of_his_line() {
+    let game = make_game_with_fixture();
+    let session = waiting_session(&game);
+    let team = session.match_state.team(engine::Side::Home);
+    let (left_back, centre_back) = (team.players[1].id.clone(), team.players[2].id.clone());
+
+    let snapshot = session.snapshot();
+
+    let admitted = &snapshot.home_admitted_roles;
+    assert!(!admitted[&left_back].contains(&engine::PlayerRole::Stopper));
+    assert!(admitted[&left_back].contains(&engine::PlayerRole::AttackingFB));
+    assert!(admitted[&centre_back].contains(&engine::PlayerRole::Stopper));
+}
+
+/// Given a right-back in a 4-4-2,
+/// When the formation changes to 5-3-2, which puts him at centre-back, and a snapshot is taken,
+/// Then he is offered the roles of his new slot: Stopper and no longer Attacking Full-Back.
+#[test]
+fn the_roles_offered_follow_the_slot_after_a_formation_change() {
+    let game = make_game_with_fixture();
+    let mut session = waiting_session(&game);
+    let right_back = session.match_state.team(engine::Side::Home).players[4]
+        .id
+        .clone();
+    let before = session.snapshot().home_admitted_roles;
+    assert!(before[&right_back].contains(&engine::PlayerRole::AttackingFB));
+    assert!(!before[&right_back].contains(&engine::PlayerRole::Stopper));
+
+    session
+        .apply_command(engine::MatchCommand::ChangeFormation {
+            side: engine::Side::Home,
+            formation: "5-3-2".into(),
+        })
+        .unwrap();
+
+    let after = session.snapshot().home_admitted_roles;
+    assert!(after[&right_back].contains(&engine::PlayerRole::Stopper));
+    assert!(!after[&right_back].contains(&engine::PlayerRole::AttackingFB));
+}
+
 /// Given a benched forward who already carried a saved Poacher role when the match was built,
 /// When the manager swaps him in for the left-back,
 /// Then he plays the left-back slot on the Standard role: a Poacher is not a full-back's role.
@@ -1920,6 +2074,49 @@ mod issue_1319 {
                 home_role_of(&session, &forward),
                 engine::PlayerRole::AttackingFB
             );
+        }
+
+        /// Given a session role suppressed on the bench, when the substitution is asked about
+        /// without being made, then the answer is the role it will give, and nothing changes.
+        #[test]
+        fn the_role_asked_about_is_the_one_the_substitution_gives() {
+            let game = make_game_with_fixture();
+            let mut session = waiting_session(&game);
+            let (left_back, forward) =
+                home_starter_and_bench_player(&session, 1, engine::Position::Forward);
+            swap_in(&mut session, &left_back, &forward);
+            session
+                .apply_command(engine::MatchCommand::ChangePlayerRole {
+                    side: engine::Side::Home,
+                    player_id: forward.clone(),
+                    role: engine::PlayerRole::AttackingFB,
+                })
+                .unwrap();
+            swap_in(&mut session, &forward, &left_back);
+            session.step();
+
+            let asked = session.roles_after_substitutions(
+                engine::Side::Home,
+                &[(left_back.as_str(), forward.as_str())],
+            );
+
+            assert_eq!(asked, vec![Some(engine::PlayerRole::AttackingFB)]);
+            assert!(
+                session
+                    .match_state
+                    .bench(engine::Side::Home)
+                    .iter()
+                    .any(|player| player.id == forward),
+                "asking changes nothing: he is still on the bench"
+            );
+            session
+                .apply_command(engine::MatchCommand::Substitute {
+                    side: engine::Side::Home,
+                    player_off_id: left_back,
+                    player_on_id: forward.clone(),
+                })
+                .unwrap();
+            assert_eq!(Some(home_role_of(&session, &forward)), asked[0]);
         }
 
         /// Given a session-only role, when the player is swapped out and back and the same

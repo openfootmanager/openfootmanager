@@ -11,7 +11,7 @@ use crate::world::ladder::is_ladder_table;
 use domain::board::{BoardState, ClubEditionForecast};
 use domain::league::{Fixture, League};
 
-use super::outcomes::{MODEL_VERSION, Settlement, expected_points, settlement_of};
+use super::outcomes::{MODEL_VERSION, Settlement, match_odds, settlement_of};
 
 /// How much of what a club did beyond its rating last season is carried into this one, as a share
 /// of last season's per-game gap: the slope of this season's gap on last season's, fitted on the
@@ -21,11 +21,13 @@ use super::outcomes::{MODEL_VERSION, Settlement, expected_points, settlement_of}
 /// scaled to 38 games; the edition mandate will read that.
 const RESIDUAL_CARRY: f64 = 0.445;
 
-/// A club's side of one edition's fixtures: the points its Club OVR expects from them.
+/// A club's side of one edition's fixtures: the points and the wins its Club OVR expects from
+/// them.
 #[derive(Default)]
-struct ClubSchedule {
-    games: u32,
-    points: f64,
+pub(super) struct ClubSchedule {
+    pub(super) games: u32,
+    pub(super) points: f64,
+    pub(super) wins: f64,
 }
 
 /// Issues the forecasts of every domestic league edition that has its fixtures and none yet, and
@@ -66,14 +68,32 @@ pub(crate) fn issue_missing_forecasts(game: &mut Game) {
     keep_current_and_previous_editions(&mut game.board);
 }
 
-/// Drops every forecast not yet closed and issues the forecasts again, for a path that
-/// regenerates editions in place (the clock set back to a club's season start). Closed forecasts
-/// stay: the next forecast of their club reads them.
+/// Drops every forecast not yet closed, and the mandates set against them, and issues both again,
+/// for a path that regenerates editions in place (the clock set back to a club's season start).
+/// Closed forecasts stay: the next forecast of their club reads them.
 pub(crate) fn reissue_open_forecasts(game: &mut Game) {
     game.board
         .forecasts
         .retain(|forecast| forecast.actual_points.is_some());
+    drop_mandates_without_a_forecast(&mut game.board);
     issue_missing_forecasts(game);
+    super::mandate::issue_opening_mandates(game);
+}
+
+/// Drops every mandate whose edition's forecast the board no longer keeps.
+fn drop_mandates_without_a_forecast(board: &mut BoardState) {
+    let BoardState {
+        forecasts,
+        mandates,
+        ..
+    } = board;
+    mandates.retain(|mandate| {
+        forecasts.iter().any(|forecast| {
+            forecast.club_id == mandate.club_id
+                && forecast.competition_id == mandate.competition_id
+                && forecast.season == mandate.season
+        })
+    });
 }
 
 /// The forecasts of one edition, one per rated club.
@@ -255,7 +275,7 @@ fn rescore_edition(game: &mut Game, competition_id: &str, season: u32, settlemen
 /// of the edition's rated clubs. Writing it off would leave the rated side with fewer games than
 /// the table says it plays. The mean is summed in `rated`'s order, which is fixed, so it is the
 /// same to the last bit every time: a map's order changes from one run to the next.
-fn club_schedules<'a>(
+pub(super) fn club_schedules<'a>(
     league: &'a League,
     rated: &[(&'a str, f64)],
     settlement: Settlement,
@@ -270,19 +290,18 @@ fn club_schedules<'a>(
         .iter()
         .filter(|fixture| fixture.counts_for_league_standings() && counted(fixture))
     {
-        let (home_points, away_points) = expected_points(
-            ovr_of(&fixture.home_team_id),
-            ovr_of(&fixture.away_team_id),
-            settlement,
-        );
-        for (club_id, points) in [
-            (fixture.home_team_id.as_str(), home_points),
-            (fixture.away_team_id.as_str(), away_points),
+        let (home_ovr, away_ovr) = (ovr_of(&fixture.home_team_id), ovr_of(&fixture.away_team_id));
+        let odds = match_odds(home_ovr, away_ovr, settlement);
+        let (home_points, away_points) = odds.expected_points();
+        for (club_id, points, win) in [
+            (fixture.home_team_id.as_str(), home_points, odds.home_win),
+            (fixture.away_team_id.as_str(), away_points, odds.away_win),
         ] {
             if ovr_by_club.contains_key(club_id) {
                 let schedule = schedules.entry(club_id).or_default();
                 schedule.games += 1;
                 schedule.points += points;
+                schedule.wins += win;
             }
         }
     }
@@ -326,6 +345,7 @@ fn keep_current_and_previous_editions(board: &mut BoardState) {
             .get(&forecast.club_id)
             .is_some_and(|season| forecast.season + 1 >= *season)
     });
+    drop_mandates_without_a_forecast(board);
 }
 
 /// Fills in the real points and games of every forecast whose edition is complete, from that

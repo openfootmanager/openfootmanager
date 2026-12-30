@@ -417,6 +417,12 @@ export default function WorldEditor() {
     setIsBusy(true);
     try {
       await persist();
+    } catch {
+      // persist already showed the save error.
+      setIsBusy(false);
+      return;
+    }
+    try {
       const data = await validatePackageProject(projectDir);
       const validation = {
         errors: data.issues.length,
@@ -428,8 +434,8 @@ export default function WorldEditor() {
       setWarnings(data.warnings ?? []);
       // An explicit Validate shows what it found, warnings included.
       if (findingsToShow(data)) setFormPanel("issues");
-    } catch {
-      // persist already handled the error
+    } catch (err) {
+      flashError(resolveBackendError(err));
     } finally {
       setIsBusy(false);
     }
@@ -782,7 +788,7 @@ export default function WorldEditor() {
           {errorMsg && (
             <div className="flex items-center gap-2 rounded-xl border border-red-300 dark:border-red-500/40 bg-red-50 dark:bg-red-500/10 px-4 py-3 shadow-lg text-sm text-red-700 dark:text-red-300">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
-              <span>{errorMsg}</span>
+              <span role="alert">{errorMsg}</span>
             </div>
           )}
           {successMsg && (

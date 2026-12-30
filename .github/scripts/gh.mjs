@@ -25,6 +25,13 @@ export function api(gh, method, path, fields = {}) {
   return out.trim() ? JSON.parse(out) : null;
 }
 
+/** Every release, drafts included (only the token's own repository shows drafts), every page. */
+export function listReleases(gh, repo) {
+  return JSON.parse(
+    gh(["api", "--paginate", "--slurp", `repos/${repo}/releases?per_page=100`]),
+  ).flat();
+}
+
 /** A step output, for `steps.<id>.outputs.<name>`, echoed to the log too. */
 export function output(name, value) {
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${name}=${value}\n`);

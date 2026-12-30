@@ -1,5 +1,6 @@
 use log::info;
-use ofm_core::job_offers::{self, JobOpportunity};
+use ofm_core::game::Game;
+use ofm_core::job_offers::{self, JobApplicationResult, JobOpportunity};
 use ofm_core::state::{Career, StateManager};
 use std::sync::Arc;
 use tauri::State;
@@ -19,29 +20,36 @@ pub fn apply_for_job(
     state: State<'_, Arc<StateManager>>,
     team_id: String,
     career_token: u64,
-) -> Result<serde_json::Value, String> {
+) -> Result<JobApplicationResponse, String> {
     info!("[cmd] apply_for_job: team_id={}", team_id);
     apply_for_job_internal(&state, Career::Token(career_token), &team_id)
 }
 
+/// What an application came to, with the game after it.
+#[derive(Debug, Clone, serde::Serialize, ts_rs::TS)]
+pub struct JobApplicationResponse {
+    pub result: JobApplicationResult,
+    pub game: Game,
+}
+
 /// Applies for the job at `team_id` in the career `career` names; refused if another career is
-/// active. `apply_for_job` has no error path, so it mutates in place and serializes the result.
+/// active. `apply_for_job` has no error path (a refusal is a result), so it mutates in place.
 pub fn apply_for_job_internal(
     state: &StateManager,
     career: Career,
     team_id: &str,
-) -> Result<serde_json::Value, String> {
+) -> Result<JobApplicationResponse, String> {
     state.update_game_for(career, |game| {
         let result = job_offers::apply_for_job(game, team_id);
-        serde_json::json!({
-            "result": result,
-            "game": game,
-        })
+        JobApplicationResponse {
+            result,
+            game: game.clone(),
+        }
     })
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::apply_for_job_internal;
     use chrono::{TimeZone, Utc};
     use domain::manager::Manager;
@@ -50,7 +58,7 @@ mod tests {
     use ofm_core::game::Game;
     use ofm_core::state::{Career, StateManager};
 
-    fn state_in_career(token: u64) -> StateManager {
+    pub(crate) fn state_in_career(token: u64) -> StateManager {
         let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap());
         let manager = Manager::new(
             "m".into(),
@@ -93,7 +101,10 @@ mod tests {
         let after = crate::commands::game_json::active_game_json(&state);
         assert_eq!(after, before);
         let applied = apply_for_job_internal(&state, Career::Token(2), "team-9").unwrap();
-        assert_eq!(applied["result"], "hired", "{applied}");
+        // As the screen receives it.
+        let applied = serde_json::to_value(applied).unwrap();
+        assert_eq!(applied["result"], "hired");
+        assert_eq!(applied["game"]["manager"]["team_id"], "team-9");
         let hired_by = state.get_game(|g| g.manager.team_id.clone()).unwrap();
         assert_eq!(hired_by.as_deref(), Some("team-9"));
     }

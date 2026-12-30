@@ -23,14 +23,15 @@ pub(super) const UNUSED_ASSET: &str = "be.warning.package.unusedAsset";
 pub(super) const ASSET_SCAN_INCOMPLETE: &str = "be.warning.package.assetScanIncomplete";
 
 /// Problems that leave the package usable. Empty for a package whose own countries are all in
-/// the catalog or placed in a confederation, whose club-less players carry no contract, and whose
-/// name pools each have both first names and surnames.
+/// the catalog or placed in a confederation, whose club-less players carry no contract, whose name
+/// pools each have both first names and surnames, and whose files carry only fields the format has.
 pub fn package_warnings(package: &WorldPackage) -> Vec<PackageError> {
     let mut warnings = country_warnings(package);
     warnings.extend(free_agent_warnings(package));
     warnings.extend(repeated_name_pool_warnings(package));
     warnings.extend(incomplete_name_pool_warnings(package));
     warnings.extend(patch_club_warnings(package));
+    warnings.extend(super::unknown_fields::unknown_field_warnings(package));
     warnings
 }
 

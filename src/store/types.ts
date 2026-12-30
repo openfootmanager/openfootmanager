@@ -334,6 +334,8 @@ export interface ConditionStatus {
 export interface PlayerData {
   /** Computed by the backend squad projection; never stored in a save. */
   match_day_eligible?: boolean;
+  /** Young enough for the youth academy: the backend's rule, from the squad projection. */
+  youth_age_eligible?: boolean;
   /** Computed by the backend squad projection; never stored in a save. */
   condition_status?: ConditionStatus;
   birth_country?: string | null;
@@ -845,6 +847,8 @@ export interface SeasonContextData {
   phase: SeasonPhase;
   season_start: string | null;
   season_end: string | null;
+  /** The end date of a loan that runs to the end of the season. */
+  season_loan_end?: string | null;
   days_until_season_start: number | null;
   transfer_window: TransferWindowContextData;
   /** Whether the rollover to next season is available now. Decided by the
@@ -981,6 +985,7 @@ export interface GameStateData {
     /** Sent by the backend; the frontend reads awards through get_season_awards instead. */
     rivalries?: unknown[];
     season_awards?: unknown[];
+    departed_contenders?: unknown[];
   };
   active_region_ids?: string[];
   active_competition_ids?: string[];

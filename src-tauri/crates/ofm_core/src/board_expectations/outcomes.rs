@@ -90,11 +90,17 @@ pub(super) fn match_odds(home_ovr: f64, away_ovr: f64, settlement: Settlement) -
 
 /// The league points the home and the away side are each expected to take from one match.
 pub(crate) fn expected_points(home_ovr: f64, away_ovr: f64, settlement: Settlement) -> (f64, f64) {
-    let odds = match_odds(home_ovr, away_ovr, settlement);
-    (
-        3.0 * odds.home_win + odds.draw,
-        3.0 * odds.away_win + odds.draw,
-    )
+    match_odds(home_ovr, away_ovr, settlement).expected_points()
+}
+
+impl MatchOdds {
+    /// The league points the home and the away side are each expected to take at these odds.
+    pub(super) fn expected_points(&self) -> (f64, f64) {
+        (
+            3.0 * self.home_win + self.draw,
+            3.0 * self.away_win + self.draw,
+        )
+    }
 }
 
 #[cfg(test)]

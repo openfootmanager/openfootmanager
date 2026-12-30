@@ -1,13 +1,10 @@
 use log::info;
-use ofm_core::morale::apply_morale_change;
-use rand::RngExt;
-use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 use std::sync::Arc;
 use tauri::State;
 
 pub use crate::application::live_match::FinishLiveMatchResponse;
 use crate::application::live_match::ObservedMatch;
+use crate::application::live_match::StagedSwap;
 use crate::application::live_match::{
     apply_match_command as apply_match_command_service,
     finish_live_match as finish_live_match_service,
@@ -15,45 +12,18 @@ use crate::application::live_match::{
     get_match_snapshot as get_match_snapshot_service,
     live_match_user_side as live_match_user_side_service,
     live_player_status as live_player_status_service,
+    live_roles_after_substitutions as live_roles_after_substitutions_service,
     start_live_match_with_identity as start_live_match_service,
     step_live_match as step_live_match_service,
 };
-use crate::application::press_conference::{
-    first_player_outside_squad, last_completed_match, todays_article_id,
-};
+use crate::application::press_conference::{hold_press_conference, PressConferenceAnswer};
 use crate::application::team_talk::apply_team_talk as apply_team_talk_service;
-use crate::commands::util::user_team_id;
 use ofm_core::game::Game;
 use ofm_core::live_player_status::LiveClubStatus;
 use ofm_core::state::{Career, StateManager, NO_ACTIVE_GAME_ERROR};
 use ofm_core::team_talk_moment::{
     interval_moment, post_match_moment, TeamTalkMoment, ALREADY_GIVEN_ERROR, NOT_AT_A_BREAK_ERROR,
 };
-
-#[derive(Debug, Deserialize)]
-pub struct PressConferenceAnswer {
-    question_id: String,
-    response_id: String,
-    #[serde(rename = "response_tone")]
-    _response_tone: String,
-    response_text: String,
-    #[serde(default)]
-    response_text_key: String,
-    #[serde(default)]
-    response_text_params: HashMap<String, String>,
-    question_text: String,
-    #[serde(default)]
-    player_id: String,
-}
-
-#[derive(Debug, Serialize)]
-struct LocalizedPressQuote {
-    #[serde(skip_serializing_if = "String::is_empty")]
-    key: String,
-    fallback: String,
-    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
-    params: HashMap<String, String>,
-}
 
 // ---------------------------------------------------------------------------
 // Live Match Commands
@@ -177,6 +147,17 @@ pub fn get_live_player_status(
     state: State<'_, Arc<StateManager>>,
 ) -> Result<LiveClubStatus, String> {
     live_player_status_service(&state)
+}
+
+/// The role each lined-up substitution of the user's would leave its substitute with, in the
+/// order they would be made. Asks; makes no change. A later swap meets the state the earlier
+/// ones leave; `null` for a swap that would be refused and for each after it.
+#[tauri::command]
+pub fn get_roles_after_substitutions(
+    state: State<'_, Arc<StateManager>>,
+    swaps: Vec<StagedSwap>,
+) -> Result<Vec<Option<engine::PlayerRole>>, String> {
+    live_roles_after_substitutions_service(&state, &swaps)
 }
 
 /// The side the user manages in the match in progress (`"Home"` or `"Away"`), or `null` when the
@@ -367,191 +348,18 @@ pub fn submit_press_conference_on(
     career: Career,
     answers: &[PressConferenceAnswer],
 ) -> Result<serde_json::Value, String> {
-    state
-        .update_game_for(career, |game| apply_press_conference(game, answers))
-        .and_then(|conference| conference)
-}
-
-/// Applies a press conference to the game: individual morale, squad morale, and the news article.
-///
-/// Every failure is resolved before the first mutation. `update_game` cannot roll back a closure
-/// that returns `Err`, so a check placed after a morale change would leave the squad's mood moved
-/// with no article to explain it.
-fn apply_press_conference(
-    game: &mut Game,
-    answers: &[PressConferenceAnswer],
-) -> Result<serde_json::Value, String> {
-    // One conference per game day. See `todays_article_id` for what a second one costs.
-    let (article_id, already_held) = todays_article_id(game);
-    if already_held {
-        return Err("be.error.liveMatch.pressConferenceAlreadyHeld".to_string());
-    }
-
-    // Who is speaking, and about which match — both taken from the game rather than from the
-    // caller. The team id, the team name and the whole scoreline used to arrive over IPC, so the
-    // article reported whatever it was handed: a result that never happened, filed under a club
-    // the manager does not manage, with that club's morale moved to match.
-    let user_team_id = user_team_id(game)?;
-    let user_team_name = game
-        .teams
-        .iter()
-        .find(|t| t.id == user_team_id)
-        .map(|t| t.name.clone())
-        .unwrap_or_else(|| user_team_id.clone());
-
-    // Every named player must be one the user actually manages, checked before anything moves.
-    // The morale effect below resolves a named player against the whole world, so a stale or
-    // mistaken id could praise an opposition striker into a better mood.
-    if first_player_outside_squad(
-        game,
-        &user_team_id,
-        answers.iter().map(|answer| answer.player_id.as_str()),
+    hold_press_conference(
+        state,
+        career,
+        answers,
+        |game, outcome| serde_json::json!({ "game": game, "morale_delta": outcome.morale_delta }),
     )
-    .is_some()
-    {
-        return Err("be.error.playerNotInSquad".to_string());
-    }
-
-    let (home_team_id, away_team_id, home_score, away_score) =
-        last_completed_match(game, &user_team_id).ok_or("be.error.liveMatch.noCompletedMatch")?;
-    let team_name = |id: &str| {
-        game.teams
-            .iter()
-            .find(|t| t.id == id)
-            .map(|t| t.name.clone())
-            .unwrap_or_else(|| id.to_string())
-    };
-    let home_team = team_name(&home_team_id);
-    let away_team = team_name(&away_team_id);
-
-    // Past this point nothing returns `Err` — see the note above.
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
-    let mut rng = game.rng_today("press-conference");
-
-    // Build news article from press conference answers
-    let mut quotes: Vec<String> = Vec::new();
-    let mut localized_quotes: Vec<LocalizedPressQuote> = Vec::new();
-    let mut morale_delta: i16 = 0;
-    let mut mentioned_player_ids: Vec<String> = Vec::new();
-
-    for answer in answers {
-        let rid = answer.response_id.as_str();
-        let text = answer.response_text.as_str();
-        let qid = answer.question_id.as_str();
-
-        let _ = &answer.question_text;
-
-        if !text.is_empty() {
-            quotes.push(format!("\"{}\"", text));
-            localized_quotes.push(LocalizedPressQuote {
-                key: answer.response_text_key.clone(),
-                fallback: text.to_string(),
-                params: answer.response_text_params.clone(),
-            });
-        }
-
-        // Track player mentions
-        if !answer.player_id.is_empty() {
-            mentioned_player_ids.push(answer.player_id.clone());
-        }
-
-        // Morale effects based on stable response identifiers.
-        match rid {
-            "humble" | "fair" | "positive" | "focused" | "grateful" | "patience" | "appreciate"
-            | "understand" => morale_delta += rng.random_range(1..=3),
-            "confident" | "ambitious" | "shared" => morale_delta += rng.random_range(2..=5),
-            "defiant" | "frustrated" => morale_delta += rng.random_range(-2..=2),
-            "curt" | "evasive" => morale_delta += rng.random_range(-3..=0),
-            "accept" | "detailed" | "apologize" => morale_delta += rng.random_range(0..=2),
-            "deflect" => morale_delta += rng.random_range(-1..=1),
-            "praise" => morale_delta += rng.random_range(3..=6),
-            "demanding" => morale_delta += rng.random_range(-2..=3),
-            _ => {}
-        }
-
-        // Player-focused question effects
-        if qid == "player_focus" && !answer.player_id.is_empty() {
-            let player_delta: i16 = match rid {
-                "praise" => rng.random_range(4..=8),
-                "demanding" => rng.random_range(-3..=4),
-                "deflect" => rng.random_range(-2..=1),
-                _ => rng.random_range(0..=3),
-            };
-            if let Some(p) = game.players.iter_mut().find(|p| p.id == answer.player_id) {
-                p.morale = apply_morale_change(p.morale, player_delta);
-            }
-        }
-    }
-
-    // Apply squad-wide morale effect
-    morale_delta = morale_delta.clamp(-8, 8);
-    if morale_delta != 0 {
-        for p in game.players.iter_mut() {
-            if p.team_id.as_deref() == Some(&user_team_id) {
-                p.morale = apply_morale_change(p.morale, morale_delta);
-            }
-        }
-    }
-
-    // Generate news article
-    let result_str = format!(
-        "{} {} - {} {}",
-        home_team, home_score, away_score, away_team
-    );
-    let headline_key = if quotes.is_empty() {
-        ("be.news.pressConference.headlinePostMatch",)
-    } else if rng.random::<bool>() {
-        ("be.news.pressConference.headlineManagerQuote",)
-    } else {
-        ("be.news.pressConference.headlinePressConf",)
-    }
-    .0;
-
-    let body_key = if quotes.len() > 1 {
-        ("be.news.pressConference.bodyMultiple",)
-    } else if quotes.len() == 1 {
-        ("be.news.pressConference.bodySingle",)
-    } else {
-        ("be.news.pressConference.bodyNone",)
-    }
-    .0;
-
-    let mut i18n_params = HashMap::new();
-    i18n_params.insert("team".to_string(), user_team_name);
-    i18n_params.insert("result".to_string(), result_str);
-    if !localized_quotes.is_empty() {
-        if let Ok(serialized_quotes) = serde_json::to_string(&localized_quotes) {
-            i18n_params.insert("quotesData".to_string(), serialized_quotes);
-        }
-        i18n_params.insert("quote".to_string(), quotes[0].trim_matches('"').to_string());
-    }
-
-    let article = domain::news::NewsArticle::new(
-        article_id,
-        String::new(),
-        String::new(),
-        String::new(),
-        today,
-        domain::news::NewsCategory::MatchReport,
-    )
-    .with_teams(vec![user_team_id])
-    .with_players(mentioned_player_ids)
-    .with_i18n(headline_key, body_key, "be.source.sportsDaily", i18n_params);
-
-    game.news.push(article);
-
-    Ok(serde_json::json!({
-        "game": game,
-        "morale_delta": morale_delta
-    }))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        apply_press_conference, apply_team_talk_internal, finish_live_match_internal,
-        PressConferenceAnswer,
-    };
+    use super::{apply_team_talk_internal, finish_live_match_internal, PressConferenceAnswer};
+    use crate::application::press_conference::apply_press_conference;
     use chrono::{TimeZone, Utc};
     use domain::league::{
         CompetitionFormat, CompetitionRules, CompetitionType, Fixture, FixtureCompetition,
@@ -1289,11 +1097,9 @@ mod tests {
         PressConferenceAnswer {
             question_id: question_id.to_string(),
             response_id: response_id.to_string(),
-            _response_tone: String::new(),
             response_text: "Something quotable".to_string(),
             response_text_key: String::new(),
             response_text_params: HashMap::new(),
-            question_text: "How was the game?".to_string(),
             player_id: player_id.to_string(),
         }
     }
@@ -1539,8 +1345,8 @@ mod tests {
 
     #[test]
     fn a_second_press_conference_on_the_same_day_is_rejected() {
-        // Both articles would carry `press_conf_<date>`, so the second is unreachable in a news
-        // list that selects by id — and the squad would take the morale swing twice.
+        // Both articles would carry the same id, so the second is unreachable in a news list that
+        // selects by id — and the squad would take the morale swing twice.
         let mut game = game_after_a_match();
         let answers = vec![press_answer("q1", "praise", "")];
         apply_press_conference(&mut game, &answers).expect("first conference applied");
@@ -1555,6 +1361,237 @@ mod tests {
         assert_eq!(game.news.len(), 1, "no second article");
         let morale_now: Vec<u8> = game.players.iter().map(|p| p.morale).collect();
         assert_eq!(morale_now, morale_after_first, "and no second morale swing");
+    }
+
+    const ALREADY_HELD: &str = "be.error.liveMatch.pressConferenceAlreadyHeld";
+
+    /// The career as a fresh reader of its save file has it.
+    fn saved_and_reloaded(game: &Game) -> Game {
+        let dir = tempfile::tempdir().expect("a saves folder");
+        let mut saves = db::save_manager::SaveManager::init(dir.path()).expect("save manager");
+        let save_id = saves.create_save(game, "Press").expect("saved");
+        saves.load_game(&save_id).expect("loaded")
+    }
+
+    /// The article a version before #1656 filed for `team_id`: its id is its date, and only its
+    /// scoreline tells which match it was about.
+    fn article_named_by_its_day(
+        date: &str,
+        team_id: &str,
+        result: &str,
+    ) -> domain::news::NewsArticle {
+        domain::news::NewsArticle::new(
+            format!("press_conf_{date}"),
+            String::new(),
+            String::new(),
+            String::new(),
+            date.to_string(),
+            domain::news::NewsCategory::MatchReport,
+        )
+        .with_teams(vec![team_id.to_string()])
+        .with_i18n(
+            "",
+            "",
+            "",
+            HashMap::from([("result".to_string(), result.to_string())]),
+        )
+    }
+
+    /// An older save of a club that beat team2 on 14 June and beat team3 on the 15th, scoring
+    /// `home_goals`, with a conference held on the 15th that reports `result`; loaded on the 16th.
+    fn older_save_with_a_match_on_each_day(home_goals: u8, result: &str) -> Game {
+        let mut game = game_after_a_match();
+        let mut second = game.competitions[0].fixtures[0].clone();
+        game.competitions[0].fixtures[0].date = "2025-06-14".to_string();
+        second.id = "fix3".to_string();
+        second.away_team_id = "team3".to_string();
+        second.result.as_mut().expect("played").home_goals = home_goals;
+        game.competitions[0].fixtures.push(second);
+        game.news
+            .push(article_named_by_its_day("2025-06-15", "team1", result));
+        let mut game = saved_and_reloaded(&game);
+        game.clock.advance_days(1);
+        game
+    }
+
+    /// Given an older save with matches on two days running, and a conference held on the second
+    ///       day that reports the first match's score
+    /// When it is loaded and a conference about the second match is held
+    /// Then it is accepted: the club had not spoken about that one
+    #[test]
+    fn an_older_saves_morning_conference_is_about_the_day_befores_match() {
+        let mut game = older_save_with_a_match_on_each_day(4, "Home FC 2 - 1 Away FC");
+
+        let held = apply_press_conference(&mut game, &[press_answer("q1", "humble", "")]);
+
+        assert_eq!(held.map(|_| ()), Ok(()));
+    }
+
+    /// Given the same save, but the conference reports the second match's score
+    /// When it is loaded and a conference about the second match is held
+    /// Then it is refused
+    #[test]
+    fn an_older_saves_evening_conference_is_about_that_days_match() {
+        let mut game = older_save_with_a_match_on_each_day(4, "Home FC 4 - 1 Third FC");
+
+        let held = apply_press_conference(&mut game, &[press_answer("q1", "humble", "")]);
+
+        assert_eq!(held.map(|_| ()), Err(ALREADY_HELD.to_string()));
+    }
+
+    /// Given the same save with both matches against one club and ending alike
+    /// When it is loaded and a conference about the second match is held
+    /// Then it is accepted: the article cannot tell which match it was about
+    #[test]
+    fn an_older_saves_conference_that_fits_two_matches_refuses_neither() {
+        let mut game = older_save_with_a_match_on_each_day(2, "Home FC 2 - 1 Away FC");
+        for fixture in &mut game.competitions[0].fixtures {
+            if fixture.id == "fix3" {
+                fixture.away_team_id = "team2".to_string();
+            }
+        }
+
+        let held = apply_press_conference(&mut game, &[press_answer("q1", "humble", "")]);
+
+        assert_eq!(held.map(|_| ()), Ok(()));
+    }
+
+    /// Given a manager who spoke about a match, whose career was saved and loaded
+    /// When the screen submits answers three days later, no other match having been played
+    /// Then they are refused: one conference about a match, whatever the day
+    #[test]
+    fn a_match_is_spoken_about_once_after_a_reload() {
+        let mut game = game_after_a_match();
+        let answers = [press_answer("q1", "praise", "")];
+        apply_press_conference(&mut game, &answers).expect("the first conference");
+        let mut game = saved_and_reloaded(&game);
+        game.clock.advance_days(3);
+        let morale = morale_snapshot(&game);
+        let state = StateManager::new();
+        state.set_game(game);
+
+        let refused =
+            super::submit_press_conference_on(&state, ofm_core::state::Career::Active, &answers)
+                .map(|_| ());
+
+        assert_eq!(refused, Err(ALREADY_HELD.to_string()));
+        let left = state.get_game(Game::clone).expect("a game");
+        assert_eq!(left.news.len(), 1);
+        assert_eq!(morale_snapshot(&left), morale);
+    }
+
+    /// Given a save from before #1656, whose conference article carries only the day it was held:
+    ///       the day of the latest match
+    /// When it is loaded and a conference is held the next day
+    /// Then it is refused
+    #[test]
+    fn an_older_saves_conference_counts_for_the_match_before_it() {
+        let mut game = game_after_a_match();
+        game.news.push(article_named_by_its_day(
+            "2025-06-15",
+            "team1",
+            "Home FC 2 - 1 Away FC",
+        ));
+        let mut game = saved_and_reloaded(&game);
+        game.clock.advance_days(1);
+
+        let result = apply_press_conference(&mut game, &[press_answer("q1", "praise", "")]);
+
+        assert_eq!(result.unwrap_err(), ALREADY_HELD);
+    }
+
+    /// Given a save from before #1656, whose last conference was held the day before the latest
+    ///       match
+    /// When it is loaded and a conference is held
+    /// Then it is accepted: that one was about an earlier match
+    #[test]
+    fn an_older_saves_conference_does_not_count_for_a_later_match() {
+        let mut game = game_after_a_match();
+        game.news.push(article_named_by_its_day(
+            "2025-06-14",
+            "team1",
+            "Home FC 2 - 1 Away FC",
+        ));
+        let mut game = saved_and_reloaded(&game);
+
+        apply_press_conference(&mut game, &[press_answer("q1", "praise", "")])
+            .expect("the match has not been spoken about");
+    }
+
+    /// Given a manager who spoke about a match
+    /// When the club plays again and they speak about that match
+    /// Then it is accepted, and its article has an id of its own
+    #[test]
+    fn the_next_match_is_worth_another_conference() {
+        let mut game = game_after_a_match();
+        let answers = [press_answer("q1", "humble", "")];
+        apply_press_conference(&mut game, &answers).expect("the first conference");
+        let mut next = game.competitions[0].fixtures[0].clone();
+        next.id = "fix3".to_string();
+        next.date = "2025-06-18".to_string();
+        game.competitions[0].fixtures.push(next);
+        game.clock.advance_days(3);
+
+        apply_press_conference(&mut game, &answers).expect("the second match's conference");
+
+        assert_eq!(game.news.len(), 2);
+        assert_ne!(game.news[0].id, game.news[1].id);
+    }
+
+    /// Given a manager who spoke for a club, with an article that names the match and with an
+    ///       older save's that names the day
+    /// When they take over the club they had just played, or one that played the same day
+    /// Then they can speak about the new club's match
+    #[test]
+    fn a_manager_who_changes_club_can_speak_about_the_new_clubs_match() {
+        let answers = [press_answer("q1", "humble", "")];
+        for new_club in ["team2", "team3"] {
+            for older_save in [false, true] {
+                let mut game = game_after_a_match();
+                let result = game.competitions[0].fixtures[0].result.clone();
+                game.competitions[0].fixtures[1].status = FixtureStatus::Completed;
+                game.competitions[0].fixtures[1].result = result;
+                if older_save {
+                    game.news.push(article_named_by_its_day(
+                        "2025-06-15",
+                        "team1",
+                        "Home FC 2 - 1 Away FC",
+                    ));
+                } else {
+                    apply_press_conference(&mut game, &answers).expect("the old club's");
+                }
+                game.manager.hire(new_club.to_string());
+
+                let held = apply_press_conference(&mut game, &answers).map(|_| ());
+
+                assert_eq!(held, Ok(()), "{new_club}, older save: {older_save}");
+            }
+        }
+    }
+
+    /// Given a submission that answers one question twice
+    /// When the conference is held
+    /// Then it is refused, and nothing moves or is filed
+    #[test]
+    fn a_question_answered_twice_is_refused() {
+        let mut game = game_after_a_match();
+        let morale = morale_snapshot(&game);
+
+        let result = apply_press_conference(
+            &mut game,
+            &[
+                press_answer("fans", "praise", ""),
+                press_answer("ahead", "ambitious", ""),
+                press_answer("fans", "praise", ""),
+            ],
+        );
+
+        assert_eq!(
+            result.unwrap_err(),
+            "be.error.liveMatch.pressQuestionAnsweredTwice"
+        );
+        assert_eq!(morale_snapshot(&game), morale);
+        assert!(game.news.is_empty());
     }
 
     #[test]
@@ -4251,6 +4288,100 @@ mod live_session_tests {
             status.players[&tired_id].condition,
             ofm_core::training::condition_status(76),
             "he was still Fresh after thirty minutes ({tired_condition}), so this proves nothing"
+        );
+    }
+
+    fn swap(off: &str, on: &str) -> crate::application::live_match::StagedSwap {
+        crate::application::live_match::StagedSwap {
+            player_off_id: off.to_string(),
+            player_on_id: on.to_string(),
+        }
+    }
+
+    /// Given the payload the screen sends (the same literal its service test asserts),
+    /// When it is read as the command's swaps,
+    /// Then both ids arrive: a field the command did not read would fail every request.
+    #[test]
+    fn the_swaps_arrive_as_the_screen_sends_them() {
+        let sent = r#"[{"playerOffId":"off1","playerOnId":"on1"},{"playerOffId":"off2","playerOnId":"on2"}]"#;
+
+        let swaps: Vec<crate::application::live_match::StagedSwap> =
+            serde_json::from_str(sent).expect("the screen's payload is the command's swaps");
+
+        assert_eq!(swaps.len(), 2);
+        assert_eq!(
+            (
+                swaps[1].player_off_id.as_str(),
+                swaps[1].player_on_id.as_str()
+            ),
+            ("off2", "on2")
+        );
+    }
+
+    /// Given a swap whose bench player is missing from the payload,
+    /// When it is read and the roles are asked,
+    /// Then it reaches the command as an empty id and gets the substitution's own refusal (no
+    /// role), not a request that fails to deserialize.
+    #[test]
+    fn a_swap_missing_a_field_gets_the_substitutions_own_refusal() {
+        let swaps: Vec<crate::application::live_match::StagedSwap> =
+            serde_json::from_str(r#"[{"playerOffId":"p2"}]"#).expect("a missing field defaults");
+        let state = state_with_live_match("live", true);
+
+        let roles = crate::application::live_match::live_roles_after_substitutions(&state, &swaps);
+
+        assert_eq!(swaps[0].player_on_id, "");
+        assert_eq!(roles, Ok(vec![None]));
+    }
+
+    /// Given the user's starter and a substitute on his bench,
+    /// When the role after the swap is asked,
+    /// Then the session answers a role and the match is left as it was.
+    #[test]
+    fn the_role_after_a_swap_is_asked_of_the_session_and_changes_nothing() {
+        let state = state_with_live_match("live", true);
+        let (side, before) = users_players_in_match(&state);
+
+        let roles = crate::application::live_match::live_roles_after_substitutions(
+            &state,
+            &[swap("p2", "p23")],
+        );
+
+        assert_eq!(roles, Ok(vec![Some(engine::PlayerRole::Standard)]));
+        let (_, after) = users_players_in_match(&state);
+        assert_eq!(after, before, "nothing was substituted on {side:?}");
+    }
+
+    /// Given a plan whose first swap names a starter the user does not have and whose second is
+    /// fine,
+    /// When the roles after the plan are asked,
+    /// Then neither has a role: the first would be refused, and a plan stops at its refusal.
+    #[test]
+    fn a_plan_with_a_refused_swap_has_no_role_from_it_on() {
+        let state = state_with_live_match("live", true);
+
+        assert_eq!(
+            crate::application::live_match::live_roles_after_substitutions(
+                &state,
+                &[swap("nobody", "p23"), swap("p2", "p23")]
+            ),
+            Ok(vec![None, None])
+        );
+    }
+
+    /// Given a match the user only watches,
+    /// When the role after a swap is asked,
+    /// Then there is no club of his: the no-live-match key.
+    #[test]
+    fn a_spectator_has_no_role_after_a_swap() {
+        let state = state_with_live_match("spectator", true);
+
+        assert_eq!(
+            crate::application::live_match::live_roles_after_substitutions(
+                &state,
+                &[swap("p2", "p23")]
+            ),
+            Err("be.error.noActiveLiveMatch".to_string())
         );
     }
 

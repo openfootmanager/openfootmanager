@@ -1,3 +1,5 @@
+pub mod channel_save_copy;
+pub mod channel_save_delete;
 pub mod club;
 pub mod contracts;
 pub mod custom_tactics;
@@ -19,7 +21,6 @@ pub mod settings;
 pub mod sim_lab;
 pub mod slices;
 pub mod squad;
-pub mod stable_save_copy;
 pub mod staff;
 pub mod stats;
 pub mod time;

@@ -19,6 +19,10 @@ vi.mock("../../hooks/useRatingTiers", async () => {
   const { cannedRatingTiersModule } = await import("../../test-utils/ratingTiers");
   return cannedRatingTiersModule();
 });
+vi.mock("../../hooks/useConditionBands", async () => {
+  const { cannedConditionBandsModule } = await import("../../test-utils/conditionBands");
+  return cannedConditionBandsModule();
+});
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
@@ -197,6 +201,23 @@ describe("PreMatchSetup opponent scout panel", () => {
     expect(control).toHaveAccessibleDescription("squad.pitchTokenTooltip");
   });
 
+  /**
+   * Given a home side at 100% condition and an opponent at 30%, which the backend calls fresh and
+   * exhausted
+   * When each side's pitch is shown
+   * Then the bars on its tokens are filled in its band's tone.
+   */
+  it("fills the pitch tokens' condition bars in the backend's bands", () => {
+    renderSetup(undefined, undefined, [
+      enginePlayer({ id: "a-t", name: "Away Tired", position: "Forward", condition: 30 }),
+    ]);
+    const fills = () => screen.getAllByTestId("pitch-token-condition-fill");
+
+    for (const fill of fills()) expect(fill).toHaveClass("bg-tone-good-solid");
+    fireEvent.click(screen.getByRole("button", { name: /Away FC/ }));
+    for (const fill of fills()) expect(fill).toHaveClass("bg-tone-low-solid");
+  });
+
   it("scouts the opponent squad on the Opponent tab", () => {
     renderSetup();
 
@@ -208,6 +229,21 @@ describe("PreMatchSetup opponent scout panel", () => {
     // The opponent scout panel lists the opponent's players by name.
     expect(screen.getByText("Away GK")).toBeTruthy();
     expect(screen.getByText("Away Fwd")).toBeTruthy();
+  });
+
+  /**
+   * Given an opponent at 72% condition
+   * When the manager opens the opponent's scout panel
+   * Then the percentage uses the backend's fair tone for the tiring band.
+   */
+  it("paints an opponent's condition in its backend band", () => {
+    renderSetup(undefined, undefined, [
+      enginePlayer({ id: "a-t", name: "Away Tired", position: "Forward", condition: 72 }),
+    ]);
+
+    fireEvent.click(screen.getByRole("button", { name: /Away FC/ }));
+
+    expect(screen.getByText("72%")).toHaveClass("text-tone-fair");
   });
 
   /**

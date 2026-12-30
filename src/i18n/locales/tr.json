@@ -347,6 +347,8 @@
       "emptyTitle": "Henüz kulüp seçilmedi",
       "emptyHint": "Kadrosunu, bütçelerini ve yönetimin beklentisini görmek için listeden bir kulüp seçin.",
       "boardExpects": "Yönetim bekliyor",
+      "boardExpectsDetail": "İlk {{position}} ya da {{points}} lig puanı",
+      "boardExpectsPointsDetail": "{{points}} lig puanı",
       "transferBudget": "Transfer bütçesi",
       "wageBudget": "Maaş bütçesi",
       "balance": "Bakiye",
@@ -365,7 +367,8 @@
       "continental": "Kıtasal turnuvalara katılma mücadelesi",
       "topHalf": "Puan tablosunun üst yarısı",
       "midTable": "Orta sıralar",
-      "survival": "Küme düşmekten kaçınma"
+      "survival": "Küme düşmekten kaçınma",
+      "points": "Puan hedefi"
     },
     "failedToSelectTeam": "Takım seçilemedi: {{error}}",
     "homeRegion": "Ana Bölge",
@@ -757,7 +760,6 @@
     "dragHint": "Yedek oyuncuları sahaya sürükleyin veya ilk 11 oyuncularını yuvalar arasında değiştirin.",
     "benchDragHint": "Oyuncuları doğrudan sahaya sürüklemek için yedek listesini kullanın.",
     "dragToPitch": "Sahaya sürükle",
-    "filterPlayers": "Oyuncu adı veya pozisyona göre filtrele",
     "noBenchMatches": "Mevcut filtrelerle eşleşen yedek oyuncu yok.",
     "noLineupMatches": "Mevcut filtrelerle eşleşen ilk 11 oyuncusu yok.",
     "playStyleImpactTitle": "Bu neyi değiştirir",
@@ -1363,6 +1365,7 @@
   "hallOfFameWorld": {
     "title": "Şöhretler Müzesi",
     "subtitle": "Emekli efsaneler ve geçmiş şampiyonlar",
+    "ranking": "Sıralama",
     "legends": "Emekli Efsaneler",
     "pastChampions": "Geçmiş Şampiyonlar",
     "worldCupChampions": "Dünya Kupası Şampiyonları",
@@ -1385,7 +1388,9 @@
   "boardObjectives": {
     "objective": {
       "LeaguePosition": "İlk {{target}} içinde bitir",
+      "LeaguePoints": "En az {{target}} lig puanına ulaş",
       "Wins": "En az {{target}} maç kazan",
+      "WinsMilestone": "Kilometre taşı: {{target}} lig galibiyeti",
       "GoalsScored": "En az {{target}} gol at",
       "FinancialStability": "Maaş harcamalarını bütçenin %{{target}}'i veya altında tut"
     }
@@ -2277,69 +2282,11 @@
     "yellowCards": "Sarı Kart",
     "bench": "Yedek Kulübesi",
     "substitutions": "Oyuncu Değişiklikleri",
-    "substitutionsTitle": "Oyuncu Değişiklikleri",
     "subsUsed": "{{used}}/{{max}} kullanıldı",
-    "allSubsUsed": "Tüm oyuncu değişiklikleri kullanıldı",
-    "selectPlayerOff": "Oyundan çıkacak oyuncuyu seç",
-    "takingOff": "Çıkan oyuncu: {{name}}",
-    "selectReplacement": "Yedek kulübesinden yerini alacak oyuncuyu seç",
-    "selectToTakeOff": "Çıkarmak için seç",
-    "clearReplacementSelection": "Değişikliği temizle",
-    "selectReplacementMenu": "Oyuna girecek oyuncuyu seç",
-    "selectPlayerToTakeOffFirst": "Önce çıkacak oyuncuyu seçin",
     "selectForSwap": "Takas için seç",
     "swapWithSelectedStarter": "Seçili as oyuncuyla değiştir",
-    "benchPlayers": "Yedek oyuncular",
-    "recommendedPlan": "Önerilen plan",
-    "recommendedChanges": "Önerilen değişiklikler",
-    "noRecommendedChanges": "Henüz öne çıkan bir değişiklik yok.",
-    "quickTacticalTweaks": "Hızlı taktik ayarları",
-    "selectBenchToCompare": "Karşılaştırmak için bir yedek oyuncu seç",
-    "confirmSubstitution": "Değişikliği onayla",
-    "queueSubstitution": "Kuyruğa ekle",
-    "queuedSubstitutions": "Sıradaki oyuncu değişiklikleri",
-    "confirmAllSubstitutions": "Tümünü onayla ({{count}})",
-    "confirmSubstitutions": "{{count}} değişikliği onayla",
-    "removeQueuedSubstitution": "{{off}} → {{on}} değişikliğini kuyruktan kaldır",
-    "alreadyQueued": "Zaten bir oyuncu değişikliği için sırada",
-    "substitutionsPartlyMade": "{{total}} değişiklikten {{applied}} tanesi yapıldı",
-    "substitutionRefused": "Oyuncu değişikliği reddedildi: {{off}} yerine {{on}}. {{reason}}",
     "roleFor": "{{player}} oyuncusunun rolü",
-    "roleChangeRefused": "{{player}} oyuncusunun rolü değiştirilemedi. {{reason}}",
-    "noBenchAvailable": "Uygun yedek oyuncu yok",
-    "history": "Geçmiş",
     "player": "Oyuncu",
-    "fitness": "Kondisyon",
-    "roleFit": "Rol uyumu",
-    "fitExact": "Tam",
-    "fitAdjusted": "Uyarlanmış",
-    "subRecommendationReasons": {
-      "low-fitness": "Düşük kondisyon",
-      "yellow-risk": "Kart riski",
-      "fresh-legs": "Dinç oyuncu",
-      "upgrade": "Kalite artışı",
-      "role-match": "Rol uyumu",
-      "attacking-boost": "Hücum hamlesi",
-      "defensive-cover": "Savunma önlemi"
-    },
-    "subScenario": {
-      "steady": {
-        "title": "Sakin Yönetim",
-        "description": "Henüz oyunu zorlamaya gerek yok. Temiz enerji kazanımlarına ve birebir değişikliklere öncelik verin."
-      },
-      "protect-lead": {
-        "title": "Üstünlüğü Koru",
-        "description": "Öncelik kontrol ve savunma güvenliği. Şu anda en önemlisi dinç oyuncular ve daha güvenli profiller."
-      },
-      "find-winner": {
-        "title": "Galibiyeti Zorla",
-        "description": "Maç hâlâ alınabilir. Daha dinç ayaklar ve daha agresif seçenekler arayın."
-      },
-      "chase-goal": {
-        "title": "Gol Peşinde Koş",
-        "description": "Ekstra tehdide ihtiyacınız var. Hücum enerjisine, riske ve tempoyu değiştirebilecek oyunculara öncelik verin."
-      }
-    },
     "halfTime": "Devre Arası",
     "ht": "İY",
     "extraTimeHalfTime": "Uzatma Devre Arası",
@@ -2927,7 +2874,6 @@
     "freekickGoals": "Serbest Vuruşlar",
     "penaltyGoals": "Penaltılar",
     "changeRole": "Rol Değiştir",
-    "playerRoles": "Oyuncu Rolleri",
     "yourResult": "Sizin Sonucunuz",
     "continue": "Devam Et",
     "notableUpset": "Dikkat Çeken Sürpriz",
@@ -2938,7 +2884,10 @@
     "resume": "Devam et",
     "pausedResumesAt": "Duraklatıldı · {{speed}} hızında sürecek",
     "playingAt": "{{speed}} hızında oynanıyor",
-    "spaceKey": "Boşluk"
+    "spaceKey": "Boşluk",
+    "shapeNotChanged": "Değiştirilmedi: {{reason}}",
+    "firstHalfSummary": "İlk yarı",
+    "matchSoFar": "Maç şimdiye kadar"
   },
   "endOfSeason": {
     "seasonComplete": "Sezon Tamamlandı",
@@ -3084,7 +3033,8 @@
         "playerAlreadySubstitutedOff": "Oyuncu zaten oyundan alınmış",
         "playerNotOnBench": "Oyuncu yedek kulübesinde değil",
         "playerNotInStartingXi": "Oyuncu ilk 11'de değil",
-        "pressConferenceAlreadyHeld": "Bugün zaten bir basın toplantısı düzenlediniz",
+        "pressConferenceAlreadyHeld": "Bu maç hakkında zaten bir basın toplantısı düzenlediniz",
+        "pressQuestionAnsweredTwice": "Basın toplantısındaki her soru yalnızca bir kez yanıtlanabilir",
         "noCompletedMatch": "Takımınız için tamamlanmış bir maç bulunamadı"
       },
       "teamTalk": {
@@ -3218,12 +3168,12 @@
         "writeFailed": "Kayıt dizini güncellenemedi."
       },
       "saveCopy": {
-        "sourceInUse": "Kararlı sürüm bu kariyeri tam o sırada kaydediyordu, bu yüzden kariyer yerinde bırakıldı.",
-        "copyFailed": "Bu kariyer nightly sürümünün klasörüne kopyalanamadı.",
+        "sourceInUse": "Oyunun diğer sürümü bu kariyeri tam o sırada kaydediyordu, bu yüzden kariyer yerinde bırakıldı.",
+        "copyFailed": "Bu kariyer bu sürümün kayıt klasörüne kopyalanamadı.",
         "unreadable": "Bu dosya oyunun okuyabildiği bir kayıt değil.",
         "developmentBuild": "Bu kaydın yapısı bu sürümün bildiği hiçbir sürümle eşleşmiyor; bir geliştirme sürümünden gelmiş ya da bozulmuş olabilir. Güvenle kopyalanamadığı için yerinde bırakıldı.",
         "legacyFormat": "Bu kayıt, bu sürümün okuyamadığı eski bir ön sürüm biçimini kullanıyor, bu yüzden kopyalanamıyor. Yerinde bırakıldı.",
-        "busy": "Nightly sürümünün başka bir penceresi bu kariyerleri zaten kopyalıyor. Orada bitmesini bekle.",
+        "busy": "Bu sürümün başka bir penceresi bu kariyerleri zaten kopyalıyor. Orada bitmesini bekle.",
         "answerNotRecorded": "Yanıtın kaydedilemedi. Yeniden dene."
       },
       "finance": {
@@ -3416,7 +3366,10 @@
       },
       "boardObjectives": {
         "subject": "Sezon {{season}} — Yönetim Hedefleri",
-        "body": "Yönetim bu sezon için aşağıdaki hedefleri belirledi:\n\n1. İlk {{expectedPos}} içinde bitir\n2. En az {{winTarget}} maç kazan\n3. En az {{goalsTarget}} gol at\n4. Maaş harcamalarını bütçenin %{{financeTarget}}'i veya altında tut\n\nBu hedeflere ulaşmak, yönetimin size olan güvenini artıracaktır. Beklentilerin karşılanmaması bütçe kesintilerine veya başka sonuçlara yol açabilir."
+        "body": "Yönetim bu sezon için aşağıdaki hedefleri belirledi:\n\n1. İlk {{expectedPos}} içinde bitir\n2. En az {{winTarget}} maç kazan\n3. En az {{goalsTarget}} gol at\n4. Maaş harcamalarını bütçenin %{{financeTarget}}'i veya altında tut\n\nBu hedeflere ulaşmak, yönetimin size olan güvenini artıracaktır. Beklentilerin karşılanmaması bütçe kesintilerine veya başka sonuçlara yol açabilir.",
+        "mandateBody": "Yönetim bu sezon için beklentilerini belirledi:\n\n1. Ligi ilk {{expectedPos}} içinde bitir ya da en az {{pointsTarget}} lig puanına ulaş. İkisinden biri yönetimin beklentilerini karşılar.\n2. Maaş harcamalarını bütçenin %{{financeTarget}} seviyesinde ya da altında tut.\n\nYönetim ayrıca yaklaşık {{winTarget}} lig galibiyeti görmek istiyor. Bu bir talep değil, bir kilometre taşı.\n\nBu hedeflere ulaşmak yönetimin sana olan güvenini artıracak. Beklentilerin karşılanmaması bütçe kesintilerine veya başka sonuçlara yol açabilir.",
+        "pointsBody": "Yönetim bu sezon için beklentilerini belirledi:\n\n1. En az {{pointsTarget}} lig puanına ulaş.\n2. Maaş harcamalarını bütçenin %{{financeTarget}} seviyesinde ya da altında tut.\n\nYönetim ayrıca yaklaşık {{winTarget}} lig galibiyeti görmek istiyor. Bu bir talep değil, bir kilometre taşı.\n\nBu hedeflere ulaşmak yönetimin sana olan güvenini artıracak. Beklentilerin karşılanmaması bütçe kesintilerine veya başka sonuçlara yol açabilir.",
+        "remainingBody": "Bu sezon {{games}} lig maçı kala göreve geliyorsun. Yönetim seni devraldığın puan durumundan sorumlu tutmayacak. Kulübü şu anki {{pointsSoFar}} puandan en az {{pointsTarget}} lig puanına taşımanı istiyor.\n\nAyrıca maaş harcamalarını bütçenin %{{financeTarget}} seviyesinde ya da altında tut. Sezon sonuna kadar yaklaşık {{winTarget}} lig galibiyeti yönetimi memnun eder; bu bir talep değil, bir kilometre taşı."
       },
       "financeCritical": {
         "subject": "ACİL: Kulüp Borçta",
@@ -3434,6 +3387,10 @@
         "subject": "Yönetim Değerlendirmesi — Finansal Baskı",
         "bodyWarning": "Yönetim, kulübün mali durumundan endişe duymaya devam ediyor. Yönetiminize olan güven bu hafta {{penalty}} puan düştü.\n\nSabır iyice tükenmeden maaş dengesini ve kısa vadeli nakit görünümünü iyileştirmeniz gerekiyor.",
         "bodyCritical": "Yönetim, kulübün kötüleşen mali durumunu değerlendirdi ve yönetiminize olan güven bu hafta {{penalty}} puan düştü.\n\nNakit rezervleri ve maaş taahhütleri artık kritik durumda. Derhal düzeltici adımlar bekleniyor."
+      },
+      "wageBudgetTrimmed": {
+        "subject": "Yönetim Değerlendirmesi — Maaş Bütçesi Güncellendi",
+        "body": "Kulübün son bir yıldaki gelirleri haftada {{incomeSupports}} tutarında bir maaş bütçesini destekliyor. Bu yüzden yönetim, kulübün maaş bütçesini haftada {{previousWageBudget}} tutarından {{wageBudget}} tutarına çekti. Maaş bütçesi kulübün gelirleriyle uyumlu hale gelene kadar bütçeyi her sezon en fazla onda bir oranında düşürecek."
       },
       "financeLevers": {
         "subject": "Kulüp için toparlanma seçenekleri açıldı",
@@ -3459,7 +3416,12 @@
           "champion": "Tebrikler! {{team}} lig şampiyonu! Ne inanılmaz bir başarı.\n\nYönetim performansınızdan son derece memnun. Sezonu {{points}} puanla tamamladınız.\n\nGelecek sezon şampiyonluğu savunmayı dört gözle bekliyoruz.",
           "topFour": "{{team}} için sağlam bir sezon. Sezonu {{points}} puanla {{position}}. sırada bitirdiniz.\n\nYönetim bu sezondan memnun. Gelecek sezon şampiyonluğa oynayalım.",
           "midTable": "{{team}} sezonu {{points}} puanla {{position}}. sırada tamamladı.\n\nOrta sıra bir bitiş. Yönetim gelecek sezon gelişme bekliyor. Daha rekabetçi olmamız gerekiyor.",
-          "lowerHalf": "{{team}} için hayal kırıklığı yaratan bir sezon. Sezonu yalnızca {{points}} puanla {{position}}. sırada bitirmek beklentilerin altında.\n\nYönetim endişeli. Gelecek sezon ciddi bir gelişme gerekli; aksi hâlde konumunuz sorgulanabilir."
+          "lowerHalf": "{{team}} için hayal kırıklığı yaratan bir sezon. Sezonu yalnızca {{points}} puanla {{position}}. sırada bitirmek beklentilerin altında.\n\nYönetim endişeli. Gelecek sezon ciddi bir gelişme gerekli; aksi hâlde konumunuz sorgulanabilir.",
+          "met": "{{team}} sezonu {{points}} puanla {{position}}. sırada tamamladı.\n\nYönetimin bu sezon için belirlediği hedefe ulaştınız. Yönetim çalışmalarınızdan memnun ve gelecek sezonu sabırsızlıkla bekliyor.",
+          "metSinceTakeover": "{{team}} sezonu {{points}} puanla {{position}}. sırada tamamladı.\n\nGöreve geldiğinizden beri yönetimin sizden istediği puanları topladınız. Yönetim memnun ve gelecek sezonu sabırsızlıkla bekliyor.",
+          "nearMiss": "{{team}} sezonu {{points}} puanla {{position}}. sırada tamamladı.\n\nYönetimin hedefinin az farkla gerisinde kalındı. Yönetim bunu size yüklemeyecek, ancak gelecek sezon hedefe ulaşılmasını bekliyor.",
+          "missed": "{{team}} için hayal kırıklığı yaratan bir sezon. {{points}} puanla {{position}}. sırada bitirmek, yönetimin belirlediği hedefin gerisinde kalıyor.\n\nYönetim endişeli. Gelecek sezon belirgin bir gelişme gerekecek, aksi halde göreviniz gözden geçirilebilir.",
+          "missedSinceTakeover": "{{team}} sezonu {{points}} puanla {{position}}. sırada tamamladı.\n\nGöreve geldiğinizden beri takım, yönetimin istediği puanların gerisinde kaldı. Yönetim endişeli ve gelecek sezon belirgin bir gelişme bekliyor."
         }
       },
       "promotion": {
@@ -3859,11 +3821,15 @@
       },
       "boardWarning": {
         "subject": "Yönetim Endişesi — Performans Değerlendirmesi",
-        "body": "Yönetim, {{team}} kulübündeki son sonuçlardan giderek daha fazla endişe duyuyor. Yakın gelecekte bir düzelme olmazsa konumunuz ciddi şekilde sorgulanacak."
+        "body": "Yönetim, {{team}} kulübündeki son sonuçlardan giderek daha fazla endişe duyuyor. Yakın gelecekte bir düzelme olmazsa konumunuz ciddi şekilde sorgulanacak.",
+        "bodyFinances": "Yönetim, {{team}} kulübünün mali durumundan giderek daha fazla endişe duyuyor. Kulübün mali durumu yakın zamanda düzelmezse göreviniz ciddi şekilde gözden geçirilecek.",
+        "bodyBoth": "Yönetim, {{team}} kulübünün son sonuçlarından ve mali durumundan giderek daha fazla endişe duyuyor. Yakın zamanda bir iyileşme olmazsa göreviniz ciddi şekilde gözden geçirilecek."
       },
       "boardFinalWarning": {
         "subject": "Son Uyarı — Derhal Düzelme Gerekli",
-        "body": "Bu son uyarınız. {{team}} yönetiminin mevcut sonuç serisine karşı sabrı tükendi. Derhal ve belirgin bir düzelme olmazsa konumunuzu gözden geçirmekten başka seçeneğimiz kalmayacak."
+        "body": "Bu son uyarınız. {{team}} yönetiminin mevcut sonuç serisine karşı sabrı tükendi. Derhal ve belirgin bir düzelme olmazsa konumunuzu gözden geçirmekten başka seçeneğimiz kalmayacak.",
+        "bodyFinances": "Bu son uyarınız. {{team}} yönetimi kulübün mali durumu konusunda sabrını yitirdi. Derhal ve belirgin bir iyileşme olmazsa görevinizi yeniden değerlendirmekten başka seçeneğimiz kalmayacak.",
+        "bodyBoth": "Bu son uyarınız. {{team}} yönetimi hem mevcut sonuçlar hem de kulübün mali durumu konusunda sabrını yitirdi. Derhal ve belirgin bir iyileşme olmazsa görevinizi yeniden değerlendirmekten başka seçeneğimiz kalmayacak."
       },
       "boardFired": {
         "subject": "Görevden Alma Bildirimi — {{team}}",
@@ -4138,7 +4104,9 @@
       "fallbackLeagueName": "Varsayılan Lig"
     },
     "save": {
-      "defaultName": "{{manager}} Kariyeri"
+      "defaultName": "{{manager}} Kariyeri",
+      "copiedFromNightly": "{{name}} (nightly sürümü, {{played}})",
+      "copiedFromStable": "{{name}} (kararlı sürüm, {{played}})"
     },
     "warning": {
       "package": {
@@ -4148,7 +4116,10 @@
         "patchClubRefsUnverified": "Bu yama, kendisinin tanımlamadığı kulüplerden söz ediyor. Tek başına, temel veri tabanındaki kulüpleri hatalardan ayıramaz; bu yüzden burada denetlenmediler. Oyun, yama temeline yığıldığında bunları denetler.",
         "namePoolIncomplete": "{{country}} için isim havuzunda ad var ama soyadı yok ya da soyadı var ama ad yok, bu yüzden kullanılmıyor: {{country}} oyuncuları oyunun kendi isimlerini alır. İkisini de girin.",
         "unusedAsset": "Varlık {{asset}} hiçbir kulüp, oyuncu, turnuva veya paketin kendisi tarafından kullanılmıyor ancak pack onu yine de içerecek. Onu kaldırın ya da bir yerden ona işaret edin.",
-        "assetScanIncomplete": "{{asset}} altındaki tüm dosyalar listelenemedi, bu nedenle kullanılmayan varlıkların tümü bildirilmeyebilir."
+        "assetScanIncomplete": "{{asset}} altındaki tüm dosyalar listelenemedi, bu nedenle kullanılmayan varlıkların tümü bildirilmeyebilir.",
+        "fieldOutsideItems": "Oyun, \"items\" listesinin dışındaki \"{{field}}\" alanını yok sayar. Alan bir kayda aitse onu ilgili kaydın içine taşıyın.",
+        "unknownField": "Oyun \"{{field}}\" alanını tanımıyor, bu yüzden yok sayıyor. Adını düzeltin ya da alanı kaldırın. Etkilenen kayıt sayısı: {{entities}}.",
+        "unknownFieldSuggestion": "Oyun \"{{field}}\" alanını tanımıyor, bu yüzden yok sayıyor. Demek istediğiniz \"{{suggestion}}\" olabilir mi? Etkilenen kayıt sayısı: {{entities}}."
       }
     }
   },
@@ -4738,6 +4709,8 @@
     "describeTitle": "Hata bildir",
     "describeIntro": "Neyin ters gittiğini anlat. Günlüklerin ve oyun bilgilerin otomatik olarak eklenir. Hiçbir şey kaydedilmeden önce tam listeyi göreceksin.",
     "previewTitle": "Neler gönderilecek",
+    "previewFailed": "Bu önizlemenin bir kısmı okunamadı, bu yüzden eksik. Tekrar dene.",
+    "previewReading": "Gönderilecekler okunuyor…",
     "previewIntro": "Aşağıdakilerin hepsi, başka bir şey değil. Nereye kaydedeceğini seçene kadar hiçbir şey bu bilgisayardan çıkmaz.",
     "doneTitle": "Rapor kaydedildi",
     "doneIntro": "Hata formu tarayıcında açıldı ve cevapların çoktan dolduruldu.",
@@ -4761,6 +4734,10 @@
     "itemSetup": "Sistemin",
     "itemLogs": "Son günlük dosyaların",
     "itemLogsDesc": "Kişisel klasörün ve kullanıcı adın kaydetmeden önce kaldırılır; sistem bildiriyorsa bilgisayar adın da kaldırılır.",
+    "detailScreen": "Ekran",
+    "detailLogFolder": "Günlük klasörü",
+    "detailUnreadableRecords": "Kayıt dosyasında okunamayan kayıtlar (yalnızca konumları)",
+    "sizeLabel": "Boyut",
     "itemCrash": "Son oturumundan bir çökme",
     "itemCrashDesc": "Son oturumunda bir şey çöktüğü için eklendi.",
     "optionalHeading": "İstersen ekle — varsayılan olarak kapalı",
@@ -4806,22 +4783,49 @@
     "onceOnly": "Reddedersen ya da bir kariyer kopyalandığında bu soru bir daha sorulmaz. O zamana kadar, kararlı sürümde bu sürümün alabileceği kariyerler oldukça bu teklif yeniden gelebilir.",
     "copyableHeading": "Kopyalanacak kariyerler",
     "newerHeading": "Daha yeni bir sürümle oluşturuldu, yerinde bırakıldı",
+    "playedSinceHeading": "Zaten kopyalanmış kariyerlerin daha yeni kopyaları: her biri yeni bir kariyer olarak gelir, buradaki olduğu gibi kalır",
     "unreadableHeading": "Okunamadı, yerinde bırakıldı",
     "copy": "Kariyerleri kopyala",
     "decline": "Hayır, kopyalama",
     "copying": "Kopyalanıyor…",
     "doneTitle": "Kopyalama tamamlandı",
     "copiedHeading": "Kopyalandı",
+    "copiedAsNewHeading": "Yeni kariyer olarak kopyalandı",
     "alreadyHereHeading": "Zaten burada",
     "failedHeading": "Kopyalanmadı",
     "failedTitle": "Kariyerler kopyalanamadı",
     "done": "Tamam",
     "settingLabel": "Kararlı sürümden kariyer kopyala",
-    "settingDesc": "Kararlı sürümdeki kariyerleri bu nightly sürümüne kopyala. Kararlı sürümde hiçbir şey değişmez ve burada zaten olan kariyerler yeniden kopyalanmaz.",
+    "settingDesc": "Kararlı sürümdeki kariyerleri bu nightly sürümüne kopyala. Kararlı sürümde hiçbir şey değişmez. Burada zaten olan bir kariyer, yalnızca o zamandan beri kararlı sürümde oynandıysa yeniden kopyalanır ve buradakinin yanına yeni bir kariyer olarak gelir.",
     "settingAction": "İncele",
     "settingsTitle": "Kararlı sürümden kariyer kopyala",
     "settingsBody": "Kararlı sürümdeki bu kariyerler bu nightly sürümüne kopyalanabilir. Kararlı sürümün kendi kayıtları olduğu yerde kalır.",
-    "nothingToCopy": "Kararlı sürümde bu sürümün alabileceği bir kariyer yok."
+    "nothingToCopy": "Kararlı sürümde bu sürümün alabileceği bir kariyer yok.",
+    "lastPlayed": "Orada en son {{date}} tarihinde oynandı"
+  },
+  "nightlySaveCopy": {
+    "title": "Kariyerlerini nightly sürümünden getirmek ister misin?",
+    "body": "Nightly sürümü kayıtlarını bu sürümünkilerden ayrı tutar. Bu sürümün açabileceği kariyerleri var ve onlarla devam edebilmen için buraya kopyalanabilirler. Nightly sürümünün kendi kayıtları olduğu yerde kalır.",
+    "onceOnly": "Reddedersen ya da bir kariyer kopyalandığında bu soru bir daha sorulmaz. O zamana kadar, nightly sürümünde bu sürümün alabileceği kariyerler oldukça bu teklif yeniden gelebilir.",
+    "settingLabel": "Nightly sürümünden kariyer kopyala",
+    "settingDesc": "Nightly sürümündeki kariyerleri bu sürüme kopyala. Nightly sürümünde hiçbir şey değişmez. Burada zaten olan bir kariyer, yalnızca o zamandan beri nightly sürümünde oynandıysa yeniden kopyalanır ve buradakinin yanına yeni bir kariyer olarak gelir.",
+    "settingsTitle": "Nightly sürümünden kariyer kopyala",
+    "settingsBody": "Nightly sürümündeki bu kariyerler bu sürüme kopyalanabilir. Nightly sürümünün kendi kayıtları olduğu yerde kalır.",
+    "nothingToCopy": "Nightly sürümünde bu sürümün alabileceği bir kariyer yok."
+  },
+  "channelSaveDelete": {
+    "labelNightly": "Nightly sürümünde daha ileride olan kariyerler",
+    "labelStable": "Kararlı sürümde daha ileride olan kariyerler",
+    "descNightly": "Bu kariyerler iki sürüm arasında kopyalandığından beri onları burada değil, nightly sürümünde oynamaya devam ettiniz, bu yüzden buradakiler geride. Burada birini silebilirsiniz; nightly sürümü kendi kopyasını tutar.",
+    "descStable": "Bu kariyerler iki sürüm arasında kopyalandığından beri onları burada değil, kararlı sürümde oynamaya devam ettiniz, bu yüzden buradakiler geride. Burada birini silebilirsiniz; kararlı sürüm kendi kopyasını tutar.",
+    "playedOn": "Burada en son {{here}}, orada {{there}} tarihinde oynandı",
+    "delete": "Burada sil",
+    "deleteLabel": "{{name}} kariyerini burada sil",
+    "confirm": "{{name}} bu sürümden silinsin mi? Diğer sürümdeki kopya kalır ve bu işlem geri alınamaz.",
+    "confirmDelete": "Sil",
+    "deleted": "{{name}} burada silindi.",
+    "stillOpen": "{{name}} açık olduğu için kalıyor. Önce kariyerden çıkın.",
+    "notPlayedOnThere": "{{name}} kalıyor: artık diğer sürümün gerisinde değil."
   },
   "clubRating": {
     "label": "Kulüp OVR"
@@ -4852,6 +4856,7 @@
     "toStableAction": "Kararlı sürümü al",
     "toStableTitle": "Kararlı sürüm alınsın mı?",
     "toStableWarning": "Bu nightly sürümünde kaydedilen bir kariyer, kararlı sürümün açamayacağı kadar yeni olabilir. Bu nightly sürümü ve kariyerleri olduğu gibi kalır.",
+    "savesFollow": "Buradaki kariyerlerin burada kalır. Diğer sürüm açabildiklerini kendi Ayarlar bölümünden kopyalayabilir ve açılırken bunu teklif edebilir.",
     "install": "İndir ve kur",
     "switching": "İndiriliyor. Bu birkaç dakika sürebilir.",
     "installerStarted": "Kurulum programı açık. Bitirmek için adımlarını izle. Bu sürüm çalışmaya devam eder ve kariyerleri burada kalır.",
@@ -4859,5 +4864,37 @@
     "alreadyInstalled": "Diğer sürüm zaten bununla aynı klasörde. Hiçbir şey değiştirilmedi.",
     "noNightlyYet": "Henüz kurulacak bir nightly sürümü yok. İndirme sayfası mevcut olanları listeler.",
     "noNewerStableYet": "Henüz bu nightly sürümünden daha yeni bir kararlı sürüm yok."
+  },
+  "substitutions": {
+    "pitchLabel": "Sahadaki oyuncular",
+    "knockAt": "Darbe aldı, {{minute}}′",
+    "replacedBy": "Yerine {{name}} girer",
+    "onThePitch": "Sahada",
+    "pressPlayerHint": "Burada veya sahada bir oyuncu seçin",
+    "chooseWhoComesOff": "Önce kimin çıkacağını seçin",
+    "staged": "Beklemede",
+    "alreadyOff": "Zaten oyundan alındı",
+    "changesTitle": "Değişiklikler",
+    "stagedCount": "Beklemede: {{count}}",
+    "leftAfter": "Bunlardan sonra kalan değişiklik hakkı: {{count}}",
+    "appliedOf": "{{total}} değişiklikten {{applied}} tanesi uygulandı.",
+    "leaveTitle": "Onaylanmamış değişiklikler: {{count}}",
+    "confirmAndClose": "Onayla ve kapat",
+    "discard": "Vazgeç",
+    "keepEditing": "Düzenlemeye devam et",
+    "removeChange": "Değişikliği kaldır: {{change}}",
+    "discardAll": "Hepsinden vazgeç",
+    "confirmCount": "Onayla ({{count}})",
+    "nothingStaged": "Henüz bir şey beklemede değil",
+    "tabPlayers": "Oyuncular",
+    "tabShape": "Diziliş",
+    "noSubsLeft": "Değişiklik hakkı kalmadı",
+    "appliesNow": "Hemen uygulanır",
+    "previewTitle": "Önizleme",
+    "roleComingOff": "Çıkıyor, bu yüzden rolü değiştirilemez",
+    "roleOnComingOn": "Oyuna girince rol: {{role}}",
+    "otherLine": "Başka hat",
+    "moraleColumn": "Moral",
+    "moraleValue": "Moral {{value}}"
   }
 }

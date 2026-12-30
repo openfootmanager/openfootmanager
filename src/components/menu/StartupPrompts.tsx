@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 
 import { CrashReportPrompt } from "../diagnostics/CrashReportPrompt";
-import { StableSaveCopyPrompt } from "./StableSaveCopyPrompt";
+import { ChannelSaveCopyPrompt } from "./ChannelSaveCopyPrompt";
 import { UpdatePrompt } from "./UpdatePrompt";
 
 interface StartupPromptsProps {
@@ -37,7 +37,7 @@ export function StartupPrompts({
     <>
       <CrashReportPrompt onReport={onReport} onSettled={settleCrashPrompt} suspended={suspended} />
       {crashPromptSettled && !saveCopySettled && !suspended && (
-        <StableSaveCopyPrompt onCopied={onSavesCopied} onSettled={settleSaveCopy} />
+        <ChannelSaveCopyPrompt onCopied={onSavesCopied} onSettled={settleSaveCopy} />
       )}
       {/* Kept mounted through a suspension: the backend looks for an update once per launch, so a
           remount would find nothing left to offer. */}

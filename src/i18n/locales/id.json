@@ -347,6 +347,8 @@
       "emptyTitle": "Belum ada klub terpilih",
       "emptyHint": "Pilih klub dari daftar untuk melihat skuad, anggaran, dan target manajemen.",
       "boardExpects": "Target manajemen",
+      "boardExpectsDetail": "{{position}} teratas, atau {{points}} poin liga",
+      "boardExpectsPointsDetail": "{{points}} poin liga",
       "transferBudget": "Anggaran transfer",
       "wageBudget": "Anggaran gaji",
       "balance": "Saldo",
@@ -365,7 +367,8 @@
       "continental": "Mengejar kompetisi antarklub benua",
       "topHalf": "Separuh atas klasemen",
       "midTable": "Papan tengah",
-      "survival": "Hindari degradasi"
+      "survival": "Hindari degradasi",
+      "points": "Target poin"
     },
     "failedToSelectTeam": "Gagal memilih tim: {{error}}",
     "homeRegion": "Wilayah Asal",
@@ -757,7 +760,6 @@
     "dragHint": "Seret pemain cadangan ke lapangan atau tukar starter antar slot.",
     "benchDragHint": "Gunakan daftar cadangan untuk menyeret pemain langsung ke lapangan.",
     "dragToPitch": "Seret ke lapangan",
-    "filterPlayers": "Saring berdasarkan nama atau posisi pemain",
     "noBenchMatches": "Tidak ada pemain cadangan yang cocok dengan filter saat ini.",
     "noLineupMatches": "Tidak ada starter yang cocok dengan filter saat ini.",
     "playStyleImpactTitle": "Apa yang berubah",
@@ -1363,6 +1365,7 @@
   "hallOfFameWorld": {
     "title": "Hall of Fame",
     "subtitle": "Legenda pensiun dan juara masa lalu",
+    "ranking": "Peringkat",
     "legends": "Legenda Pensiun",
     "pastChampions": "Juara Masa Lalu",
     "worldCupChampions": "Juara Piala Dunia",
@@ -1385,7 +1388,9 @@
   "boardObjectives": {
     "objective": {
       "LeaguePosition": "Selesaikan di posisi {{target}} teratas",
+      "LeaguePoints": "Raih setidaknya {{target}} poin liga",
       "Wins": "Menangkan setidaknya {{target}} pertandingan",
+      "WinsMilestone": "Tonggak: {{target}} kemenangan liga",
       "GoalsScored": "Cetak setidaknya {{target}} gol",
       "FinancialStability": "Pertahankan pengeluaran gaji pada atau di bawah {{target}}% dari anggaran"
     }
@@ -2277,69 +2282,11 @@
     "yellowCards": "Kartu Kuning",
     "bench": "Cadangan",
     "substitutions": "Pergantian Pemain",
-    "substitutionsTitle": "Pergantian Pemain",
     "subsUsed": "{{used}}/{{max}} digunakan",
-    "allSubsUsed": "Semua pergantian pemain telah digunakan",
-    "selectPlayerOff": "Pilih pemain yang akan diganti",
-    "takingOff": "Ditarik keluar: {{name}}",
-    "selectReplacement": "Pilih pemain pengganti dari bangku cadangan",
-    "selectToTakeOff": "Pilih pemain yang akan ditarik keluar",
-    "clearReplacementSelection": "Batalkan pilihan pengganti",
-    "selectReplacementMenu": "Pilih pemain pengganti",
-    "selectPlayerToTakeOffFirst": "Pilih pemain yang akan diganti terlebih dahulu",
     "selectForSwap": "Pilih untuk ditukar",
     "swapWithSelectedStarter": "Tukar dengan pemain inti yang dipilih",
-    "benchPlayers": "Pemain cadangan",
-    "recommendedPlan": "Rencana yang disarankan",
-    "recommendedChanges": "Pergantian yang disarankan",
-    "noRecommendedChanges": "Belum ada perubahan yang jelas terlihat.",
-    "quickTacticalTweaks": "Penyesuaian taktik cepat",
-    "selectBenchToCompare": "Pilih pemain cadangan untuk dibandingkan",
-    "confirmSubstitution": "Konfirmasi pergantian",
-    "queueSubstitution": "Tambahkan ke antrean",
-    "queuedSubstitutions": "Pergantian dalam antrean",
-    "confirmAllSubstitutions": "Konfirmasi semua ({{count}})",
-    "confirmSubstitutions": "Konfirmasi {{count}} pergantian",
-    "removeQueuedSubstitution": "Hapus {{off}} → {{on}} dari antrean",
-    "alreadyQueued": "Sudah masuk antrean pergantian",
-    "substitutionsPartlyMade": "{{applied}} dari {{total}} pergantian dilakukan",
-    "substitutionRefused": "Pergantian ditolak: {{off}} diganti {{on}}. {{reason}}",
     "roleFor": "Peran {{player}}",
-    "roleChangeRefused": "Peran {{player}} tidak dapat diubah. {{reason}}",
-    "noBenchAvailable": "Tidak ada pemain cadangan tersedia",
-    "history": "Riwayat",
     "player": "Pemain",
-    "fitness": "Kebugaran",
-    "roleFit": "Kecocokan Peran",
-    "fitExact": "Pas",
-    "fitAdjusted": "Disesuaikan",
-    "subRecommendationReasons": {
-      "low-fitness": "Kebugaran rendah",
-      "yellow-risk": "Risiko kartu",
-      "fresh-legs": "Kaki segar",
-      "upgrade": "Peningkatan kualitas",
-      "role-match": "Cocok dengan peran",
-      "attacking-boost": "Dorongan menyerang",
-      "defensive-cover": "Penutup pertahanan"
-    },
-    "subScenario": {
-      "steady": {
-        "title": "Manajemen Tenang",
-        "description": "Belum perlu memaksakan permainan. Utamakan penghematan tenaga dan pergantian yang setara."
-      },
-      "protect-lead": {
-        "title": "Amankan Keunggulan",
-        "description": "Prioritasnya kontrol dan keamanan pertahanan. Kaki segar dan profil yang lebih aman paling dibutuhkan saat ini."
-      },
-      "find-winner": {
-        "title": "Buru Kemenangan",
-        "description": "Pertandingan masih bisa dimenangkan. Cari kaki yang lebih tajam dan opsi yang lebih agresif."
-      },
-      "chase-goal": {
-        "title": "Kejar Gol",
-        "description": "Kamu butuh ancaman ekstra. Utamakan energi menyerang, keberanian mengambil risiko, dan pemain yang bisa mengubah tempo."
-      }
-    },
     "halfTime": "Turun Minum",
     "ht": "HT",
     "extraTimeHalfTime": "Turun Minum Perpanjangan Waktu",
@@ -2927,7 +2874,6 @@
     "freekickGoals": "Tendangan Bebas",
     "penaltyGoals": "Penalti",
     "changeRole": "Ubah Peran",
-    "playerRoles": "Peran Pemain",
     "yourResult": "Hasil Kamu",
     "continue": "Lanjut",
     "notableUpset": "Kejutan Menonjol",
@@ -2938,7 +2884,10 @@
     "resume": "Lanjutkan",
     "pausedResumesAt": "Dijeda · lanjut dengan {{speed}}",
     "playingAt": "Berjalan dengan {{speed}}",
-    "spaceKey": "Spasi"
+    "spaceKey": "Spasi",
+    "shapeNotChanged": "Tidak diubah: {{reason}}",
+    "firstHalfSummary": "Babak pertama",
+    "matchSoFar": "Pertandingan sejauh ini"
   },
   "endOfSeason": {
     "seasonComplete": "Musim Selesai",
@@ -3084,7 +3033,8 @@
         "playerAlreadySubstitutedOff": "Pemain sudah diganti",
         "playerNotOnBench": "Pemain tidak berada di bangku cadangan",
         "playerNotInStartingXi": "Pemain tidak berada di Starting XI",
-        "pressConferenceAlreadyHeld": "Kamu sudah menggelar konferensi pers hari ini",
+        "pressConferenceAlreadyHeld": "Kamu sudah menggelar konferensi pers tentang pertandingan ini",
+        "pressQuestionAnsweredTwice": "Setiap pertanyaan konferensi pers hanya bisa dijawab sekali",
         "noCompletedMatch": "Tidak ada pertandingan selesai yang ditemukan untuk tim kamu"
       },
       "teamTalk": {
@@ -3218,12 +3168,12 @@
         "writeFailed": "Gagal memperbarui indeks penyimpanan."
       },
       "saveCopy": {
-        "sourceInUse": "Versi stabil sedang menyimpan karier ini saat itu, jadi karier ini dibiarkan di tempatnya.",
-        "copyFailed": "Karier ini tidak dapat disalin ke folder versi nightly.",
+        "sourceInUse": "Versi lain dari game ini sedang menyimpan karier ini saat itu, jadi karier ini dibiarkan di tempatnya.",
+        "copyFailed": "Karier ini tidak dapat disalin ke folder simpanan versi ini.",
         "unreadable": "Berkas ini bukan simpanan yang bisa dibaca game.",
         "developmentBuild": "Struktur simpanan ini tidak cocok dengan versi mana pun yang dikenal versi ini, jadi mungkin berasal dari versi pengembangan atau rusak. Simpanan ini tidak bisa disalin dengan aman, jadi dibiarkan di tempatnya.",
         "legacyFormat": "Simpanan ini memakai format pra-rilis lama yang tidak bisa dibaca versi ini, jadi tidak bisa disalin. Simpanan ini dibiarkan di tempatnya.",
-        "busy": "Jendela lain dari versi nightly sedang menyalin karier ini. Biarkan selesai di sana.",
+        "busy": "Jendela lain dari versi ini sedang menyalin karier ini. Biarkan selesai di sana.",
         "answerNotRecorded": "Jawabanmu tidak dapat disimpan. Coba lagi."
       },
       "finance": {
@@ -3416,7 +3366,10 @@
       },
       "boardObjectives": {
         "subject": "Musim {{season}} — Sasaran Manajemen",
-        "body": "Manajemen telah menetapkan sasaran berikut untuk musim ini:\n\n1. Finis di {{expectedPos}} besar\n2. Memenangkan setidaknya {{winTarget}} pertandingan\n3. Mencetak setidaknya {{goalsTarget}} gol\n4. Menjaga pengeluaran gaji pada atau di bawah {{financeTarget}}% dari anggaran\n\nMemenuhi target ini akan meningkatkan kepercayaan manajemen terhadap kepemimpinan kamu. Kegagalan memenuhi ekspektasi dapat menyebabkan pemotongan anggaran atau konsekuensi lainnya."
+        "body": "Manajemen telah menetapkan sasaran berikut untuk musim ini:\n\n1. Finis di {{expectedPos}} besar\n2. Memenangkan setidaknya {{winTarget}} pertandingan\n3. Mencetak setidaknya {{goalsTarget}} gol\n4. Menjaga pengeluaran gaji pada atau di bawah {{financeTarget}}% dari anggaran\n\nMemenuhi target ini akan meningkatkan kepercayaan manajemen terhadap kepemimpinan kamu. Kegagalan memenuhi ekspektasi dapat menyebabkan pemotongan anggaran atau konsekuensi lainnya.",
+        "mandateBody": "Manajemen telah menetapkan harapannya untuk musim ini:\n\n1. Selesaikan di posisi {{expectedPos}} teratas, atau raih setidaknya {{pointsTarget}} poin liga. Salah satunya sudah memenuhi harapan manajemen.\n2. Jaga pengeluaran gaji pada atau di bawah {{financeTarget}}% dari anggaran.\n\nManajemen juga ingin melihat sekitar {{winTarget}} kemenangan liga. Itu tonggak pencapaian, bukan tuntutan.\n\nMemenuhi target ini akan meningkatkan kepercayaan manajemen pada kepemimpinanmu. Gagal memenuhi harapan dapat berujung pada pemotongan anggaran atau konsekuensi lain.",
+        "pointsBody": "Manajemen telah menetapkan harapannya untuk musim ini:\n\n1. Raih setidaknya {{pointsTarget}} poin liga.\n2. Jaga pengeluaran gaji pada atau di bawah {{financeTarget}}% dari anggaran.\n\nManajemen juga ingin melihat sekitar {{winTarget}} kemenangan liga. Itu tonggak pencapaian, bukan tuntutan.\n\nMemenuhi target ini akan meningkatkan kepercayaan manajemen pada kepemimpinanmu. Gagal memenuhi harapan dapat berujung pada pemotongan anggaran atau konsekuensi lain.",
+        "remainingBody": "Kamu mengambil alih dengan {{games}} pertandingan liga tersisa musim ini. Manajemen tidak akan menuntutmu atas klasemen yang kamu warisi. Manajemen memintamu membawa klub meraih setidaknya {{pointsTarget}} poin liga, dari {{pointsSoFar}} poin yang dimiliki sekarang.\n\nJaga juga pengeluaran gaji pada atau di bawah {{financeTarget}}% dari anggaran. Sekitar {{winTarget}} kemenangan liga hingga akhir musim akan menyenangkan manajemen, sebagai tonggak pencapaian dan bukan tuntutan."
       },
       "financeCritical": {
         "subject": "MENDESAK: Klub dalam Utang",
@@ -3434,6 +3387,10 @@
         "subject": "Tinjauan Manajemen — Tekanan Keuangan",
         "bodyWarning": "Manajemen tetap khawatir dengan keuangan klub. Kepercayaan terhadap kepemimpinan kamu turun {{penalty}} poin pekan ini.\n\nKamu perlu memperbaiki posisi gaji dan prospek kas jangka pendek sebelum kesabaran mereka menipis.",
         "bodyCritical": "Manajemen telah meninjau kondisi keuangan klub yang memburuk dan kepercayaan terhadap kepemimpinan kamu turun {{penalty}} poin pekan ini.\n\nCadangan kas dan komitmen gaji kini berada dalam kondisi kritis. Tindakan korektif segera sangat diharapkan."
+      },
+      "wageBudgetTrimmed": {
+        "subject": "Tinjauan Manajemen — Anggaran Gaji Direvisi",
+        "body": "Pendapatan klub selama setahun terakhir hanya mendukung anggaran gaji sebesar {{incomeSupports}} per pekan. Manajemen merevisi anggaran gaji klub dari {{previousWageBudget}} menjadi {{wageBudget}} per pekan, dan akan menurunkannya paling banyak sepersepuluh setiap musim sampai anggaran gaji sesuai dengan pendapatan klub."
       },
       "financeLevers": {
         "subject": "Opsi pemulihan terbuka untuk klub",
@@ -3459,7 +3416,12 @@
           "champion": "Selamat! {{team}} menjadi juara liga! Prestasi yang luar biasa.\n\nManajemen sangat senang dengan performa kamu. Kamu finis dengan {{points}} poin.\n\nKami menantikan pembelaan gelar di musim depan.",
           "topFour": "Musim yang solid bagi {{team}}. Kamu finis di peringkat {{position}} dengan {{points}} poin.\n\nManajemen puas dengan kampanye ini. Mari dorong untuk gelar di musim depan.",
           "midTable": "{{team}} mengakhiri musim di peringkat {{position}} dengan {{points}} poin.\n\nFinis di papan tengah. Manajemen mengharapkan perbaikan musim depan. Kita perlu lebih kompetitif.",
-          "lowerHalf": "Musim yang mengecewakan bagi {{team}}. Finis di peringkat {{position}} dengan hanya {{points}} poin berada di bawah ekspektasi.\n\nManajemen khawatir. Perbaikan signifikan akan dibutuhkan musim depan, atau posisi kamu dapat ditinjau ulang."
+          "lowerHalf": "Musim yang mengecewakan bagi {{team}}. Finis di peringkat {{position}} dengan hanya {{points}} poin berada di bawah ekspektasi.\n\nManajemen khawatir. Perbaikan signifikan akan dibutuhkan musim depan, atau posisi kamu dapat ditinjau ulang.",
+          "met": "{{team}} mengakhiri musim di peringkat {{position}} dengan {{points}} poin.\n\nKamu telah memenuhi target yang ditetapkan manajemen untuk musim ini. Manajemen puas dengan kerja kamu dan menantikan musim depan.",
+          "metSinceTakeover": "{{team}} mengakhiri musim di peringkat {{position}} dengan {{points}} poin.\n\nSejak kamu mengambil alih, kamu telah meraih poin yang diminta manajemen. Manajemen puas dan menantikan musim depan.",
+          "nearMiss": "{{team}} mengakhiri musim di peringkat {{position}} dengan {{points}} poin.\n\nItu sedikit di bawah target manajemen. Manajemen tidak akan mempermasalahkannya, tetapi mengharapkan target tercapai musim depan.",
+          "missed": "Musim yang mengecewakan bagi {{team}}. Finis di peringkat {{position}} dengan {{points}} poin berada di bawah target yang ditetapkan manajemen.\n\nManajemen khawatir. Perbaikan signifikan dibutuhkan musim depan, atau posisi kamu bisa ditinjau ulang.",
+          "missedSinceTakeover": "{{team}} mengakhiri musim di peringkat {{position}} dengan {{points}} poin.\n\nSejak kamu mengambil alih, tim belum meraih poin yang diminta manajemen. Manajemen khawatir dan mengharapkan perbaikan signifikan musim depan."
         }
       },
       "promotion": {
@@ -3859,11 +3821,15 @@
       },
       "boardWarning": {
         "subject": "Kekhawatiran Manajemen — Tinjauan Performa",
-        "body": "Manajemen semakin khawatir dengan hasil terkini di {{team}}. Posisi kamu akan ditinjau secara serius jika tidak ada perbaikan dalam waktu dekat."
+        "body": "Manajemen semakin khawatir dengan hasil terkini di {{team}}. Posisi kamu akan ditinjau secara serius jika tidak ada perbaikan dalam waktu dekat.",
+        "bodyFinances": "Manajemen semakin khawatir dengan kondisi keuangan {{team}}. Posisi kamu akan ditinjau secara serius jika keuangan klub tidak membaik dalam waktu dekat.",
+        "bodyBoth": "Manajemen semakin khawatir dengan hasil-hasil terakhir {{team}} dan dengan kondisi keuangan klub. Posisi kamu akan ditinjau secara serius jika tidak ada perbaikan dalam waktu dekat."
       },
       "boardFinalWarning": {
         "subject": "Peringatan Terakhir — Perbaikan Segera Diperlukan",
-        "body": "Ini adalah peringatan terakhir kamu. Manajemen di {{team}} sudah kehilangan kesabaran dengan rangkaian hasil saat ini. Kecuali ada perbaikan yang segera dan signifikan, kami tidak punya pilihan selain mempertimbangkan posisi kamu."
+        "body": "Ini adalah peringatan terakhir kamu. Manajemen di {{team}} sudah kehilangan kesabaran dengan rangkaian hasil saat ini. Kecuali ada perbaikan yang segera dan signifikan, kami tidak punya pilihan selain mempertimbangkan posisi kamu.",
+        "bodyFinances": "Ini adalah peringatan terakhir kamu. Manajemen {{team}} telah kehilangan kesabaran dengan kondisi keuangan klub. Kecuali ada perbaikan segera dan signifikan, kami tidak punya pilihan selain mempertimbangkan posisi kamu.",
+        "bodyBoth": "Ini adalah peringatan terakhir kamu. Manajemen {{team}} telah kehilangan kesabaran dengan rangkaian hasil saat ini maupun kondisi keuangan klub. Kecuali ada perbaikan segera dan signifikan, kami tidak punya pilihan selain mempertimbangkan posisi kamu."
       },
       "boardFired": {
         "subject": "Pemberitahuan Pemecatan — {{team}}",
@@ -4138,7 +4104,9 @@
       "fallbackLeagueName": "Liga Default"
     },
     "save": {
-      "defaultName": "Karier {{manager}}"
+      "defaultName": "Karier {{manager}}",
+      "copiedFromNightly": "{{name}} (versi nightly, {{played}})",
+      "copiedFromStable": "{{name}} (versi stabil, {{played}})"
     },
     "warning": {
       "package": {
@@ -4148,7 +4116,10 @@
         "patchClubRefsUnverified": "Patch ini menyebut klub yang tidak didefinisikannya. Sendirian, patch tidak bisa membedakan klub basis datanya dari kesalahan, jadi klub itu tidak diperiksa di sini. Game memeriksanya saat patch ditumpuk di atas basisnya.",
         "namePoolIncomplete": "Kumpulan nama untuk {{country}} punya nama depan tetapi tanpa nama keluarga, atau sebaliknya, sehingga tidak dipakai: pemain dari {{country}} mendapat nama bawaan game. Isi keduanya.",
         "unusedAsset": "Aset {{asset}} tidak digunakan oleh klub, pemain, kompetisi, atau paket itu sendiri mana pun, tetapi pack tetap akan menyertakannya. Hapus aset itu, atau arahkan sesuatu ke sana.",
-        "assetScanIncomplete": "Tidak semua berkas di {{asset}} dapat didaftarkan, jadi mungkin tidak semua aset yang tidak terpakai dilaporkan."
+        "assetScanIncomplete": "Tidak semua berkas di {{asset}} dapat didaftarkan, jadi mungkin tidak semua aset yang tidak terpakai dilaporkan.",
+        "fieldOutsideItems": "Game mengabaikan kolom \"{{field}}\" di luar \"items\". Jika kolom ini milik suatu entri, pindahkan ke dalam entri tersebut.",
+        "unknownField": "Game tidak mengenal kolom \"{{field}}\", sehingga kolom itu diabaikan. Perbaiki namanya atau hapus kolom itu. Jumlah entri yang terpengaruh: {{entities}}.",
+        "unknownFieldSuggestion": "Game tidak mengenal kolom \"{{field}}\", sehingga kolom itu diabaikan. Apakah maksud Anda \"{{suggestion}}\"? Jumlah entri yang terpengaruh: {{entities}}."
       }
     }
   },
@@ -4738,6 +4709,8 @@
     "describeTitle": "Laporkan bug",
     "describeIntro": "Ceritakan apa yang salah. Log dan detail gim kamu ikut secara otomatis. Kamu akan melihat daftar lengkapnya sebelum apa pun disimpan.",
     "previewTitle": "Yang akan dikirim",
+    "previewFailed": "Sebagian pratinjau ini tidak bisa dibaca, jadi belum lengkap. Coba lagi.",
+    "previewReading": "Membaca apa yang akan dikirim…",
     "previewIntro": "Semua yang ada di bawah, dan tidak ada yang lain. Tidak ada yang meninggalkan komputer ini sampai kamu memilih tempat menyimpannya.",
     "doneTitle": "Laporan tersimpan",
     "doneIntro": "Formulir bug sudah terbuka di peramban dengan jawabanmu terisi.",
@@ -4761,6 +4734,10 @@
     "itemSetup": "Perangkatmu",
     "itemLogs": "Berkas log terbarumu",
     "itemLogsDesc": "Folder pribadi dan nama penggunamu dihapus sebelum disimpan, begitu juga nama komputermu bila sistem melaporkannya.",
+    "detailScreen": "Layar",
+    "detailLogFolder": "Folder log",
+    "detailUnreadableRecords": "Catatan simpanan yang tidak terbaca (hanya lokasinya)",
+    "sizeLabel": "Ukuran",
     "itemCrash": "Crash dari sesi terakhirmu",
     "itemCrashDesc": "Disertakan karena ada yang macet pada sesi terakhirmu.",
     "optionalHeading": "Tambahkan kalau mau — mati secara bawaan",
@@ -4806,22 +4783,49 @@
     "onceOnly": "Jika kamu menolak, atau setelah satu karier tersalin, pertanyaan ini tidak akan muncul lagi. Sampai saat itu, tawaran ini bisa muncul lagi selama versi stabil punya karier yang bisa diambil versi ini.",
     "copyableHeading": "Karier yang akan disalin",
     "newerHeading": "Dibuat oleh versi yang lebih baru, dibiarkan di tempatnya",
+    "playedSinceHeading": "Salinan lebih baru dari karier yang sudah disalin: masing-masing masuk sebagai karier baru, dan yang di sini tetap seperti adanya",
     "unreadableHeading": "Tidak bisa dibaca, dibiarkan di tempatnya",
     "copy": "Salin karier",
     "decline": "Jangan salin",
     "copying": "Menyalin…",
     "doneTitle": "Penyalinan selesai",
     "copiedHeading": "Tersalin",
+    "copiedAsNewHeading": "Disalin sebagai karier baru",
     "alreadyHereHeading": "Sudah ada di sini",
     "failedHeading": "Tidak tersalin",
     "failedTitle": "Karier tidak dapat disalin",
     "done": "Selesai",
     "settingLabel": "Salin karier dari versi stabil",
-    "settingDesc": "Salin karier dari versi stabil ke versi nightly ini. Tidak ada yang berubah di versi stabil, dan karier yang sudah ada di sini tidak disalin lagi.",
+    "settingDesc": "Salin karier dari versi stabil ke versi nightly ini. Tidak ada yang berubah di versi stabil. Karier yang sudah ada di sini hanya disalin lagi jika sejak itu dimainkan di versi stabil, lalu masuk sebagai karier baru di samping yang di sini.",
     "settingAction": "Tinjau",
     "settingsTitle": "Salin karier dari versi stabil",
     "settingsBody": "Karier dari versi stabil ini bisa disalin ke versi nightly ini. Simpanan versi stabil tetap berada di tempatnya.",
-    "nothingToCopy": "Versi stabil tidak punya karier yang bisa diambil versi ini."
+    "nothingToCopy": "Versi stabil tidak punya karier yang bisa diambil versi ini.",
+    "lastPlayed": "Terakhir dimainkan di sana pada {{date}}"
+  },
+  "nightlySaveCopy": {
+    "title": "Bawa kariermu dari versi nightly?",
+    "body": "Versi nightly menyimpan data simpanan terpisah dari versi ini. Versi nightly punya karier yang bisa dibuka versi ini, dan karier itu bisa disalin ke sini agar kamu bisa melanjutkannya. Simpanan versi nightly tetap berada di tempatnya.",
+    "onceOnly": "Jika kamu menolak, atau setelah satu karier tersalin, pertanyaan ini tidak akan muncul lagi. Sampai saat itu, tawaran ini bisa muncul lagi selama versi nightly punya karier yang bisa diambil versi ini.",
+    "settingLabel": "Salin karier dari versi nightly",
+    "settingDesc": "Salin karier dari versi nightly ke versi ini. Tidak ada yang berubah di versi nightly. Karier yang sudah ada di sini hanya disalin lagi jika sejak itu dimainkan di versi nightly, lalu masuk sebagai karier baru di samping yang di sini.",
+    "settingsTitle": "Salin karier dari versi nightly",
+    "settingsBody": "Karier dari versi nightly ini bisa disalin ke versi ini. Simpanan versi nightly tetap berada di tempatnya.",
+    "nothingToCopy": "Versi nightly tidak punya karier yang bisa diambil versi ini."
+  },
+  "channelSaveDelete": {
+    "labelNightly": "Karier yang lebih maju di versi nightly",
+    "labelStable": "Karier yang lebih maju di versi stabil",
+    "descNightly": "Sejak karier ini disalin di antara kedua versi, kamu melanjutkannya di versi nightly dan tidak di sini, jadi yang di sini tertinggal. Kamu bisa menghapus salah satunya di sini; versi nightly menyimpan miliknya sendiri.",
+    "descStable": "Sejak karier ini disalin di antara kedua versi, kamu melanjutkannya di versi stabil dan tidak di sini, jadi yang di sini tertinggal. Kamu bisa menghapus salah satunya di sini; versi stabil menyimpan miliknya sendiri.",
+    "playedOn": "Terakhir dimainkan di sini pada {{here}}, di sana pada {{there}}",
+    "delete": "Hapus di sini",
+    "deleteLabel": "Hapus {{name}} di sini",
+    "confirm": "Hapus {{name}} dari versi ini? Salinan di versi lain tetap ada, dan ini tidak bisa dibatalkan.",
+    "confirmDelete": "Hapus",
+    "deleted": "{{name}} telah dihapus di sini.",
+    "stillOpen": "{{name}} sedang terbuka, jadi tetap ada. Keluar dari karier terlebih dahulu.",
+    "notPlayedOnThere": "{{name}} tetap ada: tidak lagi tertinggal dari versi lain."
   },
   "clubRating": {
     "label": "OVR klub"
@@ -4852,6 +4856,7 @@
     "toStableAction": "Dapatkan versi stabil",
     "toStableTitle": "Dapatkan versi stabil?",
     "toStableWarning": "Karier yang disimpan di versi nightly ini mungkin terlalu baru untuk dibuka oleh versi stabil. Versi nightly ini dan kariernya tetap seperti semula.",
+    "savesFollow": "Kariermu di sini tetap di sini. Versi lainnya bisa menyalin karier yang bisa dibukanya dari Pengaturan miliknya, dan mungkin menawarkannya saat dibuka.",
     "install": "Unduh dan pasang",
     "switching": "Sedang mengunduh. Ini bisa memakan waktu beberapa menit.",
     "installerStarted": "Penginstal sudah terbuka. Ikuti langkahnya sampai selesai. Versi ini tetap berjalan, dan kariernya tetap di sini.",
@@ -4859,5 +4864,37 @@
     "alreadyInstalled": "Versi lainnya sudah ada di folder yang sama dengan versi ini. Tidak ada yang diganti.",
     "noNightlyYet": "Belum ada versi nightly yang bisa dipasang. Halaman unduhan menampilkan versi yang tersedia.",
     "noNewerStableYet": "Belum ada versi stabil yang lebih baru dari versi nightly ini."
+  },
+  "substitutions": {
+    "pitchLabel": "Pemain di lapangan",
+    "knockAt": "Terkena benturan, {{minute}}′",
+    "replacedBy": "Digantikan oleh {{name}}",
+    "onThePitch": "Di lapangan",
+    "pressPlayerHint": "Pilih pemain di sini atau di lapangan",
+    "chooseWhoComesOff": "Pilih dulu siapa yang keluar",
+    "staged": "Menunggu",
+    "alreadyOff": "Sudah diganti",
+    "changesTitle": "Perubahan",
+    "stagedCount": "Menunggu: {{count}}",
+    "leftAfter": "Sisa pergantian setelah ini: {{count}}",
+    "appliedOf": "Diterapkan {{applied}} dari {{total}}.",
+    "leaveTitle": "Perubahan belum dikonfirmasi: {{count}}",
+    "confirmAndClose": "Konfirmasi dan tutup",
+    "discard": "Buang",
+    "keepEditing": "Lanjut mengedit",
+    "removeChange": "Hapus perubahan: {{change}}",
+    "discardAll": "Buang semua",
+    "confirmCount": "Konfirmasi ({{count}})",
+    "nothingStaged": "Belum ada yang menunggu",
+    "tabPlayers": "Pemain",
+    "tabShape": "Susunan",
+    "noSubsLeft": "Tidak ada pergantian tersisa",
+    "appliesNow": "Berlaku langsung",
+    "previewTitle": "Pratinjau",
+    "roleComingOff": "Dia akan keluar, jadi perannya tidak bisa diubah",
+    "roleOnComingOn": "Peran saat masuk: {{role}}",
+    "otherLine": "Lini lain",
+    "moraleColumn": "Moral",
+    "moraleValue": "Moral {{value}}"
   }
 }

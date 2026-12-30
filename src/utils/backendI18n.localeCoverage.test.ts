@@ -115,7 +115,9 @@ const REQUIRED_KEYS = [
   "be.error.createManager.invalidStartPhase",
   "be.error.createManager.historyDepthMax",
   "boardObjectives.objective.LeaguePosition",
+  "boardObjectives.objective.LeaguePoints",
   "boardObjectives.objective.Wins",
+  "boardObjectives.objective.WinsMilestone",
   "boardObjectives.objective.GoalsScored",
   "boardObjectives.objective.FinancialStability",
 ] as const;

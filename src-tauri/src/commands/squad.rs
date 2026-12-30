@@ -465,6 +465,12 @@ pub fn get_rating_tiers() -> Vec<ofm_core::player_tier::PlayerTier> {
     ofm_core::player_tier::rating_tiers()
 }
 
+/// The band of every condition from 0 to 100, indexed by condition. It needs no game.
+#[tauri::command]
+pub fn get_condition_bands() -> Vec<ofm_core::training::ConditionStatus> {
+    ofm_core::training::condition_bands()
+}
+
 #[tauri::command]
 pub fn get_training_focus_attributes() -> Vec<ofm_core::training::TrainingFocusAttributes> {
     ofm_core::training::training_focus_attributes()
@@ -612,9 +618,12 @@ pub fn set_player_squad_role_internal(
         }
 
         if matches!(target_role, domain::player::SquadRole::Youth) {
-            let age = domain::age::age_on(current_date, &game.players[player_index].date_of_birth)
-                .ok_or("be.error.invalidDateOfBirth".to_string())?;
-            if age > ofm_core::roster::YOUTH_ACADEMY_MAX_AGE {
+            let young_enough = ofm_core::roster::young_enough_for_youth_academy(
+                &game.players[player_index].date_of_birth,
+                current_date,
+            )
+            .ok_or("be.error.invalidDateOfBirth".to_string())?;
+            if !young_enough {
                 return Err("be.error.youthAcademyOverage".to_string());
             }
         }
@@ -1035,9 +1044,9 @@ pub(crate) fn set_tactics_phase_internal(
 mod tests {
     use super::TacticsBlueprintStatus;
     use super::{
-        apply_tactic_preset_internal, get_rating_tiers, get_squad_fitness_internal,
-        get_tactics_blueprint_status_internal, set_formation_internal, set_play_style_internal,
-        set_player_role_internal, set_player_squad_role_internal,
+        apply_tactic_preset_internal, get_condition_bands, get_rating_tiers,
+        get_squad_fitness_internal, get_tactics_blueprint_status_internal, set_formation_internal,
+        set_play_style_internal, set_player_role_internal, set_player_squad_role_internal,
         set_player_training_focus_internal, set_starting_xi_internal,
     };
     use chrono::{TimeZone, Utc};
@@ -2157,5 +2166,24 @@ mod tests {
         assert_eq!(tiers[76], PlayerTier::B);
         assert_eq!(tiers[77], PlayerTier::A);
         assert_eq!(tiers[81], PlayerTier::S);
+    }
+
+    /// Given no game at all
+    /// When a screen asks for the condition bands
+    /// Then it gets one for every condition from 0 to 100, changing at 25, 40 and 75.
+    #[test]
+    fn get_condition_bands_is_the_backends_table() {
+        use ofm_core::training::FitnessStatus;
+
+        let bands = get_condition_bands();
+
+        assert_eq!(bands.len(), 101);
+        assert_eq!(bands[24].band, FitnessStatus::Critical);
+        assert_eq!(bands[25].band, FitnessStatus::Exhausted);
+        assert_eq!(bands[39].band, FitnessStatus::Exhausted);
+        assert_eq!(bands[40].band, FitnessStatus::Tiring);
+        assert_eq!(bands[74].band, FitnessStatus::Tiring);
+        assert_eq!(bands[75].band, FitnessStatus::Fresh);
+        assert_eq!(bands[100], ofm_core::training::condition_status(100));
     }
 }

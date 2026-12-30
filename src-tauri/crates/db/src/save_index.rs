@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs;
+use std::io::Read;
 use std::path::Path;
 
 use ofm_core::game::Game;
@@ -21,6 +22,13 @@ pub struct SaveEntry {
     pub checksum: String,
     pub created_at: String,
     pub last_played_at: String,
+    /// For a copy from the other build's folder (#583): the play time that build's index gave
+    /// the save when it was copied, checked against the copied file. Empty for a career that
+    /// began here, and for a copy whose source is not known: one made before this was recorded,
+    /// or listed again by an index rebuild, which only reads the file. Only the index holds it;
+    /// saving keeps it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub copied_from_played_at: String,
 }
 
 /// The save index file that tracks all save sessions.
@@ -89,11 +97,26 @@ impl Default for SaveIndex {
     }
 }
 
+/// How much of a save is in memory at once while its checksum is computed. A long career's file is
+/// hundreds of megabytes.
+const CHECKSUM_PIECE_BYTES: u64 = 1024 * 1024;
+
 /// Compute SHA-256 checksum of a file. Returns hex string.
 pub fn compute_checksum(path: &Path) -> Result<String, String> {
-    let data = fs::read(path).map_err(|_| save_index_checksum_error())?;
+    let mut file = fs::File::open(path).map_err(|_| save_index_checksum_error())?;
     let mut hasher = Sha256::new();
-    hasher.update(&data);
+    let mut piece = Vec::with_capacity(CHECKSUM_PIECE_BYTES as usize);
+    loop {
+        piece.clear();
+        file.by_ref()
+            .take(CHECKSUM_PIECE_BYTES)
+            .read_to_end(&mut piece)
+            .map_err(|_| save_index_checksum_error())?;
+        if piece.is_empty() {
+            break;
+        }
+        hasher.update(&piece);
+    }
     let result = hasher.finalize();
     Ok(result.iter().map(|byte| format!("{:02x}", byte)).collect())
 }
@@ -267,6 +290,7 @@ pub(crate) fn validate_db_file(path: &Path) -> Result<SaveEntry, String> {
         checksum,
         created_at: meta.created_at,
         last_played_at: meta.last_played_at,
+        copied_from_played_at: String::new(),
     })
 }
 
@@ -309,6 +333,7 @@ mod tests {
             checksum: "abc123".to_string(),
             created_at: "2026-01-01".to_string(),
             last_played_at: "2026-01-02".to_string(),
+            copied_from_played_at: String::new(),
         };
         index.add(entry);
 
@@ -329,6 +354,7 @@ mod tests {
             checksum: "old".to_string(),
             created_at: "2026-01-01".to_string(),
             last_played_at: "2026-01-01".to_string(),
+            copied_from_played_at: String::new(),
         });
 
         let updated = index.update(&SaveEntry {
@@ -340,6 +366,7 @@ mod tests {
             checksum: "new".to_string(),
             created_at: "2026-01-01".to_string(),
             last_played_at: "2026-01-05".to_string(),
+            copied_from_played_at: String::new(),
         });
 
         assert!(updated);
@@ -359,6 +386,7 @@ mod tests {
             checksum: "x".to_string(),
             created_at: "x".to_string(),
             last_played_at: "x".to_string(),
+            copied_from_played_at: String::new(),
         });
         assert!(!result);
     }
@@ -375,6 +403,7 @@ mod tests {
             checksum: "abc".to_string(),
             created_at: "2026-01-01".to_string(),
             last_played_at: "2026-01-01".to_string(),
+            copied_from_played_at: String::new(),
         });
         assert!(index.remove("save-001"));
         assert!(index.saves.is_empty());
@@ -415,6 +444,7 @@ mod tests {
             checksum: "abc123".to_string(),
             created_at: "2026-01-01".to_string(),
             last_played_at: "2026-01-02".to_string(),
+            copied_from_played_at: String::new(),
         });
 
         write_index(&index_path, &index).unwrap();
@@ -447,6 +477,26 @@ mod tests {
         // Same content should produce same checksum
         let checksum2 = compute_checksum(&file_path).unwrap();
         assert_eq!(checksum, checksum2);
+    }
+
+    /// Given a file longer than two pieces, ending partway through the third
+    /// When its checksum is computed
+    /// Then it is the checksum of the whole file, as saves written before it was read in pieces
+    ///      have it recorded.
+    #[test]
+    fn a_checksum_read_in_pieces_is_the_checksum_of_the_whole_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("long.db");
+        let bytes: Vec<u8> = (0..CHECKSUM_PIECE_BYTES * 2 + 12_345)
+            .map(|index| (index % 251) as u8)
+            .collect();
+        fs::write(&path, &bytes).unwrap();
+        let whole: String = Sha256::digest(&bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+
+        assert_eq!(compute_checksum(&path).unwrap(), whole);
     }
 
     #[test]
@@ -637,6 +687,7 @@ mod tests {
             checksum: "abc".to_string(),
             created_at: "2026-01-01".to_string(),
             last_played_at: "2026-01-01".to_string(),
+            copied_from_played_at: String::new(),
         });
         write_index(&index_path, &index).unwrap();
 

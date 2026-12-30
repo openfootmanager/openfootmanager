@@ -1,5 +1,5 @@
 import { render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { assert, describe, expect, it, vi } from "vitest";
 
 import HomeTab from "./HomeTab";
 import type {
@@ -14,6 +14,7 @@ import {
   createSeasonContext,
   createSquadFitness,
 } from "../../test-utils/factories";
+import { tableOrderCases } from "../../test-utils/tableOrder";
 
 const squadMocks = vi.hoisted(() => ({
   getSquad: vi.fn().mockResolvedValue([]),
@@ -28,6 +29,18 @@ const backendI18nMocks = vi.hoisted(() => ({
   resolveBoardObjective: vi.fn((value: unknown) => value),
   resolveMessage: vi.fn((value: unknown) => value),
   resolveNewsArticle: vi.fn((value: unknown) => value),
+}));
+
+const standingMocks = vi.hoisted(() => ({
+  getManagerStanding: vi.fn().mockResolvedValue({
+    board: "satisfied",
+    fans: "behind",
+    warning: "none",
+    demands: { met: 0, total: 0 },
+  }),
+}));
+vi.mock("../../services/managersService", () => ({
+  getManagerStanding: standingMocks.getManagerStanding,
 }));
 
 vi.mock("../NextMatchDisplay", () => ({
@@ -79,6 +92,7 @@ vi.mock("react-i18next", () => ({
     i18n: { language: "en" },
     t: (key: string, params?: Record<string, string | number>) => {
       if (key === "home.nextOpponent") return "Next Opponent";
+      if (key.startsWith("common.ordinal.place.")) return `Place ${params?.n}`;
       if (key === "home.noUpcomingOpponent") return "No upcoming league fixture.";
       if (key === "home.leagueDigest") return "League Digest";
       if (key === "home.noLeagueDigest") return "No league digest yet.";
@@ -89,6 +103,7 @@ vi.mock("react-i18next", () => ({
       if (key === "home.home") return "Home";
       if (key === "home.away") return "Away";
       if (key === "home.pointsShort") return `${params?.points} pts`;
+      if (key === "home.objectivesMet") return `${params?.done}/${params?.total} objectives met`;
       if (key === "news.categories.LeagueRoundup") return "League Roundup";
       if (key === "news.categories.StandingsUpdate") return "Standings";
       return key;
@@ -304,6 +319,19 @@ function createGameState(overrides: Partial<GameStateData> = {}): GameStateData 
 }
 
 describe("HomeTab", (): void => {
+  /** Given a league fixture, when Home opens, then both clubs show their table positions without moving the stored rows. */
+  it.each(tableOrderCases())("uses $rule for both clubs", ({ standings, order }) => {
+    const game = createGameState({ season_context: createSeasonContext({ phase: "InSeason" }) });
+    assert(game.league);
+    game.league.standings = standings;
+
+    render(<HomeTab gameState={game} visitedOnboardingTabs={new Set<string>()} />);
+
+    expect(screen.getByText(`Place ${order.indexOf("Alpha FC") + 1}`)).toBeInTheDocument();
+    expect(screen.getByText(`#${order.indexOf("Beta FC") + 1}`)).toBeInTheDocument();
+    expect(standings.map((row) => row.team_id)).toEqual(["team-2", "team-1"]);
+  });
+
   it("resolves latest news articles before rendering the home widget", (): void => {
     backendI18nMocks.resolveNewsArticle.mockImplementationOnce((value: unknown) => ({
       ...(value as NewsArticle),
@@ -380,6 +408,43 @@ describe("HomeTab", (): void => {
 
     expect(screen.getByText("No upcoming league fixture.")).toBeInTheDocument();
     expect(screen.getByText("No league digest yet.")).toBeInTheDocument();
+  });
+
+  // Given a season set from a mandate whose four rows read three met (place, points, wins
+  //       milestone) and one not (the wage budget), and the backend counting one demand of two
+  // When Home shows the board's objectives
+  // Then the count is the backend's, 1/2: the place and the points are one demand and the wins a
+  //      milestone, so the screen never says 3/4 where the board sees 1/2 (#1514).
+  it("counts the board's demands as the backend does, not the rows", async () => {
+    standingMocks.getManagerStanding.mockResolvedValueOnce({
+      board: "satisfied",
+      fans: "behind",
+      warning: "none",
+      demands: { met: 1, total: 2 },
+    });
+    const row = (id: string, objective_type: string, met: boolean) => ({
+      id,
+      description: id,
+      target: 1,
+      objective_type,
+      met,
+    });
+    render(
+      <HomeTab
+        gameState={createGameState({
+          board_objectives: [
+            row("obj_position", "LeaguePosition", true),
+            row("obj_points", "LeaguePoints", true),
+            row("obj_wins", "Wins", true),
+            row("obj_finance", "FinancialStability", false),
+          ],
+        })}
+        visitedOnboardingTabs={new Set()}
+      />,
+    );
+
+    expect(await screen.findByText("1/2 objectives met")).toBeInTheDocument();
+    expect(screen.queryByText("3/4 objectives met")).not.toBeInTheDocument();
   });
 
   // Given the backend's fitness summary for the squad (45 on average, four exhausted of whom one

@@ -361,6 +361,19 @@ describe("page layout check", () => {
   });
 
   /**
+   * Given the Tactics table's wider Russian labels
+   * When the cases are listed
+   * Then Russian is measured in the minimum window at normal and extra-large scale, so a table
+   *      that does not fit there fails here (#1498)
+   */
+  it("measures the Tactics table in Russian at the minimum window", () => {
+    const ru = CASES.filter((c) => c.page === "tactics" && c.lang === "ru").map(
+      (c) => `${c.width}×${c.height} ${c.scale}`,
+    );
+    expect(ru.sort()).toEqual(["960×640 normal", "960×640 xlarge"].sort());
+  });
+
+  /**
    * Given the player profile, which looks different for each state the club's knowledge of a player
    * can be in (its own, a rival, a scouted player, an unknown one, a retired one)
    * When the cases are listed

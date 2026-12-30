@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 import type { LiveClubStatus } from "../store/generated/LiveClubStatus";
+import type { PlayerRole } from "../store/types";
 import type { MatchSnapshot, MinuteResult } from "../store/liveMatchTypes";
 import { invokeForCareer } from "./careerInvoke";
 
@@ -33,4 +34,24 @@ export async function getLivePlayerStatus(): Promise<LiveClubStatus> {
  */
 export async function getLiveMatchUserSide(): Promise<"Home" | "Away" | null> {
   return invoke<"Home" | "Away" | null>("get_live_match_user_side");
+}
+
+/** One substitution lined up: the starter coming off and the bench player replacing him. */
+export interface SwapPair {
+  offId: string;
+  onId: string;
+}
+
+/**
+ * The role each of the user's lined-up substitutions would leave its substitute with, in the order
+ * they would be made: a later swap meets the state the earlier ones leave. `null` for a swap the
+ * substitution would refuse, and for each after it. Asks; changes nothing.
+ */
+export async function getRolesAfterSubstitutions(
+  swaps: readonly SwapPair[],
+): Promise<(PlayerRole | null)[]> {
+  // The command's own field names (`StagedSwap`, camelCase), not the screen's.
+  return invoke<(PlayerRole | null)[]>("get_roles_after_substitutions", {
+    swaps: swaps.map(({ offId, onId }) => ({ playerOffId: offId, playerOnId: onId })),
+  });
 }

@@ -24,6 +24,8 @@ pub mod live_match;
 pub mod scouting;
 pub mod season;
 pub mod squad;
+#[cfg(test)]
+pub(crate) mod testkit;
 pub mod time;
 pub mod training;
 pub mod transfers;

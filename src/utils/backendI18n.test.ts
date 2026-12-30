@@ -578,6 +578,32 @@ describe("resolveMessage", () => {
     }
   });
 
+  // Given the board's budget message with its old budget, new budget and supported income as raw amounts
+  // When the message is resolved
+  // Then the body shows the three as money and no raw digits
+  it("writes the board's wage budget revision with its three amounts as money, not as digits", () => {
+    const result = resolveMessage(
+      makeMessage({
+        subject_key: "be.msg.wageBudgetTrimmed.subject",
+        body_key: "be.msg.wageBudgetTrimmed.body",
+        i18n_params: {
+          previousWageBudget: "200000",
+          wageBudget: "180000",
+          incomeSupports: "55580",
+        },
+      }),
+    );
+
+    expect(result.subject).toBe("Board Review — Wage Budget Revised");
+    expect(result.body).not.toContain("{{");
+    for (const raw of ["200000", "180000", "55580"]) {
+      expect(result.body).not.toContain(raw);
+    }
+    expect(result.body).toMatch(/€\s?200/);
+    expect(result.body).toMatch(/€\s?180/);
+    expect(result.body).toMatch(/€\s?55/);
+  });
+
   it("resolves all translatable fields when keys exist", () => {
     const msg = makeMessage({
       subject: "raw",
@@ -1278,6 +1304,32 @@ describe("resolveBoardObjective", () => {
     const result = resolveBoardObjective(objective);
 
     expect(result.description).toBe("Finish in the top 6");
+  });
+
+  // Given a mandate's wins objective, whose description names the milestone key
+  // When it is resolved
+  // Then it reads as a milestone, not the demand older saves stored
+  it("reads a mandate's wins as a milestone", () => {
+    const objective = makeBoardObjective({
+      description: "boardObjectives.objective.WinsMilestone",
+      target: 7,
+      objective_type: "Wins",
+    });
+
+    expect(resolveBoardObjective(objective).description).toBe("Milestone: 7 league wins");
+  });
+
+  // Given a wins objective from a save made before the mandates, described by its own key
+  // When it is resolved
+  // Then it keeps the demand's wording
+  it("keeps an older save's wins as a demand", () => {
+    const objective = makeBoardObjective({
+      description: "boardObjectives.objective.Wins",
+      target: 7,
+      objective_type: "Wins",
+    });
+
+    expect(resolveBoardObjective(objective).description).toBe("Win at least 7 matches");
   });
 
   it("falls back to raw description for unknown objective types", () => {

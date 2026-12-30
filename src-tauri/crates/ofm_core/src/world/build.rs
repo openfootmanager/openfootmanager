@@ -56,7 +56,9 @@ pub fn build_game_from_world_data(
     // The game's seed, settled first because the catch-up of an in-progress season below
     // draws from it: the world's own when it was generated from one, a fresh draw for a
     // world nothing seeded (an import, a package).
-    let seed = world.generation_seed.unwrap_or_else(rand::random);
+    let seed = world
+        .generation_seed
+        .unwrap_or_else(crate::seed::fresh_seed);
     let defined_competitions: Vec<League> = world
         .competition_definitions
         .as_ref()
@@ -198,6 +200,7 @@ pub fn build_game_from_world_data(
     crate::board_state::open_missing_stints(&mut game);
     crate::board_state::reconcile_open_stints(&mut game);
     crate::board_expectations::issue_missing_forecasts(&mut game);
+    crate::board_expectations::issue_opening_mandates(&mut game);
     (game, stats)
 }
 
@@ -293,6 +296,47 @@ mod tests {
             .and_then(|m| m.current_stint(&club_id))
             .expect("his career entry there");
         assert_eq!(entry.stint_id, Some(stint.id));
+    }
+
+    /// Given a saved world (a historical snapshot) whose first club's manager is in post with no
+    ///       career entry to say since when
+    /// When a game is built from it
+    /// Then his stint is past the dismissal grace: the world opened with him in charge, and the
+    ///      grace is for an appointment
+    #[test]
+    fn a_world_built_with_an_incumbent_and_no_career_entry_has_him_past_the_grace() {
+        let sources = DefinitionSources::embedded_only();
+        let mut world = generate_world_data_seeded_with(5, &WorldGenConfig::compact(), &sources);
+        world.metadata.kind = crate::generator::WorldDataKind::HistoricalSnapshot;
+        world.competition_definitions = None;
+        let club_id = world.teams[0].id.clone();
+        let mut in_post = Manager::new(
+            "undated-mgr".into(),
+            "Un".into(),
+            "Dated".into(),
+            "1970-01-01".into(),
+            "England".into(),
+        );
+        in_post.hire(club_id.clone());
+        in_post.career_history.clear();
+        world.teams[0].manager_id = Some(in_post.id.clone());
+        world.managers.push(in_post);
+        let clock = GameClock::new(start_date_for_year(2026).unwrap());
+        let history = PastHistory {
+            start_year: 2026,
+            depth_years: 0,
+        };
+
+        let (game, _) =
+            build_game_from_world_data(clock, manager(), history, world, ReputationBasis::Stored);
+
+        let stint = game
+            .board
+            .stints
+            .iter()
+            .find(|stint| stint.manager_id == "undated-mgr" && stint.club_id == club_id)
+            .expect("a stint for the manager in post");
+        assert_eq!(stint.league_matches_judged, None);
     }
 
     /// Given a saved world whose first club's manager has a spell dated 1 March 2027, after the

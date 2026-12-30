@@ -125,7 +125,8 @@ fn appoint(game: &mut Game, team_id: &str, stand_in_id: &str, chosen_id: &str) {
     }
     crate::job_offers::expire_outstanding_job_offers_for_team(game, team_id);
     game.news.push(article);
-    crate::board_state::open_stint(game, chosen_id, team_id, &today);
+    // The day's tail runs after its matches: the new manager answers from tomorrow's.
+    crate::board_state::open_stint_after_the_days_matches(game, chosen_id, team_id, &today);
 }
 
 #[cfg(test)]
@@ -204,7 +205,7 @@ mod tests {
     ///       unemployed manager of matching standing
     /// When the club's appointments are processed on 1 August 2031
     /// Then the stand-in's stint ends that day, and the new manager's opens that day, named by his
-    ///      career entry there
+    ///      career entry there, and answers for the club's fixtures from the next day
     #[test]
     fn a_permanent_appointment_hands_the_board_stint_on() {
         let mut game = game_on("2031-08-01");
@@ -228,6 +229,8 @@ mod tests {
         assert_eq!(stint(hired_stint).manager_id, "free1");
         assert_eq!(stint(hired_stint).started_on, "2031-08-01");
         assert_eq!(stint(hired_stint).ended_on, None);
+        // Appointed in the day's tail, after its matches.
+        assert!(stint(hired_stint).opened_after_the_days_matches);
     }
 
     /// Given a club whose assistant has covered for a month and an unemployed manager of matching standing

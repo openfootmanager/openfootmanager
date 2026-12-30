@@ -229,3 +229,51 @@ fn pack_reports_an_unused_asset_and_still_ships_it() {
         "the archive ships the unused asset it warned about"
     );
 }
+
+/// Given a misplaced club field, when validated, then the warning explains where it belongs.
+#[test]
+fn a_misplaced_club_field_gets_a_move_hint() {
+    let package = base_database("outside-items");
+    write(
+        &package,
+        "clubs.json",
+        r#"{"schema":"team","short_name":"ABC","items":[]}"#,
+    );
+    let output = validate(&package, &[]);
+    let printed = stdout(&output);
+    assert_eq!(output.status.code(), Some(0), "{printed}");
+    assert!(
+        printed.contains("fieldOutsideItems (field=short_name)"),
+        "{printed}"
+    );
+    assert!(printed.contains("move it into that entry"), "{printed}");
+    std::fs::remove_dir_all(package).ok();
+}
+
+/// Given a package whose club has a misspelt optional field
+/// When it is validated and packed
+/// Then both succeed, and `validate` prints the file, the field and the one that was meant.
+#[test]
+fn a_misspelt_field_is_a_warning_and_the_package_still_packs() {
+    let package = base_database("unknown-field");
+    write(
+        &package,
+        "teams/second.json",
+        r##"{"schema":"team","id":"other-fc","name":"Other FC","city":"Other","country":"ENG","stadiumNmae":"Park","colors":{"primary":"#000000","secondary":"#ffffff"}}"##,
+    );
+
+    let validated = validate(&package, &[]);
+    let packed = pack(&package);
+
+    let printed = stdout(&validated);
+    assert_eq!(validated.status.code(), Some(0), "{printed}");
+    for expected in [
+        "teams/second.json",
+        "unknownFieldSuggestion",
+        "field=stadiumNmae",
+        "suggestion=stadiumName",
+    ] {
+        assert!(printed.contains(expected), "{expected}: {printed}");
+    }
+    assert_eq!(packed.status.code(), Some(0), "{}", stdout(&packed));
+}

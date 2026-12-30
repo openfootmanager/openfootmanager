@@ -258,6 +258,7 @@ export default function PlayerListFilters({
         <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-fg-subtle" />
         <input
           type="text"
+          aria-label={searchPlaceholder ?? t("players.searchPlaceholder")}
           placeholder={searchPlaceholder ?? t("players.searchPlaceholder")}
           value={query.search ?? ""}
           onChange={(event) => onChange({ search: event.target.value || null })}

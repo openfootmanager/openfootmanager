@@ -7,13 +7,13 @@ import { logError } from "../lib/logger";
 import { channelSwitchPlan, switchChannel } from "../services/channelSwitchService";
 import type { ChannelSwitchPlan } from "../store/generated/ChannelSwitchPlan";
 import type { SwitchOutcome } from "../store/generated/SwitchOutcome";
-import type { SwitchTarget } from "../store/generated/SwitchTarget";
+import type { ReleaseChannel } from "../store/generated/ReleaseChannel";
 import { resolveBackendError } from "../utils/backendI18n";
 import { SettingRow } from "./Settings.components";
 
 /** The words for each direction, as literal keys so the locale checks can see every one. */
 const WORDING: Record<
-  SwitchTarget,
+  ReleaseChannel,
   {
     label: string;
     description: string;
@@ -150,7 +150,12 @@ function SwitchDialog({ plan, onClose }: { plan: ChannelSwitchPlan; onClose: () 
         {t(wording.title)}
       </h2>
       <div id={bodyId} className="mt-3 space-y-3 text-body text-fg">
-        {step.kind === "confirm" && <p>{t(wording.warning)}</p>}
+        {step.kind === "confirm" && (
+          <>
+            <p>{t(wording.warning)}</p>
+            <p>{t("channelSwitch.savesFollow")}</p>
+          </>
+        )}
         {step.kind === "failed" && <p role="alert">{step.message}</p>}
         {/* Present from the start and filled in later: a live region that appears already
             holding its text is often not read. */}

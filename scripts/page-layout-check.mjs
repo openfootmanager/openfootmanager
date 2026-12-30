@@ -58,10 +58,20 @@ const CARD_WINDOWS = WINDOWS.filter((window) => window.scale === "normal" && win
  */
 const WORLD_LIBRARIES = ["populated", "empty"];
 
+/**
+ * The Tactics table's Russian labels are wider than the other locales', so it is also measured
+ * in the minimum window in Russian at both scales (#1498).
+ */
+const TACTICS_RUSSIAN_WINDOWS = [
+  { width: 960, height: 640, scale: "normal", lang: "ru" },
+  { width: 960, height: 640, scale: "xlarge", lang: "ru" },
+];
+
 /** Every page at every window; `page: undefined` is the style guide itself. */
 export const CASES = [
-  ...[undefined, ...PAGES].flatMap((page) =>
-    WINDOWS.map((window) => ({
+  ...[undefined, ...PAGES].flatMap((page) => {
+    const windows = page === "tactics" ? [...WINDOWS, ...TACTICS_RUSSIAN_WINDOWS] : WINDOWS;
+    return windows.map((window) => ({
       page,
       // The Tactics workbench never scrolls the page: its lineup region (the table and the pitch) has
       // to show in the frame, and its table has to fit its columns, at every window.
@@ -69,8 +79,8 @@ export const CASES = [
         ? { regionsFit: '[data-region="tactics-lineup"]', tablesFit: true }
         : {}),
       ...window,
-    })),
-  ),
+    }));
+  }),
   ...PROFILES.flatMap((player) =>
     WINDOWS.map((window) => ({ page: "profile", player, ...window })),
   ),

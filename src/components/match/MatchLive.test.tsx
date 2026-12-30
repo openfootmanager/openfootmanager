@@ -661,6 +661,42 @@ describe("MatchLive", () => {
   });
 
   /**
+   * Given a match the user is playing in
+   * When the substitutions control is pressed
+   * Then the new substitutions dialog opens and asks the backend for the players' live condition.
+   */
+  it("opens the substitutions dialog and reads the players' live status", async () => {
+    invokeMock.mockImplementation(async (command: string) =>
+      command === "get_live_player_status" ? { players: {} } : [],
+    );
+    renderLive();
+
+    fireEvent.click(screen.getByRole("button", { name: /match\.subs/ }));
+
+    expect(screen.getByRole("dialog", { name: "match.substitutions" })).toBeInTheDocument();
+    expect(invokeMock).toHaveBeenCalledWith("get_live_player_status");
+  });
+
+  /**
+   * Given the engine refusing a formation change
+   * When the manager picks another formation in the sidebar
+   * Then the refusal is shown there as text, instead of nothing happening.
+   */
+  it("shows a refused formation change in the sidebar", async () => {
+    vi.useRealTimers();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === "apply_match_command") throw "be.error.noActiveLiveMatch";
+      return [];
+    });
+    renderLive();
+
+    fireEvent.click(screen.getByRole("button", { name: "4-3-3" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("match.shapeNotChanged");
+  });
+
+  /**
    * Given the one-step pause at the end of extra time, where the engine refuses substitutions
    * When the match screen is shown
    * Then the substitutions control is disabled, instead of opening a panel whose every change

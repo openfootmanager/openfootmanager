@@ -392,6 +392,7 @@ export const ACADEMY_SHOWCASE_SAMPLE: SamplePackage = {
       position: "Striker",
       footedness: "Right",
       dateOfBirth: "1996-04-12",
+      age: null,
       overall: 78,
       potential: null,
       attributes: null,
@@ -406,6 +407,7 @@ export const ACADEMY_SHOWCASE_SAMPLE: SamplePackage = {
       position: "CentralMidfielder",
       footedness: "Left",
       dateOfBirth: "1994-09-30",
+      age: null,
       overall: 75,
       potential: null,
       attributes: null,
@@ -420,6 +422,7 @@ export const ACADEMY_SHOWCASE_SAMPLE: SamplePackage = {
       position: "Goalkeeper",
       footedness: "Right",
       dateOfBirth: "1992-01-18",
+      age: null,
       overall: 74,
       potential: null,
       attributes: null,
@@ -435,6 +438,7 @@ export const ACADEMY_SHOWCASE_SAMPLE: SamplePackage = {
       position: "AttackingMidfielder",
       footedness: "Both",
       dateOfBirth: "2009-06-02",
+      age: null,
       overall: 58,
       // An authored ceiling: this is the prospect the academy sample exists to
       // show off, and without it his ceiling would be a random roll like any
@@ -453,6 +457,7 @@ export const ACADEMY_SHOWCASE_SAMPLE: SamplePackage = {
       position: "RightBack",
       footedness: "Right",
       dateOfBirth: "2010-02-21",
+      age: null,
       overall: 55,
       potential: 72,
       attributes: null,
@@ -470,6 +475,7 @@ export const ACADEMY_SHOWCASE_SAMPLE: SamplePackage = {
       attributes: { coaching: 72, judgingAbility: 68, judgingPotential: 65, physiotherapy: 40 },
       specialization: null,
       dateOfBirth: "1974-03-15",
+      age: null,
     },
     {
       id: "victor-pratt",
@@ -481,6 +487,7 @@ export const ACADEMY_SHOWCASE_SAMPLE: SamplePackage = {
       attributes: { coaching: 70, judgingAbility: 55, judgingPotential: 60, physiotherapy: 35 },
       specialization: "Youth",
       dateOfBirth: "1980-11-08",
+      age: null,
     },
     {
       id: "amir-khan",
@@ -492,6 +499,7 @@ export const ACADEMY_SHOWCASE_SAMPLE: SamplePackage = {
       attributes: { coaching: 45, judgingAbility: 78, judgingPotential: 80, physiotherapy: 30 },
       specialization: null,
       dateOfBirth: "1983-07-22",
+      age: null,
     },
   ],
   names: {

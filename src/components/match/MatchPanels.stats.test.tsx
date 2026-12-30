@@ -62,4 +62,38 @@ describe("MatchStats", () => {
     expect(figuresOf("match.corners")).toEqual(["5", "2"]);
     expect(figuresOf("match.yellowCards")).toEqual(["2", "1"]);
   });
+
+  /** A stat's whole row: its figures, its label and its bar. */
+  const rowOf = (label: string) =>
+    screen.getByText(label).parentElement?.parentElement as HTMLElement;
+
+  /**
+   * Given a stat neither side has any of (no corners yet)
+   * When the stats are drawn
+   * Then its bar has no coloured part: a full bar in either team's colour would say one side had
+   *      all of nothing.
+   */
+  it("draws no coloured bar for a stat neither side has any of", () => {
+    const quiet = {
+      ...snapshotWithFigures(),
+      home_stats: emptyTeamStats(),
+      away_stats: emptyTeamStats(),
+    };
+    const { container } = render(<MatchStats snapshot={quiet as unknown as MatchSnapshot} />);
+
+    const corners = within(container).getByText("match.corners").parentElement
+      ?.parentElement as HTMLElement;
+    expect(corners.querySelectorAll("[style]")).toHaveLength(0);
+  });
+
+  /**
+   * Given a stat one side leads (7 shots to 3)
+   * When the stats are drawn
+   * Then its bar has the two coloured parts.
+   */
+  it("draws both parts of the bar for a stat that has figures", () => {
+    render(<MatchStats snapshot={snapshotWithFigures()} />);
+
+    expect(rowOf("match.shots").querySelectorAll("[style]")).toHaveLength(2);
+  });
 });

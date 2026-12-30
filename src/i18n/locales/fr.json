@@ -347,6 +347,8 @@
       "emptyTitle": "Aucun club choisi pour l'instant",
       "emptyHint": "Choisissez un club dans la liste pour voir son effectif, ses budgets et ce qu'attend la direction.",
       "boardExpects": "La direction attend",
+      "boardExpectsDetail": "Top {{position}} ou {{points}} points en championnat",
+      "boardExpectsPointsDetail": "{{points}} points en championnat",
       "transferBudget": "Budget transferts",
       "wageBudget": "Budget salaires",
       "balance": "Solde",
@@ -365,7 +367,8 @@
       "continental": "Viser les compétitions continentales",
       "topHalf": "Première moitié du classement",
       "midTable": "Milieu de tableau",
-      "survival": "Éviter la relégation"
+      "survival": "Éviter la relégation",
+      "points": "Objectif de points"
     },
     "failedToSelectTeam": "Impossible de sélectionner l'équipe : {{error}}",
     "homeRegion": "Région d'origine",
@@ -739,7 +742,6 @@
     "dragHint": "Faites glisser des remplaçants sur le terrain ou échangez des titulaires entre les postes.",
     "benchDragHint": "Utilisez la liste des remplaçants pour faire glisser directement des joueurs sur le terrain.",
     "dragToPitch": "Glisser sur le terrain",
-    "filterPlayers": "Filtrer par nom du joueur ou position",
     "noBenchMatches": "Aucun remplaçant ne correspond aux filtres actuels.",
     "noLineupMatches": "Aucun titulaire ne correspond aux filtres actuels.",
     "playStyleImpactTitle": "Ce que cela change",
@@ -1363,6 +1365,7 @@
   "hallOfFameWorld": {
     "title": "Temple de la renommée",
     "subtitle": "Légendes retraitées et anciens champions",
+    "ranking": "Classement",
     "legends": "Légendes retraitées",
     "pastChampions": "Anciens champions",
     "worldCupChampions": "Champions du monde",
@@ -1385,7 +1388,9 @@
   "boardObjectives": {
     "objective": {
       "LeaguePosition": "Terminez dans le top {{target}}",
+      "LeaguePoints": "Atteignez au moins {{target}} points en championnat",
       "Wins": "Remportez au moins {{target}} matchs",
+      "WinsMilestone": "Palier : {{target}} victoires en championnat",
       "GoalsScored": "Marquez au moins {{target}} buts",
       "FinancialStability": "Maintenez la masse salariale à {{target}} % du budget ou moins"
     }
@@ -2277,35 +2282,11 @@
     "yellowCards": "Cartons Jaunes",
     "bench": "Banc",
     "substitutions": "Remplacements",
-    "substitutionsTitle": "Remplacements",
     "subsUsed": "{{used}}/{{max}} utilisés",
-    "allSubsUsed": "Tous les remplacements utilisés",
-    "selectPlayerOff": "Sélectionnez un joueur à remplacer",
-    "takingOff": "Sortie de : {{name}}",
-    "selectReplacement": "Sélectionnez un remplaçant du banc",
-    "selectToTakeOff": "Sélectionner pour faire sortir",
-    "clearReplacementSelection": "Effacer le remplaçant",
-    "selectReplacementMenu": "Sélectionner le remplaçant",
-    "selectPlayerToTakeOffFirst": "Sélectionnez d'abord le joueur à faire sortir",
     "selectForSwap": "Sélectionner pour permutation",
     "swapWithSelectedStarter": "Permuter avec le titulaire sélectionné",
-    "benchPlayers": "Joueurs du banc",
-    "selectBenchToCompare": "Sélectionnez un joueur du banc à comparer",
-    "confirmSubstitution": "Confirmer le remplacement",
-    "queueSubstitution": "Ajouter à la file",
-    "queuedSubstitutions": "Remplacements en attente",
-    "confirmAllSubstitutions": "Tout confirmer ({{count}})",
-    "confirmSubstitutions": "Confirmer {{count}} remplacements",
-    "removeQueuedSubstitution": "Retirer {{off}} → {{on}} de la file",
-    "alreadyQueued": "Déjà en attente d'un remplacement",
-    "substitutionsPartlyMade": "{{applied}} remplacement(s) sur {{total}} effectué(s)",
-    "substitutionRefused": "Remplacement refusé : {{off}} par {{on}}. {{reason}}",
     "roleFor": "Rôle de {{player}}",
-    "roleChangeRefused": "Impossible de changer le rôle de {{player}}. {{reason}}",
-    "noBenchAvailable": "Aucun joueur disponible sur le banc",
-    "history": "Historique",
     "player": "Joueur",
-    "fitness": "Forme Physique",
     "halfTime": "Mi-Temps",
     "ht": "MT",
     "extraTimeHalfTime": "Mi-Temps des Prolongations",
@@ -2884,40 +2865,6 @@
         }
       }
     },
-    "recommendedPlan": "Plan recommandé",
-    "recommendedChanges": "Changements recommandés",
-    "noRecommendedChanges": "Aucun changement évident ne se dégage pour l'instant.",
-    "quickTacticalTweaks": "Ajustements tactiques rapides",
-    "roleFit": "Compatibilité du rôle",
-    "fitExact": "Exact",
-    "fitAdjusted": "Ajusté",
-    "subRecommendationReasons": {
-      "low-fitness": "Forme faible",
-      "yellow-risk": "Risque de carton",
-      "fresh-legs": "Jambes fraîches",
-      "upgrade": "Gain de qualité",
-      "role-match": "Compatibilité du rôle",
-      "attacking-boost": "Apport offensif",
-      "defensive-cover": "Couverture défensive"
-    },
-    "subScenario": {
-      "steady": {
-        "title": "Gestion Calme",
-        "description": "Pas besoin de forcer le match pour l'instant. Privilégiez les gains d'énergie propres et les changements poste pour poste."
-      },
-      "protect-lead": {
-        "title": "Protéger L’Avantage",
-        "description": "La priorité est le contrôle et la sécurité défensive. Les jambes fraîches et les profils plus sûrs comptent le plus maintenant."
-      },
-      "find-winner": {
-        "title": "Aller Chercher La Victoire",
-        "description": "Le match peut encore basculer en votre faveur. Cherchez des jambes plus vives et des options plus agressives."
-      },
-      "chase-goal": {
-        "title": "Forcer Le But",
-        "description": "Il vous faut davantage de menace. Privilégiez l'énergie offensive, la prise de risque et les joueurs capables de changer le rythme."
-      }
-    },
     "matchReport": "Rapport de match",
     "playerRatings": "Évaluations",
     "tacticsTab": "Tactique",
@@ -2927,7 +2874,6 @@
     "freekickGoals": "Coups francs",
     "penaltyGoals": "Pénaltis",
     "changeRole": "Changer le rôle",
-    "playerRoles": "Rôles des joueurs",
     "yourResult": "Votre résultat",
     "continue": "Continuer",
     "notableUpset": "Résultat surprise",
@@ -2938,7 +2884,10 @@
     "resume": "Reprendre",
     "pausedResumesAt": "En pause · reprend en {{speed}}",
     "playingAt": "En cours en {{speed}}",
-    "spaceKey": "Espace"
+    "spaceKey": "Espace",
+    "shapeNotChanged": "Non modifié : {{reason}}",
+    "firstHalfSummary": "Première mi-temps",
+    "matchSoFar": "Le match jusqu'ici"
   },
   "endOfSeason": {
     "seasonComplete": "Saison Terminée",
@@ -3049,7 +2998,8 @@
         "playerAlreadySubstitutedOff": "Ce joueur a déjà été remplacé",
         "playerNotOnBench": "Le joueur n'est pas sur le banc",
         "playerNotInStartingXi": "Le joueur n'est pas dans le onze de départ",
-        "pressConferenceAlreadyHeld": "Vous avez déjà tenu une conférence de presse aujourd'hui",
+        "pressConferenceAlreadyHeld": "Vous avez déjà tenu une conférence de presse sur ce match",
+        "pressQuestionAnsweredTwice": "Chaque question de la conférence de presse ne peut recevoir qu'une seule réponse",
         "noCompletedMatch": "Aucun match terminé n'a été trouvé pour votre équipe"
       },
       "teamTalk": {
@@ -3175,12 +3125,12 @@
         "writeFailed": "Impossible de mettre à jour l'index des sauvegardes."
       },
       "saveCopy": {
-        "sourceInUse": "La version stable était en train d'enregistrer cette carrière : cette carrière a donc été laissée en place.",
-        "copyFailed": "Cette carrière n'a pas pu être copiée dans le dossier de la version nightly.",
+        "sourceInUse": "L'autre version du jeu était en train d'enregistrer cette carrière : cette carrière a donc été laissée en place.",
+        "copyFailed": "Cette carrière n'a pas pu être copiée dans le dossier de sauvegardes de cette version.",
         "unreadable": "Ce fichier n'est pas une sauvegarde que le jeu peut lire.",
         "developmentBuild": "La structure de cette sauvegarde ne correspond à aucune version que celle-ci connaît : elle provient peut-être d'une version de développement ou est endommagée. Elle ne peut pas être copiée sans risque et a été laissée en place.",
         "legacyFormat": "Cette sauvegarde utilise un ancien format de préversion que cette version ne sait pas lire : elle ne peut donc pas être copiée. Elle a été laissée en place.",
-        "busy": "Une autre fenêtre de la version nightly copie déjà ces carrières. Laissez-la terminer.",
+        "busy": "Une autre fenêtre de cette version copie déjà ces carrières. Laissez-la terminer.",
         "answerNotRecorded": "Votre réponse n'a pas pu être enregistrée. Réessayez."
       },
       "saveManagerUnavailable": "Les données de sauvegarde sont temporairement indisponibles.",
@@ -3416,7 +3366,10 @@
       },
       "boardObjectives": {
         "subject": "Saison {{season}} — Objectifs du Conseil",
-        "body": "Le conseil a fixé les objectifs suivants pour cette saison :\n\n1. Terminer dans le top {{expectedPos}}\n2. Remporter au moins {{winTarget}} matchs\n3. Marquer au moins {{goalsTarget}} buts\n4. Maintenir la masse salariale à {{financeTarget}} % du budget ou moins\n\nAtteindre ces objectifs renforcera la confiance du conseil dans votre gestion. Ne pas répondre aux attentes peut entraîner une baisse des budgets ou d'autres conséquences."
+        "body": "Le conseil a fixé les objectifs suivants pour cette saison :\n\n1. Terminer dans le top {{expectedPos}}\n2. Remporter au moins {{winTarget}} matchs\n3. Marquer au moins {{goalsTarget}} buts\n4. Maintenir la masse salariale à {{financeTarget}} % du budget ou moins\n\nAtteindre ces objectifs renforcera la confiance du conseil dans votre gestion. Ne pas répondre aux attentes peut entraîner une baisse des budgets ou d'autres conséquences.",
+        "mandateBody": "La direction a fixé ses attentes pour cette saison :\n\n1. Terminez dans le top {{expectedPos}} ou atteignez au moins {{pointsTarget}} points en championnat. L'un ou l'autre répond aux attentes de la direction.\n2. Maintenez la masse salariale à {{financeTarget}} % du budget ou moins.\n\nLa direction aimerait aussi voir environ {{winTarget}} victoires en championnat. C'est un palier, pas une exigence.\n\nAtteindre ces objectifs renforcera la confiance de la direction dans votre gestion. Ne pas répondre aux attentes peut entraîner des réductions de budget ou d'autres conséquences.",
+        "pointsBody": "La direction a fixé ses attentes pour cette saison :\n\n1. Atteignez au moins {{pointsTarget}} points en championnat.\n2. Maintenez la masse salariale à {{financeTarget}} % du budget ou moins.\n\nLa direction aimerait aussi voir environ {{winTarget}} victoires en championnat. C'est un palier, pas une exigence.\n\nAtteindre ces objectifs renforcera la confiance de la direction dans votre gestion. Ne pas répondre aux attentes peut entraîner des réductions de budget ou d'autres conséquences.",
+        "remainingBody": "Vous prenez les commandes avec {{games}} matchs de championnat à jouer cette saison. La direction ne vous tiendra pas responsable du classement dont vous héritez. Elle vous demande d'amener le club à au moins {{pointsTarget}} points en championnat, contre {{pointsSoFar}} aujourd'hui.\n\nMaintenez aussi la masse salariale à {{financeTarget}} % du budget ou moins. Environ {{winTarget}} victoires en championnat d'ici la fin de la saison feraient plaisir à la direction, comme palier et non comme exigence."
       },
       "financeCritical": {
         "subject": "URGENT : Club endetté",
@@ -3434,6 +3387,10 @@
         "subject": "Conseil — Pression financière",
         "bodyWarning": "Le conseil reste préoccupé par la situation financière du club. La confiance dans votre gestion a chuté de {{penalty}} points cette semaine.\n\nVous devez améliorer la masse salariale et la trésorerie à court terme avant que la patience ne s'épuise davantage.",
         "bodyCritical": "Le conseil a réévalué la détérioration de la situation financière du club, et sa confiance dans votre gestion a chuté de {{penalty}} points cette semaine.\n\nLa trésorerie et les engagements salariaux sont désormais dans un état critique. Des mesures immédiates sont attendues."
+      },
+      "wageBudgetTrimmed": {
+        "subject": "Conseil — Budget salarial révisé",
+        "body": "Les revenus du club sur les douze derniers mois permettent un budget salarial de {{incomeSupports}} par semaine. Le conseil a donc révisé le budget salarial du club, de {{previousWageBudget}} à {{wageBudget}} par semaine. Il le réduira d'un dixième au plus chaque saison, jusqu'à ce que le budget salarial soit en phase avec les revenus du club."
       },
       "financeLevers": {
         "subject": "Des options de redressement s'ouvrent au club",
@@ -3459,7 +3416,12 @@
           "champion": "Félicitations ! {{team}} est champion de la ligue ! Une réalisation incroyable.\n\nLe conseil d'administration est absolument ravi de vos performances. Vous avez terminé avec {{points}} points.\n\nNous espérons défendre le titre la saison prochaine.",
           "topFour": "Une solide saison pour {{team}}. Vous avez terminé à la {{position}}e place avec {{points}} points.\n\nLe conseil est satisfait de la campagne. Visons le titre la saison prochaine.",
           "midTable": "{{team}} a terminé la saison à la {{position}}e place avec {{points}} points.\n\nUne saison de milieu de tableau. Le conseil attend des améliorations la saison prochaine. Nous devons être plus compétitifs.",
-          "lowerHalf": "Une saison décevante pour {{team}}. Terminer à la {{position}}e place avec seulement {{points}} points est en dessous des attentes.\n\nLe conseil est préoccupé. Des améliorations significatives seront nécessaires la saison prochaine, sinon votre poste pourrait être remis en question."
+          "lowerHalf": "Une saison décevante pour {{team}}. Terminer à la {{position}}e place avec seulement {{points}} points est en dessous des attentes.\n\nLe conseil est préoccupé. Des améliorations significatives seront nécessaires la saison prochaine, sinon votre poste pourrait être remis en question.",
+          "met": "{{team}} a terminé la saison à la {{position}}e place avec {{points}} points.\n\nVous avez atteint l'objectif fixé par le conseil pour la saison. Le conseil est satisfait de votre travail et attend la saison prochaine avec impatience.",
+          "metSinceTakeover": "{{team}} a terminé la saison à la {{position}}e place avec {{points}} points.\n\nDepuis votre arrivée, vous avez obtenu les points que le conseil vous demandait. Le conseil est satisfait et attend la saison prochaine avec impatience.",
+          "nearMiss": "{{team}} a terminé la saison à la {{position}}e place avec {{points}} points.\n\nC'est juste en deçà de l'objectif fixé par le conseil. Le conseil ne vous en tiendra pas rigueur, mais il attend que l'objectif soit atteint la saison prochaine.",
+          "missed": "Une saison décevante pour {{team}}. Terminer à la {{position}}e place avec {{points}} points reste en deçà de l'objectif fixé par le conseil.\n\nLe conseil est inquiet. Une nette amélioration sera nécessaire la saison prochaine, faute de quoi votre poste pourrait être remis en question.",
+          "missedSinceTakeover": "{{team}} a terminé la saison à la {{position}}e place avec {{points}} points.\n\nDepuis votre arrivée, l'équipe n'a pas obtenu les points que le conseil demandait. Le conseil est inquiet et attend une nette amélioration la saison prochaine."
         }
       },
       "promotion": {
@@ -3859,11 +3821,15 @@
       },
       "boardWarning": {
         "subject": "Inquiétude du Conseil — Bilan de Performance",
-        "body": "Le conseil d'administration est de plus en plus préoccupé par les résultats récents au {{team}}. Votre poste fera l'objet d'un examen sérieux si aucune amélioration n'est constatée dans un avenir proche."
+        "body": "Le conseil d'administration est de plus en plus préoccupé par les résultats récents au {{team}}. Votre poste fera l'objet d'un examen sérieux si aucune amélioration n'est constatée dans un avenir proche.",
+        "bodyFinances": "Le conseil est de plus en plus préoccupé par la situation financière de {{team}}. Votre poste sera sérieusement remis en question si les finances du club ne s'améliorent pas rapidement.",
+        "bodyBoth": "Le conseil est de plus en plus préoccupé par les résultats récents de {{team}} et par la situation financière du club. Votre poste sera sérieusement remis en question s'il n'y a pas d'amélioration rapidement."
       },
       "boardFinalWarning": {
         "subject": "Dernier Avertissement — Amélioration Immédiate Requise",
-        "body": "Ceci est votre dernier avertissement. Le conseil du {{team}} a perdu patience face aux résultats actuels. Sans amélioration immédiate et significative, nous n'aurons d'autre choix que de reconsidérer votre position."
+        "body": "Ceci est votre dernier avertissement. Le conseil du {{team}} a perdu patience face aux résultats actuels. Sans amélioration immédiate et significative, nous n'aurons d'autre choix que de reconsidérer votre position.",
+        "bodyFinances": "Ceci est votre dernier avertissement. Le conseil de {{team}} a perdu patience face à la situation financière du club. Sans amélioration immédiate et significative, nous n'aurons d'autre choix que de reconsidérer votre poste.",
+        "bodyBoth": "Ceci est votre dernier avertissement. Le conseil de {{team}} a perdu patience face à la série de résultats actuelle comme à la situation financière du club. Sans amélioration immédiate et significative, nous n'aurons d'autre choix que de reconsidérer votre poste."
       },
       "boardFired": {
         "subject": "Avis de Licenciement — {{team}}",
@@ -4138,7 +4104,9 @@
       "fallbackLeagueName": "Ligue par défaut"
     },
     "save": {
-      "defaultName": "Carrière de {{manager}}"
+      "defaultName": "Carrière de {{manager}}",
+      "copiedFromNightly": "{{name}} (version nightly, {{played}})",
+      "copiedFromStable": "{{name}} (version stable, {{played}})"
     },
     "warning": {
       "package": {
@@ -4148,7 +4116,10 @@
         "patchClubRefsUnverified": "Ce patch cite des clubs qu'il ne définit pas. Seul, il ne peut pas distinguer les clubs de sa base de données d'une erreur ; ils n'ont donc pas été vérifiés ici. Le jeu les vérifie lorsque le patch est empilé sur sa base.",
         "namePoolIncomplete": "Le groupe de noms de {{country}} a des prénoms mais pas de noms de famille, ou l'inverse, il n'est donc pas utilisé : les joueurs de {{country}} reçoivent les noms du jeu. Donnez-lui les deux.",
         "unusedAsset": "La ressource {{asset}} n'est utilisée par aucun club, joueur, compétition ni par le paquet lui-même, mais pack l'inclura quand même. Supprimez-la, ou faites en sorte que quelque chose la référence.",
-        "assetScanIncomplete": "Tous les fichiers de {{asset}} n'ont pas pu être listés, il se peut donc que toutes les ressources inutilisées ne soient pas signalées."
+        "assetScanIncomplete": "Tous les fichiers de {{asset}} n'ont pas pu être listés, il se peut donc que toutes les ressources inutilisées ne soient pas signalées.",
+        "fieldOutsideItems": "Le jeu ignore « {{field}} » en dehors de « items ». Si ce champ appartient à une entrée, déplacez-le dans cette entrée.",
+        "unknownField": "Le jeu ne connaît pas le champ « {{field}} » et l’ignore. Corrigez son nom ou retirez-le. Entrées concernées : {{entities}}.",
+        "unknownFieldSuggestion": "Le jeu ne connaît pas le champ « {{field}} » et l’ignore. Vouliez-vous dire « {{suggestion}} » ? Entrées concernées : {{entities}}."
       }
     }
   },
@@ -4738,6 +4709,8 @@
     "describeTitle": "Signaler un bug",
     "describeIntro": "Dites-nous ce qui a mal tourné. Vos journaux et les détails de la partie suivent automatiquement. Vous verrez la liste complète avant que quoi que ce soit ne soit enregistré.",
     "previewTitle": "Ce qui est envoyé",
+    "previewFailed": "Une partie de cet aperçu n'a pas pu être lue : il est donc incomplet. Réessayez.",
+    "previewReading": "Lecture de ce qui sera envoyé…",
     "previewIntro": "Tout ce qui suit, et rien d'autre. Rien ne quitte cette machine tant que vous n'avez pas choisi où l'enregistrer.",
     "doneTitle": "Rapport enregistré",
     "doneIntro": "Le formulaire de bug est ouvert dans votre navigateur, vos réponses déjà remplies.",
@@ -4761,6 +4734,10 @@
     "itemSetup": "Votre configuration",
     "itemLogs": "Vos journaux récents",
     "itemLogsDesc": "Votre dossier personnel et votre nom d'utilisateur sont retirés avant l'enregistrement, ainsi que le nom de votre ordinateur lorsque le système le fournit.",
+    "detailScreen": "Écran",
+    "detailLogFolder": "Dossier des journaux",
+    "detailUnreadableRecords": "Enregistrements de la sauvegarde illisibles (emplacement uniquement)",
+    "sizeLabel": "Taille",
     "itemCrash": "Un plantage lors de votre dernière session",
     "itemCrashDesc": "Inclus parce que quelque chose a planté pendant votre dernière session.",
     "optionalHeading": "À ajouter si vous voulez — désactivé par défaut",
@@ -4806,22 +4783,49 @@
     "onceOnly": "Si vous refusez, ou dès qu'une carrière a été copiée, la question ne vous sera plus posée. D'ici là, cette proposition peut revenir tant que la version stable a des carrières que cette version peut reprendre.",
     "copyableHeading": "Carrières à copier",
     "newerHeading": "Créées par une version plus récente, laissées en place",
+    "playedSinceHeading": "Copies plus récentes de carrières déjà copiées : chacune arrive comme une nouvelle carrière, et celle d'ici reste telle quelle",
     "unreadableHeading": "Illisibles, laissées en place",
     "copy": "Copier les carrières",
     "decline": "Ne pas copier",
     "copying": "Copie en cours…",
     "doneTitle": "Copie terminée",
     "copiedHeading": "Copiées",
+    "copiedAsNewHeading": "Copiées comme nouvelles carrières",
     "alreadyHereHeading": "Déjà présentes",
     "failedHeading": "Non copiées",
     "failedTitle": "Les carrières n'ont pas pu être copiées",
     "done": "Terminé",
     "settingLabel": "Copier des carrières depuis la version stable",
-    "settingDesc": "Copiez des carrières de la version stable dans cette version nightly. Rien ne change dans la version stable, et les carrières déjà présentes ne sont pas recopiées.",
+    "settingDesc": "Copiez des carrières de la version stable dans cette version nightly. Rien ne change dans la version stable. Une carrière déjà présente n'est recopiée que si elle a été jouée depuis dans la version stable, et elle arrive alors comme une nouvelle carrière à côté de celle d'ici.",
     "settingAction": "Examiner",
     "settingsTitle": "Copier des carrières depuis la version stable",
     "settingsBody": "Ces carrières de la version stable peuvent être copiées dans cette version nightly. Les sauvegardes de la version stable restent exactement où elles sont.",
-    "nothingToCopy": "La version stable n'a aucune carrière que cette version peut reprendre."
+    "nothingToCopy": "La version stable n'a aucune carrière que cette version peut reprendre.",
+    "lastPlayed": "Jouée là-bas pour la dernière fois le {{date}}"
+  },
+  "nightlySaveCopy": {
+    "title": "Récupérer vos carrières de la version nightly ?",
+    "body": "La version nightly garde ses sauvegardes à part de celles de cette version. Elle a des carrières que cette version peut ouvrir, et elles peuvent être copiées ici pour que vous les poursuiviez. Les sauvegardes de la version nightly restent exactement où elles sont.",
+    "onceOnly": "Si vous refusez, ou dès qu'une carrière a été copiée, la question ne vous sera plus posée. D'ici là, cette proposition peut revenir tant que la version nightly a des carrières que cette version peut reprendre.",
+    "settingLabel": "Copier des carrières depuis la version nightly",
+    "settingDesc": "Copiez des carrières de la version nightly dans cette version. Rien ne change dans la version nightly. Une carrière déjà présente n'est recopiée que si elle a été jouée depuis dans la version nightly, et elle arrive alors comme une nouvelle carrière à côté de celle d'ici.",
+    "settingsTitle": "Copier des carrières depuis la version nightly",
+    "settingsBody": "Ces carrières de la version nightly peuvent être copiées dans cette version. Les sauvegardes de la version nightly restent exactement où elles sont.",
+    "nothingToCopy": "La version nightly n'a aucune carrière que cette version peut reprendre."
+  },
+  "channelSaveDelete": {
+    "labelNightly": "Carrières plus avancées dans la version nightly",
+    "labelStable": "Carrières plus avancées dans la version stable",
+    "descNightly": "Depuis que ces carrières ont été copiées entre les deux versions, vous les avez poursuivies dans la version nightly et pas ici, donc celles d'ici sont en retard. Vous pouvez en supprimer une ici ; la version nightly garde la sienne.",
+    "descStable": "Depuis que ces carrières ont été copiées entre les deux versions, vous les avez poursuivies dans la version stable et pas ici, donc celles d'ici sont en retard. Vous pouvez en supprimer une ici ; la version stable garde la sienne.",
+    "playedOn": "Jouée ici pour la dernière fois le {{here}}, là-bas le {{there}}",
+    "delete": "Supprimer ici",
+    "deleteLabel": "Supprimer {{name}} ici",
+    "confirm": "Supprimer {{name}} de cette version ? La copie dans l'autre version reste, et cette action est irréversible.",
+    "confirmDelete": "Supprimer",
+    "deleted": "{{name}} a été supprimée ici.",
+    "stillOpen": "{{name}} est ouverte, elle reste donc. Quittez d'abord la carrière.",
+    "notPlayedOnThere": "{{name}} reste : elle n'est plus en retard sur l'autre version."
   },
   "clubRating": {
     "label": "OVR du club"
@@ -4852,6 +4856,7 @@
     "toStableAction": "Obtenir la version stable",
     "toStableTitle": "Obtenir la version stable ?",
     "toStableWarning": "Une carrière sauvegardée dans cette version nightly peut être trop récente pour que la version stable l'ouvre. Cette version nightly et ses carrières restent telles quelles.",
+    "savesFollow": "Vos carrières d'ici restent ici. L'autre version peut copier celles qu'elle sait ouvrir, depuis ses Paramètres, et vous le proposera peut-être au démarrage.",
     "install": "Télécharger et installer",
     "switching": "Téléchargement en cours. Cela peut prendre quelques minutes.",
     "installerStarted": "Le programme d'installation est ouvert. Suivez-le pour terminer. Cette version reste ouverte, et ses carrières restent ici.",
@@ -4859,5 +4864,37 @@
     "alreadyInstalled": "L'autre version est déjà dans le même dossier que celle-ci. Rien n'a été remplacé.",
     "noNightlyYet": "Aucune version nightly n'est encore disponible à l'installation. La page de téléchargement liste celles qui existent.",
     "noNewerStableYet": "Il n'y a pas encore de version stable plus récente que cette version nightly."
+  },
+  "substitutions": {
+    "pitchLabel": "Joueurs sur le terrain",
+    "knockAt": "A reçu un coup, {{minute}}′",
+    "replacedBy": "Remplaçant : {{name}}",
+    "onThePitch": "Sur le terrain",
+    "pressPlayerHint": "Choisir un joueur ici ou sur le terrain",
+    "chooseWhoComesOff": "Choisir d'abord qui sort",
+    "staged": "En attente",
+    "alreadyOff": "Déjà remplacé",
+    "changesTitle": "Changements",
+    "stagedCount": "En attente : {{count}}",
+    "leftAfter": "Remplacements restants après ceux-ci : {{count}}",
+    "appliedOf": "{{applied}} sur {{total}} appliqués.",
+    "leaveTitle": "Changements non confirmés : {{count}}",
+    "confirmAndClose": "Confirmer et fermer",
+    "discard": "Abandonner",
+    "keepEditing": "Continuer",
+    "removeChange": "Retirer le changement : {{change}}",
+    "discardAll": "Tout abandonner",
+    "confirmCount": "Confirmer ({{count}})",
+    "nothingStaged": "Rien en attente pour l'instant",
+    "tabPlayers": "Joueurs",
+    "tabShape": "Forme",
+    "noSubsLeft": "Plus de remplacements",
+    "appliesNow": "S'applique tout de suite",
+    "previewTitle": "Aperçu",
+    "roleComingOff": "Il sort, son rôle ne peut donc pas changer",
+    "roleOnComingOn": "Rôle en entrant : {{role}}",
+    "otherLine": "Autre ligne",
+    "moraleColumn": "Moral",
+    "moraleValue": "Moral {{value}}"
   }
 }

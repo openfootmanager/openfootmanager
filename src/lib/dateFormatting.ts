@@ -63,6 +63,18 @@ export function formatMatchDate(dateStr: string, locale?: string): string {
   });
 }
 
+/**
+ * A moment rather than a day: the date and the time of day, in the reader's time zone. For text
+ * that must tell apart two things from one day, such as two copies of a career (#583).
+ */
+export function formatDateTime(timestamp: string, locale?: string): string {
+  const moment = new Date(timestamp);
+  if (Number.isNaN(moment.getTime())) {
+    return timestamp;
+  }
+  return moment.toLocaleString(getLocale(locale), { dateStyle: "long", timeStyle: "short" });
+}
+
 export function formatDate(
   dateStr: string,
   locale?: string,

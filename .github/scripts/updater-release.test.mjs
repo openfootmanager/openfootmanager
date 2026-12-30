@@ -5,15 +5,20 @@ import { describe, expect, it } from "vitest";
 import {
   FEED_TAG,
   feedVersionProblem,
+  baseVersionProblem,
   isMinisignPublicKey,
+  latestStableVersion,
   nightlyVersion,
   promoteNightlyFeed,
   publishFeed,
   releaseOverlay,
   signingPlan,
+  assertStableDraft,
+  createStableDraft,
   stableDraftId,
   updaterFeed,
 } from "./updater-release.mjs";
+import { runReleaseScript } from "./releaseScriptFixture.mjs";
 
 const REPO = "openfootmanager/openfootmanager";
 const PLACEHOLDER =
@@ -109,6 +114,131 @@ describe("the nightly's app version", () => {
     for (const run of ["", "0", "-3", "4.5", "12a", undefined]) {
       expect(() => nightlyVersion("0.3.0", run)).toThrow(/run number/);
     }
+  });
+});
+
+describe("whether develop's base version may be built as a nightly, against a pre-release tag", () => {
+  /** Given the newest stable release tagged with a pre-release suffix (v0.4.0-rc.1, published as stable), when develop's base is checked, then 0.4.0 is refused: its nightly, 0.4.0-nightly.<run>, ranks below 0.4.0-rc.1 ("nightly" sorts before "rc"). 0.4.1 is allowed, and 0.3.9 is refused. */
+  it("refuses the base of a pre-release tag, whose nightly would rank below it", () => {
+    expect(baseVersionProblem("0.4.0", "0.4.0-rc.1")).toMatch(/0\.4\.0-rc\.1/);
+    expect(baseVersionProblem("0.4.1", "0.4.0-rc.1")).toBeNull();
+    expect(baseVersionProblem("0.3.9", "0.4.0-rc.1")).toMatch(/0\.4\.0-rc\.1/);
+  });
+});
+
+describe("whether develop's base version may be built as a nightly", () => {
+  /** Given develop's base version above the newest stable release, or no stable release yet, when a nightly is about to be built, then it may be. */
+  it("allows a base above the newest stable release", () => {
+    expect(baseVersionProblem("0.3.0", "0.2.0")).toBeNull();
+    expect(baseVersionProblem("0.3.0", null)).toBeNull();
+    expect(baseVersionProblem("1.0.0", "0.9.9")).toBeNull();
+  });
+
+  /** Given versions whose parts pass 9, when they are compared, then they compare as numbers, not text. */
+  it("compares each part as a number", () => {
+    expect(baseVersionProblem("0.10.0", "0.9.0")).toBeNull();
+    expect(baseVersionProblem("0.9.0", "0.10.0")).toMatch(/0\.10\.0/);
+  });
+
+  /** Given develop still at the version just released, or below it, when a nightly is about to be built, then it is refused, saying what to bump: its builds would rank below the release, and the switch to stable would move players to older code. */
+  it("refuses a base that is not above the newest stable release", () => {
+    for (const [base, stable] of [
+      ["0.4.0", "0.4.0"],
+      ["0.4.0", "0.4.1"],
+      ["0.3.9", "0.4.0"],
+    ]) {
+      const problem = baseVersionProblem(base, stable);
+      expect(problem).toMatch(
+        new RegExp(`${base.replaceAll(".", "\\.")}.*${stable.replaceAll(".", "\\.")}`),
+      );
+      expect(problem).toMatch(/tauri\.conf\.json/);
+    }
+  });
+});
+
+describe("the newest stable release", () => {
+  const published = (id, tag) => ({
+    ...releaseWith({ id, tag, draft: false, assets: [] }),
+    prerelease: false,
+  });
+
+  /** Given published stable releases, a hotfix of an older line published last, when the newest stable release is looked up, then it is the highest version, not the latest published. */
+  it("is the highest published stable version", () => {
+    const { gh } = fakeGh([published(1, "v0.2.0"), published(2, "v0.3.0"), published(3, "v0.2.1")]);
+
+    expect(latestStableVersion(gh, REPO)).toBe("0.3.0");
+  });
+
+  /** Given v0.3.0 published and one higher release of a kind that is not a published stable release, when the newest stable release is looked up, then that one is left out: each kind on its own, so each exclusion is tested by itself. */
+  it.each([
+    ["a stable release's draft", { draft: true, prerelease: false, tag: "v0.4.0" }],
+    ["a published pre-release", { draft: false, prerelease: true, tag: "v0.4.0" }],
+    ["a nightly", { draft: false, prerelease: true, tag: "nightly-20261214-abc1234" }],
+    ["the nightly feed", { draft: false, prerelease: true, tag: FEED_TAG }],
+    ["a tag that is not a version", { draft: false, prerelease: false, tag: "v9-docs" }],
+  ])("leaves out %s", (_kind, { draft, prerelease, tag }) => {
+    const other = { ...releaseWith({ id: 4, tag, draft, assets: [] }), prerelease };
+    const { gh } = fakeGh([published(2, "v0.3.0"), other]);
+
+    expect(latestStableVersion(gh, REPO)).toBe("0.3.0");
+  });
+
+  /** Given a published stable tag with build metadata (v0.3.0+build.7), which check-release-state.sh and the app both accept as stable, when the newest stable release is looked up, then it counts, and develop at 0.3.0 is not above it. */
+  it("counts a stable tag with build metadata", () => {
+    const { gh } = fakeGh([published(1, "v0.2.0"), published(2, "v0.3.0+build.7")]);
+
+    const newest = latestStableVersion(gh, REPO);
+
+    expect(newest).toBe("0.3.0+build.7");
+    expect(baseVersionProblem("0.3.0", newest)).toMatch(/0\.3\.0\+build\.7/);
+    expect(baseVersionProblem("0.3.1", newest)).toBeNull();
+  });
+
+  /** Given no published stable release, when the newest is looked up, then there is none. */
+  it("is none before the first stable release", () => {
+    const { gh } = fakeGh([
+      releaseWith({ id: 5, tag: "nightly-20261214-abc1234", draft: false, assets: [] }),
+    ]);
+
+    expect(latestStableVersion(gh, REPO)).toBeNull();
+  });
+});
+
+describe("the nightly-version command the workflow runs", () => {
+  const stable = (id, tag) => ({ id, tag_name: tag, draft: false, prerelease: false, assets: [] });
+  const nightlyVersionAt = (version, releases) =>
+    runReleaseScript("updater-release.mjs", ["nightly-version"], {
+      releases,
+      version,
+      env: { GITHUB_RUN_NUMBER: "57" },
+    });
+
+  /** Given develop at 0.4.0 and v0.4.0 published, when prepare-nightly runs nightly-version, then it exits non-zero with the bump diagnostic and gives the workflow no app_version. */
+  it("refuses a base the newest stable release has reached", () => {
+    const run = nightlyVersionAt("0.4.0", [stable(1, "v0.3.0"), stable(2, "v0.4.0")]);
+
+    expect(run.status).not.toBe(0);
+    expect(run.stderr).toMatch(
+      /develop's version 0\.4\.0 is not above the newest stable release, 0\.4\.0/,
+    );
+    expect(run.outputs).toEqual({});
+  });
+
+  /** Given develop at 0.4.0 and v0.4.0-rc.1 published as a stable release (prerelease flag off), when prepare-nightly runs nightly-version, then it refuses: 0.4.0-nightly.57 would rank below that release. */
+  it("refuses a base whose nightly would rank below a published pre-release tag", () => {
+    const run = nightlyVersionAt("0.4.0", [stable(1, "v0.3.0"), stable(2, "v0.4.0-rc.1")]);
+
+    expect(run.status).not.toBe(0);
+    expect(run.stderr).toMatch(/not above the newest stable release, 0\.4\.0-rc\.1/);
+    expect(run.outputs).toEqual({});
+  });
+
+  /** Given develop at 0.4.0 and v0.3.0 the newest stable release, when nightly-version runs, then the workflow gets app_version 0.4.0-nightly.<run>. */
+  it("gives a base above the newest stable release its nightly version", () => {
+    const run = nightlyVersionAt("0.4.0", [stable(1, "v0.3.0")]);
+
+    expect(run.status).toBe(0);
+    expect(run.outputs).toEqual({ app_version: "0.4.0-nightly.57" });
   });
 });
 
@@ -478,7 +608,7 @@ describe("whether the nightly feed may move to a version", () => {
  * `failUpload(name)` makes an upload of that name fail: "error" leaves nothing behind, "starter"
  * leaves an unfinished asset under the name, as a 502 mid-upload can.
  */
-function fakeGh(releases, { failUpload = () => false } = {}) {
+function fakeGh(releases, { failUpload = () => false, tags = {}, unreadableTags = [] } = {}) {
   const calls = [];
   let nextId = 9000;
   const notFound = () =>
@@ -533,7 +663,12 @@ function fakeGh(releases, { failUpload = () => false } = {}) {
     release.assets.push(uploaded);
     return JSON.stringify({ ...uploaded, state: "uploaded" });
   };
-  const byId = (_call, [, id]) => JSON.stringify(find(id));
+  // A PATCH changes the fields it sends, as the API does; anything else reads the release.
+  const byId = ({ args, method }, [, id]) => {
+    const release = find(id);
+    if (method === "PATCH") Object.assign(release, fields(args));
+    return JSON.stringify(release);
+  };
   // Fields as `gh api` sends them: `-f` a string, `-F` typed (true/false become booleans, digits a
   // number). The API rejects a field of the wrong type with a 422.
   const fields = (args) => {
@@ -585,7 +720,24 @@ function fakeGh(releases, { failUpload = () => false } = {}) {
     if (method !== "GET") throw new Error(`unexpected gh ${args.join(" ")}`);
     return JSON.stringify(args.includes("--slurp") ? [releases] : releases);
   };
+  // A tag as the git API has it: a name pointing at a commit, or (annotated) at a tag object that
+  // points at the commit. `tags` maps a name to its commit, or to { annotated, commit }.
+  const tagRef = (_call, [, name]) => {
+    if (unreadableTags.includes(name)) throw new Error("gh: Bad Gateway (HTTP 502)");
+    const tag = tags[name];
+    if (!tag) throw notFound();
+    const object =
+      typeof tag === "string" ? { sha: tag, type: "commit" } : { sha: tag.annotated, type: "tag" };
+    return JSON.stringify({ ref: `refs/tags/${name}`, object });
+  };
+  const tagObject = (_call, [, sha]) => {
+    const tag = Object.values(tags).find((candidate) => candidate.annotated === sha);
+    if (!tag) throw notFound();
+    return JSON.stringify({ sha, object: { sha: tag.commit, type: "commit" } });
+  };
   const routes = [
+    [/\/git\/ref\/tags\/(.+)$/, tagRef],
+    [/\/git\/tags\/([0-9a-f]+)$/, tagObject],
     [/\/releases\?per_page=100$/, list],
     [/releases\/assets\/(\d+)$/, asset],
     [/releases\/tags\/(.+)$/, byTag],
@@ -651,6 +803,243 @@ function stableDraft(keynum) {
   ]);
   return { ...releaseWith({ id: 70, tag: "v0.4.0", draft: true, assets }), prerelease: false };
 }
+
+describe("the one draft every stable leg uploads to", () => {
+  const SHA = "1234567890abcdef1234567890abcdef12345678";
+
+  /** Given no release for this version, when create-stable-draft runs before the matrix, then it makes one draft, not a pre-release, named and described for this version at the commit built, and every leg gets its id. */
+  it("makes the one draft before any leg starts", () => {
+    const { gh, calls } = fakeGh([
+      releaseWith({ id: 40, tag: "v0.2.0", draft: false, assets: [] }),
+    ]);
+
+    const id = createStableDraft(gh, { repo: REPO, version: "0.3.0", sha: SHA });
+
+    const posts = calls.filter((call) => call.includes("--method POST"));
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toContain("tag_name=v0.3.0");
+    expect(posts[0]).toContain(`target_commitish=${SHA}`);
+    expect(posts[0]).toContain("name=Openfoot Manager v0.3.0");
+    expect(posts[0]).toContain("blob/v0.3.0/docs/BETA_TESTING_GUIDE.md");
+    expect(posts[0]).toContain("draft=true");
+    expect(posts[0]).toContain("prerelease=false");
+    expect(stableDraftId(gh, REPO, "0.3.0")).toBe(id);
+  });
+
+  /** Given this version's draft from an earlier attempt at the same commit (all jobs re-run), when create-stable-draft runs, then every leg uploads to that draft and no second one is made. */
+  it("reuses this version's draft from an earlier attempt", () => {
+    const earlier = {
+      ...releaseWith({ id: 42, tag: "v0.3.0", draft: true, assets: [] }),
+      target_commitish: SHA,
+    };
+    const { gh, calls } = fakeGh([earlier]);
+
+    expect(createStableDraft(gh, { repo: REPO, version: "0.3.0", sha: SHA })).toBe(42);
+    expect(calls.filter((call) => /--method (POST|PATCH|DELETE)/.test(call))).toEqual([]);
+  });
+
+  /** Given this version's draft made for an older commit (release moved on, or a draft made by hand), when create-stable-draft runs, then the draft is pointed at the commit this run builds, so publishing tags v<version> there and not at the older commit. */
+  it("points a reused draft at the commit this run builds", () => {
+    const OLDER = "0000000000000000000000000000000000000001";
+    const earlier = {
+      ...releaseWith({ id: 42, tag: "v0.3.0", draft: true, assets: [] }),
+      target_commitish: OLDER,
+    };
+    const { gh } = fakeGh([earlier]);
+
+    expect(createStableDraft(gh, { repo: REPO, version: "0.3.0", sha: SHA })).toBe(42);
+    expect(earlier.target_commitish).toBe(SHA);
+  });
+
+  /** Given this version already published, when create-stable-draft runs, then it refuses and makes nothing. */
+  it("refuses a version already published", () => {
+    const { gh, calls } = fakeGh([
+      releaseWith({ id: 40, tag: "v0.3.0", draft: false, assets: [] }),
+    ]);
+
+    expect(() => createStableDraft(gh, { repo: REPO, version: "0.3.0", sha: SHA })).toThrow(
+      /v0\.3\.0 is already published/,
+    );
+    expect(calls.filter((call) => call.includes("--method"))).toEqual([]);
+  });
+
+  /** Given two drafts for this version (the race this replaces), when create-stable-draft runs, then it refuses and makes nothing, rather than guess which one the legs should fill. */
+  it("refuses a version with two drafts", () => {
+    const { gh, calls } = fakeGh([
+      releaseWith({ id: 41, tag: "v0.3.0", draft: true, assets: [] }),
+      releaseWith({ id: 42, tag: "v0.3.0", draft: true, assets: [] }),
+    ]);
+
+    expect(() => createStableDraft(gh, { repo: REPO, version: "0.3.0", sha: SHA })).toThrow(
+      /2 drafts for v0\.3\.0/,
+    );
+    expect(calls.filter((call) => call.includes("--method"))).toEqual([]);
+  });
+});
+
+describe("the tag a stable draft will be published under", () => {
+  const SHA = "1234567890abcdef1234567890abcdef12345678";
+  const OLDER = "0000000000000000000000000000000000000001";
+  const writes = (calls) => calls.filter((call) => /--method (POST|PATCH|DELETE)/.test(call));
+
+  /** Given v0.3.0 already a git tag at an older commit and a draft for it, when a run at a newer commit reaches create-stable-draft, then it refuses and changes nothing: GitHub publishes under the tag as it stands, so the release would be the older commit whatever the draft says. */
+  it("refuses a draft whose tag already exists at another commit", () => {
+    const earlier = {
+      ...releaseWith({ id: 42, tag: "v0.3.0", draft: true, assets: [] }),
+      target_commitish: OLDER,
+    };
+    const { gh, calls } = fakeGh([earlier], { tags: { "v0.3.0": OLDER } });
+
+    expect(() => createStableDraft(gh, { repo: REPO, version: "0.3.0", sha: SHA })).toThrow(
+      /tag v0\.3\.0 already exists at 0000000000000000000000000000000000000001/,
+    );
+    expect(writes(calls)).toEqual([]);
+  });
+
+  /** Given v0.3.0 already a git tag at an older commit and no release for it, when create-stable-draft runs, then it makes no draft. */
+  it("makes no draft when the tag already exists at another commit", () => {
+    const { gh, calls } = fakeGh([], { tags: { "v0.3.0": OLDER } });
+
+    expect(() => createStableDraft(gh, { repo: REPO, version: "0.3.0", sha: SHA })).toThrow(
+      /tag v0\.3\.0 already exists/,
+    );
+    expect(writes(calls)).toEqual([]);
+  });
+
+  /** Given v0.3.0 an annotated tag whose commit is the one this run builds, when create-stable-draft runs, then it follows the tag object to that commit and makes the draft. */
+  it("makes the draft when an annotated tag already points at this commit", () => {
+    const { gh, calls } = fakeGh([], {
+      tags: { "v0.3.0": { annotated: "abcdef0000000000000000000000000000000001", commit: SHA } },
+    });
+
+    createStableDraft(gh, { repo: REPO, version: "0.3.0", sha: SHA });
+
+    expect(writes(calls)).toHaveLength(1);
+  });
+
+  /** Given the tag lookup failing with a server error, when create-stable-draft runs, then it refuses and changes nothing: an unreadable tag is not a missing one. */
+  it("refuses when the tag cannot be checked", () => {
+    const { gh, calls } = fakeGh([], { unreadableTags: ["v0.3.0"] });
+
+    expect(() => createStableDraft(gh, { repo: REPO, version: "0.3.0", sha: SHA })).toThrow(
+      /HTTP 502/,
+    );
+    expect(writes(calls)).toEqual([]);
+  });
+});
+
+describe("the guard each stale retry runs into", () => {
+  const SHA = "1234567890abcdef1234567890abcdef12345678";
+  const LATER = "fedcba0987654321fedcba0987654321fedcba09";
+  const draftFor = (target) => ({
+    id: 42,
+    tag_name: "v0.3.0",
+    draft: true,
+    prerelease: false,
+    target_commitish: target,
+    assets: [],
+  });
+  const run = (args, target) =>
+    runReleaseScript("updater-release.mjs", args, {
+      releases: [draftFor(target)],
+      version: "0.3.0",
+      env: { GITHUB_SHA: SHA },
+    });
+  const writes = (calls) =>
+    calls.filter((call) =>
+      ["POST", "PATCH", "DELETE"].includes(call[call.indexOf("--method") + 1]),
+    );
+
+  /** Given a later run that took the draft over, when an earlier run's leg is retried, then assert-stable-draft fails before the upload step and writes nothing. */
+  it("stops a leg's retry at assert-stable-draft", () => {
+    const retry = run(["assert-stable-draft", "42"], LATER);
+
+    expect(retry.status).not.toBe(0);
+    expect(retry.stderr).toMatch(/a later run took it over/);
+    expect(writes(retry.calls)).toEqual([]);
+  });
+
+  /** Given a later run that took the draft over, when an earlier run's finalize is retried, then feed stable fails before it uploads the feed or publishes, and writes nothing. */
+  it("stops a finalize retry at feed stable", () => {
+    const retry = run(["feed", "stable"], LATER);
+
+    expect(retry.status).not.toBe(0);
+    expect(retry.stderr).toMatch(/a later run took it over/);
+    expect(writes(retry.calls)).toEqual([]);
+  });
+
+  /** Given the draft still this run's, when a leg runs assert-stable-draft, then it passes. */
+  it("lets a leg of the run that owns the draft through", () => {
+    expect(run(["assert-stable-draft", "42"], SHA).status).toBe(0);
+  });
+});
+
+describe("the create-stable-draft command the workflow runs", () => {
+  const SHA = "1234567890abcdef1234567890abcdef12345678";
+  const createAt = (releases) =>
+    runReleaseScript("updater-release.mjs", ["create-stable-draft"], {
+      releases,
+      version: "0.3.0",
+      env: { GITHUB_SHA: SHA },
+    });
+
+  /** Given no release for v0.3.0, when create-stable-draft runs, then it makes the draft and hands its id to the legs as release_id. */
+  it("hands the legs the id of the draft it made", () => {
+    const run = createAt([]);
+
+    expect(run.status).toBe(0);
+    const [draft] = run.releases;
+    expect(draft).toMatchObject({ tag_name: "v0.3.0", draft: true, target_commitish: SHA });
+    expect(run.outputs).toEqual({ release_id: String(draft.id) });
+  });
+
+  /** Given v0.3.0's draft left by an earlier run, when create-stable-draft runs again, then it hands the legs that draft's id and makes no second one. */
+  it("hands the legs the id of the draft it reused", () => {
+    const earlier = {
+      id: 42,
+      tag_name: "v0.3.0",
+      draft: true,
+      prerelease: false,
+      target_commitish: SHA,
+      assets: [],
+    };
+
+    const run = createAt([earlier]);
+
+    expect(run.status).toBe(0);
+    expect(run.releases).toHaveLength(1);
+    expect(run.outputs).toEqual({ release_id: "42" });
+  });
+});
+
+describe("a stable leg uploads only to its own run's draft", () => {
+  const SHA = "1234567890abcdef1234567890abcdef12345678";
+  const draftFor = (target, draft = true) => ({
+    ...releaseWith({ id: 42, tag: "v0.3.0", draft, assets: [] }),
+    target_commitish: target,
+  });
+
+  /** Given the draft made for this run's commit, when a leg checks it before uploading, then it may upload. */
+  it("lets a leg upload to the draft for its commit", () => {
+    const { gh } = fakeGh([draftFor(SHA)]);
+
+    expect(() => assertStableDraft(gh, REPO, 42, SHA)).not.toThrow();
+  });
+
+  /** Given a later run that pointed the draft at its own commit, when a leg of the earlier run is retried, then it refuses: its installers would be published under a tag at the later commit. */
+  it("refuses a draft a later run took over", () => {
+    const { gh } = fakeGh([draftFor("fedcba0987654321fedcba0987654321fedcba09")]);
+
+    expect(() => assertStableDraft(gh, REPO, 42, SHA)).toThrow(/later run/);
+  });
+
+  /** Given the draft already published, when a leg is retried, then it refuses to upload to it. */
+  it("refuses a release already published", () => {
+    const { gh } = fakeGh([draftFor(SHA, false)]);
+
+    expect(() => assertStableDraft(gh, REPO, 42, SHA)).toThrow(/published/);
+  });
+});
 
 describe("finding the stable release's draft", () => {
   /** Given this version's draft beside a published release and another version's draft, when finalize-stable looks for it, then it finds only that draft. */

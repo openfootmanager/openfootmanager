@@ -27,6 +27,8 @@ fn visit_wire_roots(visitor: &mut impl TypeVisitor) {
     visitor.visit::<openfootmanager_lib::WorldsLibrary>();
     // `reallocate_board_envelopes` returns it; nothing in `Game` reaches it.
     visitor.visit::<openfootmanager_lib::EnvelopeReallocationCommandResponse>();
+    // `apply_for_job` returns it; nothing in `Game` reaches it.
+    visitor.visit::<openfootmanager_lib::JobApplicationResponse>();
     visitor.visit::<ofm_core::game::Game>();
     visitor.visit::<ofm_core::slices::squad::SquadPlayer>();
     visitor.visit::<ofm_core::slices::team_selection::TeamSelectionRatings>();
@@ -42,14 +44,21 @@ fn visit_wire_roots(visitor: &mut impl TypeVisitor) {
     visitor.visit::<ofm_core::tactics_lineup::TacticsLineup>();
     // `get_manager_standing` returns it; nothing in `Game` reaches it.
     visitor.visit::<ofm_core::manager_standing::ManagerStanding>();
+    // `get_board_expectation` returns it; nothing in `Game` reaches it.
+    visitor.visit::<ofm_core::board_view::BoardExpectationView>();
     // `get_managers_page` returns the first and takes the second; nothing in `Game` reaches them.
     visitor.visit::<ofm_core::slices::managers::ManagersPage>();
     visitor.visit::<ofm_core::slices::managers::ManagersStatus>();
     // `get_custom_tactic_differences` returns it; nothing in `Game` reaches it.
     visitor.visit::<ofm_core::custom_tactics::TacticDifferences>();
-    // `stable_save_copy_offer` and `answer_stable_save_copy_offer` return these (#583).
+    // `channel_save_copy_offer` and `channel_save_copy_plan` return it, and
+    // `answer_channel_save_copy_offer` the report (#583).
+    visitor.visit::<openfootmanager_lib::ChannelSaveCopyOffer>();
     visitor.visit::<db::save_copy::SaveCopyPlan>();
     visitor.visit::<db::save_copy::SaveCopyReport>();
+    // `careers_played_on_there` and `delete_career_played_on_there` return these (#583, E2-2).
+    visitor.visit::<openfootmanager_lib::CareersPlayedOnThere>();
+    visitor.visit::<openfootmanager_lib::DeleteHereOutcome>();
     // `check_for_update` returns it (#583, slice D).
     visitor.visit::<openfootmanager_lib::UpdateOffer>();
     // `get_live_player_status` returns it; nothing in `Game` reaches it.
@@ -58,6 +67,8 @@ fn visit_wire_roots(visitor: &mut impl TypeVisitor) {
     visitor.visit::<openfootmanager_lib::ChannelSwitchPlan>();
     // `switch_channel` returns it (#583, slice E1).
     visitor.visit::<openfootmanager_lib::SwitchOutcome>();
+    // `read_package_project` returns it, and the saves take its entities back: the package format.
+    visitor.visit::<openfootmanager_lib::PackageProjectData>();
 }
 
 /// `u64` would otherwise be `bigint`, but `JSON.parse` hands the screen a `number`.

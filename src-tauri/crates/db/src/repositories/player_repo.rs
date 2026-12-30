@@ -50,7 +50,20 @@ pub fn upsert_player(conn: &Connection, p: &Player) -> Result<(), String> {
     let training_focus_str: Option<String> =
         p.training_focus.as_ref().map(|f| f.stored().to_string());
 
-    conn.execute(
+    let write_failed = |error: rusqlite::Error| {
+        // The player sees only the key, so the log is the one place the real
+        // cause can survive. #498 spent months as "save stops working" because
+        // this used to be dropped.
+        log::error!(
+            "[player_repo] writing player {} (team {:?}, jersey {:?}) failed: {error}",
+            p.id,
+            p.team_id,
+            p.jersey_number
+        );
+        GAME_PERSISTENCE_WRITE_ERROR.to_string()
+    };
+    // Cached: a save writes every player in the world, and would otherwise parse this for each.
+    conn.prepare_cached(
         "INSERT INTO players
          (id, match_name, full_name, date_of_birth, nationality, football_nation, birth_country, position,
           attributes, condition, morale, injury, team_id, retired, traits,
@@ -101,7 +114,9 @@ pub fn upsert_player(conn: &Connection, p: &Player) -> Result<(), String> {
            movement_history = excluded.movement_history,
            league_stats_by_competition = excluded.league_stats_by_competition,
            season_stints = excluded.season_stints",
-        params![
+    )
+    .map_err(write_failed)?
+    .execute(params![
             p.id,
             p.match_name,
             p.full_name,
@@ -143,20 +158,8 @@ pub fn upsert_player(conn: &Connection, p: &Player) -> Result<(), String> {
             p.contract_start(),
             league_stats_by_competition_json,
             season_stints_json,
-        ],
-    )
-    .map_err(|error| {
-        // The player sees only the key, so the log is the one place the real
-        // cause can survive. #498 spent months as "save stops working" because
-        // this used to be dropped.
-        log::error!(
-            "[player_repo] writing player {} (team {:?}, jersey {:?}) failed: {error}",
-            p.id,
-            p.team_id,
-            p.jersey_number
-        );
-        GAME_PERSISTENCE_WRITE_ERROR.to_string()
-    })?;
+        ])
+    .map_err(write_failed)?;
     Ok(())
 }
 
@@ -477,6 +480,7 @@ fn row_to_player(conn: &Connection, row: &rusqlite::Row) -> rusqlite::Result<Pla
 #[cfg(test)]
 mod tests {
     use super::*;
+    use domain::negotiation::{ClubMood, NegotiationMood};
 
     /// Given a stored name no variant has (a newer save's, or damaged)
     /// When it is read
@@ -1064,6 +1068,11 @@ mod tests {
             registration_date: None,
             closed_on: Some("2026-08-14".to_string()),
             registration_failure_reason: None,
+            club_mood: Some(ClubMood {
+                mood: NegotiationMood::Guarded,
+                tension: 61,
+                patience: 23,
+            }),
         });
         player.loan_offers.push(LoanOffer {
             id: "loan-offer-closed".to_string(),
@@ -1097,6 +1106,14 @@ mod tests {
         assert_eq!(
             stored.transfer_offers[0].closed_on.as_deref(),
             Some("2026-08-14")
+        );
+        assert_eq!(
+            stored.transfer_offers[0].club_mood,
+            Some(ClubMood {
+                mood: NegotiationMood::Guarded,
+                tension: 61,
+                patience: 23,
+            })
         );
         assert_eq!(stored.loan_offers[0].date, "2026-08-02");
         assert_eq!(

@@ -10,7 +10,7 @@ use tauri::Manager as _;
 // Return types
 // ---------------------------------------------------------------------------
 
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PackageIssue {
     pub code: String,
@@ -29,7 +29,7 @@ pub struct PackageDiagnostics {
     pub warnings: Vec<PackageIssue>,
 }
 
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PackageProjectData {
     pub meta: WorldMetaDef,
@@ -126,18 +126,23 @@ fn load_project(dir: &str) -> Result<(WorldPackage, Vec<PackageIssue>, Vec<Packa
     // section is exactly where the author fixes one. Refusing on those would
     // lock them out of the screen that repairs them — and would make a newly
     // scaffolded, legitimately empty project impossible to open.
-    let blocking: Vec<ofm_core::generator::PackageError> = errors
+    let mut warnings = ofm_core::generator::package_warnings(&pkg);
+    let blocking = errors
         .iter()
-        .filter(|error| !ofm_core::generator::is_manifest_metadata_error(error))
+        .find(|error| !ofm_core::generator::is_manifest_metadata_error(error));
+    if let Some(mut error) = blocking
+        .filter(|_| ofm_core::generator::is_unreadable(&pkg))
         .cloned()
-        .collect();
-    if !blocking.is_empty() && ofm_core::generator::is_unreadable(&pkg) {
+    {
+        // A refused project has no issue panel. Keep the hint alongside its parse error.
+        if let Some(hint) = spelling_hint(&error, warnings) {
+            error.params.push(("file".into(), hint.file));
+            error.params.extend(hint.params);
+        }
         // Carries the error's params too, in the `key?param=value` form
         // `resolveBackendError` understands, so the message can name the
         // offending version or schema rather than leaving blanks.
-        return Err(crate::commands::game::first_package_error_message(
-            &blocking,
-        ));
+        return Err(crate::commands::game::first_package_error_message(&[error]));
     }
 
     // Nothing resolved *and* nothing went wrong: the directory is simply not a
@@ -158,11 +163,31 @@ fn load_project(dir: &str) -> Result<(WorldPackage, Vec<PackageIssue>, Vec<Packa
             })
             .collect()
     };
-    let mut warnings = ofm_core::generator::package_warnings(&pkg);
     warnings.extend(ofm_core::generator::orphaned_asset_warnings(&pkg, path));
     let warnings = as_issues(warnings);
     let issues = as_issues(errors);
     Ok((pkg, issues, warnings))
+}
+
+fn spelling_hint(
+    error: &ofm_core::generator::PackageError,
+    warnings: Vec<ofm_core::generator::PackageError>,
+) -> Option<ofm_core::generator::PackageError> {
+    if error.code != "be.error.package.invalidEntity" {
+        return None;
+    }
+    // A missing field is quoted in the diagnostic. Prefer it over an unrelated optional typo,
+    // but keep a same-file suggestion even if the diagnostic format changes.
+    let (_, detail) = error.params.iter().find(|(key, _)| key == "detail")?;
+    warnings
+        .into_iter()
+        .filter(|w| w.file == error.file && w.code == "be.warning.package.unknownFieldSuggestion")
+        .min_by_key(|w| {
+            !w.params.iter().any(|(key, value)| {
+                let leaf = value.rsplit('.').next().unwrap_or(value);
+                key == "suggestion" && detail.contains(&format!("`{leaf}`"))
+            })
+        })
 }
 
 /// Load an existing package directory for editing.
@@ -302,6 +327,84 @@ mod tests {
         let project = root.join("world-editor").join(project_name_for(&archive));
         let legacy = root.join("world-editor-temp").join("pkg");
         (archive, project, legacy)
+    }
+
+    /// Given one unreadable country with both optional and required fields misspelt,
+    /// when opening or validating, then the refusal keeps the hint for the missing name.
+    #[test]
+    fn a_refused_project_keeps_the_required_field_hint() {
+        let dir = temp_project(
+            "required-field-hint",
+            &[
+                (
+                    "package.json",
+                    r#"{"schema":"world","id":"typo","name":"Typo","version":"1.0.0","license":"CC0-1.0","nmae":"Other"}"#,
+                ),
+                (
+                    "z.json",
+                    r#"{"schema":"country","id":"ENG","confedration":"europe","nmae":"England"}"#,
+                ),
+            ],
+        );
+        let path = dir.to_string_lossy().to_string();
+        let opened = read_package_project(path.clone())
+            .map(|_| ())
+            .expect_err("refused");
+        let validated = validate_package_project(path)
+            .map(|_| ())
+            .expect_err("refused");
+        std::fs::remove_dir_all(dir).ok();
+        assert_eq!(opened, validated);
+        assert!(
+            opened.starts_with("be.error.package.invalidEntity?"),
+            "{opened}"
+        );
+        for param in [
+            "schema=country",
+            "detail=missing",
+            "file=z.json",
+            "field=nmae",
+            "suggestion=name",
+            "entities=1",
+        ] {
+            assert!(opened.contains(param), "{opened}");
+        }
+    }
+
+    /// Given a project whose club has a misspelt optional field
+    /// When it is opened and when it is validated
+    /// Then it opens with no issue, and both warn about the field and name the one that was meant.
+    #[test]
+    fn opening_and_validating_a_project_report_an_unknown_field_as_a_warning() {
+        let dir = temp_project(
+            "warns-unknown-field",
+            &[
+                (
+                    "package.json",
+                    r#"{"schema":"world","id":"typo","name":"Typo","version":"1.0.0","license":"CC0-1.0"}"#,
+                ),
+                (
+                    "teams/a.json",
+                    r##"{"schema":"team","id":"a","name":"A FC","city":"X","country":"ENG","stadiumNmae":"Park","colors":{"primary":"#000000","secondary":"#ffffff"}}"##,
+                ),
+            ],
+        );
+
+        let opened = read_package_project(dir.to_string_lossy().to_string()).unwrap();
+        let validated = validate_package_project(dir.to_string_lossy().to_string()).unwrap();
+        std::fs::remove_dir_all(&dir).ok();
+
+        assert_eq!(opened.teams.len(), 1, "the package still opens");
+        assert!(opened.issues.is_empty() && validated.issues.is_empty());
+        for warnings in [&opened.warnings, &validated.warnings] {
+            assert_eq!(warnings.len(), 1);
+            let warning = &warnings[0];
+            let param = |name: &str| warning.params.get(name).map(String::as_str);
+            assert_eq!(warning.code, "be.warning.package.unknownFieldSuggestion");
+            assert_eq!(warning.file, "teams/a.json");
+            assert_eq!(param("field"), Some("stadiumNmae"));
+            assert_eq!(param("suggestion"), Some("stadiumName"));
+        }
     }
 
     /// Given a package with a country outside the catalog and in no confederation (#830)

@@ -85,7 +85,9 @@ describe("ChannelSwitchSetting", () => {
     const dialog = await openTheSwitch("channelSwitch.toNightlyAction");
 
     expect(dialog).toHaveAccessibleName("channelSwitch.toNightlyTitle");
-    expect(dialog).toHaveAccessibleDescription("channelSwitch.toNightlyWarning");
+    expect(dialog).toHaveAccessibleDescription(
+      "channelSwitch.toNightlyWarning channelSwitch.savesFollow",
+    );
     expect(openUrl).not.toHaveBeenCalled();
   });
 
@@ -101,7 +103,23 @@ describe("ChannelSwitchSetting", () => {
     const dialog = await openTheSwitch("channelSwitch.toStableAction");
 
     expect(dialog).toHaveAccessibleName("channelSwitch.toStableTitle");
-    expect(dialog).toHaveAccessibleDescription("channelSwitch.toStableWarning");
+    expect(dialog).toHaveAccessibleDescription(
+      "channelSwitch.toStableWarning channelSwitch.savesFollow",
+    );
+  });
+
+  /**
+   * Given either build, about to switch to the other
+   * When the player reads the warning
+   * Then it also says their careers stay here and the other version can copy them, so the
+   * player knows the switch does not leave them behind.
+   */
+  it("says the careers can follow before a switch", async () => {
+    render(<ChannelSwitchSetting />);
+
+    const dialog = await openTheSwitch("channelSwitch.toNightlyAction");
+
+    expect(within(dialog).getByText("channelSwitch.savesFollow")).toBeVisible();
   });
 
   /**

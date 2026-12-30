@@ -11,7 +11,7 @@
 use crate::board_expectations::{match_expected_points, settlement_of};
 use crate::club_rating::{Availability, club_ovr_among};
 use crate::game::Game;
-use domain::board::Settlement;
+use domain::board::{PressureCause, Settlement};
 use domain::league::{ExpectedPoints, Fixture, League, MatchResult};
 use domain::manager::Manager;
 use domain::player::Player;
@@ -119,8 +119,10 @@ impl BoardSteps {
     }
 
     /// Moves each board by its step, if its stint is still running and its manager still in post.
+    /// Each judgement also counts toward its stint's dismissal grace, a step of nought included.
     pub(crate) fn apply(self, game: &mut Game) {
         for (stint, change) in self.0 {
+            crate::board_state::count_judged_league_match(game, stint);
             move_board(game, stint, change);
         }
     }
@@ -207,6 +209,20 @@ fn move_board(game: &mut Game, stint_id: u64, change: i32) {
     if change == 0 {
         return;
     }
+    judge_board(game, stint_id, PressureCause::Results, |satisfaction| {
+        moved(satisfaction, change)
+    });
+}
+
+/// Sets the board of the manager whose stint is `stint_id` to what `judged` makes of its
+/// satisfaction, if that stint is still running and its manager still in post: the user's own
+/// record, or the AI manager's. What it moved by is recorded on the stint under `cause`.
+pub(super) fn judge_board(
+    game: &mut Game,
+    stint_id: u64,
+    cause: PressureCause,
+    judged: impl Fn(u8) -> u8,
+) {
     let Some(stint) = game
         .board
         .stints
@@ -216,22 +232,34 @@ fn move_board(game: &mut Game, stint_id: u64, change: i32) {
         return;
     };
     let (manager_id, club_id) = (stint.manager_id.clone(), stint.club_id.clone());
-    if in_charge(&game.manager, &manager_id, &club_id) {
-        game.manager.satisfaction = moved(game.manager.satisfaction, change);
-    } else if let Some(manager) = game
-        .managers
-        .iter_mut()
-        .find(|manager| in_charge(manager, &manager_id, &club_id))
-    {
-        manager.satisfaction = moved(manager.satisfaction, change);
-    }
+    let satisfaction = if in_charge(&game.manager, &manager_id, &club_id) {
+        Some(&mut game.manager.satisfaction)
+    } else {
+        game.managers
+            .iter_mut()
+            .find(|manager| in_charge(manager, &manager_id, &club_id))
+            .map(|manager| &mut manager.satisfaction)
+    };
+    let Some(satisfaction) = satisfaction else {
+        return;
+    };
+    let before = *satisfaction;
+    *satisfaction = judged(before);
+    let after = *satisfaction;
+    crate::board_state::record_pressure(
+        game,
+        stint_id,
+        cause,
+        i32::from(after) - i32::from(before),
+        after,
+    );
 }
 
 fn in_charge(manager: &Manager, manager_id: &str, club_id: &str) -> bool {
     manager.id == manager_id && manager.team_id.as_deref() == Some(club_id)
 }
 
-fn moved(satisfaction: u8, change: i32) -> u8 {
+pub(super) fn moved(satisfaction: u8, change: i32) -> u8 {
     (i32::from(satisfaction) + change).clamp(0, 100) as u8
 }
 
@@ -240,7 +268,7 @@ mod tests {
     use super::*;
     use crate::test_support::{club_in_442, game_with_user_at_user, natural_eleven};
     use chrono::{TimeZone, Utc};
-    use domain::board::Stint;
+    use domain::board::{BoardPressure, Stint};
 
     /// The user in charge of "a" and an AI manager in charge of "b", each on an open stint, both
     /// boards at 50; one league of the two, its double round robin unplayed. `ratings` rates each
@@ -405,6 +433,43 @@ mod tests {
         );
     }
 
+    /// Given the user's and an AI manager's boards at 49, just below satisfied, each stint's record
+    ///       holding a finance fall of 5
+    /// When the user's side wins 1-0 between clubs of the same rating
+    /// Then the user's board reaches 51 and its record is cleared, satisfied again; the AI
+    ///      manager's falls to 47 and its record adds the 2 under results beside the finance fall
+    #[test]
+    fn a_judged_match_is_recorded_under_results_for_both_boards() {
+        let mut game = two_club_game([Some(65), Some(65)]);
+        game.manager.satisfaction = 49;
+        game.managers
+            .iter_mut()
+            .find(|manager| manager.id == "rival")
+            .unwrap()
+            .satisfaction = 49;
+        for stint in &mut game.board.stints {
+            stint.pressure.finance = -5;
+        }
+        let index = first_fixture_with_home(&game, "a");
+        let expected = expected_at(&game, index);
+
+        played(&mut game, index, (1, 0), expected);
+
+        assert_eq!(
+            (game.manager.satisfaction, rival_satisfaction(&game)),
+            (51, 47)
+        );
+        assert_eq!(game.board.stints[0].pressure, BoardPressure::default());
+        assert_eq!(
+            game.board.stints[1].pressure,
+            BoardPressure {
+                results: -2,
+                finance: -5,
+                ..BoardPressure::default()
+            }
+        );
+    }
+
     /// Given a stronger home side, expected to take more
     /// When the expectation is frozen
     /// Then the stronger side is expected more points than the weaker, and each side carries the
@@ -457,6 +522,65 @@ mod tests {
         assert_eq!(
             (expected.home_stint, expected.away_stint),
             (Some(1), Some(2))
+        );
+    }
+
+    /// Both stints of the two-club game counting from nought, as stints opened in a career do.
+    fn counting_from_nought(game: &mut Game) {
+        for stint in &mut game.board.stints {
+            stint.league_matches_judged = Some(0);
+        }
+    }
+
+    fn judged_count(game: &Game, stint_id: u64) -> Option<u32> {
+        game.board
+            .stints
+            .iter()
+            .find(|stint| stint.id == stint_id)
+            .and_then(|stint| stint.league_matches_judged)
+    }
+
+    /// Given both managers' stints counting judged league matches from nought
+    /// When a 1-1 is judged against an expectation of one point each (a step of nought)
+    /// Then it counts for both stints' dismissal grace: a match is judged whatever it moves
+    #[test]
+    fn a_judged_league_match_counts_for_both_stints_even_when_it_moves_no_board() {
+        let mut game = two_club_game([Some(65), Some(65)]);
+        counting_from_nought(&mut game);
+        let index = first_fixture_with_home(&game, "a");
+        let expected = ExpectedPoints {
+            home: 1.0,
+            away: 1.0,
+            home_stint: Some(1),
+            away_stint: Some(2),
+        };
+
+        played(&mut game, index, (1, 1), Some(expected));
+
+        assert_eq!(
+            (game.manager.satisfaction, rival_satisfaction(&game)),
+            (50, 50)
+        );
+        assert_eq!(
+            (judged_count(&game, 1), judged_count(&game, 2)),
+            (Some(1), Some(1))
+        );
+    }
+
+    /// Given the same stints, and a league result that carries no expectation
+    /// When it is settled
+    /// Then it counts for neither: a match nobody was judged on is not part of the grace
+    #[test]
+    fn a_result_with_no_expectation_counts_for_no_stint() {
+        let mut game = two_club_game([Some(65), Some(65)]);
+        counting_from_nought(&mut game);
+        let index = first_fixture_with_home(&game, "a");
+
+        played(&mut game, index, (2, 0), None);
+
+        assert_eq!(
+            (judged_count(&game, 1), judged_count(&game, 2)),
+            (Some(0), Some(0))
         );
     }
 

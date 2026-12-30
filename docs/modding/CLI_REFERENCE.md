@@ -129,6 +129,10 @@ A **patch** package (`packageType: "patch"`) names clubs that its base database 
 
 **Warnings** are listed after the result and never change the exit code. One of them covers files under a directory package's `assets/` folder that nothing in the package references — a logo a re-pick replaced, or a deleted entity's picture — since pack ships everything in that folder: `be.warning.package.unusedAsset`, with the path as its `asset` parameter. This scan runs only for a single directory package (not for a `.ofm`, and not for a `--base` stack, whose assets live in their own folders); if part of `assets/` cannot be listed, `be.warning.package.assetScanIncomplete` says the scan is partial instead. Package data files (`.json`/`.yaml`) under `assets/` are consumed by the loader and are never reported.
 
+The game ignores unrecognized fields. They produce warnings and the package still loads, validates and packs. Each warning names the file, the field, how many entries carry it and, for a likely typo, the suggested spelling. A dot separates nested fields. A literal dot in a key appears as `\.`.
+
+In a bulk file, `fieldOutsideItems` reports an ignored key beside `items` separately, without counting it as an entry. Move a misplaced field into the entry it belongs to. A names file can still supply top-level `pools` alongside `items`.
+
 ```bash
 ofm-cli validate my-league
 ofm-cli validate my-league.ofm

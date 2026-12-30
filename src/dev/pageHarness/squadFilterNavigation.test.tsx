@@ -39,25 +39,30 @@ async function openSquad() {
     mounted = await mountPageHarness(root, "squad", readStyleGuideOptions(""), "en");
   });
   const view = within(root);
-  const position = () => view.getByRole("combobox", { name: "Pos" });
+  const position = () => view.getByRole("button", { name: "Goalkeepers" });
+  const allPositions = () => view.getByRole("button", { name: "All positions" });
   const status = () => view.getByRole("combobox", { name: "Status" });
   const search = () => {
     const workspace = root.querySelector<HTMLElement>("[data-workspace]");
     if (!workspace) throw new Error("Expected a dashboard workspace");
-    return within(workspace).getByRole("textbox", { name: "Search" });
+    return within(workspace).getByRole("textbox", { name: "Search by name or nationality..." });
   };
-  await view.findByRole("combobox", { name: "Pos" });
-  return { view, position, search, status };
+  // The position chips come with the backend's position table, after the squad itself.
+  // Longer than the default second: the page mounts first, and a loaded runner can be slower.
+  await view.findByRole("button", { name: "Goalkeepers" }, { timeout: 10_000 });
+  return { view, position, allPositions, search, status };
 }
 
 async function openFilteredSquad() {
   const squad = await openSquad();
   const { view, position, search, status } = squad;
   fireEvent.click(position());
-  fireEvent.click(await screen.findByRole("option", { name: "GK" }));
   fireEvent.click(status());
   fireEvent.click(await screen.findByRole("option", { name: "Starting XI" }));
 
+  // The position filter is the backend's answer: wait for it (one goalkeeper starts) before
+  // taking the row.
+  await waitFor(() => expect(within(view.getByRole("table")).getAllByRole("row")).toHaveLength(2));
   const table = within(view.getByRole("table"));
   const player = within(table.getAllByRole("row")[1]).getAllByRole("button")[0];
   const name = player.getAttribute("aria-label");
@@ -113,18 +118,20 @@ describe("Squad filter navigation", () => {
       within(squad.view.getByRole("table")).getByRole("button", { name: squad.name });
     fireEvent.click(player());
     await squad.view.findByRole("tab", { name: "Overview" });
-    expect(squad.view.queryByRole("combobox", { name: "Pos" })).toBeNull();
+    expect(squad.view.queryByRole("button", { name: "All positions" })).toBeNull();
     fireEvent.click(squad.view.getByRole("button", { name: /^Back$/ }));
 
-    await waitFor(() => expect(squad.position()).toHaveTextContent("GK"));
+    await waitFor(() => expect(squad.position()).toHaveAttribute("aria-pressed", "true"));
     expect(squad.status()).toHaveTextContent("Starting XI");
     expect(squad.search()).toHaveValue(squad.name);
-    expect(within(squad.view.getByRole("table")).getAllByRole("row")).toHaveLength(2);
+    await waitFor(() =>
+      expect(within(squad.view.getByRole("table")).getAllByRole("row")).toHaveLength(2),
+    );
     expect(player()).toBeInTheDocument();
 
     const clear = squad.view.getByRole("button", { name: "Clear" });
     fireEvent.click(clear);
-    expect(squad.position()).toHaveTextContent("All");
+    expect(squad.allPositions()).toHaveAttribute("aria-pressed", "true");
     expect(squad.status()).toHaveTextContent("All Players");
     expect(squad.search()).toHaveValue("");
     expect(clear).toBeDisabled();
@@ -142,7 +149,7 @@ describe("Squad filter navigation", () => {
       store.setGameState({ ...gameState, career_token: (gameState.career_token ?? 0) + 1 });
     });
 
-    expect(squad.position()).toHaveTextContent("All");
+    expect(squad.allPositions()).toHaveAttribute("aria-pressed", "true");
     expect(squad.status()).toHaveTextContent("All Players");
     expect(squad.search()).toHaveValue("");
   });

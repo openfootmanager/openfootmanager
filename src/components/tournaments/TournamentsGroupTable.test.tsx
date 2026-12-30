@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import TournamentsGroupTable from "./TournamentsGroupTable";
 import type { TournamentsTeamLookup } from "./teamLookup";
 import type { LeagueData, StandingData } from "../../store/gameStore";
+import { tableOrderCases } from "../../test-utils/tableOrder";
 
 vi.mock("react-i18next", async () => {
   const { useRef } = await import("react");
@@ -76,6 +77,16 @@ describe("TournamentsGroupTable", () => {
     const names = screen.getAllByRole("button").map((button) => button.textContent);
 
     expect(names).toEqual(["Name of first", "Name of second", "Name of third"]);
+  });
+
+  /** Given a tournament group, when it renders, then the group uses the league tiebreaks. */
+  it.each(tableOrderCases())("uses $rule in a group", ({ standings, order }) => {
+    const teams = teamLookup({
+      resolveTeamName: (id) => (id === "team-1" ? "Alpha FC" : "Beta FC"),
+    });
+    renderGroup({ group: group({ standings }), teams });
+
+    expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(order);
   });
 
   it("picks out the managed club's row", () => {
