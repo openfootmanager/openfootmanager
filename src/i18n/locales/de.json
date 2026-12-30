@@ -1055,11 +1055,12 @@
     "todayIs": "Heute ist <strong>{{day}}</strong> — {{type}}.",
     "aTrainingDay": "ein Trainingstag",
     "aRestDay": "ein Ruhetag",
-    "currentlyTraining": "Aktuelles Training: <strong>{{attrs}}</strong> mit <strong>{{intensity}}</strong> Intensität.",
+    "currentlyTraining": "Mannschaftsplan: <strong>{{attrs}}</strong> mit der Intensität <strong>{{intensity}}</strong>.",
     "goalkeepersLabel": "Torhüter",
-    "recoveryNote": "Die Spieler konzentrieren sich an allen Tagen auf Ruhe und Erholung.",
+    "recoveryNote": "Erholungseinheiten verbessern die Kondition, ohne die Spieler zu belasten.",
     "effectiveFocus": "Fokus",
-    "trainingAppliedNote": "Training wird an geplanten Tagen angewendet, wenn du die Zeit vorrückst. Ruhetage bieten volle Erholung.",
+    "reserveSessions": "Bei Mittel oder Hoch können Spieler außerhalb der voraussichtlichen Startelf mit über 85 % Kondition auf Hoch trainieren, auch am Tag vor einem Spiel. Sie entwickeln sich schneller, ermüden aber stärker. Bei Niedrig trainieren alle locker.",
+    "trainingAppliedNote": "Wenn du die Zeit vorstellst, gilt außer an Spieltagen der Trainingsplan. Ruhetage helfen den Spielern, sich zu erholen.",
     "criticalCondition": "{{count}} Spieler in kritischem Zustand (<25%)",
     "exhaustedPlayers": "{{count}} Spieler erschöpft (<40%)",
     "staffAlert": "Staff-Alarm",
@@ -1101,7 +1102,7 @@
       },
       "Recovery": {
         "label": "Erholung",
-        "desc": "Ruhetag — maximale Erholung"
+        "desc": "Kondition zurückgewinnen, ohne Attribute zu steigern"
       }
     },
     "intensities": {

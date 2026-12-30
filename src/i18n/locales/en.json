@@ -1055,11 +1055,12 @@
     "todayIs": "Today is <strong>{{day}}</strong> — {{type}}.",
     "aTrainingDay": "a training day",
     "aRestDay": "a rest day",
-    "currentlyTraining": "Currently training: <strong>{{attrs}}</strong> at <strong>{{intensity}}</strong> intensity.",
+    "currentlyTraining": "Team plan: <strong>{{attrs}}</strong> at <strong>{{intensity}}</strong> intensity.",
     "goalkeepersLabel": "Goalkeepers",
-    "recoveryNote": "Players will focus on rest and condition recovery on all days.",
+    "recoveryNote": "Recovery sessions restore condition without a training cost.",
     "effectiveFocus": "Focus",
-    "trainingAppliedNote": "Training is applied on scheduled training days when you advance time. Rest days provide full recovery.",
+    "reserveSessions": "On Medium or High, players outside your likely eleven with over 85% condition can train at High, even the day before a match. They grow faster but tire more. Low keeps everyone on light sessions.",
+    "trainingAppliedNote": "When you advance time, the squad follows the schedule except on match days. Rest days help players recover.",
     "criticalCondition": "{{count}} player(s) in critical condition (<25%)",
     "exhaustedPlayers": "{{count}} player(s) exhausted (<40%)",
     "staffAlert": "Staff Alert",
@@ -1101,7 +1102,7 @@
       },
       "Recovery": {
         "label": "Recovery",
-        "desc": "Rest day — max recovery"
+        "desc": "Restore condition without attribute gains"
       }
     },
     "intensities": {

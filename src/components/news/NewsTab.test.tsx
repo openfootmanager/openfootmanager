@@ -1,38 +1,20 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
+import i18n, { i18nReady } from "../../i18n";
+import { fetchNewsFeed } from "../../services/newsService";
 import type { GameStateData, NewsArticle } from "../../store/gameStore";
 import NewsTab from "./NewsTab";
 import { createSeasonContext, createTeam } from "../../test-utils/factories";
 
-vi.mock("../season/AwardsCeremonyScreen", () => ({
-  default: ({ competitionId }: { competitionId?: string }) => (
-    <div>Awards Ceremony Mock {competitionId}</div>
-  ),
+vi.mock("../../services/newsService", () => ({
+  fetchNewsFeed: vi.fn().mockRejectedValue(new Error("Feed unavailable")),
 }));
 
-vi.mock("react-i18next", () => ({
-  useTranslation: () => ({
-    t: (key: string, params?: Record<string, string | number>) => {
-      if (key === "news.noNews") return "No news";
-      if (key === "news.newsWillAppear") return "News will appear soon";
-      if (key === "common.all") return "All";
-      if (key === "common.viewTeam") return "View team";
-      if (key === "news.allTeams") return "All Teams";
-      if (key === "news.backToNews") return "Back to news";
-      if (key === "news.nArticles") return `${params?.count} articles`;
-      if (key.startsWith("news.categories.")) {
-        return key.replace("news.categories.", "");
-      }
-      return key;
-    },
-    i18n: { language: "en" },
-  }),
-}));
-
-vi.mock("../../utils/backendI18n", () => ({
-  resolveNewsArticle: (article: unknown) => article,
-}));
+beforeAll(async () => {
+  await i18nReady;
+  await i18n.changeLanguage("en");
+});
 
 function createNewsArticle(overrides: Partial<NewsArticle> = {}): NewsArticle {
   return {
@@ -48,6 +30,24 @@ function createNewsArticle(overrides: Partial<NewsArticle> = {}): NewsArticle {
     read: false,
     ...overrides,
   };
+}
+
+function awardsArticle(division: Record<string, string> = {}): NewsArticle {
+  return createNewsArticle({
+    id: "season_awards_6",
+    category: "Editorial",
+    date: "2026-05-20",
+    headline_key: "be.news.seasonAwards.headline",
+    body_key: "be.news.seasonAwards.bodyGoldenBootOnly",
+    team_ids: ["team-1"],
+    i18n_params: {
+      season: "6",
+      goldenBootWinner: "Victor Vale",
+      goldenBootTeam: "Alpha FC",
+      goldenBootGoals: "24",
+      ...division,
+    },
+  });
 }
 
 function createGameState(news: NewsArticle[]): GameStateData {
@@ -93,8 +93,8 @@ describe("NewsTab", () => {
   it("renders the empty state when there is no news", () => {
     render(<NewsTab gameState={createGameState([])} onSelectTeam={vi.fn()} />);
 
-    expect(screen.getByText("No news")).toBeInTheDocument();
-    expect(screen.getByText("News will appear soon")).toBeInTheDocument();
+    expect(screen.getByText("No news articles yet.")).toBeInTheDocument();
+    expect(screen.getByText("News will appear as the season progresses.")).toBeInTheDocument();
   });
 
   it("opens article detail and routes team clicks from the detail footer", () => {
@@ -106,7 +106,7 @@ describe("NewsTab", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /League headline/i }));
 
-    expect(screen.getByText("Back to news")).toBeInTheDocument();
+    expect(screen.getByText("Back to News")).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Alpha FC" }).length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getAllByRole("button", { name: "Alpha FC" })[0]);
@@ -147,7 +147,7 @@ describe("NewsTab", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "TransferRoundup" }));
+    fireEvent.click(screen.getByRole("button", { name: "Transfer Roundup" }));
 
     expect(screen.getByRole("button", { name: /Transfer roundup headline/i })).toBeInTheDocument();
     expect(
@@ -180,23 +180,118 @@ describe("NewsTab", () => {
     ).not.toBeInTheDocument();
   });
 
-  /** Given a fallback league and awards article, when opened, then the league ID accompanies its name. */
-  it("passes the fallback league id to the awards ceremony", () => {
-    const game = createGameState([
-      createNewsArticle({
-        id: "season_awards_6",
-        headline: "Season awards night",
-        category: "Editorial",
-      }),
-    ]);
-    game.league = { id: "league-de", name: "Germany First Division" } as GameStateData["league"];
-    render(<NewsTab gameState={game} onSelectTeam={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /Season awards night/i }));
-    expect(screen.getByText("Awards Ceremony Mock league-de")).toBeInTheDocument();
+  /** Given the second division champions have gone up, when their awards open from the feed,
+   * then the ceremony names the second division in the player's language. */
+  it("keeps the second division on the champions' awards after promotion", async () => {
+    const game = createGameState([]);
+    game.teams[0].country = "IE";
+    game.teams[0].history = [
+      {
+        season: 6,
+        competition_id: "ie-2",
+        league_position: 1,
+        played: 2,
+        won: 2,
+        drawn: 0,
+        lost: 0,
+        goals_for: 4,
+        goals_against: 1,
+      },
+    ];
+    game.competitions = [
+      {
+        id: "ie-1",
+        name: "Ireland First Division",
+        season: 7,
+        participant_ids: ["team-1"],
+        fixtures: [],
+        standings: [],
+      },
+    ];
+    vi.mocked(fetchNewsFeed).mockResolvedValueOnce({
+      articles: [
+        awardsArticle({
+          competitionId: "ie-2",
+          competition: "Division Two",
+          competitionKey: "tournaments.competitions.secondDivision",
+          competitionCountry: "IE",
+          competitionSeason: "6",
+        }),
+      ],
+      team_names: { "team-1": "Alpha FC" },
+    });
+    render(<NewsTab gameState={game} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Season 6 Awards/ }));
+    expect(
+      screen.getByRole("heading", { name: "Season 6 in Ireland Second Division" }),
+    ).toBeInTheDocument();
   });
 
-  /** Given a manager who has never had a club, when an awards article opens, then no league's id is passed. */
-  it("passes no fallback league to the awards ceremony for a manager who never had a club", () => {
+  /** Given a move from England to Brazil, when last season's awards open from local news,
+   * then the old club's league keeps its name even if it has since been renamed. */
+  it("keeps the old league name after a job abroad", () => {
+    const game = createGameState([
+      awardsArticle({ competitionId: "eng", competition: "County League" }),
+    ]);
+    game.manager.team_id = "team-2";
+    game.manager.career_history = [
+      {
+        team_id: "team-1",
+        team_name: "Alpha FC",
+        start_date: "2025-07-01",
+        end_date: "2026-06-30",
+        matches: 38,
+        wins: 22,
+        draws: 10,
+        losses: 6,
+        best_league_position: 2,
+      },
+    ];
+    game.teams[1].country = "BR";
+    game.competitions = [
+      {
+        id: "bra",
+        name: "Liga Brasil",
+        country_id: "BR",
+        season: 7,
+        participant_ids: ["team-2"],
+        fixtures: [],
+        standings: [],
+      },
+      {
+        id: "eng",
+        name: "Renamed League",
+        country_id: "GB",
+        season: 7,
+        participant_ids: ["team-1"],
+        fixtures: [],
+        standings: [],
+      },
+    ];
+    render(<NewsTab gameState={game} />);
+    fireEvent.click(screen.getByRole("button", { name: /Season 6 Awards/ }));
+    expect(screen.getByRole("heading", { name: "Season 6 in County League" })).toBeInTheDocument();
+  });
+
+  /** Given an older save with no division on the article, when the awards open,
+   * then the season and winner appear without the manager's current league. */
+  it("shows the season alone for an old article with no division", () => {
+    const game = createGameState([awardsArticle()]);
+    game.league = {
+      id: "de-1",
+      name: "Germany First Division",
+      season: 7,
+      fixtures: [],
+      standings: [],
+    };
+    render(<NewsTab gameState={game} />);
+    fireEvent.click(screen.getByRole("button", { name: /Season 6 Awards/ }));
+    expect(screen.getByRole("heading", { name: "Season 6" })).toBeInTheDocument();
+    expect(screen.getByText("Victor Vale")).toBeInTheDocument();
+  });
+
+  /** Given a manager who has never had a club, when an awards article opens, then no league is named. */
+  it("shows no fallback league for a manager who never had a club", () => {
     const game = createGameState([
       createNewsArticle({
         id: "season_awards_6",
@@ -208,7 +303,7 @@ describe("NewsTab", () => {
     game.league = { id: "league-de", name: "Germany First Division" } as GameStateData["league"];
     render(<NewsTab gameState={game} onSelectTeam={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: /Season awards night/i }));
-    expect(screen.queryByText(/league-de/)).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Season 6" })).toBeInTheDocument();
   });
 
   it("opens the dedicated awards ceremony page from a season awards article", () => {
@@ -239,6 +334,6 @@ describe("NewsTab", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Season awards night/i }));
 
-    expect(screen.getByText(/Awards Ceremony Mock/)).toBeInTheDocument();
+    expect(screen.getByText("Awards Ceremony")).toBeInTheDocument();
   });
 });

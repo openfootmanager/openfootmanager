@@ -1055,11 +1055,12 @@
     "todayIs": "Bugün <strong>{{day}}</strong> — {{type}}.",
     "aTrainingDay": "antrenman günü",
     "aRestDay": "dinlenme günü",
-    "currentlyTraining": "Şu an <strong>{{attrs}}</strong> üzerinde <strong>{{intensity}}</strong> yoğunlukta çalışılıyor.",
+    "currentlyTraining": "Takım planı: <strong>{{attrs}}</strong>, yoğunluk <strong>{{intensity}}</strong>.",
     "goalkeepersLabel": "Kaleciler",
-    "recoveryNote": "Oyuncular tüm günlerde dinlenme ve kondisyon toparlanmasına odaklanacak.",
+    "recoveryNote": "Toparlanma çalışmaları oyuncuları yormadan kondisyonlarını artırır.",
     "effectiveFocus": "Odak",
-    "trainingAppliedNote": "Antrenman, zaman ilerletildiğinde planlı antrenman günlerinde uygulanır. Dinlenme günleri tam toparlanma sağlar.",
+    "reserveSessions": "Orta veya Yüksek yoğunlukta, muhtemel ilk 11 dışında kalan ve kondisyonu %85’in üzerinde olan oyuncular maçtan bir gün önce bile Yüksek yoğunlukta çalışabilir. Daha hızlı gelişir ama daha çok yorulurlar. Düşük yoğunlukta herkes hafif çalışır.",
+    "trainingAppliedNote": "Zamanı ilerlettiğinizde takım maç günleri dışında programa uyar. Dinlenme günleri oyuncuların toparlanmasına yardımcı olur.",
     "criticalCondition": "{{count}} oyuncu kritik durumda (<25%)",
     "exhaustedPlayers": "{{count}} oyuncu bitkin (<40%)",
     "staffAlert": "Personel Uyarısı",
@@ -1101,7 +1102,7 @@
       },
       "Recovery": {
         "label": "Toparlanma",
-        "desc": "Dinlenme günü — maksimum yenilenme"
+        "desc": "Özellikler gelişmeden kondisyon toparlanır"
       }
     },
     "intensities": {
