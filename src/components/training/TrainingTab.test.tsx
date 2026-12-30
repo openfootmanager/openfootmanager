@@ -205,14 +205,17 @@ describe("TrainingTab", () => {
     expect(screen.getAllByText("Goalkeepers:").length).toBeGreaterThan(0);
   });
 
-  /** Given a new team, when one setting changes, then the command keeps the other default. */
+  /** Given a team's training, when one setting changes, then the command keeps the other. */
   it.each([
     { choice: /Technical\.label/, focus: "Technical", intensity: "Medium" },
     { choice: /High\.label/, focus: "Physical", intensity: "High" },
+    { from: "Tactical" as const, choice: /High\.label/, focus: "Tactical", intensity: "High" },
   ])(
     "sends $focus and $intensity when changing one training setting",
-    async ({ choice, focus, intensity }) => {
-      render(<TrainingTab gameState={createGameState(true)} />);
+    async ({ from, choice, focus, intensity }) => {
+      const state = createGameState(true);
+      if (from) state.teams[0].training_focus = from;
+      render(<TrainingTab gameState={state} />);
 
       fireEvent.click(screen.getByRole("button", { name: choice }));
 
