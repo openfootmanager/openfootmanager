@@ -392,6 +392,44 @@ fn the_oldest_copy_and_the_newest_are_kept() {
     assert_holds(&saves.copy("v26.1-3"), &newest);
 }
 
+/// Given a copy of the career as it is, among copies of other play, and what another copy cut short
+///       left: an attempt that stopped before it had put everything in order
+/// When the career is upgraded
+/// Then that copy is used, the copies between the oldest and it are dropped with the leftovers, and
+///      one newer than it stays, which another window can have made.
+#[test]
+fn an_attempt_that_stopped_after_its_copy_is_finished() {
+    let kept_after = |current: &str| {
+        let saves = Saves::new();
+        for (format, played) in [
+            ("v26.1", "2026-01-01T18:00:00+00:00"),
+            ("v26.1-2", "2026-01-02T18:00:00+00:00"),
+            ("v26.1-3", "2026-01-03T18:00:00+00:00"),
+        ] {
+            let copy = saves.copy(format);
+            fs::create_dir_all(copy.parent().unwrap()).unwrap();
+            fs::copy(saves.career(), &copy).unwrap();
+            if format != current {
+                play_until(&copy, played);
+            }
+        }
+        let leftover = saves.dir.path().join(format!(
+            "before-upgrade/{SAVE_ID}.db.0b0b3a52-3c43-4b9b-9d0e-6f5b1a2c3d4e.copying"
+        ));
+        fs::write(&leftover, "SQLite").unwrap();
+
+        saves.manager().load_game(SAVE_ID).expect("it loads");
+
+        assert!(!leftover.exists());
+        assert_holds(&saves.copy(current), &saves.as_v020_left_it);
+        saves.formats_kept()
+    };
+
+    assert_eq!(kept_after("v26.1-3"), ["v26.1", "v26.1-3"]);
+    assert_eq!(kept_after("v26.1-2"), ["v26.1", "v26.1-2", "v26.1-3"]);
+    assert_eq!(kept_after("v26.1"), ["v26.1", "v26.1-2", "v26.1-3"]);
+}
+
 /// Given a career and its copy
 /// When the saves are listed, with their index and with it rebuilt
 /// Then there is one career, and no file is reported as unread.

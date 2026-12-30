@@ -18,8 +18,8 @@
 //! index and copying careers to the other version read only the files directly in `saves`, in this
 //! version and in the older ones, so a copy is never taken for a career.
 //!
-//! At most [`COPIES_KEPT`] of a career are kept: the oldest, from the version the player may want
-//! back, and the one just made.
+//! [`COPIES_KEPT`] of a career are kept: the oldest, from the version the player may want back, and
+//! the one just made. One from a newer format than that stays beside them until a later upgrade.
 
 use std::fs;
 use std::io::Read;
@@ -47,12 +47,12 @@ pub(crate) fn keep(save: &Path) -> Result<(), SaveLoadError> {
         return Err(SaveLoadError::CopyNotKept);
     };
     let file_name = file_name.to_string_lossy();
+    discard_unfinished(&folder, &file_name);
     let cut_short = matches!(is_hot_journal(&sidecar(save, "-journal")), Ok(true));
     // A file with a write to roll back first cannot be read as it is: only its copy can.
-    if !cut_short && same_play_is_kept(save, save)? {
-        return Ok(());
+    if !cut_short && let Some(kept) = same_play_kept(save, save)? {
+        return finish(&kept, save);
     }
-    discard_unfinished(&folder, &file_name);
     let writes_before = change_counter_of(save);
     let staged =
         consistent_copy(save, &folder, &file_name).map_err(|failure| not_kept(&failure, save))?;
@@ -68,8 +68,8 @@ fn keep_staged(
     cut_short: bool,
     writes_before: Option<u32>,
 ) -> Result<(), SaveLoadError> {
-    if cut_short && same_play_is_kept(save, staged)? {
-        return Ok(());
+    if cut_short && let Some(kept) = same_play_kept(save, staged)? {
+        return finish(&kept, save);
     }
     // A career rolled back on the copy has no file to compare it with.
     let whole = if cut_short {
@@ -85,7 +85,15 @@ fn keep_staged(
         ));
     }
     let kept = publish(staged, save, put_in_place).map_err(|failure| not_kept(&failure, save))?;
-    drop_copies_in_between(save, &kept);
+    finish(&kept, save)
+}
+
+/// Make the names that lead to the copy `kept` last, then drop the copies it leaves without a use.
+/// A copy that was there already goes through this too: the attempt that made it can have stopped
+/// before.
+fn finish(kept: &KeptCopy, save: &Path) -> Result<(), SaveLoadError> {
+    settle(&kept.path).map_err(|error| not_kept(&error.into(), save))?;
+    drop_copies_in_between(save, kept);
     Ok(())
 }
 
@@ -228,17 +236,18 @@ fn kind_of(path: &Path) -> std::io::Result<Option<fs::FileType>> {
     }
 }
 
-/// Whether a copy kept for `save` holds the play that `as_read` does. Every save of the game stamps
+/// The newest copy kept for `save` that holds the play `as_read` does. Every save of the game stamps
 /// the time, and an upgrade does not, so this also knows a career whose upgrade was cut short
 /// between its two steps.
-fn same_play_is_kept(save: &Path, as_read: &Path) -> Result<bool, SaveLoadError> {
+fn same_play_kept(save: &Path, as_read: &Path) -> Result<Option<KeptCopy>, SaveLoadError> {
     let copies = copies_of(save).map_err(|error| not_kept(&error.into(), save))?;
     let Some(play) = last_played_in(as_read) else {
-        return Ok(false);
+        return Ok(None);
     };
     Ok(copies
-        .iter()
-        .any(|copy| last_played_in(&copy.path).as_ref() == Some(&play)))
+        .into_iter()
+        .rev()
+        .find(|copy| last_played_in(&copy.path).as_ref() == Some(&play)))
 }
 
 fn last_played_in(file: &Path) -> Option<(String, String)> {
@@ -313,14 +322,14 @@ fn same_content(save: &Path, copy: &Path) -> std::io::Result<bool> {
 }
 
 /// Put the finished copy under the format that wrote it, beside any copy already there: the player
-/// went back to that one, and has played on since. Returns where it is.
+/// went back to that one, and has played on since. [`finish`] is still to come.
 ///
 /// `put_in_place` is [`put_in_place`], or what a test does around it.
 fn publish(
     staged: &Path,
     save: &Path,
     put_in_place: impl Fn(&Path, &Path) -> std::io::Result<bool>,
-) -> Result<PathBuf, SnapshotFailure> {
+) -> Result<KeptCopy, SnapshotFailure> {
     let (Some(folder), Some(file_name)) = (folder_of(save), save.file_name()) else {
         return Err(SnapshotFailure::CopyFailed);
     };
@@ -340,23 +349,26 @@ fn publish(
             }
             _ => {}
         }
-        if !kind_of(&folder)?.is_some_and(|kind| kind.is_dir()) {
+        if kind_of(&folder)?.is_none_or(|kind| !kind.is_dir()) {
             continue;
         }
-        let kept = folder.join(file_name);
-        if put_in_place(staged, &kept)? {
-            settle(&folder)?;
-            return Ok(kept);
+        let path = folder.join(file_name);
+        if put_in_place(staged, &path)? {
+            return Ok(KeptCopy {
+                format,
+                number,
+                path,
+            });
         }
     }
     Err(SnapshotFailure::CopyFailed)
 }
 
-/// Make the new names in `folder` last through a power cut, before the upgrade that relies on them:
-/// the copy's, its folder's, and that of [`FOLDER`] in the saves folder.
+/// Make the names that lead to `copy` last through a power cut, before the upgrade that relies on
+/// them: its own, its folder's, and that of [`FOLDER`] in the saves folder.
 #[cfg(unix)]
-fn settle(folder: &Path) -> std::io::Result<()> {
-    for changed in folder.ancestors().take(3) {
+fn settle(copy: &Path) -> std::io::Result<()> {
+    for changed in copy.ancestors().skip(1).take(3) {
         fs::File::open(changed)?.sync_all()?;
     }
     Ok(())
@@ -364,16 +376,20 @@ fn settle(folder: &Path) -> std::io::Result<()> {
 
 /// A folder cannot be opened for this on Windows, which orders its own metadata.
 #[cfg(not(unix))]
-fn settle(_folder: &Path) -> std::io::Result<()> {
+fn settle(_copy: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Keep `newest` and the oldest copies, up to [`COPIES_KEPT`] in all.
-fn drop_copies_in_between(save: &Path, newest: &Path) {
-    let others = copies_found(save)
-        .into_iter()
-        .filter(|copy| copy.path != newest);
-    for copy in others.skip(COPIES_KEPT.saturating_sub(1)) {
+/// Drop the copies between the oldest, which stay up to [`COPIES_KEPT`] with `ours`, and `ours`. One
+/// that comes after `ours` is never dropped: another window can have just made it, and dropped
+/// `ours` in its favour.
+fn drop_copies_in_between(save: &Path, ours: &KeptCopy) {
+    let copies = copies_found(save);
+    let in_between = copies
+        .iter()
+        .skip(COPIES_KEPT.saturating_sub(1))
+        .filter(|copy| (copy.format, copy.number) < (ours.format, ours.number));
+    for copy in in_between {
         remove(&copy.path);
     }
 }
@@ -537,10 +553,10 @@ mod tests {
         .unwrap();
 
         assert_eq!(
-            kept,
+            kept.path,
             dir.path().join(FOLDER).join("v0.1-2").join("career.db")
         );
-        assert!(same_content(&save, &kept).unwrap());
+        assert!(same_content(&save, &kept.path).unwrap());
         assert_eq!(fs::read(&first).unwrap(), b"the other window's");
     }
 
@@ -556,7 +572,8 @@ mod tests {
         let failure = publish(&staged, &save, |_, _| {
             Err(std::io::ErrorKind::StorageFull.into())
         })
-        .unwrap_err();
+        .err()
+        .unwrap();
 
         assert_eq!(
             not_kept(&failure, &save),
