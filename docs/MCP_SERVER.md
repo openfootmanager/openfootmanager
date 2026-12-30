@@ -275,7 +275,7 @@ These tools allow agents to play matches interactively instead of delegating the
 | Tool | Description |
 |------|-------------|
 | `jobs_available` | List current job openings. Employed managers only see clubs that are a step up in reputation. |
-| `jobs_apply` | Apply for a job (result: Hired / Rejected / InvalidTeam / AlreadyEmployed / SameTeam / NotBetterClub). Employed managers can switch to better clubs. |
+| `jobs_apply` | Apply for a job (result: Hired / Rejected / InvalidTeam / AlreadyEmployed / SameTeam / NotBetterClub). Employed managers can switch to better clubs. Finish any open match before applying. |
 
 > **Club Switching**: Employed managers can now receive job offers from bigger clubs and apply for them. When hired at a new club, your old club's manager slot is cleared, your career history entry for the old club is closed, and a new open entry for the new club is created. Use `jobs_available` to see opportunities and `jobs_apply` to accept one.
 
@@ -552,12 +552,12 @@ A fixture scheduled for another day returns `be.error.liveMatch.fixtureNotToday`
 returns the same error without recording a result or ending the day.
 
 While a live-match session exists, `game_save`, `time_advance`,
-`time_skip_to_match_day`, `season_advance`, and a second `match_start` are refused
+`time_skip_to_match_day`, `season_advance`, `jobs_apply`, and a second `match_start` are refused
 with the backend key `be.error.liveMatch.inProgress`. Save-on-exit also refuses
 before clearing the game (`game_exit` and Tauri `exit_to_menu`). The game,
 fixtures, clock and existing session stay unchanged, and saving writes no files. Finish the
-current match with `match_finish` before saving or advancing. A completed
+current match with `match_finish` before saving, advancing or applying for a job. A completed
 snapshot still counts as a live session until `match_finish` applies its result.
 Autosave follows a successful day advance and therefore cannot run during the
 refused advance. This application rule also applies to the corresponding Tauri
-save, advance, skip, season and match commands.
+save, advance, skip, season, job application and match commands.

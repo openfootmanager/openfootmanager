@@ -2301,6 +2301,95 @@ mod tests {
         );
     }
 
+    fn watching_a_league_match_without_a_club() -> StateManager {
+        let mut game = game_with_only_a_cup_tie_for_my_club_today();
+        game.manager.team_id = None;
+        game.sync_user_manager_record();
+        game.teams[0].reputation = game.manager.reputation;
+        game.seed = 42; // The club would hire the manager today or tomorrow.
+        game.career_token = 2;
+        let state = StateManager::new();
+        state.set_game(game);
+        super::start_live_match_internal(
+            &state,
+            ofm_core::state::Career::Token(2),
+            1,
+            "spectator",
+            false,
+            Some("league1"),
+            Some("fix2"),
+        )
+        .expect("watch the league match");
+        state
+    }
+
+    /// Given I have no club and am watching a league match
+    /// When I apply to a club with a cup tie today
+    /// Then I must finish first and both the career and the open match stay unchanged.
+    #[test]
+    fn applying_during_a_match_leaves_the_game_and_match_unchanged() {
+        let state = watching_a_league_match_without_a_club();
+        // Even the revision must stay put. Entering the write would raise it.
+        let game = || {
+            state
+                .get_game(ofm_core::wire::truthful_value)
+                .unwrap()
+                .unwrap()
+        };
+        let open_match = || {
+            state
+                .with_live_match(|session| {
+                    (
+                        session.competition_id.clone(),
+                        session.fixture_id.clone(),
+                        session.mode,
+                        session.user_side,
+                        session.rng.clone(),
+                        serde_json::to_value(session.snapshot()).unwrap(),
+                    )
+                })
+                .expect("the match is still open")
+        };
+        let before = game();
+        let watched = open_match();
+        assert_eq!(before["manager"]["team_id"], serde_json::Value::Null);
+
+        let refused = crate::commands::jobs::apply_for_job_internal(
+            &state,
+            ofm_core::state::Career::Token(2),
+            "team1",
+        );
+
+        assert_eq!(refused.unwrap_err(), "be.error.liveMatch.inProgress");
+        assert_eq!(game(), before);
+        assert_eq!(open_match(), watched);
+    }
+
+    /// Given I had to finish watching a match before I could apply
+    /// When I finish the match and apply for the same job through jobs_apply
+    /// Then the club hires me and the screens hear about the hire once.
+    #[cfg(feature = "mcp")]
+    #[test]
+    fn jobs_apply_can_hire_me_for_the_same_job_after_match_finish() {
+        use crate::mcp_server::tools_impl::{
+            live_match::match_finish, season::jobs_apply, testkit::McpTestApp,
+        };
+        use mcp_results::season::JobApplicationOutcome;
+
+        let app = McpTestApp::new(watching_a_league_match_without_a_club());
+        let apply = || jobs_apply(app.ctx.clone(), "team1".into());
+        assert_eq!(apply().unwrap_err(), "be.error.liveMatch.inProgress");
+        assert_eq!(app.changes_announced(), 0);
+
+        match_finish(app.ctx.clone()).expect("finish the watched match");
+        let changes = app.changes_announced();
+        let applied = apply().expect("apply again after the match");
+
+        assert_eq!(applied.outcome, JobApplicationOutcome::Hired);
+        assert_eq!(app.game().manager.team_id.as_deref(), Some("team1"));
+        assert_eq!(app.changes_announced(), changes + 1);
+    }
+
     // Regression: MCP match_start called start_live_match directly, which
     // never simulated the day's other fixtures; match_finish then advanced
     // the clock, stranding them Scheduled in the past forever.

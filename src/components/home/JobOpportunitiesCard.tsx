@@ -5,6 +5,7 @@ import { Briefcase, Star, MapPin, RefreshCw } from "lucide-react";
 import { Card, CardHeader, CardBody, Spinner } from "../ui";
 import { getAvailableJobs, applyForJob, type JobOpportunity } from "../../services/jobService";
 import { getTeamName } from "../../lib/helpers";
+import { resolveCommandError } from "../../utils/backendI18n";
 import type { GameStateData } from "../../store/gameStore";
 import SwitchClubConfirmModal from "../SwitchClubConfirmModal";
 
@@ -83,7 +84,8 @@ export default function JobOpportunitiesCard({
         });
       }
     } catch (err) {
-      console.error("Failed to apply:", err);
+      // A failed refresh must leave the club's answer on screen.
+      setFeedback((answer) => answer ?? { type: "error", message: resolveCommandError(err) });
     } finally {
       setApplyingTo(null);
     }
@@ -150,6 +152,7 @@ export default function JobOpportunitiesCard({
       <CardBody>
         {feedback && (
           <div
+            role={feedback.type === "error" ? "alert" : "status"}
             className={`mb-3 rounded-lg px-3 py-2 text-sm font-medium ${
               feedback.type === "success"
                 ? "bg-green-50 text-green-700 dark:bg-green-950/30 dark:text-green-400"

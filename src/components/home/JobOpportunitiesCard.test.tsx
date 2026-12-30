@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import i18n, { i18nReady } from "../../i18n";
 import type { GameStateData } from "../../store/gameStore";
 import JobOpportunitiesCard from "./JobOpportunitiesCard";
 
@@ -189,6 +190,31 @@ describe("JobOpportunitiesCard", () => {
 
     expect(await screen.findByText("Your application was unsuccessful.")).toBeInTheDocument();
     await waitFor(() => expect(getAvailableJobsMock).toHaveBeenCalledTimes(2));
+  });
+
+  /** Given an open match, when Apply is refused, then the jobs card shows the translated reason. */
+  it("tells the manager to finish the match before applying", async () => {
+    await i18nReady;
+    const key = "be.error.liveMatch.inProgress";
+    getAvailableJobsMock.mockResolvedValue([
+      {
+        team_id: "team2",
+        team_name: "New FC",
+        city: "Newville",
+        reputation: 480,
+        last_league_position: null,
+      },
+    ]);
+    applyForJobMock.mockRejectedValue(key);
+    const onGameUpdate = vi.fn();
+    render(<JobOpportunitiesCard gameState={createGameState()} onGameUpdate={onGameUpdate} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
+
+    expect(i18n.t(key)).not.toBe(key);
+    expect(await screen.findByRole("alert")).toHaveTextContent(i18n.t(key));
+    expect(onGameUpdate).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Apply" })).toBeEnabled();
   });
 
   it("shows the switch-club confirm dialog when an employed manager applies", async () => {
