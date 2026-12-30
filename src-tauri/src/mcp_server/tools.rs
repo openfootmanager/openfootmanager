@@ -2598,20 +2598,42 @@ mod tests {
         );
     }
 
-    /// Given an optional flag that is absent, null, true, false, or not a boolean
+    /// Given an optional flag that is absent or null
     /// When it is read
-    /// Then absent and null are false, a boolean is itself, and anything else is refused by name: an
-    ///      agent that sends "true" as text is told, not refused again over the same warnings.
+    /// Then it is off.
     #[test]
-    fn an_optional_flag_is_off_unless_it_is_true() {
-        let read = |value: serde_json::Value| optional_flag_param(&args(value), "p");
+    fn an_optional_flag_left_out_is_off() {
+        for left_out in [serde_json::json!({}), serde_json::json!({"p": null})] {
+            assert_eq!(
+                optional_flag_param(&args(left_out.clone()), "p").ok(),
+                Some(false),
+                "{left_out}"
+            );
+        }
+    }
 
-        assert_eq!(read(serde_json::json!({})).ok(), Some(false));
-        assert_eq!(read(serde_json::json!({"p": null})).ok(), Some(false));
-        assert_eq!(read(serde_json::json!({"p": false})).ok(), Some(false));
-        assert_eq!(read(serde_json::json!({"p": true})).ok(), Some(true));
+    /// Given an optional flag that is true or false
+    /// When it is read
+    /// Then it is what the agent sent.
+    #[test]
+    fn an_optional_flag_that_is_sent_is_itself() {
+        for sent in [true, false] {
+            assert_eq!(
+                optional_flag_param(&args(serde_json::json!({"p": sent})), "p").ok(),
+                Some(sent)
+            );
+        }
+    }
+
+    /// Given an optional flag sent as the text "true"
+    /// When it is read
+    /// Then it is refused by name: the agent is told, not refused again over the same warnings.
+    #[test]
+    fn an_optional_flag_that_is_not_a_boolean_is_refused() {
+        let refused = optional_flag_param(&args(serde_json::json!({"p": "true"})), "p");
+
         assert_eq!(
-            failure_text(read(serde_json::json!({"p": "true"})).unwrap_err()),
+            failure_text(refused.unwrap_err()),
             "Parameter p must be a boolean"
         );
     }
