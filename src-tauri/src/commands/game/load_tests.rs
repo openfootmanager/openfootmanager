@@ -2,6 +2,7 @@
 
 use std::fs;
 
+use db::game_database::GameDatabase;
 use db::save_manager::SaveManager;
 use ofm_core::state::{Career, StateManager};
 
@@ -9,8 +10,9 @@ use super::load_game_internal;
 use super::testkit::{make_bootstrap_test_game, sample_stats_state};
 
 fn first_name_in(save: &std::path::Path) -> String {
-    rusqlite::Connection::open(save)
+    GameDatabase::open(save)
         .unwrap()
+        .conn()
         .query_row(
             "SELECT first_name FROM managers WHERE id = (SELECT manager_id FROM game_meta)",
             [],
@@ -33,8 +35,9 @@ fn a_failed_load_leaves_the_career_in_play_with_its_own_file() {
     let own = dir.path().join(format!("{id}.db"));
     let copy = dir.path().join("copy.db");
     fs::copy(&own, &copy).unwrap();
-    rusqlite::Connection::open(&copy)
+    GameDatabase::open(&copy)
         .unwrap()
+        .conn()
         .execute_batch(
             "UPDATE game_meta SET last_played_at = '2099-03-01T18:00:00+00:00';
              DELETE FROM match_stat_matches;",
