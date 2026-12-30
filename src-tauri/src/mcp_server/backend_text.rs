@@ -120,7 +120,10 @@ pub fn resolve_article(article: &NewsArticle) -> ResolvedArticle {
     let mut expanded = news_params::expanded_params(article);
     competition_name::apply_article(article.body_key.as_deref(), &mut expanded);
     let params = resolve_params(&expanded);
-    let details = structured_details(&article.i18n_params);
+    let mut details = structured_details(&article.i18n_params);
+    if let Some(league) = competition_name::of_season_awards(article.body_key.as_deref(), &params) {
+        details.insert("competition".to_string(), Value::from(league));
+    }
     ResolvedArticle {
         headline: resolve(article.headline_key.as_deref(), &article.headline, &params),
         body: resolve_body(article.body_key.as_deref(), &article.body, &params, false),
@@ -573,6 +576,37 @@ mod tests {
                 })).collect::<Vec<_>>(),
             })).collect::<Vec<_>>(),
         })
+    }
+
+    fn awards_article(params: Value) -> NewsArticle {
+        article_from(&json!({
+            "body_key": "be.news.seasonAwards.bodyGoldenBootOnly",
+            "i18n_params": params,
+        }))
+    }
+
+    /// Given last season's awards from a generated division, when an agent reads the article,
+    /// then the details carry its league as the player reads it, not the stored template.
+    #[test]
+    fn the_season_awards_carry_their_league() {
+        let article = awards_article(json!({
+            "competition": "Division Two",
+            "competitionKey": "tournaments.competitions.secondDivision",
+            "competitionCountry": "IE",
+            "competitionSeason": "6",
+        }));
+        assert_eq!(
+            resolve_article(&article).details["competition"],
+            "Ireland Second Division"
+        );
+    }
+
+    /// Given awards from before the league was saved, when an agent reads them, then no league is
+    /// named.
+    #[test]
+    fn old_season_awards_name_no_league() {
+        let details = resolve_article(&awards_article(json!({ "season": "6" }))).details;
+        assert!(!details.contains_key("competition"));
     }
 
     /// Given the cases `backendI18n.ts` resolved into `backendTextGolden.json`
