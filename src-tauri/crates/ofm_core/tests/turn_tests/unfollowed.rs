@@ -188,7 +188,11 @@ fn played_following(followed: &[&str]) -> (Game, Vec<Value>) {
     let mut live_days = 0;
     for _ in 0..DAYS_COMPARED {
         let today = game.clock.current_date.format("%Y-%m-%d").to_string();
-        let mut keep = |stats: domain::stats::StatsState| {
+        let mut keep = |mut stats: domain::stats::StatsState| {
+            // A match's rows are written in no fixed order.
+            stats
+                .player_matches
+                .sort_by_key(|row| (row.fixture_id.clone(), row.player_id.clone()));
             rows.push(serde_json::to_value(stats).expect("the rows are written"));
         };
         match game.scheduled_user_fixture_on(&today) {

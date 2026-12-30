@@ -2305,6 +2305,7 @@ mod tests {
     #[test]
     fn a_league_the_player_does_not_follow_has_no_preseason_digest() {
         let mut game = make_game("2025-08-12", FixtureStatus::Scheduled);
+        reset_to_preseason(&mut game);
         set_current_date(&mut game, 2025, 8, 11);
         game.league.as_mut().unwrap().fixtures.truncate(1);
         let has_digest = |game: &Game| {
