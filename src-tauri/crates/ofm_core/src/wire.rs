@@ -234,7 +234,8 @@ impl ReaderMovement {
 
 /// A player as a reader receives him in the game's JSON: every field of [`Player`], his rating and
 /// attributes only when the club knows them (`player_knowledge::knows_rating`: its own player, or
-/// one in its division), and his potential as 0 ([`without_potential`]).
+/// one in its division), his wages only when it knows them exactly (`VisibleWage`), and his potential
+/// as 0 ([`without_potential`]).
 #[derive(Debug, Clone, Serialize, TS)]
 pub struct ReaderPlayer {
     pub id: String,

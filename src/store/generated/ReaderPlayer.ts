@@ -18,7 +18,8 @@ import type { TransferOffer } from "./TransferOffer";
 /**
  * A player as a reader receives him in the game's JSON: every field of [`Player`], his rating and
  * attributes only when the club knows them (`player_knowledge::knows_rating`: its own player, or
- * one in its division), and his potential as 0 ([`without_potential`]).
+ * one in its division), his wages only when it knows them exactly (`VisibleWage`), and his potential
+ * as 0 ([`without_potential`]).
  */
 export type ReaderPlayer = { id: string, match_name: string, full_name: string, date_of_birth: string, nationality: string, football_nation: string, birth_country: string | null, media: PlayerMedia, position: Position, natural_position: Position, alternate_positions: Array<Position>, footedness: Footedness, weak_foot: number, 
 /**
