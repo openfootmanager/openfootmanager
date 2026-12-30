@@ -38,6 +38,7 @@ use ofm_core::world::start_date_for_year;
 use season_harness::distribution::distribution_report;
 use season_harness::divisions::divisions;
 use season_harness::driver::{RunOptions, SeasonObserver, run_seasons};
+use season_harness::economy::squad_sizes;
 use season_harness::reputation::reputation_report;
 use season_harness::worlds::{Scope, WorldSpec};
 
@@ -119,14 +120,7 @@ impl SpreadRows {
     fn print_start_of(&mut self, game: &Game, season: u32) -> usize {
         self.opened_with.clear();
         let bills = wage_bills_by_club(game);
-        let mut squads: HashMap<&str, usize> = HashMap::new();
-        for club in game
-            .players
-            .iter()
-            .filter_map(|player| player.team_id.as_deref())
-        {
-            *squads.entry(club).or_default() += 1;
-        }
+        let squads = squad_sizes(game);
         for division in divisions(game) {
             for club in division.clubs {
                 let ovr = rating(game, &club.id);

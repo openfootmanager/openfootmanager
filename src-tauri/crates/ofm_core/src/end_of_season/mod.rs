@@ -885,14 +885,11 @@ fn notify_user_division_change(
     crate::inbox::emit(game, message);
 }
 
-/// Process end-of-season: record history, compute awards, reset stats, generate next season.
-/// Returns a summary struct for the frontend to display.
-/// What a season's end does to squads: players age and some retire, staff age out too, every AI
-/// club rebuilds before the new season rather than on its next review day — a
-/// summer's retirements can take several players from one club at once — and
-/// then every club takes its youth intake. The intake comes last so the rebuild
-/// cannot promote a youngster on the day he joins: academy promotion goes by
-/// rating, and nothing else would stop a fifteen-year-old being picked.
+/// Development runs once at each rollover, after the career snapshots. Retirement
+/// waits for the playing league to finish, for at most one rollover. Staff age out
+/// here too. Several players can leave one club at once, so every AI club
+/// rebuilds immediately. Youth intake comes last so a club cannot promote
+/// a fifteen-year-old on the day he joins based on his rating alone.
 pub fn apply_season_end_squad_turnover(game: &mut Game, date: chrono::NaiveDate, season: u32) {
     crate::aging::apply_seasonal_aging(game, date, season);
     crate::staff_retirement::apply_staff_retirement(game, date);
@@ -931,6 +928,7 @@ pub fn backfill_last_season_rollover(game: &mut Game) -> bool {
     game.last_season_rollover_on.is_some()
 }
 
+/// Record the season, settle the squads and renew completed competitions.
 pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     // Before any competition is regenerated: a home fixture played since the last Monday is paid
     // now, while it is still in the calendar, and the Monday after the rollover pays nothing twice.
