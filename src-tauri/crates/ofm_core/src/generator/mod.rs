@@ -334,10 +334,12 @@ fn as_free_agent(mut player: Player) -> Player {
     player
 }
 
+/// A club's opening academy, contracts and squad roles. Not its money, which is stamped once, when
+/// both its players and its staff are final: a cash floor is only ever raised, so one taken from
+/// players or staff who are then replaced would stay with the club.
 fn normalize_generated_team(
     team: &mut Team,
     players: &mut [Player],
-    staff: &[Staff],
     opening_year: i32,
     authored_ids: &HashSet<String>,
 ) {
@@ -347,7 +349,6 @@ fn normalize_generated_team(
     // again after swapping generated players for authored ones, and a role
     // belongs to the squad that finished rather than the one that was built.
     crate::ai_roles::assign_squad_roles(team, players.iter());
-    restamp_opening_wage_envelopes(team, players, staff);
 }
 
 fn restamp_opening_wage_envelopes(team: &mut Team, players: &[Player], staff: &[Staff]) {
@@ -801,7 +802,7 @@ fn build_club(
     names_def: &NamesDefinition,
     rng: &mut impl rand::Rng,
 ) -> (domain::team::Team, Vec<Player>, Vec<Staff>) {
-    build_club_with_identity(
+    let (mut team, players, staff) = build_club_with_identity(
         tdef,
         standards,
         country_codes,
@@ -809,7 +810,9 @@ fn build_club(
         names_def,
         None,
         rng,
-    )
+    );
+    restamp_opening_wage_envelopes(&mut team, &players, &staff);
+    (team, players, staff)
 }
 
 fn build_club_with_identity(
@@ -861,8 +864,8 @@ fn build_club_with_identity(
     // An academy keeper on top of the two senior ones. The opening academy
     // never takes a keeper from the senior squad — that would leave the club
     // below the squad floor — so without this one a club's academy could never
-    // replace a keeper. Added before the club is normalised, so its wage
-    // budget is set with him in the squad.
+    // replace a keeper. Added before the club's money is stamped, so its
+    // wage budget is set with him in the squad.
     let nationality = pick_nationality_from_def(&tdef.country, country_codes, rng);
     let youth_keeper_slot = youth_slots_for_target(Some(Position::Goalkeeper))[0];
     let mut academy_keeper = generate_random_player_from_def(
@@ -887,7 +890,6 @@ fn build_club_with_identity(
     normalize_generated_team(
         &mut team,
         &mut team_players,
-        &team_staff,
         opening_year as i32,
         &HashSet::new(),
     );
@@ -1091,16 +1093,9 @@ fn build_package_club(
         }
     }
 
-    // Authored wages may differ from the players they replaced, so re-normalise
-    // the opening wage budget to the final squad. The authored players are named so
-    // the contract cap, which runs again here, leaves their deals alone.
-    normalize_generated_team(
-        &mut team,
-        &mut players,
-        &staff,
-        opening_year as i32,
-        &authored_ids,
-    );
+    // The authored players are named so the contract cap, which runs again here on the final
+    // squad, leaves their deals alone.
+    normalize_generated_team(&mut team, &mut players, opening_year as i32, &authored_ids);
     (team, players, staff)
 }
 
@@ -2478,7 +2473,7 @@ mod tests {
             let names_def = default_names_definition();
             let country_codes = generation::nationality_distribution();
             let mut rng = StdRng::seed_from_u64(7);
-            let (mut team, mut players, staff) = build_club(
+            let (mut team, mut players, _) = build_club(
                 &tdef,
                 &ClubStandards::undivided(&reputation_scale_of(std::slice::from_ref(&tdef))),
                 country_codes,
@@ -2495,7 +2490,6 @@ mod tests {
             normalize_generated_team(
                 &mut team,
                 &mut players,
-                &staff,
                 opening_year as i32,
                 &HashSet::new(),
             );

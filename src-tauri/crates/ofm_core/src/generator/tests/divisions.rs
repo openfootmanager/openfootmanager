@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use super::*;
+use crate::finances::MIN_OPENING_RUNWAY_WEEKS;
 use crate::world::build::{PastHistory, build_game_from_world_data};
 use crate::world::ladder::is_ladder_table;
 use crate::world::test_fixtures::unemployed_manager;
@@ -159,6 +160,53 @@ fn a_package_player_keeps_his_rating_in_any_division() {
     };
 
     assert_eq!(written(package_with(1)), written(package_with(2)));
+}
+
+/// Given a club of little money whose author wrote all its players, on low wages, in a division
+///       that is stretched, and not,
+/// When a career is built from each with the same seed,
+/// Then it opens with the same cash: sixteen weeks of what its own players and staff are paid, and
+///      nothing for the generated players its author replaced.
+#[test]
+fn a_fully_authored_clubs_cash_does_not_depend_on_its_division() {
+    let opening = |english_leagues| {
+        let mut package = package_with(english_leagues);
+        package.players = authored_squad(2, 4, 11, 11);
+        for player in &mut package.players {
+            player.club = LOWER_STRONGEST.to_string();
+            player.overall = Some(40);
+            player.potential = Some(40);
+        }
+        for team in &mut package.teams {
+            team.finance_range = Some([1_000, 1_000]);
+        }
+        let world = world_of(&package);
+        let paid_by = |team_id: &Option<String>| team_id.as_deref() == Some(LOWER_STRONGEST);
+        let players: i64 = world
+            .players
+            .iter()
+            .filter(|player| paid_by(&player.team_id))
+            .map(|player| i64::from(player.wage()))
+            .sum();
+        let staff: i64 = world
+            .staff
+            .iter()
+            .filter(|member| paid_by(&member.team_id))
+            .map(|member| i64::from(member.wage))
+            .sum();
+        let club = world
+            .teams
+            .iter()
+            .find(|team| team.id == LOWER_STRONGEST)
+            .expect("the club is in the world");
+        (club.finance, (players + staff) * MIN_OPENING_RUNWAY_WEEKS)
+    };
+
+    let (one, owed_in_one) = opening(1);
+    let (two, owed_in_two) = opening(2);
+
+    assert_eq!((one, two), (owed_in_one, owed_in_two));
+    assert_eq!(one, two);
 }
 
 /// Given a package of forty clubs whose only competition is a cup for a country with none,
