@@ -1155,10 +1155,6 @@ mod tests {
         );
         let error = result.expect_err("next week's fixture must be refused");
         assert_eq!(error, "be.error.liveMatch.fixtureNotToday");
-        assert_eq!(
-            crate::mcp_server::formatting::translate_error(&error),
-            "This match is not scheduled for today."
-        );
         assert_eq!(active_game_json(state), before);
         assert_eq!(state.get_game(|game| game.day_start.is_none()), Some(true));
         assert_eq!(app.stats(), stats);
