@@ -7,7 +7,7 @@
 //! they play in the player's own league, because the gate is read from that league alone (#669), and
 //! the player's own club is a row of its own.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use domain::contract_ledger::ContractSource;
 use domain::finance::CashKind;
@@ -16,6 +16,7 @@ use ofm_core::end_of_season::EndOfSeasonSummary;
 use ofm_core::game::Game;
 
 use crate::driver::SeasonObserver;
+use crate::invariants::Violation;
 
 /// The kinds of money in, in the order the report lists them. `TransferFeeIn` and `BoardSupport` are
 /// not earnings: a sale of a player and a bail-out.
@@ -63,6 +64,7 @@ pub struct ClubSeason {
     /// Its weekly wage bill when the season ended.
     pub weekly_wage_bill: i64,
     pub squad_size: usize,
+    /// Available after rollover, including any board refill.
     pub transfer_budget: i64,
     pub transfers_in: usize,
     pub transfers_out: usize,
@@ -71,7 +73,7 @@ pub struct ClubSeason {
 }
 
 impl ClubSeason {
-    pub fn metrics(&self) -> [(&'static str, i64); 6] {
+    fn metrics(&self) -> [(&'static str, i64); 6] {
         [
             ("squad_size", self.squad_size as i64),
             ("weekly_wage_bill", self.weekly_wage_bill),
@@ -80,6 +82,17 @@ impl ClubSeason {
             ("transfers_out", self.transfers_out as i64),
             ("contracts_expiring", self.contracts_expiring as i64),
         ]
+    }
+
+    pub fn line(&self, world: &str, seed: u64, season: u32) -> String {
+        let fields = self
+            .metrics()
+            .map(|(name, value)| format!("{name}={value}"));
+        format!(
+            "CLUB world={world} seed={seed} season={season} club={} {}",
+            self.club_id,
+            fields.join(" ")
+        )
     }
 
     pub fn of(&self, kind: CashKind) -> i64 {
@@ -303,13 +316,55 @@ pub fn season_rows_in(game: &Game, from: usize, membership: &Membership) -> Vec<
 #[derive(Default)]
 pub struct EconomyLog {
     pub after_each_season: Vec<Vec<ClubSeason>>,
+    bounds: BTreeMap<String, [i64; 2]>,
     /// How many posts of the journal earlier seasons have already used.
     seen: usize,
     /// Who played where, taken before the rollover.
     membership: Option<Membership>,
 }
 
+impl EconomyLog {
+    /// Inclusive limits from one measured world's percentiles. An absent limit only records.
+    pub fn with_bounds(bounds: BTreeMap<String, [i64; 2]>) -> Self {
+        Self {
+            bounds,
+            ..Self::default()
+        }
+    }
+}
+
 impl SeasonObserver for EconomyLog {
+    fn check_season(&self, season: u32) -> Result<(), Violation> {
+        let Some(rows) = self.after_each_season.last() else {
+            return Ok(());
+        };
+        for (name, &[low, high]) in &self.bounds {
+            for row in rows {
+                let Some((rule, value)) = row
+                    .metrics()
+                    .into_iter()
+                    .find(|(key, _)| *key == name.as_str())
+                else {
+                    return Err(Violation {
+                        season,
+                        day: None,
+                        rule: "unknown-metric",
+                        message: name.clone(),
+                    });
+                };
+                if !(low..=high).contains(&value) {
+                    return Err(Violation {
+                        season,
+                        day: None,
+                        rule,
+                        message: format!("club {} has {value} outside {low}..={high}", row.club_id),
+                    });
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn on_before_rollover(&mut self, game: &Game, _season: u32) {
         self.membership = Some(membership(game));
     }
@@ -552,6 +607,7 @@ mod tests {
             ]
         );
         let parent = rows.iter().find(|row| row.club_id == "mate").unwrap();
+        assert!(parent.line("test", 1, 1).ends_with("contracts_expiring=1"));
         assert_eq!(
             (
                 parent.squad_size,
@@ -636,6 +692,12 @@ mod tests {
             (row.transfers_in, row.transfers_out)
         };
         assert_eq!(deals(0, "user"), (2, 0));
+        let buyer = &log.after_each_season[0][0];
+        assert!(
+            buyer
+                .line("test", 1, 1)
+                .contains("transfers_in=2 transfers_out=0")
+        );
         assert_eq!(deals(0, "far"), (0, 1));
         assert_eq!(deals(0, "mate"), (0, 1));
         assert_eq!(deals(1, "user"), (0, 1));
@@ -655,6 +717,66 @@ mod tests {
         let mut clubs: Vec<_> = rows.iter().map(|row| row.club_id.as_str()).collect();
         clubs.sort_unstable();
         assert_eq!(clubs, ["away", "far", "mate", "user"]);
+    }
+
+    /// Given no bounds, when the season ends, then the row retains even the zero metrics.
+    #[test]
+    fn a_club_without_bounds_still_reports_every_metric() {
+        let mut game = game();
+        game.teams[0].transfer_budget = 12_345;
+        let mut log = EconomyLog::default();
+        log.on_season_end(&game, &EndOfSeasonSummary::default(), 1);
+
+        assert_eq!(
+            log.after_each_season[0][0].line("test", 42, 1),
+            "CLUB world=test seed=42 season=1 club=user squad_size=0 weekly_wage_bill=0 transfer_budget=12345 transfers_in=0 transfers_out=0 contracts_expiring=0"
+        );
+        assert!(log.check_season(1).is_ok());
+    }
+
+    /// Given an inclusive range, when a club reaches either endpoint, then the run continues.
+    #[test]
+    fn both_limits_are_inside_the_bound() {
+        let mut game = game();
+        game.players.push(player("only", "mate"));
+        let mut log = EconomyLog::with_bounds(BTreeMap::from([("squad_size".into(), [0, 1])]));
+        log.on_season_end(&game, &EndOfSeasonSummary::default(), 1);
+
+        assert!(log.check_season(1).is_ok());
+    }
+
+    /// Given a lower limit, when a later club falls short in season two, then the violation
+    /// identifies that season, club, value and limit.
+    #[test]
+    fn a_shortfall_names_the_season_and_the_club() {
+        let mut game = game();
+        let mut log =
+            EconomyLog::with_bounds(BTreeMap::from([("transfer_budget".into(), [0, i64::MAX])]));
+        log.on_season_end(&game, &EndOfSeasonSummary::default(), 1);
+        assert!(log.check_season(1).is_ok());
+        game.teams[2].transfer_budget = -17;
+        log.on_season_end(&game, &EndOfSeasonSummary::default(), 2);
+
+        let failure = log.check_season(2).unwrap_err();
+        assert_eq!(failure.season, 2);
+        assert_eq!(failure.rule, "transfer_budget");
+        assert!(failure.message.contains("far"));
+        assert!(failure.message.contains("-17"));
+        assert!(failure.message.contains("0..="));
+    }
+
+    /// Given a misspelt metric, when the first rows are checked, then the bound cannot pass silently.
+    #[test]
+    fn a_bound_on_an_unknown_metric_is_rejected() {
+        let mut log = EconomyLog::with_bounds(BTreeMap::from([("sqaud_size".into(), [0, 1])]));
+        log.on_season_end(&game(), &EndOfSeasonSummary::default(), 1);
+
+        assert!(
+            log.check_season(1)
+                .unwrap_err()
+                .message
+                .contains("sqaud_size")
+        );
     }
 
     /// A calendar naming a second division.
