@@ -31,6 +31,7 @@ Scaffold a new package directory with stub files and a manifest.
 
 ```bash
 ofm-cli new my-league
+ofm-cli new "東京" --id tokyo
 ofm-cli new my-league --author "Your Name" --version 1.0.0 --type database --dir ./output/my-league
 ```
 
@@ -45,9 +46,12 @@ ofm-cli new my-league --author "Your Name" --version 1.0.0 --type database --dir
 | Flag | Default | Description |
 |------|---------|-------------|
 | `--dir <path>` | `./<name>` | Where to create the package directory |
+| `--id <id>` | Derived from the name | Set the install key without changing the display name. |
 | `--author <string>` | _(empty)_ | Author name, written to manifest |
 | `--version <string>` | `1.0.0` | Semantic version string |
 | `--type <type>` | `database` | Package type: `database`, `patch`, or `assets` |
+
+The generated ID keeps Latin letters (A–Z) and digits. If the name produces no ID or a reserved one such as `con`, use a different name or pass `--id` as in the Tokyo example. The same package ID checks apply to both.
 
 **Creates:**
 

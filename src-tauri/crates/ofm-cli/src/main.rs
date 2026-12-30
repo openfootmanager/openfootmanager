@@ -26,6 +26,9 @@ enum Commands {
     /// Scaffold a new package project directory
     New {
         name: String,
+        /// Package id to use instead of deriving one from the display name
+        #[arg(long)]
+        id: Option<String>,
         /// Output directory (default: ./<name>)
         #[arg(long)]
         dir: Option<PathBuf>,
@@ -106,11 +109,19 @@ fn main() {
     let exit_code = match cli.command {
         Commands::New {
             name,
+            id,
             dir,
             author,
             version,
             r#type,
-        } => cmd_new(&name, dir.as_deref(), &author, &version, &r#type),
+        } => cmd_new(
+            &name,
+            dir.as_deref(),
+            &author,
+            &version,
+            &r#type,
+            id.as_deref(),
+        ),
         Commands::Schema { entity } => cmd_schema(&entity),
         Commands::Add {
             entity,
@@ -357,7 +368,14 @@ const SCHEMA_NAMES: &str = r##"// Names entity — place inside names/*.json in 
 // Commands
 // ---------------------------------------------------------------------------
 
-fn cmd_new(name: &str, dir: Option<&Path>, author: &str, version: &str, pkg_type: &str) -> i32 {
+fn cmd_new(
+    name: &str,
+    dir: Option<&Path>,
+    author: &str,
+    version: &str,
+    pkg_type: &str,
+    id: Option<&str>,
+) -> i32 {
     let pkg_dir = dir
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(name));
@@ -374,10 +392,13 @@ fn cmd_new(name: &str, dir: Option<&Path>, author: &str, version: &str, pkg_type
         return 1;
     }
 
-    let meta = new_package_meta(name, author, version, pkg_type);
+    let mut meta = new_package_meta(name, author, version, pkg_type);
+    if let Some(id) = id {
+        meta.id = id.to_string();
+    }
     if !is_valid_package_id(&meta.id) {
         eprintln!(
-            "{} The name produces an invalid package id: {:?}",
+            "{} Invalid package id {:?}. Use a name with Latin letters (A-Z) or digits, or supply a valid id with --id.",
             "error:".red().bold(),
             meta.id
         );
@@ -1222,12 +1243,27 @@ mod tests {
         dir
     }
 
+    /// Given a name with no slug, when new receives an explicit id, then it
+    /// checks that id and keeps the original display name in the manifest.
+    #[test]
+    fn new_accepts_a_valid_id_for_a_non_latin_name() {
+        let dir = scratch_dir("new-explicit-id");
+        let create = |id: &str| cmd_new("東京", Some(&dir), "", "1.0.0", "database", Some(id));
+        assert_eq!(create("CON"), 1);
+        assert!(!dir.exists());
+        assert_eq!(create("tokyo"), 0);
+        let meta = load_world_package(&dir).0.meta.unwrap();
+        assert_eq!(meta.id, "tokyo");
+        assert_eq!(meta.name, "東京");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     /// Given a reserved, empty or overlong id, when new runs, then no project is written.
     #[test]
     fn new_refuses_an_uninstallable_package_id() {
         let dir = scratch_dir("invalid-new-id");
         for name in ["assets", "CON", "東京", &"x".repeat(252)] {
-            assert_eq!(cmd_new(name, Some(&dir), "", "1.0.0", "database"), 1);
+            assert_eq!(cmd_new(name, Some(&dir), "", "1.0.0", "database", None), 1);
             assert!(!dir.exists());
         }
     }
@@ -1242,7 +1278,7 @@ mod tests {
         // to nothing, and a `club-id` naming a team that cannot exist yet.
         let dir = scratch_dir("scaffold-validates");
         assert_eq!(
-            cmd_new("demo", Some(&dir), "Author", "1.0.0", "database"),
+            cmd_new("demo", Some(&dir), "Author", "1.0.0", "database", None),
             0
         );
 
@@ -1639,7 +1675,7 @@ mod tests {
     fn validate_warns_about_a_country_with_no_region_and_still_succeeds() {
         let dir = scratch_dir("validate-warns");
         assert_eq!(
-            cmd_new("demo", Some(&dir), "Author", "1.0.0", "database"),
+            cmd_new("demo", Some(&dir), "Author", "1.0.0", "database", None),
             0
         );
         std::fs::create_dir_all(dir.join("countries")).unwrap();
@@ -1672,7 +1708,7 @@ mod tests {
     fn validate_is_silent_for_a_package_with_known_countries() {
         let dir = scratch_dir("validate-silent");
         assert_eq!(
-            cmd_new("demo", Some(&dir), "Author", "1.0.0", "database"),
+            cmd_new("demo", Some(&dir), "Author", "1.0.0", "database", None),
             0
         );
         std::fs::create_dir_all(dir.join("countries")).unwrap();
