@@ -613,13 +613,10 @@ describe("TournamentsTab", () => {
     render(<TournamentsTab gameState={state} onSelectTeam={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: /Standings/i }));
 
-    expect(screen.getByTestId("tournaments-relegation-team-4")).toBeInTheDocument();
-    expect(screen.queryByTestId("tournaments-relegation-team-3")).not.toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "2 Promotion" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "4 Relegation" })).toBeInTheDocument();
-    expect(screen.getByTestId("tournaments-promotion-team-2")).toBeInTheDocument();
     expect(screen.getByText("Relegation")).toBeInTheDocument();
-    expect(screen.queryByTestId("tournaments-promotion-team-1")).toBeNull();
+    expect(screen.queryByRole("cell", { name: /^[13] / })).toBeNull();
   });
 
   /** Given a neighbour and no marks, when standings open, then the screen invents no swap. */

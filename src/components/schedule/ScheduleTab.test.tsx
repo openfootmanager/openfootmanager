@@ -489,15 +489,10 @@ describe("ScheduleTab", () => {
     render(<ScheduleTab gameState={state} onSelectTeam={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: /Standings/i }));
 
-    await waitFor(() => {
-      expect(screen.getByTestId("standings-relegation-team-4")).toBeInTheDocument();
-    });
-    expect(screen.getByTestId("standings-relegation-team-3")).toHaveAccessibleName("3 Relegation");
-    expect(screen.queryByTestId("standings-relegation-team-2")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("standings-promotion-team-1")).not.toBeInTheDocument();
+    expect(await screen.findByRole("cell", { name: "4 Relegation" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "3 Relegation" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "2 Promotion" })).toBeInTheDocument();
-    expect(screen.getByRole("cell", { name: "4 Relegation" })).toBeInTheDocument();
-    expect(screen.getByTestId("standings-promotion-team-2")).toBeInTheDocument();
+    expect(screen.queryByRole("cell", { name: /^1 / })).not.toBeInTheDocument();
     expect(screen.getByText("Relegation")).toBeInTheDocument();
   });
 
