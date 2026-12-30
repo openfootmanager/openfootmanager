@@ -80,15 +80,14 @@ pub(crate) fn division_order(competitions: &[League]) -> Vec<(usize, &League)> {
     ranked
 }
 
-/// Each country's domestic league tables: the competitions that make up its
-/// ladder, and so the ones a club can be promoted or relegated between.
+/// Each country's domestic league tables in division order, highest first.
 ///
 /// The one definition of what counts as such a table. Cups, continental
 /// competitions and the World Cup are not on the ladder: they come and go with
 /// their season, so holding them to a size or an existence would be wrong.
 pub fn domestic_tables_by_country(game: &Game) -> BTreeMap<&str, Vec<&League>> {
     let mut tables_by_country: BTreeMap<&str, Vec<&League>> = BTreeMap::new();
-    for competition in &game.competitions {
+    for (_, competition) in division_order(&game.competitions) {
         if !is_ladder_table(competition) {
             continue;
         }

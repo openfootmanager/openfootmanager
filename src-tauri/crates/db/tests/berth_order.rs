@@ -11,13 +11,13 @@ use ofm_core::generator::{
 };
 use serde_json::json;
 
-fn career() -> Game {
+fn career(top_id: &str) -> Game {
     let file: CompetitionDefinitionFile = serde_json::from_value(json!({"competitions": [
-        {"id":"a", "name":"Zulu", "type":"League", "scope":"Domestic", "countryId":"ENG",
+        {"id":top_id, "name":"Zulu", "type":"League", "scope":"Domestic", "countryId":"ENG",
          "priority":1, "format":{"kind":"LeagueTable"}, "participants":{"explicit":["a1","a2","a3","a4"]}},
         {"id":"b", "name":"Alpha", "type":"League", "scope":"Domestic", "countryId":"ENG",
          "priority":1, "format":{"kind":"LeagueTable"}, "participants":{"explicit":["b1","b2","b3","b4"]},
-         "berths":[{"target":"a","rule":{"kind":"positionRange","from":1,"to":3}}]},
+         "berths":[{"target":top_id,"rule":{"kind":"positionRange","from":1,"to":3}}]},
         {"id":"c", "name":"Third", "type":"League", "scope":"Domestic", "countryId":"ENG",
          "priority":2, "format":{"kind":"LeagueTable"}, "participants":{"explicit":["c1","c2","c3","c4"]},
          "berths":[{"target":"b","rule":{"kind":"positionRange","from":1,"to":2}}]}
@@ -102,11 +102,27 @@ fn ids(game: &Game) -> Vec<&str> {
         .collect()
 }
 
-fn finish(game: &mut Game) -> [Vec<String>; 3] {
+fn roll_over(game: &mut Game) {
     play_through(game, 6);
     game.clock.current_date = Utc.with_ymd_and_hms(2031, 5, 20, 12, 0, 0).unwrap();
     advance_to_next_season(game).unwrap();
+}
+
+fn finish(game: &mut Game) -> [Vec<String>; 3] {
+    roll_over(game);
     ["a", "b", "c"].map(|id| game.competition_by_id(id).unwrap().participant_ids.clone())
+}
+
+fn reload(original: &Game) -> Game {
+    let saves = tempfile::tempdir().unwrap();
+    let id = SaveManager::init(saves.path())
+        .unwrap()
+        .create_save(original, "Divisions")
+        .unwrap();
+    SaveManager::init(saves.path())
+        .unwrap()
+        .load_game(&id)
+        .unwrap()
 }
 
 /// Given a career halfway through a package season with two equal-priority targets,
@@ -114,21 +130,13 @@ fn finish(game: &mut Game) -> [Vec<String>; 3] {
 /// then the same clubs move in both directions as in uninterrupted play.
 #[test]
 fn saving_and_reloading_does_not_change_which_clubs_go_up_or_down() {
-    let mut original = career();
+    let mut original = career("a");
     play_through(&mut original, 3);
     original.clock.current_date = Utc.with_ymd_and_hms(2030, 8, 16, 12, 0, 0).unwrap();
     assert!(!is_season_complete(&original));
     assert_eq!(ids(&original), ["a", "b", "c"]);
 
-    let saves = tempfile::tempdir().unwrap();
-    let id = SaveManager::init(saves.path())
-        .unwrap()
-        .create_save(&original, "Divisions")
-        .unwrap();
-    let mut loaded = SaveManager::init(saves.path())
-        .unwrap()
-        .load_game(&id)
-        .unwrap();
+    let mut loaded = reload(&original);
     assert_eq!(ids(&loaded), ["b", "a", "c"]);
     assert_eq!(loaded.competitions[0].sorted_standings()[0].points, 9);
     assert!(!is_season_complete(&loaded));
@@ -144,4 +152,35 @@ fn saving_and_reloading_does_not_change_which_clubs_go_up_or_down() {
     assert_eq!(uninterrupted[1], ["a2", "a3", "a4", "c1"]);
     assert_eq!(uninterrupted[2], ["c2", "c3", "c4", "b4"]);
     assert_eq!(finish(&mut loaded), uninterrupted);
+}
+
+/// Given two tied divisions whose names and ids put the lower one first,
+/// when the original and a fresh midseason reload finish,
+/// then each champion earns its own division's prize and only the top title counts.
+#[test]
+fn a_reload_keeps_each_tied_divisions_prize_and_title() {
+    use domain::team::FinancialTransactionKind;
+
+    let mut original = career("premier");
+    play_through(&mut original, 3);
+    original.clock.current_date = Utc.with_ymd_and_hms(2030, 8, 16, 12, 0, 0).unwrap();
+    let mut loaded = reload(&original);
+    assert_eq!(ids(&original), ["premier", "b", "c"]);
+    assert_eq!(ids(&loaded), ["b", "premier", "c"]);
+    for game in [&mut original, &mut loaded] {
+        roll_over(game);
+        for (club, expected) in [("a1", 5_000_000), ("b1", 2_500_000), ("c1", 1_250_000)] {
+            let team = game.teams.iter().find(|team| team.id == club).unwrap();
+            let prizes: Vec<_> = team
+                .financial_ledger
+                .iter()
+                .filter(|entry| matches!(entry.kind, FinancialTransactionKind::PrizeMoney))
+                .map(|entry| entry.amount)
+                .collect();
+            assert_eq!(prizes, [expected], "{club}");
+        }
+        let champions = ofm_core::hall_of_fame::hall_of_fame_champions(game);
+        assert_eq!(champions.len(), 1);
+        assert_eq!(champions[0].team_id, "a1");
+    }
 }

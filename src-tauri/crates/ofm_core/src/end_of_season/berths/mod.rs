@@ -31,7 +31,7 @@ fn division_changes(competitions: &[League], timing: Timing) -> Vec<DivisionPlan
     let mut plan = divisions(competitions);
     let ranked = division_order(competitions);
     let fields = domestic::domestic_fields(competitions, &plan, &ranked);
-    pyramid::plan_pyramid(competitions, &mut plan, timing);
+    pyramid::plan_pyramid(competitions, &mut plan, timing, &ranked);
     domestic::plan_domestic_berths(competitions, &mut plan, &fields, timing, &ranked);
     plan
 }

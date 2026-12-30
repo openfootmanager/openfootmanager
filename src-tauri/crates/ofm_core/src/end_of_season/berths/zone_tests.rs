@@ -898,3 +898,27 @@ fn a_regional_feeder_promotes_its_champion_to_a_tied_division() {
     assert_eq!(zones[0], json!({"promotion":[1], "relegation":[]}));
     assert_eq!(zones[1], json!({"promotion":[], "relegation":[4]}));
 }
+
+/// Given two halves with the same priority and finish date, when listed either way,
+/// then the club summary follows the same half as the season payout.
+#[test]
+fn simultaneous_halves_use_the_same_table_for_summary_and_prizes() {
+    use crate::end_of_season::{club_league_table, ladder_rungs};
+    use domain::league::{Fixture, FixtureStatus};
+
+    let mut first = table("a", 1, 4);
+    first.fixtures.push(Fixture {
+        date: "2026-05-01".into(),
+        status: FixtureStatus::Completed,
+        ..Default::default()
+    });
+    let mut second = first.clone();
+    second.id = "b".into();
+    for competitions in [vec![first.clone(), second.clone()], vec![second, first]] {
+        let game = world(competitions);
+        let rungs = ladder_rungs(&game);
+        assert_eq!(rungs.len(), 1);
+        assert_eq!(rungs[0].1.id, "a");
+        assert_eq!(club_league_table(&game, "a-1").unwrap().id, "a");
+    }
+}

@@ -329,7 +329,7 @@ struct FinishedDivision {
 /// Final standings for every league-table competition that has finished,
 /// falling back to the legacy single league.
 ///
-/// Tier is the rank by `priority` among *all* the leagues sharing a country,
+/// Tier is the division's rank among *all* the leagues sharing a country,
 /// not just the finished ones. Ranking the finished ones alone made a second
 /// division the top flight whenever the first was still playing, and prize
 /// money is halved per tier — so its champion banked a top-flight 5,000,000
@@ -423,22 +423,9 @@ pub(crate) fn ladder_tiers(game: &Game) -> std::collections::HashMap<&str, u32> 
 /// A cup or a regional side competition is not a rung (see `is_ladder_table`), and a table repeated
 /// over the same clubs (an Apertura and its Clausura) is one rung, the half the year ended on.
 pub(crate) fn ladder_rungs(game: &Game) -> Vec<(u32, &League)> {
-    use std::collections::BTreeMap;
-
-    let mut by_country: BTreeMap<&str, Vec<&League>> = BTreeMap::new();
-    for league in game
-        .competitions
-        .iter()
-        .filter(|competition| crate::world::ladder::is_ladder_table(competition))
-    {
-        if let Some(country) = league.country_id.as_deref() {
-            by_country.entry(country).or_default().push(league);
-        }
-    }
-
+    let by_country = crate::world::ladder::domestic_tables_by_country(game);
     let mut rungs: Vec<(u32, &League)> = Vec::new();
     for mut group in by_country.into_values() {
-        group.sort_by_key(|league| league.priority);
         collapse_repeated_divisions(&mut group);
         rungs.extend(
             group
