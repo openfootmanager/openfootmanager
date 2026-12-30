@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use super::competition_def::{
     CompetitionDefinitionFile, CompetitionField, ReputationBasis, resolve_definition_participants,
 };
-use super::generation::expected_moments;
+use super::generation::ability::expected_moments;
 use crate::world::ladder::{LadderTable, ladder_levels};
 use crate::world::{TOP_DIVISION_SIZE, division_lengths};
 

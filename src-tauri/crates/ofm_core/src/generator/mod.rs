@@ -22,7 +22,7 @@ pub use clubs::WorldGenConfig;
 pub use competition_def::*;
 pub use definitions::*;
 pub use file_format::{load_definition_file, parse_definition_str};
-pub use generation::ReputationScale;
+pub use generation::ability::ReputationScale;
 pub use package::{
     ConfederationDef, ConflictSeverity, CountryDef, MAX_ARCHIVE_BYTES, PackageError, PackageInfo,
     PackageLock, PlayerCareerEntryDef, PlayerDef, RESERVED_PACKAGE_ID, StackConflict, StaffDef,
@@ -63,6 +63,7 @@ use crate::stable_hash::stable_hash;
 use crate::stadium_capacity;
 use chrono::Datelike;
 use division_spread::{DivisionPlace, DivisionSpread};
+use generation::ability::{ClubStandards, PlayerRoll};
 #[cfg(test)]
 use generation::names::pick_name_from_def;
 use generation::names::pick_nationality_from_def;
