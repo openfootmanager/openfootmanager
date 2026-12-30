@@ -527,7 +527,14 @@ fn copy_one(
     // indexing leaves the file unlisted, and that file is indexed now rather than replaced. The
     // destination's name, not the source's: a second career lands under a name of its own.
     let destination = manager.saves_dir().join(destination_name);
-    if destination.exists() {
+    let there = match fs::symlink_metadata(&destination) {
+        // The game puts no link or folder there, and indexing one would change what it points at.
+        Ok(metadata) if !metadata.is_file() => return Err(COPY_FAILED_ERROR.to_string()),
+        Ok(_) => true,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+        Err(_) => return Err(COPY_FAILED_ERROR.to_string()),
+    };
+    if there {
         if manager.lists_save_file(destination_name) {
             return Ok(CopyOutcome::AlreadyPresent);
         }
@@ -3094,6 +3101,38 @@ pub(crate) mod tests {
                 format!("Treble [stable {LATER}]"),
                 format!("Treble [stable {LATER_STILL}]"),
             ]
+        );
+    }
+
+    /// Given a link to a save elsewhere, cut short mid-write, where a copied career would go
+    /// When the saves are copied
+    /// Then the copy is reported as failed, the link is not listed, and the save elsewhere and its
+    ///      journal are as they were
+    #[cfg(unix)]
+    #[test]
+    fn a_career_is_never_copied_through_a_link() {
+        let stable = tempfile::tempdir().unwrap();
+        let here = tempfile::tempdir().unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let file = stable_saves(stable.path(), &["Treble"]).remove(0);
+        stable_saves(here.path(), &["Own"]);
+        let outside = elsewhere.path().join("outside.db");
+        fs::copy(stable.path().join(&file), &outside).unwrap();
+        write_cut_short(&outside);
+        let journal = sidecar(&outside, "-journal");
+        let before = (fs::read(&outside).unwrap(), fs::read(&journal).unwrap());
+        let mut manager = SaveManager::init(here.path()).unwrap();
+        std::os::unix::fs::symlink(&outside, here.path().join(&file)).unwrap();
+
+        let report = copy_saves_into(&mut manager, from_stable(stable.path()));
+
+        assert_eq!(report.failed.len(), 1, "{report:?}");
+        assert_eq!(report.failed[0].error, COPY_FAILED_ERROR);
+        assert!(!manager.lists_save_file(&file));
+        assert!(fs::read(&outside).unwrap() == before.0, "the save changed");
+        assert!(
+            fs::read(&journal).unwrap() == before.1,
+            "its journal changed"
         );
     }
 
