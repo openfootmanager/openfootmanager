@@ -84,7 +84,8 @@ it("shows the spelling hint when validation refuses a project", async () => {
   render(page());
   fireEvent.click(await screen.findByRole("button", { name: /worldEditor.home.openNamed/ }));
   fireEvent.click(await screen.findByRole("button", { name: /worldEditor.validate/ }));
-  const error = await screen.findByText(/missing field name/);
+  const error = await screen.findByRole("alert");
+  expect(error).toHaveTextContent("missing field name");
   expect(error).toHaveTextContent('[z.json] A "country" entry is invalid');
   expect(error).toHaveTextContent(/nmae.*Did you mean "name"\? Entries affected: 1/);
 });

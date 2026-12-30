@@ -776,7 +776,7 @@ export default function WorldEditor() {
           {errorMsg && (
             <div className="flex items-center gap-2 rounded-xl border border-red-300 dark:border-red-500/40 bg-red-50 dark:bg-red-500/10 px-4 py-3 shadow-lg text-sm text-red-700 dark:text-red-300">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
-              <span>{errorMsg}</span>
+              <span role="alert">{errorMsg}</span>
             </div>
           )}
           {successMsg && (
