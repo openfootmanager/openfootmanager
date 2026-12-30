@@ -78,6 +78,7 @@ describe("formatBytes", () => {
 
 describe("describeMachine", () => {
   const diagnostics = {
+    snapshot_id: "snap-1",
     app_version: "0.3.0",
     os: "linux",
     arch: "x86_64",
@@ -87,6 +88,9 @@ describe("describeMachine", () => {
     has_active_save: false,
     log_files: [],
     save_bytes: null,
+    unreadable_records: [],
+    diagnostics_bytes: null,
+    crash_record_bytes: null,
     channel: "nightly",
     commit: "abc1234",
     build_date: "20261130",
@@ -300,6 +304,7 @@ describe("minutesToWait", () => {
 
 describe("describeBuild", () => {
   const base = {
+    snapshot_id: "snap-1",
     app_version: "0.3.0",
     os: "linux",
     arch: "x86_64",
@@ -309,6 +314,9 @@ describe("describeBuild", () => {
     has_active_save: false,
     log_files: [],
     save_bytes: null,
+    unreadable_records: [],
+    diagnostics_bytes: null,
+    crash_record_bytes: null,
     channel: "nightly",
     commit: "abc1234",
     build_date: "20261130",

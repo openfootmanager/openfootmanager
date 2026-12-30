@@ -5,7 +5,7 @@ use mcp_results::info::{
     GameState, GameStatus, GameSummary, LeagueSnapshot, MatchPreview, NewsItem, NextMatch,
     PlayerAppearance, PlayerDetail, PlayerMatchHistory, PlayerProfile, PlayerStats, RecentNews,
     SeasonContext, StandingRow, Standings, TeamFinances, TeamLeagueFigures, TeamMatchHistory,
-    TeamProfile, TeamResult, TeamStats,
+    TeamProfile, TeamResult, TeamStats, TransferNegotiation,
 };
 
 use crate::mcp_server::backend_text;
@@ -29,17 +29,19 @@ fn result_letter(our_goals: u8, their_goals: u8) -> &'static str {
     }
 }
 
-/// `team_id`'s completed fixtures, as (goals for, goals against), oldest first.
-fn completed_results<'a>(
-    league: &'a League,
-    team_id: &'a str,
-) -> impl Iterator<Item = (u8, u8)> + 'a {
-    league
+/// `team_id`'s completed fixtures, as (goals for, goals against), oldest first. By date, because a
+/// moved match keeps its place in the fixture list.
+fn completed_results(league: &League, team_id: &str) -> Vec<(u8, u8)> {
+    let mut played: Vec<&Fixture> = league
         .fixtures
         .iter()
         .filter(|f| f.status == FixtureStatus::Completed)
-        .filter(move |f| f.home_team_id == team_id || f.away_team_id == team_id)
-        .filter_map(move |f| {
+        .filter(|f| f.home_team_id == team_id || f.away_team_id == team_id)
+        .collect();
+    played.sort_by(|a, b| a.date.cmp(&b.date).then_with(|| a.id.cmp(&b.id)));
+    played
+        .into_iter()
+        .filter_map(|f| {
             let result = f.result.as_ref()?;
             Some(if f.home_team_id == team_id {
                 (result.home_goals, result.away_goals)
@@ -47,12 +49,12 @@ fn completed_results<'a>(
                 (result.away_goals, result.home_goals)
             })
         })
+        .collect()
 }
 
 /// `team_id`'s last five results in `league`, newest first.
 fn recent_form(league: &League, team_id: &str) -> Vec<&'static str> {
-    let results: Vec<(u8, u8)> = completed_results(league, team_id).collect();
-    results
+    completed_results(league, team_id)
         .into_iter()
         .rev()
         .take(5)
@@ -664,6 +666,28 @@ mod competition_mirror_tests {
         assert_eq!((league.position, league.points), (1, 10));
     }
 
+    /// Given a club whose first match was moved and played last, keeping its place in the list
+    /// When an agent reads the summary and the profile
+    /// Then the form has it as the latest result
+    #[test]
+    fn a_moved_match_counts_in_the_form_from_the_day_it_was_played() {
+        let mut game = game_with_six_results();
+        let moved = game.competitions[0]
+            .fixtures
+            .iter_mut()
+            .find(|fixture| fixture.id == "played-1")
+            .expect("the first result, a defeat");
+        moved.date = "2025-06-09".to_string();
+
+        let summary = game_summary_from(&game).expect("a club");
+        let state = ofm_core::state::StateManager::new();
+        state.set_game(game);
+        let profile = team_profile_in(&state, "alpha".to_string()).expect("the club");
+
+        assert_eq!(summary.league.expect("the table").form, "D-W-L-W-L");
+        assert_eq!(profile.recent_form.as_deref(), Some("L W L W D"));
+    }
+
     /// Given a club that has played nothing
     /// When an agent reads its profile
     /// Then it has no form, rather than an empty one
@@ -858,6 +882,49 @@ mod competition_mirror_tests {
             .map(|row| row.competition.as_str())
             .collect();
         assert_eq!(names, ["The Open Cup", "Friendly"]);
+    }
+
+    /// Given a competition named by a package's own `tierDivision` key, with no tier to put in it
+    /// When an agent asks for its fixtures
+    /// Then it reads the stored name, as on the screens, not the template
+    #[test]
+    fn a_packages_tier_template_is_not_used_without_a_tier() {
+        let mut game = game_with_cup_tomorrow();
+        game.competitions[1].name_key = Some("myPack.tierDivision".to_string());
+        let stored = game.competitions[1].name.clone();
+        game.extra_translations.insert(
+            "en".to_string(),
+            serde_json::json!({ "myPack": { "tierDivision": "Division {{tier}}" } }),
+        );
+
+        let fixtures = fixtures_from(&game).expect("a club in a cup");
+
+        assert_eq!(fixtures.upcoming[0].competition, stored);
+    }
+
+    /// Given a cup named by a key its package has text for in `en-us`, as `translations.en-US.json`
+    ///       is kept, and in German
+    /// When an agent asks for its fixtures, before and after the package also has plain English
+    /// Then it reads the American text, and then the plain one
+    #[test]
+    fn a_packages_regional_english_is_english() {
+        let mut game = game_with_cup_tomorrow();
+        game.competitions[1].name_key = Some("myPack.open".to_string());
+        let text = |name: &str| serde_json::json!({ "myPack": { "open": name } });
+        let cup_name = |game: &Game| {
+            let fixtures = fixtures_from(game).expect("a club in a cup");
+            fixtures.upcoming[0].competition.clone()
+        };
+        game.extra_translations
+            .insert("de".to_string(), text("Der Pokal"));
+        game.extra_translations
+            .insert("en-us".to_string(), text("The US Open Cup"));
+
+        assert_eq!(cup_name(&game), "The US Open Cup");
+
+        game.extra_translations
+            .insert("en".to_string(), text("The Open Cup"));
+        assert_eq!(cup_name(&game), "The Open Cup");
     }
 
     /// Given a club that plays in a cup and in no league
@@ -1118,12 +1185,56 @@ mod fixture_row_tests {
 
 // ─── info_player_profile ────────────────────────────────────────────────────
 
-pub fn info_player_profile(
-    ctx: Arc<McpContext>,
+pub fn info_player_profile<R: tauri::Runtime>(
+    ctx: Arc<McpContext<R>>,
     player_id: String,
 ) -> Result<PlayerProfile, String> {
-    let game = require_game(&ctx.state_manager)?;
-    player_profile_in(&game, &player_id)
+    ctx.state_manager
+        .get_game(|game| player_profile_in(game, &player_id))
+        .ok_or("be.error.noActiveGameSession")?
+}
+
+/// A profile can include several buyers for our player. For a target elsewhere only
+/// the negotiation the bid panel would resume belongs to us.
+fn profile_negotiations(
+    game: &Game,
+    player: &domain::player::Player,
+) -> Result<Vec<TransferNegotiation>, String> {
+    let Some(club) = game.manager.team_id.as_deref() else {
+        return Ok(Vec::new());
+    };
+    if player.transfer_offers.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let resume = |offer_id: &str| {
+        let feedback = crate::commands::transfers::get_resumed_transfer_feedback_internal(
+            game, &player.id, offer_id,
+        )?;
+        Ok(TransferNegotiation {
+            offer_id: offer_id.to_string(),
+            round: feedback.round,
+            mood: serde_label(&feedback.mood),
+            tension: feedback.tension,
+            patience: feedback.patience,
+        })
+    };
+    if player.team_id.as_deref() == Some(club) {
+        return player
+            .transfer_offers
+            .iter()
+            .filter(|offer| offer.status == domain::player::TransferOfferStatus::Pending)
+            .map(|offer| resume(&offer.id))
+            .collect();
+    }
+    let status = ofm_core::transfers::bid_negotiation_status(game, &player.id)?;
+    status
+        .offer_id
+        .as_deref()
+        .filter(|_| status.continues_talks)
+        .into_iter()
+        .map(resume)
+        .collect()
 }
 
 /// The 19 attributes in the order the profile lists them.
@@ -1213,6 +1324,7 @@ fn player_profile_in(game: &Game, player_id: &str) -> Result<PlayerProfile, Stri
         nationality: player.nationality.clone(),
         team,
         detail,
+        negotiations: profile_negotiations(game, player)?,
     })
 }
 
@@ -1690,14 +1802,17 @@ mod info_news_tests {
 
 #[cfg(test)]
 mod player_profile_tests {
-    use super::player_profile_in;
+    use super::{info_player_profile, player_profile_in};
+    use crate::mcp_server::config::McpMode;
+    use crate::mcp_server::tools_impl::testkit::McpTestApp;
     use chrono::{TimeZone, Utc};
     use domain::league::League;
     use domain::manager::Manager;
     use domain::player::{Injury, Player, Position};
     use ofm_core::clock::GameClock;
     use ofm_core::game::{Game, ScoutedPlayer};
-    use serde_json::Value;
+    use serde_json::{json, Value};
+    use std::sync::Arc;
 
     const MY_CLUB: &str = "mine";
 
@@ -1776,6 +1891,77 @@ mod player_profile_tests {
     fn detail_of(game: &Game, player_id: &str) -> Value {
         let profile = player_profile_in(game, player_id).expect("the player exists");
         serde_json::to_value(profile.detail).expect("serializes")
+    }
+
+    fn competition_app(target: Player) -> McpTestApp {
+        let mut app = McpTestApp::with_game(world(Some(MY_CLUB), vec![target]));
+        Arc::get_mut(&mut app.ctx).unwrap().config.mode = McpMode::Competition;
+        let hidden = app.ctx.config.hidden_tools();
+        assert!(hidden.iter().any(|name| name == "info_game_state"));
+        assert!(!hidden.iter().any(|name| name == "info_player_profile"));
+        app
+    }
+
+    /// Given an unknown player with a rival bid and our own refused bid still in talks,
+    /// when a competition agent opens his profile, then only our feedback appears,
+    /// matching the screen without disclosing the seller's valuation.
+    #[test]
+    fn a_competition_profile_shows_only_our_bid_feedback_without_the_fee() {
+        let mut target = player("p", Some("faraway"));
+        target.transfer_offers = serde_json::from_value(json!([
+            {"id": "private", "from_team_id": "rival", "fee": 720000, "wage_offered": 0},
+            {"id": "ours", "from_team_id": MY_CLUB, "fee": 510000, "wage_offered": 0,
+             "status": "Rejected", "closed_on": "2026-09-14", "negotiation_round": 2,
+             "club_mood": {"mood": "guarded", "tension": 61, "patience": 23}}
+        ]))
+        .unwrap();
+        let app = competition_app(target);
+        let screen = crate::commands::transfers::resumed_feedback_for_active_game(
+            &app.ctx.state_manager,
+            "p",
+            "ours",
+        )
+        .unwrap();
+
+        let profile = info_player_profile(app.ctx.clone(), "p".into()).unwrap();
+        let text = profile.to_string();
+        let data = serde_json::to_value(&profile).unwrap();
+        assert_eq!(data["detail"], json!({"visibility": "unknown"}));
+        assert_eq!(
+            data["negotiations"],
+            json!([{
+                "offer_id": "ours", "mood": screen.mood, "round": screen.round,
+                "tension": screen.tension, "patience": screen.patience
+            }])
+        );
+        assert!(text.contains("| ours | 2 | guarded | 61 | 23 |"), "{text}");
+        assert!(!text.contains("private") && !text.contains("510000"));
+        assert_eq!(app.changes_announced(), 0);
+    }
+
+    /// Given a pending incoming counter and another buyer's old offer without a snapshot,
+    /// when a competition agent resumes talks, then each offer has its own feedback
+    /// and the old offer uses the screen's round fallback.
+    #[test]
+    fn a_competition_profile_shows_incoming_feedback_and_the_old_save_fallback() {
+        let mut target = player("p", Some(MY_CLUB));
+        target.transfer_offers = serde_json::from_value(json!([
+            {"id": "counter", "from_team_id": "rival", "fee": 660000, "wage_offered": 0,
+             "negotiation_round": 3, "club_mood": {"mood": "firm", "tension": 49, "patience": 55}},
+            {"id": "old", "from_team_id": "faraway", "fee": 610000, "wage_offered": 0,
+             "negotiation_round": 2}
+        ]))
+        .unwrap();
+        let app = competition_app(target);
+
+        let profile = info_player_profile(app.ctx.clone(), "p".into()).unwrap();
+        assert_eq!(
+            serde_json::to_value(profile).unwrap()["negotiations"],
+            json!([
+                {"offer_id": "counter", "mood": "firm", "round": 3, "tension": 49, "patience": 55},
+                {"offer_id": "old", "mood": "firm", "round": 2, "tension": 50, "patience": 64}
+            ])
+        );
     }
 
     /// Every name the profile may not show for a player the club does not own.

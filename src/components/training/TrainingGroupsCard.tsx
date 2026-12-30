@@ -9,8 +9,8 @@ import {
   type TrainingGroupData,
 } from "../../services/trainingService";
 import { translatePositionAbbreviation } from "../squad/SquadTab.helpers";
-import { condColor } from "../../lib/playerConditionDisplay";
-import { Card, CardBody, CardHeader, Select } from "../ui";
+import { useConditionBands } from "../../hooks/useConditionBands";
+import { Card, CardBody, CardHeader, Select, toneTextClass } from "../ui";
 import {
   buildPlayerGroupMap,
   reassignPlayerTrainingGroup,
@@ -42,6 +42,7 @@ export default function TrainingGroupsCard({
 }: TrainingGroupsCardProps) {
   const { t } = useTranslation();
   const positions = usePositionTable();
+  const conditionOf = useConditionBands();
   const groups: TrainingGroup[] = team?.training_groups ?? [];
   const teamFocus = team?.training_focus || "Physical";
 
@@ -229,7 +230,7 @@ export default function TrainingGroupsCard({
                         {translatePositionAbbreviation(t, naturalPositionOf(player))}
                       </td>
                       <td
-                        className={`py-1.5 px-3 text-xs font-heading font-bold tabular-nums ${condColor(player.condition)}`}
+                        className={`py-1.5 px-3 text-xs font-heading font-bold tabular-nums ${toneTextClass(conditionOf(player.condition))}`}
                       >
                         {Math.round(player.condition)}%
                       </td>

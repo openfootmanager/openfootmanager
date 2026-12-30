@@ -27,8 +27,8 @@ pub(super) fn project_card(
         .then(|| crate::club_rating::displayed_squad_ovr(roster, &team.formation))
         .flatten();
 
-    let (league_pos, standing) = match standing_by_team.get(team.id.as_str()) {
-        Some((pos, entry)) => (*pos, Some(project_standing(entry))),
+    let (league_pos, standing) = match standing_by_team.get(team.id.as_str()).cloned() {
+        Some((pos, standing)) => (pos, Some(standing)),
         None => (0, None),
     };
 
