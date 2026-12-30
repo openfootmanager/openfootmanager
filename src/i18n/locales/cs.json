@@ -12,6 +12,7 @@
     "loadingSaves": "Načítání uložených her...",
     "deleteConfirm": "Smazat <strong>{{name}}</strong>?",
     "deleteKeptToo": "Smažou se i její kopie uchované před aktualizací ({{size}}).",
+    "deleteKeptTooUnknown": "Smažou se i její případné kopie uchované před aktualizací.",
     "delete": "Smazat",
     "cancel": "Zrušit",
     "manager": "Manažer: {{name}}",

@@ -12,6 +12,7 @@
     "loadingSaves": "Cargando partidas...",
     "deleteConfirm": "¿Eliminar <strong>{{name}}</strong>?",
     "deleteKeptToo": "También se eliminan sus copias guardadas antes de una actualización ({{size}}).",
+    "deleteKeptTooUnknown": "Si hay copias guardadas antes de una actualización, también se eliminan.",
     "delete": "Eliminar",
     "cancel": "Cancelar",
     "manager": "Entrenador: {{name}}",

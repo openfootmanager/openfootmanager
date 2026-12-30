@@ -12,6 +12,7 @@
     "loadingSaves": "Kayıtlar yükleniyor...",
     "deleteConfirm": "<strong>{{name}}</strong> silinsin mi?",
     "deleteKeptToo": "Güncellemeden önce saklanan kopyaları da silinir ({{size}}).",
+    "deleteKeptTooUnknown": "Varsa, güncellemeden önce saklanan kopyaları da silinir.",
     "delete": "Sil",
     "cancel": "İptal",
     "manager": "Menajer: {{name}}",

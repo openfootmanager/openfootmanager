@@ -12,6 +12,7 @@
     "loadingSaves": "Lade Spielstände...",
     "deleteConfirm": "<strong>{{name}}</strong> löschen?",
     "deleteKeptToo": "Auch die vor einer Aktualisierung aufbewahrten Kopien davon werden gelöscht ({{size}}).",
+    "deleteKeptTooUnknown": "Falls es vor einer Aktualisierung aufbewahrte Kopien davon gibt, werden auch sie gelöscht.",
     "delete": "Löschen",
     "cancel": "Abbrechen",
     "manager": "Trainer: {{name}}",

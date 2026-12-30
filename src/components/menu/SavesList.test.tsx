@@ -1,12 +1,12 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import i18n, { i18nReady } from "../../i18n";
 import SavesList from "./SavesList";
 
+const bytesKept = vi.hoisted(() => vi.fn());
 vi.mock("../../services/keptSaveCopiesService", () => ({
-  bytesKeptFromBeforeUpgrades: async (saveId: string) =>
-    saveId === "save-with-copy" ? 24 * 1024 * 1024 : null,
+  bytesKeptFromBeforeUpgrades: bytesKept,
 }));
 
 // Uses the real i18n instance rather than a mocked `t`, because two of these
@@ -35,7 +35,12 @@ function save(overrides: Partial<{ id: string; name: string }> = {}) {
 function renderList(
   saves: ReturnType<typeof save>[],
   confirmDeleteId: string | null = null,
-  options: { isLoading?: boolean; loadingSaveId?: string | null; unreadFiles?: string[] } = {},
+  options: {
+    isLoading?: boolean;
+    loadingSaveId?: string | null;
+    unreadFiles?: string[];
+    onDelete?: (saveId: string) => void;
+  } = {},
 ) {
   render(
     <SavesList
@@ -45,7 +50,7 @@ function renderList(
       loadingSaveId={options.loadingSaveId}
       confirmDeleteId={confirmDeleteId}
       onLoad={vi.fn()}
-      onDelete={vi.fn()}
+      onDelete={options.onDelete ?? vi.fn()}
       onConfirmDelete={vi.fn()}
       onClose={vi.fn()}
     />,
@@ -54,6 +59,7 @@ function renderList(
 
 describe("SavesList", () => {
   beforeEach(async () => {
+    bytesKept.mockReset().mockResolvedValue(null);
     await i18n.changeLanguage("en");
   });
 
@@ -136,9 +142,66 @@ describe("SavesList", () => {
    * Then the question says that the copy goes too (#1704).
    */
   it("says that a career's kept copies are deleted with it", async () => {
-    renderList([save({ id: "save-with-copy" })], "save-with-copy");
+    bytesKept.mockResolvedValue(24 * 1024 * 1024);
+    renderList([save()], "save-1");
 
     expect(await screen.findByText(/are deleted too \(24 MB\)/)).toBeVisible();
+    expect(bytesKept).toHaveBeenCalledWith("save-1");
+  });
+
+  /**
+   * Given a career whose kept copies take a while to look up, as they do while another one loads
+   * When the player presses Delete before the answer is there, and again after it
+   * Then only the second press deletes: the first was made without knowing that the copies go too.
+   */
+  it("waits to know about kept copies before it lets a career be deleted", async () => {
+    let answer: (bytes: number) => void = () => {};
+    bytesKept.mockReturnValue(
+      new Promise<number>((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const onDelete = vi.fn();
+    renderList([save()], "save-1", { onDelete });
+    const button = screen.getByRole("button", { name: "Delete" });
+
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(onDelete).not.toHaveBeenCalled();
+
+    await act(async () => answer(24 * 1024 * 1024));
+    expect(screen.getByText(/are deleted too \(24 MB\)/)).toBeVisible();
+    fireEvent.click(button);
+    expect(onDelete).toHaveBeenCalledWith("save-1");
+  });
+
+  /**
+   * Given a career whose kept copies cannot be looked up
+   * When the player is asked to confirm its delete
+   * Then the question says that any copies go too, and the career can be deleted.
+   */
+  it("lets a career be deleted when its kept copies are not known, and says so", async () => {
+    bytesKept.mockRejectedValue("be.error.saveIndex.loadFailed");
+    const onDelete = vi.fn();
+    renderList([save()], "save-1", { onDelete });
+
+    expect(
+      await screen.findByText("Any copies of it from before an update are deleted too."),
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(onDelete).toHaveBeenCalledWith("save-1");
+  });
+
+  /**
+   * Given a career with no copy
+   * When the player is asked to confirm its delete
+   * Then nothing is said of copies, and the career can be deleted.
+   */
+  it("says nothing of copies for a career without one", async () => {
+    renderList([save()], "save-1");
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Delete" })).toBeEnabled());
+    expect(screen.queryByText(/before an update/)).toBeNull();
   });
 
   // `menu.deleteConfirm` carries its own <strong> markup, so it is rendered
@@ -272,7 +335,7 @@ describe("SavesList", () => {
    * Then nothing is deleted: the delete would wait for the load to end and then remove the save.
    *      Cancel still answers.
    */
-  it("does not delete from a confirmation left open while another save loads", () => {
+  it("does not delete from a confirmation left open while another save loads", async () => {
     const onDelete = vi.fn();
     const onConfirmDelete = vi.fn();
     render(
@@ -288,6 +351,8 @@ describe("SavesList", () => {
       />,
     );
 
+    // Once its kept copies are known, so that only the load is in the way.
+    await act(async () => {});
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     expect(onDelete).not.toHaveBeenCalled();
 

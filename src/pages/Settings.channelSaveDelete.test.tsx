@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PlayedOnThere } from "../store/generated/PlayedOnThere";
@@ -30,17 +30,20 @@ function backend({
   careers = [TREBLE],
   outcome = "deleted",
   refusal,
+  copies = async () => 24 * 1024 * 1024,
 }: {
   there?: "nightly" | "stable";
   careers?: PlayedOnThere[];
   outcome?: string;
   /** The error the delete command rejects with, instead of answering. */
   refusal?: string;
+  /** The answer about the copies kept from before an update. */
+  copies?: () => Promise<number | null>;
 } = {}) {
   let listed = careers;
   invokeMock.mockImplementation(async (command: string) => {
     if (command === "careers_played_on_there") return { there, careers: listed };
-    if (command === "get_bytes_kept_from_before_upgrades") return 24 * 1024 * 1024;
+    if (command === "get_bytes_kept_from_before_upgrades") return copies();
     if (command === "delete_career_played_on_there") {
       if (refusal !== undefined) throw refusal;
       if (outcome === "deleted") listed = [];
@@ -48,6 +51,15 @@ function backend({
     }
     return undefined;
   });
+}
+
+/** The dialog's delete button, once it can be pressed. */
+async function confirmButton() {
+  const button = within(screen.getByRole("dialog")).getByRole("button", {
+    name: "channelSaveDelete.confirmDelete",
+  });
+  await waitFor(() => expect(button).toBeEnabled());
+  return button;
 }
 
 beforeEach(() => {
@@ -118,7 +130,10 @@ describe("Settings: careers further along in the other build", () => {
     const confirm = screen.getByRole("dialog");
     expect(confirm).toHaveTextContent("channelSaveDelete.confirm");
     // With what is kept of the career from before it was upgraded (#1704).
-    await waitFor(() => expect(confirm).toHaveTextContent("menu.deleteKeptToo"));
+    await waitFor(() => expect(confirm).toHaveTextContent("menu.deleteKeptToo {"));
+    expect(invokeMock).toHaveBeenCalledWith("get_bytes_kept_from_before_upgrades", {
+      saveId: "save-treble",
+    });
     fireEvent.click(
       within(confirm).getByRole("button", { name: "channelSaveDelete.confirmDelete" }),
     );
@@ -132,6 +147,53 @@ describe("Settings: careers further along in the other build", () => {
         invokeMock.mock.calls.filter(([command]) => command === "careers_played_on_there"),
       ).toHaveLength(2),
     );
+  });
+
+  /**
+   * Given a career whose kept copies take a while to look up
+   * When the player confirms the delete before the answer is there, and again after it
+   * Then only the second press deletes (#1704).
+   */
+  it("waits to know about kept copies before it deletes", async () => {
+    let answer: (bytes: number) => void = () => {};
+    const looked = new Promise<number>((resolve) => {
+      answer = resolve;
+    });
+    backend({ copies: () => looked });
+    render(<CareersPlayedOnThereSetting />);
+    fireEvent.click(await screen.findByRole("button", { name: /channelSaveDelete.deleteLabel/ }));
+    const button = within(screen.getByRole("dialog")).getByRole("button", {
+      name: "channelSaveDelete.confirmDelete",
+    });
+    const deletes = () =>
+      invokeMock.mock.calls.filter(([command]) => command === "delete_career_played_on_there");
+
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(deletes()).toHaveLength(0);
+
+    await act(async () => answer(24 * 1024 * 1024));
+    expect(screen.getByRole("dialog")).toHaveTextContent("menu.deleteKeptToo {");
+    fireEvent.click(button);
+    expect(deletes()).toHaveLength(1);
+    expect(await screen.findByRole("status")).toHaveTextContent("channelSaveDelete.deleted");
+  });
+
+  /**
+   * Given a career whose kept copies cannot be looked up
+   * When the player asks to delete it here
+   * Then the question says that any copies go too, and the delete goes ahead (#1704).
+   */
+  it("deletes a career whose kept copies are not known, and says that any go too", async () => {
+    backend({ copies: () => Promise.reject("be.error.saveIndex.loadFailed") });
+    render(<CareersPlayedOnThereSetting />);
+    fireEvent.click(await screen.findByRole("button", { name: /channelSaveDelete.deleteLabel/ }));
+
+    const button = await confirmButton();
+    expect(screen.getByRole("dialog")).toHaveTextContent("menu.deleteKeptTooUnknown");
+    fireEvent.click(button);
+
+    expect(await screen.findByRole("status")).toHaveTextContent("channelSaveDelete.deleted");
   });
 
   /**
@@ -166,11 +228,7 @@ describe("Settings: careers further along in the other build", () => {
     render(<CareersPlayedOnThereSetting />);
 
     fireEvent.click(await screen.findByRole("button", { name: /channelSaveDelete.deleteLabel/ }));
-    fireEvent.click(
-      within(screen.getByRole("dialog")).getByRole("button", {
-        name: "channelSaveDelete.confirmDelete",
-      }),
-    );
+    fireEvent.click(await confirmButton());
 
     expect(await screen.findByRole("status")).toHaveTextContent(message);
   });
@@ -186,11 +244,7 @@ describe("Settings: careers further along in the other build", () => {
     render(<CareersPlayedOnThereSetting />);
 
     fireEvent.click(await screen.findByRole("button", { name: /channelSaveDelete.deleteLabel/ }));
-    fireEvent.click(
-      within(screen.getByRole("dialog")).getByRole("button", {
-        name: "channelSaveDelete.confirmDelete",
-      }),
-    );
+    fireEvent.click(await confirmButton());
 
     const status = await screen.findByRole("status");
     expect(status).not.toBeEmptyDOMElement();

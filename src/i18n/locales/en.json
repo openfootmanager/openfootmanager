@@ -12,6 +12,7 @@
     "loadingSaves": "Loading saves...",
     "deleteConfirm": "Delete <strong>{{name}}</strong>?",
     "deleteKeptToo": "Its copies from before an update are deleted too ({{size}}).",
+    "deleteKeptTooUnknown": "Any copies of it from before an update are deleted too.",
     "delete": "Delete",
     "cancel": "Cancel",
     "manager": "Manager: {{name}}",

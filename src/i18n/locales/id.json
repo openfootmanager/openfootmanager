@@ -12,6 +12,7 @@
     "loadingSaves": "Memuat simpanan...",
     "deleteConfirm": "Hapus <strong>{{name}}</strong>?",
     "deleteKeptToo": "Salinannya dari sebelum pembaruan juga dihapus ({{size}}).",
+    "deleteKeptTooUnknown": "Jika ada salinannya dari sebelum pembaruan, salinan itu juga dihapus.",
     "delete": "Hapus",
     "cancel": "Batal",
     "manager": "Manajer: {{name}}",

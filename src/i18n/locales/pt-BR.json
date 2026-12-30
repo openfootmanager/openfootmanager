@@ -12,6 +12,7 @@
     "loadingSaves": "Carregando saves...",
     "deleteConfirm": "Excluir <strong>{{name}}</strong>?",
     "deleteKeptToo": "As cópias feitas antes de uma atualização também são excluídas ({{size}}).",
+    "deleteKeptTooUnknown": "Se houver cópias feitas antes de uma atualização, elas também são excluídas.",
     "delete": "Excluir",
     "cancel": "Cancelar",
     "manager": "Treinador: {{name}}",

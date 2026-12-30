@@ -12,6 +12,7 @@
     "loadingSaves": "正在加载存档...",
     "deleteConfirm": "删除 <strong>{{name}}</strong>？",
     "deleteKeptToo": "更新前为它保留的副本也会一并删除（{{size}}）。",
+    "deleteKeptTooUnknown": "如果有更新前为它保留的副本，也会一并删除。",
     "delete": "删除",
     "cancel": "取消",
     "manager": "经理：{{name}}",

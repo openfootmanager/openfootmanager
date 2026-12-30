@@ -12,6 +12,7 @@
     "loadingSaves": "Caricamento salvataggi...",
     "deleteConfirm": "Eliminare <strong>{{name}}</strong>?",
     "deleteKeptToo": "Vengono eliminate anche le sue copie conservate prima di un aggiornamento ({{size}}).",
+    "deleteKeptTooUnknown": "Se ne esistono copie conservate prima di un aggiornamento, vengono eliminate anche quelle.",
     "delete": "Elimina",
     "cancel": "Annulla",
     "manager": "Allenatore: {{name}}",

@@ -12,6 +12,7 @@
     "loadingSaves": "Chargement des sauvegardes...",
     "deleteConfirm": "Supprimer <strong>{{name}}</strong> ?",
     "deleteKeptToo": "Ses copies gardées avant une mise à jour sont supprimées aussi ({{size}}).",
+    "deleteKeptTooUnknown": "S'il en existe des copies gardées avant une mise à jour, elles sont supprimées aussi.",
     "delete": "Supprimer",
     "cancel": "Annuler",
     "manager": "Entraîneur : {{name}}",
