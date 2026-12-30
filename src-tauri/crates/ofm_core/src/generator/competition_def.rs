@@ -19,6 +19,7 @@ use domain::team::Team;
 
 use crate::world::ladder::{LadderTable, parallel_groups, same_division};
 
+mod pending_feeders;
 mod shared_clubs;
 
 // Qualification berths live in `domain` so the runtime `League` can carry them;
@@ -359,7 +360,7 @@ pub fn validate_definitions(
     ctx: &WorldValidationContext,
 ) -> Vec<DefinitionError> {
     let mut errors = validate_entries(file, ctx);
-    detect_duplicate_tier_priorities(file, &receiving_tables(file, None), &mut errors);
+    detect_duplicate_tier_priorities(file, &receiving_tables(file, None), false, &mut errors);
     errors
 }
 
@@ -445,17 +446,12 @@ fn receiving_tables<'a>(
     )
 }
 
-/// Two domestic league tables in one country must not share a `priority`.
-///
-/// `priority` is what ranks one division above another, so an equal pair are
-/// peers and the order between them is whatever the file happened to list
-/// first. The ladder refuses to promote across such a pair rather than guess,
-/// which means neither division promotes or relegates anyone — silently. The
-/// package editor and the scaffold both default a new competition to the same
-/// number, so this is easy to author by accident.
+/// Ordinary domestic tiers need a ladder order. Targets and parallel
+/// feeders exchange clubs through declared places instead.
 fn detect_duplicate_tier_priorities(
     file: &CompetitionDefinitionFile,
     divisions: &BTreeMap<&str, &str>,
+    is_patch: bool,
     errors: &mut Vec<DefinitionError>,
 ) {
     // Existing packages may give a position berth's target the source's
@@ -480,11 +476,15 @@ fn detect_duplicate_tier_priorities(
         .filter(|competition| is_tier(competition))
         .map(LadderTable::from)
         .collect();
-    let sibling_feeders: HashSet<&str> = parallel_groups(&tiers, divisions)
+    let mut sibling_feeders: HashSet<&str> = parallel_groups(&tiers, divisions)
         .into_iter()
         .flatten()
         .map(|table| table.id)
         .collect();
+
+    if is_patch {
+        sibling_feeders.extend(pending_feeders::awaiting_base(file, &tiers));
+    }
 
     let mut by_country: BTreeMap<(&str, u32), Vec<(usize, &CompetitionDefinition)>> =
         BTreeMap::new();
@@ -809,7 +809,7 @@ pub fn validate_definitions_for_field(
     field: &CompetitionField,
     basis: ReputationBasis<'_>,
 ) -> Vec<DefinitionError> {
-    definition_findings(file, field, basis).0
+    definition_findings(file, field, basis, false).0
 }
 
 /// Blocking errors and conditional warnings use the same resolved fields.
@@ -817,16 +817,22 @@ pub(super) fn definition_findings(
     file: &CompetitionDefinitionFile,
     field: &CompetitionField,
     basis: ReputationBasis<'_>,
+    is_patch: bool,
 ) -> (Vec<DefinitionError>, Vec<DefinitionError>) {
     let mut errors = validate_entries(file, &WorldValidationContext::from_field(field));
     let mut warnings = Vec::new();
     if !errors.is_empty() {
-        detect_duplicate_tier_priorities(file, &receiving_tables(file, None), &mut errors);
+        detect_duplicate_tier_priorities(
+            file,
+            &receiving_tables(file, None),
+            is_patch,
+            &mut errors,
+        );
         return (errors, warnings);
     }
     let participants = resolve_definition_participants(file, field, basis);
     let divisions = receiving_tables(file, Some(&participants));
-    detect_duplicate_tier_priorities(file, &divisions, &mut errors);
+    detect_duplicate_tier_priorities(file, &divisions, is_patch, &mut errors);
     validate_feeder_rosters(file, &participants, &divisions, &mut errors, &mut warnings);
     for (index, competition) in file.competitions.iter().enumerate() {
         if competition.participants.selector.is_none() {
@@ -2148,7 +2154,7 @@ mod tests {
 
     fn shared_club_warnings(file: &CompetitionDefinitionFile) -> Vec<DefinitionError> {
         let field = CompetitionField::of_world(&world());
-        let (errors, warnings) = definition_findings(file, &field, ReputationBasis::Stored);
+        let (errors, warnings) = definition_findings(file, &field, ReputationBasis::Stored, false);
         assert!(errors.is_empty(), "{errors:?}");
         warnings
             .into_iter()
@@ -2161,10 +2167,11 @@ mod tests {
     #[test]
     fn a_selected_club_gets_one_warning_per_pair_of_leagues() {
         let mut file = separate_targets(&["jp-a", "tr-d"]);
+        file.competitions.push(explicit("third", &["jp-b", "tr-d"]));
         file.competitions[0]
             .berths
-            .push(berth("other", BerthRule::PositionRange { from: 2, to: 2 }));
-        for index in [0, 3] {
+            .push(berth("third", BerthRule::PositionRange { from: 2, to: 2 }));
+        for index in [0, 4] {
             let warnings = shared_club_warnings(&file);
             assert_eq!(warnings.len(), 1);
             assert_eq!(warnings[0].competition_index, Some(index));
@@ -2201,9 +2208,16 @@ mod tests {
     /// then only the existing overlap error applies.
     #[test]
     fn a_split_destination_is_not_two_offers() {
-        let file = separate_targets(&["jp-b", "jp-a"]);
+        let mut file = separate_targets(&["jp-b", "jp-a"]);
+        // Keep another destination in play without offering the shared club a place there.
+        let mut east = explicit("east", &["tr-d", "jp-b"]);
+        east.priority = 3;
+        east.berths
+            .push(berth("third", BerthRule::PositionRange { from: 1, to: 1 }));
+        file.competitions
+            .extend([east, explicit("third", &["jp-a", "tr-a"])]);
         let field = CompetitionField::of_world(&world());
-        let (errors, warnings) = definition_findings(&file, &field, ReputationBasis::Stored);
+        let (errors, warnings) = definition_findings(&file, &field, ReputationBasis::Stored, false);
         assert_eq!(
             codes(&errors),
             ["be.error.competitionDef.overlappingFeeders"]

@@ -75,11 +75,7 @@ fn patch_club_warnings(
 ) -> Vec<PackageError> {
     use std::collections::{BTreeMap, BTreeSet};
 
-    let is_patch = package
-        .meta
-        .as_ref()
-        .is_some_and(|meta| meta.package_type == "patch");
-    if !is_patch {
+    if !package.is_patch() {
         return Vec::new();
     }
     let defined: std::collections::HashSet<&str> =

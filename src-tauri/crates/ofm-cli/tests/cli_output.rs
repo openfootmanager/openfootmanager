@@ -349,6 +349,79 @@ fn select_two(dir: &Path, league: &str) {
     write(dir, &file, &entry.to_string());
 }
 
+fn selected_half_patch(name: &str, closing: &[&str]) -> PathBuf {
+    let patch = tied_feeder_patch(name, closing);
+    select_two(&patch, "opening");
+    league(&patch, "north", 2, &["p", "q"], Some("opening"));
+    patch
+}
+
+/// Given two tied feeders with different explicit targets and a selector elsewhere,
+/// when the patch is checked alone, then the unrelated selector cannot excuse their tie.
+#[test]
+fn a_selector_on_another_tier_does_not_hide_an_explicit_priority_conflict() {
+    let patch = tied_feeder_patch("separate-selector", &["p", "q", "r"]);
+    league(&patch, "opening", 0, &["p", "q", "s"], None);
+    league(&patch, "other", 3, &["x", "y"], None);
+    select_two(&patch, "other");
+    league(&patch, "east", 4, &["e", "f"], Some("other"));
+    let result = validate(&patch, &[]);
+    assert!(!result.status.success());
+    assert_eq!(stdout(&result).matches("duplicateTierPriority").count(), 2);
+}
+
+/// Given the opening table selects its clubs from the base, when the patch is packed,
+/// then the unknown membership does not turn the feeders' tie into an error.
+#[test]
+fn a_patch_can_pack_before_its_selector_knows_the_base_clubs() {
+    let patch = selected_half_patch("selected-pack", &["b", "a"]);
+    let result = pack(&patch);
+    assert!(result.status.success(), "{}", stdout(&result));
+}
+
+/// Given the two highest ranked base clubs also play the closing table,
+/// when the patch is checked on the base, then the tied feeders share a destination.
+#[test]
+fn a_selected_half_can_share_a_division_with_an_explicit_half_on_the_base() {
+    let base = league_base("selected-base");
+    let patch = selected_half_patch("selected-match", &["b", "a"]);
+    let result = validate(&patch, &[&base]);
+    assert!(result.status.success(), "{}", stdout(&result));
+    assert!(!stdout(&result).contains("patchClubRefsUnverified"));
+}
+
+/// Given the selector picks a and b but the closing table names a and base-fc,
+/// when the base supplies the clubs, then the two unrelated feeders still need an order.
+#[test]
+fn the_merged_selector_cannot_excuse_a_tie_between_unrelated_feeders() {
+    let base = league_base("different-base");
+    let patch = selected_half_patch("selected-different", &["base-fc", "a"]);
+    let result = validate(&patch, &[&base]);
+    let printed = stdout(&result);
+    assert!(!result.status.success(), "{printed}");
+    assert_eq!(
+        printed.matches("duplicateTierPriority").count(),
+        2,
+        "{printed}"
+    );
+    assert!(!printed.contains("patchClubRefsUnverified"), "{printed}");
+}
+
+/// Given the two receiving halves are defined only in the base,
+/// when the patch adds tied feeders, then both targets resolve before priorities are checked.
+#[test]
+fn a_patch_can_feed_two_halves_defined_by_its_base() {
+    let base = league_base("halves-in-base");
+    league(&base, "opening", 0, &["p", "q"], None);
+    league(&base, "closing", 1, &["q", "p"], None);
+    let patch = patch_signing_for("feed-base-halves", "base-fc");
+    league(&patch, "north", 2, &["a", "b"], Some("opening"));
+    league(&patch, "south", 2, &["c", "d"], Some("closing"));
+    let result = validate(&patch, &[&base]);
+    assert!(result.status.success(), "{}", stdout(&result));
+    assert!(!stdout(&result).contains("patchClubRefsUnverified"));
+}
+
 /// Given a patch selector picks the shared club only without its base,
 /// when the base supplies two stronger clubs, then the old warning disappears.
 #[test]
