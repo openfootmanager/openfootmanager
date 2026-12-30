@@ -398,6 +398,20 @@ fn the_board_counts_downward_berths_as_relegations() {
     assert_eq!(down.of(&game.competitions[1]), 0);
 }
 
+/// Given a last place that goes up, when the club above it goes down, then the board asks for neither.
+#[test]
+fn the_board_never_asks_for_a_relegated_place_above_a_promoted_one() {
+    let mut middle = table("middle", 1, 10);
+    middle.berths.push(position_berth("top", 10, 10));
+    let mut lower = table("lower", 2, 10);
+    lower.berths.push(position_berth("middle", 1, 1));
+    let game = world(vec![table("top", 0, 10), middle, lower]);
+    let zones = read_zones(&game);
+    assert_eq!(zones[1], json!({"promotion": [10], "relegation": [9]}));
+    let down = crate::board_expectations::RelegationPlaces::new(&game.competitions);
+    assert_eq!(down.of(&game.competitions[1]), 2);
+}
+
 /// Given a managed club in 17th, when its berth sends it down, then the board announces relegation.
 #[test]
 fn the_board_announces_relegation_after_a_downward_berth() {

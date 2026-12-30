@@ -350,13 +350,20 @@ impl<'a> RelegationPlaces<'a> {
         }
     }
 
+    /// How many places the drop zone takes up, counted from the highest place that goes down. A
+    /// package can send up a club from below it, and the board must not ask for a place that falls.
     pub(crate) fn of(&self, league: &League) -> u32 {
         let competitions = self.competitions;
         let counts = self.counts.get_or_init(|| {
             competitions
                 .iter()
                 .zip(crate::end_of_season::table_zones(competitions))
-                .map(|(division, zones)| (division.id.as_str(), zones.relegation.len() as u32))
+                .map(|(division, zones)| {
+                    let places = zones.relegation.iter().min().map_or(0, |highest| {
+                        (division_size(division) + 1).saturating_sub(*highest)
+                    });
+                    (division.id.as_str(), places as u32)
+                })
                 .collect()
         });
         counts.get(league.id.as_str()).copied().unwrap_or(0)
