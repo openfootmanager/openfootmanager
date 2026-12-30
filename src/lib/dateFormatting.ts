@@ -65,14 +65,18 @@ export function formatMatchDate(dateStr: string, locale?: string): string {
 
 /**
  * A moment rather than a day: the date and the time of day, in the reader's time zone. For text
- * that must tell apart two things from one day, such as two copies of a career (#583).
+ * that must tell apart two things from one day, such as two copies of a career (#583). With
+ * `seconds`, two copies within the same minute are told apart too.
  */
-export function formatDateTime(timestamp: string, locale?: string): string {
+export function formatDateTime(timestamp: string, locale?: string, seconds = false): string {
   const moment = new Date(timestamp);
   if (Number.isNaN(moment.getTime())) {
     return timestamp;
   }
-  return moment.toLocaleString(getLocale(locale), { dateStyle: "long", timeStyle: "short" });
+  return moment.toLocaleString(getLocale(locale), {
+    dateStyle: "long",
+    timeStyle: seconds ? "medium" : "short",
+  });
 }
 
 export function formatDate(
