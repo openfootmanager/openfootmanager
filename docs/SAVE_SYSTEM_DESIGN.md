@@ -54,8 +54,9 @@ only throwaway copies and call nothing.
   its whole name: any other file in the folder is the player's.
 - **Another window.** The upgrade's transaction reads `PRAGMA data_version`, and undoes itself when
   another connection has written the career since before the copy. A career that another window
-  upgraded before it was copied is not kept at all. The player is told the career is in use. A lock held from the copy to the upgrade would not do: on Unix, closing any handle to a
-  file drops every lock the process has on it.
+  upgraded before it was copied is not kept at all. The player is told the career is in use. A lock
+  held from the copy to the upgrade would not do: on Unix, closing any handle to a file drops every
+  lock the process has on it.
 - **When no copy can be made** the career is neither upgraded nor changed, and the player is told
   why. For a full disk that includes the room needed: twice the career's size. The copy
   and the upgrade have been measured to take up to 1.9 times it together.
@@ -69,11 +70,12 @@ only throwaway copies and call nothing.
   in released versions too.
 - **How many.** Two per career (`COPIES_KEPT`): the oldest, and the one just made. Only those between
   the two are dropped, and only once the upgrade has succeeded: until then another window can have
-  upgraded the career from later play, whose copy would be one of them. A failed upgrade can so leave
-  a copy more, until the next that succeeds. One that comes after the one just made is never dropped,
-  since another window can have made it. So a copy from a newer format stays as a third, until an upgrade from that format or a later
-  one. A career already copied, by its id and last-played time, is not copied again if that copy
-  still holds the same, so an upgrade cut short and tried again adds nothing.
+  upgraded the career from later play, whose copy would be one of them. So a failed upgrade can leave
+  one copy more, until the next that succeeds. One that comes after the one just made is never dropped,
+  since another window can have made it. So a copy from a newer format stays as a third, until an
+  upgrade from that format or a later one. A career already copied, by its id and last-played time,
+  is not copied again if that copy still holds the same, so an upgrade cut short and tried again adds
+  nothing.
 - **Deleting the career** deletes its copies once the career's own file is gone. The confirmation
   says so first, with their size (`get_bytes_kept_from_before_upgrades`), and waits for it before it
   lets the player confirm. A career deleted in 0.2.0 leaves its copy behind.
