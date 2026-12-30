@@ -87,7 +87,8 @@ pub fn upsert_league(conn: &Connection, league: &League) -> Result<(), String> {
                     transfer.from_team_id,
                     transfer.to_team_id,
                     transfer.player_id,
-                    transfer.fee,
+                    i64::try_from(transfer.fee)
+                        .map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?,
                 ],
             )
             .map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
@@ -246,7 +247,11 @@ pub fn load_league(conn: &Connection) -> Result<Option<League>, String> {
                 from_team_id: row.get(1)?,
                 to_team_id: row.get(2)?,
                 player_id: row.get(3)?,
-                fee: row.get(4)?,
+                fee: {
+                    let fee: i64 = row.get(4)?;
+                    u64::try_from(fee)
+                        .map_err(|_| rusqlite::Error::IntegralValueOutOfRange(4, fee))?
+                },
             })
         })
         .map_err(|_| GAME_PERSISTENCE_LOAD_ERROR.to_string())?;

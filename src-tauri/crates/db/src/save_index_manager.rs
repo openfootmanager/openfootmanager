@@ -1497,7 +1497,7 @@ mod tests {
         let ahead = crate::migrations::MIGRATION_COUNT + 1;
         rusqlite::Connection::open(&career)
             .unwrap()
-            .pragma_update(None, "user_version", ahead)
+            .pragma_update(None, "user_version", i64::try_from(ahead).unwrap())
             .unwrap();
         let mut manager = SaveIndexManager::init(&saves_dir).unwrap();
 
