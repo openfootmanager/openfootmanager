@@ -22,9 +22,16 @@ fn final_day(game: &mut Game) {
         .unwrap()
         .and_utc();
     game.active_competition_ids = vec!["eng-1".into()];
-    ofm_core::turn::process_day(game);
-    let league = game.competitions.iter().find(|l| l.id == "bra-1").unwrap();
-    assert!(ofm_core::end_of_season::is_regenerated_at_rollover(league));
+    // The jump above can leave a World Cup unplayed, which then takes the dates
+    // this match was on and postpones it, so play on until the league has ended.
+    for _ in 0..60 {
+        ofm_core::turn::process_day(game);
+        let league = game.competitions.iter().find(|l| l.id == "bra-1").unwrap();
+        if ofm_core::end_of_season::is_regenerated_at_rollover(league) {
+            return;
+        }
+    }
+    panic!("bra-1 had not finished 60 days after its last scheduled match");
 }
 
 fn player<'a>(game: &'a Game, id: &str) -> &'a Player {
@@ -90,6 +97,24 @@ fn a_player_of_32_keeps_his_first_retirement_deferral() {
     advance_to_next_season(&mut game).unwrap();
 
     assert!(!player(&game, "forward").season_stints.retirement_deferred);
+}
+
+/// Given a veteran whose league is still running, when the user rolls over,
+/// then he waits to retire but ages that summer like everyone else.
+#[test]
+fn a_veteran_who_waits_to_retire_still_ages_at_the_rollover() {
+    let mut game = spring();
+    let waiting = veteran("waiting", "bra-a", "bra-1", 3);
+    let mut expected = waiting.clone();
+    game.players.push(waiting.clone());
+
+    advance_to_next_season(&mut game).unwrap();
+
+    develop_once(&game, &mut expected, 46, "2026-05-20");
+    assert_ne!(expected.attributes, waiting.attributes);
+    let aged = player(&game, "waiting");
+    assert!(aged.season_stints.retirement_deferred);
+    assert_eq!(aged.attributes, expected.attributes);
 }
 
 /// Given contracted 33-year-olds whose league has a postponed match,
@@ -275,6 +300,8 @@ fn a_returning_loanee_does_not_lose_a_year_of_development() {
 fn develop_once(game: &Game, player: &mut Player, age: i32, day: &str) {
     let mut stream = game.rng_for(&format!("development/{}", player.id), day);
     ofm_core::development::develop_one_season(player, age, game.seed, &mut stream);
+    let on = chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d").unwrap();
+    ofm_core::player_rating::refresh_player_derived(player, on);
 }
 
 fn leaves_after_final(destination: Option<&str>) {
@@ -283,13 +310,15 @@ fn leaves_after_final(destination: Option<&str>) {
     game.players.push(youngster("bra-a"));
     advance_to_next_season(&mut game).unwrap();
     final_day(&mut game);
+    // Dated from the clock: the final can be played later than it was first due.
+    let after_final = game.clock.current_date.format("%Y-%m-%d").to_string();
     let mover = game.players.iter_mut().find(|p| p.id == "youth").unwrap();
     mover
         .record_movement(PlayerMovementEntry {
             from_team_id: Some("bra-a".into()),
             to_team_id: destination.map(str::to_owned),
             ..PlayerMovementEntry::new(
-                "2026-09-01",
+                after_final,
                 if destination.is_some() {
                     PlayerMovementKind::PermanentTransfer
                 } else {
