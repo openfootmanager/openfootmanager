@@ -124,11 +124,11 @@ pub fn take_youth_intake(game: &mut Game, team_id: &str, date: NaiveDate, season
 /// any player in the game is paid a week.
 const YOUTH_MINIMUM_WAGE: u32 = crate::contracts::MINIMUM_DEFAULT_WAGE as u32;
 
-/// The wage the board lets `team` pay a recruit who asks `asking` a week: what
-/// he asks, else the youth minimum, else nothing — he is not taken. The board's
-/// one wage rule decides, as for every contract a club offers, and a recruit is
-/// judged as a newcomer to the bill. No academy player holds up the squad floor,
-/// so the floor's waiver never applies.
+/// The wage `team` pays a recruit who asks `asking` a week: what he asks when
+/// the board's one wage rule permits it, judging him as a newcomer to the bill,
+/// else the youth minimum. The minimum needs no permission: a club can always
+/// sign its own recruits on it, however far over its wage limit it is (the
+/// maintainer's ruling, 29 Dec 2026, #1694).
 fn agreed_wage(game: &Game, team: &Team, recruit: &Player, asking: u32) -> Option<u32> {
     [asking, YOUTH_MINIMUM_WAGE.min(asking)]
         .into_iter()
@@ -136,6 +136,7 @@ fn agreed_wage(game: &Game, team: &Team, recruit: &Player, asking: u32) -> Optio
             crate::contract_wage_policy::joining_wage_policy_verdict(game, team, recruit, wage)
                 .permits()
         })
+        .or(Some(YOUTH_MINIMUM_WAGE.min(asking)))
 }
 
 /// What came of a club's intake: who joined, in plan order, and how many of the
@@ -650,13 +651,16 @@ mod tests {
         );
     }
 
-    /// Given a club whose board would refuse even the youth minimum, the recruit
-    /// is not taken.
+    /// Given a club so far over its wage limit that the board would refuse even the
+    /// youth minimum, a recruit joins on the minimum all the same.
     #[test]
-    fn a_recruit_the_board_refuses_even_at_the_minimum_is_not_taken() {
-        let game = world_on_a_budget(1_000, 1_000);
+    fn a_recruit_joins_on_the_minimum_when_the_board_would_refuse_even_that() {
+        let game = world_on_a_budget(1_000, 50_000);
         let recruit = a_recruit_of("rival");
-        assert_eq!(agreed_wage(&game, rival(&game), &recruit, 3_000), None);
+        assert_eq!(
+            agreed_wage(&game, rival(&game), &recruit, 3_000),
+            Some(YOUTH_MINIMUM_WAGE)
+        );
     }
 
     /// Given a recruit registered to the club before the board judges him, his
@@ -667,75 +671,178 @@ mod tests {
         let game = world_on_a_budget(1_000, 1_000);
         let mut recruit = a_recruit_of("rival");
         recruit.stage_wage(3_000);
-        assert_eq!(agreed_wage(&game, rival(&game), &recruit, 3_000), None);
+        assert_eq!(
+            agreed_wage(&game, rival(&game), &recruit, 3_000),
+            Some(YOUTH_MINIMUM_WAGE)
+        );
     }
 
-    /// Given a club with room on its bill for one youth minimum and no more,
-    /// when the season ends, then it takes one youngster: each recruit is judged
-    /// with the season's earlier ones already on the bill, and the rest of the
-    /// plan is not taken.
-    #[test]
-    fn each_recruit_is_judged_with_the_earlier_ones_on_the_bill() {
-        // A budget of 1,000 lets the bill reach 1,100: 500 + one recruit at no
-        // more than 600 fits, a second recruit does not.
-        let before = world_on_a_budget(1_000, 500);
-        let after = intake(&before);
-        assert_eq!(newcomers(&before, &after, "rival").len(), 1);
-    }
-
-    /// Given a club whose board refuses its first recruit even at the youth
-    /// minimum, when a later recruit asks less than the minimum and would fit,
-    /// then he is not taken either: the first refusal ends the club's intake.
-    #[test]
-    fn the_first_refusal_ends_the_clubs_intake() {
-        // A budget of 1,000 lets the bill reach 1,100: 700 leaves room for 400.
-        // The first recruit is refused at 3,000 and at the minimum; the second,
-        // asking 300, would fit.
-        let mut game = world_on_a_budget(1_000, 700);
+    /// The wages the rival pays recruits who ask `asking`, in order, when it signs
+    /// them into its academy.
+    fn wages_agreed_with(game: &mut Game, asking: &[u32]) -> Vec<u32> {
         let end = season_end() + chrono::Months::new(36);
-        let drawn = |id: &str, asking: u32| Drawn {
-            recruit: youngster(id, "rival", Position::Forward),
-            asking,
-            end,
-        };
-        let recruits = vec![drawn("dear", 3_000), drawn("cheap", 300)];
+        let recruits = asking
+            .iter()
+            .enumerate()
+            .map(|(n, &asking)| Drawn {
+                recruit: youngster(&format!("drawn-{n}"), "rival", Position::Forward),
+                asking,
+                end,
+            })
+            .collect();
         let rival_index = game
             .teams
             .iter()
             .position(|team| team.id == "rival")
             .unwrap();
-
-        let intake = sign_until_refused(&mut game, rival_index, recruits, season_end());
-
-        assert!(
-            intake.joined.is_empty(),
-            "joined after a refusal: {:?}",
-            intake.joined
-        );
-        assert!(!game.players.iter().any(|player| player.id == "cheap"));
+        sign_until_refused(game, rival_index, recruits, season_end());
+        game.players
+            .iter()
+            .filter(|player| player.id.starts_with("drawn-"))
+            .map(Player::wage)
+            .collect()
     }
 
-    /// Given the player's club and an AI club on the same tight budget, they take
-    /// the same number of youngsters: one wage rule for every club.
+    /// Given a club with room on its bill for one recruit's asking wage and not a
+    /// second's, when both sign, then the second joins on the minimum: each is
+    /// judged with the season's earlier ones already on the bill.
     #[test]
-    fn the_board_judges_the_players_club_as_it_judges_an_ai_club() {
-        let before = world_on_a_budget(1_000, 500);
-        let after = intake(&before);
+    fn each_recruit_is_judged_with_the_earlier_ones_on_the_bill() {
+        // A budget of 10,000 lets the bill reach 11,000: 5,000 + 4,000 fits, and
+        // another 4,000 does not.
+        let mut game = world_on_a_budget(10_000, 5_000);
         assert_eq!(
-            newcomers(&before, &after, "user").len(),
-            newcomers(&before, &after, "rival").len()
+            wages_agreed_with(&mut game, &[4_000, 4_000]),
+            vec![4_000, YOUTH_MINIMUM_WAGE]
         );
     }
 
-    /// Given clubs whose boards refuse every recruit, when the season ends, then
-    /// nobody joins, no money moves, and no one is created for anyone.
+    /// Given a recruit the board will not pay what he asks, when a later one asks
+    /// a wage that still fits, then the later one joins on what he asks: each
+    /// recruit gets his own answer.
     #[test]
-    fn a_refused_intake_creates_no_one_and_moves_no_money() {
-        let before = world_on_a_budget(1_000, 1_000);
+    fn a_recruit_on_the_minimum_does_not_cost_the_next_one_his_wage() {
+        // A budget of 10,000 lets the bill reach 11,000: 9,000 + 3,000 is over;
+        // with the first on the minimum, 9,500 + 1,000 fits.
+        let mut game = world_on_a_budget(10_000, 9_000);
+        assert_eq!(
+            wages_agreed_with(&mut game, &[3_000, 1_000]),
+            vec![YOUTH_MINIMUM_WAGE, 1_000]
+        );
+    }
+
+    /// The wages of the recruits `club` takes in when it is far over its wage
+    /// limit and its academy is empty.
+    fn intake_wages_far_over_the_limit(club: &str) -> Vec<u32> {
+        let before = world_on_a_budget(1_000, 50_000);
         let after = intake(&before);
-        assert_eq!(after.players.len(), before.players.len());
+        newcomers(&before, &after, club)
+            .into_iter()
+            .map(Player::wage)
+            .collect()
+    }
+
+    /// Given an AI club far over its wage limit, when the season ends, then it
+    /// takes its whole planned intake, each on the youth minimum.
+    #[test]
+    fn an_ai_club_far_over_its_wage_limit_takes_its_whole_intake_on_the_minimum() {
+        assert_eq!(
+            intake_wages_far_over_the_limit("rival"),
+            vec![YOUTH_MINIMUM_WAGE; MAX_INTAKE]
+        );
+    }
+
+    /// Given the player's club far over its wage limit, when the season ends, then
+    /// it takes its whole planned intake, each on the youth minimum.
+    #[test]
+    fn the_players_club_far_over_its_wage_limit_takes_its_whole_intake_on_the_minimum() {
+        assert_eq!(
+            intake_wages_far_over_the_limit("user"),
+            vec![YOUTH_MINIMUM_WAGE; MAX_INTAKE]
+        );
+    }
+
+    /// Given clubs with seniors to spare, far over their wage limit, when each has
+    /// taken its intake on the minimum, then the board still refuses a senior: a
+    /// raise for one of its own, a free agent and a purchase, all but the raise at
+    /// that same minimum. The minimum is for the academy's recruits alone.
+    #[test]
+    fn the_board_still_refuses_a_senior_at_a_club_that_takes_its_intake() {
+        use crate::contract_wage_policy::{
+            WagePolicyVerdict, joining_wage_policy_verdict, purchase_wage_policy_verdict,
+            wage_policy_verdict,
+        };
+        const SENIOR_WAGE: u32 = 5_000;
+        let mut before = world([0, 0, 0, 0], [0, 0, 0, 0]);
+        for club in ["user", "rival"] {
+            // Above the squad floor in every group and in all, so its waiver is
+            // not what answers.
+            for mut senior in academy(club, [3, 6, 6, 3]) {
+                senior.squad_role = SquadRole::Senior;
+                senior.stage_wage(SENIOR_WAGE);
+                before.players.push(senior);
+            }
+        }
+        for team in &mut before.teams {
+            team.wage_budget = 1_000;
+        }
+        let after = intake(&before);
+
+        let mut stranger = youngster("stranger", "elsewhere", Position::Midfielder);
+        stranger.squad_role = SquadRole::Senior;
+        let mut free_agent = stranger.clone();
+        free_agent.team_id = None;
+        for team in &after.teams {
+            assert_eq!(newcomers(&before, &after, &team.id).len(), MAX_INTAKE);
+            let own = after
+                .players
+                .iter()
+                .find(|player| {
+                    player.team_id.as_deref() == Some(team.id.as_str())
+                        && player.squad_role == SquadRole::Senior
+                })
+                .unwrap();
+            for (deal, verdict) in [
+                (
+                    "a raise",
+                    wage_policy_verdict(&after, team, own, SENIOR_WAGE + 1),
+                ),
+                (
+                    "a free agent",
+                    wage_policy_verdict(&after, team, &free_agent, YOUTH_MINIMUM_WAGE),
+                ),
+                (
+                    "a newcomer",
+                    joining_wage_policy_verdict(&after, team, &free_agent, YOUTH_MINIMUM_WAGE),
+                ),
+                (
+                    "a purchase",
+                    purchase_wage_policy_verdict(&after, team, &stranger, YOUTH_MINIMUM_WAGE),
+                ),
+            ] {
+                assert_eq!(
+                    verdict,
+                    WagePolicyVerdict::OverPolicy,
+                    "{deal} at {}",
+                    team.id
+                );
+            }
+        }
+    }
+
+    /// Given clubs far over their wage limit, when they take their intake, then no
+    /// money is found for them: the wages go on the bill and nothing else moves.
+    #[test]
+    fn an_intake_over_the_wage_limit_moves_no_money() {
+        let before = world_on_a_budget(1_000, 50_000);
+        let after = intake(&before);
         for (old, new) in before.teams.iter().zip(&after.teams) {
             assert_eq!(old.finance, new.finance, "{} was given money", old.id);
+            assert_eq!(
+                old.wage_budget, new.wage_budget,
+                "{} was given a bigger wage budget",
+                old.id
+            );
         }
     }
 
@@ -749,30 +856,24 @@ mod tests {
         told[0]
     }
 
-    /// Given the player's club whose board turns some of its intake away, the
-    /// message names who joined and says the board would not take on the rest.
+    /// Given the player's club far over its wage limit, when it takes its intake on
+    /// the minimum, then the message names everyone who joined and says nothing of
+    /// a refusal: there was none.
     #[test]
-    fn the_player_is_told_when_the_board_turns_some_of_the_intake_away() {
-        let before = world_on_a_budget(1_000, 500);
+    fn the_player_is_told_of_a_whole_intake_when_the_club_is_over_its_wage_limit() {
+        let before = world_on_a_budget(1_000, 50_000);
         let after = intake(&before);
         let message = intake_message(&after);
-        assert_eq!(
-            message.body_key.as_deref(),
-            Some("be.msg.youthIntake.bodyPartlyRefused")
-        );
-        let joined = &newcomers(&before, &after, "user")[0].full_name;
-        assert!(message.i18n_params["players"].contains(joined.as_str()));
-    }
-
-    /// Given the player's club whose board turns all of its intake away, the
-    /// player is told nobody joined, and why.
-    #[test]
-    fn the_player_is_told_when_the_board_turns_the_whole_intake_away() {
-        let after = intake(&world_on_a_budget(1_000, 1_000));
-        assert_eq!(
-            intake_message(&after).body_key.as_deref(),
-            Some("be.msg.youthIntake.bodyAllRefused")
-        );
+        assert_eq!(message.body_key.as_deref(), Some("be.msg.youthIntake.body"));
+        let joined = newcomers(&before, &after, "user");
+        assert_eq!(joined.len(), MAX_INTAKE);
+        for recruit in joined {
+            assert!(
+                message.i18n_params["players"].contains(recruit.full_name.as_str()),
+                "{} joined but was not named",
+                recruit.full_name
+            );
+        }
     }
 
     // -- the player's club -----------------------------------------------------
