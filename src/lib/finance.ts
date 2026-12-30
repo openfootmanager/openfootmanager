@@ -15,18 +15,16 @@ function clampPercent(value: number): number {
 
 export function getPlayerWeeklyWageCommitment(
   player: GamePlayerData,
-  teamId?: string | null,
-): number {
+  teamId: string,
+): number | null {
+  const activeLoan = player.active_loan;
+  if (!activeLoan && player.team_id !== teamId) return 0;
+  if (activeLoan && activeLoan.loan_team_id !== teamId && activeLoan.parent_team_id !== teamId) {
+    return 0;
+  }
+  if (player.wage == null) return null;
   const weeklyWage = Math.max(0, player.wage);
-
-  if (!teamId) {
-    return weeklyWage;
-  }
-
-  const activeLoan = player.active_loan ?? null;
-  if (!activeLoan) {
-    return player.team_id === teamId ? weeklyWage : 0;
-  }
+  if (!activeLoan) return weeklyWage;
 
   const loanTeamContributionPct = clampPercent(activeLoan.wage_contribution_pct);
   const loanTeamShare = Math.floor((weeklyWage * loanTeamContributionPct) / 100);
@@ -35,11 +33,7 @@ export function getPlayerWeeklyWageCommitment(
     return loanTeamShare;
   }
 
-  if (activeLoan.parent_team_id === teamId) {
-    return weeklyWage - loanTeamShare;
-  }
-
-  return 0;
+  return weeklyWage - loanTeamShare;
 }
 
 /** A runway of this many weeks or fewer reads in weeks; a longer one reads in years and months. */

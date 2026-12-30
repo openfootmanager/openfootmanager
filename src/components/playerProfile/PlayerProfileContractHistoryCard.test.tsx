@@ -126,6 +126,19 @@ describe("PlayerProfileContractHistoryCard", () => {
   });
 
   /**
+   * Given a contract whose wage is unknown and one that pays nothing
+   * When the card is drawn with its wages
+   * Then the unknown one shows a dash, and the other shows zero
+   */
+  it("shows a dash for an unknown wage, and zero for a wage of nothing", () => {
+    renderCard([row({ key: "a", weeklyWage: null }), row({ key: "b", weeklyWage: 0 })]);
+
+    const [unknown, unpaid] = screen.getAllByRole("row").slice(1);
+    expect(unknown.lastElementChild).toHaveTextContent(/^–$/);
+    expect(unpaid.lastElementChild).toHaveTextContent("€0");
+  });
+
+  /**
    * Given each way a contract can have begun
    * When the card is drawn
    * Then each says how in words: a transfer with no known club, a free-agent signing and a first

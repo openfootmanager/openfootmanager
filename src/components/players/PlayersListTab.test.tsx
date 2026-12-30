@@ -307,7 +307,7 @@ function summaryFrom(player: GamePlayerData, teams: TeamData[]): PlayerSummary {
     match_name: player.match_name,
     date_of_birth: player.date_of_birth,
     age: calcAge(player.date_of_birth),
-    wage: { kind: "exact", weekly: player.wage },
+    wage: player.wage == null ? { kind: "hidden" } : { kind: "exact", weekly: player.wage },
     nationality: player.nationality,
     position: player.position,
     natural_position: player.natural_position ?? player.position,

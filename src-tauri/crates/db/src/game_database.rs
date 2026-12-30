@@ -15,9 +15,9 @@ const GAME_DATABASE_SCHEMA_VERSION_READ_FAILED: &str =
 const GAME_DATABASE_CURRENT_VERSION_READ_FAILED: &str =
     "be.error.gameDatabase.currentVersionReadFailed";
 
-// A database may be migrated by a metadata read before the game itself is loaded.
+// Migrating a save and repairing the game in it are separate steps, and the second can fail.
 // Persist this marker until the repaired game is written, including across failed loads.
-fn mark_missing_weak_foot(conn: &Connection, version: i64) -> rusqlite::Result<()> {
+pub(crate) fn mark_missing_weak_foot(conn: &Connection, version: i64) -> rusqlite::Result<()> {
     if (1..11).contains(&version) {
         conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS ofm_pending_weak_foot_backfill (pending INTEGER)",
@@ -28,6 +28,48 @@ fn mark_missing_weak_foot(conn: &Connection, version: i64) -> rusqlite::Result<(
 
 pub(crate) fn clear_weak_foot_backfill(conn: &Connection) -> rusqlite::Result<()> {
     conn.execute_batch("DROP TABLE IF EXISTS ofm_pending_weak_foot_backfill")
+}
+
+/// Bring a database to this build's format. What a failure leaves is what was there: the
+/// migrations and all that goes with them are one transaction.
+fn upgrade(conn: &mut Connection) -> Result<(), rusqlite_migration::Error> {
+    let upgraded = all_migrations()
+        .to_latest(conn)
+        .and_then(|()| crate::league_stats_upgrade::backfill(conn).map_err(Into::into));
+    if upgraded.is_err() {
+        put_back_what_was_there(conn);
+    }
+    upgraded
+}
+
+/// After a write the disk refused, SQLite leaves the file half-written beside its rollback journal
+/// and only puts it back when the file is next read. Read it now: until then the file is broken for
+/// anyone who copies it without the journal, and it holds on to the disk space it had taken.
+fn put_back_what_was_there(conn: &Connection) {
+    if let Err(e) = conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0)) {
+        error!("[game_db] the undone upgrade is put back at the next opening: {e}");
+    }
+}
+
+/// Why a save could not be upgraded.
+fn upgrade_failure(error: &rusqlite_migration::Error) -> SaveLoadError {
+    match error {
+        rusqlite_migration::Error::RusqliteError { err, .. }
+            if err.sqlite_error_code() == Some(rusqlite::ErrorCode::DiskFull) =>
+        {
+            SaveLoadError::DiskFull
+        }
+        _ => SaveLoadError::Corrupted,
+    }
+}
+
+/// Free pages below this many (4 MB) are left for the next saves to fill.
+const FREE_PAGES_WORTH_RECLAIMING: i64 = 1_024;
+
+/// Whether a file of `all` pages, `free` of them unused, is worth shrinking: a quarter or more of it
+/// is free space.
+fn is_worth_reclaiming(free: i64, all: i64) -> bool {
+    free >= FREE_PAGES_WORTH_RECLAIMING && free * 4 >= all
 }
 
 fn verify_layout_matches_version(
@@ -47,7 +89,7 @@ fn verify_layout_matches_version(
         error!("[game_db] cannot list the tables the migrations own: {e}");
         SaveLoadError::Unknown
     })?;
-    match first_layout_difference(&expected, &found, &owned) {
+    match first_layout_difference(&expected, &found, owned) {
         None => Ok(()),
         Some(first_difference) => {
             error!("[game_db] save {path:?} claims schema v{save_version} but {first_difference}");
@@ -57,9 +99,8 @@ fn verify_layout_matches_version(
 }
 
 /// Open the save at `path` without migrating it, and refuse it when this build cannot migrate it
-/// safely: written by a newer build, or holding tables that contradict its version. Returns the
-/// connection and the save's version.
-fn open_unmigrated_save(path: &Path) -> Result<(Connection, i64), SaveLoadError> {
+/// safely: written by a newer build, or holding tables that contradict its version.
+fn open_unmigrated_save(path: &Path) -> Result<Connection, SaveLoadError> {
     let conn = Connection::open(path).map_err(|e| {
         error!("[game_db] failed to open save at {:?}: {}", path, e);
         SaveLoadError::Corrupted
@@ -82,7 +123,7 @@ fn open_unmigrated_save(path: &Path) -> Result<(Connection, i64), SaveLoadError>
     // contradict it would be "migrated" into something half-built. Refuse it
     // before touching a byte.
     verify_layout_matches_version(&conn, save_version as usize, path)?;
-    Ok((conn, save_version))
+    Ok(conn)
 }
 
 /// The checks [`GameDatabase::open_save`] makes before it migrates, alone: whether this build can
@@ -98,27 +139,47 @@ pub struct GameDatabase {
 }
 
 impl GameDatabase {
-    /// Open (or create) a game database at the given path and apply all migrations.
+    /// Open (or create) a game database at the given path and apply all migrations. A save this
+    /// build cannot migrate safely is refused untouched, as [`GameDatabase::open_save`] refuses it.
     pub fn open(path: &Path) -> Result<Self, String> {
         debug!("[game_db] opening database at {:?}", path);
-        let mut conn = Connection::open(path).map_err(|e| {
+        let conn = Connection::open(path).map_err(|e| {
             error!("[game_db] failed to open database at {:?}: {}", path, e);
             GAME_DATABASE_OPEN_FAILED.to_string()
         })?;
-
-        let version = conn
+        let version: i64 = conn
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .map_err(|_| GAME_DATABASE_SCHEMA_VERSION_READ_FAILED.to_string())?;
-        mark_missing_weak_foot(&conn, version)
-            .map_err(|_| GAME_DATABASE_MIGRATION_FAILED.to_string())?;
+        // Only a migration can lose what the tables hold beyond their version, and every save of
+        // the game comes through here: one already at the latest is spared the check.
+        if let Some(older) = usize::try_from(version)
+            .ok()
+            .filter(|version| *version < MIGRATION_COUNT)
+        {
+            verify_layout_matches_version(&conn, older, path).map_err(|error| error.i18n_key())?;
+        }
+        Self::upgraded(conn, path)
+    }
 
-        let migrations = all_migrations();
-        migrations.to_latest(&mut conn).map_err(|e| {
-            error!("[game_db] migration failed for {:?}: {}", path, e);
-            GAME_DATABASE_MIGRATION_FAILED.to_string()
+    /// Open a throwaway copy of a save and apply all migrations, even when its tables contradict
+    /// its version: a listing still shows a save this build refuses to load. Never for a save the
+    /// player keeps, which this can strip of what no migration knows.
+    pub(crate) fn open_throwaway_copy(copy: &Path) -> Result<Self, String> {
+        let conn = Connection::open(copy).map_err(|e| {
+            error!("[game_db] failed to open the copy at {:?}: {}", copy, e);
+            GAME_DATABASE_OPEN_FAILED.to_string()
         })?;
+        Self::upgraded(conn, copy)
+    }
 
-        crate::league_stats_upgrade::backfill(&conn)?;
+    fn upgraded(mut conn: Connection, path: &Path) -> Result<Self, String> {
+        upgrade(&mut conn).map_err(|e| {
+            error!("[game_db] migration failed for {:?}: {}", path, e);
+            match upgrade_failure(&e) {
+                SaveLoadError::DiskFull => SaveLoadError::DiskFull.i18n_key(),
+                _ => GAME_DATABASE_MIGRATION_FAILED.to_string(),
+            }
+        })?;
         info!("[game_db] database ready at {:?}", path);
         Ok(Self {
             conn,
@@ -131,17 +192,11 @@ impl GameDatabase {
     /// by the save-loading path; other callers use [`GameDatabase::open`].
     pub fn open_save(path: &Path) -> Result<Self, SaveLoadError> {
         debug!("[game_db] opening save at {:?}", path);
-        let (mut conn, save_version) = open_unmigrated_save(path)?;
-
-        mark_missing_weak_foot(&conn, save_version).map_err(|_| SaveLoadError::Corrupted)?;
-
-        let migrations = all_migrations();
-        migrations.to_latest(&mut conn).map_err(|e| {
+        let mut conn = open_unmigrated_save(path)?;
+        upgrade(&mut conn).map_err(|e| {
             error!("[game_db] migration failed for save {:?}: {}", path, e);
-            SaveLoadError::Corrupted
+            upgrade_failure(&e)
         })?;
-
-        crate::league_stats_upgrade::backfill(&conn).map_err(|_| SaveLoadError::Corrupted)?;
         info!("[game_db] save ready at {:?}", path);
         Ok(Self {
             conn,
@@ -157,14 +212,37 @@ impl GameDatabase {
             GAME_DATABASE_OPEN_FAILED.to_string()
         })?;
 
-        let migrations = all_migrations();
-        migrations.to_latest(&mut conn).map_err(|e| {
+        upgrade(&mut conn).map_err(|e| {
             error!("[game_db] migration failed for in-memory db: {}", e);
             GAME_DATABASE_MIGRATION_FAILED.to_string()
         })?;
 
-        crate::league_stats_upgrade::backfill(&conn)?;
         Ok(Self { conn, path: None })
+    }
+
+    /// Shrink a file that is at least a quarter free space, as a migration that rewrites a large
+    /// table leaves it: every save reads the whole file for its checksum, free space included.
+    ///
+    /// For the load of a career, once: a file that could not be shrunk (it needs disk space of its
+    /// own) stays as it is, whole and usable, and trying again at every save would cost seconds
+    /// each time for nothing. The failure is logged and the next load tries again.
+    ///
+    /// It cannot be part of the migration, since SQLite only does this outside a transaction.
+    pub fn reclaim_free_space(&self) {
+        let pages = |pragma: &str| {
+            self.conn
+                .pragma_query_value(None, pragma, |row| row.get::<_, i64>(0))
+        };
+        let (Ok(free), Ok(all)) = (pages("freelist_count"), pages("page_count")) else {
+            return;
+        };
+        if !is_worth_reclaiming(free, all) {
+            return;
+        }
+        match self.conn.execute_batch("VACUUM") {
+            Ok(()) => info!("[game_db] reclaimed {free} free pages of {all}"),
+            Err(e) => error!("[game_db] could not reclaim {free} free pages of {all}: {e}"),
+        }
     }
 
     /// Get a reference to the underlying connection (for repositories).
@@ -209,6 +287,8 @@ impl GameDatabase {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::migrations::MIGRATIONS;
+    use rusqlite_migration::{M, Migrations};
 
     #[test]
     fn test_open_in_memory() {
@@ -343,12 +423,260 @@ mod tests {
         assert!(db.validate_schema().unwrap());
     }
 
+    /// Given a file of 4,099 pages, whose quarter is not a whole number of pages
+    /// When 1,024 of them are free, just under a quarter, and then one more
+    /// Then only the second is worth shrinking; an exact quarter is too, and a small file never is.
+    #[test]
+    fn only_a_file_at_least_a_quarter_free_is_worth_shrinking() {
+        assert!(!is_worth_reclaiming(1_024, 4_099));
+        assert!(is_worth_reclaiming(1_025, 4_099));
+        assert!(is_worth_reclaiming(1_024, 4_096));
+        assert!(!is_worth_reclaiming(1_023, 1_023));
+    }
+
     fn save_claiming_version(dir: &Path, claimed: usize, extra_sql: &str) -> PathBuf {
         let path = dir.join(format!("claims-{claimed}.db"));
         let mut conn = Connection::open(&path).unwrap();
         all_migrations().to_version(&mut conn, claimed).unwrap();
         conn.execute_batch(extra_sql).unwrap();
         path
+    }
+
+    /// The version of a save written before the migration in `file`.
+    fn version_before(file: &str) -> usize {
+        MIGRATIONS
+            .iter()
+            .position(|(name, _)| *name == file)
+            .expect("a registered migration")
+    }
+
+    fn page_count(conn: &Connection) -> i64 {
+        conn.pragma_query_value(None, "page_count", |row| row.get(0))
+            .unwrap()
+    }
+
+    /// The save at `path` on a disk where it can take `pages` pages and no more.
+    fn with_room_for(path: &Path, pages: i64) -> Connection {
+        let conn = Connection::open(path).unwrap();
+        conn.pragma_update(None, "max_page_count", pages).unwrap();
+        conn
+    }
+
+    /// What the migrations' SQL makes of the save at `path`, without what follows it: how a build
+    /// that stopped there left a save.
+    fn migrated_by_sql_alone(path: &Path) -> PathBuf {
+        let migrated = path.with_extension("sql-alone.db");
+        std::fs::copy(path, &migrated).unwrap();
+        let sql_alone = MIGRATIONS.iter().map(|(_, sql)| M::up(sql)).collect();
+        Migrations::new(sql_alone)
+            .to_latest(&mut Connection::open(&migrated).unwrap())
+            .unwrap();
+        migrated
+    }
+
+    fn assert_told_the_disk_is_full(mut conn: Connection) {
+        let error = upgrade(&mut conn).expect_err("there is no room");
+        assert_eq!(upgrade_failure(&error), SaveLoadError::DiskFull, "{error}");
+    }
+
+    /// Given an older save and a disk with no room for its migration
+    /// When it is migrated
+    /// Then the player is told the disk is full, not that the save is corrupted.
+    #[test]
+    fn a_full_disk_is_not_a_corrupted_save() {
+        let dir = tempfile::tempdir().unwrap();
+        // The migration that needs room, whatever is added after it: one that only adds a column
+        // needs none.
+        let before_the_move = version_before("v071_compact_match_stats.sql");
+        let path = save_claiming_version(dir.path(), before_the_move, "VACUUM");
+        let pages = page_count(&Connection::open(&path).unwrap());
+
+        assert_told_the_disk_is_full(with_room_for(&path, pages));
+    }
+
+    /// Given a save from before weak feet were kept, and a disk that fills up during its upgrade
+    /// When the upgrade fails
+    /// Then the file is byte for byte what it was, with no note left that its weak feet are missing.
+    #[test]
+    fn a_full_disk_leaves_no_weak_foot_note_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = save_claiming_version(dir.path(), 10, "VACUUM");
+        let before = std::fs::read(&path).unwrap();
+        // One page more than it has: the note alone would fit.
+        let pages = page_count(&Connection::open(&path).unwrap()) + 1;
+
+        assert_told_the_disk_is_full(with_room_for(&path, pages));
+
+        assert!(std::fs::read(&path).unwrap() == before, "the file changed");
+    }
+
+    /// A save from before a player's league matches were split by competition, with a league and
+    /// enough players for the split to need room of its own.
+    fn save_with_unsplit_league_stats(dir: &Path) -> PathBuf {
+        save_with_unsplit_players(dir, 3000)
+    }
+
+    fn save_with_unsplit_players(dir: &Path, players: usize) -> PathBuf {
+        let rows = r#"INSERT INTO competitions (id, name, season, participant_ids_json, standings_json)
+                VALUES ('division', 'Division', 2025, '["club"]',
+                    '[{"team_id":"club","played":10,"won":5,"drawn":1,"lost":4,"goals_for":15,"goals_against":12,"points":16}]');
+            INSERT INTO players (id, match_name, full_name, date_of_birth, nationality, position,
+                attributes, team_id, league_stats)
+            WITH RECURSIVE number (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM number WHERE n < @PLAYERS)
+            SELECT 'p' || n, 'P', 'Player', '2000-01-01', 'ENG', 'Forward', '{}', 'club',
+                '{"goals":10}' FROM number;
+            VACUUM;"#;
+        save_claiming_version(
+            dir,
+            version_before("v066_player_competition_stats.sql"),
+            &rows.replace("@PLAYERS", &players.to_string()),
+        )
+    }
+
+    fn players_with_their_league_goals(save: &GameDatabase) -> i64 {
+        save.conn()
+            .query_row(
+                "SELECT COUNT(*) FROM players
+                 WHERE json_extract(league_stats_by_competition, '$.division.goals') = 10",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap()
+    }
+
+    /// Given a v65 save, and a disk with room for the new tables but not for what fills them in
+    /// When the upgrade fails after the last migration has run
+    /// Then the player is told the disk is full, the file is byte for byte what it was, and it
+    ///      opens with every league total once there is room.
+    #[test]
+    fn a_disk_that_fills_up_after_the_last_migration_leaves_the_save_as_it_was() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = save_with_unsplit_league_stats(dir.path());
+        let before = std::fs::read(&path).unwrap();
+        let pages = page_count(&Connection::open(migrated_by_sql_alone(&path)).unwrap());
+
+        assert_told_the_disk_is_full(with_room_for(&path, pages));
+
+        assert!(std::fs::read(&path).unwrap() == before, "the file changed");
+        let save = GameDatabase::open_save(&path).expect("it opens with room again");
+        assert_eq!(players_with_their_league_goals(&save), 3000);
+    }
+
+    /// Given a save an older build brought to the latest tables without filling them in, and a disk
+    ///       with no room to do it now
+    /// When it is upgraded
+    /// Then the player is told the disk is full, and the file is byte for byte what it was.
+    #[test]
+    fn a_full_disk_leaves_a_half_upgraded_save_as_it_was() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = migrated_by_sql_alone(&save_with_unsplit_league_stats(dir.path()));
+        let before = std::fs::read(&path).unwrap();
+        let pages = page_count(&Connection::open(&path).unwrap());
+
+        assert_told_the_disk_is_full(with_room_for(&path, pages));
+
+        assert!(std::fs::read(&path).unwrap() == before, "the file changed");
+    }
+
+    /// Opens an older save with the cells `broken` makes unreadable, on a disk that has no room for
+    /// the one in `refused_column` as it is set aside, which makes SQLite undo the whole upgrade by
+    /// itself. The player is to be told the disk is full, and the file to be byte for byte what it
+    /// was.
+    fn assert_undone_upgrade_changes_nothing(broken: &str, refused_column: &str) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = save_with_unsplit_league_stats(dir.path());
+        Connection::open(&path)
+            .unwrap()
+            .execute_batch(&format!(
+                "{broken};
+                 CREATE TRIGGER no_room BEFORE INSERT ON unreadable_records
+                 WHEN NEW.column_name = '{refused_column}'
+                 BEGIN SELECT RAISE(ROLLBACK, 'no room'); END;"
+            ))
+            .unwrap();
+        let before = std::fs::read(&path).unwrap();
+
+        assert_eq!(
+            GameDatabase::open_save(&path).err(),
+            Some(SaveLoadError::DiskFull)
+        );
+
+        assert!(std::fs::read(&path).unwrap() == before, "the file changed");
+    }
+
+    /// Given an older save with a cell that does not read, and no room to set it aside
+    /// When it is opened
+    /// Then the undone upgrade is noticed, and nothing changes.
+    #[test]
+    fn an_upgrade_undone_by_sqlite_itself_is_noticed() {
+        assert_undone_upgrade_changes_nothing(
+            "UPDATE players SET league_stats = 'broken' WHERE id = 'p1'",
+            "league_stats",
+        );
+    }
+
+    /// Given an older save where two cells of a player do not read, and room for the second only
+    /// When it is opened
+    /// Then the second is not set aside in the file that was to stay as it was.
+    #[test]
+    fn a_players_next_unreadable_cell_is_not_kept_after_an_undone_upgrade() {
+        assert_undone_upgrade_changes_nothing(
+            "UPDATE players SET league_stats = 'broken', stats = 'broken' WHERE id = 'p1'",
+            "league_stats",
+        );
+    }
+
+    /// Given an older save where two cells of a competition do not read, and room for the second
+    ///       only
+    /// When it is opened
+    /// Then the second is not set aside in the file that was to stay as it was.
+    #[test]
+    fn a_competitions_next_unreadable_cell_is_not_kept_after_an_undone_upgrade() {
+        assert_undone_upgrade_changes_nothing(
+            "UPDATE competitions SET rules_json = 'broken', groups_json = 'broken'",
+            "rules_json",
+        );
+    }
+
+    /// Given an older save, and a system that refuses to let its file grow (a limit on the size of
+    ///       files stands in for a full disk: `max_page_count` stops SQLite before it writes)
+    /// When its upgrade fails halfway through writing the file
+    /// Then the file is byte for byte what it was and no journal is left beside it, with nobody
+    ///      having opened it again.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_write_the_system_refuses_leaves_the_file_as_it_was() {
+        const SAVE: &str = "OFM_TEST_SAVE_THAT_CANNOT_GROW";
+        // The limit is on a whole process, so the test runs itself again under one.
+        if let Some(path) = std::env::var_os(SAVE) {
+            assert!(GameDatabase::open_save(Path::new(&path)).is_err());
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        // Far more than SQLite keeps in memory, so that it writes to the file, and is refused,
+        // before the commit: a refused commit it undoes by itself.
+        let path = save_with_unsplit_players(dir.path(), 30_000);
+        let before = std::fs::read(&path).unwrap();
+        // In blocks of 512 bytes, with room for a journal of every page.
+        let limit = before.len() / 512 + 128;
+
+        let limited = std::process::Command::new("sh")
+            .arg("-c")
+            .arg(format!("trap '' XFSZ; ulimit -f {limit}; exec \"$@\""))
+            .arg("sh")
+            .arg(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "game_database::tests::a_write_the_system_refuses_leaves_the_file_as_it_was",
+            ])
+            .env(SAVE, &path)
+            .output()
+            .unwrap();
+
+        let output = String::from_utf8_lossy(&limited.stdout);
+        assert!(output.contains("1 passed"), "{output}");
+        assert!(!crate::save_copy::sidecar(&path, "-journal").exists());
+        assert!(std::fs::read(&path).unwrap() == before, "the file changed");
     }
 
     /// Given a save whose tables are exactly what its version says
@@ -429,6 +757,38 @@ mod tests {
         let path = save_claiming_version(dir.path(), 43, "CREATE TABLE cash_journal (id INTEGER);");
 
         assert_refused_naming(&path, "cash_journal");
+    }
+
+    /// Given a save at v14 that already holds a `player_match_stats` of its own making, a table v15
+    ///       creates and v71 removes
+    /// When it is opened
+    /// Then it is refused as an incompatible layout: a table is still the migrations' own after one
+    ///      of them removes it.
+    #[test]
+    fn open_save_refuses_a_table_a_later_migration_creates_and_another_removes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = save_claiming_version(
+            dir.path(),
+            14,
+            "CREATE TABLE player_match_stats (id INTEGER);",
+        );
+
+        assert_refused_naming(&path, "player_match_stats");
+    }
+
+    /// Given a save that claims the compact tables and still holds the ones they replaced
+    /// When it is opened
+    /// Then it is refused, rather than loaded with whichever history the compact tables hold.
+    #[test]
+    fn open_save_refuses_a_current_save_that_still_holds_a_removed_table() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = save_claiming_version(
+            dir.path(),
+            MIGRATION_COUNT,
+            "CREATE TABLE team_match_stats (id INTEGER);",
+        );
+
+        assert_refused_naming(&path, "team_match_stats");
     }
 
     /// Given an honest save with a generated (hidden) column added to one of its tables
