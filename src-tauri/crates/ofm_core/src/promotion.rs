@@ -31,9 +31,11 @@ pub(crate) enum Direction {
 }
 
 impl Direction {
-    /// Lower priority numbers rank higher. A berth breaks a tie in favour of its winner.
-    pub(crate) fn between(from_priority: u32, to_priority: u32, via_berth: bool) -> Self {
-        if to_priority < from_priority || (to_priority == from_priority && via_berth) {
+    pub(crate) fn between(from: &League, to: &League, ranked: &[(usize, &League)]) -> Self {
+        let higher = ranked
+            .iter()
+            .find(|(_, league)| league.id == from.id || league.id == to.id);
+        if higher.is_some_and(|(_, league)| league.id == to.id) {
             Self::Up
         } else {
             Self::Down

@@ -18,6 +18,54 @@ const ERR_YOUTH_SEARCH_ALREADY_ACTIVE: &str = "be.error.scouting.youthSearchAlre
 const ERR_YOUTH_ASSIGNMENT_NOT_FOUND: &str = "be.error.scouting.youthAssignmentNotFound";
 const ERR_SCOUT_ALREADY_ASSIGNED_TO_SEARCH: &str = "be.error.scouting.scoutAlreadyAssignedToSearch";
 
+const INVALID_YOUTH_SCOUTING_REGION_ERROR: &str = "be.error.transfers.invalidYouthScoutingRegion";
+const INVALID_YOUTH_SCOUTING_OBJECTIVE_ERROR: &str =
+    "be.error.transfers.invalidYouthScoutingObjective";
+const INVALID_YOUTH_SCOUTING_TARGET_POSITION_ERROR: &str =
+    "be.error.transfers.invalidYouthScoutingTargetPosition";
+
+/// A missing or empty region means `Domestic`. The only other accepted name is `International`.
+pub fn parse_youth_region(value: Option<&str>) -> Result<YouthScoutingRegion, String> {
+    match value {
+        None | Some("") | Some("Domestic") => Ok(YouthScoutingRegion::Domestic),
+        Some("International") => Ok(YouthScoutingRegion::International),
+        Some(_) => Err(INVALID_YOUTH_SCOUTING_REGION_ERROR.to_string()),
+    }
+}
+
+/// A missing or empty objective means `Balanced`. Agents may send `Potential` for
+/// `HighPotential` or `Immediate` for `ReadySoon`.
+pub fn parse_youth_objective(value: Option<&str>) -> Result<YouthScoutingObjective, String> {
+    match value {
+        None | Some("") | Some("Balanced") => Ok(YouthScoutingObjective::Balanced),
+        Some("HighPotential" | "Potential") => Ok(YouthScoutingObjective::HighPotential),
+        Some("ReadySoon" | "Immediate") => Ok(YouthScoutingObjective::ReadySoon),
+        Some(_) => Err(INVALID_YOUTH_SCOUTING_OBJECTIVE_ERROR.to_string()),
+    }
+}
+
+/// The position group a youth search looks for. The screen sends the group's name; an agent may
+/// also send a position code, in any case.
+pub fn parse_youth_target_position(value: Option<&str>) -> Result<Option<Position>, String> {
+    let Some(value) = value.filter(|value| !value.is_empty()) else {
+        return Ok(None);
+    };
+    let position = match value.to_uppercase().as_str() {
+        "GK" | "GOALKEEPER" => Position::Goalkeeper,
+        "DF" | "DEFENDER" | "CB" | "LCB" | "RCB" | "LB" | "RB" | "LWB" | "RWB" => {
+            Position::Defender
+        }
+        "MF" | "MIDFIELDER" | "DM" | "CDM" | "CM" | "LCM" | "RCM" | "AM" | "CAM" | "LM" | "RM" => {
+            Position::Midfielder
+        }
+        "FW" | "FORWARD" | "ST" | "CF" | "LS" | "RS" | "LW" | "RW" | "LF" | "RF" => {
+            Position::Forward
+        }
+        _ => return Err(INVALID_YOUTH_SCOUTING_TARGET_POSITION_ERROR.to_string()),
+    };
+    Ok(Some(position))
+}
+
 fn scouting_error_with_params(key: &str, params: &[(&str, String)]) -> String {
     if params.is_empty() {
         return key.to_string();
@@ -1226,6 +1274,74 @@ mod tests {
     use super::build_scout_report;
     use domain::message::{ActionType, MessageCategory, MessagePriority};
     use domain::player::{PlayerAttributes, Position};
+
+    /// Given a youth search, when the region is unknown, then its own error is returned.
+    #[test]
+    fn an_unknown_youth_search_region_is_refused() {
+        let result = super::parse_youth_region(Some("Intergalactic"));
+
+        assert_eq!(
+            result.unwrap_err(),
+            super::INVALID_YOUTH_SCOUTING_REGION_ERROR
+        );
+    }
+
+    /// Given a youth search, when the objective is unknown, then its own error is returned.
+    #[test]
+    fn an_unknown_youth_search_objective_is_refused() {
+        let result = super::parse_youth_objective(Some("WonderkidOnly"));
+
+        assert_eq!(
+            result.unwrap_err(),
+            super::INVALID_YOUTH_SCOUTING_OBJECTIVE_ERROR
+        );
+    }
+
+    /// Given a youth search, when the target position is unknown, then its own error is returned.
+    #[test]
+    fn an_unknown_youth_search_target_position_is_refused() {
+        let result = super::parse_youth_target_position(Some("Sweeper"));
+
+        assert_eq!(
+            result.unwrap_err(),
+            super::INVALID_YOUTH_SCOUTING_TARGET_POSITION_ERROR
+        );
+    }
+
+    /// Given the shorthands an agent may send
+    /// When they are read by the parser the screen uses too
+    /// Then each names the option it always did
+    #[test]
+    fn the_shorthands_an_agent_sends_name_the_same_options() {
+        assert_eq!(
+            super::parse_youth_objective(Some("Potential")),
+            Ok(super::YouthScoutingObjective::HighPotential)
+        );
+        assert_eq!(
+            super::parse_youth_objective(Some("Immediate")),
+            Ok(super::YouthScoutingObjective::ReadySoon)
+        );
+        for (code, position) in [
+            ("gk", Position::Goalkeeper),
+            ("LWB", Position::Defender),
+            ("cam", Position::Midfielder),
+            ("ST", Position::Forward),
+        ] {
+            assert_eq!(
+                super::parse_youth_target_position(Some(code)),
+                Ok(Some(position)),
+                "{code}"
+            );
+        }
+    }
+
+    /// Given a youth search, when the full goalkeeper name is sent, then the search targets keepers.
+    #[test]
+    fn a_search_accepts_the_full_goalkeeper_name() {
+        let result = super::parse_youth_target_position(Some("Goalkeeper"));
+
+        assert_eq!(result.unwrap(), Some(Position::Goalkeeper));
+    }
 
     fn sample_attrs() -> PlayerAttributes {
         PlayerAttributes {

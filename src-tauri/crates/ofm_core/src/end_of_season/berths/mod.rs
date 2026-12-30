@@ -12,14 +12,8 @@ mod pyramid;
 #[cfg(test)]
 mod test_support;
 
-/// Which of two tiers ranks first: the lower `priority` number, and on a tie the lower id. Never the
-/// order the competitions happen to be listed in, which a save does not preserve (#635, #1381): this
-/// is the one rule every "most prestigious tier" choice in the berth code goes through.
-fn tier_rank(priority: u32, id: &str) -> (u32, &str) {
-    (priority, id)
-}
-
 use crate::promotion::{DivisionPlan, TableZones, apply_plan};
+use crate::world::ladder::division_order;
 use domain::league::League;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -35,9 +29,10 @@ fn divisions(competitions: &[League]) -> Vec<DivisionPlan> {
 
 fn division_changes(competitions: &[League], timing: Timing) -> Vec<DivisionPlan> {
     let mut plan = divisions(competitions);
-    let fields = domestic::domestic_fields(competitions, &plan);
-    pyramid::plan_pyramid(competitions, &mut plan, timing);
-    domestic::plan_domestic_berths(competitions, &mut plan, &fields, timing);
+    let ranked = division_order(competitions);
+    let fields = domestic::domestic_fields(competitions, &plan, &ranked);
+    pyramid::plan_pyramid(competitions, &mut plan, timing, &ranked);
+    domestic::plan_domestic_berths(competitions, &mut plan, &fields, timing, &ranked);
     plan
 }
 

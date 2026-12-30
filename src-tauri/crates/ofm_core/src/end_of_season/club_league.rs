@@ -25,10 +25,17 @@ pub fn club_league_table<'a>(game: &'a Game, club_id: &str) -> Option<&'a League
 
 /// The same league selection for save upgrades, before a whole game has been loaded.
 pub fn club_league_table_in<'a>(competitions: &'a [League], club_id: &str) -> Option<&'a League> {
+    let order = std::cell::OnceCell::new();
+    let rank = |league: &League| {
+        order
+            .get_or_init(|| crate::world::ladder::division_order(competitions))
+            .iter()
+            .position(|(_, table)| table.id == league.id)
+    };
     club_league_tables(competitions, club_id).max_by(|left, right| {
         division_finished_on(left)
             .cmp(&division_finished_on(right))
-            .then_with(|| right.priority.cmp(&left.priority))
+            .then_with(|| rank(right).cmp(&rank(left)))
     })
 }
 

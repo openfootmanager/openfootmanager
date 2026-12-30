@@ -3018,10 +3018,12 @@
         "playerNotOnBench": "O jogador não está no banco",
         "playerNotInStartingXi": "O jogador não está no onze inicial",
         "pressConferenceAlreadyHeld": "Já deste uma conferência de imprensa sobre este jogo",
+        "unknownPressAnswer": "Resposta desconhecida na conferência de imprensa",
         "pressQuestionAnsweredTwice": "Cada pergunta da conferência de imprensa só pode ser respondida uma vez",
         "noCompletedMatch": "Não foi encontrado nenhum jogo disputado pela tua equipa"
       },
       "teamTalk": {
+        "unknownTone": "Tom desconhecido para a palestra à equipa",
         "notAtABreak": "A palestra à equipa só pode ser feita ao intervalo ou depois do jogo.",
         "alreadyGiven": "Já deste a palestra à equipa para este momento."
       },
