@@ -833,16 +833,27 @@ impl SaveManager {
         self.ensure_save_index_ready()?;
 
         let entry = self.career_opened(save_id)?;
-        let db_path = self.file_of(&entry)?;
-        let db = GameDatabase::open(&db_path)?;
+        self.stats_in(&entry)
+    }
+
+    fn stats_in(&self, entry: &SaveEntry) -> Result<StatsState, String> {
+        let db = GameDatabase::open(&self.file_of(entry)?)?;
         GamePersistenceReader::read_stats_state(&db)
     }
 
-    /// Load a Game from a save database.
-    pub fn load_game(&mut self, save_id: &str) -> Result<Game, String> {
+    /// Load a career: its game and its statistics, from the one file listed for it. That file is
+    /// the one it is saved to from here on, but only once both are read: until then the career in
+    /// play is still the one from before.
+    pub fn load_career(&mut self, save_id: &str) -> Result<(Game, StatsState), String> {
         let (game, entry) = self.read_career(save_id)?;
+        let stats = self.stats_in(&entry)?;
         self.opened.insert(save_id.to_string(), entry);
-        Ok(game)
+        Ok((game, stats))
+    }
+
+    /// [`Self::load_career`], for a caller with no use for the statistics.
+    pub fn load_game(&mut self, save_id: &str) -> Result<Game, String> {
+        self.load_career(save_id).map(|(game, _)| game)
     }
 
     /// The listed career `save_id`, upgraded and repaired, with the entry it was read from.
