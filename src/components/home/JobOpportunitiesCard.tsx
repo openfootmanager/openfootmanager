@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
 import { useTranslation } from "react-i18next";
 import { Briefcase, Star, MapPin, RefreshCw } from "lucide-react";
@@ -38,6 +38,19 @@ export default function JobOpportunitiesCard({
   const teamId = gameState.manager?.team_id ?? null;
   const currentClubName = getTeamName(gameState.teams, teamId, t);
   const hireFromCard = useRef<string | null>(null);
+  const latestRequest = useRef(0);
+
+  // A slow answer to an earlier request must not bring back a list from before a hire.
+  const loadJobs = useCallback(async () => {
+    latestRequest.current += 1;
+    const request = latestRequest.current;
+    try {
+      const result = await getAvailableJobs();
+      if (request === latestRequest.current) setJobs(result);
+    } finally {
+      if (request === latestRequest.current) setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     // A hire from this card already refreshes the list in submitApplication.
@@ -46,21 +59,10 @@ export default function JobOpportunitiesCard({
       setLoading(false);
       return;
     }
-    let cancelled = false;
     setFeedback(null);
     setLoading(true);
-    getAvailableJobs()
-      .then((result) => {
-        if (!cancelled) setJobs(result);
-      })
-      .catch((err) => console.error("Failed to fetch jobs:", err))
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [currentDate, teamId]);
+    loadJobs().catch((err) => console.error("Failed to fetch jobs:", err));
+  }, [currentDate, teamId, loadJobs]);
 
   const submitApplication = async (job: JobOpportunity) => {
     setApplyingTo(job.team_id);
@@ -81,7 +83,7 @@ export default function JobOpportunitiesCard({
         );
         // A switch changes which clubs count as a step up.
         refreshing = true;
-        setJobs(await getAvailableJobs());
+        await loadJobs();
       } else if (response.result === "same_team") {
         setFeedback({
           type: "error",
@@ -124,12 +126,9 @@ export default function JobOpportunitiesCard({
   const handleRefresh = async () => {
     setLoading(true);
     try {
-      const result = await getAvailableJobs();
-      setJobs(result);
+      await loadJobs();
     } catch (err) {
       console.error("Failed to refresh jobs:", err);
-    } finally {
-      setLoading(false);
     }
   };
 

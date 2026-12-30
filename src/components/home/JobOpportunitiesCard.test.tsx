@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import i18n, { i18nReady } from "../../i18n";
@@ -252,6 +252,35 @@ describe("JobOpportunitiesCard", () => {
     rerender(card(nextDay));
 
     expect(await screen.findByText("Bigger FC")).toBeInTheDocument();
+  });
+
+  /** Given a refresh still loading when I am hired, when its old list arrives last, then the new one stays. */
+  it("ignores a refresh from before the hire", async () => {
+    const job = (team_id: string, team_name: string) => ({
+      team_id,
+      team_name,
+      city: "Newville",
+      reputation: 480,
+      last_league_position: 7,
+    });
+    const hiredGame = createGameState();
+    hiredGame.manager.team_id = "team2";
+    let oldList = (_: unknown) => {};
+    getAvailableJobsMock
+      .mockResolvedValueOnce([job("team2", "New FC")])
+      .mockReturnValueOnce(new Promise((resolve) => (oldList = resolve)))
+      .mockResolvedValueOnce([job("team3", "Bigger FC")]);
+    applyForJobMock.mockResolvedValue({ result: "hired", game: hiredGame });
+    render(<JobOpportunitiesCard gameState={createGameState()} onGameUpdate={vi.fn()} />);
+    const apply = await screen.findByRole("button", { name: "Apply" });
+    fireEvent.click(screen.getByRole("button", { name: "Check for new positions" }));
+    fireEvent.click(apply);
+    expect(await screen.findByText("Bigger FC")).toBeInTheDocument();
+
+    await act(async () => oldList([job("team2", "New FC")]));
+
+    expect(screen.getByText("Bigger FC")).toBeInTheDocument();
+    expect(screen.queryByText("New FC")).not.toBeInTheDocument();
   });
 
   it("shows a failure message and refreshes jobs when rejected", async () => {
