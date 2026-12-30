@@ -329,7 +329,7 @@
       "groupCount": "{{on}} / {{total}}",
       "groupSimulated": "已关注 {{on}} / {{total}}",
       "needOne": "请至少开启一项赛事。",
-      "summary": "关注 {{regions}} 个地区 · {{competitions}} 项赛事",
+      "summary": "地区：{{regions}} · 关注的赛事：{{competitions}}",
       "clubs": "关注的地区内共有 {{clubs}} 家俱乐部",
       "apply": "应用"
     },

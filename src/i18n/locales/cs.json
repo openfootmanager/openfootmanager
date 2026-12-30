@@ -329,7 +329,7 @@
       "groupCount": "{{on}} z {{total}}",
       "groupSimulated": "Sledováno {{on}} z {{total}}",
       "needOne": "Zapněte alespoň jednu soutěž.",
-      "summary": "Regionů: {{regions}} · sledovaných soutěží: {{competitions}}",
+      "summary": "Regiony: {{regions}} · Sledované soutěže: {{competitions}}",
       "clubs": "Klubů ve sledovaných regionech: {{clubs}}",
       "apply": "Použít"
     },

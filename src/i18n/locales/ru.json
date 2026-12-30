@@ -329,7 +329,7 @@
       "groupCount": "{{on}} из {{total}}",
       "groupSimulated": "Отслеживается {{on}} из {{total}}",
       "needOne": "Включите хотя бы один турнир.",
-      "summary": "Регионов: {{regions}} · отслеживаемых турниров: {{competitions}}",
+      "summary": "Регионы: {{regions}} · Отслеживаемые турниры: {{competitions}}",
       "clubs": "Клубов в отслеживаемых регионах: {{clubs}}",
       "apply": "Применить"
     },

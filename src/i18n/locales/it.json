@@ -348,7 +348,7 @@
       "groupCount": "{{on}} di {{total}}",
       "groupSimulated": "{{on}} di {{total}} seguite",
       "needOne": "Attiva almeno una competizione.",
-      "summary": "{{regions}} regioni · {{competitions}} competizioni seguite",
+      "summary": "Regioni: {{regions}} · Competizioni seguite: {{competitions}}",
       "clubs": "{{clubs}} club nelle regioni che segui",
       "apply": "Applica"
     },

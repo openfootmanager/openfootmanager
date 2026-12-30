@@ -329,7 +329,7 @@
       "groupCount": "{{on}} dari {{total}}",
       "groupSimulated": "{{on}} dari {{total}} diikuti",
       "needOne": "Aktifkan setidaknya satu kompetisi.",
-      "summary": "{{regions}} wilayah · {{competitions}} kompetisi diikuti",
+      "summary": "Wilayah: {{regions}} · Kompetisi yang diikuti: {{competitions}}",
       "clubs": "{{clubs}} klub di wilayah yang kamu ikuti",
       "apply": "Terapkan"
     },

@@ -329,7 +329,7 @@
       "groupCount": "{{on}} / {{total}}",
       "groupSimulated": "{{total}} içinden {{on}} takip ediliyor",
       "needOne": "En az bir turnuvayı açın.",
-      "summary": "{{regions}} bölge · {{competitions}} turnuva takip ediliyor",
+      "summary": "Bölge: {{regions}} · Takip edilen turnuva: {{competitions}}",
       "clubs": "Takip edilen bölgelerde {{clubs}} kulüp",
       "apply": "Uygula"
     },

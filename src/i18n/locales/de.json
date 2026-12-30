@@ -329,7 +329,7 @@
       "groupCount": "{{on}} von {{total}}",
       "groupSimulated": "{{on}} von {{total}} verfolgt",
       "needOne": "Schalte mindestens einen Wettbewerb ein.",
-      "summary": "{{regions}} Regionen · {{competitions}} Wettbewerbe verfolgt",
+      "summary": "Regionen: {{regions}} · Verfolgte Wettbewerbe: {{competitions}}",
       "clubs": "{{clubs}} Vereine in den verfolgten Regionen",
       "apply": "Übernehmen"
     },

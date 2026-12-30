@@ -329,7 +329,7 @@
       "groupCount": "{{on}} of {{total}}",
       "groupSimulated": "{{on}} of {{total}} followed",
       "needOne": "Switch on at least one competition.",
-      "summary": "{{regions}} regions · {{competitions}} competitions followed",
+      "summary": "Regions: {{regions}} · Competitions followed: {{competitions}}",
       "clubs": "{{clubs}} clubs in the regions you follow",
       "apply": "Apply"
     },
