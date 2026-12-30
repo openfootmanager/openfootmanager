@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { GameStateData, PlayerData } from "../../store/gameStore";
+import type { GameStateData, GamePlayerData } from "../../store/gameStore";
 import type { PlayersPageQuery } from "../../services/playersService";
 import { usePlayersPage } from "../../hooks/usePlayersPage";
 import { getErrorMessage, resolveTranslatedErrorMessage } from "../../utils/errorMessage";
@@ -149,7 +149,7 @@ export default function ScoutingTab({
   );
   const scoutablePlayers = (scoutableSlice?.items ?? [])
     .map((summary) => playersById.get(summary.id))
-    .filter((player): player is PlayerData => player !== undefined);
+    .filter((player): player is GamePlayerData => player !== undefined);
   const totalScoutable = scoutableSlice?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(totalScoutable / SCOUTING_PAGE_SIZE));
   const safePage = Math.min(scoutableQuery.page, totalPages) - 1;

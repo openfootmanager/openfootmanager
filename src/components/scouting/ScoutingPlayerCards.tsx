@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { calcAge, formatVal } from "../../lib/helpers";
 import { naturalPositionOf } from "../../lib/positions";
-import type { PlayerData, TeamData } from "../../store/gameStore";
+import type { GamePlayerData, TeamData } from "../../store/gameStore";
 import ContextMenu, { type ContextMenuItem } from "../ContextMenu";
 import PlayerCard from "../PlayerCard";
 import { CardGrid } from "../ui";
@@ -47,12 +47,12 @@ export function ScoutAction({
 }
 
 interface ScoutingPlayerCardsProps {
-  players: PlayerData[];
+  players: GamePlayerData[];
   teams: TeamData[];
   alreadyScoutingIds: Set<string>;
   availableScoutCount: number;
   sendingPlayerId: string | null;
-  contextItemsFor: (player: PlayerData) => ContextMenuItem[];
+  contextItemsFor: (player: GamePlayerData) => ContextMenuItem[];
   onSelectPlayer?: (id: string) => void;
   onSelectTeam?: (id: string) => void;
   onSendScout: (playerId: string) => void;
