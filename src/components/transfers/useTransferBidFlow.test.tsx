@@ -6,6 +6,7 @@ import type { GameStateData, PlayerData, TeamData } from "../../store/gameStore"
 import {
   type BidNegotiationStatusData,
   getBidNegotiationStatus,
+  getResumedTransferFeedback,
   makeTransferBid,
   previewTransferBidFinancialImpact,
 } from "../../services/transfersService";
@@ -15,12 +16,32 @@ import { useSettingsStore } from "../../store/settingsStore";
 
 vi.mock("../../services/transfersService", () => ({
   getBidNegotiationStatus: vi.fn(),
+  getResumedTransferFeedback: vi.fn(),
   makeTransferBid: vi.fn(),
   previewTransferBidFinancialImpact: vi.fn(),
 }));
 
 const mockedMakeTransferBid = vi.mocked(makeTransferBid);
 const mockedNegotiationStatus = vi.mocked(getBidNegotiationStatus);
+const mockedResumed = vi.mocked(getResumedTransferFeedback);
+
+function pendingAnswer() {
+  let release!: () => void;
+  const ready = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { ready, release };
+}
+
+const resumedFeedback = {
+  mood: "guarded" as const,
+  headline_key: "transfers.resumeNegotiationHeadline",
+  detail_key: "transfers.resumeNegotiationDetail",
+  tension: 7,
+  patience: 93,
+  round: 2,
+  params: { fee: "1150000" },
+};
 
 const noNegotiation: BidNegotiationStatusData = {
   offer_id: null,
@@ -222,6 +243,7 @@ function HookHarness({
       </button>
       <output aria-label="live-round">{activeBidOffer?.negotiation_round ?? "none"}</output>
       <output aria-label="feedback">{bidFeedback?.headline_key ?? "none"}</output>
+      <output aria-label="tension">{bidFeedback?.tension ?? "none"}</output>
       <output aria-label="has-existing">{String(hasExistingOffer)}</output>
       <output aria-label="resume-on">{talksResumeOn ?? "none"}</output>
       <output aria-label="submit-disabled">{String(bidSubmitDisabled)}</output>
@@ -260,6 +282,8 @@ describe("useTransferBidFlow", (): void => {
     mockedPreviewTransferBidFinancialImpact.mockResolvedValue(previewAnswer());
     mockedNegotiationStatus.mockReset();
     mockedNegotiationStatus.mockResolvedValue(noNegotiation);
+    mockedResumed.mockReset();
+    mockedResumed.mockResolvedValue(resumedFeedback);
   });
 
   /**
@@ -554,6 +578,73 @@ describe("useTransferBidFlow", (): void => {
     expect(screen.getByLabelText("feedback")).toHaveTextContent(
       "transfers.transferFeedbackCounterHeadline",
     );
+  });
+
+  /**
+   * Given a live negotiation on the player
+   * When a bid starts before status or before resumed feedback arrives
+   * Then only the bid's answer is shown. Without a bid the panel shows the saved numbers.
+   */
+  it.each([
+    ["shows the backend's numbers for a resumed negotiation", "no bid", "7"],
+    ["keeps a bid's answer when the earlier signal arrives late", "late feedback", "60"],
+    ["keeps a bid's answer when opening status arrives during submission", "late status", "60"],
+  ])("%s", async (_name, timing, tension): Promise<void> => {
+    const status = pendingAnswer();
+    const bid = pendingAnswer();
+    const resumed = pendingAnswer();
+    mockedNegotiationStatus.mockImplementation(async () => {
+      await status.ready;
+      return { offer_id: "offer-1", continues_talks: true, talks_resume_on: null };
+    });
+    const target = createPlayer({
+      transfer_offers: [
+        {
+          id: "offer-1",
+          from_team_id: "team-1",
+          fee: 900000,
+          wage_offered: 0,
+          last_manager_fee: 900000,
+          negotiation_round: 2,
+          suggested_counter_fee: 1150000,
+          status: "Pending",
+          date: "2026-08-01",
+        },
+      ],
+    });
+    const gameState = createGameState([target]);
+    mockedResumed.mockReturnValue(resumed.ready.then(() => resumedFeedback));
+    mockedMakeTransferBid.mockImplementation(async () => {
+      await bid.ready;
+      return {
+        decision: "counter_offer" as const,
+        suggested_fee: 1200000,
+        is_terminal: false,
+        feedback: { ...resumedFeedback, tension: 60, round: 3 },
+        game: gameState,
+      };
+    });
+
+    render(<HookHarness gameState={gameState} target={target} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    if (timing !== "late status") {
+      await act(async () => status.release());
+      expect(mockedResumed).toHaveBeenCalledWith(target.id, "offer-1");
+    }
+    if (timing !== "no bid") {
+      await waitFor(() =>
+        expect(screen.getByLabelText("submit-disabled")).toHaveTextContent("false"),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+      expect(mockedMakeTransferBid).toHaveBeenCalledOnce();
+      if (timing === "late status") await act(async () => status.release());
+      await act(async () => bid.release());
+      expect(screen.getByLabelText("tension")).toHaveTextContent("60");
+    }
+    await act(async () => resumed.release());
+
+    expect(screen.getByLabelText("tension")).toHaveTextContent(tension);
+    if (timing === "late status") expect(mockedResumed).not.toHaveBeenCalled();
   });
 
   it("keeps the acceptance state visible so the modal does not auto-close", async (): Promise<void> => {

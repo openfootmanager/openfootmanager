@@ -1,4 +1,5 @@
 use crate::career_stints::SeasonStints;
+use crate::negotiation::ClubMood;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -814,6 +815,10 @@ pub struct TransferOffer {
     /// re-opens talks — so it can never answer "how long ago was this club turned away".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub closed_on: Option<String>,
+    /// Kept so that reopening the talks shows what the last answer showed. None for an approach
+    /// not yet answered, and in saves from before it was recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub club_mood: Option<ClubMood>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
@@ -1085,6 +1090,47 @@ impl Player {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Given an offer with feedback, when it is serialized for the screen,
+    /// then its TypeScript declaration includes the optional mood that serde sends.
+    #[test]
+    fn the_transfer_offer_wire_type_includes_the_recorded_club_mood() {
+        let offer: TransferOffer = serde_json::from_value(serde_json::json!({
+            "id": "bid", "from_team_id": "buyer", "fee": 610000, "wage_offered": 0,
+            "club_mood": {"mood": "tense", "tension": 72, "patience": 40}
+        }))
+        .unwrap();
+        let sent = serde_json::to_value(offer).unwrap();
+        assert_eq!(sent["club_mood"]["mood"], "tense");
+        let declaration = TransferOffer::decl(&ts_rs::Config::new());
+        assert!(
+            declaration.contains("club_mood?: ClubMood"),
+            "{declaration}"
+        );
+    }
+
+    /// Given two offers with partial mood records, when the saved list is read,
+    /// then both offers survive with their recorded values and defaults for missing fields.
+    #[test]
+    fn partial_club_moods_preserve_the_offer_list() {
+        use crate::negotiation::NegotiationMood;
+
+        let offers: Vec<TransferOffer> = serde_json::from_value(serde_json::json!([
+            {"id": "first", "from_team_id": "a", "fee": 610000, "wage_offered": 0,
+             "club_mood": {"mood": "guarded"}},
+            {"id": "second", "from_team_id": "b", "fee": 750000, "wage_offered": 0,
+             "club_mood": {"tension": 61, "patience": 23}}
+        ]))
+        .unwrap();
+
+        assert_eq!(offers.len(), 2);
+        let first = offers[0].club_mood.as_ref().unwrap();
+        assert_eq!(first.mood, NegotiationMood::Guarded);
+        assert_eq!((first.tension, first.patience), (0, 0));
+        let second = offers[1].club_mood.as_ref().unwrap();
+        assert_eq!(second.mood, NegotiationMood::Calm);
+        assert_eq!((second.tension, second.patience), (61, 23));
+    }
 
     /// Given a career row written before seasons kept a snapshot (or by a package)
     /// When it is read
