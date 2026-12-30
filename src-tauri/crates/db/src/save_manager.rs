@@ -145,7 +145,7 @@ fn apply_load_upgrades(
     needs_resave |= repair_legacy_roster_and_managers(game);
     needs_resave |= upgrade_identities_and_finances(db, game, save_format_version)?;
     needs_resave |= backfill_derived_player_facts(game, save_id);
-    needs_resave |= repair_academies_and_calendar(game, save_id);
+    needs_resave |= repair_academies_and_calendar(game, save_id, save_format_version);
     announce_set_aside_cells(db, game);
     if league_repo::needs_cleanup(
         db.conn(),
@@ -354,7 +354,7 @@ fn backfill_derived_player_facts(game: &mut Game, save_id: &str) -> bool {
 }
 
 /// Repair the academies, rollover day and squads, then the fixtures that repair leaves stranded.
-fn repair_academies_and_calendar(game: &mut Game, save_id: &str) -> bool {
+fn repair_academies_and_calendar(game: &mut Game, save_id: &str, save_format_version: u32) -> bool {
     let mut needs_resave = false;
 
     if generator::repair_opening_youth_academies(game) {
@@ -371,6 +371,25 @@ fn repair_academies_and_calendar(game: &mut Game, save_id: &str) -> bool {
     if ofm_core::end_of_season::backfill_last_season_rollover(game) {
         info!("[save_manager] backfilled the last season rollover day for save {save_id}");
         needs_resave = true;
+    }
+
+    // Through format 10 the stored figure was remaining room. Only this season's
+    // fees belong in the limit, so the rollover day must already be known.
+    // apply_save_format_upgrades flags the same write that saves the new format.
+    if save_format_version < 11 {
+        // Freeze the old date boundary before lifting. A later hire can backfill
+        // a missing day, and new fees can arrive on the rollover day itself.
+        let prefix = game
+            .last_season_rollover_on
+            .as_deref()
+            .and_then(|day| {
+                game.cash_journal
+                    .iter()
+                    .rposition(|post| post.date.as_str() <= day)
+            })
+            .map_or(0, |last| last + 1);
+        game.last_season_rollover_journal_len = Some(u32::try_from(prefix).unwrap_or(u32::MAX));
+        ofm_core::transfers::lift_transfer_budgets_by_settled_spend(game);
     }
 
     // A save written before the squad floor was enforced can open with
@@ -4268,6 +4287,34 @@ mod tests {
         assert_eq!(stored, Some(17));
         let loaded = SaveManager::init(&saves).unwrap().load_game(&id).unwrap();
         assert_eq!(loaded.days_since_last_job_offer, Some(17));
+    }
+
+    /// Given a career whose season ended with 7 journal posts
+    /// When it is saved and loaded by a fresh manager
+    /// Then the journal cursor survives
+    #[test]
+    fn rollover_journal_len_survives_save_and_load() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves = dir.path().join("saves");
+        let mut game = sample_game();
+        game.last_season_rollover_on = Some("2027-05-25".to_string());
+        game.last_season_rollover_journal_len = Some(7);
+        let id = SaveManager::init(&saves)
+            .unwrap()
+            .create_save(&game, "Rollover")
+            .unwrap();
+
+        let reader = rusqlite::Connection::open(saves.join(format!("{id}.db"))).unwrap();
+        let stored: Option<u32> = reader
+            .query_row(
+                "SELECT last_season_rollover_journal_len FROM game_meta",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(stored, Some(7));
+        let loaded = SaveManager::init(&saves).unwrap().load_game(&id).unwrap();
+        assert_eq!(loaded.last_season_rollover_journal_len, Some(7));
     }
 
     /// Given a saved career with a job-offer cooldown

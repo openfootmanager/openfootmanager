@@ -574,6 +574,31 @@ mod tests {
         assert_eq!(loaded.manager.first_name, "Test");
     }
 
+    /// Given a legacy career with no journal, when it is converted and opened,
+    /// then its remaining permission becomes the opening limit unchanged.
+    #[test]
+    fn a_journalless_legacy_save_keeps_its_transfer_room() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut json: serde_json::Value = serde_json::from_str(&minimal_game_json()).unwrap();
+        json["teams"][0]["transfer_budget"] = serde_json::json!(123_456);
+        create_legacy_db(
+            &dir.path().join("saves.db"),
+            &[("old", "Legacy", "Manager", &json.to_string())],
+        );
+        let saves = dir.path().join("saves");
+        let mut manager = SaveManager::init(&saves).unwrap();
+
+        migrate_legacy_saves(dir.path(), &mut manager).unwrap();
+
+        let id = manager.list_saves()[0].id.clone();
+        let game = SaveManager::init(&saves).unwrap().load_game(&id).unwrap();
+        assert_eq!(game.teams[0].transfer_budget, 123_456);
+        assert_eq!(
+            ofm_core::transfers::available_transfer_budget(&game, &game.teams[0]),
+            123_456
+        );
+    }
+
     #[test]
     fn test_migrate_multiple_saves() {
         let dir = tempfile::tempdir().unwrap();

@@ -85,6 +85,7 @@ fn write_world(game: &Game, write: &mut dyn FnMut(&'static str, String)) {
         legacy_tactics_imported,
         gate_settled_from,
         last_season_rollover_on,
+        last_season_rollover_journal_len,
         // Counted per process, not part of the career.
         career_token: _,
         revision: _,
@@ -125,6 +126,7 @@ fn write_world(game: &Game, write: &mut dyn FnMut(&'static str, String)) {
         calendar_fingerprint,
         gate_settled_from,
         last_season_rollover_on,
+        last_season_rollover_journal_len,
         extra_translations,
         package_lockfile,
         seed,
@@ -752,6 +754,13 @@ mod tests {
         let mut after = before.clone();
         change(&mut after);
         assert_ne!(fingerprint(&before), fingerprint(&after));
+    }
+
+    /// Given a world with no cursor, when the cutoff becomes the start of the
+    /// journal, then a replay can distinguish the two same-day fee rules.
+    #[test]
+    fn it_sees_the_rollover_journal_cursor() {
+        assert_sees(|game| game.last_season_rollover_journal_len = Some(0));
     }
 
     #[test]
