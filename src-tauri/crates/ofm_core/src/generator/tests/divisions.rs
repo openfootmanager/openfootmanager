@@ -268,13 +268,14 @@ fn a_nation_named_twice_is_placed_as_the_one_its_career_makes_of_it() {
     config.nations.push(again);
 
     let defs = clubs::generate_club_defs(&config, &mut StdRng::seed_from_u64(1524));
-    let mut placed: BTreeMap<DivisionPlace, usize> = BTreeMap::new();
+    let mut placed: BTreeMap<(String, u32), usize> = BTreeMap::new();
     for place in clubs::division_places(&defs).into_iter().flatten() {
-        *placed.entry(place).or_default() += 1;
+        *placed.entry((place.pyramid, place.level)).or_default() += 1;
     }
     let leagues = career_leagues(generate_world_data_seeded_with(1524, &config, &sources));
 
     let sizes: Vec<usize> = leagues.iter().map(HashSet::len).collect();
     assert_eq!(sizes, [20, 20]);
-    assert_eq!(placed.into_values().collect::<Vec<_>>(), sizes);
+    let divisions = (0..).map(|level| ("ENG".to_string(), level));
+    assert_eq!(placed, divisions.zip(sizes).collect());
 }
