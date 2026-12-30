@@ -5,6 +5,7 @@ import { ImagePlus, X } from "lucide-react";
 import { LabeledInput, LabeledSelect, labelClass, inputClass } from "./primitives";
 import { useAssetPicker } from "./useAssetPicker";
 import { Select } from "../../ui/Select";
+import { CountryCombobox } from "../../ui/CountryCombobox";
 import { EntityFormShell } from "./shared";
 import { CompetitionPreviewCard } from "./CompetitionPreviewCard";
 import { TeamAddPicker } from "./TeamAddPicker";
@@ -379,23 +380,13 @@ export function CompetitionForm({
                 onChange={(v) => updateSelector({ kind: v as SelectorKind })}
                 help={t("worldEditor.help.selectorKind")}
               />
-              {selectorNeedsCountry &&
-                (teamCountries.length > 0 ? (
-                  <LabeledSelect
-                    label={t("worldEditor.competitionSelectorCountry")}
-                    options={["", ...teamCountries]}
-                    optionLabels={{ "": "—" }}
-                    value={selector.country ?? ""}
-                    onChange={(country) => updateSelector({ country: country || undefined })}
-                  />
-                ) : (
-                  <LabeledInput
-                    label={t("worldEditor.competitionSelectorCountry")}
-                    value={selector.country ?? ""}
-                    onChange={(country) => updateSelector({ country: country || undefined })}
-                    placeholder="ENG"
-                  />
-                ))}
+              {selectorNeedsCountry && (
+                <CountryCombobox
+                  label={t("worldEditor.competitionSelectorCountry")}
+                  value={selector.country ?? ""}
+                  onChange={(country) => updateSelector({ country: country || undefined })}
+                />
+              )}
               {selectorNeedsRegion && (
                 <div className="flex flex-col gap-1">
                   <label className={labelClass}>{t("worldEditor.competitionSelectorRegion")}</label>
