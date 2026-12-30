@@ -32,66 +32,28 @@ pub struct AdvanceTimeWithModeResponse {
 }
 
 /// Where the user's fixture due today is: which competition to swap into the legacy slot, and the
-/// fixture's index within it.
+/// fixture's index within it. Every competition counts, followed or not, as in
+/// [`Game::user_has_scheduled_match_on`]: the match is the user's to play either way.
 ///
-/// The competition is an `Option` because for a save written before `competitions` existed there is
-/// no competition to name — the fixture is reachable only through the legacy `game.league` mirror,
-/// and the answer is "leave the mirror alone". That used to be encoded as an index one past the end
-/// of `competitions`, which read as an out-of-range bug at every call site and stopped anyone
-/// guarding against a genuinely bad index.
+/// The competition is `None` for a game with no `competitions`: its one league is in the legacy
+/// `game.league` slot already, and the caller leaves it there.
 fn scheduled_user_fixture_index(game: &Game, today: &str) -> Option<(Option<usize>, usize)> {
     let user_team_id = game.manager.team_id.as_ref()?;
-    for (competition_index, competition) in game.competitions.iter().enumerate() {
-        if !game.active_competition_ids.is_empty()
-            && !game.active_competition_ids.contains(&competition.id)
-        {
-            continue;
-        }
-        if let Some(fixture_index) =
-            competition
-                .fixtures
-                .iter()
-                .enumerate()
-                .find_map(|(index, fixture)| {
-                    if fixture.date == today
-                        && fixture.status == domain::league::FixtureStatus::Scheduled
-                        && (fixture.home_team_id == *user_team_id
-                            || fixture.away_team_id == *user_team_id)
-                    {
-                        Some(index)
-                    } else {
-                        None
-                    }
-                })
-        {
-            return Some((Some(competition_index), fixture_index));
-        }
-    }
-    // Fall back to the legacy `game.league` mirror, for saves written before
-    // competitions existed. When the mirror *is* one of the competitions, name
-    // it — not competition zero: the caller replaces `game.league` with whatever
-    // it finds there, so a hardcoded zero handed the user a stranger's fixture.
-    // When it is not, there is nothing to name, and `None` says so: the mirror
-    // already holds the fixture and must be left as it is.
-    let league = game.league.as_ref()?;
-    let mirror_index = game
-        .competitions
-        .iter()
-        .position(|competition| competition.id == league.id);
-    league
-        .fixtures
-        .iter()
-        .enumerate()
-        .find_map(|(index, fixture)| {
-            if fixture.date == today
+    let due_today = |competition: &domain::league::League| {
+        competition.fixtures.iter().position(|fixture| {
+            fixture.date == today
                 && fixture.status == domain::league::FixtureStatus::Scheduled
                 && (fixture.home_team_id == *user_team_id || fixture.away_team_id == *user_team_id)
-            {
-                Some((mirror_index, index))
-            } else {
-                None
-            }
         })
+    };
+    if game.competitions.is_empty() {
+        let fixture_index = game.league.as_ref().and_then(due_today)?;
+        return Some((None, fixture_index));
+    }
+    game.competitions
+        .iter()
+        .enumerate()
+        .find_map(|(index, competition)| Some((Some(index), due_today(competition)?)))
 }
 
 pub fn advance_time_with_mode(
@@ -367,31 +329,29 @@ mod tests {
         game
     }
 
-    /// The caller replaces `game.league` with whatever competition the returned
-    /// index names, and builds the live match from it. The legacy fallback used
-    /// to answer zero regardless, so a player whose fixture was only reachable
-    /// through the mirror was handed the first competition in the list — in a
-    /// generated world an Argentine league, for an English manager.
+    /// Given a save whose career follows only an Argentine league, though the user's club plays in
+    ///       England's second division and has a match there today
+    /// When the user's match is looked for
+    /// Then it is found in that division: following decides the news, not who plays the match.
     #[test]
-    fn the_mirror_fallback_names_the_mirrors_own_competition_not_the_first() {
-        let foreign = league("ar-d1-apertura", vec![]);
+    fn the_users_match_is_found_in_a_division_the_career_does_not_follow() {
+        let foreign = league(
+            "ar-d1-apertura",
+            vec![scheduled("f0", "2036-05-01", "arg-00", "arg-01")],
+        );
         let ours = league(
             "eng-d2",
-            vec![scheduled("f1", "2036-05-01", "eng-00", "eng-01")],
+            vec![
+                scheduled("f1", "2036-04-24", "eng-01", "eng-00"),
+                scheduled("f2", "2036-05-01", "eng-00", "eng-01"),
+            ],
         );
-        // Out of scope, so the scan above the fallback skips it and the mirror
-        // is what answers.
-        let mut game = game_with(vec![foreign, ours.clone()], Some(ours));
+        let mut game = game_with(vec![foreign.clone(), ours], Some(foreign));
         game.active_competition_ids = vec!["ar-d1-apertura".to_string()];
 
-        let (competition_index, fixture_index) =
-            scheduled_user_fixture_index(&game, "2036-05-01").expect("the user plays today");
-
-        assert_eq!(fixture_index, 0);
-        let competition_index = competition_index.expect("the mirror is one of the competitions");
         assert_eq!(
-            game.competitions[competition_index].id, "eng-d2",
-            "the index must name the mirror's competition, not competitions[0]"
+            scheduled_user_fixture_index(&game, "2036-05-01"),
+            Some((Some(1), 1))
         );
     }
 
