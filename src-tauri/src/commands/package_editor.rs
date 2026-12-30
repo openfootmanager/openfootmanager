@@ -1579,8 +1579,9 @@ mod tests {
         expected.id = "tokyo".into();
         expected.description = "Season".into();
         expected.default_active_competitions = vec!["cup".into()];
+        let manifest = std::fs::read(Path::new(&dir).join("package.json")).unwrap();
         assert_eq!(
-            load_world_package(Path::new(&dir)).0.meta.unwrap(),
+            serde_json::from_slice::<WorldMetaDef>(&manifest).unwrap(),
             expected
         );
     }

@@ -36,6 +36,8 @@ function recentProject({
   localStorage.setItem(recentKey, JSON.stringify([{ path, name: "Old world", openedAt: "old" }]));
   vi.mocked(invoke).mockImplementation(async (command) => {
     if (command === "list_installed_packages") return [];
+    if (command === "suggest_package_id") return "northshire-mini-league";
+    if (command === "create_world_project") return "/projects/northshire-mini-league";
     // The home lists the recent project from the backend's reading of its folder.
     if (command === "get_worlds_library") {
       return {
@@ -85,6 +87,24 @@ function recentProject({
     </ThemeContext.Provider>
   );
 }
+
+/** Given a sample world, when its collections are saved, then the sample
+ * selection reaches creation and the scaffolded manifest stays untouched. */
+it("keeps the new manifest when copying a sample", async () => {
+  const page = recentProject();
+  render(page());
+  fireEvent.click(await screen.findByRole("button", { name: /Northshire Mini League/ }));
+  await screen.findByDisplayValue("northshire-mini-league");
+  fireEvent.click(screen.getByRole("button", { name: "worldEditor.createWorld" }));
+  await screen.findByRole("button", { name: "worldEditor.build" });
+  expect(invoke).toHaveBeenCalledWith("create_world_project", {
+    slug: "northshire-mini-league",
+    meta: expect.objectContaining({ defaultActiveCompetitions: ["northshire-premier"] }),
+  });
+  const saveCall = vi.mocked(invoke).mock.calls.find(([name]) => name === "save_package_project");
+  expect(saveCall?.[1]).toMatchObject({ request: { teams: expect.any(Array) } });
+  expect(saveCall?.[1]).not.toHaveProperty("request.meta");
+});
 
 /** Given an invalid draft id, when building, then the save dialog receives the backend default. */
 it("uses the checked archive name in the build dialog", async () => {
