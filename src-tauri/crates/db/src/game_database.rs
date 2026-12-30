@@ -513,18 +513,23 @@ mod tests {
     /// A save from before a player's league matches were split by competition, with a league and
     /// enough players for the split to need room of its own.
     fn save_with_unsplit_league_stats(dir: &Path) -> PathBuf {
-        save_claiming_version(
-            dir,
-            version_before("v066_player_competition_stats.sql"),
-            r#"INSERT INTO competitions (id, name, season, participant_ids_json, standings_json)
+        save_with_unsplit_players(dir, 3000)
+    }
+
+    fn save_with_unsplit_players(dir: &Path, players: usize) -> PathBuf {
+        let rows = r#"INSERT INTO competitions (id, name, season, participant_ids_json, standings_json)
                 VALUES ('division', 'Division', 2025, '["club"]',
                     '[{"team_id":"club","played":10,"won":5,"drawn":1,"lost":4,"goals_for":15,"goals_against":12,"points":16}]');
             INSERT INTO players (id, match_name, full_name, date_of_birth, nationality, position,
                 attributes, team_id, league_stats)
-            WITH RECURSIVE number (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM number WHERE n < 3000)
+            WITH RECURSIVE number (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM number WHERE n < @PLAYERS)
             SELECT 'p' || n, 'P', 'Player', '2000-01-01', 'ENG', 'Forward', '{}', 'club',
                 '{"goals":10}' FROM number;
-            VACUUM;"#,
+            VACUUM;"#;
+        save_claiming_version(
+            dir,
+            version_before("v066_player_competition_stats.sql"),
+            &rows.replace("@PLAYERS", &players.to_string()),
         )
     }
 
@@ -615,7 +620,9 @@ mod tests {
             return;
         }
         let dir = tempfile::tempdir().unwrap();
-        let path = save_with_unsplit_league_stats(dir.path());
+        // Far more than SQLite keeps in memory, so that it writes to the file, and is refused,
+        // before the commit: a refused commit it undoes by itself.
+        let path = save_with_unsplit_players(dir.path(), 30_000);
         let before = std::fs::read(&path).unwrap();
         // In blocks of 512 bytes, with room for a journal of every page.
         let limit = before.len() / 512 + 128;
