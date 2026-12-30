@@ -242,17 +242,27 @@ fn plain(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::generator::{load_world_package, merge_world_packages, package_warnings};
+    use crate::generator::{
+        is_unreadable, load_world_package, load_world_package_files, merge_world_packages,
+        package_warnings,
+    };
 
     /// A package directory holding `files`, loaded.
     fn loaded(files: &[(&str, &str)]) -> (WorldPackage, Vec<PackageError>) {
+        loaded_with(files, load_world_package)
+    }
+
+    fn loaded_with(
+        files: &[(&str, &str)],
+        load: fn(&std::path::Path) -> (WorldPackage, Vec<PackageError>),
+    ) -> (WorldPackage, Vec<PackageError>) {
         let dir = std::env::temp_dir().join(format!("ofm-unknown-{}", uuid::Uuid::new_v4()));
         for (name, body) in files {
             let path = dir.join(name);
             std::fs::create_dir_all(path.parent().expect("a folder")).expect("folder made");
             std::fs::write(path, body).expect("file written");
         }
-        let loaded = load_world_package(&dir);
+        let loaded = load(&dir);
         std::fs::remove_dir_all(&dir).ok();
         loaded
     }
@@ -324,6 +334,24 @@ mod tests {
         assert_eq!(
             unknown_in("c.json", &format!("{COUNTRY}\"confedration\":\"x\"}}")),
             [found("confedration", Some("confederation"))]
+        );
+    }
+
+    /// Given a long field missing two letters, when reported, then it still gets a suggestion.
+    #[test]
+    fn two_edits_are_close_enough_for_a_long_field() {
+        assert_eq!(
+            unknown_in("c.json", &format!("{COUNTRY}\"confedrtion\":\"x\"}}")),
+            [found("confedrtion", Some("confederation"))]
+        );
+    }
+
+    /// Given a long field missing three letters, when reported, then it gets no suggestion.
+    #[test]
+    fn three_edits_are_too_many_for_a_long_field() {
+        assert_eq!(
+            unknown_in("c.json", &format!("{COUNTRY}\"confedrton\":\"x\"}}")),
+            [found("confedrton", None)]
         );
     }
 
@@ -620,21 +648,46 @@ mod tests {
         assert_eq!(unknown(&merged).len(), 1);
     }
 
+    fn loaded_definition(kind: EntityKind, sentinel: bool) -> WorldPackage {
+        let mut entity = crate::generator::schema_fields::populated_definition(kind);
+        entity["schema"] = kind.schema_name().into();
+        if sentinel {
+            entity["unknownSentinel"] = true.into();
+        }
+        // Populated fixtures include mutually exclusive options to exercise every spelling.
+        let (package, errors) =
+            loaded_with(&[("e.json", &entity.to_string())], load_world_package_files);
+        assert!(errors.is_empty(), "{kind:?}: {errors:?}");
+        assert!(
+            package.meta.is_some() || !is_unreadable(&package),
+            "{kind:?}"
+        );
+        package
+    }
+
     /// Given an entity of every kind with every field the format has
     /// When it is read back
     /// Then no field is unknown, nested ones included
     #[test]
     fn no_field_of_the_format_is_unknown() {
         for kind in EntityKind::ALL {
-            let mut entity = crate::generator::schema_fields::populated_definition(*kind);
-            entity["schema"] = kind.schema_name().into();
-
-            let (package, _) = loaded(&[("e.json", &entity.to_string())]);
-
+            let package = loaded_definition(*kind, false);
             assert!(
                 unknown(&package).is_empty(),
                 "{kind:?}: {:?}",
                 unknown(&package)
+            );
+        }
+    }
+
+    /// Given each populated definition with one extra key, when read, then only that key warns.
+    #[test]
+    fn every_schema_reports_an_unknown_sentinel() {
+        for kind in EntityKind::ALL {
+            assert_eq!(
+                unknown(&loaded_definition(*kind, true)),
+                [("e.json".to_string(), "unknownSentinel".to_string(), None)],
+                "{kind:?}"
             );
         }
     }
