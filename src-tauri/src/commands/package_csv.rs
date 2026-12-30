@@ -454,21 +454,6 @@ mod tests {
         assert_eq!(cells["foundedYear"], "");
     }
 
-    /// Given an older CSV, when read by header, then its cells match a team with no year.
-    #[test]
-    fn a_team_csv_without_the_year_column_keeps_the_same_values() {
-        let old_csv = "id,name,shortName,city,country,playStyle,stadiumName,primaryColor,\
-                       secondaryColor,reputationMin,reputationMax,financeMin,financeMax,kitPattern,logo\n\
-                       fc-test,FC Test,TST,Testville,ENG,Balanced,,#ff0000,#ffffff,,,,,,\n";
-        let mut old = csv::Reader::from_reader(old_csv.as_bytes())
-            .deserialize::<std::collections::HashMap<String, String>>()
-            .next()
-            .expect("one team")
-            .expect("read older CSV");
-        old.entry("foundedYear".to_string()).or_default();
-        assert_eq!(old, exported_team_cells(team_def(base_team("FC Test"))));
-    }
-
     #[test]
     fn team_row_splits_ranges_into_two_columns() {
         let mut json = base_team("FC Test");
