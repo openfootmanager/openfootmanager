@@ -707,7 +707,13 @@ mod tests {
             let transaction = writer.unchecked_transaction().unwrap();
             other_save(&transaction);
             // Refused while the load holds the file, which is one way for the load to be whole.
-            let _ = transaction.commit();
+            if let Err(error) = transaction.commit() {
+                assert_eq!(
+                    error.sqlite_error_code(),
+                    Some(rusqlite::ErrorCode::DatabaseBusy),
+                    "{error}"
+                );
+            }
         })
         .expect("a healthy save loads")
     }
