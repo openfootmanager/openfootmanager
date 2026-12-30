@@ -429,7 +429,7 @@ A developer tool for tuning the match engine: the `/sim-lab` page. It builds syn
 
 | Command | Parameters | Returns | Description |
 |---------|-----------|---------|-------------|
-| `run_sim_batch` | config | `SimBatchResults` | Play 1 to 100,000 matches between two synthetic teams of the given ratings, styles and formations, with optional engine probability overrides, and return aggregate statistics. The same seed gives the same results |
+| `run_sim_batch` | config | `SimBatchResults` | Play 1 to 100,000 matches between two synthetic teams of the given ratings, styles and formations, with optional engine probability overrides, and return aggregate statistics including the actual seed as a decimal string. A missing or null seed requests a fresh seed; submit the returned string with the same config to reproduce the match statistics. Legacy numeric seed requests remain accepted |
 | `run_single_seeded_match` | seed, home_style, away_style, home_formation, away_formation, home_rating, away_rating | `SingleMatchResult` | Play one seeded match with the default engine settings and return its score, possession, shots, cards, corners and fouls |
 
 ### Settings Commands

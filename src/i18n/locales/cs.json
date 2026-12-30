@@ -2051,6 +2051,8 @@
     "teamStyle": "Týmový styl"
   },
   "simLab": {
+    "batchSeed": "Počáteční hodnota dávky",
+    "invalidSeed": "Zadejte celé číslo od 0 do 18446744073709551615 nebo nechte pole prázdné.",
     "simulatingGames": "Simulace zápasů: {{games}}"
   },
   "settings": {

@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Deserialize)]
 pub struct SimBatchConfig {
     pub games: u32,
+    #[serde(default, deserialize_with = "deserialize_batch_seed")]
     pub seed: Option<u64>,
 
     pub home_style: PlayStyleDto,
@@ -34,6 +35,30 @@ pub struct SimBatchConfig {
     pub red_card_probability: Option<f64>,
     pub penalty_probability: Option<f64>,
     pub injury_probability: Option<f64>,
+}
+
+// JavaScript cannot represent every u64 as a number. Accept the old numeric requests too.
+fn deserialize_batch_seed<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<u64>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Seed {
+        Decimal(String),
+        Legacy(u64),
+    }
+
+    match Option::<Seed>::deserialize(deserializer)? {
+        None => Ok(None),
+        Some(Seed::Legacy(seed)) => Ok(Some(seed)),
+        Some(Seed::Decimal(text)) => {
+            if text.len() > 20 || !text.bytes().all(|byte| byte.is_ascii_digit()) {
+                return Err(serde::de::Error::custom("expected decimal seed digits"));
+            }
+            let seed = text.parse::<u64>().map_err(serde::de::Error::custom)?;
+            Ok(Some(seed))
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, Serialize)]
@@ -63,6 +88,7 @@ impl From<PlayStyleDto> for PlayStyle {
 #[derive(Debug, Serialize)]
 pub struct SimBatchResults {
     pub games: u32,
+    pub seed: String,
 
     // Outcomes
     pub home_wins: u32,
@@ -186,7 +212,7 @@ pub fn run_sim_batch(config: SimBatchConfig) -> Result<SimBatchResults, String> 
     }
 
     let match_config = build_match_config(&config);
-    let base_seed = config.seed.unwrap_or_else(system_seed);
+    let base_seed = config.seed.unwrap_or_else(ofm_core::seed::fresh_seed);
 
     // Build both teams with a deterministic seed (so the same config always produces the same teams)
     let mut team_rng = StdRng::seed_from_u64(base_seed.wrapping_add(0xDEAD_BEEF));
@@ -216,7 +242,12 @@ pub fn run_sim_batch(config: SimBatchConfig) -> Result<SimBatchResults, String> 
     }
 
     let elapsed = start.elapsed().as_secs_f64();
-    Ok(agg.into_results(config.games, elapsed, match_config.goal_conversion_base))
+    Ok(agg.into_results(
+        config.games,
+        base_seed,
+        elapsed,
+        match_config.goal_conversion_base,
+    ))
 }
 
 /// Run a single seeded match and return basic result stats.
@@ -366,7 +397,13 @@ impl Aggregator {
         }
     }
 
-    fn into_results(self, games: u32, elapsed: f64, conversion_base: f64) -> SimBatchResults {
+    fn into_results(
+        self,
+        games: u32,
+        seed: u64,
+        elapsed: f64,
+        conversion_base: f64,
+    ) -> SimBatchResults {
         let n = games as f64;
         let games_per_sec = if elapsed <= 0.0 {
             0.0
@@ -423,6 +460,7 @@ impl Aggregator {
 
         SimBatchResults {
             games,
+            seed: seed.to_string(),
             home_wins: self.home_wins,
             draws: self.draws,
             away_wins: self.away_wins,
@@ -490,13 +528,6 @@ fn build_match_config(cfg: &SimBatchConfig) -> MatchConfig {
         mc.injury_probability = v;
     }
     mc
-}
-
-fn system_seed() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos() as u64
 }
 
 fn goal_bucket(minute: u8) -> usize {
@@ -651,6 +682,81 @@ fn make_player(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::{json, Value};
+
+    fn batch_request(seed: Value) -> Value {
+        json!({
+            "games": 2, "seed": seed,
+            "home_style": "balanced", "away_style": "attacking",
+            "home_formation": "4-4-2", "away_formation": "4-3-3",
+            "home_rating": 70, "away_rating": 75
+        })
+    }
+
+    fn batch_config(seed: Value) -> serde_json::Result<SimBatchConfig> {
+        serde_json::from_value(batch_request(seed))
+    }
+
+    fn batch_stats(seed: Value) -> Value {
+        let results = run_sim_batch(batch_config(seed).unwrap()).unwrap();
+        let mut stats = serde_json::to_value(results).unwrap();
+        let fields = stats.as_object_mut().unwrap();
+        fields.remove("total_time_secs");
+        fields.remove("games_per_sec");
+        stats
+    }
+
+    /// Given a batch with a blank seed, when its returned seed is submitted again,
+    /// then every statistic except wall-clock measurements is reproduced.
+    #[test]
+    fn a_random_batch_can_be_replayed_from_its_result() {
+        let first = batch_stats(Value::Null);
+        let seed = first["seed"].as_str().expect("decimal replay seed");
+        assert_eq!(batch_stats(json!(seed)), first);
+    }
+
+    /// Given an explicit seed, when a batch runs, then the exact digits survive IPC.
+    #[test]
+    fn explicit_seeds_keep_all_their_digits() {
+        for seed in [0, 9_007_199_254_740_993, u64::MAX] {
+            let digits = seed.to_string();
+            let config = batch_config(json!(digits)).unwrap();
+            assert_eq!(config.seed, Some(seed));
+            assert_eq!(batch_stats(json!(digits))["seed"], json!(digits));
+        }
+    }
+
+    /// Given an older numeric request, when replayed as text, then the batch is unchanged.
+    #[test]
+    fn a_legacy_numeric_seed_and_its_digits_play_the_same_batch() {
+        for seed in [0, 42] {
+            assert_eq!(
+                batch_stats(json!(seed)),
+                batch_stats(json!(seed.to_string()))
+            );
+        }
+    }
+
+    /// Given an older request without a seed key, when decoded, then it still requests random.
+    #[test]
+    fn missing_batch_seed_is_random() {
+        let mut request = batch_request(Value::Null);
+        request.as_object_mut().unwrap().remove("seed");
+        let config: SimBatchConfig = serde_json::from_value(request).unwrap();
+        assert_eq!(config.seed, None);
+        assert_eq!(batch_config(Value::Null).unwrap().seed, None);
+    }
+
+    /// Given malformed or overflowing digits, when decoded, then no random batch is started.
+    #[test]
+    fn invalid_batch_seeds_are_rejected() {
+        for seed in ["", "-1", "+1", "1.2", "1e3", " 2", "18446744073709551616"] {
+            assert!(batch_config(json!(seed)).is_err(), "accepted {seed}");
+        }
+        for seed in [json!(-1), json!(1.5), json!(true), json!({}), json!([])] {
+            assert!(batch_config(seed.clone()).is_err(), "accepted {seed}");
+        }
+    }
 
     const GK_ROLES: &[PlayerRole] = &[
         PlayerRole::SweeperKeeper,
