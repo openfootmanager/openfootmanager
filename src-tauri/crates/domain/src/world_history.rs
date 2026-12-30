@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::player::{PlayerSeasonStats, Position};
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, TS)]
 pub struct WorldHistoryArchive {
     #[serde(default)]
@@ -17,6 +19,33 @@ pub struct WorldHistoryArchive {
     /// awarded). The host auto-qualifies and is seeded into Pot 1.
     #[serde(default)]
     pub world_cup_hosts: Vec<WorldCupHostRecord>,
+    /// Players who left the game while a league they had played in was still going, kept only
+    /// until that league's awards are recorded.
+    #[serde(default)]
+    pub departed_contenders: Vec<DepartedContender>,
+}
+
+/// What one league's awards need of a player who is no longer in the game when it ends.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+pub struct DepartedContender {
+    pub competition_id: String,
+    pub player_id: String,
+    pub player_name: String,
+    pub date_of_birth: String,
+    pub position: Position,
+    /// The club he was playing for when he left.
+    pub team_id: Option<String>,
+    /// The clubs he had moved from before that, the latest first.
+    pub former_team_ids: Vec<String>,
+    /// His matches in this league alone.
+    pub stats: PlayerSeasonStats,
+    /// The league's season those were in.
+    pub season: u32,
+    /// The date he left, YYYY-MM-DD.
+    pub left_on: String,
+    /// How many of the players still in the game come before him in the roster. Two level on an
+    /// award are separated by that order, which leaving must not change.
+    pub players_ahead: u32,
 }
 
 /// The host nation awarded a future World Cup.
@@ -54,6 +83,10 @@ pub struct WorldRivalry {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 pub struct HistoricalSeasonAwardsRecord {
     pub season: u32,
+    /// The league whose awards these are. `None` for a season generated before the career, whose
+    /// awards are across the whole world, and for a record from before the league was kept.
+    #[serde(default)]
+    pub competition_id: Option<String>,
     #[serde(default)]
     pub golden_boot: Option<HistoricalPlayerAwardWinner>,
     #[serde(default)]
@@ -121,19 +154,34 @@ impl WorldHistoryArchive {
         });
     }
 
+    /// Keeps one record per league and season, the latest season first and a season's leagues by id.
     pub fn record_season_awards(&mut self, record: HistoricalSeasonAwardsRecord) {
-        if let Some(existing) = self
-            .season_awards
-            .iter_mut()
-            .find(|existing| existing.season == record.season)
-        {
+        if let Some(existing) = self.season_awards.iter_mut().find(|existing| {
+            existing.season == record.season && existing.competition_id == record.competition_id
+        }) {
             *existing = record;
         } else {
             self.season_awards.push(record);
         }
 
-        self.season_awards
-            .sort_by_key(|entry| std::cmp::Reverse(entry.season));
+        self.season_awards.sort_by(|left, right| {
+            right
+                .season
+                .cmp(&left.season)
+                .then_with(|| left.competition_id.cmp(&right.competition_id))
+        });
+    }
+
+    /// The awards of one league's season, or `None` when that season has none recorded. A record of
+    /// the whole world's awards is not that league's, so it never answers for one.
+    pub fn league_season_awards(
+        &self,
+        competition_id: &str,
+        season: u32,
+    ) -> Option<&HistoricalSeasonAwardsRecord> {
+        self.season_awards.iter().find(|record| {
+            record.season == season && record.competition_id.as_deref() == Some(competition_id)
+        })
     }
 
     pub fn record_world_cup_champion(&mut self, record: WorldCupChampionRecord) {
@@ -344,6 +392,7 @@ mod tests {
         let mut archive = WorldHistoryArchive::default();
         archive.record_season_awards(HistoricalSeasonAwardsRecord {
             season: 2025,
+            competition_id: None,
             golden_boot: Some(HistoricalPlayerAwardWinner {
                 player_id: "player-1".to_string(),
                 player_name: "First Winner".to_string(),
@@ -360,6 +409,7 @@ mod tests {
         });
         archive.record_season_awards(HistoricalSeasonAwardsRecord {
             season: 2026,
+            competition_id: None,
             golden_boot: None,
             assist_king: None,
             player_of_year: None,
@@ -370,6 +420,7 @@ mod tests {
         });
         archive.record_season_awards(HistoricalSeasonAwardsRecord {
             season: 2025,
+            competition_id: None,
             golden_boot: Some(HistoricalPlayerAwardWinner {
                 player_id: "player-2".to_string(),
                 player_name: "Replacement Winner".to_string(),
@@ -395,5 +446,83 @@ mod tests {
                 .map(|winner| winner.player_name.as_str()),
             Some("Replacement Winner")
         );
+    }
+
+    fn awards_of(
+        season: u32,
+        competition_id: Option<&str>,
+        top_scorer: &str,
+    ) -> HistoricalSeasonAwardsRecord {
+        HistoricalSeasonAwardsRecord {
+            season,
+            competition_id: competition_id.map(str::to_string),
+            golden_boot: Some(HistoricalPlayerAwardWinner {
+                player_id: top_scorer.to_string(),
+                player_name: top_scorer.to_string(),
+                team_id: "team-1".to_string(),
+                team_name: "Alpha FC".to_string(),
+                value: 20.0,
+            }),
+            assist_king: None,
+            player_of_year: None,
+            clean_sheet_king: None,
+            most_appearances: None,
+            young_player: None,
+            manager_of_season: None,
+        }
+    }
+
+    fn top_scorer<'a>(
+        archive: &'a WorldHistoryArchive,
+        competition_id: &str,
+        season: u32,
+    ) -> Option<&'a str> {
+        archive
+            .league_season_awards(competition_id, season)?
+            .golden_boot
+            .as_ref()
+            .map(|winner| winner.player_id.as_str())
+    }
+
+    /// Given two leagues' awards for the same season,
+    /// When both are recorded and one is recorded again,
+    /// Then each league keeps its own, and only the repeated one is replaced.
+    #[test]
+    fn two_leagues_of_one_season_each_keep_their_awards() {
+        let mut archive = WorldHistoryArchive::default();
+        archive.record_season_awards(awards_of(2026, Some("b"), "b-first"));
+        archive.record_season_awards(awards_of(2026, Some("a"), "a-first"));
+        archive.record_season_awards(awards_of(2026, Some("b"), "b-second"));
+
+        assert_eq!(archive.season_awards.len(), 2);
+        assert_eq!(top_scorer(&archive, "a", 2026), Some("a-first"));
+        assert_eq!(top_scorer(&archive, "b", 2026), Some("b-second"));
+    }
+
+    /// Given a season whose only awards are the whole world's,
+    /// When a league's awards for that season are looked up,
+    /// Then there are none: the world's winners are not passed off as the league's.
+    #[test]
+    fn the_worlds_awards_do_not_answer_for_a_league() {
+        let mut archive = WorldHistoryArchive::default();
+        archive.record_season_awards(awards_of(2025, None, "world-best"));
+
+        assert_eq!(archive.league_season_awards("a", 2025), None);
+    }
+
+    /// Given an awards record saved before the league was kept,
+    /// When it is read back,
+    /// Then it loads with its winners and names no league.
+    #[test]
+    fn an_awards_record_from_before_the_league_was_kept_still_loads() {
+        let archive: WorldHistoryArchive = serde_json::from_str(
+            r#"{"season_awards":[{"season":2025,"golden_boot":{"player_id":"p","player_name":"P",
+                "team_id":"t","team_name":"T","value":20.0}}]}"#,
+        )
+        .unwrap();
+
+        let record = &archive.season_awards[0];
+        assert_eq!(record.competition_id, None);
+        assert_eq!(record.golden_boot.as_ref().unwrap().player_id, "p");
     }
 }

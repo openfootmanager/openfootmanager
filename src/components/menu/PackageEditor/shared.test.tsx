@@ -51,7 +51,8 @@ describe("EntityRow", () => {
   /**
    * Given a keyboard user on the row's edit button (no pointer, so no hover title)
    * When the row has focus
-   * Then the full subtitle is drawn from the row: the panel shows under `group-focus-within` and
+   * Then the full subtitle is drawn from the row: the panel shows under `focus-visible` of the row or
+   *      of a control in it, not after a click, which would leave it over the row below, and
    *      takes its text from the subtitle
    */
   it("shows the whole subtitle while the row has keyboard focus", () => {
@@ -59,7 +60,10 @@ describe("EntityRow", () => {
 
     const panel = screen.getByText(LONG_SUBTITLE).parentElement as HTMLElement;
     expect(panel).toHaveAttribute("data-full", LONG_SUBTITLE);
-    expect(panel.className).toContain("group-focus-within:after:block");
+    expect(panel).toHaveClass(
+      "group-focus-visible:after:block",
+      "group-has-focus-visible:after:block",
+    );
     expect(panel.closest(".group")).not.toBeNull();
   });
 });
@@ -87,10 +91,9 @@ describe("EntityRow in a virtual list", () => {
       </div>,
     );
   /**
-   * What the panel's CSS (`group-focus-within:`, i.e. a `.group:focus-within` ancestor) would match for
-   * this row: the nearest `.group` ancestor that is, or contains, the focused element. Computed from
-   * `document.activeElement` because jsdom's selector engine caches `:focus-within` across focus
-   * changes within a test.
+   * What the panel's CSS (`group-focus-visible:` and `group-has-focus-visible:`) would match for this row
+   * under a keyboard user: the nearest `.group` ancestor that is, or contains, the focused element.
+   * Computed from `document.activeElement` because jsdom does not tell keyboard focus from a click's.
    */
   const panelTrigger = (subtitle: HTMLElement) => {
     for (let el: HTMLElement | null = subtitle; el; el = el.parentElement) {
@@ -103,7 +106,7 @@ describe("EntityRow in a virtual list", () => {
    * Given a list a keyboard user walks with the arrow keys (focus is on the row's own list item, not on
    *   a button in it)
    * When a row is focused that way
-   * Then the full-subtitle panel's trigger matches: `group-focus-within` must see focus on the list item
+   * Then the full-subtitle panel's trigger matches: it must see focus on the list item
    */
   it("shows the full subtitle while the list item itself has focus (arrow-key navigation)", () => {
     renderList();

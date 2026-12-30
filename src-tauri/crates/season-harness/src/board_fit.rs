@@ -17,7 +17,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use domain::league::{CompetitionType, Fixture, League, StandingEntry};
+use domain::league::{CompetitionType, Fixture, League};
 use ofm_core::club_rating::{Availability, club_ovr};
 use ofm_core::end_of_season::EndOfSeasonSummary;
 use ofm_core::game::Game;
@@ -93,20 +93,6 @@ fn side(game: &Game, club: &str) -> KickOffSide {
         full_strength: club_ovr(game, club, Availability::FullStrength),
         stint: open_stint(game, club),
     }
-}
-
-/// The table in finishing order: points, then goal difference, then goals scored.
-fn table(league: &League) -> Vec<&StandingEntry> {
-    let mut entries: Vec<&StandingEntry> = league.standings.iter().collect();
-    entries.sort_by(|a, b| {
-        let gd =
-            |entry: &StandingEntry| i64::from(entry.goals_for) - i64::from(entry.goals_against);
-        b.points
-            .cmp(&a.points)
-            .then_with(|| gd(b).cmp(&gd(a)))
-            .then_with(|| b.goals_for.cmp(&a.goals_for))
-    });
-    entries
 }
 
 fn rating(value: Option<f64>) -> String {
@@ -232,12 +218,13 @@ impl BoardFitRows {
 
     fn record_tables(&mut self, game: &Game) {
         for league in measured_leagues(game) {
-            let finished: HashMap<String, (usize, u32)> = table(league)
+            let finished: HashMap<String, (usize, u32)> = league
+                .sorted_standings()
                 .into_iter()
                 .enumerate()
                 .filter_map(|(index, entry)| {
                     let team = game.teams.iter().find(|team| team.id == entry.team_id)?;
-                    Some((entry.team_id.clone(), (index + 1, team.reputation)))
+                    Some((entry.team_id, (index + 1, team.reputation)))
                 })
                 .collect();
             self.finished

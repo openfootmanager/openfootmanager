@@ -20,8 +20,8 @@ fn insert_player_records(
     conn: &Connection,
     records: &[PlayerMatchStatsRecord],
 ) -> Result<(), String> {
-    for record in records {
-        conn.execute(
+    let mut insert = conn
+        .prepare(
             "INSERT INTO player_match_stats (
                 fixture_id, season, matchday, date, competition, player_id, team_id,
                 opponent_team_id, home_team_id, away_team_id, home_goals, away_goals,
@@ -29,7 +29,11 @@ fn insert_player_records(
                 passes_attempted, tackles_won, interceptions, fouls_committed,
                 yellow_cards, red_cards, rating
             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)",
-            params![
+        )
+        .map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
+    for record in records {
+        insert
+            .execute(params![
                 record.fixture_id,
                 record.season,
                 record.matchday,
@@ -55,24 +59,27 @@ fn insert_player_records(
                 record.yellow_cards,
                 record.red_cards,
                 record.rating,
-            ],
-        )
-        .map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
+            ])
+            .map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
     }
 
     Ok(())
 }
 
 fn insert_team_records(conn: &Connection, records: &[TeamMatchStatsRecord]) -> Result<(), String> {
-    for record in records {
-        conn.execute(
+    let mut insert = conn
+        .prepare(
             "INSERT INTO team_match_stats (
                 fixture_id, season, matchday, date, competition, team_id, opponent_team_id,
                 home_team_id, away_team_id, goals_for, goals_against, possession_pct,
                 shots, shots_on_target, passes_completed, passes_attempted, tackles_won,
                 interceptions, fouls_committed, yellow_cards, red_cards
             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)",
-            params![
+        )
+        .map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
+    for record in records {
+        insert
+            .execute(params![
                 record.fixture_id,
                 record.season,
                 record.matchday,
@@ -94,9 +101,8 @@ fn insert_team_records(conn: &Connection, records: &[TeamMatchStatsRecord]) -> R
                 record.fouls_committed,
                 record.yellow_cards,
                 record.red_cards,
-            ],
-        )
-        .map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
+            ])
+            .map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
     }
 
     Ok(())

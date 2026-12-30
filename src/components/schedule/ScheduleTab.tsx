@@ -14,6 +14,7 @@ import {
   nationalTeamDisplayName,
 } from "../../lib/helpers";
 import { competitionDisplayName } from "../../lib/competitionName";
+import { sortedStandings } from "../../lib/standings";
 import type { GameStateData, LeagueData } from "../../store/gameStore";
 import {
   fetchSchedule,
@@ -32,16 +33,6 @@ interface ScheduleTabProps {
 }
 
 const PAST_PAGE_SIZE = 4;
-
-function sortStandings(competition: LeagueData | null): LeagueData["standings"] {
-  if (!competition) return [];
-  return [...competition.standings].sort(
-    (a, b) =>
-      b.points - a.points ||
-      b.goals_for - b.goals_against - (a.goals_for - a.goals_against) ||
-      b.goals_for - a.goals_for,
-  );
-}
 
 type View = "calendar" | "fixtures" | "standings" | "international";
 
@@ -686,7 +677,7 @@ function StandingsView({
   gameState: GameStateData;
   t: ReturnType<typeof useTranslation>["t"];
 }) {
-  const standings = sortStandings(competition);
+  const standings = competition ? sortedStandings(competition.standings) : [];
   const zones = competition
     ? getPromotionRelegationZones(getActiveCompetitions(gameState), competition)
     : { promotionSlots: 0, relegationSlots: 0 };

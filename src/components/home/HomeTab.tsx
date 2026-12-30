@@ -14,6 +14,7 @@ import {
   getNextOpponentWidgetData,
   getOnboardingCompletionState,
   getRecentResultsForTeam,
+  getStandingPosition,
 } from "./HomeTab.helpers";
 import HomeLeagueDigestCard from "./HomeLeagueDigestCard";
 import HomeLeaguePositionCard from "./HomeLeaguePositionCard";
@@ -116,21 +117,8 @@ export default function HomeTab({
             })
           : t("season.windowClosed");
 
-  // League position — sort a copy: sorting the store's array in place is a
-  // state mutation during render. Tiebreak matches the standings table
-  // (points → goal difference → goals for).
-  const myStandingIndex =
-    !isPreseason && league && myTeam
-      ? [...league.standings]
-          .sort(
-            (a, b) =>
-              b.points - a.points ||
-              b.goals_for - b.goals_against - (a.goals_for - a.goals_against) ||
-              b.goals_for - a.goals_for,
-          )
-          .findIndex((s) => s.team_id === myTeam.id)
-      : -1;
-  const myStanding = myStandingIndex >= 0 ? myStandingIndex + 1 : null;
+  const myStanding =
+    !isPreseason && league && myTeam ? getStandingPosition(league, myTeam.id) : null;
   const myStandingData =
     !isPreseason && league && myTeam
       ? (league.standings.find((s) => s.team_id === myTeam.id) ?? null)

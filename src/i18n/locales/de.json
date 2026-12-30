@@ -19,6 +19,8 @@
     "importedDescription": "Importierte Weltdatenbank",
     "importedPackageDescription": "Importiertes Welt-Paket",
     "loadGameFailed": "Speicherstand konnte nicht geladen werden: {{error}}",
+    "loadSavesFailed": "Deine Speicherstände konnten nicht aufgelistet werden: {{error}}",
+    "unreadSaves": "Diese Speicherdateien konnten gerade nicht gelesen werden, daher fehlen sie in dieser Liste. Nichts wurde verändert. Schließe andere Programme, die sie verwenden, oder gib Speicherplatz frei und öffne diese Liste dann erneut. Dateien: {{files}}",
     "invalidWorldDb": "Ungültige Welt-Datenbankdatei: {{error}}",
     "failedStartGame": "Spiel konnte nicht gestartet werden: {{error}}",
     "openDiscord": "Discord-Community öffnen",
@@ -729,7 +731,9 @@
     "lastPage": "Letzte Seite",
     "sortBy": "Sortieren nach",
     "sortAscending": "Aufsteigend",
-    "lineupLoading": "Der Kader wird noch geladen, daher sind Aufstellungsänderungen noch nicht möglich."
+    "lineupLoading": "Der Kader wird noch geladen, daher sind Aufstellungsänderungen noch nicht möglich.",
+    "nationalityShort": "Nat.",
+    "ageShort": "Alter"
   },
   "teamSelection": {
     "title": "Wähle Deinen Verein",
@@ -1405,6 +1409,7 @@
   "hallOfFameWorld": {
     "title": "Ruhmeshalle",
     "subtitle": "Zurückgetretene Legenden und frühere Meister",
+    "ranking": "Rangliste",
     "legends": "Zurückgetretene Legenden",
     "pastChampions": "Frühere Meister",
     "worldCupChampions": "Weltmeister",
@@ -1652,11 +1657,16 @@
     "filterAgeMax": "Höchstalter",
     "filterOvrMin": "Min. Stärke",
     "filterOvrMax": "Max. Stärke",
+    "filterValueMin": "Min. Wert",
+    "filterValueMax": "Max. Wert",
+    "hiddenByGame": "Ausgeblendet, weil eine gefilterte Angabe vom Spiel festgelegt wird: {{count}}",
+    "decidedByGame": "Wird vom Spiel festgelegt",
     "allTeams": "Alle Teams",
     "nPlayersFound": "{{count}} Spieler gefunden",
     "noMatch": "Keine Spieler entsprechen deinen Filtern.",
     "showingFirst": "Zeige die ersten {{shown}} von {{total}} Spielern. Verfeinere deine Suche.",
-    "showingRange": "{{from}}–{{to}} von {{total}}"
+    "showingRange": "{{from}}–{{to}} von {{total}}",
+    "filters": "Filter"
   },
   "teams": {
     "searchPlaceholder": "Vereine suchen…",
@@ -2088,6 +2098,8 @@
     "teamStyle": "Spielstil"
   },
   "simLab": {
+    "batchSeed": "Startwert der Simulationsreihe",
+    "invalidSeed": "Gib eine ganze Zahl von 0 bis 18446744073709551615 ein oder lass das Feld leer.",
     "simulatingGames": "Spiele werden simuliert: {{games}}"
   },
   "settings": {
@@ -3019,6 +3031,9 @@
       "seasonNotComplete": "Die Saison ist noch nicht abgeschlossen",
       "managedTeamNotFound": "Betreutes Team nicht gefunden",
       "unknownFacilityType": "Unbekannter Einrichtungstyp",
+      "unknownTrainingFocus": "Unbekannter Trainingsfokus",
+      "unknownTacticsValue": "Unbekannte Taktikeinstellung",
+      "competitionNotFound": "Wettbewerb nicht gefunden",
       "liveMatch": {
         "inProgress": "Ein Spiel läuft. Beende es, bevor du speicherst, die Zeit vorspulst oder ein weiteres Spiel startest.",
         "noLeague": "Für dieses Spiel sind keine Ligadaten verfügbar.",
@@ -3037,7 +3052,8 @@
         "playerAlreadySubstitutedOff": "Dieser Spieler wurde bereits ausgewechselt",
         "playerNotOnBench": "Spieler ist nicht auf der Bank",
         "playerNotInStartingXi": "Spieler ist nicht in der Startelf",
-        "pressConferenceAlreadyHeld": "Du hast heute bereits eine Pressekonferenz gegeben",
+        "pressConferenceAlreadyHeld": "Du hast zu diesem Spiel bereits eine Pressekonferenz gegeben",
+        "pressQuestionAnsweredTwice": "Jede Frage der Pressekonferenz kann nur einmal beantwortet werden",
         "noCompletedMatch": "Für dein Team wurde kein abgeschlossenes Spiel gefunden"
       },
       "teamTalk": {
@@ -3425,6 +3441,10 @@
         "subject": "Vorstandssitzung — Finanzdruck",
         "bodyWarning": "Der Vorstand bleibt wegen der finanziellen Lage des Clubs besorgt. Das Vertrauen in Ihre Arbeit ist diese Woche um {{penalty}} Punkte gesunken.\n\nSie müssen die Gehaltslage und den kurzfristigen Kassenbestand verbessern, bevor die Geduld weiter schwindet.",
         "bodyCritical": "Der Vorstand hat die sich verschlechternde Finanzlage des Clubs geprüft, und das Vertrauen in Ihre Arbeit ist diese Woche um {{penalty}} Punkte gesunken.\n\nLiquidität und Gehaltsverpflichtungen befinden sich nun in einem kritischen Zustand. Sofortiges Gegensteuern wird erwartet."
+      },
+      "wageBudgetTrimmed": {
+        "subject": "Vorstandssitzung — Gehaltsbudget angepasst",
+        "body": "Die Einnahmen des Clubs im letzten Jahr tragen ein Gehaltsbudget von {{incomeSupports}} pro Woche. Der Vorstand hat das Gehaltsbudget des Clubs deshalb von {{previousWageBudget}} auf {{wageBudget}} pro Woche gesenkt. Es wird pro Saison um höchstens ein Zehntel sinken, bis das Gehaltsbudget zu den Einnahmen des Clubs passt."
       },
       "financeLevers": {
         "subject": "Dem Verein stehen Sanierungsoptionen offen",
@@ -4148,7 +4168,10 @@
         "freeAgentFieldIgnored": "Der Spieler „{{id}}“ hat keinen Verein und ist daher ein Free Agent ohne Vertrag: „{{field}}“ wird ignoriert. Gib ihm einen Verein, um das Feld zu nutzen, oder entferne es.",
         "repeatedNamePool": "Der Namenspool für {{country}} wurde bereits in {{first}} angegeben; der Pool dieser Datei ersetzt ihn. Behalte nur einen oder ordne sie verschiedenen Ländern zu.",
         "patchClubRefsUnverified": "Dieser Patch nennt Vereine, die er nicht definiert. Allein kann er die Vereine seiner Basisdatenbank nicht von Fehlern unterscheiden, daher wurden sie hier nicht geprüft. Das Spiel prüft sie, wenn der Patch auf seine Basis gestapelt wird.",
-        "namePoolIncomplete": "Der Namenspool für {{country}} hat Vornamen, aber keine Nachnamen, oder Nachnamen, aber keine Vornamen, und wird daher nicht verwendet: Spieler aus {{country}} erhalten die Namen des Spiels. Gib ihm beides."
+        "namePoolIncomplete": "Der Namenspool für {{country}} hat Vornamen, aber keine Nachnamen, oder Nachnamen, aber keine Vornamen, und wird daher nicht verwendet: Spieler aus {{country}} erhalten die Namen des Spiels. Gib ihm beides.",
+        "fieldOutsideItems": "Das Spiel ignoriert „{{field}}“ außerhalb von „items“. Gehört das Feld zu einem Eintrag, verschiebe es in diesen Eintrag.",
+        "unknownField": "Das Spiel kennt das Feld „{{field}}“ nicht und ignoriert es. Korrigiere den Namen oder entferne das Feld. Betroffene Einträge: {{entities}}.",
+        "unknownFieldSuggestion": "Das Spiel kennt das Feld „{{field}}“ nicht und ignoriert es. Meintest du „{{suggestion}}“? Betroffene Einträge: {{entities}}."
       }
     }
   },
@@ -4376,16 +4399,6 @@
       "competition": "Neuer Wettbewerb"
     },
     "estimatedRating": "gesch.",
-    "positionGroupFilter": {
-      "Goalkeeper": "Alle Torhüter",
-      "Defender": "Alle Verteidiger",
-      "Midfielder": "Alle Mittelfeldspieler",
-      "Forward": "Alle Stürmer"
-    },
-    "filterByPosition": "Nach Position filtern",
-    "allPositions": "Alle Positionen",
-    "positionFilterByGroup": "Nach Mannschaftsteil",
-    "positionFilterBySpecific": "Genaue Position",
     "showingEntries": "Zeige {{shown}} von {{total}}",
     "title": "Welt-Editor",
     "home": {
@@ -4645,6 +4658,7 @@
     "worldNamePlaceholder": "z. B. Premier League 2026",
     "worldId": "Welt-ID",
     "worldIdHint": "Aus dem Namen abgeleitet — wird als Ordnername verwendet",
+    "idSuggestionFailed": "Aus diesem Namen konnte keine ID erstellt werden.",
     "worldAuthor": "Autor",
     "worldDesc": "Beschreibung",
     "createWorld": "Welt erstellen",
@@ -4710,7 +4724,8 @@
     },
     "repReadoutSingle": "{{min}}–{{max}} von {{scaleMax}} · {{band}}",
     "repReadoutSpan": "{{min}}–{{max}} von {{scaleMax}} · {{minBand}} bis {{maxBand}}",
-    "budgetReadout": "{{min}}–{{max}} pro Monat · Transferbudget {{transferMin}}–{{transferMax}}"
+    "budgetReadout": "{{min}}–{{max}} pro Monat · Transferbudget {{transferMin}}–{{transferMax}}",
+    "broadPositionOnly": "Ohne genaue Position"
   },
   "packageBuild": {
     "title": "Welt aufbauen",
@@ -4738,6 +4753,8 @@
     "describeTitle": "Fehler melden",
     "describeIntro": "Erzähl uns, was schiefgelaufen ist. Deine Protokolle und die Spieldaten kommen automatisch mit. Du siehst die vollständige Liste, bevor irgendetwas gespeichert wird.",
     "previewTitle": "Was gesendet wird",
+    "previewFailed": "Ein Teil dieser Vorschau konnte nicht gelesen werden, sie ist also unvollständig. Versuch es erneut.",
+    "previewReading": "Die zu sendenden Inhalte werden gelesen …",
     "previewIntro": "Alles Folgende und sonst nichts. Nichts verlässt diesen Rechner, bevor du einen Speicherort wählst.",
     "doneTitle": "Bericht gespeichert",
     "doneIntro": "Das Fehlerformular ist in deinem Browser geöffnet, deine Antworten sind bereits eingetragen.",
@@ -4761,6 +4778,10 @@
     "itemSetup": "Dein System",
     "itemLogs": "Deine letzten Protokolldateien",
     "itemLogsDesc": "Dein Benutzerordner und dein Benutzername werden vor dem Speichern entfernt, ebenso der Computername, sofern das System ihn meldet.",
+    "detailScreen": "Bildschirm",
+    "detailLogFolder": "Protokollordner",
+    "detailUnreadableRecords": "Nicht lesbare Einträge des Spielstands (nur ihre Position)",
+    "sizeLabel": "Größe",
     "itemCrash": "Ein Absturz aus deiner letzten Sitzung",
     "itemCrashDesc": "Enthalten, weil in deiner letzten Sitzung etwas abgestürzt ist.",
     "optionalHeading": "Nach Wunsch hinzufügen — standardmäßig aus",
@@ -4798,7 +4819,8 @@
     "title": "Das Spiel wurde unerwartet beendet",
     "body": "Deine letzte Sitzung endete mit einem Absturz. Ihn zu melden hilft uns, ihn zu beheben — du siehst alles, was gesendet würde, bevor irgendetwas deinen Rechner verlässt.",
     "report": "Melden",
-    "notNow": "Nicht jetzt"
+    "notNow": "Nicht jetzt",
+    "prefill": "Das Spiel wurde am {{date}} unerwartet beendet (Version {{version}}). Der Fehler lautete: {{message}}"
   },
   "stableSaveCopy": {
     "title": "Karrieren aus der stabilen Version übernehmen?",

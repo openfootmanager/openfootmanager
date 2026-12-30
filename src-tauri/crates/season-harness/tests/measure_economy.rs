@@ -50,6 +50,19 @@ fn kind_name(kind: CashKind) -> &'static str {
     }
 }
 
+/// The median tier the calendar names among the clubs that have one, `-` when none has.
+fn median_tier(clubs: &[&ClubSeason]) -> String {
+    let mut tiers: Vec<f64> = clubs
+        .iter()
+        .filter_map(|c| c.division_tier.map(f64::from))
+        .collect();
+    if tiers.is_empty() {
+        "-".to_string()
+    } else {
+        format!("{}", percentile(&mut tiers, 0.5))
+    }
+}
+
 fn print_group(label: &str, group: &str, clubs: &[&ClubSeason]) {
     if clubs.is_empty() {
         return;
@@ -96,11 +109,12 @@ fn print_reputation_deciles(season: usize, rows: &[ClubSeason]) {
         let group = &ai[from..to];
         let mut ratios: Vec<f64> = group.iter().filter_map(|c| c.wage_to_revenue()).collect();
         eprintln!(
-            "REP S{season} d{decile} n {:>3} | reputation {:>4}-{:>4} median {:>4} | priority p50 {} | gate {:>9} commercial {:>9} prize {:>8} wages {:>9} | wage/revenue p50 {:.2} p90 {:.2} | median closing cash {:>10}",
+            "REP S{season} d{decile} n {:>3} | reputation {:>4}-{:>4} median {:>4} | tier p50 {} priority p50 {} | gate {:>9} commercial {:>9} prize {:>8} wages {:>9} | wage/revenue p50 {:.2} p90 {:.2} | median closing cash {:>10}",
             group.len(),
             group.first().map_or(0, |c| c.reputation),
             group.last().map_or(0, |c| c.reputation),
             median_of(group, |c| i64::from(c.reputation)),
+            median_tier(group),
             median_of(group, |c| i64::from(c.division_priority)),
             median_of(group, |c| c.of(CashKind::Matchday)),
             median_of(group, |c| c.of(CashKind::CommercialIncome)),
@@ -127,8 +141,19 @@ fn print_world(season: usize, rows: &[ClubSeason]) {
             / ratios.len().max(1) as f64
     };
     let (over_12, over_2) = (over(1.2), over(2.0));
+    let mut bill_over_budget: Vec<f64> = ai
+        .iter()
+        .filter(|c| c.wage_budget > 0)
+        .map(|c| c.weekly_wage_bill as f64 / c.wage_budget as f64)
+        .collect();
+    let over_cap = bill_over_budget.iter().filter(|r| **r > 1.10).count() as f64 * 100.0
+        / bill_over_budget.len().max(1) as f64;
+    let (budget_p50, budget_p90) = (
+        percentile(&mut bill_over_budget.clone(), 0.5),
+        percentile(&mut bill_over_budget, 0.9),
+    );
     eprintln!(
-        "WORLD S{season} AI clubs {:>3} | wage/revenue p50 {:.2} p90 {:.2} | over 1.2 {over_12:>5.1}% over 2 {over_2:>5.1}% | median commercial {:>9} median closing cash {:>11}",
+        "WORLD S{season} AI clubs {:>3} | wage/revenue p50 {:.2} p90 {:.2} | over 1.2 {over_12:>5.1}% over 2 {over_2:>5.1}% | bill/budget p50 {budget_p50:.2} p90 {budget_p90:.2} over the 110% cap {over_cap:>5.1}% | median commercial {:>9} median closing cash {:>11}",
         ai.len(),
         percentile(&mut ratios.clone(), 0.5),
         percentile(&mut ratios.clone(), 0.9),
@@ -162,6 +187,10 @@ struct Printing {
 }
 
 impl SeasonObserver for Printing {
+    fn on_before_rollover(&mut self, game: &Game, season: u32) {
+        self.log.on_before_rollover(game, season);
+    }
+
     fn on_season_end(&mut self, game: &Game, summary: &EndOfSeasonSummary, season: u32) {
         self.log.on_season_end(game, summary, season);
         if let Some(rows) = self.log.after_each_season.last() {

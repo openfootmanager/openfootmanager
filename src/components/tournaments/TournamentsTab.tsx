@@ -3,7 +3,6 @@ import CompetitionsOverview from "./CompetitionsOverview";
 import TournamentsAwardsGrid from "./TournamentsAwardsGrid";
 import {
   buildTopScorers,
-  byTablePosition,
   isKnockoutCompetition,
   summarizeCompetitionProgress,
 } from "./TournamentsTab.helpers";
@@ -26,6 +25,7 @@ import {
 } from "../../lib/helpers";
 import { useTranslation } from "react-i18next";
 import { isSeasonComplete } from "../../lib/seasonContext";
+import { sortedStandings } from "../../lib/standings";
 
 interface TournamentsTabProps {
   gameState: GameStateData;
@@ -70,7 +70,7 @@ export default function TournamentsTab({
     );
   }
 
-  const standings = [...league.standings].sort(byTablePosition);
+  const standings = sortedStandings(league.standings);
 
   const isKnockout = isKnockoutCompetition(league);
   const knockoutRounds = league.knockout_rounds ?? [];

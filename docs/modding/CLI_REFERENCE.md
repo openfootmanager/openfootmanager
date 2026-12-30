@@ -29,8 +29,11 @@ Or download a pre-built binary from the [Releases](https://github.com/sturdy-rob
 
 Scaffold a new package directory with stub files and a manifest.
 
+Like the World Editor, `new` sets `license` to `CC0-1.0`, `gameMinVersion` to `0.3.0` and `baseYear` to the current calendar year. Change these in `package.json` before distributing the package if needed.
+
 ```bash
 ofm-cli new my-league
+ofm-cli new "東京" --id tokyo
 ofm-cli new my-league --author "Your Name" --version 1.0.0 --type database --dir ./output/my-league
 ```
 
@@ -45,9 +48,12 @@ ofm-cli new my-league --author "Your Name" --version 1.0.0 --type database --dir
 | Flag | Default | Description |
 |------|---------|-------------|
 | `--dir <path>` | `./<name>` | Where to create the package directory |
+| `--id <id>` | Derived from the name | Set the install key without changing the display name. |
 | `--author <string>` | _(empty)_ | Author name, written to manifest |
 | `--version <string>` | `1.0.0` | Semantic version string |
 | `--type <type>` | `database` | Package type: `database`, `patch`, or `assets` |
+
+The generated ID keeps Latin letters (A–Z) and digits. If the name produces no ID or a reserved one such as `con`, use a different name or pass `--id` as in the Tokyo example. The same package ID checks apply to both.
 
 **Creates:**
 
@@ -126,6 +132,10 @@ ofm-cli add player "Luis Figo" --dir my-league --format yaml
 Validate a package directory or a `.ofm` archive. Reports all errors with file location and i18n code.
 
 A **patch** package (`packageType: "patch"`) names clubs that its base database defines, so alone it cannot be told apart from a package with a typo: its club references are not errors, and validation prints a warning that they were not checked. Give it its base to check them as the game does when it starts a career on the stack: `ofm-cli validate my-patch --base my-league` (repeat `--base` for several; each is a directory or a `.ofm`). A club that no package in the stack defines is then reported as `unknownTeam`, the same finding the game gives.
+
+The game ignores unrecognized fields. They produce warnings and the package still loads, validates and packs. Each warning names the file, the field, how many entries carry it and, for a likely typo, the suggested spelling. A dot separates nested fields. A literal dot in a key appears as `\.`.
+
+In a bulk file, `fieldOutsideItems` reports an ignored key beside `items` separately, without counting it as an entry. Move a misplaced field into the entry it belongs to. A names file can still supply top-level `pools` alongside `items`.
 
 ```bash
 ofm-cli validate my-league

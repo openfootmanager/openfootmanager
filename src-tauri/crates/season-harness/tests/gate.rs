@@ -8,7 +8,7 @@
 
 use ofm_core::game::Game;
 use season_harness::driver::{DayPath, HarnessError, RunOptions, SeasonObserver, run_seasons};
-use season_harness::fingerprint::{StatsLog, fingerprint, first_difference};
+use season_harness::fingerprint::{Cadence, StatsLog, Trail, fingerprint, first_difference};
 use season_harness::invariants::Invariants;
 use season_harness::worlds::WorldSpec;
 
@@ -177,16 +177,29 @@ fn a_flat_league_world_is_rejected_before_a_day_is_played() {
     );
 }
 
-/// A manager the board is about to sack: satisfaction gone and a warning
-/// already given. Left alone, the game fires them on the first day and every
+/// A manager the board is about to sack: satisfaction gone, a warning already
+/// given, and a spell too old for the board's dismissal grace. A new spell is
+/// safe for its first ten league matches, long enough for good results to win
+/// the board back. Left alone, the game fires them on the first day and every
 /// later rollover does nothing.
 fn about_to_be_sacked(seed: u64) -> ofm_core::game::Game {
     let mut game = WorldSpec::gate(seed).build().expect("the world builds");
     game.manager.satisfaction = 0;
     game.manager.warning_stage = 1;
+    let manager = game.manager.id.clone();
+    let spell = game
+        .board
+        .stints
+        .iter_mut()
+        .find(|stint| stint.manager_id == manager && stint.ended_on.is_none())
+        .expect("the board has the manager's spell on record");
+    spell.league_matches_judged = None;
     game
 }
 
+/// Given a manager the board is about to sack,
+/// When a season is run with nothing holding them in the job,
+/// Then the run stops on the first day and says so.
 #[test]
 fn a_manager_the_board_would_sack_is_reported_when_nothing_holds_them_on() {
     let mut game = about_to_be_sacked(1);
@@ -199,9 +212,22 @@ fn a_manager_the_board_would_sack_is_reported_when_nothing_holds_them_on() {
     let error = run_seasons(&mut game, options, &mut invariants)
         .expect_err("a sacked manager must stop the run, not be run through");
 
-    assert!(matches!(error, HarnessError::ManagerLost { .. }), "{error}");
+    // The first day, before a match: not a sacking that bad results brought.
+    assert!(
+        matches!(
+            error,
+            HarnessError::ManagerLost {
+                season: 1,
+                day: Some(1)
+            }
+        ),
+        "{error}"
+    );
 }
 
+/// Given the same manager,
+/// When a season is run with the tenure guard,
+/// Then they are still in the job at the end of it.
 #[test]
 fn the_tenure_guard_keeps_that_manager_in_the_job_for_the_season() {
     let mut game = about_to_be_sacked(1);
@@ -261,39 +287,42 @@ impl SeasonObserver for PlayedMatches {
 
 /// Given a generated world and a seed,
 /// When it is built twice and played through a season and its rollover, once on each copy,
-/// Then the two end in the same world — results, tables, ids, bodies, money, staff and
-///      managers — and hand the stats store the same records, so a draw that escapes the game's
-///      seed fails the gate on the day it is added. The records were handed over at all: two runs
+/// Then the two are the same world each week and on both sides of the rollover, and hand the
+///      stats store the same records, so a draw that escapes the game's seed fails the gate on
+///      the day it is added. The records were handed over at all: two runs
 ///      that logged nothing would agree, so the log must hold a capture for every engine match.
 #[test]
 fn the_same_seed_plays_the_same_seasons() {
     let play = || {
         let mut game = WorldSpec::gate(1).build().expect("the world builds");
         let mut invariants = Invariants::new(&game);
-        let mut stats = StatsLog::default();
+        let mut trail = Trail::new(Cadence::Weekly);
         let mut played = PlayedMatches::default();
         // The invariants are not under test here, only that the two runs agree; but a run that
         // stopped early would agree with itself without having played the season.
         run_seasons(
             &mut game,
             RunOptions::seasons(1),
-            &mut ((&mut invariants, &mut stats), &mut played),
+            &mut ((&mut invariants, &mut trail), &mut played),
         )
         .expect("the season plays");
         assert!(played.0 > 0, "the season played no engine match");
         assert!(
-            stats.captures() >= played.0,
+            trail.captures() >= played.0,
             "{} captures for {} engine matches: the driver is not forwarding them",
-            stats.captures(),
+            trail.captures(),
             played.0
         );
-        format!("{}\n{}", fingerprint(&game), stats.fingerprint())
+        (trail.text(), fingerprint(&game))
     };
 
     let first = play();
     let second = play();
 
-    assert!(first == second, "{}", first_difference(&first, &second));
+    // The end first: it shows the values that differ, where the trail only says when and in what.
+    for (first, second) in [(&first.1, &second.1), (&first.0, &second.0)] {
+        assert!(first == second, "{}", first_difference(first, second));
+    }
 }
 
 /// The control for the test above, at the cost of a build rather than a season: another seed is

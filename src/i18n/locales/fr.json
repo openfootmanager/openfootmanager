@@ -19,6 +19,8 @@
     "importedDescription": "Base de données de monde importée",
     "importedPackageDescription": "Package de monde importé",
     "loadGameFailed": "Impossible de charger la sauvegarde : {{error}}",
+    "loadSavesFailed": "Impossible d'afficher vos sauvegardes : {{error}}",
+    "unreadSaves": "Ces fichiers de sauvegarde n'ont pas pu être lus pour le moment, ils ne figurent donc pas dans cette liste. Rien n'a été modifié. Fermez tout autre programme qui les utilise, ou libérez de l'espace disque, puis rouvrez cette liste. Fichiers : {{files}}",
     "invalidWorldDb": "Fichier de base de données de monde invalide : {{error}}",
     "failedStartGame": "Échec du démarrage du jeu : {{error}}",
     "openDiscord": "Ouvrir la communauté Discord",
@@ -729,7 +731,9 @@
     "lastPage": "Dernière page",
     "sortBy": "Trier par",
     "sortAscending": "Croissant",
-    "lineupLoading": "L'effectif est encore en cours de chargement : les changements de composition ne sont pas encore disponibles."
+    "lineupLoading": "L'effectif est encore en cours de chargement : les changements de composition ne sont pas encore disponibles.",
+    "nationalityShort": "Nat.",
+    "ageShort": "Âge"
   },
   "teamSelection": {
     "title": "Choisissez Votre Club",
@@ -1405,6 +1409,7 @@
   "hallOfFameWorld": {
     "title": "Temple de la renommée",
     "subtitle": "Légendes retraitées et anciens champions",
+    "ranking": "Classement",
     "legends": "Légendes retraitées",
     "pastChampions": "Anciens champions",
     "worldCupChampions": "Champions du monde",
@@ -1652,11 +1657,16 @@
     "filterAgeMax": "Âge max.",
     "filterOvrMin": "Note min.",
     "filterOvrMax": "Note max.",
+    "filterValueMin": "Valeur min.",
+    "filterValueMax": "Valeur max.",
+    "hiddenByGame": "Masqués parce que le jeu décide d'une donnée filtrée : {{count}}",
+    "decidedByGame": "Décidé par le jeu",
     "allTeams": "Toutes les Équipes",
     "nPlayersFound": "{{count}} joueur(s) trouvé(s)",
     "noMatch": "Aucun joueur ne correspond à vos filtres.",
     "showingFirst": "Affichage des {{shown}} premiers sur {{total}} joueurs. Affinez votre recherche.",
-    "showingRange": "{{from}}–{{to}} sur {{total}}"
+    "showingRange": "{{from}}–{{to}} sur {{total}}",
+    "filters": "Filtres"
   },
   "teams": {
     "searchPlaceholder": "Rechercher des clubs…",
@@ -2088,6 +2098,8 @@
     "teamStyle": "Style de jeu"
   },
   "simLab": {
+    "batchSeed": "Graine du lot",
+    "invalidSeed": "Saisissez un entier de 0 à 18446744073709551615 ou laissez le champ vide.",
     "simulatingGames": "Simulation de matchs : {{games}}"
   },
   "settings": {
@@ -3019,6 +3031,9 @@
       "seasonNotComplete": "La saison n'est pas encore terminée",
       "managedTeamNotFound": "Équipe gérée introuvable",
       "unknownFacilityType": "Type d'installation inconnu",
+      "unknownTrainingFocus": "Focus d'entraînement inconnu",
+      "unknownTacticsValue": "Réglage tactique inconnu",
+      "competitionNotFound": "Compétition introuvable",
       "liveMatch": {
         "inProgress": "Un match est en cours. Terminez-le avant de sauvegarder, d’avancer dans le temps ou de commencer un autre match.",
         "noLeague": "Aucune donnée de ligue n'est disponible pour ce match.",
@@ -3037,7 +3052,8 @@
         "playerAlreadySubstitutedOff": "Ce joueur a déjà été remplacé",
         "playerNotOnBench": "Le joueur n'est pas sur le banc",
         "playerNotInStartingXi": "Le joueur n'est pas dans le onze de départ",
-        "pressConferenceAlreadyHeld": "Vous avez déjà tenu une conférence de presse aujourd'hui",
+        "pressConferenceAlreadyHeld": "Vous avez déjà tenu une conférence de presse sur ce match",
+        "pressQuestionAnsweredTwice": "Chaque question de la conférence de presse ne peut recevoir qu'une seule réponse",
         "noCompletedMatch": "Aucun match terminé n'a été trouvé pour votre équipe"
       },
       "teamTalk": {
@@ -3425,6 +3441,10 @@
         "subject": "Conseil — Pression financière",
         "bodyWarning": "Le conseil reste préoccupé par la situation financière du club. La confiance dans votre gestion a chuté de {{penalty}} points cette semaine.\n\nVous devez améliorer la masse salariale et la trésorerie à court terme avant que la patience ne s'épuise davantage.",
         "bodyCritical": "Le conseil a réévalué la détérioration de la situation financière du club, et sa confiance dans votre gestion a chuté de {{penalty}} points cette semaine.\n\nLa trésorerie et les engagements salariaux sont désormais dans un état critique. Des mesures immédiates sont attendues."
+      },
+      "wageBudgetTrimmed": {
+        "subject": "Conseil — Budget salarial révisé",
+        "body": "Les revenus du club sur les douze derniers mois permettent un budget salarial de {{incomeSupports}} par semaine. Le conseil a donc révisé le budget salarial du club, de {{previousWageBudget}} à {{wageBudget}} par semaine. Il le réduira d'un dixième au plus chaque saison, jusqu'à ce que le budget salarial soit en phase avec les revenus du club."
       },
       "financeLevers": {
         "subject": "Des options de redressement s'ouvrent au club",
@@ -4148,7 +4168,10 @@
         "freeAgentFieldIgnored": "Le joueur « {{id}} » n’a pas de club : il est donc libre, sans contrat, et « {{field}} » est ignoré. Donnez-lui un club pour l’utiliser, ou retirez ce champ.",
         "repeatedNamePool": "Le groupe de noms de {{country}} a déjà été donné dans {{first}} ; celui de ce fichier le remplace. Gardez-en un seul, ou attribuez-les à des pays différents.",
         "patchClubRefsUnverified": "Ce patch cite des clubs qu'il ne définit pas. Seul, il ne peut pas distinguer les clubs de sa base de données d'une erreur ; ils n'ont donc pas été vérifiés ici. Le jeu les vérifie lorsque le patch est empilé sur sa base.",
-        "namePoolIncomplete": "Le groupe de noms de {{country}} a des prénoms mais pas de noms de famille, ou l'inverse, il n'est donc pas utilisé : les joueurs de {{country}} reçoivent les noms du jeu. Donnez-lui les deux."
+        "namePoolIncomplete": "Le groupe de noms de {{country}} a des prénoms mais pas de noms de famille, ou l'inverse, il n'est donc pas utilisé : les joueurs de {{country}} reçoivent les noms du jeu. Donnez-lui les deux.",
+        "fieldOutsideItems": "Le jeu ignore « {{field}} » en dehors de « items ». Si ce champ appartient à une entrée, déplacez-le dans cette entrée.",
+        "unknownField": "Le jeu ne connaît pas le champ « {{field}} » et l’ignore. Corrigez son nom ou retirez-le. Entrées concernées : {{entities}}.",
+        "unknownFieldSuggestion": "Le jeu ne connaît pas le champ « {{field}} » et l’ignore. Vouliez-vous dire « {{suggestion}} » ? Entrées concernées : {{entities}}."
       }
     }
   },
@@ -4376,16 +4399,6 @@
       "competition": "Nouvelle compétition"
     },
     "estimatedRating": "est.",
-    "positionGroupFilter": {
-      "Goalkeeper": "Tous les gardiens",
-      "Defender": "Tous les défenseurs",
-      "Midfielder": "Tous les milieux",
-      "Forward": "Tous les attaquants"
-    },
-    "filterByPosition": "Filtrer par poste",
-    "allPositions": "Toutes les positions",
-    "positionFilterByGroup": "Par ligne",
-    "positionFilterBySpecific": "Poste précis",
     "showingEntries": "Affichage de {{shown}} sur {{total}}",
     "title": "Éditeur de Monde",
     "home": {
@@ -4645,6 +4658,7 @@
     "worldNamePlaceholder": "ex. Premier League 2026",
     "worldId": "ID du monde",
     "worldIdHint": "Dérivé du nom — utilisé comme nom de dossier",
+    "idSuggestionFailed": "Impossible de générer un identifiant à partir de ce nom.",
     "worldAuthor": "Auteur",
     "worldDesc": "Description",
     "createWorld": "Créer le monde",
@@ -4710,7 +4724,8 @@
     },
     "repReadoutSingle": "{{min}}–{{max}} sur {{scaleMax}} · {{band}}",
     "repReadoutSpan": "{{min}}–{{max}} sur {{scaleMax}} · de {{minBand}} à {{maxBand}}",
-    "budgetReadout": "{{min}}–{{max}} par mois · budget transferts {{transferMin}}–{{transferMax}}"
+    "budgetReadout": "{{min}}–{{max}} par mois · budget transferts {{transferMin}}–{{transferMax}}",
+    "broadPositionOnly": "Sans poste précis"
   },
   "packageBuild": {
     "title": "Construire votre monde",
@@ -4738,6 +4753,8 @@
     "describeTitle": "Signaler un bug",
     "describeIntro": "Dites-nous ce qui a mal tourné. Vos journaux et les détails de la partie suivent automatiquement. Vous verrez la liste complète avant que quoi que ce soit ne soit enregistré.",
     "previewTitle": "Ce qui est envoyé",
+    "previewFailed": "Une partie de cet aperçu n'a pas pu être lue : il est donc incomplet. Réessayez.",
+    "previewReading": "Lecture de ce qui sera envoyé…",
     "previewIntro": "Tout ce qui suit, et rien d'autre. Rien ne quitte cette machine tant que vous n'avez pas choisi où l'enregistrer.",
     "doneTitle": "Rapport enregistré",
     "doneIntro": "Le formulaire de bug est ouvert dans votre navigateur, vos réponses déjà remplies.",
@@ -4761,6 +4778,10 @@
     "itemSetup": "Votre configuration",
     "itemLogs": "Vos journaux récents",
     "itemLogsDesc": "Votre dossier personnel et votre nom d'utilisateur sont retirés avant l'enregistrement, ainsi que le nom de votre ordinateur lorsque le système le fournit.",
+    "detailScreen": "Écran",
+    "detailLogFolder": "Dossier des journaux",
+    "detailUnreadableRecords": "Enregistrements de la sauvegarde illisibles (emplacement uniquement)",
+    "sizeLabel": "Taille",
     "itemCrash": "Un plantage lors de votre dernière session",
     "itemCrashDesc": "Inclus parce que quelque chose a planté pendant votre dernière session.",
     "optionalHeading": "À ajouter si vous voulez — désactivé par défaut",
@@ -4798,7 +4819,8 @@
     "title": "Le jeu s'est fermé de façon inattendue",
     "body": "Votre dernière session s'est terminée par un plantage. Le signaler nous aide à le corriger — vous verrez tout ce qui serait envoyé avant que quoi que ce soit ne quitte votre ordinateur.",
     "report": "Le signaler",
-    "notNow": "Pas maintenant"
+    "notNow": "Pas maintenant",
+    "prefill": "Le jeu s'est fermé de manière inattendue le {{date}} (version {{version}}). L'erreur était : {{message}}"
   },
   "stableSaveCopy": {
     "title": "Récupérer vos carrières de la version stable ?",

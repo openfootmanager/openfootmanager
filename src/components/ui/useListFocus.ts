@@ -20,6 +20,8 @@ interface Options<T> {
   /** Bring a row into view (it may not be rendered yet). */
   revealRow: (index: number) => void;
   onActivate?: (index: number) => void;
+  /** The focused row was removed and no row is left to take its focus. */
+  onEmptied?: () => void;
 }
 
 /**
@@ -34,12 +36,24 @@ interface Options<T> {
  * PageUp and PageDown move it, even to a row that is not rendered yet (the list scrolls it in, then it
  * is focused); Enter and Space on a row call `onActivate`. A key pressed inside a control in the row
  * is that control's.
+ *
+ * When the focused record itself is removed (deleted from a button in its row, say), the browser drops
+ * the focus with the node: the row now in its place gets it, or the last one if it was the last.
  */
-export function useListFocus<T>({ listRef, items, itemKey, revealRow, onActivate }: Options<T>) {
+export function useListFocus<T>({
+  listRef,
+  items,
+  itemKey,
+  revealRow,
+  onActivate,
+  onEmptied,
+}: Options<T>) {
   const count = items.length;
   const [focusKey, setFocusKey] = useState<Key | null>(null);
   const [activeKey, setActiveKey] = useState<Key | null>(null);
   const pendingKey = useRef<Key | null>(null);
+  /** Where the focused record was when the list last held it. */
+  const lastFocusIndex = useRef(0);
   const [, render] = useReducer((n: number) => n + 1, 0);
   // The index a key had last time: almost always still right, so resolving it is a comparison.
   const hints = useRef(new Map<Key, number>());
@@ -74,6 +88,20 @@ export function useListFocus<T>({ listRef, items, itemKey, revealRow, onActivate
       pendingKey.current = null;
       row.focus({ preventScroll: true });
     }
+  });
+
+  // The focused record is gone, and the page's focus with it. A focus that is somewhere else already
+  // (a dialog the removal opened) is left there.
+  useLayoutEffect(() => {
+    if (focusIndex >= 0) {
+      lastFocusIndex.current = focusIndex;
+      return;
+    }
+    if (focusKey === null) return;
+    setFocusKey(null);
+    if (document.activeElement !== null && document.activeElement !== document.body) return;
+    if (count > 0) moveFocusTo(lastFocusIndex.current);
+    else onEmptied?.();
   });
 
   function moveFocusTo(index: number) {

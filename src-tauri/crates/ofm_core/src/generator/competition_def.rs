@@ -10,11 +10,14 @@ use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 use domain::league::{
     CompetitionFormat, CompetitionScope, CompetitionType, FixtureCompetition, League, StandingEntry,
 };
 use domain::team::Team;
+
+use crate::world::ladder::{LadderTable, parallel_groups};
 
 // Qualification berths live in `domain` so the runtime `League` can carry them;
 // re-export here so authored definitions and `ofm_core::generator` consumers
@@ -38,7 +41,7 @@ fn default_format_version() -> u32 {
 /// The highest schema version this build understands.
 pub const SUPPORTED_DEFINITION_FORMAT_VERSION: u32 = 1;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct CompetitionDefinition {
     pub id: String,
@@ -79,10 +82,27 @@ pub struct CompetitionDefinition {
     pub calendar: Option<domain::competition_calendar::SeasonCalendar>,
 }
 
+impl CompetitionDefinition {
+    /// Whether it builds a rung of a domestic pyramid.
+    pub(super) fn is_ladder_table(&self) -> bool {
+        crate::world::ladder::is_ladder_shape(&self.r#type, &self.scope, &self.format.kind)
+    }
+}
+
+impl<'a> From<&'a CompetitionDefinition> for LadderTable<'a> {
+    fn from(competition: &'a CompetitionDefinition) -> Self {
+        Self {
+            id: &competition.id,
+            priority: competition.priority,
+            berths: &competition.berths,
+        }
+    }
+}
+
 /// Format-specific configuration. `kind` selects the shape; the other fields
 /// apply only to the relevant kinds and otherwise fall back to sensible
 /// defaults.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct FormatDef {
     pub kind: CompetitionFormat,
@@ -125,7 +145,7 @@ impl FormatDef {
 
 /// How a competition's participants are chosen. Exactly one variant must be
 /// supplied.
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ParticipantSpec {
     /// Explicit team ids.
@@ -136,7 +156,7 @@ pub struct ParticipantSpec {
     pub selector: Option<SelectorSpec>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SelectorSpec {
     pub kind: SelectorKind,
@@ -159,7 +179,7 @@ pub struct SelectorSpec {
     pub source_competition: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum SelectorKind {
     /// Strongest `count` clubs of a country by reputation.
@@ -404,11 +424,7 @@ fn detect_duplicate_tier_priorities(
     // league are peers on purpose: they leave the ladder as a set through their
     // berths, so they never reach the rank check and equal numbers are correct
     // for them. A berth-fed target is off the ladder for the same reason.
-    let is_tier = |competition: &CompetitionDefinition| {
-        competition.scope == CompetitionScope::Domestic
-            && competition.r#type == CompetitionType::League
-            && competition.format.kind == CompetitionFormat::LeagueTable
-    };
+    let is_tier = CompetitionDefinition::is_ladder_table;
     fn position_targets(competition: &CompetitionDefinition) -> BTreeSet<&str> {
         competition
             .berths
@@ -436,26 +452,24 @@ fn detect_duplicate_tier_priorities(
             .collect()
     };
     let berth_targets: HashSet<String> = file.competitions.iter().flat_map(&tier_targets).collect();
-    let mut feeders_by_target: BTreeMap<String, usize> = BTreeMap::new();
-    for competition in file.competitions.iter().filter(|c| is_tier(c)) {
-        for target in tier_targets(competition) {
-            *feeders_by_target.entry(target).or_default() += 1;
-        }
-    }
-    let is_sibling_feeder = |competition: &CompetitionDefinition| {
-        tier_targets(competition).iter().any(|target| {
-            feeders_by_target
-                .get(target)
-                .is_some_and(|count| *count > 1)
-        })
-    };
+    let tiers: Vec<LadderTable<'_>> = file
+        .competitions
+        .iter()
+        .filter(|competition| is_tier(competition))
+        .map(LadderTable::from)
+        .collect();
+    let sibling_feeders: HashSet<&str> = parallel_groups(&tiers)
+        .into_iter()
+        .flatten()
+        .map(|table| table.id)
+        .collect();
 
     let mut by_country: BTreeMap<(&str, u32), Vec<(usize, &CompetitionDefinition)>> =
         BTreeMap::new();
     for (index, competition) in file.competitions.iter().enumerate() {
         if !is_tier(competition)
             || berth_targets.contains(competition.id.as_str())
-            || is_sibling_feeder(competition)
+            || sibling_feeders.contains(competition.id.as_str())
         {
             continue;
         }
@@ -1685,6 +1699,29 @@ mod tests {
         let codes = codes(&errors);
         assert!(codes.contains(&"be.error.competitionDef.noParticipants"));
         assert!(codes.contains(&"be.error.competitionDef.bothParticipantSources"));
+    }
+
+    /// Given the selectors saved by the form, when checked against known countries,
+    /// regions and a source league, then every example passes structural validation.
+    #[test]
+    fn the_editor_can_author_every_valid_selector() {
+        let selectors: Vec<SelectorSpec> =
+            serde_json::from_str(include_str!("testdata/editor-selectors.json")).unwrap();
+        assert_eq!(selectors.len(), 4);
+        for selector in selectors {
+            let mut target = explicit("target", &[]);
+            target.priority = 1;
+            target.participants = ParticipantSpec {
+                explicit: None,
+                selector: Some(selector),
+            };
+            let file = CompetitionDefinitionFile {
+                format_version: 1,
+                competitions: vec![explicit("tr-1", &["team-a", "team-b"]), target],
+            };
+            let errors = validate_definitions(&file, &ctx());
+            assert!(errors.is_empty(), "{:?}", codes(&errors));
+        }
     }
 
     #[test]

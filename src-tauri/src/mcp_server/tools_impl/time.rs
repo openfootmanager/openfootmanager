@@ -15,8 +15,23 @@ use std::sync::{Arc, Mutex};
 
 // ─── time_advance ───────────────────────────────────────────────────────────
 
-pub fn time_advance(ctx: Arc<McpContext>) -> Result<DayAdvanced, String> {
-    advance_gate(&require_game(&ctx.state_manager)?)?;
+/// Advances one day. While a warning stands it refuses and lists the warnings, unless the agent
+/// asks to `continue_anyway`, as a player may on the screen (maintainer ruling, 24 Dec 2026). That
+/// goes past the warnings only: a live match in progress, or a side with nobody to put out, still
+/// refuses below.
+pub fn time_advance<R: tauri::Runtime>(
+    ctx: Arc<McpContext<R>>,
+    continue_anyway: bool,
+) -> Result<DayAdvanced, String> {
+    let revision = ctx
+        .state_manager
+        .get_game(|game| {
+            if !continue_anyway {
+                advance_gate(game)?;
+            }
+            Ok::<_, String>(game.revision)
+        })
+        .ok_or_else(|| "be.error.noActiveGameSession".to_string())??;
 
     // Rate limiting: enforce minimum delay between advances
     if ctx.config.min_tick_delay_ms > 0 {
@@ -32,7 +47,13 @@ pub fn time_advance(ctx: Arc<McpContext>) -> Result<DayAdvanced, String> {
         &ctx.state_manager,
         ofm_core::state::Career::Active,
         "delegate",
-    )?;
+    )
+    .inspect_err(|_| {
+        // The day is begun in place, so a match nobody can play still leaves its mail in the inbox.
+        if ctx.state_manager.get_game(|game| game.revision) != Some(revision) {
+            announce_change(&ctx);
+        }
+    })?;
 
     let game = response.game.as_ref();
     let round_summary = response.round_summary.as_ref();
@@ -76,17 +97,19 @@ pub fn time_advance(ctx: Arc<McpContext>) -> Result<DayAdvanced, String> {
             ctx.config.auto_save_interval_days,
         );
 
-    // Notify GUI about state change
-    {
-        use tauri::Emitter;
-        let _ = ctx.app_handle.emit("game-state-changed", ());
-    }
+    announce_change(&ctx);
 
     Ok(DayAdvanced { auto_saved, ..day })
 }
 
-/// Time does not advance while a blocker stands: the screen's Continue stops on exactly this list,
-/// and an agent resolves the squad, contract or other problem first, as a manager would.
+/// Tells the screens to read the game again.
+fn announce_change<R: tauri::Runtime>(ctx: &McpContext<R>) {
+    use tauri::Emitter;
+    let _ = ctx.app_handle.emit("game-state-changed", ());
+}
+
+/// Refuses while a blocker stands, on exactly the list the screen's Continue stops on, and says how
+/// to go on: resolve them, or ask to continue anyway.
 pub(crate) fn advance_gate(game: &Game) -> Result<(), String> {
     let blockers = blockers_of(game, false).blockers;
     if blockers.is_empty() {
@@ -94,7 +117,7 @@ pub(crate) fn advance_gate(game: &Game) -> Result<(), String> {
     }
     let list: Vec<String> = blockers.iter().map(|b| format!("- {b}")).collect();
     Err(format!(
-        "Time cannot advance until these are resolved:\n{}\nUse time_check_blockers to see them again.",
+        "Time stops on these warnings:\n{}\nResolve them, or call time_advance with continue_anyway set to true to go past them. Use time_check_blockers to see them again.",
         list.join("\n")
     ))
 }

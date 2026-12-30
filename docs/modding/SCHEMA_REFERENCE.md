@@ -8,35 +8,34 @@ All field names use **camelCase** in JSON/YAML (e.g. `shortName`, `playStyle`, `
 
 ## Adding a field to a schema
 
-The package format is described in six places, and they used to drift apart
-silently — `kitPattern` was a real, loadable field that no document mentioned,
-and `fallbackLeague` reached the World Editor without ever reaching `ofm-cli`.
-They are now chained together, each link enforced by a test:
+The Rust `*Def` structs are the format. Everything else that describes it is
+generated from them or checked against them, nested fields included, so a field
+cannot be added in one place only (`kitPattern` was once a real, loadable field
+that no document mentioned):
 
 ```text
 Rust  *Def struct                                  ← the format
-  └─ scaffold::entity_template                     ← ofm-cli add / the skeleton
-       ├─ ofm-cli schema <entity> annotated text
-       ├─ this document
-       └─ schemaFields.generated.json               ← the frontend handshake
-            └─ the editor's types.ts interfaces
+  ├─ src/store/generated/*.ts                      ← the World Editor's types, generated
+  └─ generator::schema_field_paths                 ← every field, by path
+       ├─ scaffold::entity_template                ← ofm-cli add / the skeleton
+       ├─ ofm-cli schema <entity>                  ← the annotated text
+       └─ this document
 ```
 
-So adding a field is a checklist that mostly writes itself — each step fails
-until you do the next:
+Each step fails until you do the next:
 
 1. Add it to the `*Def` struct with `#[serde(default)]` (old packages must keep
-   loading). `populated_definitions` in `generator/scaffold.rs` stops compiling,
-   because its struct literals are deliberately exhaustive.
-2. Add it there, and to `entity_template`, until the parity tests pass.
-3. Document it in `ofm-cli`'s annotated `SCHEMA_*` text and in the table below —
+   loading). `generator/schema_fields.rs` stops compiling, because its struct
+   literals are deliberately exhaustive.
+2. Add it there, and a top-level field to `entity_template`, until the parity
+   tests pass.
+3. Document it in `ofm-cli`'s annotated `SCHEMA_*` text and in the table below:
    `the_annotated_schema_...` and `the_schema_reference_...` in the CLI's tests
    name whatever is still missing.
-4. Regenerate the frontend fixture:
-   `OFM_UPDATE_SCHEMA_FIXTURE=1 cargo test -p ofm_core --lib the_frontend_fixture`
-5. Declare it on the matching interface in
-   `src/components/menu/PackageEditor/types.ts`, until `schemaParity.test.ts`
-   passes. The editor can only show what it can name.
+4. Regenerate the World Editor's types:
+   `OFM_UPDATE_TS_TYPES=1 cargo test --manifest-path src-tauri/Cargo.toml --test wire_types`.
+   `npm run build` then fails wherever the editor builds an entity without a
+   field the format always writes, or sets one to a value it does not take.
 
 ## File Format Rules
 
@@ -45,6 +44,7 @@ until you do the next:
 - JSON comments are not supported (use YAML for commented data)
 - The loader walks the package directory recursively — directory names do not matter
 - At most **one `world` entity** is allowed per package
+- The parser ignores fields it does not recognize. The World Editor and `ofm-cli validate` report them as warnings. Supported older spellings such as `short_name` for a team's `shortName` still load without a warning.
 
 **Single entity:**
 ```json
@@ -68,6 +68,8 @@ until you do the next:
 
 The package manifest. Place this in `package.json` (or any file with `"schema": "world"`). Only one world entity is allowed per package.
 
+The World Editor and `ofm-cli new` write `CC0-1.0` for `license`, `0.3.0` for `gameMinVersion` and the current calendar year for `baseYear`. The Default column describes how the game reads omitted fields in existing files.
+
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `id` | string | yes | — | Stable slug used as the install key. Lowercase letters, numbers, and hyphens only. Example: `"bundesliga-2026"`. Must be unique. |
@@ -82,6 +84,7 @@ The package manifest. Place this in `package.json` (or any file with `"schema": 
 | `baseYear` | integer or null | no | `null` | Season year displayed in the world selector. Example: `2026`. |
 | `defaultActiveRegions` | array of strings | no | `[]` | Region ids that are enabled by default when starting a new game with this package. |
 | `defaultActiveCompetitions` | array of strings | no | `[]` | Competition ids that are enabled by default when starting a new game with this package. |
+| `logo` | string or null | no | `null` | Relative path to a package logo image bundled in the package. |
 | `fallbackLeague` | object or null | no | `null` | Overrides for the league auto-generated when a `database` package declares teams but **no** competitions. See below. |
 
 ### `fallbackLeague` overrides
@@ -105,7 +108,7 @@ You do not have to write this by hand — the World Editor exposes all three fie
   "id": "my-league-2026",
   "name": "My League 2026",
   "version": "1.0.0",
-  "license": "CC-BY-4.0",
+  "license": "CC0-1.0",
   "packageType": "database"
 }
 ```
@@ -145,7 +148,7 @@ Defines a football club.
 | `colors.secondary` | string | yes | — | Secondary kit color as a hex string. Example: `"#ffffff"`. |
 | `playStyle` | string | no | `"Balanced"` | Team's tactical tendency. One of: `"Balanced"`, `"Attacking"`, `"Defensive"`, `"Possession"`, `"Counter"`, `"HighPress"`. An unrecognised value is silently read as `"Balanced"`. |
 | `stadiumName` | string | no | `""` | Home stadium name. |
-| `reputationRange` | [integer, integer] or null | no | `null` | `[min, max]` reputation (0–1000). The game draws a random value in this range at world generation. Higher = more prestigious. |
+| `reputationRange` | [integer, integer] or null | no | `null` | `[min, max]` reputation (0–1000). The game draws a random value in this range at world generation. Higher = more prestigious. It also sets how good the players the game generates for the club are. In a country with several divisions, those squads are drawn further apart than the clubs' reputations alone would put them, towards the spread the whole country has. The gaps are at most doubled in a country with two levels and tripled in one with three, so clubs you give nearly the same reputation still get nearly equal squads. Players you write yourself keep the ratings you give them. |
 | `financeRange` | [integer, integer] or null | no | `null` | `[min, max]` budget in euros. The game draws a random value in this range at world generation. |
 | `logo` | string or null | no | `null` | Relative path to the team's logo image inside the package. Example: `"assets/logos/manchester-city.png"`. |
 | `kitPattern` | string or null | no | `null` | Jersey pattern used when drawing the club's kit. One of: `"Solid"`, `"Stripes"`, `"Hoops"`, `"HalfAndHalf"`, `"Diagonal"`. |
@@ -191,7 +194,7 @@ Defines a specific player. Reference teams and countries by their `id`.
 | `photo` | string or null | no | `null` | Relative path to a player photo asset bundled in the package. |
 | `overall` | integer (1–99) or null | no | `null` | Overall ability rating. The engine generates a realistic attribute spread from this value. |
 | `potential` | integer (1–99) or null | no | `null` | Career ceiling. Omit it and the engine rolls one from the player's ability and age. See below. |
-| `attributes` | object or null | no | `null` | Explicit attribute block. Replaces `overall`-based generation entirely — this is not a partial override, so any of the 19 attributes you omit takes its serde default (8 are optional; the other 11 are required). |
+| `attributes` | object or null | no | `null` | Explicit attribute block. Replaces `overall`-based generation entirely — this is not a partial override, so any of the 19 attributes you omit takes its default (8 are optional; the other 11 are required). See [Attributes](#attributes). |
 | `contractStart` | string or null | no | `null` | ISO date (`"YYYY-MM-DD"`) the current contract began. Omit it and the start is given when a career opens. See [Contracts](#contracts). |
 | `contractEnd` | string or null | no | `null` | ISO date the contract ends. Give this **or** `contractLength`, not both. |
 | `contractLength` | integer (1–5) or null | no | `null` | Contract length in years, as an alternative to `contractEnd`; ends on 30 June. |
@@ -201,7 +204,16 @@ Defines a specific player. Reference teams and countries by their `id`.
 | `alternatePositions` | array of positions | no | `[]` | Other positions the player can cover. Same restriction as `weakFoot`. |
 | `condition` | integer (0–100) or null | no | `null` | Match sharpness. Omit it and it is rolled in a realistic band. |
 | `morale` | integer (0–100) or null | no | `null` | Morale. Omit it and it is rolled in a realistic band. |
-| `careerHistory` | array of career entries | no | `[]` | Earlier clubs. See [Career history](#career-history). |
+| `careerHistory` | array of career entries | no | `[]` | Earlier clubs. See [Career history](#careerhistory--career-history). |
+
+### `attributes`
+
+Each is an integer from 1 to 99.
+
+| Attributes | Required |
+|------------|----------|
+| `pace`, `stamina`, `strength`, `passing`, `shooting`, `tackling`, `dribbling`, `defending`, `positioning`, `vision`, `decisions` | yes |
+| `agility`, `composure`, `aggression`, `teamwork`, `leadership`, `handling`, `reflexes`, `aerial` | no, `50` when left out |
 
 > **Tip**: You only need to specify `overall` *or* `attributes` — not both. For most authored players, `overall` is sufficient. Use `attributes` for precise control.
 
@@ -242,7 +254,7 @@ wrote. Package validation reports this rather than letting the values be silentl
 a specific position such as `CentralMidfielder` or `Striker`. `alternatePositions` must also be specific, must not repeat the player's own position,
 and must not list a position twice.
 
-### Career history
+### `careerHistory` — career history
 
 `careerHistory` records the clubs a player has already played for. Each entry is:
 
@@ -339,7 +351,8 @@ Defines a non-playing staff member (manager assistant, coach, scout, or physio).
 | `dateOfBirth` | string or null | no | `null` | ISO 8601 date: `"YYYY-MM-DD"`. |
 | `age` | integer or null | no | `null` | Age at world generation start. Used if `dateOfBirth` is absent. |
 | `knownAs` | string or null | no | `null` | What they are called when it differs from their name, for example `"Cafu"` for Marcos Evangelista. `firstName` and `lastName` stay the real name; the game shows `knownAs` wherever a staff name is drawn. |
-| `attributes` | object or null | no | `null` | Explicit attribute overrides: `coaching`, `judgingAbility`, `judgingPotential`, `physiotherapy` (each 1–99). |
+| `attributes` | object or null | no | `null` | Explicit attribute overrides. |
+| `attributes.coaching`, `attributes.judgingAbility`, `attributes.judgingPotential`, `attributes.physiotherapy` | integer (1–99) | with `attributes` | — | Coaching, judging a player's ability and their potential, and physiotherapy. |
 
 **Example:**
 ```json
@@ -476,6 +489,7 @@ Competitions are the most complex entity. A competition defines a league, cup, o
 | `calendar.division.tier` | positive integer | absent | Explicit tier within that family. Names and participant overlap never supply this identity. |
 | `calendar.division.phase` | enum | `"annual"` | `"annual"`, `"opening"` or `"closing"`. Opening/closing declarations require `windowEnd`. |
 | `calendar.windowEnd` | object | absent | Optional valid `{ "month": 6, "day": 30 }` end date. An end before the opener belongs to the following year. |
+| `calendar.windowEnd.month`, `calendar.windowEnd.day` | integer | absent | The end date's month (1–12) and day of the month. |
 | `nameKey` | string or null | `null` | i18n key for a translated competition name. |
 | `logo` | string or null | `null` | Relative path to the competition's badge image inside the package. |
 
@@ -499,7 +513,7 @@ Competitions are the most complex entity. A competition defines a league, cup, o
 | `"Continental"` | Continent-wide; set `regionId` |
 | `"International"` | Global tournament |
 
-### Format
+### `format`
 
 ```json
 "format": {
@@ -516,9 +530,20 @@ Competitions are the most complex entity. A competition defines a league, cup, o
 | `qualifiersPerGroup` | integer | `2` | _(GroupAndKnockout only)_ Clubs advancing from each group. |
 | `bestThirdQualifiers` | integer | `0` | _(GroupAndKnockout only)_ Best third-placed teams that also advance (like the 2026 World Cup format). |
 
-### Participants
+### `participants`
 
 Exactly one of `explicit` or `selector` must be set.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `explicit` | array of strings | The team ids that take part. |
+| `selector` | object | A rule that picks the teams. |
+| `selector.kind` | string | Which rule; see the table of selector kinds below. |
+| `selector.country` | string | Country id the clubs come from. |
+| `selector.region` | string | Region id the clubs come from. |
+| `selector.count` | integer | How many teams to take. |
+| `selector.sourceCompetition` | string | Competition id whose top finishers take part. |
+| `selector.excludeCompetitions` | array of strings | Competition ids whose participants are left out (e.g. to fill a second division without repeating first division clubs). |
 
 **Explicit list:**
 ```json
@@ -546,15 +571,17 @@ All team ids must exist in the package. Minimum 2 teams.
 | `"allInRegion"` | All clubs from a region | `region` |
 | `"championsOf"` | Top N finishers of another competition | `sourceCompetition`, optionally `count` |
 
-Additional selector fields:
-
-| Field | Description |
-|-------|-------------|
-| `excludeCompetitions` | Array of competition ids whose participants are excluded (e.g. to fill a second division without repeating first division clubs) |
-
-### Berths
+### `berths`
 
 Berths define automatic qualification spots that a competition awards to other competitions. For example, a league's top two finishers qualify for a continental cup.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `target` | string | Competition id the place is in. |
+| `rule` | object | Who earns the place. |
+| `rule.kind` | string | `"positionRange"`, `"cupWinner"` or `"playoffWinner"`; see the table of rule kinds below. |
+| `rule.from`, `rule.to` | integer | First and last league position (1-based, inclusive). Not for `"cupWinner"`. |
+| `fallbackTo` | string or null | Competition id that takes a club its `target` cannot. |
 
 When the target is a domestic `LeagueTable`, a primary `positionRange` berth also drives promotion: those place-getters replace the target's bottom finishers (the league keeps its authored size) and the dropouts return to the feeders quota-first — each feeder receives as many dropouts as it promoted, which accounts for all of them. A club only moves while it is still registered with the competition it is leaving, so a club the ordinary ladder has already moved is never promoted a second time.
 

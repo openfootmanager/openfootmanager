@@ -1,6 +1,9 @@
 use clap::{Parser, Subcommand, ValueEnum};
 use colored::Colorize;
 use comfy_table::{presets::UTF8_FULL, Table};
+use ofm_core::generator::scaffold::{
+    current_package_year, NEW_PACKAGE_LICENSE, NEW_PACKAGE_MIN_VERSION,
+};
 use ofm_core::generator::{
     entity_template, export_directory_to_ofm, is_valid_package_id, load_world_package,
     load_world_package_from_ofm, new_package_meta, package_warnings,
@@ -23,9 +26,14 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Scaffold a new package project directory
+    #[command(about = format!(
+        "Scaffold a package with license {NEW_PACKAGE_LICENSE}, minimum game version {NEW_PACKAGE_MIN_VERSION} and the current year as its base year"
+    ))]
     New {
         name: String,
+        /// Package id to use instead of deriving one from the display name
+        #[arg(long)]
+        id: Option<String>,
         /// Output directory (default: ./<name>)
         #[arg(long)]
         dir: Option<PathBuf>,
@@ -106,11 +114,20 @@ fn main() {
     let exit_code = match cli.command {
         Commands::New {
             name,
+            id,
             dir,
             author,
             version,
             r#type,
-        } => cmd_new(&name, dir.as_deref(), &author, &version, &r#type),
+        } => cmd_new(
+            &name,
+            dir.as_deref(),
+            &author,
+            &version,
+            &r#type,
+            id.as_deref(),
+            current_package_year(),
+        ),
         Commands::Schema { entity } => cmd_schema(&entity),
         Commands::Add {
             entity,
@@ -154,12 +171,12 @@ const SCHEMA_WORLD: &str = r##"// World manifest — save as package.json at the
   "description": "",           // optional: short description
   "version": "1.0.0",          // required: semver string
   "author": "Your Name",       // optional: author or username
-  "license": "CC-BY-4.0",      // required: SPDX identifier
+  "license": "@license@",      // required: SPDX identifier
   "packageType": "database",   // optional: "database" | "patch" | "assets"
                                //   (omitting it means "database"; "" is rejected)
-  "gameMinVersion": "",        // optional: minimum game version, e.g. "0.3.0"
+  "gameMinVersion": "@minimum@", // optional: empty means no minimum
   "formatVersion": 1,          // optional: defaults to 1, the only version
-  "baseYear": null,             // optional: integer season year, e.g. 2024
+  "baseYear": @year@,           // optional: new projects use the current year
   "defaultActiveRegions": [],  // optional: region IDs enabled by default
   "defaultActiveCompetitions": [], // optional: competition IDs enabled by default
   "logo": null,                // optional: relative path to a package logo image asset
@@ -214,7 +231,15 @@ const SCHEMA_PLAYER: &str = r##"// Player entity — place inside players/*.json
   "potential": null,          // optional: 1-99 career ceiling. Omit and the engine rolls one
                               //   from the player's ability and age. Cannot be below current
                               //   ability, and a player who has reached it stops improving.
-  "attributes": null,         // optional: detailed attribute object
+  "attributes": null,         // optional: replaces "overall", each 1-99:
+                              //   { "pace": 60, "stamina": 60, "strength": 60, "passing": 60,
+                              //     "shooting": 60, "tackling": 60, "dribbling": 60,
+                              //     "defending": 60, "positioning": 60, "vision": 60,
+                              //     "decisions": 60,
+                              //     "agility": 50, "composure": 50, "aggression": 50,
+                              //     "teamwork": 50, "leadership": 50, "handling": 50,
+                              //     "reflexes": 50, "aerial": 50 }
+                              //   the first eleven are required; the last eight are 50 when left out
   "contractStart": null,      // optional: ISO date (YYYY-MM-DD) the current contract began. Omit and
                               //   it is given when a career opens, from the club's season.
   "contractEnd": null,        // optional: ISO date the contract ends. Right for the period it was
@@ -300,6 +325,7 @@ const SCHEMA_COMPETITION: &str = r##"// Competition entity — place inside comp
       "country": "ENG",          // required for topByReputation / allInCountry
       "count": 20                // number of teams to select
       // "region": "europe",     // required for allInRegion
+      // "excludeCompetitions": ["eng-premier-league"], // leaves out clubs already in these
       // "sourceCompetition": "eng-championship" // required for ChampionsOf
     }
     // OR fixed list:
@@ -317,9 +343,9 @@ const SCHEMA_COMPETITION: &str = r##"// Competition entity — place inside comp
   },
   // Berths - qualification spots this competition awards into others:
   // rule.kind: "positionRange" (+ from, to) | "cupWinner" | "playoffWinner" (+ from, to);
-  // optional "fallbackTo": a competition id for a place a club cannot take.
+  // optional fallbackTo: a competition id for a place a club cannot take.
   "berths": [
-    // { "target": "ucl", "rule": { "kind": "positionRange", "from": 1, "to": 4 } }
+    // { "target": "ucl", "fallbackTo": "uel", "rule": { "kind": "positionRange", "from": 1, "to": 4 } }
   ],
   "nameKey": null,        // optional: i18n key; translated via t(nameKey, { year }) instead of "name"
   "logo": null            // optional: relative path to a badge image asset
@@ -348,7 +374,15 @@ const SCHEMA_NAMES: &str = r##"// Names entity — place inside names/*.json in 
 // Commands
 // ---------------------------------------------------------------------------
 
-fn cmd_new(name: &str, dir: Option<&Path>, author: &str, version: &str, pkg_type: &str) -> i32 {
+fn cmd_new(
+    name: &str,
+    dir: Option<&Path>,
+    author: &str,
+    version: &str,
+    pkg_type: &str,
+    id: Option<&str>,
+    year: i32,
+) -> i32 {
     let pkg_dir = dir
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(name));
@@ -365,7 +399,22 @@ fn cmd_new(name: &str, dir: Option<&Path>, author: &str, version: &str, pkg_type
         return 1;
     }
 
-    let meta = new_package_meta(name, author, version, pkg_type);
+    if name.trim().is_empty() {
+        eprintln!("{} Supply a package display name.", "error:".red().bold());
+        return 1;
+    }
+    let mut meta = new_package_meta(name, author, version, pkg_type, year);
+    if let Some(id) = id {
+        meta.id = id.trim().to_string();
+    }
+    if !is_valid_package_id(&meta.id) {
+        eprintln!(
+            "{} Invalid package id {:?}. Use a name with Latin letters (A-Z) or digits, or supply a valid id with --id.",
+            "error:".red().bold(),
+            meta.id
+        );
+        return 1;
+    }
     if let Err(e) = scaffold_package(&pkg_dir, &meta) {
         eprintln!("{} Failed to create package: {}", "error:".red().bold(), e);
         // Scaffolding writes a directory at a time, so a failure part-way leaves
@@ -390,9 +439,14 @@ fn cmd_new(name: &str, dir: Option<&Path>, author: &str, version: &str, pkg_type
     0
 }
 
-fn entity_schema_text(entity: &EntityKind) -> &'static str {
+fn entity_schema_text(entity: &EntityKind, year: i32) -> String {
     match entity {
-        EntityKind::World => SCHEMA_WORLD,
+        EntityKind::World => {
+            return SCHEMA_WORLD
+                .replace("@license@", NEW_PACKAGE_LICENSE)
+                .replace("@minimum@", NEW_PACKAGE_MIN_VERSION)
+                .replace("@year@", &year.to_string())
+        }
         EntityKind::Team => SCHEMA_TEAM,
         EntityKind::Player => SCHEMA_PLAYER,
         EntityKind::Staff => SCHEMA_STAFF,
@@ -401,10 +455,11 @@ fn entity_schema_text(entity: &EntityKind) -> &'static str {
         EntityKind::Competition => SCHEMA_COMPETITION,
         EntityKind::Names => SCHEMA_NAMES,
     }
+    .to_string()
 }
 
 fn cmd_schema(entity: &EntityKind) -> i32 {
-    println!("{}", entity_schema_text(entity));
+    println!("{}", entity_schema_text(entity, current_package_year()));
     0
 }
 
@@ -664,7 +719,13 @@ fn issue_text(issue: &ofm_core::generator::PackageError) -> String {
         .iter()
         .map(|(k, v)| format!("{}={}", k, v))
         .collect();
-    if params.is_empty() {
+    if issue.code == "be.warning.package.fieldOutsideItems" {
+        format!(
+            "{} ({}) — If the field belongs to an entry, move it into that entry in items.",
+            issue.code,
+            params.join(", ")
+        )
+    } else if params.is_empty() {
         issue.code.clone()
     } else {
         format!("{} ({})", issue.code, params.join(", "))
@@ -677,8 +738,7 @@ fn issue_text(issue: &ofm_core::generator::PackageError) -> String {
 /// **empty** id has to fall back too, not just an absent manifest: a
 /// present-but-blank `id` produced `format!("{}.ofm", "")` — a file literally
 /// named `.ofm`, hidden by default on Linux and macOS, so `pack` looked like it
-/// had silently produced nothing. Mirrors the frontend's guard in
-/// `src/pages/WorldEditor.tsx` (`${meta.id || "package"}.ofm`).
+/// had silently produced nothing.
 ///
 /// Belt and braces: `validate_manifest` now rejects a blank id, so `cmd_pack`
 /// refuses before reaching here. This stays because a package with *no*
@@ -688,11 +748,14 @@ fn issue_text(issue: &ofm_core::generator::PackageError) -> String {
 /// The same goes for any id the installer would refuse, not only a blank one:
 /// `"."` passed the old check and named the archive `..ofm` (#470).
 fn default_pack_path(meta_id: Option<&str>, dir: &Path) -> PathBuf {
-    let id = meta_id.map(str::trim).filter(|id| is_valid_package_id(id));
-    let name = id
-        .or_else(|| dir.file_name().and_then(|n| n.to_str()))
+    let fallback = dir
+        .file_name()
+        .and_then(|n| n.to_str())
         .unwrap_or("package");
-    PathBuf::from(format!("{name}.ofm"))
+    PathBuf::from(ofm_core::generator::scaffold::default_archive_name(
+        meta_id.map(str::trim),
+        fallback,
+    ))
 }
 
 fn cmd_pack(dir: &Path, output: Option<&Path>) -> i32 {
@@ -821,6 +884,8 @@ fn cmd_info(file: &Path) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ofm_core::generator::schema_field_paths;
+    use std::collections::BTreeSet;
 
     /// The #457 reproduction at the command boundary.
     ///
@@ -1195,6 +1260,100 @@ mod tests {
         dir
     }
 
+    /// Given a fixed year, when new writes a project, then its manifest
+    /// matches the shared defaults and the author's overrides.
+    #[test]
+    fn new_writes_the_shared_package_defaults() {
+        let dir = scratch_dir("new-defaults");
+        let expected = new_package_meta("League", "Sam", "1.2.3", "patch", 2037);
+        assert_eq!(
+            cmd_new("League", Some(&dir), "Sam", "1.2.3", "patch", None, 2037),
+            0
+        );
+        let saved = load_world_package(&dir).0.meta.unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+        assert_eq!(saved, expected);
+    }
+
+    /// Given a creation year, when reading new's help and the annotated
+    /// manifest, then both describe the defaults used for that year.
+    #[test]
+    fn new_help_and_world_reference_match_the_scaffold() {
+        use clap::CommandFactory;
+        let meta = new_package_meta("League", "", "1.0.0", "database", 2039);
+        let text = entity_schema_text(&EntityKind::World, 2039);
+        let example: Value = serde_json::from_str(&template_without_comments(&text)).unwrap();
+        assert_eq!(example["license"], meta.license);
+        assert_eq!(example["gameMinVersion"], meta.game_min_version);
+        assert_eq!(example["baseYear"], 2039);
+        let mut command = Cli::command();
+        let help = command
+            .find_subcommand_mut("new")
+            .unwrap()
+            .render_help()
+            .to_string();
+        assert!(help.contains(&meta.license));
+        assert!(help.contains(&meta.game_min_version));
+        assert!(help
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .contains("current year"));
+    }
+
+    /// Given a name with no slug, when new receives an explicit id, then it
+    /// checks that id and keeps the original display name in the manifest.
+    #[test]
+    fn new_accepts_a_valid_id_for_a_non_latin_name() {
+        let dir = scratch_dir("new-explicit-id");
+        let create =
+            |id: &str| cmd_new("東京", Some(&dir), "", "1.0.0", "database", Some(id), 2037);
+        assert_eq!(create("CON"), 1);
+        assert!(!dir.exists());
+        let parsed = Cli::try_parse_from(["ofm-cli", "new", "東京", "--id", " tokyo "]).unwrap();
+        let Commands::New { id: Some(id), .. } = parsed.command else {
+            panic!("new must accept --id");
+        };
+        assert_eq!(create(&id), 0);
+        let meta = load_world_package(&dir).0.meta.unwrap();
+        assert_eq!(meta.id, "tokyo");
+        assert_eq!(meta.name, "東京");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Given a valid explicit id, when the display name is blank, then
+    /// new refuses to write a manifest that would fail validation.
+    #[test]
+    fn an_explicit_id_still_requires_a_display_name() {
+        let dir = scratch_dir("blank-display-name");
+        assert_eq!(
+            cmd_new(
+                "  ",
+                Some(&dir),
+                "",
+                "1.0.0",
+                "database",
+                Some("league"),
+                2037
+            ),
+            1
+        );
+        assert!(!dir.exists());
+    }
+
+    /// Given a reserved, empty or overlong id, when new runs, then no project is written.
+    #[test]
+    fn new_refuses_an_uninstallable_package_id() {
+        let dir = scratch_dir("invalid-new-id");
+        for name in ["assets", "CON", "東京", &"x".repeat(252)] {
+            assert_eq!(
+                cmd_new(name, Some(&dir), "", "1.0.0", "database", None, 2037),
+                1
+            );
+            assert!(!dir.exists());
+        }
+    }
+
     #[test]
     fn a_freshly_scaffolded_package_passes_the_cli_s_own_validation() {
         // The whole point of `new` + `add` is to hand a modder a package that
@@ -1205,7 +1364,15 @@ mod tests {
         // to nothing, and a `club-id` naming a team that cannot exist yet.
         let dir = scratch_dir("scaffold-validates");
         assert_eq!(
-            cmd_new("demo", Some(&dir), "Author", "1.0.0", "database"),
+            cmd_new(
+                "demo",
+                Some(&dir),
+                "Author",
+                "1.0.0",
+                "database",
+                None,
+                2037
+            ),
             0
         );
 
@@ -1339,7 +1506,7 @@ mod tests {
     fn every_entity_has_a_nonempty_annotated_schema() {
         for entity in ALL_ENTITIES {
             assert!(
-                !entity_schema_text(entity).trim().is_empty(),
+                !entity_schema_text(entity, 2037).trim().is_empty(),
                 "{:?} is missing an annotated schema",
                 entity
             );
@@ -1372,115 +1539,207 @@ mod tests {
         assert_eq!(tpl["youth"], false);
     }
 
-    #[test]
-    fn the_annotated_schema_documents_every_field_the_template_scaffolds() {
-        // `ofm-cli schema <entity>` prints a hand-written annotated block. It says
-        // things the struct cannot — which fields are required, what the allowed
-        // play styles are — so it is worth keeping by hand. What it must not do is
-        // fall behind: a modder reading `ofm-cli schema team` and a modder running
-        // `ofm-cli add team` have to see the same fields.
-        //
-        // The template is already tied to the definition struct by the parity
-        // tests in `ofm_core::generator::scaffold`, so tying the prose to the
-        // template transitively ties all three together.
-        let mut drift: Vec<String> = Vec::new();
-        // Every kind, World and Names included. Excluding them is what let the
-        // manifest and the names pools drift in the first place.
-        for entity in ALL_ENTITIES {
-            let kind = CoreEntityKind::from(entity);
-            let text = entity_schema_text(entity);
-            let template = entity_template(kind, Some("Sample Name"));
-            for key in template.as_object().expect("an object").keys() {
-                if !text.contains(&format!("\"{key}\"")) {
-                    drift.push(format!("{}: {key}", kind.schema_name()));
+    /// Every path in `documented`, and what each is inside: a documented `colors.primary`
+    /// documents `colors` too.
+    fn with_parents(documented: impl IntoIterator<Item = String>) -> BTreeSet<String> {
+        let mut paths = BTreeSet::new();
+        for path in documented {
+            for (dot, _) in path.match_indices('.') {
+                paths.insert(path[..dot].to_string());
+            }
+            paths.insert(path);
+        }
+        paths
+    }
+
+    /// The fields an annotated block of `ofm-cli schema` shows, by path, those in its comments
+    /// included: a quoted name before a colon is a field of the object whose braces it is in. The
+    /// keys of `pools` are country codes, so each reads as `*`.
+    fn fields_in_annotated_schema(text: &str) -> BTreeSet<String> {
+        let mut paths = BTreeSet::new();
+        let mut objects: Vec<Option<String>> = Vec::new();
+        let mut field: Option<String> = None;
+        let mut rest = text;
+        while let Some(at) = rest.find(['"', '{', '}']) {
+            let mark = rest.as_bytes()[at];
+            rest = &rest[at + 1..];
+            match mark {
+                b'{' => objects.push(field.take()),
+                b'}' => {
+                    objects.pop();
+                }
+                _ => {
+                    let Some(end) = rest.find('"') else { break };
+                    let name = &rest[..end];
+                    rest = &rest[end + 1..];
+                    if !rest.trim_start().starts_with(':') {
+                        continue;
+                    }
+                    let parent = objects.iter().flatten().next_back();
+                    let path = match parent {
+                        Some(parent) if parent == "pools" => "pools.*".to_string(),
+                        Some(parent) => format!("{parent}.{name}"),
+                        None => name.to_string(),
+                    };
+                    paths.insert(path.clone());
+                    field = Some(path);
                 }
             }
         }
-        assert!(
-            drift.is_empty(),
-            "`ofm-cli schema` does not document {drift:?} — a modder reading the \
-             annotated reference never learns those fields exist"
-        );
+        with_parents(paths)
     }
 
-    #[test]
-    fn the_schema_reference_documents_every_field_the_template_scaffolds() {
-        // `docs/modding/SCHEMA_REFERENCE.md` is what a modder reads before they
-        // ever run the CLI, and it was the copy furthest behind — `kitPattern`
-        // was absent from it entirely while being a real, loadable TeamDef field.
-        //
-        // Resolved from CARGO_MANIFEST_DIR so the test does not depend on the
-        // working directory a runner happens to use.
+    /// What is in backticks in `text`.
+    fn code_spans(text: &str) -> impl Iterator<Item = &str> {
+        text.split('`').skip(1).step_by(2)
+    }
+
+    /// The fields a section of SCHEMA_REFERENCE.md lists, by path: the names in backticks in the
+    /// first column of its tables. Under a heading that names a field, such as
+    /// "### `fallbackLeague` overrides", they are fields of that one.
+    fn fields_in_reference(section: &str) -> BTreeSet<String> {
+        let mut parent: Option<&str> = None;
+        let mut paths = Vec::new();
+        for line in section.lines() {
+            if line.starts_with("###") {
+                parent = code_spans(line).next();
+            } else if let Some(row) = line.strip_prefix('|') {
+                let first_column = row.split('|').next().unwrap_or_default();
+                paths.extend(code_spans(first_column).map(|name| {
+                    let name = name.replace("<code>", "*");
+                    parent.map_or(name.clone(), |parent| format!("{parent}.{name}"))
+                }));
+            }
+        }
+        with_parents(paths)
+    }
+
+    /// The fields of `kind` that are not in `documented`, each by its whole path: the world's own
+    /// `name` does not document `fallbackLeague.name`.
+    fn undocumented(kind: CoreEntityKind, documented: &BTreeSet<String>) -> Vec<String> {
+        schema_field_paths(kind)
+            .into_iter()
+            .filter(|path| !documented.contains(path))
+            .map(|path| format!("{}: {path}", kind.schema_name()))
+            .collect()
+    }
+
+    /// The section of SCHEMA_REFERENCE.md about `kind`, from its heading to the next entity's.
+    ///
+    /// Resolved from CARGO_MANIFEST_DIR so the test does not depend on the working directory a
+    /// runner happens to use.
+    fn reference_section(kind: CoreEntityKind) -> String {
         let docs = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../../docs/modding/SCHEMA_REFERENCE.md");
         let text = std::fs::read_to_string(&docs)
             .unwrap_or_else(|e| panic!("cannot read {}: {e}", docs.display()));
+        let heading = format!("\n## `{}`", kind.schema_name());
+        let start = text
+            .find(&heading)
+            .unwrap_or_else(|| panic!("no section {heading:?} in {}", docs.display()));
+        let section = &text[start + heading.len()..];
+        let end = section.find("\n## ").unwrap_or(section.len());
+        section[..end].to_string()
+    }
 
-        let mut undocumented: Vec<String> = Vec::new();
-        for entity in ALL_ENTITIES {
-            let kind = CoreEntityKind::from(entity);
-            let template = entity_template(kind, Some("Sample Name"));
-            for key in template.as_object().expect("an object").keys() {
-                // The reference lists fields as `\`name\`` table cells, and
-                // documents a nested object by its leaves instead — `colors` is
-                // covered by `colors.primary` / `colors.secondary`, which is more
-                // precise, not less. Accept either spelling.
-                if !text.contains(&format!("`{key}`")) && !text.contains(&format!("`{key}.")) {
-                    undocumented.push(format!("{}: {key}", kind.schema_name()));
-                }
-            }
-        }
+    /// Given every field a package file may carry, nested ones included
+    /// When `ofm-cli schema <entity>` prints its annotated block
+    /// Then the block names each: it is written by hand because it says what a definition cannot
+    ///      (what is required, which play styles exist), and by hand is how it falls behind
+    #[test]
+    fn the_annotated_schema_documents_every_field_of_the_definition() {
+        let drift: Vec<String> = ALL_ENTITIES
+            .iter()
+            .flat_map(|entity| {
+                undocumented(
+                    CoreEntityKind::from(entity),
+                    &fields_in_annotated_schema(&entity_schema_text(entity, 2037)),
+                )
+            })
+            .collect();
         assert!(
-            undocumented.is_empty(),
-            "SCHEMA_REFERENCE.md does not document {undocumented:?}"
+            drift.is_empty(),
+            "`ofm-cli schema` does not document {drift:?}"
         );
     }
 
+    /// Given every field a package file may carry, nested ones included
+    /// When a modder looks it up in its entity's section of SCHEMA_REFERENCE.md
+    /// Then a table of that section lists it, under its whole path or under its parent's heading
     #[test]
-    fn the_staff_docs_name_every_field_a_staff_member_can_author() {
-        // The scaffold template omits optional fields that are `None`, so the parity tests above
-        // cannot see them: `knownAs` was a real, loadable `StaffDef` field (#557) that neither
-        // `ofm-cli schema staff` nor SCHEMA_REFERENCE.md mentioned. A staff member with every
-        // optional field filled in serializes every key a modder can write.
-        let everything: ofm_core::generator::StaffDef = serde_json::from_value(json!({
-            "id": "sample", "firstName": "Sample", "lastName": "Staffer", "club": "club-id",
-            "nationality": "ENG", "role": "Coach",
-            "attributes": {
-                "coaching": 10, "judgingAbility": 10, "judgingPotential": 10, "physiotherapy": 10
-            },
-            "specialization": "Fitness", "dateOfBirth": "1975-01-01", "age": 50,
-            "knownAs": "Sam Staffer"
-        }))
-        .expect("a fully populated staff member");
-        let keys: Vec<String> = serde_json::to_value(&everything)
-            .expect("serializes")
-            .as_object()
-            .expect("an object")
-            .keys()
-            .cloned()
-            .collect();
-
-        let schema = entity_schema_text(&EntityKind::Staff);
-        let reference = std::fs::read_to_string(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../../docs/modding/SCHEMA_REFERENCE.md"),
-        )
-        .expect("the schema reference");
-
-        let missing: Vec<String> = keys
+    fn the_schema_reference_documents_every_field_of_the_definition() {
+        let drift: Vec<String> = ALL_ENTITIES
             .iter()
-            .flat_map(|key| {
-                let mut gaps = Vec::new();
-                if !schema.contains(&format!("\"{key}\"")) {
-                    gaps.push(format!("schema: {key}"));
-                }
-                if !reference.contains(&format!("`{key}`")) {
-                    gaps.push(format!("reference: {key}"));
-                }
-                gaps
+            .flat_map(|entity| {
+                let kind = CoreEntityKind::from(entity);
+                undocumented(kind, &fields_in_reference(&reference_section(kind)))
             })
             .collect();
-        assert!(missing.is_empty(), "staff fields undocumented: {missing:?}");
+        assert!(
+            drift.is_empty(),
+            "SCHEMA_REFERENCE.md does not document {drift:?}"
+        );
+    }
+
+    /// Given the annotated blocks without the name of a fallback league, and without the kind of a
+    ///       berth's rule, while the world still has a `name` and a format still has a `kind`
+    /// When they are checked against the definitions
+    /// Then each missing field is reported, by its whole path
+    #[test]
+    fn a_name_found_elsewhere_in_the_annotated_schema_does_not_document_a_nested_field() {
+        for (entity, shown, missing) in [
+            (
+                EntityKind::World,
+                r#""name": "My League", "#,
+                "world: fallbackLeague.name",
+            ),
+            (
+                EntityKind::Competition,
+                r#""kind": "positionRange", "#,
+                "competition: berths.rule.kind",
+            ),
+        ] {
+            let text = entity_schema_text(&entity, 2037);
+            assert_eq!(text.matches(shown).count(), 1, "{shown}");
+
+            let fields = fields_in_annotated_schema(&text.replace(shown, ""));
+
+            assert_eq!(
+                undocumented(CoreEntityKind::from(&entity), &fields),
+                [missing]
+            );
+        }
+    }
+
+    /// Given SCHEMA_REFERENCE.md without the row for the name of a fallback league, and without the
+    ///       one for the kind of a berth's rule, while other tables still list a `name` and a `kind`
+    /// When it is checked against the definitions
+    /// Then each missing field is reported, by its whole path
+    #[test]
+    fn a_name_listed_elsewhere_in_the_reference_does_not_document_a_nested_field() {
+        for (kind, row, missing) in [
+            (
+                CoreEntityKind::World,
+                "| `name` | string or null |",
+                "world: fallbackLeague.name",
+            ),
+            (
+                CoreEntityKind::Competition,
+                "| `rule.kind` |",
+                "competition: berths.rule.kind",
+            ),
+        ] {
+            let section = reference_section(kind);
+            assert_eq!(section.matches(row).count(), 1, "{row}");
+            let kept: Vec<&str> = section
+                .lines()
+                .filter(|line| !line.starts_with(row))
+                .collect();
+
+            let fields = fields_in_reference(&kept.join("\n"));
+
+            assert_eq!(undocumented(kind, &fields), [missing]);
+        }
     }
 
     #[test]
@@ -1510,7 +1769,15 @@ mod tests {
     fn validate_warns_about_a_country_with_no_region_and_still_succeeds() {
         let dir = scratch_dir("validate-warns");
         assert_eq!(
-            cmd_new("demo", Some(&dir), "Author", "1.0.0", "database"),
+            cmd_new(
+                "demo",
+                Some(&dir),
+                "Author",
+                "1.0.0",
+                "database",
+                None,
+                2037
+            ),
             0
         );
         std::fs::create_dir_all(dir.join("countries")).unwrap();
@@ -1543,7 +1810,15 @@ mod tests {
     fn validate_is_silent_for_a_package_with_known_countries() {
         let dir = scratch_dir("validate-silent");
         assert_eq!(
-            cmd_new("demo", Some(&dir), "Author", "1.0.0", "database"),
+            cmd_new(
+                "demo",
+                Some(&dir),
+                "Author",
+                "1.0.0",
+                "database",
+                None,
+                2037
+            ),
             0
         );
         std::fs::create_dir_all(dir.join("countries")).unwrap();
@@ -1599,7 +1874,7 @@ mod tests {
         // An exhaustive `match`: a new `EntityKind` does not compile until it says how its
         // reference is checked, and `value_variants` visits every one.
         fn parses(entity: &EntityKind) -> Result<(), String> {
-            let json = template_without_comments(entity_schema_text(entity));
+            let json = template_without_comments(&entity_schema_text(entity, 2037));
             match entity {
                 EntityKind::World => serde_json::from_str::<WorldMetaDef>(&json).map(|_| ()),
                 EntityKind::Team => serde_json::from_str::<TeamDef>(&json).map(|_| ()),
@@ -1648,7 +1923,7 @@ mod tests {
             serde_json::from_str(&comment[open..=close]).expect("the example is JSON");
 
         let mut manifest: serde_json::Value = serde_json::from_str(&template_without_comments(
-            entity_schema_text(&EntityKind::World),
+            &entity_schema_text(&EntityKind::World, 2037),
         ))
         .unwrap();
         manifest["fallbackLeague"] = example;
@@ -1681,7 +1956,7 @@ mod tests {
         assert!(!example.is_empty(), "the reference shows a berth example");
 
         let mut competition: serde_json::Value = serde_json::from_str(&template_without_comments(
-            entity_schema_text(&EntityKind::Competition),
+            &entity_schema_text(&EntityKind::Competition, 2037),
         ))
         .unwrap();
         competition["berths"] = serde_json::Value::Array(example);
@@ -1703,7 +1978,7 @@ mod tests {
         use ofm_core::generator::CompetitionDefinition;
         let reference = include_str!("../../../../docs/modding/SCHEMA_REFERENCE.md");
         let template: serde_json::Value = serde_json::from_str(&template_without_comments(
-            entity_schema_text(&EntityKind::Competition),
+            &entity_schema_text(&EntityKind::Competition, 2037),
         ))
         .unwrap();
 

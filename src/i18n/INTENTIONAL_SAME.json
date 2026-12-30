@@ -35,6 +35,7 @@
     "playerProfile.contractSheet.range"
   ],
   "de": [
+    "common.nationalityShort",
     "teamSelect.simulation",
     "teamSelect.table.transfers",
     "settings.sidebarBehaviourOptions.normal",
@@ -153,6 +154,7 @@
     "playerProfile.overview.axes.agility"
   ],
   "fr": [
+    "common.nationalityShort",
     "worldEditor.home.colClubs",
     "worldEditor.home.colAction",
     "teamSelect.scope.regionMeta",
