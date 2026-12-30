@@ -285,7 +285,9 @@ Writes all current entities and metadata to disk. No validation is performed.
 Saves the current state first, then runs the same validation the CLI uses. Results appear as a red error list below the tabs. A green success message is shown when there are no errors.
 
 **Build .ofm**
-Saves and validates the package, then opens a save dialog so you can choose where to write the `.ofm` file. If validation fails, the archive is not created and the errors are shown instead.
+Choose a path outside the project folder. The dialog suggests a filename based on
+the package ID. After you choose a path, the editor saves the project and validates it.
+If validation fails, it shows the errors and skips the archive.
 
 ---
 

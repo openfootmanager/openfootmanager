@@ -8,20 +8,9 @@ You will use `ofm-cli`. If you prefer a visual tool, the in-app World Editor sup
 
 ## Prerequisites
 
-**Build the CLI from source** (requires a Rust toolchain and a clone of the repository):
-
-```bash
-cargo build -p ofm-cli --release
-# Binary is at: target/release/ofm-cli
-```
-
-Or add it to your PATH permanently:
-
-```bash
-cargo install --path src-tauri/crates/ofm-cli
-```
-
-After installation, `ofm-cli --help` should print the command list.
+[Build or install the CLI](CLI_REFERENCE.md#installation). Check that `ofm-cli --help`
+prints the command list. Run the rest of this guide from the folder where you
+want to create `my-first-league/`. Stay in that parent folder when you pack.
 
 ---
 
@@ -203,7 +192,9 @@ If everything is correct:
 ofm-cli pack my-first-league
 ```
 
-This validates first, then creates `my-first-league.ofm` in your current directory. To specify a different output path:
+This validates the package and writes `my-first-league.ofm` beside the project.
+If you changed the manifest ID, the filename uses that ID. To choose another
+filename, use `--output` with a path outside the project.
 
 ```bash
 ofm-cli pack my-first-league --output ~/Downloads/my-first-league.ofm

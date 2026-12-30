@@ -125,9 +125,9 @@ missing any of them is reported as `be.error.package.missingId` (for `id`) or
 the World Editor alike. `packageType` is checked too, but omitting it resolves
 to `"database"`, so only an explicitly empty value fails.
 
-`id` in particular is the install key *and* the packed filename. `ofm-cli pack`
-runs validation first and refuses to build an archive while any of these are
-missing, so a package can no longer be written to an unnamed file.
+The installer uses `id` as the install key. It also gives `ofm-cli pack` its
+default filename. Choosing a different output path leaves the install key unchanged.
+Packing fails if a manifest is present but lacks required fields.
 
 Because it becomes a filename, the `id` must be a plain one, or validation
 reports `be.error.package.invalidPackageId`: it cannot start with a dot, end
