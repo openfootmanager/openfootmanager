@@ -341,13 +341,18 @@ fn remove(path: &Path) {
     }
 }
 
+/// The room a career needs for its copy and the upgrade after it, which has been measured to take up
+/// to a quarter of the career's size.
+fn megabytes_to_upgrade(career_bytes: u64) -> u64 {
+    (career_bytes + career_bytes * 3 / 10).div_ceil(1024 * 1024)
+}
+
 fn not_kept(failure: &SnapshotFailure, save: &Path) -> SaveLoadError {
     log::error!("[before_upgrade] no copy of {save:?} before its upgrade: {failure:?}");
     match failure {
         SnapshotFailure::DiskFull => SaveLoadError::NoRoomForCopy {
-            // The copy, and a tenth more for the upgrade after it.
             megabytes: fs::metadata(save)
-                .map(|metadata| (metadata.len() + metadata.len() / 10).div_ceil(1024 * 1024))
+                .map(|metadata| megabytes_to_upgrade(metadata.len()))
                 .unwrap_or_default(),
         },
         SnapshotFailure::InUse => SaveLoadError::InUse,
@@ -435,6 +440,16 @@ mod tests {
         assert_eq!(format.folder_name(1), "v26.1");
         for other in ["v26", "26.1", "v26.1-", "v26.x", "notes"] {
             assert!(Format::named(other).is_none(), "{other}");
+        }
+    }
+
+    /// Given two long careers, and the room their first load was measured to take on a disk
+    /// When a full disk stops their copy
+    /// Then the room the player is told to make is enough
+    #[test]
+    fn the_room_asked_for_is_enough_for_the_upgrade_too() {
+        for (career, taken) in [(350_896_128, 395_853_824), (548_876_288, 681_963_520)] {
+            assert!(megabytes_to_upgrade(career) * 1024 * 1024 >= taken);
         }
     }
 }
