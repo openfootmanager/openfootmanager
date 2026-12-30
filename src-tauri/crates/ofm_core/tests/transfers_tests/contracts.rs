@@ -47,7 +47,7 @@ fn a_permanent_transfer_creates_a_new_contract_with_the_buyers_terms() {
 
 #[test]
 fn a_transfer_never_leaves_the_player_unpaid() {
-    // Every bid today carries a wage_offered of 0; that must not become his wage.
+    // The buyer must set terms even if the seller paid nothing.
     let mut player = make_player("player-zero-offer");
     player.stage_wage(0);
     let mut game = make_game_with_player(player, vec![], 5_000_000, 2_000_000);
@@ -61,7 +61,7 @@ fn a_transfer_never_leaves_the_player_unpaid() {
         .unwrap();
     assert!(
         player.wage() > 0,
-        "a zero offered wage means 'use the standard'"
+        "the buyer offers a wage even if the seller paid nothing"
     );
 }
 

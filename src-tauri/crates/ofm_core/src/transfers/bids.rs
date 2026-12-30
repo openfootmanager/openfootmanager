@@ -1491,6 +1491,30 @@ mod acceptance_tests {
         incoming(true, true);
     }
 
+    /// Given a closed window, when the buyer accepts the seller's counter,
+    /// then that offer keeps the wage the buyer would pay today.
+    #[test]
+    fn a_deferred_counter_keeps_the_buyers_wage() {
+        let mut game = acceptance_game("team1", true);
+        let id = incoming_transfer(&mut game);
+        let expected = crate::contracts::expected_wage(
+            &game.players[0],
+            &game.teams[1],
+            game.clock.current_date.date_naive(),
+        );
+        assert!(expected > 0);
+
+        counter_offer(&mut game, "player-award", &id, 650_001).unwrap();
+
+        let offer = game.players[0]
+            .transfer_offers
+            .iter()
+            .find(|offer| offer.id == id)
+            .unwrap();
+        assert_eq!(offer.status, TransferOfferStatus::PendingRegistration);
+        assert_eq!(offer.wage_offered, expected);
+    }
+
     /// The user's accepting an AI bid of 600,000 while the window is open, after the bidder's
     /// money has dropped: `cash` and `budget` are what team2 holds now. The state before, the
     /// call's result, and the state after.
