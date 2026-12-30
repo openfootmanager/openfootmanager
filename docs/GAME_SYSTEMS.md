@@ -8,6 +8,7 @@ This document describes the major gameplay systems in OpenFoot Manager beyond ma
 
 - [Turn Processing](#turn-processing)
 - [Training System](#training-system)
+- [Morale](#morale)
 - [Staff System](#staff-system)
 - [Player Traits](#player-traits)
 - [League & Schedule](#league--schedule)
@@ -170,6 +171,18 @@ After training each day, `check_squad_fitness_warnings()` evaluates the user's s
 - **Warning** (average < 50% or 4+ players below 40%): High priority message
 
 Messages are deduplicated per day via `fitness_warn_{date}` IDs. The sender is the team's Physio if one is hired, otherwise the Assistant Manager.
+
+---
+
+## Morale
+
+Morale runs from 0 to 100, and 50 is neutral. The rules for a change are in `ofm_core/src/morale.rs`. Bad news stops at 10, and only a knock from the transfer market can take a player lower.
+
+**A result is judged against what was expected.** Both sides' expected points are read before kick-off and kept with the result (`MatchResult.expected_points`). Each point a side was expected to take more than its opponent moves the result's effect by 1.5, down for the favourite and up for the outsider. A win always lifts by at least 1 and a defeat always costs at least 1. A heavy defeat costs 3 more for each goal beyond the first.
+
+**A streak counts once,** on the third win or the third defeat in a row. Later results of the same streak add nothing.
+
+**Morale fades.** Every Monday, the players of a club that played a competitive match in the last seven days go a tenth of the way back to 50. A club without a match takes that step only on the first Monday of a month, so a squad keeps most of what it built up over the summer. Time doesn't lift a player with an unresolved issue: the manager has to deal with it.
 
 ---
 
