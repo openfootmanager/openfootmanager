@@ -182,12 +182,13 @@ pub(crate) fn file_in(dir: &Path, db_filename: &str) -> Option<PathBuf> {
 /// What an index entry's file name stands for in the saves folder.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum NamedFile {
-    /// A regular file. Also one that cannot be examined just now: opening it says why.
+    /// A regular file. Also a folder, or one that cannot be examined just now: opening or deleting
+    /// it fails, and that failure is what the player is told.
     Save(PathBuf),
     /// Nothing is there: a save can be written.
     Free(PathBuf),
     /// Nothing the game may open, write or delete: a name outside the folder, one no save has, or a
-    /// link or a folder, which the game never puts there.
+    /// link, which the game never puts there.
     NotASave,
 }
 
@@ -196,7 +197,7 @@ pub(crate) fn named_file(dir: &Path, db_filename: &str) -> NamedFile {
         return NamedFile::NotASave;
     };
     match fs::symlink_metadata(&path) {
-        Ok(metadata) if !metadata.is_file() => NamedFile::NotASave,
+        Ok(metadata) if !metadata.is_file() && !metadata.is_dir() => NamedFile::NotASave,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => NamedFile::Free(path),
         _ => NamedFile::Save(path),
     }

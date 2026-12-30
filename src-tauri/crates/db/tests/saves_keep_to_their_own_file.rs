@@ -207,6 +207,23 @@ fn an_entry_for_a_file_outside_the_folder_is_deleted_after_another_window_change
     assert!(index.saves.is_empty());
 }
 
+/// Given a career with a folder where its file should be
+/// When it is deleted
+/// Then the delete fails, and the career stays in the list
+#[test]
+fn a_delete_that_cannot_remove_the_file_is_not_reported_as_done() {
+    let edited = EditedIndex::write(|index, _| index.add(entry_naming("folder.db")));
+    fs::create_dir(edited.dir.path().join("saves/folder.db")).expect("a folder");
+    let mut manager = edited.manager();
+
+    assert_eq!(
+        manager.delete_save(SAVE_ID).err().as_deref(),
+        Some("be.error.saveDeleteFailed")
+    );
+
+    assert_eq!(manager.list_saves().len(), 1);
+}
+
 /// Given an index whose entry names another career's journal, or the lock beside the index
 /// When that entry is deleted
 /// Then the file stays, and only the entry goes
