@@ -839,12 +839,16 @@ fn move_without_replacing(staging: &Path, destination: &Path) -> std::io::Result
         .map_err(|failure| failure.error)
 }
 
-/// Whether the disk has no hard links, rather than refusing this one. Unix answers EPERM then, which
-/// the standard library does not tell from a lack of permission (EACCES).
+/// Whether the disk has no such move and no hard links, rather than refusing this one. The standard
+/// library has no kind of its own for two of the answers: EPERM, which Unix gives for a hard link and
+/// is not a lack of permission (EACCES), and ENOTSUP, which macOS gives for the move.
 fn is_unsupported(error: &std::io::Error) -> bool {
     const EPERM: i32 = 1;
+    const MACOS_ENOTSUP: i32 = 45;
+    let code = error.raw_os_error();
     error.kind() == std::io::ErrorKind::Unsupported
-        || (cfg!(unix) && error.raw_os_error() == Some(EPERM))
+        || (cfg!(unix) && code == Some(EPERM))
+        || (cfg!(target_os = "macos") && code == Some(MACOS_ENOTSUP))
 }
 
 /// A file's length and modification time, or `None` when it is not there.
@@ -2758,8 +2762,11 @@ pub(crate) mod tests {
     /// When the disk only lacks the means, and when it fails in any other way
     /// Then the copy is renamed in the first case, and the failure passed on in the second.
     #[test]
+    #[cfg(unix)]
     fn a_copy_is_only_renamed_where_nothing_better_exists() {
         use std::io::{Error, ErrorKind};
+        const EPERM: i32 = 1;
+        const EACCES: i32 = 13;
 
         let dir = tempfile::tempdir().unwrap();
         let staging = dir.path().join("career.db.ours.copying");
@@ -2771,11 +2778,12 @@ pub(crate) mod tests {
         for failure in [
             || Error::from(ErrorKind::StorageFull),
             || Error::from(ErrorKind::PermissionDenied),
+            || Error::from_raw_os_error(EACCES),
         ] {
             assert_eq!(put(failure).unwrap_err().kind(), failure().kind());
             assert!(staging.exists() && !destination.exists());
         }
-        assert!(put(|| Error::from(ErrorKind::Unsupported)).unwrap());
+        assert!(put(|| Error::from_raw_os_error(EPERM)).unwrap());
         assert_eq!(fs::read(&destination).unwrap(), b"ours");
 
         fs::write(&staging, b"ours again").unwrap();
