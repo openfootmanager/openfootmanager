@@ -44,7 +44,7 @@ describe("useClubAnswer", () => {
   it("asks nothing with no game loaded", () => {
     const { result } = drawAt(null);
 
-    expect(result.current).toBeNull();
+    expect(result.current.value).toBeNull();
     expect(ask).not.toHaveBeenCalled();
   });
 
@@ -60,10 +60,10 @@ describe("useClubAnswer", () => {
 
     rerender({ state: game("a") });
     expect(requests).toHaveLength(2);
-    expect(result.current).toBe("warned");
+    expect(result.current.value).toBe("warned");
 
     await act(async () => requests[1]?.resolve("satisfied"));
-    expect(result.current).toBe("satisfied");
+    expect(result.current.value).toBe("satisfied");
   });
 
   /**
@@ -78,11 +78,11 @@ describe("useClubAnswer", () => {
 
     rerender({ state: game("a") });
     await act(async () => requests[1]?.reject(new Error("no answer")));
-    expect(result.current).toBeNull();
+    expect(result.current.value).toBeNull();
 
     rerender({ state: game("a") });
     await act(async () => requests[2]?.resolve("satisfied"));
-    expect(result.current).toBe("satisfied");
+    expect(result.current.value).toBe("satisfied");
   });
 
   /**
@@ -96,10 +96,10 @@ describe("useClubAnswer", () => {
     await act(async () => requests[0]?.resolve("warned"));
 
     rerender({ state: game("b") });
-    expect(result.current).toBeNull();
+    expect(result.current.value).toBeNull();
 
     await act(async () => requests[1]?.resolve("satisfied"));
-    expect(result.current).toBe("satisfied");
+    expect(result.current.value).toBe("satisfied");
   });
 
   /**
@@ -113,7 +113,51 @@ describe("useClubAnswer", () => {
     await act(async () => requests[0]?.resolve("warned"));
 
     rerender({ state: game("a", 2) });
-    expect(result.current).toBeNull();
+    expect(result.current.value).toBeNull();
+  });
+
+  /**
+   * Given a club's answer on screen, and then another club's or another career's still on its way
+   * When the manager is back at the first club before that one has answered
+   * Then the first club's old answer does not return: a new appointment starts with no warning, and
+   *      only its own answer says otherwise
+   */
+  it.each([
+    { by: "club", away: game("b") },
+    { by: "career", away: game("a", 2) },
+    { by: "spell out of work", away: game(null) },
+  ])("forgets an answer once left behind by another $by", async ({ away }) => {
+    const requests = controlRequests();
+    const { result, rerender } = drawAt(game("a"));
+    await act(async () => requests[0]?.resolve("warned"));
+
+    rerender({ state: away });
+    rerender({ state: game("a") });
+    expect(requests).toHaveLength(3);
+    expect(result.current).toEqual({ value: null, settled: false });
+
+    await act(async () => requests[2]?.resolve("satisfied"));
+    expect(result.current.value).toBe("satisfied");
+  });
+
+  /**
+   * Given a club whose first request is still out
+   * When it fails, when the next one is out, and when the manager then moves
+   * Then the answer is settled from the failure on, though it has no value, until the club changes:
+   *      a screen can tell an answer that is missing from one on its way
+   */
+  it("is settled once a request has come back, even with a failure", async () => {
+    const requests = controlRequests();
+    const { result, rerender } = drawAt(game("a"));
+    expect(result.current).toEqual({ value: null, settled: false });
+
+    await act(async () => requests[0]?.reject(new Error("no answer")));
+    expect(result.current).toEqual({ value: null, settled: true });
+    rerender({ state: game("a") });
+    expect(result.current).toEqual({ value: null, settled: true });
+
+    rerender({ state: game("b") });
+    expect(result.current).toEqual({ value: null, settled: false });
   });
 
   /**
@@ -134,14 +178,14 @@ describe("useClubAnswer", () => {
       rerender({ state: next });
 
       await act(async () => requests[1]?.resolve("satisfied"));
-      expect(result.current).toBe("satisfied");
+      expect(result.current.value).toBe("satisfied");
 
       await act(async () =>
         lateReply === "answer"
           ? requests[0]?.resolve("warned")
           : requests[0]?.reject(new Error("no answer")),
       );
-      expect(result.current, lateReply).toBe("satisfied");
+      expect(result.current.value, lateReply).toBe("satisfied");
       unmount();
     }
   });

@@ -157,8 +157,8 @@ export default function Dashboard({
   const squadList = useSquadListState(gameState?.career_token ?? 0);
   const squadFitness = useSquadFitness(gameState);
   // Asked once here for the alert and for the tab that shows them, so the two never disagree.
-  const managerStanding = useManagerStanding(gameState);
-  const boardExpectation = useBoardExpectation(gameState);
+  const managerStanding = useManagerStanding(gameState).value;
+  const boardExpectation = useBoardExpectation(gameState).value;
   // Held here, above the tabs: the season's end screen must outlast the game update that starts the
   // next season (it says the season is no longer complete).
   const [seasonTransition, setSeasonTransition] = useState<SeasonTransition | null>(null);
