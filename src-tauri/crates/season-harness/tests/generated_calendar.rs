@@ -60,6 +60,27 @@ fn a_reload_keeps_every_players_potential() {
     assert_eq!(potentials(&reloaded), potentials(&game));
 }
 
+/// Given two purchases on rollover day, when the harness reloads the game,
+/// then only the second purchase counts against the new limit.
+#[test]
+fn a_reload_keeps_the_journal_and_its_rollover_cutoff() {
+    use ofm_core::finances::{CashKind, post};
+    use ofm_core::transfers::available_transfer_budget;
+
+    let mut game = WorldSpec::gate(1).build().expect("the world builds");
+    let club = game.teams[0].id.clone();
+    let today = game.clock.current_date.date_naive();
+    post(&mut game, &club, -10_000, CashKind::TransferFeeOut, today).unwrap();
+    game.last_season_rollover_on = Some(today.to_string());
+    game.last_season_rollover_journal_len = Some(game.cash_journal.len() as u32);
+    game.teams[0].transfer_budget = 100_000;
+    post(&mut game, &club, -30_000, CashKind::TransferFeeOut, today).unwrap();
+
+    let loaded = reloaded(&game);
+
+    assert_eq!(available_transfer_budget(&loaded, &loaded.teams[0]), 70_000);
+}
+
 /// Given a player who has waited a rollover for his retirement review,
 /// when the harness reloads the season, then he still has a review due.
 #[test]
