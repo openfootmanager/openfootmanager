@@ -2526,6 +2526,37 @@ mod tests {
                 && description.contains("recent results")));
     }
 
+    /// Given either tool in the catalog, when I look up the IDs, then the entry
+    /// tells me how to go from the fixture list to today's match.
+    #[test]
+    fn the_catalog_links_the_fixture_list_to_match_start() {
+        for (tool, other) in [
+            ("info_fixtures", "match_start"),
+            ("match_start", "info_fixtures"),
+        ] {
+            let (_, description, _) = tool_catalog()
+                .into_iter()
+                .find(|(name, _, _)| *name == tool)
+                .expect("catalog entry");
+            for term in [other, "competition_id", "fixture_id", "today"] {
+                assert!(
+                    description.contains(term),
+                    "{tool} lacks {term}: {description}"
+                );
+            }
+        }
+    }
+
+    /// Given the match_start schema, when I read either ID, then it points to info_fixtures.
+    #[test]
+    fn both_match_start_ids_point_to_the_fixture_list() {
+        let schema = match_start_schema();
+        for id in ["competition_id", "fixture_id"] {
+            let description = schema["properties"][id]["description"].as_str().unwrap();
+            assert!(description.contains("info_fixtures"), "{description}");
+        }
+    }
+
     /// Given each required-parameter helper
     /// When the value is absent, null, of the wrong type or out of range
     /// Then absent and null are `missingParameter`, anything else present is `invalidParameter`.

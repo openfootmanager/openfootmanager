@@ -13,7 +13,7 @@ use crate::mcp_server::context::McpContext;
 use crate::mcp_server::tools_impl::helpers::{
     age_from_dob, format_position, require_game, require_league, serde_label, user_team,
 };
-use domain::league::{Fixture, FixtureStatus, League};
+use domain::league::{CompetitionType, Fixture, FixtureCompetition, FixtureStatus, League};
 use domain::player::PlayerAttributes;
 use ofm_core::game::Game;
 use ofm_core::player_knowledge::{player_knowledge, PlayerKnowledge};
@@ -1034,6 +1034,50 @@ mod competition_mirror_tests {
         assert_eq!(fixtures.upcoming[0].date, "2025-06-22");
     }
 
+    /// Given a national side with the same ID as my club, when I list fixtures,
+    /// then only the club match has IDs for match_start.
+    #[test]
+    fn a_national_team_match_gets_no_club_match_ids() {
+        for (kind, competition) in [
+            (
+                CompetitionType::InternationalNation,
+                FixtureCompetition::Cup,
+            ),
+            (
+                CompetitionType::Cup,
+                FixtureCompetition::InternationalNation,
+            ),
+        ] {
+            let mut game = game_with_cup_tomorrow();
+            game.competitions[1].kind = kind;
+            game.competitions[1].fixtures[0].competition = competition;
+
+            let list = serde_json::to_value(fixtures_from(&game).unwrap()).unwrap();
+
+            for field in ["competition_id", "fixture_id"] {
+                assert!(list["upcoming"][0].get(field).is_none());
+                assert!(list["upcoming"][1][field].is_string());
+            }
+        }
+    }
+
+    /// Given a fixture marked InProgress, when I list fixtures, then it has no IDs for a new start.
+    #[test]
+    fn a_match_in_progress_gets_no_start_ids() {
+        let mut game = game_with_cup_tomorrow();
+        let fixture = &mut game.competitions[1].fixtures[0];
+        fixture.date = "2025-06-15".into();
+        fixture.status = FixtureStatus::InProgress;
+
+        let list = serde_json::to_value(fixtures_from(&game).unwrap()).unwrap();
+
+        let row = &list["upcoming"][0];
+        assert_eq!(row["date"], "2025-06-15");
+        assert!(row.get("competition_id").is_none());
+        assert!(row.get("fixture_id").is_none());
+        assert!(list["upcoming"][1]["fixture_id"].is_string());
+    }
+
     /// Given a generated second division, whose stored name is a template
     /// When an agent asks for its fixtures
     /// Then the row names it with its country, as the screen does
@@ -1136,7 +1180,7 @@ mod competition_mirror_tests {
 /// How many results `info_fixtures` lists; the matches to come are the club's own season.
 const RECENT_RESULTS: usize = 5;
 
-pub fn info_fixtures(ctx: Arc<McpContext>) -> Result<Fixtures, String> {
+pub fn info_fixtures<R: tauri::Runtime>(ctx: Arc<McpContext<R>>) -> Result<Fixtures, String> {
     let game = require_game(&ctx.state_manager)?;
     fixtures_from(&game)
 }
@@ -1168,9 +1212,16 @@ fn fixtures_from(game: &Game) -> Result<Fixtures, String> {
 }
 
 fn fixture_row(game: &Game, competition: &League, f: &Fixture) -> FixtureRow {
+    // match_start resolves the holding competition first. A friendly can have a blank
+    // competition_id of its own even though the league holds it.
+    let scheduled_club_match = f.status == FixtureStatus::Scheduled
+        && competition.kind != CompetitionType::InternationalNation
+        && f.competition != FixtureCompetition::InternationalNation;
     FixtureRow {
         date: f.date.clone(),
         competition: backend_text::fixture_competition(game, competition, f),
+        competition_id: scheduled_club_match.then(|| competition.id.clone()),
+        fixture_id: scheduled_club_match.then(|| f.id.clone()),
         score: f
             .result
             .as_ref()
