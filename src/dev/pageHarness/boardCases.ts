@@ -1,3 +1,4 @@
+import type { BackendFinanceSnapshotResponseData } from "../../services/financeService";
 import type { BoardObjective } from "../../store/gameStore";
 import type { BoardExpectationView } from "../../store/generated/BoardExpectationView";
 import type { ManagerStanding } from "../../store/generated/ManagerStanding";
@@ -262,7 +263,7 @@ export function boardCase(board: HarnessBoard): BoardCase {
 /** The finance snapshot's part of each trouble a club can be in. */
 const FINANCE_TROUBLE: Record<
   NonNullable<BoardCase["finances"]>,
-  Partial<typeof financeSnapshot>
+  Partial<BackendFinanceSnapshotResponseData["snapshot"]>
 > = {
   inDebt: {
     currently_in_debt: true,
