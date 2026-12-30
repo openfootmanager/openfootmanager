@@ -3,7 +3,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import i18n, { i18nReady } from "../i18n";
 import type { FixtureCompetition } from "../store/types";
 import type { LeagueData } from "../store/types";
-import { getFixtureCompetitionName, getFixtureDisplayLabel, getUserCompetition } from "./fixtures";
+import {
+  getClubFixtures,
+  getCompetitionsOnShow,
+  getFixtureCompetitionName,
+  getFixtureDisplayLabel,
+  getUserCompetition,
+  getUserNextFixture,
+} from "./fixtures";
 
 let previousLanguage: string;
 
@@ -115,5 +122,75 @@ describe("getUserCompetition", () => {
    */
   it("keeps the legacy mirror for an employed manager of an old save", () => {
     expect(getUserCompetition(game("t1", []))).toBe(mirror);
+  });
+});
+
+describe("the club's own matches", () => {
+  const match = (id: string, date: string, home: string, away: string) => ({
+    id,
+    date,
+    matchday: 1,
+    home_team_id: home,
+    away_team_id: away,
+    status: "Scheduled",
+  });
+  const competition = (id: string, fixtures: ReturnType<typeof match>[]) => ({
+    id,
+    participant_ids: [],
+    standings: [],
+    fixtures,
+  });
+  const abroad = competition("ar-d1", [match("abroad", "2036-05-01", "x1", "x2")]);
+  const league = competition("eng-d2", [
+    match("league-match", "2036-05-08", "t1", "t2"),
+    match("others", "2036-05-02", "t2", "t3"),
+  ]);
+  const cup = competition("eng-cup", [match("cup-tie", "2036-05-04", "t3", "t1")]);
+  const quiet = competition("fr-d1", [match("quiet", "2036-05-01", "y1", "y2")]);
+  const game = (overrides: Record<string, unknown> = {}) =>
+    ({
+      manager: { team_id: "t1", career_history: [] },
+      competitions: [abroad, league, cup, quiet],
+      active_competition_ids: ["ar-d1"],
+      league: null,
+      ...overrides,
+    }) as unknown as Parameters<typeof getCompetitionsOnShow>[0];
+
+  /**
+   * Given a career that follows only a league abroad, and a club with a league and a cup to play
+   * When the club's matches and its next one are asked for
+   * Then they come from both, though neither is followed, and no other club's match is among them.
+   */
+  it("come from every competition, followed or not", () => {
+    expect(getClubFixtures(game()).map((fixture) => fixture.id)).toEqual([
+      "league-match",
+      "cup-tie",
+    ]);
+    expect(getUserNextFixture(game())?.id).toBe("cup-tie");
+  });
+
+  /** Given a save from before the list of competitions, then its one league is read. */
+  it("come from the legacy league of an old save", () => {
+    const old = game({ competitions: [], active_competition_ids: [], league });
+
+    expect(getClubFixtures(old).map((fixture) => fixture.id)).toEqual(["league-match"]);
+  });
+
+  /** Given a manager with no club, then there are none. */
+  it("are none without a club", () => {
+    expect(getClubFixtures(game({ manager: { team_id: null } }))).toEqual([]);
+  });
+
+  /**
+   * Given the same career
+   * When a screen lists the competitions to browse
+   * Then the followed one and the club's own two are listed, and the rest of the world is not.
+   */
+  it("bring their competitions onto the screens beside the followed ones", () => {
+    expect(getCompetitionsOnShow(game()).map((shown) => shown.id)).toEqual([
+      "ar-d1",
+      "eng-d2",
+      "eng-cup",
+    ]);
   });
 });

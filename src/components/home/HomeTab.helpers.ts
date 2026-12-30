@@ -1,7 +1,7 @@
 import {
+  getClubFixtures,
   getFixtureCompetitionName,
   getUserCompetition,
-  getUserCompetitions,
   getUserNextFixture,
 } from "../../lib/helpers";
 import type { TFunction } from "i18next";
@@ -155,16 +155,8 @@ export function getRecentResultsForTeam(
     return [];
   }
 
-  // Pull completed fixtures from every competition the manager plays in (the
-  // same source as the Schedule tab) rather than the legacy `game.league`.
-  const completedFixtures = getUserCompetitions(gameState)
-    .flatMap((competition) => competition.fixtures)
-    .filter(
-      (fixture) =>
-        fixture.status === "Completed" &&
-        fixture.result !== null &&
-        (fixture.home_team_id === teamId || fixture.away_team_id === teamId),
-    )
+  const completedFixtures = getClubFixtures(gameState)
+    .filter((fixture) => fixture.status === "Completed" && fixture.result !== null)
     .sort((leftFixture, rightFixture) => {
       if (leftFixture.date !== rightFixture.date) {
         return rightFixture.date.localeCompare(leftFixture.date);

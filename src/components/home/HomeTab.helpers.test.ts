@@ -626,6 +626,39 @@ describe("HomeTab.helpers", (): void => {
     expect(result[0]).toMatchObject({ myGoals: 3, opponentGoals: 1, resultCode: "W" });
   });
 
+  /**
+   * Given a career that does not follow the league its club has played in
+   * When the home card lists the club's recent results
+   * Then that league's result is there.
+   */
+  it("lists results of a competition the career does not follow", (): void => {
+    const gameState = createGameState({
+      active_competition_ids: ["another-league"],
+      competitions: [
+        {
+          id: "comp-domestic",
+          name: "Brazil First Division",
+          season: 1,
+          participant_ids: ["team-1", "team-2"],
+          standings: [],
+          fixtures: [
+            createFixture({
+              id: "unfollowed-result",
+              date: "2025-01-02",
+              status: "Completed",
+              result: { home_goals: 1, away_goals: 1, home_scorers: [], away_scorers: [] },
+            }),
+          ],
+        },
+        { id: "another-league", name: "Elsewhere", season: 1, standings: [], fixtures: [] },
+      ],
+    } as unknown as Partial<GameStateData>);
+
+    const result = getRecentResultsForTeam(gameState, "team-1");
+
+    expect(result.map((entry) => entry.fixture.id)).toEqual(["unfollowed-result"]);
+  });
+
   it("starts with no visited onboarding pages and no read inbox step", (): void => {
     const state = getOnboardingCompletionState(createGameState(), new Set<string>());
 
