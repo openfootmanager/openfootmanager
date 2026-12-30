@@ -3121,7 +3121,7 @@
         "diskFull": "Não há espaço suficiente em disco para atualizar este save para esta versão do jogo. O save não foi alterado. Libere espaço e carregue-o novamente.",
         "diskFullCopyKept": "Não há espaço suficiente em disco para atualizar este save para esta versão do jogo. O save não foi alterado, e uma cópia dele foi mantida. Libere espaço e carregue-o novamente.",
         "upgradeFailedCopyKept": "Não foi possível atualizar este save para esta versão do jogo. O save não foi alterado, e uma cópia dele foi mantida. Você pode continuar jogando na versão que o criou.",
-        "notLoadedAfterUpgrade": "Este save foi atualizado para esta versão do jogo, mas não foi possível carregá-lo. Uma cópia de antes da atualização foi mantida. Se o disco estiver quase cheio, libere espaço e carregue-o novamente.",
+        "notLoadedAfterUpgrade": "Não foi possível carregar este save ao atualizá-lo para esta versão do jogo. Uma cópia de antes da atualização foi mantida. Se o disco estiver quase cheio, libere espaço e carregue-o novamente.",
         "noRoomForCopy": "Não há espaço suficiente em disco para manter uma cópia deste save antes de atualizá-lo para esta versão do jogo, então ele não foi atualizado nem alterado. Libere cerca de {{megabytes}} MB e carregue-o novamente.",
         "copyNotKept": "Não foi possível fazer uma cópia deste save antes de atualizá-lo para esta versão do jogo, então ele não foi atualizado nem alterado. Verifique se o jogo consegue gravar na pasta de saves e se o disco funciona, e carregue-o novamente.",
         "inUse": "Outra janela ou programa está usando este save, então ele não foi atualizado para esta versão do jogo. Feche o outro e carregue-o novamente.",

@@ -3164,7 +3164,7 @@
         "diskFull": "Bu kaydı oyunun bu sürümüne güncellemek için yeterli disk alanı yok. Kayıt değiştirilmedi. Yer açıp yeniden yükleyin.",
         "diskFullCopyKept": "Bu kaydı oyunun bu sürümüne güncellemek için yeterli disk alanı yok. Kayıt değiştirilmedi ve bir kopyası saklandı. Yer açıp yeniden yükleyin.",
         "upgradeFailedCopyKept": "Bu kayıt oyunun bu sürümüne güncellenemedi. Kayıt değiştirilmedi ve bir kopyası saklandı. Onu oluşturan sürümde oynamaya devam edebilirsiniz.",
-        "notLoadedAfterUpgrade": "Bu kayıt oyunun bu sürümüne güncellendi ama yüklenemedi. Güncellemeden önceki bir kopyası saklandı. Disk neredeyse doluysa yer açıp yeniden yükleyin.",
+        "notLoadedAfterUpgrade": "Bu kayıt, oyunun bu sürümüne güncellenirken yüklenemedi. Güncellemeden önceki bir kopyası saklandı. Disk neredeyse doluysa yer açıp yeniden yükleyin.",
         "noRoomForCopy": "Bu kaydı oyunun bu sürümüne güncellemeden önce bir kopyasını saklamak için yeterli disk alanı yok, bu yüzden kayıt güncellenmedi ve değiştirilmedi. Yaklaşık {{megabytes}} MB yer açıp yeniden yükleyin.",
         "copyNotKept": "Bu kaydı oyunun bu sürümüne güncellemeden önce bir kopyası oluşturulamadı, bu yüzden kayıt güncellenmedi ve değiştirilmedi. Oyunun kayıt klasörüne yazabildiğini ve diskin çalıştığını kontrol edip yeniden yükleyin.",
         "inUse": "Bu kaydı başka bir pencere veya program kullanıyor, bu yüzden oyunun bu sürümüne güncellenmedi. Diğerini kapatıp yeniden yükleyin.",

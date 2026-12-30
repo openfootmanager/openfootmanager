@@ -25,8 +25,9 @@ pub enum SaveLoadError {
     /// The save could not be brought up to this build's format. The file is as it was, and a copy of
     /// it was kept first (#1704).
     UpgradeFailedCopyKept,
-    /// The save was brought up to this build's format, and then could not be read or saved again: it
-    /// is damaged, or the disk filled up. A copy of it as it was had been kept.
+    /// The save opened and then could not be read or saved again on its way to this build's format:
+    /// it is damaged, or the disk filled up. Its tables can be upgraded by then, or nothing written
+    /// yet. A copy of it as it was had been kept.
     NotLoadedAfterUpgrade,
     /// There is no room to keep a copy of the save, so it was not upgraded (#1704).
     NoRoomForCopy { megabytes: u64 },
