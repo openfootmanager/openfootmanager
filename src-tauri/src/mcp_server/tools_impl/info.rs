@@ -979,11 +979,11 @@ mod competition_mirror_tests {
         assert_eq!(fixtures_from(&game).unwrap_err(), "be.error.noTeamAssigned");
     }
 
-    /// Given a career that follows only its league, and a competition outside that scope
+    /// Given a club with a cup tie tomorrow, in a cup the career does not follow
     /// When an agent asks for its fixtures
-    /// Then only the league's are listed, as on the schedule screen
+    /// Then the tie is listed with the league's match, as on the schedule screen: it is the club's
     #[test]
-    fn the_fixtures_leave_out_a_competition_the_screen_does_not_show() {
+    fn the_fixtures_name_a_cup_the_career_does_not_follow() {
         let mut game = game_with_cup_tomorrow();
         game.active_competition_ids = vec!["league1".to_string()];
 
@@ -994,7 +994,7 @@ mod competition_mirror_tests {
             .iter()
             .map(|row| row.competition.as_str())
             .collect();
-        assert_eq!(listed, ["First Division"]);
+        assert_eq!(listed, ["Cup", "First Division"]);
     }
 
     /// Given a cup tie between two other clubs

@@ -459,21 +459,36 @@ impl Game {
         }
     }
 
-    /// Whether the user's club has a scheduled fixture on `date` in ANY of its
-    /// competitions (league or cup). This is the source of truth for "is today a
-    /// match day" — the legacy `league` mirror misses cups and isn't reliable
-    /// while the turn loop swaps competitions through it.
+    /// Whether the user's club has a scheduled fixture on `date`: the source of truth for "is today
+    /// a match day" ([`Self::scheduled_user_fixture_on`]).
     pub fn user_has_scheduled_match_on(&self, date: &str) -> bool {
-        let Some(team_id) = self.manager.team_id.as_deref() else {
-            return false;
-        };
-        self.competitions_in_play().iter().any(|competition| {
-            competition.fixtures.iter().any(|fixture| {
+        self.scheduled_user_fixture_on(date).is_some()
+    }
+
+    /// Where the user's scheduled fixture on `date` is: the index of its competition in
+    /// `competitions`, and the fixture's index within it. Every competition counts, league or cup,
+    /// followed or not: the match is the user's to play either way. The legacy `league` mirror is
+    /// not asked while there are competitions, because it misses cups and the turn loop swaps
+    /// competitions through it.
+    ///
+    /// The competition is `None` for a game with no `competitions`: its one league is in the
+    /// legacy `league` slot already, and the caller leaves it there.
+    pub fn scheduled_user_fixture_on(&self, date: &str) -> Option<(Option<usize>, usize)> {
+        let team_id = self.manager.team_id.as_deref()?;
+        let due = |competition: &League| {
+            competition.fixtures.iter().position(|fixture| {
                 fixture.date == date
                     && fixture.status == FixtureStatus::Scheduled
                     && (fixture.home_team_id == team_id || fixture.away_team_id == team_id)
             })
-        })
+        };
+        if self.competitions.is_empty() {
+            return Some((None, due(self.league.as_ref()?)?));
+        }
+        self.competitions
+            .iter()
+            .enumerate()
+            .find_map(|(index, competition)| Some((Some(index), due(competition)?)))
     }
 
     /// The user's next scheduled fixture in any competition they play in, on or after today.
@@ -494,8 +509,8 @@ impl Game {
     }
 
     /// Every fixture of the user's club, played or not, with the competition it belongs to, by date:
-    /// the matches the schedule screen shows the club in, across the competitions of the career's
-    /// scope. Empty when they manage nobody.
+    /// the matches the schedule screen shows the club in, also in a competition the career does not
+    /// follow. Empty when they manage nobody.
     pub fn user_fixtures(&self) -> Vec<(&League, &domain::league::Fixture)> {
         let Some(team_id) = self.manager.team_id.as_deref() else {
             return Vec::new();
@@ -503,7 +518,6 @@ impl Game {
         let mut fixtures: Vec<_> = self
             .competitions_in_play()
             .iter()
-            .filter(|competition| self.competition_selected(competition))
             .flat_map(|competition| {
                 competition
                     .fixtures
@@ -631,12 +645,6 @@ impl Game {
             .unwrap_or_else(|| team_id.to_string())
     }
 
-    /// Whether the career follows `competition` by its id; an empty list follows them all.
-    fn competition_selected(&self, competition: &League) -> bool {
-        self.active_competition_ids.is_empty()
-            || self.active_competition_ids.contains(&competition.id)
-    }
-
     /// Whether the player follows `competition`: it and its region are among those the career
     /// chose. It decides what the news covers, never how a match is played. An empty set follows
     /// everything, as in a world that never chose.
@@ -646,7 +654,9 @@ impl Game {
                 .region_id
                 .as_ref()
                 .is_none_or(|region_id| self.active_region_ids.contains(region_id));
-        self.competition_selected(competition) && region_selected
+        let competition_selected = self.active_competition_ids.is_empty()
+            || self.active_competition_ids.contains(&competition.id);
+        competition_selected && region_selected
     }
 
     pub fn primary_competition_mut(&mut self) -> Option<&mut League> {
@@ -676,6 +686,7 @@ mod tests {
     use super::*;
     use crate::clock::GameClock;
     use chrono::{TimeZone, Utc};
+    use domain::league::Fixture;
     use domain::manager::Manager;
 
     fn game_with_only_a_legacy_league() -> Game {
@@ -736,6 +747,69 @@ mod tests {
             Some("league2"),
             "with a competition to mirror, the stale legacy copy is replaced"
         );
+    }
+
+    fn division_with_matches(id: &str, matches: &[(&str, &str, &str)]) -> League {
+        let mut league = League::new(id.to_string(), id.to_string(), 1, &[]);
+        league.fixtures = matches
+            .iter()
+            .map(|(date, home, away)| Fixture {
+                date: date.to_string(),
+                home_team_id: home.to_string(),
+                away_team_id: away.to_string(),
+                status: FixtureStatus::Scheduled,
+                ..Fixture::default()
+            })
+            .collect();
+        league
+    }
+
+    /// Given a career that follows only an Argentine league, though the user's club plays in
+    ///       England's second division and has a match there today
+    /// When the user's match is looked for
+    /// Then it is found in that division, and today is a match day: following decides the news,
+    ///      not who plays the match
+    #[test]
+    fn the_users_match_is_found_in_a_division_the_career_does_not_follow() {
+        let mut game = game_with_only_a_legacy_league();
+        game.manager.hire("eng-00".to_string());
+        game.competitions = vec![
+            division_with_matches("ar-d1", &[("2036-05-01", "arg-00", "arg-01")]),
+            division_with_matches(
+                "eng-d2",
+                &[
+                    ("2036-04-24", "eng-01", "eng-00"),
+                    ("2036-05-01", "eng-00", "eng-01"),
+                ],
+            ),
+        ];
+        game.active_competition_ids = vec!["ar-d1".to_string()];
+
+        assert_eq!(
+            game.scheduled_user_fixture_on("2036-05-01"),
+            Some((Some(1), 1))
+        );
+        assert!(game.user_has_scheduled_match_on("2036-05-01"));
+        assert_eq!(game.scheduled_user_fixture_on("2036-05-02"), None);
+    }
+
+    /// Given a save written before competitions existed, whose only league is the mirror
+    /// When the user's match is looked for
+    /// Then it is found and no competition is named, so the caller leaves the mirror where it is
+    #[test]
+    fn a_match_in_the_legacy_league_names_no_competition() {
+        let mut game = game_with_only_a_legacy_league();
+        game.manager.hire("eng-00".to_string());
+        game.league = Some(division_with_matches(
+            "legacy",
+            &[("2036-05-01", "eng-00", "eng-01")],
+        ));
+
+        assert_eq!(
+            game.scheduled_user_fixture_on("2036-05-01"),
+            Some((None, 0))
+        );
+        assert!(game.user_has_scheduled_match_on("2036-05-01"));
     }
 
     /// A world of two divisions, the first listed holding a1 and a2, the second b1 and b2.

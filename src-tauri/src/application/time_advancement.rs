@@ -31,31 +31,6 @@ pub struct AdvanceTimeWithModeResponse {
     pub auto_save_error: Option<String>,
 }
 
-/// Where the user's fixture due today is: which competition to swap into the legacy slot, and the
-/// fixture's index within it. Every competition counts, followed or not, as in
-/// [`Game::user_has_scheduled_match_on`]: the match is the user's to play either way.
-///
-/// The competition is `None` for a game with no `competitions`: its one league is in the legacy
-/// `game.league` slot already, and the caller leaves it there.
-fn scheduled_user_fixture_index(game: &Game, today: &str) -> Option<(Option<usize>, usize)> {
-    let user_team_id = game.manager.team_id.as_ref()?;
-    let due_today = |competition: &domain::league::League| {
-        competition.fixtures.iter().position(|fixture| {
-            fixture.date == today
-                && fixture.status == domain::league::FixtureStatus::Scheduled
-                && (fixture.home_team_id == *user_team_id || fixture.away_team_id == *user_team_id)
-        })
-    };
-    if game.competitions.is_empty() {
-        let fixture_index = game.league.as_ref().and_then(due_today)?;
-        return Some((None, fixture_index));
-    }
-    game.competitions
-        .iter()
-        .enumerate()
-        .find_map(|(index, competition)| Some((Some(index), due_today(competition)?)))
-}
-
 pub fn advance_time_with_mode(
     state: &StateManager,
     career: Career,
@@ -101,7 +76,7 @@ fn advance_day_in_mode(
     // Before anything is played, so a round drawn by today's results is known to be new.
     ofm_core::turn::begin_day(game);
     let round_context = ofm_core::matchday::user_league_round_context(game);
-    let user_fixture = scheduled_user_fixture_index(game, &today);
+    let user_fixture = game.scheduled_user_fixture_on(&today);
     info!(
         "[cmd] advance_time_with_mode: date={}, user_team_id={:?}, user_fixture={:?}",
         today, game.manager.team_id, user_fixture
@@ -281,7 +256,7 @@ fn advanced_day_response(
 
 #[cfg(test)]
 mod tests {
-    use super::{advance_time_with_mode, scheduled_user_fixture_index};
+    use super::advance_time_with_mode;
     use chrono::{TimeZone, Utc};
     use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League};
     use domain::manager::Manager;
@@ -327,52 +302,6 @@ mod tests {
         game.competitions = competitions;
         game.league = mirror;
         game
-    }
-
-    /// Given a save whose career follows only an Argentine league, though the user's club plays in
-    ///       England's second division and has a match there today
-    /// When the user's match is looked for
-    /// Then it is found in that division: following decides the news, not who plays the match.
-    #[test]
-    fn the_users_match_is_found_in_a_division_the_career_does_not_follow() {
-        let foreign = league(
-            "ar-d1-apertura",
-            vec![scheduled("f0", "2036-05-01", "arg-00", "arg-01")],
-        );
-        let ours = league(
-            "eng-d2",
-            vec![
-                scheduled("f1", "2036-04-24", "eng-01", "eng-00"),
-                scheduled("f2", "2036-05-01", "eng-00", "eng-01"),
-            ],
-        );
-        let mut game = game_with(vec![foreign.clone(), ours], Some(foreign));
-        game.active_competition_ids = vec!["ar-d1-apertura".to_string()];
-
-        assert_eq!(
-            scheduled_user_fixture_index(&game, "2036-05-01"),
-            Some((Some(1), 1))
-        );
-    }
-
-    /// A save written before competitions existed has only the mirror, so there is no competition
-    /// to name and the answer is `None` — which leaves `game.league` alone, correct, because the
-    /// mirror already holds the fixture.
-    #[test]
-    fn a_mirror_that_is_not_a_competition_names_no_competition() {
-        let ours = league(
-            "legacy-league",
-            vec![scheduled("f1", "2036-05-01", "eng-00", "eng-01")],
-        );
-        let game = game_with(Vec::new(), Some(ours));
-
-        let (competition_index, _) =
-            scheduled_user_fixture_index(&game, "2036-05-01").expect("the user plays today");
-
-        assert_eq!(
-            competition_index, None,
-            "nothing to replace the mirror with, so the mirror stands"
-        );
     }
 
     fn cup_tie(id: &str, date: &str) -> Fixture {
