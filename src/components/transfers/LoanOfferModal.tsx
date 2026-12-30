@@ -100,7 +100,7 @@ export function LoanOfferForm({
               {loanTarget.full_name}
             </p>
             <p className="text-xs text-gray-400">
-              {getTeamName(teams, loanTarget.team_id)} •{" "}
+              {getTeamName(teams, loanTarget.team_id, t)} •{" "}
               {t("transfers.playerValue", {
                 value: formatExactMoney(loanTarget.market_value),
               })}

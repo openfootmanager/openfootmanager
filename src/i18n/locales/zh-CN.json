@@ -506,6 +506,7 @@
     "unemployed": "你目前处于待业状态。",
     "freeAgent": "自由球员",
     "unknown": "未知",
+    "unknownClub": "未知俱乐部",
     "present": "至今",
     "season": "第{{n}}赛季",
     "matchday": "第{{n}}轮",

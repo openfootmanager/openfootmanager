@@ -52,9 +52,9 @@ export default function DashboardMatchConfirmModal({
             {getFixtureDisplayLabel(t, todayMatchFixture, competitionName)}
           </p>
           <p className="text-lg font-heading font-bold text-gray-900 dark:text-white">
-            {getTeamName(teams, todayMatchFixture.home_team_id)}{" "}
+            {getTeamName(teams, todayMatchFixture.home_team_id, t)}{" "}
             <span className="mx-2 text-gray-400">{t("common.vs")}</span>{" "}
-            {getTeamName(teams, todayMatchFixture.away_team_id)}
+            {getTeamName(teams, todayMatchFixture.away_team_id, t)}
           </p>
         </div>
       )}

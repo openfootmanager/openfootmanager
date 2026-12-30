@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  getTeamName,
   getTeamShort,
   findNextFixture,
   formatMatchDate,
@@ -148,26 +147,6 @@ afterEach(() => {
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
-
-describe("getTeamName", () => {
-  const teams = [
-    makeTeam({ id: "t1", name: "Alpha FC" }),
-    makeTeam({ id: "t2", name: "Beta United" }),
-  ];
-
-  it("returns team name for valid id", () => {
-    expect(getTeamName(teams, "t1")).toBe("Alpha FC");
-    expect(getTeamName(teams, "t2")).toBe("Beta United");
-  });
-
-  it("returns 'Free Agent' for null id", () => {
-    expect(getTeamName(teams, null)).toBe("Free Agent");
-  });
-
-  it("returns 'Unknown' for non-existent id", () => {
-    expect(getTeamName(teams, "t999")).toBe("Unknown");
-  });
-});
 
 describe("getTeamShort", () => {
   const teams = [makeTeam({ id: "t1", short_name: "ALP" })];

@@ -50,7 +50,7 @@ export function DealWorkspaceHeader({
   onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
-  const teamName = player.team_id ? getTeamName(teams, player.team_id) : t("common.freeAgent");
+  const teamName = getTeamName(teams, player.team_id, t);
   const age = calcAge(player.date_of_birth);
   return (
     <header className="shrink-0 border-b border-gray-200 bg-white px-4 py-3 shadow-sm dark:shadow-sm dark:border-navy-600 dark:bg-navy-800">
