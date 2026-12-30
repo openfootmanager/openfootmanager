@@ -1,9 +1,9 @@
 //! Taking the person out of the log before it leaves their machine.
 //!
-//! `docs/BETA_TESTING_GUIDE.md` tells testers that the logs hold no personal information. That has
-//! never been true: the app logs its database path on every launch, and on every platform that
-//! path runs through the user's home directory, so their account name is written down each time
-//! the game starts.
+//! The app logs its database path on every launch, and on every platform that path runs through
+//! the user's home directory, so their account name is written down each time the game starts.
+//! `docs/BETA_TESTING_GUIDE.md` once told testers the logs held no personal information; it now
+//! says this, and that the in-game report is the copy with it removed.
 //!
 //! Two rules, and the difference between them is deliberate.
 //!
