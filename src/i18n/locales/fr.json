@@ -2118,6 +2118,7 @@
     "exportedTo": "Exporté vers : {{path}}",
     "clearSaves": "Supprimer Toutes les Sauvegardes",
     "clearSavesDesc": "Supprimer définitivement toutes les parties sauvegardées, avec ce qui en avait été gardé avant une mise à jour",
+    "clearSavesDuringCareerDesc": "Supprimer définitivement toutes les parties sauvegardées sauf la carrière en cours, avec ce qui en avait été gardé avant une mise à jour",
     "clear": "Supprimer",
     "savesCleared": "Sauvegardes supprimées !",
     "about": "À propos",

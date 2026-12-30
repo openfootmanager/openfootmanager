@@ -439,7 +439,7 @@ A developer tool for tuning the match engine: the `/sim-lab` page. It builds syn
 |---------|-----------|---------|-------------|
 | `get_settings` | — | `AppSettings` | Load settings from disk |
 | `save_settings` | settings | — | Persist settings |
-| `clear_all_saves` | — | — | Delete all save files |
+| `clear_all_saves` | — | `Option<KeptCareer>` | Delete all saves except the open career. Return its save ID and name if its file was kept, otherwise null |
 | `export_world_database` | export_path | `String` | Export world to JSON |
 | `collect_diagnostics` | — | `ReportPreview` | The report preview: app version, platform and webview, the logs and their redacted sizes. Packs the logs once and holds that snapshot, named by `snapshot_id`, for the export and the upload to send |
 | `export_report_bundle` | snapshot_id, output_path, report_text, include_save | `BundleSummary` | Write the previewed report bundle where the player chose; refuses a snapshot that is no longer held |

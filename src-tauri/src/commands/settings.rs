@@ -1,10 +1,12 @@
+use db::save_manager::SaveManager;
 use log::info;
 use ofm_core::currency::{self, CurrencyDefinition};
+use ofm_core::state::StateManager;
 use std::sync::Arc;
 use tauri::Manager as TauriManager;
 
+use super::game::{delete_save_internal, map_save_manager_lock_error};
 use crate::application::updates::UpdatePreferences;
-use crate::SAVE_MANAGER_UNAVAILABLE_ERROR;
 
 const SETTINGS_LOAD_FAILED_ERROR: &str = "be.error.settings.loadFailed";
 const SETTINGS_PARSE_FAILED_ERROR: &str = "be.error.settings.parseFailed";
@@ -274,20 +276,275 @@ pub fn save_settings(app_handle: tauri::AppHandle, settings: AppSettings) -> Res
     std::fs::write(&path, json).map_err(|_| SETTINGS_SAVE_FAILED_ERROR.to_string())
 }
 
-#[tauri::command]
-pub fn clear_all_saves(
-    sm_state: tauri::State<'_, Arc<crate::SaveManagerState>>,
-) -> Result<(), String> {
-    log::warn!("[cmd] clear_all_saves: deleting all save data!");
-    let mut sm = sm_state
-        .0
-        .lock()
-        .map_err(|_| SAVE_MANAGER_UNAVAILABLE_ERROR.to_string())?;
-    let save_ids: Vec<String> = sm.load_saves()?.into_iter().map(|s| s.id).collect();
-    for id in save_ids {
-        sm.delete_save(&id)?;
+/// The save left in place because its career is open.
+#[derive(Debug, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
+pub struct KeptCareer {
+    pub save_id: String,
+    pub name: String,
+}
+
+fn clear_all_saves_internal(
+    state: &StateManager,
+    saves: &mut SaveManager,
+) -> Result<Option<KeptCareer>, String> {
+    // As in saving::exit_to_menu, take the lifecycle lock after the save manager.
+    // A replacement career cannot become active partway through the deletes.
+    let _operation = crate::application::live_session::operation();
+    let open_id = state.get_save_id();
+    let mut kept = None;
+    saves.reread_index()?;
+    for save in saves.load_saves()? {
+        if open_id.as_ref() == Some(&save.id) {
+            // An index entry alone does not mean there was a file to keep.
+            if saves
+                .save_db_path(&save.id)
+                .is_some_and(|path| path.is_file())
+            {
+                kept = Some(KeptCareer {
+                    save_id: save.id,
+                    name: save.name,
+                });
+            }
+        } else {
+            delete_save_internal(state, saves, &save.id)?;
+        }
     }
-    Ok(())
+    Ok(kept)
+}
+
+#[tauri::command]
+pub async fn clear_all_saves(
+    state: tauri::State<'_, Arc<StateManager>>,
+    sm_state: tauri::State<'_, Arc<crate::SaveManagerState>>,
+) -> Result<Option<KeptCareer>, String> {
+    log::warn!("[cmd] clear_all_saves: deleting saves except the open career");
+    let mut saves = map_save_manager_lock_error(sm_state.0.lock())?;
+    clear_all_saves_internal(&state, &mut saves)
+}
+
+#[cfg(test)]
+mod clear_saves_tests {
+    use super::{clear_all_saves_internal, KeptCareer};
+    use crate::application::{auto_save, career::install_career, saving};
+    use crate::commands::game::testkit::make_bootstrap_test_game;
+    use db::save_manager::SaveManager;
+    use ofm_core::state::{Career, StateManager};
+    use std::sync::Mutex;
+
+    struct OpenCareer {
+        dir: tempfile::TempDir,
+        saves: SaveManager,
+        state: StateManager,
+        id: String,
+        career: Career,
+    }
+
+    impl OpenCareer {
+        fn new() -> Self {
+            let dir = tempfile::tempdir().unwrap();
+            let mut saves = SaveManager::init(dir.path()).unwrap();
+            let state = StateManager::new();
+            let game = make_bootstrap_test_game();
+            let id = saves.create_save(&game, "Treble").unwrap();
+            let token = install_career(&state, game, Default::default(), Some(id.clone()));
+            Self {
+                dir,
+                saves,
+                state,
+                id,
+                career: Career::Token(token),
+            }
+        }
+
+        fn clear_and_advance(&mut self) -> chrono::NaiveDate {
+            clear_all_saves_internal(&self.state, &mut self.saves).unwrap();
+            let before = auto_save::game_date(&self.state).unwrap();
+            self.state
+                .update_game_for(self.career, |game| game.clock.advance_days(7))
+                .unwrap();
+            before
+        }
+    }
+
+    fn assert_listed_and_saved(dir: &std::path::Path, id: &str, before: chrono::NaiveDate) {
+        let mut reader = SaveManager::init(dir).unwrap();
+        assert!(reader
+            .load_saves()
+            .unwrap()
+            .iter()
+            .any(|entry| entry.id == id));
+        let game = reader.load_game(id).unwrap();
+        assert_eq!(
+            game.clock.current_date.date_naive(),
+            before + chrono::Days::new(7)
+        );
+    }
+
+    /// Given an open career and two others, one with the same name,
+    /// when saves are cleared, then only the open file and its index entry survive.
+    #[test]
+    fn clearing_keeps_only_the_open_career_and_reports_its_identity() {
+        let mut open = OpenCareer::new();
+        let game = make_bootstrap_test_game();
+        let other = open.saves.create_save(&game, "Other").unwrap();
+        let namesake = open.saves.create_save(&game, "Treble").unwrap();
+        let other_file = open.saves.save_db_path(&other).unwrap();
+        let namesake_file = open.saves.save_db_path(&namesake).unwrap();
+        let active_file = open.saves.save_db_path(&open.id).unwrap();
+        assert!(other_file.is_file() && namesake_file.is_file());
+
+        let kept = clear_all_saves_internal(&open.state, &mut open.saves).unwrap();
+
+        assert!(active_file.is_file());
+        assert!(!other_file.exists() && !namesake_file.exists());
+        let listed = SaveManager::init(open.dir.path())
+            .unwrap()
+            .load_saves()
+            .unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].id, open.id);
+        assert_eq!(open.state.get_save_id().as_ref(), Some(&open.id));
+        assert_eq!(
+            kept,
+            Some(KeptCareer {
+                save_id: open.id,
+                name: "Treble".into()
+            })
+        );
+    }
+
+    /// Given copies kept from before an upgrade, of the open career and of another,
+    /// when saves are cleared, then only the other's copy goes.
+    #[test]
+    fn clearing_keeps_the_copies_of_the_open_career_only() {
+        let mut open = OpenCareer::new();
+        let other = open
+            .saves
+            .create_save(&make_bootstrap_test_game(), "Other")
+            .unwrap();
+        let folder = open.dir.path().join("before-upgrade/v26.1");
+        std::fs::create_dir_all(&folder).unwrap();
+        let [own_copy, other_copy] = [&open.id, &other].map(|id| folder.join(format!("{id}.db")));
+        std::fs::write(&own_copy, b"kept").unwrap();
+        std::fs::write(&other_copy, b"kept").unwrap();
+
+        clear_all_saves_internal(&open.state, &mut open.saves).unwrap();
+
+        assert!(own_copy.exists());
+        assert!(!other_copy.exists());
+    }
+
+    /// Given progress after clearing, when the player saves, then the listed career loads that progress.
+    #[test]
+    fn saving_after_clearing_writes_the_open_career() {
+        let mut open = OpenCareer::new();
+        let before = open.clear_and_advance();
+        saving::persist_active_game(&open.state, &mut open.saves, open.career).unwrap();
+        assert_listed_and_saved(open.dir.path(), &open.id, before);
+    }
+
+    /// Given a new week after clearing, when auto-save runs, then the listed career loads the new week.
+    #[test]
+    fn weekly_auto_save_after_clearing_writes_the_open_career() {
+        let mut open = OpenCareer::new();
+        let before = open.clear_and_advance();
+        let saves = Mutex::new(open.saves);
+        assert_eq!(
+            auto_save::save_if_a_new_week(&open.state, &saves, || true, Some(before), open.career),
+            auto_save::AutoSave::Saved
+        );
+        assert_listed_and_saved(open.dir.path(), &open.id, before);
+    }
+
+    /// Given progress after clearing, when the player exits to the menu, then exit saves and closes the career.
+    #[test]
+    fn exiting_to_the_menu_after_clearing_saves_and_closes_the_career() {
+        let mut open = OpenCareer::new();
+        let before = open.clear_and_advance();
+        assert!(saving::exit_to_menu(&open.state, &mut open.saves).unwrap());
+        assert_eq!(open.state.get_save_id(), None);
+        assert!(open.state.get_game(|_| ()).is_none());
+        assert_listed_and_saved(open.dir.path(), &open.id, before);
+    }
+
+    /// Given no open career, when the player clears saves, then all files and entries are gone.
+    #[test]
+    fn clearing_from_the_menu_deletes_every_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut saves = SaveManager::init(dir.path()).unwrap();
+        let game = make_bootstrap_test_game();
+        let files = ["First", "Second"].map(|name| {
+            let id = saves.create_save(&game, name).unwrap();
+            saves.save_db_path(&id).unwrap()
+        });
+        assert!(files.iter().all(|file| file.is_file()));
+
+        assert_eq!(
+            clear_all_saves_internal(&StateManager::new(), &mut saves).unwrap(),
+            None
+        );
+        assert!(files.iter().all(|file| !file.exists()));
+        assert!(SaveManager::init(dir.path())
+            .unwrap()
+            .load_saves()
+            .unwrap()
+            .is_empty());
+    }
+
+    /// Given a career that was never saved, when saves are cleared, then no save is kept.
+    #[test]
+    fn an_unsaved_career_does_not_protect_other_saves() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut saves = SaveManager::init(dir.path()).unwrap();
+        let state = StateManager::new();
+        let game = make_bootstrap_test_game();
+        let other = saves.create_save(&game, "Other").unwrap();
+        let file = saves.save_db_path(&other).unwrap();
+        install_career(&state, game, Default::default(), None);
+
+        assert_eq!(clear_all_saves_internal(&state, &mut saves).unwrap(), None);
+        assert!(!file.exists());
+        assert!(state.get_game(|_| ()).is_some());
+    }
+
+    /// Given the open file has disappeared but is still indexed, when clearing,
+    /// then the other file is removed and no file is reported as kept.
+    #[test]
+    fn a_missing_open_file_does_not_protect_other_saves() {
+        let mut open = OpenCareer::new();
+        let other = open
+            .saves
+            .create_save(&make_bootstrap_test_game(), "Other")
+            .unwrap();
+        let file = open.saves.save_db_path(&other).unwrap();
+        std::fs::remove_file(open.saves.save_db_path(&open.id).unwrap()).unwrap();
+
+        assert_eq!(
+            clear_all_saves_internal(&open.state, &mut open.saves).unwrap(),
+            None
+        );
+        assert!(!file.exists());
+    }
+
+    /// Given a directory in place of another save, when deleting it fails,
+    /// then clearing reports the delete error and leaves the open file alone.
+    #[test]
+    fn a_failed_delete_is_reported_instead_of_success() {
+        let mut open = OpenCareer::new();
+        let other = open
+            .saves
+            .create_save(&make_bootstrap_test_game(), "Other")
+            .unwrap();
+        let file = open.saves.save_db_path(&other).unwrap();
+        std::fs::remove_file(&file).unwrap();
+        std::fs::create_dir(&file).unwrap();
+
+        assert_eq!(
+            clear_all_saves_internal(&open.state, &mut open.saves).unwrap_err(),
+            "be.error.saveDeleteFailed"
+        );
+        assert!(open.saves.save_db_path(&open.id).unwrap().is_file());
+    }
 }
 
 #[cfg(test)]

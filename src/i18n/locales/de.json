@@ -2118,6 +2118,7 @@
     "exportedTo": "Exportiert nach: {{path}}",
     "clearSaves": "Alle Speicherstände löschen",
     "clearSavesDesc": "Alle gespeicherten Spiele dauerhaft löschen, samt dem, was davon vor einer Aktualisierung aufbewahrt wurde",
+    "clearSavesDuringCareerDesc": "Alle Spielstände außer der geöffneten Karriere dauerhaft löschen, samt dem, was davon vor einer Aktualisierung aufbewahrt wurde",
     "clear": "Löschen",
     "savesCleared": "Speicherstände gelöscht!",
     "about": "Über",

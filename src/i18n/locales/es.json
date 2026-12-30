@@ -2118,6 +2118,7 @@
     "exportedTo": "Exportado a: {{path}}",
     "clearSaves": "Borrar Todos los Guardados",
     "clearSavesDesc": "Eliminar permanentemente todas las partidas guardadas, con lo que se guardó de ellas antes de una actualización",
+    "clearSavesDuringCareerDesc": "Eliminar permanentemente todas las partidas guardadas excepto la carrera abierta, con lo que se guardó de ellas antes de una actualización",
     "clear": "Borrar",
     "savesCleared": "¡Guardados borrados!",
     "about": "Acerca de",

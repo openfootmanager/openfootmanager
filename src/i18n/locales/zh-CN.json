@@ -2118,6 +2118,7 @@
     "exportedTo": "已导出至：{{path}}",
     "clearSaves": "清除所有存档",
     "clearSavesDesc": "永久删除所有已保存的游戏，以及更新前为它们保留的副本",
+    "clearSavesDuringCareerDesc": "永久删除当前生涯以外的所有存档，以及更新前为它们保留的副本",
     "clear": "清除",
     "savesCleared": "存档已清除！",
     "about": "关于",
