@@ -81,7 +81,11 @@ export default function DashboardWorkspaceContent({
         <PlayerProfile
           player={selectedPlayer}
           gameState={gameState}
-          isOwnClub={selectedPlayer.team_id === gameState.manager.team_id}
+          isOwnClub={
+            // Out of work, neither the manager nor a free agent has a club: that is not a shared one.
+            gameState.manager.team_id != null &&
+            selectedPlayer.team_id === gameState.manager.team_id
+          }
           startWithRenewalModal={profileNavigation.selectedPlayerOptions?.openRenewal === true}
           startWithTerminationModal={
             profileNavigation.selectedPlayerOptions?.openTermination === true
