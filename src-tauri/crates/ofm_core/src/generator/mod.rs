@@ -1190,7 +1190,7 @@ pub(super) fn competition_field_of_package(package: &package::WorldPackage) -> C
     let nations: Vec<String> = package
         .teams
         .iter()
-        .map(|team| package_club_nation(&team.country))
+        .map(|team| club_nation(&team.country))
         .collect();
     let clubs = package
         .teams
@@ -1230,7 +1230,7 @@ pub(super) fn anonymous_club_id(authored_ids: &HashSet<&str>, index: usize) -> S
 /// The football nation the builder gives a club declared in `country`: `Team::new` normalises the
 /// country through `domain::identity`, and the competition resolver reads that, falling back to the
 /// country as written when it normalises to nothing. One decision, the domain's, not a second one.
-fn package_club_nation(country: &str) -> String {
+fn club_nation(country: &str) -> String {
     let nation = domain::identity::normalize_football_nation_code(country);
     if nation.is_empty() {
         country.to_string()
@@ -1688,7 +1688,7 @@ fn generate_world_with_rng(
     let country_codes = generation::nationality_distribution();
 
     let reputations = reputation_scale_of(&team_defs);
-    let divisions = division_spreads_of(&team_defs, &clubs::division_places(config));
+    let divisions = division_spreads_of(&team_defs, &clubs::division_places(&team_defs));
     for (tdef, division) in team_defs.iter().zip(divisions) {
         let (team, team_players, team_staff) = build_club(
             tdef,

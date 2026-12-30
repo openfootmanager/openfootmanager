@@ -8,7 +8,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use domain::league::{CompetitionFormat, CompetitionScope, CompetitionType, League};
+use domain::league::{
+    Berth, BerthRule, CompetitionFormat, CompetitionScope, CompetitionType, League,
+};
 
 use crate::game::Game;
 
@@ -58,6 +60,67 @@ pub(crate) fn is_ladder_shape(
     *format == CompetitionFormat::LeagueTable
         && *kind == CompetitionType::League
         && *scope == CompetitionScope::Domestic
+}
+
+/// What a ladder table's level is read from, whether it is a league or still a definition.
+#[derive(Debug, Clone, Copy)]
+pub struct LadderTable<'a> {
+    pub id: &'a str,
+    pub priority: u32,
+    pub berths: &'a [Berth],
+}
+
+impl<'a> From<&'a League> for LadderTable<'a> {
+    fn from(league: &'a League) -> Self {
+        Self {
+            id: &league.id,
+            priority: league.priority,
+            berths: &league.berths,
+        }
+    }
+}
+
+/// The parallel regional groups among `tables`: each set of two or more that send clubs up, by
+/// final position, into the same one of `tables`. A berth into anything else, a continental cup
+/// say, is qualification and makes no group.
+pub(crate) fn parallel_groups<'a>(tables: &[LadderTable<'a>]) -> Vec<Vec<LadderTable<'a>>> {
+    let ids: BTreeSet<&str> = tables.iter().map(|table| table.id).collect();
+    let mut feeders: BTreeMap<&str, Vec<LadderTable<'a>>> = BTreeMap::new();
+    for table in tables {
+        let targets: BTreeSet<&str> = table
+            .berths
+            .iter()
+            .filter(|berth| matches!(berth.rule, BerthRule::PositionRange { .. }))
+            .map(|berth| berth.target.as_str())
+            .filter(|target| ids.contains(target))
+            .collect();
+        for target in targets {
+            feeders.entry(target).or_default().push(*table);
+        }
+    }
+    feeders
+        .into_values()
+        .filter(|group| group.len() > 1)
+        .collect()
+}
+
+/// The level each of `tables` is on, by id, the lower the higher up its pyramid: its priority.
+/// Parallel groups are on one level whatever priorities their author gave them, the highest of
+/// theirs.
+pub fn ladder_levels<'a>(tables: &[LadderTable<'a>]) -> BTreeMap<&'a str, u32> {
+    let mut levels: BTreeMap<&str, u32> = tables
+        .iter()
+        .map(|table| (table.id, table.priority))
+        .collect();
+    for group in parallel_groups(tables) {
+        let shared = group.iter().map(|table| table.priority).min();
+        for table in &group {
+            if let (Some(level), Some(shared)) = (levels.get_mut(table.id), shared) {
+                *level = shared.min(*level);
+            }
+        }
+    }
+    levels
 }
 
 /// Each ladder table's participant count, keyed by id: the "authored size" that

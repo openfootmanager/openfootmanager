@@ -9,12 +9,15 @@
 //! Only the standard its players are drawn at moves. The club's reputation, and all that follows
 //! from it (money, ground, cup places), stays what it was, and so does its division's average.
 
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use super::competition_def::{
     CompetitionDefinitionFile, CompetitionField, ReputationBasis, resolve_definition_participants,
 };
 use super::generation::expected_moments;
+use crate::world::ladder::{LadderTable, ladder_levels};
+use crate::world::{TOP_DIVISION_SIZE, division_lengths};
 
 /// Where a club plays: a league table, in the pyramid of one country.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -47,15 +50,14 @@ impl DivisionSpread {
         added_variance: 0.0,
     };
 
-    /// The spread of a division whose clubs draw their reputations from `clubs`, in a nation whose
-    /// clubs draw theirs from `nation` over `divisions` levels.
+    /// The spread of a division whose clubs draw their reputations from `clubs`, in a nation of
+    /// `divisions` levels whose clubs' reputations have the variance `nation_variance`.
     ///
     /// The stretch stops at the number of levels. That is what splitting one even spread takes
     /// away, and an author who writes two tight divisions far apart meant them tight: the gap
     /// between them must not be read as a spread each of them lacks.
-    fn of_division(clubs: &[[u32; 2]], nation: &[[u32; 2]], divisions: usize) -> Self {
+    fn of_division(clubs: &[[u32; 2]], nation_variance: f64, divisions: usize) -> Self {
         let (centre, variance) = expected_moments(clubs.iter().copied());
-        let (_, nation_variance) = expected_moments(nation.iter().copied());
         if divisions < 2 || variance <= 0.0 {
             return Self::UNCHANGED;
         }
@@ -99,12 +101,16 @@ pub(super) fn division_spreads(
             .or_default()
             .insert(place.level);
     }
+    let variances: HashMap<&str, f64> = by_pyramid
+        .into_iter()
+        .map(|(pyramid, clubs)| (pyramid, expected_moments(clubs).1))
+        .collect();
     let spreads: BTreeMap<&DivisionPlace, DivisionSpread> = by_division
         .iter()
         .map(|(place, clubs)| {
             let pyramid = place.pyramid.as_str();
             let spread =
-                DivisionSpread::of_division(clubs, &by_pyramid[pyramid], levels[pyramid].len());
+                DivisionSpread::of_division(clubs, variances[pyramid], levels[pyramid].len());
             (*place, spread)
         })
         .collect();
@@ -123,16 +129,23 @@ pub(super) fn division_spreads(
 /// of the field's clubs. The resolver is the one that builds the competitions, ranking by the
 /// authored reputations as a package's career does. A club in two tables (a split season) is placed
 /// in the higher one, and a league too small to be built is not there.
+///
+/// A league that names no country is in no pyramid: the game treats each as a top flight of its
+/// own, so its clubs have no other division to be measured with. When not one competition can be
+/// built, the career builds its own leagues, and the clubs are placed in those.
 pub(super) fn places_in_competitions(
     competitions: &CompetitionDefinitionFile,
     field: &CompetitionField,
 ) -> Vec<Option<DivisionPlace>> {
     let entrants = resolve_definition_participants(competitions, field, ReputationBasis::Stored);
-    let nation_of: HashMap<&str, &str> = field
-        .clubs
-        .iter()
-        .map(|club| (club.id.as_str(), club.nation.as_str()))
-        .collect();
+    if !competitions.competitions.is_empty() && entrants.values().all(|clubs| clubs.len() < 2) {
+        return places_in_foundations(
+            field
+                .clubs
+                .iter()
+                .map(|club| (club.nation.as_str(), club.reputation)),
+        );
+    }
     let mut tables: Vec<_> = competitions
         .competitions
         .iter()
@@ -140,18 +153,18 @@ pub(super) fn places_in_competitions(
         .filter(|(_, competition)| competition.is_ladder_table())
         .collect();
     tables.sort_by_key(|(_, league)| league.priority);
+    let levels = ladder_levels(
+        &tables
+            .iter()
+            .map(|(_, league)| LadderTable::from(*league))
+            .collect::<Vec<_>>(),
+    );
     let mut place_of: HashMap<&str, DivisionPlace> = HashMap::new();
     for (table, league) in tables {
         let Some(clubs) = entrants.get(&league.id).filter(|clubs| clubs.len() >= 2) else {
             continue;
         };
-        // A league that names no country is its clubs' country's.
-        let own_country = league.country_id.as_deref();
-        let Some(pyramid) = own_country.or_else(|| {
-            clubs
-                .iter()
-                .find_map(|club| nation_of.get(club.as_str()).copied())
-        }) else {
+        let Some(pyramid) = league.country_id.as_deref() else {
             continue;
         };
         for club in clubs {
@@ -159,7 +172,7 @@ pub(super) fn places_in_competitions(
                 .entry(club.as_str())
                 .or_insert_with(|| DivisionPlace {
                     pyramid: pyramid.to_string(),
-                    level: league.priority,
+                    level: levels[league.id.as_str()],
                     table,
                 });
         }
@@ -169,6 +182,40 @@ pub(super) fn places_in_competitions(
         .iter()
         .map(|club| place_of.get(club.id.as_str()).cloned())
         .collect()
+}
+
+/// Where each of `clubs`, its nation and the middle of its reputation range, plays in the leagues a
+/// career builds when none are written for it: a nation's clubs ranked and cut by
+/// [`TOP_DIVISION_SIZE`]. The career ranks them by the reputations they draw, so a few at a
+/// boundary end up in the other division.
+pub(super) fn places_in_foundations<'a>(
+    clubs: impl IntoIterator<Item = (&'a str, u32)>,
+) -> Vec<Option<DivisionPlace>> {
+    let mut by_nation: BTreeMap<&str, Vec<(usize, u32)>> = BTreeMap::new();
+    let mut count = 0;
+    for (index, (nation, reputation)) in clubs.into_iter().enumerate() {
+        by_nation
+            .entry(nation)
+            .or_default()
+            .push((index, reputation));
+        count += 1;
+    }
+    let mut places = vec![None; count];
+    for (nation, mut ranked) in by_nation {
+        ranked.sort_by_key(|&(_, reputation)| Reverse(reputation));
+        let lengths = division_lengths(ranked.len(), TOP_DIVISION_SIZE);
+        let mut ranked = ranked.into_iter();
+        for (division, length) in lengths.into_iter().enumerate() {
+            for (index, _) in ranked.by_ref().take(length) {
+                places[index] = Some(DivisionPlace {
+                    pyramid: nation.to_string(),
+                    level: division as u32,
+                    table: division,
+                });
+            }
+        }
+    }
+    places
 }
 
 #[cfg(test)]
@@ -396,6 +443,19 @@ mod tests {
         })
     }
 
+    fn of_country(country: &str, mut competition: serde_json::Value) -> serde_json::Value {
+        competition["countryId"] = country.into();
+        competition
+    }
+
+    /// `competition` with a berth for its champion in `target`.
+    fn feeding(target: &str, mut competition: serde_json::Value) -> serde_json::Value {
+        competition["berths"] = serde_json::json!([
+            { "target": target, "rule": { "kind": "positionRange", "from": 1, "to": 1 } }
+        ]);
+        competition
+    }
+
     fn explicit(clubs: &[&str]) -> serde_json::Value {
         serde_json::json!({ "explicit": clubs })
     }
@@ -413,7 +473,7 @@ mod tests {
                 .expect("the competitions deserialize");
         let clubs = clubs
             .iter()
-            .zip((0..900).rev().step_by(50))
+            .zip((0..900).rev().step_by(20))
             .map(
                 |(&(id, nation), reputation)| super::super::competition_def::FieldClub {
                     id: id.to_string(),
@@ -441,11 +501,13 @@ mod tests {
 
         let placed = places(
             &clubs,
-            vec![
+            [
                 competition("closing", LEAGUE, 2, explicit(&["a", "b"])),
                 competition("opening", LEAGUE, 1, explicit(&["a", "b"])),
                 competition("second", LEAGUE, 3, second),
-            ],
+            ]
+            .map(|league| of_country("AR", league))
+            .into(),
         );
 
         assert_eq!(
@@ -469,10 +531,12 @@ mod tests {
 
         let placed = places(
             &clubs,
-            vec![
+            [
                 competition("first", LEAGUE, 1, explicit(&["a", "b"])),
                 competition("second", LEAGUE, 2, explicit(&["b", "c"])),
-            ],
+            ]
+            .map(|league| of_country("ENG", league))
+            .into(),
         );
 
         assert_eq!(
@@ -496,7 +560,10 @@ mod tests {
 
             let placed = places(
                 &clubs,
-                vec![competition("other", shape, 0, explicit(&["a", "b"]))],
+                vec![of_country(
+                    "ENG",
+                    competition("other", shape, 0, explicit(&["a", "b"])),
+                )],
             );
 
             assert_eq!(placed, [None, None], "{shape:?}");
@@ -516,25 +583,20 @@ mod tests {
             ("d", "WAL"),
             ("e", "WAL"),
         ];
-        let of_country = |mut league: serde_json::Value, country: &str| {
-            league["countryId"] = country.into();
-            league
-        };
-
         let placed = places(
             &clubs,
             vec![
                 of_country(
+                    "ENG",
                     competition("first", LEAGUE, 1, explicit(&["a", "b"])),
-                    "ENG",
                 ),
                 of_country(
+                    "ENG",
                     competition("second", LEAGUE, 2, explicit(&["abroad", "c"])),
-                    "ENG",
                 ),
                 of_country(
-                    competition("welsh", LEAGUE, 1, explicit(&["d", "e"])),
                     "WAL",
+                    competition("welsh", LEAGUE, 1, explicit(&["d", "e"])),
                 ),
             ],
         );
@@ -557,7 +619,7 @@ mod tests {
 
         let placed = places(
             &clubs,
-            vec![
+            [
                 competition("first", LEAGUE, 1, explicit(&["a", "b"])),
                 competition(
                     "second",
@@ -568,9 +630,153 @@ mod tests {
                         "excludeCompetitions": ["first"],
                     }}),
                 ),
-            ],
+            ]
+            .map(|league| of_country("ENG", league))
+            .into(),
         );
 
         assert_eq!(placed, [place("ENG", 1, 0), place("ENG", 1, 0), None]);
+    }
+
+    /// Given an English league, and a league of English clubs that names no country, ranked below,
+    /// When the clubs are placed,
+    /// Then the second league is no division of England's, which still has one, and no club's
+    ///      standard moves: the game treats a league of no country as a top flight of its own.
+    #[test]
+    fn a_league_of_no_country_is_in_nobodys_pyramid() {
+        let clubs = ["a", "b", "c", "d"].map(|id| (id, "ENG"));
+
+        let placed = places(
+            &clubs,
+            vec![
+                of_country(
+                    "ENG",
+                    competition("first", LEAGUE, 1, explicit(&["a", "b"])),
+                ),
+                competition("apart", LEAGUE, 2, explicit(&["c", "d"])),
+            ],
+        );
+
+        assert_eq!(placed, [place("ENG", 1, 0), place("ENG", 1, 0), None, None]);
+        assert_eq!(
+            division_spreads(&placed, &evenly(900, 600, 4)),
+            [DivisionSpread::UNCHANGED; 4]
+        );
+    }
+
+    /// Given a national league fed by three regional groups that their author ranked 1, 2 and 3,
+    /// When the clubs are placed,
+    /// Then the groups are three tables of one level, so the pyramid has two levels, not four.
+    #[test]
+    fn regional_groups_of_different_priorities_share_a_level() {
+        let clubs = ["a", "b", "n1", "n2", "s1", "s2", "e1", "e2"].map(|id| (id, "BR"));
+
+        let placed = places(
+            &clubs,
+            [
+                competition("national", LEAGUE, 0, explicit(&["a", "b"])),
+                feeding(
+                    "national",
+                    competition("north", LEAGUE, 1, explicit(&["n1", "n2"])),
+                ),
+                feeding(
+                    "national",
+                    competition("south", LEAGUE, 2, explicit(&["s1", "s2"])),
+                ),
+                feeding(
+                    "national",
+                    competition("east", LEAGUE, 3, explicit(&["e1", "e2"])),
+                ),
+            ]
+            .map(|league| of_country("BR", league))
+            .into(),
+        );
+
+        assert_eq!(
+            placed,
+            [
+                place("BR", 0, 0),
+                place("BR", 0, 0),
+                place("BR", 1, 1),
+                place("BR", 1, 1),
+                place("BR", 1, 2),
+                place("BR", 1, 2),
+                place("BR", 1, 3),
+                place("BR", 1, 3),
+            ]
+        );
+    }
+
+    /// Given a second division that is the only league feeding the first, with a third below it,
+    /// When the clubs are placed,
+    /// Then all three keep their own level: one feeder is an ordinary division, not a group.
+    #[test]
+    fn a_single_feeder_keeps_its_own_level() {
+        let clubs = ["a", "b", "c", "d", "e", "f"].map(|id| (id, "ENG"));
+
+        let placed = places(
+            &clubs,
+            [
+                competition("first", LEAGUE, 1, explicit(&["a", "b"])),
+                feeding(
+                    "first",
+                    competition("second", LEAGUE, 2, explicit(&["c", "d"])),
+                ),
+                feeding(
+                    "second",
+                    competition("third", LEAGUE, 3, explicit(&["e", "f"])),
+                ),
+            ]
+            .map(|league| of_country("ENG", league))
+            .into(),
+        );
+
+        let levels: Vec<Option<u32>> = placed
+            .iter()
+            .map(|place| place.as_ref().map(|place| place.level))
+            .collect();
+        assert_eq!(levels, [1, 1, 2, 2, 3, 3].map(Some));
+    }
+
+    /// Given a package whose only competition is a cup nobody can enter,
+    /// When its forty clubs are placed,
+    /// Then they are in the two divisions the career builds for them.
+    #[test]
+    fn clubs_with_no_competition_to_play_are_placed_in_the_careers_own_leagues() {
+        let ids: Vec<String> = (0..40).map(|club| format!("club-{club:02}")).collect();
+        let clubs: Vec<(&str, &str)> = ids.iter().map(|id| (id.as_str(), "ENG")).collect();
+        let nobody =
+            serde_json::json!({ "selector": { "kind": "allInCountry", "country": "ZZZ" } });
+
+        let placed = places(
+            &clubs,
+            vec![competition(
+                "optional-cup",
+                ["Cup", "Domestic", "Knockout"],
+                0,
+                nobody,
+            )],
+        );
+
+        let (first, second) = placed.split_at(20);
+        assert!(first.iter().all(|club| *club == place("ENG", 0, 0)));
+        assert!(second.iter().all(|club| *club == place("ENG", 1, 1)));
+    }
+
+    /// Given a nation's clubs in no order, with another nation's between them,
+    /// When they are placed in the leagues a career builds,
+    /// Then each is in its own nation, and the twenty strongest are in the first division.
+    #[test]
+    fn a_careers_own_leagues_are_ranked_by_reputation() {
+        let clubs = (0..40).flat_map(|club| [("ENG", 500 + club * 5), ("PT", 700)]);
+
+        let placed = places_in_foundations(clubs);
+
+        assert_eq!(placed[0], place("ENG", 1, 1));
+        assert_eq!(placed[1], place("PT", 0, 0));
+        assert_eq!(placed[38], place("ENG", 1, 1));
+        assert_eq!(placed[40], place("ENG", 0, 0));
+        assert_eq!(placed[78], place("ENG", 0, 0));
+        assert_eq!(placed[79], place("PT", 1, 1));
     }
 }

@@ -1,7 +1,12 @@
 //! A package's clubs play at the standard of the division its leagues put them in (#1524), through
 //! the builder a career uses.
 
+use std::collections::BTreeMap;
+
 use super::*;
+use crate::world::build::{PastHistory, build_game_from_world_data};
+use crate::world::ladder::is_ladder_table;
+use crate::world::test_fixtures::unemployed_manager;
 
 /// The strongest and the weakest club of England's lower half, and an authored player there.
 const LOWER_STRONGEST: &str = "eng-4";
@@ -47,15 +52,46 @@ fn package_with(english_leagues: usize) -> package::WorldPackage {
     package
 }
 
-/// The players of the world a career builds from `package`, always from the same seed.
-fn players_of(package: &package::WorldPackage) -> Vec<Player> {
+/// The world a career builds from `package`, always from the same seed.
+fn world_of(package: &package::WorldPackage) -> WorldData {
     build_world_data_from_package_with_rng(
         package,
         Some(TEST_OPENING_YEAR),
         &definitions::DefinitionSources::embedded_only(),
         &mut StdRng::seed_from_u64(1524),
     )
-    .players
+}
+
+fn players_of(package: &package::WorldPackage) -> Vec<Player> {
+    world_of(package).players
+}
+
+/// The clubs of each league table a career opens with in `world`, a nation's from the top down.
+fn career_leagues(world: WorldData) -> Vec<HashSet<String>> {
+    let clock = GameClock::new(
+        crate::world::start_date_for_year(TEST_OPENING_YEAR as i32).expect("a valid start year"),
+    );
+    let history = PastHistory {
+        start_year: TEST_OPENING_YEAR as i32,
+        depth_years: 0,
+    };
+    let (game, _) = build_game_from_world_data(
+        clock,
+        unemployed_manager(),
+        history,
+        world,
+        ReputationBasis::Stored,
+    );
+    let mut leagues: Vec<_> = game
+        .competitions
+        .iter()
+        .filter(|league| is_ladder_table(league))
+        .collect();
+    leagues.sort_by_key(|league| league.priority);
+    leagues
+        .into_iter()
+        .map(|league| league.participant_ids.iter().cloned().collect())
+        .collect()
 }
 
 /// The mean rating of the players generated for `club`.
@@ -123,4 +159,74 @@ fn a_package_player_keeps_his_rating_in_any_division() {
     };
 
     assert_eq!(written(package_with(1)), written(package_with(2)));
+}
+
+/// Given a package of forty clubs whose only competition is a cup for a country with none,
+/// When a career is built from it,
+/// Then each club was placed in the league it really plays in, of the two the career makes up.
+#[test]
+fn a_package_with_no_playable_competition_is_placed_as_its_career_plays() {
+    let mut package = package_with(1);
+    package.players.clear();
+    package.teams = (0..40)
+        .map(|index| {
+            let mut team = package.teams[0].clone();
+            team.id = format!("eng-{index}");
+            team.reputation_range = Some([900 - 10 * index, 900 - 10 * index]);
+            team
+        })
+        .collect();
+    package.competitions = serde_json::from_value(serde_json::json!([{
+        "id": "optional-cup", "name": "Optional Cup", "type": "Cup", "scope": "Domestic",
+        "countryId": "ZZZ", "format": { "kind": "Knockout" },
+        "participants": { "selector": { "kind": "allInCountry", "country": "ZZZ" } },
+    }]))
+    .expect("the cup deserializes");
+
+    let places = division_places_of_package(&package);
+    let leagues = career_leagues(world_of(&package));
+
+    assert_eq!(leagues.len(), 2);
+    for (level, league) in leagues.iter().enumerate() {
+        let placed: HashSet<String> = package
+            .teams
+            .iter()
+            .zip(&places)
+            .filter(|(_, place)| {
+                place
+                    .as_ref()
+                    .is_some_and(|place| place.level == level as u32)
+            })
+            .map(|(team, _)| team.id.clone())
+            .collect();
+        assert_eq!(&placed, league, "level {level}");
+    }
+}
+
+/// Given a player's own nations file that names England twice, as `ENG` and as `eng`, with one
+///       division of twenty clubs each,
+/// When a career is built from it,
+/// Then the clubs were placed in the two leagues of twenty the career makes of them, not in one
+///      league each.
+#[test]
+fn a_nation_named_twice_is_placed_as_the_one_its_career_makes_of_it() {
+    let sources = definitions::DefinitionSources::embedded_only();
+    let mut config = WorldGenConfig::standard();
+    config.opening_year = Some(TEST_OPENING_YEAR);
+    config.nations.retain(|nation| nation.code == "ENG");
+    config.nations[0].tiers = 1;
+    let mut again = config.nations[0].clone();
+    again.code = "eng".to_string();
+    config.nations.push(again);
+
+    let defs = clubs::generate_club_defs(&config, &mut StdRng::seed_from_u64(1524));
+    let mut placed: BTreeMap<DivisionPlace, usize> = BTreeMap::new();
+    for place in clubs::division_places(&defs).into_iter().flatten() {
+        *placed.entry(place).or_default() += 1;
+    }
+    let leagues = career_leagues(generate_world_data_seeded_with(1524, &config, &sources));
+
+    let sizes: Vec<usize> = leagues.iter().map(HashSet::len).collect();
+    assert_eq!(sizes, [20, 20]);
+    assert_eq!(placed.into_values().collect::<Vec<_>>(), sizes);
 }
