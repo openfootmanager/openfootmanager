@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use crate::application::live_session::match_is_open;
 use crate::application::press_conference::{hold_press_conference, PressConferenceAnswer};
 use mcp_results::live_match::{
     CommandApplied, LiveMatchStarted, MatchAdvanced, MatchEventLine, MatchFinished, MatchSnapshot,
@@ -198,14 +199,13 @@ fn own_shootout_order(snapshot: &engine::MatchSnapshot) -> Option<ShootoutOrder>
 
 /// Finish the live match: generate report, update game state, clean up.
 pub fn match_finish<R: tauri::Runtime>(ctx: Arc<McpContext<R>>) -> Result<MatchFinished, String> {
-    let match_is_open = || ctx.state_manager.with_live_match(|_| ()).is_some();
-    let was_open = match_is_open();
+    let was_open = match_is_open(&ctx.state_manager);
     let finished = crate::application::live_match::finish_live_match(
         &ctx.state_manager,
         ofm_core::state::Career::Active,
     );
     // A refused result can still close the match, and the screens must hear of that too.
-    if finished.is_ok() || (was_open && !match_is_open()) {
+    if finished.is_ok() || (was_open && !match_is_open(&ctx.state_manager)) {
         use tauri::Emitter;
         let _ = ctx.app_handle.emit("game-state-changed", ());
     }
