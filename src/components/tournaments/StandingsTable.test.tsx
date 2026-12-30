@@ -59,13 +59,12 @@ function renderTable(props: Partial<React.ComponentProps<typeof StandingsTable>>
 }
 
 describe("StandingsTable", () => {
-  // The position column reads "#", which is not a name a screen reader can
-  // use. Every column has to be identifiable by role and name.
+  /** Given a visible #, when a screen reader reads the header, then it announces a league place. */
   it("names its columns for a screen reader", () => {
     renderTable();
 
     for (const name of [
-      "common.position",
+      "endOfSeason.position",
       "common.team",
       "common.played",
       "common.gd",

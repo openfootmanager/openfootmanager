@@ -42,7 +42,7 @@ vi.mock("react-i18next", () => ({
       if (key === "common.lost") return "L";
       if (key === "common.gd") return "GD";
       if (key === "common.pts") return "Pts";
-      if (key === "common.position") return "Position";
+      if (key === "endOfSeason.position") return "Position";
       if (key === "tournaments.bracket") return "Bracket";
       if (key === "tournaments.group") return `Group ${params?.name}`;
       if (key === "tournaments.bye") return "Bye";

@@ -419,6 +419,16 @@ describe("ScheduleTab", () => {
     expect(onSelectTeam).toHaveBeenCalledWith("team-2");
   });
 
+  /** Given the schedule, when standings open, then the first column announces a league place. */
+  it("names the schedule rank column with the table position label", async () => {
+    render(<ScheduleTab gameState={makeGameState(true)} onSelectTeam={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Standings" }));
+
+    expect(
+      await screen.findByRole("columnheader", { name: "endOfSeason.position" }),
+    ).toBeInTheDocument();
+  });
+
   /** Given the active competition, when standings open, then the rows follow league order. */
   it.each(tableOrderCases())("uses $rule in the schedule", async ({ standings, order }) => {
     const game = makeGameState(true);

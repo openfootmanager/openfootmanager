@@ -734,7 +734,7 @@ function StandingsView({
                   <th
                     key={idx}
                     scope="col"
-                    aria-label={idx === 0 ? t("common.position") : undefined}
+                    aria-label={idx === 0 ? t("endOfSeason.position") : undefined}
                     className={`px-4 py-3 font-heading font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 ${idx === 0 ? "w-8" : ""} ${idx >= 2 ? "text-center" : ""}`}
                   >
                     {header}

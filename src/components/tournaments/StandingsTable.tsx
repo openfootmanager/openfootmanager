@@ -65,7 +65,7 @@ export default function StandingsTable({
             The column reads "#" because the design has 8px for it, but "number
             sign" is not a column name. The label is what assistive tech gets.
           */}
-          <th scope="col" aria-label={t("common.position")} className={`${headClass} w-8`}>
+          <th scope="col" aria-label={t("endOfSeason.position")} className={`${headClass} w-8`}>
             {t("common.rank")}
           </th>
           <th scope="col" className={headClass}>
