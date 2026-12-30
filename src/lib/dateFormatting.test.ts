@@ -7,7 +7,26 @@ import {
   formatDateShort,
   formatDateTime,
   getLocale,
+  isIsoDay,
 } from "./dateFormatting";
+
+describe("isIsoDay", () => {
+  /**
+   * Given real days, leap day among them, and text that is a year, no real day, loosely written, a
+   *       moment or nothing
+   * When each is checked
+   * Then only a real day written YYYY-MM-DD passes.
+   */
+  it("takes a real day written YYYY-MM-DD and nothing else", () => {
+    for (const day of ["1990-05-17", "2024-02-29"]) expect(isIsoDay(day), day).toBe(true);
+    for (const text of [
+      ...["1990", "2025-02-30", "2025-02-29", "1990-13-45", "1990-5-7", "05/17/1990"],
+      ...["1990-05-17T00:00:00Z", " 1990-05-17", "garbage", ""],
+    ]) {
+      expect(isIsoDay(text), text).toBe(false);
+    }
+  });
+});
 
 describe("getLocale", () => {
   // Every code in SUPPORTED_LANGUAGES, with its expected tag written out. The

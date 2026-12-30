@@ -1,3 +1,4 @@
+import { isIsoDay } from "../../../lib/dateFormatting";
 import { baseMoneyToDisplay, calcAgeOnDate } from "../../../lib/valueFormatting";
 import type { PositionTable } from "../../../lib/positionTable";
 import { foldForSearch } from "../../../lib/searchText";
@@ -11,15 +12,22 @@ export type EditorPlayerQuery = Pick<
 >;
 
 /**
- * A player's age as the package writes it: from the date of birth, else the written age. Null when
- * it writes neither, which leaves the age to the game.
+ * The age a date of birth gives on `today`: null when none is written, when it is no real day, or
+ * when it is still to come.
+ */
+export function ageFromBirth(dateOfBirth: string | null | undefined, today: string): number | null {
+  if (!dateOfBirth || !isIsoDay(dateOfBirth)) return null;
+  const age = calcAgeOnDate(dateOfBirth, today);
+  return age < 0 ? null : age;
+}
+
+/**
+ * A player's age as the package writes it, by the generator's rule: a real date of birth wins, and
+ * the written age stands in for one that is missing or cannot be read. Null leaves it to the game.
  */
 export function authoredAge(player: PlayerDef, today: string): number | null {
-  const dob = player.dateOfBirth;
-  if (dob && !Number.isNaN(new Date(dob).getTime())) {
-    const age = calcAgeOnDate(dob, today);
-    if (age >= 0) return age;
-  }
+  const { dateOfBirth } = player;
+  if (dateOfBirth && isIsoDay(dateOfBirth)) return ageFromBirth(dateOfBirth, today);
   return player.age ?? null;
 }
 

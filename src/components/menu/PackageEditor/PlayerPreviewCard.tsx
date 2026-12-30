@@ -1,7 +1,7 @@
 import { useRatingTiers } from "../../../hooks/useRatingTiers";
 import { ratingTierClass } from "../../../lib/ratingTier";
 import { localDateIso } from "../../../lib/valueFormatting";
-import { authoredAge } from "./PlayersTab.helpers";
+import { ageFromBirth } from "./PlayersTab.helpers";
 import { User } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { GeneratedAvatar } from "../../ui/GeneratedAvatar";
@@ -69,7 +69,8 @@ export function PlayerPreviewCard({
   });
   const posColor = POSITION_COLOR[editing.position] ?? "bg-gray-500";
 
-  const age = editing.dateOfBirth ? authoredAge(editing, localDateIso()) : null;
+  // Beside the date, so from the date alone: the written age is the one a career opens with.
+  const age = ageFromBirth(editing.dateOfBirth, localDateIso());
   const initials = displayName ? displayName.slice(0, 2).toUpperCase() : "?";
 
   const club = teams?.find((t) => t.id === editing.club);

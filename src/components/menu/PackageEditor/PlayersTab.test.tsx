@@ -571,7 +571,11 @@ describe("PlayersTab as a table", () => {
    */
   it("announces the open player's row, and only his, as current", () => {
     renderTab({
-      players: ["Ana", "Bo", "Beth"].map((name, i) => ({ ...written, id: `p${i}`, name })),
+      players: ["Ana", "Bo Reyes", "Beth Reyes"].map((name, i) => ({
+        ...written,
+        id: `p${i}`,
+        name,
+      })),
       selectedIndex: 2,
     });
     const search = (text: string) =>
@@ -581,15 +585,15 @@ describe("PlayersTab as a table", () => {
     const current = () =>
       screen.getAllByRole("listitem").filter((row) => row.hasAttribute("aria-current"));
 
-    search("b");
+    search("reyes");
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
-    expect(current()).toEqual([rowOf("Beth")]);
+    expect(current()).toEqual([rowOf("Beth Reyes")]);
 
-    search("bo");
+    search("bo reyes");
     expect(current()).toEqual([]);
 
     search("");
-    expect(current()).toEqual([rowOf("Beth")]);
+    expect(current()).toEqual([rowOf("Beth Reyes")]);
   });
 
   /**

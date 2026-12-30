@@ -129,6 +129,31 @@ describe("PlayerPreviewCard", () => {
   });
 });
 
+describe("PlayerPreviewCard age beside a written one", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-10-12T12:00:00Z"));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  /**
+   * Given a player with a written age and a date of birth still to come, or one that is no real day
+   * When the preview renders
+   * Then no age today is claimed: the written one is his age when a career opens
+   */
+  it.each(["2030-01-01", "1990", "2025-02-30"])(
+    "does not call the written age today's beside %s",
+    (dateOfBirth) => {
+      render(
+        <PlayerPreviewCard editing={makePlayer({ dateOfBirth, age: 19 })} photoDataUrl={null} />,
+      );
+
+      expect(screen.getByText(dateOfBirth)).toBeInTheDocument();
+      expect(screen.queryByText(/playerAgeToday/)).not.toBeInTheDocument();
+    },
+  );
+});
+
 describe("PlayerPreviewCard rating tiers", () => {
   /**
    * Given a package player rated 76 and another rated 77, either side of the A-tier cut-off, and

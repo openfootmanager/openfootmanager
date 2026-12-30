@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { useSettingsStore } from "../../../store/settingsStore";
-import { authoredAge, type EditorPlayerQuery, filterPlayerRows } from "./PlayersTab.helpers";
+import {
+  ageFromBirth,
+  authoredAge,
+  type EditorPlayerQuery,
+  filterPlayerRows,
+} from "./PlayersTab.helpers";
 import { emptyPlayer } from "./helpers";
 import type { PlayerDef, Position } from "./types";
 import { cannedPositionTable } from "../../../test-utils/positionTable";
@@ -312,6 +317,20 @@ describe("filterPlayerRows by value in another currency", () => {
   });
 });
 
+describe("ageFromBirth", () => {
+  /**
+   * Given a date of birth in the past, one still to come, text that is no real day, and none
+   * When the age it gives is asked for
+   * Then only the past one gives an age.
+   */
+  it("gives an age only for a real day that has passed", () => {
+    expect(ageFromBirth("2000-08-02", TODAY)).toBe(25);
+    for (const none of ["2030-01-01", "1990", "2025-02-30", "", null, undefined]) {
+      expect(ageFromBirth(none, TODAY)).toBeNull();
+    }
+  });
+});
+
 describe("authoredAge", () => {
   /**
    * Given a date of birth, a written age, both, an unreadable date and nothing
@@ -324,5 +343,27 @@ describe("authoredAge", () => {
     expect(authoredAge(player({ age: 19 }), TODAY)).toBe(19);
     expect(authoredAge(player({ dateOfBirth: "not a date", age: 19 }), TODAY)).toBe(19);
     expect(authoredAge(player(), TODAY)).toBeNull();
+  });
+
+  /**
+   * Given a written age beside a year alone, a day that does not exist and a day written loosely,
+   *       none of which the generator reads as a date
+   * When the age is asked for
+   * Then it is the written one, not a birthday made up from the text.
+   */
+  it.each(["1990", "2025-02-30", "1990-5-7", "05/17/1990"])(
+    "reads the written age when the date of birth is %s",
+    (dateOfBirth) => {
+      expect(authoredAge(player({ dateOfBirth, age: 19 }), TODAY)).toBe(19);
+    },
+  );
+
+  /**
+   * Given a written age beside a real date of birth that is still to come
+   * When the age is asked for
+   * Then there is none today: the generator reads the date, and never the age beside it.
+   */
+  it("does not let the written age stand in for a date still to come", () => {
+    expect(authoredAge(player({ dateOfBirth: "2030-01-01", age: 19 }), TODAY)).toBeNull();
   });
 });
