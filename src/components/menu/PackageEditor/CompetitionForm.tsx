@@ -125,8 +125,8 @@ export function CompetitionForm({
     }
   }
 
-  const selectorNeedsCount = selector.kind === "topByReputation";
-  const selectorNeedsCountry = selector.kind === "allInCountry";
+  const selectorNeedsCountry =
+    selector.kind === "allInCountry" || selector.kind === "topByReputation";
   const selectorNeedsRegion = selector.kind === "allInRegion";
   const selectorNeedsSource = selector.kind === "championsOf";
 
@@ -386,35 +386,23 @@ export function CompetitionForm({
                 onChange={(v) => updateSelector({ kind: v as SelectorKind })}
                 help={t("worldEditor.help.selectorKind")}
               />
-              {selectorNeedsCountry && (
-                <div className="flex flex-col gap-1">
-                  <label className={labelClass}>
-                    {t("worldEditor.competitionSelectorCountry")}
-                  </label>
-                  {teamCountries.length > 0 ? (
-                    <Select
-                      value={selector.country ?? ""}
-                      onChange={(e) => updateSelector({ country: e.target.value || undefined })}
-                      fullWidth
-                    >
-                      <option value="">—</option>
-                      {teamCountries.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </Select>
-                  ) : (
-                    <input
-                      type="text"
-                      value={selector.country ?? ""}
-                      onChange={(e) => updateSelector({ country: e.target.value || undefined })}
-                      placeholder="ENG"
-                      className={inputClass}
-                    />
-                  )}
-                </div>
-              )}
+              {selectorNeedsCountry &&
+                (teamCountries.length > 0 ? (
+                  <LabeledSelect
+                    label={t("worldEditor.competitionSelectorCountry")}
+                    options={["", ...teamCountries]}
+                    optionLabels={{ "": "—" }}
+                    value={selector.country ?? ""}
+                    onChange={(country) => updateSelector({ country: country || undefined })}
+                  />
+                ) : (
+                  <LabeledInput
+                    label={t("worldEditor.competitionSelectorCountry")}
+                    value={selector.country ?? ""}
+                    onChange={(country) => updateSelector({ country: country || undefined })}
+                    placeholder="ENG"
+                  />
+                ))}
               {selectorNeedsRegion && (
                 <div className="flex flex-col gap-1">
                   <label className={labelClass}>{t("worldEditor.competitionSelectorRegion")}</label>
@@ -434,6 +422,7 @@ export function CompetitionForm({
                   ) : (
                     <input
                       type="text"
+                      aria-label={t("worldEditor.competitionSelectorRegion")}
                       value={selector.region ?? ""}
                       onChange={(e) => updateSelector({ region: e.target.value || undefined })}
                       placeholder="europe"
@@ -442,7 +431,7 @@ export function CompetitionForm({
                   )}
                 </div>
               )}
-              {(selectorNeedsCount || selectorNeedsCountry || selectorNeedsRegion) && (
+              {(selectorNeedsCountry || selectorNeedsRegion) && (
                 <LabeledInput
                   label={t("worldEditor.competitionSelectorCount")}
                   value={selector.count?.toString() ?? ""}

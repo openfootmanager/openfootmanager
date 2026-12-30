@@ -1,0 +1,6 @@
+[
+  { "kind": "topByReputation", "country": "TR", "count": 2, "excludeCompetitions": [] },
+  { "kind": "allInCountry", "country": "ENG", "excludeCompetitions": [] },
+  { "kind": "allInRegion", "region": "europe", "excludeCompetitions": [] },
+  { "kind": "championsOf", "sourceCompetition": "tr-1", "excludeCompetitions": [] }
+]
