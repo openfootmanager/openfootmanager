@@ -2088,6 +2088,18 @@ mod tests {
         assert!(validate_definitions_for_world(&file, &world()).is_empty());
     }
 
+    /// Given the same two feeders on one priority, when they are checked,
+    /// then both are flagged: sharing a club does not say which of them ranks higher.
+    #[test]
+    fn tied_feeders_of_unrelated_divisions_still_need_a_ladder_order() {
+        let mut file = separate_targets(&["jp-a", "tr-d"]);
+        file.competitions[0].priority = file.competitions[2].priority;
+        assert_eq!(
+            codes(&validate_definitions_for_world(&file, &world())),
+            ["be.error.competitionDef.duplicateTierPriority"; 2]
+        );
+    }
+
     /// Given identical target fields in different countries, when checked,
     /// then the countries keep independent divisions.
     #[test]
