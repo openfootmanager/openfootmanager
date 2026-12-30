@@ -10,10 +10,13 @@ export function MoraleValue({
   value,
   suffix = "",
   showWord = false,
+  hasVisibleLabel = false,
 }: {
   value: Morale;
   suffix?: string;
   showWord?: boolean;
+  /** An adjacent label already tells screen readers what the value measures. */
+  hasVisibleLabel?: boolean;
 }) {
   const { t } = useTranslation();
   const bands = useMoraleBands();
@@ -22,7 +25,7 @@ export function MoraleValue({
   const status = bands[score];
   const word = status && t(status.label_key);
   const number = `${score}${suffix}`;
-  const name = [t("common.morale"), number, word].filter(Boolean).join(" · ");
+  const name = [!hasVisibleLabel && t("common.morale"), number, word].filter(Boolean).join(" · ");
   return (
     <span
       role="img"

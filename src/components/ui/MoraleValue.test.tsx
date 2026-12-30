@@ -52,6 +52,13 @@ it("uses the morale container instead of a viewport breakpoint", async () => {
   expect(word).not.toHaveClass("lg:inline");
 });
 
+/** Given an adjacent label, when reading the score, then the name and tooltip give only the value and level. */
+it("leaves the label to the surrounding row", async () => {
+  render(<MoraleValue value={0} suffix="%" showWord hasVisibleLabel />);
+  const name = "0% · tactics.moraleLevels.veryGood";
+  expect(await screen.findByRole("img", { name })).toHaveAttribute("title", name);
+});
+
 /** Given missing morale, when a cell renders, then no level or zero is claimed. */
 it("leaves missing morale ungraded", () => {
   const { container } = render(

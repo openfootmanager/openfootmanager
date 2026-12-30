@@ -155,7 +155,7 @@ describe("PlayerProfileOverview", () => {
     expect(now.getByText("75%")).toBeInTheDocument();
     expect(now.getByText("Good").closest('[class~="@container/morale"]')).toBeInTheDocument();
     expect(now.getByText("Good")).toBeInTheDocument();
-    expect(now.getByTitle("Morale · 75% · Good")).toHaveAccessibleName("Morale · 75% · Good");
+    expect(now.getByTitle("75% · Good")).toHaveAccessibleName("75% · Good");
     const form = now.getByRole("list", { name: "Recent form" });
     expect(
       within(form)
@@ -175,7 +175,7 @@ describe("PlayerProfileOverview", () => {
 
     expect(now.queryByText("92")).toBeNull();
     expect(now.queryByText("75%")).toBeNull();
-    expect(now.queryByTitle(/Morale ·/)).toBeNull();
+    expect(now.queryByTitle(/% ·/)).toBeNull();
     expect(now.getAllByText("–").length).toBeGreaterThanOrEqual(2);
     expect(now.queryByRole("combobox")).toBeNull();
   });

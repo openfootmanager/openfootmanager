@@ -275,7 +275,7 @@ export default function TrainingTab({ gameState, onGameUpdate }: TrainingTabProp
                   <span className="text-gray-600 dark:text-gray-400">
                     {t("training.avgMorale")}
                   </span>
-                  <MoraleValue value={avgMorale} suffix="%" showWord />
+                  <MoraleValue value={avgMorale} suffix="%" showWord hasVisibleLabel />
                 </div>
                 <MoraleBar value={avgMorale} size="md" />
               </div>

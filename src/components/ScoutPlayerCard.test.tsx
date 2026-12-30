@@ -129,10 +129,10 @@ describe("ScoutPlayerCard", () => {
     expect(
       screen.getByText("tactics.moraleLevels.poor").closest('[class~="@container/morale"]'),
     ).toBeInTheDocument();
-    expect(screen.getByText("tactics.moraleLevels.poor")).toBeInTheDocument();
-    expect(screen.getByTitle("common.morale · 75/100 · tactics.moraleLevels.poor")).toHaveClass(
-      "text-tone-low",
-    );
+    expect(
+      screen.getByRole("img", { name: "75/100 · tactics.moraleLevels.poor" }),
+    ).toBeInTheDocument();
+    expect(screen.getByTitle("75/100 · tactics.moraleLevels.poor")).toHaveClass("text-tone-low");
   });
 
   it("hides morale when null", () => {
