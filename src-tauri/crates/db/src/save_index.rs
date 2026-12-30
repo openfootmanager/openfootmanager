@@ -157,7 +157,7 @@ pub fn compute_checksum(path: &Path) -> Result<String, String> {
     let mut piece = Vec::with_capacity(CHECKSUM_PIECE_BYTES as usize);
     loop {
         piece.clear();
-        file.by_ref()
+        Read::by_ref(&mut file)
             .take(CHECKSUM_PIECE_BYTES)
             .read_to_end(&mut piece)
             .map_err(|_| save_index_checksum_error())?;
