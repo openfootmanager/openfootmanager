@@ -39,7 +39,10 @@ pub struct AdvanceTimeWithModeResponse {
 /// and the answer is "leave the mirror alone". That used to be encoded as an index one past the end
 /// of `competitions`, which read as an out-of-range bug at every call site and stopped anyone
 /// guarding against a genuinely bad index.
-fn scheduled_user_fixture_index(game: &Game, today: &str) -> Option<(Option<usize>, usize)> {
+pub(super) fn scheduled_user_fixture_index(
+    game: &Game,
+    today: &str,
+) -> Option<(Option<usize>, usize)> {
     let user_team_id = game.manager.team_id.as_ref()?;
     for (competition_index, competition) in game.competitions.iter().enumerate() {
         if !game.active_competition_ids.is_empty()
