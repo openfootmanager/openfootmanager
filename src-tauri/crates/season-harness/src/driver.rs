@@ -22,6 +22,8 @@ use ofm_core::game::Game;
 use ofm_core::matchday;
 use ofm_core::turn;
 
+use crate::invariants::Violation;
+
 /// A season that takes longer than this has stalled. There is no timeout on the
 /// CI jobs that run this, so without a cap a season that never completes would
 /// hold a runner until GitHub's own ceiling. A real season, with the gap before
@@ -46,12 +48,21 @@ pub trait SeasonObserver {
     /// After the rollover, with the summary of the season that just ended.
     fn on_season_end(&mut self, _game: &Game, _summary: &EndOfSeasonSummary, _season: u32) {}
 
+    /// After all observers have recorded the season, a bound can stop the run.
+    fn check_season(&self, _season: u32) -> Result<(), Violation> {
+        Ok(())
+    }
+
     /// For each match the day applied, in the order they were applied: what the game hands the
     /// stats store. Told before `on_day_end`.
     fn on_stats_captured(&mut self, _stats: &StatsState) {}
 }
 
 impl<T: SeasonObserver + ?Sized> SeasonObserver for &mut T {
+    fn check_season(&self, season: u32) -> Result<(), Violation> {
+        (**self).check_season(season)
+    }
+
     fn on_day_end(&mut self, game: &Game, season: u32, day: u32) {
         (**self).on_day_end(game, season, day);
     }
@@ -71,6 +82,11 @@ impl<T: SeasonObserver + ?Sized> SeasonObserver for &mut T {
 
 /// Two observers watching one run, told in order.
 impl<A: SeasonObserver, B: SeasonObserver> SeasonObserver for (A, B) {
+    fn check_season(&self, season: u32) -> Result<(), Violation> {
+        self.0.check_season(season)?;
+        self.1.check_season(season)
+    }
+
     fn on_day_end(&mut self, game: &Game, season: u32, day: u32) {
         self.0.on_day_end(game, season, day);
         self.1.on_day_end(game, season, day);
@@ -135,6 +151,7 @@ impl RunOptions {
 
 #[derive(Debug)]
 pub enum HarnessError {
+    Bound(Violation),
     /// A season did not complete within [`RunOptions::max_days_per_season`]. `unfinished`
     /// names each competition still holding a scheduled fixture, which is what
     /// turns "it hung" into a bug someone can file.
@@ -145,7 +162,10 @@ pub enum HarnessError {
     },
     /// The manager lost the club. With the tenure guard on this is a bug in the
     /// harness or the game, and is reported rather than run through.
-    ManagerLost { season: u32, day: Option<u32> },
+    ManagerLost {
+        season: u32,
+        day: Option<u32>,
+    },
     /// The live path refused a day the player's club was due to play.
     LiveDay {
         season: u32,
@@ -154,12 +174,16 @@ pub enum HarnessError {
     },
     /// The game refused the rollover, although the driver only asks once the
     /// season is complete.
-    Rollover { season: u32, reason: String },
+    Rollover {
+        season: u32,
+        reason: String,
+    },
 }
 
 impl fmt::Display for HarnessError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Bound(violation) => violation.fmt(f),
             Self::Stalled {
                 season,
                 days,
@@ -240,6 +264,7 @@ pub fn run_seasons(
             .map_err(|reason| HarnessError::Rollover { season, reason })?;
         require_employed(game, season, None)?;
         observer.on_season_end(game, &rollover, season);
+        observer.check_season(season).map_err(HarnessError::Bound)?;
     }
     Ok(summary)
 }
