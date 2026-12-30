@@ -93,7 +93,7 @@ pub fn hire_wage_policy_allows(team: &Team, projected_bill: i64) -> bool {
 /// One total for the club and the same for every club, user or AI. A club over budget used to be
 /// allowed, for each decision, 25,000 (or 3% of the budget) over the bill it had at that moment,
 /// so each renewal passed however many came before it, and a club's bill climbed to twice its
-/// budget (#1535). Two things go past it: the squad-floor exception in [`verdict_for_bills`], and a
+/// budget (#1535). Two of the deals it judges go past it: the squad-floor exception in [`verdict_for_bills`], and a
 /// recruit from the club's own youth intake on the youth minimum (`youth_intake::agreed_wage`).
 pub fn wage_policy_allows_projection(team: &Team, current_bill: i64, projected_bill: i64) -> bool {
     projected_bill <= wage_soft_cap(team.wage_budget).max(current_bill)
