@@ -430,6 +430,43 @@ fn an_attempt_that_stopped_after_its_copy_is_finished() {
     assert_eq!(kept_after("v26.1"), ["v26.1", "v26.1-2", "v26.1-3"]);
 }
 
+/// Given a career put back as v0.2.0 left it, whose copy has been changed since
+/// When it is upgraded again
+/// Then that copy does not pass for the career, and another is made.
+#[test]
+fn a_copy_that_is_no_longer_whole_is_not_relied_on() {
+    let saves = Saves::new();
+    saves.manager().load_game(SAVE_ID).expect("it loads");
+    saves.restore("v26.1");
+    Connection::open(saves.copy("v26.1"))
+        .unwrap()
+        .execute("DELETE FROM managers", [])
+        .unwrap();
+
+    saves.manager().load_game(SAVE_ID).expect("it loads again");
+
+    assert_eq!(saves.formats_kept(), ["v26.1", "v26.1-2"]);
+    assert_holds(&saves.copy("v26.1-2"), &saves.as_v020_left_it);
+}
+
+/// Given a career whose upgrade stopped between its two steps, and a copy that no longer reads
+/// When it is loaded again
+/// Then what there is of the career is copied before the rest of the upgrade.
+#[test]
+fn a_half_upgraded_career_is_copied_when_its_copy_does_not_read() {
+    let saves = Saves::new();
+    drop(GameDatabase::open_save(&saves.career()).expect("the migrations run"));
+    let copy = saves.copy("v26.1");
+    let mut bytes = fs::read(&copy).unwrap();
+    let half = bytes.len() / 2 / 4096 * 4096;
+    bytes[half..].fill(0xff);
+    fs::write(&copy, bytes).unwrap();
+
+    saves.manager().load_game(SAVE_ID).expect("it loads");
+
+    assert_eq!(saves.formats_kept().len(), 2);
+}
+
 /// Given a career and its copy
 /// When the saves are listed, with their index and with it rebuilt
 /// Then there is one career, and no file is reported as unread.

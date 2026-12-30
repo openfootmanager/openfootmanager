@@ -21,6 +21,7 @@
 //! [`COPIES_KEPT`] of a career are kept: the oldest, from the version the player may want back, and
 //! the one just made. One from a newer format than that stays beside them until a later upgrade.
 
+use std::cmp::Ordering;
 use std::fs;
 use std::io::Read;
 use std::ops::Range;
@@ -236,7 +237,7 @@ fn kind_of(path: &Path) -> std::io::Result<Option<fs::FileType>> {
     }
 }
 
-/// The newest copy kept for `save` that holds the play `as_read` does. Every save of the game stamps
+/// The newest whole copy kept for `save` that holds the play `as_read` does. Every save of the game stamps
 /// the time, and an upgrade does not, so this also knows a career whose upgrade was cut short
 /// between its two steps.
 fn same_play_kept(save: &Path, as_read: &Path) -> Result<Option<KeptCopy>, SaveLoadError> {
@@ -244,10 +245,18 @@ fn same_play_kept(save: &Path, as_read: &Path) -> Result<Option<KeptCopy>, SaveL
     let Some(play) = last_played_in(as_read) else {
         return Ok(None);
     };
-    Ok(copies
-        .into_iter()
-        .rev()
-        .find(|copy| last_played_in(&copy.path).as_ref() == Some(&play)))
+    let Ok(format) = Format::of(as_read) else {
+        return Ok(None);
+    };
+    Ok(copies.into_iter().rev().find(|copy| {
+        last_played_in(&copy.path).as_ref() == Some(&play)
+            && match copy.format.cmp(&format) {
+                Ordering::Equal => same_content(as_read, &copy.path).unwrap_or(false),
+                // The career has been upgraded since: there is nothing left to compare with.
+                Ordering::Less => reads_whole(&copy.path),
+                Ordering::Greater => false,
+            }
+    }))
 }
 
 fn last_played_in(file: &Path) -> Option<(String, String)> {
