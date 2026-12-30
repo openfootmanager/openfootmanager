@@ -11,9 +11,9 @@ function clubInCareer(gameState: GameStateData | null): string | null {
 
 /**
  * What the backend says of the user at their club, asked again whenever the game changes. The last
- * answer stays while the next one is on its way, or after it fails, but only for the same club in
- * the same career: a manager who has moved never reads their old club's. Null until the club's
- * first answer, and with no game loaded.
+ * answer stays while the next one is on its way, but only for the same club in the same career: a
+ * manager who has moved never reads their old club's. Null until the club's first answer, once the
+ * latest request has failed (what it would have said is not known), and with no game loaded.
  *
  * `ask` must be stable (a function of its module); `subject` names it when a request fails.
  */
@@ -34,6 +34,7 @@ export function useClubAnswer<T>(
         if (!cancelled) setAnswer({ club, value });
       } catch (error: unknown) {
         console.error(`Failed to fetch ${subject}`, error);
+        if (!cancelled) setAnswer(null);
       }
     })();
     return () => {

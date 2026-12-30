@@ -1,4 +1,4 @@
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { GameStateData } from "../store/gameStore";
@@ -15,6 +15,15 @@ function drawAt(gameState: GameStateData | null) {
   return renderHook(({ state }) => useClubAnswer(state, ask, "the board's view"), {
     initialProps: { state: gameState },
   });
+}
+
+/** Every request asked, in order, each answered or refused when the test says so. */
+function controlRequests() {
+  const requests: { resolve: (value: string) => void; reject: (error: Error) => void }[] = [];
+  ask.mockImplementation(
+    () => new Promise<string>((resolve, reject) => requests.push({ resolve, reject })),
+  );
+  return requests;
 }
 
 describe("useClubAnswer", () => {
@@ -45,21 +54,34 @@ describe("useClubAnswer", () => {
    * Then the last answer stays until the new one lands, so the screen does not blink every day
    */
   it("keeps the club's last answer while the next one is on its way", async () => {
-    let answerNext: (value: string) => void = () => {};
-    ask.mockResolvedValueOnce("warned");
-    ask.mockReturnValueOnce(
-      new Promise<string>((resolve) => {
-        answerNext = resolve;
-      }),
-    );
+    const requests = controlRequests();
     const { result, rerender } = drawAt(game("a"));
-    await waitFor(() => expect(result.current).toBe("warned"));
+    await act(async () => requests[0]?.resolve("warned"));
 
     rerender({ state: game("a") });
-    expect(ask).toHaveBeenCalledTimes(2);
+    expect(requests).toHaveLength(2);
     expect(result.current).toBe("warned");
 
-    await act(async () => answerNext("satisfied"));
+    await act(async () => requests[1]?.resolve("satisfied"));
+    expect(result.current).toBe("satisfied");
+  });
+
+  /**
+   * Given a club's answer on screen
+   * When the game changes at the same club and the request for it fails
+   * Then the old answer goes: a warning the board may have lifted is not shown as current
+   */
+  it("drops the last answer when the request that would replace it fails", async () => {
+    const requests = controlRequests();
+    const { result, rerender } = drawAt(game("a"));
+    await act(async () => requests[0]?.resolve("warned"));
+
+    rerender({ state: game("a") });
+    await act(async () => requests[1]?.reject(new Error("no answer")));
+    expect(result.current).toBeNull();
+
+    rerender({ state: game("a") });
+    await act(async () => requests[2]?.resolve("satisfied"));
     expect(result.current).toBe("satisfied");
   });
 
@@ -69,37 +91,15 @@ describe("useClubAnswer", () => {
    * Then the old club's answer is gone at once, and the new club's shows when it lands
    */
   it("drops the old club's answer the moment the manager moves", async () => {
-    let answerNext: (value: string) => void = () => {};
-    ask.mockResolvedValueOnce("warned");
-    ask.mockReturnValueOnce(
-      new Promise<string>((resolve) => {
-        answerNext = resolve;
-      }),
-    );
+    const requests = controlRequests();
     const { result, rerender } = drawAt(game("a"));
-    await waitFor(() => expect(result.current).toBe("warned"));
+    await act(async () => requests[0]?.resolve("warned"));
 
     rerender({ state: game("b") });
     expect(result.current).toBeNull();
 
-    await act(async () => answerNext("satisfied"));
+    await act(async () => requests[1]?.resolve("satisfied"));
     expect(result.current).toBe("satisfied");
-  });
-
-  /**
-   * Given a club's answer on screen
-   * When the manager moves to another club and the request for it fails
-   * Then the old club's answer does not come back
-   */
-  it("does not fall back to the old club's answer when the new club's fails", async () => {
-    ask.mockResolvedValueOnce("warned");
-    ask.mockRejectedValueOnce(new Error("no answer"));
-    const { result, rerender } = drawAt(game("a"));
-    await waitFor(() => expect(result.current).toBe("warned"));
-
-    rerender({ state: game("b") });
-    await waitFor(() => expect(console.error).toHaveBeenCalled());
-    expect(result.current).toBeNull();
   });
 
   /**
@@ -108,12 +108,41 @@ describe("useClubAnswer", () => {
    * Then the first career's answer is not shown in it
    */
   it("does not carry an answer into another career at the same club", async () => {
-    ask.mockResolvedValueOnce("warned");
-    ask.mockReturnValueOnce(new Promise<string>(() => {}));
+    const requests = controlRequests();
     const { result, rerender } = drawAt(game("a", 1));
-    await waitFor(() => expect(result.current).toBe("warned"));
+    await act(async () => requests[0]?.resolve("warned"));
 
     rerender({ state: game("a", 2) });
     expect(result.current).toBeNull();
+  });
+
+  /**
+   * Given a request still out when the game changes: at the same club, to another club, or to
+   *       another career
+   * When the newer request is answered first and the older one after it, with an answer or a
+   *      failure
+   * Then the newer answer stays on screen: the older one is of a game that is gone
+   */
+  it.each([
+    { change: "at the same club", next: game("a") },
+    { change: "to another club", next: game("b") },
+    { change: "to another career", next: game("a", 2) },
+  ])("ignores a late reply to a request the game has moved past, $change", async ({ next }) => {
+    for (const lateReply of ["answer", "failure"]) {
+      const requests = controlRequests();
+      const { result, rerender, unmount } = drawAt(game("a"));
+      rerender({ state: next });
+
+      await act(async () => requests[1]?.resolve("satisfied"));
+      expect(result.current).toBe("satisfied");
+
+      await act(async () =>
+        lateReply === "answer"
+          ? requests[0]?.resolve("warned")
+          : requests[0]?.reject(new Error("no answer")),
+      );
+      expect(result.current, lateReply).toBe("satisfied");
+      unmount();
+    }
   });
 });
