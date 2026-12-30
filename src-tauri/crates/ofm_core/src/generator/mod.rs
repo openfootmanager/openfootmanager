@@ -22,7 +22,7 @@ pub use clubs::WorldGenConfig;
 pub use competition_def::*;
 pub use definitions::*;
 pub use file_format::{load_definition_file, parse_definition_str};
-pub use generation::ReputationScale;
+pub use generation::ability::ReputationScale;
 pub use package::{
     ConfederationDef, ConflictSeverity, CountryDef, MAX_ARCHIVE_BYTES, PackageError, PackageInfo,
     PackageLock, PlayerCareerEntryDef, PlayerDef, RESERVED_PACKAGE_ID, StackConflict, StaffDef,
@@ -63,7 +63,15 @@ use crate::stable_hash::stable_hash;
 use crate::stadium_capacity;
 use chrono::Datelike;
 use division_spread::{DivisionPlace, DivisionSpread};
-use generation::*;
+use generation::ability::{ClubStandards, PlayerRoll};
+#[cfg(test)]
+use generation::names::pick_name_from_def;
+use generation::names::pick_nationality_from_def;
+use generation::slots::{
+    MIN_PLAYERS_PER_GROUP, SQUAD_SLOTS, senior_slot, senior_slot_for, youth_slots_for_target,
+};
+use generation::staff::{generate_random_staff_from_def, generate_random_unemployed_manager};
+use generation::{generate_player_from_def, generate_random_player_from_def, play_style_from_str};
 
 const MAX_OPENING_EXPIRING_CONTRACTS: usize = 2;
 const DEFAULT_TEAM_REPUTATION_RANGE: [u32; 2] = [300, 900];
@@ -299,7 +307,7 @@ pub fn generate_national_team_player(
     rng: &mut impl rand::Rng,
 ) -> Player {
     let names_def = default_names_definition();
-    let nationality = generation::canonicalize_generated_nationality(nationality);
+    let nationality = generation::names::canonicalize_generated_nationality(nationality);
     // Avoid the youth-reserved slots so the player generates at a senior age.
     let slot = senior_slot(squad_slot % SQUAD_SLOTS);
     let player = generate_random_player_from_def(
@@ -386,7 +394,10 @@ pub(crate) fn team_local_nationality(team: &Team) -> &str {
 
 fn create_staff_generator_context() -> (definitions::NamesDefinition, Vec<String>) {
     let names_def = default_names_definition();
-    (names_def, generation::nationality_distribution().clone())
+    (
+        names_def,
+        generation::names::nationality_distribution().clone(),
+    )
 }
 
 fn generate_missing_team_staff(
@@ -613,7 +624,7 @@ pub fn replenish_manager_market(game: &mut crate::game::Game) {
                 let idx = rng.random_range(0..country_codes.len());
                 country_codes[idx].clone()
             };
-            let mgr = generation::generate_random_unemployed_manager(
+            let mgr = generation::staff::generate_random_unemployed_manager(
                 &nationality,
                 &names_def,
                 market_year,
@@ -1408,7 +1419,7 @@ pub fn build_world_data_from_package_with_rng(
     // own countries have to be drawable — otherwise a club in one of them is
     // squadded entirely from elsewhere, and the country it declared is a label
     // no player ever carries.
-    let country_codes = generation::nationality_distribution_including(
+    let country_codes = generation::names::nationality_distribution_including(
         package.countries.iter().map(|country| country.id.as_str()),
     );
 
@@ -1481,7 +1492,7 @@ pub fn build_world_data_from_package_with_rng(
         // at most once so multiple authored staff of the same role all survive.
         let mut replaced_staff_slots = vec![false; team_staff.len()];
         for sdef in authored_staff {
-            let authored_member = generation::generate_staff_from_authored_def(
+            let authored_member = generation::staff::generate_staff_from_authored_def(
                 sdef,
                 Some(&team.id),
                 opening_year,
@@ -1518,7 +1529,7 @@ pub fn build_world_data_from_package_with_rng(
     }
     // Unattached authored staff (no club) go directly into the staff list.
     for sdef in package.staff.iter().filter(|s| s.club.is_empty()) {
-        staff.push(generation::generate_staff_from_authored_def(
+        staff.push(generation::staff::generate_staff_from_authored_def(
             sdef,
             None,
             opening_year,
@@ -1681,7 +1692,7 @@ fn generate_world_with_rng(
     // ~440-club world down to whatever the file happened to hold.
     let team_defs: Vec<TeamDef> = clubs::generate_club_defs(config, &mut rng);
 
-    let country_codes = generation::nationality_distribution();
+    let country_codes = generation::names::nationality_distribution();
 
     let reputations = reputation_scale_of(&team_defs);
     let divisions = division_spreads_of(&team_defs, &clubs::division_places(&team_defs));
@@ -1994,7 +2005,7 @@ mod tests {
     ) -> Vec<Player> {
         let tdef = test_team_def();
         let names_def = default_names_definition();
-        let country_codes = generation::nationality_distribution();
+        let country_codes = generation::names::nationality_distribution();
         let mut rng = StdRng::seed_from_u64(42);
         let refs: Vec<&package::PlayerDef> = authored.iter().collect();
         let (_team, players, _staff) = build_package_club(
@@ -2027,7 +2038,7 @@ mod tests {
                 reputations: &ReputationScale::new(500.0, 150.0),
                 division,
             },
-            generation::nationality_distribution(),
+            generation::names::nationality_distribution(),
             TEST_OPENING_YEAR,
             &default_names_definition(),
             &mut StdRng::seed_from_u64(42),
@@ -2183,7 +2194,7 @@ mod tests {
     fn an_authored_replacement_inherits_the_generated_slot_shirt() {
         let tdef = test_team_def();
         let names_def = default_names_definition();
-        let country_codes = generation::nationality_distribution();
+        let country_codes = generation::names::nationality_distribution();
         let reputations = reputation_scale_of(std::slice::from_ref(&tdef));
         let mut generated_rng = StdRng::seed_from_u64(42);
         let (_team, generated, _staff) = build_club(
@@ -2259,7 +2270,8 @@ mod tests {
                 let mut sum = 0f64;
                 for seed in 0..runs {
                     let mut rng = StdRng::seed_from_u64(seed);
-                    let attrs = generation::attributes_for_overall(target, position, &mut rng);
+                    let attrs =
+                        generation::attributes::attributes_for_overall(target, position, &mut rng);
                     sum += crate::player_rating::ovr_from_attributes(&attrs, position);
                 }
                 let mean = sum / runs as f64;
@@ -2476,7 +2488,7 @@ mod tests {
         for opening_year in [HISTORICAL_OPENING_YEAR, TEST_OPENING_YEAR, 2031] {
             let tdef = test_team_def();
             let names_def = default_names_definition();
-            let country_codes = generation::nationality_distribution();
+            let country_codes = generation::names::nationality_distribution();
             let mut rng = StdRng::seed_from_u64(7);
             let (mut team, mut players, _) = build_club(
                 &tdef,
