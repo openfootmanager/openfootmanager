@@ -1334,6 +1334,55 @@ mod tests {
         ]
     }
 
+    /// Given two feeder lists sharing one club, when the editor, CLI and career load the package,
+    /// then all three locate the conflict and name the club and both feeders.
+    #[test]
+    fn every_package_reader_names_the_club_and_both_overlapping_feeders() {
+        let workspace = tempfile::tempdir().unwrap();
+        let dir = workspace.path();
+        let teams = ["p", "q", "x", "a", "b"].map(|id| {
+            serde_json::json!({
+                "id":id, "name":id, "city":"City", "country":"ENG",
+                "colors":{"primary":"#000000","secondary":"#ffffff"}
+            })
+        });
+        std::fs::write(
+            dir.join("teams.json"),
+            serde_json::json!({
+                "schema":"team","items":teams
+            })
+            .to_string(),
+        )
+        .unwrap();
+        for (id, clubs) in [
+            ("top", ["p", "q"]),
+            ("north", ["x", "a"]),
+            ("south", ["b", "x"]),
+        ] {
+            let mut league = serde_json::json!({
+                "schema":"competition","id":id,"name":id,"type":"League","scope":"Domestic",
+                "countryId":"ENG","format":{"kind":"LeagueTable"},"participants":{"explicit":clubs}
+            });
+            if id != "top" {
+                league["berths"] = serde_json::json!([{
+                    "target":"top","rule":{"kind":"positionRange","from":1,"to":1}
+                }]);
+            }
+            std::fs::write(dir.join(format!("{id}.json")), league.to_string()).unwrap();
+        }
+        let [editor, cli, game] = editor_cli_and_game_findings(dir);
+        assert_eq!(editor, cli);
+        assert_eq!(editor, game);
+        assert_eq!(editor.len(), 1, "{editor:?}");
+        assert!(
+            editor[0].starts_with("be.error.competitionDef.overlappingFeeders|south.json|"),
+            "{editor:?}"
+        );
+        for value in ["north", "south", "x"] {
+            assert!(editor[0].contains(&format!("\"{value}\"")), "{editor:?}");
+        }
+    }
+
     /// Given a patch package naming a club only its base can define, opened and validated alone
     /// When the editor lists what is wrong with it
     /// Then there is no issue (the CLI passes it alone too), and a warning says its club references

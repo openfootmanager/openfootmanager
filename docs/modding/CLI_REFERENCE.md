@@ -273,6 +273,7 @@ ofm-cli info my-league.ofm
 | `invalidSeasonMonth` | `seasonStartMonth` is not in range 1–12 |
 | `invalidSeasonDay` | `seasonStartDay` is not in range 1–31 |
 | `berthRequiresLeague` | Berth rule type requires a league-format competition |
+| `overlappingFeeders` | Two leagues feeding one domestic division share some clubs but have different rosters. The diagnostic identifies a shared club and both leagues. |
 | `berthRequiresCup` | Berth rule type requires a cup-format competition |
 | `berthInvalidRange` | Berth `from`/`to` values are invalid |
 | `unsupportedVersion` | `formatVersion` is higher than this build supports |

@@ -793,6 +793,7 @@ pub fn validate_definitions_for_field(
         return errors;
     }
     let participants = resolve_definition_participants(file, field, basis);
+    validate_feeder_rosters(file, &participants, &mut errors);
     for (index, competition) in file.competitions.iter().enumerate() {
         if competition.participants.selector.is_none() {
             continue; // Explicit lists were checked by validate_format.
@@ -808,6 +809,53 @@ pub fn validate_definitions_for_field(
         }
     }
     errors
+}
+
+/// Match the domestic exchange: any table can award a place, but only a domestic
+/// league table can receive it. Construction skips fields with fewer than two clubs.
+fn validate_feeder_rosters(
+    file: &CompetitionDefinitionFile,
+    participants: &HashMap<String, Vec<String>>,
+    errors: &mut Vec<DefinitionError>,
+) {
+    use std::collections::BTreeMap;
+    let built = file
+        .competitions
+        .iter()
+        .enumerate()
+        .filter(|(_, definition)| {
+            definition.format.kind == CompetitionFormat::LeagueTable
+                && participants[&definition.id].len() >= 2
+        });
+    let mut targets: BTreeMap<_, BTreeMap<_, _>> = built
+        .clone()
+        .filter(|(_, definition)| definition.is_ladder_table())
+        .map(|(_, definition)| (definition.id.as_str(), BTreeMap::new()))
+        .collect();
+    for (index, source) in built {
+        for berth in &source.berths {
+            if matches!(berth.rule, BerthRule::PositionRange { .. })
+                && let Some(feeders) = targets.get_mut(berth.target.as_str())
+            {
+                feeders.insert(source.id.as_str(), index);
+            }
+        }
+    }
+    for feeders in targets.into_values().filter(|group| group.len() > 1) {
+        let fields = feeders
+            .into_iter()
+            .map(|(id, index)| (index, participants[id].as_slice()));
+        if let Some((first, second, club)) = crate::world::ladder::partial_feeder_overlap(fields) {
+            let other = &file.competitions[second].id;
+            let mut error =
+                DefinitionError::new("be.error.competitionDef.overlappingFeeders", other)
+                    .with("team", club)
+                    .with("first", &file.competitions[first].id)
+                    .with("second", other);
+            error.competition_index = Some(second);
+            errors.push(error);
+        }
+    }
 }
 
 /// A participant list naming a club the world does not define. `pub(super)`: a patch package
@@ -1882,6 +1930,83 @@ mod tests {
             logo: None,
             calendar: None,
         }
+    }
+
+    fn feeder_definitions(second: &[&str]) -> CompetitionDefinitionFile {
+        let mut north = selector_def(
+            "north",
+            CompetitionType::League,
+            CompetitionFormat::LeagueTable,
+            SelectorSpec {
+                kind: SelectorKind::TopByReputation,
+                country: Some("TR".into()),
+                count: Some(2),
+                region: None,
+                exclude_competitions: vec![],
+                source_competition: None,
+            },
+        );
+        north.country_id = Some("TR".into());
+        let mut south = explicit("south", second);
+        for feeder in [&mut north, &mut south] {
+            feeder
+                .berths
+                .push(berth("top", BerthRule::PositionRange { from: 1, to: 1 }));
+        }
+        CompetitionDefinitionFile {
+            format_version: 1,
+            competitions: vec![south, explicit("top", &["jp-a", "jp-b"]), north],
+        }
+    }
+
+    /// Given a selector and an explicit feeder, when resolved in either order,
+    /// then the conflict identifies the shared club and both competitions.
+    #[test]
+    fn selector_results_are_checked_for_partial_overlap() {
+        let mut file = feeder_definitions(&["tr-c", "tr-b"]);
+        for index in [0, 2] {
+            let errors = validate_definitions_for_world(&file, &world());
+            assert_eq!(
+                codes(&errors),
+                ["be.error.competitionDef.overlappingFeeders"]
+            );
+            assert_eq!(errors[0].competition_index, Some(index));
+            for (key, value) in [("team", "tr-b"), ("first", "north"), ("second", "south")] {
+                assert!(errors[0].params.contains(&(key.into(), value.into())));
+            }
+            file.competitions.reverse();
+        }
+    }
+
+    /// Given two halves listing the same clubs in opposite orders,
+    /// when the selector resolves, then the division is accepted.
+    #[test]
+    fn matching_feeders_can_list_the_same_clubs_in_different_orders() {
+        let file = feeder_definitions(&["tr-b", "tr-a"]);
+        assert!(validate_definitions_for_world(&file, &world()).is_empty());
+    }
+
+    /// Given a regional table wholly contained in another feeder,
+    /// when both award domestic places, then the smaller roster is still a partial overlap.
+    #[test]
+    fn a_regional_subset_cannot_feed_the_same_division() {
+        let mut file = feeder_definitions(&["tr-b", "tr-a", "tr-d"]);
+        file.competitions[2].scope = CompetitionScope::Regional;
+        assert_eq!(
+            codes(&validate_definitions_for_world(&file, &world())),
+            ["be.error.competitionDef.overlappingFeeders"]
+        );
+    }
+
+    /// Given a shared continental cup, when its sources overlap,
+    /// then qualification does not make them domestic siblings.
+    #[test]
+    fn continental_places_do_not_require_disjoint_feeders() {
+        let mut file = feeder_definitions(&["tr-c", "tr-b"]);
+        file.competitions[1].scope = CompetitionScope::Continental;
+        file.competitions[1].r#type = CompetitionType::ContinentalClub;
+        file.competitions[0].priority = 1;
+        assert!(validate_definitions_for_world(&file, &world()).is_empty());
     }
 
     #[test]

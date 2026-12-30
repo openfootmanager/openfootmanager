@@ -3143,6 +3143,7 @@
         "tooFewParticipants": "At least two participants are required.",
         "unknownTeam": "Unknown team \"{{team}}\".",
         "duplicateTeam": "Team \"{{team}}\" is listed more than once.",
+        "overlappingFeeders": "Club “{{team}}” is in both “{{first}}” and “{{second}}”. Leagues feeding the same division must have identical rosters or no clubs in common.",
         "selectorMissingCountry": "This selector needs a country.",
         "selectorCountTooSmall": "This selector needs a count of at least 2.",
         "selectorMissingRegion": "This selector needs a region.",

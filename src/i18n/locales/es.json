@@ -3100,6 +3100,7 @@
         "tooFewParticipants": "Se requieren al menos dos participantes.",
         "unknownTeam": "Equipo desconocido \"{{team}}\".",
         "duplicateTeam": "El equipo \"{{team}}\" aparece más de una vez.",
+        "overlappingFeeders": "El club «{{team}}» figura tanto en «{{first}}» como en «{{second}}». Las ligas que dan acceso a la misma división deben tener los mismos clubes o ninguno en común.",
         "selectorMissingCountry": "Este selector necesita un país.",
         "selectorCountTooSmall": "Este selector necesita un recuento de al menos 2.",
         "selectorMissingRegion": "Este selector necesita una región.",

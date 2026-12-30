@@ -165,6 +165,29 @@ impl<'a> From<&'a League> for LadderTable<'a> {
     }
 }
 
+/// Two halves can register the same field in different orders. Distinct fields feeding
+/// one division must be disjoint, even when the shared club earns no place this season.
+/// Return one witness per target, in the caller's stable feeder order.
+pub(crate) fn partial_feeder_overlap<'a>(
+    feeders: impl Iterator<Item = (usize, &'a [String])>,
+) -> Option<(usize, usize, &'a str)> {
+    let mut fields = BTreeSet::new();
+    let mut registered = BTreeMap::new();
+    for (index, clubs) in feeders {
+        let roster: BTreeSet<_> = clubs.iter().map(String::as_str).collect();
+        if fields.contains(&roster) {
+            continue;
+        }
+        for &club in &roster {
+            if let Some(other) = registered.insert(club, index) {
+                return Some((other, index, club));
+            }
+        }
+        fields.insert(roster);
+    }
+    None
+}
+
 /// The parallel regional groups among `tables`: each set of two or more that send clubs up, by
 /// final position, into the same one of `tables`. A berth into anything else, a continental cup
 /// say, is qualification and makes no group.

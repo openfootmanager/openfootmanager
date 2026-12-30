@@ -3100,6 +3100,7 @@
         "tooFewParticipants": "至少需要两个参赛者。",
         "unknownTeam": "未知球队“{{team}}”。",
         "duplicateTeam": "球队“{{team}}”被重复列出。",
+        "overlappingFeeders": "俱乐部“{{team}}”同时参加了“{{first}}”和“{{second}}”。若两个联赛的球队可升入同一联赛，参赛俱乐部名单必须完全相同或没有任何重叠。",
         "selectorMissingCountry": "该选择器需要一个国家。",
         "selectorCountTooSmall": "该选择器的数量至少为 2。",
         "selectorMissingRegion": "该选择器需要一个地区。",
