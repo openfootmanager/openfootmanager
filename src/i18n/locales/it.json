@@ -2994,6 +2994,9 @@
       "managedTeamNotFound": "Squadra gestita non trovata",
       "unknownFacilityType": "Tipo di struttura sconosciuto",
       "unknownTrainingFocus": "Focus allenamento sconosciuto",
+      "unknownTrainingIntensity": "Intensità di allenamento sconosciuta",
+      "unknownTrainingSchedule": "Programma di allenamento sconosciuto",
+      "unknownMatchMode": "Modalità partita sconosciuta",
       "unknownTacticsValue": "Impostazione tattica sconosciuta",
       "competitionNotFound": "Competizione non trovata",
       "liveMatch": {

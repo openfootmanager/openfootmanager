@@ -224,7 +224,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `get_active_game` | — | `GameStateData` | Get current game state |
 | `get_career_stage` | — | `awaitingClub` \| `unemployed` \| `employed` | Decided in Rust (`career_stage`): a manager with no club who has never held one is awaiting a club, so the menu and dashboard send them to team selection; a sacked manager stays on the dashboard |
 | `advance_time` | career_token | `Game` | Advance one day |
-| `advance_time_with_mode` | mode, career_token | `{action, game?, snapshot?}` | Advance with match mode preference |
+| `advance_time_with_mode` | mode, career_token | `{action, game?, snapshot?}` | Advance with `live`, `spectator`, `instant` or `delegate`. An unknown mode leaves the day unchanged |
 | `skip_to_match_day` | career_token | `{ action, game, days_skipped, results }`, plus `blockers` when `action` is `blocked`, and `reached_match_day` and `date` when it is `arrived` | Fast-forward to a day with a match in any competition, stopping before it. The screen can confirm existing warnings before the skip starts. Returns `blocked` after a day that brings a blocker or before advancing a later day if one now stands, `fired` if the board sacks the manager, or `arrived` on the match day or at the 60-day limit. |
 | `get_league_season_awards` | career_token, competition_id, season | `HistoricalSeasonAwardsRecord` or null | The award winners recorded for one league's finished season, by the league's own season number. Every league's are kept when its season rolls over (`end_of_season::league_awards`); null when none are recorded |
 | `save_game` | career_token | — | Persist current game |
@@ -238,7 +238,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 |---------|-----------|---------|-------------|
 | `apply_team_talk` | tone, career_token | per player, the morale change (`player_id`, `new_morale` and the rest) | Give a team talk at half-time, at half-time of extra time, or after the user's match (a result dated today or yesterday). The game works out whether the side is winning, losing or drawing from the score. Each moment takes one talk: a second is refused with `be.error.teamTalk.alreadyGiven`, and any other time with `be.error.teamTalk.notAtABreak`. In a live match the new morale reaches the players at once |
 | `submit_press_conference` | answers, career_token | `{game, morale_delta}` | Answer the post-match press conference: moves the morale of named players and the squad, and files a news article on the user's last completed match. One per game day (`be.error.liveMatch.pressConferenceAlreadyHeld`); every named player must be at the user's club (`be.error.playerNotInSquad`), and the club must have a completed match (`be.error.liveMatch.noCompletedMatch`). The team and score come from the game, never from the caller |
-| `start_live_match` | fixture_index, mode, allows_extra_time, competition_id, fixture_id, career_token | `MatchSnapshot` | Initialize a live match session. `competition_id` and `fixture_id` are optional in the signature but required: leaving either out returns `be.error.liveMatch.fixtureNotFound` |
+| `start_live_match` | fixture_index, mode, allows_extra_time, competition_id, fixture_id, career_token | `MatchSnapshot` | Start a match in `live`, `spectator` or `instant` mode. Unknown modes are refused. Omitting either `competition_id` or `fixture_id` returns `be.error.liveMatch.fixtureNotFound` |
 | `step_live_match` | minutes, career_token | `Vec<MinuteResult>` | Advance simulation by N minutes |
 | `apply_match_command` | command, career_token | `MatchSnapshot` | Send a tactical command |
 | `get_match_snapshot` | — | `MatchSnapshot` | Get current match state |
@@ -281,8 +281,8 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `get_squad` | team_id | Player rows with `match_day_eligible` | Complete club roster with computed match-day eligibility; youth call-ups retain their academy role |
 | `set_formation` | formation, career_token | `Game` | Change team formation |
 | `set_slot_position` | slot_index, position, career_token | `Game` | Move one slot of the formation to another position of its line (a centre midfielder asked to play as a defensive midfielder): `player_rating::set_slot_position` is the one rule (the slot exists, the position is of its own line, else `be.error.slotOutOfRange` / `slotPositionOtherLine` / `slotPositionUnknown`); only the moved slot's starter's role is judged (an unrelated move touches no other role); a match waiting at kick-off follows when it plays the team's formation, on a best-effort basis (a hand-off it cannot take is logged, not reported). Only the managed club's moves are played: an AI-run club fields its formation's own slots. A change of formation clears the moves (`Team::change_formation`); a saved tactic holds them |
-| `set_play_style` | play_style, career_token | `Game` | Change play style |
-| `apply_tactic_preset` | formation, play_style, keep_instructions?, career_token | `Game` | Pick a tactic preset: formation + play style, and reset the phase blueprint to that style's default (with `keep_instructions`, the manager's own instructions stay) |
+| `set_play_style` | play_style, career_token | `Game` | Change play style without changing the dials. Unknown styles are refused |
+| `apply_tactic_preset` | formation, play_style, keep_instructions?, career_token | `Game` | Apply the formation and play style together. Reset the dials to that style's defaults unless `keep_instructions` is set. An invalid formation or style leaves all tactics unchanged |
 | `list_custom_tactics` | - | `CustomTactic[]` | The tactics the player saved (career-scoped, in the save) |
 | `get_custom_tactic_differences` | id | `TacticDifferences` | Which parts of the manager's tactic (formation, style, instructions, eleven, roles, takers) differ from the saved tactic; the unsaved badge reads it |
 | `save_custom_tactic` | tactic, career_token | `CustomTactic[]` | Add a saved tactic, or replace the one with the same id; returns the library |
@@ -293,8 +293,8 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `legacy_tactics_import_pending` | - | `bool` | Whether the old browser library still has to be copied into this career |
 | `mark_legacy_tactics_imported` | career_token | - | Record that it has been copied in; it never is again |
 | `get_tactics_blueprint_status` | play_style? | `{ modified }` | Whether the user's phase dials differ from the blueprint their play style implies (`blueprint_for`); feeds the Tactics unsaved-changes badge |
-| `set_training` | focus, intensity, career_token | `Game` | Set training focus and intensity |
-| `set_training_schedule` | schedule, career_token | `Game` | Set weekly training schedule |
+| `set_training` | focus, intensity, career_token | `Game` | Set training focus and intensity together. An unknown name leaves both unchanged |
+| `set_training_schedule` | schedule, career_token | `Game` | Set the weekly training schedule. An unknown schedule leaves the current one in place |
 | `get_training_focus_attributes` | - | `TrainingFocusAttributes[]` | Which attributes each training focus trains, for outfield players and for goalkeepers; the same table the daily gains use |
 | `get_position_groups` | - | `{ position, group }[]` (17 entries) | The group (`Goalkeeper`, `Defender`, `Midfielder`, `Forward`) of every position, from `ofm_core::position_group` over `Position::to_group_position`, the one rule. Needs no game; feeds `PositionBadge`'s tone through `usePositionGroups` |
 | `get_rating_tiers` | - | `PlayerTier[]` (100 entries) | The tier (`S` 81+, `A` 77-80, `B` 70-76, `Rest`) of every rating from 0 to 99, from `ofm_core::player_tier`, the one rule. Needs no game, so the package editor reads it too; the frontend colours a rating by looking it up (`useRatingTiers`) |
