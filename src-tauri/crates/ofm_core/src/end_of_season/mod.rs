@@ -1,5 +1,6 @@
 mod career_history;
 mod club_league;
+mod league_awards;
 mod player_statistics;
 mod season_letter;
 mod season_preview;
@@ -64,7 +65,7 @@ pub fn season_has_started(league: &League) -> bool {
 /// remain. Unlike `is_league_complete` this does not require a full schedule to
 /// be present — which makes it suitable for prize money / history distribution
 /// where we only want to skip leagues that are actively in-progress.
-fn is_league_season_ended(league: &League) -> bool {
+pub(crate) fn is_league_season_ended(league: &League) -> bool {
     season_has_started(league)
         && !league
             .fixtures
@@ -95,6 +96,15 @@ pub fn is_regenerated_at_rollover(competition: &League) -> bool {
             is_cup_edition_finished(competition)
         }
     }
+}
+
+/// The competitions a rollover now would leave running, with everything still counted for them.
+pub(crate) fn competitions_still_in_play(game: &Game) -> std::collections::HashSet<String> {
+    game.competitions_in_play()
+        .iter()
+        .filter(|competition| !is_regenerated_at_rollover(competition))
+        .map(|competition| competition.id.clone())
+        .collect()
 }
 
 /// A cup with nothing in it is a fresh one; otherwise it is finished once every tie is played.
@@ -1030,6 +1040,9 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
         season_awards: awards.clone(),
     };
 
+    // 3b. Keep every finished league's award winners while their stats are still there.
+    league_awards::record_finished_leagues(game);
+
     // 4. Record team season history, pay prize money, and update reputation for
     //    every league division — not just the user's competition — so the whole
     //    pyramid crowns champions and keeps records.
@@ -1125,6 +1138,8 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     // After the turnover, so the squad each club's budget is set from is the one it starts the next
     // season with.
     crate::ai_wage_budget::restamp_ai_wage_budgets(game);
+    // The player's club answers to the same income, and is told.
+    crate::wage_budget_income::trim_users_wage_budget(game);
 
     player_statistics::reset_for_new_season(game);
 

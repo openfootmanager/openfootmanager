@@ -3886,7 +3886,10 @@ mod tests {
             settlement: Some(domain::board::Settlement::Scoreline),
         };
         BoardState {
-            adoption_version: 1,
+            // The current step: an older one would be adopted again on load.
+            adoption_version: 2,
+            income_history_from: Some("2027-05-24".into()),
+            wage_budgets_judged: [("team-002".to_string(), 2027)].into(),
             next_stint_id: 7,
             stints: vec![
                 Stint {
@@ -4071,7 +4074,7 @@ mod tests {
 
         let loaded = SaveManager::init(&saves).unwrap().load_game(&id).unwrap();
 
-        assert_eq!(loaded.board.adoption_version, 1);
+        assert_eq!(loaded.board.adoption_version, 2);
         assert_eq!(loaded.board.stints.len(), 1);
         let stint = &loaded.board.stints[0];
         assert_eq!(
@@ -4137,7 +4140,7 @@ mod tests {
             .map(|stint| (stint.id, stint.manager_id.as_str()))
             .collect();
         assert_eq!(stints, vec![(1, "mgr-user")]);
-        assert_eq!(fresh.board.adoption_version, 1);
+        assert_eq!(fresh.board.adoption_version, 2);
     }
 
     /// Given an active job-offer cooldown
@@ -5727,6 +5730,53 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap()
+    }
+
+    /// Given a save whose only league is the legacy one (no competitions), saved and loaded through
+    ///       the real save manager, which loads that league with no country
+    /// When a listed club's finance snapshot is taken
+    /// Then its recurring income counts the standing income of a top flight, and an unlisted
+    ///      club's counts the lowest rate: the loader's league is the game's one table
+    #[test]
+    fn a_loaded_legacy_leagues_clubs_are_paid_as_the_top_flight() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = SaveManager::init(&dir.path().join("saves")).unwrap();
+        let mut game = sample_game_with_league();
+        game.teams[0].reputation = 600;
+        game.teams[1].reputation = 600;
+        game.teams.push(Team::new(
+            "team-003".to_string(),
+            "Outsiders FC".to_string(),
+            "OUT".to_string(),
+            "GB".to_string(),
+            "Leeds".to_string(),
+            "Ground".to_string(),
+            20_000,
+        ));
+        game.teams[2].reputation = 600;
+        let id = manager.create_save(&game, "Legacy league").unwrap();
+
+        let mut loaded = manager.load_game(&id).unwrap();
+
+        assert_eq!(loaded.competitions.len(), 1);
+        assert_eq!(
+            loaded.competitions[0].country_id, None,
+            "as the loader builds it"
+        );
+        loaded.competitions[0].fixtures.clear();
+        let recurring = |game: &Game, club: &str| {
+            ofm_core::finances::team_finance_snapshot(game, club)
+                .unwrap()
+                .weekly_recurring_income
+        };
+        assert_eq!(
+            recurring(&loaded, "team-001"),
+            ofm_core::finances::commercial::weekly_commercial(600, Some(1)).total()
+        );
+        assert_eq!(
+            recurring(&loaded, "team-003"),
+            ofm_core::finances::commercial::weekly_commercial(600, None).total()
+        );
     }
 
     /// Given a save made before grounds followed reputation (format 9), the user's club among

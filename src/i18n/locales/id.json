@@ -3387,6 +3387,10 @@
         "bodyWarning": "Manajemen tetap khawatir dengan keuangan klub. Kepercayaan terhadap kepemimpinan kamu turun {{penalty}} poin pekan ini.\n\nKamu perlu memperbaiki posisi gaji dan prospek kas jangka pendek sebelum kesabaran mereka menipis.",
         "bodyCritical": "Manajemen telah meninjau kondisi keuangan klub yang memburuk dan kepercayaan terhadap kepemimpinan kamu turun {{penalty}} poin pekan ini.\n\nCadangan kas dan komitmen gaji kini berada dalam kondisi kritis. Tindakan korektif segera sangat diharapkan."
       },
+      "wageBudgetTrimmed": {
+        "subject": "Tinjauan Manajemen — Anggaran Gaji Direvisi",
+        "body": "Pendapatan klub selama setahun terakhir hanya mendukung anggaran gaji sebesar {{incomeSupports}} per pekan. Manajemen merevisi anggaran gaji klub dari {{previousWageBudget}} menjadi {{wageBudget}} per pekan, dan akan menurunkannya paling banyak sepersepuluh setiap musim sampai anggaran gaji sesuai dengan pendapatan klub."
+      },
       "financeLevers": {
         "subject": "Opsi pemulihan terbuka untuk klub",
         "body": "Uang sedang seret, dan itu membuka opsi pemulihan. Opsi yang terbuka untuk klub saat ini tercantum di bawah; masing-masing membawa Anda ke tab Keuangan.",

@@ -1,14 +1,119 @@
 //! Who has stopped playing: moving them into the archive, and looking them up there.
 
-use domain::player::{Player, PlayerMovementKind};
-use domain::retired_player::RetiredPlayer;
+use std::collections::HashMap;
 
+use domain::league::League;
+use domain::player::{Player, PlayerMovementKind, PlayerSeasonStats};
+use domain::retired_player::RetiredPlayer;
+use domain::world_history::DepartedContender;
+
+use crate::end_of_season::competitions_still_in_play;
 use crate::game::Game;
+use crate::season_awards::division_team_ids;
 
 /// Moves everyone the roster flags as retired into the archive, dated `retired_on` in
 /// `retired_season`. Used when the season's retirements have just been decided.
 pub fn archive_retired_players(game: &mut Game, retired_on: &str, retired_season: u32) {
+    keep_award_contenders(game, retired_on);
     archive_retirees_dated_by(game, |_| (retired_on.to_string(), retired_season));
+}
+
+/// The archive keeps no season stats, and the user's rollover retires players in leagues that are
+/// still being played. What those leagues' awards need of them is kept until they are recorded
+/// (`end_of_season::league_awards`), or the runner-up would be named in a retiree's place.
+///
+/// The list stays in roster order, those kept earlier included, and everyone's place in the roster
+/// is counted again: the players who leave now no longer stand ahead of anyone.
+fn keep_award_contenders(game: &mut Game, left_on: &str) {
+    let mut kept_earlier = std::mem::take(&mut game.world_history.departed_contenders)
+        .into_iter()
+        .peekable();
+    let still_in_play = competitions_still_in_play(game);
+    let leagues: HashMap<&str, &League> = game
+        .competitions_in_play()
+        .iter()
+        .filter(|competition| crate::world::ladder::is_ladder_table(competition))
+        .filter(|league| still_in_play.contains(&league.id))
+        .map(|league| (league.id.as_str(), league))
+        .collect();
+
+    let mut contenders = Vec::new();
+    let mut players_ahead = 0;
+    for (index, player) in game.players.iter().enumerate() {
+        while let Some(earlier) = kept_earlier.next_if(|kept| kept.players_ahead as usize <= index)
+        {
+            contenders.push(DepartedContender {
+                players_ahead,
+                ..earlier
+            });
+        }
+        if !player.retired {
+            players_ahead += 1;
+            continue;
+        }
+        for (competition_id, stats) in &player.league_stats_by_competition {
+            if let Some(league) = leagues.get(competition_id.as_str())
+                && stats.appearances > 0
+            {
+                contenders.push(award_contender(
+                    player,
+                    league,
+                    stats,
+                    left_on,
+                    players_ahead,
+                ));
+            }
+        }
+    }
+    contenders.extend(kept_earlier.map(|earlier| DepartedContender {
+        players_ahead,
+        ..earlier
+    }));
+    game.world_history.departed_contenders = contenders;
+}
+
+/// Retiring has already taken him off his club. The movement it left names the club he was under
+/// contract to; a player on loan was playing for the club that had borrowed him, and one released
+/// before he retired last played in this league for the latest of its clubs he left.
+fn award_contender(
+    player: &Player,
+    league: &League,
+    stats: &PlayerSeasonStats,
+    left_on: &str,
+    players_ahead: u32,
+) -> DepartedContender {
+    let mut movements = player.movement_history.into_iter().rev();
+    let contract_club = movements
+        .next()
+        .and_then(|retirement| retirement.from_team_id.clone());
+    let former_team_ids: Vec<String> = movements
+        .filter_map(|movement| movement.from_team_id.clone())
+        .collect();
+    let league_clubs = division_team_ids(league);
+    let last_in_league = || {
+        former_team_ids
+            .iter()
+            .find(|club| league_clubs.contains(*club))
+            .cloned()
+    };
+    DepartedContender {
+        competition_id: league.id.clone(),
+        player_id: player.id.clone(),
+        player_name: player.match_name.clone(),
+        date_of_birth: player.date_of_birth.clone(),
+        position: player.position.clone(),
+        team_id: player
+            .active_loan
+            .as_ref()
+            .map(|loan| loan.loan_team_id.clone())
+            .or(contract_club)
+            .or_else(last_in_league),
+        former_team_ids,
+        stats: stats.clone(),
+        season: league.season,
+        left_on: left_on.to_string(),
+        players_ahead,
+    }
 }
 
 /// Moves retirees found on the roster of a loaded save (one that predates the archive). Each
@@ -319,5 +424,55 @@ mod tests {
         archive_legacy_retirees(&mut game);
 
         assert_eq!(game.retired_players[0].retired_season, 2034);
+    }
+
+    /// Given a league still being played, and players a, b, c, d and e of it in that order
+    /// When c retires, and then a and d do at a later rollover
+    /// Then they are kept in that order, each after the players still in the game who stood ahead
+    ///      of him: nobody for a, and b for c and d.
+    #[test]
+    fn those_who_leave_keep_their_place_among_the_players_who_stay() {
+        use domain::league::{Fixture, FixtureStatus};
+        let players = ["a", "b", "c", "d", "e"].map(|id| {
+            let mut player = person(id, id, id == "c");
+            let played = PlayerSeasonStats {
+                appearances: 1,
+                ..Default::default()
+            };
+            player
+                .league_stats_by_competition
+                .insert("league".into(), played);
+            player
+        });
+        let mut game = game_with(players.into());
+        let clubs = ["home".to_string(), "away".to_string()];
+        let mut league = League::new("league".into(), "League".into(), 2040, &clubs);
+        league.fixtures = [FixtureStatus::Completed, FixtureStatus::Scheduled]
+            .map(|status| Fixture {
+                id: format!("{status:?}"),
+                date: "2040-07-01".into(),
+                status,
+                ..Default::default()
+            })
+            .into();
+        game.competitions.push(league);
+        let kept = |game: &Game| -> Vec<(String, u32)> {
+            game.world_history
+                .departed_contenders
+                .iter()
+                .map(|contender| (contender.player_id.clone(), contender.players_ahead))
+                .collect()
+        };
+
+        archive_retired_players(&mut game, "2040-06-01", 2040);
+        assert_eq!(kept(&game), [("c".to_string(), 2)]);
+
+        for player in &mut game.players {
+            player.retired = ["a", "d"].contains(&player.id.as_str());
+        }
+        archive_retired_players(&mut game, "2040-06-20", 2040);
+
+        let expected = [("a", 0), ("c", 1), ("d", 1)].map(|(id, ahead)| (id.to_string(), ahead));
+        assert_eq!(kept(&game), expected);
     }
 }
