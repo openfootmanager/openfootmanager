@@ -169,7 +169,6 @@ pub fn upsert_meta(conn: &Connection, meta: &GameMeta) -> Result<(), String> {
     Ok(())
 }
 
-/// Load the singleton game_meta row. Returns None if no meta exists.
 /// The save format of the career in `conn`, as [`load_meta`] reads it, or `None` without a career.
 pub(crate) fn save_format_of(conn: &Connection) -> rusqlite::Result<Option<u32>> {
     conn.query_row(
@@ -185,6 +184,7 @@ fn save_format_in(row: &Row, column: usize) -> u32 {
     row.get(column).unwrap_or(default_save_format_version())
 }
 
+/// Load the singleton game_meta row. Returns None if no meta exists.
 pub fn load_meta(conn: &Connection) -> Result<Option<GameMeta>, String> {
     let mut stmt = conn
         .prepare(
