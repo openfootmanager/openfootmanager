@@ -118,6 +118,7 @@ describe("readHarnessBoard", () => {
       "onCourse",
       "takeover",
       "inDebt",
+      "finalWarning",
       "unjudged",
       "olderSave",
     ]);

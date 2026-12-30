@@ -74,6 +74,8 @@ interface BoardCase {
   standing: ManagerStanding;
   /** The season's objective rows as the mandate sets them; the generated career's when absent. */
   objectives?: BoardObjective[];
+  /** The board's satisfaction, where the generated career's would contradict the warning. */
+  satisfaction?: number;
   /** The club's balance below zero, its wage bill still within its budget. */
   inDebt?: boolean;
 }
@@ -139,6 +141,7 @@ export function boardCase(board: HarnessBoard): BoardCase {
           warning_cause: "both",
           demands: { met: 0, total: 1, wage_budget_kept: false },
         },
+        satisfaction: 24,
         objectives: [
           row("LeaguePosition", 5, false),
           row("LeaguePoints", 52, false),
@@ -166,6 +169,28 @@ export function boardCase(board: HarnessBoard): BoardCase {
           demands: { met: 0, total: 1, wage_budget_kept: true },
         },
         objectives: [row("LeaguePoints", 21, false), row("Wins", 6, false), WAGE_BUDGET_ROW(true)],
+      };
+    case "finalWarning":
+      // On course on the pitch, on a final warning over the club's finances alone.
+      return {
+        expectation: {
+          ...MIDSEASON,
+          pressure: { results: 2, finance: -34, review: 0, drift: 0, cause: "finances" },
+        },
+        standing: {
+          ...managerStanding,
+          board: "under_threat",
+          warning: "final_warning",
+          warning_cause: "finances",
+          demands: { met: 0, total: 1, wage_budget_kept: false },
+        },
+        satisfaction: 17,
+        objectives: [
+          row("LeaguePosition", 5, false),
+          row("LeaguePoints", 52, false),
+          row("Wins", 15, false),
+          WAGE_BUDGET_ROW(false),
+        ],
       };
     case "unjudged":
       // The edition under way, the club's first match still to come: no verdict yet.
@@ -215,7 +240,11 @@ function teamsWithUserBalance(balance: number): typeof gameState.teams {
 export function boardHandlers(board: HarnessBoard): CommandHandlers {
   const answer = boardCase(board);
   const objectives = answer.objectives;
-  const game = objectives && { ...gameState, board_objectives: objectives };
+  const manager = {
+    ...gameState.manager,
+    satisfaction: answer.satisfaction ?? gameState.manager.satisfaction,
+  };
+  const game = objectives && { ...gameState, manager, board_objectives: objectives };
   return {
     get_board_expectation: () => answer.expectation,
     get_manager_standing: () => answer.standing,

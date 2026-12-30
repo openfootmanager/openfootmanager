@@ -37,6 +37,24 @@ describe("boardCases", () => {
   });
 
   /**
+   * Given the final-warning state
+   * When the harness answers Home and the dashboard
+   * Then the guard reads on course while the board gives its final warning over the finances
+   *      alone, and its satisfaction is one that earns a final warning
+   */
+  it("gives an on-course manager a final warning over the finances", () => {
+    const { expectation, standing } = boardCase("finalWarning");
+    const answerGame = boardHandlers("finalWarning").get_active_game;
+    if (!answerGame) throw new Error("the finalWarning state answers no game");
+    const game = answerGame({}) as { manager: { satisfaction: number } };
+
+    expect(expectation?.pace.on_course).toBe(true);
+    expect(standing.warning).toBe("final_warning");
+    expect(standing.warning_cause).toBe("finances");
+    expect(game.manager.satisfaction).toBe(17);
+  });
+
+  /**
    * Given the off-course and on-course states
    * When the harness answers Home
    * Then each counts the season target alone, with the wage budget apart: overspent while the
