@@ -15,8 +15,8 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 const invokeMock = vi.mocked(invoke);
 
-/** Given an unsaved selector, when previewed, then the request replaces
- * its previous definition and returns the resolved number of clubs. */
+/** Given an unsaved patch selector, when previewed, then it replaces the old
+ * definition and preserves the unknown count returned without its base. */
 it("previews the current draft in its competition field", async () => {
   const draft = {
     id: "cup",
@@ -35,8 +35,8 @@ it("previews the current draft in its competition field", async () => {
     confederations: [],
     competitions: [other, { ...draft, id: "old" }],
   };
-  invokeMock.mockResolvedValueOnce(0);
-  await expect(previewParticipantCount(field, draft, 1)).resolves.toBe(0);
+  invokeMock.mockResolvedValueOnce(null);
+  await expect(previewParticipantCount(field, draft, 1)).resolves.toBeNull();
   expect(invokeMock).toHaveBeenCalledWith("preview_participant_count", {
     ...field,
     id: "cup",

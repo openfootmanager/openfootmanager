@@ -478,6 +478,7 @@ export function CompetitionForm({
           competition={editing}
           field={field}
           editingIndex={editingIndex}
+          idPending={suggestion.pending}
           logoDataUrl={logoDataUrl}
         />
       </div>

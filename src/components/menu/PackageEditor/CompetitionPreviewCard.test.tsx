@@ -17,7 +17,13 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function card(count: number, id = "cup", edits: Partial<CompetitionDef> = {}) {
+function card(
+  count: number,
+  id = "cup",
+  edits: Partial<CompetitionDef> = {},
+  index: number | null = 0,
+  pending = false,
+) {
   const competition: CompetitionDef = {
     ...emptyCompetition(),
     id,
@@ -28,14 +34,20 @@ function card(count: number, id = "cup", edits: Partial<CompetitionDef> = {}) {
   const field = {
     packageType: "database",
     teams: [],
-    competitions: [competition],
+    competitions:
+      index === null
+        ? []
+        : index === 0
+          ? [competition]
+          : [{ ...competition, id: "cup" }, competition],
     countries: [],
     confederations: [],
   };
   return (
     <CompetitionPreviewCard
       competition={competition}
-      editingIndex={0}
+      editingIndex={index}
+      idPending={pending}
       field={field}
       logoDataUrl={null}
     />
@@ -87,12 +99,42 @@ it("keeps the count visible without announcing the same answer again", async () 
   expect(changed).not.toHaveBeenCalled();
 });
 
+/** Given a new draft, when its name triggers an id suggestion, then the count
+ * stays visible until the replacement id is checked for ambiguity. */
+it("keeps the same status during automatic id changes", async () => {
+  const { rerender } = render(card(12, "cup", {}, null));
+  await pause();
+  const status = screen.getByRole("status");
+  rerender(card(12, "", { name: "Edited" }, null, true));
+  await pause();
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("status")).toBe(status);
+  expect(status).toHaveTextContent("5");
+  request.mockResolvedValueOnce(null);
+  rerender(card(12, "edited", { name: "Edited" }, null));
+  expect(screen.getByRole("status")).toBe(status);
+  await pause();
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(status).toBeEmptyDOMElement();
+});
+
+/** Given a renamed draft, when the generated id is unchanged after punctuation
+ * is removed, then the previous answer still applies. */
+it("does not repeat a lookup for the same suggested id", async () => {
+  const { rerender } = render(card(12, "cup", { name: "Cup" }, null));
+  await pause();
+  rerender(card(12, "", { name: "Cup!" }, null, true));
+  rerender(card(12, "cup", { name: "Cup!" }, null));
+  await pause();
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
 /** Given an existing count, when switching competitions, then the new draft starts empty. */
 it("never shows a previous competition's count", async () => {
   const { rerender } = render(card(12));
   await pause();
   expect(screen.getByRole("status")).toHaveTextContent("5");
-  rerender(card(12, "other"));
+  rerender(card(12, "other", {}, 1));
   expect(screen.getByRole("status")).toBeEmptyDOMElement();
 });
 

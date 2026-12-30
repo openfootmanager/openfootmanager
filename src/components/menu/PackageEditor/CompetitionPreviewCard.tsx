@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
   type CompetitionField,
   previewParticipantCount,
@@ -10,6 +10,7 @@ import type { CompetitionDef } from "./types";
 interface CompetitionPreviewCardProps {
   field: CompetitionField;
   editingIndex?: number | null;
+  idPending?: boolean;
   competition: CompetitionDef;
   logoDataUrl: string | null;
 }
@@ -33,6 +34,7 @@ function ParticipantCount({
   field,
   competition,
   editingIndex = null,
+  idPending,
 }: Omit<CompetitionPreviewCardProps, "logoDataUrl">) {
   const { t } = useTranslation();
   const [participantCount, setParticipantCount] = useState<number | null>(null);
@@ -49,33 +51,40 @@ function ParticipantCount({
       ]),
     [field, editingIndex],
   );
-  const participants = JSON.stringify(competition.participants);
+  const draftKey = JSON.stringify([competition.id, competition.participants]);
+  const answered = useRef<{ fieldKey: string; draftKey: string } | null>(null);
   const request = useEffectEvent(() => previewParticipantCount(field, competition, editingIndex));
   useEffect(() => {
+    if (idPending) return;
+    if (answered.current?.fieldKey === fieldKey && answered.current.draftKey === draftKey) return;
     let cancelled = false;
     const timer = setTimeout(async () => {
       try {
         const count = await request();
-        if (!cancelled) setParticipantCount(count);
+        if (cancelled) return;
+        answered.current = { fieldKey, draftKey };
+        setParticipantCount(count);
       } catch {
         // Incomplete drafts may not deserialize yet.
-        if (!cancelled) setParticipantCount(null);
+        if (cancelled) return;
+        answered.current = null;
+        setParticipantCount(null);
       }
     }, 250);
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [fieldKey, participants]);
+  }, [fieldKey, draftKey, idPending]);
 
   return (
-    <output className="text-[11px] text-gray-500 dark:text-gray-400 empty:sr-only">
+    <output className="text-caption text-fg-muted empty:sr-only">
       {participantCount !== null && (
         <>
           <span className="uppercase tracking-wide">
             {t("worldEditor.competitionExplicitTeams")}{" "}
           </span>
-          <span className="text-gray-700 dark:text-gray-200 font-mono">{participantCount}</span>
+          <span className="text-fg font-mono">{participantCount}</span>
         </>
       )}
     </output>
@@ -86,7 +95,8 @@ export function CompetitionPreviewCard({
   competition,
   logoDataUrl,
   field,
-  editingIndex = null,
+  editingIndex,
+  idPending,
 }: CompetitionPreviewCardProps) {
   const { t } = useTranslation();
 
@@ -140,12 +150,16 @@ export function CompetitionPreviewCard({
           </span>
         </div>
 
-        {/* Participants */}
+        {/* The form remounts on a new edit session. An id suggestion belongs to the same draft. */}
         <ParticipantCount
-          key={JSON.stringify([editingIndex, competition.id, field.packageType])}
+          key={JSON.stringify([
+            editingIndex === undefined ? competition.id : editingIndex,
+            field.packageType,
+          ])}
           competition={competition}
           field={field}
           editingIndex={editingIndex}
+          idPending={idPending}
         />
 
         {/* Region / Country */}
