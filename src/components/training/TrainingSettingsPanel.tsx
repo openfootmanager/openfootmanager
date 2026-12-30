@@ -182,7 +182,7 @@ export default function TrainingSettingsPanel({
           >
             <legend className="flex w-full items-center gap-2 mb-3 pt-4 border-t border-line">
               <Gauge aria-hidden="true" className="w-4 h-4 text-fg-muted" />
-              <span className="text-caption font-heading font-bold tracking-label text-fg-muted">
+              <span className="text-caption font-heading font-bold uppercase tracking-label text-fg-muted">
                 {t("training.intensity")}
               </span>
             </legend>
