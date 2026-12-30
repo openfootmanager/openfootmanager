@@ -1,7 +1,9 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+import en from "../../i18n/locales/en.json";
 import type { TrainingFocus } from "../../store/generated/TrainingFocus";
+import type { TrainingIntensity } from "../../store/generated/TrainingIntensity";
 import type { TrainingFocusAttributesData } from "../../store/types";
 import TrainingSettingsPanel from "./TrainingSettingsPanel";
 
@@ -22,11 +24,14 @@ vi.mock("react-i18next", () => ({
       if (key === "training.weeklySchedule") return "Weekly Schedule";
       if (key === "training.trainingFocus") return "Training Focus";
       if (key === "training.intensity") return "Intensity";
-      if (key === "training.trainingAppliedNote") return "Applied note";
-      if (key === "training.recoveryNote") return "Recovery note";
+      if (key === "training.reserveSessions") return en.training.reserveSessions;
+      if (key === "training.trainingAppliedNote") return en.training.trainingAppliedNote;
+      if (key === "training.recoveryNote") return en.training.recoveryNote;
       if (key === "training.goalkeepersLabel") return "Goalkeepers";
       if (key === "training.currentlyTraining") {
-        return `Training ${params?.attrs} at ${params?.intensity}`;
+        return en.training.currentlyTraining
+          .replace("{{attrs}}", String(params?.attrs))
+          .replace("{{intensity}}", String(params?.intensity));
       }
       if (key === "training.todayIs") return `${params?.day} is ${params?.type}`;
       if (key === "training.aTrainingDay") return "a training day";
@@ -52,11 +57,12 @@ function focus(
 function renderPanel(
   currentFocus: TrainingFocus,
   focusAttributes: Record<string, TrainingFocusAttributesData>,
+  currentIntensity: TrainingIntensity = "Medium",
 ) {
   return render(
     <TrainingSettingsPanel
       currentFocus={currentFocus}
-      currentIntensity="Medium"
+      currentIntensity={currentIntensity}
       currentSchedule="Balanced"
       isSaving={false}
       todayWeekday={1}
@@ -70,13 +76,26 @@ function renderPanel(
       trainingFocusIds={["Technical"]}
       trainingFocusIcons={{ Technical: "T" }}
       focusAttributes={focusAttributes}
-      intensityIds={["Medium"]}
-      intensityColors={{ Medium: "text-yellow" }}
+      intensityIds={["Low", "Medium", "High"]}
+      intensityColors={{ Low: "text-blue", Medium: "text-yellow", High: "text-red" }}
     />,
   );
 }
 
 describe("TrainingSettingsPanel", () => {
+  /** Given any club setting, when Training opens, then Intensity explains both harder reserve sessions and how Low opts out. */
+  it("explains when reserves train harder and how Low keeps everyone on light sessions", () => {
+    for (const setting of ["Medium", "High", "Low"] as const) {
+      const view = renderPanel("Technical", {}, setting);
+      const intensity = screen.getByRole("group", { name: "Intensity" });
+      expect(intensity).toHaveAccessibleDescription(
+        /On Medium or High, .*outside your likely eleven.*over 85%.*High.*grow faster.*tire more.*Low keeps everyone on light sessions\./,
+      );
+      expect(screen.getByText(/Low keeps everyone on light sessions/)).toBeVisible();
+      view.unmount();
+    }
+  });
+
   // Given the backend lists keeper skills for Technical, when the panel renders, then it shows them under Goalkeepers beside the outfield list.
   it("shows the backend's goalkeeper attributes for the focus", () => {
     renderPanel("Technical", {
@@ -126,7 +145,9 @@ describe("TrainingSettingsPanel", () => {
     expect(screen.getByText("Weekly Schedule")).toBeInTheDocument();
     expect(screen.getByText("Training Focus")).toBeInTheDocument();
     expect(screen.getByText("Four training days, three rest days")).toBeInTheDocument();
-    expect(screen.getByText(/Training pace, stamina at Medium.label/)).toBeInTheDocument();
+    expect(screen.getByText(/except on match days/)).toHaveTextContent(
+      /Team plan: pace, stamina at Medium\.label intensity/,
+    );
     expect(screen.getByText(/tue is a training day/)).toBeInTheDocument();
   });
 
