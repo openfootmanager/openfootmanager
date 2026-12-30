@@ -724,7 +724,7 @@ mod tests {
     fn an_ai_club_far_over_its_wage_limit_takes_its_whole_intake_on_the_minimum() {
         assert_eq!(
             intake_wages_far_over_the_limit("rival"),
-            vec![YOUTH_MINIMUM_WAGE; MAX_INTAKE]
+            vec![500; MAX_INTAKE]
         );
     }
 
@@ -734,7 +734,7 @@ mod tests {
     fn the_players_club_far_over_its_wage_limit_takes_its_whole_intake_on_the_minimum() {
         assert_eq!(
             intake_wages_far_over_the_limit("user"),
-            vec![YOUTH_MINIMUM_WAGE; MAX_INTAKE]
+            vec![500; MAX_INTAKE]
         );
     }
 

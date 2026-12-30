@@ -771,7 +771,7 @@ impl SeasonObserver for SupplyWatch {
 /// When each is played through ten seasons,
 /// Then the world is replaced as fast as it loses people (its player count does not fall every
 ///      season, never drops below 90% of the start and ends at or above it), every recruit joins an academy
-///      inside the youth band with a readable birth date, and at least nine in ten clubs take an
+///      inside the youth band with a readable birth date, and every club takes an
 ///      intake each season (#528: "youth intake for every club, so the world replaces who it loses").
 ///      The series (players, recruits, clubs taking one, median age at clubs) is printed.
 #[test]
@@ -822,12 +822,10 @@ fn ten_seasons_keep_the_world_supplied_by_the_youth_intake() {
             watch.recruits_outside_the_band.join("\n")
         );
         for season in &watch.seasons {
-            assert!(
-                season.clubs_with_recruits * 10 >= season.clubs * 9,
-                "seed {seed} season {}: only {} of {} clubs took an intake",
-                season.season,
-                season.clubs_with_recruits,
-                season.clubs
+            assert_eq!(
+                season.clubs_with_recruits, season.clubs,
+                "seed {seed} season {}: a club took no intake",
+                season.season
             );
         }
     }

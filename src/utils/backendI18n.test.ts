@@ -645,20 +645,22 @@ describe("resolveMessage", () => {
   it.each([
     [
       "be.msg.youthIntake.bodyPartlyRefused",
+      "Ada Vale",
       "Boss, new in the academy this season: Ada Vale. The board would not take on the wages of the rest of the intake.",
     ],
     [
       "be.msg.youthIntake.bodyAllRefused",
+      "",
       "Boss, the board would not take on the wages of this season's youth intake, so nobody joined the academy.",
     ],
-  ])("still reads a saved %s message", (bodyKey, expected) => {
+  ])("still reads a saved %s message", (bodyKey, players, expected) => {
     const result = resolveMessage(
       makeMessage({
         subject: "",
         subject_key: "be.msg.youthIntake.subject",
         body: "",
         body_key: bodyKey,
-        i18n_params: { team: "Lisbon Sporting", players: "Ada Vale" },
+        i18n_params: { team: "Lisbon Sporting", players },
       }),
     );
 
