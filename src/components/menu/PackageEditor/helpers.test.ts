@@ -444,13 +444,14 @@ describe("entityRowKey", () => {
   });
 
   /**
-   * Given a generated id
-   * When it is compared with a blank-id fallback key
-   * Then they cannot collide even if an author enters the fallback key as an id.
+   * Given a blank-id record's fallback key
+   * When an author enters that same text as another record's id
+   * Then the two rows still have different keys.
    */
-  it("cannot collide with a generated id", () => {
-    expect(entityRowKey({ id: "" }).startsWith("#")).toBe(true);
-    expect(entityRowKey({ id: "row-0" })).not.toMatch(/^#/);
+  it("cannot collide with an id an author enters", () => {
+    const fallback = entityRowKey({ id: "" });
+
+    expect(entityRowKey({ id: fallback })).not.toBe(fallback);
   });
 });
 
