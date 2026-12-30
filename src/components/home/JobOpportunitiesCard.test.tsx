@@ -167,6 +167,36 @@ describe("JobOpportunitiesCard", () => {
     expect(onGameUpdate).toHaveBeenCalledWith(hiredGame);
   });
 
+  /** Given a hire, when the jobs refresh fails, then the card keeps the hire and logs the failure. */
+  it("keeps the hire message when refreshing jobs fails", async () => {
+    const hiredGame = createGameState();
+    hiredGame.manager.team_id = "team2";
+    const failure = new Error("Refresh failed");
+    getAvailableJobsMock
+      .mockResolvedValueOnce([
+        {
+          team_id: "team2",
+          team_name: "New FC",
+          city: "Newville",
+          reputation: 480,
+          last_league_position: 7,
+        },
+      ])
+      .mockRejectedValueOnce(failure);
+    applyForJobMock.mockResolvedValue({ result: "hired", game: hiredGame });
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      render(<JobOpportunitiesCard gameState={createGameState()} onGameUpdate={vi.fn()} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
+
+      await waitFor(() => expect(log).toHaveBeenCalledWith(expect.any(String), failure));
+      expect(await screen.findByRole("button", { name: "Apply" })).toBeEnabled();
+      expect(screen.getByRole("status")).toHaveTextContent("You have been appointed manager!");
+    } finally {
+      log.mockRestore();
+    }
+  });
+
   it("shows a failure message and refreshes jobs when rejected", async () => {
     getAvailableJobsMock
       .mockResolvedValueOnce([

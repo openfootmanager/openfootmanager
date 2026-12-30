@@ -56,22 +56,19 @@ export default function JobOpportunitiesCard({
   const submitApplication = async (job: JobOpportunity) => {
     setApplyingTo(job.team_id);
     setFeedback(null);
+    let refreshing = false;
     try {
       const response = await applyForJob(job.team_id);
       onGameUpdate(response.game);
-      if (response.result === "hired") {
-        // Set success feedback first: a refresh failure below must not
-        // swallow the "hired" message via the surrounding catch.
-        setFeedback({ type: "success", message: t("jobs.hired") });
-        // After a club switch the prior list reflects opportunities relative
-        // to the old club — refetch so we don't keep showing offers that
-        // would now fail the "step up" check.
-        const updated = await getAvailableJobs();
-        setJobs(updated);
-      } else if (response.result === "rejected") {
-        setFeedback({ type: "error", message: t("jobs.rejected") });
-        const updated = await getAvailableJobs();
-        setJobs(updated);
+      if (response.result === "hired" || response.result === "rejected") {
+        setFeedback(
+          response.result === "hired"
+            ? { type: "success", message: t("jobs.hired") }
+            : { type: "error", message: t("jobs.rejected") },
+        );
+        // A switch changes which clubs count as a step up.
+        refreshing = true;
+        setJobs(await getAvailableJobs());
       } else if (response.result === "same_team") {
         setFeedback({
           type: "error",
@@ -84,6 +81,7 @@ export default function JobOpportunitiesCard({
         });
       }
     } catch (err) {
+      if (refreshing) console.error("Failed to refresh jobs:", err);
       // A failed refresh must leave the club's answer on screen.
       setFeedback((answer) => answer ?? { type: "error", message: resolveCommandError(err) });
     } finally {
