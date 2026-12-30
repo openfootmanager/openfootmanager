@@ -19,6 +19,7 @@ fn write(dir: &Path, rel: &str, body: &str) {
 
 const BASE_MANIFEST: &str =
     r#"{"schema":"world","id":"base","name":"Base","version":"1.0.0","license":"CC0-1.0"}"#;
+const PATCH_MANIFEST: &str = r#"{"schema":"world","id":"patchy","name":"Patchy","version":"1.0.0","license":"CC0-1.0","packageType":"patch"}"#;
 
 /// A database package defining one club, "base-fc", and a second so a world could be built.
 fn base_database(name: &str) -> PathBuf {
@@ -40,11 +41,7 @@ fn base_database(name: &str) -> PathBuf {
 /// A patch signing one player for `club`.
 fn patch_signing_for(name: &str, club: &str) -> PathBuf {
     let dir = scratch(name);
-    write(
-        &dir,
-        "package.json",
-        r#"{"schema":"world","id":"patchy","name":"Patchy","version":"1.0.0","license":"CC0-1.0","packageType":"patch"}"#,
-    );
+    write(&dir, "package.json", PATCH_MANIFEST);
     write(
         &dir,
         "players/players.json",
@@ -340,6 +337,49 @@ fn shared_club_database(name: &str) -> PathBuf {
     league(&dir, "north", 2, &["a", "b"], Some("top"));
     league(&dir, "south", 3, &["base-fc", "b"], Some("other"));
     dir
+}
+
+fn select_two(dir: &Path, league: &str) {
+    let file = format!("{league}.json");
+    let mut entry: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.join(&file)).unwrap()).unwrap();
+    entry["participants"] = serde_json::json!({
+        "selector":{"kind":"topByReputation","country":"ENG","count":2}
+    });
+    write(dir, &file, &entry.to_string());
+}
+
+/// Given a patch selector picks the shared club only without its base,
+/// when the base supplies two stronger clubs, then the old warning disappears.
+#[test]
+fn the_merged_selector_decides_whether_a_club_is_shared() {
+    let patch = shared_club_database("shared-selector");
+    write(&patch, "package.json", PATCH_MANIFEST);
+    select_two(&patch, "north");
+    let alone = validate(&patch, &[]);
+    assert!(alone.status.success(), "{}", stdout(&alone));
+    assert!(stdout(&alone).contains("be.warning.package.sharedClub"));
+
+    let base = scratch("stronger-clubs");
+    write(&base, "package.json", BASE_MANIFEST);
+    let teams = ["first", "second"].map(|id| {
+        serde_json::json!({
+            "id":id,"name":id,"city":"City","country":"ENG","reputationRange":[990,1000],
+            "colors":{"primary":"#000000","secondary":"#ffffff"}
+        })
+    });
+    write(
+        &base,
+        "teams.json",
+        &serde_json::json!({"schema":"team","items":teams}).to_string(),
+    );
+    let merged = validate(&patch, &[&base]);
+    assert!(merged.status.success(), "{}", stdout(&merged));
+    assert!(
+        !stdout(&merged).contains("be.warning.package.sharedClub"),
+        "{}",
+        stdout(&merged)
+    );
 }
 
 /// Given two leagues share a club but feed different divisions, when the author validates,
