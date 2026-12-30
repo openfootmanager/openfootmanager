@@ -551,9 +551,9 @@ the day does not begin and you can start your club's match instead, or call
 `time_advance` to have it played for you.
 
 Continue looks for a scheduled home or away match for `manager.team_id` on the game
-date in the active competitions, then checks the league mirror using the competition's
-current schedule when available. National team duties do not count. With no club or
-no club match due today, you can still start another club's match.
+date in every competition, whether or not the career follows it. A save from before
+`competitions` has its one league checked instead. National team duties do not count.
+With no club or no club match due today, you can still start another club's match.
 
 A fixture scheduled for another day returns `be.error.liveMatch.fixtureNotToday`.
 `match_finish` checks the date again. If the match is no longer today's, it closes it and

@@ -40,7 +40,7 @@ process_day(game)
 
 On match days, `simulate_matchday()`:
 
-1. Finds all scheduled fixtures for today in the active competitions
+1. Finds all scheduled fixtures for today in every competition, whether or not the career follows it
 2. For each fixture, plays it as an unwatched live-engine session, with an AI manager on both
    touchlines: `live_match_manager::play_unwatched_fixture` kicks off through the squad floor's
    gate, builds both sides with `turn::squad::build_team_with_bench` (an eleven and a bench, fit
@@ -52,7 +52,8 @@ On match days, `simulate_matchday()`:
 4. Updates fixture status to `Completed` with the `MatchResult`
 5. Updates `StandingEntry` for both teams (points: 3/1/0 for win/draw/loss)
 6. Calls `apply_player_stats()` to update individual `PlayerSeasonStats`
-7. Generates match report `NewsArticle` and match result `InboxMessage`
+7. Generates the match report `NewsArticle` in the competitions the career follows, and the match
+   result `InboxMessage`
 
 ### Live Match Integration
 
