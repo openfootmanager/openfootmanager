@@ -208,3 +208,25 @@ fn the_snapshot_name_includes_a_compact_date_and_milliseconds() {
         "00000000-000000.000"
     );
 }
+
+/// Given a manager profile in a private folder, when created and used,
+/// then both timestamps on disk have the same shape as the save index.
+#[test]
+fn profile_creation_and_last_use_store_the_wall_time_with_a_numeric_offset() {
+    use db::manager_profile::{add_profile, touch_profile};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("profiles.json");
+    let profile = add_profile(
+        &path,
+        "Pat".into(),
+        "Hill".into(),
+        "1980-02-03".into(),
+        "ENG".into(),
+    )
+    .unwrap();
+    assert!(touch_profile(&path, &profile.id).unwrap());
+    let index: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    for field in ["created_at", "last_used_at"] {
+        assert_wall_time(index["profiles"][0][field].as_str().unwrap());
+    }
+}

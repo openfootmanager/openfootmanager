@@ -49,11 +49,18 @@ mod tests {
     #[test]
     fn a_message_dated_after_the_clock_is_not_visible() {
         assert!(!message_is_visible("2026-08-21", "2026-08-20"));
+        for suffix in ["Z", "+00:00"] {
+            assert!(!message_is_visible(
+                &format!("2026-08-21T00:00:00{suffix}"),
+                "2026-08-20"
+            ));
+        }
     }
 
     #[test]
     fn a_message_dated_today_is_visible_in_either_date_shape() {
         assert!(message_is_visible("2026-08-20", "2026-08-20"));
+        assert!(message_is_visible("2026-08-20T18:30:00Z", "2026-08-20"));
         assert!(message_is_visible(
             "2026-08-20T18:30:00+00:00",
             "2026-08-20"
