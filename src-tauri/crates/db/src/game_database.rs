@@ -796,8 +796,9 @@ mod tests {
     }
 
     /// Given an older career with two copies of earlier play
-    /// When its upgrade fails after the copy, and then succeeds
-    /// Then the failure drops none of them, and the success the one between the oldest and the newest.
+    /// When its upgrade fails since another window writes to it after the copy, and then succeeds
+    /// Then the failure drops none of them, and the success all between the oldest and the one of what
+    ///      that window wrote.
     #[test]
     fn copies_are_only_dropped_once_the_upgrade_has_succeeded() {
         let (_saves, career) = crate::v020_saves::v020_saves();
@@ -816,7 +817,7 @@ mod tests {
         drop(GameDatabase::open_save(&career).expect("nobody writes to it now"));
         assert_eq!(
             before_upgrade::folders_of_copies(&career),
-            ["v26.1", "v26.1-3"]
+            ["v26.1", "v26.1-4"]
         );
     }
 

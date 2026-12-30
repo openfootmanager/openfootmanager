@@ -4267,11 +4267,38 @@ pub(crate) mod tests {
         assert_eq!(fs::read_dir(destination.path()).unwrap().count(), 0);
     }
 
-    /// Given a copy that is gone, one whose journal is gone, and one that is empty
+    /// Given a copy whose very first write was cut short
+    /// When that write is rolled back
+    /// Then the empty database that is left is refused.
+    #[test]
+    fn a_rollback_that_leaves_no_tables_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let (written, staging) = (dir.path().join("new.db"), dir.path().join("staged.db"));
+        let writer = Connection::open(&written).unwrap();
+        writer
+            .execute_batch(
+                "PRAGMA cache_size = 1;
+                 BEGIN;
+                 CREATE TABLE ballast (x BLOB);
+                 WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 300)
+                 INSERT INTO ballast SELECT randomblob(3000) FROM n;",
+            )
+            .unwrap();
+        fs::copy(&written, &staging).unwrap();
+        let journal = sidecar(&staging, "-journal");
+        fs::copy(sidecar(&written, "-journal"), &journal).unwrap();
+        assert!(is_hot_journal(&journal).unwrap());
+
+        assert!(roll_back_cut_short_write(&staging).is_err());
+
+        assert!(!journal.exists(), "the write was rolled back");
+    }
+
+    /// Given a copy that is gone, and one whose journal is gone
     /// When the write cut short is to be rolled back on each
     /// Then each is refused, and none is made anew.
     #[test]
-    fn a_rollback_needs_the_copy_its_journal_and_what_they_hold() {
+    fn a_rollback_needs_the_copy_and_its_journal() {
         let dir = tempfile::tempdir().unwrap();
         let files = stable_saves(dir.path(), &["Cut Short"]);
         let save = dir.path().join(&files[0]);
@@ -4285,10 +4312,6 @@ pub(crate) mod tests {
 
         fs::write(&save, &half).unwrap();
         fs::remove_file(&journal).unwrap();
-        assert!(roll_back_cut_short_write(&save).is_err());
-
-        fs::write(&save, b"").unwrap();
-        fs::write(&journal, b"").unwrap();
         assert!(roll_back_cut_short_write(&save).is_err());
 
         fs::write(&save, &half).unwrap();
