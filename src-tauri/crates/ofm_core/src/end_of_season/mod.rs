@@ -1112,18 +1112,9 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
                     });
                 }
 
-                // Refresh the transfer envelope for the new season. Formula
-                // matches worldgen (generator/mod.rs:543): 15% of finance.
-                // The live scalar is the season limit (spent is derived from
-                // the journal after `last_season_rollover_on`), so leftover
-                // unused room is discarded here on purpose — a new season,
-                // a new limit.
-                // Clamp at zero — unlike worldgen (which only ever sees fresh
-                // positive finance), end-of-season runs on live state where a
-                // heavily indebted club can have negative `finance`. A
-                // negative limit would still be rejected by
-                // `make_transfer_bid`, but showing "€-1.2M transfer budget"
-                // in the UI reads worse than a hard zero.
+                // Match generator::build_team_with_identity's 15% of cash, floored
+                // at zero for indebted clubs. Renewal discards unused room and
+                // the rollover cursor excludes fees from the season just ended.
                 team.transfer_budget = ((team.finance as f64 * 0.15) as i64).max(0);
                 renewed_envelope_clubs.insert(team.id.clone());
             }
