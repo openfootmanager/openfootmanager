@@ -15,7 +15,7 @@ export interface ContractHistoryRow {
   start: string | null;
   end: string | null;
   /** Per week. */
-  weeklyWage: number;
+  weeklyWage: number | null;
   source: ContractSource;
   /** The release that closed it, when one did and said why; `null` for a contract that was renewed or is in force. */
   endedBy: ReleaseReason | "retired" | null;
@@ -72,7 +72,7 @@ export function buildContractHistory(
       fromClubName: entry.contract.source === "transfer" ? entry.from_team_name || null : null,
       start: entry.contract.start ?? null,
       end: entry.contract.end ?? null,
-      weeklyWage: entry.contract.weekly_wage,
+      weeklyWage: entry.contract.weekly_wage ?? null,
       source: entry.contract.source,
       endedBy: null,
       endedOn: null,

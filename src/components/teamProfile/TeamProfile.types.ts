@@ -31,7 +31,7 @@ export type LeagueStanding = ClubLeagueStanding["standing"];
 
 export interface TeamProfileViewModel {
   roster: GamePlayerData[];
-  totalWages: number;
+  totalWages: number | null;
   totalValue: number;
   manager: GameStateData["manager"] | null;
   leaguePos: number;

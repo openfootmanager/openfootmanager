@@ -314,8 +314,10 @@ mod tests {
 
     #[test]
     fn the_recurrence_season_falls_back_to_the_year_when_between_jobs() {
-        let game = game();
+        let mut game = game();
         assert_eq!(recurrence_season(&game), 2026);
+        game.clock.current_date = "2027-01-01T00:00:00Z".parse().unwrap();
+        assert_eq!(recurrence_season(&game), 2027);
     }
 
     #[test]

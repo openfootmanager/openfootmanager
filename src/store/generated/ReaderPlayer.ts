@@ -7,10 +7,10 @@ import type { LoanOffer } from "./LoanOffer";
 import type { PlayerAttributes } from "./PlayerAttributes";
 import type { PlayerMedia } from "./PlayerMedia";
 import type { PlayerMoraleCore } from "./PlayerMoraleCore";
-import type { PlayerMovementEntry } from "./PlayerMovementEntry";
 import type { PlayerSeasonStats } from "./PlayerSeasonStats";
 import type { PlayerTrait } from "./PlayerTrait";
 import type { Position } from "./Position";
+import type { ReaderMovement } from "./ReaderMovement";
 import type { SquadRole } from "./SquadRole";
 import type { TrainingFocus } from "./TrainingFocus";
 import type { TransferOffer } from "./TransferOffer";
@@ -18,7 +18,8 @@ import type { TransferOffer } from "./TransferOffer";
 /**
  * A player as a reader receives him in the game's JSON: every field of [`Player`], his rating and
  * attributes only when the club knows them (`player_knowledge::knows_rating`: its own player, or
- * one in its division), and his potential as 0 ([`without_potential`]).
+ * one in its division), his wages only when it knows them exactly (`VisibleWage`), and his potential
+ * as 0 ([`without_potential`]).
  */
 export type ReaderPlayer = { id: string, match_name: string, full_name: string, date_of_birth: string, nationality: string, football_nation: string, birth_country: string | null, media: PlayerMedia, position: Position, natural_position: Position, alternate_positions: Array<Position>, footedness: Footedness, weak_foot: number, 
 /**
@@ -33,4 +34,4 @@ ovr: number | null, potential: number, market_value: number, stats: PlayerSeason
  * This season's league matches, keyed by the competition where they were played.
  * Transfers preserve the entries; each division ranks only its own matches.
  */
-league_stats_by_competition: { [key in string]: PlayerSeasonStats }, career: Array<CareerEntry>, training_focus: TrainingFocus | null, transfer_listed: boolean, loan_listed: boolean, transfer_offers: Array<TransferOffer>, loan_offers: Array<LoanOffer>, active_loan: ActiveLoan | null, morale_core: PlayerMoraleCore, jersey_number: number | null, movement_history: Array<PlayerMovementEntry>, wage: number, contract_start: string | null, contract_end: string | null, };
+league_stats_by_competition: { [key in string]: PlayerSeasonStats }, career: Array<CareerEntry>, training_focus: TrainingFocus | null, transfer_listed: boolean, loan_listed: boolean, transfer_offers: Array<TransferOffer>, loan_offers: Array<LoanOffer>, active_loan: ActiveLoan | null, morale_core: PlayerMoraleCore, jersey_number: number | null, movement_history: Array<ReaderMovement>, wage: number | null, contract_start: string | null, contract_end: string | null, };

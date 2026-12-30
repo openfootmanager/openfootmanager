@@ -196,12 +196,13 @@ mod tests {
         let mut game = game_on(2031, 7, 1);
         game.messages = vec![
             mail("stamped", "2030-11-05T09:30:00+00:00", true),
+            mail("zulu", "2030-11-05T09:30:00Z", true),
             mail("garbled", "last spring", true),
         ];
 
         archive_old_mail(&mut game);
 
-        assert_eq!(ids(&game.archived_messages), ["stamped"]);
+        assert_eq!(ids(&game.archived_messages), ["stamped", "zulu"]);
         assert_eq!(ids(&game.messages), ["garbled"]);
     }
 

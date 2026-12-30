@@ -5,7 +5,7 @@ import { countryName } from "../../lib/countries";
 import { calcAge, formatVal, getTeamName } from "../../lib/helpers";
 import { naturalPositionOf } from "../../lib/positions";
 import type { PlayersPageQuery } from "../../services/playersService";
-import type { PlayerData, TeamData } from "../../store/gameStore";
+import type { GamePlayerData, TeamData } from "../../store/gameStore";
 import PlayerListFilters from "../players/PlayerListFilters";
 import { PLAYER_SORT_OPTIONS } from "../players/playerSortOptions";
 import ContextMenu, { type ContextMenuItem } from "../ContextMenu";
@@ -31,7 +31,7 @@ import ScoutingPlayerCards, { ScoutAction } from "./ScoutingPlayerCards";
 import PlayerPositionBadge from "../PlayerPositionBadge";
 
 interface ScoutingPlayerSearchCardProps {
-  players: PlayerData[];
+  players: GamePlayerData[];
   teams: TeamData[];
   query: PlayersPageQuery;
   errorMessage?: string | null;
@@ -43,8 +43,8 @@ interface ScoutingPlayerSearchCardProps {
   totalPlayers: number;
   pageSize: number;
   onFilterChange: (patch: Partial<PlayersPageQuery>) => void;
-  onBidPlayer?: (player: PlayerData) => void;
-  onOfferFreeAgent?: (player: PlayerData) => void;
+  onBidPlayer?: (player: GamePlayerData) => void;
+  onOfferFreeAgent?: (player: GamePlayerData) => void;
   onSelectPlayer?: (id: string) => void;
   onSelectTeam?: (id: string) => void;
   onSendScout: (playerId: string) => void;
@@ -76,7 +76,7 @@ export default function ScoutingPlayerSearchCard({
   const { t, i18n } = useTranslation();
   const [view, setView] = useListView();
 
-  const contextItemsFor = (player: PlayerData): ContextMenuItem[] => {
+  const contextItemsFor = (player: GamePlayerData): ContextMenuItem[] => {
     const isScouting = alreadyScoutingIds.has(player.id);
     const scoutState = isScouting
       ? "already-assigned"

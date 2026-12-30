@@ -4,7 +4,7 @@ import type { ContractHistoryRow } from "./PlayerProfile.contractHistory";
 export interface TimelineBar {
   key: string;
   clubName: string;
-  weeklyWage: number;
+  weeklyWage: ContractHistoryRow["weeklyWage"];
   /** Where it starts and how wide it is, in percent of the axis. */
   leftPct: number;
   widthPct: number;
