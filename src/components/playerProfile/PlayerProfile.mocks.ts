@@ -92,7 +92,7 @@ export const reactI18nextMock = {
       }
       if (key === "common.viewTeam") return "View team";
       if (key === "common.freeAgent") return "Free Agent";
-      if (key === "common.unknown") return "Unknown";
+      if (key === "common.unknownClub") return "Unknown club";
       if (key === "finances.perWeekSuffix") return "/wk";
       if (key === "finances.perYearSuffix") return "/yr";
       if (key === "finances.marketValue") return "Market Value";

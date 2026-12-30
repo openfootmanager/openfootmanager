@@ -2,10 +2,9 @@ import { ArrowRightLeft, BadgeEuro, CalendarDays, Percent } from "lucide-react";
 import type { TOptions } from "i18next";
 
 import { formatDate } from "../../lib/dateFormatting";
-import { formatExactMoney } from "../../lib/helpers";
+import { formatExactMoney, getTeamName } from "../../lib/helpers";
 import type { ActiveLoanData, TeamData } from "../../store/gameStore";
 import { Card, CardBody } from "../ui";
-import { getPlayerTeamName } from "./PlayerProfile.helpers";
 
 type TranslateFn = (key: string, options?: TOptions) => string;
 
@@ -24,12 +23,8 @@ export default function PlayerProfileLoanStatusBanner({
   language,
   t,
 }: PlayerProfileLoanStatusBannerProps) {
-  const labels = {
-    freeAgent: t("common.freeAgent"),
-    unknown: t("common.unknown"),
-  };
-  const parentTeamName = getPlayerTeamName(teams, loan.parent_team_id, labels);
-  const loanTeamName = getPlayerTeamName(teams, loan.loan_team_id, labels);
+  const parentTeamName = getTeamName(teams, loan.parent_team_id, t);
+  const loanTeamName = getTeamName(teams, loan.loan_team_id, t);
   const relationship =
     managerTeamId === loan.parent_team_id
       ? t("playerProfile.loanedOutTo", { team: loanTeamName })

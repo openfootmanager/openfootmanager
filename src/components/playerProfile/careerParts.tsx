@@ -16,7 +16,7 @@ export const seasonLabel = (season: number) => `${season}/${String(season + 1).s
  * names. A kind the career has no line for (a renewal, a loan's return) never reaches here.
  */
 function moveText(line: CareerMoveLine, t: TranslateFn): string {
-  const unknown = t("common.unknown");
+  const unknown = t("common.unknownClub");
   const from = line.from_club_name ?? unknown;
   const to = line.to_club_name ?? unknown;
   const kinds: Partial<Record<PlayerMovementKind, string>> = {

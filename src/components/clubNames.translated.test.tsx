@@ -10,6 +10,7 @@ import { createStaff, setListView } from "../test-utils/staffFixtures";
 import DashboardMatchConfirmModal from "./dashboard/DashboardMatchConfirmModal";
 import DashboardSearch from "./dashboard/DashboardSearch";
 import HomeLatestNewsCard from "./home/HomeLatestNewsCard";
+import HomeRecentResultsCard from "./home/HomeRecentResultsCard";
 import JobOpportunitiesCard from "./home/JobOpportunitiesCard";
 import NextMatchDisplay from "./NextMatchDisplay";
 import ScheduleTab from "./schedule/ScheduleTab";
@@ -219,6 +220,30 @@ const PAGES: Page[] = [
           ]}
           teams={teams}
           lang="ru"
+        />,
+      );
+    },
+  },
+  {
+    page: "the recent results",
+    show: () => {
+      render(
+        <HomeRecentResultsCard
+          recentResults={[
+            {
+              fixture: {
+                ...fixture,
+                status: "Completed",
+                result: { home_goals: 2, away_goals: 1, home_scorers: [], away_scorers: [] },
+              },
+              isHome: true,
+              myGoals: 2,
+              opponentGoals: 1,
+              opponentId: GONE,
+              resultCode: "W",
+            },
+          ]}
+          teams={teams}
         />,
       );
     },
