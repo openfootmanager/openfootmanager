@@ -429,7 +429,7 @@ A developer tool for tuning the match engine: the `/sim-lab` page. It builds syn
 
 | Command | Parameters | Returns | Description |
 |---------|-----------|---------|-------------|
-| `run_sim_batch` | config | `SimBatchResults` | Play 1 to 100,000 matches between two synthetic teams of the given ratings, styles and formations, with optional engine probability overrides, and return aggregate statistics. The same seed gives the same results |
+| `run_sim_batch` | config | `SimBatchResults` | Play 1 to 100,000 matches between two synthetic teams of the given ratings, styles and formations, with optional engine probability overrides, and return aggregate statistics including the actual seed as a decimal string. A missing or null seed requests a fresh seed; submit the returned string with the same config to reproduce the match statistics. Legacy numeric seed requests remain accepted |
 | `run_single_seeded_match` | seed, home_style, away_style, home_formation, away_formation, home_rating, away_rating | `SingleMatchResult` | Play one seeded match with the default engine settings and return its score, possession, shots, cards, corners and fouls |
 
 ### Settings Commands
@@ -448,7 +448,7 @@ A developer tool for tuning the match engine: the `/sim-lab` page. It builds syn
 | `upload_report_bundle` | request (`snapshotId`, `reportText`, `fields`, `includeSave`, `consent`, `screenshotPaths`, `packagePaths`) | `UploadReceipt` | With consent, build the previewed bundle privately and send it to OFMHub as multipart ([contract](api/bug-reports.md)); a retry with the same request resends the first build's bytes; records the reference. Rejects with `{kind, key, retry_after_seconds}` |
 | `discard_prepared_report` | snapshot_id (optional) | — | The report dialog is gone: remove the held build (which may contain the save) and the snapshot it previewed, if still held. A stale `ofm-upload-*` folder in the cache dir is also swept at startup |
 | `list_submitted_reports` | — | `Vec<SubmittedReport>` | Reference codes from `reports.json`, newest first |
-| `crash_notice` | — | `Option<CrashNotice>` | When the last session crashed (time and version only), until the player answers the launch prompt |
+| `crash_notice` | — | `Option<CrashNotice>` | When the last session crashed: time, version, and the start of the panic message through the report bundle's redactor (it prefills the report; the prompt shows only time and version). Offered until the player answers the launch prompt |
 | `dismiss_crash_notice` | — | — | The launch crash prompt was answered; not offered again this launch |
 | `channel_save_copy_offer` | — | `Option<ChannelSaveCopyOffer>` | Once: the other build's saves this build can open, plus those left behind (newer or unreadable), and which build they are in. `None` once answered, when there is nothing to offer, or on a nightly that already has saves (#583) |
 | `channel_save_copy_plan` | — | `Option<ChannelSaveCopyOffer>` | Settings: the other build's saves this build can open and those it leaves behind, whatever the first-launch answer was (#1482). `None` on stable until a nightly has run here |

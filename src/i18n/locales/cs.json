@@ -2051,6 +2051,8 @@
     "teamStyle": "Týmový styl"
   },
   "simLab": {
+    "batchSeed": "Počáteční hodnota dávky",
+    "invalidSeed": "Zadejte celé číslo od 0 do 18446744073709551615 nebo nechte pole prázdné.",
     "simulatingGames": "Simulace zápasů: {{games}}"
   },
   "settings": {
@@ -4776,7 +4778,8 @@
     "title": "Hra se neočekávaně ukončila",
     "body": "Vaše poslední hraní skončilo pádem hry. Nahlášení nám pomůže chybu opravit — než cokoli opustí váš počítač, uvidíte vše, co by se odeslalo.",
     "report": "Nahlásit",
-    "notNow": "Teď ne"
+    "notNow": "Teď ne",
+    "prefill": "Hra se {{date}} nečekaně ukončila (verze {{version}}). Chyba: {{message}}"
   },
   "stableSaveCopy": {
     "title": "Převést kariéry ze stabilní verze?",

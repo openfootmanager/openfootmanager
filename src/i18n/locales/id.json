@@ -2051,6 +2051,8 @@
     "teamStyle": "Gaya Tim"
   },
   "simLab": {
+    "batchSeed": "Nilai awal rangkaian simulasi",
+    "invalidSeed": "Masukkan bilangan bulat dari 0 hingga 18446744073709551615 atau kosongkan kolom ini.",
     "simulatingGames": "Simulasi pertandingan: {{games}}"
   },
   "settings": {
@@ -4776,7 +4778,8 @@
     "title": "Game tertutup secara tiba-tiba",
     "body": "Sesi terakhirmu berakhir dengan crash. Melaporkannya membantu kami memperbaikinya — kamu akan melihat semua yang akan dikirim sebelum apa pun keluar dari komputermu.",
     "report": "Laporkan",
-    "notNow": "Nanti saja"
+    "notNow": "Nanti saja",
+    "prefill": "Game tertutup secara tak terduga pada {{date}} (versi {{version}}). Kesalahannya: {{message}}"
   },
   "stableSaveCopy": {
     "title": "Bawa kariermu dari versi stabil?",

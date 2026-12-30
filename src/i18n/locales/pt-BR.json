@@ -2051,6 +2051,8 @@
     "teamStyle": "Estilo de jogo"
   },
   "simLab": {
+    "batchSeed": "Semente do lote",
+    "invalidSeed": "Digite um número inteiro de 0 a 18446744073709551615 ou deixe o campo em branco.",
     "simulatingGames": "Simulando jogos: {{games}}"
   },
   "settings": {
@@ -4776,7 +4778,8 @@
     "title": "O jogo fechou inesperadamente",
     "body": "Sua última sessão terminou com uma falha. Relatá-la nos ajuda a corrigi-la — você verá tudo o que seria enviado antes que algo saia do seu computador.",
     "report": "Relatar",
-    "notNow": "Agora não"
+    "notNow": "Agora não",
+    "prefill": "O jogo fechou inesperadamente em {{date}} (versão {{version}}). O erro foi: {{message}}"
   },
   "stableSaveCopy": {
     "title": "Trazer suas carreiras da versão estável?",
