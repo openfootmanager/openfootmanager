@@ -596,7 +596,7 @@ mod tests {
         apply_press_conference(&mut game, &[answer("mood", "confident", "")]).unwrap();
 
         assert_eq!(game.news.len(), 1);
-        assert_eq!(game.news[0].id, "press_conf_2026-03-14");
+        assert_eq!(game.news[0].id, "press_conf_team1_fix1");
     }
 
     /// Nothing may be half-applied: `update_game` cannot roll back, so a rejected conference has
@@ -632,7 +632,7 @@ mod tests {
     fn an_absurd_number_of_answers_saturates_instead_of_overflowing() {
         let mut game = game_after_a_match();
         let answers: Vec<PressConferenceAnswer> = (0..20_000)
-            .map(|_| answer("mood", "confident", ""))
+            .map(|question| answer(&format!("q{question}"), "confident", ""))
             .collect();
 
         let outcome = apply_press_conference(&mut game, &answers)
@@ -663,17 +663,33 @@ mod tests {
         );
     }
 
-    /// The guard is keyed on the game date, so advancing the clock allows another one.
+    /// Given an agent that has spoken about its club's latest match
+    /// When a day passes without a match and it submits the same answers again
+    /// Then the tool refuses, files no article and moves no morale
     #[test]
-    fn the_next_day_allows_another_conference() {
-        let mut game = game_after_a_match();
-        apply_press_conference(&mut game, &[answer("mood", "confident", "")]).unwrap();
+    fn the_tool_holds_one_conference_about_a_match_whatever_the_day() {
+        let state = ofm_core::state::StateManager::new();
+        state.set_game(game_after_a_match());
+        let answers = [answer("mood", "confident", "")];
+        press_conference_on(&state, &answers).expect("the first conference");
+        state.update_game(|game| game.clock.advance_days(1));
+        let left = || {
+            state
+                .get_game(|game| {
+                    let morale: Vec<u8> = game.players.iter().map(|p| p.morale).collect();
+                    (morale, game.news.len())
+                })
+                .expect("a game")
+        };
+        let before = left();
 
-        game.clock.current_date = chrono::Utc.with_ymd_and_hms(2026, 3, 15, 12, 0, 0).unwrap();
-        apply_press_conference(&mut game, &[answer("mood", "confident", "")])
-            .expect("a new day is a new conference");
+        let refused = press_conference_on(&state, &answers).map(|_| ());
 
-        assert_eq!(game.news.len(), 2);
+        assert_eq!(
+            refused,
+            Err("be.error.liveMatch.pressConferenceAlreadyHeld".to_string())
+        );
+        assert_eq!(left(), before);
     }
 
     /// Covers the write-back, not just the arithmetic. Every other test here drives
@@ -734,6 +750,17 @@ mod tests {
             response_text_params: Default::default(),
             player_id: String::new(),
         }
+    }
+
+    /// One answer to each of as many questions, with these texts.
+    fn quotes(texts: &[&str]) -> Vec<PressConferenceAnswer> {
+        (0..)
+            .zip(texts)
+            .map(|(question, text)| PressConferenceAnswer {
+                question_id: format!("q{question}"),
+                ..quoted(text)
+            })
+            .collect()
     }
 
     fn body_key_of(game: &ofm_core::game::Game) -> String {
@@ -839,11 +866,7 @@ mod tests {
     fn the_article_keeps_every_quote_given() {
         let mut game = game_after_a_match();
 
-        apply_press_conference(
-            &mut game,
-            &[quoted("First."), quoted(""), quoted("Second.")],
-        )
-        .unwrap();
+        apply_press_conference(&mut game, &quotes(&["First.", "", "Second."])).unwrap();
 
         let stored = &game.news[0].i18n_params["quotesData"];
         let quotes: serde_json::Value = serde_json::from_str(stored).expect("a list of quotes");
@@ -865,7 +888,7 @@ mod tests {
         assert_eq!(body_key_of(&one), "be.news.pressConference.bodySingle");
 
         let mut many = game_after_a_match();
-        apply_press_conference(&mut many, &[quoted("First."), quoted("Second.")]).unwrap();
+        apply_press_conference(&mut many, &quotes(&["First.", "Second."])).unwrap();
         assert_eq!(body_key_of(&many), "be.news.pressConference.bodyMultiple");
     }
 
@@ -873,7 +896,7 @@ mod tests {
     fn the_article_quotes_the_first_answer_given() {
         let mut game = game_after_a_match();
 
-        apply_press_conference(&mut game, &[quoted("First."), quoted("Second.")]).unwrap();
+        apply_press_conference(&mut game, &quotes(&["First.", "Second."])).unwrap();
 
         assert_eq!(
             game.news[0].i18n_params.get("quote").map(String::as_str),

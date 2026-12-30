@@ -2998,7 +2998,8 @@
         "playerAlreadySubstitutedOff": "该球员已经被换下",
         "playerNotOnBench": "球员不在替补席上",
         "playerNotInStartingXi": "球员不在首发阵容中",
-        "pressConferenceAlreadyHeld": "今天你已经召开过新闻发布会了",
+        "pressConferenceAlreadyHeld": "你已经就这场比赛召开过新闻发布会了",
+        "pressQuestionAnsweredTwice": "新闻发布会上的每个问题只能回答一次",
         "noCompletedMatch": "未找到你的球队已完成的比赛"
       },
       "teamTalk": {

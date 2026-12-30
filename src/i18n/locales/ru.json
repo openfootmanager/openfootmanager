@@ -3033,7 +3033,8 @@
         "playerAlreadySubstitutedOff": "Игрок уже заменен",
         "playerNotOnBench": "Игрок не на скамейке запасных",
         "playerNotInStartingXi": "Игрок не в стартовом составе",
-        "pressConferenceAlreadyHeld": "Вы уже провели пресс-конференцию сегодня",
+        "pressConferenceAlreadyHeld": "Вы уже провели пресс-конференцию об этом матче",
+        "pressQuestionAnsweredTwice": "На каждый вопрос пресс-конференции можно ответить только один раз",
         "noCompletedMatch": "Для вашей команды не найдено сыгранных матчей"
       },
       "teamTalk": {
