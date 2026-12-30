@@ -556,8 +556,10 @@ While a live-match session exists, `game_save`, `time_advance`,
 with the backend key `be.error.liveMatch.inProgress`. Save-on-exit also refuses
 before clearing the game (`game_exit` and Tauri `exit_to_menu`). The game,
 fixtures, clock and existing session stay unchanged, and saving writes no files. Finish the
-current match with `match_finish` before saving, advancing or applying for a job. A completed
-snapshot still counts as a live session until `match_finish` applies its result.
+current match with `match_finish` before saving, advancing or applying for a job.
+`inbox_resolve_action` returns the same error if you accept a job offer during a match.
+The offer stays unanswered. You can decline it or answer other messages during the match.
+A completed snapshot still counts as a live session until `match_finish` applies its result.
 Autosave follows a successful day advance and therefore cannot run during the
 refused advance. This application rule also applies to the corresponding Tauri
-save, advance, skip, season, job application and match commands.
+save, advance, skip, season, job application, inbox and match commands.

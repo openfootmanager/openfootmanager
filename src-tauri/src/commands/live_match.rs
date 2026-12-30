@@ -2323,12 +2323,7 @@ mod tests {
         state
     }
 
-    /// Given I have no club and am watching a league match
-    /// When I apply to a club with a cup tie today
-    /// Then I must finish first and both the career and the open match stay unchanged.
-    #[test]
-    fn applying_during_a_match_leaves_the_game_and_match_unchanged() {
-        let state = watching_a_league_match_without_a_club();
+    fn assert_job_refused_without_changes(state: &StateManager, attempt: impl FnOnce() -> String) {
         // Even the revision must stay put. Entering the write would raise it.
         let game = || {
             state
@@ -2354,15 +2349,25 @@ mod tests {
         let watched = open_match();
         assert_eq!(before["manager"]["team_id"], serde_json::Value::Null);
 
-        let refused = crate::commands::jobs::apply_for_job_internal(
-            &state,
-            ofm_core::state::Career::Token(2),
-            "team1",
-        );
-
-        assert_eq!(refused.unwrap_err(), "be.error.liveMatch.inProgress");
+        assert_eq!(attempt(), "be.error.liveMatch.inProgress");
         assert_eq!(game(), before);
         assert_eq!(open_match(), watched);
+    }
+
+    /// Given I have no club and am watching a league match
+    /// When I apply to a club with a cup tie today
+    /// Then I must finish first and both the career and the open match stay unchanged.
+    #[test]
+    fn applying_during_a_match_leaves_the_game_and_match_unchanged() {
+        let state = watching_a_league_match_without_a_club();
+        assert_job_refused_without_changes(&state, || {
+            crate::commands::jobs::apply_for_job_internal(
+                &state,
+                ofm_core::state::Career::Token(2),
+                "team1",
+            )
+            .unwrap_err()
+        });
     }
 
     /// Given I had to finish watching a match before I could apply
@@ -2388,6 +2393,153 @@ mod tests {
         assert_eq!(applied.outcome, JobApplicationOutcome::Hired);
         assert_eq!(app.game().manager.team_id.as_deref(), Some("team1"));
         assert_eq!(app.changes_announced(), changes + 1);
+    }
+
+    const JOB_OFFER: &str = "job_offer_team1_2025-06-15";
+    const JOB_ACTION: &str = "respond_team1";
+
+    fn watching_with_a_job_offer() -> StateManager {
+        let state = watching_a_league_match_without_a_club();
+        state
+            .update_game(|game| {
+                // Only the cup club is within reach. Ask it to send a real offer.
+                for team in &mut game.teams[1..] {
+                    team.reputation = 950;
+                }
+                game.days_since_last_job_offer = Some(10);
+                ofm_core::job_offers::check_job_offers(game);
+                let offer = game.messages.iter().find(|m| m.id == JOB_OFFER).unwrap();
+                assert!(!offer.actions[0].resolved);
+            })
+            .unwrap();
+        state
+    }
+
+    fn answer_job_offer(state: &StateManager, answer: &str) -> Result<serde_json::Value, String> {
+        crate::commands::messages::resolve_message_action_internal(
+            state,
+            ofm_core::state::Career::Token(2),
+            JOB_OFFER,
+            JOB_ACTION,
+            Some(answer),
+        )
+    }
+
+    /// Given an unanswered job offer while I watch a league match
+    /// When I accept it from the inbox
+    /// Then the refusal leaves the offer, game and open match unchanged.
+    #[test]
+    fn accepting_a_job_during_a_match_leaves_the_offer_and_match_unchanged() {
+        let state = watching_with_a_job_offer();
+        assert_job_refused_without_changes(&state, || {
+            answer_job_offer(&state, "accept").unwrap_err()
+        });
+    }
+
+    /// Given the inbox tool refused a job while a match was open
+    /// When I finish the match and accept the same offer
+    /// Then I take charge of the club and only the successful reply announces a change.
+    #[cfg(feature = "mcp")]
+    #[test]
+    fn the_inbox_tool_can_accept_the_same_offer_after_match_finish() {
+        use crate::mcp_server::tools_impl::{
+            inbox::inbox_resolve_action, live_match::match_finish, testkit::McpTestApp,
+        };
+
+        let app = McpTestApp::new(watching_with_a_job_offer());
+        let accept = || {
+            inbox_resolve_action(
+                app.ctx.clone(),
+                JOB_OFFER.into(),
+                JOB_ACTION.into(),
+                Some("accept".into()),
+            )
+        };
+        assert_eq!(accept().unwrap_err(), "be.error.liveMatch.inProgress");
+        assert_eq!(app.changes_announced(), 0);
+
+        match_finish(app.ctx.clone()).expect("finish the watched match");
+        let changes = app.changes_announced();
+        accept().expect("the same offer is still open");
+
+        let game = app.game();
+        assert_eq!(game.manager.team_id.as_deref(), Some("team1"));
+        let offer = game.messages.iter().find(|m| m.id == JOB_OFFER).unwrap();
+        assert!(offer.actions[0].resolved);
+        assert_eq!(app.changes_announced(), changes + 1);
+    }
+
+    /// Given a job offer and an open match
+    /// When I decline the offer
+    /// Then the offer is answered and I keep watching without a club.
+    #[test]
+    fn declining_a_job_offer_still_works_during_a_match() {
+        let state = watching_with_a_job_offer();
+
+        let reply = answer_job_offer(&state, "decline").unwrap();
+
+        assert_eq!(reply["effect_i18n_key"], "be.msg.jobOffer.effects.declined");
+        state
+            .get_game(|game| {
+                assert!(game.manager.team_id.is_none());
+                let offer = game.messages.iter().find(|m| m.id == JOB_OFFER).unwrap();
+                assert!(offer.actions[0].resolved);
+            })
+            .unwrap();
+        assert_eq!(state.take_live_match().unwrap().fixture_id, "fix2");
+    }
+
+    /// Given a job offer dated tomorrow and a match today
+    /// When I try to accept it early
+    /// Then the match refusal cannot reveal a hidden offer.
+    #[test]
+    fn a_future_job_offer_stays_hidden_during_a_match() {
+        let state = watching_with_a_job_offer();
+        state
+            .update_game(|game| {
+                let offer = game
+                    .messages
+                    .iter_mut()
+                    .find(|m| m.id == JOB_OFFER)
+                    .unwrap();
+                offer.date = "2025-06-16".into();
+            })
+            .unwrap();
+
+        let refused = answer_job_offer(&state, "accept");
+
+        assert_eq!(refused.unwrap_err(), "be.error.actionNotFound");
+    }
+
+    /// Given a sponsor offer with the same accept option as a job
+    /// When I accept it during a match
+    /// Then my club signs the deal.
+    #[test]
+    fn a_sponsor_offer_can_still_be_accepted_during_a_match() {
+        let state = waiting_match_of_a_natural_442();
+        let mut offer = crate::commands::messages::tests::choice_message(
+            "sponsor_2025-06-15",
+            &["accept", "decline"],
+        );
+        offer.date = "2025-06-15".into();
+        offer.i18n_params.insert("sponsor".into(), "Acme".into());
+        state.update_game(|game| game.messages.push(offer)).unwrap();
+
+        crate::commands::messages::resolve_message_action_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            "sponsor_2025-06-15",
+            "action-sponsor_2025-06-15",
+            Some("accept"),
+        )
+        .expect("sign the sponsor deal");
+
+        state
+            .get_game(|game| {
+                let deal = game.teams[0].sponsorship.as_ref().unwrap();
+                assert_eq!(deal.sponsor_name, "Acme");
+            })
+            .unwrap();
     }
 
     // Regression: MCP match_start called start_live_match directly, which

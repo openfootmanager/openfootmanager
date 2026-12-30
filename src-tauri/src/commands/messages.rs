@@ -6,7 +6,7 @@ use tauri::State;
 
 use domain::message::{ActionType, InboxMessage};
 use ofm_core::inbox_archive::{ArchiveCursor, ArchivedMessagesPage};
-use ofm_core::state::{Career, StateManager};
+use ofm_core::state::{Career, StateManager, NO_ACTIVE_GAME_ERROR};
 
 // These commands only ever touch the inbox, so they mutate the game in place
 // (no upfront whole-world clone) and return just the updated message list. The
@@ -184,6 +184,36 @@ pub fn resolve_message_action(
     )
 }
 
+fn validate_reply(
+    game: &ofm_core::game::Game,
+    message_id: &str,
+    action_id: &str,
+    option_id: Option<&str>,
+) -> Result<(), String> {
+    // A guessed ID must give the same answer for future mail as for missing mail.
+    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let action = game
+        .messages
+        .iter()
+        .find(|message| {
+            message.id == message_id
+                && ofm_core::slices::inbox::message_is_visible(&message.date, &today)
+        })
+        .and_then(|message| message.actions.iter().find(|action| action.id == action_id))
+        .ok_or("be.error.actionNotFound")?;
+    if action.resolved {
+        return Err("be.error.actionAlreadyResolved".to_string());
+    }
+    // An absent or unknown option must not close a choice without applying its effect.
+    if let ActionType::ChooseOption { options } = &action.action_type {
+        let offered = option_id.is_some_and(|id| options.iter().any(|option| option.id == id));
+        if !offered {
+            return Err("be.error.actionOptionRequired".to_string());
+        }
+    }
+    Ok(())
+}
+
 pub fn resolve_message_action_internal(
     state: &StateManager,
     career: Career,
@@ -195,49 +225,26 @@ pub fn resolve_message_action_internal(
         "[cmd] resolve_message_action: msg={}, action={}, option={:?}",
         message_id, action_id, option_id
     );
-    // Mutate under the game lock (update_game) so a concurrent GUI/MCP write
-    // between read and write-back is not silently discarded.
+    // Only these two immutable request fields can route a reply to a hire. A change to the
+    // inbox cannot turn an unguarded reply into an acceptance.
+    let operation =
+        if option_id == Some("accept") && ofm_core::job_offers::is_job_offer_id(message_id) {
+            // Reject hidden or answered offers first. Release the game lock before taking the
+            // operation lock, then check the reply again in case the offer changed while waiting.
+            state
+                .get_game(|game| {
+                    career.check(game)?;
+                    validate_reply(game, message_id, action_id, option_id)
+                })
+                .ok_or(NO_ACTIVE_GAME_ERROR)??;
+            Some(crate::application::live_session::idle_operation(state)?)
+        } else {
+            None
+        };
+
     let (game, effect, effect_i18n_key, effect_i18n_params) =
-        state.update_game_for(career, |game| {
-            // A message the player cannot see yet cannot be acted on. The inbox
-            // list already hides future-dated mail, but this takes an id from the
-            // caller — an MCP agent can name one the list never showed it. The
-            // guard belongs here rather than in the MCP tool so the GUI obeys the
-            // same rule through the same door.
-            let today = game.clock.current_date.format("%Y-%m-%d").to_string();
-            // A message that is not in the inbox, or not there for the player yet, is refused with one
-            // and the same answer: an agent must not learn that a future message exists. No handler
-            // runs for it. (A sponsor handler, say, needs neither the message nor the action, and
-            // would sign a deal from its fallback amount for a message that was deleted.)
-            let Some(message) = game.messages.iter().find(|message| {
-                message.id == message_id
-                    && ofm_core::slices::inbox::message_is_visible(&message.date, &today)
-            }) else {
-                return Err("be.error.actionNotFound".to_string());
-            };
-            // An action answers once, and only an action the message has. Every handler below applies
-            // its effect (a morale hit, a signed sponsor) before it marks the action resolved, so a
-            // second answer would apply it again; the refusals here cover all of them, for the GUI and
-            // for an MCP agent alike.
-            match message.actions.iter().find(|action| action.id == action_id) {
-                None => return Err("be.error.actionNotFound".to_string()),
-                Some(action) if action.resolved => {
-                    return Err("be.error.actionAlreadyResolved".to_string());
-                }
-                // A choice is answered by one of its own options. With none, the plain branch would close
-                // it without signing, declining or applying anything and a later valid answer would
-                // find it resolved; with an option it does not offer, every handler would ignore it and
-                // the call would succeed having done nothing.
-                Some(action) => {
-                    if let ActionType::ChooseOption { options } = &action.action_type {
-                        let offered = option_id
-                            .is_some_and(|id| options.iter().any(|option| option.id == id));
-                        if !offered {
-                            return Err("be.error.actionOptionRequired".to_string());
-                        }
-                    }
-                }
-            }
+        state.update_game_for(career, |game| -> Result<_, String> {
+            validate_reply(game, message_id, action_id, option_id)?;
             // Try to apply player conversation or random event response
             let (effect, effect_i18n_key, effect_i18n_params) = if let Some(opt) = option_id {
                 // Try player events first, then random events
@@ -293,6 +300,7 @@ pub fn resolve_message_action_internal(
             };
             Ok((game.clone(), effect, effect_i18n_key, effect_i18n_params))
         })??;
+    drop(operation);
 
     Ok(serde_json::json!({
         "game": game,
@@ -303,7 +311,7 @@ pub fn resolve_message_action_internal(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::{
         clear_old_messages_internal, delete_message_internal, delete_messages_internal,
         get_archived_messages_internal, mark_all_messages_read_internal,
@@ -989,7 +997,7 @@ mod tests {
     }
 
     /// A message with one choose-an-option action, as a player event or a sponsor offer carries.
-    fn choice_message(id: &str, options: &[&str]) -> InboxMessage {
+    pub(crate) fn choice_message(id: &str, options: &[&str]) -> InboxMessage {
         let mut message = actionable_message(id, "2026-08-20");
         message.actions[0].action_type = ActionType::ChooseOption {
             options: options
