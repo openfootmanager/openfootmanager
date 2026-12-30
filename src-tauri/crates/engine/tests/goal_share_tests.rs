@@ -125,29 +125,55 @@ fn midfielders_and_defenders_score_in_the_instant_engine_too() {
     assert_every_line_scores(&shares(&side, &instant_goals(&side)));
 }
 
+/// The goalkeeper is on the pitch and none of the goals is his.
+fn assert_no_goalkeeper_scores(shares: &HashMap<String, f64>) {
+    assert!(!shares.contains_key("Goalkeeper"), "{shares:?}");
+}
+
 /// Given a side with outfield players on the pitch,
-/// When it shoots in open play,
+/// When it shoots in open play in the live engine,
 /// Then its goalkeeper never scores.
 #[test]
 fn a_goalkeeper_does_not_score_in_open_play() {
     let side = side_in("h", "4-4-2", 4, 4);
-    let shares = shares(&side, &live_goals(&side));
-    assert!(!shares.contains_key("Goalkeeper"), "{shares:?}");
+    assert_no_goalkeeper_scores(&shares(&side, &live_goals(&side)));
 }
 
-/// Given a side whose midfielders both score and assist,
-/// When its open-play goals are counted over many matches,
-/// Then each goal has an assist, a midfielder's too, and nobody is given it for his own goal.
+/// Given a side with outfield players on the pitch,
+/// When it shoots in open play in the instant engine,
+/// Then its goalkeeper never scores.
 #[test]
-fn nobody_assists_his_own_goal() {
-    let side = side_in("h", "4-5-1", 4, 5);
-    let goals = live_goals(&side);
+fn a_goalkeeper_does_not_score_in_the_instant_engine_either() {
+    let side = side_in("h", "4-4-2", 4, 4);
+    assert_no_goalkeeper_scores(&shares(&side, &instant_goals(&side)));
+}
+
+/// Every goal has an assist, a midfielder's too, and none is the scorer's own.
+fn assert_somebody_else_assists(side: &TeamData, goals: &[(String, String)]) {
     assert!(
-        shares(&side, &goals)["Midfielder"] > 0.0,
+        shares(side, goals)["Midfielder"] > 0.0,
         "no midfielder scored"
     );
     let unassisted = goals.iter().filter(|(_, from)| from.is_empty()).count();
     assert_eq!(unassisted, 0, "of {} goals", goals.len());
     let own_assists = goals.iter().filter(|(by, from)| by == from).count();
     assert_eq!(own_assists, 0, "of {} goals", goals.len());
+}
+
+/// Given a side whose midfielders both score and assist,
+/// When its open-play goals are counted over many matches of the live engine,
+/// Then each goal has an assist, and nobody is given it for his own goal.
+#[test]
+fn nobody_assists_his_own_goal() {
+    let side = side_in("h", "4-5-1", 4, 5);
+    assert_somebody_else_assists(&side, &live_goals(&side));
+}
+
+/// Given a side whose midfielders both score and assist,
+/// When its open-play goals are counted over many matches of the instant engine,
+/// Then each goal has an assist, and nobody is given it for his own goal.
+#[test]
+fn nobody_assists_his_own_goal_in_the_instant_engine_either() {
+    let side = side_in("h", "4-5-1", 4, 5);
+    assert_somebody_else_assists(&side, &instant_goals(&side));
 }
