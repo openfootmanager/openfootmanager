@@ -68,9 +68,9 @@ impl TrainingSquads {
 
 /// One match calls for a taper for the starters. With two, even a reserve
 /// may be needed. Low always lets the manager ease off for the whole squad.
+/// An injured player doesn't train, so the setting never reaches him.
 pub(super) fn trains_at_high(player: &Player, plan: &TeamTrainingPlan) -> bool {
-    player.injury.is_none()
-        && f64::from(player.condition) > HIGH_INTENSITY_MIN
+    f64::from(player.condition) > HIGH_INTENSITY_MIN
         && plan.intensity != TrainingIntensity::Low
         && plan.taper != Some(Taper::Congested)
         && !plan.starters.contains(&player.id)
