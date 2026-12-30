@@ -102,6 +102,12 @@ pub struct MovementLedger {
 }
 
 impl MovementLedger {
+    /// Consume a copy for projection without copying each recorded agreement a second time.
+    /// Staged terms have no entry and are read from the player before this.
+    pub fn into_entries(self) -> Vec<PlayerMovementEntry> {
+        self.entries
+    }
+
     /// Rebuild a ledger from a save: its entries, plus the contract columns the save
     /// has always had. The columns matter only when the entries hold no contract
     /// (a save from before the ledger): then they describe a contract that still has

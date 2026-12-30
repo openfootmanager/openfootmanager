@@ -110,7 +110,7 @@ export default function PlayerProfileContractHistoryCard({
                     </td>
                     {showsWages ? (
                       <td className="py-2 text-right align-top font-semibold tabular-nums text-fg">
-                        {formatPlayerWage(row.weeklyWage)}
+                        {row.weeklyWage === null ? "–" : formatPlayerWage(row.weeklyWage)}
                       </td>
                     ) : null}
                   </tr>

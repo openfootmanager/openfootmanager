@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import type { InvokeArgs } from "@tauri-apps/api/core";
-import type { GameStateData, PlayerData } from "../../store/gameStore";
+import type { GamePlayerData, GameStateData, PlayerData } from "../../store/gameStore";
 import PlayerProfile from "./PlayerProfile";
 import { i18nReady } from "../../i18n";
 import {
@@ -199,6 +199,55 @@ describe("PlayerProfile shows only what the club knows", () => {
         career_token: (gameState.career_token ?? 0) + 1,
       })),
     ).toEqual([true, true]);
+  });
+
+  /**
+   * Given an open profile whose wage is only available as a scout's estimate
+   * When a renewal arrives on the same date without either wage
+   * Then the profile asks for a fresh estimate.
+   */
+  it("refreshes a scouted wage after a same-day renewal", () => {
+    const source = rival();
+    const game = createGameState(source);
+    const player: GamePlayerData = {
+      ...source,
+      wage: null,
+      attributes: null,
+      ovr: null,
+      movement_history: [],
+    };
+    knowledge.current = {
+      [player.id]: { kind: "scouted", scouted_on: "2026-09-01", current: true },
+    };
+    wages.current = { [player.id]: { kind: "approximate", weekly: 16_000 } };
+    const profile = (row: GamePlayerData) => (
+      <PlayerProfile
+        player={row}
+        gameState={{ ...game, players: [row] }}
+        isOwnClub={false}
+        onGameUpdate={vi.fn()}
+      />
+    );
+    const { rerender } = render(profile(player));
+    const before = wages.revisions[wages.revisions.length - 1];
+    expect(before).toBeDefined();
+    expect(contractWageValue()).toBe("about €16,000/wk");
+
+    rerender(
+      profile({
+        ...player,
+        contract_end: "2030-06-30",
+        movement_history: [
+          {
+            date: "2026-09-15",
+            kind: "renewal",
+            contract: { source: "renewal", start: "2026-09-15", end: "2030-06-30" },
+          },
+        ],
+      }),
+    );
+
+    expect(wages.revisions[wages.revisions.length - 1]).not.toBe(before);
   });
 
   // Condition 80, morale 75, a weekly wage of 12K (also on his contract in the movement history)
