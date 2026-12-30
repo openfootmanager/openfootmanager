@@ -260,9 +260,6 @@
     "viewAll": "Ver Todo",
     "noMessages": "Sin mensajes recientes.",
     "unreadMessages": "{{count}} mensaje(s) sin leer",
-    "playerMomentum": "Momento de Jugadores",
-    "inForm": "En Forma",
-    "lowMorale": "Moral Baja",
     "winningStreak": "¡Racha ganadora!",
     "losingStreak": "Racha perdedora",
     "unbeatenRun": "Racha invicta",
@@ -985,7 +982,6 @@
     "responsibilities": "Responsabilidades",
     "noSpecialRoles": "Sin roles especiales",
     "moraleLevels": {
-      "superb": "Soberbia",
       "veryGood": "Muy buena",
       "good": "Buena",
       "okay": "Correcta",

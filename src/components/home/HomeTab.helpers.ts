@@ -1,3 +1,4 @@
+import type { MoraleStatus } from "../../store/generated/MoraleStatus";
 import {
   getFixtureCompetitionName,
   getUserCompetition,
@@ -121,7 +122,10 @@ export function getLeagueDigestArticles(gameState: GameStateData): NewsArticle[]
     .slice(0, 2);
 }
 
-export function getHomeRosterOverview(roster: PlayerData[]): HomeRosterOverview {
+export function getHomeRosterOverview(
+  roster: PlayerData[],
+  bands: readonly MoraleStatus[],
+): HomeRosterOverview {
   const unavailablePlayers = roster
     .filter((player) => player.injury != null)
     .sort((leftPlayer, rightPlayer) => {
@@ -131,11 +135,11 @@ export function getHomeRosterOverview(roster: PlayerData[]): HomeRosterOverview 
       );
     });
   const hotPlayers = roster
-    .filter((player) => player.morale >= 80 && !player.injury)
+    .filter((player) => bands[player.morale]?.high && !player.injury)
     .sort((leftPlayer, rightPlayer) => rightPlayer.morale - leftPlayer.morale)
     .slice(0, 3);
   const coldPlayers = roster
-    .filter((player) => player.morale <= 40)
+    .filter((player) => bands[player.morale]?.low)
     .sort((leftPlayer, rightPlayer) => leftPlayer.morale - rightPlayer.morale)
     .slice(0, 3);
 

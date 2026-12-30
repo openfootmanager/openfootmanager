@@ -1,3 +1,4 @@
+import { useMoraleBands } from "../../hooks/useMoraleBands";
 import { useSquadFitness } from "../../hooks/useSquadFitness";
 import { clubOvrRevision, useClubOvr } from "../../hooks/useClubOvr";
 import type { GameStateData } from "../../store/gameStore";
@@ -82,7 +83,10 @@ export default function HomeTab({
         (p) => p.team_id === myTeam.id && isFirstTeamSquadPlayer(p),
       )
     : [];
-  const { coldPlayers, hotPlayers, unavailablePlayers } = getHomeRosterOverview(roster);
+  const { coldPlayers, hotPlayers, unavailablePlayers } = getHomeRosterOverview(
+    roster,
+    useMoraleBands(),
+  );
   // The backend's Club OVR (`club_rating`), the same number the club's card shows.
   const clubOvr = useClubOvr(myTeam?.id ?? null, clubOvrRevision(gameState, myTeam?.id ?? null));
   // Fitness is the backend's: injured players are not in the squad that can play.
@@ -332,7 +336,7 @@ export default function HomeTab({
             onNavigate={onNavigate}
           />
 
-          {/* Row 3: League Digest + Player Momentum */}
+          {/* Row 3: League Digest + Morale */}
           <div className={`grid grid-cols-1 gap-5 ${hasMomentum ? "md:grid-cols-2" : ""}`}>
             <HomeLeagueDigestCard
               articles={leagueDigestArticles}

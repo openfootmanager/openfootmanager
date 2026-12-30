@@ -250,9 +250,6 @@
     "viewAll": "Показать все",
     "noMessages": "Недавних сообщений нет.",
     "unreadMessages": "Непрочитанных сообщений: {{count}}",
-    "playerMomentum": "Динамика игроков",
-    "inForm": "В форме",
-    "lowMorale": "Низкий моральный дух",
     "winningStreak": "Серия побед!",
     "losingStreak": "Серия поражений",
     "unbeatenRun": "Серия без поражений",
@@ -985,7 +982,6 @@
     "responsibilities": "Обязанности",
     "noSpecialRoles": "Нет особых ролей",
     "moraleLevels": {
-      "superb": "Отлично",
       "veryGood": "Очень хорошо",
       "good": "Хорошо",
       "okay": "Нормально",

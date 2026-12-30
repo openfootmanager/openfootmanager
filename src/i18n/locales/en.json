@@ -250,9 +250,6 @@
     "viewAll": "View All",
     "noMessages": "No recent messages.",
     "unreadMessages": "{{count}} unread message(s)",
-    "playerMomentum": "Player Momentum",
-    "inForm": "In Form",
-    "lowMorale": "Low Morale",
     "winningStreak": "Winning streak!",
     "losingStreak": "Losing streak",
     "unbeatenRun": "Unbeaten run",
@@ -980,7 +977,6 @@
     "naturalFit": "Natural position",
     "adaptedFit": "Can play there",
     "moraleLevels": {
-      "superb": "Superb",
       "veryGood": "Very Good",
       "good": "Good",
       "okay": "Okay",

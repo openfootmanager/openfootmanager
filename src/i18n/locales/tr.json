@@ -250,9 +250,6 @@
     "viewAll": "Tümünü Gör",
     "noMessages": "Son mesaj yok.",
     "unreadMessages": "{{count}} okunmamış mesaj",
-    "playerMomentum": "Oyuncu Formu",
-    "inForm": "Formda",
-    "lowMorale": "Düşük moral",
     "winningStreak": "Galibiyet serisi",
     "losingStreak": "Mağlubiyet serisi",
     "unbeatenRun": "Yenilmezlik serisi",
@@ -980,7 +977,6 @@
     "naturalFit": "Doğal mevki",
     "adaptedFit": "Orada oynayabilir",
     "moraleLevels": {
-      "superb": "Muhteşem",
       "veryGood": "Çok İyi",
       "good": "İyi",
       "okay": "İdare Eder",

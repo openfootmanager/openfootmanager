@@ -250,9 +250,6 @@
     "viewAll": "Vedi tutto",
     "noMessages": "Nessun messaggio recente.",
     "unreadMessages": "{{count}} messaggio/i non letto/i",
-    "playerMomentum": "Momento giocatori",
-    "inForm": "In forma",
-    "lowMorale": "Morale basso",
     "winningStreak": "Serie di vittorie!",
     "losingStreak": "Serie negativa",
     "unbeatenRun": "Serie positiva",
@@ -1004,7 +1001,6 @@
     "responsibilities": "Responsabilità",
     "noSpecialRoles": "Nessun ruolo speciale",
     "moraleLevels": {
-      "superb": "Superbo",
       "veryGood": "Molto buono",
       "good": "Buono",
       "okay": "Discreto",

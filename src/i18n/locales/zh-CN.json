@@ -250,9 +250,6 @@
     "viewAll": "查看全部",
     "noMessages": "暂无近期消息。",
     "unreadMessages": "{{count}} 条未读消息",
-    "playerMomentum": "球员势头",
-    "inForm": "状态火热",
-    "lowMorale": "士气低落",
     "winningStreak": "连胜中！",
     "losingStreak": "连败中",
     "unbeatenRun": "不败纪录",
@@ -985,7 +982,6 @@
     "responsibilities": "职责",
     "noSpecialRoles": "没有特殊角色",
     "moraleLevels": {
-      "superb": "极佳",
       "veryGood": "很好",
       "good": "良好",
       "okay": "一般",

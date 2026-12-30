@@ -250,9 +250,6 @@
     "viewAll": "Lihat Semua",
     "noMessages": "Tidak ada pesan terbaru.",
     "unreadMessages": "{{count}} pesan belum dibaca",
-    "playerMomentum": "Momentum Pemain",
-    "inForm": "Dalam Performa",
-    "lowMorale": "Moral Rendah",
     "winningStreak": "Kemenangan beruntun!",
     "losingStreak": "Kekalahan beruntun",
     "unbeatenRun": "Tak terkalahkan",
@@ -980,7 +977,6 @@
     "naturalFit": "Posisi alami",
     "adaptedFit": "Bisa bermain di sana",
     "moraleLevels": {
-      "superb": "Luar Biasa",
       "veryGood": "Sangat Baik",
       "good": "Baik",
       "okay": "Cukup",

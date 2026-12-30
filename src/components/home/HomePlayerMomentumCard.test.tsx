@@ -9,11 +9,16 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string) => {
       if (key === "dashboard.squad") return "Squad";
-      if (key === "home.playerMomentum") return "Player Momentum";
-      if (key === "home.inForm") return "In Form";
-      if (key === "home.lowMorale") return "Low Morale";
+      if (key === "common.morale") return "Morale";
       return key;
     },
+  }),
+}));
+
+vi.mock("../../hooks/useMoraleBands", () => ({
+  useMoraleBands: () => ({
+    88: { label_key: "tactics.moraleLevels.veryGood", tone: "top" },
+    30: { label_key: "tactics.moraleLevels.poor", tone: "low" },
   }),
 }));
 
@@ -77,7 +82,8 @@ function createPlayer(overrides: Partial<PlayerData> = {}): PlayerData {
 }
 
 describe("HomePlayerMomentumCard", () => {
-  it("renders in-form and low-morale player groups", () => {
+  /** Given two groups, when Home shows morale, then it names both levels without claiming a trend. */
+  it("shows both morale levels", () => {
     render(
       <HomePlayerMomentumCard
         hotPlayers={[createPlayer()]}
@@ -85,16 +91,16 @@ describe("HomePlayerMomentumCard", () => {
       />,
     );
 
-    expect(screen.getByText("Player Momentum")).toBeInTheDocument();
-    expect(screen.getByText("In Form")).toBeInTheDocument();
-    expect(screen.getByText("Low Morale")).toBeInTheDocument();
+    expect(screen.getByText("Morale")).toBeInTheDocument();
+    expect(screen.getByText("tactics.moraleLevels.veryGood")).toBeInTheDocument();
+    expect(screen.getByText("tactics.moraleLevels.poor")).toBeInTheDocument();
     expect(screen.getByText("John Smith")).toBeInTheDocument();
     expect(screen.getByText("Cold Player")).toBeInTheDocument();
   });
 
   /**
    * Given players whose `position` is the legacy bucket and whose natural position is granular
-   * When the card lists the in-form and low-morale players
+   * When the card lists the high and low morale players
    * Then both badges read the granular position.
    */
   it("badges players by their granular natural position", () => {
