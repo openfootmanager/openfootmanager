@@ -322,8 +322,6 @@ function resolveParamValues(
     }
   }
   for (const [key, value] of Object.entries(resolved)) {
-    // Keep the competition and template identifiers intact after resolving the display name.
-    if (key === "competitionId" || key === "competitionKey") continue;
     // A param may be a key (a position group) or a plain value (a name, a money figure).
     if (isTranslationKey(value)) {
       resolved[key] = i18n.t(value);
