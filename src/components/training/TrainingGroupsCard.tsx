@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useTrainingSave } from "./useTrainingSave";
 import { useTranslation } from "react-i18next";
 import { Plus, Trash2, Users } from "lucide-react";
 
@@ -47,20 +47,8 @@ export default function TrainingGroupsCard({
   const groups: TrainingGroup[] = team?.training_groups ?? [];
   const teamFocus = team?.training_focus || "Physical";
 
-  const saveGroups = useCallback(
-    async (nextGroups: TrainingGroup[]) => {
-      setIsSaving(true);
-      try {
-        const updated = await setTrainingGroups(nextGroups);
-        onGameUpdate?.(updated);
-      } catch (error) {
-        console.error("Failed to save training groups:", error);
-      } finally {
-        setIsSaving(false);
-      }
-    },
-    [onGameUpdate, setIsSaving],
-  );
+  const { save, error } = useTrainingSave(setIsSaving, onGameUpdate);
+  const saveGroups = (nextGroups: TrainingGroup[]) => save(() => setTrainingGroups(nextGroups));
 
   const addGroup = () => {
     if (groups.length >= 5) {
@@ -93,17 +81,8 @@ export default function TrainingGroupsCard({
     saveGroups(groups.map((group) => (group.id === groupId ? { ...group, name } : group)));
   };
 
-  const setPlayerFocus = async (playerId: string, focus: TrainingFocus | "") => {
-    setIsSaving(true);
-    try {
-      const updated = await setPlayerTrainingFocus(playerId, focus || null);
-      onGameUpdate?.(updated);
-    } catch (error) {
-      console.error("Failed to set player training focus:", error);
-    } finally {
-      setIsSaving(false);
-    }
-  };
+  const setPlayerFocus = (playerId: string, focus: TrainingFocus | "") =>
+    save(() => setPlayerTrainingFocus(playerId, focus || null));
 
   const setPlayerGroup = (playerId: string, groupId: string) => {
     saveGroups(reassignPlayerTrainingGroup(groups, playerId, groupId));
@@ -131,6 +110,14 @@ export default function TrainingGroupsCard({
         {t("training.groups.trainingGroups")}
       </CardHeader>
       <CardBody>
+        {error && (
+          <p
+            role="alert"
+            className="sticky top-0 z-10 rounded-lg bg-danger-tint p-3 text-body text-danger"
+          >
+            {error}
+          </p>
+        )}
         {groups.length > 0 && (
           <div className="flex flex-wrap gap-2 mb-4">
             {groups.map((group) => {
@@ -152,11 +139,14 @@ export default function TrainingGroupsCard({
                   </div>
                   <input
                     type="text"
+                    aria-label={t("training.groups.groupName")}
+                    readOnly={isSaving}
                     value={group.name}
                     onChange={(event) => updateGroupName(group.id, event.target.value)}
                     className="bg-transparent text-xs font-heading font-bold uppercase tracking-wider text-gray-800 dark:text-gray-200 border-none outline-none w-20"
                   />
                   <Select
+                    aria-label={`${t("training.groups.groupFocus")} — ${group.name}`}
                     value={group.focus}
                     onChange={(event) =>
                       updateGroupFocus(group.id, event.target.value as TrainingFocus)
@@ -239,6 +229,7 @@ export default function TrainingGroupsCard({
                       </td>
                       <td className="py-1.5 px-3">
                         <Select
+                          aria-label={`${t("training.groups.group")} — ${player.match_name}`}
                           value={playerGroup?.id || ""}
                           onChange={(event) => setPlayerGroup(player.id, event.target.value)}
                           disabled={isSaving}
@@ -257,6 +248,7 @@ export default function TrainingGroupsCard({
                       </td>
                       <td className="py-1.5 px-3">
                         <Select
+                          aria-label={`${t("training.effectiveFocus")} — ${player.match_name}`}
                           value={player.training_focus || ""}
                           onChange={(event) =>
                             setPlayerFocus(player.id, event.target.value as TrainingFocus | "")

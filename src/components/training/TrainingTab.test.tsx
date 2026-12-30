@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -203,6 +204,68 @@ describe("TrainingTab", () => {
 
     expect(await screen.findByText("handling")).toBeInTheDocument();
     expect(screen.getAllByText("Goalkeepers:").length).toBeGreaterThan(0);
+  });
+
+  /** Given a saved plan, when a change fails, then the tab explains the refusal and keeps the saved selection. */
+  it.each([
+    {
+      setting: "focus",
+      choice: /Technical\.label/,
+      saved: /Tactical\.label/,
+      key: "unknownTrainingFocus",
+      message: "Unknown training focus",
+    },
+    {
+      setting: "intensity",
+      choice: /High\.label/,
+      saved: /Low\.label/,
+      key: "unknownTrainingIntensity",
+      message: "Unknown training intensity",
+    },
+    {
+      setting: "schedule",
+      choice: /Intense\.label/,
+      saved: /Light\.label/,
+      key: "unknownTrainingSchedule",
+      message: "Unknown training schedule",
+    },
+  ])(
+    "keeps the saved $setting and shows why the change failed",
+    async ({ choice, saved, key, message }) => {
+      const game = createGameState(true);
+      game.teams[0] = createTeam({
+        training_focus: "Tactical",
+        training_intensity: "Low",
+        training_schedule: "Light",
+      });
+      const update = vi.fn();
+      render(<TrainingTab gameState={game} onGameUpdate={update} />);
+      invokeMock.mockRejectedValueOnce(`be.error.${key}`);
+      fireEvent.click(screen.getByRole("button", { name: choice }));
+      expect(await screen.findByRole("alert")).toHaveTextContent(message);
+      expect(screen.getByRole("button", { name: saved, pressed: true })).toBeEnabled();
+      expect(screen.getByRole("button", { name: choice, pressed: false })).toBeEnabled();
+      expect(update).not.toHaveBeenCalled();
+    },
+  );
+
+  /** Given a refused schedule, when a retry succeeds, then the returned week replaces the old one and the alert clears. */
+  it("clears the refusal after a successful retry", async () => {
+    function Host() {
+      const [game, setGame] = useState(() => createGameState(true));
+      return <TrainingTab gameState={game} onGameUpdate={setGame} />;
+    }
+    render(<Host />);
+    invokeMock.mockRejectedValueOnce("be.error.unknownTrainingSchedule");
+    const intense = screen.getByRole("button", { name: /Intense\.label/ });
+    fireEvent.click(intense);
+    await screen.findByRole("alert");
+    const updated = createGameState(true);
+    updated.teams[0].training_schedule = "Intense";
+    invokeMock.mockResolvedValueOnce(updated);
+    fireEvent.click(intense);
+    expect(await screen.findByText("Intense.detail")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   /** Given a team's training, when one setting changes, then the command keeps the other. */

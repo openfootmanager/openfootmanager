@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { GameStateData, PlayerData, TeamData } from "../../store/gameStore";
+import { i18nReady } from "../../i18n";
 import TrainingGroupsCard from "./TrainingGroupsCard";
 import { createSeasonContext, createTeam } from "../../test-utils/factories";
 
@@ -145,6 +146,51 @@ describe("TrainingGroupsCard", () => {
   beforeEach(() => {
     setTrainingGroupsMock.mockReset();
     setPlayerTrainingFocusMock.mockReset();
+  });
+
+  function renderGroup() {
+    const onGameUpdate = vi.fn();
+    render(
+      <TrainingGroupsCard
+        team={createTeam({
+          training_groups: [{ id: "grp-1", name: "Keepers", focus: "Technical", player_ids: [] }],
+        })}
+        onGameUpdate={onGameUpdate}
+        roster={[createPlayer({ training_focus: "Recovery" })]}
+        isSaving={false}
+        setIsSaving={vi.fn()}
+        trainingFocusIds={["Physical", "Technical", "Recovery"]}
+        trainingFocusIcons={{}}
+      />,
+    );
+    return onGameUpdate;
+  }
+
+  /** Given a player on Recovery, when a new focus is refused, then the player keeps Recovery and sees the reason. */
+  it("keeps the individual focus after a refused change", async () => {
+    await i18nReady;
+    setPlayerTrainingFocusMock.mockRejectedValueOnce("be.error.unknownTrainingFocus");
+    const update = renderGroup();
+    const control = screen.getByRole("combobox", { name: /Effective Focus.*J\. Smith/ });
+    fireEvent.click(control);
+    fireEvent.click(screen.getByRole("option", { name: "Technical.label" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Unknown training focus");
+    expect(setPlayerTrainingFocusMock).toHaveBeenCalledWith("player-1", "Technical");
+    expect(control).toHaveTextContent("Recovery.label");
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  /** Given a technical group, when its focus is refused, then the group retains its focus with a translated error. */
+  it("keeps the group focus after a refused change", async () => {
+    await i18nReady;
+    setTrainingGroupsMock.mockRejectedValueOnce("be.error.unknownTrainingFocus");
+    const update = renderGroup();
+    const control = screen.getByRole("combobox", { name: /Keepers/ });
+    fireEvent.click(control);
+    fireEvent.click(screen.getByRole("option", { name: "Physical.label" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Unknown training focus");
+    expect(control).toHaveTextContent("Technical.label");
+    expect(update).not.toHaveBeenCalled();
   });
 
   /**
