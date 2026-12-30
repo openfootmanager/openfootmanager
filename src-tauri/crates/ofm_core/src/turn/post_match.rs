@@ -199,9 +199,37 @@ pub(super) fn apply_match_report_in<F>(
     ));
 
     // A player's season stats count the matches played for something: a friendly feeds
-    // neither the awards nor his development nor his valuation (#1212).
+    // neither the awards nor his development nor his valuation (#1212). Cards work the same way:
+    // a friendly's bookings and dismissals do not count towards a ban.
     if is_competitive {
         apply_player_stats(game, report, &both_clubs, fixture_index);
+        let league_id = game
+            .league
+            .as_ref()
+            .map(|league| league.id.clone())
+            .unwrap_or_default();
+        let (discipline_fixture_id, competition_id) = match game
+            .league
+            .as_ref()
+            .and_then(|league| league.fixtures.get(fixture_index))
+        {
+            Some(fixture) => (
+                fixture.id.clone(),
+                if fixture.counts_for_league_standings() || fixture.competition_id.is_empty() {
+                    league_id
+                } else {
+                    fixture.competition_id.clone()
+                },
+            ),
+            None => (String::new(), league_id),
+        };
+        apply_match_discipline(
+            game,
+            &discipline_fixture_id,
+            report,
+            &both_clubs,
+            &competition_id,
+        );
     }
     resolve_post_match_promises(game, report, &both_clubs);
 
@@ -500,6 +528,63 @@ fn apply_player_stats(
                 );
             }
         }
+    }
+}
+
+/// Applies a competitive match's disciplinary consequences to both clubs.
+///
+/// Every player already serving a ban has one match of it served by this fixture, whether he was
+/// fit or not: a suspension is served by the club's matches, not by the player's availability.
+/// The cards from this match are recorded afterwards, so a ban imposed today starts with the next
+/// match. A ban imposed on one of the user's players is reported once in the inbox.
+fn apply_match_discipline(
+    game: &mut Game,
+    fixture_id: &str,
+    report: &engine::MatchReport,
+    both_clubs: &[usize],
+    competition_id: &str,
+) {
+    for &position in both_clubs {
+        crate::discipline::serve_match(&mut game.players[position].discipline);
+    }
+
+    let user_team_id = game.manager.team_id.clone();
+    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let mut bans = Vec::new();
+
+    for position in report_players(game, report, both_clubs) {
+        let Some(ps) = report.player_stats.get(&game.players[position].id) else {
+            continue;
+        };
+        if ps.yellow_cards == 0 && ps.red_cards == 0 {
+            continue;
+        }
+        let player = &mut game.players[position];
+        let outcome = crate::discipline::record_match_cards(
+            &mut player.discipline,
+            competition_id,
+            ps.yellow_cards,
+            ps.red_cards,
+        );
+        if let crate::discipline::CardOutcome::Suspended { matches, .. } = outcome
+            && user_team_id.is_some()
+            && player.team_id == user_team_id
+        {
+            bans.push((player.id.clone(), player.match_name.clone(), matches));
+        }
+    }
+
+    for (player_id, player_name, matches) in bans {
+        let message_id = format!("match_suspension_{fixture_id}_{player_id}");
+        crate::inbox::emit_once(game, &message_id, || {
+            messages::match_suspension_message(
+                &message_id,
+                &player_id,
+                &player_name,
+                matches,
+                &today,
+            )
+        });
     }
 }
 
@@ -1247,5 +1332,179 @@ mod tests {
                 .league_stats_by_competition
                 .contains_key("old-import-id")
         );
+    }
+
+    fn player_with_id<'a>(game: &'a Game, id: &str) -> &'a domain::player::Player {
+        game.players.iter().find(|player| player.id == id).unwrap()
+    }
+
+    fn booking_report(cards: &[(&str, u8, u8)]) -> MatchReport {
+        report(
+            cards
+                .iter()
+                .map(|(id, yellow, red)| {
+                    (
+                        (*id).to_string(),
+                        PlayerMatchStats {
+                            yellow_cards: *yellow,
+                            red_cards: *red,
+                            minutes_played: 90,
+                            rating: 7.0,
+                            ..Default::default()
+                        },
+                    )
+                })
+                .collect(),
+        )
+    }
+
+    /// Given a home player already on four league cautions,
+    /// When he is booked once more in a league match the user manages,
+    /// Then he is suspended for one match, his tally is cleared, and the assistant reports it.
+    #[test]
+    fn a_fifth_caution_in_a_match_report_suspends_the_player_for_one_match() {
+        let mut game = match_game();
+        game.players[9]
+            .discipline
+            .yellow_cards
+            .insert("league".into(), 4);
+        let report = booking_report(&[("home-9", 1, 0)]);
+
+        apply_match_report(&mut game, 0, "home", "away", &report);
+
+        let player = player_with_id(&game, "home-9");
+        assert_eq!(
+            player.discipline.suspension,
+            Some(domain::player::PlayerSuspension {
+                matches_remaining: 1
+            })
+        );
+        assert_eq!(player.discipline.yellow_cards.get("league"), None);
+        let message = game
+            .messages
+            .iter()
+            .find(|message| {
+                message.subject_key.as_deref() == Some("be.msg.matchSuspension.subject")
+            })
+            .expect("the assistant manager reports the ban");
+        assert_eq!(
+            message.i18n_params.get("player").map(String::as_str),
+            Some("Player")
+        );
+        assert_eq!(
+            message.i18n_params.get("matches").map(String::as_str),
+            Some("1")
+        );
+    }
+
+    /// Given a player serving a two-match ban,
+    /// When his club completes a match without him,
+    /// Then one match of the ban is served and the other remains.
+    #[test]
+    fn a_competitive_match_serves_one_match_of_an_existing_ban() {
+        let mut game = match_game();
+        game.players[23].discipline.suspension = Some(domain::player::PlayerSuspension {
+            matches_remaining: 2,
+        });
+        let report = report(HashMap::new());
+
+        apply_match_report(&mut game, 0, "home", "away", &report);
+
+        assert_eq!(
+            player_with_id(&game, "away-9").discipline.suspension,
+            Some(domain::player::PlayerSuspension {
+                matches_remaining: 1
+            })
+        );
+    }
+
+    /// Given a player sent off for a straight red card with no prior ban,
+    /// When the match report is applied,
+    /// Then he is banned for two matches: today's match is not one of them.
+    #[test]
+    fn a_straight_red_card_starts_a_two_match_ban() {
+        let mut game = match_game();
+        let report = booking_report(&[("home-9", 0, 1)]);
+
+        apply_match_report(&mut game, 0, "home", "away", &report);
+
+        assert_eq!(
+            player_with_id(&game, "home-9").discipline.suspension,
+            Some(domain::player::PlayerSuspension {
+                matches_remaining: 2
+            })
+        );
+    }
+
+    /// Given a player already serving a ban who is sent off again in the match that serves it,
+    /// When the match report is applied,
+    /// Then the served match and the new ban both count: the new ban starts from the next match.
+    #[test]
+    fn a_red_card_while_serving_a_ban_adds_to_the_remaining_ban() {
+        let mut game = match_game();
+        game.players[9].discipline.suspension = Some(domain::player::PlayerSuspension {
+            matches_remaining: 1,
+        });
+        let report = booking_report(&[("home-9", 0, 1)]);
+
+        apply_match_report(&mut game, 0, "home", "away", &report);
+
+        assert_eq!(
+            player_with_id(&game, "home-9").discipline.suspension,
+            Some(domain::player::PlayerSuspension {
+                matches_remaining: 2
+            })
+        );
+    }
+
+    /// Given a player serving a ban and a player already on four cautions,
+    /// When their club plays a friendly in which the first is unused and the second is booked,
+    /// Then neither the ban nor the caution tally changes: friendlies do not count.
+    #[test]
+    fn a_friendly_neither_serves_a_ban_nor_adds_to_a_caution_tally() {
+        let mut game = match_game();
+        game.league.as_mut().unwrap().fixtures[0].competition = FixtureCompetition::Friendly;
+        game.players[8].discipline.suspension = Some(domain::player::PlayerSuspension {
+            matches_remaining: 2,
+        });
+        game.players[9]
+            .discipline
+            .yellow_cards
+            .insert("league".into(), 4);
+        let report = booking_report(&[("home-9", 1, 0)]);
+
+        apply_match_report(&mut game, 0, "home", "away", &report);
+
+        assert_eq!(
+            player_with_id(&game, "home-8").discipline.suspension,
+            Some(domain::player::PlayerSuspension {
+                matches_remaining: 2
+            })
+        );
+        let booked = player_with_id(&game, "home-9");
+        assert_eq!(booked.discipline.suspension, None);
+        assert_eq!(booked.discipline.yellow_cards.get("league"), Some(&4));
+    }
+
+    /// Given a cup fixture whose competition id is the cup,
+    /// When a player already on four league cautions is booked in the cup,
+    /// Then the cup caution is kept apart from his league tally.
+    #[test]
+    fn a_cup_caution_counts_in_its_own_competition() {
+        let mut game = match_game();
+        game.league.as_mut().unwrap().fixtures[0].competition = FixtureCompetition::Cup;
+        game.league.as_mut().unwrap().fixtures[0].competition_id = "domestic-cup".into();
+        game.players[9]
+            .discipline
+            .yellow_cards
+            .insert("league".into(), 4);
+        let report = booking_report(&[("home-9", 1, 0)]);
+
+        apply_match_report(&mut game, 0, "home", "away", &report);
+
+        let player = player_with_id(&game, "home-9");
+        assert_eq!(player.discipline.yellow_cards.get("league"), Some(&4));
+        assert_eq!(player.discipline.yellow_cards.get("domestic-cup"), Some(&1));
+        assert_eq!(player.discipline.suspension, None);
     }
 }

@@ -203,6 +203,8 @@ pub struct ReaderPlayer {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub active_loan: Option<ActiveLoan>,
     pub morale_core: PlayerMoraleCore,
+    /// This season's cautions per competition and any ban he is serving.
+    pub discipline: domain::player::PlayerDiscipline,
     pub jersey_number: Option<u8>,
 }
 
@@ -251,6 +253,7 @@ impl ReaderPlayer {
             loan_offers,
             active_loan,
             morale_core,
+            discipline,
             jersey_number,
         } = without_potential(player.clone());
         Self {
@@ -290,6 +293,7 @@ impl ReaderPlayer {
             loan_offers,
             active_loan,
             morale_core,
+            discipline,
             jersey_number,
         }
     }

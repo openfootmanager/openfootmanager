@@ -114,6 +114,10 @@ pub struct Player {
     #[serde(default)]
     pub morale_core: PlayerMoraleCore,
 
+    /// This season's cautions, per competition, and any suspension still to serve.
+    #[serde(default)]
+    pub discipline: PlayerDiscipline,
+
     /// Jersey/squad number (1–99). None means unassigned.
     #[serde(default)]
     pub jersey_number: Option<u8>,
@@ -498,6 +502,28 @@ fn default_fitness() -> u8 {
 pub struct Injury {
     pub name: String,
     pub days_remaining: u32,
+}
+
+/// A player's disciplinary record for the season: the cautions he has picked up in each
+/// competition, and the ban he is serving or still has to serve. Cautions are kept apart by
+/// competition because a competition's own disciplinary table is what a ban comes from: five
+/// cautions in the league do not count towards a cup ban.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+pub struct PlayerDiscipline {
+    /// Cautions this season in each competition, keyed by competition id. The count restarts
+    /// once it reaches the threshold and a ban is imposed.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub yellow_cards: std::collections::BTreeMap<String, u8>,
+    /// The matches he must still sit out. `None` means he is available.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suspension: Option<PlayerSuspension>,
+}
+
+/// A ban a player is serving: the number of his club's competitive matches he must miss before
+/// the ban is cleared.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct PlayerSuspension {
+    pub matches_remaining: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
@@ -1025,11 +1051,13 @@ impl Player {
         self.league_stats_by_competition.get(division_id)
     }
 
-    /// Starts his season totals over: the totals, and the split of them by club, which means
-    /// nothing against fresh totals. The one place both are cleared together.
+    /// Starts his season totals over: the totals, the split of them by club, which means
+    /// nothing against fresh totals, and his disciplinary record, as cautions do not carry over
+    /// into a new season. The one place all three are cleared together.
     pub fn reset_season_totals(&mut self) {
         self.stats = PlayerSeasonStats::default();
         self.season_stints = SeasonStints::default();
+        self.discipline = PlayerDiscipline::default();
     }
 
     pub fn new(
@@ -1082,8 +1110,18 @@ impl Player {
             loan_offers: Vec::new(),
             active_loan: None,
             morale_core: PlayerMoraleCore::default(),
+            discipline: PlayerDiscipline::default(),
             jersey_number: None,
         }
+    }
+
+    /// Whether he must sit out his club's next match. A ban whose count has run out is not a
+    /// ban: the record is cleared when it reaches zero, and the check refuses only a live one.
+    pub fn is_suspended(&self) -> bool {
+        self.discipline
+            .suspension
+            .as_ref()
+            .is_some_and(|suspension| suspension.matches_remaining > 0)
     }
 }
 

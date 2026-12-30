@@ -297,6 +297,12 @@ export interface ContractRenewalStateData {
   exit_intent?: ContractExitIntentData | null;
 }
 
+/** A player's disciplinary record: cautions per competition, and the ban he is serving. */
+export interface PlayerDisciplineData {
+  yellow_cards?: Record<string, number>;
+  suspension?: { matches_remaining: number } | null;
+}
+
 export interface PlayerMoraleCoreData {
   manager_trust: number;
   renewal_state?: ContractRenewalStateData | null;
@@ -400,6 +406,8 @@ export interface PlayerData {
   active_loan?: ActiveLoanData | null;
   traits: string[];
   morale_core?: PlayerMoraleCoreData;
+  /** This season's cautions per competition and any ban he is serving. */
+  discipline?: PlayerDisciplineData;
   /** Position-weighted overall rating (1–99). Computed by the backend from the player's natural position. */
   ovr?: number;
   /** Player's potential ceiling (1–99). Set at generation; higher than ovr for young players. */

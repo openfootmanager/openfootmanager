@@ -3372,6 +3372,11 @@
         "body0": "Brutte notizie dalla partita: {{player}} si è infortunato in campo.\n\nDiagnosi: {{injury}}. Lo staff medico stima {{days}} giorni di stop e seguiremo il recupero da vicino.",
         "body1": "{{player}} non è uscito indenne dalla partita di oggi.\n\nDiagnosi: {{injury}}. Prima valutazione: fuori per circa {{days}} giorni. Ti terremo aggiornato sui progressi."
       },
+      "matchSuspension": {
+        "subject": "Squalifica — {{player}}",
+        "body1": "{{player}} ha rimediato una squalifica nella partita di oggi e salterà la prossima partita.\n\nÈ squalificato per una giornata e tornerà disponibile una volta scontata la squalifica.",
+        "body2": "{{player}} ha rimediato una squalifica nella partita di oggi e salterà le prossime {{matches}} partite.\n\nÈ squalificato per {{matches}} giornate e tornerà disponibile una volta scontata la squalifica."
+      },
       "mediaPositive": {
         "subject": "Stampa positiva — {{player}}",
         "body": "I giornali locali stanno dedicando oggi un articolo molto positivo a {{player}}.\n\nMettono in evidenza l'ottimo momento di forma recente e l'impegno mostrato per il {{team}}. Questo tipo di copertura fa bene sia alla fiducia del giocatore sia all'immagine del club."

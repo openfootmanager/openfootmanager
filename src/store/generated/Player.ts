@@ -5,6 +5,7 @@ import type { Footedness } from "./Footedness";
 import type { Injury } from "./Injury";
 import type { LoanOffer } from "./LoanOffer";
 import type { PlayerAttributes } from "./PlayerAttributes";
+import type { PlayerDiscipline } from "./PlayerDiscipline";
 import type { PlayerMedia } from "./PlayerMedia";
 import type { PlayerMoraleCore } from "./PlayerMoraleCore";
 import type { PlayerMovementEntry } from "./PlayerMovementEntry";
@@ -36,6 +37,10 @@ potential: number, market_value: number, stats: PlayerSeasonStats,
  * Transfers preserve the entries; each division ranks only its own matches.
  */
 league_stats_by_competition: { [key in string]: PlayerSeasonStats }, career: Array<CareerEntry>, training_focus: TrainingFocus | null, transfer_listed: boolean, loan_listed: boolean, transfer_offers: Array<TransferOffer>, loan_offers: Array<LoanOffer>, active_loan?: ActiveLoan | null, morale_core: PlayerMoraleCore, 
+/**
+ * This season's cautions, per competition, and any suspension still to serve.
+ */
+discipline: PlayerDiscipline, 
 /**
  * Jersey/squad number (1–99). None means unassigned.
  */

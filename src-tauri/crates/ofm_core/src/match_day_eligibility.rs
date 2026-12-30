@@ -113,25 +113,35 @@ pub(crate) fn match_day_eligible_players<'a>(
     eligible_among(&club_players(players, team_id))
 }
 
-/// Healthy seniors, with youth covering a missing keeper before the numeric
-/// shortage. In a crisis the treatment room remains available to complete an XI.
-/// Call-ups never change the player's squad role. `club` is one club's players.
+/// Healthy, available seniors, with youth covering a missing keeper before the numeric
+/// shortage. In a crisis the treatment room remains available to complete an XI, but a suspended
+/// player never is: a ban is a rule of the competition, not a fitness problem. Call-ups never
+/// change the player's squad role. `club` is one club's players.
 pub(crate) fn eligible_among<'a>(club: &[&'a Player]) -> Vec<&'a Player> {
-    pool_among(club, |p| p.injury.is_none())
+    pool_among(club, |p| p.injury.is_none(), |p| p.is_suspended())
 }
 
-/// The pool [`eligible_among`] would give with every injury healed: who a club can call on over a
-/// season rather than on one day. The board's Club OVR reads it, so a star out for a fortnight in
-/// August does not lower what the club is expected to do all year (`club_rating`).
+/// The pool [`eligible_among`] would give with every injury healed and every ban served: who a
+/// club can call on over a season rather than on one day. The board's Club OVR reads it, so a
+/// star out for a fortnight in August does not lower what the club is expected to do all year
+/// (`club_rating`).
 pub(crate) fn full_strength_among<'a>(club: &[&'a Player]) -> Vec<&'a Player> {
-    pool_among(club, |_| true)
+    pool_among(club, |_| true, |_| false)
 }
 
-/// The match-day pool of `club`, counting a player as fit when `fit` says so.
-fn pool_among<'a>(club: &[&'a Player], fit: impl Fn(&Player) -> bool) -> Vec<&'a Player> {
+/// The match-day pool of `club`, counting a player as fit when `fit` says so. A player
+/// `ruled_out` (suspended) is left out of the pool altogether, including the injury-crisis
+/// top-up.
+fn pool_among<'a>(
+    club: &[&'a Player],
+    fit: impl Fn(&Player) -> bool,
+    ruled_out: impl Fn(&Player) -> bool,
+) -> Vec<&'a Player> {
+    let available = |p: &&Player| !ruled_out(p);
     let (mut eligible, mut youth): (Vec<_>, Vec<_>) = club
         .iter()
         .copied()
+        .filter(available)
         .filter(|p| fit(p))
         .partition(|p| p.squad_role == SquadRole::Senior);
     youth.sort_by(|left, right| {
@@ -153,7 +163,7 @@ fn pool_among<'a>(club: &[&'a Player], fit: impl Fn(&Player) -> bool) -> Vec<&'a
     // The builder can field injured youth only when a healthy eleven is impossible.
     // Projecting them too ensures that no emergency call-up is invisible in training.
     if eligible.len() < 11 {
-        eligible.extend(club.iter().copied().filter(|p| !fit(p)));
+        eligible.extend(club.iter().copied().filter(available).filter(|p| !fit(p)));
     }
     eligible
 }
@@ -412,5 +422,76 @@ mod tests {
             validate_starting_xi(&players, "red", &xi("red", 0..7)),
             Err(STARTING_XI_WRONG_SIZE.to_string())
         );
+    }
+
+    /// Given a club of fourteen healthy seniors with one of them suspended,
+    /// When the match-day pool and a lineup naming the suspended player are checked,
+    /// Then the pool leaves him out and the lineup naming him is refused.
+    #[test]
+    fn a_suspended_player_is_kept_out_of_the_match_day_pool() {
+        let mut players = club_of(14);
+        players[2].discipline.suspension = Some(domain::player::PlayerSuspension {
+            matches_remaining: 1,
+        });
+
+        let pool = match_day_eligible_players(&players, "red");
+
+        assert_eq!(pool.len(), 13);
+        assert!(pool.iter().all(|player| player.id != "red-2"));
+        let mut named = xi("red", 0..11);
+        named[2] = "red-2".to_string();
+        assert_eq!(
+            validate_starting_xi(&players, "red", &named),
+            Err(STARTING_XI_PLAYER_NOT_ELIGIBLE.to_string())
+        );
+    }
+
+    /// Given a club so short of fit players that an injury crisis top-up is needed, with two of
+    ///       its players suspended and one injured,
+    /// When the match-day pool is read,
+    /// Then the injured player is called up to complete the pool and the suspended players are
+    ///      not, because a ban is not a fitness problem.
+    #[test]
+    fn a_suspended_player_is_not_called_up_to_cover_an_injury_crisis() {
+        let mut players = club_of(12);
+        players[9].injury = Some(Injury {
+            name: "knock".to_string(),
+            days_remaining: 5,
+        });
+        for index in [10, 11] {
+            players[index].discipline.suspension = Some(domain::player::PlayerSuspension {
+                matches_remaining: 1,
+            });
+        }
+
+        let pool = match_day_eligible_players(&players, "red");
+        let mut ids: Vec<&str> = pool.iter().map(|player| player.id.as_str()).collect();
+        ids.sort_unstable();
+
+        assert_eq!(pool.len(), 10);
+        assert!(ids.contains(&"red-9"), "the injured player covers the gap");
+        assert!(!ids.contains(&"red-10"));
+        assert!(!ids.contains(&"red-11"));
+        assert_eq!(
+            validate_starting_xi(&players, "red", &xi("red", 0..10)),
+            Ok(())
+        );
+    }
+
+    /// Given a suspended player in a club with a full squad,
+    /// When the club's full-strength pool is read for its season-long rating,
+    /// Then he is in it: a ban is served in a few matches and does not weaken the club all year.
+    #[test]
+    fn full_strength_includes_a_suspended_player() {
+        let mut players = club_of(12);
+        players[4].discipline.suspension = Some(domain::player::PlayerSuspension {
+            matches_remaining: 2,
+        });
+        let club: Vec<&Player> = club_players(&players, "red");
+
+        let full_strength = full_strength_among(&club);
+
+        assert_eq!(full_strength.len(), 12);
+        assert!(full_strength.iter().any(|player| player.id == "red-4"));
     }
 }
