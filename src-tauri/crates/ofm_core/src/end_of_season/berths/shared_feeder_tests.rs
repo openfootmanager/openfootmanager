@@ -242,6 +242,143 @@ fn unchanged(divisions: [League; 3]) {
     }
 }
 
+fn finish_next_season(game: &mut Game, finishes: [(&str, [&str; 3]); 4]) {
+    for (id, clubs) in finishes {
+        let league = game
+            .competitions
+            .iter_mut()
+            .find(|league| league.id == id)
+            .unwrap();
+        assert_eq!(league.season, 2027);
+        assert_eq!(league.standings.len(), clubs.len());
+        for fixture in &mut league.fixtures {
+            fixture.status = domain::league::FixtureStatus::Completed;
+        }
+        for (club, points) in clubs.into_iter().zip([9, 6, 3]) {
+            let row = league
+                .standings
+                .iter_mut()
+                .find(|row| row.team_id == club)
+                .unwrap();
+            row.played = 4;
+            row.points = points;
+        }
+    }
+    game.competitions.reverse();
+}
+
+fn assert_fields(game: &Game, season: u32, fields: [(&str, [&str; 3]); 4]) {
+    for (id, clubs) in fields {
+        let league = game.competition_by_id(id).unwrap();
+        assert_eq!(league.season, season, "{id}");
+        assert_eq!(league.participant_ids, clubs, "{id} in {season}");
+        assert_eq!(league.standings.len(), clubs.len(), "{id} in {season}");
+    }
+}
+
+/// Given each lower half sends its champion to its own upper half,
+/// when the upper halves share a last club in year two, then each returns
+/// a distinct club and all four tables keep their three registrations.
+#[test]
+fn two_split_divisions_exchange_both_champions_for_two_seasons() {
+    let mut spring = three("spring", 2, ["x", "y", "z"]);
+    let mut autumn = three("autumn", 3, ["y", "z", "x"]);
+    spring.berths.push(position_berth("opening", 1, 1));
+    autumn.berths.push(position_berth("closing", 1, 1));
+    let mut game = check(
+        world(vec![
+            autumn,
+            three("closing", 1, ["r", "p", "q"]),
+            spring,
+            three("opening", 0, ["p", "q", "r"]),
+        ]),
+        8,
+    );
+    assert_fields(
+        &game,
+        2027,
+        [
+            ("opening", ["p", "x", "y"]),
+            ("closing", ["p", "x", "y"]),
+            ("spring", ["z", "r", "q"]),
+            ("autumn", ["z", "r", "q"]),
+        ],
+    );
+    finish_next_season(
+        &mut game,
+        [
+            ("opening", ["y", "p", "x"]),
+            ("closing", ["p", "y", "x"]),
+            ("spring", ["q", "z", "r"]),
+            ("autumn", ["r", "z", "q"]),
+        ],
+    );
+    let game = check_in_year(game, 8, 2028);
+    assert_fields(
+        &game,
+        2028,
+        [
+            ("opening", ["p", "q", "r"]),
+            ("closing", ["p", "q", "r"]),
+            ("spring", ["z", "x", "y"]),
+            ("autumn", ["z", "x", "y"]),
+        ],
+    );
+}
+
+/// Given a split middle division sends two champions up and one club down,
+/// when a second season follows with new winners, then both middle tables
+/// keep the same clubs and neither sends a promoted club down as well.
+#[test]
+fn a_split_middle_division_settles_both_boundaries_for_two_seasons() {
+    let mut opening = three("opening", 1, ["x", "y", "z"]);
+    let mut closing = three("closing", 2, ["y", "z", "x"]);
+    for half in [&mut opening, &mut closing] {
+        half.berths.push(position_berth("top", 1, 1));
+    }
+    let mut lower = three("lower", 3, ["a", "b", "c"]);
+    lower.berths.push(position_berth("closing", 1, 1));
+    let mut game = check(
+        world(vec![
+            lower,
+            closing,
+            opening,
+            three("top", 0, ["p", "q", "r"]),
+        ]),
+        9,
+    );
+    assert_fields(
+        &game,
+        2027,
+        [
+            ("top", ["p", "x", "y"]),
+            ("lower", ["b", "c", "z"]),
+            ("opening", ["q", "r", "a"]),
+            ("closing", ["q", "r", "a"]),
+        ],
+    );
+    finish_next_season(
+        &mut game,
+        [
+            ("top", ["x", "y", "p"]),
+            ("lower", ["z", "b", "c"]),
+            ("opening", ["a", "q", "r"]),
+            ("closing", ["r", "q", "a"]),
+        ],
+    );
+    let game = check_in_year(game, 9, 2028);
+    assert_fields(
+        &game,
+        2028,
+        [
+            ("top", ["x", "a", "r"]),
+            ("lower", ["b", "c", "q"]),
+            ("opening", ["y", "p", "z"]),
+            ("closing", ["y", "p", "z"]),
+        ],
+    );
+}
+
 // The ladder also warns about overlap. Capture only the domestic pass on this test thread.
 fn domestic_warnings(action: impl FnOnce()) -> Vec<String> {
     thread_local! {

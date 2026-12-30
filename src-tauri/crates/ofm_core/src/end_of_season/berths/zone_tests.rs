@@ -39,17 +39,25 @@ fn read_zones(game: &Game) -> Vec<Value> {
 }
 
 fn renew(game: &mut Game) {
-    game.clock.current_date = Utc.with_ymd_and_hms(2027, 5, 20, 12, 0, 0).unwrap();
-    let anchor = Utc.with_ymd_and_hms(2027, 8, 1, 12, 0, 0).unwrap();
-    regenerate_competitions_for_new_season(game, 2027, anchor);
+    renew_in_year(game, 2027);
+}
+
+fn renew_in_year(game: &mut Game, year: i32) {
+    game.clock.current_date = Utc.with_ymd_and_hms(year, 5, 20, 12, 0, 0).unwrap();
+    let anchor = Utc.with_ymd_and_hms(year, 8, 1, 12, 0, 0).unwrap();
+    regenerate_competitions_for_new_season(game, year as u32, anchor);
+}
+
+fn check(game: Game, expected_departures: usize) -> Game {
+    check_in_year(game, expected_departures, 2027)
 }
 
 // Compare registrations, not the position formula. In the tied fixture the
 // declared destination distinguishes promotion from the return journey.
-fn check(mut game: Game, expected_departures: usize) -> Game {
+fn check_in_year(mut game: Game, expected_departures: usize, year: i32) -> Game {
     let zones = read_zones(&game);
     let before = game.competitions.clone();
-    renew(&mut game);
+    renew_in_year(&mut game, year);
 
     let mut departures = 0;
     for (league, shown) in before.iter().zip(zones) {
