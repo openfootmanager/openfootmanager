@@ -358,6 +358,12 @@ export default function PlayerListFilters({
 
       <div
         ref={positionsRef}
+        // Tabbing on closes the panel: it lies over what comes next. A blur to nowhere (another
+        // window, a click where buttons take no focus) is not the user moving on.
+        onBlur={(event) => {
+          const next = event.relatedTarget;
+          if (next && !event.currentTarget.contains(next)) setOpenGroup(null);
+        }}
         className={`relative flex flex-wrap gap-1.5 ${foldRanges ? "w-full" : ""}`}
       >
         <button

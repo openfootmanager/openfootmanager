@@ -189,6 +189,30 @@ describe("PlayerListFilters", () => {
   });
 
   /**
+   * Given the refinement panel open over what comes after the chips
+   * When focus moves on within the panel, is lost to another window, and then goes past the chips
+   * Then only the last closes the panel, and focus stays where it went.
+   */
+  it("closes the refinement when focus moves past the position chips", () => {
+    renderFilters();
+    render(<button type="button">after</button>);
+    fireEvent.click(screen.getByRole("button", { name: "common.positionGroups.Forward" }));
+    const panel = () => screen.queryByRole("group", { name: /transfers.refinePositionGroup/ });
+
+    screen.getByRole("button", { name: "common.positions.Striker" }).focus();
+    screen.getByRole("button", { name: "common.positions.LeftWinger" }).focus();
+    expect(panel()).toBeInTheDocument();
+
+    fireEvent.blur(screen.getByRole("button", { name: "common.positions.LeftWinger" }));
+    expect(panel()).toBeInTheDocument();
+
+    const after = screen.getByRole("button", { name: "after" });
+    after.focus();
+    expect(panel()).not.toBeInTheDocument();
+    expect(after).toHaveFocus();
+  });
+
+  /**
    * Given the range inputs
    * When a minimum age is typed and then cleared
    * Then it is reported as a number, then as null.
