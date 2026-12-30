@@ -229,6 +229,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `get_league_season_awards` | career_token, competition_id, season | `HistoricalSeasonAwardsRecord` or null | The award winners recorded for one league's finished season, by the league's own season number. Every league's are kept when its season rolls over (`end_of_season::league_awards`); null when none are recorded |
 | `save_game` | career_token | — | Persist current game |
 | `load_game` | save_id | — | Load a saved game |
+| `get_unread_save_files` | — | `string[]` | The save files the last listing (`get_saves`) could not read just now, by file name, for the Load Game menu to name beside the careers it lists (#1640) |
 | `exit_to_menu` | — | — | Save and clear active game |
 
 ### Match Commands
@@ -636,8 +637,10 @@ The Dashboard uses conditional rendering (not routing) for tabs. This means:
 A second launch of the same build exits at once, and the running window is restored, shown and
 focused (`tauri-plugin-single-instance`, registered first in the builder; `src-tauri/src/single_instance.rs`,
 #1486), except in the cases listed below: an MCP launch, a Linux session bus the plugin cannot
-use, and the first instant of a launch on Windows and macOS. Two copies of a build share one data folder and both write the saves index, the save files
-and the settings, with nothing to tell either of the other.
+use, and the first instant of a launch on Windows and macOS. Two copies of a build share one data
+folder. Writers coordinate changes to the [save index](SAVE_SYSTEM_DESIGN.md#3-save-index-save_indexjson)
+with `saves/save_index.lock`. That lock covers only the final index update. It does not serialize
+gameplay, database writes or settings changes.
 
 What it guarantees, and what it does not:
 

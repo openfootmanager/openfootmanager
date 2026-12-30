@@ -18,12 +18,13 @@ managed through migrations.
 ### 1. One Database Per Save
 
 ```
-~/.local/share/com.openfootmanager/
+~/.local/share/com.sturdyrobot.openfootmanager/
 ├── saves/
+│   ├── save_index.json     # Manifest of all saves
+│   ├── save_index.lock     # Shared by this build's index writers
 │   ├── <uuid1>.db          # Save session 1
 │   ├── <uuid2>.db          # Save session 2
 │   └── ...
-├── save_index.json          # Manifest of all saves
 ├── settings.json            # App settings (unchanged)
 ├── databases/               # User-imported world databases (unchanged)
 └── saves.db.migrated        # Renamed legacy file (if existed)
@@ -197,10 +198,9 @@ after checking the other build's copy. As built:
   can hold play the file itself does not show yet. Such a career is neither listed nor deleted.
 - Reading never writes. The list, the copy's offer and plan, and the delete's re-check read this
   build's index from disk with nothing written (`SaveManager::saves_on_disk`): no names filled
-  in, and with no index, the files listed as a rebuild would list them, in memory. Outside the
-  import lock, a write from one window's copy of the index could drop a career another window
-  copied in. The index is written only under that lock: by the copy, and by the delete, which
-  re-reads it first.
+  in, and with no index, the files listed as a rebuild would list them, in memory. Copy and
+  delete hold the import lock while they act on the offer. Each takes the separate index lock
+  only when publishing a change in its own folder.
 - "Saved since" is **strictly later**, on purpose. Both builds can be open at once and neither may
   write or lock the other's folder. With "at least as recent", a copy neither had played since
   would be listed in both, both could delete it, and it would be gone from both. With a strict
@@ -481,10 +481,56 @@ is skipped on the IPC payload because it only grows.
 }
 ```
 
-- **On save**: compute SHA-256 of the `.db` file, update index.
-- **On load (list)**: read `save_index.json` — no DB opens needed.
-- **If index missing**: scan `saves/` directory, open each `.db`, validate schema
-  via migration version check, rebuild index.
+- **Concurrent writes** (#1617, item 12). Each writer takes `save_index.lock` beside the index,
+  reads the current index, applies its change and writes the result. The window caches that result.
+  The lock file stays in place so all writers open the same file. When both locks are needed,
+  the import lock comes first. Ordinary saves take only the index lock. After 150 ms of contention,
+  or when locking is unavailable, the writer logs a warning and still applies its change to a fresh
+  read. Writers can race in that fallback. The JSON write remains in place, so an unlocked reader
+  can still see a partial file (#1633).
+- **On save**, the database commit and checksum precede the index update. Saving the listed
+  file keeps its copy origin. If another window deleted the career, a completed full save can
+  list the file it just wrote again. A metadata or stats update cannot recreate a missing entry.
+  A failed creation leaves the list and unread names as they were because the caller may remove
+  the file. An unreadable index raises an error and is never replaced from the window's cache.
+- **On listing**, the usual path reads only the index. A name read from a copy is written back
+  only if the entry still matches the one that needed it.
+- **If index missing**: scan `saves/` directory and rebuild the index from each `.db` that is a
+  regular file. A link is skipped: the game never makes one, and a player's link to the other
+  build's save must not be upgraded by a listing (#1617). Each save is validated on a copy in a
+  temporary folder, since opening a save migrates it: the rebuild changes no file, and an older
+  save is listed as it is, to be upgraded when it is loaded. The copy is one committed state,
+  taken as a copy from the stable build is (`save_copy::consistent_copy`). The scan runs without
+  the index lock. Once locked, the writer checks again and uses any index published during the
+  scan, including when the index disappeared between loading a career and saving it.
+- **A save that cannot be read just now** (#1640) is neither listed nor dropped. No usable
+  temporary folder, another connection writing it, a journal that cannot be read, a disk that fills
+  while its copy is migrated: the rebuild publishes the careers it could read and names that file
+  in the index's `unread_files`. The Load Game menu lists the careers it has and names the unread
+  files beside them, never "no saves" while it has some. Each listing (`SaveManager::load_saves`)
+  tries the named files again under the import lock (`save_index_manager::try_lock_import`).
+  If the lock is busy or the retry cannot write, the listing keeps the known careers and tries
+  the unread files again on the next visit. The retry checks copies outside the
+  index lock, then takes it to read again, merge and write. It keeps other windows' changes and
+  any newly unread names. When a save competes with a recovered copy of the same career, the
+  rebuild's ordering selects one whole entry by loadability, play time and then file modification
+  time (#1617, item 13). When checking the listed copy, the retry uses the later of the play
+  times in its file and its index entry. It forgets a name only if the file is confirmed gone,
+  replaced by something other than a regular file, or found to hold no save this build lists.
+  Creating and saving a career preserve unread names without retrying the files.
+  Only a verdict leaves a file out: not an SQLite database, one holding no career (no
+  `game_meta` row), a schema this build's migrations do not reach, or one newer than this build's,
+  as before. A save this build refuses for what it holds (a newer format, tables against its
+  version, a career that is not in the file: no manager, a date that is not one) is listed as it
+  always was, and fails when opened. Everything else, however it failed, is named: a failed
+  migration of the copy, since migrating writes, and a read of the game that failed, since the
+  repositories report a SQLite read that failed and a stored value that does not parse alike. So
+  a truly corrupt file of a new kind is named on every visit rather than dropped. A save in
+  write-ahead-log mode, which the game never writes, is named the same way. A listed save with no
+  team name, as every refused save is, has its names filled in from a copy too: the listing never
+  opens a save itself.
+  Limit: an older build ignores `unread_files` and drops it when it writes the index; the files it
+  named are then neither listed nor retried until the index is rebuilt.
 - **If DB invalid**: mark as corrupted in UI, do not crash.
 
 ### 3a. Query Safety and Atomicity
