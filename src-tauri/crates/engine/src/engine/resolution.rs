@@ -362,7 +362,7 @@ fn resolve_shot<R: Rng>(ctx: &mut MatchContext, minute: u8, att_side: Side, rng:
         let mut goal =
             MatchEvent::new(minute, EventType::Goal, att_side, zone).with_player(&shooter.id);
         if let Some(assister) = &assister {
-            goal = goal.with_secondary(&assister.id);
+            goal = goal.with_secondary(assister);
         }
         ctx.emit(goal);
         ctx.add_goal(att_side);

@@ -389,7 +389,7 @@ impl LiveMatchState {
                 .with_player(&shooter.id)
                 .with_detail(EventDetail::Goal { context });
             if let Some(assister) = &assister {
-                evt = evt.with_secondary(&assister.id);
+                evt = evt.with_secondary(assister);
             }
             self.events.push(evt.clone());
             events.push(evt);
