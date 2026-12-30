@@ -297,10 +297,14 @@ Three things to know before using it.
   Writing `overall` and `potential` equal is the way to say "this player is finished", and it does
   exactly that: the engine bounds the attribute spread it generates so a player is never created
   above their own ceiling.
-- **It can earn the Wonderkid trait.** A player aged 20 or under whose ceiling is 90 or better and
-  at least 14 points above their current ability is tagged a wonderkid by the engine. Authoring a
-  generational talent therefore also authors the badge — usually what you want, but worth knowing
-  it is not something you set separately.
+- **Wonderkid is a trait.** The [rating rule](../../src-tauri/crates/ofm_core/src/player_rating.rs)
+  requires a player aged 20 or younger with [S-tier potential](../../src-tauri/crates/ofm_core/src/player_tier.rs)
+  at least 14 points above their current overall rating. The game calculates that rating
+  from the player's attributes and natural position. You cannot set the trait directly.
+
+  The profile badge shows your club's opinion. The same rule uses the rating the club knows
+  and the midpoint of its estimated potential range, rounded down. A player can earn the
+  trait and still have no badge, or the reverse. Without an opinion, the club shows no badge.
 
 **Position Values:**
 
