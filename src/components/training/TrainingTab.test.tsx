@@ -438,15 +438,9 @@ describe("TrainingTab", () => {
       return command === "get_squad" ? state.players : state;
     });
     render(<TrainingTab gameState={state} />);
-    expect(await screen.findByTitle("88% · tactics.moraleLevels.poor")).toHaveClass(
-      "text-tone-low",
-    );
-    expect(
-      screen.getByText("tactics.moraleLevels.poor").closest('[class~="@container/morale"]'),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("img", { name: "88% · tactics.moraleLevels.poor" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByTitle("88% · Poor")).toHaveClass("text-tone-low");
+    expect(screen.getByText("Poor").closest('[class~="@container/morale"]')).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "88% · Poor" })).toBeInTheDocument();
   });
 
   /**

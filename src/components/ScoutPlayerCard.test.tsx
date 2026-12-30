@@ -126,13 +126,9 @@ describe("ScoutPlayerCard", () => {
   it("shows morale when available", () => {
     render(<ScoutPlayerCard report={fullReport()} />);
     expect(screen.getByText(/75\/100/)).toBeInTheDocument();
-    expect(
-      screen.getByText("tactics.moraleLevels.poor").closest('[class~="@container/morale"]'),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("img", { name: "75/100 · tactics.moraleLevels.poor" }),
-    ).toBeInTheDocument();
-    expect(screen.getByTitle("75/100 · tactics.moraleLevels.poor")).toHaveClass("text-tone-low");
+    expect(screen.getByText("Poor").closest('[class~="@container/morale"]')).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "75/100 · Poor" })).toBeInTheDocument();
+    expect(screen.getByTitle("75/100 · Poor")).toHaveClass("text-tone-low");
   });
 
   it("hides morale when null", () => {

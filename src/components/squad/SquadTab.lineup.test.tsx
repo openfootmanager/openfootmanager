@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { i18nReady } from "../../i18n";
 import type { GameStateData, PlayerData, TeamData } from "../../store/gameStore";
 import { createPlayer, createSeasonContext, defaultTeamTraining } from "../../test-utils/factories";
 import { resetTacticsLineupCache } from "../../hooks/useTacticsLineupProjection";
@@ -14,6 +15,10 @@ import SquadTab from "./SquadTab";
 
 // The backend's answers, stood in for by the shared canned hooks, as in SquadTab.test.tsx.
 const familiarityPlayers = vi.hoisted(() => new Map<string, unknown>());
+
+beforeAll(async () => {
+  await i18nReady;
+});
 
 vi.mock("../../hooks/useMoraleBands", () => ({
   useMoraleBands: () => ({ 80: { label_key: "tactics.moraleLevels.okay", tone: "fair" } }),
@@ -177,9 +182,7 @@ describe("SquadTab lineup changes and the club's slots", () => {
         onGameUpdate={vi.fn()}
       />,
     );
-    expect((await screen.findAllByTitle(/80 · tactics.moraleLevels.okay/))[0]).toHaveClass(
-      "text-tone-fair",
-    );
+    expect((await screen.findAllByTitle(/80 · Okay/))[0]).toHaveClass("text-tone-fair");
   });
 
   /**

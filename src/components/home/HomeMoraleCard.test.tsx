@@ -1,8 +1,13 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { i18nReady } from "../../i18n";
 
 import type { PlayerData } from "../../store/gameStore";
 import HomeMoraleCard from "./HomeMoraleCard";
+
+beforeAll(async () => {
+  await i18nReady;
+});
 
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
@@ -93,10 +98,10 @@ describe("HomeMoraleCard", () => {
 
     expect(screen.getByText("Morale")).toBeInTheDocument();
     expect(
-      screen.getByText("tactics.moraleLevels.veryGood").closest('[class~="@container/morale"]'),
+      screen.getByText("Very Good").closest('[class~="@container/morale"]'),
     ).toBeInTheDocument();
-    expect(screen.getByText("tactics.moraleLevels.veryGood")).toBeInTheDocument();
-    expect(screen.getByText("tactics.moraleLevels.poor")).toBeInTheDocument();
+    expect(screen.getByText("Very Good")).toBeInTheDocument();
+    expect(screen.getByText("Poor")).toBeInTheDocument();
     expect(screen.getByText("John Smith")).toBeInTheDocument();
     expect(screen.getByText("Cold Player")).toBeInTheDocument();
   });

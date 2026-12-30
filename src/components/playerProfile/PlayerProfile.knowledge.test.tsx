@@ -420,7 +420,7 @@ describe("PlayerProfile shows only what the club knows", () => {
 
     expect(nowValue("Condition")).toContain("80");
     expect(nowValue("Morale")).toContain("75%");
-    expect(screen.getByTitle(/75% ·/)).toHaveClass("text-tone-low");
+    expect(screen.getByTitle("75% · Poor")).toHaveClass("text-tone-low");
     expect(showsWage()).toBe(true);
     expect(contractWageValue()).not.toBe("–");
     expect(showsMovementWage()).toBe(true);

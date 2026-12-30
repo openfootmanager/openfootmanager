@@ -269,12 +269,12 @@ describe("XiTable", () => {
     xiTable();
     const row = screen.getByRole("button", { name: /Fullback/ });
     const header = screen.getByText("substitutions.moraleColumn");
-    const cell = within(row).getByTitle(/62 · tactics.moraleLevels.poor/);
+    const cell = within(row).getByTitle(/62 · Poor/);
     for (const element of [header, cell.parentElement]) {
       expect(element).toHaveClass("hidden", "@[24rem]:block");
     }
     expect(row).toHaveClass("grid-cols-[1.5rem_2.25rem_minmax(0,1fr)_5.5rem_2.25rem]");
-    expect(row).toHaveAccessibleName(/tactics.moraleLevels.poor/);
+    expect(row).toHaveAccessibleName(/Poor/);
   });
 
   /**
@@ -286,10 +286,10 @@ describe("XiTable", () => {
     xiTable();
 
     expect(screen.getByRole("button", { name: /Fullback/ })).toHaveAccessibleName(
-      /substitutions\.moraleValue.*62.*tactics\.moraleLevels\.poor/,
+      /substitutions\.moraleValue.*62.*Poor/,
     );
     expect(screen.getByRole("button", { name: /Keeper/ })).not.toHaveAccessibleName(/moraleValue/);
-    const cell = screen.getByTitle("common.morale · 62 · tactics.moraleLevels.poor");
+    const cell = screen.getByTitle("common.morale · 62 · Poor");
     expect(cell).toHaveTextContent("62");
     expect(cell).toHaveClass("text-tone-low");
   });

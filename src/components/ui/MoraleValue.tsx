@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { useMoraleBands } from "../../hooks/useMoraleBands";
+import { resolveBackendText } from "../../utils/backendI18n";
 import { ProgressBar } from "./ProgressBar";
 import { toneTextClass } from "./ratedTone";
 
@@ -23,7 +24,7 @@ export function MoraleValue({
   if (value == null) return <span className="text-fg-muted">–</span>;
   const score = Math.round(value);
   const status = bands[score];
-  const word = status && t(status.label_key);
+  const word = status && resolveBackendText(status.label_key, "");
   const number = `${score}${suffix}`;
   const name = [!hasVisibleLabel && t("common.morale"), number, word].filter(Boolean).join(" · ");
   return (

@@ -439,7 +439,7 @@ describe("SubstitutionsDialog", () => {
 
     const preview = screen.getByRole("region", { name: "substitutions.previewTitle" });
     expect(preview).toHaveTextContent(/Booked/);
-    const moraleFacts = within(preview).getAllByTitle(/70.*tactics\.moraleLevels\.poor/);
+    const moraleFacts = within(preview).getAllByTitle(/70.*Poor/);
     expect(moraleFacts).toHaveLength(2);
     for (const fact of moraleFacts) {
       expect(fact.textContent).toBe(fact.title);

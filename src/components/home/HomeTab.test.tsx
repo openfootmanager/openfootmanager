@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
-import { assert, describe, expect, it, vi } from "vitest";
+import { assert, beforeAll, describe, expect, it, vi } from "vitest";
+import { i18nReady } from "../../i18n";
 
 import type { MoraleStatus } from "../../store/generated/MoraleStatus";
 import HomeTab from "./HomeTab";
@@ -16,6 +17,10 @@ import {
   createSquadFitness,
 } from "../../test-utils/factories";
 import { tableOrderCases } from "../../test-utils/tableOrder";
+
+beforeAll(async () => {
+  await i18nReady;
+});
 
 const squadMocks = vi.hoisted(() => ({
   getSquad: vi.fn().mockResolvedValue([]),
@@ -87,13 +92,15 @@ vi.mock("./HomeUnavailablePlayersCard", () => ({
   ),
 }));
 
-vi.mock("../../utils/backendI18n", () => ({
+vi.mock("../../utils/backendI18n", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../utils/backendI18n")>()),
   resolveBoardObjective: backendI18nMocks.resolveBoardObjective,
   resolveMessage: backendI18nMocks.resolveMessage,
   resolveNewsArticle: backendI18nMocks.resolveNewsArticle,
 }));
 
 vi.mock("react-i18next", () => ({
+  initReactI18next: { type: "3rdParty", init: () => undefined },
   useTranslation: () => ({
     i18n: { language: "en" },
     t: (key: string, params?: Record<string, string | number>) => {
@@ -335,9 +342,7 @@ describe("HomeTab", (): void => {
         visitedOnboardingTabs={new Set<string>()}
       />,
     );
-    expect(
-      await screen.findByTitle("common.morale · 50 · tactics.moraleLevels.veryGood"),
-    ).toHaveClass("text-tone-top");
+    expect(await screen.findByTitle("common.morale · 50 · Very Good")).toHaveClass("text-tone-top");
   });
 
   /** Given a league fixture, when Home opens, then both clubs show their table positions without moving the stored rows. */

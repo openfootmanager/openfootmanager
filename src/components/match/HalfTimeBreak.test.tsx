@@ -1,12 +1,17 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { i18nReady } from "../../i18n";
 
 import { ThemeProvider } from "../../context/ThemeContext";
 import HalfTimeBreak from "./HalfTimeBreak";
 import { emptyTeamStats } from "../../test-utils/teamStats";
 import { makeGameState, makeSnapshot } from "./matchScreenFixtures";
 import type { MatchEvent } from "./types";
+
+beforeAll(async () => {
+  await i18nReady;
+});
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const invokeMock = vi.mocked(invoke);
@@ -339,7 +344,7 @@ describe("HalfTimeBreak", () => {
       expect(screen.getByText("Pat Player")).toBeInTheDocument();
       expect(screen.getByText("+8")).toBeInTheDocument();
       expect(screen.getByText("58")).toBeInTheDocument();
-      const level = screen.getByTitle("common.morale · 58 · tactics.moraleLevels.poor");
+      const level = screen.getByTitle("common.morale · 58 · Poor");
       expect(level.closest('[class~="@container/morale"]')).toBeInTheDocument();
       expect(level).toHaveClass("text-tone-low");
       expect(level.parentElement?.querySelector(".bg-tone-low-solid")).toBeInTheDocument();

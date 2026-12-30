@@ -1,11 +1,16 @@
 import { invoke } from "@tauri-apps/api/core";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { i18nReady } from "../../i18n";
 
 import PostMatchScreen, { computeGoalSources } from "./PostMatchScreen";
 import { makeGameState, makeSnapshot } from "./matchScreenFixtures";
 import type { MatchEvent } from "./types";
 import { ThemeProvider } from "../../context/ThemeContext";
+
+beforeAll(async () => {
+  await i18nReady;
+});
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -449,7 +454,7 @@ describe("PostMatchScreen", (): void => {
     );
     fireEvent.click(screen.getByRole("button", { name: /match\.teamTalkOptions\.calm\.label/ }));
     fireEvent.click(screen.getByRole("button", { name: /match\.deliverTeamTalk/ }));
-    const level = await screen.findByTitle("common.morale · 82 · tactics.moraleLevels.poor");
+    const level = await screen.findByTitle("common.morale · 82 · Poor");
     expect(level.closest('[class~="@container/morale"]')).toBeInTheDocument();
     expect(level).toHaveClass("text-tone-low");
     expect(level.closest("tr")?.querySelector(".bg-tone-low-solid")).toBeInTheDocument();
