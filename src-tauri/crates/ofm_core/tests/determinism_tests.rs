@@ -334,9 +334,19 @@ fn every_fixture_id(game: &Game) -> std::collections::BTreeSet<String> {
 ///      saved.
 #[test]
 fn a_new_season_reuses_no_fixture_id_from_the_last() {
-    let mut game = managed_world(1, 7);
+    let world_seed = 1;
+    let mut game = managed_world(world_seed, 7);
     let first_season = every_fixture_id(&game);
+    let started = std::time::Instant::now();
     game = play_to_the_rollover(game);
+    let elapsed = started.elapsed();
+    eprintln!(
+        "TIME world=compact world_seed={world_seed} seed={} start={} season=1 clubs={} ms={}",
+        game.seed,
+        game.clock.start_date.date_naive(),
+        game.teams.len(),
+        elapsed.as_millis()
+    );
     let second_season: std::collections::BTreeSet<String> = game
         .competitions
         .iter()
