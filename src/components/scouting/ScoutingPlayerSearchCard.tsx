@@ -191,9 +191,7 @@ export default function ScoutingPlayerSearchCard({
               <tbody>
                 {players.map((player) => {
                   const isScouting = alreadyScoutingIds.has(player.id);
-                  const team = player.team_id
-                    ? getTeamName(teams, player.team_id)
-                    : t("common.freeAgent");
+                  const team = getTeamName(teams, player.team_id, t);
                   const contextItems = contextItemsFor(player);
 
                   const row = (

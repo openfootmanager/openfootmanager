@@ -511,6 +511,7 @@
     "unemployed": "Saat ini belum memiliki klub.",
     "freeAgent": "Agen Bebas",
     "unknown": "Tidak Diketahui",
+    "unknownClub": "Klub tidak dikenal",
     "present": "Hadir",
     "season": "Musim {{n}}",
     "matchday": "Pekan {{n}}",

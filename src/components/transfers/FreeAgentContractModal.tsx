@@ -68,7 +68,7 @@ export function FreeAgentContractForm({
               {player.full_name}
             </p>
             <p className="text-xs text-gray-400">
-              {player.team_id ? getTeamName(teams, player.team_id) : t("common.freeAgent")} •{" "}
+              {getTeamName(teams, player.team_id, t)} •{" "}
               {t("transfers.playerValue", {
                 value: formatExactMoney(player.market_value),
               })}
