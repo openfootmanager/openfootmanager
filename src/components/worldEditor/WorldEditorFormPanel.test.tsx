@@ -94,6 +94,7 @@ function renderPanel(
       staffEditor={stub as never}
       compEditor={stub as never}
       confederations={[]}
+      competitionField={{ teams: [], countries: [], confederations: [], competitions: [] }}
       teams={[]}
       editingPoolKey=""
       editingPool={{ first_names: [], last_names: [] }}

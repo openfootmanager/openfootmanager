@@ -24,7 +24,10 @@ import type {
   TeamDef,
 } from "./types";
 
+import type { CompetitionField } from "../../../services/packageEditorService";
+
 interface CompetitionFormProps {
+  field?: CompetitionField;
   editing: CompetitionDef;
   editingIndex: number | null;
   isBusy: boolean;
@@ -56,6 +59,7 @@ function selectorFromComp(comp: CompetitionDef): SelectorSpec {
 }
 
 export function CompetitionForm({
+  field,
   editing,
   editingIndex,
   isBusy,
@@ -479,7 +483,12 @@ export function CompetitionForm({
         </EntityFormShell>
       </div>
       <div className="w-52 flex-shrink-0 sticky top-0">
-        <CompetitionPreviewCard competition={editing} logoDataUrl={logoDataUrl} />
+        <CompetitionPreviewCard
+          competition={editing}
+          field={field}
+          editingIndex={editingIndex}
+          logoDataUrl={logoDataUrl}
+        />
       </div>
     </div>
   );

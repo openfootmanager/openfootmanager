@@ -125,6 +125,10 @@ export default function WorldEditor() {
 
   // The sidebar badge. Every keystroke anywhere in the editor re-renders this
   // page, and counting the youth players is a pass over the whole squad list.
+  const competitionField = useMemo(
+    () => ({ teams, countries, confederations, competitions }),
+    [teams, countries, confederations, competitions],
+  );
   const youthCount = useMemo(() => players.filter((p) => p.youth).length, [players]);
 
   // ---------------------------------------------------------------------------
@@ -731,6 +735,7 @@ export default function WorldEditor() {
         wideList={selectedSection === "players" || selectedSection === "youth"}
         formPanel={
           <WorldEditorFormPanel
+            competitionField={competitionField}
             formPanel={formPanel}
             isBusy={isBusy}
             projectDir={projectDir}

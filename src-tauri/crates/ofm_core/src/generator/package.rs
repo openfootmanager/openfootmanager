@@ -1495,6 +1495,35 @@ pub fn authored_reputations(package: &WorldPackage) -> std::collections::HashMap
         .collect()
 }
 
+/// Preview unsaved definitions against the same field and ranking used at world creation.
+pub fn preview_participant_count(
+    id: &str,
+    teams: Vec<TeamDef>,
+    countries: Vec<CountryDef>,
+    confederations: Vec<ConfederationDef>,
+    competitions: Vec<CompetitionDefinition>,
+) -> Option<usize> {
+    let package = WorldPackage {
+        teams,
+        countries,
+        confederations,
+        ..Default::default()
+    };
+    let field = super::competition_field_of_package(&package);
+    let authored = authored_reputations(&package);
+    let file = super::CompetitionDefinitionFile {
+        format_version: super::SUPPORTED_DEFINITION_FORMAT_VERSION,
+        competitions,
+    };
+    super::competition_def::resolve_definition_participants(
+        &file,
+        &field,
+        super::ReputationBasis::Authored(&authored),
+    )
+    .get(id)
+    .map(Vec::len)
+}
+
 /// Validate the package's constructed world with the same competition rules as
 /// the game loader. Preserve source locations when surfacing definition errors.
 pub(super) fn validate_competition_references(package: &WorldPackage) -> Vec<PackageError> {

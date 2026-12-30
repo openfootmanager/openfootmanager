@@ -43,7 +43,10 @@ type EditorAPI<T> = {
   commitField: <K extends keyof T>(key: K, value: T[K]) => void;
 };
 
+import type { CompetitionField } from "../../services/packageEditorService";
+
 interface WorldEditorFormPanelProps {
+  competitionField: CompetitionField;
   formPanel: FormPanel;
   isBusy: boolean;
   projectDir: string;
@@ -88,6 +91,7 @@ interface WorldEditorFormPanelProps {
 }
 
 export function WorldEditorFormPanel({
+  competitionField,
   formPanel,
   isBusy,
   projectDir,
@@ -288,6 +292,7 @@ export function WorldEditorFormPanel({
     return (
       <div className="max-w-3xl">
         <CompetitionForm
+          field={competitionField}
           key={`competition-${compEditor.revision}`}
           editing={compEditor.editing}
           editingIndex={compEditor.editingIndex}

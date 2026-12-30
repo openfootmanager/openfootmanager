@@ -12,6 +12,25 @@ export function createWorldProject(meta: NewWorldInput): Promise<string> {
   return invoke<string>("create_world_project", { slug: meta.id, meta });
 }
 
+export type CompetitionField = Pick<
+  PackageCollections,
+  "teams" | "countries" | "confederations" | "competitions"
+>;
+
+export function previewParticipantCount(
+  field: CompetitionField,
+  draft: CompetitionField["competitions"][number],
+  editingIndex: number | null,
+): Promise<number | null> {
+  const competitions = [...field.competitions];
+  competitions[editingIndex ?? competitions.length] = draft;
+  return invoke<number | null>("preview_participant_count", {
+    ...field,
+    competitions,
+    id: draft.id,
+  });
+}
+
 export function defaultArchiveName(id: string): Promise<string> {
   return invoke<string>("default_archive_name", { id });
 }

@@ -729,6 +729,7 @@ Package authoring commands expose the editor to the React frontend:
 | Command | What it does |
 |---------|-------------|
 | `suggest_package_id` | Given a display name, return its slug or an empty string if no characters survive. Only the CLI's editable file templates substitute a placeholder |
+| `preview_participant_count` | Resolve the current competition draft with the project's teams, countries, confederations and other competitions. Return the number of selected clubs or null for an unknown ID |
 | `default_archive_name` | Given the draft package id, return the suggested archive filename for Build. An unusable id falls back to `package.ofm` |
 | `create_world_project` | Combine the supplied ID, name, author, description and sample competition selection with the shared new-package defaults. Create `world-editor/<slug>/` under the app data folder and return its path. Refuse unsafe slugs and nonempty folders |
 | `extract_ofm_for_editing` | Open a `.ofm` archive as a project in `world-editor/`, returning its folder. Extracts on the first open and keeps the author's edits on later opens |

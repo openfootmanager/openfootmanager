@@ -1,8 +1,15 @@
+import { useEffect, useState } from "react";
+import {
+  type CompetitionField,
+  previewParticipantCount,
+} from "../../../services/packageEditorService";
 import { useTranslation } from "react-i18next";
 import { Trophy } from "lucide-react";
 import type { CompetitionDef } from "./types";
 
 interface CompetitionPreviewCardProps {
+  field?: CompetitionField;
+  editingIndex?: number | null;
   competition: CompetitionDef;
   logoDataUrl: string | null;
 }
@@ -22,11 +29,31 @@ const MONTH_NAMES = [
   "Dec",
 ];
 
-export function CompetitionPreviewCard({ competition, logoDataUrl }: CompetitionPreviewCardProps) {
+export function CompetitionPreviewCard({
+  competition,
+  logoDataUrl,
+  field,
+  editingIndex = null,
+}: CompetitionPreviewCardProps) {
   const { t } = useTranslation();
 
-  const participantCount =
-    competition.participants.explicit?.length ?? competition.participants.selector?.count ?? null;
+  const [participantCount, setParticipantCount] = useState<number | null>(null);
+  useEffect(() => {
+    setParticipantCount(null);
+    if (!field) return;
+    let cancelled = false;
+    previewParticipantCount(field, competition, editingIndex)
+      .then((count) => {
+        if (!cancelled) setParticipantCount(count);
+      })
+      .catch(() => {
+        // A partially typed draft may not deserialize yet. Never substitute the selector cap.
+        if (!cancelled) setParticipantCount(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [field, competition, editingIndex]);
 
   return (
     <div className="rounded-2xl border border-gray-200 dark:border-navy-600 overflow-hidden bg-white dark:bg-navy-700 shadow-sm select-none">

@@ -5,6 +5,7 @@ import {
   createWorldProject,
   defaultArchiveName,
   getWorldsLibrary,
+  previewParticipantCount,
   savePackageProject,
   suggestPackageId,
   validatePackageProject,
@@ -13,6 +14,56 @@ import {
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 const invokeMock = vi.mocked(invoke);
+
+/** Given an unsaved selector, when previewed, then the request replaces
+ * its previous definition and returns the resolved number of clubs. */
+it("previews the current draft in its competition field", async () => {
+  const draft = {
+    id: "cup",
+    name: "Cup",
+    type: "Cup",
+    scope: "Domestic",
+    priority: 0,
+    format: { kind: "Knockout" },
+    participants: { selector: { kind: "topByReputation", country: "ENG", count: 8 } },
+  } as const;
+  const other = { ...draft, id: "other" };
+  const field = {
+    teams: [],
+    countries: [],
+    confederations: [],
+    competitions: [other, { ...draft, id: "old" }],
+  };
+  invokeMock.mockResolvedValueOnce(0);
+  await expect(previewParticipantCount(field, draft, 1)).resolves.toBe(0);
+  expect(invokeMock).toHaveBeenCalledWith("preview_participant_count", {
+    ...field,
+    id: "cup",
+    competitions: [other, draft],
+  });
+  expect(field.competitions[1].id).toBe("old");
+});
+
+/** Given an incomplete draft, when the request fails, then no estimate is invented. */
+it("propagates a participant preview failure", async () => {
+  const field = { teams: [], countries: [], confederations: [], competitions: [] };
+  invokeMock.mockRejectedValueOnce("be.error.package.invalidEntity");
+  await expect(
+    previewParticipantCount(
+      field,
+      {
+        id: "",
+        name: "",
+        type: "League",
+        scope: "Domestic",
+        priority: 0,
+        format: { kind: "LeagueTable" },
+        participants: {},
+      },
+      null,
+    ),
+  ).rejects.toBe("be.error.package.invalidEntity");
+});
 
 /** Given a manual id and sample choices, when creating a world, then
  * the backend receives just the authored fields and the chosen folder. */
