@@ -588,6 +588,36 @@ fn a_nightly_career_that_does_not_load_after_its_upgrade_says_a_copy_was_kept() 
     assert_eq!(saves.formats_kept().len(), 1);
 }
 
+/// Given a career of an older save format whose statistics do not read
+/// When the player loads it
+/// Then the message says that a copy was kept, as when the rest of the career does not read. A
+///      second attempt upgrades nothing, and is about the career alone.
+#[test]
+fn statistics_that_do_not_load_after_an_upgrade_say_a_copy_was_kept() {
+    let saves = Saves::new();
+    saves.manager().load_game(SAVE_ID).expect("it loads");
+    Connection::open(saves.career())
+        .unwrap()
+        .execute_batch(
+            "UPDATE game_meta SET save_format_version = 9;
+             INSERT INTO match_stat_players VALUES
+                 (999999, 999999, 1, 1, 1, 90, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6.0);",
+        )
+        .unwrap();
+
+    let refused = || saves.manager().load_game(SAVE_ID).err();
+
+    assert_eq!(
+        refused().as_deref(),
+        Some("be.error.saveLoad.notLoadedAfterUpgrade")
+    );
+    assert_eq!(saves.formats_kept().len(), 2);
+    assert_eq!(
+        refused().as_deref(),
+        Some("be.error.gamePersistence.loadFailed")
+    );
+}
+
 /// Given a career already in this version's format that does not read
 /// When the player loads it
 /// Then the message is about the career alone: nothing was updated, and no copy was made.

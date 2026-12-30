@@ -429,6 +429,20 @@ fn announce_set_aside_cells(db: &GameDatabase, game: &mut Game) {
     ofm_core::save_notice::announce_set_aside_data(game, kept_cells.len());
 }
 
+/// `error`, for a career that opened and then did not read: once it had to be upgraded first, the
+/// player is told of the copy that was kept.
+fn not_read(error: String, upgraded_now: bool, entry: &SaveEntry) -> String {
+    if !upgraded_now {
+        return error;
+    }
+    // A full disk fails a read too: SQLite sorts in temporary files.
+    log::error!(
+        "[save_manager] {} was to be upgraded and did not load: {error}",
+        entry.db_filename
+    );
+    crate::save_load_error::SaveLoadError::NotLoadedAfterUpgrade.i18n_key()
+}
+
 impl SaveManager {
     /// Initialize the SaveManager without blocking startup on a missing save index.
     pub fn init(saves_dir: &Path) -> Result<Self, String> {
@@ -884,8 +898,10 @@ impl SaveManager {
     /// the one it is saved to from here on, but only once both are read: until then the career in
     /// play is still the one from before.
     pub fn load_career(&mut self, save_id: &str) -> Result<(Game, StatsState), String> {
-        let (game, entry) = self.read_career(save_id)?;
-        let stats = self.stats_in(&entry)?;
+        let (game, entry, upgraded_now) = self.read_career(save_id)?;
+        let stats = self
+            .stats_in(&entry)
+            .map_err(|error| not_read(error, upgraded_now, &entry))?;
         self.opened.insert(save_id.to_string(), entry);
         Ok((game, stats))
     }
@@ -895,8 +911,9 @@ impl SaveManager {
         self.load_career(save_id).map(|(game, _)| game)
     }
 
-    /// The listed career `save_id`, upgraded and repaired, with the entry it was read from.
-    fn read_career(&mut self, save_id: &str) -> Result<(Game, SaveEntry), String> {
+    /// The listed career `save_id`, upgraded and repaired, with the entry it was read from and
+    /// whether this upgraded it.
+    fn read_career(&mut self, save_id: &str) -> Result<(Game, SaveEntry, bool), String> {
         self.ensure_save_index_ready()?;
 
         let entry = self
@@ -918,15 +935,10 @@ impl SaveManager {
                 meta_repo::load_meta(db.conn()),
                 Ok(Some(meta)) if meta.save_format_version < meta_repo::CURRENT_SAVE_FORMAT_VERSION
             );
-        let game = self.read_opened(db, &entry, &db_path).map_err(|error| {
-            if !upgraded_now {
-                return error;
-            }
-            // A full disk fails a read too: SQLite sorts in temporary files.
-            log::error!("[save_manager] {db_path:?} was upgraded and then not loaded: {error}");
-            crate::save_load_error::SaveLoadError::NotLoadedAfterUpgrade.i18n_key()
-        })?;
-        Ok((game, entry))
+        let game = self
+            .read_opened(db, &entry, &db_path)
+            .map_err(|error| not_read(error, upgraded_now, &entry))?;
+        Ok((game, entry, upgraded_now))
     }
 
     /// The career in `db`, opened from `db_path`: read, repaired, and saved again when that changed it.
@@ -1010,7 +1022,7 @@ impl SaveManager {
     /// The custom tactics library is kept (maintainer ruling on #883): it is the manager's own
     /// toolkit, not something the old career was told.
     pub fn new_game_from_save(&mut self, source_save_id: &str) -> Result<Game, String> {
-        let (mut game, _) = self.read_career(source_save_id)?;
+        let (mut game, ..) = self.read_career(source_save_id)?;
 
         // Strip session-specific data
         game.messages.clear();
