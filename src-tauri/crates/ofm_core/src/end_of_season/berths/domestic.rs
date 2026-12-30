@@ -17,7 +17,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 type Fields = HashMap<String, Vec<String>>;
 
 pub(super) fn eligible(source: &League, berth: &Berth) -> bool {
+    // Older careers can predate the package rule against a self-target.
     source.rules.format == CompetitionFormat::LeagueTable
+        && source.id != berth.target
         && matches!(berth.rule, BerthRule::PositionRange { .. })
 }
 

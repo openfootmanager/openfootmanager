@@ -37,6 +37,21 @@ fn expect_exchange(divisions: [League; 3], rosters: [[&str; 3]; 3], places: [&[u
     }
 }
 
+/// Given an old target also awards a place to itself, when a real feeder sends a winner,
+/// then the target exchanges just once and never adds the winner twice.
+#[test]
+fn a_legacy_self_target_cannot_double_an_arrival() {
+    let mut divisions = feeders(["a", "b", "c"], ["d", "e", "f"]);
+    divisions[0].berths.push(position_berth("central", 1, 1));
+    divisions[2].berths.clear();
+    divisions[2].country_id = Some("ENG".into());
+    expect_exchange(
+        divisions,
+        [["p", "q", "a"], ["b", "c", "r"], ["d", "e", "f"]],
+        [&[3], &[1], &[]],
+    );
+}
+
 /// Given independent regional winners, when both go up, then each group gets one club back.
 #[test]
 fn disjoint_feeders_receive_their_own_relegated_club() {
