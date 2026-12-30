@@ -28,10 +28,38 @@ pub fn suggest_package_id(kind: String, name: String) -> Result<String, String> 
     suggest_package_id_internal(&kind, &name)
 }
 
+fn default_archive_name_internal(id: &str) -> String {
+    ofm_core::generator::scaffold::default_archive_name(Some(id), "package")
+}
+
+#[tauri::command]
+pub fn default_archive_name(id: String) -> String {
+    default_archive_name_internal(&id)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use ofm_core::generator::{entity_template, new_package_meta};
+
+    /// Given a draft id, when naming an archive, then only an installable id
+    /// reaches the dialog and the author's spelling is preserved.
+    #[test]
+    fn the_default_archive_name_uses_only_a_valid_package_id() {
+        for id in [
+            "",
+            ".",
+            ".hidden",
+            "assets",
+            "NUL",
+            "../escape",
+            "club ",
+            &"x".repeat(252),
+        ] {
+            assert_eq!(default_archive_name_internal(id), "package.ofm", "{id}");
+        }
+        assert_eq!(default_archive_name("São Paulo".into()), "São Paulo.ofm");
+    }
 
     /// Given names with punctuation, accents, length extremes or no ASCII letters,
     /// when the editor requests ids, then they match the CLI's new and add commands.

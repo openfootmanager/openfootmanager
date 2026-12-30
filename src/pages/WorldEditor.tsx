@@ -36,7 +36,11 @@ import type { SamplePackage } from "../components/menu/PackageEditor/sampleData"
 import { WorldEditorLayout } from "../components/worldEditor/WorldEditorLayout";
 import { WorldEditorTopBar, type SaveState } from "../components/worldEditor/WorldEditorTopBar";
 import { findingsToShow } from "../components/worldEditor/validationOutcome";
-import { savePackageProject, validatePackageProject } from "../services/packageEditorService";
+import {
+  defaultArchiveName,
+  savePackageProject,
+  validatePackageProject,
+} from "../services/packageEditorService";
 import {
   readRecentProjects,
   rememberRecentProject,
@@ -468,14 +472,14 @@ export default function WorldEditor() {
     void exportCsv("export_players_csv", { players }, `${meta.id || "package"}-players.csv`);
 
   async function handleBuild() {
-    const defaultName = `${meta.id || "package"}.ofm`;
     let outPath: string | null;
     try {
       outPath = await save({
         filters: [{ name: "OFM Package", extensions: ["ofm"] }],
-        defaultPath: defaultName,
+        defaultPath: await defaultArchiveName(meta.id),
       });
-    } catch {
+    } catch (err) {
+      flashError(resolveBackendError(err));
       return;
     }
     if (typeof outPath !== "string") return;

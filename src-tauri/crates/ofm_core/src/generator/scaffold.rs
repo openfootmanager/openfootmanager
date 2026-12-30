@@ -123,6 +123,15 @@ pub fn suggested_id(name: &str, template: Option<EntityKind>) -> String {
     }
 }
 
+/// An editor draft can still have an unusable id. The caller supplies the
+/// fallback stem it would use for a project without a manifest.
+pub fn default_archive_name(id: Option<&str>, fallback: &str) -> String {
+    let stem = id
+        .filter(|id| super::package::is_valid_package_id(id))
+        .unwrap_or(fallback);
+    format!("{stem}.ofm")
+}
+
 /// Metadata for a brand-new package.
 ///
 /// The one place that decides what a package starts out as. The editor's New

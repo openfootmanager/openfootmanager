@@ -3,6 +3,10 @@ import { invoke } from "@tauri-apps/api/core";
 import type { PackageCollections } from "../store/packageEditorTypes";
 import type { WorldsLibrary } from "../store/generated/WorldsLibrary";
 
+export function defaultArchiveName(id: string): Promise<string> {
+  return invoke<string>("default_archive_name", { id });
+}
+
 export function suggestPackageId(kind: string, name: string): Promise<string> {
   return invoke<string>("suggest_package_id", { kind, name });
 }

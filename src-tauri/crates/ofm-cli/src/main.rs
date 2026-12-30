@@ -694,8 +694,7 @@ fn issue_text(issue: &ofm_core::generator::PackageError) -> String {
 /// **empty** id has to fall back too, not just an absent manifest: a
 /// present-but-blank `id` produced `format!("{}.ofm", "")` — a file literally
 /// named `.ofm`, hidden by default on Linux and macOS, so `pack` looked like it
-/// had silently produced nothing. Mirrors the frontend's guard in
-/// `src/pages/WorldEditor.tsx` (`${meta.id || "package"}.ofm`).
+/// had silently produced nothing.
 ///
 /// Belt and braces: `validate_manifest` now rejects a blank id, so `cmd_pack`
 /// refuses before reaching here. This stays because a package with *no*
@@ -705,11 +704,14 @@ fn issue_text(issue: &ofm_core::generator::PackageError) -> String {
 /// The same goes for any id the installer would refuse, not only a blank one:
 /// `"."` passed the old check and named the archive `..ofm` (#470).
 fn default_pack_path(meta_id: Option<&str>, dir: &Path) -> PathBuf {
-    let id = meta_id.map(str::trim).filter(|id| is_valid_package_id(id));
-    let name = id
-        .or_else(|| dir.file_name().and_then(|n| n.to_str()))
+    let fallback = dir
+        .file_name()
+        .and_then(|n| n.to_str())
         .unwrap_or("package");
-    PathBuf::from(format!("{name}.ofm"))
+    PathBuf::from(ofm_core::generator::scaffold::default_archive_name(
+        meta_id.map(str::trim),
+        fallback,
+    ))
 }
 
 fn cmd_pack(dir: &Path, output: Option<&Path>) -> i32 {

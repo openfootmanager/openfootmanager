@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 
 import {
+  defaultArchiveName,
   getWorldsLibrary,
   savePackageProject,
   suggestPackageId,
@@ -11,6 +12,19 @@ import {
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 const invokeMock = vi.mocked(invoke);
+
+/** Given an unsafe id, when preparing the dialog, then the backend chooses the filename. */
+it("requests a safe archive name for the unmodified id", async () => {
+  invokeMock.mockResolvedValueOnce("package.ofm");
+  await expect(defaultArchiveName("../escape")).resolves.toBe("package.ofm");
+  expect(invokeMock).toHaveBeenCalledWith("default_archive_name", { id: "../escape" });
+});
+
+/** Given a failed filename request, when preparing the dialog, then no unchecked name is returned. */
+it("propagates an archive name request failure", async () => {
+  invokeMock.mockRejectedValueOnce("be.error.invalidPath");
+  await expect(defaultArchiveName("../escape")).rejects.toBe("be.error.invalidPath");
+});
 
 /** Given a display name, when asking for an id, then only the backend transforms it. */
 it("requests an id for the original name and kind", async () => {

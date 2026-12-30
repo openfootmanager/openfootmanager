@@ -45,7 +45,7 @@ pub use package_editor::{
     extract_ofm_for_editing, read_file_as_data_url, read_package_project, save_package_project,
     validate_package_project,
 };
-pub use package_names::suggest_package_id;
+pub use package_names::{default_archive_name, suggest_package_id};
 pub use portraits::*;
 pub use position::*;
 pub use profiles::*;
