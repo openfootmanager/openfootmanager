@@ -41,7 +41,7 @@ enum Commands {
         author: String,
         #[arg(long, default_value = "1.0.0")]
         version: String,
-        #[arg(long, default_value = "database", value_parser = ["database", "patch", "assets"])]
+        #[arg(long, default_value = "database", value_parser = ofm_core::generator::scaffold::PACKAGE_TYPES)]
         r#type: String,
     },
     /// Print an annotated schema template for an entity type
@@ -72,7 +72,8 @@ enum Commands {
     /// Pack a package directory into a .ofm archive
     Pack {
         dir: PathBuf,
-        /// Output path (default: <id>.ofm in current directory)
+        /// Output path outside the package. Defaults to <id>.ofm in the current
+        /// directory, or beside the package when run from within it.
         #[arg(long)]
         output: Option<PathBuf>,
     },
@@ -723,16 +724,25 @@ fn issue_text(issue: &ofm_core::generator::PackageError) -> String {
         .iter()
         .map(|(k, v)| format!("{}={}", k, v))
         .collect();
-    if issue.code == "be.warning.package.fieldOutsideItems" {
-        format!(
-            "{} ({}) — If the field belongs to an entry, move it into that entry in items.",
-            issue.code,
-            params.join(", ")
-        )
-    } else if params.is_empty() {
+    let mut text = if params.is_empty() {
         issue.code.clone()
     } else {
         format!("{} ({})", issue.code, params.join(", "))
+    };
+    text.push_str(issue_hint(&issue.code));
+    text
+}
+
+fn issue_hint(code: &str) -> &'static str {
+    match code {
+        "be.warning.package.fieldOutsideItems" => {
+            " — If the field belongs to an entry, move it into that entry in items."
+        }
+        "be.error.package.outputInsideSource" => {
+            " — An archive inside the package directory would include itself. \
+             Use --output to choose a path outside the package directory, on another drive if needed."
+        }
+        _ => "",
     }
 }
 
@@ -752,14 +762,39 @@ fn issue_text(issue: &ofm_core::generator::PackageError) -> String {
 /// The same goes for any id the installer would refuse, not only a blank one:
 /// `"."` passed the old check and named the archive `..ofm` (#470).
 fn default_pack_path(meta_id: Option<&str>, dir: &Path) -> PathBuf {
-    let fallback = dir
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("package");
-    PathBuf::from(ofm_core::generator::scaffold::default_archive_name(
-        meta_id.map(str::trim),
-        fallback,
-    ))
+    let filename = |source: &Path| {
+        let fallback = source
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("package");
+        ofm_core::generator::scaffold::default_archive_name(meta_id.map(str::trim), fallback)
+    };
+    // Resolve both sides so dot, parent references and symlinks agree with the exporter.
+    match (dir.canonicalize(), Path::new(".").canonicalize()) {
+        (Ok(source), Ok(cwd)) if cwd.starts_with(&source) => {
+            // Prefer the caller's ordinary working path. A junction may put the
+            // corresponding ancestor somewhere else, so verify it before writing.
+            let depth = cwd.components().count() - source.components().count();
+            let ordinary = std::env::current_dir()
+                .ok()
+                .and_then(|path| path.ancestors().nth(depth).map(Path::to_path_buf))
+                .filter(|path| {
+                    !path.is_symlink() && path.canonicalize().is_ok_and(|p| p == source)
+                });
+            ordinary
+                .as_deref()
+                .unwrap_or(&source)
+                .with_file_name(filename(&source))
+        }
+        _ => PathBuf::from(filename(dir)),
+    }
+}
+
+fn windows_archive_path(path: &str) -> String {
+    if let Some(share) = path.strip_prefix(r"\\?\UNC\") {
+        return format!(r"\\{share}");
+    }
+    path.strip_prefix(r"\\?\").unwrap_or(path).to_owned()
 }
 
 fn cmd_pack(dir: &Path, output: Option<&Path>) -> i32 {
@@ -802,20 +837,29 @@ fn cmd_pack(dir: &Path, output: Option<&Path>) -> i32 {
         .map(PathBuf::from)
         .unwrap_or_else(|| default_pack_path(pkg.meta.as_ref().map(|m| m.id.as_str()), dir));
 
-    println!("Packing → {}...", out_path.display());
+    let mut display = out_path.display().to_string();
+    if cfg!(windows) {
+        display = windows_archive_path(&display);
+    }
+    println!("Packing → {display}...");
     match export_directory_to_ofm(dir, &out_path) {
         Ok(()) => {
             let size = std::fs::metadata(&out_path).map(|m| m.len()).unwrap_or(0);
             println!(
                 "{} Packed {} ({} KB)",
                 "✓".green().bold(),
-                out_path.display(),
+                display,
                 size / 1024
             );
             0
         }
         Err(e) => {
-            eprintln!("{} Pack failed: {}", "error:".red().bold(), e);
+            eprintln!(
+                "{} Pack failed: {}{}",
+                "error:".red().bold(),
+                e,
+                issue_hint(&e)
+            );
             1
         }
     }
@@ -906,7 +950,7 @@ mod tests {
             r#"{"schema":"world"}"#,
         )
         .expect("manifest written");
-        let out = dir.join("out.ofm");
+        let out = dir.with_extension("ofm");
 
         let code = cmd_pack(&dir, Some(&out));
 
@@ -931,12 +975,13 @@ mod tests {
             r##"{"schema":"team","items":[{"id":"a","name":"A","city":"C","country":"ENG","colors":{"primary":"#000000","secondary":"#ffffff"}}]}"##,
         )
         .expect("teams written");
-        let out = dir.join("named.ofm");
+        let out = dir.with_extension("ofm");
 
         let code = cmd_pack(&dir, Some(&out));
 
         assert_eq!(code, 0, "a manifest-less package still packs");
         assert!(out.exists(), "the archive should exist");
+        std::fs::remove_file(out).unwrap();
 
         std::fs::remove_dir_all(&dir).ok();
     }
@@ -982,7 +1027,7 @@ mod tests {
             ),
         ] {
             let dir = group_cup_package(&format!("invalid-group-{entrants}"), entrants, format);
-            let out = dir.join("invalid.ofm");
+            let out = dir.with_extension("ofm");
             let code = cmd_pack(&dir, Some(&out));
             let (_, errors) = load_world_package(&dir);
             assert_eq!(code, 1, "pack must reject an impossible resolved field");
@@ -1172,7 +1217,7 @@ mod tests {
                 "kind":"GroupAndKnockout", "groupSize":3, "qualifiersPerGroup":2, "bestThirdQualifiers":1
             }),
         );
-        let out = dir.join("balanced.ofm");
+        let out = dir.with_extension("ofm");
         assert_eq!(cmd_pack(&dir, Some(&out)), 0);
         assert!(out.exists());
         let (package, errors) = load_world_package_from_ofm(&out);
@@ -1181,6 +1226,7 @@ mod tests {
             "the packed archive must validate: {errors:?}"
         );
         assert_eq!(package.teams.len(), 7);
+        std::fs::remove_file(out).unwrap();
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -1194,10 +1240,38 @@ mod tests {
                 "kind":"GroupAndKnockout", "groupSize":2
             }),
         );
-        let out = dir.join("skipped.ofm");
+        let out = dir.with_extension("ofm");
         assert_eq!(cmd_pack(&dir, Some(&out)), 0);
         assert!(out.exists());
+        std::fs::remove_file(out).unwrap();
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Given a verbatim drive path, when displayed, then the author sees a normal drive letter.
+    #[test]
+    fn archive_output_uses_an_ordinary_windows_drive_path() {
+        assert_eq!(
+            windows_archive_path(r"\\?\C:\packs\cup.ofm"),
+            r"C:\packs\cup.ofm"
+        );
+    }
+
+    /// Given a verbatim share path, when displayed, then the network prefix is preserved.
+    #[test]
+    fn archive_output_preserves_unc_shares() {
+        assert_eq!(
+            windows_archive_path(r"\\?\UNC\host\packs\cup.ofm"),
+            r"\\host\packs\cup.ofm"
+        );
+    }
+
+    /// Given a package at a drive root, when the implicit output is inside it,
+    /// then the hint offers another drive instead of repeating the same command.
+    #[test]
+    fn the_output_hint_works_even_without_an_explicit_output() {
+        let hint = issue_hint("be.error.package.outputInsideSource");
+        assert!(hint.contains("another drive"));
+        assert!(!hint.contains("Omit --output"));
     }
 
     #[test]

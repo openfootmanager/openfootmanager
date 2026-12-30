@@ -8,6 +8,8 @@
 //! (A club or player naming a country that neither the catalog nor the package defines is
 //! already an error, `unknownCountry`.)
 
+mod authoring;
+
 use super::package::{PackageError, RepeatedNamePool, WorldPackage};
 use crate::nations::nation_by_code;
 
@@ -20,9 +22,7 @@ pub(super) const PATCH_CLUB_REFS_UNVERIFIED: &str = "be.warning.package.patchClu
 // translated sentence.
 pub(super) const NAME_POOL_INCOMPLETE: &str = "be.warning.package.namePoolIncomplete";
 
-/// Problems that leave the package usable. Empty for a package whose own countries are all in
-/// the catalog or placed in a confederation, whose club-less players carry no contract, whose name
-/// pools each have both first names and surnames, and whose files carry only fields the format has.
+/// Problems that leave the package usable.
 pub fn package_warnings(package: &WorldPackage) -> Vec<PackageError> {
     let mut warnings = country_warnings(package);
     warnings.extend(free_agent_warnings(package));
@@ -30,6 +30,7 @@ pub fn package_warnings(package: &WorldPackage) -> Vec<PackageError> {
     warnings.extend(incomplete_name_pool_warnings(package));
     warnings.extend(patch_club_warnings(package));
     warnings.extend(super::unknown_fields::unknown_field_warnings(package));
+    warnings.extend(authoring::warnings(package));
     warnings
 }
 

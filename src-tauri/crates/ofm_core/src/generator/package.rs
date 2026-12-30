@@ -497,8 +497,13 @@ const POTENTIAL_BELOW_ATTRIBUTES: &str = "be.error.package.potentialBelowAttribu
 const POTENTIAL_BELOW_OVERALL: &str = "be.error.package.potentialBelowOverall";
 const POTENTIAL_BELOW_DEFAULT: &str = "be.error.package.potentialBelowDefaultAbility";
 
+pub use super::authored_player::MAX_AUTHORED_VALUE;
 /// Maximum team reputation. Reputation is a `u32`, so it cannot go below 0.
-const MAX_REPUTATION: u32 = 1000;
+pub const MAX_REPUTATION: u32 = 1000;
+pub const RATING_MIN: u8 = 1;
+pub const RATING_MAX: u8 = 99;
+pub const TEAM_COLOR_DIGITS: usize = 6;
+pub const TEAM_COLOR_HEX: &str = "0123456789abcdefABCDEF";
 
 /// A structured problem found while loading a package. `code` is an i18n key,
 /// `file` locates the offending file (empty for aggregate-level problems), and
@@ -1273,7 +1278,7 @@ fn player_potential_errors(player: &PlayerDef, source: &str) -> Vec<PackageError
         return Vec::new();
     };
 
-    if !(1..=99).contains(&potential) {
+    if !(RATING_MIN..=RATING_MAX).contains(&potential) {
         return vec![
             PackageError::new(POTENTIAL_OUT_OF_RANGE, source)
                 .with("entity", &player.id)
@@ -1493,6 +1498,47 @@ pub fn authored_reputations(package: &WorldPackage) -> std::collections::HashMap
             (id, min.midpoint(max))
         })
         .collect()
+}
+
+/// Preview unsaved definitions against the same field and ranking used at world creation.
+pub fn preview_participant_count(
+    id: &str,
+    package_type: &str,
+    teams: Vec<TeamDef>,
+    countries: Vec<CountryDef>,
+    confederations: Vec<ConfederationDef>,
+    competitions: Vec<CompetitionDefinition>,
+) -> Option<usize> {
+    let mut matching = competitions
+        .iter()
+        .filter(|competition| competition.id == id);
+    let draft = matching.next()?;
+    if matching.next().is_some() {
+        return None;
+    }
+    // Even a patch that defines clubs cannot rank or qualify the missing base's clubs.
+    if package_type == "patch" && draft.participants.selector.is_some() {
+        return None;
+    }
+    let package = WorldPackage {
+        teams,
+        countries,
+        confederations,
+        ..Default::default()
+    };
+    let field = super::competition_field_of_package(&package);
+    let authored = authored_reputations(&package);
+    let file = super::CompetitionDefinitionFile {
+        format_version: super::SUPPORTED_DEFINITION_FORMAT_VERSION,
+        competitions,
+    };
+    super::competition_def::resolve_definition_participants(
+        &file,
+        &field,
+        super::ReputationBasis::Authored(&authored),
+    )
+    .get(id)
+    .map(Vec::len)
 }
 
 /// Validate the package's constructed world with the same competition rules as
