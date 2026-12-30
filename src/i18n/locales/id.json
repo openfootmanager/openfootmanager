@@ -3031,6 +3031,7 @@
       "unknownTrainingFocus": "Fokus latihan tidak dikenal",
       "unknownTrainingIntensity": "Intensitas latihan tidak dikenal",
       "unknownTrainingSchedule": "Jadwal latihan tidak dikenal",
+      "unknownMatchMode": "Mode pertandingan tidak dikenal",
       "unknownTacticsValue": "Pengaturan taktik tidak dikenal",
       "competitionNotFound": "Kompetisi tidak ditemukan",
       "liveMatch": {

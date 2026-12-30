@@ -2996,6 +2996,7 @@
       "unknownTrainingFocus": "Foco do treino desconhecido",
       "unknownTrainingIntensity": "Intensidade do treino desconhecida",
       "unknownTrainingSchedule": "Cronograma de treinos desconhecido",
+      "unknownMatchMode": "Modo de partida desconhecido",
       "unknownTacticsValue": "Configuração tática desconhecida",
       "competitionNotFound": "Competição não encontrada",
       "liveMatch": {

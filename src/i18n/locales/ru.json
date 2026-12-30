@@ -3031,6 +3031,7 @@
       "unknownTrainingFocus": "Неизвестный фокус тренировок",
       "unknownTrainingIntensity": "Неизвестная интенсивность тренировок",
       "unknownTrainingSchedule": "Неизвестное расписание тренировок",
+      "unknownMatchMode": "Неизвестный режим матча",
       "unknownTacticsValue": "Неизвестная тактическая настройка",
       "competitionNotFound": "Соревнование не найдено",
       "liveMatch": {

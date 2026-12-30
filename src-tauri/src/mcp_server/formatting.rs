@@ -42,6 +42,9 @@ fn fixed_message(key: &str) -> String {
             "Finish the current match before saving, advancing, or starting another match."
                 .to_string()
         }
+        "be.error.unknownMatchMode" => {
+            "Unknown match mode. Use live, spectator or instant.".to_string()
+        }
         "be.error.noActiveGameSession" => {
             "No active game session. Start or load a game first.".to_string()
         }
@@ -319,6 +322,16 @@ mod tests {
         ] {
             assert!(message.contains(style), "{style} missing from {message}");
         }
+    }
+
+    /// Given a bad start mode, when rendered, then only modes that start a match are offered.
+    #[test]
+    fn the_match_mode_refusal_names_the_start_modes() {
+        let message = translate_error("be.error.unknownMatchMode");
+        for mode in ["live", "spectator", "instant"] {
+            assert!(message.contains(mode), "{mode} missing from {message}");
+        }
+        assert!(!message.contains("delegate"));
     }
 
     /// Given the shared application's live-match refusal key, when rendered for an agent,
