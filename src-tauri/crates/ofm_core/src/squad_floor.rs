@@ -316,7 +316,7 @@ pub(crate) fn departure_would_leave_short(game: &Game, player_id: &str) -> Optio
 /// and it is short where he would play (a signing). An academy player of the
 /// club holds up no floor, so the answer for him is no.
 ///
-/// This is also the one case in which the board's wage policy yields — see
+/// This is also the one case in which the board's wage policy yields for a senior — see
 /// [`crate::contract_wage_policy::wage_policy_verdict`].
 pub(crate) fn club_needs_him_for_the_floor(game: &Game, team_id: &str, player: &Player) -> bool {
     if player.team_id.as_deref() == Some(team_id) && player.squad_role != SquadRole::Senior {

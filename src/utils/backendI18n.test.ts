@@ -639,6 +639,32 @@ describe("resolveMessage", () => {
     expect(result.sender_role).toBe("Staff");
   });
 
+  // Given an intake message saved when the board could still turn recruits away (before #1694),
+  // when it is read today, then it shows its text and not its key: nothing sends these two bodies
+  // any more, but saves hold them.
+  it.each([
+    [
+      "be.msg.youthIntake.bodyPartlyRefused",
+      "Boss, new in the academy this season: Ada Vale. The board would not take on the wages of the rest of the intake.",
+    ],
+    [
+      "be.msg.youthIntake.bodyAllRefused",
+      "Boss, the board would not take on the wages of this season's youth intake, so nobody joined the academy.",
+    ],
+  ])("still reads a saved %s message", (bodyKey, expected) => {
+    const result = resolveMessage(
+      makeMessage({
+        subject: "",
+        subject_key: "be.msg.youthIntake.subject",
+        body: "",
+        body_key: bodyKey,
+        i18n_params: { team: "Lisbon Sporting", players: "Ada Vale" },
+      }),
+    );
+
+    expect(result.body).toBe(expected);
+  });
+
   it("localizes legacy delegated renewal messages without persisted i18n keys", async () => {
     const previousLanguage = i18n.language;
     await i18n.changeLanguage("pt-BR");
