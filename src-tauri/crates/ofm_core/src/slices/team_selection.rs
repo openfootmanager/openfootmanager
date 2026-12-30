@@ -124,7 +124,12 @@ fn club_competitions(game: &Game, club_id: &str) -> Vec<ClubCompetition> {
         .collect()
 }
 
-fn project_club(game: &Game, team: &Team, squad: &[&Player]) -> ClubSquadRatings {
+fn project_club(
+    game: &Game,
+    team: &Team,
+    squad: &[&Player],
+    relegation: &crate::board_expectations::RelegationPlaces<'_>,
+) -> ClubSquadRatings {
     ClubSquadRatings {
         team_id: team.id.clone(),
         club_ovr: crate::club_rating::displayed_squad_ovr(squad, &team.formation),
@@ -157,7 +162,7 @@ fn project_club(game: &Game, team: &Team, squad: &[&Player]) -> ClubSquadRatings
             })
             .collect(),
         reputation_key: reputation_key(team.reputation).into(),
-        opening_expectation: opening_expectation(game, team),
+        opening_expectation: opening_expectation(game, team, relegation),
     }
 }
 
@@ -174,6 +179,7 @@ pub fn query_team_selection(game: &Game) -> TeamSelectionRatings {
         return TeamSelectionRatings { clubs: Vec::new() };
     }
     let by_club = players_by_club(&game.players);
+    let relegation = crate::board_expectations::RelegationPlaces::new(&game.competitions);
     let clubs = game
         .teams
         .iter()
@@ -181,7 +187,7 @@ pub fn query_team_selection(game: &Game) -> TeamSelectionRatings {
             let mut squad: Vec<&Player> =
                 by_club.get(team.id.as_str()).cloned().unwrap_or_default();
             squad.sort_by(|left, right| right.ovr.cmp(&left.ovr).then(left.id.cmp(&right.id)));
-            project_club(game, team, &squad)
+            project_club(game, team, &squad, &relegation)
         })
         .collect();
     TeamSelectionRatings { clubs }

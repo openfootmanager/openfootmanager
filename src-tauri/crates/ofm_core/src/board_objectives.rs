@@ -63,7 +63,11 @@ fn target_earns_continental_place(game: &Game, league: &League, target: u32) -> 
 
 /// What the board will ask of `team` when it hires a manager, or `None` for a club it has set no
 /// mandate for: one that cannot field a side, or whose league has none yet.
-pub(crate) fn opening_expectation(game: &Game, team: &Team) -> Option<OpeningExpectation> {
+pub(crate) fn opening_expectation(
+    game: &Game,
+    team: &Team,
+    relegation: &crate::board_expectations::RelegationPlaces<'_>,
+) -> Option<OpeningExpectation> {
     let (mandate, league) = crate::board_expectations::club_edition_mandate(game, &team.id, None)?;
     let Some(target) = mandate.position_target else {
         return Some(OpeningExpectation {
@@ -79,7 +83,7 @@ pub(crate) fn opening_expectation(game: &Game, team: &Team) -> Option<OpeningExp
         expectation_label(
             target,
             crate::board_expectations::division_size(league) as u32,
-            crate::board_expectations::relegation_places(game, league),
+            relegation.of(league),
         )
     };
     Some(OpeningExpectation {

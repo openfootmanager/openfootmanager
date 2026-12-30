@@ -3,6 +3,7 @@ import type { TrainingGroup } from "./generated/TrainingGroup";
 import type { TrainingIntensity } from "./generated/TrainingIntensity";
 import type { TrainingSchedule } from "./generated/TrainingSchedule";
 import type { ContractRenewalStateData, PlayerMovementEntry } from "./contractTypes";
+import type { TableZones } from "./generated/TableZones";
 
 export type {
   ContractSource,
@@ -700,6 +701,8 @@ export interface CompetitionCalendarData {
 }
 
 export interface LeagueData {
+  /** One-based finishing places on a projected competition. Absent on the legacy mirror. */
+  zones?: TableZones;
   season_start_month?: number;
   season_start_day?: number;
   /** Where finishing places lead (a continental cup, promotion); read by the backend only. */

@@ -38,7 +38,7 @@ export default function TournamentsGroupTable({ group, teams }: TournamentsGroup
         */}
         <thead className="sr-only">
           <tr>
-            <th scope="col">{t("common.position")}</th>
+            <th scope="col">{t("endOfSeason.position")}</th>
             <th scope="col">{t("common.team")}</th>
             <th scope="col">{t("common.played")}</th>
             <th scope="col">{t("common.pts")}</th>

@@ -389,6 +389,16 @@ describe("ScheduleTab", () => {
     expect(onSelectTeam).toHaveBeenCalledWith("team-2");
   });
 
+  /** Given the schedule, when standings open, then the first column announces a league place. */
+  it("names the schedule rank column with the table position label", async () => {
+    render(<ScheduleTab gameState={makeGameState(true)} onSelectTeam={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Standings" }));
+
+    expect(
+      await screen.findByRole("columnheader", { name: "endOfSeason.position" }),
+    ).toBeInTheDocument();
+  });
+
   /** Given the active competition, when standings open, then the rows follow league order. */
   it.each(tableOrderCases())("uses $rule in the schedule", async ({ standings, order }) => {
     const game = makeGameState(true);
@@ -403,7 +413,8 @@ describe("ScheduleTab", () => {
     expect(clubs.map((cell) => cell.textContent)).toEqual(order);
   });
 
-  it("marks promotion and relegation zones in standings", async () => {
+  /** Given a mid-table berth, when standings open, then only the supplied places are marked. */
+  it("draws the supplied places in the schedule table", async () => {
     const state = makeGameState(true);
     const standing = (teamId: string, points: number) => ({
       team_id: teamId,
@@ -419,6 +430,7 @@ describe("ScheduleTab", () => {
       {
         id: "eng-1",
         name: "First Division",
+        zones: { promotion: [2], relegation: [3, 4] },
         season: 1,
         country_id: "ENG",
         priority: 0,
@@ -447,11 +459,10 @@ describe("ScheduleTab", () => {
     render(<ScheduleTab gameState={state} onSelectTeam={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: /Standings/i }));
 
-    await waitFor(() => {
-      expect(screen.getByTestId("standings-relegation-team-4")).toBeInTheDocument();
-    });
-    expect(screen.queryByTestId("standings-relegation-team-3")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("standings-promotion-team-1")).not.toBeInTheDocument();
+    expect(await screen.findByRole("cell", { name: "4 Relegation" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "3 Relegation" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "2 Promotion" })).toBeInTheDocument();
+    expect(screen.queryByRole("cell", { name: /^1 / })).not.toBeInTheDocument();
     expect(screen.getByText("Relegation")).toBeInTheDocument();
   });
 
