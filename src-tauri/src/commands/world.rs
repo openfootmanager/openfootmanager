@@ -283,6 +283,31 @@ pub fn install_package(
     )
 }
 
+fn stage_archive(
+    src: &std::path::Path,
+    packages_dir: &std::path::Path,
+) -> Result<tempfile::NamedTempFile, String> {
+    use ofm_core::generator::MAX_ARCHIVE_BYTES;
+    use std::io::Read;
+
+    let failed = |_| "be.error.package.installFailed".to_string();
+    std::fs::create_dir_all(packages_dir).map_err(failed)?;
+    let source = std::fs::File::open(src).map_err(|_| "be.error.package.readFailed".to_string())?;
+    // A non-.ofm suffix keeps incomplete downloads out of the library. Staging
+    // beside the destination allows one atomic rename, even on a reinstall.
+    let mut staged = tempfile::Builder::new()
+        .suffix(".tmp")
+        .tempfile_in(packages_dir)
+        .map_err(failed)?;
+    let bytes =
+        std::io::copy(&mut source.take(MAX_ARCHIVE_BYTES + 1), &mut staged).map_err(failed)?;
+    if bytes > MAX_ARCHIVE_BYTES {
+        return Err("be.error.package.archiveTooLarge".to_string());
+    }
+    staged.as_file().sync_all().map_err(failed)?;
+    Ok(staged)
+}
+
 fn install_package_internal(
     src: &std::path::Path,
     packages_dir: &std::path::Path,
@@ -300,9 +325,11 @@ fn install_package_internal(
         return Err("be.error.package.archiveTooLarge".to_string());
     }
 
+    let staged = stage_archive(src, packages_dir)?;
     // Only a new install gets the CLI's full checks. Installed archives can predate
     // the manifest requirements and must remain visible and playable.
-    let (mut package, errors) = ofm_core::generator::check_world_package_on_bases(src, &[]);
+    let (mut package, errors) =
+        ofm_core::generator::check_world_package_on_bases(staged.path(), &[]);
     if let Some(meta) = &package.meta {
         check_game_min_version(&meta.game_min_version, game_version)?;
     }
@@ -315,11 +342,10 @@ fn install_package_internal(
         .ok_or_else(|| "be.error.package.noManifest".to_string())?;
     let id = meta.id;
 
-    std::fs::create_dir_all(packages_dir)
-        .map_err(|_| "be.error.package.installFailed".to_string())?;
-
     let dest = packages_dir.join(format!("{id}.ofm"));
-    std::fs::copy(src, &dest).map_err(|_| "be.error.package.installFailed".to_string())?;
+    staged
+        .persist(&dest)
+        .map_err(|_| "be.error.package.installFailed".to_string())?;
 
     // Land the artwork now, so "extracted assets exist" tracks "package is
     // installed" and nothing else. World creation extracts too, but a save
@@ -1008,6 +1034,52 @@ mod tests {
         };
         assert!(install("2.0.0").starts_with("be.error.package.unknownSchema"));
         assert_eq!(install("1.0.0"), "be.error.package.versionTooOld");
+    }
+
+    /// Given a selected archive already at its install path, when reinstalled,
+    /// then its bytes survive and the library contains just that archive.
+    #[test]
+    fn reinstalling_the_installed_file_preserves_its_bytes() {
+        let temp = TempCommandDir::new();
+        let packages = temp.path().join("packages");
+        fs::create_dir(&packages).unwrap();
+        let archive = install_candidate(temp.path(), "database", "");
+        let original = fs::read(&archive).unwrap();
+        let installed = packages.join("league.ofm");
+        fs::rename(archive, &installed).unwrap();
+        super::install_package_internal(&installed, &packages, None, &game("1.0.0")).unwrap();
+        assert_eq!(fs::read(installed).unwrap(), original);
+        assert_eq!(fs::read_dir(&packages).unwrap().count(), 1);
+    }
+
+    /// Given an archive being installed, when its source changes, then the
+    /// private copy stays intact and invisible until publication.
+    #[test]
+    fn a_staged_archive_is_independent_and_unlisted() {
+        let temp = TempCommandDir::new();
+        let packages = temp.path().join("packages");
+        let archive = install_candidate(temp.path(), "database", "");
+        let original = fs::read(&archive).unwrap();
+        let staged = super::stage_archive(&archive, &packages).unwrap();
+        fs::write(archive, b"changed").unwrap();
+        assert_eq!(fs::read(staged.path()).unwrap(), original);
+        assert!(super::list_installed_packages_in(&packages, false).is_empty());
+    }
+
+    /// Given a working installation, when a damaged replacement cannot be
+    /// read, then the original archive is the only file left.
+    #[test]
+    fn a_failed_install_leaves_only_the_previous_archive() {
+        let temp = TempCommandDir::new();
+        let packages = temp.path().join("packages");
+        let archive = install_candidate(temp.path(), "database", "");
+        let install = || super::install_package_internal(&archive, &packages, None, &game("1.0.0"));
+        install().unwrap();
+        let original = fs::read(&archive).unwrap();
+        fs::write(&archive, b"incomplete zip").unwrap();
+        assert!(install().is_err());
+        assert_eq!(fs::read(packages.join("league.ofm")).unwrap(), original);
+        assert_eq!(fs::read_dir(&packages).unwrap().count(), 1);
     }
 
     /// Given a working installation, when a replacement fails manifest or format
