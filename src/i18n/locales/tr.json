@@ -3078,7 +3078,7 @@
       "unknownTacticsValue": "Bilinmeyen taktik ayarı",
       "competitionNotFound": "Turnuva bulunamadı",
       "liveMatch": {
-        "inProgress": "Bir maç devam ediyor. Kaydetmeden, zamanı ilerletmeden veya başka bir maç başlatmadan önce bu maçı bitirin.",
+        "inProgress": "Önce maçı bitirin.",
         "noLeague": "Bu maç için lig verisi mevcut değil.",
         "fixtureNotFound": "Seçilen maç bulunamadı.",
         "fixtureNotScheduled": "Bu maç artık fikstürde yer almıyor ve oynanamaz.",
