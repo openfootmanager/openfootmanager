@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { PlayerData } from "../../store/gameStore";
-import HomePlayerMomentumCard from "./HomePlayerMomentumCard";
+import HomeMoraleCard from "./HomeMoraleCard";
 
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
@@ -81,11 +81,11 @@ function createPlayer(overrides: Partial<PlayerData> = {}): PlayerData {
   };
 }
 
-describe("HomePlayerMomentumCard", () => {
+describe("HomeMoraleCard", () => {
   /** Given two groups, when Home shows morale, then it names both levels without claiming a trend. */
   it("shows both morale levels", () => {
     render(
-      <HomePlayerMomentumCard
+      <HomeMoraleCard
         hotPlayers={[createPlayer()]}
         coldPlayers={[createPlayer({ id: "player-2", full_name: "Cold Player", morale: 30 })]}
       />,
@@ -110,7 +110,7 @@ describe("HomePlayerMomentumCard", () => {
     const granular = { position: "Defender", natural_position: "LeftBack" };
 
     render(
-      <HomePlayerMomentumCard
+      <HomeMoraleCard
         hotPlayers={[createPlayer(granular)]}
         coldPlayers={[createPlayer({ id: "player-2", morale: 30, ...granular })]}
       />,

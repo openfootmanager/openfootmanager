@@ -5,17 +5,17 @@ import { naturalPositionOf } from "../../lib/positions";
 import { MoraleValue, Badge, Card, CardBody, CardHeader, PlayerAvatar } from "../ui";
 import { translatePositionAbbreviation } from "../squad/SquadTab.helpers";
 
-interface HomePlayerMomentumCardProps {
+interface HomeMoraleCardProps {
   hotPlayers: PlayerData[];
   coldPlayers: PlayerData[];
   onNavigate?: (tab: string) => void;
 }
 
-export default function HomePlayerMomentumCard({
+export default function HomeMoraleCard({
   hotPlayers,
   coldPlayers,
   onNavigate,
-}: HomePlayerMomentumCardProps) {
+}: HomeMoraleCardProps) {
   const { t } = useTranslation();
 
   if (hotPlayers.length === 0 && coldPlayers.length === 0) {

@@ -21,7 +21,7 @@ import HomeLeagueDigestCard from "./HomeLeagueDigestCard";
 import HomeLeaguePositionCard from "./HomeLeaguePositionCard";
 import HomeLatestNewsCard from "./HomeLatestNewsCard";
 import HomeNextOpponentCard from "./HomeNextOpponentCard";
-import HomePlayerMomentumCard from "./HomePlayerMomentumCard";
+import HomeMoraleCard from "./HomeMoraleCard";
 import HomeRecentResultsCard from "./HomeRecentResultsCard";
 import HomeRecentMessagesCard from "./HomeRecentMessagesCard";
 import HomeSquadOverviewCard from "./HomeSquadOverviewCard";
@@ -206,7 +206,8 @@ export default function HomeTab({
   ];
   const completedSteps = onboardingState.completedSteps;
 
-  const hasMomentum = roster.length > 0 && (hotPlayers.length > 0 || coldPlayers.length > 0);
+  const hasMoraleHighlights =
+    roster.length > 0 && (hotPlayers.length > 0 || coldPlayers.length > 0);
 
   return (
     <div className="flex flex-col gap-5">
@@ -337,14 +338,14 @@ export default function HomeTab({
           />
 
           {/* Row 3: League Digest + Morale */}
-          <div className={`grid grid-cols-1 gap-5 ${hasMomentum ? "md:grid-cols-2" : ""}`}>
+          <div className={`grid grid-cols-1 gap-5 ${hasMoraleHighlights ? "md:grid-cols-2" : ""}`}>
             <HomeLeagueDigestCard
               articles={leagueDigestArticles}
               lang={lang}
               onNavigate={onNavigate}
             />
-            {hasMomentum && (
-              <HomePlayerMomentumCard
+            {hasMoraleHighlights && (
+              <HomeMoraleCard
                 hotPlayers={hotPlayers}
                 coldPlayers={coldPlayers}
                 onNavigate={onNavigate}
