@@ -1,6 +1,7 @@
 //! Compare DATE_DIGEST lines from the same seed and toolchain on two revisions.
 //! OFM_DATE_SEED and OFM_DATE_SEASONS default to 1. No balance baseline is stored.
 
+use domain::league::Fixture;
 use ofm_core::end_of_season::EndOfSeasonSummary;
 use ofm_core::game::Game;
 use season_harness::driver::{RunOptions, SeasonObserver, run_seasons};
@@ -13,6 +14,28 @@ struct SeasonDates {
     completed: u32,
 }
 
+fn hash_fixtures(fixtures: &[Fixture], hash: &mut DefaultHasher) {
+    fixtures.len().hash(hash);
+    for fixture in fixtures {
+        let score = fixture.result.as_ref().map(|result| {
+            (
+                result.home_goals,
+                result.away_goals,
+                result.home_penalties,
+                result.away_penalties,
+            )
+        });
+        (
+            &fixture.id,
+            &fixture.home_team_id,
+            &fixture.away_team_id,
+            &fixture.date,
+            score,
+        )
+            .hash(hash);
+    }
+}
+
 impl SeasonDates {
     // Sample each day so an expired contract, cleared news or a replaced draw
     // still contributes. Keep seeded identities, never the random ids of offers in mail.
@@ -21,30 +44,13 @@ impl SeasonDates {
         serde_json::to_string(&game.clock).unwrap().hash(hash);
         game.competitions.len().hash(hash);
         for competition in &game.competitions {
-            (
-                &competition.id,
-                competition.season,
-                competition.fixtures.len(),
-            )
-                .hash(hash);
-            for fixture in &competition.fixtures {
-                let score = fixture.result.as_ref().map(|result| {
-                    (
-                        result.home_goals,
-                        result.away_goals,
-                        result.home_penalties,
-                        result.away_penalties,
-                    )
-                });
-                (
-                    &fixture.id,
-                    &fixture.home_team_id,
-                    &fixture.away_team_id,
-                    &fixture.date,
-                    score,
-                )
-                    .hash(hash);
-            }
+            (&competition.id, competition.season).hash(hash);
+            hash_fixtures(&competition.fixtures, hash);
+        }
+        game.national_teams.len().hash(hash);
+        for national in &game.national_teams {
+            national.id.hash(hash);
+            hash_fixtures(&national.fixtures, hash);
         }
         game.players.len().hash(hash);
         for player in &game.players {
@@ -90,6 +96,15 @@ impl SeasonObserver for SeasonDates {
         // The rollover is both the last observation of this season and the
         // opening one of the next. Start a fresh hash so seasons compare independently.
         self.capture(game);
+        for edition in game.edition_archive.iter() {
+            (
+                &edition.competition_id,
+                edition.season,
+                &edition.completed_on,
+            )
+                .hash(&mut self.digest);
+            hash_fixtures(&edition.fixtures, &mut self.digest);
+        }
         self.completed += 1;
         assert_eq!(self.completed, season);
         eprintln!(
