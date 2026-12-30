@@ -4621,6 +4621,7 @@
     "worldNamePlaceholder": "mis. Premier League 2026",
     "worldId": "ID Dunia",
     "worldIdHint": "Diturunkan dari nama — digunakan sebagai nama folder",
+    "idSuggestionFailed": "ID tidak dapat dibuat dari nama ini.",
     "worldAuthor": "Pembuat",
     "worldDesc": "Deskripsi",
     "createWorld": "Buat Dunia",

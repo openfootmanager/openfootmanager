@@ -50,6 +50,7 @@ pub struct PackageProjectData {
 // ---------------------------------------------------------------------------
 
 fn scaffold_project_dir(pkg_dir: &Path, meta: &WorldMetaDef) -> Result<(), String> {
+    super::world::validate_package_id(&meta.id)?;
     // The skeleton lives in `ofm_core` so `ofm-cli new` and this produce the
     // same package. When they were separate the CLI's manifest silently missed
     // fields the editor wrote (`fallbackLeague`, `logo`), and its `names.json`
@@ -82,15 +83,40 @@ pub fn create_world_project(
     slug: String,
     meta: WorldMetaDef,
 ) -> Result<String, String> {
-    sanitize_entity_id(&slug)?;
     let base_dir = app_handle
         .path()
         .app_data_dir()
         .map_err(|e| e.to_string())?;
-    let project_dir = base_dir.join("world-editor").join(&slug);
+    create_world_project_internal(
+        &base_dir,
+        &slug,
+        meta,
+        ofm_core::generator::scaffold::current_package_year(),
+    )
+}
+
+fn create_world_project_internal(
+    base_dir: &Path,
+    slug: &str,
+    input: WorldMetaDef,
+    year: i32,
+) -> Result<String, String> {
+    let project_dir = super::package_names::world_project_dir(base_dir, slug)?;
     if project_dir.exists() && dir_is_nonempty(&project_dir) {
         return Err("be.error.package.projectAlreadyExists".to_string());
     }
+    let meta = WorldMetaDef {
+        id: input.id,
+        description: input.description,
+        default_active_competitions: input.default_active_competitions,
+        ..ofm_core::generator::new_package_meta(
+            &input.name,
+            &input.author,
+            "1.0.0",
+            "database",
+            year,
+        )
+    };
     scaffold_project_dir(&project_dir, &meta)?;
     project_dir
         .to_str()
@@ -1537,12 +1563,46 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
+    /// Given a new world with a manual id and sample selection, when created
+    /// in a fixed year, then its manifest combines them with the shared defaults.
+    #[test]
+    fn the_editor_writes_the_shared_package_defaults() {
+        let root = tempfile::tempdir().unwrap();
+        let input: WorldMetaDef = serde_json::from_value(serde_json::json!({
+            "id": "tokyo", "name": "東京", "author": "Sam", "description": "Season",
+            "defaultActiveCompetitions": ["cup"]
+        }))
+        .unwrap();
+        let dir = create_world_project_internal(root.path(), "tokyo", input, 2037).unwrap();
+        let mut expected =
+            ofm_core::generator::new_package_meta("東京", "Sam", "1.0.0", "database", 2037);
+        expected.id = "tokyo".into();
+        expected.description = "Season".into();
+        expected.default_active_competitions = vec!["cup".into()];
+        let manifest = std::fs::read(Path::new(&dir).join("package.json")).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<WorldMetaDef>(&manifest).unwrap(),
+            expected
+        );
+    }
+
     fn test_meta() -> WorldMetaDef {
         WorldMetaDef {
             id: "round-trip-test".to_string(),
             name: "Round Trip".to_string(),
             ..Default::default()
         }
+    }
+
+    /// Given an unsafe package id, when creating in a chosen folder, then nothing is written.
+    #[test]
+    fn the_editor_refuses_an_uninstallable_package_id() {
+        let dir = temp_project("invalid-new-id", &[]);
+        let mut meta = test_meta();
+        meta.id = "assets".into();
+        let error = create_package_project(dir.to_string_lossy().into_owned(), meta).unwrap_err();
+        assert_eq!(error, "be.error.package.invalidPackageId?id=assets");
+        assert!(!dir.exists());
     }
 
     #[test]
@@ -1558,7 +1618,8 @@ mod tests {
         // available from this crate: `cmd_new` lives in the CLI binary. Calling
         // `scaffold_package` twice and diffing would compare a function with
         // itself and could never fail.
-        let meta = ofm_core::generator::new_package_meta("Parity", "Author", "1.0.0", "database");
+        let meta =
+            ofm_core::generator::new_package_meta("Parity", "Author", "1.0.0", "database", 2037);
 
         let via_command = std::env::temp_dir().join("ofm-editor-parity-command");
         std::fs::remove_dir_all(&via_command).ok();

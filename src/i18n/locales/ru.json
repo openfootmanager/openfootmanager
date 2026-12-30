@@ -4621,6 +4621,7 @@
     "worldNamePlaceholder": "напр. Премьер-лига 2026",
     "worldId": "ID мира",
     "worldIdHint": "Выводится из названия — используется как имя папки",
+    "idSuggestionFailed": "Не удалось создать идентификатор на основе этого названия.",
     "worldAuthor": "Автор",
     "worldDesc": "Описание",
     "createWorld": "Создать мир",

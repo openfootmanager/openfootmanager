@@ -320,6 +320,40 @@ mod tests {
         dir
     }
 
+    /// Given an already installed database without a license,
+    /// when the library lists it and a career starts, then both clubs still load.
+    #[test]
+    fn an_installed_database_remains_playable_after_install_checks_change() {
+        let source = base_database_dir("legacy-source");
+        let packages = temp_pkg_dir("legacy-installed");
+        std::fs::write(
+            source.join("world.yaml"),
+            "schema: world\nid: base\nname: Base\nversion: 1.0.0\nformatVersion: 1\n",
+        )
+        .unwrap();
+        let archive = packages.join("base.ofm");
+        ofm_core::generator::export_directory_to_ofm(&source, &archive).unwrap();
+        assert!(!ofm_core::generator::stack_check(&archive, &[])
+            .errors
+            .is_empty());
+        for logos in [false, true] {
+            let rows = crate::commands::world::list_installed_packages_in(&packages, logos);
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].id, "base");
+        }
+        let (world, _, _) = super::load_world_data_from_package_ids(
+            &packages,
+            &["base".to_string()],
+            None,
+            None,
+            &ofm_core::generator::DefinitionSources::embedded_only(),
+        )
+        .unwrap();
+        assert_eq!(world.teams.len(), 2);
+        std::fs::remove_dir_all(source).unwrap();
+        std::fs::remove_dir_all(packages).unwrap();
+    }
+
     /// A patch directory signing a player for `club`.
     fn patch_signing_for(tag: &str, club: &str) -> std::path::PathBuf {
         let dir = temp_pkg_dir(tag);

@@ -1701,6 +1701,29 @@ mod tests {
         assert!(codes.contains(&"be.error.competitionDef.bothParticipantSources"));
     }
 
+    /// Given the selectors saved by the form, when checked against known countries,
+    /// regions and a source league, then every example passes structural validation.
+    #[test]
+    fn the_editor_can_author_every_valid_selector() {
+        let selectors: Vec<SelectorSpec> =
+            serde_json::from_str(include_str!("testdata/editor-selectors.json")).unwrap();
+        assert_eq!(selectors.len(), 4);
+        for selector in selectors {
+            let mut target = explicit("target", &[]);
+            target.priority = 1;
+            target.participants = ParticipantSpec {
+                explicit: None,
+                selector: Some(selector),
+            };
+            let file = CompetitionDefinitionFile {
+                format_version: 1,
+                competitions: vec![explicit("tr-1", &["team-a", "team-b"]), target],
+            };
+            let errors = validate_definitions(&file, &ctx());
+            assert!(errors.is_empty(), "{:?}", codes(&errors));
+        }
+    }
+
     #[test]
     fn top_by_reputation_needs_a_known_country_and_count() {
         let mut def = explicit("tr-1", &[]);

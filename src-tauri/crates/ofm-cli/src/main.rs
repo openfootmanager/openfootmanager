@@ -1,6 +1,9 @@
 use clap::{Parser, Subcommand, ValueEnum};
 use colored::Colorize;
 use comfy_table::{presets::UTF8_FULL, Table};
+use ofm_core::generator::scaffold::{
+    current_package_year, NEW_PACKAGE_LICENSE, NEW_PACKAGE_MIN_VERSION,
+};
 use ofm_core::generator::{
     entity_template, export_directory_to_ofm, is_valid_package_id, load_world_package,
     load_world_package_from_ofm, new_package_meta, package_warnings,
@@ -23,9 +26,14 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Scaffold a new package project directory
+    #[command(about = format!(
+        "Scaffold a package with license {NEW_PACKAGE_LICENSE}, minimum game version {NEW_PACKAGE_MIN_VERSION} and the current year as its base year"
+    ))]
     New {
         name: String,
+        /// Package id to use instead of deriving one from the display name
+        #[arg(long)]
+        id: Option<String>,
         /// Output directory (default: ./<name>)
         #[arg(long)]
         dir: Option<PathBuf>,
@@ -106,11 +114,20 @@ fn main() {
     let exit_code = match cli.command {
         Commands::New {
             name,
+            id,
             dir,
             author,
             version,
             r#type,
-        } => cmd_new(&name, dir.as_deref(), &author, &version, &r#type),
+        } => cmd_new(
+            &name,
+            dir.as_deref(),
+            &author,
+            &version,
+            &r#type,
+            id.as_deref(),
+            current_package_year(),
+        ),
         Commands::Schema { entity } => cmd_schema(&entity),
         Commands::Add {
             entity,
@@ -154,12 +171,12 @@ const SCHEMA_WORLD: &str = r##"// World manifest — save as package.json at the
   "description": "",           // optional: short description
   "version": "1.0.0",          // required: semver string
   "author": "Your Name",       // optional: author or username
-  "license": "CC-BY-4.0",      // required: SPDX identifier
+  "license": "@license@",      // required: SPDX identifier
   "packageType": "database",   // optional: "database" | "patch" | "assets"
                                //   (omitting it means "database"; "" is rejected)
-  "gameMinVersion": "",        // optional: minimum game version, e.g. "0.3.0"
+  "gameMinVersion": "@minimum@", // optional: empty means no minimum
   "formatVersion": 1,          // optional: defaults to 1, the only version
-  "baseYear": null,             // optional: integer season year, e.g. 2024
+  "baseYear": @year@,           // optional: new projects use the current year
   "defaultActiveRegions": [],  // optional: region IDs enabled by default
   "defaultActiveCompetitions": [], // optional: competition IDs enabled by default
   "logo": null,                // optional: relative path to a package logo image asset
@@ -357,7 +374,15 @@ const SCHEMA_NAMES: &str = r##"// Names entity — place inside names/*.json in 
 // Commands
 // ---------------------------------------------------------------------------
 
-fn cmd_new(name: &str, dir: Option<&Path>, author: &str, version: &str, pkg_type: &str) -> i32 {
+fn cmd_new(
+    name: &str,
+    dir: Option<&Path>,
+    author: &str,
+    version: &str,
+    pkg_type: &str,
+    id: Option<&str>,
+    year: i32,
+) -> i32 {
     let pkg_dir = dir
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(name));
@@ -374,7 +399,22 @@ fn cmd_new(name: &str, dir: Option<&Path>, author: &str, version: &str, pkg_type
         return 1;
     }
 
-    let meta = new_package_meta(name, author, version, pkg_type);
+    if name.trim().is_empty() {
+        eprintln!("{} Supply a package display name.", "error:".red().bold());
+        return 1;
+    }
+    let mut meta = new_package_meta(name, author, version, pkg_type, year);
+    if let Some(id) = id {
+        meta.id = id.trim().to_string();
+    }
+    if !is_valid_package_id(&meta.id) {
+        eprintln!(
+            "{} Invalid package id {:?}. Use a name with Latin letters (A-Z) or digits, or supply a valid id with --id.",
+            "error:".red().bold(),
+            meta.id
+        );
+        return 1;
+    }
     if let Err(e) = scaffold_package(&pkg_dir, &meta) {
         eprintln!("{} Failed to create package: {}", "error:".red().bold(), e);
         // Scaffolding writes a directory at a time, so a failure part-way leaves
@@ -399,9 +439,14 @@ fn cmd_new(name: &str, dir: Option<&Path>, author: &str, version: &str, pkg_type
     0
 }
 
-fn entity_schema_text(entity: &EntityKind) -> &'static str {
+fn entity_schema_text(entity: &EntityKind, year: i32) -> String {
     match entity {
-        EntityKind::World => SCHEMA_WORLD,
+        EntityKind::World => {
+            return SCHEMA_WORLD
+                .replace("@license@", NEW_PACKAGE_LICENSE)
+                .replace("@minimum@", NEW_PACKAGE_MIN_VERSION)
+                .replace("@year@", &year.to_string())
+        }
         EntityKind::Team => SCHEMA_TEAM,
         EntityKind::Player => SCHEMA_PLAYER,
         EntityKind::Staff => SCHEMA_STAFF,
@@ -410,10 +455,11 @@ fn entity_schema_text(entity: &EntityKind) -> &'static str {
         EntityKind::Competition => SCHEMA_COMPETITION,
         EntityKind::Names => SCHEMA_NAMES,
     }
+    .to_string()
 }
 
 fn cmd_schema(entity: &EntityKind) -> i32 {
-    println!("{}", entity_schema_text(entity));
+    println!("{}", entity_schema_text(entity, current_package_year()));
     0
 }
 
@@ -692,8 +738,7 @@ fn issue_text(issue: &ofm_core::generator::PackageError) -> String {
 /// **empty** id has to fall back too, not just an absent manifest: a
 /// present-but-blank `id` produced `format!("{}.ofm", "")` — a file literally
 /// named `.ofm`, hidden by default on Linux and macOS, so `pack` looked like it
-/// had silently produced nothing. Mirrors the frontend's guard in
-/// `src/pages/WorldEditor.tsx` (`${meta.id || "package"}.ofm`).
+/// had silently produced nothing.
 ///
 /// Belt and braces: `validate_manifest` now rejects a blank id, so `cmd_pack`
 /// refuses before reaching here. This stays because a package with *no*
@@ -703,11 +748,14 @@ fn issue_text(issue: &ofm_core::generator::PackageError) -> String {
 /// The same goes for any id the installer would refuse, not only a blank one:
 /// `"."` passed the old check and named the archive `..ofm` (#470).
 fn default_pack_path(meta_id: Option<&str>, dir: &Path) -> PathBuf {
-    let id = meta_id.map(str::trim).filter(|id| is_valid_package_id(id));
-    let name = id
-        .or_else(|| dir.file_name().and_then(|n| n.to_str()))
+    let fallback = dir
+        .file_name()
+        .and_then(|n| n.to_str())
         .unwrap_or("package");
-    PathBuf::from(format!("{name}.ofm"))
+    PathBuf::from(ofm_core::generator::scaffold::default_archive_name(
+        meta_id.map(str::trim),
+        fallback,
+    ))
 }
 
 fn cmd_pack(dir: &Path, output: Option<&Path>) -> i32 {
@@ -1212,6 +1260,100 @@ mod tests {
         dir
     }
 
+    /// Given a fixed year, when new writes a project, then its manifest
+    /// matches the shared defaults and the author's overrides.
+    #[test]
+    fn new_writes_the_shared_package_defaults() {
+        let dir = scratch_dir("new-defaults");
+        let expected = new_package_meta("League", "Sam", "1.2.3", "patch", 2037);
+        assert_eq!(
+            cmd_new("League", Some(&dir), "Sam", "1.2.3", "patch", None, 2037),
+            0
+        );
+        let saved = load_world_package(&dir).0.meta.unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+        assert_eq!(saved, expected);
+    }
+
+    /// Given a creation year, when reading new's help and the annotated
+    /// manifest, then both describe the defaults used for that year.
+    #[test]
+    fn new_help_and_world_reference_match_the_scaffold() {
+        use clap::CommandFactory;
+        let meta = new_package_meta("League", "", "1.0.0", "database", 2039);
+        let text = entity_schema_text(&EntityKind::World, 2039);
+        let example: Value = serde_json::from_str(&template_without_comments(&text)).unwrap();
+        assert_eq!(example["license"], meta.license);
+        assert_eq!(example["gameMinVersion"], meta.game_min_version);
+        assert_eq!(example["baseYear"], 2039);
+        let mut command = Cli::command();
+        let help = command
+            .find_subcommand_mut("new")
+            .unwrap()
+            .render_help()
+            .to_string();
+        assert!(help.contains(&meta.license));
+        assert!(help.contains(&meta.game_min_version));
+        assert!(help
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .contains("current year"));
+    }
+
+    /// Given a name with no slug, when new receives an explicit id, then it
+    /// checks that id and keeps the original display name in the manifest.
+    #[test]
+    fn new_accepts_a_valid_id_for_a_non_latin_name() {
+        let dir = scratch_dir("new-explicit-id");
+        let create =
+            |id: &str| cmd_new("東京", Some(&dir), "", "1.0.0", "database", Some(id), 2037);
+        assert_eq!(create("CON"), 1);
+        assert!(!dir.exists());
+        let parsed = Cli::try_parse_from(["ofm-cli", "new", "東京", "--id", " tokyo "]).unwrap();
+        let Commands::New { id: Some(id), .. } = parsed.command else {
+            panic!("new must accept --id");
+        };
+        assert_eq!(create(&id), 0);
+        let meta = load_world_package(&dir).0.meta.unwrap();
+        assert_eq!(meta.id, "tokyo");
+        assert_eq!(meta.name, "東京");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Given a valid explicit id, when the display name is blank, then
+    /// new refuses to write a manifest that would fail validation.
+    #[test]
+    fn an_explicit_id_still_requires_a_display_name() {
+        let dir = scratch_dir("blank-display-name");
+        assert_eq!(
+            cmd_new(
+                "  ",
+                Some(&dir),
+                "",
+                "1.0.0",
+                "database",
+                Some("league"),
+                2037
+            ),
+            1
+        );
+        assert!(!dir.exists());
+    }
+
+    /// Given a reserved, empty or overlong id, when new runs, then no project is written.
+    #[test]
+    fn new_refuses_an_uninstallable_package_id() {
+        let dir = scratch_dir("invalid-new-id");
+        for name in ["assets", "CON", "東京", &"x".repeat(252)] {
+            assert_eq!(
+                cmd_new(name, Some(&dir), "", "1.0.0", "database", None, 2037),
+                1
+            );
+            assert!(!dir.exists());
+        }
+    }
+
     #[test]
     fn a_freshly_scaffolded_package_passes_the_cli_s_own_validation() {
         // The whole point of `new` + `add` is to hand a modder a package that
@@ -1222,7 +1364,15 @@ mod tests {
         // to nothing, and a `club-id` naming a team that cannot exist yet.
         let dir = scratch_dir("scaffold-validates");
         assert_eq!(
-            cmd_new("demo", Some(&dir), "Author", "1.0.0", "database"),
+            cmd_new(
+                "demo",
+                Some(&dir),
+                "Author",
+                "1.0.0",
+                "database",
+                None,
+                2037
+            ),
             0
         );
 
@@ -1356,7 +1506,7 @@ mod tests {
     fn every_entity_has_a_nonempty_annotated_schema() {
         for entity in ALL_ENTITIES {
             assert!(
-                !entity_schema_text(entity).trim().is_empty(),
+                !entity_schema_text(entity, 2037).trim().is_empty(),
                 "{:?} is missing an annotated schema",
                 entity
             );
@@ -1503,7 +1653,7 @@ mod tests {
             .flat_map(|entity| {
                 undocumented(
                     CoreEntityKind::from(entity),
-                    &fields_in_annotated_schema(entity_schema_text(entity)),
+                    &fields_in_annotated_schema(&entity_schema_text(entity, 2037)),
                 )
             })
             .collect();
@@ -1549,7 +1699,7 @@ mod tests {
                 "competition: berths.rule.kind",
             ),
         ] {
-            let text = entity_schema_text(&entity);
+            let text = entity_schema_text(&entity, 2037);
             assert_eq!(text.matches(shown).count(), 1, "{shown}");
 
             let fields = fields_in_annotated_schema(&text.replace(shown, ""));
@@ -1619,7 +1769,15 @@ mod tests {
     fn validate_warns_about_a_country_with_no_region_and_still_succeeds() {
         let dir = scratch_dir("validate-warns");
         assert_eq!(
-            cmd_new("demo", Some(&dir), "Author", "1.0.0", "database"),
+            cmd_new(
+                "demo",
+                Some(&dir),
+                "Author",
+                "1.0.0",
+                "database",
+                None,
+                2037
+            ),
             0
         );
         std::fs::create_dir_all(dir.join("countries")).unwrap();
@@ -1652,7 +1810,15 @@ mod tests {
     fn validate_is_silent_for_a_package_with_known_countries() {
         let dir = scratch_dir("validate-silent");
         assert_eq!(
-            cmd_new("demo", Some(&dir), "Author", "1.0.0", "database"),
+            cmd_new(
+                "demo",
+                Some(&dir),
+                "Author",
+                "1.0.0",
+                "database",
+                None,
+                2037
+            ),
             0
         );
         std::fs::create_dir_all(dir.join("countries")).unwrap();
@@ -1708,7 +1874,7 @@ mod tests {
         // An exhaustive `match`: a new `EntityKind` does not compile until it says how its
         // reference is checked, and `value_variants` visits every one.
         fn parses(entity: &EntityKind) -> Result<(), String> {
-            let json = template_without_comments(entity_schema_text(entity));
+            let json = template_without_comments(&entity_schema_text(entity, 2037));
             match entity {
                 EntityKind::World => serde_json::from_str::<WorldMetaDef>(&json).map(|_| ()),
                 EntityKind::Team => serde_json::from_str::<TeamDef>(&json).map(|_| ()),
@@ -1757,7 +1923,7 @@ mod tests {
             serde_json::from_str(&comment[open..=close]).expect("the example is JSON");
 
         let mut manifest: serde_json::Value = serde_json::from_str(&template_without_comments(
-            entity_schema_text(&EntityKind::World),
+            &entity_schema_text(&EntityKind::World, 2037),
         ))
         .unwrap();
         manifest["fallbackLeague"] = example;
@@ -1790,7 +1956,7 @@ mod tests {
         assert!(!example.is_empty(), "the reference shows a berth example");
 
         let mut competition: serde_json::Value = serde_json::from_str(&template_without_comments(
-            entity_schema_text(&EntityKind::Competition),
+            &entity_schema_text(&EntityKind::Competition, 2037),
         ))
         .unwrap();
         competition["berths"] = serde_json::Value::Array(example);
@@ -1812,7 +1978,7 @@ mod tests {
         use ofm_core::generator::CompetitionDefinition;
         let reference = include_str!("../../../../docs/modding/SCHEMA_REFERENCE.md");
         let template: serde_json::Value = serde_json::from_str(&template_without_comments(
-            entity_schema_text(&EntityKind::Competition),
+            &entity_schema_text(&EntityKind::Competition, 2037),
         ))
         .unwrap();
 
