@@ -70,7 +70,10 @@ use generation::names::pick_nationality_from_def;
 use generation::slots::{
     MIN_PLAYERS_PER_GROUP, SQUAD_SLOTS, senior_slot, senior_slot_for, youth_slots_for_target,
 };
-use generation::*;
+use generation::{
+    generate_player_from_def, generate_random_player_from_def, generate_random_staff_from_def,
+    generate_random_unemployed_manager, play_style_from_str,
+};
 
 const MAX_OPENING_EXPIRING_CONTRACTS: usize = 2;
 const DEFAULT_TEAM_REPUTATION_RANGE: [u32; 2] = [300, 900];
