@@ -119,12 +119,16 @@ fn upgrade_once_kept(
     })
 }
 
+/// Whether opening the save at `path` migrates it.
+pub(crate) fn has_older_tables(path: &Path) -> bool {
+    matches!(header_of(path), Ok(Some(header))
+        if (1..MIGRATION_COUNT as i64).contains(&header.user_version()))
+}
+
 /// Opening a save whose last write was cut short rolls that write back in the file. An older career
 /// is copied before even that, with its journal.
 fn keep_if_cut_short(path: &Path) -> Result<(), SaveLoadError> {
-    let older = matches!(header_of(path), Ok(Some(header))
-        if (1..MIGRATION_COUNT as i64).contains(&header.user_version()));
-    if older && matches!(is_hot_journal(&sidecar(path, "-journal")), Ok(true)) {
+    if has_older_tables(path) && matches!(is_hot_journal(&sidecar(path, "-journal")), Ok(true)) {
         before_upgrade::keep(path)?;
     }
     Ok(())

@@ -66,17 +66,24 @@ pub(crate) fn keep(save: &Path) -> Result<(), SaveLoadError> {
         same_content(save, &staged).unwrap_or(false)
     };
     if !whole {
-        discard_staging(&staged);
         log::error!("[before_upgrade] the copy of {save:?} is not what the file holds");
-        return Err(if change_counter_of(save) == writes_before {
-            SaveLoadError::CopyNotKept
-        } else {
-            SaveLoadError::InUse
-        });
+        let reason = why_not_whole(&staged, change_counter_of(save) != writes_before);
+        discard_staging(&staged);
+        return Err(reason);
     }
     let kept = publish(&staged, save).inspect_err(|_| discard_staging(&staged))?;
     drop_copies_in_between(save, &kept);
     Ok(())
+}
+
+/// Another window can write the career while it is copied, or open it too and clear the copy away as
+/// unfinished ([`discard_unfinished`]). Neither is a fault of the disk.
+fn why_not_whole(staged: &Path, written_meanwhile: bool) -> SaveLoadError {
+    if written_meanwhile || !staged.exists() {
+        SaveLoadError::InUse
+    } else {
+        SaveLoadError::CopyNotKept
+    }
 }
 
 /// How many bytes the copies of the career in the file `save` take, or `None` when it has none.
@@ -291,14 +298,14 @@ fn publish(staged: &Path, save: &Path) -> Result<PathBuf, SaveLoadError> {
     Ok(kept)
 }
 
-/// Make the new names in `folder` last through a power cut, before the upgrade that relies on them.
+/// Make the new names in `folder` last through a power cut, before the upgrade that relies on them:
+/// the copy's, its folder's, and that of [`FOLDER`] in the saves folder.
 #[cfg(unix)]
 fn settle(folder: &Path) -> std::io::Result<()> {
-    fs::File::open(folder)?.sync_all()?;
-    match folder.parent() {
-        Some(parent) => fs::File::open(parent)?.sync_all(),
-        None => Ok(()),
+    for changed in folder.ancestors().take(3) {
+        fs::File::open(changed)?.sync_all()?;
     }
+    Ok(())
 }
 
 /// A folder cannot be opened for this on Windows, which orders its own metadata.
@@ -424,6 +431,21 @@ mod tests {
                 damaged.len()
             );
         }
+    }
+
+    /// Given a copy that is not whole
+    /// When another window wrote the career meanwhile, or cleared the copy away
+    /// Then the career is in use, and only otherwise could no copy be made.
+    #[test]
+    fn a_copy_another_window_spoiled_says_the_career_is_in_use() {
+        let dir = tempfile::tempdir().unwrap();
+        let staged = dir.path().join("career.db.ours.copying");
+        fs::write(&staged, "SQLite").unwrap();
+
+        assert_eq!(why_not_whole(&staged, true), SaveLoadError::InUse);
+        assert_eq!(why_not_whole(&staged, false), SaveLoadError::CopyNotKept);
+        fs::remove_file(&staged).unwrap();
+        assert_eq!(why_not_whole(&staged, false), SaveLoadError::InUse);
     }
 
     /// Given the folders copies are kept in, and others

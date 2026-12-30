@@ -409,6 +409,34 @@ fn a_career_that_does_not_load_after_its_upgrade_says_a_copy_was_kept() {
     assert_holds(&saves.copy("v26.1"), &before);
 }
 
+/// Given a career in this version's save format whose tables are older, as a nightly leaves it, and
+/// which does not read
+/// When the player loads it
+/// Then the message says that it was updated and that a copy was kept.
+#[test]
+fn a_nightly_career_that_does_not_load_after_its_upgrade_says_a_copy_was_kept() {
+    let saves = Saves::new();
+    let mut conn = Connection::open(saves.career()).unwrap();
+    db::migrations::all_migrations()
+        .to_version(&mut conn, db::migrations::MIGRATION_COUNT - 1)
+        .unwrap();
+    conn.execute(
+        "UPDATE game_meta SET save_format_version = ?1",
+        [db::repositories::meta_repo::CURRENT_SAVE_FORMAT_VERSION],
+    )
+    .unwrap();
+    conn.execute("DELETE FROM managers", []).unwrap();
+    drop(conn);
+
+    let refused = saves.manager().load_game(SAVE_ID);
+
+    assert_eq!(
+        refused.err().as_deref(),
+        Some("be.error.saveLoad.notLoadedAfterUpgrade")
+    );
+    assert_eq!(saves.formats_kept().len(), 1);
+}
+
 /// Given a career already in this version's format that does not read
 /// When the player loads it
 /// Then the message is about the career alone: nothing was updated, and no copy was made.

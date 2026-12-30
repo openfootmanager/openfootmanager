@@ -15,7 +15,7 @@ use ofm_core::player_rating::{
     refresh_player_derived, team_slots,
 };
 
-use crate::game_database::GameDatabase;
+use crate::game_database::{GameDatabase, has_older_tables};
 use crate::game_persistence::{GamePersistenceReader, GamePersistenceWriter};
 use crate::repositories::{league_repo, meta_repo};
 use crate::save_index::{
@@ -897,12 +897,15 @@ impl SaveManager {
 
         // Classify load failures (corrupted vs incompatible version) so the UI
         // can explain why, rather than showing a single generic error.
+        let to_migrate = has_older_tables(&db_path);
         let db = GameDatabase::open_save(&db_path).map_err(|error| error.i18n_key())?;
-        // Restamped only once the whole load is done, so this says the career was upgraded just now.
-        let upgraded_now = matches!(
-            meta_repo::load_meta(db.conn()),
-            Ok(Some(meta)) if meta.save_format_version < meta_repo::CURRENT_SAVE_FORMAT_VERSION
-        );
+        // The save format is restamped only once the whole load is done, so an older one says that
+        // this load upgrades the career, or that one before it began to.
+        let upgraded_now = to_migrate
+            || matches!(
+                meta_repo::load_meta(db.conn()),
+                Ok(Some(meta)) if meta.save_format_version < meta_repo::CURRENT_SAVE_FORMAT_VERSION
+            );
         let game = self.read_opened(db, &entry, &db_path).map_err(|error| {
             if !upgraded_now {
                 return error;
