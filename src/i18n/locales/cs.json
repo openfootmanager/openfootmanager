@@ -3163,6 +3163,7 @@
         "diskFull": "Na disku není dost místa pro převedení této uložené pozice na tuto verzi hry. Uložená pozice nebyla změněna. Uvolněte místo a načtěte ji znovu.",
         "diskFullCopyKept": "Na disku není dost místa pro převedení této uložené pozice na tuto verzi hry. Uložená pozice nebyla změněna a její kopie byla uchována. Uvolněte místo a načtěte ji znovu.",
         "upgradeFailedCopyKept": "Tuto uloženou pozici se nepodařilo převést na tuto verzi hry. Uložená pozice nebyla změněna a její kopie byla uchována. Můžete ji dál hrát ve verzi, která ji vytvořila.",
+        "notLoadedAfterUpgrade": "Tato uložená pozice byla převedena na tuto verzi hry, ale nepodařilo se ji načíst. Její kopie z doby před převedením byla uchována. Pokud je disk téměř plný, uvolněte místo a načtěte ji znovu.",
         "noRoomForCopy": "Na disku není dost místa pro uchování kopie této uložené pozice před jejím převedením na tuto verzi hry, takže nebyla převedena ani změněna. Uvolněte přibližně {{megabytes}} MB a načtěte ji znovu.",
         "copyNotKept": "Před převedením na tuto verzi hry se nepodařilo vytvořit kopii této uložené pozice, takže nebyla převedena ani změněna. Zkontrolujte, zda hra může zapisovat do složky s uloženými pozicemi a zda disk funguje, a načtěte ji znovu.",
         "inUse": "Tuto uloženou pozici používá jiné okno nebo program, takže nebyla převedena na tuto verzi hry. Zavřete je a načtěte ji znovu.",

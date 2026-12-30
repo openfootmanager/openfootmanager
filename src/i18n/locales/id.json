@@ -3163,6 +3163,7 @@
         "diskFull": "Ruang disk tidak cukup untuk memperbarui penyimpanan ini ke versi permainan ini. Penyimpanan tidak diubah. Kosongkan sebagian ruang lalu muat lagi.",
         "diskFullCopyKept": "Ruang disk tidak cukup untuk memperbarui penyimpanan ini ke versi permainan ini. Penyimpanan tidak diubah, dan salinannya disimpan. Kosongkan sebagian ruang lalu muat lagi.",
         "upgradeFailedCopyKept": "Penyimpanan ini tidak dapat diperbarui ke versi permainan ini. Penyimpanan tidak diubah, dan salinannya disimpan. Anda dapat terus memainkannya di versi yang membuatnya.",
+        "notLoadedAfterUpgrade": "Penyimpanan ini sudah diperbarui ke versi permainan ini, tetapi tidak dapat dimuat. Salinannya dari sebelum pembaruan disimpan. Jika disk hampir penuh, kosongkan sebagian ruang lalu muat lagi.",
         "noRoomForCopy": "Ruang disk tidak cukup untuk menyimpan salinan penyimpanan ini sebelum memperbaruinya ke versi permainan ini, jadi penyimpanan tidak diperbarui dan tidak diubah. Kosongkan sekitar {{megabytes}} MB lalu muat lagi.",
         "copyNotKept": "Salinan penyimpanan ini tidak dapat dibuat sebelum memperbaruinya ke versi permainan ini, jadi penyimpanan tidak diperbarui dan tidak diubah. Pastikan permainan dapat menulis ke folder penyimpanannya dan disk berfungsi, lalu muat lagi.",
         "inUse": "Jendela atau program lain sedang memakai penyimpanan ini, jadi penyimpanan tidak diperbarui ke versi permainan ini. Tutup yang lain lalu muat lagi.",

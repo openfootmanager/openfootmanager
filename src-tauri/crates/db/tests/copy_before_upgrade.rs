@@ -388,6 +388,49 @@ fn deleting_a_career_deletes_its_own_copies() {
     assert_eq!(manager.bytes_kept_from_before_upgrades(SAVE_ID), None);
 }
 
+/// Given a career v0.2.0 saved, which upgrades but then does not read
+/// When the player loads it
+/// Then the message says it was updated and that a copy was kept, and the copy is what it was.
+#[test]
+fn a_career_that_does_not_load_after_its_upgrade_says_a_copy_was_kept() {
+    let saves = Saves::new();
+    Connection::open(saves.career())
+        .unwrap()
+        .execute("DELETE FROM managers", [])
+        .unwrap();
+    let before = fs::read(saves.career()).unwrap();
+
+    let refused = saves.manager().load_game(SAVE_ID);
+
+    assert_eq!(
+        refused.err().as_deref(),
+        Some("be.error.saveLoad.notLoadedAfterUpgrade")
+    );
+    assert_holds(&saves.copy("v26.1"), &before);
+}
+
+/// Given a career already in this version's format that does not read
+/// When the player loads it
+/// Then the message is about the career alone: nothing was updated, and no copy was made.
+#[test]
+fn a_damaged_career_that_needed_no_upgrade_is_not_said_to_be_updated() {
+    let saves = Saves::new();
+    saves.manager().load_game(SAVE_ID).expect("it loads");
+    fs::remove_dir_all(saves.dir.path().join("before-upgrade")).unwrap();
+    Connection::open(saves.career())
+        .unwrap()
+        .execute("DELETE FROM managers", [])
+        .unwrap();
+
+    let refused = saves.manager().load_game(SAVE_ID);
+
+    assert_eq!(
+        refused.err().as_deref(),
+        Some("be.error.saveLoad.missingData")
+    );
+    assert!(saves.formats_kept().is_empty());
+}
+
 /// Given a career that cannot be taken off the list
 /// When the player deletes it
 /// Then the delete fails and the copy stays.

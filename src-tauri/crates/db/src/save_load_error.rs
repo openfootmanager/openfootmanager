@@ -25,6 +25,9 @@ pub enum SaveLoadError {
     /// The save could not be brought up to this build's format. The file is as it was, and a copy of
     /// it was kept first (#1704).
     UpgradeFailedCopyKept,
+    /// The save was brought up to this build's format, and then could not be read or saved again: it
+    /// is damaged, or the disk filled up. A copy of it as it was had been kept.
+    NotLoadedAfterUpgrade,
     /// There is no room to keep a copy of the save, so it was not upgraded (#1704).
     NoRoomForCopy { megabytes: u64 },
     /// No copy of the save could be kept, so it was not upgraded.
@@ -58,6 +61,9 @@ impl SaveLoadError {
             SaveLoadError::DiskFullCopyKept => "be.error.saveLoad.diskFullCopyKept".to_string(),
             SaveLoadError::UpgradeFailedCopyKept => {
                 "be.error.saveLoad.upgradeFailedCopyKept".to_string()
+            }
+            SaveLoadError::NotLoadedAfterUpgrade => {
+                "be.error.saveLoad.notLoadedAfterUpgrade".to_string()
             }
             SaveLoadError::NoRoomForCopy { megabytes } => {
                 format!("be.error.saveLoad.noRoomForCopy?megabytes={megabytes}")
@@ -104,6 +110,7 @@ mod tests {
             SaveLoadError::DiskFull.i18n_key(),
             SaveLoadError::DiskFullCopyKept.i18n_key(),
             SaveLoadError::UpgradeFailedCopyKept.i18n_key(),
+            SaveLoadError::NotLoadedAfterUpgrade.i18n_key(),
             SaveLoadError::NoRoomForCopy { megabytes: 566 }.i18n_key(),
             SaveLoadError::CopyNotKept.i18n_key(),
             SaveLoadError::InUse.i18n_key(),

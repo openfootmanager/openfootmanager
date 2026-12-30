@@ -894,11 +894,34 @@ impl SaveManager {
             .clone();
 
         let db_path = self.file_of(&entry)?;
-        let save_name = entry.name.clone();
 
         // Classify load failures (corrupted vs incompatible version) so the UI
         // can explain why, rather than showing a single generic error.
         let db = GameDatabase::open_save(&db_path).map_err(|error| error.i18n_key())?;
+        // Restamped only once the whole load is done, so this says the career was upgraded just now.
+        let upgraded_now = matches!(
+            meta_repo::load_meta(db.conn()),
+            Ok(Some(meta)) if meta.save_format_version < meta_repo::CURRENT_SAVE_FORMAT_VERSION
+        );
+        let game = self.read_opened(db, &entry, &db_path).map_err(|error| {
+            if !upgraded_now {
+                return error;
+            }
+            // A full disk fails a read too: SQLite sorts in temporary files.
+            log::error!("[save_manager] {db_path:?} was upgraded and then not loaded: {error}");
+            crate::save_load_error::SaveLoadError::NotLoadedAfterUpgrade.i18n_key()
+        })?;
+        Ok((game, entry))
+    }
+
+    /// The career in `db`, opened from `db_path`: read, repaired, and saved again when that changed it.
+    fn read_opened(
+        &mut self,
+        db: GameDatabase,
+        entry: &SaveEntry,
+        db_path: &Path,
+    ) -> Result<Game, String> {
+        let (save_id, save_name) = (entry.id.as_str(), entry.name.clone());
         db.reclaim_free_space();
         let mut game = GamePersistenceReader::read_game(&db)
             .map_err(|_| crate::save_load_error::SaveLoadError::MissingData.i18n_key())?;
@@ -914,13 +937,13 @@ impl SaveManager {
         drop(db);
 
         if needs_resave {
-            snapshot_db_before_write(&db_path)?;
-            let db = GameDatabase::open(&db_path)?;
+            snapshot_db_before_write(db_path)?;
+            let db = GameDatabase::open(db_path)?;
             GamePersistenceWriter::write_game(&db, &game, save_id, &save_name)?;
             game.cash_journal_dirty_ids.clear();
             drop(db);
 
-            let checksum = compute_checksum(&db_path)?;
+            let checksum = compute_checksum(db_path)?;
             let now = Utc::now().to_rfc3339();
             let (manager_name, team_name) = save_entry_metadata_from_game(&game);
 
@@ -937,7 +960,7 @@ impl SaveManager {
             })?;
         }
 
-        Ok((game, entry))
+        Ok(game)
     }
 
     /// Delete a save (removes DB file and index entry).

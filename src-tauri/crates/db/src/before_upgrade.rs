@@ -342,7 +342,8 @@ fn remove(path: &Path) {
 }
 
 /// The room a career needs for its copy, and as much again for the upgrade after it. That has been
-/// measured to take a third of the career's size, with SQLite's temporary files on the same disk.
+/// measured to take a third of the career's size when it is mostly match statistics and nine tenths
+/// when it is mostly news, with SQLite's temporary files on the same disk.
 fn megabytes_to_upgrade(career_bytes: u64) -> u64 {
     (career_bytes * 2).div_ceil(1024 * 1024)
 }
@@ -449,7 +450,8 @@ mod tests {
     #[test]
     fn the_room_asked_for_is_enough_for_the_upgrade_too() {
         for (career, taken) in [
-            (224_079_872, 298_844_160),
+            (211_042_304, 395_325_440),
+            (224_079_872, 298_823_680),
             (350_896_128, 395_853_824),
             (548_876_288, 681_963_520),
         ] {
