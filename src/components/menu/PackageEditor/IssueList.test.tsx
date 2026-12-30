@@ -1,13 +1,20 @@
 import { render, screen } from "@testing-library/react";
+import { createInstance } from "i18next";
 import { describe, expect, it, vi } from "vitest";
 
+import en from "../../../i18n/locales/en.json";
 import { IssueList } from "./IssueList";
+import type { PackageIssue } from "./types";
+
+const translations = createInstance();
+await translations.init({
+  lng: "en",
+  resources: { en: { translation: en } },
+  interpolation: { escapeValue: false },
+});
 
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({
-    t: (key: string, options?: Record<string, unknown>) =>
-      options ? `${key}|${JSON.stringify(options)}` : key,
-  }),
+  useTranslation: () => ({ t: translations.t.bind(translations) }),
 }));
 
 const countryWarning = {
@@ -17,6 +24,27 @@ const countryWarning = {
 };
 
 describe("IssueList", () => {
+  /** Given repeated fields, when warnings render, then each shows its own entry count. */
+  it("shows affected entries with and without a spelling hint", () => {
+    const issues: PackageIssue[] = [
+      {
+        code: "be.warning.package.unknownField",
+        file: "c.json",
+        params: { field: "anthem", entities: "300" },
+      },
+      {
+        code: "be.warning.package.unknownFieldSuggestion",
+        file: "c.json",
+        params: { field: "nmae", suggestion: "name", entities: "1" },
+      },
+    ];
+    render(<IssueList issues={issues} severity="warning" />);
+
+    expect(screen.getByText("2 warning(s)")).toBeInTheDocument();
+    expect(screen.getByText(/anthem.*Entries affected: 300/)).toBeInTheDocument();
+    expect(screen.getByText(/nmae.*name.*Entries affected: 1/)).toBeInTheDocument();
+  });
+
   // Given a warning from the package (#830)
   // When the list renders it as a warning
   // Then it shows the file and the translated message with its params, under the warnings heading.
@@ -24,20 +52,18 @@ describe("IssueList", () => {
     render(<IssueList issues={[countryWarning]} severity="warning" />);
 
     expect(screen.getByText(/countries\/qq\.json/)).toBeInTheDocument();
-    expect(
-      screen.getByText(/be\.warning\.package\.countryWithoutRegion\|.*"code":"QQ"/),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/worldEditor\.warnings/)).toBeInTheDocument();
-    expect(screen.queryByText(/worldEditor\.issues\|/)).not.toBeInTheDocument();
+    expect(screen.getByText(/country "Qland" \(QQ\)/)).toBeInTheDocument();
+    expect(screen.getByText("1 warning(s)")).toBeInTheDocument();
+    expect(screen.queryByText("1 issue(s)")).not.toBeInTheDocument();
   });
 
   // Given errors
   // When the list renders them (the default)
   // Then the errors heading is used, as before.
   it("keeps the errors heading for errors", () => {
-    render(<IssueList issues={[{ ...countryWarning, code: "be.error.package.x" }]} />);
+    render(<IssueList issues={[{ ...countryWarning, code: "be.error.package.invalid" }]} />);
 
-    expect(screen.getByText(/worldEditor\.issues\|/)).toBeInTheDocument();
+    expect(screen.getByText("1 issue(s)")).toBeInTheDocument();
   });
 
   // Given nothing to report

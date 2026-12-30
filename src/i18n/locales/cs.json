@@ -4116,8 +4116,8 @@
         "patchClubRefsUnverified": "Tento patch uvádí kluby, které sám nedefinuje. Samotný nedokáže rozlišit kluby své základní databáze od chyb, proto se zde nekontrolovaly. Hra je zkontroluje, když se patch naskládá na svou základnu.",
         "namePoolIncomplete": "Sada jmen pro {{country}} má křestní jména, ale ne příjmení, nebo příjmení, ale ne křestní jména, a proto se nepoužije: hráči z {{country}} dostanou jména ze hry. Uveďte obojí.",
         "fieldOutsideItems": "Hra ignoruje pole „{{field}}“ mimo seznam „items“. Pokud pole patří k některé položce, přesuňte ho do ní.",
-        "unknownField": "Hra pole „{{field}}“ nezná, proto ho ignoruje. Opravte jeho název, nebo ho odstraňte.",
-        "unknownFieldSuggestion": "Hra pole „{{field}}“ nezná, proto ho ignoruje. Měli jste na mysli „{{suggestion}}“?"
+        "unknownField": "Hra pole „{{field}}“ nezná, proto ho ignoruje. Opravte jeho název, nebo ho odstraňte. Počet dotčených položek: {{entities}}.",
+        "unknownFieldSuggestion": "Hra pole „{{field}}“ nezná, proto ho ignoruje. Měli jste na mysli „{{suggestion}}“? Počet dotčených položek: {{entities}}."
       }
     }
   },

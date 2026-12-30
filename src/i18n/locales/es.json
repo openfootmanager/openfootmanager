@@ -4116,8 +4116,8 @@
         "patchClubRefsUnverified": "Este parche nombra clubes que no define. Solo, no puede distinguir los clubes de su base de datos de los errores, así que no se comprobaron aquí. El juego los comprueba cuando el parche se apila sobre su base.",
         "namePoolIncomplete": "El grupo de nombres de {{country}} tiene nombres pero no apellidos, o apellidos pero no nombres, así que no se usa: los jugadores de {{country}} reciben los nombres del juego. Dale ambos.",
         "fieldOutsideItems": "El juego ignora «{{field}}» fuera de «items». Si pertenece a una entrada, muévelo a esa entrada.",
-        "unknownField": "El juego no conoce el campo «{{field}}», así que lo ignora. Corrige el nombre o quita el campo.",
-        "unknownFieldSuggestion": "El juego no conoce el campo «{{field}}», así que lo ignora. ¿Querías decir «{{suggestion}}»?"
+        "unknownField": "El juego no conoce el campo «{{field}}», así que lo ignora. Corrige el nombre o quita el campo. Entradas afectadas: {{entities}}.",
+        "unknownFieldSuggestion": "El juego no conoce el campo «{{field}}», así que lo ignora. ¿Querías decir «{{suggestion}}»? Entradas afectadas: {{entities}}."
       }
     }
   },
