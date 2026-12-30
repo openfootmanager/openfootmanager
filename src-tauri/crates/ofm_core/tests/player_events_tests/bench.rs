@@ -253,3 +253,37 @@ fn two_player_messages_already_today_hold_back_bench_complaints() {
 
     assert_eq!(days_with(&game, "bench_complaint_p_fwd0"), 0);
 }
+
+/// Given a forward without appearances, when morale is 49, then a complaint is still possible.
+#[test]
+fn the_benched_forward_can_complain_at_forty_nine() {
+    let mut game = benched_forward_with(completed(5, "team1", "team2"), 0);
+    game.players
+        .iter_mut()
+        .find(|p| p.id == "p_fwd0")
+        .unwrap()
+        .morale = 49;
+    assert!(days_with(&game, "bench_complaint_p_fwd0_") > 0);
+}
+
+/// Given a happy forward, when morale reaches 90, then the praise message becomes possible.
+#[test]
+fn praise_starts_at_ninety() {
+    let mut game = make_game();
+    let possible = [89, 90].map(|morale| {
+        game.players
+            .iter_mut()
+            .find(|p| p.id == "p_fwd0")
+            .unwrap()
+            .morale = morale;
+        (0..2000).any(|seed| {
+            let mut day = game.clone();
+            day.seed = seed;
+            player_events::check_player_events(&mut day);
+            day.messages
+                .iter()
+                .any(|m| m.id.starts_with("happy_player_p_fwd0_"))
+        })
+    });
+    assert_eq!(possible, [false, true]);
+}
