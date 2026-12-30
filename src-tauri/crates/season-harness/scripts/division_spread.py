@@ -30,8 +30,17 @@ MEASURED_NATIONS = ("ENG", "PT")
 SEASONS_PER_TABLE = 40
 
 
+def refuse_repeated_rows(path, row, seen):
+    """Stops at a second row for the same club (or world) and season: two runs are in one file, and
+    every figure would count their clubs twice."""
+    identity = tuple(row.get(name) for name in ("world", "seed", "season", "club"))
+    if identity in seen:
+        sys.exit(f"{path}: two rows for {' '.join(filter(None, identity))}: two runs are in one file")
+    seen.add(identity)
+
+
 def spread_rows(path):
-    tables = defaultdict(list)
+    tables, seen = defaultdict(list), set()
     with open(path) as handle:
         for line in handle:
             kind, _, rest = line.strip().partition(" ")
@@ -40,6 +49,7 @@ def spread_rows(path):
             row = dict(field.split("=", 1) for field in rest.split(" "))
             if row.get("season", "1") != "1":
                 continue
+            refuse_repeated_rows(path, row, seen)
             key = (row["world"], int(row["seed"]), row["nation"], int(row["tier"]))
             tables[key].append((float(row["ovr"]), float(row["reputation"])))
     if not tables:
@@ -54,7 +64,9 @@ def refuse_acceptance_seeds(seeds):
 
 
 def pooled_sd(tables):
-    """The within-table standard deviation, from the tables' mean variance."""
+    """The within-table standard deviation, from the tables' mean variance: each table's own clubs
+    are all it has, and each table counts the same. `spread_of_tables` in `src/divisions.rs` is the
+    same figure."""
     return float(np.sqrt(np.mean([np.var(table) for table in tables])))
 
 

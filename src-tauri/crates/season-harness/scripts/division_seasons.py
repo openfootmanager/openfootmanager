@@ -14,7 +14,7 @@ from collections import defaultdict
 
 import numpy as np
 
-from division_spread import fit_points, pooled_sd
+from division_spread import fit_points, pooled_sd, refuse_repeated_rows
 
 CHECKPOINTS = (1, 2, 5, 6, 10, 11)
 
@@ -22,6 +22,7 @@ CHECKPOINTS = (1, 2, 5, 6, 10, 11)
 def read(path):
     clubs, seasons, worlds = defaultdict(list), defaultdict(list), []
     started, finished = set(), set()
+    seen = defaultdict(set)
     with open(path) as handle:
         for line in handle:
             kind, _, rest = line.strip().partition(" ")
@@ -35,6 +36,7 @@ def read(path):
             if run in finished:
                 sys.exit(f"{path}: {run} goes on after it finished: two runs are in one file")
             started.add(run)
+            refuse_repeated_rows(path, row, seen[kind])
             season = int(row["season"])
             if kind == "DIVISION_WORLD":
                 worlds.append((*run, season, row))
@@ -48,6 +50,12 @@ def read(path):
 
 def column(rows, name):
     return np.array([float(row[name]) for row in rows if row[name] != "-"])
+
+
+def strongest_first(rows):
+    """`rows` from the highest Club OVR down, level clubs in the order of their ids. The rows arrive in
+    the order the season finished, which must not decide who was the favourite."""
+    return sorted(rows, key=lambda row: (-round(float(row["ovr"]), 9), row["club"]))
 
 
 def group_of(tables):
@@ -105,6 +113,7 @@ def report_seasons(label, seasons):
         rows = [row for row in rows if row["ovr"] != "-" and int(row["games"]) > 0]
         if len(rows) < 10:
             continue
+        rows = strongest_first(rows)
         table = np.column_stack(
             [column(rows, "ovr"), column(rows, "points") / column(rows, "games"), column(rows, "position")]
         )
@@ -117,7 +126,7 @@ def report_seasons(label, seasons):
         # The seasons of one world are not independent: the error is taken over seeds.
         titles = defaultdict(list)
         for seed, table in seeded:
-            titles[seed].append(table[table[:, 0].argmax(), 2] == 1)
+            titles[seed].append(table[0, 2] == 1)
         shares = [np.mean(won) for won in titles.values()]
         error = np.std(shares, ddof=1) / np.sqrt(len(shares)) if len(shares) > 1 else float("nan")
         print(

@@ -3,9 +3,11 @@
   division_favourites.py before=ROWS.txt[,ROWS.txt ...] after=ROWS.txt[,ROWS.txt ...]
 
 ROWS.txt holds the rows of `how_far_apart_a_divisions_clubs_stay`
-(`tests/measure_division_spread.rs`). Both sides must hold the same worlds, seeds and seasons;
-a table only one of them has is left out, and counted.
-"Strongest" is the highest full-strength Club OVR at the start of the season in question.
+(`tests/measure_division_spread.rs`). Both sides must hold the same worlds, seeds and seasons, or
+the comparison is refused; a league table only one of them has, because its season was not over at
+one side's rollover, is left out and counted.
+"Strongest" is the highest full-strength Club OVR at the start of the season in question. Of clubs
+level at the top the one whose id sorts first is taken, on both sides, and such tables are counted.
 
 For each division table: whether the strongest club won the title, where it finished, whether one of
 the strongest three won it, and the strongest club's lead over the second and the fourth. The
@@ -24,7 +26,7 @@ from collections import defaultdict
 
 import numpy as np
 
-from division_seasons import column, read
+from division_seasons import column, read, strongest_first
 from division_spread import fit_points
 
 PLAYED_AGAIN = 4_000
@@ -32,18 +34,33 @@ FIGURES = ("title", "finish", "top-three title", "lead over 2nd", "lead over 4th
 
 
 def tables_of(paths):
-    tables = {}
+    """The league tables of `paths`, strongest club first, and the seasons they were read from."""
+    tables, measured = {}, set()
     for path in paths.split(","):
-        for key, rows in read(path)[1].items():
+        _, seasons, worlds = read(path)
+        measured |= {(world, seed, season) for world, seed, season, _ in worlds}
+        for key, rows in seasons.items():
             rows = [row for row in rows if row["ovr"] != "-" and int(row["games"]) > 0]
             if len(rows) < 10:
                 continue
             if key in tables:
                 sys.exit(f"{path}: {key} is in two files")
-            order = np.argsort(-column(rows, "ovr"), kind="stable")
+            rows = strongest_first(rows)
             points = column(rows, "points") / column(rows, "games")
-            tables[key] = np.column_stack([column(rows, "ovr"), points, column(rows, "position")])[order]
-    return tables
+            tables[key] = np.column_stack([column(rows, "ovr"), points, column(rows, "position")])
+    return tables, measured
+
+
+def comparable(before, after):
+    """The tables both sides have, after refusing sides that did not measure the same seasons."""
+    (before, measured_before), (after, measured_after) = before, after
+    if measured_before != measured_after:
+        sys.exit(f"measured on one side only: {sorted(measured_before ^ measured_after)}")
+    shared = set(before) & set(after)
+    if not shared:
+        sys.exit("no league table is on both sides")
+    print(f"tables: before {len(before)}, after {len(after)}, on both sides {len(shared)}")
+    return tuple({key: side[key] for key in shared} for side in (before, after))
 
 
 def figures(table, slope, residual, rng):
@@ -68,7 +85,11 @@ def report(name, keys, before, after):
     seed_means = [np.array([side[rows].mean(axis=0) for rows in seeds]) for side in measured]
     changes = seed_means[1] - seed_means[0]
     errors = changes.std(axis=0, ddof=1) / np.sqrt(len(seeds)) if len(seeds) > 1 else [float("nan")] * len(FIGURES)
-    print(f"{name} | tables {len(keys)} seeds {len(seeds)}")
+    level = [sum(side[key][0, 0] - side[key][1, 0] < 1e-9 for key in keys) for side in (before, after)]
+    print(
+        f"{name} | tables {len(keys)} seeds {len(seeds)} | "
+        f"level at the top: before {level[0]} after {level[1]}"
+    )
     for index, figure in enumerate(FIGURES):
         old, new = (side[:, index].mean() for side in seed_means)
         change = changes[:, index].mean()
@@ -79,11 +100,7 @@ def main():
     sides = dict(argument.split("=", 1) for argument in sys.argv[1:] if "=" in argument)
     if set(sides) != {"before", "after"}:
         sys.exit(__doc__)
-    before, after = tables_of(sides["before"]), tables_of(sides["after"])
-    # A league still playing at one side's rollover has no table there: compare what both finished.
-    shared = set(before) & set(after)
-    print(f"tables: before {len(before)}, after {len(after)}, on both sides {len(shared)}")
-    before, after = ({key: side[key] for key in shared} for side in (before, after))
+    before, after = comparable(tables_of(sides["before"]), tables_of(sides["after"]))
     two = {(world, nation) for (world, _, _, nation, tier) in before if tier == 2}
     for world in sorted({key[0] for key in before}):
         for kind in ("two", "one"):
