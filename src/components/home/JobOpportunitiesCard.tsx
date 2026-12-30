@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
 import { useTranslation } from "react-i18next";
 import { Briefcase, Star, MapPin, RefreshCw } from "lucide-react";
@@ -35,10 +35,19 @@ export default function JobOpportunitiesCard({
   } | null>(null);
 
   const currentDate = gameState.clock.current_date;
-  const currentClubName = getTeamName(gameState.teams, gameState.manager?.team_id ?? null, t);
+  const teamId = gameState.manager?.team_id ?? null;
+  const currentClubName = getTeamName(gameState.teams, teamId, t);
+  const hireFromCard = useRef<string | null>(null);
 
   useEffect(() => {
+    // A hire from this card already refreshes the list in submitApplication.
+    if (teamId && teamId === hireFromCard.current) {
+      hireFromCard.current = null;
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
+    setFeedback(null);
     setLoading(true);
     getAvailableJobs()
       .then((result) => {
@@ -51,7 +60,7 @@ export default function JobOpportunitiesCard({
     return () => {
       cancelled = true;
     };
-  }, [currentDate]);
+  }, [currentDate, teamId]);
 
   const submitApplication = async (job: JobOpportunity) => {
     setApplyingTo(job.team_id);
@@ -59,6 +68,7 @@ export default function JobOpportunitiesCard({
     let refreshing = false;
     try {
       const response = await applyForJob(job.team_id);
+      if (response.result === "hired") hireFromCard.current = job.team_id;
       onGameUpdate(response.game);
       if (response.result === "hired" || response.result === "rejected") {
         setFeedback(

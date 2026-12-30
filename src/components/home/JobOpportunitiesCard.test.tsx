@@ -167,7 +167,7 @@ describe("JobOpportunitiesCard", () => {
     expect(onGameUpdate).toHaveBeenCalledWith(hiredGame);
   });
 
-  /** Given a hire, when the jobs refresh fails, then the card keeps the hire and logs the failure. */
+  /** Given a hire during a list update, when the new list fails, then the hire stays and refresh works. */
   it("keeps the hire message when refreshing jobs fails", async () => {
     const hiredGame = createGameState();
     hiredGame.manager.team_id = "team2";
@@ -182,14 +182,28 @@ describe("JobOpportunitiesCard", () => {
           last_league_position: 7,
         },
       ])
+      .mockReturnValueOnce(new Promise(() => {}))
       .mockRejectedValueOnce(failure);
     applyForJobMock.mockResolvedValue({ result: "hired", game: hiredGame });
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
-      render(<JobOpportunitiesCard gameState={createGameState()} onGameUpdate={vi.fn()} />);
-      fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
+      const yesterday = createGameState();
+      yesterday.clock.current_date = "2026-10-31";
+      const onGameUpdate = vi.fn();
+      const card = (game: GameStateData) => (
+        <JobOpportunitiesCard gameState={game} onGameUpdate={onGameUpdate} />
+      );
+      const { rerender } = render(card(yesterday));
+      await screen.findByRole("button", { name: "Apply" });
+      rerender(card(createGameState()));
+      const refresh = screen.getByRole("button", { name: "Check for new positions" });
+      expect(refresh).toBeDisabled();
+      fireEvent.click(screen.getByRole("button", { name: "Apply" }));
 
       await waitFor(() => expect(log).toHaveBeenCalledWith(expect.any(String), failure));
+      expect(onGameUpdate).toHaveBeenCalledWith(hiredGame);
+      rerender(card(hiredGame));
+      expect(refresh).toBeEnabled();
       expect(await screen.findByRole("button", { name: "Apply" })).toBeEnabled();
       expect(screen.getByRole("status")).toHaveTextContent("You have been appointed manager!");
     } finally {
@@ -364,6 +378,32 @@ describe("JobOpportunitiesCard", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
 
     expect(await screen.findByText("You are already managing that club.")).toBeInTheDocument();
+  });
+
+  /** Given a job listing, when another caller takes that club today, then the list refreshes. */
+  it("refreshes jobs when the club changes elsewhere on the same day", async () => {
+    getAvailableJobsMock
+      .mockResolvedValueOnce([
+        {
+          team_id: "team1",
+          team_name: "Old FC",
+          city: "Oldville",
+          reputation: 500,
+          last_league_position: null,
+        },
+      ])
+      .mockResolvedValueOnce([]);
+    const onGameUpdate = vi.fn();
+    const { rerender } = render(
+      <JobOpportunitiesCard gameState={createGameState()} onGameUpdate={onGameUpdate} />,
+    );
+    await screen.findByText("Old FC");
+
+    rerender(
+      <JobOpportunitiesCard gameState={createEmployedGameState()} onGameUpdate={onGameUpdate} />,
+    );
+
+    expect(await screen.findByText("No positions currently available.")).toBeInTheDocument();
   });
 
   it("refreshes the list when the refresh button is clicked", async () => {
