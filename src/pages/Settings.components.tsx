@@ -53,13 +53,10 @@ export function SettingRow({
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <div className="min-w-0 grow basis-64">
-        <p
-          id={labelId}
-          className={`text-sm font-medium ${danger ? "text-red-500" : "text-gray-800 dark:text-gray-200"}`}
-        >
+        <p id={labelId} className={`text-body font-medium ${danger ? "text-danger" : "text-fg"}`}>
           {label}
         </p>
-        <p id={descriptionId} className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+        <p id={descriptionId} className="mt-0.5 text-caption text-fg-muted">
           {description}
         </p>
       </div>

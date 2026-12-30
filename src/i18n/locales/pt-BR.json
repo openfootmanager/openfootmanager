@@ -2117,6 +2117,7 @@
     "exportedTo": "Exportado para: {{path}}",
     "clearSaves": "Apagar Todos os Saves",
     "clearSavesDesc": "Excluir permanentemente todos os jogos salvos",
+    "clearSavesDuringCareerDesc": "Excluir permanentemente todos os jogos salvos, exceto a carreira em andamento",
     "clear": "Apagar",
     "savesCleared": "Saves apagados!",
     "about": "Sobre",
