@@ -303,6 +303,9 @@ fn install_package_internal(
     // Only a new install gets the CLI's full checks. Installed archives can predate
     // the manifest requirements and must remain visible and playable.
     let (mut package, errors) = ofm_core::generator::check_world_package_on_bases(src, &[]);
+    if let Some(meta) = &package.meta {
+        check_game_min_version(&meta.game_min_version, game_version)?;
+    }
     if !errors.is_empty() {
         return Err(super::game::first_package_error_message(&errors));
     }
@@ -310,7 +313,6 @@ fn install_package_internal(
         .meta
         .take()
         .ok_or_else(|| "be.error.package.noManifest".to_string())?;
-    check_game_min_version(&meta.game_min_version, game_version)?;
     let id = meta.id;
 
     std::fs::create_dir_all(packages_dir)
@@ -971,6 +973,41 @@ mod tests {
             root.join("staying/assets/images/badge.png").exists(),
             "another package's assets must be untouched",
         );
+    }
+
+    fn install_candidate(root: &Path, kind: &str, minimum: &str) -> PathBuf {
+        let source = root.join("source");
+        fs::create_dir_all(&source).unwrap();
+        let manifest = serde_json::json!({
+            "schema": "world", "id": "league", "name": "League", "version": "1.0.0",
+            "license": "CC0-1.0", "formatVersion": 1, "packageType": kind,
+            "gameMinVersion": minimum
+        });
+        fs::write(source.join("package.json"), manifest.to_string()).unwrap();
+        let archive = root.join("candidate.ofm");
+        ofm_core::generator::export_directory_to_ofm(&source, &archive).unwrap();
+        archive
+    }
+
+    /// Given an archive with a newer schema and game requirement, when installed
+    /// on an older game, then the author sees the version requirement first.
+    #[test]
+    fn install_reports_a_newer_game_before_unknown_content() {
+        let temp = TempCommandDir::new();
+        let root = temp.path();
+        fs::create_dir(root.join("source")).unwrap();
+        fs::write(
+            root.join("source/future.json"),
+            r#"{"schema":"future","id":"one"}"#,
+        )
+        .unwrap();
+        let archive = install_candidate(root, "database", "2.0.0");
+        let install = |version| {
+            super::install_package_internal(&archive, &root.join("packages"), None, &game(version))
+                .unwrap_err()
+        };
+        assert!(install("2.0.0").starts_with("be.error.package.unknownSchema"));
+        assert_eq!(install("1.0.0"), "be.error.package.versionTooOld");
     }
 
     /// Given a working installation, when a replacement fails manifest or format
