@@ -1,9 +1,16 @@
-import type { ComponentProps } from "react";
+import { useState, type ComponentProps } from "react";
 import { useTrainingSave } from "./useTrainingSave";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { GameStateData, PlayerData, TeamData } from "../../store/gameStore";
+import {
+  useGameStore,
+  type GameStateData,
+  type PlayerData,
+  type TeamData,
+} from "../../store/gameStore";
+import type { TrainingGroupData } from "../../store/types";
 import { i18nReady } from "../../i18n";
 import TrainingGroupsCard from "./TrainingGroupsCard";
 import { createSeasonContext, createTeam } from "../../test-utils/factories";
@@ -32,6 +39,7 @@ vi.mock("react-i18next", () => ({
       if (key === "training.groups.trainingGroups") return "Training Groups";
       if (key === "training.groups.noGroups") return "No groups";
       if (key === "training.groups.addGroup") return "Add Group";
+      if (key === "training.groups.groupName") return "Group Name";
       if (key === "training.groups.trainingGroupsDesc") return "Groups description";
       if (key === "training.groups.teamDefault") return "Team Default";
       if (key === "training.groups.group") return "Group";
@@ -161,10 +169,205 @@ function GroupHost({
   );
 }
 
+const keepers: TrainingGroupData = {
+  id: "grp-1",
+  name: "Keepers",
+  focus: "Technical",
+  player_ids: ["player-1"],
+};
+
+function EditableGroups() {
+  const [team, setTeam] = useState(() => createTeam({ training_groups: [keepers] }));
+  const [isSaving, setIsSaving] = useState(false);
+  return (
+    <GroupHost
+      team={team}
+      onGameUpdate={(game) => setTeam(game.teams[0])}
+      roster={[createPlayer()]}
+      isSaving={isSaving}
+      setIsSaving={setIsSaving}
+      trainingFocusIds={["Physical", "Technical", "Recovery"]}
+      trainingFocusIcons={{}}
+    />
+  );
+}
+
+function editGroup() {
+  const user = userEvent.setup();
+  setTrainingGroupsMock.mockImplementation(async (groups: TrainingGroupData[]) =>
+    createGameState(createTeam({ training_groups: groups })),
+  );
+  render(<EditableGroups />);
+  return { user, input: screen.getByRole("textbox", { name: "Group Name" }) };
+}
+
+function delayNextSave() {
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  setTrainingGroupsMock.mockImplementationOnce(async (groups: TrainingGroupData[]) => {
+    await pending;
+    return createGameState(createTeam({ training_groups: groups }));
+  });
+  return finish;
+}
+
+async function changeFocusSlowly() {
+  const editor = editGroup();
+  const finish = delayNextSave();
+  const focus = screen.getByRole("combobox", { name: /Keepers/ });
+  await editor.user.click(focus);
+  await editor.user.click(screen.getByRole("option", { name: "Recovery.label" }));
+  expect(focus).toBeDisabled();
+  return { ...editor, focus, finish };
+}
+
 describe("TrainingGroupsCard", () => {
   beforeEach(() => {
     setTrainingGroupsMock.mockReset();
     setPlayerTrainingFocusMock.mockReset();
+  });
+
+  /** Given a saved group, when the manager types quickly and tabs out, then one save carries the complete name. */
+  it("saves the whole typed name once on blur", async () => {
+    const { user, input } = editGroup();
+    await user.clear(input);
+    await user.type(input, "First Team Keepers");
+    expect(input).toHaveValue("First Team Keepers");
+    expect(setTrainingGroupsMock).not.toHaveBeenCalled();
+    await user.tab();
+    expect(setTrainingGroupsMock).toHaveBeenCalledTimes(1);
+    expect(setTrainingGroupsMock).toHaveBeenCalledWith([
+      { ...keepers, name: "First Team Keepers" },
+    ]);
+    expect(input).toHaveValue("First Team Keepers");
+  });
+
+  /** Given a new name, when Enter confirms it and focus moves, then blur cannot save twice. */
+  it("saves a rename once on Enter", async () => {
+    const { user, input } = editGroup();
+    await user.type(input, " A{Enter}");
+    expect(setTrainingGroupsMock).toHaveBeenCalledWith([{ ...keepers, name: "Keepers A" }]);
+    expect(input).toHaveFocus();
+    await user.tab();
+    expect(setTrainingGroupsMock).toHaveBeenCalledTimes(1);
+  });
+
+  /** Given an edit, when the original name is retyped, then no save starts. */
+  it("skips an unchanged name", async () => {
+    const { user, input } = editGroup();
+    await user.clear(input);
+    await user.type(input, "Keepers");
+    await user.tab();
+    expect(setTrainingGroupsMock).not.toHaveBeenCalled();
+  });
+
+  /** Given a draft, when Escape cancels it, then the saved name returns without a write on blur. */
+  it("restores the saved name on Escape", async () => {
+    const { user, input } = editGroup();
+    await user.type(input, " B{Escape}");
+    expect(input).toHaveValue("Keepers");
+    await user.tab();
+    expect(setTrainingGroupsMock).not.toHaveBeenCalled();
+  });
+
+  /** Given a changed name, when the game refuses it, then the alert explains why the saved name returned. */
+  it("shows the translated refusal and restores the saved name", async () => {
+    await i18nReady;
+    const { user, input } = editGroup();
+    setTrainingGroupsMock.mockRejectedValueOnce("be.error.careerChanged");
+    await user.type(input, " B{Enter}");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The career changed before this could be saved.",
+    );
+    expect(setTrainingGroupsMock).toHaveBeenCalledTimes(1);
+    expect(input).toHaveValue("Keepers");
+    expect(input).toHaveFocus();
+  });
+
+  /** Given a named group, when its name is cleared and confirmed, then the empty string is saved unchanged. */
+  it("allows an empty group name", async () => {
+    const { user, input } = editGroup();
+    await user.clear(input);
+    await user.tab();
+    expect(setTrainingGroupsMock).toHaveBeenCalledWith([{ ...keepers, name: "" }]);
+    expect(input).toHaveValue("");
+  });
+
+  /** Given a slow focus save, when its reply arrives midword, then typing continues from the draft. */
+  it("keeps letters typed before and after another save finishes", async () => {
+    const { user, input, finish, focus } = await changeFocusSlowly();
+    await user.clear(input);
+    await user.type(input, "De");
+    expect(input).toHaveValue("De");
+    await act(async () => finish());
+    expect(focus).toHaveTextContent("Recovery.label");
+    await user.keyboard("fence");
+    expect(input).toHaveValue("Defence");
+    await user.tab();
+    expect(setTrainingGroupsMock).toHaveBeenLastCalledWith([
+      { ...keepers, name: "Defence", focus: "Recovery" },
+    ]);
+  });
+
+  /** Given a pending focus change, when Enter submits a rename, then the rename includes the new focus. */
+  it("waits for the saved group list when a rename overlaps another save", async () => {
+    const { user, input, finish } = await changeFocusSlowly();
+    await user.type(input, " B{Enter}");
+    expect(setTrainingGroupsMock).toHaveBeenCalledTimes(1);
+    await act(async () => finish());
+    expect(setTrainingGroupsMock).toHaveBeenCalledTimes(2);
+    expect(setTrainingGroupsMock).toHaveBeenLastCalledWith([
+      { ...keepers, name: "Keepers B", focus: "Recovery" },
+    ]);
+    expect(input).toHaveValue("Keepers B");
+  });
+
+  /** Given two submitted names, when the first save finishes, then the second name stays visible. */
+  it("keeps the latest name visible while earlier renames finish", async () => {
+    const { user, input } = editGroup();
+    const first = delayNextSave();
+    const second = delayNextSave();
+    await user.type(input, " B{Enter}");
+    await user.clear(input);
+    await user.type(input, "Reserves{Enter}");
+    await act(async () => first());
+    expect(input).toHaveValue("Reserves");
+    expect(setTrainingGroupsMock).toHaveBeenLastCalledWith([{ ...keepers, name: "Reserves" }]);
+    await act(async () => second());
+    expect(input).toHaveValue("Reserves");
+  });
+
+  /** Given a rename waiting for a focus change, when a new career opens, then neither old edit reaches it. */
+  it("drops a queued rename and its preceding reply when the career changes", async () => {
+    const { user, input, finish } = await changeFocusSlowly();
+    await user.type(input, " B{Enter}");
+    const { careerEpoch } = useGameStore.getState();
+    try {
+      act(() => useGameStore.setState({ careerEpoch: careerEpoch + 1 }));
+      await act(async () => finish());
+      expect(setTrainingGroupsMock).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole("combobox", { name: /Keepers/ })).toHaveTextContent(
+        "Technical.label",
+      );
+    } finally {
+      act(() => useGameStore.setState({ careerEpoch }));
+    }
+  });
+
+  /** Given matching group IDs in two careers, when the career changes, then the unsaved draft stays behind. */
+  it("starts with the saved name when another career uses the same group ID", async () => {
+    const { user, input } = editGroup();
+    await user.type(input, " draft");
+    const { careerEpoch } = useGameStore.getState();
+    try {
+      act(() => useGameStore.setState({ careerEpoch: careerEpoch + 1 }));
+      expect(screen.getByRole("textbox", { name: "Group Name" })).toHaveValue("Keepers");
+      expect(setTrainingGroupsMock).not.toHaveBeenCalled();
+    } finally {
+      act(() => useGameStore.setState({ careerEpoch }));
+    }
   });
 
   function renderGroup() {
