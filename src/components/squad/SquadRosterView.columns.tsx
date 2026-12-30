@@ -1,3 +1,4 @@
+import { MoraleValue } from "../ui/MoraleValue";
 import type { TFunction } from "i18next";
 import type { ReactNode } from "react";
 
@@ -157,7 +158,7 @@ export function squadRosterColumns(context: SquadColumnContext): SquadColumn[] {
       numeric: true,
       sortable: true,
       drawer: true,
-      cell: (player) => player.morale,
+      cell: (player) => <MoraleValue value={player.morale} />,
     },
     {
       key: "ovr",

@@ -4,6 +4,10 @@ import type { PlayerData } from "../../store/gameStore";
 import type { TacticsLineup } from "../../store/generated/TacticsLineup";
 import TacticsPlayerTable from "./TacticsPlayerTable";
 
+vi.mock("../../hooks/useMoraleBands", () => ({
+  useMoraleBands: () => ({ 70: { label_key: "tactics.moraleLevels.poor", tone: "low" } }),
+}));
+
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
   useTranslation: () => ({
@@ -106,6 +110,14 @@ function renderTable(overrides: Partial<Parameters<typeof TacticsPlayerTable>[0]
 }
 
 describe("TacticsPlayerTable", () => {
+  /** Given a supplied grade for 70, when the lineup opens, then the numeric cells name that grade. */
+  it("names the supplied morale level", () => {
+    renderTable();
+    expect(screen.getAllByTitle("common.morale · 70 · tactics.moraleLevels.poor")[0]).toHaveClass(
+      "text-tone-low",
+    );
+  });
+
   /**
    * Given the table
    * When it is drawn

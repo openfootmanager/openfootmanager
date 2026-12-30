@@ -6,6 +6,10 @@ import type { ScoutReportData } from "../store/gameStore";
 
 // Mock react-i18next — return keys as-is. The scout's words come from the backend's keys through the
 // real resolver, so they read as the locale writes them.
+vi.mock("../hooks/useMoraleBands", () => ({
+  useMoraleBands: () => ({ 75: { label_key: "tactics.moraleLevels.poor", tone: "low" } }),
+}));
+
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
   useTranslation: () => ({
@@ -118,9 +122,13 @@ describe("ScoutPlayerCard", () => {
     expect(screen.queryByText(/scouting\.condition/)).not.toBeInTheDocument();
   });
 
+  /** Given a permitted snapshot, when the scout card opens, then it grades the stored number. */
   it("shows morale when available", () => {
     render(<ScoutPlayerCard report={fullReport()} />);
     expect(screen.getByText(/75\/100/)).toBeInTheDocument();
+    expect(screen.getByTitle("common.morale · 75/100 · tactics.moraleLevels.poor")).toHaveClass(
+      "text-tone-low",
+    );
   });
 
   it("hides morale when null", () => {

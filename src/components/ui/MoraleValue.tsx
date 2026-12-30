@@ -1,0 +1,45 @@
+import { useTranslation } from "react-i18next";
+import { useMoraleBands } from "../../hooks/useMoraleBands";
+import { ProgressBar } from "./ProgressBar";
+import { toneTextClass } from "./ratedTone";
+
+type Morale = number | null | undefined;
+
+/** The number always fits. A compact row keeps the word in the name and the tooltip. */
+export function MoraleValue({
+  value,
+  suffix = "",
+  showWord = false,
+}: {
+  value: Morale;
+  suffix?: string;
+  showWord?: boolean;
+}) {
+  const { t } = useTranslation();
+  const bands = useMoraleBands();
+  if (value == null) return <span className="text-fg-muted">–</span>;
+  const score = Math.round(value);
+  const status = bands[score];
+  const word = status && t(status.label_key);
+  const number = `${score}${suffix}`;
+  const name = [t("common.morale"), number, word].filter(Boolean).join(" · ");
+  return (
+    <span
+      role="img"
+      aria-label={name}
+      title={name}
+      className={`inline-flex items-baseline gap-1 tabular-nums font-semibold ${toneTextClass(status)}`}
+    >
+      <span>{number}</span>
+      {showWord && word && <span className="hidden lg:inline">{word}</span>}
+    </span>
+  );
+}
+
+/** Decorative companion to MoraleValue. Never use the progress bar's automatic scale. */
+export function MoraleBar({ value, size = "sm" }: { value: Morale; size?: "sm" | "md" }) {
+  const bands = useMoraleBands();
+  if (value == null) return null;
+  const score = Math.round(value);
+  return <ProgressBar value={score} tone={bands[score]?.tone} variant="muted" size={size} />;
+}

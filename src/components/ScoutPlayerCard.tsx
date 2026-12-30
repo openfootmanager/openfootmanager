@@ -1,3 +1,4 @@
+import { MoraleValue } from "./ui/MoraleValue";
 import { useTranslation } from "react-i18next";
 import { resolveBackendText } from "../utils/backendI18n";
 import { User, Calendar, Shield, Eye, EyeOff, TrendingUp, BarChart3 } from "lucide-react";
@@ -102,7 +103,7 @@ export default function ScoutPlayerCard({ report, onPlayerClick }: ScoutPlayerCa
           )}
           {report.morale !== null && (
             <span className="flex items-center gap-1">
-              {t("scouting.morale")}: {report.morale}/100
+              {t("scouting.morale")}: <MoraleValue value={report.morale} suffix="/100" />
             </span>
           )}
         </div>

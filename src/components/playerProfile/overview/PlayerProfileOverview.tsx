@@ -1,3 +1,4 @@
+import { MoraleValue } from "../../ui/MoraleValue";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -100,7 +101,7 @@ function NowCard({
         )}
       </OverviewRow>
       <OverviewRow label={t("common.morale")}>
-        {showsPrivateState ? `${player.morale}%` : NO_VALUE}
+        {showsPrivateState ? <MoraleValue value={player.morale} suffix="%" /> : NO_VALUE}
       </OverviewRow>
       {form.length > 0 ? (
         <OverviewRow label={t("common.recentForm")}>

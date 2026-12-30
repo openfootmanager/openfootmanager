@@ -1,3 +1,4 @@
+import { MoraleValue, MoraleBar } from "../ui/MoraleValue";
 import { useSquadFitness } from "../../hooks/useSquadFitness";
 import { useState, type ReactNode } from "react";
 import {
@@ -120,10 +121,7 @@ export default function TrainingTab({ gameState, onGameUpdate }: TrainingTabProp
   const avgCondition =
     fitness?.average_condition != null ? Math.round(fitness.average_condition) : null;
   const averageTone = fitness?.average_status?.tone;
-  const avgMorale =
-    roster.length > 0
-      ? Math.round(roster.reduce((sum, player) => sum + player.morale, 0) / roster.length)
-      : 0;
+  const avgMorale = fitness?.average_morale;
   const exhaustedCount = fitness?.exhausted_count ?? 0;
   const criticalCount = fitness?.critical_count ?? 0;
 
@@ -277,11 +275,9 @@ export default function TrainingTab({ gameState, onGameUpdate }: TrainingTabProp
                   <span className="text-gray-600 dark:text-gray-400">
                     {t("training.avgMorale")}
                   </span>
-                  <span className="font-heading font-bold text-gray-800 dark:text-gray-100">
-                    {avgMorale}%
-                  </span>
+                  <MoraleValue value={avgMorale} suffix="%" showWord />
                 </div>
-                <ProgressBar value={avgMorale} variant="auto" size="md" />
+                <MoraleBar value={avgMorale} size="md" />
               </div>
               {exhaustedCount > 0 || criticalCount > 0 ? (
                 <div className="mt-1 pt-2 border-t border-gray-100 dark:border-navy-700">

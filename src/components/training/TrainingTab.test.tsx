@@ -23,6 +23,10 @@ vi.mock("@tauri-apps/api/core", () => ({
   invoke: (...args: unknown[]) => invokeMock(...args),
 }));
 
+vi.mock("../../hooks/useMoraleBands", () => ({
+  useMoraleBands: () => ({ 88: { label_key: "tactics.moraleLevels.poor", tone: "low" } }),
+}));
+
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
   useTranslation: () => ({
@@ -424,6 +428,20 @@ describe("TrainingTab", () => {
     expect(within(fresh).getByText("Fresh")).toHaveClass("text-tone-good");
     const freshBar = within(fresh).getByRole("progressbar", { name: "common.condition" });
     expect(freshBar.firstElementChild).toHaveClass("bg-tone-good-solid");
+  });
+
+  /** Given a different roster mean, when Training opens, then it grades the average supplied by the club. */
+  it("uses the supplied first-team morale and tone", async () => {
+    const state = createGameState(true);
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === "get_squad_fitness") return createSquadFitness({ average_morale: 88 });
+      return command === "get_squad" ? state.players : state;
+    });
+    render(<TrainingTab gameState={state} />);
+    expect(await screen.findByTitle("common.morale · 88% · tactics.moraleLevels.poor")).toHaveClass(
+      "text-tone-low",
+    );
+    expect(screen.getByText("tactics.moraleLevels.poor")).toBeInTheDocument();
   });
 
   /**

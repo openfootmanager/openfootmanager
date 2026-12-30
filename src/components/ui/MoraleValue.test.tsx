@@ -1,0 +1,76 @@
+import { act, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { getMoraleBands } from "../../services/squadService";
+import { resetMoraleBandsCache } from "../../hooks/useMoraleBands";
+import { MoraleValue, MoraleBar } from "./MoraleValue";
+
+vi.mock("../../services/squadService", () => ({ getMoraleBands: vi.fn() }));
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+
+const request = vi.mocked(getMoraleBands);
+const unusual = {
+  label_key: "tactics.moraleLevels.veryGood",
+  tone: "top",
+  high: true,
+  low: false,
+} as const;
+beforeEach(() => {
+  resetMoraleBandsCache();
+  request.mockReset().mockResolvedValue([unusual]);
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+/** Given the server calls zero very good, when a narrow cell renders, then it keeps the number and names its level. */
+it.each(["light", "dark"])("uses the supplied word and tone at zero in %s mode", async (theme) => {
+  const { container } = render(
+    <div className={theme}>
+      <MoraleValue value={0} />
+      <MoraleBar value={0} />
+    </div>,
+  );
+  const name = "common.morale · 0 · tactics.moraleLevels.veryGood";
+  const cell = await screen.findByRole("img", { name });
+  expect(cell).toHaveAttribute("title", name);
+  expect(cell.textContent).toBe("0");
+  expect(cell).toHaveClass("text-tone-top");
+  expect(container.querySelector(".bg-tone-top-solid")).toBeInTheDocument();
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+/** Given missing morale, when a cell renders, then no level or zero is claimed. */
+it("leaves missing morale ungraded", () => {
+  const { container } = render(
+    <>
+      <MoraleValue value={null} />
+      <MoraleBar value={null} />
+    </>,
+  );
+  expect(container.textContent).toBe("–");
+  expect(screen.queryByRole("img")).toBeNull();
+});
+
+/** Given an unavailable table, when it comes back, then a muted value acquires its word without remounting. */
+it("keeps a plain number and retries a failed load", async () => {
+  vi.useFakeTimers();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  request.mockRejectedValueOnce(new Error("offline"));
+  const { container } = render(
+    <>
+      <MoraleValue value={0} showWord />
+      <MoraleBar value={0} />
+    </>,
+  );
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(999);
+  });
+  expect(screen.getByRole("img")).toHaveAccessibleName("common.morale · 0");
+  expect(container.querySelector(".bg-fg-subtle")).toBeInTheDocument();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1);
+  });
+  expect(screen.getByText(unusual.label_key)).toBeInTheDocument();
+  expect(request).toHaveBeenCalledTimes(2);
+});
