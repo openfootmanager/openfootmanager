@@ -17,11 +17,7 @@ use crate::game::Game;
 /// First and last places settle the pair before any middle places. A middle-only
 /// route implies promotion only when the other division offers no way back.
 fn berth_links<'a>(peers: &[(usize, &'a League)]) -> BTreeMap<&'a str, BTreeSet<&'a str>> {
-    let targets: BTreeSet<_> = peers
-        .iter()
-        .filter(|(_, league)| is_ladder_table(league))
-        .map(|&(_, league)| league.id.as_str())
-        .collect();
+    let targets = league_divisions(peers.iter().map(|&(_, league)| league));
     let mut above: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
     let mut middle = BTreeSet::new();
     for &(_, source) in peers
@@ -35,7 +31,7 @@ fn berth_links<'a>(peers: &[(usize, &'a League)]) -> BTreeMap<&'a str, BTreeSet<
             let BerthRule::PositionRange { from, to } = berth.rule else {
                 continue;
             };
-            if !targets.contains(target) {
+            if !targets.contains_key(target) || same_division(&targets, id, target) {
                 continue;
             }
             if from == 1 {
@@ -153,6 +149,8 @@ pub struct LadderTable<'a> {
     pub id: &'a str,
     pub priority: u32,
     pub berths: &'a [Berth],
+    pub country_id: Option<&'a str>,
+    pub clubs: &'a [String],
 }
 
 impl<'a> From<&'a League> for LadderTable<'a> {
@@ -161,8 +159,35 @@ impl<'a> From<&'a League> for LadderTable<'a> {
             id: &league.id,
             priority: league.priority,
             berths: &league.berths,
+            country_id: league.country_id.as_deref(),
+            clubs: &league.participant_ids,
         }
     }
+}
+
+pub(crate) fn league_divisions<'a>(
+    leagues: impl Iterator<Item = &'a League>,
+) -> BTreeMap<&'a str, &'a str> {
+    receiving_divisions(
+        leagues
+            .filter(|league| is_ladder_table(league))
+            .map(|league| {
+                (
+                    league.id.as_str(),
+                    league.country_id.as_deref(),
+                    league.participant_ids.as_slice(),
+                )
+            }),
+    )
+}
+
+/// A place in another half is internal even if only one half receives external places.
+/// The literal id check also covers self-targets in older saves.
+pub(crate) fn same_division(divisions: &BTreeMap<&str, &str>, source: &str, target: &str) -> bool {
+    source == target
+        || divisions
+            .get(source)
+            .is_some_and(|id| Some(id) == divisions.get(target))
 }
 
 /// A berth names a table, but two domestic tables in the same country can be
@@ -175,6 +200,10 @@ pub(crate) fn receiving_divisions<'a>(
     let mut divisions = BTreeMap::new();
     let mut by_table = BTreeMap::new();
     for (id, country, clubs) in targets {
+        if clubs.is_empty() {
+            by_table.insert(id, id);
+            continue;
+        }
         let roster: BTreeSet<_> = clubs.iter().map(String::as_str).collect();
         let division = *divisions.entry((country, roster)).or_insert(id);
         by_table.insert(id, division);
@@ -220,7 +249,7 @@ pub(crate) fn parallel_groups<'a>(
             .iter()
             .filter(|berth| matches!(berth.rule, BerthRule::PositionRange { .. }))
             .map(|berth| berth.target.as_str())
-            .filter(|target| ids.contains(target))
+            .filter(|target| ids.contains(target) && !same_division(divisions, table.id, target))
             .map(|target| divisions.get(target).copied().unwrap_or(target))
             .collect();
         for target in targets {
@@ -241,7 +270,12 @@ pub fn ladder_levels<'a>(tables: &[LadderTable<'a>]) -> BTreeMap<&'a str, u32> {
         .iter()
         .map(|table| (table.id, table.priority))
         .collect();
-    let groups = parallel_groups(tables, &BTreeMap::new());
+    let divisions = receiving_divisions(
+        tables
+            .iter()
+            .map(|table| (table.id, table.country_id, table.clubs)),
+    );
+    let groups = parallel_groups(tables, &divisions);
     // Until nothing moves: raising a table raises the other groups it is in.
     loop {
         let before = levels.clone();
@@ -429,6 +463,8 @@ mod tests {
                 id,
                 priority,
                 berths,
+                country_id: None,
+                clubs: &[],
             }
         }
 

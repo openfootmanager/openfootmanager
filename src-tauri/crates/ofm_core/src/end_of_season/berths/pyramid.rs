@@ -5,7 +5,7 @@
 //! swap; the berth-fed routes in and out of a pyramid live in [`super::continental`] and
 //! [`super::domestic`].
 
-use domain::league::{BerthRule, League};
+use domain::league::League;
 
 use super::Timing;
 use crate::promotion::{DivisionPlan, plan_ladder};
@@ -37,8 +37,9 @@ pub(super) fn plan_pyramid(
     plan: &mut [DivisionPlan],
     timing: Timing,
     ranked: &[(usize, &League)],
+    divisions: &BTreeMap<&str, &str>,
 ) {
-    let excluded = excluded_tiers(competitions);
+    let excluded = excluded_tiers(competitions, divisions);
     for run in ladder_runs(competitions, &excluded, timing, ranked) {
         // The run waits rather than half-exchanging. Only rollover needs a
         // diagnostic: a live table is expected to have unplayed fixtures.
@@ -70,13 +71,11 @@ fn warn_refusal(competitions: &[League], run: &[usize], timing: Timing, reason: 
     }
 }
 
-fn excluded_tiers(competitions: &[League]) -> HashSet<&str> {
-    let berth_targets: HashSet<&str> = competitions
-        .iter()
-        .flat_map(|competition| &competition.berths)
-        .filter(|berth| matches!(berth.rule, BerthRule::PositionRange { .. }))
-        .map(|berth| berth.target.as_str())
-        .collect();
+fn excluded_tiers<'a>(
+    competitions: &'a [League],
+    divisions: &BTreeMap<&str, &str>,
+) -> HashSet<&'a str> {
+    let mut berth_targets = HashSet::new();
 
     // Leagues sharing a PositionRange target are sibling regional groups. They
     // exchange clubs with that target through berths, so the whole set leaves
@@ -94,16 +93,17 @@ fn excluded_tiers(competitions: &[League]) -> HashSet<&str> {
     // `plan_domestic_berths` uses to pick its targets, so
     // a league leaves the ladder exactly when the berth pass will move clubs
     // into that target on its behalf.
-    let promotion_destinations =
-        super::domestic::receiving_tables(competitions, |id| berth_targets.contains(id));
-
     let mut feeders_by_target: HashMap<&str, Vec<&str>> = HashMap::new();
     for competition in competitions {
         let targets: HashSet<&str> = competition
             .berths
             .iter()
-            .filter(|berth| super::domestic::eligible(competition, berth))
-            .filter_map(|berth| promotion_destinations.get(berth.target.as_str()).copied())
+            .filter(|berth| super::domestic::eligible(competition, berth, divisions))
+            .filter_map(|berth| {
+                let division = divisions.get(berth.target.as_str())?;
+                berth_targets.insert(berth.target.as_str());
+                Some(*division)
+            })
             .collect();
         for target in targets {
             feeders_by_target
@@ -265,6 +265,7 @@ pub(super) fn apply_pyramid_promotion_relegation(competitions: &mut [League]) {
         &mut plan,
         Timing::Rollover,
         &super::division_order(competitions),
+        &crate::world::ladder::league_divisions(competitions.iter()),
     );
     crate::promotion::apply_plan(competitions, plan);
 }

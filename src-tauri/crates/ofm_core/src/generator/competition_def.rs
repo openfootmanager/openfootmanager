@@ -17,7 +17,7 @@ use domain::league::{
 };
 use domain::team::Team;
 
-use crate::world::ladder::{LadderTable, parallel_groups};
+use crate::world::ladder::{LadderTable, parallel_groups, same_division};
 
 // Qualification berths live in `domain` so the runtime `League` can carry them;
 // re-export here so authored definitions and `ofm_core::generator` consumers
@@ -95,6 +95,12 @@ impl<'a> From<&'a CompetitionDefinition> for LadderTable<'a> {
             id: &competition.id,
             priority: competition.priority,
             berths: &competition.berths,
+            country_id: competition.country_id.as_deref(),
+            clubs: competition
+                .participants
+                .explicit
+                .as_deref()
+                .unwrap_or_default(),
         }
     }
 }
@@ -456,7 +462,9 @@ fn detect_duplicate_tier_priorities(
     let tier_targets = |competition: &CompetitionDefinition| -> Vec<String> {
         position_targets(competition)
             .into_iter()
-            .filter(|target| tier_ids.contains(target))
+            .filter(|target| {
+                tier_ids.contains(target) && !same_division(divisions, &competition.id, target)
+            })
             .map(str::to_string)
             .collect()
     };
@@ -872,6 +880,7 @@ fn validate_feeder_rosters(
         for berth in &source.berths {
             if let BerthRule::PositionRange { from, .. } = berth.rule
                 && let Some(&division) = divisions.get(berth.target.as_str())
+                && !same_division(divisions, &source.id, &berth.target)
             {
                 let route = targets
                     .entry(division)

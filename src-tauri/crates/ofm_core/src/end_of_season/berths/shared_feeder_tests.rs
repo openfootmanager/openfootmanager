@@ -52,6 +52,79 @@ fn a_legacy_self_target_cannot_double_an_arrival() {
     );
 }
 
+fn assert_one_external_feeder(from: &str, to: &str) {
+    let mut opening = three("opening", 0, ["p", "q", "r"]);
+    let mut closing = three("closing", 1, ["r", "p", "q"]);
+    let mut lower = three("lower", 2, ["x", "y", "z"]);
+    lower.berths.push(position_berth("opening", 1, 1));
+    for half in [&mut opening, &mut closing] {
+        if half.id == from {
+            half.berths.push(position_berth(to, 1, 1));
+        }
+    }
+    let leagues = [opening, closing, lower];
+    for order in ORDERS {
+        let game = in_order(&leagues, order);
+        let places = crate::board_expectations::RelegationPlaces::new(&game.competitions);
+        for id in ["opening", "closing"] {
+            assert_eq!(places.of(game.competition_by_id(id).unwrap()), 1);
+        }
+        let renewed = check(game, 3);
+        for id in ["opening", "closing"] {
+            assert_eq!(
+                participants(&renewed, id),
+                ["p", "q", "x"],
+                "{id} {order:?}"
+            );
+        }
+        assert_eq!(participants(&renewed, "lower"), ["y", "z", "r"]);
+    }
+}
+
+/// Given opening also feeds closing, when lower sends x to opening,
+/// then each half takes x exactly once and only r goes down.
+#[test]
+fn opening_cannot_take_a_winner_twice_by_feeding_closing() {
+    assert_one_external_feeder("opening", "closing");
+}
+
+/// Given closing also feeds opening, when lower sends x to opening,
+/// then closing cannot block the return and both halves stay the same size.
+#[test]
+fn closing_cannot_block_the_return_by_feeding_opening() {
+    assert_one_external_feeder("closing", "opening");
+}
+
+/// Given the winner has an internal offer and a real downward berth,
+/// when the internal target ranks higher, then only the external place counts.
+#[test]
+fn a_place_in_the_other_half_cannot_claim_a_club_first() {
+    let mut opening = three("opening", 0, ["p", "q", "r"]);
+    opening.berths.push(position_berth("closing", 1, 1));
+    opening.berths.push(position_berth("lower", 1, 1));
+    let closing = three("closing", 1, ["r", "p", "q"]);
+    let lower = three("lower", 2, ["x", "y", "z"]);
+    let renewed = check(world(vec![opening, closing, lower]), 3);
+    assert_eq!(participants(&renewed, "opening"), ["q", "r", "z"]);
+    assert_eq!(participants(&renewed, "closing"), ["r", "q", "z"]);
+    assert_eq!(participants(&renewed, "lower"), ["x", "y", "p"]);
+}
+
+/// Given a lower league and another half both name opening, when ladder levels are read,
+/// then lower is the sole real feeder and keeps its own level.
+#[test]
+fn the_other_half_cannot_raise_the_lower_leagues_level() {
+    use crate::world::ladder::{LadderTable, ladder_levels};
+    let opening = three("opening", 0, ["p", "q", "r"]);
+    let mut closing = three("closing", 1, ["r", "p", "q"]);
+    let mut lower = three("lower", 2, ["x", "y", "z"]);
+    for league in [&mut closing, &mut lower] {
+        league.berths.push(position_berth("opening", 1, 1));
+    }
+    let levels = ladder_levels(&[&opening, &closing, &lower].map(LadderTable::from));
+    assert_eq!(levels["lower"], 2);
+}
+
 /// Given independent regional winners, when both go up, then each group gets one club back.
 #[test]
 fn disjoint_feeders_receive_their_own_relegated_club() {

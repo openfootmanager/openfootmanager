@@ -8,7 +8,7 @@ use super::Timing;
 use super::continental::{BerthFieldOptions, position_range, resolve_berth_fields};
 use crate::end_of_season::{division_roster, is_league_season_ended};
 use crate::promotion::{Direction, DivisionPlan, ranked_participants};
-use crate::world::ladder::{is_ladder_table, partial_feeder_overlap};
+use crate::world::ladder::{partial_feeder_overlap, same_division};
 use domain::league::{
     Berth, BerthRule, CompetitionFormat, CompetitionScope, CompetitionType, League,
 };
@@ -16,11 +16,10 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 type Fields = HashMap<String, Vec<String>>;
 
-pub(super) fn eligible(source: &League, berth: &Berth) -> bool {
-    // Older careers can predate the package rule against a self-target.
+pub(super) fn eligible(source: &League, berth: &Berth, divisions: &BTreeMap<&str, &str>) -> bool {
     source.rules.format == CompetitionFormat::LeagueTable
-        && source.id != berth.target
         && matches!(berth.rule, BerthRule::PositionRange { .. })
+        && !same_division(divisions, &source.id, &berth.target)
 }
 
 fn winners(division: &DivisionPlan, rule: &BerthRule) -> Vec<String> {
@@ -42,6 +41,7 @@ pub(super) fn domestic_fields(
     competitions: &[League],
     plan: &[DivisionPlan],
     ranked: &[(usize, &League)],
+    divisions: &BTreeMap<&str, &str>,
 ) -> Fields {
     resolve_berth_fields(
         competitions,
@@ -51,7 +51,7 @@ pub(super) fn domestic_fields(
                 competition.scope == CompetitionScope::Domestic
                     && competition.kind == CompetitionType::League
             },
-            berth_eligible: eligible,
+            berth_eligible: |source: &League, berth: &Berth| eligible(source, berth, divisions),
             fill_from: None,
             follow_fallback: false,
         },
@@ -68,17 +68,18 @@ pub(super) fn plan_domestic_berths(
     fields: &Fields,
     timing: Timing,
     ranked: &[(usize, &League)],
+    divisions: &BTreeMap<&str, &str>,
 ) {
     if fields.is_empty() {
         return;
     }
 
-    let divisions = receiving_tables(competitions, |id| fields.contains_key(id));
     // Keep even empty ranges: an unfinished feeder still holds the whole merge.
     let mut sources: HashMap<&str, Vec<usize>> = HashMap::new();
     for &(index, source) in ranked {
         for berth in &source.berths {
-            if eligible(source, berth)
+            if eligible(source, berth, divisions)
+                && fields.contains_key(&berth.target)
                 && let Some(&division) = divisions.get(berth.target.as_str())
             {
                 let feeders = sources.entry(division).or_default();
@@ -164,24 +165,6 @@ fn warn_refusal(
     }
 }
 
-pub(super) fn receiving_tables(
-    competitions: &[League],
-    targeted: impl Fn(&str) -> bool,
-) -> BTreeMap<&str, &str> {
-    crate::world::ladder::receiving_divisions(
-        competitions
-            .iter()
-            .filter(|league| is_ladder_table(league) && targeted(&league.id))
-            .map(|league| {
-                (
-                    league.id.as_str(),
-                    league.country_id.as_deref(),
-                    league.participant_ids.as_slice(),
-                )
-            }),
-    )
-}
-
 /// Use the original registrations, before any linked exchange. A half without
 /// berths still shares its division's roster. Cups played as tables can have
 /// exactly the same clubs without being another phase of the league.
@@ -245,7 +228,7 @@ fn accepted_winners(
         for club in source
             .berths
             .iter()
-            .filter(|berth| berth.target == competitions[target].id && eligible(source, berth))
+            .filter(|berth| berth.target == competitions[target].id)
             .flat_map(|berth| winners(&plan[index], &berth.rule))
         {
             if registered.contains(&club) && available.remove(&club) {
@@ -324,6 +307,7 @@ pub(super) fn resolve_domestic_berth_fields(game: &crate::game::Game) -> Fields 
         &game.competitions,
         &super::divisions(&game.competitions),
         &super::division_order(&game.competitions),
+        &crate::world::ladder::league_divisions(game.competitions.iter()),
     )
 }
 
@@ -339,6 +323,7 @@ pub(super) fn apply_domestic_berth_promotion_relegation(
         fields,
         Timing::Rollover,
         &super::division_order(&game.competitions),
+        &crate::world::ladder::league_divisions(game.competitions.iter()),
     );
     crate::promotion::apply_plan(&mut game.competitions, plan);
 }

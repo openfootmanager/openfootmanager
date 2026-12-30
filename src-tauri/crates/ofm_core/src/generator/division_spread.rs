@@ -161,7 +161,10 @@ pub(super) fn places_in_competitions(
     let levels = ladder_levels(
         &tables
             .iter()
-            .map(|(_, league, ..)| LadderTable::from(*league))
+            .map(|(_, league, _, clubs)| LadderTable {
+                clubs: clubs.as_slice(),
+                ..LadderTable::from(*league)
+            })
             .collect::<Vec<_>>(),
     );
     let mut place_of: HashMap<&str, DivisionPlace> = HashMap::new();

@@ -288,6 +288,16 @@ mod tests {
         assert_eq!(warnings[0].file, "south.json");
     }
 
+    /// Given another half and a real external feeder, when the package is checked,
+    /// then the other half cannot cause a blocked return.
+    #[test]
+    fn the_other_half_is_not_a_return_destination() {
+        let warnings = return_warnings(|leagues| {
+            leagues["south"]["participants"]["explicit"] = serde_json::json!(["r", "q", "p"]);
+        });
+        assert!(warnings.is_empty(), "{warnings:?}");
+    }
+
     /// Given a place into another table of the same clubs, when nobody new can arrive,
     /// then there can be no blocked return.
     #[test]
