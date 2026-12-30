@@ -27,7 +27,14 @@ function expectation(overrides: Partial<BoardExpectationView> = {}): BoardExpect
     games: 38,
     expected_wins: 15,
     progress: { place: 8, clubs: 20, points: 26, played: 20, remaining: 18 },
-    pace: { judged: 20, earned: 26, expected: 30.4, line: 27.8, on_course: false },
+    pace: {
+      judged: 20,
+      earned: 26,
+      expected: 30.4,
+      line: 27.8,
+      on_course_from: 28,
+      on_course: false,
+    },
     basis: {
       ovr_rank: 6,
       clubs: 20,
@@ -134,10 +141,10 @@ describe("HomeBoardCard", () => {
   });
 
   /**
-   * Given 26 points from 20 judged matches under a line of 27.8 the guard reads off course
+   * Given 26 points from 20 judged matches, which the guard reads off course and on course from 28
    * When the card is drawn
-   * Then it says off course in words beside an icon, and gives the guard's own line and
-   *      expectation
+   * Then it says off course in words beside an icon, and gives the guard's own points to be on
+   *      course from and its expectation
    */
   it("says off course in words with the guard's own numbers", () => {
     draw(expectation());
@@ -146,28 +153,36 @@ describe("HomeBoardCard", () => {
     expect(status.closest("p")?.querySelector("svg")).not.toBeNull();
     expect(
       screen.getByText(
-        "26 pts from 20 judged matches. On course from 27.8 pts; the board expected 30.4.",
+        "26 pts from 20 judged matches. On course from 28 pts; the board expected 30.4.",
       ),
     ).toBeInTheDocument();
   });
 
   /**
-   * Given one point from a hard opening match, under a line of 1.0077 the guard reads off course
+   * Given two draws under a line of 2 and a rounding error, which the guard reads off course and on
+   *       course from 3
    * When the card is drawn
-   * Then the points to reach read 1.1: rounded to the nearest they would read 1, the point the
-   *      club already has, under a verdict of off course
+   * Then the points to reach are the guard's 3: worked out from the line here they could read 2, the
+   *      points the club already has, under a verdict of off course
    */
   it("never gives a line the club has reached while it says off course", () => {
     draw(
       expectation({
-        pace: { judged: 1, earned: 1, expected: 1.1261, line: 1.0077, on_course: false },
+        pace: {
+          judged: 2,
+          earned: 2,
+          expected: 2.7582797438952573,
+          line: 2.0000000000000004,
+          on_course_from: 3,
+          on_course: false,
+        },
       }),
     );
 
     expect(screen.getByText("Off course")).toBeInTheDocument();
     expect(
       screen.getByText(
-        "1 pts from 1 judged matches. On course from 1.1 pts; the board expected 1.1.",
+        "2 pts from 2 judged matches. On course from 3 pts; the board expected 2.8.",
       ),
     ).toBeInTheDocument();
   });
@@ -180,7 +195,14 @@ describe("HomeBoardCard", () => {
   it("says on course when the guard does", () => {
     draw(
       expectation({
-        pace: { judged: 20, earned: 29, expected: 30.4, line: 27.8, on_course: true },
+        pace: {
+          judged: 20,
+          earned: 29,
+          expected: 30.4,
+          line: 27.8,
+          on_course_from: 28,
+          on_course: true,
+        },
       }),
     );
 
@@ -201,7 +223,7 @@ describe("HomeBoardCard", () => {
       expectation({
         in_play: false,
         progress: { place: 3, clubs: 20, points: 0, played: 0, remaining: 38 },
-        pace: { judged: 0, earned: 0, expected: 0, line: 0, on_course: true },
+        pace: { judged: 0, earned: 0, expected: 0, line: 0, on_course_from: 0, on_course: true },
       }),
     );
 
@@ -226,7 +248,7 @@ describe("HomeBoardCard", () => {
       expectation({
         in_play: true,
         progress: { place: 12, clubs: 20, points: 0, played: 0, remaining: 18 },
-        pace: { judged: 0, earned: 0, expected: 0, line: 0, on_course: true },
+        pace: { judged: 0, earned: 0, expected: 0, line: 0, on_course_from: 0, on_course: true },
       }),
     );
 

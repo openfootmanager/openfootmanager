@@ -68,7 +68,14 @@ const MIDSEASON: BoardExpectationView = {
   games: 38,
   expected_wins: 15,
   progress: { place: 4, clubs: 20, points: 34, played: 19, remaining: 19 },
-  pace: { judged: 19, earned: 34, expected: 30.2, line: 27.95, on_course: true },
+  pace: {
+    judged: 19,
+    earned: 34,
+    expected: 30.2,
+    line: 27.95,
+    on_course_from: 28,
+    on_course: true,
+  },
   basis: BASIS,
   pressure: NO_PRESSURE,
 };
@@ -149,7 +156,14 @@ export function boardCase(board: HarnessBoard): BoardCase {
         expectation: {
           ...MIDSEASON,
           progress: { place: 16, clubs: 20, points: 18, played: 19, remaining: 19 },
-          pace: { judged: 19, earned: 18, expected: 28.6, line: 26.35, on_course: false },
+          pace: {
+            judged: 19,
+            earned: 18,
+            expected: 28.6,
+            line: 26.35,
+            on_course_from: 27,
+            on_course: false,
+          },
           pressure: { results: -13, finance: -14, review: 0, drift: 0, cause: "both" },
         },
         standing: {
@@ -174,7 +188,14 @@ export function boardCase(board: HarnessBoard): BoardCase {
         expected_wins: 6,
         basis: TAKEOVER_BASIS,
         progress: { place: 17, clubs: 20, points: 8, played: 6, remaining: 12 },
-        pace: { judged: 6, earned: 8, expected: 7.9, line: 6.9, on_course: true },
+        pace: {
+          judged: 6,
+          earned: 8,
+          expected: 7.9,
+          line: 6.9,
+          on_course_from: 7,
+          on_course: true,
+        },
       };
       return {
         expectation: contract,
@@ -215,7 +236,7 @@ export function boardCase(board: HarnessBoard): BoardCase {
         expectation: {
           ...MIDSEASON,
           progress: { place: 7, clubs: 20, points: 0, played: 0, remaining: 38 },
-          pace: { judged: 0, earned: 0, expected: 0, line: 0, on_course: true },
+          pace: { judged: 0, earned: 0, expected: 0, line: 0, on_course_from: 0, on_course: true },
         },
         satisfaction: 50,
       };

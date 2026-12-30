@@ -10,7 +10,7 @@ import type { ExpectationBasis } from "../../store/generated/ExpectationBasis";
 import type { ManagerStanding } from "../../store/generated/ManagerStanding";
 import { Badge, Card, CardBody, CardHeader } from "../ui";
 import { BOARD_CARD_ID, hasBoardCard } from "./boardCardId";
-import { partsToOneDecimal, pointsToReach } from "./boardPoints";
+import { partsToOneDecimal } from "./boardPoints";
 
 interface HomeBoardCardProps {
   /** The board's target and the user's progress (`get_board_expectation`); null with no mandate. */
@@ -110,7 +110,7 @@ function CourseVerdict({ view, words }: { view: BoardExpectationView; words: Num
         {t("home.board.pace", {
           earned: view.pace.earned,
           judged: view.pace.judged,
-          line: words.points(pointsToReach(view.pace.line)),
+          line: words.points(view.pace.on_course_from),
           expected: words.points(view.pace.expected),
         })}
       </p>

@@ -79,6 +79,9 @@ pub struct MandatePace {
     /// What the points must reach to be on course: the expected points less the mandate's
     /// tolerance pro rata.
     pub line: f64,
+    /// The fewest points that reach the line: what the verdict is read from, and what a screen
+    /// shows as the points to be on course from.
+    pub on_course_from: u32,
     pub on_course: bool,
 }
 
@@ -160,6 +163,7 @@ pub fn board_expectation(game: &Game) -> Option<BoardExpectationView> {
             earned: reading.earned,
             expected: reading.expected,
             line: reading.line,
+            on_course_from: reading.on_course_from,
             on_course: reading.on_course,
         },
         basis: basis(mandate),
@@ -324,7 +328,8 @@ mod tests {
     /// Given the user's edition one match in, won where 1.5 points were expected
     /// When the board's expectation is read
     /// Then it is the mandate as issued, the table's place and points, and the guard's own reading:
-    ///      3 earned against a line of 1.5 less half the tolerance of 0.5, so on course
+    ///      3 earned against a line of 1.5 less half the tolerance of 0.5, which 2 points reach, so
+    ///      on course
     #[test]
     fn the_view_is_the_mandate_the_table_and_the_guards_reading() {
         let mut game = season_ahead();
@@ -350,6 +355,7 @@ mod tests {
         );
         assert_eq!((view.pace.judged, view.pace.earned), (1, 3));
         assert_eq!(view.pace.line, 1.25);
+        assert_eq!(view.pace.on_course_from, 2);
         assert!(view.pace.on_course);
     }
 

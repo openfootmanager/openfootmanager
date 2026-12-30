@@ -1,40 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { partsToOneDecimal, pointsToReach } from "./boardPoints";
+import { partsToOneDecimal } from "./boardPoints";
 
 const total = (parts: readonly number[]) => parts.reduce((sum, part) => sum + part, 0);
-
-describe("pointsToReach", () => {
-  /**
-   * Given a line just above one point, which one point does not reach
-   * When it is put to one decimal
-   * Then it reads 1.1, not the 1 the club already has
-   */
-  it("rounds a line up, so a point short of it stays short of it", () => {
-    expect(pointsToReach(1.0077)).toBe(1.1);
-  });
-
-  /**
-   * Given lines already at one decimal, some of which are not exact in floating point
-   * When they are put to one decimal
-   * Then they stay as they are
-   */
-  it("keeps a line already at one decimal", () => {
-    for (const line of [1.1, 2.3, 4.1, 26.4, 27.8, 30]) {
-      expect(pointsToReach(line)).toBeCloseTo(line, 9);
-    }
-  });
-
-  /**
-   * Given a hard opening match whose line falls below nothing earned
-   * When it is put to one decimal
-   * Then it is nothing: no club has fewer points than none
-   */
-  it("never asks for less than nothing", () => {
-    expect(pointsToReach(-0.3)).toBe(0);
-    expect(Object.is(pointsToReach(-0.04), 0)).toBe(true);
-  });
-});
 
 describe("partsToOneDecimal", () => {
   /**

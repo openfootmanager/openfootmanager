@@ -128,7 +128,7 @@ const TARGET: BoardExpectationView = {
   games: 38,
   expected_wins: 15,
   progress: { place: 8, clubs: 20, points: 26, played: 20, remaining: 18 },
-  pace: { judged: 20, earned: 26, expected: 30.4, line: 28, on_course: false },
+  pace: { judged: 20, earned: 26, expected: 30.4, line: 28, on_course_from: 28, on_course: false },
   basis: null,
   pressure: { results: -9, finance: -17, review: 0, drift: 0, cause: "finances" },
 };

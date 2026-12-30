@@ -384,6 +384,7 @@ mod tests {
                 earned: 6,
                 expected: 9.5,
                 line: 8.3,
+                on_course_from: 9,
                 on_course: false,
             },
             basis: None,

@@ -165,7 +165,8 @@ describe("boardCases", () => {
    * When the harness answers Home
    * Then the floor and the line are the backend's for what is asked: 57.5 points over 38 matches
    *      allow a margin of 4.5, 24 over 18 one of 3, and the line is the points expected less
-   *      the part of the margin already played, with the verdict that follows from it
+   *      the part of the margin already played, with the points that reach it and the verdict
+   *      that follows from them
    */
   it("gives every in-season state a target and a line the board could set", () => {
     for (const board of MANDATE_SEASON) {
@@ -176,7 +177,8 @@ describe("boardCases", () => {
 
       expect(margin, board).toBe(games === 38 ? 4.5 : 3);
       expect(pace.line, board).toBeCloseTo(pace.expected - (margin * pace.judged) / games, 9);
-      expect(pace.on_course, board).toBe(pace.earned >= pace.line);
+      expect(pace.on_course_from, board).toBe(Math.ceil(pace.line));
+      expect(pace.on_course, board).toBe(pace.earned >= pace.on_course_from);
     }
   });
 
