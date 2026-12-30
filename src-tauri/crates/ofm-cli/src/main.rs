@@ -41,7 +41,7 @@ enum Commands {
         author: String,
         #[arg(long, default_value = "1.0.0")]
         version: String,
-        #[arg(long, default_value = "database", value_parser = ["database", "patch", "assets"])]
+        #[arg(long, default_value = "database", value_parser = ofm_core::generator::scaffold::PACKAGE_TYPES)]
         r#type: String,
     },
     /// Print an annotated schema template for an entity type

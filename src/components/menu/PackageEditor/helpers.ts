@@ -1,8 +1,5 @@
 import type {
   CompetitionDef,
-  CompetitionFormat,
-  CompetitionScope,
-  CompetitionType,
   ConfederationDef,
   CountryDef,
   FallbackLeagueConfig,
@@ -11,28 +8,24 @@ import type {
   PlayerAttributesDef,
   PlayerCareerEntryDef,
   PlayerDef,
-  Position,
-  SelectorKind,
   SelectorSpec,
   StaffDef,
   TeamDef,
   WorldMetaDef,
 } from "./types";
 
-/**
- * Club play styles, matching `play_style_from_str` in the generator exactly.
- * That function falls back to Balanced for any unrecognised name *silently*,
- * so an entry here that the engine does not know produces a Balanced club with
- * no error — which is what "Pressing" used to do.
- */
-export const PLAY_STYLES = [
-  "Balanced",
-  "Attacking",
-  "Defensive",
-  "Possession",
-  "Counter",
-  "HighPress",
-];
+import { PLAY_STYLES } from "../../../store/generated/PackageRules";
+export {
+  PLAY_STYLES,
+  POSITIONS,
+  COMPETITION_TYPES,
+  COMPETITION_SCOPES,
+  COMPETITION_FORMATS,
+  SELECTOR_KINDS,
+  STAFF_ROLES,
+  COACHING_SPECIALIZATIONS,
+  PACKAGE_TYPES,
+} from "../../../store/generated/PackageRules";
 /**
  * Coerce a stored play style to one the engine and the editor both know.
  *
@@ -43,30 +36,8 @@ export const PLAY_STYLES = [
  */
 export function normalizePlayStyle(value: string | null | undefined): string {
   const trimmed = (value ?? "").trim();
-  return PLAY_STYLES.includes(trimmed) ? trimmed : "Balanced";
+  return PLAY_STYLES.some((style) => style === trimmed) ? trimmed : "Balanced";
 }
-
-export const PACKAGE_TYPES = ["database", "patch", "assets"];
-
-export const POSITIONS: Position[] = [
-  "Goalkeeper",
-  "Defender",
-  "Midfielder",
-  "Forward",
-  "RightBack",
-  "CenterBack",
-  "LeftBack",
-  "RightWingBack",
-  "LeftWingBack",
-  "DefensiveMidfielder",
-  "CentralMidfielder",
-  "AttackingMidfielder",
-  "RightMidfielder",
-  "LeftMidfielder",
-  "RightWinger",
-  "LeftWinger",
-  "Striker",
-];
 
 // Position badge colours live in src/lib/positionColors.ts, shared with the
 // tactics pitch; re-exported here for the players list and the preview card.
@@ -94,35 +65,6 @@ export const PLAYER_ATTR_GROUPS = [
 ] as const;
 
 export type PlayerAttrKey = (typeof PLAYER_ATTR_GROUPS)[number]["keys"][number];
-
-export const COMPETITION_TYPES: CompetitionType[] = [
-  "League",
-  "Cup",
-  "ContinentalClub",
-  "InternationalClub",
-  "InternationalNation",
-  "FriendlyCup",
-];
-
-export const COMPETITION_SCOPES: CompetitionScope[] = [
-  "Domestic",
-  "Regional",
-  "Continental",
-  "International",
-];
-
-export const COMPETITION_FORMATS: CompetitionFormat[] = [
-  "LeagueTable",
-  "Knockout",
-  "GroupAndKnockout",
-];
-
-export const SELECTOR_KINDS: SelectorKind[] = [
-  "topByReputation",
-  "allInCountry",
-  "allInRegion",
-  "championsOf",
-];
 
 export function emptyMeta(): WorldMetaDef {
   return {
@@ -221,17 +163,6 @@ export function emptyPlayer(): PlayerDef {
 export function emptyCareerEntry(): PlayerCareerEntryDef {
   return { season: 0, teamName: "", appearances: 0, goals: 0, assists: 0 };
 }
-
-export const STAFF_ROLES = ["AssistantManager", "Coach", "Scout", "Physio"] as const;
-export const COACHING_SPECIALIZATIONS = [
-  "Fitness",
-  "Technique",
-  "Tactics",
-  "Defending",
-  "Attacking",
-  "GoalKeeping",
-  "Youth",
-] as const;
 
 export function emptyStaff(): StaffDef {
   return {

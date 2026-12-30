@@ -122,6 +122,7 @@ pub fn default_archive_name(id: Option<&str>, fallback: &str) -> String {
     format!("{stem}.ofm")
 }
 
+pub const PACKAGE_TYPES: [&str; 3] = ["database", "patch", "assets"];
 pub const NEW_PACKAGE_LICENSE: &str = "CC0-1.0";
 pub const NEW_PACKAGE_MIN_VERSION: &str = "0.3.0";
 
