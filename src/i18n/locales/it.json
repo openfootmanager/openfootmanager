@@ -162,7 +162,13 @@
       "financeCrisis": "Finanze critiche — saldo {{balance}}, autonomia {{weeks}} settimana/e",
       "financeRunway": "Autonomia di cassa ridotta a {{count}} settimana/e",
       "wagePressure": "Monte ingaggi al {{percent}}% del budget",
-      "lineupUnavailable": "Impossibile controllare la formazione — riprova tra un attimo"
+      "lineupUnavailable": "Impossibile controllare la formazione — riprova tra un attimo",
+      "boardWarningResults": "Ammonimento della dirigenza. Ora la preoccupano i tuoi risultati",
+      "boardFinalWarningResults": "Ultimo avvertimento della dirigenza. Ora la preoccupano i tuoi risultati",
+      "boardWarningFinances": "Ammonimento della dirigenza. Ora la preoccupano le finanze del club",
+      "boardFinalWarningFinances": "Ultimo avvertimento della dirigenza. Ora la preoccupano le finanze del club",
+      "boardWarningBoth": "Ammonimento della dirigenza. Ora la preoccupano i tuoi risultati e le finanze del club",
+      "boardFinalWarningBoth": "Ultimo avvertimento della dirigenza. Ora la preoccupano i tuoi risultati e le finanze del club"
     },
     "unemployedBanner": "Attualmente sei senza club. Le offerte di lavoro potrebbero arrivare nella tua casella di posta.",
     "digestAdvancing": "Avanzamento...",
@@ -270,7 +276,48 @@
     "inProgress": "In corso",
     "objectivesMet": "{{done}}/{{total}} obiettivi raggiunti — Soddisfazione dirigenza: {{pct}}%",
     "unavailablePlayers": "Giocatori indisponibili",
-    "daysUnavailable": "{{count}} giorno/i rimanente/i"
+    "daysUnavailable": "{{count}} giorno/i rimanente/i",
+    "board": {
+      "targetPlace": "Obiettivo: {{place}} posizione o meglio, oppure {{points}} punti",
+      "targetPoints": "Obiettivo: {{points}} punti",
+      "targetSinceTakeover": "Obiettivo: {{points}} punti nelle {{games}} partite rimaste al tuo arrivo",
+      "targetUnavailable": "L'obiettivo attuale non può essere mostrato in questo momento.",
+      "progress": "Ora {{place}} su {{clubs}} · {{points}} pt in {{played}} partite · ne restano {{remaining}}",
+      "progressNoPlace": "{{points}} pt in {{played}} partite · ne restano {{remaining}}",
+      "notStarted": "La prima partita che conta per questo obiettivo deve ancora essere giocata.",
+      "nothingJudged": "Nessuna partita ancora giudicata.",
+      "onCourse": "In linea",
+      "offCourse": "Fuori ritmo",
+      "pace": "{{earned}} pt in {{judged}} partite giudicate. In linea da {{line}} pt; la dirigenza se ne aspettava {{expected}}.",
+      "why": "Perché la dirigenza si aspetta questo",
+      "whyRank": "Rosa {{rank}} su {{clubs}} per OVR del club: vale {{points}} pt",
+      "whyLastSeason": "Forma della scorsa stagione: {{points}} pt",
+      "whyFactor": "{{factor}}: {{points}} pt",
+      "factor": {
+        "recent_finishes": "Piazzamenti recenti",
+        "honours": "Palmarès",
+        "resources": "Risorse",
+        "staff": "Staff tecnico",
+        "reputation": "Prestigio del club"
+      },
+      "blames": {
+        "results": "La dirigenza dà la colpa ai tuoi risultati.",
+        "finances": "La dirigenza dà la colpa alle finanze del club.",
+        "both": "La dirigenza dà la colpa ai tuoi risultati e alle finanze del club."
+      },
+      "wageBudgetKept": "Budget stipendi rispettato",
+      "wageBudgetOverspent": "Budget stipendi superato",
+      "whySeasonLimit": "Contenuto entro ciò che le partite consentono: {{points}} pt",
+      "whyMargin": "Margine concesso dalla dirigenza: {{points}} pt",
+      "satisfaction": "Soddisfazione dirigenza: {{pct}}%",
+      "winsMilestone": "Auspicato, non valutato: {{target}} vittorie in campionato",
+      "winsSoFar": "Finora {{won}} su {{target}}",
+      "cards": {
+        "league": "Obiettivo in campionato",
+        "wages": "Budget stipendi",
+        "wins": "Vittorie in campionato"
+      }
+    }
   },
   "season": {
     "preseasonStatus": "Stato del precampionato",
@@ -3018,10 +3065,12 @@
         "playerNotOnBench": "Il giocatore non è in panchina",
         "playerNotInStartingXi": "Il giocatore non è nell'undici titolare",
         "pressConferenceAlreadyHeld": "Hai già tenuto una conferenza stampa su questa partita",
+        "unknownPressAnswer": "Risposta sconosciuta in conferenza stampa",
         "pressQuestionAnsweredTwice": "A ogni domanda della conferenza stampa si può rispondere una sola volta",
         "noCompletedMatch": "Nessuna partita disputata trovata per la tua squadra"
       },
       "teamTalk": {
+        "unknownTone": "Tono sconosciuto per il discorso alla squadra",
         "notAtABreak": "Il discorso alla squadra si può fare solo all'intervallo o dopo la partita.",
         "alreadyGiven": "Hai già tenuto il discorso alla squadra per questo momento."
       },

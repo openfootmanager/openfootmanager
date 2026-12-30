@@ -162,7 +162,13 @@
       "financeCrisis": "Finanzen kritisch — Kontostand {{balance}}, Reichweite {{weeks}} Woche(n)",
       "financeRunway": "Liquidität reicht nur noch für {{count}} Woche(n)",
       "wagePressure": "Lohnkosten bei {{percent}}% des Budgets",
-      "lineupUnavailable": "Aufstellung konnte nicht geprüft werden — versuche es gleich noch einmal"
+      "lineupUnavailable": "Aufstellung konnte nicht geprüft werden — versuche es gleich noch einmal",
+      "boardWarningResults": "Der Vorstand hat dich verwarnt. Sorge bereiten ihm jetzt deine Ergebnisse",
+      "boardFinalWarningResults": "Letzte Warnung des Vorstands. Sorge bereiten ihm jetzt deine Ergebnisse",
+      "boardWarningFinances": "Der Vorstand hat dich verwarnt. Sorge bereiten ihm jetzt die Vereinsfinanzen",
+      "boardFinalWarningFinances": "Letzte Warnung des Vorstands. Sorge bereiten ihm jetzt die Vereinsfinanzen",
+      "boardWarningBoth": "Der Vorstand hat dich verwarnt. Sorge bereiten ihm jetzt deine Ergebnisse und die Vereinsfinanzen",
+      "boardFinalWarningBoth": "Letzte Warnung des Vorstands. Sorge bereiten ihm jetzt deine Ergebnisse und die Vereinsfinanzen"
     },
     "unemployedBanner": "Sie sind derzeit ohne Verein. Jobangebote könnten in Ihrem Posteingang eintreffen.",
     "digestAdvancing": "Vorrücken...",
@@ -270,7 +276,48 @@
     "noLeagueDigest": "Noch kein Liga-Überblick verfügbar.",
     "objectivesMet": "{{done}}/{{total}} Ziele erreicht — Zufriedenheit des Vorstands: {{pct}}%",
     "unavailablePlayers": "Nicht verfügbare Spieler",
-    "daysUnavailable": "Noch {{count}} Tag(e)"
+    "daysUnavailable": "Noch {{count}} Tag(e)",
+    "board": {
+      "targetPlace": "Ziel: {{place}} Platz oder besser, oder {{points}} Punkte",
+      "targetPoints": "Ziel: {{points}} Punkte",
+      "targetSinceTakeover": "Ziel: {{points}} Punkte aus den {{games}} Spielen, die bei deiner Übernahme noch übrig waren",
+      "targetUnavailable": "Das aktuelle Ziel kann gerade nicht angezeigt werden.",
+      "progress": "Aktuell {{place}} Platz von {{clubs}} · {{points}} Pkt. aus {{played}} Spielen · noch {{remaining}} zu spielen",
+      "progressNoPlace": "{{points}} Pkt. aus {{played}} Spielen · noch {{remaining}} zu spielen",
+      "notStarted": "Das erste Spiel, für das dieses Ziel gilt, steht noch aus.",
+      "nothingJudged": "Noch kein Spiel bewertet.",
+      "onCourse": "Auf Kurs",
+      "offCourse": "Nicht auf Kurs",
+      "pace": "{{earned}} Pkt. aus {{judged}} bewerteten Spielen. Auf Kurs ab {{line}} Pkt.; der Vorstand erwartete {{expected}}.",
+      "why": "Warum der Vorstand das erwartet",
+      "whyRank": "Kader laut Vereins-OVR auf Rang {{rank}} von {{clubs}}: {{points}} Pkt. wert",
+      "whyLastSeason": "Form der letzten Saison: {{points}} Pkt.",
+      "whyFactor": "{{factor}}: {{points}} Pkt.",
+      "factor": {
+        "recent_finishes": "Letzte Platzierungen",
+        "honours": "Titel",
+        "resources": "Mittel",
+        "staff": "Trainerstab",
+        "reputation": "Ansehen des Vereins"
+      },
+      "blames": {
+        "results": "Der Vorstand macht deine Ergebnisse verantwortlich.",
+        "finances": "Der Vorstand macht die Finanzen des Vereins verantwortlich.",
+        "both": "Der Vorstand macht deine Ergebnisse und die Finanzen des Vereins verantwortlich."
+      },
+      "wageBudgetKept": "Gehaltsbudget eingehalten",
+      "wageBudgetOverspent": "Gehaltsbudget überschritten",
+      "whySeasonLimit": "Begrenzt auf das, was die Spiele hergeben: {{points}} Pkt.",
+      "whyMargin": "Spielraum, den der Vorstand lässt: {{points}} Pkt.",
+      "satisfaction": "Zufriedenheit des Vorstands: {{pct}}%",
+      "winsMilestone": "Erhofft, nicht bewertet: {{target}} Ligasiege",
+      "winsSoFar": "Bisher {{won}} von {{target}}",
+      "cards": {
+        "league": "Ligaziel",
+        "wages": "Gehaltsbudget",
+        "wins": "Ligasiege"
+      }
+    }
   },
   "season": {
     "preseasonStatus": "Status der Vorbereitung",
@@ -3018,10 +3065,12 @@
         "playerNotOnBench": "Spieler ist nicht auf der Bank",
         "playerNotInStartingXi": "Spieler ist nicht in der Startelf",
         "pressConferenceAlreadyHeld": "Du hast zu diesem Spiel bereits eine Pressekonferenz gegeben",
+        "unknownPressAnswer": "Unbekannte Antwort auf der Pressekonferenz",
         "pressQuestionAnsweredTwice": "Jede Frage der Pressekonferenz kann nur einmal beantwortet werden",
         "noCompletedMatch": "Für dein Team wurde kein abgeschlossenes Spiel gefunden"
       },
       "teamTalk": {
+        "unknownTone": "Unbekannter Tonfall für die Mannschaftsansprache",
         "notAtABreak": "Eine Ansprache ist nur zur Halbzeit oder nach dem Spiel möglich.",
         "alreadyGiven": "Du hast die Ansprache für diesen Zeitpunkt bereits gehalten."
       },

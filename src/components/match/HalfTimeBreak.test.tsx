@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { i18nReady } from "../../i18n";
 import { ThemeProvider } from "../../context/ThemeContext";
 import HalfTimeBreak from "./HalfTimeBreak";
 import { emptyTeamStats } from "../../test-utils/teamStats";
@@ -285,14 +286,27 @@ describe("HalfTimeBreak", () => {
      * can try again: no morale was applied, so hiding the choices would lose the chance to talk.
      */
     it("keeps the choices and says so when the talk is refused", async () => {
+      await i18nReady;
       invokeMock.mockRejectedValue("be.error.careerChanged");
       renderAsManager();
 
       await chooseAndDeliverATalk();
 
-      expect(await screen.findByRole("alert")).toHaveTextContent("match.teamTalkFailed");
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "The career changed before this could be saved.",
+      );
       expect(screen.queryByText("match.delivered")).toBeNull();
       expect(screen.getByRole("button", { name: "match.deliverTeamTalk" })).toBeInTheDocument();
+    });
+
+    /** Given half-time, when a tone is refused, then its translated reason is shown and delivery stays available. */
+    it("shows the reason for refusing the half time tone", async () => {
+      await i18nReady;
+      invokeMock.mockRejectedValueOnce("be.error.teamTalk.unknownTone");
+      renderAsManager();
+      await chooseAndDeliverATalk();
+      expect(await screen.findByRole("alert")).toHaveTextContent("Unknown team talk tone");
+      expect(screen.getByRole("button", { name: "match.deliverTeamTalk" })).toBeEnabled();
     });
 
     /**

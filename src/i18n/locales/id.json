@@ -162,7 +162,13 @@
       "financeCrisis": "Keuangan kritis — saldo {{balance}}, sisa {{weeks}} minggu",
       "financeRunway": "Sisa kas tinggal {{count}} minggu",
       "wagePressure": "Beban gaji mencapai {{percent}}% dari anggaran",
-      "lineupUnavailable": "Susunan pemain tidak dapat diperiksa — coba lagi sebentar lagi"
+      "lineupUnavailable": "Susunan pemain tidak dapat diperiksa — coba lagi sebentar lagi",
+      "boardWarningResults": "Manajemen telah memperingatkanmu. Yang mereka khawatirkan sekarang: hasil pertandinganmu",
+      "boardFinalWarningResults": "Peringatan terakhir dari manajemen. Yang mereka khawatirkan sekarang: hasil pertandinganmu",
+      "boardWarningFinances": "Manajemen telah memperingatkanmu. Yang mereka khawatirkan sekarang: keuangan klub",
+      "boardFinalWarningFinances": "Peringatan terakhir dari manajemen. Yang mereka khawatirkan sekarang: keuangan klub",
+      "boardWarningBoth": "Manajemen telah memperingatkanmu. Yang mereka khawatirkan sekarang: hasil pertandinganmu dan keuangan klub",
+      "boardFinalWarningBoth": "Peringatan terakhir dari manajemen. Yang mereka khawatirkan sekarang: hasil pertandinganmu dan keuangan klub"
     },
     "unemployedBanner": "Kamu sedang tanpa klub. Tawaran pekerjaan akan tiba di kotak masuk.",
     "digestAdvancing": "Melanjutkan...",
@@ -270,7 +276,48 @@
     "inProgress": "Berlangsung",
     "objectivesMet": "{{done}}/{{total}} target tercapai — Kepuasan Manajemen: {{pct}}%",
     "unavailablePlayers": "Pemain Tidak Tersedia",
-    "daysUnavailable": "{{count}} hari tersisa"
+    "daysUnavailable": "{{count}} hari tersisa",
+    "board": {
+      "targetPlace": "Target: peringkat {{place}} atau lebih baik, atau {{points}} poin",
+      "targetPoints": "Target: {{points}} poin",
+      "targetSinceTakeover": "Target: {{points}} poin dari {{games}} laga yang tersisa saat kamu mengambil alih",
+      "targetUnavailable": "Target terkini tidak bisa ditampilkan saat ini.",
+      "progress": "Kini {{place}} dari {{clubs}} · {{points}} poin dari {{played}} laga · sisa {{remaining}}",
+      "progressNoPlace": "{{points}} poin dari {{played}} laga · sisa {{remaining}}",
+      "notStarted": "Laga pertama yang dihitung untuk target ini belum dimainkan.",
+      "nothingJudged": "Belum ada laga yang dinilai.",
+      "onCourse": "Sesuai jalur",
+      "offCourse": "Di bawah target",
+      "pace": "{{earned}} poin dari {{judged}} laga yang dinilai. Sesuai jalur mulai {{line}} poin; manajemen mengharapkan {{expected}}.",
+      "why": "Mengapa manajemen mengharapkan ini",
+      "whyRank": "Skuad peringkat {{rank}} dari {{clubs}} menurut OVR klub: senilai {{points}} poin",
+      "whyLastSeason": "Performa musim lalu: {{points}} poin",
+      "whyFactor": "{{factor}}: {{points}} poin",
+      "factor": {
+        "recent_finishes": "Peringkat terakhir",
+        "honours": "Gelar",
+        "resources": "Sumber daya",
+        "staff": "Staf pelatih",
+        "reputation": "Gengsi klub"
+      },
+      "blames": {
+        "results": "Manajemen menyalahkan hasil pertandinganmu.",
+        "finances": "Manajemen menyalahkan keuangan klub.",
+        "both": "Manajemen menyalahkan hasil pertandinganmu dan keuangan klub."
+      },
+      "wageBudgetKept": "Anggaran gaji terjaga",
+      "wageBudgetOverspent": "Anggaran gaji terlampaui",
+      "whySeasonLimit": "Dibatasi pada yang bisa diberikan laga: {{points}} poin",
+      "whyMargin": "Kelonggaran dari manajemen: {{points}} poin",
+      "satisfaction": "Kepuasan Manajemen: {{pct}}%",
+      "winsMilestone": "Diharapkan, tidak dinilai: {{target}} kemenangan liga",
+      "winsSoFar": "{{won}} dari {{target}} sejauh ini",
+      "cards": {
+        "league": "Target liga",
+        "wages": "Anggaran gaji",
+        "wins": "Kemenangan liga"
+      }
+    }
   },
   "season": {
     "preseasonStatus": "Status Pramusim",
@@ -3053,10 +3100,12 @@
         "playerNotOnBench": "Pemain tidak berada di bangku cadangan",
         "playerNotInStartingXi": "Pemain tidak berada di Starting XI",
         "pressConferenceAlreadyHeld": "Kamu sudah menggelar konferensi pers tentang pertandingan ini",
+        "unknownPressAnswer": "Jawaban konferensi pers tidak dikenal",
         "pressQuestionAnsweredTwice": "Setiap pertanyaan konferensi pers hanya bisa dijawab sekali",
         "noCompletedMatch": "Tidak ada pertandingan selesai yang ditemukan untuk tim kamu"
       },
       "teamTalk": {
+        "unknownTone": "Nada arahan tim tidak dikenal",
         "notAtABreak": "Arahan tim hanya bisa diberikan saat turun minum atau setelah pertandingan.",
         "alreadyGiven": "Kamu sudah memberikan arahan tim untuk momen ini."
       },

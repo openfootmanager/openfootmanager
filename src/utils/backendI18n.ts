@@ -141,6 +141,16 @@ export function resolveBackendError(error: unknown): string {
   return resolve(parsed.key, parsed.fallback, resolveParamValues(parsed.params, "exact"));
 }
 
+/** Argument decoding can fail before a command runs. Keep those diagnostics out of player alerts. */
+export function resolveCommandError(error: unknown, fallback?: string): string {
+  const message = extractErrorMessage(error).trim();
+  if (message.startsWith("be.error.")) {
+    const translated = resolveBackendError(message);
+    if (translated !== message) return translated;
+  }
+  return fallback ?? i18n.t("errors.title");
+}
+
 const BOARD_OBJECTIVE_KEY_PREFIX = "boardObjectives.objective.";
 
 function boardObjectiveFallback(objective: BoardObjective): string {

@@ -234,7 +234,10 @@ pub fn match_finish(ctx: Arc<McpContext>) -> Result<MatchFinished, String> {
 /// user's match has finished (after `match_finish`). One talk per moment, and the game says how the
 /// match stands from the score: the agent chooses only the tone.
 /// tone: "calm" | "motivational" | "assertive" | "aggressive" | "praise" | "disappointed"
-pub fn match_team_talk(ctx: Arc<McpContext>, tone: String) -> Result<TeamTalkApplied, String> {
+pub fn match_team_talk<R: tauri::Runtime>(
+    ctx: Arc<McpContext<R>>,
+    tone: String,
+) -> Result<TeamTalkApplied, String> {
     // Resolves the manager's team before the loop that adjusts morale, so an
     // error path never leaves a half-applied team talk behind.
     let talk = crate::commands::live_match::apply_team_talk_on(
@@ -343,8 +346,8 @@ fn press_conference_on(
 /// Submit press conference answers after a match.
 /// Derives team names, scores, and user team from the current game state
 /// to prevent fabrication of match results.
-pub fn match_press_conference(
-    ctx: Arc<McpContext>,
+pub fn match_press_conference<R: tauri::Runtime>(
+    ctx: Arc<McpContext<R>>,
     answers_json: String,
 ) -> Result<PressConferenceComplete, String> {
     let answers = agent_answers(&answers_json)?;
@@ -473,6 +476,36 @@ mod tests {
         // production actually reaches: `competitions` is the source of truth, `league` its mirror.
         game.promote_legacy_league();
         game
+    }
+
+    /// Given a final score, when an agent invents a tone, then it neither writes nor announces a talk.
+    #[test]
+    fn an_unknown_post_match_tone_never_announces_success() {
+        let app = McpTestApp::with_game(game_after_a_match());
+        let revision = app.game().revision;
+        let result = match_team_talk(app.ctx.clone(), "happy".into());
+        assert_eq!(
+            result.err().as_deref(),
+            Some("be.error.teamTalk.unknownTone")
+        );
+        assert_eq!(app.game().revision, revision);
+        assert_eq!(app.changes_announced(), 0);
+    }
+
+    /// Given a completed match, when the agent invents a squad answer, then no news or event is sent.
+    #[test]
+    fn an_unknown_press_answer_never_announces_success() {
+        let app = McpTestApp::with_game(game_after_a_match());
+        let before = app.game();
+        let answers = r#"[{"question_id":"mood","response_id":"fine","response_text":"Fine."}]"#;
+        let result = match_press_conference(app.ctx.clone(), answers.into());
+        assert_eq!(
+            result.err().as_deref(),
+            Some("be.error.liveMatch.unknownPressAnswer")
+        );
+        assert_eq!(app.game().revision, before.revision);
+        assert_eq!(app.game().news.len(), before.news.len());
+        assert_eq!(app.changes_announced(), 0);
     }
 
     fn answer(question_id: &str, response_id: &str, player_id: &str) -> PressConferenceAnswer {

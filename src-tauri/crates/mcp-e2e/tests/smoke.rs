@@ -379,6 +379,36 @@ fn rolling_over_before_completion_is_refused() {
     });
 }
 
+/// Given a player with a focus of their own
+/// When `training_set_player_focus` is called with a number for the focus
+/// Then it is refused and the focus stays, instead of being cleared as if it had been left out.
+#[test]
+#[ignore = "needs a built MCP binary and a display; run via --ignored by the nightly"]
+fn a_numeric_player_focus_is_refused_and_keeps_the_stored_one() {
+    let app = App::launch(&AppConfig::default()).unwrap();
+    let career = begin(&app, career::seed(), "seasonStart", "ENG").unwrap();
+    let game = game_state(&app).unwrap();
+    let player = game["players"]
+        .as_array()
+        .and_then(|players| {
+            players
+                .iter()
+                .find(|player| player["team_id"] == json!(career.club_id))
+        })
+        .and_then(|player| player["id"].as_str())
+        .expect("the chosen club has a player");
+    app.client()
+        .training_set_player_focus(player, Some("Technical"))
+        .unwrap();
+
+    assert_refusal_changes_nothing(&app, "be.error.unknownTrainingFocus", || {
+        app.client().call_value(
+            "training_set_player_focus",
+            json!({"player_id": player, "focus": 0}),
+        )
+    });
+}
+
 /// Starts a competition-mode app whose manager already manages `club_id`.
 fn competition_app() -> App {
     let club_id = {

@@ -103,7 +103,7 @@ mod tests {
                 judged: 19,
                 earned: 22,
                 expected_points: 26.0,
-                course_line: 23.5,
+                on_course_from: 24,
                 on_course: false,
                 ovr_rank: Some(9),
                 pressure_results: -9,
@@ -119,13 +119,56 @@ mod tests {
             "## Board Expectation — Premier Division 2026",
             "| Target | place 8 or better, or 48 points over 38 matches (asks for 52.5) |",
             "| Place | 11 of 20 |",
-            "| Course | 22 from 19 judged, line 23.5 (expected 26.0): off course |",
+            "| Course | 22 from 19 judged, needs 24 (expected 26.0): off course |",
             "| Since Last Satisfied | results -9, finance -2, review +0 |",
             "| Board Blames | results |",
         ] {
             assert!(text.contains(part), "missing {part}: {text}");
         }
         round_trips(expectation);
+    }
+
+    /// Given the board's target for an edition in play with no match judged yet, which the guard
+    ///       reads as on course
+    /// When the result is rendered
+    /// Then the course says not judged: a verdict from no matches would be vacuous
+    #[test]
+    fn a_board_expectation_with_nothing_judged_gives_no_verdict() {
+        let expectation = season::BoardExpectation {
+            mandate: Some(season::BoardMandate {
+                competition: "Premier Division".to_string(),
+                season: 2026,
+                in_play: true,
+                scope: "matches_left".to_string(),
+                position_target: None,
+                points_floor: 20,
+                requested_points: 24.0,
+                games: 18,
+                place: Some(17),
+                clubs: 20,
+                points: 0,
+                played: 0,
+                remaining: 18,
+                judged: 0,
+                earned: 0,
+                expected_points: 0.0,
+                on_course_from: 0,
+                on_course: true,
+                ovr_rank: None,
+                pressure_results: 0,
+                pressure_finance: 0,
+                pressure_review: 0,
+                blamed: "results".to_string(),
+            }),
+        };
+
+        let text = expectation.to_string();
+
+        assert!(
+            text.contains("| Course | 0 from 0 judged, needs 0 (expected 0.0): not judged |"),
+            "{text}"
+        );
+        assert!(!text.contains("on course"), "{text}");
     }
 
     /// Given no target from the board
