@@ -370,7 +370,7 @@ impl CopyListedDuringPlay {
 /// Then they are those of the career in play
 #[test]
 fn statistics_are_read_from_the_file_in_play() {
-    let playing = CopyListedDuringPlay::new();
+    let mut playing = CopyListedDuringPlay::new();
 
     let stats = playing
         .manager

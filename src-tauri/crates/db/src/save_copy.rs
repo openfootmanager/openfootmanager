@@ -3187,6 +3187,21 @@ pub(crate) mod tests {
         assert!(!sidecar(&path, "-shm").exists());
     }
 
+    /// Given an unlisted file that has no second career's name and does not read
+    /// When a career played on since is copied again
+    /// Then the file is not opened to see whose it is, so nothing is reported as failed
+    #[test]
+    fn a_file_with_another_name_is_not_searched_for_a_second_career() {
+        let (stable, here, _) = copied_then_played_on(LATER);
+        let mut manager = SaveManager::init(here.path()).unwrap();
+        fs::write(here.path().join("notes.db"), b"not a save").unwrap();
+
+        let report = copy_saves_into(&mut manager, from_stable(stable.path()));
+
+        assert_eq!(names(&report.copied_as_new), vec!["Treble"]);
+        assert!(report.failed.is_empty(), "{report:?}");
+    }
+
     /// Given a second career with a link where its journal would be
     /// When its identity is asked for
     /// Then the link is not followed, and the career is not read
@@ -3196,8 +3211,10 @@ pub(crate) mod tests {
         let (here, path) = second_career();
         let outside = here.path().join("outside");
         fs::write(&outside, b"\0no journal").unwrap();
-        std::os::unix::fs::symlink(&outside, sidecar(&path, "-journal")).unwrap();
+        let journal = sidecar(&path, "-journal");
+        std::os::unix::fs::symlink(&outside, &journal).unwrap();
 
+        assert!(is_hot_journal(&journal).is_err());
         assert!(second_career_identity(&path).is_none());
     }
 
