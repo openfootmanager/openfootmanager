@@ -3,6 +3,7 @@ import type { BoardDemands } from "./BoardDemands";
 import type { BoardMood } from "./BoardMood";
 import type { BoardWarning } from "./BoardWarning";
 import type { FansMood } from "./FansMood";
+import type { SavedObjectives } from "./SavedObjectives";
 import type { WarningCause } from "./WarningCause";
 
 /**
@@ -22,4 +23,8 @@ warning_cause: WarningCause,
 /**
  * The board's demands of the season so far, as the board counts them (#1514).
  */
-demands: BoardDemands, };
+demands: BoardDemands, 
+/**
+ * What the season's saved objectives stand for, for a screen that shows them.
+ */
+objectives: SavedObjectives, };

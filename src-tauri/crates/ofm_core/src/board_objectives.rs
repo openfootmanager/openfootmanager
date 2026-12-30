@@ -1,7 +1,7 @@
 use crate::end_of_season;
 use crate::finances;
 use crate::game::{BoardObjective, Game, ObjectiveType};
-use domain::board::{MandateKind, SeasonMandate};
+use domain::board::{MandateKind, SeasonMandate, Stint};
 use domain::league::{BerthRule, CompetitionType, FixtureStatus, League};
 use domain::message::*;
 use domain::team::Team;
@@ -285,16 +285,20 @@ pub fn generate_objectives(game: &mut Game) {
 /// The mandate that binds the user at `team_id`, through their open stint there, and the edition
 /// their objectives are measured on.
 fn users_mandate<'a>(game: &'a Game, team_id: &str) -> Option<(&'a SeasonMandate, &'a League)> {
-    let stint = game.board.stints.iter().find(|stint| {
+    crate::board_expectations::mandate_in_force(game, team_id, users_open_stint(game, team_id))
+}
+
+/// The user's open stint at `team_id`.
+pub(crate) fn users_open_stint<'a>(game: &'a Game, team_id: &str) -> Option<&'a Stint> {
+    game.board.stints.iter().find(|stint| {
         stint.ended_on.is_none() && stint.manager_id == game.manager.id && stint.club_id == team_id
-    });
-    crate::board_expectations::mandate_in_force(game, team_id, stint)
+    })
 }
 
 /// The league the user's objectives are measured on: the edition of the mandate they were set
 /// from, or, for objectives set before the mandates (no points row), the user's league, where
 /// they were set. A later edition's mandate never re-binds an older save's objectives.
-fn objectives_league<'a>(game: &'a Game, team_id: &str) -> Option<&'a League> {
+pub(crate) fn objectives_league<'a>(game: &'a Game, team_id: &str) -> Option<&'a League> {
     if !set_from_a_mandate(&game.board_objectives) {
         return game.user_league();
     }
@@ -427,7 +431,7 @@ pub(crate) fn board_demands(game: &Game, team_id: &str) -> BoardDemands {
 
 /// Whether `objectives` were set from a mandate, which always sets a points row; objectives set
 /// before the mandates never had one.
-fn set_from_a_mandate(objectives: &[BoardObjective]) -> bool {
+pub(crate) fn set_from_a_mandate(objectives: &[BoardObjective]) -> bool {
     objectives
         .iter()
         .any(|objective| objective.objective_type == ObjectiveType::LeaguePoints)

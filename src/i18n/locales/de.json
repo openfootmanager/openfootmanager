@@ -281,6 +281,7 @@
       "targetPlace": "Ziel: {{place}} Platz oder besser, oder {{points}} Punkte",
       "targetPoints": "Ziel: {{points}} Punkte",
       "targetSinceTakeover": "Ziel: {{points}} Punkte aus den {{games}} Spielen, die bei deiner Übernahme noch übrig waren",
+      "targetUnavailable": "Das aktuelle Ziel kann gerade nicht angezeigt werden.",
       "progress": "Aktuell {{place}} Platz von {{clubs}} · {{points}} Pkt. aus {{played}} Spielen · noch {{remaining}} zu spielen",
       "progressNoPlace": "{{points}} Pkt. aus {{played}} Spielen · noch {{remaining}} zu spielen",
       "notStarted": "Das erste Spiel, für das dieses Ziel gilt, steht noch aus.",

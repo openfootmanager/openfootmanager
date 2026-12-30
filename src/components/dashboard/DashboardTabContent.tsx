@@ -45,6 +45,7 @@ export default function DashboardTabContent({ viewModel }: DashboardTabContentPr
     seasonTransition,
     managerStanding,
     boardExpectation,
+    boardSettled,
     squadListSortState,
     squadListFilters,
     visitedOnboardingTabs,
@@ -79,6 +80,7 @@ export default function DashboardTabContent({ viewModel }: DashboardTabContentPr
         visitedOnboardingTabs={visitedOnboardingTabs}
         managerStanding={managerStanding}
         boardExpectation={boardExpectation}
+        boardSettled={boardSettled}
       />
     );
   };

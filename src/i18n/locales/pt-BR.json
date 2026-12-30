@@ -281,6 +281,7 @@
       "targetPlace": "Meta: {{place}} posição ou melhor, ou {{points}} pontos",
       "targetPoints": "Meta: {{points}} pontos",
       "targetSinceTakeover": "Meta: {{points}} pontos nos {{games}} jogos que restavam quando você assumiu",
+      "targetUnavailable": "A meta atual não pode ser exibida no momento.",
       "progress": "Agora {{place}} de {{clubs}} · {{points}} pts em {{played}} jogos · faltam {{remaining}}",
       "progressNoPlace": "{{points}} pts em {{played}} jogos · faltam {{remaining}}",
       "notStarted": "O primeiro jogo que vale para esta meta ainda não foi disputado.",

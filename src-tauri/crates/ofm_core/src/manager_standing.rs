@@ -12,6 +12,7 @@ use ts_rs::TS;
 use crate::board_objectives::{BoardDemands, board_demands};
 use crate::firing::{SATISFIED_FROM, STAGE_WARNING, WARN_THRESHOLD, WarningCause};
 use crate::game::Game;
+use crate::saved_objectives::{SavedObjectives, saved_objectives};
 
 /// The board's view of the manager, best first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
@@ -59,6 +60,8 @@ pub struct ManagerStanding {
     pub warning_cause: WarningCause,
     /// The board's demands of the season so far, as the board counts them (#1514).
     pub demands: BoardDemands,
+    /// What the season's saved objectives stand for, for a screen that shows them.
+    pub objectives: SavedObjectives,
 }
 
 /// The board's view at `satisfaction`. Under threat exactly where the board warns.
@@ -94,11 +97,13 @@ pub fn board_warning(warning_stage: u8) -> BoardWarning {
     }
 }
 
-/// The standing of `manager`, with the board's demands counted and what the board blames now.
+/// The standing of `manager`, with the board's demands counted, what the board blames now and what
+/// the saved objectives stand for.
 fn manager_standing(
     manager: &Manager,
     demands: BoardDemands,
     warning_cause: WarningCause,
+    objectives: SavedObjectives,
 ) -> ManagerStanding {
     ManagerStanding {
         board: board_mood(manager.satisfaction),
@@ -106,6 +111,7 @@ fn manager_standing(
         warning: board_warning(manager.warning_stage),
         warning_cause,
         demands,
+        objectives,
     }
 }
 
@@ -116,6 +122,7 @@ pub fn users_standing(game: &Game) -> ManagerStanding {
         &game.manager,
         board_demands(game, team_id),
         crate::firing::users_warning_cause(game, team_id),
+        saved_objectives(game, team_id),
     )
 }
 
@@ -223,7 +230,7 @@ mod tests {
 
     /// Given a manager's standing
     /// When it goes over the wire
-    /// Then both moods and the warning are snake_case words
+    /// Then both moods, the warning and what the objectives stand for are snake_case words
     #[test]
     fn a_standing_serializes_as_two_words() {
         let mut manager = Manager::new(
@@ -241,7 +248,8 @@ mod tests {
             serde_json::to_value(manager_standing(
                 &manager,
                 BoardDemands::default(),
-                WarningCause::Both
+                WarningCause::Both,
+                SavedObjectives::CurrentTarget,
             ))
             .unwrap(),
             serde_json::json!({
@@ -249,7 +257,8 @@ mod tests {
                 "fans": "adore",
                 "warning": "final_warning",
                 "warning_cause": "both",
-                "demands": { "met": 0, "total": 0, "wage_budget_kept": null }
+                "demands": { "met": 0, "total": 0, "wage_budget_kept": null },
+                "objectives": "current_target"
             })
         );
     }

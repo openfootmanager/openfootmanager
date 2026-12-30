@@ -44,6 +44,8 @@ interface HomeTabProps {
   managerStanding: ManagerStanding | null;
   /** The board's target; null until the backend has answered, and with no mandate. */
   boardExpectation: BoardExpectationView | null;
+  /** Whether both of those have been answered or have failed, and are not still on their way. */
+  boardSettled: boolean;
 }
 
 const SCHEDULE_ICONS: Record<string, { icon: React.ReactNode; color: string }> = {
@@ -65,6 +67,7 @@ export default function HomeTab({
   visitedOnboardingTabs,
   managerStanding,
   boardExpectation,
+  boardSettled,
 }: HomeTabProps) {
   const { t, i18n } = useTranslation();
   const myTeam = gameState.teams.find((tm) => tm.id === gameState.manager.team_id);
@@ -280,6 +283,7 @@ export default function HomeTab({
           <HomeBoardCard
             expectation={boardExpectation}
             standing={managerStanding}
+            settled={boardSettled}
             objectives={boardObjectives}
             satisfaction={gameState.manager.satisfaction}
             competitions={gameState.competitions}

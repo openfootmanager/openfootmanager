@@ -108,6 +108,7 @@ const STANDING: ManagerStanding = {
   warning: "none",
   warning_cause: "results",
   demands: { met: 0, total: 1, wage_budget_kept: null },
+  objectives: "current_target",
 };
 
 /** 5th or 53 points, the club 8th and off course. */
@@ -128,15 +129,23 @@ const EXPECTATION: BoardExpectationView = {
   pressure: { results: -6, finance: 0, review: 0, drift: 0, cause: "results" },
 };
 
+type BoardProps = "managerStanding" | "boardExpectation" | "boardSettled";
+
 /** Home as the dashboard draws it, the board's answers still to come unless given. */
 function Home({
   managerStanding = null,
   boardExpectation = null,
+  boardSettled = false,
   ...props
-}: Omit<ComponentProps<typeof HomeTab>, "managerStanding" | "boardExpectation"> &
-  Partial<Pick<ComponentProps<typeof HomeTab>, "managerStanding" | "boardExpectation">>) {
+}: Omit<ComponentProps<typeof HomeTab>, BoardProps> &
+  Partial<Pick<ComponentProps<typeof HomeTab>, BoardProps>>) {
   return (
-    <HomeTab {...props} managerStanding={managerStanding} boardExpectation={boardExpectation} />
+    <HomeTab
+      {...props}
+      managerStanding={managerStanding}
+      boardExpectation={boardExpectation}
+      boardSettled={boardSettled}
+    />
   );
 }
 

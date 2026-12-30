@@ -281,6 +281,7 @@
       "targetPlace": "Objetivo: {{place}} plaza o mejor, o {{points}} puntos",
       "targetPoints": "Objetivo: {{points}} puntos",
       "targetSinceTakeover": "Objetivo: {{points}} puntos de los {{games}} partidos que quedaban cuando llegaste",
+      "targetUnavailable": "El objetivo actual no se puede mostrar en este momento.",
       "progress": "Ahora {{place}} de {{clubs}} · {{points}} pts en {{played}} jugados · quedan {{remaining}}",
       "progressNoPlace": "{{points}} pts en {{played}} jugados · quedan {{remaining}}",
       "notStarted": "El primer partido que cubre este objetivo aún está por jugarse.",

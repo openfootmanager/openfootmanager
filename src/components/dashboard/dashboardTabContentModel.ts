@@ -42,6 +42,8 @@ export interface DashboardTabContentModel {
   managerStanding: ManagerStanding | null;
   /** The dashboard's one answer for the board's target. */
   boardExpectation: BoardExpectationView | null;
+  /** Whether both of those have been answered or have failed, and are not still on their way. */
+  boardSettled: boolean;
   visitedOnboardingTabs: ReadonlySet<string>;
   squadListSortState: SquadListSortState;
   squadListFilters: SquadRosterFilters;
@@ -57,6 +59,7 @@ interface CreateDashboardTabContentModelArgs {
   seasonTransition?: SeasonTransition | null;
   managerStanding?: ManagerStanding | null;
   boardExpectation?: BoardExpectationView | null;
+  boardSettled?: boolean;
   visitedOnboardingTabs: ReadonlySet<string>;
   squadListSortState?: SquadListSortState;
   squadListFilters?: SquadRosterFilters;
@@ -74,6 +77,7 @@ export function createDashboardTabContentModel(
     seasonTransition: args.seasonTransition ?? null,
     managerStanding: args.managerStanding ?? null,
     boardExpectation: args.boardExpectation ?? null,
+    boardSettled: args.boardSettled ?? false,
     visitedOnboardingTabs: args.visitedOnboardingTabs,
     squadListSortState: args.squadListSortState ?? DEFAULT_SQUAD_LIST_SORT_STATE,
     squadListFilters: args.squadListFilters ?? DEFAULT_SQUAD_ROSTER_FILTERS,

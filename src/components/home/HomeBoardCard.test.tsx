@@ -58,6 +58,7 @@ function standing(overrides: Partial<ManagerStanding> = {}): ManagerStanding {
     warning: "none",
     warning_cause: "results",
     demands: { met: 0, total: 1, wage_budget_kept: null },
+    objectives: "current_target",
     ...overrides,
   };
 }
@@ -67,6 +68,8 @@ function draw(
   options: {
     /** Null for a standing that has not answered. */
     standing?: ManagerStanding | null;
+    /** Whether the board's answers are in; they are unless a test says otherwise. */
+    settled?: boolean;
     objectives?: BoardObjective[];
     competitions?: NamedCompetition[];
   } = {},
@@ -75,6 +78,7 @@ function draw(
     <HomeBoardCard
       expectation={view}
       standing={options.standing === undefined ? standing() : options.standing}
+      settled={options.settled ?? true}
       objectives={options.objectives ?? []}
       satisfaction={40}
       competitions={options.competitions}
@@ -478,13 +482,13 @@ describe("HomeBoardCard", () => {
   });
 
   /**
-   * Given a mandate season with the board's target still to come, or failed, and the standing
-   *       answered or not
+   * Given a mandate season with the board's view of its target missing, and a standing that says
+   *       the saved rows are the current target's
    * When the card is drawn
    * Then the saved rows are one target, points alone for a takeover, and nothing has a badge
    */
-  it("shows a mandate's saved rows as one target while the board's view is missing", () => {
-    const { unmount } = draw(null, { standing: null, objectives: mandateRows(5, 52, 15) });
+  it("shows the current target's saved rows as one target while the board's view is missing", () => {
+    const { unmount } = draw(null, { objectives: mandateRows(5, 52, 15) });
     expect(screen.getByText("Target: 5th or better, or 52 points")).toBeInTheDocument();
     expect(screen.queryByText("In Progress")).not.toBeInTheDocument();
     unmount();
@@ -495,6 +499,50 @@ describe("HomeBoardCard", () => {
   });
 
   /**
+   * Given a split season whose first phase, asked for 31 points and 9 wins, is over and was met,
+   *       and the request for the second phase's target failed
+   * When the card is drawn
+   * Then it says the current target can't be shown, with none of the first phase's points, wins or
+   *      count; what the standing says of today stays: the satisfaction and the wage budget
+   */
+  it("never shows an earlier phase's target as the current one", () => {
+    draw(null, {
+      standing: standing({
+        demands: { met: 1, total: 1, wage_budget_kept: true },
+        objectives: "earlier_target",
+      }),
+      objectives: mandateRows(5, 31, 9, true),
+    });
+
+    expect(screen.getByText("The current target can't be shown right now.")).toBeInTheDocument();
+    expect(screen.queryByText(/^Target:/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/league wins/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/objectives met/)).not.toBeInTheDocument();
+    expect(screen.getByText("Board satisfaction: 40%")).toBeInTheDocument();
+    expect(screen.getByText("Wage budget kept")).toBeInTheDocument();
+  });
+
+  /**
+   * Given a mandate's saved rows and no answer to say which target they are: both requests still
+   *       out, and then both failed
+   * When the card is drawn
+   * Then neither shows the rows as the target; only the failure says it can't be shown
+   */
+  it("says the target can't be shown only once the requests have failed", () => {
+    const rows = mandateRows(5, 31, 9);
+    const { unmount } = draw(null, { standing: null, settled: false, objectives: rows });
+    expect(screen.getByRole("region", { name: "Board Objectives" })).toBeInTheDocument();
+    expect(screen.queryByText(/^Target:/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/can't be shown/)).not.toBeInTheDocument();
+    unmount();
+
+    draw(null, { standing: null, objectives: rows });
+    expect(screen.getByText("The current target can't be shown right now.")).toBeInTheDocument();
+    expect(screen.queryByText(/^Target:/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/league wins/)).not.toBeInTheDocument();
+  });
+
+  /**
    * Given an older save still on the objectives it was given, with the next edition's mandate
    *       already set
    * When the card is drawn
@@ -502,7 +550,10 @@ describe("HomeBoardCard", () => {
    */
   it("keeps an older save's objectives beside the next season's target", () => {
     draw(expectation({ in_play: false }), {
-      standing: standing({ demands: { met: 1, total: 2, wage_budget_kept: null } }),
+      standing: standing({
+        demands: { met: 1, total: 2, wage_budget_kept: null },
+        objectives: "demands",
+      }),
       objectives: [row("LeaguePosition", 8), row("Wins", 14, true)],
     });
 
@@ -564,7 +615,11 @@ describe("HomeBoardCard", () => {
    */
   it("says what the board blames on an older save with no mandate", () => {
     draw(null, {
-      standing: standing({ warning: "final_warning", warning_cause: "finances" }),
+      standing: standing({
+        warning: "final_warning",
+        warning_cause: "finances",
+        objectives: "demands",
+      }),
       objectives: [
         {
           id: "obj1",
@@ -672,7 +727,7 @@ describe("HomeBoardCard", () => {
    */
   it("keeps an older save's wage budget among its rows", () => {
     draw(null, {
-      standing: standing({ demands: { met: 0, total: 1, wage_budget_kept: null } }),
+      standing: standing({ objectives: "demands" }),
       objectives: [
         {
           id: "obj_finance",
@@ -702,7 +757,10 @@ describe("HomeBoardCard", () => {
       objective_type: "LeaguePosition",
       met: false,
     };
-    const { unmount } = draw(null, { objectives: [objective] });
+    const { unmount } = draw(null, {
+      standing: standing({ objectives: "demands" }),
+      objectives: [objective],
+    });
     expect(screen.getByText("Finish in the top half")).toBeInTheDocument();
     expect(screen.queryByText(/^Target:/)).not.toBeInTheDocument();
     unmount();

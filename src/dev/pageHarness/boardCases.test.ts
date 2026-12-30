@@ -181,12 +181,13 @@ describe("boardCases", () => {
   /**
    * Given every in-season state, the club in debt whose wages are within budget among them
    * When the harness answers the game
-   * Then no saved row is met: the board marks them once the league is complete, whatever the wage
+   * Then the saved rows are the current target's and none is met: the board marks them once the league is complete, whatever the wage
    *      budget reads today
    */
   it("meets no saved row before the season is over", () => {
     for (const board of MANDATE_SEASON) {
       const rows = boardCase(board).objectives ?? [];
+      expect(boardCase(board).standing.objectives, board).toBe("current_target");
       expect(rows.length, board).toBeGreaterThan(0);
       expect(
         rows.filter((row) => row.met),
@@ -295,6 +296,7 @@ describe("boardCases", () => {
 
     expect(expectation).toBeNull();
     expect(standing.demands).toEqual({ met: 1, total: 4, wage_budget_kept: null });
+    expect(standing.objectives).toBe("demands");
     expect(standing).toMatchObject({ warning: "warned", warning_cause: "results" });
     expect(game.board_objectives.map((objective) => objective.description)).toContain(
       "boardObjectives.objective.Wins",

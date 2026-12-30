@@ -281,6 +281,7 @@
       "targetPlace": "Cíl: {{place}} místo nebo lepší, nebo bodů: {{points}}",
       "targetPoints": "Cíl: {{points}} b.",
       "targetSinceTakeover": "Cíl: bodů {{points}} ze zápasů, které zbývaly při vašem příchodu (počet: {{games}})",
+      "targetUnavailable": "Aktuální cíl teď nelze zobrazit.",
       "progress": "Nyní {{place}} z {{clubs}} · bodů: {{points}}, odehráno: {{played}} · zbývá: {{remaining}}",
       "progressNoPlace": "Bodů: {{points}}, odehráno: {{played}} · zbývá: {{remaining}}",
       "notStarted": "První zápas, kterého se tento cíl týká, se teprve odehraje.",

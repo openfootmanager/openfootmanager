@@ -119,6 +119,7 @@ function standing(overrides: Partial<ManagerStanding> = {}): ManagerStanding {
     warning: "warned",
     warning_cause: "finances",
     demands: { met: 0, total: 1, wage_budget_kept: null },
+    objectives: "none",
     ...overrides,
   };
 }

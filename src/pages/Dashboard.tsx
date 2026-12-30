@@ -158,8 +158,10 @@ export default function Dashboard({
   const squadList = useSquadListState(gameState?.career_token ?? 0);
   const squadFitness = useSquadFitness(gameState);
   // Asked once here for the alert and for the tab that shows them, so the two never disagree.
-  const managerStanding = useManagerStanding(gameState).value;
-  const boardExpectation = useBoardExpectation(gameState).value;
+  const standingAnswer = useManagerStanding(gameState);
+  const expectationAnswer = useBoardExpectation(gameState);
+  const managerStanding = standingAnswer.value;
+  const boardExpectation = expectationAnswer.value;
   const warningToAnnounce = useWarningToAnnounce(gameState, managerStanding?.warning ?? null);
   const { transition: seasonTransition, changeTransition: changeSeasonTransition } =
     useSeasonTransition(gameState?.career_token ?? 0);
@@ -576,6 +578,7 @@ export default function Dashboard({
     seasonTransition,
     managerStanding,
     boardExpectation,
+    boardSettled: standingAnswer.settled && expectationAnswer.settled,
     visitedOnboardingTabs,
     squadListSortState: squadList.sort,
     squadListFilters: squadList.filters,

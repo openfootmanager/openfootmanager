@@ -262,6 +262,19 @@ pub(crate) fn stint_mandate_shown<'a>(
         .map(|(mandate, league)| (mandate, league, false))
 }
 
+/// The edition whose mandate is the manager of `stint`'s now: the one the board shows
+/// ([`stint_mandate_shown`]), or, with none left to show, the last that bound the stint. `None`
+/// when no edition's mandate binds it.
+pub(crate) fn stint_current_edition<'a>(game: &'a Game, stint: &Stint) -> Option<&'a League> {
+    if let Some((_, league, _)) = stint_mandate_shown(game, stint) {
+        return Some(league);
+    }
+    binding_mandates(game, stint, |_| true)
+        .into_iter()
+        .max_by_key(|(_, league)| first_match(league, &stint.club_id))
+        .map(|(_, league)| league)
+}
+
 /// Of the league editions of the club of `stint` that `admits`, the first by its club's first
 /// league match whose mandate binds the stint, with that mandate.
 fn first_binding_mandate<'a>(
@@ -269,6 +282,23 @@ fn first_binding_mandate<'a>(
     stint: &Stint,
     admits: impl Fn(&League) -> bool,
 ) -> Option<(&'a SeasonMandate, &'a League)> {
+    binding_mandates(game, stint, admits)
+        .into_iter()
+        .min_by_key(|(_, league)| first_match(league, &stint.club_id))
+}
+
+/// The day of `club_id`'s first league match in `league`, owned so a sort key can hold it.
+fn first_match(league: &League, club_id: &str) -> Option<String> {
+    club_fixture_dates(league, club_id).min().map(str::to_owned)
+}
+
+/// The league editions of the club of `stint` that `admits` and whose mandate binds the stint,
+/// each with that mandate.
+fn binding_mandates<'a>(
+    game: &'a Game,
+    stint: &Stint,
+    admits: impl Fn(&League) -> bool,
+) -> Vec<(&'a SeasonMandate, &'a League)> {
     let club_id = stint.club_id.as_str();
     game.competitions
         .iter()
@@ -280,8 +310,7 @@ fn first_binding_mandate<'a>(
         .filter_map(|league| {
             stint_mandate_for_edition(game, league, stint).map(|mandate| (mandate, league))
         })
-        // Owned, so the key does not borrow from the closure's argument.
-        .min_by_key(|(_, league)| club_fixture_dates(league, club_id).min().map(str::to_owned))
+        .collect()
 }
 
 /// The league results the club of `stint` has in the played matches of `league` its manager

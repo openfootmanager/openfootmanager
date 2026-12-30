@@ -281,6 +281,7 @@
       "targetPlace": "Цель: {{place}} место или выше, либо очков: {{points}}",
       "targetPoints": "Цель: очков — {{points}}",
       "targetSinceTakeover": "Цель: очков — {{points}} в матчах, оставшихся на момент вашего прихода (их было {{games}})",
+      "targetUnavailable": "Текущую цель сейчас нельзя показать.",
       "progress": "Сейчас {{place}} из {{clubs}} · очков: {{points}}, сыграно: {{played}} · осталось: {{remaining}}",
       "progressNoPlace": "Очков: {{points}}, сыграно: {{played}} · осталось: {{remaining}}",
       "notStarted": "Первый матч, который учитывается в этой цели, ещё впереди.",

@@ -17,6 +17,8 @@ interface HomeBoardCardProps {
   expectation: BoardExpectationView | null;
   /** The board's warning and what it blames (`get_manager_standing`); null until it answers. */
   standing: ManagerStanding | null;
+  /** Whether both of those have been answered or have failed, and are not still on their way. */
+  settled: boolean;
   /** The season's saved objectives, already translated: an older save's, or a mandate's rows. */
   objectives: BoardObjective[];
   satisfaction: number;
@@ -32,15 +34,6 @@ type Translate = ReturnType<typeof useTranslation>["t"];
  */
 function rowOf(objectives: BoardObjective[], type: BoardObjective["objective_type"]) {
   return objectives.find((objective) => objective.objective_type === type);
-}
-
-/**
- * Whether the objectives were set from a mandate: only a mandate sets a points row
- * (`board_objectives::set_from_a_mandate`). Read from the rows so it is known before the backend
- * has answered, and when it cannot.
- */
-function setFromAMandate(objectives: BoardObjective[]): boolean {
-  return rowOf(objectives, "LeaguePoints") !== undefined;
 }
 
 interface NumberWords {
@@ -299,10 +292,10 @@ function WinsMilestone({ wins }: { wins: number }) {
 }
 
 /**
- * A mandate's target from its saved rows, for when the board's own view of it is missing: not
- * answered yet, failed, or the edition is over while others play on. One target with no status of
- * its own: the rows say a club that met it by its points also met its place, and the backend's
- * count below says whether it is met.
+ * A mandate's target from its saved rows, for when the board's own view of it is missing: its
+ * request failed, or the edition is over while others play on. Only for rows the backend says are
+ * the current target's. One target with no status of its own: the rows say a club that met it by
+ * its points also met its place, and the backend's count below says whether it is met.
  */
 function SavedTarget({ objectives }: { objectives: BoardObjective[] }) {
   const { t, i18n } = useTranslation();
@@ -349,6 +342,7 @@ function ObjectiveRows({ objectives }: { objectives: BoardObjective[] }) {
 export default function HomeBoardCard({
   expectation,
   standing,
+  settled,
   objectives,
   satisfaction,
   competitions,
@@ -357,17 +351,19 @@ export default function HomeBoardCard({
   if (!hasBoardCard(expectation, objectives)) {
     return null;
   }
-  const fromAMandate = setFromAMandate(objectives);
-  // Objectives set before the mandates are each a demand, listed even beside the next edition's
-  // mandate. A mandate's rows are its one target, which the summary states.
-  const olderObjectives = fromAMandate ? [] : objectives;
+  // What the rows stand for is the backend's to say. Objectives set before the mandates are each a
+  // demand, listed even beside the next edition's mandate.
+  const olderObjectives = standing?.objectives === "demands" ? objectives : [];
+  // A mandate's rows are its one target. The board's own view states it; without that they do, but
+  // not once the board has moved on to a later target than theirs.
+  const showsSavedTarget = expectation === null && standing?.objectives === "current_target";
+  const targetUnknown = expectation === null && !showsSavedTarget && olderObjectives.length === 0;
   // The board's own view covers the target it shows; the saved rows are season totals, the matches
-  // before a takeover included, and may be an earlier phase's of a split season.
-  const winsHopedFor = expectation
-    ? expectation.expected_wins
-    : (rowOf(objectives, "Wins")?.target ?? 0);
+  // before a takeover included.
+  const savedWins = showsSavedTarget ? (rowOf(objectives, "Wins")?.target ?? 0) : 0;
+  const winsHopedFor = expectation?.expected_wins ?? savedWins;
   // The verdict says more than a one-of-one count would, so it stands without one.
-  const countsDemands = expectation === null || olderObjectives.length > 0;
+  const countsDemands = showsSavedTarget || olderObjectives.length > 0;
   const wageBudgetKept = standing?.demands.wage_budget_kept ?? null;
   return (
     <section
@@ -388,7 +384,10 @@ export default function HomeBoardCard({
               />
             ) : (
               <>
-                {fromAMandate && <SavedTarget objectives={objectives} />}
+                {showsSavedTarget && <SavedTarget objectives={objectives} />}
+                {targetUnknown && settled && (
+                  <p className="text-body text-fg-muted">{t("home.board.targetUnavailable")}</p>
+                )}
                 <WarningCauseLine standing={standing} />
               </>
             )}

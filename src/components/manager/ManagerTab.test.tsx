@@ -55,6 +55,7 @@ const STANDING: ManagerStanding = {
   warning: "none",
   warning_cause: "results",
   demands: { met: 0, total: 0, wage_budget_kept: null },
+  objectives: "none",
 };
 
 function createTeam(overrides: Partial<TeamData> = {}): TeamData {
