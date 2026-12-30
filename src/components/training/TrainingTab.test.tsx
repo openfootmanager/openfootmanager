@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { GameStateData, PlayerData } from "../../store/gameStore";
+import type { TrainingFocusAttributesData } from "../../store/types";
 import TrainingTab from "./TrainingTab";
 import { i18nReady } from "../../i18n";
 
@@ -192,7 +193,7 @@ describe("TrainingTab", () => {
         return [
           { focus: "Physical", outfield: ["pace"], goalkeeper: ["pace"] },
           { focus: "Technical", outfield: ["passing", "shooting"], goalkeeper: ["handling"] },
-        ];
+        ] satisfies TrainingFocusAttributesData[];
       }
       if (command === "get_squad_fitness") return createSquadFitness();
       return state;

@@ -16,6 +16,9 @@ import {
 import { useTranslation } from "react-i18next";
 import { resolveBackendText } from "../../utils/backendI18n";
 
+import type { TrainingFocus } from "../../store/generated/TrainingFocus";
+import type { TrainingIntensity } from "../../store/generated/TrainingIntensity";
+import type { TrainingSchedule } from "../../store/generated/TrainingSchedule";
 import type { GameStateData } from "../../store/gameStore";
 import { useGameStore } from "../../store/gameStore";
 import { knownPlayers } from "../../lib/playerKnowledge";
@@ -128,7 +131,7 @@ export default function TrainingTab({ gameState, onGameUpdate }: TrainingTabProp
   const trainingDays = SCHEDULE_TRAINING_DAYS[currentSchedule] || SCHEDULE_TRAINING_DAYS.Balanced;
   const isTodayTraining = trainingDays.includes(todayWeekday);
 
-  const handleSetTraining = async (focus: string, intensity: string) => {
+  const handleSetTraining = async (focus: TrainingFocus, intensity: TrainingIntensity) => {
     setIsSaving(true);
     try {
       const updated = await setTraining(focus, intensity);
@@ -140,7 +143,7 @@ export default function TrainingTab({ gameState, onGameUpdate }: TrainingTabProp
     }
   };
 
-  const handleSetSchedule = async (schedule: string) => {
+  const handleSetSchedule = async (schedule: TrainingSchedule) => {
     setIsSaving(true);
     try {
       const updated = await setTrainingSchedule(schedule);
