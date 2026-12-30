@@ -60,7 +60,7 @@ mod tests {
             &"b".repeat(300),
             "Лига 2",
         ] {
-            let meta = new_package_meta(name, "", "1.0.0", "database");
+            let meta = new_package_meta(name, "", "1.0.0", "database", 2037);
             let id = suggest_package_id_internal(name);
             assert!(!id.is_empty());
             assert_eq!(id, meta.id);
@@ -88,7 +88,7 @@ mod tests {
     fn template_placeholders_never_become_editor_suggestions() {
         for name in ["!!!", "東京"] {
             assert_eq!(suggest_package_id(name.into()), "");
-            assert_eq!(new_package_meta(name, "", "1.0.0", "database").id, "");
+            assert_eq!(new_package_meta(name, "", "1.0.0", "database", 2037).id, "");
             assert_eq!(
                 entity_template(EntityKind::Team, Some(name))["id"],
                 "my-team"

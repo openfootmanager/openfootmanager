@@ -37,6 +37,8 @@ import { WorldEditorLayout } from "../components/worldEditor/WorldEditorLayout";
 import { WorldEditorTopBar, type SaveState } from "../components/worldEditor/WorldEditorTopBar";
 import { findingsToShow } from "../components/worldEditor/validationOutcome";
 import {
+  type NewWorldInput,
+  createWorldProject,
   defaultArchiveName,
   savePackageProject,
   validatePackageProject,
@@ -324,15 +326,14 @@ export default function WorldEditor() {
   // Top-level project handlers
   // ---------------------------------------------------------------------------
 
-  async function handleNewPackage(newMeta: WorldMetaDef, sample: SamplePackage | null) {
+  async function handleNewPackage(newMeta: NewWorldInput, sample: SamplePackage | null) {
     setIsBusy(true);
     try {
-      const dir = await invoke<string>("create_world_project", { slug: newMeta.id, meta: newMeta });
+      const dir = await createWorldProject(newMeta);
       if (sample) {
         await savePackageProject({
           dir,
           collections: {
-            meta: newMeta,
             confederations: sample.confederations,
             countries: sample.countries,
             teams: sample.teams,

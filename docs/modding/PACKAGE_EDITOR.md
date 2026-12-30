@@ -14,8 +14,8 @@ From the main menu, click **World Editor**. You can start from a blank package, 
 
 The home view offers:
 
-**New Package**
-Click to open a directory picker. Choose an **empty** folder where your package will be created. The editor writes `package.json` and the standard subdirectory structure to that folder immediately.
+**New World**
+Enter a name and check the suggested ID. You can type your own ID, which also names the project folder. New worlds start with license `CC0-1.0`, minimum game version `0.3.0` and the current calendar year as the base year. You can change these in Metadata.
 
 **Open Package**
 Click to open a directory picker. Choose an **existing** package folder (one that already has a `package.json`). The editor loads all entities and validation state.

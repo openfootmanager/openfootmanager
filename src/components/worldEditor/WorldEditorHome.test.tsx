@@ -96,7 +96,10 @@ it("creates the world with the current suggested id", async () => {
   await screen.findByDisplayValue("a-b-c");
   expect(invoke).toHaveBeenCalledWith("suggest_package_id", { name: "A.B/C" });
   fireEvent.click(create);
-  expect(onNewPackage).toHaveBeenCalledWith(expect.objectContaining({ id: "a-b-c" }), null);
+  expect(onNewPackage).toHaveBeenCalledWith(
+    { id: "a-b-c", name: "A.B/C", description: "", author: "", defaultActiveCompetitions: [] },
+    null,
+  );
 });
 
 /** Given a reserved suggestion, when the author edits it and renames the

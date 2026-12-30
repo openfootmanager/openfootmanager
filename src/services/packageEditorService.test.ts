@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 
 import {
+  createWorldProject,
   defaultArchiveName,
   getWorldsLibrary,
   savePackageProject,
@@ -12,6 +13,21 @@ import {
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 const invokeMock = vi.mocked(invoke);
+
+/** Given a manual id and sample choices, when creating a world, then
+ * the backend receives just the authored fields and the chosen folder. */
+it("leaves new world defaults to the backend", async () => {
+  const meta = {
+    id: "tokyo",
+    name: "東京",
+    author: "Sam",
+    description: "Season",
+    defaultActiveCompetitions: ["cup"],
+  };
+  invokeMock.mockResolvedValueOnce("/world-editor/tokyo");
+  await expect(createWorldProject(meta)).resolves.toBe("/world-editor/tokyo");
+  expect(invokeMock).toHaveBeenCalledWith("create_world_project", { slug: "tokyo", meta });
+});
 
 /** Given an unsafe id, when preparing the dialog, then the backend chooses the filename. */
 it("requests a safe archive name for the unmodified id", async () => {

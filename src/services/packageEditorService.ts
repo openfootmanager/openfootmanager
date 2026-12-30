@@ -1,7 +1,16 @@
 import { invoke } from "@tauri-apps/api/core";
 
-import type { PackageCollections } from "../store/packageEditorTypes";
+import type { PackageCollections, WorldMetaDef } from "../store/packageEditorTypes";
 import type { WorldsLibrary } from "../store/generated/WorldsLibrary";
+
+export type NewWorldInput = Pick<
+  WorldMetaDef,
+  "id" | "name" | "description" | "author" | "defaultActiveCompetitions"
+>;
+
+export function createWorldProject(meta: NewWorldInput): Promise<string> {
+  return invoke<string>("create_world_project", { slug: meta.id, meta });
+}
 
 export function defaultArchiveName(id: string): Promise<string> {
   return invoke<string>("default_archive_name", { id });

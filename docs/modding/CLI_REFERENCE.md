@@ -29,6 +29,8 @@ Or download a pre-built binary from the [Releases](https://github.com/sturdy-rob
 
 Scaffold a new package directory with stub files and a manifest.
 
+Like the World Editor, `new` sets `license` to `CC0-1.0`, `gameMinVersion` to `0.3.0` and `baseYear` to the current calendar year. Change these in `package.json` before distributing the package if needed.
+
 ```bash
 ofm-cli new my-league
 ofm-cli new "東京" --id tokyo

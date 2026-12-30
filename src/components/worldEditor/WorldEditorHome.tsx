@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Spinner } from "../ui/Spinner";
 import { ArrowLeft, ChevronRight } from "lucide-react";
-import type { WorldMetaDef } from "../menu/PackageEditor/types";
+import type { NewWorldInput } from "../../services/packageEditorService";
 import { LabeledInput } from "../menu/PackageEditor/primitives";
 import { SAMPLE_PACKAGES, type SamplePackage } from "../menu/PackageEditor/sampleData";
 import { useIdSuggestion } from "../menu/PackageEditor/useIdSuggestion";
@@ -39,7 +39,7 @@ interface WorldEditorHomeProps {
   isBusy: boolean;
   errorMsg: string | null;
   recentProjects: RecentProject[];
-  onNewPackage: (meta: WorldMetaDef, sample: SamplePackage | null) => void;
+  onNewPackage: (meta: NewWorldInput, sample: SamplePackage | null) => void;
   onOpenPackageFile: () => void;
   onOpenPackageFolder: () => void;
   onOpenRecent: (path: string) => void;
@@ -93,20 +93,12 @@ export function WorldEditorHome({
 
   function handleCreate() {
     if (!canCreate) return;
-    const meta: WorldMetaDef = {
+    const meta: NewWorldInput = {
       id: worldId.trim(),
       name: formName.trim(),
       description: formDesc.trim(),
-      version: "1.0.0",
       author: formAuthor.trim(),
-      license: "CC0-1.0",
-      packageType: "database",
-      gameMinVersion: "0.3.0",
-      baseYear: new Date().getFullYear(),
-      formatVersion: 1,
-      defaultActiveRegions: [],
       defaultActiveCompetitions: pendingSample?.meta.defaultActiveCompetitions ?? [],
-      logo: null,
     };
     onNewPackage(meta, pendingSample);
   }
