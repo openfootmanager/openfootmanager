@@ -98,6 +98,15 @@ fn time_advance_schema() -> Arc<serde_json::Map<String, serde_json::Value>> {
     )
 }
 
+fn press_conference_schema() -> Arc<serde_json::Map<String, serde_json::Value>> {
+    let description = format!(
+        "JSON array of answer objects, one per question, with question_id, response_id, \
+         response_text, and optionally player_id. {}",
+        crate::mcp_server::formatting::press_answer_choices()
+    );
+    param_schema("answers_json", &description)
+}
+
 fn match_start_schema() -> Arc<serde_json::Map<String, serde_json::Value>> {
     let mut schema = (*build_schema(
         &[
@@ -2032,9 +2041,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
 
     // match_press_conference — derives team/score from game state to prevent fabrication
     custom_tool!("match_press_conference", "Submit press conference answers after a match, once per match (team and score derived from game state)",
-        build_schema(&[
-            ("answers_json", "string", "JSON array of answer objects, one per question, with question_id, response_id, response_text, and optionally player_id"),
-        ], &["answers_json"]),
+        press_conference_schema(),
         ctx, args, {
             let answers_json = match require_string_param(args, "answers_json") { Ok(v) => v, Err(e) => return Ok(e) };
             match tools_impl::live_match::match_press_conference(ctx, answers_json) {
@@ -2925,6 +2932,54 @@ mod tests {
                 .clone(),
         );
         assert!(match_start_fixture_index(&args).is_err());
+    }
+
+    /// Given the supported press answers, when an agent reads the parameter or a refusal,
+    /// then both name exactly the IDs the conference accepts.
+    #[test]
+    fn the_press_answer_instructions_list_every_accepted_response_id() {
+        use ofm_core::news::press_conference::PressReaction;
+
+        let schema = press_conference_schema();
+        let description = schema["properties"]["answers_json"]["description"]
+            .as_str()
+            .unwrap();
+        let refusal =
+            crate::mcp_server::formatting::translate_error("be.error.liveMatch.unknownPressAnswer");
+        let mut expected = [
+            "humble",
+            "fair",
+            "positive",
+            "focused",
+            "grateful",
+            "patience",
+            "appreciate",
+            "understand",
+            "confident",
+            "ambitious",
+            "shared",
+            "defiant",
+            "frustrated",
+            "curt",
+            "evasive",
+            "accept",
+            "detailed",
+            "apologize",
+            "deflect",
+            "praise",
+            "demanding",
+            "brief",
+        ];
+        expected.sort_unstable();
+        for text in [description, refusal.as_str()] {
+            let (_, choices) = text.split_once("response_id must be one of ").unwrap();
+            let mut ids: Vec<_> = choices.trim_end_matches('.').split(", ").collect();
+            ids.sort_unstable();
+            assert_eq!(ids, expected);
+            for id in ids {
+                assert!(PressReaction::for_answer(id).is_ok(), "{id}");
+            }
+        }
     }
 
     /// Given the live match schema, when its required selectors are read,

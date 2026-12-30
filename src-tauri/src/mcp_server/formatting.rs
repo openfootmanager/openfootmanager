@@ -4,6 +4,13 @@
 
 use std::collections::HashMap;
 
+pub(super) fn press_answer_choices() -> String {
+    let ids = ofm_core::news::press_conference::PressReaction::response_ids()
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!("response_id must be one of {ids}.")
+}
+
 /// Translate a backend error (e.g. "be.error.noActiveGameSession", or a key followed by
 /// `?name=value&...`) into a human-readable message that helps agents self-correct.
 pub fn translate_error(error: &str) -> String {
@@ -191,9 +198,7 @@ fn fixed_message(key: &str) -> String {
             "Unknown team talk tone. Use calm, motivational, assertive, aggressive, praise or disappointed.".to_string()
         }
         "be.error.liveMatch.unknownPressAnswer" => {
-            "Unknown response_id. Use humble, fair, positive, focused, grateful, patience, appreciate, \
-             understand, confident, ambitious, shared, defiant, frustrated, curt, evasive, accept, \
-             detailed, apologize, deflect, praise, demanding or brief.".to_string()
+            format!("Unknown response_id. {}", press_answer_choices())
         }
         "be.error.liveMatch.pressQuestionAnsweredTwice" => {
             "Each question can be answered only once: a `question_id` is repeated.".to_string()

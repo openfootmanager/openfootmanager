@@ -4,41 +4,70 @@
 //! one once (#1656). So an article outlives the season's news for as long as its match is in the
 //! game: anything that deletes news must keep those that [`is_about_a_kept_match`] names.
 
+use std::ops::RangeInclusive;
+
 use crate::end_of_season::is_regenerated_at_rollover;
 use crate::game::Game;
 use domain::league::{Fixture, League, MatchResult};
 use domain::news::NewsArticle;
 
 /// The squad and individual morale effects of a recognised press answer.
+#[derive(Clone)]
 pub struct PressReaction {
-    squad: Option<std::ops::RangeInclusive<i16>>,
-    player: std::ops::RangeInclusive<i16>,
+    squad: Option<RangeInclusive<i16>>,
+    player: RangeInclusive<i16>,
 }
 
 impl PressReaction {
+    const ANSWERS: &[(&[&str], Self)] = &[
+        (
+            &[
+                "humble",
+                "fair",
+                "positive",
+                "focused",
+                "grateful",
+                "patience",
+                "appreciate",
+                "understand",
+            ],
+            Self::new(Some(1..=3), 0..=3),
+        ),
+        (
+            &["confident", "ambitious", "shared"],
+            Self::new(Some(2..=5), 0..=3),
+        ),
+        (&["defiant", "frustrated"], Self::new(Some(-2..=2), 0..=3)),
+        (&["curt", "evasive"], Self::new(Some(-3..=0), 0..=3)),
+        (
+            &["accept", "detailed", "apologize"],
+            Self::new(Some(0..=2), 0..=3),
+        ),
+        (&["deflect"], Self::new(Some(-1..=1), -2..=1)),
+        (&["praise"], Self::new(Some(3..=6), 4..=8)),
+        (&["demanding"], Self::new(Some(-2..=3), -3..=4)),
+        (&["brief"], Self::new(None, 0..=3)),
+    ];
+
+    const fn new(squad: Option<RangeInclusive<i16>>, player: RangeInclusive<i16>) -> Self {
+        Self { squad, player }
+    }
+
+    /// Advertise these exact spellings to callers submitting conference answers.
+    pub fn response_ids() -> impl Iterator<Item = &'static str> {
+        Self::ANSWERS
+            .iter()
+            .flat_map(|(ids, _)| ids.iter().copied())
+    }
+
     /// Resolve every response ID before applying any effects so one unknown answer
     /// can still cancel the whole conference.
     pub fn for_answer(response_id: &str) -> Result<Self, &'static str> {
-        let squad = match response_id {
-            "humble" | "fair" | "positive" | "focused" | "grateful" | "patience" | "appreciate"
-            | "understand" => Some(1..=3),
-            "confident" | "ambitious" | "shared" => Some(2..=5),
-            "defiant" | "frustrated" => Some(-2..=2),
-            "curt" | "evasive" => Some(-3..=0),
-            "accept" | "detailed" | "apologize" => Some(0..=2),
-            "deflect" => Some(-1..=1),
-            "praise" => Some(3..=6),
-            "demanding" => Some(-2..=3),
-            "brief" => None,
-            _ => return Err("be.error.liveMatch.unknownPressAnswer"),
-        };
-        let player = match response_id {
-            "praise" => 4..=8,
-            "demanding" => -3..=4,
-            "deflect" => -2..=1,
-            _ => 0..=3,
-        };
-        Ok(Self { squad, player })
+        Self::ANSWERS
+            .iter()
+            .find(|(ids, _)| ids.contains(&response_id))
+            .map(|(_, reaction)| reaction.clone())
+            .ok_or("be.error.liveMatch.unknownPressAnswer")
     }
 
     /// `brief` gives zero without a draw, preserving the seeded sequence for later
