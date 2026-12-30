@@ -5,6 +5,8 @@
 //! Every field is `#[serde(default)]`, so a save written before a field existed still loads.
 //! Persistence is the `game_meta.board_json` column, not Game JSON.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 /// The board state of one career.
@@ -24,6 +26,14 @@ pub struct BoardState {
     pub forecasts: Vec<ClubEditionForecast>,
     #[serde(default)]
     pub mandates: Vec<SeasonMandate>,
+    /// The day from which this save's cash journal is known to hold what its clubs earn. None for
+    /// a career whose journal has held it since the career began; a save made before this was
+    /// recorded takes the day it is first loaded (`board_state::adopt`).
+    #[serde(default)]
+    pub income_history_from: Option<String>,
+    /// For each club, the league season whose end last set its wage budget.
+    #[serde(default)]
+    pub wage_budgets_judged: BTreeMap<String, u32>,
 }
 
 fn first_stint_id() -> u64 {
@@ -38,6 +48,8 @@ impl Default for BoardState {
             stints: Vec::new(),
             forecasts: Vec::new(),
             mandates: Vec::new(),
+            income_history_from: None,
+            wage_budgets_judged: BTreeMap::new(),
         }
     }
 }
@@ -398,6 +410,8 @@ mod tests {
     fn a_board_state_survives_a_json_round_trip() {
         let state = BoardState {
             adoption_version: 1,
+            income_history_from: Some("2027-05-24".into()),
+            wage_budgets_judged: [("c1".to_string(), 2026)].into(),
             next_stint_id: 9,
             stints: vec![Stint {
                 id: 8,

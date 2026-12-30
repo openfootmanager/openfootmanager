@@ -20,18 +20,23 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
 }));
 vi.mock("../../services/reportService", () => ({
   collectDiagnostics: () => collectDiagnostics(),
-  exportReportBundle: (path: string, reportText: string, includeSave: boolean) =>
-    exportReportBundle(path, reportText, includeSave),
+  exportReportBundle: (
+    snapshotId: string,
+    path: string,
+    reportText: string,
+    includeSave: boolean,
+  ) => exportReportBundle(snapshotId, path, reportText, includeSave),
   suggestedReportFileName: () => suggestedReportFileName(),
-  discardPreparedReport: () => discardPreparedReport(),
+  discardPreparedReport: (snapshotId: string | null) => discardPreparedReport(snapshotId),
   redactReportFields: (values: string[]) => redactReportFields(values),
   reportUploadAvailable: () => reportUploadAvailable(),
   uploadReportBundle: (
+    snapshotId: string,
     reportText: string,
     fields: unknown,
     includeSave: boolean,
     consent: boolean,
-  ) => uploadReportBundle(reportText, fields, includeSave, consent),
+  ) => uploadReportBundle(snapshotId, reportText, fields, includeSave, consent),
 }));
 vi.mock("../../lib/logger", () => ({
   logError: (message: string) => logError(message),
@@ -46,8 +51,10 @@ vi.mock("react-i18next", () => ({
 import { useGameStore } from "../../store/gameStore";
 import { useSettingsStore } from "../../store/settingsStore";
 import { ReportBugModal } from "./ReportBugModal";
+import { formatBytes } from "./ReportBugModal.helpers";
 
 const DIAGNOSTICS = {
+  snapshot_id: "snap-1",
   app_version: "0.3.0",
   channel: "nightly",
   commit: "abc1234",
@@ -64,6 +71,9 @@ const DIAGNOSTICS = {
     { name: "app.2026-09-28.log", bytes: 1024 * 1024 },
   ],
   save_bytes: 12 * 1024 * 1024,
+  unreadable_records: [],
+  diagnostics_bytes: 2_000,
+  crash_record_bytes: null,
 };
 
 const SUMMARY = {
@@ -151,6 +161,7 @@ describe("ReportBugModal", () => {
     fireEvent.click(screen.getByRole("button", { name: "reportBug.saveAndOpen" }));
     await waitFor(() => expect(exportReportBundle).toHaveBeenCalled());
     expect(exportReportBundle).toHaveBeenCalledWith(
+      "snap-1",
       "/home/x/ofm-report.zip",
       expect.stringContaining("It froze"),
       false,
@@ -204,6 +215,7 @@ describe("ReportBugModal", () => {
 
     await waitFor(() =>
       expect(exportReportBundle).toHaveBeenCalledWith(
+        "snap-1",
         "/home/x/ofm-report.zip",
         expect.stringContaining("It froze"),
         true,
@@ -346,6 +358,7 @@ describe("ReportBugModal", () => {
     await waitFor(() => expect(openUrl).toHaveBeenCalled());
 
     expect(exportReportBundle).toHaveBeenCalledWith(
+      "snap-1",
       "/home/x/ofm-report.zip",
       expect.stringContaining("argentina-1962@1.2.0"),
       false,
@@ -441,6 +454,27 @@ describe("ReportBugModal", () => {
     expect(screen.getByText("2.4 MB")).toBeInTheDocument();
     // And the save, which is only offered because a career is open.
     expect(screen.getByText("12 MB")).toBeInTheDocument();
+  });
+
+  /**
+   * Given a description that names a file in the player's home folder, in an accented script
+   * When the preview sizes what the player wrote
+   * Then the size is of the text as the bundle packs it: redacted, and counted in UTF-8 bytes
+   */
+  it("sizes what the player wrote as the bundle packs it", async () => {
+    render(<ReportBugModal onClose={vi.fn()} />);
+    fillRequired();
+    fireEvent.change(screen.getByLabelText(/reportBug\.whatHappened/), {
+      target: { value: "Froze loading /home/alice/saves/División.db" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "reportBug.review" }));
+    await screen.findByRole("heading", { name: "reportBug.previewTitle" });
+
+    await waitFor(() => expect(redactReportFields).toHaveBeenCalled());
+    const sent = String((redactReportFields.mock.calls[0]?.[0] as string[] | undefined)?.[0]);
+    expect(sent).toContain("/home/alice/saves/División.db");
+    const packed = new TextEncoder().encode(sent.replace("/home/alice", "~")).length;
+    expect(await screen.findByText(formatBytes(packed, "en"))).toBeInTheDocument();
   });
 
   it("shows no save size when there is no career to attach", async () => {
@@ -633,6 +667,7 @@ describe("ReportBugModal with a server to send to", () => {
 
     expect(await screen.findByRole("heading", { name: "reportBug.sentTitle" })).toBeInTheDocument();
     expect(uploadReportBundle).toHaveBeenCalledWith(
+      "snap-1",
       expect.stringContaining("It froze"),
       expect.objectContaining({ what_happened: "It froze", frequency: "everyTime" }),
       false,
@@ -730,8 +765,18 @@ describe("ReportBugModal with a server to send to", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "reportBug.saveAndOpenInstead" }));
     await screen.findByRole("heading", { name: "reportBug.doneTitle" });
-    expect(exportReportBundle).toHaveBeenCalled();
-    expect(openUrl).toHaveBeenCalled();
+    // The failed upload must not cost the player what they typed: the fallback carries it to the
+    // file and the form both.
+    expect(exportReportBundle).toHaveBeenCalledWith(
+      "snap-1",
+      "/home/x/ofm-report.zip",
+      expect.stringContaining("It froze"),
+      false,
+    );
+    expect(openUrl).toHaveBeenCalledTimes(1);
+    const form = new URL(String(openUrl.mock.calls[0]?.[0])).searchParams;
+    expect(form.get("what-happened")).toBe("It froze");
+    expect(form.get("expected-behavior")).toBe("It should start");
   });
 
   /**
@@ -765,7 +810,8 @@ describe("ReportBugModal with a server to send to", () => {
   /**
    * Given a dialog that has been used
    * When it is closed
-   * Then the backend is told to discard the held build, which may contain the save
+   * Then the backend is told to discard the held build, which may contain the save, and the
+   *      preview this dialog showed, by its id
    */
   it("asks the backend to discard the held build when it goes away", async () => {
     discardPreparedReport.mockReset().mockResolvedValue(undefined);
@@ -775,6 +821,7 @@ describe("ReportBugModal with a server to send to", () => {
     cleanup();
 
     expect(discardPreparedReport).toHaveBeenCalledTimes(1);
+    expect(discardPreparedReport).toHaveBeenCalledWith("snap-1");
   });
 
   /**
@@ -864,6 +911,7 @@ describe("ReportBugModal with a server to send to", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("reportBug.tooLargeUntickSave");
     expect(uploadReportBundle).toHaveBeenCalledTimes(1);
     expect(uploadReportBundle).toHaveBeenCalledWith(
+      "snap-1",
       expect.any(String),
       expect.anything(),
       true,

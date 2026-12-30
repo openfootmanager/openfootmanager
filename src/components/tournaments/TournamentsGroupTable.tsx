@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 
-import { byTablePosition } from "./TournamentsTab.helpers";
+import { sortedStandings } from "../../lib/standings";
 import type { TournamentsTeamLookup } from "./teamLookup";
 import type { LeagueData } from "../../store/gameStore";
 
@@ -21,7 +21,7 @@ interface TournamentsGroupTableProps {
 export default function TournamentsGroupTable({ group, teams }: TournamentsGroupTableProps) {
   const { t } = useTranslation();
   const { userTeamId, isClubTeam, resolveTeamName, onSelectTeam } = teams;
-  const groupStandings = [...group.standings].sort(byTablePosition);
+  const groupStandings = sortedStandings(group.standings);
 
   return (
     <div data-testid={`tournaments-group-${group.id}`}>

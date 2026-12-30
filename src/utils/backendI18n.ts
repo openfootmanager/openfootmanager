@@ -133,6 +133,11 @@ export function resolveBackendError(error: unknown): string {
   const message = extractErrorMessage(error).trim();
   if (!message) return "";
   const parsed = parseBackendMessage(message);
+  if (parsed.key === "be.error.package.invalidEntity" && parsed.params?.suggestion) {
+    const issue = i18n.t(parsed.key, parsed.params);
+    const hint = i18n.t("be.warning.package.unknownFieldSuggestion", parsed.params);
+    return `[${parsed.params.file}] ${issue} ${hint}`;
+  }
   return resolve(parsed.key, parsed.fallback, resolveParamValues(parsed.params, "exact"));
 }
 
@@ -170,7 +175,9 @@ const MONEY_PARAM_KEYS = new Set([
   "cost",
   "fee",
   "grossRevenue",
+  "incomeSupports",
   "netIncome",
+  "previousWageBudget",
   "transferBudgetReduction",
   "wage",
   "wageBudget",

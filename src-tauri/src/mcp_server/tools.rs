@@ -584,6 +584,41 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
         "Get end-of-season awards",
         tools_impl::season::season_get_awards
     );
+    custom_tool!(
+        "season_get_league_awards",
+        "Get the award winners recorded for one league's finished season",
+        build_schema(
+            &[
+                (
+                    "competition_id",
+                    "string",
+                    "The league's id. An id with no awards that season is answered with the ids that have some"
+                ),
+                (
+                    "season",
+                    "integer",
+                    "The league's own season, as recorded when it finished"
+                )
+            ],
+            &["competition_id", "season"]
+        ),
+        ctx,
+        args,
+        {
+            let competition_id = match require_string_param(args, "competition_id") {
+                Ok(v) => v,
+                Err(e) => return Ok(e),
+            };
+            let season = match require_u32_param(args, "season") {
+                Ok(v) => v,
+                Err(e) => return Ok(e),
+            };
+            match tools_impl::season::season_get_league_awards(ctx, competition_id, season) {
+                Ok(value) => Ok(success(value)),
+                Err(e) => Ok(err_result(&e)),
+            }
+        }
+    );
     real_tool!("jobs_available", "List available job openings. Employed managers see only clubs that are a step up in reputation.", tools_impl::season::jobs_available);
     real_tool!(
         "game_exit",
@@ -595,7 +630,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
 
     id_tool!(
         "info_player_profile",
-        "Player card. What it shows depends on what your club knows: your own players in full, a rival in your division by rating and attributes, a scouted player as the scout reported him, anyone else by identity only",
+        "Player card and your club's resumed transfer feedback (offer ID, round, mood, tension and patience). Player details depend on what your club knows: your own players in full, a rival in your division by rating and attributes, a scouted player as the scout reported him, anyone else by identity only",
         player_id_schema(),
         player_id,
         tools_impl::info::info_player_profile
@@ -1931,9 +1966,9 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     );
 
     // match_press_conference — derives team/score from game state to prevent fabrication
-    custom_tool!("match_press_conference", "Submit press conference answers after a match (team and score derived from game state)",
+    custom_tool!("match_press_conference", "Submit press conference answers after a match, once per match (team and score derived from game state)",
         build_schema(&[
-            ("answers_json", "string", "JSON array of answer objects with question_id, response_id, response_text, and optionally player_id"),
+            ("answers_json", "string", "JSON array of answer objects, one per question, with question_id, response_id, response_text, and optionally player_id"),
         ], &["answers_json"]),
         ctx, args, {
             let answers_json = match require_string_param(args, "answers_json") { Ok(v) => v, Err(e) => return Ok(e) };
@@ -2017,7 +2052,7 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
         ),
         (
             "info_player_profile",
-            "Player card, limited to what your club knows about the player",
+            "Player card limited to what your club knows, with resumed transfer feedback for your negotiations",
             "Information",
         ),
         (
@@ -2276,6 +2311,11 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
             "Season",
         ),
         ("season_get_awards", "Get end-of-season awards", "Season"),
+        (
+            "season_get_league_awards",
+            "Get the award winners recorded for one league's finished season",
+            "Season",
+        ),
         (
             "season_board_expectation",
             "The board's target for your league season (place or points), your progress, whether \

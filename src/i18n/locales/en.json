@@ -19,6 +19,8 @@
     "importedDescription": "Imported world database",
     "importedPackageDescription": "Imported world package",
     "loadGameFailed": "Couldn't load the save: {{error}}",
+    "loadSavesFailed": "Couldn't list your saves: {{error}}",
+    "unreadSaves": "These save files couldn't be read just now, so they aren't in this list. Nothing was changed. Close any other program using them, or free some disk space, then open this list again. Files: {{files}}",
     "invalidWorldDb": "Invalid world database file: {{error}}",
     "failedStartGame": "Failed to start game: {{error}}",
     "openDiscord": "Open Discord community",
@@ -3033,7 +3035,8 @@
         "playerAlreadySubstitutedOff": "Player has already been substituted off",
         "playerNotOnBench": "Player not on bench",
         "playerNotInStartingXi": "Player not in starting XI",
-        "pressConferenceAlreadyHeld": "You have already held a press conference today",
+        "pressConferenceAlreadyHeld": "You have already held a press conference about this match",
+        "pressQuestionAnsweredTwice": "Each press conference question can be answered only once",
         "noCompletedMatch": "No completed match found for your team"
       },
       "teamTalk": {
@@ -3387,6 +3390,10 @@
         "subject": "Board Review — Financial Pressure",
         "bodyWarning": "The board remains concerned about the club's finances. Confidence in your management has fallen by {{penalty}} points this week.\n\nYou need to improve the wage position and short-term cash outlook before patience wears thinner.",
         "bodyCritical": "The board has reviewed the club's worsening financial position and confidence in your management has fallen by {{penalty}} points this week.\n\nCash reserves and wage commitments are now in a critical state. Immediate corrective action is expected."
+      },
+      "wageBudgetTrimmed": {
+        "subject": "Board Review — Wage Budget Revised",
+        "body": "The club's income over the past year supports a wage budget of {{incomeSupports}} a week. The board has revised the club's wage budget from {{previousWageBudget}} to {{wageBudget}} a week. It will lower the budget by no more than a tenth each season until the wage budget is in line with what the club earns."
       },
       "financeLevers": {
         "subject": "Recovery options are open to the club",
@@ -4110,7 +4117,10 @@
         "freeAgentFieldIgnored": "Player \"{{id}}\" has no club, so is a free agent with no contract: \"{{field}}\" is ignored. Give the player a club to use it, or remove the field.",
         "repeatedNamePool": "The name pool for {{country}} was already given in {{first}}; this file's pool replaces it. Keep one of them, or give them different countries.",
         "patchClubRefsUnverified": "This patch names clubs it does not define. Alone, it cannot tell the clubs of its base database from mistakes, so they were not checked here. The game checks them when the patch is stacked on its base.",
-        "namePoolIncomplete": "The name pool for {{country}} has first names but no surnames, or surnames but no first names, so it is not used: players from {{country}} get the game's own names. Give it both."
+        "namePoolIncomplete": "The name pool for {{country}} has first names but no surnames, or surnames but no first names, so it is not used: players from {{country}} get the game's own names. Give it both.",
+        "fieldOutsideItems": "The game ignores \"{{field}}\" outside \"items\". If it belongs to an entry, move it into that entry.",
+        "unknownField": "The game does not know the field \"{{field}}\", so it ignores it. Correct its name or remove it. Entries affected: {{entities}}.",
+        "unknownFieldSuggestion": "The game does not know the field \"{{field}}\", so it ignores it. Did you mean \"{{suggestion}}\"? Entries affected: {{entities}}."
       }
     }
   },
@@ -4700,6 +4710,8 @@
     "describeTitle": "Report a bug",
     "describeIntro": "Tell us what went wrong. Your logs and game details come along automatically. You will see the full list before anything is saved.",
     "previewTitle": "What gets sent",
+    "previewFailed": "Part of this preview could not be read, so it is not complete. Try again.",
+    "previewReading": "Reading what will be sent…",
     "previewIntro": "Everything below, and nothing else. Nothing leaves this machine until you choose where to save it.",
     "doneTitle": "Report saved",
     "doneIntro": "The bug form is open in your browser with your answers already filled in.",
@@ -4723,6 +4735,10 @@
     "itemSetup": "Your setup",
     "itemLogs": "Your recent log files",
     "itemLogsDesc": "Your home folder and user name are removed before saving, along with your computer name where the system reports it.",
+    "detailScreen": "Screen",
+    "detailLogFolder": "Log folder",
+    "detailUnreadableRecords": "Save records that could not be read (location only)",
+    "sizeLabel": "Size",
     "itemCrash": "A crash from your last session",
     "itemCrashDesc": "Included because something crashed during your last session.",
     "optionalHeading": "Add if you want to — off by default",

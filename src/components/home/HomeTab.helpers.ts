@@ -6,6 +6,7 @@ import {
 } from "../../lib/helpers";
 import type { TFunction } from "i18next";
 import { hasCompetitiveStandings } from "../../lib/seasonContext";
+import { sortedStandings } from "../../lib/standings";
 import type {
   FixtureData,
   GameStateData,
@@ -61,25 +62,9 @@ export interface HomeRecentResult {
   resultCode: "W" | "D" | "L";
 }
 
-function getStandingPosition(league: LeagueData, teamId: string): number | null {
-  // Tiebreak matches the standings table (points → goal difference → goals
-  // for) so the opponent's position shown here can't disagree with it.
-  const sortedStandings = [...league.standings].sort((leftEntry, rightEntry) => {
-    return (
-      rightEntry.points - leftEntry.points ||
-      rightEntry.goals_for -
-        rightEntry.goals_against -
-        (leftEntry.goals_for - leftEntry.goals_against) ||
-      rightEntry.goals_for - leftEntry.goals_for
-    );
-  });
-  const standingIndex = sortedStandings.findIndex((entry) => entry.team_id === teamId);
-
-  if (standingIndex === -1) {
-    return null;
-  }
-
-  return standingIndex + 1;
+export function getStandingPosition(league: LeagueData, teamId: string): number | null {
+  const index = sortedStandings(league.standings).findIndex((entry) => entry.team_id === teamId);
+  return index === -1 ? null : index + 1;
 }
 
 export function getNextOpponentWidgetData(

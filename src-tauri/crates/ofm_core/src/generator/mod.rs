@@ -13,6 +13,7 @@ mod schema_fields;
 mod staff_bell;
 mod staff_market;
 mod staff_wages;
+mod unknown_fields;
 pub mod world_io;
 mod youth;
 

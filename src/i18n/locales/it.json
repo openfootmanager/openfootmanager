@@ -19,6 +19,8 @@
     "importedDescription": "Database del mondo importato",
     "importedPackageDescription": "Pacchetto mondo importato",
     "loadGameFailed": "Impossibile caricare il salvataggio: {{error}}",
+    "loadSavesFailed": "Impossibile elencare i tuoi salvataggi: {{error}}",
+    "unreadSaves": "Al momento non è stato possibile leggere questi file di salvataggio, quindi non sono in questo elenco. Nulla è stato modificato. Chiudi qualsiasi altro programma che li stia usando, o libera spazio su disco, poi riapri questo elenco. File: {{files}}",
     "invalidWorldDb": "File di database del mondo non valido: {{error}}",
     "failedStartGame": "Impossibile avviare il gioco: {{error}}",
     "openDiscord": "Apri la comunità Discord",
@@ -2998,7 +3000,8 @@
         "playerAlreadySubstitutedOff": "Quel giocatore è già stato sostituito",
         "playerNotOnBench": "Il giocatore non è in panchina",
         "playerNotInStartingXi": "Il giocatore non è nell'undici titolare",
-        "pressConferenceAlreadyHeld": "Hai già tenuto una conferenza stampa oggi",
+        "pressConferenceAlreadyHeld": "Hai già tenuto una conferenza stampa su questa partita",
+        "pressQuestionAnsweredTwice": "A ogni domanda della conferenza stampa si può rispondere una sola volta",
         "noCompletedMatch": "Nessuna partita disputata trovata per la tua squadra"
       },
       "teamTalk": {
@@ -3409,6 +3412,10 @@
         "subject": "Consiglio — Pressione finanziaria",
         "bodyWarning": "Il consiglio resta preoccupato per la situazione finanziaria del club. La fiducia nel tuo operato è scesa di {{penalty}} punti questa settimana.\n\nDevi migliorare la situazione salariale e la liquidità a breve termine prima che la pazienza si assottigli ulteriormente.",
         "bodyCritical": "Il consiglio ha riesaminato il peggioramento della situazione finanziaria del club e la fiducia nel tuo operato è scesa di {{penalty}} punti questa settimana.\n\nLiquidità e impegni salariali sono ormai in stato critico. Ci si aspetta un intervento immediato."
+      },
+      "wageBudgetTrimmed": {
+        "subject": "Consiglio — Budget stipendi rivisto",
+        "body": "Le entrate del club nell'ultimo anno sostengono un budget stipendi di {{incomeSupports}} a settimana. Il consiglio ha quindi rivisto il budget stipendi del club da {{previousWageBudget}} a {{wageBudget}} a settimana e lo ridurrà al massimo di un decimo a stagione, finché il budget stipendi non sarà in linea con le entrate del club."
       },
       "financeLevers": {
         "subject": "Si aprono opzioni di recupero per il club",
@@ -4110,7 +4117,10 @@
         "freeAgentFieldIgnored": "Il giocatore «{{id}}» non ha un club, quindi è svincolato e senza contratto: «{{field}}» viene ignorato. Assegnagli un club per usarlo, oppure rimuovi il campo.",
         "repeatedNamePool": "Il gruppo di nomi di {{country}} è già stato dato in {{first}}; quello di questo file lo sostituisce. Tieni solo uno dei due, oppure assegnali a paesi diversi.",
         "patchClubRefsUnverified": "Questa patch cita club che non definisce. Da sola non può distinguere i club del suo database di base dagli errori, quindi qui non sono stati controllati. Il gioco li controlla quando la patch viene impilata sulla sua base.",
-        "namePoolIncomplete": "Il gruppo di nomi di {{country}} ha nomi ma non cognomi, o cognomi ma non nomi, quindi non viene usato: i giocatori di {{country}} ricevono i nomi del gioco. Dagli entrambi."
+        "namePoolIncomplete": "Il gruppo di nomi di {{country}} ha nomi ma non cognomi, o cognomi ma non nomi, quindi non viene usato: i giocatori di {{country}} ricevono i nomi del gioco. Dagli entrambi.",
+        "fieldOutsideItems": "Il gioco ignora «{{field}}» al di fuori di «items». Se il campo appartiene a una voce, spostalo al suo interno.",
+        "unknownField": "Il gioco non conosce il campo «{{field}}», quindi lo ignora. Correggi il nome oppure rimuovi il campo. Voci interessate: {{entities}}.",
+        "unknownFieldSuggestion": "Il gioco non conosce il campo «{{field}}», quindi lo ignora. Intendevi «{{suggestion}}»? Voci interessate: {{entities}}."
       }
     }
   },
@@ -4700,6 +4710,8 @@
     "describeTitle": "Segnala un bug",
     "describeIntro": "Raccontaci cosa è andato storto. I tuoi log e i dati della partita seguono in automatico. Vedrai l'elenco completo prima che venga salvato qualsiasi cosa.",
     "previewTitle": "Cosa viene inviato",
+    "previewFailed": "Non è stato possibile leggere parte di questa anteprima, quindi è incompleta. Riprova.",
+    "previewReading": "Lettura di ciò che verrà inviato…",
     "previewIntro": "Tutto quello che segue, e nient'altro. Niente lascia questo computer finché non scegli dove salvarlo.",
     "doneTitle": "Segnalazione salvata",
     "doneIntro": "Il modulo dei bug è aperto nel browser con le tue risposte già compilate.",
@@ -4723,6 +4735,10 @@
     "itemSetup": "La tua configurazione",
     "itemLogs": "I tuoi log recenti",
     "itemLogsDesc": "La tua cartella personale e il tuo nome utente vengono rimossi prima del salvataggio, insieme al nome del computer quando il sistema lo comunica.",
+    "detailScreen": "Schermo",
+    "detailLogFolder": "Cartella dei log",
+    "detailUnreadableRecords": "Record del salvataggio non leggibili (solo la posizione)",
+    "sizeLabel": "Dimensione",
     "itemCrash": "Un crash della tua ultima sessione",
     "itemCrashDesc": "Incluso perché qualcosa si è bloccato durante la tua ultima sessione.",
     "optionalHeading": "Aggiungi se vuoi — disattivato di default",

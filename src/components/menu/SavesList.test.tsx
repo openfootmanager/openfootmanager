@@ -30,11 +30,12 @@ function save(overrides: Partial<{ id: string; name: string }> = {}) {
 function renderList(
   saves: ReturnType<typeof save>[],
   confirmDeleteId: string | null = null,
-  options: { isLoading?: boolean; loadingSaveId?: string | null } = {},
+  options: { isLoading?: boolean; loadingSaveId?: string | null; unreadFiles?: string[] } = {},
 ) {
   render(
     <SavesList
       saves={saves}
+      unreadFiles={options.unreadFiles}
       isLoading={options.isLoading ?? false}
       loadingSaveId={options.loadingSaveId}
       confirmDeleteId={confirmDeleteId}
@@ -49,6 +50,45 @@ function renderList(
 describe("SavesList", () => {
   beforeEach(async () => {
     await i18n.changeLanguage("en");
+  });
+
+  /**
+   * Given a listing that read two careers and could not read a third file just now
+   * When the list is shown
+   * Then the careers are listed and the unread file is named beside them (#1640)
+   */
+  it("names the save files it could not read beside the careers it lists", () => {
+    renderList([save()], null, { unreadFiles: ["charlie.db"] });
+
+    expect(screen.getByText("Old Save")).toBeInTheDocument();
+    expect(screen.getByText(/couldn't be read/)).toHaveTextContent("charlie.db");
+  });
+
+  /**
+   * Given a listing that could read none of the save files
+   * When the list is shown
+   * Then the files are named, and the list does not say there are no saves (#1640)
+   */
+  /**
+   * Given a listing that could not read files with long names
+   * When the notice is shown
+   * Then the instruction comes before the names, so a long list can never push it out of view,
+   *      and the text may break anywhere rather than overflow the box (#1640)
+   */
+  it("puts the instruction before the unread file names, which may wrap", () => {
+    renderList([], null, { unreadFiles: ["a".repeat(80) + ".db"] });
+
+    const notice = screen.getByText(/couldn't be read/);
+    const text = notice.textContent ?? "";
+    expect(text.indexOf("open this list again")).toBeLessThan(text.indexOf("aaaa"));
+    expect(notice).toHaveClass("min-w-0", "wrap-anywhere");
+  });
+
+  it("names the unread files instead of saying there are no saves", () => {
+    renderList([], null, { unreadFiles: ["alpha.db", "bravo.db"] });
+
+    expect(screen.getByText(/couldn't be read/)).toHaveTextContent("alpha.db, bravo.db");
+    expect(screen.queryByText(i18n.t("menu.noSaves"))).toBeNull();
   });
 
   it("resolves a save name the game generated as a translation key", () => {

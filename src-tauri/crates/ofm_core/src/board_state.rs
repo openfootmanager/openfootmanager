@@ -13,9 +13,11 @@ use domain::board::{BoardPressure, BoardState, PressureCause, Stint};
 /// manager now. Steps are cumulative; each later one is a constant below this one and a branch
 /// in [`adopt`].
 pub(crate) const ADOPTION_STEP_STINTS: u32 = 1;
+/// The step that records where a loaded save's income history starts.
+const ADOPTION_STEP_INCOME_HISTORY: u32 = 2;
 
 /// The step a game made now starts at: nothing to adopt.
-pub(crate) const CURRENT_ADOPTION_VERSION: u32 = ADOPTION_STEP_STINTS;
+pub(crate) const CURRENT_ADOPTION_VERSION: u32 = ADOPTION_STEP_INCOME_HISTORY;
 
 /// Opens a stint for `manager_id` at `club_id`, taking effect `on` (`YYYY-MM-DD`), and writes its
 /// id on the manager's open career entry at that club. Returns the id.
@@ -220,6 +222,14 @@ pub fn adopt(game: &mut Game) -> bool {
     if game.board.adoption_version < ADOPTION_STEP_STINTS {
         open_missing_stints(game);
         game.board.adoption_version = ADOPTION_STEP_STINTS;
+        changed = true;
+    }
+    if game.board.adoption_version < ADOPTION_STEP_INCOME_HISTORY {
+        // A journal backfilled from the old ledgers holds no gates and no sponsor money, and one
+        // an earlier build backfilled is not told apart from a complete one: take today.
+        game.board.income_history_from =
+            Some(game.clock.current_date.format("%Y-%m-%d").to_string());
+        game.board.adoption_version = ADOPTION_STEP_INCOME_HISTORY;
         changed = true;
     }
     changed
@@ -528,7 +538,7 @@ mod tests {
         let changed = adopt(&mut game);
 
         assert!(changed);
-        assert_eq!(game.board.adoption_version, ADOPTION_STEP_STINTS);
+        assert_eq!(game.board.adoption_version, CURRENT_ADOPTION_VERSION);
         assert_eq!(game.board.stints.len(), 2);
         assert_eq!(stint_of(&game, "mgr", "user").started_on, "2026-07-01");
         assert_eq!(
@@ -852,5 +862,34 @@ mod tests {
 
         let kept: Vec<u64> = game.board.stints.iter().map(|stint| stint.id).collect();
         assert_eq!(kept, vec![1, 2]);
+    }
+
+    /// Given a career saved before the start of its income history was recorded
+    /// When it is loaded and adopted
+    /// Then the history is reliable from the day of that load, and the game is saved again
+    #[test]
+    fn adoption_marks_where_a_loaded_saves_income_history_starts() {
+        let mut game = game_with_clubs(&["club-a"]);
+        game.board.adoption_version = ADOPTION_STEP_STINTS;
+
+        let changed = adopt(&mut game);
+
+        assert!(changed);
+        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        assert_eq!(game.board.income_history_from, Some(today));
+        assert_eq!(game.board.adoption_version, CURRENT_ADOPTION_VERSION);
+    }
+
+    /// Given a game made now, whose journal holds everything from its first day
+    /// When it is adopted
+    /// Then no later start is recorded for its income history
+    #[test]
+    fn a_new_games_income_history_is_its_whole_career() {
+        // Not `game_with_clubs`: that resets the board to an old save's.
+        let mut game = game_with_user_at_user(vec![club_in_442("user")], vec![]);
+
+        adopt(&mut game);
+
+        assert_eq!(game.board.income_history_from, None);
     }
 }

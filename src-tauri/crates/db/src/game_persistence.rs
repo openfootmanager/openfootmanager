@@ -290,6 +290,23 @@ fn game_persistence_load_error() -> String {
     "be.error.gamePersistence.loadFailed".to_string()
 }
 
+/// Whether `error_key`, from [`GamePersistenceReader::read_game`], says the career is not in the
+/// file: no meta row, no manager, a date that is not one. Every other failure there reads as
+/// `loadFailed`, which stands as much for a SQLite read that failed as for a stored value that
+/// did not parse, so it is no verdict on the file (#1640).
+pub(crate) fn names_absent_data(error_key: &str) -> bool {
+    let without_values = |key: &str| key.split('?').next().unwrap_or_default().to_string();
+    let key = without_values(error_key);
+    [
+        game_meta_missing_error(),
+        invalid_start_date_error(),
+        invalid_game_date_error(),
+        manager_not_found_error(""),
+    ]
+    .iter()
+    .any(|absent| without_values(absent) == key)
+}
+
 impl GamePersistenceReader {
     pub fn read_game(db: &GameDatabase) -> Result<Game, String> {
         let conn = db.conn();
@@ -615,6 +632,7 @@ mod tests {
         archive.upsert_rivalry("team-1", "team-2", 84, Some(2027));
         archive.record_season_awards(HistoricalSeasonAwardsRecord {
             season: 2031,
+            competition_id: Some("league-7".to_string()),
             golden_boot: Some(HistoricalPlayerAwardWinner {
                 player_id: "player-9".to_string(),
                 player_name: "Goals McGee".to_string(),
@@ -636,6 +654,25 @@ mod tests {
                 win_rate: 72.2,
             }),
         });
+        archive
+            .departed_contenders
+            .push(domain::world_history::DepartedContender {
+                competition_id: "league-8".to_string(),
+                player_id: "player-10".to_string(),
+                player_name: "Old Timer".to_string(),
+                date_of_birth: "1990-02-03".to_string(),
+                position: domain::player::Position::Goalkeeper,
+                team_id: Some("team-2".to_string()),
+                former_team_ids: vec!["team-1".to_string()],
+                stats: domain::player::PlayerSeasonStats {
+                    appearances: 31,
+                    clean_sheets: 14,
+                    ..Default::default()
+                },
+                season: 2031,
+                left_on: "2032-05-20".to_string(),
+                players_ahead: 7,
+            });
         archive
     }
 
