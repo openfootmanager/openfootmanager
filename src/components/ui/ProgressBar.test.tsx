@@ -52,6 +52,12 @@ describe("ProgressBar", () => {
     expect(bar.className).toContain("bg-primary-500");
   });
 
+  it("does not animate its fill when the player asks for less motion", () => {
+    const { container } = render(<ProgressBar value={50} />);
+    const bar = container.querySelector("[style]") as HTMLElement;
+    expect(bar.className).toContain("motion-reduce:transition-none");
+  });
+
   it("applies sm height by default", () => {
     const { container } = render(<ProgressBar value={50} />);
     const bar = container.querySelector("[style]") as HTMLElement;
