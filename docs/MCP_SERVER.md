@@ -536,8 +536,8 @@ src-tauri/src/mcp_server/
 ### Live-match refusal
 
 A fixture scheduled for another day returns `be.error.liveMatch.fixtureNotToday`.
-If an older build already started one, `match_finish` clears that session and returns
-the same error without recording a result or ending the day. Today's match can still start.
+`match_finish` checks the date again. If the match is no longer today's, it closes it and
+returns the same error without recording a result or ending the day.
 
 While a live-match session exists, `game_save`, `time_advance`,
 `time_skip_to_match_day`, `season_advance`, and a second `match_start` are refused

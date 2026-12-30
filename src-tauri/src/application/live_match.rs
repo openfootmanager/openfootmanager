@@ -122,8 +122,8 @@ pub fn finish_observed_live_match(
             {
                 return Err("be.error.liveMatch.fixtureNotFound".to_string());
             }
-            // Like other stale sessions, a wrong-day match from an older build has already
-            // been taken. Refusing its result leaves today playable and the session slot free.
+            // In case the date or the clock moved under an open match. The session has already been
+            // taken, so refusing its result leaves today playable and the slot free.
             let played_on = game.clock.current_date.format("%Y-%m-%d").to_string();
             ensure_fixture_due_today(fixture, &played_on)?;
 

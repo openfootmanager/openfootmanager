@@ -205,7 +205,7 @@ pub fn match_finish<R: tauri::Runtime>(ctx: Arc<McpContext<R>>) -> Result<MatchF
         ofm_core::state::Career::Active,
     );
     // A refused result can still close the match, and the screens must hear of that too.
-    if was_open && !match_is_open() {
+    if finished.is_ok() || (was_open && !match_is_open()) {
         use tauri::Emitter;
         let _ = ctx.app_handle.emit("game-state-changed", ());
     }
