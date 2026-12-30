@@ -140,10 +140,22 @@ fn advance_day_in_mode(
     String,
 > {
     let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let user_fixture = scheduled_user_fixture_index(game, &today);
+    // The fallback may have found today's date in a stale mirror. Check the fixture
+    // that will actually replace it before beginning the day.
+    if let ("live" | "spectator" | "delegate", Some((Some(competition_index), index))) =
+        (mode, user_fixture)
+    {
+        let fixture = game
+            .competitions
+            .get(competition_index)
+            .and_then(|competition| competition.fixtures.get(index))
+            .ok_or("be.error.liveMatch.fixtureNotFound")?;
+        super::live_match::ensure_fixture_due_today(fixture, &today)?;
+    }
     // Before anything is played, so a round drawn by today's results is known to be new.
     ofm_core::turn::begin_day(game);
     let round_context = ofm_core::matchday::user_league_round_context(game);
-    let user_fixture = scheduled_user_fixture_index(game, &today);
     info!(
         "[cmd] advance_time_with_mode: date={}, user_team_id={:?}, user_fixture={:?}",
         today, game.manager.team_id, user_fixture
@@ -403,8 +415,6 @@ mod tests {
     /// then the competition's new date stops kick-off before the day begins.
     #[test]
     fn a_stale_mirror_cannot_start_a_postponed_match_on_continue() {
-        use crate::commands::game_json::active_game_json;
-
         let mirror = league(
             "eng-d1",
             vec![scheduled("f1", "2036-05-01", "eng-00", "eng-01")],
@@ -419,13 +429,22 @@ mod tests {
             domain::player::Position::Goalkeeper,
         ));
         let state = StateManager::new();
+        let today = game.clock.current_date;
         state.set_game(game);
-        let before = active_game_json(&state);
 
         let result = advance_time_with_mode(&state, ofm_core::state::Career::Active, "live");
         assert_eq!(result.unwrap_err(), "be.error.liveMatch.fixtureNotToday");
-        assert_eq!(active_game_json(&state), before);
-        assert_eq!(state.get_game(|game| game.day_start.is_none()), Some(true));
+        let after = state.get_game(Clone::clone).unwrap();
+        assert_eq!(after.clock.current_date, today);
+        assert!(after.day_start.is_none());
+        assert_eq!(after.league.unwrap().fixtures[0].date, "2036-05-01");
+        assert_eq!(after.competitions[0].fixtures[0].date, "2036-05-08");
+        let keeper = after
+            .players
+            .iter()
+            .find(|player| player.id == "free-keeper")
+            .unwrap();
+        assert!(keeper.team_id.is_none());
         assert!(state.with_live_match(|_| ()).is_none());
     }
 

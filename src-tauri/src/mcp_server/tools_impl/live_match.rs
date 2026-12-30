@@ -1140,9 +1140,11 @@ mod tests {
         let state = &app.ctx.state_manager;
         let before = active_game_json(state);
         let stats = app.stats();
+        // There is no fixture 1. With IDs, using the raw index would give a different error.
+        let index = if fixture.is_some() { 1 } else { 0 };
         let result = match_start(
             Arc::clone(&app.ctx),
-            0,
+            index,
             "spectator".into(),
             None,
             competition,
