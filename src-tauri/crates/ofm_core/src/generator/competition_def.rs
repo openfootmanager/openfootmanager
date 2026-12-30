@@ -357,7 +357,7 @@ pub fn validate_definitions(
     ctx: &WorldValidationContext,
 ) -> Vec<DefinitionError> {
     let mut errors = validate_entries(file, ctx);
-    detect_duplicate_tier_priorities(file, &BTreeMap::new(), &mut errors);
+    detect_duplicate_tier_priorities(file, &receiving_tables(file, None), &mut errors);
     errors
 }
 
@@ -419,6 +419,30 @@ fn validate_entries(
     errors
 }
 
+/// Before a patch meets its base, explicit club ids already identify halves.
+/// Selector membership needs the full field and must wait for resolution.
+fn receiving_tables<'a>(
+    file: &'a CompetitionDefinitionFile,
+    resolved: Option<&'a HashMap<String, Vec<String>>>,
+) -> BTreeMap<&'a str, &'a str> {
+    crate::world::ladder::receiving_divisions(
+        file.competitions
+            .iter()
+            .filter(|table| table.is_ladder_table())
+            .filter_map(|table| {
+                let clubs = match resolved {
+                    Some(fields) => fields.get(&table.id)?,
+                    None => table.participants.explicit.as_ref()?,
+                };
+                (clubs.len() >= 2).then_some((
+                    table.id.as_str(),
+                    table.country_id.as_deref(),
+                    clubs.as_slice(),
+                ))
+            }),
+    )
+}
+
 /// Two domestic league tables in one country must not share a `priority`.
 ///
 /// `priority` is what ranks one division above another, so an equal pair are
@@ -432,43 +456,27 @@ fn detect_duplicate_tier_priorities(
     divisions: &BTreeMap<&str, &str>,
     errors: &mut Vec<DefinitionError>,
 ) {
-    use std::collections::{BTreeMap, BTreeSet};
-
     // Mirror the ladder's own exclusions, or this rejects configurations the
     // game supports. Parallel regional groups at one tier feeding a central
     // league are peers on purpose: they leave the ladder as a set through their
     // berths, so they never reach the rank check and equal numbers are correct
     // for them. A berth-fed target is off the ladder for the same reason.
     let is_tier = CompetitionDefinition::is_ladder_table;
-    fn position_targets(competition: &CompetitionDefinition) -> BTreeSet<&str> {
-        competition
-            .berths
-            .iter()
-            .filter(|berth| matches!(berth.rule, BerthRule::PositionRange { .. }))
-            .map(|berth| berth.target.as_str())
-            .collect()
+    let mut berth_targets = HashSet::new();
+    for source in &file.competitions {
+        for berth in &source.berths {
+            if matches!(berth.rule, BerthRule::PositionRange { .. })
+                && !same_division(divisions, &source.id, &berth.target)
+            {
+                berth_targets.insert(berth.target.as_str());
+            }
+        }
     }
     // Only a berth into a tier makes siblings, because only those leave the
     // runtime ladder. Counting a continental cup here would excuse the very
     // shape `create_game` ships — every first division berths into the same cup
     // — so two equal-ranked divisions would be waved through as "siblings" and
     // then silently refused promotion at runtime.
-    let tier_ids: HashSet<&str> = file
-        .competitions
-        .iter()
-        .filter(|competition| is_tier(competition))
-        .map(|competition| competition.id.as_str())
-        .collect();
-    let tier_targets = |competition: &CompetitionDefinition| -> Vec<String> {
-        position_targets(competition)
-            .into_iter()
-            .filter(|target| {
-                tier_ids.contains(target) && !same_division(divisions, &competition.id, target)
-            })
-            .map(str::to_string)
-            .collect()
-    };
-    let berth_targets: HashSet<String> = file.competitions.iter().flat_map(&tier_targets).collect();
     let tiers: Vec<LadderTable<'_>> = file
         .competitions
         .iter()
@@ -817,22 +825,11 @@ pub(super) fn definition_findings(
     let mut errors = validate_entries(file, &WorldValidationContext::from_field(field));
     let mut warnings = Vec::new();
     if !errors.is_empty() {
-        detect_duplicate_tier_priorities(file, &BTreeMap::new(), &mut errors);
+        detect_duplicate_tier_priorities(file, &receiving_tables(file, None), &mut errors);
         return (errors, warnings);
     }
     let participants = resolve_definition_participants(file, field, basis);
-    let divisions = crate::world::ladder::receiving_divisions(
-        file.competitions
-            .iter()
-            .filter(|target| target.is_ladder_table() && participants[&target.id].len() >= 2)
-            .map(|target| {
-                (
-                    target.id.as_str(),
-                    target.country_id.as_deref(),
-                    participants[&target.id].as_slice(),
-                )
-            }),
-    );
+    let divisions = receiving_tables(file, Some(&participants));
     detect_duplicate_tier_priorities(file, &divisions, &mut errors);
     validate_feeder_rosters(file, &participants, &divisions, &mut errors, &mut warnings);
     for (index, competition) in file.competitions.iter().enumerate() {

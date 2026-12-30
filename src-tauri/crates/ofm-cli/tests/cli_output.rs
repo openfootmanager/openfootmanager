@@ -262,6 +262,77 @@ fn archive_of(dir: &Path) -> PathBuf {
     archive
 }
 
+fn league(dir: &Path, id: &str, priority: u32, clubs: &[&str], target: Option<&str>) {
+    use serde_json::json;
+    let mut entry = json!({
+        "schema":"competition", "id":id, "name":id, "type":"League", "scope":"Domestic",
+        "countryId":"ENG", "priority":priority, "format":{"kind":"LeagueTable"},
+        "participants":{"explicit":clubs}
+    });
+    if let Some(target) = target {
+        entry["berths"] =
+            json!([{"target":target,"rule":{"kind":"positionRange","from":1,"to":1}}]);
+    }
+    write(dir, &format!("{id}.json"), &entry.to_string());
+}
+
+fn league_base(name: &str) -> PathBuf {
+    use serde_json::json;
+    let dir = base_database(name);
+    let clubs = ["p", "q", "a", "b", "c", "d"].map(|id| {
+        json!({
+            "id":id, "name":id, "city":"City", "country":"ENG",
+            "colors":{"primary":"#000000","secondary":"#ffffff"}
+        })
+    });
+    write(
+        &dir,
+        "clubs.json",
+        &json!({"schema":"team","items":clubs}).to_string(),
+    );
+    dir
+}
+
+fn tied_feeder_patch(name: &str, closing: &[&str]) -> PathBuf {
+    let dir = patch_signing_for(name, "base-fc");
+    league(&dir, "opening", 0, &["p", "q"], None);
+    league(&dir, "closing", 1, closing, None);
+    league(&dir, "north", 2, &["a", "b"], Some("opening"));
+    league(&dir, "south", 2, &["c", "d"], Some("closing"));
+    dir
+}
+
+/// Given tied feeders to two halves listing the same base clubs in opposite orders,
+/// when the patch is packed alone, then the declared lists establish a shared division.
+#[test]
+fn tied_feeders_to_two_halves_pack_without_the_base() {
+    let patch = tied_feeder_patch("split-pack", &["q", "p"]);
+    let result = pack(&patch);
+    assert!(result.status.success(), "{}", stdout(&result));
+    assert!(patch.with_extension("ofm").is_file());
+}
+
+/// Given tied feeders to a split division whose clubs come from the base,
+/// when the patch is validated on that base, then the merge resolves every club.
+#[test]
+fn tied_feeders_to_two_halves_validate_on_the_base() {
+    let base = league_base("split-base");
+    let patch = tied_feeder_patch("split-validate", &["q", "p"]);
+    let result = validate(&patch, &[&base]);
+    assert!(result.status.success(), "{}", stdout(&result));
+    assert!(!stdout(&result).contains("patchClubRefsUnverified"));
+}
+
+/// Given tied feeders to tables with different declared clubs,
+/// when the patch is checked alone, then both feeders still need distinct priorities.
+#[test]
+fn unrelated_targets_do_not_excuse_a_tie_in_a_patch() {
+    let patch = tied_feeder_patch("unrelated-patch", &["q", "r"]);
+    let result = validate(&patch, &[]);
+    assert!(!result.status.success());
+    assert_eq!(stdout(&result).matches("duplicateTierPriority").count(), 2);
+}
+
 /// Given a patch package, and a database package
 /// When each is packed
 /// Then the patch's output carries the guidance (references are not checked by pack; use
