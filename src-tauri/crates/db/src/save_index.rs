@@ -110,20 +110,16 @@ impl SaveIndex {
     /// The competing file was just saved. A retry may have selected a file this build
     /// refuses, so carry its verdict through to the same comparison a rebuild makes.
     pub(crate) fn list_latest(&mut self, entry: &SaveEntry, saves_dir: &Path, listed_loads: bool) {
-        let Some(listed) = self.find(&entry.id) else {
+        let (Some(listed), Some(path)) =
+            (self.find(&entry.id), file_in(saves_dir, &entry.db_filename))
+        else {
             return;
         };
         let loadable = HashMap::from([
             (listed.db_filename.clone(), listed_loads),
             (entry.db_filename.clone(), true),
         ]);
-        list_most_recent_copy(
-            self,
-            &loadable,
-            entry,
-            &saves_dir.join(&entry.db_filename),
-            saves_dir,
-        );
+        list_most_recent_copy(self, &loadable, entry, &path, saves_dir);
         self.unread_files.retain(|name| *name != entry.db_filename);
     }
 
@@ -170,12 +166,40 @@ pub fn compute_checksum(path: &Path) -> Result<String, String> {
     Ok(result.iter().map(|byte| format!("{:02x}", byte)).collect())
 }
 
-/// The file `db_filename` names in `dir`, or `None` when the name reaches outside it (a path, `..`).
-/// An index is read, never trusted to point anywhere else: joining an absolute path to a folder
-/// drops the folder (#1709).
+/// The path `db_filename` names in `dir`, or `None` when it is no name of a save there: it reaches
+/// outside the folder (a path, `..`), or is not a `.db` name, as a career's own journal and the index
+/// are not. An index is read, never trusted to point anywhere else: joining an absolute path to a
+/// folder drops the folder (#1709).
 pub(crate) fn file_in(dir: &Path, db_filename: &str) -> Option<PathBuf> {
     let name = Path::new(db_filename);
-    (name.file_name() == Some(name.as_os_str())).then(|| dir.join(name))
+    let is_a_save_name = name.file_name() == Some(name.as_os_str())
+        && db_filename.ends_with(".db")
+        // On Windows a colon names a stream inside another file.
+        && !(cfg!(windows) && db_filename.contains(':'));
+    is_a_save_name.then(|| dir.join(name))
+}
+
+/// What an index entry's file name stands for in the saves folder.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum NamedFile {
+    /// A regular file. Also one that cannot be examined just now: opening it says why.
+    Save(PathBuf),
+    /// Nothing is there: a save can be written.
+    Free(PathBuf),
+    /// Nothing the game may open, write or delete: a name outside the folder, one no save has, or a
+    /// link or a folder, which the game never puts there.
+    NotASave,
+}
+
+pub(crate) fn named_file(dir: &Path, db_filename: &str) -> NamedFile {
+    let Some(path) = file_in(dir, db_filename) else {
+        return NamedFile::NotASave;
+    };
+    match fs::symlink_metadata(&path) {
+        Ok(metadata) if !metadata.is_file() => NamedFile::NotASave,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => NamedFile::Free(path),
+        _ => NamedFile::Save(path),
+    }
 }
 
 /// Load save index from a JSON file. Returns None if the file doesn't exist.
@@ -724,7 +748,14 @@ fn list_most_recent_copy_weighing(
         return;
     };
     let listed = &index.saves[at];
-    let listed_path = saves_dir.join(&listed.db_filename);
+    // A listed name that is no save of the folder has nothing to weigh, and is not looked up.
+    let listed_path = match named_file(saves_dir, &listed.db_filename) {
+        NamedFile::Save(path) | NamedFile::Free(path) => path,
+        NamedFile::NotASave => {
+            index.saves[at] = entry.clone();
+            return;
+        }
+    };
     // A copy this build can load beats one it cannot, whatever their dates: a newer-format copy
     // left by a newer build must not hide a playable one (#1492). Between two copies alike in
     // that, the one saved more recently has the player's progress.

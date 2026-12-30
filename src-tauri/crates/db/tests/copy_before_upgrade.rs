@@ -388,7 +388,7 @@ fn deleting_a_career_deletes_its_own_copies() {
     assert_eq!(manager.bytes_kept_from_before_upgrades(SAVE_ID), None);
 }
 
-/// Given a career whose file cannot be deleted
+/// Given a career that cannot be taken off the list
 /// When the player deletes it
 /// Then the delete fails and the copy stays.
 #[test]
@@ -396,9 +396,7 @@ fn a_failed_delete_keeps_the_copies() {
     let saves = Saves::new();
     let mut manager = saves.manager();
     manager.load_game(SAVE_ID).expect("it loads");
-    // A folder in the file's place cannot be removed as a file.
-    fs::remove_file(saves.career()).unwrap();
-    fs::create_dir(saves.career()).unwrap();
+    fs::write(saves.dir.path().join("save_index.json"), "{").unwrap();
 
     assert!(manager.delete_save(SAVE_ID).is_err());
 

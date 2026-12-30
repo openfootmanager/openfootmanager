@@ -350,8 +350,7 @@ pub(crate) fn load_game_internal(
     sm: &mut db::save_manager::SaveManager,
     save_id: String,
 ) -> Result<String, String> {
-    let mut game = sm.load_game(&save_id)?;
-    let stats_state = sm.load_stats_state(&save_id)?;
+    let (mut game, stats_state) = sm.load_career(&save_id)?;
     ofm_core::ai_hiring::seed_ai_managers(&mut game);
     ofm_core::season_context::refresh_game_context(&mut game);
 
@@ -427,3 +426,6 @@ pub(crate) mod testkit;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod load_tests;

@@ -1,0 +1,72 @@
+//! Loading a career as the app and an AI agent do.
+
+use std::fs;
+
+use db::game_database::GameDatabase;
+use db::save_manager::SaveManager;
+use ofm_core::state::{Career, StateManager};
+
+use super::load_game_internal;
+use super::testkit::{make_bootstrap_test_game, sample_stats_state};
+
+fn first_name_in(save: &std::path::Path) -> String {
+    GameDatabase::open(save)
+        .unwrap()
+        .conn()
+        .query_row(
+            "SELECT first_name FROM managers WHERE id = (SELECT manager_id FROM game_meta)",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap()
+}
+
+/// Given a career in play, and a newer copy of it that took its place in the list and whose
+///       statistics do not read
+/// When loading that copy fails, and the career still in play is saved
+/// Then it is saved to its own file, and the copy is as it was
+#[test]
+fn a_failed_load_leaves_the_career_in_play_with_its_own_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut saves = SaveManager::init(dir.path()).unwrap();
+    let id = saves
+        .create_save_with_stats(&make_bootstrap_test_game(), &sample_stats_state(), "Career")
+        .unwrap();
+    let own = dir.path().join(format!("{id}.db"));
+    let copy = dir.path().join("copy.db");
+    fs::copy(&own, &copy).unwrap();
+    GameDatabase::open(&copy)
+        .unwrap()
+        .conn()
+        .execute_batch(
+            "UPDATE game_meta SET last_played_at = '2099-03-01T18:00:00+00:00';
+             DELETE FROM match_stat_matches;",
+        )
+        .unwrap();
+    // A write-ahead log beside a save keeps it from being read until it is gone.
+    let log = dir.path().join("copy.db-wal");
+    fs::write(&log, b"").unwrap();
+    fs::remove_file(dir.path().join("save_index.json")).unwrap();
+    let mut saves = SaveManager::init(dir.path()).unwrap();
+    saves.load_saves().unwrap();
+    let state = StateManager::new();
+    load_game_internal(&state, &mut saves, id.clone()).unwrap();
+    fs::remove_file(&log).unwrap();
+    assert_eq!(saves.load_saves().unwrap()[0].db_filename, "copy.db");
+
+    assert!(load_game_internal(&state, &mut saves, id).is_err());
+
+    let copy_before = fs::read(&copy).unwrap();
+    state
+        .update_game_for(Career::Active, |game| {
+            game.manager.first_name = "Played On".to_string();
+            game.sync_user_manager_record();
+        })
+        .unwrap();
+    crate::application::saving::persist_active_game(&state, &mut saves, Career::Active).unwrap();
+    assert!(
+        fs::read(&copy).unwrap() == copy_before,
+        "the career was saved over the other copy"
+    );
+    assert_eq!(first_name_in(&own), "Played On");
+}

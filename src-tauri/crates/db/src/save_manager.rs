@@ -18,7 +18,9 @@ use ofm_core::player_rating::{
 use crate::game_database::GameDatabase;
 use crate::game_persistence::{GamePersistenceReader, GamePersistenceWriter};
 use crate::repositories::{league_repo, meta_repo};
-use crate::save_index::{SaveEntry, compute_checksum, file_in, save_entry_metadata_from_game};
+use crate::save_index::{
+    NamedFile, SaveEntry, compute_checksum, named_file, save_entry_metadata_from_game,
+};
 use crate::save_index_manager::SaveIndexManager;
 use crate::save_load_error::SaveLoadError;
 
@@ -465,7 +467,7 @@ impl SaveManager {
     /// nothing is: deleting the career deletes that too, and says so first.
     pub fn bytes_kept_from_before_upgrades(&self, save_id: &str) -> Option<u64> {
         let entry = self.save_index.find(save_id)?;
-        crate::before_upgrade::bytes_kept(&self.file_of(entry).ok()?)
+        crate::before_upgrade::bytes_kept(&self.file_to_write(entry).ok()?)
     }
 
     /// List all save entries.
@@ -481,6 +483,13 @@ impl SaveManager {
         self.file_of(&self.career_opened(save_id).ok()?).ok()
     }
 
+    /// [`Self::career_opened`], or the file a career in play was opened from when the list no longer
+    /// names it: another window deleted the career, and a full save brings it back.
+    fn career_to_save(&self, save_id: &str) -> Result<SaveEntry, String> {
+        self.career_opened(save_id)
+            .or_else(|not_listed| self.opened.get(save_id).cloned().ok_or(not_listed))
+    }
+
     /// The entry of the career `save_id` as it is played here: the listed one, unless the career
     /// was opened from another file.
     fn career_opened(&self, save_id: &str) -> Result<SaveEntry, String> {
@@ -494,10 +503,21 @@ impl SaveManager {
         })
     }
 
-    /// Where `entry`'s file is. Not found when its name reaches outside the saves folder, which
-    /// only an edited index can hold: that file is not the game's to open or delete (#1709).
+    /// Where `entry`'s file is. Not found when there is none, or when the entry names something that
+    /// is not the game's to open or delete, which only an edited index does (#1709).
     fn file_of(&self, entry: &SaveEntry) -> Result<PathBuf, String> {
-        file_in(&self.saves_dir, &entry.db_filename).ok_or_else(|| save_not_found_error(&entry.id))
+        match named_file(&self.saves_dir, &entry.db_filename) {
+            NamedFile::Save(path) => Ok(path),
+            NamedFile::Free(_) | NamedFile::NotASave => Err(save_not_found_error(&entry.id)),
+        }
+    }
+
+    /// Where a full save of `entry` goes: its file, there or not.
+    fn file_to_write(&self, entry: &SaveEntry) -> Result<PathBuf, String> {
+        match named_file(&self.saves_dir, &entry.db_filename) {
+            NamedFile::Save(path) | NamedFile::Free(path) => Ok(path),
+            NamedFile::NotASave => Err(save_not_found_error(&entry.id)),
+        }
     }
 
     /// The folder this manager keeps its save files in.
@@ -710,8 +730,8 @@ impl SaveManager {
     pub fn save_game(&mut self, game: &Game, save_id: &str) -> Result<(), String> {
         self.ensure_save_index_ready()?;
 
-        let entry = self.career_opened(save_id)?;
-        let db_path = self.file_of(&entry)?;
+        let entry = self.career_to_save(save_id)?;
+        let db_path = self.file_to_write(&entry)?;
         let save_name = entry.name.clone();
         let mut persisted_game = game.clone();
 
@@ -775,8 +795,8 @@ impl SaveManager {
     ) -> Result<(), String> {
         self.ensure_save_index_ready()?;
 
-        let entry = self.career_opened(save_id)?;
-        let db_path = self.file_of(&entry)?;
+        let entry = self.career_to_save(save_id)?;
+        let db_path = self.file_to_write(&entry)?;
         let total_timer = Instant::now();
 
         let clone_timer = Instant::now();
@@ -840,16 +860,27 @@ impl SaveManager {
         self.ensure_save_index_ready()?;
 
         let entry = self.career_opened(save_id)?;
-        let db_path = self.file_of(&entry)?;
-        let db = GameDatabase::open(&db_path)?;
+        self.stats_in(&entry)
+    }
+
+    fn stats_in(&self, entry: &SaveEntry) -> Result<StatsState, String> {
+        let db = GameDatabase::open(&self.file_of(entry)?)?;
         GamePersistenceReader::read_stats_state(&db)
     }
 
-    /// Load a Game from a save database.
-    pub fn load_game(&mut self, save_id: &str) -> Result<Game, String> {
+    /// Load a career: its game and its statistics, from the one file listed for it. That file is
+    /// the one it is saved to from here on, but only once both are read: until then the career in
+    /// play is still the one from before.
+    pub fn load_career(&mut self, save_id: &str) -> Result<(Game, StatsState), String> {
         let (game, entry) = self.read_career(save_id)?;
+        let stats = self.stats_in(&entry)?;
         self.opened.insert(save_id.to_string(), entry);
-        Ok(game)
+        Ok((game, stats))
+    }
+
+    /// [`Self::load_career`], for a caller with no use for the statistics.
+    pub fn load_game(&mut self, save_id: &str) -> Result<Game, String> {
+        self.load_career(save_id).map(|(game, _)| game)
     }
 
     /// The listed career `save_id`, upgraded and repaired, with the entry it was read from.
@@ -920,15 +951,15 @@ impl SaveManager {
             None => return Ok(false),
         };
 
-        // An entry that names a file outside the folder is only forgotten.
-        let db_path = self.file_of(&entry).ok();
-        if let Some(db_path) = db_path.as_ref().filter(|path| path.exists()) {
-            fs::remove_file(db_path).map_err(|_| SAVE_DELETE_ERROR.to_string())?;
+        // An entry that names no save of the folder is only forgotten.
+        if let Ok(db_path) = self.file_of(&entry) {
+            fs::remove_file(&db_path).map_err(|_| SAVE_DELETE_ERROR.to_string())?;
         }
 
         self.save_index.remove_save(save_id)?;
-        if let Some(db_path) = &db_path {
-            crate::before_upgrade::delete_copies(db_path);
+        // By its file's name, there or not: a career whose file was lost can still have copies.
+        if let Ok(db_path) = self.file_to_write(&entry) {
+            crate::before_upgrade::delete_copies(&db_path);
         }
         self.opened.remove(save_id);
         Ok(true)
