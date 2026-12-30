@@ -360,44 +360,44 @@ mod tests {
     use super::*;
 
     fn redactor() -> Redactor {
-        Redactor::new(Some("/home/srobot"), Some("srobot"), Some("thinkpad-x1"))
+        Redactor::new(Some("/home/jmoran"), Some("jmoran"), Some("thinkpad-x1"))
     }
 
     #[test]
     fn replaces_the_home_directory_with_a_tilde() {
-        let line = "[game_db] opening database at \"/home/srobot/.local/share/ofm/saves/a.db\"";
+        let line = "[game_db] opening database at \"/home/jmoran/.local/share/ofm/saves/a.db\"";
 
         let out = redactor().apply(line);
 
         assert!(out.contains("~/.local/share/ofm/saves/a.db"), "{out}");
-        assert!(!out.contains("srobot"), "{out}");
+        assert!(!out.contains("jmoran"), "{out}");
     }
 
     #[test]
     fn replaces_the_home_directory_before_the_user_name_inside_it() {
         // Order is the whole trick: redact the name first and the home rule can never match, so
         // the path survives as `/home/<redacted>/...` instead of collapsing to `~`.
-        let out = redactor().apply("/home/srobot/games");
+        let out = redactor().apply("/home/jmoran/games");
 
         assert_eq!(out, "~/games");
     }
 
     #[test]
     fn replaces_a_standalone_user_name() {
-        let out = redactor().apply("running as srobot on thinkpad-x1");
+        let out = redactor().apply("running as jmoran on thinkpad-x1");
 
-        assert!(!out.contains("srobot"), "{out}");
+        assert!(!out.contains("jmoran"), "{out}");
         assert!(!out.contains("thinkpad-x1"), "{out}");
     }
 
     #[test]
     fn leaves_a_name_that_is_part_of_a_longer_word() {
-        // `srobot` inside `srobotics` is not the user; rewriting it corrupts the line and hides
+        // `jmoran` inside `jmoranics` is not the user; rewriting it corrupts the line and hides
         // nothing.
-        let out = redactor().apply("loaded srobotics.ofm and srobot_backup");
+        let out = redactor().apply("loaded jmoranics.ofm and jmoran_backup");
 
-        assert!(out.contains("srobotics.ofm"), "{out}");
-        assert!(out.contains("srobot_backup"), "{out}");
+        assert!(out.contains("jmoranics.ofm"), "{out}");
+        assert!(out.contains("jmoran_backup"), "{out}");
     }
 
     #[test]
@@ -488,7 +488,7 @@ mod tests {
 
     #[test]
     fn redacts_every_occurrence_on_a_line() {
-        let out = redactor().apply("/home/srobot -> /home/srobot/backup");
+        let out = redactor().apply("/home/jmoran -> /home/jmoran/backup");
 
         assert_eq!(out, "~ -> ~/backup");
     }
@@ -500,10 +500,10 @@ mod tests {
         // backslashes per separator — and the crash file is the one part of a report nobody reads
         // before it is sent.
         // No user name is given, so the path rule is the only thing that can satisfy this.
-        let out = Redactor::new(Some("C:\\Users\\srobot"), None, None)
-            .apply(r"panicked at C:\\\\Users\\\\srobot\\\\saves\\\\a.db");
+        let out = Redactor::new(Some("C:\\Users\\jmoran"), None, None)
+            .apply(r"panicked at C:\\\\Users\\\\jmoran\\\\saves\\\\a.db");
 
-        assert!(!out.contains("srobot"), "{out}");
+        assert!(!out.contains("jmoran"), "{out}");
         assert!(out.contains('~'), "{out}");
     }
 
@@ -749,12 +749,12 @@ mod tests {
         // `XDG_DATA_HOME` can put the app's data, log and cache directories anywhere. When it
         // does, the home rule never sees them — and the log directory is printed on the preview,
         // directly under the sentence promising the player's identity has been taken out of it.
-        let mut redactor = Redactor::new(Some("/home/srobot"), None, None);
-        redactor.add_path("/mnt/data/srobot-games/openfootmanager/logs");
+        let mut redactor = Redactor::new(Some("/home/jmoran"), None, None);
+        redactor.add_path("/mnt/data/jmoran-games/openfootmanager/logs");
 
-        let out = redactor.apply("writing /mnt/data/srobot-games/openfootmanager/logs/app.log");
+        let out = redactor.apply("writing /mnt/data/jmoran-games/openfootmanager/logs/app.log");
 
-        assert!(!out.contains("srobot-games"), "{out}");
+        assert!(!out.contains("jmoran-games"), "{out}");
     }
 
     #[test]
@@ -857,22 +857,22 @@ mod tests {
 
     #[test]
     fn is_a_no_op_when_the_environment_yields_nothing() {
-        let out = Redactor::new(None, None, None).apply("/home/srobot/save.db");
+        let out = Redactor::new(None, None, None).apply("/home/jmoran/save.db");
 
-        assert_eq!(out, "/home/srobot/save.db");
+        assert_eq!(out, "/home/jmoran/save.db");
     }
 
     #[test]
     fn preserves_the_original_casing_of_a_word_it_declines_to_redact() {
         // Case-insensitive matching means the text found is not always spelled like the needle.
-        // Putting the needle back would silently rewrite the log: `SROBOTICS` is not the user, so
-        // it must survive exactly as written, not become `SrobotICS`.
-        let redactor = Redactor::new(None, Some("Srobot"), None);
+        // Putting the needle back would silently rewrite the log: `JMORANICS` is not the user, so
+        // it must survive exactly as written, not become `JmoranICS`.
+        let redactor = Redactor::new(None, Some("Jmoran"), None);
 
-        let out = redactor.apply("loaded SROBOTICS.ofm and srobot_backup");
+        let out = redactor.apply("loaded JMORANICS.ofm and jmoran_backup");
 
-        assert!(out.contains("SROBOTICS.ofm"), "{out}");
-        assert!(out.contains("srobot_backup"), "{out}");
+        assert!(out.contains("JMORANICS.ofm"), "{out}");
+        assert!(out.contains("jmoran_backup"), "{out}");
     }
 
     #[test]

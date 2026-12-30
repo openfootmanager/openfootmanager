@@ -1547,20 +1547,20 @@ mod tests {
         // The prefilled issue URL used to carry what the player typed verbatim, while the copy of
         // the same words inside the zip was redacted. A path in the description then reached
         // GitHub and the browser's history, and neither gives it back.
-        let mut redactor = Redactor::new(Some("/home/srobot"), Some("srobot"), None);
+        let mut redactor = Redactor::new(Some("/home/jmoran"), Some("jmoran"), None);
         redactor.add_path("/mnt/diagnostics-data/openfootmanager/logs");
 
         let out = redact_all(
             &redactor,
             &[
-                "it died loading /home/srobot/saves/a.db".to_owned(),
-                "srobot expected it to open".to_owned(),
+                "it died loading /home/jmoran/saves/a.db".to_owned(),
+                "jmoran expected it to open".to_owned(),
                 "logs at /mnt/diagnostics-data/openfootmanager/logs/today.log".to_owned(),
             ],
         );
 
         assert_eq!(out[0], "it died loading ~/saves/a.db");
-        assert!(!out[1].contains("srobot"), "{out:?}");
+        assert!(!out[1].contains("jmoran"), "{out:?}");
         assert_eq!(out[2], "logs at ~/today.log");
     }
 
@@ -1577,7 +1577,7 @@ mod tests {
     }
 
     fn players_redactor() -> Redactor {
-        Redactor::new(Some("/home/srobot"), Some("srobot"), None)
+        Redactor::new(Some("/home/jmoran"), Some("jmoran"), None)
     }
 
     /// The diagnostics, the crash record and a bundle written from them, as an export would.
@@ -1588,7 +1588,7 @@ mod tests {
         let snapshot = snapshot_from(
             players_redactor(),
             SnapshotSources {
-                log_dir: Some(PathBuf::from("/home/srobot/.local/share/ofm/logs")),
+                log_dir: Some(PathBuf::from("/home/jmoran/.local/share/ofm/logs")),
                 crash_on_previous_run: crash.is_some(),
                 ..SnapshotSources::default()
             },
@@ -1654,7 +1654,7 @@ mod tests {
         assert_eq!(packed_logs(&output), shown_logs(&preview));
     }
 
-    /// Given a log holding the player's home path, `/home/srobot/a.db`, 18 bytes on disk
+    /// Given a log holding the player's home path, `/home/jmoran/a.db`, 18 bytes on disk
     /// When the preview sizes it
     /// Then it shows the 7 bytes the bundle packs once the path is redacted (`~/a.db`), not the
     ///      file's size (#1664 review)
@@ -1663,7 +1663,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("temp dir");
         let logs = dir.path().join("logs");
         std::fs::create_dir_all(&logs).expect("logs dir");
-        std::fs::write(logs.join("app.log"), "/home/srobot/a.db\n").expect("write log");
+        std::fs::write(logs.join("app.log"), "/home/jmoran/a.db\n").expect("write log");
         let snapshot = snapshot_from(
             players_redactor(),
             SnapshotSources {
@@ -1738,7 +1738,7 @@ mod tests {
     ///      shows what leaves, not what is on disk
     #[test]
     fn the_preview_sizes_each_file_as_the_bundle_packs_it() {
-        let crash = r#"{"message":"panicked at /home/srobot/src/main.rs","thread":"main"}"#;
+        let crash = r#"{"message":"panicked at /home/jmoran/src/main.rs","thread":"main"}"#;
 
         let (preview, packed) = previewed_and_packed(Some(crash));
 
@@ -1790,10 +1790,10 @@ mod tests {
     /// Then the row id comes out redacted, and the table and column as they were
     #[test]
     fn a_kept_cells_row_id_is_redacted() {
-        let redactor = Redactor::new(Some("/home/srobot"), Some("srobot"), None);
+        let redactor = Redactor::new(Some("/home/jmoran"), Some("jmoran"), None);
         let cells = vec![db::json_column::UnreadableCell {
             table: "players".to_owned(),
-            row_id: "/home/srobot/mods/p1".to_owned(),
+            row_id: "/home/jmoran/mods/p1".to_owned(),
             column: "career".to_owned(),
         }];
 
@@ -1925,7 +1925,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("temp dir");
         let logs = dir.path().join("logs");
         std::fs::create_dir_all(&logs).expect("logs dir");
-        std::fs::write(logs.join("srobot.log"), "a line\n").expect("write log");
+        std::fs::write(logs.join("jmoran.log"), "a line\n").expect("write log");
         let snapshot = snapshot_from(
             players_redactor(),
             SnapshotSources {
