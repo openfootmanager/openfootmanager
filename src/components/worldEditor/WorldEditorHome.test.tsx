@@ -63,13 +63,14 @@ function renderHome(handlers: {
 }) {
   const onOpenRecent = handlers.onOpenRecent ?? vi.fn();
   const onOpenInstalled = handlers.onOpenInstalled ?? vi.fn();
+  const onNewPackage = vi.fn();
   render(
     <MemoryRouter>
       <WorldEditorHome
         isBusy={false}
         errorMsg={null}
         recentProjects={[]}
-        onNewPackage={() => {}}
+        onNewPackage={onNewPackage}
         onOpenPackageFile={() => {}}
         onOpenPackageFolder={() => {}}
         onOpenRecent={onOpenRecent}
@@ -77,8 +78,26 @@ function renderHome(handlers: {
       />
     </MemoryRouter>,
   );
-  return { onOpenRecent, onOpenInstalled };
+  return { onOpenRecent, onOpenInstalled, onNewPackage };
 }
+
+/** Given a new world, when its name changes, then only the latest backend id can be submitted. */
+it("creates the world with the current suggested id", async () => {
+  const { onNewPackage } = renderHome({});
+  fireEvent.click(screen.getByRole("button", { name: "worldEditor.home.newWorld" }));
+  const name = screen.getByRole("textbox", { name: /worldEditor.worldName/ });
+  const create = screen.getByRole("button", { name: "worldEditor.createWorld" });
+  invoke.mockResolvedValueOnce("a-b");
+  fireEvent.change(name, { target: { value: "A.B" } });
+  await screen.findByText("a-b");
+  invoke.mockResolvedValueOnce("a-b-c");
+  fireEvent.change(name, { target: { value: "A.B/C" } });
+  expect(create).toBeDisabled();
+  await screen.findByText("a-b-c");
+  expect(invoke).toHaveBeenCalledWith("suggest_package_id", { kind: "world", name: "A.B/C" });
+  fireEvent.click(create);
+  expect(onNewPackage).toHaveBeenCalledWith(expect.objectContaining({ id: "a-b-c" }), null);
+});
 
 describe("opening an installed package from the editor home", () => {
   it("opens it as an archive, not as a project directory (Edit a copy)", async () => {

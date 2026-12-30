@@ -50,6 +50,7 @@ pub struct PackageProjectData {
 // ---------------------------------------------------------------------------
 
 fn scaffold_project_dir(pkg_dir: &Path, meta: &WorldMetaDef) -> Result<(), String> {
+    super::world::validate_package_id(&meta.id)?;
     // The skeleton lives in `ofm_core` so `ofm-cli new` and this produce the
     // same package. When they were separate the CLI's manifest silently missed
     // fields the editor wrote (`fallbackLeague`, `logo`), and its `names.json`
@@ -82,12 +83,11 @@ pub fn create_world_project(
     slug: String,
     meta: WorldMetaDef,
 ) -> Result<String, String> {
-    sanitize_entity_id(&slug)?;
     let base_dir = app_handle
         .path()
         .app_data_dir()
         .map_err(|e| e.to_string())?;
-    let project_dir = base_dir.join("world-editor").join(&slug);
+    let project_dir = super::package_names::world_project_dir(&base_dir, &slug)?;
     if project_dir.exists() && dir_is_nonempty(&project_dir) {
         return Err("be.error.package.projectAlreadyExists".to_string());
     }
@@ -1439,6 +1439,17 @@ mod tests {
             name: "Round Trip".to_string(),
             ..Default::default()
         }
+    }
+
+    /// Given an unsafe package id, when creating in a chosen folder, then nothing is written.
+    #[test]
+    fn the_editor_refuses_an_uninstallable_package_id() {
+        let dir = temp_project("invalid-new-id", &[]);
+        let mut meta = test_meta();
+        meta.id = "assets".into();
+        let error = create_package_project(dir.to_string_lossy().into_owned(), meta).unwrap_err();
+        assert_eq!(error, "be.error.package.invalidPackageId?id=assets");
+        assert!(!dir.exists());
     }
 
     #[test]

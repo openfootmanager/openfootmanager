@@ -1,24 +1,35 @@
-import { useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Spinner } from "../ui/Spinner";
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import type { WorldMetaDef } from "../menu/PackageEditor/types";
 import { SAMPLE_PACKAGES, type SamplePackage } from "../menu/PackageEditor/sampleData";
+import { useIdSuggestion } from "../menu/PackageEditor/useIdSuggestion";
 import WorldsHome from "./home/WorldsHome";
 
 import type { RecentProject } from "../../store/packageEditorTypes";
 
 type HomeView = "home" | "new-form";
 
-function toSlug(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/[^a-z0-9\s-]/g, "")
-    .replace(/\s+/g, "-")
-    .replace(/-+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 64);
+function WorldIdPreview({ id, error }: { id: string; error: ReactNode }) {
+  const { t } = useTranslation();
+  const field = useId();
+  return (
+    <div>
+      <label htmlFor={field} className="block text-caption font-semibold text-fg-muted mb-1">
+        {t("worldEditor.worldId")}
+      </label>
+      <output
+        id={field}
+        className="block px-3 py-2 rounded-lg border border-line bg-sunken text-fg-muted text-body font-mono truncate"
+      >
+        {id || "—"}
+      </output>
+      <p className="text-caption text-fg-muted mt-1">{t("worldEditor.worldIdHint")}</p>
+      {error}
+    </div>
+  );
 }
 
 interface WorldEditorHomeProps {
@@ -57,7 +68,14 @@ export function WorldEditorHome({
   const [formAuthor, setFormAuthor] = useState("");
   const [formDesc, setFormDesc] = useState("");
   const [pendingSample, setPendingSample] = useState<SamplePackage | null>(null);
-  const derivedSlug = toSlug(formName);
+  const [derivedSlug, setDerivedSlug] = useState("");
+  const nameField = useId();
+  const suggestion = useIdSuggestion(
+    "world",
+    true,
+    { id: derivedSlug, name: formName },
+    setDerivedSlug,
+  );
 
   function openNewForm(sample?: SamplePackage) {
     if (sample) {
@@ -131,10 +149,14 @@ export function WorldEditorHome({
 
             <div className="flex flex-col gap-4">
               <div>
-                <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1">
+                <label
+                  htmlFor={nameField}
+                  className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1"
+                >
                   {t("worldEditor.worldName")} *
                 </label>
                 <input
+                  id={nameField}
                   type="text"
                   value={formName}
                   onChange={(e) => setFormName(e.target.value)}
@@ -145,19 +167,7 @@ export function WorldEditorHome({
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1">
-                  {t("worldEditor.worldId")}
-                </label>
-                <div className="flex items-center gap-2">
-                  <div className="flex-1 px-3 py-2 rounded-lg border border-gray-100 dark:border-navy-700 bg-gray-50 dark:bg-navy-800 text-gray-500 dark:text-gray-400 text-sm font-mono truncate">
-                    {derivedSlug || "—"}
-                  </div>
-                </div>
-                <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
-                  {t("worldEditor.worldIdHint")}
-                </p>
-              </div>
+              <WorldIdPreview id={derivedSlug} error={suggestion.error} />
 
               <div>
                 <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1">

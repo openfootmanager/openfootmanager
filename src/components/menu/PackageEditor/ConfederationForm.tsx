@@ -1,8 +1,7 @@
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useIdSuggestion } from "./useIdSuggestion";
 import { LabeledInput } from "./primitives";
 import { EntityFormShell } from "./shared";
-import { toSlug } from "./helpers";
 import type { ConfederationDef } from "./types";
 
 interface ConfederationFormProps {
@@ -23,7 +22,9 @@ export function ConfederationForm({
   updateField,
 }: ConfederationFormProps) {
   const { t } = useTranslation();
-  const [idAutoMode, setIdAutoMode] = useState(editingIndex === null && !editing.id);
+  const suggestion = useIdSuggestion("confederation", editingIndex === null, editing, (id) =>
+    updateField("id", id),
+  );
   return (
     <EntityFormShell
       title={
@@ -40,19 +41,14 @@ export function ConfederationForm({
       <LabeledInput
         label={t("worldEditor.confederationId")}
         value={editing.id}
-        onChange={(v) => {
-          setIdAutoMode(false);
-          updateField("id", v);
-        }}
+        onChange={suggestion.edit}
         placeholder="europe"
       />
+      {suggestion.error}
       <LabeledInput
         label={t("worldEditor.confederationName")}
         value={editing.name}
-        onChange={(v) => {
-          updateField("name", v);
-          if (idAutoMode) updateField("id", toSlug(v));
-        }}
+        onChange={(v) => updateField("name", v)}
         placeholder="Europe"
       />
     </EntityFormShell>

@@ -4611,6 +4611,7 @@
     "worldNamePlaceholder": "např. Premier League 2026",
     "worldId": "ID světa",
     "worldIdHint": "Odvozeno od názvu — používá se jako název složky",
+    "idSuggestionFailed": "Z tohoto názvu se nepodařilo vytvořit ID.",
     "worldAuthor": "Autor",
     "worldDesc": "Popis",
     "createWorld": "Vytvořit svět",

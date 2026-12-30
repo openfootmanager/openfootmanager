@@ -375,6 +375,14 @@ fn cmd_new(name: &str, dir: Option<&Path>, author: &str, version: &str, pkg_type
     }
 
     let meta = new_package_meta(name, author, version, pkg_type);
+    if !is_valid_package_id(&meta.id) {
+        eprintln!(
+            "{} The name produces an invalid package id: {:?}",
+            "error:".red().bold(),
+            meta.id
+        );
+        return 1;
+    }
     if let Err(e) = scaffold_package(&pkg_dir, &meta) {
         eprintln!("{} Failed to create package: {}", "error:".red().bold(), e);
         // Scaffolding writes a directory at a time, so a failure part-way leaves
@@ -1204,6 +1212,16 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("ofm-cli-{name}"));
         std::fs::remove_dir_all(&dir).ok();
         dir
+    }
+
+    /// Given a reserved, empty or overlong id, when new runs, then no project is written.
+    #[test]
+    fn new_refuses_an_uninstallable_package_id() {
+        let dir = scratch_dir("invalid-new-id");
+        for name in ["assets", "CON", "東京", &"x".repeat(252)] {
+            assert_eq!(cmd_new(name, Some(&dir), "", "1.0.0", "database"), 1);
+            assert!(!dir.exists());
+        }
     }
 
     #[test]

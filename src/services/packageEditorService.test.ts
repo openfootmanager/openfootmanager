@@ -4,12 +4,26 @@ import { invoke } from "@tauri-apps/api/core";
 import {
   getWorldsLibrary,
   savePackageProject,
+  suggestPackageId,
   validatePackageProject,
 } from "./packageEditorService";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 const invokeMock = vi.mocked(invoke);
+
+/** Given a display name, when asking for an id, then only the backend transforms it. */
+it("requests an id for the original name and kind", async () => {
+  invokeMock.mockResolvedValueOnce("s-o-fc");
+  await expect(suggestPackageId("team", "São.FC")).resolves.toBe("s-o-fc");
+  expect(invokeMock).toHaveBeenCalledWith("suggest_package_id", { kind: "team", name: "São.FC" });
+});
+
+/** Given a refused suggestion, when the editor asks, then it receives the error key. */
+it("propagates the id suggestion error", async () => {
+  invokeMock.mockRejectedValueOnce("be.error.invalidPath");
+  await expect(suggestPackageId("world", "Club")).rejects.toBe("be.error.invalidPath");
+});
 
 /** Given recent paths, when the library is requested, then the IPC receives every path. */
 it("passes recent paths to the worlds library command", async () => {

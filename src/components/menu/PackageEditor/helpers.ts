@@ -249,16 +249,6 @@ export function emptyStaff(): StaffDef {
   };
 }
 
-export function toSlug(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/[^a-z0-9\s-]/g, "")
-    .replace(/\s+/g, "-")
-    .replace(/-+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 64);
-}
-
 /** The key each blank-id record was given, by object identity (see [`entityRowKey`]). */
 const blankIdKeys = new WeakMap<object, string>();
 let blankIdKeyCount = 0;
@@ -278,8 +268,8 @@ let blankIdKeyCount = 0;
  *
  * A blank-id record is therefore keyed by the record object itself: the editor
  * keeps every row it did not touch as the same object through inserts, deletes
- * and undo, so the key follows the record, not its position. The `#` prefix is
- * one `toSlug` can never emit, so a generated id cannot collide with it.
+ * and undo, so the key follows the record, not its position. The distinct
+ * `#` and `id:` prefixes keep even a manually entered id separate.
  */
 export function entityRowKey(record: { id: string }): string {
   if (record.id) return `id:${record.id}`;

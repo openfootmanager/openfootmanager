@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useIdSuggestion } from "./useIdSuggestion";
 import { ImagePlus, X } from "lucide-react";
 import { LabeledInput, LabeledSelect, labelClass, inputClass } from "./primitives";
 import { useAssetPicker } from "./useAssetPicker";
@@ -13,7 +14,6 @@ import {
   COMPETITION_TYPES,
   SELECTOR_KINDS,
   buildParticipantSpec,
-  toSlug,
 } from "./helpers";
 import type {
   CompetitionDef,
@@ -68,7 +68,9 @@ export function CompetitionForm({
   onAssetError,
 }: CompetitionFormProps) {
   const { t } = useTranslation();
-  const [idAutoMode, setIdAutoMode] = useState(editingIndex === null && !editing.id);
+  const suggestion = useIdSuggestion("competition", editingIndex === null, editing, (id) =>
+    updateField("id", id),
+  );
   const {
     dataUrl: logoDataUrl,
     pick: pickLogo,
@@ -93,11 +95,6 @@ export function CompetitionForm({
     [teams],
   );
   const teamsWithIds = teams?.filter((t) => t.id) ?? [];
-
-  function handleNameChange(v: string) {
-    updateField("name", v);
-    if (idAutoMode) updateField("id", toSlug(v));
-  }
 
   function switchMode(mode: "explicit" | "selector") {
     setParticipantMode(mode);
@@ -177,17 +174,15 @@ export function CompetitionForm({
           <LabeledInput
             label={t("worldEditor.competitionId")}
             value={editing.id}
-            onChange={(v) => {
-              setIdAutoMode(false);
-              updateField("id", v);
-            }}
+            onChange={suggestion.edit}
             placeholder="premier-league"
             help={t("worldEditor.help.competitionId")}
           />
+          {suggestion.error}
           <LabeledInput
             label={t("worldEditor.competitionName")}
             value={editing.name}
-            onChange={handleNameChange}
+            onChange={(v) => updateField("name", v)}
             placeholder="Premier League"
           />
 

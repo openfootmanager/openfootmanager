@@ -20,7 +20,6 @@ import {
   mergeFallbackLeague,
   parsePoolText,
   parseRangeBound,
-  toSlug,
 } from "./helpers";
 import type { SelectorSpec } from "./types";
 
@@ -447,12 +446,11 @@ describe("entityRowKey", () => {
   /**
    * Given a generated id
    * When it is compared with a blank-id fallback key
-   * Then they cannot collide: toSlug strips everything outside [a-z0-9-], so no generated id can
-   *      begin with the fallback's "#"
+   * Then they cannot collide even if an author enters the fallback key as an id.
    */
   it("cannot collide with a generated id", () => {
     expect(entityRowKey({ id: "" }).startsWith("#")).toBe(true);
-    expect(toSlug("#row-0")).not.toContain("#");
+    expect(entityRowKey({ id: "row-0" })).not.toMatch(/^#/);
   });
 });
 

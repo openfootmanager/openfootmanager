@@ -4611,6 +4611,7 @@
     "worldNamePlaceholder": "p. ej. Premier League 2026",
     "worldId": "ID del mundo",
     "worldIdHint": "Derivado del nombre — se usa como nombre de carpeta",
+    "idSuggestionFailed": "No se pudo generar un ID a partir de este nombre.",
     "worldAuthor": "Autor",
     "worldDesc": "Descripción",
     "createWorld": "Crear mundo",

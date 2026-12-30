@@ -113,6 +113,16 @@ pub fn slugify(name: &str) -> String {
         .join("-")
 }
 
+/// New packages need an install key. Entity templates can suggest a placeholder
+/// for authors to edit when no part of a name survives.
+pub fn suggested_id(name: &str, template: Option<EntityKind>) -> String {
+    let id = slugify(name);
+    match template {
+        Some(kind) if id.is_empty() => format!("my-{}", kind.schema_name()),
+        _ => id,
+    }
+}
+
 /// Metadata for a brand-new package.
 ///
 /// The one place that decides what a package starts out as. The editor's New
@@ -125,7 +135,7 @@ pub fn new_package_meta(
     package_type: &str,
 ) -> WorldMetaDef {
     WorldMetaDef {
-        id: slugify(name),
+        id: suggested_id(name, None),
         name: name.to_string(),
         version: version.to_string(),
         author: author.to_string(),
@@ -186,10 +196,7 @@ fn empty_collection(kind: EntityKind) -> Value {
 /// stay true is the *field set*: every field a definition serializes appears
 /// here, enforced by the parity tests below.
 pub fn entity_template(kind: EntityKind, name: Option<&str>) -> Value {
-    let slug = name
-        .map(slugify)
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| format!("my-{}", kind.schema_name()));
+    let slug = suggested_id(name.unwrap_or_default(), Some(kind));
     let display = name.unwrap_or("My Entity");
 
     match kind {
