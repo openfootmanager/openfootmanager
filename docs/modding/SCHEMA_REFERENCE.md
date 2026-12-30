@@ -602,7 +602,7 @@ The target is left out of the linear adjacent-tier swap so sibling regional grou
 
 Receiving tables in the same country with the same clubs count as one division, even when two berths name different halves. Each named table supplies its own bottom finishers. For unrelated destinations, a club qualifying for both takes the higher-ranked offer and keeps its registration in the other feeder.
 
-Leagues sending clubs to the same domestic division must have disjoint or identical rosters after selectors resolve. For a split season, both halves' declared places count. A club qualifying twice goes up once, and the runner-up gets no extra place. Both halves lose the promoted clubs and receive the same replacements, even if only one half awards places.
+Leagues sending clubs to the same domestic division must have exactly the same clubs or no club in common after selectors resolve. For a split season, both halves' declared places count. A club qualifying twice goes up once, and the runner-up gets no extra place. Both halves lose the promoted clubs and receive the same replacements, even if only one half awards places.
 
 In an existing career, the game skips the exchange at every rollover while feeder rosters partially overlap. This includes halves that have already drifted apart. The game leaves their rosters intact and logs the leagues and the reason each time. It also skips the exchange whenever a returning club is already registered in a feeder.
 

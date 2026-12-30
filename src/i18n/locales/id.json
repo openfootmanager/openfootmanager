@@ -3143,7 +3143,7 @@
         "tooFewParticipants": "Setidaknya dua peserta diperlukan.",
         "unknownTeam": "Tim \"{{team}}\" tidak dikenal.",
         "duplicateTeam": "Tim \"{{team}}\" tercantum lebih dari sekali.",
-        "overlappingFeeders": "Klub “{{team}}” terdaftar di “{{first}}” dan “{{second}}”. Liga yang mengirim klub ke divisi yang sama harus memiliki daftar klub yang sama persis atau sama sekali tidak memiliki klub yang sama.",
+        "overlappingFeeders": "Klub “{{team}}” terdaftar di “{{first}}” dan “{{second}}”. Liga yang mengirim klub ke divisi yang sama harus memiliki daftar klub yang persis sama atau tidak memiliki satu pun klub yang sama.",
         "selectorMissingCountry": "Pemilih ini membutuhkan negara.",
         "selectorCountTooSmall": "Pemilih ini membutuhkan jumlah minimal 2.",
         "selectorMissingRegion": "Pemilih ini membutuhkan wilayah.",
@@ -4129,7 +4129,7 @@
     "warning": {
       "package": {
         "countryWithoutRegion": "Paket ini mendefinisikan negara \"{{name}}\" ({{code}}) di luar daftar negara permainan dan tidak menempatkannya di konfederasi mana pun, sehingga klubnya dikelompokkan di Eropa. Berikan konfederasi untuknya.",
-        "blockedReturn": "Klub “{{team}}” bermain di “{{competition}}” dan “{{target}}”. Jika klub ini harus meninggalkan “{{target}}” dalam pertukaran ini, seluruh pertukaran akan dibatalkan.",
+        "blockedReturn": "Klub “{{team}}” bermain di “{{competition}}” dan “{{target}}”. Jika klub ini harus kembali dari “{{target}}”, tidak ada klub yang akan naik atau turun di antara liga-liga ini pada musim itu.",
         "blankTeamField": "Kolom \"{{field}}\" untuk klub \"{{id}}\" kosong.",
         "nonStandardTeamColor": "Gunakan format #RRGGBB pada \"{{field}}\" klub \"{{id}}\" agar pemilih warna dapat menampilkan warnanya.",
         "ratingOutsideRange": "Nilai \"{{field}}\" untuk \"{{id}}\" berada di luar rentang yang disarankan, yaitu {{min}}–{{max}}.",
