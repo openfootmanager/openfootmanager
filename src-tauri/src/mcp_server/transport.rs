@@ -238,7 +238,7 @@ mod tests {
 
     /// Given a client of the newest protocol, which opens no session,
     /// when it lists the tools,
-    /// then the server answers.
+    /// then the server answers with the list.
     #[test]
     fn the_newest_protocol_is_served_without_a_session() {
         let server = start();
@@ -256,8 +256,14 @@ mod tests {
             ("MCP-Protocol-Version", "2026-07-28"),
             ("Mcp-Method", "tools/list"),
         ];
-        let listed = send(&server, "POST", &headers, &list.to_string());
+        let mut listed = send(&server, "POST", &headers, &list.to_string());
         assert_eq!(listed.status(), "200");
         assert_eq!(listed.header("Mcp-Session-Id"), None);
+        // A failed call can also come with status 200.
+        let answer = listed.message();
+        assert_eq!(
+            (&answer["id"], &answer["result"]["tools"]),
+            (&json!(1), &json!([]))
+        );
     }
 }
