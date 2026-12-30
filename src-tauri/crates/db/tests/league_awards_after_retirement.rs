@@ -237,6 +237,36 @@ fn saved_and_loaded(game: &Game) -> Game {
         .unwrap()
 }
 
+/// Given a manager in Brazil while England is first in the competition list,
+/// when the season ends and a fresh reader loads the save,
+/// then the awards article still names the finished Brazilian edition in full.
+#[test]
+fn the_awards_article_keeps_its_division_after_a_reload() {
+    let mut game = spring_career();
+    game.manager.hire("bra-a".into());
+    let division = &mut game.competitions[1];
+    division.name = "Brazil Second Division".into();
+    division.name_key = Some("tournaments.competitions.secondDivision".into());
+    division.fixtures.truncate(1);
+
+    process_end_of_season(&mut game);
+    let loaded = saved_and_loaded(&game);
+    let article = loaded
+        .news
+        .iter()
+        .find(|article| article.id == "season_awards_2030")
+        .expect("the finished season's awards");
+    let params = &article.i18n_params;
+    assert_eq!(params["competitionId"], "bra");
+    assert_eq!(params["competition"], "Brazil Second Division");
+    assert_eq!(
+        params["competitionKey"],
+        "tournaments.competitions.secondDivision"
+    );
+    assert_eq!(params["competitionCountry"], "BR");
+    assert_eq!(params["competitionSeason"], "2030");
+}
+
 fn career_ready_to_roll() -> Game {
     let mut game = spring_career();
     game.competitions[0].fixtures.push(fixture(
