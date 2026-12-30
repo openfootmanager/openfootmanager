@@ -208,38 +208,73 @@ mod tests {
         }
     }
 
-    /// Given a fresh reserve, when injury, condition, the calendar or the manager
-    /// calls for rest, then only the unrestricted session costs him ten.
-    #[test]
-    fn reserves_who_need_rest_keep_their_normal_load() {
-        let train = |mut game: Game, weekday| {
-            process_training(&mut game, weekday);
-            game.players[RESERVE].condition
-        };
-        let mut game = training_game();
-        assert_eq!(train(game.clone(), TUESDAY), 82);
-        assert_eq!(train(game.clone(), 2), 99);
-        game.players[RESERVE].condition = 85;
-        assert_eq!(train(game, TUESDAY), 81);
+    /// The reserve's condition after his club trains on `weekday`. He starts on 90.
+    fn reserve_after(mut game: Game, weekday: u32) -> u8 {
+        process_training(&mut game, weekday);
+        game.players[RESERVE].condition
+    }
 
-        let mut injured = training_game();
-        injured.players[RESERVE].injury = Some(Injury {
+    /// Given a fresh reserve and a free week, when the club trains, then he does the High session.
+    #[test]
+    fn an_unrestricted_session_costs_the_reserve_more() {
+        assert_eq!(reserve_after(training_game(), TUESDAY), 82);
+    }
+
+    /// Given a fresh reserve, when his club has a rest day, then he rests too.
+    #[test]
+    fn a_reserve_rests_on_a_rest_day() {
+        assert_eq!(reserve_after(training_game(), 2), 99);
+    }
+
+    /// Given a reserve on exactly 85, when the club trains, then he keeps the club's session.
+    #[test]
+    fn a_reserve_on_the_condition_limit_keeps_the_club_session() {
+        let mut game = training_game();
+        game.players[RESERVE].condition = 85;
+        assert_eq!(reserve_after(game, TUESDAY), 81);
+    }
+
+    /// Given an injured reserve, when the club trains, then he recovers.
+    #[test]
+    fn an_injured_reserve_recovers() {
+        let mut game = training_game();
+        game.players[RESERVE].injury = Some(Injury {
             name: "strain".into(),
             days_remaining: 5,
         });
-        assert_eq!(train(injured, TUESDAY), 91);
-        let mut low = training_game();
-        low.teams[0].training_intensity = TrainingIntensity::Low;
-        assert_eq!(train(low, TUESDAY), 89);
-        let mut recovery = training_game();
-        recovery.players[RESERVE].training_focus = Some(TrainingFocus::Recovery);
-        assert_eq!(train(recovery, TUESDAY), 98);
-        let mut busy = training_game();
-        fixtures(&mut busy, &["2026-09-02", "2026-09-08"]);
-        assert_eq!(train(busy, TUESDAY), 98);
-        let mut playing = training_game();
-        fixtures(&mut playing, &["2026-09-01"]);
-        assert_eq!(train(playing, TUESDAY), 90);
+        assert_eq!(reserve_after(game, TUESDAY), 91);
+    }
+
+    /// Given a club on Low, when it trains, then the fresh reserve stays on a light session.
+    #[test]
+    fn low_intensity_keeps_the_reserve_on_light_sessions() {
+        let mut game = training_game();
+        game.teams[0].training_intensity = TrainingIntensity::Low;
+        assert_eq!(reserve_after(game, TUESDAY), 89);
+    }
+
+    /// Given a reserve whose own focus is Recovery, when the club trains, then he recovers.
+    #[test]
+    fn a_reserve_on_recovery_focus_recovers() {
+        let mut game = training_game();
+        game.players[RESERVE].training_focus = Some(TrainingFocus::Recovery);
+        assert_eq!(reserve_after(game, TUESDAY), 98);
+    }
+
+    /// Given two matches in the next seven days, when the club trains, then the reserve recovers.
+    #[test]
+    fn a_busy_week_gives_the_reserve_recovery_work() {
+        let mut game = training_game();
+        fixtures(&mut game, &["2026-09-02", "2026-09-08"]);
+        assert_eq!(reserve_after(game, TUESDAY), 98);
+    }
+
+    /// Given a match today, when the day is processed, then the reserve doesn't train.
+    #[test]
+    fn a_reserve_does_not_train_on_a_match_day() {
+        let mut game = training_game();
+        fixtures(&mut game, &["2026-09-01"]);
+        assert_eq!(reserve_after(game, TUESDAY), 90);
     }
 
     /// Given identical squads and plans, when both clubs train, then the same

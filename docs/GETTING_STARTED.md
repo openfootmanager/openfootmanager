@@ -178,6 +178,7 @@ Pick which attributes your players develop:
 | **High** | Fast | Heavy fatigue |
 
 On Medium or High, fresh players outside your likely eleven train at High, even the day before a match.
+With two or more matches in the next seven days, they do recovery work like everyone else.
 Choose Low to keep everyone on light sessions.
 
 ### Weekly Schedule
