@@ -3090,6 +3090,7 @@
         "noSubstitutionsForShootout": "Uzatmalar bittikten sonra oyuncu değişikliği yapılamaz: penaltı atışlarını son düdükte sahada olan oyuncular kullanır.",
         "shootoutOrderNotNow": "Penaltı sırası yalnızca uzatmalardan sonra, ilk atıştan önce belirlenebilir.",
         "shootoutOrderNotYourSide": "Yalnızca kendi takımınızın penaltı sırasını belirleyebilirsiniz.",
+        "notYourMatch": "Kulübünüz bugün başka bir maçta oynuyor.",
         "notYourSide": "Yalnızca kendi takımınıza talimat verebilirsiniz.",
         "shootoutOrderNotEligible": "Penaltı sırası, atış yapabilecek her oyuncunuzu tam bir kez içermelidir.",
         "playerNotOnPitch": "Oyuncu sahada değil",

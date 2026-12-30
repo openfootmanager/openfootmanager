@@ -261,7 +261,7 @@ These tools allow agents to play matches interactively instead of delegating the
 
 | Tool | Description |
 |------|-------------|
-| `match_start` | Start a match scheduled for today on the game clock (live, spectator, instant). Use `competition_id` and `fixture_id` together for an exact fixture, including a cup, or `fixture_index` for the current league mirror. Extra time follows fixture rules. `allows_extra_time` is ignored. |
+| `match_start` | Start a match scheduled for today on the game clock (live, spectator, instant). Use `competition_id` and `fixture_id` together for an exact fixture, including a cup, or `fixture_index` for the current league mirror. Another club's match is refused with `be.error.liveMatch.notYourMatch` while your own is due today. Extra time follows fixture rules. `allows_extra_time` is ignored. |
 | `match_step` | Advance the live match by N minutes |
 | `match_command` | Apply a tactical command (substitution, formation change, etc.) for your own side only: a command naming the other side, or given in a match you are not playing in, is refused with `be.error.liveMatch.notYourSide` |
 | `match_snapshot` | Get current match state without advancing time; during a shootout, your own side's kicking order (never the opponent's) |
@@ -534,6 +534,18 @@ src-tauri/src/mcp_server/
 ```
 
 ### Live-match refusal
+
+If Continue would offer your club a match today, `match_start` returns
+`be.error.liveMatch.notYourMatch` for a match between two other clubs. This applies
+by index and by competition and fixture ID in every mode. For example, if your club
+has a cup tie, you cannot start another club's league match. Nothing is simulated,
+the day does not begin and you can start your club's match instead, or call
+`time_advance` to have it played for you.
+
+Continue looks for a scheduled home or away match for `manager.team_id` on the game
+date in the active competitions, then checks the league mirror using the competition's
+current schedule when available. National team duties do not count. With no club or
+no club match due today, you can still start another club's match.
 
 A fixture scheduled for another day returns `be.error.liveMatch.fixtureNotToday`.
 `match_finish` checks the date again. If the match is no longer today's, it closes it and
