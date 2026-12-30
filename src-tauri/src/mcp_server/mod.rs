@@ -6,6 +6,7 @@ mod result;
 mod server;
 pub mod tools;
 pub mod tools_impl;
+mod transport;
 
 use std::sync::Arc;
 
@@ -34,43 +35,13 @@ pub async fn start_mcp_server(
     let mcp_handler =
         server::OfmMcpHandler::new(config, state_manager, save_manager_state, app_handle);
 
-    let session_manager =
-        rmcp::transport::streamable_http_server::session::local::LocalSessionManager::default();
-
-    let service_factory = move || Ok::<_, std::io::Error>(mcp_handler.clone());
-
-    let streamable_http_config =
-        rmcp::transport::streamable_http_server::StreamableHttpServerConfig::default()
-            .with_sse_keep_alive(Some(std::time::Duration::from_secs(30)))
-            .with_sse_retry(Some(std::time::Duration::from_secs(3)))
-            .with_legacy_session_mode(true)
-            .with_json_response(false)
-            .with_allowed_hosts(allowed_hosts);
-
-    let service = rmcp::transport::streamable_http_server::StreamableHttpService::new(
-        service_factory,
-        Arc::new(session_manager),
-        streamable_http_config,
-    );
-
-    let app = axum::Router::new()
-        .fallback(axum::routing::any(move |req| {
-            let service = service.clone();
-            async move {
-                let response = service.handle(req).await;
-                response
-            }
-        }))
-        .into_make_service();
-
     let listener = tokio::net::TcpListener::bind(format!("127.0.0.1:{}", port))
         .await
         .map_err(|e| format!("Failed to bind MCP server to 127.0.0.1:{}: {}", port, e))?;
 
     log::info!("[mcp] MCP SSE server listening on 127.0.0.1:{}", port);
 
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
+    transport::serve(listener, mcp_handler, allowed_hosts, shutdown_signal())
         .await
         .map_err(|e| format!("MCP server error: {}", e))
 }

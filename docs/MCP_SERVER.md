@@ -356,6 +356,7 @@ The MCP server uses the **Streamable HTTP** transport (SSE) as defined by the MC
 - **Endpoint**: `http://localhost:<PORT>/mcp`
 - **Protocol**: JSON-RPC 2.0 over Server-Sent Events
 - **Keep-alive**: SSE keep-alive pings every 30 seconds
+- **No web pages**: a request with an `Origin` header, which browsers send, is refused with 403
 - **One connection per server**: Concurrent MCP connections are not supported. An agent that disconnects can reconnect and continue where it left off (game state persists in `StateManager`).
 
 ### Manual test with curl
