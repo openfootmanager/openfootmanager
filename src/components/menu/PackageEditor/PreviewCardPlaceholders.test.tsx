@@ -42,7 +42,19 @@ describe("preview card placeholders", () => {
   // When its preview card renders
   // Then the placeholder is the translated one, not English text
   it("translates the placeholder of a competition with no name", () => {
-    render(<CompetitionPreviewCard competition={emptyCompetition()} logoDataUrl={null} />);
+    render(
+      <CompetitionPreviewCard
+        field={{
+          packageType: "database",
+          teams: [],
+          countries: [],
+          confederations: [],
+          competitions: [],
+        }}
+        competition={emptyCompetition()}
+        logoDataUrl={null}
+      />,
+    );
 
     expect(screen.getByText("worldEditor.previewPlaceholder.competition")).toBeInTheDocument();
     expect(screen.queryByText("New Competition")).not.toBeInTheDocument();

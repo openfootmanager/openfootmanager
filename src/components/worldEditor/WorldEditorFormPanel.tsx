@@ -296,8 +296,6 @@ export function WorldEditorFormPanel({
           editing={compEditor.editing}
           editingIndex={compEditor.editingIndex}
           isBusy={isBusy}
-          teams={teams}
-          confederations={confederations}
           projectDir={projectDir || undefined}
           onBack={onBack}
           onSave={() => {

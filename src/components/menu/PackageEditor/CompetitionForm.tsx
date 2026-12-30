@@ -16,23 +16,15 @@ import {
   SELECTOR_KINDS,
   buildParticipantSpec,
 } from "./helpers";
-import type {
-  CompetitionDef,
-  ConfederationDef,
-  SelectorKind,
-  SelectorSpec,
-  TeamDef,
-} from "./types";
+import type { CompetitionDef, SelectorKind, SelectorSpec } from "./types";
 
 import type { CompetitionField } from "../../../services/packageEditorService";
 
 interface CompetitionFormProps {
-  field?: CompetitionField;
+  field: CompetitionField;
   editing: CompetitionDef;
   editingIndex: number | null;
   isBusy: boolean;
-  teams?: TeamDef[];
-  confederations?: ConfederationDef[];
   projectDir?: string;
   onBack: () => void;
   onSave: () => void;
@@ -63,8 +55,6 @@ export function CompetitionForm({
   editing,
   editingIndex,
   isBusy,
-  teams,
-  confederations,
   projectDir,
   onBack,
   onSave,
@@ -72,6 +62,7 @@ export function CompetitionForm({
   commitField,
   onAssetError,
 }: CompetitionFormProps) {
+  const { teams, confederations } = field;
   const { t } = useTranslation();
   const suggestion = useIdSuggestion(editingIndex === null, editing, (id) => updateField("id", id));
   const {
@@ -94,10 +85,10 @@ export function CompetitionForm({
   const [selector, setSelector] = useState<SelectorSpec>(selectorFromComp(editing));
 
   const teamCountries = useMemo(
-    () => [...new Set(teams?.map((t) => t.country).filter(Boolean) ?? [])].sort(),
+    () => [...new Set(teams.map((t) => t.country).filter(Boolean))].sort(),
     [teams],
   );
-  const teamsWithIds = teams?.filter((t) => t.id) ?? [];
+  const teamsWithIds = teams.filter((t) => t.id);
 
   function switchMode(mode: "explicit" | "selector") {
     setParticipantMode(mode);
@@ -258,7 +249,7 @@ export function CompetitionForm({
 
           <div className="flex flex-col gap-1">
             <label className={labelClass}>{t("worldEditor.competitionRegionId")}</label>
-            {confederations && confederations.length > 0 ? (
+            {confederations.length > 0 ? (
               <Select
                 value={editing.regionId ?? ""}
                 onChange={(e) => updateField("regionId", e.target.value || undefined)}
@@ -395,7 +386,7 @@ export function CompetitionForm({
               {selectorNeedsRegion && (
                 <div className="flex flex-col gap-1">
                   <label className={labelClass}>{t("worldEditor.competitionSelectorRegion")}</label>
-                  {confederations && confederations.length > 0 ? (
+                  {confederations.length > 0 ? (
                     <Select
                       value={selector.region ?? ""}
                       onChange={(e) => updateSelector({ region: e.target.value || undefined })}

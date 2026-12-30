@@ -8,7 +8,7 @@ import { Trophy } from "lucide-react";
 import type { CompetitionDef } from "./types";
 
 interface CompetitionPreviewCardProps {
-  field?: CompetitionField;
+  field: CompetitionField;
   editingIndex?: number | null;
   competition: CompetitionDef;
   logoDataUrl: string | null;
@@ -40,7 +40,6 @@ export function CompetitionPreviewCard({
   const [participantCount, setParticipantCount] = useState<number | null>(null);
   useEffect(() => {
     setParticipantCount(null);
-    if (!field) return;
     let cancelled = false;
     previewParticipantCount(field, competition, editingIndex)
       .then((count) => {

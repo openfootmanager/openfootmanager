@@ -124,8 +124,8 @@ export default function WorldEditor() {
   const [recentProjects, setRecentProjects] = useState<RecentProject[]>(() => readRecentProjects());
 
   const competitionField = useMemo(
-    () => ({ teams, countries, confederations, competitions }),
-    [teams, countries, confederations, competitions],
+    () => ({ packageType: meta.packageType, teams, countries, confederations, competitions }),
+    [meta.packageType, teams, countries, confederations, competitions],
   );
   // The sidebar badge. Every keystroke anywhere in the editor re-renders this
   // page, and counting the youth players is a pass over the whole squad list.

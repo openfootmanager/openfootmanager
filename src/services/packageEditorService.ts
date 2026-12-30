@@ -15,7 +15,8 @@ export function createWorldProject(meta: NewWorldInput): Promise<string> {
 export type CompetitionField = Pick<
   PackageCollections,
   "teams" | "countries" | "confederations" | "competitions"
->;
+> &
+  Pick<WorldMetaDef, "packageType">;
 
 export function previewParticipantCount(
   field: CompetitionField,

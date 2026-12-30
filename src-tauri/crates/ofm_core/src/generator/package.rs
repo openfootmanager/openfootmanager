@@ -1503,11 +1503,23 @@ pub fn authored_reputations(package: &WorldPackage) -> std::collections::HashMap
 /// Preview unsaved definitions against the same field and ranking used at world creation.
 pub fn preview_participant_count(
     id: &str,
+    package_type: &str,
     teams: Vec<TeamDef>,
     countries: Vec<CountryDef>,
     confederations: Vec<ConfederationDef>,
     competitions: Vec<CompetitionDefinition>,
 ) -> Option<usize> {
+    let mut matching = competitions
+        .iter()
+        .filter(|competition| competition.id == id);
+    let draft = matching.next()?;
+    if matching.next().is_some() {
+        return None;
+    }
+    // Even a patch that defines clubs cannot rank or qualify the missing base's clubs.
+    if package_type == "patch" && draft.participants.selector.is_some() {
+        return None;
+    }
     let package = WorldPackage {
         teams,
         countries,

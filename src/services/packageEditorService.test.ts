@@ -29,6 +29,7 @@ it("previews the current draft in its competition field", async () => {
   } as const;
   const other = { ...draft, id: "other" };
   const field = {
+    packageType: "patch",
     teams: [],
     countries: [],
     confederations: [],
@@ -46,7 +47,13 @@ it("previews the current draft in its competition field", async () => {
 
 /** Given an incomplete draft, when the request fails, then no estimate is invented. */
 it("propagates a participant preview failure", async () => {
-  const field = { teams: [], countries: [], confederations: [], competitions: [] };
+  const field = {
+    packageType: "database",
+    teams: [],
+    countries: [],
+    confederations: [],
+    competitions: [],
+  };
   invokeMock.mockRejectedValueOnce("be.error.package.invalidEntity");
   await expect(
     previewParticipantCount(

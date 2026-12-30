@@ -19,7 +19,13 @@ it("displays only the latest resolved participant count", async () => {
       }),
     )
     .mockResolvedValueOnce(0);
-  const field = { teams: [], competitions: [], countries: [], confederations: [] };
+  const field = {
+    packageType: "database",
+    teams: [],
+    competitions: [],
+    countries: [],
+    confederations: [],
+  };
   function card(count: number) {
     const competition: CompetitionDef = {
       ...emptyCompetition(),

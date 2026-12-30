@@ -11,6 +11,9 @@ vi.mock("../../../hooks/useAssetDataUrl", () => ({
   useAssetDataUrl: () => null,
   evictAssetDataUrl: vi.fn(),
 }));
+vi.mock("../../../services/packageEditorService", () => ({
+  previewParticipantCount: vi.fn().mockResolvedValue(null),
+}));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, opts?: { defaultValue?: string }) => opts?.defaultValue ?? key,
@@ -38,8 +41,13 @@ function renderForm(options: { teams?: TeamDef[]; explicit?: string[] } = {}) {
       editing={editing}
       editingIndex={0}
       isBusy={false}
-      teams={options.teams ?? teams(5)}
-      confederations={[]}
+      field={{
+        packageType: "database",
+        teams: options.teams ?? teams(5),
+        countries: [],
+        confederations: [],
+        competitions: [editing],
+      }}
       onBack={() => {}}
       onSave={() => {}}
       updateField={updateField}
