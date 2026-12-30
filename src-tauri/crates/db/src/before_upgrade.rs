@@ -474,9 +474,9 @@ pub(crate) fn assert_one_copy_holds(save: &Path, as_it_was: &[u8]) {
     );
 }
 
-/// TEST-ONLY: what this thread's next copy goes through before it is checked.
 #[cfg(test)]
 thread_local! {
+    /// TEST-ONLY: what this thread's next copy goes through before it is checked.
     static SPOIL: std::cell::Cell<Option<fn(&Path)>> = const { std::cell::Cell::new(None) };
 }
 

@@ -730,15 +730,20 @@ mod tests {
 
     /// Given an older save whose tables refuse what the upgrade writes to them
     /// When it is opened, for a load or for a save
-    /// Then the player is told that it could not be upgraded and that a copy is kept, and the file
-    ///      is byte for byte what it was.
+    /// Then the player is told that it could not be upgraded and that a copy is kept, the same one
+    ///      both times, and the file is byte for byte what it was.
     #[test]
     fn a_failed_upgrade_says_that_a_copy_is_kept() {
         let dir = tempfile::tempdir().unwrap();
         let path = save_with_unsplit_league_stats(dir.path());
         Connection::open(&path)
             .unwrap()
-            .execute_batch(REFUSE_THE_UPGRADE)
+            .execute_batch(&format!(
+                "INSERT INTO game_meta (save_id, save_name, manager_id, start_date, game_date,
+                    created_at, last_played_at)
+                 VALUES ('s', 'S', 'm', '2026-07-01', '2026-08-01', '2026-07-01', '2026-08-02');
+                 {REFUSE_THE_UPGRADE}"
+            ))
             .unwrap();
         let before = std::fs::read(&path).unwrap();
 
