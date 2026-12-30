@@ -1,4 +1,5 @@
 mod career_history;
+pub(crate) use career_history::record_player_season;
 mod club_league;
 mod league_awards;
 mod player_statistics;
@@ -928,22 +929,26 @@ pub fn backfill_last_season_rollover(game: &mut Game) -> bool {
     let Some(manager_club) = game.manager.team_id.as_deref() else {
         return false;
     };
+    game.last_season_rollover_on = archived_league_end(game, Some(manager_club));
+    game.last_season_rollover_on.is_some()
+}
+
+pub(crate) fn archived_league_end(game: &Game, club: Option<&str>) -> Option<String> {
     let is_league_table = |competition_id: &str| {
         game.competitions.iter().any(|competition| {
             competition.id == competition_id
                 && competition.rules.format == CompetitionFormat::LeagueTable
         })
     };
-    let last_league_season_end = game
-        .edition_archive
+    game.edition_archive
         .iter()
-        .filter(|edition| edition.participant_ids.iter().any(|id| id == manager_club))
+        .filter(|edition| {
+            club.is_none_or(|club| edition.participant_ids.iter().any(|id| id == club))
+        })
         .filter(|edition| is_league_table(&edition.competition_id))
         .map(|edition| edition.completed_on.as_str())
         .max()
-        .map(str::to_string);
-    game.last_season_rollover_on = last_league_season_end;
-    game.last_season_rollover_on.is_some()
+        .map(str::to_string)
 }
 
 pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
@@ -1135,6 +1140,7 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     // 5. Record player career entries and reset stats
     career_history::record_season_career_entries(game, season);
 
+    let first_retiree = game.retired_players.len();
     apply_season_end_squad_turnover(game, game.clock.current_date.date_naive(), season);
     // After the turnover, so the squad each club's budget is set from is the one it starts the next
     // season with.
@@ -1146,7 +1152,7 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
 
     // 5b. Convert retired players to unemployed manager/scout candidates, then
     //     ensure the unemployed pools meet the season-end floor.
-    convert_retired_players_to_candidates(game, season);
+    convert_retired_players_to_candidates(game, first_retiree);
     crate::manager_retirement::retire_unemployed_managers(game);
     crate::generator::replenish_manager_market(game);
 
@@ -1382,7 +1388,7 @@ pub const RETIRED_PLAYER_SCOUT_ID_PREFIX: &str = "staff_retired_scout_";
 ///   ([`RETIRED_PLAYER_SCOUT_ID_PREFIX`]).
 ///
 /// Both checks are idempotent — if the ID already exists the entry is not duplicated.
-fn convert_retired_players_to_candidates(game: &mut Game, season: u32) {
+pub(crate) fn convert_retired_players_to_candidates(game: &mut Game, first_retiree: usize) {
     // Snapshot eligible players (avoid holding borrows across mutations).
     struct RetiredSnapshot {
         player_id: String,
@@ -1402,7 +1408,8 @@ fn convert_retired_players_to_candidates(game: &mut Game, season: u32) {
     let retirees: Vec<RetiredSnapshot> = game
         .retired_players
         .iter()
-        .filter(|p| p.retired_season == season && !p.career.is_empty())
+        .skip(first_retiree)
+        .filter(|p| !p.career.is_empty())
         .map(|p| {
             let mut name_parts = p.full_name.splitn(2, ' ');
             let first_name = name_parts.next().unwrap_or(&p.full_name).to_string();

@@ -1,6 +1,8 @@
 //! The career row a season leaves on each player who played in it.
 
 use crate::game::Game;
+use domain::player::Player;
+use domain::team::Team;
 
 /// Each player with appearances gets career entries for the season: one per club he played for,
 /// from his stints (`domain::career_stints`), the club he is with now for what he did since he
@@ -20,25 +22,38 @@ use crate::game::Game;
 /// potential not stored, 0, has none to record). The minutes and the average rating are each
 /// club's own, from the stints. Only a row that exists (a club he appeared for) gets a snapshot.
 pub(super) fn record_season_career_entries(game: &mut Game, season: u32) {
-    let season_began_on = game.last_season_rollover_on.clone();
-    for player in game.players.iter_mut() {
-        let team_name = player
-            .team_id
-            .as_ref()
-            .and_then(|tid| game.teams.iter().find(|t| &t.id == tid))
-            .map(|t| t.name.clone())
-            .unwrap_or_default();
-        let team_id = player.team_id.clone().unwrap_or_default();
-
-        let mut entries =
-            player
-                .season_stints
-                .career_entries(season, &player.stats, &team_id, &team_name);
-        for entry in &mut entries {
-            entry.season_began_on = season_began_on.clone();
-            entry.ovr = Some(player.ovr);
-            entry.potential = (player.potential > 0).then_some(player.potential);
-        }
-        player.career.extend(entries);
+    for player in &mut game.players {
+        record_player_season(
+            player,
+            &game.teams,
+            season,
+            game.last_season_rollover_on.as_deref(),
+        );
     }
+}
+
+pub(crate) fn record_player_season(
+    player: &mut Player,
+    teams: &[Team],
+    season: u32,
+    season_began_on: Option<&str>,
+) {
+    let team_name = player
+        .team_id
+        .as_ref()
+        .and_then(|tid| teams.iter().find(|t| &t.id == tid))
+        .map(|t| t.name.clone())
+        .unwrap_or_default();
+    let team_id = player.team_id.clone().unwrap_or_default();
+
+    let mut entries =
+        player
+            .season_stints
+            .career_entries(season, &player.stats, &team_id, &team_name);
+    for entry in &mut entries {
+        entry.season_began_on = season_began_on.map(str::to_owned);
+        entry.ovr = Some(player.ovr);
+        entry.potential = (player.potential > 0).then_some(player.potential);
+    }
+    player.career.extend(entries);
 }

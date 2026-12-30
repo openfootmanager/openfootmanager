@@ -1,9 +1,14 @@
+mod calendar;
+
 use crate::contracts::{iso, record_movement};
 use crate::game::Game;
+use calendar::{Calendar, Closing};
 use chrono::NaiveDate;
 use domain::player::{Player, PlayerMovementEntry, PlayerMovementKind};
 use std::collections::hash_map::DefaultHasher;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
+use std::sync::Arc;
 
 fn seeded_value(player_id: &str, season: u32, salt: &str) -> u32 {
     let mut hasher = DefaultHasher::new();
@@ -16,11 +21,16 @@ fn seeded_value(player_id: &str, season: u32, salt: &str) -> u32 {
 fn has_expired_contract(player: &Player, current_date: NaiveDate) -> bool {
     player
         .contract_end()
-        .and_then(|value| NaiveDate::parse_from_str(value, "%Y-%m-%d").ok())
+        .and_then(crate::contracts::parse_contract_date)
         .is_some_and(|contract_end| contract_end < current_date)
 }
 
-fn retirement_chance(player: &Player, age: i32, current_date: NaiveDate) -> u32 {
+fn retirement_chance(
+    player: &Player,
+    age: i32,
+    current_date: NaiveDate,
+    retained_division: Option<&str>,
+) -> u32 {
     if age < 33 {
         return 0;
     }
@@ -40,14 +50,17 @@ fn retirement_chance(player: &Player, age: i32, current_date: NaiveDate) -> u32 
     if player.team_id.is_none() {
         chance += 10;
     }
-    if player.stats.appearances < 10 {
+    let stats = retained_division
+        .and_then(|id| player.division_stats(id))
+        .unwrap_or(&player.stats);
+    if stats.appearances < 10 {
         chance += 8;
     }
-    if crate::match_rating::is_rated(player.stats.avg_rating) {
-        if player.stats.avg_rating <= 6.4 {
+    if crate::match_rating::is_rated(stats.avg_rating) {
+        if stats.avg_rating <= 6.4 {
             chance += 8;
         }
-        if player.stats.avg_rating >= 7.4 {
+        if stats.avg_rating >= 7.4 {
             chance = chance.saturating_sub(10);
         }
     }
@@ -55,8 +68,14 @@ fn retirement_chance(player: &Player, age: i32, current_date: NaiveDate) -> u32 
     chance.min(100)
 }
 
-fn should_retire(player: &Player, age: i32, current_date: NaiveDate, season: u32) -> bool {
-    let chance = retirement_chance(player, age, current_date);
+fn should_retire(
+    player: &Player,
+    age: i32,
+    current_date: NaiveDate,
+    season: u32,
+    retained_division: Option<&str>,
+) -> bool {
+    let chance = retirement_chance(player, age, current_date, retained_division);
     if chance == 0 {
         return false;
     }
@@ -100,31 +119,122 @@ fn cancel_retirees_agreements(game: &mut Game, retirees: &[(usize, Option<String
 }
 
 pub fn apply_seasonal_aging(game: &mut Game, current_date: NaiveDate, season: u32) {
-    let world_seed = game.seed;
-    // Each retiree and the club he was under contract to, for the agreements his career ends.
-    let mut retirees: Vec<(usize, Option<String>)> = Vec::new();
-    for (index, player) in game.players.iter_mut().enumerate() {
-        let age = domain::age::age_on_or_unknown(current_date, &player.date_of_birth);
-        let mut stream = crate::seed::rng_for_seed(
-            world_seed,
-            &format!("development/{}", player.id),
-            &iso(current_date),
-        );
-        crate::development::develop_one_season(player, age, world_seed, &mut stream);
-        crate::player_rating::refresh_player_derived(player, current_date);
+    age_players(game, current_date, season, Closing::Rollover);
+}
 
-        if should_retire(player, age, current_date, season) {
-            if let Some(team_id) = player.team_id.clone()
-                && let Some(team) = game.teams.iter_mut().find(|team| team.id == team_id)
+pub(crate) fn finish_leagues_today(game: &mut Game, today: &str) {
+    // Leave the normal end-of-season sequence intact when the user can advance.
+    if !calendar::a_league_finished(game, today) || crate::end_of_season::is_season_complete(game) {
+        return;
+    }
+    let Some(division) = crate::end_of_season::rollover_division(game) else {
+        return;
+    };
+    let season = division.season;
+    let first_retiree = game.retired_players.len();
+    age_players(
+        game,
+        game.clock.current_date.date_naive(),
+        season,
+        Closing::MatchDay(today),
+    );
+    if game.retired_players.len() > first_retiree {
+        crate::end_of_season::convert_retired_players_to_candidates(game, first_retiree);
+    }
+}
+
+fn old_development_dates(game: &Game) -> BTreeMap<String, String> {
+    // Old saves have one development date for everyone. Adopt it once, before a
+    // rollover can overwrite it, including for players with no career appearances.
+    let mut dates = BTreeMap::new();
+    if let Some(previous) = game
+        .last_season_rollover_on
+        .clone()
+        // Before the date was stored, a manager without a club had no league
+        // to backfill it from. Only a rollover archived a league table.
+        .or_else(|| crate::end_of_season::archived_league_end(game, None))
+    {
+        dates.extend(
+            game.players
+                .iter()
+                .map(|p| (p.id.clone(), previous.clone())),
+        );
+    }
+    dates
+}
+
+fn age_players(game: &mut Game, date: NaiveDate, season: u32, closing: Closing<'_>) {
+    let calendar = Calendar::new(game, &closing, season);
+    let today = iso(date);
+    let mut dates = game
+        .player_development
+        .take()
+        .unwrap_or_else(|| Arc::new(old_development_dates(game)));
+    let developed = Arc::make_mut(&mut dates);
+    let mut retirees = Vec::new();
+    let mut retiring_seasons = HashMap::new();
+    let mut rebuild = HashSet::new();
+    for (index, player) in game.players.iter_mut().enumerate() {
+        let Some(edition) = calendar.due(
+            player.team_id.as_deref(),
+            player.season_stints.since.as_deref(),
+            developed.get(&player.id).map(String::as_str),
+            &today,
+        ) else {
+            continue;
+        };
+        let age = domain::age::age_on_or_unknown(date, &player.date_of_birth);
+        let retiring = should_retire(
+            player,
+            age,
+            date,
+            edition.number,
+            edition.retained_division.as_deref(),
+        );
+        // At rollover all career rows have already been taken. A retiree leaving
+        // between rollovers needs his last spell before his ability and club change.
+        if retiring && matches!(closing, Closing::MatchDay(_)) {
+            crate::end_of_season::record_player_season(
+                player,
+                &game.teams,
+                season,
+                game.last_season_rollover_on.as_deref(),
+            );
+        }
+        let mut stream =
+            crate::seed::rng_for_seed(game.seed, &format!("development/{}", player.id), &today);
+        crate::development::develop_one_season(player, age, game.seed, &mut stream);
+        crate::player_rating::refresh_player_derived(player, date);
+        if retiring {
+            if let Some(team_id) = &player.team_id
+                && let Some(team) = game.teams.iter_mut().find(|team| &team.id == team_id)
             {
                 team.remove_player_references(&player.id);
+                rebuild.insert(team_id.clone());
             }
-            retirees.push((index, player.contract_club_id().map(str::to_string)));
-            retire_player(player, current_date);
+            retirees.push((index, player.contract_club_id().map(str::to_owned)));
+            retiring_seasons.insert(player.id.clone(), edition.number);
+            developed.remove(&player.id);
+            retire_player(player, date);
+        } else {
+            developed.insert(player.id.clone(), today.clone());
         }
     }
-    cancel_retirees_agreements(game, &retirees, &iso(current_date));
-    crate::retirees::archive_retired_players(game, &iso(current_date), season);
+    game.player_development = Some(dates);
+    if retirees.is_empty() && matches!(closing, Closing::MatchDay(_)) {
+        return;
+    }
+    cancel_retirees_agreements(game, &retirees, &today);
+    crate::retirees::archive_season_retirees(game, &today, |player| {
+        retiring_seasons.get(&player.id).copied().unwrap_or(season)
+    });
+    if matches!(closing, Closing::MatchDay(_)) {
+        // At the global rollover every AI club plans before intake. Here only
+        // the clubs that lost a player need to plan ahead of the daily floor.
+        let mut clubs = crate::ai_tactics::ai_clubs(game);
+        clubs.retain(|id| rebuild.contains(id));
+        crate::ai_contracts::plan_squads(game, &clubs);
+    }
 }
 
 #[cfg(test)]
@@ -207,8 +317,8 @@ mod tests {
         journeyman.ovr = 60;
 
         assert_eq!(
-            retirement_chance(&star, 36, current_date),
-            retirement_chance(&journeyman, 36, current_date)
+            retirement_chance(&star, 36, current_date, None),
+            retirement_chance(&journeyman, 36, current_date, None)
         );
     }
 
@@ -224,7 +334,7 @@ mod tests {
         };
 
         let age = domain::age::age_on_or_unknown(current_date, &player.date_of_birth);
-        assert!(should_retire(&player, age, current_date, 1));
+        assert!(should_retire(&player, age, current_date, 1, None));
     }
 
     #[test]
@@ -306,6 +416,44 @@ mod tests {
         assert_eq!(entry.from_team_id.as_deref(), Some("team1"));
         assert_eq!(veteran.wage(), 0, "no wage left on a retired player");
     }
+
+    /// Given a league split by the global statistics reset, when the veteran's season ends,
+    /// then his twenty good league matches still reduce the chance he will retire.
+    #[test]
+    fn the_retirement_chance_counts_the_whole_retained_league() {
+        let mut veteran = contracted_veteran("straddling");
+        veteran.stats.appearances = 1;
+        veteran.league_stats_by_competition.insert(
+            "league".into(),
+            PlayerSeasonStats {
+                appearances: 20,
+                avg_rating: 7.5,
+                rated_appearances: 20,
+                ..Default::default()
+            },
+        );
+        assert_eq!(
+            retirement_chance(&veteran, 34, the_season_end(), Some("league")),
+            14
+        );
+        assert_eq!(retirement_chance(&veteran, 34, the_season_end(), None), 32);
+    }
+
+    /// Given a young free agent without a table, when two seasonal passes run a year apart,
+    /// then his second year still develops him.
+    #[test]
+    fn a_free_agent_develops_in_each_of_two_seasons_without_a_league() {
+        let mut youth = make_player("free", "2009-01-01");
+        youth.team_id = None;
+        youth.potential = 95;
+        let mut game = make_game(vec![youth]);
+        let today = the_season_end();
+        apply_seasonal_aging(&mut game, today, 1);
+        let after_one = game.players[0].attributes.clone();
+        apply_seasonal_aging(&mut game, today + chrono::Months::new(12), 2);
+        assert_ne!(game.players[0].attributes, after_one);
+    }
+
     /// Given a contracted 34-year-old with enough appearances and an unrated season,
     /// when retirement is considered, then only the age term applies.
     #[test]
@@ -315,9 +463,9 @@ mod tests {
         player.stage_contract_end(Some("2027-06-30".to_string()));
         player.stats.appearances = 20;
         player.stats.avg_rating = 0.0;
-        assert_eq!(retirement_chance(&player, 34, date), 24);
+        assert_eq!(retirement_chance(&player, 34, date, None), 24);
         player.stats.avg_rating = 6.8;
-        assert_eq!(retirement_chance(&player, 34, date), 24);
+        assert_eq!(retirement_chance(&player, 34, date, None), 24);
     }
 
     /// Given a contracted veteran at a club, with enough appearances, an unrated season and an
@@ -333,7 +481,7 @@ mod tests {
         assert!(player.ovr < 80, "an 80+ overall lowers the chance");
 
         let by_age: Vec<(i32, u32)> = (32..=40)
-            .map(|age| (age, retirement_chance(&player, age, date)))
+            .map(|age| (age, retirement_chance(&player, age, date, None)))
             .collect();
 
         assert_eq!(
@@ -363,7 +511,12 @@ mod tests {
         let loaded: Player = serde_json::from_str(&json).unwrap();
         assert_eq!(loaded.stats.avg_rating, 0.0);
         assert_eq!(
-            retirement_chance(&loaded, 34, NaiveDate::from_ymd_opt(2026, 5, 20).unwrap()),
+            retirement_chance(
+                &loaded,
+                34,
+                NaiveDate::from_ymd_opt(2026, 5, 20).unwrap(),
+                None
+            ),
             24
         );
     }
@@ -376,9 +529,9 @@ mod tests {
         player.stage_contract_end(Some("2027-06-30".to_string()));
         player.stats.appearances = 20;
         player.stats.avg_rating = 6.4;
-        assert_eq!(retirement_chance(&player, 34, date), 32);
+        assert_eq!(retirement_chance(&player, 34, date, None), 32);
         player.stats.avg_rating = 7.4;
-        assert_eq!(retirement_chance(&player, 34, date), 14);
+        assert_eq!(retirement_chance(&player, 34, date, None), 14);
     }
 
     /// A 34-year-old at his club under contract to 2027, with 20 appearances and an unrated
@@ -406,8 +559,8 @@ mod tests {
 
         assert_eq!(
             (
-                retirement_chance(&nine, 34, the_season_end()),
-                retirement_chance(&ten, 34, the_season_end())
+                retirement_chance(&nine, 34, the_season_end(), None),
+                retirement_chance(&ten, 34, the_season_end(), None)
             ),
             (32, 24)
         );
@@ -421,7 +574,7 @@ mod tests {
         let mut player = contracted_veteran("expired");
         player.stage_contract_end(Some("2026-05-01".to_string()));
 
-        assert_eq!(retirement_chance(&player, 34, the_season_end()), 42);
+        assert_eq!(retirement_chance(&player, 34, the_season_end(), None), 42);
     }
 
     /// Given a 34-year-old with no contract on record
@@ -432,7 +585,7 @@ mod tests {
         let mut player = contracted_veteran("no-contract");
         player.stage_contract_end(None);
 
-        assert_eq!(retirement_chance(&player, 34, the_season_end()), 42);
+        assert_eq!(retirement_chance(&player, 34, the_season_end(), None), 42);
     }
 
     /// Given a 34-year-old under contract but with no club
@@ -443,7 +596,7 @@ mod tests {
         let mut player = contracted_veteran("clubless");
         player.team_id = None;
 
-        assert_eq!(retirement_chance(&player, 34, the_season_end()), 34);
+        assert_eq!(retirement_chance(&player, 34, the_season_end(), None), 34);
     }
 
     /// A cohort of `count` players of `age` rated like `make_player`, with the given ceiling, in a

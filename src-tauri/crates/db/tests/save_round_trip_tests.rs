@@ -13,7 +13,7 @@
 //!
 //! What is compared: the game itself; the five `#[serde(skip)]` fields the game keeps in tables of
 //! their own (`edition_archive`, `retired_players`, `retired_managers`, `archived_messages` and
-//! `cash_journal`), which a JSON of the game cannot show (the other `#[serde(skip)]` fields,
+//! `cash_journal`), and the player development dates saved alongside world history (the other `#[serde(skip)]` fields,
 //! `calendar_fingerprint`, `day_start`, `cash_journal_dirty_ids` and `squad_floor_top_ups`, are
 //! session state that a load starts empty by design); and the stats state, read back with `load_stats_state`. Rules of the comparison:
 //! lists of records with an `id` are matched by id and counted (a load re-sorts the inbox, which
@@ -296,8 +296,8 @@ fn settled_as_a_load_settles_it(game: &Game) -> (Game, LoadRepairs) {
 }
 
 /// Everything the save keeps, as one value for each part: the game (its `#[serde(skip)]` fields
-/// are not in its JSON), the five fields kept in tables of their own, and the stats.
-fn parts(game: &Game, stats: &StatsState) -> [(&'static str, Value); 7] {
+/// are not in its JSON), the private archives and development dates, and the stats.
+fn parts(game: &Game, stats: &StatsState) -> [(&'static str, Value); 8] {
     [
         // The truthful form: the game's own JSON is a reader's copy with every potential at 0,
         // so a potential lost on reload would compare 0 with 0 and pass.
@@ -321,6 +321,10 @@ fn parts(game: &Game, stats: &StatsState) -> [(&'static str, Value); 7] {
         (
             "cash_journal",
             serde_json::to_value(&*game.cash_journal).unwrap(),
+        ),
+        (
+            "player_development",
+            serde_json::to_value(game.player_development.as_deref()).unwrap(),
         ),
         ("stats", serde_json::to_value(stats).unwrap()),
     ]

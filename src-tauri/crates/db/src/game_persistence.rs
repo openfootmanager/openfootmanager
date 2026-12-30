@@ -22,6 +22,16 @@ use crate::repositories::{
 };
 use crate::stored_enum::{StoredEnum, stored_enum};
 
+// Keep the existing world_history_json keys at the root. Only the save needs the per-player
+// dates. The writer borrows both collections and the reader owns them.
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+struct SavedHistory<History, Dates> {
+    #[serde(flatten)]
+    history: History,
+    #[serde(default)]
+    player_development: Option<Dates>,
+}
+
 pub struct GamePersistenceWriter;
 
 fn game_persistence_write_error() -> String {
@@ -89,8 +99,11 @@ fn write_game_to_connection(
     let now = Utc::now().to_rfc3339();
     let vacant_team_days_json = serde_json::to_string(&game.vacant_team_days)
         .map_err(|_| game_persistence_write_error())?;
-    let world_history_json =
-        serde_json::to_string(&game.world_history).map_err(|_| game_persistence_write_error())?;
+    let world_history_json = serde_json::to_string(&SavedHistory {
+        history: &game.world_history,
+        player_development: game.player_development.as_deref(),
+    })
+    .map_err(|_| game_persistence_write_error())?;
     let emitted_events_json =
         serde_json::to_string(&game.emitted_events).map_err(|_| game_persistence_write_error())?;
     let board_json =
@@ -415,6 +428,11 @@ impl GamePersistenceReader {
         // would adopt the club's current manager as a fresh arrival with a clean slate.
         let board: BoardState =
             serde_json::from_str(&meta.board_json).map_err(|_| game_persistence_load_error())?;
+        let saved: SavedHistory<WorldHistoryArchive, _> = json_column::read(
+            conn,
+            meta_cell("world_history_json"),
+            &meta.world_history_json,
+        );
         let mut game = Game {
             seed: meta.seed as u64,
             legacy_world_cup_draw: meta.legacy_world_cup_draw,
@@ -465,12 +483,8 @@ impl GamePersistenceReader {
             day_start: None,
             retired_managers,
             archived_messages,
-            world_history: json_column::read_or_else(
-                conn,
-                meta_cell("world_history_json"),
-                &meta.world_history_json,
-                WorldHistoryArchive::default,
-            ),
+            world_history: saved.history,
+            player_development: saved.player_development.map(std::sync::Arc::new),
             // A malformed ledger reads as empty rather than failing the load:
             // refusing to open an entire career over one bookkeeping column would
             // be the worse trade. The cell is logged and kept in unreadable_records,
@@ -931,6 +945,30 @@ mod tests {
         let meta = meta_repo::load_meta(db.conn()).unwrap().unwrap();
         assert_eq!(meta.start_date, "2032-07-01T00:00:00+00:00");
         assert_eq!(meta.game_date, "2032-07-18T00:00:00+00:00");
+    }
+
+    /// Given a save with world history from before individual development dates,
+    /// when it is loaded, then the global day is still available as the previous pass.
+    #[test]
+    fn a_save_without_individual_dates_keeps_its_global_development_day() {
+        let db = GameDatabase::open_in_memory().unwrap();
+        let mut game = sample_game_with_clock(2032, 18);
+        game.last_season_rollover_on = Some("2032-05-10".into());
+        GamePersistenceWriter::write_game(&db, &game, "save-1", "Career").unwrap();
+        let history = sample_world_history();
+        db.conn()
+            .execute(
+                "UPDATE game_meta SET world_history_json = ?1",
+                [serde_json::to_string(&history).unwrap()],
+            )
+            .unwrap();
+        let loaded = GamePersistenceReader::read_game(&db).unwrap();
+        assert_eq!(loaded.world_history, history);
+        assert!(loaded.player_development.is_none());
+        assert_eq!(
+            loaded.last_season_rollover_on.as_deref(),
+            Some("2032-05-10")
+        );
     }
 
     #[test]

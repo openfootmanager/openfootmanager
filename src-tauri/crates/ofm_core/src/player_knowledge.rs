@@ -194,14 +194,13 @@ fn division_of<'a>(game: &'a Game, club: &str) -> Option<&'a str> {
 /// `query_scouted_report` reads it; scouting a player again replaces his report anyway.
 /// What each player's report says, the first report kept where a player has several, as before.
 fn reports_by_player(game: &Game) -> HashMap<String, ReportSeen> {
-    let last_rollover = game.last_season_rollover_on.as_deref();
     let mut reports = HashMap::with_capacity(game.scouted_players.len());
     for report in &game.scouted_players {
         reports
             .entry(report.player_id.clone())
             .or_insert_with(|| ReportSeen {
                 scouted_on: report.scouted_on.clone(),
-                current: !is_out_of_date(report, last_rollover),
+                current: !is_out_of_date(game, report),
             });
     }
     reports
@@ -508,7 +507,7 @@ fn report_opinion(
         OpinionSource::Scout {
             scout_name: report.scout_name.clone(),
             scouted_on: report.scouted_on.clone(),
-            current: !is_out_of_date(report, game.last_season_rollover_on.as_deref()),
+            current: !is_out_of_date(game, report),
         },
         seen,
     ))

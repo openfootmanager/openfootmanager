@@ -7,33 +7,41 @@ use domain::player::{Player, PlayerMovementKind, PlayerSeasonStats};
 use domain::retired_player::RetiredPlayer;
 use domain::world_history::DepartedContender;
 
-use crate::end_of_season::competitions_still_in_play;
 use crate::game::Game;
 use crate::season_awards::division_team_ids;
 
 /// Moves everyone the roster flags as retired into the archive, dated `retired_on` in
 /// `retired_season`. Used when the season's retirements have just been decided.
 pub fn archive_retired_players(game: &mut Game, retired_on: &str, retired_season: u32) {
-    keep_award_contenders(game, retired_on);
-    archive_retirees_dated_by(game, |_| (retired_on.to_string(), retired_season));
+    archive_season_retirees(game, retired_on, |_| retired_season);
 }
 
-/// The archive keeps no season stats, and the user's rollover retires players in leagues that are
-/// still being played. What those leagues' awards need of them is kept until they are recorded
-/// (`end_of_season::league_awards`), or the runner-up would be named in a retiree's place.
-///
+pub(crate) fn archive_season_retirees(
+    game: &mut Game,
+    retired_on: &str,
+    season: impl Fn(&Player) -> u32,
+) {
+    keep_award_contenders(game, retired_on);
+    archive_retirees_dated_by(game, |player| (retired_on.to_string(), season(player)));
+}
+
+/// A league's last fixture can retire its winner months before the rollover records the awards.
+/// Keep his figures until the award record exists, including for any other league he left.
 /// The list stays in roster order, those kept earlier included, and everyone's place in the roster
 /// is counted again: the players who leave now no longer stand ahead of anyone.
 fn keep_award_contenders(game: &mut Game, left_on: &str) {
     let mut kept_earlier = std::mem::take(&mut game.world_history.departed_contenders)
         .into_iter()
         .peekable();
-    let still_in_play = competitions_still_in_play(game);
     let leagues: HashMap<&str, &League> = game
         .competitions_in_play()
         .iter()
         .filter(|competition| crate::world::ladder::is_ladder_table(competition))
-        .filter(|league| still_in_play.contains(&league.id))
+        .filter(|league| {
+            game.world_history
+                .league_season_awards(&league.id, league.season)
+                .is_none()
+        })
         .map(|league| (league.id.as_str(), league))
         .collect();
 

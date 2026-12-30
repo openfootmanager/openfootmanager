@@ -3,7 +3,10 @@ use db::save_manager::SaveManager;
 use domain::{
     league::{Fixture, FixtureStatus, League, MatchResult},
     manager::Manager,
-    player::{Player, PlayerAttributes, PlayerSeasonStats, Position},
+    player::{
+        Player, PlayerAttributes, PlayerMovementEntry, PlayerMovementKind, PlayerSeasonStats,
+        Position,
+    },
     team::Team,
 };
 use ofm_core::{clock::GameClock, end_of_season::process_end_of_season, game::Game};
@@ -125,13 +128,25 @@ fn spring_career() -> Game {
     game
 }
 
-/// Given a veteran leading a league still being played, retired by the user's rollover
+fn release_veteran(game: &mut Game) {
+    let player = game.players.iter_mut().find(|p| p.id == "veteran").unwrap();
+    let from_team_id = player.team_id.take();
+    player
+        .record_movement(PlayerMovementEntry {
+            from_team_id,
+            ..PlayerMovementEntry::new("2031-04-29", PlayerMovementKind::Released)
+        })
+        .unwrap();
+}
+
+/// Given a released veteran leading a league still being played, retired by the user's rollover
 /// When the career is saved, loaded by a fresh reader, and the league then finishes
 /// Then the league's top scorer is the veteran, with his club: what its awards need of him is in
 ///      the save, and is gone from it once they are recorded.
 #[test]
 fn a_retired_top_scorer_wins_after_the_career_is_saved_and_loaded() {
     let mut game = spring_career();
+    release_veteran(&mut game);
     process_end_of_season(&mut game);
     assert!(game.players.iter().all(|player| player.id != "veteran"));
 
@@ -171,6 +186,7 @@ fn top_of_a_tie_after_reloading(roster: [(&str, &str, &str); 2]) -> String {
     game.players = roster
         .map(|(id, club, born)| scorer(id, club, born, 20))
         .into();
+    release_veteran(&mut game);
     process_end_of_season(&mut game);
     assert!(game.players.iter().all(|player| player.id != "veteran"));
 
@@ -219,4 +235,48 @@ fn saved_and_loaded(game: &Game) -> Game {
         .unwrap()
         .load_game(&id)
         .unwrap()
+}
+
+/// Given a career saved while Brazil is playing and England has just developed its players,
+/// when a player moves from England to Brazil and the league finishes after a reload,
+/// then only the Brazilian veteran retires and the arrival does not develop twice.
+#[test]
+fn a_saved_season_distinguishes_a_transfer_from_a_player_still_due_to_age() {
+    let mut game = spring_career();
+    let mut mover = scorer("mover", "eng-a", "2013-01-01", 0);
+    mover.potential = 95;
+    game.players.push(mover);
+    process_end_of_season(&mut game);
+    let mut loaded = saved_and_loaded(&game);
+    assert!(loaded.players.iter().any(|p| p.id == "veteran"));
+    let mover = loaded.players.iter_mut().find(|p| p.id == "mover").unwrap();
+    let before = (mover.attributes.clone(), mover.potential);
+    mover.team_id = Some("bra-b".into());
+    loaded.clock.current_date = Utc.with_ymd_and_hms(2031, 8, 21, 12, 0, 0).unwrap();
+    for fixture in &mut loaded
+        .competitions
+        .iter_mut()
+        .find(|l| l.id == "bra")
+        .unwrap()
+        .fixtures
+    {
+        fixture.status = FixtureStatus::Completed;
+        fixture.result = Some(MatchResult::default());
+    }
+    process_end_of_season(&mut loaded);
+    let reloaded = saved_and_loaded(&loaded);
+    let mover = reloaded.players.iter().find(|p| p.id == "mover").unwrap();
+    assert_eq!((&mover.attributes, mover.potential), (&before.0, before.1));
+    let retired = reloaded
+        .retired_players
+        .iter()
+        .find(|p| p.id == "veteran")
+        .unwrap();
+    assert_eq!(retired.retired_on, "2031-08-21");
+    assert_eq!(retired.retired_season, 2030);
+    let record = reloaded
+        .world_history
+        .league_season_awards("bra", 2030)
+        .unwrap();
+    assert_eq!(record.golden_boot.as_ref().unwrap().player_id, "veteran");
 }

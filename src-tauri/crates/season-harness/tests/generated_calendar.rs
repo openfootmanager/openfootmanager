@@ -59,3 +59,16 @@ fn a_reload_keeps_every_players_potential() {
     };
     assert_eq!(potentials(&reloaded), potentials(&game));
 }
+
+/// Given a player who has already developed while another league is playing,
+/// when the harness reloads the career, then it keeps his own season end.
+#[test]
+fn a_reload_keeps_the_day_the_player_developed() {
+    let mut game = WorldSpec::gate(1).build().expect("the world builds");
+    let player = game.players[0].id.clone();
+    game.player_development = Some(std::sync::Arc::new(std::collections::BTreeMap::from([(
+        player,
+        "2034-04-12".to_string(),
+    )])));
+    assert_eq!(reloaded(&game).player_development, game.player_development);
+}

@@ -53,5 +53,10 @@ pub fn unplayed_clashes(game: &Game) -> Vec<String> {
 /// every player's potential as 0, and a game reloaded from that would develop every player wrongly.
 pub fn reloaded(game: &Game) -> Game {
     let saved = ofm_core::wire::truthful_value(game).expect("a game serialises");
-    serde_json::from_value(saved).expect("a saved game loads")
+    let mut loaded: Game = serde_json::from_value(saved).expect("a saved game loads");
+    // The database saves these outside the reader's JSON. Both are needed to
+    // recognise an overlapping season after an opening table has been renewed.
+    loaded.player_development = game.player_development.clone();
+    loaded.edition_archive = game.edition_archive.clone();
+    loaded
 }
