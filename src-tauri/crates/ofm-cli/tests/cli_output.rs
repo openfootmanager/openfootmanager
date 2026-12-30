@@ -199,6 +199,39 @@ fn an_unreadable_base_leaves_the_unchecked_warning_in_place() {
     );
 }
 
+/// Given a club missing its city and a player outside both rating bands,
+/// when validating the directory, then only the required field and potential
+/// fail and the editor's advisory keys are still printed.
+#[test]
+fn every_editor_check_is_a_backend_check() {
+    let project = base_database("editor-checks");
+    write(
+        &project,
+        "teams/other.json",
+        r##"{"schema":"team","items":[
+        {"id":"missing","name":"Missing","country":"ENG","colors":{"primary":"#000000","secondary":"#ffffff"}},
+        {"id":"blank","name":"Blank","city":"","country":"ENG","colors":{"primary":"#abc","secondary":"#ffffff"}}
+    ]}"##,
+    );
+    write(
+        &project,
+        "players.json",
+        r#"{"schema":"player","id":"p","overall":0,"potential":100}"#,
+    );
+    let output = validate(&project, &[]);
+    let printed = stdout(&output);
+    assert_eq!(output.status.code(), Some(1), "{printed}");
+    for code in [
+        "be.error.package.invalidEntity",
+        "be.error.package.potentialOutOfRange",
+        "be.warning.package.ratingOutsideRange",
+        "be.warning.package.blankTeamField",
+        "be.warning.package.nonStandardTeamColor",
+    ] {
+        assert!(printed.contains(code), "{printed}");
+    }
+}
+
 /// Given playable values outside the editor's guidance, when validating a packed project,
 /// then the archive still loads and reports the same advisory keys as the editor.
 #[test]

@@ -1199,7 +1199,7 @@ mod tests {
     /// when validating the project, then every advisory is a backend warning
     /// on the source field and none prevents loading the package.
     #[test]
-    fn every_editor_check_is_a_backend_check() {
+    fn the_editor_reports_each_advisory_on_its_source_field() {
         let dir = temp_project(
             "authoring",
             &[
