@@ -83,9 +83,10 @@ export default function HomeTab({
         (p) => p.team_id === myTeam.id && isFirstTeamSquadPlayer(p),
       )
     : [];
+  const moraleBands = useMoraleBands();
   const { coldPlayers, hotPlayers, unavailablePlayers } = getHomeRosterOverview(
     roster,
-    useMoraleBands(),
+    moraleBands,
   );
   // The backend's Club OVR (`club_rating`), the same number the club's card shows.
   const clubOvr = useClubOvr(myTeam?.id ?? null, clubOvrRevision(gameState, myTeam?.id ?? null));
