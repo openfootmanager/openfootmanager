@@ -174,7 +174,7 @@ describe("HalfTimeBreak", () => {
       const answered = { ...snapshot, current_minute: 46 };
       invokeMock.mockImplementation(async (command: string) => {
         if (command === "apply_match_command") return answered;
-        if (command === "get_role_after_substitution") return "Standard";
+        if (command === "get_roles_after_substitutions") return ["Standard"];
         return { players: {} };
       });
       const onUpdateSnapshot = vi.fn();

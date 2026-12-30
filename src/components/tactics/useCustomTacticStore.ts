@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import {
+  type Dispatch,
+  type MutableRefObject,
+  type SetStateAction,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { useGameStore } from "../../store/gameStore";
 import {
@@ -17,6 +24,90 @@ import {
 } from "./TacticsCustomTactics.helpers";
 import type { TacticsLibraryEntry } from "./TacticPicker";
 
+interface LibraryLoad {
+  managerId: string | null;
+  careerStartDate: string | null;
+  careerToken: number;
+  careerEpoch: number;
+  shownCareer: MutableRefObject<string | null>;
+  loadGeneration: MutableRefObject<number>;
+  savesInOrder: MutableRefObject<Promise<void>>;
+  confirmedLibrary: MutableRefObject<{ epoch: number; entries: TacticsLibraryEntry[] } | null>;
+  pendingChanges: MutableRefObject<
+    Map<string, { operation: number; entry: TacticsLibraryEntry | null }>
+  >;
+  setCustomTactics: Dispatch<SetStateAction<TacticsLibraryEntry[]>>;
+  setLibraryLoaded: Dispatch<SetStateAction<boolean>>;
+  confirmLibrary: (tactics: CustomTactic[], epoch: number) => TacticsLibraryEntry[];
+  withPending: (entries: TacticsLibraryEntry[]) => TacticsLibraryEntry[];
+}
+
+/** Queues one career's library load (and its one-off old-browser import) behind earlier steps. */
+function loadCareerLibrary({
+  managerId,
+  careerStartDate,
+  careerToken,
+  careerEpoch,
+  shownCareer,
+  loadGeneration,
+  savesInOrder,
+  confirmedLibrary,
+  pendingChanges,
+  setCustomTactics,
+  setLibraryLoaded,
+  confirmLibrary,
+  withPending,
+}: LibraryLoad): void {
+  setLibraryLoaded(false);
+  const career = `${managerId}|${careerStartDate}|${careerEpoch}`;
+  if (shownCareer.current !== null && shownCareer.current !== career) {
+    setCustomTactics([]);
+    pendingChanges.current.clear();
+    confirmedLibrary.current = null;
+  }
+  shownCareer.current = career;
+  if (!managerId || !careerStartDate) return;
+
+  const askedIn = useGameStore.getState().careerEpoch;
+  const stale = () => useGameStore.getState().careerEpoch !== askedIn;
+  const generation = ++loadGeneration.current;
+  const isLatestLoad = () => !stale() && generation === loadGeneration.current;
+  savesInOrder.current = savesInOrder.current
+    .then(async () => {
+      if (stale()) return;
+      let tactics = await listCustomTactics();
+      // Shown at once: a step after this one that fails must not hide the list that was read.
+      if (!stale()) setCustomTactics(withPending(confirmLibrary(tactics, askedIn)));
+      // Once per career: the save records that the old browser library was copied in, so a
+      // tactic the player has since deleted is not copied back from the browser's key.
+      if (await legacyTacticsImportPending()) {
+        const imported = await importLegacyTactics(
+          managerId,
+          careerStartDate,
+          tactics,
+          async (tactic) => {
+            if (stale()) throw new Error("the career changed");
+            const saved = await saveCustomTactic(tactic, careerToken);
+            if (!stale()) confirmLibrary(saved, askedIn);
+            return saved;
+          },
+        );
+        tactics = imported.tactics;
+        if (imported.complete && !stale()) await markLegacyTacticsImported(careerToken);
+      }
+      if (!stale()) setCustomTactics(withPending(confirmLibrary(tactics, askedIn)));
+      if (isLatestLoad()) setLibraryLoaded(true);
+    })
+    // A load that failed still ends the wait: Save is the way to put a tactic in the save. What it
+    // did read or import before it failed stays on screen.
+    .catch(() => {
+      const confirmed = confirmedLibrary.current;
+      if (!stale() && confirmed?.epoch === askedIn)
+        setCustomTactics(withPending(confirmed.entries));
+      if (isLatestLoad()) setLibraryLoaded(true);
+    });
+}
+
 interface UseCustomTacticStoreArgs {
   /** The career's identity: the manager, and the date its game began. Null with no game open. */
   managerId: string | null;
@@ -27,6 +118,12 @@ interface UseCustomTacticStoreArgs {
   onWriteError: (error: unknown) => void;
   /** A custom-tactic save or delete the backend accepted: the screen drops an earlier alert. */
   onWriteSaved: () => void;
+  /**
+   * Runs a task in the apply queue, behind the manual formation and play-style writes still out.
+   * A tactic save records the team as it stands, so the save itself runs there: sent only after
+   * a barrier, a later manual edit could overtake it and be captured instead (#1462).
+   */
+  enqueueWrite?: <T>(task: () => Promise<T>) => Promise<T | undefined>;
 }
 
 /**
@@ -41,6 +138,7 @@ export function useCustomTacticStore({
   careerToken,
   onWriteError,
   onWriteSaved,
+  enqueueWrite,
 }: UseCustomTacticStoreArgs) {
   // The library is the career's, kept in the save: it follows a change of club and a reload. It
   // starts empty and is filled from the save (and from an old browser library, once) below.
@@ -101,54 +199,21 @@ export function useCustomTacticStore({
   const careerEpoch = useGameStore((state) => state.careerEpoch);
 
   useEffect(() => {
-    setLibraryLoaded(false);
-    const career = `${managerId}|${careerStartDate}|${careerEpoch}`;
-    if (shownCareer.current !== null && shownCareer.current !== career) {
-      setCustomTactics([]);
-      pendingChanges.current.clear();
-      confirmedLibrary.current = null;
-    }
-    shownCareer.current = career;
-    if (!managerId || !careerStartDate) return;
-
-    const askedIn = useGameStore.getState().careerEpoch;
-    const stale = () => useGameStore.getState().careerEpoch !== askedIn;
-    const generation = ++loadGeneration.current;
-    const isLatestLoad = () => !stale() && generation === loadGeneration.current;
-    savesInOrder.current = savesInOrder.current
-      .then(async () => {
-        if (stale()) return;
-        let tactics = await listCustomTactics();
-        // Shown at once: a step after this one that fails must not hide the list that was read.
-        if (!stale()) setCustomTactics(withPending(confirmLibrary(tactics, askedIn)));
-        // Once per career: the save records that the old browser library was copied in, so a
-        // tactic the player has since deleted is not copied back from the browser's key.
-        if (await legacyTacticsImportPending()) {
-          const imported = await importLegacyTactics(
-            managerId,
-            careerStartDate,
-            tactics,
-            async (tactic) => {
-              if (stale()) throw new Error("the career changed");
-              const saved = await saveCustomTactic(tactic, careerToken);
-              if (!stale()) confirmLibrary(saved, askedIn);
-              return saved;
-            },
-          );
-          tactics = imported.tactics;
-          if (imported.complete && !stale()) await markLegacyTacticsImported(careerToken);
-        }
-        if (!stale()) setCustomTactics(withPending(confirmLibrary(tactics, askedIn)));
-        if (isLatestLoad()) setLibraryLoaded(true);
-      })
-      // A load that failed still ends the wait: Save is the way to put a tactic in the save. What it
-      // did read or import before it failed stays on screen.
-      .catch(() => {
-        const confirmed = confirmedLibrary.current;
-        if (!stale() && confirmed?.epoch === askedIn)
-          setCustomTactics(withPending(confirmed.entries));
-        if (isLatestLoad()) setLibraryLoaded(true);
-      });
+    loadCareerLibrary({
+      managerId,
+      careerStartDate,
+      careerToken,
+      careerEpoch,
+      shownCareer,
+      loadGeneration,
+      savesInOrder,
+      confirmedLibrary,
+      pendingChanges,
+      setCustomTactics,
+      setLibraryLoaded,
+      confirmLibrary,
+      withPending,
+    });
   }, [managerId, careerStartDate, careerEpoch, careerToken]);
 
   // The screen answers at once; the save's own list then replaces it, or, if the save refused the
@@ -161,6 +226,9 @@ export function useCustomTacticStore({
     reportRefusal: (error: unknown) => void = onWriteError,
     // What this change makes, changes or (with no entry) deletes, shown until the save has answered.
     pending?: { id: string; entry?: TacticsLibraryEntry },
+    // Whether the change takes its apply-queue place when asked, behind manual writes already out
+    // and ahead of ones asked later, while still waiting for earlier library operations first.
+    reserveInApplyQueue = false,
   ): Promise<boolean> {
     const operation = ++operations.current;
     if (pending) {
@@ -174,31 +242,40 @@ export function useCustomTacticStore({
     const askedIn = useGameStore.getState().careerEpoch;
     const stale = () => useGameStore.getState().careerEpoch !== askedIn;
     let accepted = true;
-    const answered = savesInOrder.current
-      .then(() =>
-        stale()
-          ? null
-          : change().catch((error: unknown) => {
-              // The save refused the change: tell the screen, and put the library back as the
-              // save has it.
-              accepted = false;
-              if (!stale()) reportRefusal(error);
-              return listCustomTactics().catch(() => {
-                if (!stale()) {
-                  release();
-                  const confirmed = confirmedLibrary.current;
-                  setCustomTactics(
-                    withPending(confirmed?.epoch === askedIn ? confirmed.entries : []),
-                  );
-                }
-                return null;
-              });
-            }),
-      )
+    const previous = savesInOrder.current;
+    const runChange = () =>
+      stale()
+        ? Promise.resolve(null)
+        : change().catch((error: unknown) => {
+            // The save refused the change: tell the screen, and put the library back as the
+            // save has it.
+            accepted = false;
+            if (!stale()) reportRefusal(error);
+            return listCustomTactics().catch(() => {
+              if (!stale()) {
+                release();
+                const confirmed = confirmedLibrary.current;
+                setCustomTactics(
+                  withPending(confirmed?.epoch === askedIn ? confirmed.entries : []),
+                );
+              }
+              return null;
+            });
+          });
+    const work =
+      reserveInApplyQueue && enqueueWrite
+        ? enqueueWrite(async () => {
+            // The slot is held from the request so a later manual edit cannot overtake the save;
+            // send only after earlier library operations have settled so those stay ordered.
+            await previous;
+            return runChange();
+          })
+        : previous.then(runChange);
+    const answered = work
       .then((saved) => {
         release();
         if (saved && !stale()) setCustomTactics(withPending(confirmLibrary(saved, askedIn)));
-        const held = saved !== null && accepted && !stale();
+        const held = saved !== null && saved !== undefined && accepted && !stale();
         if (held) onWriteSaved();
         return accepted && !stale();
       })
@@ -211,12 +288,17 @@ export function useCustomTacticStore({
   }
 
   // A save is the team's tactic as it stands, whole (#1189): the backend reads it from the team,
-  // and the entry only gives it its id, name and description.
+  // and the entry only gives it its id, name and description. So the save reserves its place in
+  // the apply queue when asked, behind the manual formation and play-style writes still out, for
+  // every caller (Save, Create and Duplicate): a barrier that merely waits would release the queue
+  // before the save is sent, letting a later manual edit overtake it (#1462).
   function persistTactic(tactic: TacticsLibraryEntry): Promise<boolean> {
-    return changeSave(() => saveCurrentTactic(toCustomTactic(tactic), careerToken), onWriteError, {
-      id: tactic.id,
-      entry: tactic,
-    });
+    return changeSave(
+      () => saveCurrentTactic(toCustomTactic(tactic), careerToken),
+      onWriteError,
+      { id: tactic.id, entry: tactic },
+      true,
+    );
   }
 
   return {

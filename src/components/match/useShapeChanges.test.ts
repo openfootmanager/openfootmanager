@@ -94,4 +94,38 @@ describe("useShapeChanges", () => {
     expect(mockedSend).not.toHaveBeenCalled();
     expect(result.current.failure).toBeNull();
   });
+
+  /**
+   * Given a formation change sent and not yet answered
+   * When the engine then answers it
+   * Then it is pending until the answer's snapshot has been passed on, and not after.
+   */
+  it("says a formation change is pending until it is answered", async () => {
+    let answer: (next: MatchSnapshot) => void = () => undefined;
+    mockedSend.mockReturnValue(new Promise<MatchSnapshot>((resolve) => (answer = resolve)));
+    const onSnapshot = vi.fn();
+    const { result } = renderHook(() => useShapeChanges("Home", onSnapshot));
+
+    act(() => void result.current.changeFormation("5-3-2"));
+    expect(result.current.formationPending).toBe(true);
+
+    await act(async () => answer(SNAPSHOT));
+
+    expect(result.current.formationPending).toBe(false);
+    expect(onSnapshot).toHaveBeenCalledWith(SNAPSHOT);
+  });
+
+  /**
+   * Given a formation change the engine refuses
+   * When the refusal comes back
+   * Then nothing is left pending.
+   */
+  it("is no longer pending after a refused formation change", async () => {
+    mockedSend.mockRejectedValue("be.error.liveMatch.unknownFormation");
+    const { result } = renderHook(() => useShapeChanges("Home", vi.fn()));
+
+    await act(() => result.current.changeFormation("9-9-9"));
+
+    expect(result.current.formationPending).toBe(false);
+  });
 });

@@ -4,15 +4,16 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_SQUAD_LIST_SORT_STATE,
   DEFAULT_SQUAD_ROSTER_FILTERS,
+  EMPTY_SQUAD_LIST_QUERY,
   type SquadListSortState,
   type SquadRosterFilters,
+  isSquadQueryActive,
   useSquadListState,
 } from "./SquadRosterView.state";
 
 const SORT_BY_OVR: SquadListSortState = { sortKey: "ovr", sortDir: "desc" };
 const FILTERED: SquadRosterFilters = {
-  playerSearch: "mid",
-  positionFilter: "GK",
+  query: { ...EMPTY_SQUAD_LIST_QUERY, search: "mid" },
   statusFilter: "xi",
 };
 
@@ -89,9 +90,40 @@ describe("useSquadListState", () => {
     });
     rerender({ token: 2 });
 
-    act(() => result.current.setFilters({ ...FILTERED, positionFilter: "DEF" }));
+    act(() => result.current.setFilters({ ...FILTERED, statusFilter: "bench" }));
 
-    expect(result.current.filters.positionFilter).toBe("DEF");
+    expect(result.current.filters.statusFilter).toBe("bench");
     expect(result.current.sort).toEqual(DEFAULT_SQUAD_LIST_SORT_STATE);
+  });
+});
+
+describe("isSquadQueryActive", () => {
+  /**
+   * Given the empty query, and one that only searches for blanks
+   * When asked whether it narrows the squad
+   * Then it does not: there is nothing to ask the backend.
+   */
+  it("is not active for an empty query or a blank search", () => {
+    expect(isSquadQueryActive(EMPTY_SQUAD_LIST_QUERY)).toBe(false);
+    expect(isSquadQueryActive({ ...EMPTY_SQUAD_LIST_QUERY, search: "   " })).toBe(false);
+  });
+
+  /**
+   * Given a query with a position, or a single age or rating bound
+   * When asked whether it narrows the squad
+   * Then it does, a bound of zero included.
+   */
+  it("is active for a position or any single bound, zero included", () => {
+    const narrowed = [
+      { positions: [{ exact: "LeftBack" }] },
+      { age_min: 0 },
+      { age_max: 30 },
+      { ovr_min: 60 },
+      { ovr_max: 70 },
+    ];
+
+    for (const patch of narrowed) {
+      expect(isSquadQueryActive({ ...EMPTY_SQUAD_LIST_QUERY, ...patch })).toBe(true);
+    }
   });
 });

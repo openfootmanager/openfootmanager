@@ -27,6 +27,8 @@ fn visit_wire_roots(visitor: &mut impl TypeVisitor) {
     visitor.visit::<openfootmanager_lib::WorldsLibrary>();
     // `reallocate_board_envelopes` returns it; nothing in `Game` reaches it.
     visitor.visit::<openfootmanager_lib::EnvelopeReallocationCommandResponse>();
+    // `apply_for_job` returns it; nothing in `Game` reaches it.
+    visitor.visit::<openfootmanager_lib::JobApplicationResponse>();
     visitor.visit::<ofm_core::game::Game>();
     visitor.visit::<ofm_core::slices::squad::SquadPlayer>();
     visitor.visit::<ofm_core::slices::team_selection::TeamSelectionRatings>();
@@ -42,6 +44,8 @@ fn visit_wire_roots(visitor: &mut impl TypeVisitor) {
     visitor.visit::<ofm_core::tactics_lineup::TacticsLineup>();
     // `get_manager_standing` returns it; nothing in `Game` reaches it.
     visitor.visit::<ofm_core::manager_standing::ManagerStanding>();
+    // `get_board_expectation` returns it; nothing in `Game` reaches it.
+    visitor.visit::<ofm_core::board_view::BoardExpectationView>();
     // `get_managers_page` returns the first and takes the second; nothing in `Game` reaches them.
     visitor.visit::<ofm_core::slices::managers::ManagersPage>();
     visitor.visit::<ofm_core::slices::managers::ManagersStatus>();
@@ -63,6 +67,8 @@ fn visit_wire_roots(visitor: &mut impl TypeVisitor) {
     visitor.visit::<openfootmanager_lib::ChannelSwitchPlan>();
     // `switch_channel` returns it (#583, slice E1).
     visitor.visit::<openfootmanager_lib::SwitchOutcome>();
+    // `read_package_project` returns it, and the saves take its entities back: the package format.
+    visitor.visit::<openfootmanager_lib::PackageProjectData>();
 }
 
 /// `u64` would otherwise be `bigint`, but `JSON.parse` hands the screen a `number`.

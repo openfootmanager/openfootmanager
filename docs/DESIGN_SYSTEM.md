@@ -127,9 +127,10 @@ panel has a 1px border, so a panel capped at `max-w-6xl` (72rem) can never reach
 substitutions dialog's Players tab does this: from `@5xl` (64rem of content) it has three columns
 (pitch, XI, bench); below it the pitch is left out (maintainer, 14 Dec 2026) and the XI and the
 bench are two columns, with the swap's preview as a strip under both. The breakpoint is a width of
-the container, in rem, so the window it needs follows the interface scale: the overlay's margin,
-the panel's border and the tab's padding take about 1.5rem either side, so the pitch appears from a
-window of about 1085px at the normal 16px root and about 1350px at extra large (20px).
+the container, in rem, so the window it needs follows the interface scale: on each side the
+overlay's margin (1rem), the panel's border (1px) and the tab's padding (0.75rem) take 1.75rem and
+1px, so the pitch appears from a window of about 1082px at the normal 16px root and about 1352px at
+extra large (20px).
 
 ## 3. Components
 

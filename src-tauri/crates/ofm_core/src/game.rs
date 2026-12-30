@@ -167,7 +167,7 @@ pub struct Game {
     /// because nothing in the UI reads it yet and it grows every season. Persistence is the
     /// `competition_edition_archive` table, not Game JSON.
     #[serde(skip)]
-    pub edition_archive: Vec<domain::edition_archive::CompletedEdition>,
+    pub edition_archive: domain::edition_archive::EditionArchive,
     /// Players who have stopped playing, frozen at retirement. Skipped on IPC serde like the
     /// edition archive: it only grows. Persistence is the `retired_players` table.
     #[serde(skip)]
@@ -352,7 +352,7 @@ impl Game {
             available_staff_market_last_activity_date: None,
             vacant_team_days: HashMap::new(),
             world_history: WorldHistoryArchive::default(),
-            edition_archive: Vec::new(),
+            edition_archive: Default::default(),
             retired_players: Vec::new(),
             calendar_fingerprint: None,
             day_start: None,
@@ -492,6 +492,31 @@ impl Game {
             .min_by(|a, b| a.date.cmp(&b.date).then(a.id.cmp(&b.id)))
     }
 
+    /// Every fixture of the user's club, played or not, with the competition it belongs to, by date:
+    /// the matches the schedule screen shows the club in, across the competitions of the career's
+    /// scope. Empty when they manage nobody.
+    pub fn user_fixtures(&self) -> Vec<(&League, &domain::league::Fixture)> {
+        let Some(team_id) = self.manager.team_id.as_deref() else {
+            return Vec::new();
+        };
+        let mut fixtures: Vec<_> = self
+            .competitions_in_play()
+            .iter()
+            .filter(|competition| self.competition_selected(competition))
+            .flat_map(|competition| {
+                competition
+                    .fixtures
+                    .iter()
+                    .map(move |fixture| (competition, fixture))
+            })
+            .filter(|(_, fixture)| {
+                fixture.home_team_id == team_id || fixture.away_team_id == team_id
+            })
+            .collect();
+        fixtures.sort_by(|(_, a), (_, b)| a.date.cmp(&b.date).then(a.id.cmp(&b.id)));
+        fixtures
+    }
+
     /// The only league a pre-competitions save has, if the user's club plays in it. `None` once
     /// `competitions` is populated: the mirror is then a snapshot, never a source. `None` when the
     /// manager is unemployed or their club is not in that copy.
@@ -605,18 +630,22 @@ impl Game {
             .unwrap_or_else(|| team_id.to_string())
     }
 
+    /// Whether the career follows `competition` by its id; an empty list follows them all.
+    fn competition_selected(&self, competition: &League) -> bool {
+        self.active_competition_ids.is_empty()
+            || self.active_competition_ids.contains(&competition.id)
+    }
+
     /// Whether a competition falls within the player's active simulation scope.
     /// Empty scope sets mean "everything is active" (the legacy, unscoped game),
     /// so this stays backward compatible with worlds that never set a scope.
     pub fn competition_in_active_scope(&self, competition: &League) -> bool {
-        let competition_selected = self.active_competition_ids.is_empty()
-            || self.active_competition_ids.contains(&competition.id);
         let region_selected = self.active_region_ids.is_empty()
             || competition
                 .region_id
                 .as_ref()
                 .is_none_or(|region_id| self.active_region_ids.contains(region_id));
-        competition_selected && region_selected
+        self.competition_selected(competition) && region_selected
     }
 
     /// The set of team ids participating in an actively-simulated competition,

@@ -1,10 +1,10 @@
 //! A/B comparison of the two paths a match can take through the engine.
 //!
-//! **A — one shot.** The whole squad is handed to `engine::simulate` at once.
+//! **A — one shot.** The whole squad is handed to `engine::simulate_with_rng` at once.
 //! There is no starting XI, no bench, and no AI manager on either touchline.
 //! This is the shape every unwatched fixture had before `ofm_core` learned to
 //! build an XI for the instant path, and no fixture in the game takes it any
-//! more — `engine::simulate` is now reached only from this bench and the
+//! more — `engine::simulate_with_rng` is now reached only from this bench and the
 //! `sim_lab` command. It is kept as the historical control arm: it is what the
 //! numbers below are a distance from.
 //!

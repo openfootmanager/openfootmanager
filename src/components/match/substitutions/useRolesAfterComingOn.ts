@@ -1,20 +1,30 @@
 // The role each staged or previewed swap would leave the substitute with, as the engine says it.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { getRoleAfterSubstitution } from "../../../services/liveMatchService";
+import { getRolesAfterSubstitutions, type SwapPair } from "../../../services/liveMatchService";
 import type { PlayerRole } from "../../../store/types";
-
-export interface SwapPair {
-  offId: string;
-  onId: string;
-}
 
 const keyOf = (pair: SwapPair) => `${pair.offId}>${pair.onId}`;
 
 /**
+ * A swap's role depends on the swaps made before it, so it is known by the whole chain up to it:
+ * the same pair after a different chain is another question.
+ */
+const chainKeys = (pairs: readonly SwapPair[]) =>
+  pairs.map((_, index) =>
+    pairs
+      .slice(0, index + 1)
+      .map(keyOf)
+      .join("|"),
+  );
+
+/**
  * `roleAfter(offId, onId)`: the engine's answer for that swap, or undefined until it comes (and
- * for a swap it refused). Each pair in `pairs` is asked once; the answers are asked again when
- * `revision` changes, since a formation change or a substitution moves the slots and the lines.
+ * for a swap it refused). `pairs` are the swaps in the order they would be made, and the engine
+ * is asked for the whole chain at once, so each answer meets the state the earlier ones leave
+ * (a keeper already come on is in goal for the next). A chain is asked once; the answers are asked
+ * again when `revision` changes, since a formation change or a substitution moves the slots and
+ * the lines.
  */
 export function useRolesAfterComingOn(
   pairs: readonly SwapPair[],
@@ -42,32 +52,32 @@ export function useRolesAfterComingOn(
     };
   }, []);
 
-  const wanted = pairs.map(keyOf).join("|");
-  // `wanted` and `revision` are the triggers: the effect asks for whatever has not been asked yet.
-  // An answer that arrives after the generation moved on is dropped: it is about an older match.
+  const chain = pairs.map(keyOf).join("|");
+  const keys = chainKeys(pairs);
+  // `chain` and `revision` are the triggers: the effect asks for a chain not asked yet. An answer
+  // that arrives after the generation moved on is dropped: it is about an older match.
   useEffect(() => {
-    for (const pair of pairs) {
-      const key = keyOf(pair);
-      if (asked.current.has(key)) continue;
-      asked.current.add(key);
-      void (async () => {
-        try {
-          const role = await getRoleAfterSubstitution(pair.offId, pair.onId);
-          if (!mounted.current || seen.current.generation !== generation) return;
-          setAnswers((before) => ({
-            generation,
-            roles: { ...(before.generation === generation ? before.roles : {}), [key]: role },
-          }));
-        } catch (error) {
-          console.error("Role after substitution failed:", error);
-        }
-      })();
-    }
-  }, [wanted, revision]);
+    if (pairs.length === 0 || asked.current.has(chain)) return;
+    asked.current.add(chain);
+    void (async () => {
+      try {
+        const roles = await getRolesAfterSubstitutions(pairs);
+        if (!mounted.current || seen.current.generation !== generation) return;
+        setAnswers((before) => {
+          const next = { ...(before.generation === generation ? before.roles : {}) };
+          roles.forEach((role, index) => {
+            if (role !== null) next[keys[index]] = role;
+          });
+          return { generation, roles: next };
+        });
+      } catch (error) {
+        console.error("Roles after substitutions failed:", error);
+      }
+    })();
+  }, [chain, revision]);
 
-  return useCallback(
-    (offId: string, onId: string) =>
-      answers.generation === generation ? answers.roles[keyOf({ offId, onId })] : undefined,
-    [answers, generation],
-  );
+  const current: Record<string, PlayerRole> =
+    answers.generation === generation ? answers.roles : {};
+  const byPair = new Map(pairs.map((pair, index) => [keyOf(pair), current[keys[index]]]));
+  return (offId, onId) => byPair.get(keyOf({ offId, onId }));
 }

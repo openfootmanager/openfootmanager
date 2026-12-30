@@ -28,5 +28,6 @@ export function useMatchCommands({
     handleFormationChange: shape.changeFormation,
     handlePlayStyleChange: shape.changePlayStyle,
     shapeFailure: shape.failure,
+    formationPending: shape.formationPending,
   };
 }

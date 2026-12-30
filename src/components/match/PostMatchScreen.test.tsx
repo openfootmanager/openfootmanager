@@ -381,6 +381,39 @@ describe("PostMatchScreen", (): void => {
     expect(screen.getByText("match.defeat")).toBeInTheDocument();
   });
 
+  /**
+   * Given a home side that had a shot saved, one wide and a penalty missed, which the backend
+   *       counts as three shots
+   * When the match report is read
+   * Then the quick figures are the backend's, the ones the stats tab shows.
+   */
+  it("shows the backend's shots, fouls and corners, a missed penalty among the shots", (): void => {
+    const snapshot = makeSnapshot();
+    snapshot.events = ["ShotSaved", "ShotOffTarget", "PenaltyMiss"].map((type) =>
+      makeEvent(type, "Home"),
+    );
+    snapshot.home_stats = { ...snapshot.home_stats, shots: 3, fouls: 7, corners: 5 };
+    snapshot.away_stats = { ...snapshot.away_stats, shots: 1, fouls: 2, corners: 4 };
+    render(
+      <ThemeProvider>
+        <PostMatchScreen
+          snapshot={snapshot}
+          gameState={makeGameState()}
+          userSide={null}
+          isSpectator
+          importantEvents={[]}
+          onContinue={() => {}}
+          onFinish={() => {}}
+        />
+      </ThemeProvider>,
+    );
+
+    const figures = (label: string) => screen.getByText(label).parentElement?.textContent;
+    expect(figures("match.shots")).toBe("3match.shots1");
+    expect(figures("match.fouls")).toBe("7match.fouls2");
+    expect(figures("match.corners")).toBe("5match.corners4");
+  });
+
   it("calls onFinish when manager clicks Skip", (): void => {
     const onContinue = vi.fn();
     const onFinish = vi.fn();

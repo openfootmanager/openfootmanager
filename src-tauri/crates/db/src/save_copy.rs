@@ -218,13 +218,15 @@ fn becomes_second_career(save: &SaveCopyCandidate, here: &[SaveEntry], channel: 
 }
 
 /// Whether the career there was played on since the two builds last shared it, by what the
-/// copy recorded (#583): the time the copy here was copied from or, for a career that began
-/// here, the time its copy there was. Both times come from the source build's own index, so a
-/// copy neither build has played compares equal. With neither recorded (a copy made before
-/// copies were recorded, or an index rebuilt since), never: with no telling whether a career
-/// was played on, a duplicate is worse than none.
+/// copy recorded (#583): the later record of where each copy came from, since a career that went
+/// to the other build and came back can carry a record on both sides. Both times come from the
+/// source build's own index, so a copy neither build has played compares equal. With neither
+/// recorded (a copy made before copies were recorded, or an index rebuilt since), never: with no
+/// telling whether a career was played on, a duplicate is worse than none.
 fn played_on_since_copied(there: &SaveCopyCandidate, own: &SaveEntry) -> bool {
-    let copied_at = if own.copied_from_played_at.is_empty() {
+    let copied_at = if own.copied_from_played_at.is_empty()
+        || played_later(&there.copied_from_played_at, &own.copied_from_played_at)
+    {
         &there.copied_from_played_at
     } else {
         &own.copied_from_played_at
@@ -349,58 +351,8 @@ fn copy_one(
         return adopt_published(manager, &destination, None, Published::Earlier);
     }
     let source = source_saves_dir.join(&save.db_filename);
-    // A write-ahead log is refused whether its header says WAL or a `-wal` file is beside a
-    // rollback-mode file: opening either read-only can create `-shm` in the source folder.
-    if uses_write_ahead_log(&source) {
-        return Err(SOURCE_IN_USE_ERROR.to_string());
-    }
-    let journal = sidecar(&source, "-journal");
-    // A journal that cannot be read may hold what a cut-short write replaced: refused before
-    // anything opens the source, whatever the snapshot would answer. (Its bytes do not route
-    // the copy; see below.)
-    if journal.exists() && is_hot_journal(&journal).is_err() {
-        return Err(COPY_FAILED_ERROR.to_string());
-    }
-
-    // Route by lock state: try the snapshot first, so a live writer (whose spilled journal is
-    // hot) is waited out or refused as in use, never byte-copied mid-write (#1536). Only a hot
-    // journal no process holds — a write truly cut short — falls back to the staged copy below.
-    let staging = match snapshot_into_classified(&source, manager.saves_dir(), &save.db_filename) {
-        Ok(staging) => staging,
-        Err(SnapshotFailure::HotJournal) => {
-            // A journal that cannot be read, or that is not in fact hot, contradicts the
-            // rollback answer: the save cannot be trusted either way.
-            let Ok(true) = is_hot_journal(&journal) else {
-                return Err(COPY_FAILED_ERROR.to_string());
-            };
-            let before = fingerprint(&source);
-            let Ok(staging) = stage_copy(&source, manager.saves_dir(), &save.db_filename) else {
-                return Err(COPY_FAILED_ERROR.to_string());
-            };
-            // A write cut short is in the file only in part; its journal holds what that part
-            // replaced. Both are copied, the save first: SQLite writes a page's original to the
-            // journal before it overwrites the page, so a journal copied after the save holds
-            // every page the copied save had overwritten.
-            if fs::copy(&journal, sidecar(&staging, "-journal")).is_err() {
-                discard_staging(&staging);
-                return Err(COPY_FAILED_ERROR.to_string());
-            }
-            // The stable build may be running. A write that began, ended or went on during the
-            // copy leaves pages from before and after it in the copy, which can still read as a
-            // save and only fail on load. Checked once, after the copy, for the save and its
-            // journal alike.
-            if !copied_cleanly(before, &source) {
-                discard_staging(&staging);
-                return Err(SOURCE_IN_USE_ERROR.to_string());
-            }
-            if roll_back_cut_short_write(&staging).is_err() {
-                discard_staging(&staging);
-                return Err(COPY_FAILED_ERROR.to_string());
-            }
-            staging
-        }
-        Err(failure) => return Err(failure.error_key()),
-    };
+    let staging = consistent_copy(&source, manager.saves_dir(), &save.db_filename)
+        .map_err(|failure| failure.error_key())?;
     let Ok(copied_from) = verified_play_time(source_saves_dir, save, &staging) else {
         discard_staging(&staging);
         return Err(SOURCE_IN_USE_ERROR.to_string());
@@ -526,6 +478,80 @@ fn stage_copy(source: &Path, dir: &Path, db_filename: &str) -> std::io::Result<P
     Ok(staging)
 }
 
+/// One committed state of `source`, staged in `dir` under a name no index rebuild picks up, read
+/// without writing to `source`. Shared by the copy from the other build's folder and the index
+/// rebuild in this build's own (#1640), so both read a save another connection may be writing
+/// the same way.
+pub(crate) fn consistent_copy(
+    source: &Path,
+    dir: &Path,
+    db_filename: &str,
+) -> Result<PathBuf, SnapshotFailure> {
+    // A write-ahead log is refused whether its header says WAL or a `-wal` file is beside a
+    // rollback-mode file: opening either read-only can create `-shm` in the source folder.
+    if uses_write_ahead_log(source) {
+        return Err(SnapshotFailure::InUse);
+    }
+    let journal = sidecar(source, "-journal");
+    // A journal that is not a regular file (a link, a folder) is never one SQLite left, and is
+    // refused before anything follows it: neither this check nor SQLite opens what a link points
+    // at (#1640). One that cannot be read may hold what a cut-short write replaced: refused before
+    // anything opens the source, whatever the snapshot would answer. (Its bytes do not route the
+    // copy; see below.)
+    if let Ok(metadata) = fs::symlink_metadata(&journal)
+        && (!metadata.is_file() || is_hot_journal(&journal).is_err())
+    {
+        return Err(SnapshotFailure::CopyFailed);
+    }
+
+    // Route by lock state: try the snapshot first, so a live writer (whose spilled journal is
+    // hot) is waited out or refused as in use, never byte-copied mid-write (#1536). Only a hot
+    // journal no process holds — a write truly cut short — falls back to the staged copy.
+    match snapshot_into_classified(source, dir, db_filename) {
+        Err(SnapshotFailure::HotJournal) => roll_back_on_a_copy(source, &journal, dir, db_filename),
+        result => result,
+    }
+}
+
+/// A save whose write was cut short, copied with its journal and rolled back on the copy: the
+/// career as it was before that write. The source keeps its journal for its own build.
+fn roll_back_on_a_copy(
+    source: &Path,
+    journal: &Path,
+    dir: &Path,
+    db_filename: &str,
+) -> Result<PathBuf, SnapshotFailure> {
+    // A journal that cannot be read, or that is not in fact hot, contradicts the rollback
+    // answer: the save cannot be trusted either way.
+    let Ok(true) = is_hot_journal(journal) else {
+        return Err(SnapshotFailure::CopyFailed);
+    };
+    let before = fingerprint(source);
+    let Ok(staging) = stage_copy(source, dir, db_filename) else {
+        return Err(SnapshotFailure::CopyFailed);
+    };
+    // A write cut short is in the file only in part; its journal holds what that part replaced.
+    // Both are copied, the save first: SQLite writes a page's original to the journal before it
+    // overwrites the page, so a journal copied after the save holds every page the copied save
+    // had overwritten.
+    if fs::copy(journal, sidecar(&staging, "-journal")).is_err() {
+        discard_staging(&staging);
+        return Err(SnapshotFailure::CopyFailed);
+    }
+    // The other build may be running. A write that began, ended or went on during the copy
+    // leaves pages from before and after it in the copy, which can still read as a save and only
+    // fail on load. Checked once, after the copy, for the save and its journal alike.
+    if !copied_cleanly(before, source) {
+        discard_staging(&staging);
+        return Err(SnapshotFailure::InUse);
+    }
+    if roll_back_cut_short_write(&staging).is_err() {
+        discard_staging(&staging);
+        return Err(SnapshotFailure::CopyFailed);
+    }
+    Ok(staging)
+}
+
 /// Put `staging` at `destination` unless something is already there, then drop the staging
 /// name. `Ok(false)` when the destination was taken, which another window's copy (since played
 /// and saved) can do after this copy checked it. `rename` would replace that file; a hard link
@@ -638,7 +664,7 @@ fn is_wal(path: &Path) -> bool {
 
 /// Whether `source` uses a write-ahead log: its header says WAL, or a `-wal` file sits beside a
 /// rollback-mode save. Either is refused before the source is opened.
-fn uses_write_ahead_log(source: &Path) -> bool {
+pub(crate) fn uses_write_ahead_log(source: &Path) -> bool {
     sidecar(source, "-wal").exists() || is_wal(source)
 }
 
@@ -697,12 +723,14 @@ impl BackupBudget {
 /// is opened, because a read-only connection would create its sidecars in the source folder.
 /// Why a snapshot could not be taken, as the copy routes on it: a source another connection is
 /// writing (waited out, then refused), one no process holds but whose hot journal must be rolled
-/// back first (a genuine cut-short write, staged and rolled back on the copy instead), or a
-/// source that is no longer readable.
+/// back first (a genuine cut-short write, staged and rolled back on the copy instead), a source
+/// that is not an SQLite database at all, or one that could not be read or copied. The index
+/// rebuild tells the third (a verdict on the file) from the others (a moment that may pass).
 #[derive(Debug, PartialEq, Eq)]
-enum SnapshotFailure {
+pub(crate) enum SnapshotFailure {
     InUse,
     HotJournal,
+    NotADatabase,
     CopyFailed,
 }
 
@@ -710,9 +738,9 @@ impl SnapshotFailure {
     fn error_key(&self) -> String {
         match self {
             SnapshotFailure::InUse => SOURCE_IN_USE_ERROR.to_string(),
-            SnapshotFailure::HotJournal | SnapshotFailure::CopyFailed => {
-                COPY_FAILED_ERROR.to_string()
-            }
+            SnapshotFailure::HotJournal
+            | SnapshotFailure::NotADatabase
+            | SnapshotFailure::CopyFailed => COPY_FAILED_ERROR.to_string(),
         }
     }
 }
@@ -791,6 +819,12 @@ fn snapshot_failure(error: &rusqlite::Error) -> SnapshotFailure {
     };
     if failure.extended_code == rusqlite::ffi::SQLITE_READONLY_ROLLBACK {
         return SnapshotFailure::HotJournal;
+    }
+    if matches!(
+        failure.code,
+        ErrorCode::NotADatabase | ErrorCode::DatabaseCorrupt
+    ) {
+        return SnapshotFailure::NotADatabase;
     }
     if matches!(
         failure.code,
@@ -2549,6 +2583,39 @@ pub(crate) mod tests {
         assert!(journals.is_empty(), "{journals:?}");
     }
 
+    /// Given a save cut short mid-write whose hot journal was moved outside its folder, a link to
+    ///       it left in the journal's place
+    /// When it is copied to be checked
+    /// Then the copy is refused: the link is not followed, so the journal it points at is neither
+    ///      rolled back into a copy nor changed, and the save is left as it was. A journal that
+    ///      the game never makes cannot vouch for the save either way (#1640)
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_hot_journal_is_refused_not_followed() {
+        let saves = tempfile::tempdir().unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let files = stable_saves(saves.path(), &["Linked"]);
+        let source = saves.path().join(&files[0]);
+        write_cut_short(&source);
+        let journal = sidecar(&source, "-journal");
+        let outside = elsewhere.path().join("journal");
+        fs::rename(&journal, &outside).unwrap();
+        std::os::unix::fs::symlink(&outside, &journal).unwrap();
+        let journal_before = fs::read(&outside).unwrap();
+        let save_before = fs::read(&source).unwrap();
+
+        let copied = consistent_copy(&source, scratch.path(), &files[0]);
+
+        assert!(
+            matches!(copied, Err(SnapshotFailure::CopyFailed)),
+            "a linked hot journal was followed: {copied:?}"
+        );
+        assert_eq!(fs::read(&outside).unwrap(), journal_before);
+        assert_eq!(fs::read(&source).unwrap(), save_before);
+        assert_eq!(fs::read_dir(scratch.path()).unwrap().count(), 0);
+    }
+
     /// Given that save cut short mid-write,
     /// when the saves are copied,
     /// then the stable folder is exactly as it was: its journal is rolled back on the copy only,
@@ -2792,6 +2859,39 @@ pub(crate) mod tests {
 
         assert_eq!(names(&again.already_present), vec!["Treble"]);
         assert!(again.copied_as_new.is_empty());
+        assert_eq!(listed(here.path()).len(), 1);
+    }
+
+    /// Given a career copied here at one time, played here, and then copied to the other build
+    ///       and back with no play since (so both sides carry a copy record, the one here older)
+    /// When the copies run back here
+    /// Then it is already here, not offered again as a second career: the later of the two
+    ///      records is the latest time the builds shared it (#1617)
+    #[test]
+    fn a_round_trip_with_copy_records_on_both_sides_is_already_here() {
+        let source = tempfile::tempdir().unwrap();
+        let here = tempfile::tempdir().unwrap();
+        let other = tempfile::tempdir().unwrap();
+        let file = stable_saves(source.path(), &["Treble"]).remove(0);
+        play_on(source.path(), &file, LATER);
+        let mut here_manager = SaveManager::init(here.path()).unwrap();
+        copy_saves_into(&mut here_manager, from_stable(source.path()));
+        play_on(here.path(), &file, LATER_STILL);
+
+        let mut other_manager = SaveManager::init(other.path()).unwrap();
+        let out = copy_saves_into(&mut other_manager, from_stable(here.path()));
+        assert_eq!(names(&out.copied), vec!["Treble"], "{out:?}");
+        let own = entry_for(here.path(), &file);
+        let there = entry_for(other.path(), &file);
+        assert_eq!(own.copied_from_played_at, LATER);
+        assert_eq!(there.copied_from_played_at, LATER_STILL);
+        assert_eq!(own.last_played_at, LATER_STILL);
+        assert_eq!(there.last_played_at, LATER_STILL);
+
+        let back = copy_saves_into(&mut here_manager, from_stable(other.path()));
+
+        assert!(back.copied_as_new.is_empty(), "{back:?}");
+        assert_eq!(names(&back.already_present), vec!["Treble"], "{back:?}");
         assert_eq!(listed(here.path()).len(), 1);
     }
 

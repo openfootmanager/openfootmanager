@@ -32,6 +32,7 @@ function tray(overrides: Partial<ComponentProps<typeof ChangesTray>> = {}) {
     substitutionsLeft: 3,
     outcome: null,
     busy: false,
+    confirmBlocked: false,
     leaving: false,
     onUnstage: () => undefined,
     onConfirm: () => undefined,

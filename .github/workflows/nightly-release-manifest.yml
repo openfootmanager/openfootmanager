@@ -21,8 +21,12 @@ on:
         required: false
         type: string
 
+# One group per nightly, so only a re-dispatch of the same nightly supersedes its run (#1552). A
+# group shared by every nightly cancels a running run, or drops a pending one, when another
+# nightly's run arrives: a late or re-run older nightly would take the newest's metadata with it.
+# The runs meet only on the metadata branch, where publish-nightly-metadata.sh handles overlap.
 concurrency:
-  group: nightly-release-metadata
+  group: nightly-release-metadata-${{ inputs.release_tag }}
   cancel-in-progress: true
 
 jobs:
@@ -96,55 +100,20 @@ jobs:
           set -euo pipefail
           gh release upload "$RELEASE_TAG" nightly-release-manifest.json nightly-checksums.txt --clobber
 
+      # Every nightly's history entry; the branch's latest manifest and checksums only for the
+      # latest nightly, decided when the branch is written.
       - name: Publish nightly metadata branch
+        id: branch
         env:
           # For update-nightly-history.mjs, which lists the existing releases the
           # first time it runs, to seed the history.
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_METADATA_BRANCH: ${{ vars.NIGHTLY_RELEASE_METADATA_BRANCH }}
           RELEASE_TAG: ${{ inputs.release_tag }}
-        run: |
-          set -euo pipefail
-          branch="${RELEASE_METADATA_BRANCH:-release-metadata-nightly}"
-          worktree_dir="$(mktemp -d)"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch origin "$branch" || true
-
-          if git show-ref --verify --quiet "refs/remotes/origin/$branch"; then
-            git worktree add "$worktree_dir" "origin/$branch"
-          else
-            git worktree add --detach "$worktree_dir"
-            git -C "$worktree_dir" checkout --orphan "$branch"
-            git -C "$worktree_dir" rm -rf --ignore-unmatch . || true
-            find "$worktree_dir" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
-          fi
-
-          cp nightly-release-manifest.json nightly-checksums.txt "$worktree_dir"/
-
-          # The last 30 builds with the commits between each, which the website's
-          # download page lists as "Previous nightlies". Read from and written back
-          # to the metadata branch; git log runs here, in the full-history checkout.
-          if node .github/scripts/update-nightly-history.mjs "$worktree_dir/nightly-history.json" nightly-release-manifest.json; then
-            if [ -f "$worktree_dir/nightly-history.json" ]; then
-              git -C "$worktree_dir" add nightly-history.json
-            fi
-          else
-            echo "::warning::nightly history not updated"
-          fi
-
-          git -C "$worktree_dir" add nightly-release-manifest.json nightly-checksums.txt
-
-          if git -C "$worktree_dir" diff --cached --quiet; then
-            echo "No nightly metadata changes to publish."
-          else
-            git -C "$worktree_dir" commit -m "chore: update nightly release metadata for ${RELEASE_TAG:-manual}"
-            git -C "$worktree_dir" push origin HEAD:"$branch"
-          fi
-
-          git worktree remove "$worktree_dir" --force
+        run: bash scripts/publish-nightly-metadata.sh
 
       - name: Dispatch website rebuild
+        if: steps.branch.outputs.latest == 'true'
         env:
           GH_TOKEN: ${{ secrets.WEBSITE_REPO_DISPATCH_TOKEN }}
           WEBSITE_REPOSITORY: ${{ vars.WEBSITE_REPOSITORY }}

@@ -6,6 +6,7 @@ import { fixtureHandlers } from "./fixtureAnswers";
 import {
   autoSetPieces,
   autoSetPiecesFor,
+  conditionBands,
   familiarity,
   gameState,
   managerStanding,
@@ -166,6 +167,17 @@ describe("fixture answers", () => {
     expect(ratingTiers[0]).toBe("Rest");
     expect(ratingTiers[99]).toBe("S");
     expect(new Set(ratingTiers)).toEqual(new Set(["S", "A", "B", "Rest"]));
+  });
+
+  /**
+   * Given a screen colouring a condition, when it asks for the condition bands, then the harness
+   * gives the backend's table: one band for every condition from 0 to 100.
+   */
+  it("answers the condition bands with the backend's table", () => {
+    expect(handlers.get_condition_bands({})).toBe(conditionBands);
+    expect(conditionBands).toHaveLength(101);
+    expect(conditionBands[0].band).toBe("Critical");
+    expect(conditionBands[100].band).toBe("Fresh");
   });
 
   /**
@@ -398,5 +410,25 @@ describe("fixture answers: the profile's knowledge of players", () => {
     expect(projection("loaned", loaned.playerId)).toMatchObject({ projection: expect.anything() });
     expect(termination("rival", rival.playerId)).toBe(UNANSWERED);
     expect(projection("rival", rival.playerId)).toBe(UNANSWERED);
+  });
+
+  /**
+   * Given the own-squad query, without bounds and with an age bound
+   * When the harness is asked
+   * Then it answers the first from the fixture squad and declines the second, which it cannot apply.
+   */
+  it("answers the own squad, but declines bounds it cannot apply", () => {
+    const query = {
+      scope: "own",
+      search: null,
+      positions: [],
+      age_min: null,
+      age_max: null,
+      ovr_min: null,
+      ovr_max: null,
+    };
+
+    expect(handlers.get_players_page({ query })).toMatchObject({ total: squad.length });
+    expect(handlers.get_players_page({ query: { ...query, age_min: 100 } })).toBe(UNANSWERED);
   });
 });

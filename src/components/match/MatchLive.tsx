@@ -67,6 +67,7 @@ export default function MatchLive({
     handleFormationChange,
     handlePlayStyleChange,
     shapeFailure,
+    formationPending,
   } = useMatchCommands({ userSide, isSpectator, onSnapshotUpdate });
 
   const homeFullTeam = gameState.teams.find((t) => t.id === snapshot.home_team.id);
@@ -158,6 +159,7 @@ export default function MatchLive({
           onFormationChange={handleFormationChange}
           onPlayStyleChange={handlePlayStyleChange}
           shapeFailure={shapeFailure}
+          formationPending={formationPending}
           onClose={() => setShowSubPanel(false)}
         />
       )}

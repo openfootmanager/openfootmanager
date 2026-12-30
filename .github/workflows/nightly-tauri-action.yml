@@ -379,6 +379,10 @@ jobs:
           RELEASE_BODY: ${{ needs.prepare-nightly.outputs.release_body }}
         run: node .github/scripts/nightly-releases.mjs publish "${{ needs.create-nightly-draft.outputs.release_id }}"
 
+      # Every nightly sends its metadata: the manifest and checksums on its own release, and its
+      # entry in the nightly history. Whether it is the website's latest nightly is decided when
+      # the metadata branch is written (#1552), not here: a late or re-run older nightly's
+      # finalize must not roll the latest back, and a decision taken now could be stale by then.
       - name: Dispatch nightly metadata workflow
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -394,9 +398,8 @@ jobs:
       # overlay's endpoint). Copied there only now that the files it points at are public, and
       # only forward: a late re-run of an older nightly leaves the feed where it is and fails here.
       # Last, so that failure cannot cost the published nightly its manifest. A re-run of this job
-      # leaves a published release's latest.json and a feed already at this version alone. It does
-      # dispatch the metadata workflow again; for an older nightly, after a newer one published,
-      # that republishes the older metadata, as it did before the updater.
+      # leaves a published release's latest.json and a feed already at this version alone, and
+      # sends the metadata again, which moves the latest nightly only while this is still the newest.
       - name: Move the nightly feed to this nightly
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,10 +1,13 @@
 mod career_history;
 mod club_league;
+mod league_awards;
 mod player_statistics;
+mod season_letter;
 mod season_preview;
 use crate::game::Game;
 use crate::season_awards::compute_division_season_awards;
 use chrono::{DateTime, Datelike, Duration, Utc};
+pub(crate) use club_league::club_league_tables;
 pub use club_league::{club_league_table, club_league_table_in, followed_club, user_division};
 use domain::league::{
     CompetitionFormat, CompetitionScope, CompetitionType, FixtureStatus, League, StandingEntry,
@@ -13,7 +16,8 @@ use domain::manager::Manager;
 use domain::message::*;
 use domain::staff::{Staff, StaffAttributes, StaffRole};
 use domain::team::{FinancialTransaction, FinancialTransactionKind, TeamSeasonRecord};
-use season_preview::{division_phase, division_tier};
+use season_letter::{season_review_body, users_season_verdict};
+pub use season_preview::{division_phase, division_tier};
 
 mod berths;
 pub(crate) mod season_calendar;
@@ -62,7 +66,7 @@ pub fn season_has_started(league: &League) -> bool {
 /// remain. Unlike `is_league_complete` this does not require a full schedule to
 /// be present — which makes it suitable for prize money / history distribution
 /// where we only want to skip leagues that are actively in-progress.
-fn is_league_season_ended(league: &League) -> bool {
+pub(crate) fn is_league_season_ended(league: &League) -> bool {
     season_has_started(league)
         && !league
             .fixtures
@@ -93,6 +97,15 @@ pub fn is_regenerated_at_rollover(competition: &League) -> bool {
             is_cup_edition_finished(competition)
         }
     }
+}
+
+/// The competitions a rollover now would leave running, with everything still counted for them.
+pub(crate) fn competitions_still_in_play(game: &Game) -> std::collections::HashSet<String> {
+    game.competitions_in_play()
+        .iter()
+        .filter(|competition| !is_regenerated_at_rollover(competition))
+        .map(|competition| competition.id.clone())
+        .collect()
 }
 
 /// A cup with nothing in it is a fresh one; otherwise it is finished once every tie is played.
@@ -1028,6 +1041,9 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
         season_awards: awards.clone(),
     };
 
+    // 3b. Keep every finished league's award winners while their stats are still there.
+    league_awards::record_finished_leagues(game);
+
     // 4. Record team season history, pay prize money, and update reputation for
     //    every league division — not just the user's competition — so the whole
     //    pyramid crowns champions and keeps records.
@@ -1123,6 +1139,8 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     // After the turnover, so the squad each club's budget is set from is the one it starts the next
     // season with.
     crate::ai_wage_budget::restamp_ai_wage_budgets(game);
+    // The player's club answers to the same income, and is told.
+    crate::wage_budget_income::trim_users_wage_budget(game);
 
     player_statistics::reset_for_new_season(game);
 
@@ -1161,8 +1179,21 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
 
     // 6b. Evaluate board objectives and adjust satisfaction
     let obj_delta = crate::board_objectives::evaluate_objectives(game);
-    let new_sat = (game.manager.satisfaction as i16 + obj_delta as i16).clamp(0, 100) as u8;
+    let before = game.manager.satisfaction;
+    let new_sat = (before as i16 + obj_delta as i16).clamp(0, 100) as u8;
     game.manager.satisfaction = new_sat;
+    // A legacy season's objectives judge the season's results, as the review does a mandate's.
+    if let Some(stint_id) =
+        crate::board_state::open_stint_id(&game.board, &game.manager.id, &user_team_id)
+    {
+        crate::board_state::record_pressure(
+            game,
+            stint_id,
+            domain::board::PressureCause::Review,
+            i32::from(new_sat) - i32::from(before),
+            new_sat,
+        );
+    }
     // The user's manager is also listed in `game.managers`, where the managers list and a live
     // match's AI profile read him; bring that copy up to the season just credited now, not at the
     // next day's sync.
@@ -1170,8 +1201,12 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     // Clear objectives for next season (will be regenerated on first process_day)
     game.board_objectives.clear();
 
-    // 6c. Clear old news articles from the previous season
-    game.news.clear();
+    // 6c. Clear old news articles from the previous season. A press conference about a match that
+    //     stays in the game (a cup with a tie still to play) is kept: its article is what stops a
+    //     second one.
+    let mut news = std::mem::take(&mut game.news);
+    news.retain(|article| crate::news::press_conference::is_about_a_kept_match(game, article));
+    game.news = news;
 
     // 6d. Publish the season awards ceremony article (skipped when no marquee winners)
     // The ceremony is of the user's league, so a manager who follows none has none to read.
@@ -1247,30 +1282,15 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
 
     let msg_id = format!("season_end_{}", season);
     if employed && !crate::inbox::already_emitted(game, &msg_id) {
-        let (body_key, mut i18n_params) = if user_position == 1 {
-            let mut p = std::collections::HashMap::new();
-            p.insert("team".to_string(), user_team_name.clone());
-            p.insert("points".to_string(), summary.user_points.to_string());
-            ("be.msg.seasonReview.body.champion", p)
-        } else if user_position <= 4 {
-            let mut p = std::collections::HashMap::new();
-            p.insert("team".to_string(), user_team_name.clone());
-            p.insert("position".to_string(), user_position.to_string());
-            p.insert("points".to_string(), summary.user_points.to_string());
-            ("be.msg.seasonReview.body.topFour", p)
-        } else if user_position <= summary.total_teams / 2 {
-            let mut p = std::collections::HashMap::new();
-            p.insert("team".to_string(), user_team_name.clone());
-            p.insert("position".to_string(), user_position.to_string());
-            p.insert("points".to_string(), summary.user_points.to_string());
-            ("be.msg.seasonReview.body.midTable", p)
-        } else {
-            let mut p = std::collections::HashMap::new();
-            p.insert("team".to_string(), user_team_name.clone());
-            p.insert("position".to_string(), user_position.to_string());
-            p.insert("points".to_string(), summary.user_points.to_string());
-            ("be.msg.seasonReview.body.lowerHalf", p)
-        };
+        let body_key = season_review_body(
+            users_season_verdict(game, &user_team_id, season),
+            user_position,
+            summary.total_teams,
+        );
+        let mut i18n_params = std::collections::HashMap::new();
+        i18n_params.insert("team".to_string(), user_team_name.clone());
+        i18n_params.insert("position".to_string(), user_position.to_string());
+        i18n_params.insert("points".to_string(), summary.user_points.to_string());
         i18n_params.insert("season".to_string(), season.to_string());
 
         let msg = InboxMessage::new(

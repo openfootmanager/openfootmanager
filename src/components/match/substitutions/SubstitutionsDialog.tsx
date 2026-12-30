@@ -16,7 +16,7 @@ import { ChangesTray } from "./ChangesTray";
 import { PlayersTab } from "./PlayersTab";
 import { ShapeTab } from "./ShapeTab";
 import { sideView } from "./sideView";
-import { stagedRoleOf, swapsStaged } from "./stagedChanges";
+import { stageSwap, stagedRoleOf, stagedSwaps, swapsStaged } from "./stagedChanges";
 import { buildTrayLines } from "./trayLines";
 import { useRolesAfterComingOn } from "./useRolesAfterComingOn";
 import { useStagedConfirm } from "./useStagedConfirm";
@@ -35,6 +35,8 @@ export interface SubstitutionsDialogProps {
   onPlayStyleChange: (playStyle: string) => void;
   /** The engine's refusal of the last formation or play style change, if it refused. */
   shapeFailure: string | null;
+  /** A formation change is not answered yet: the plan cannot be confirmed until it is. */
+  formationPending: boolean;
   onClose: () => void;
 }
 
@@ -57,6 +59,7 @@ export function SubstitutionsDialog({
   onFormationChange,
   onPlayStyleChange,
   shapeFailure,
+  formationPending,
   onClose,
 }: SubstitutionsDialogProps) {
   const { t } = useTranslation();
@@ -76,6 +79,8 @@ export function SubstitutionsDialog({
       setSelectedId(null);
       setPreviewId(null);
     },
+    admittedRoles: view.admittedRoles,
+    formationPending,
   });
   const { plan } = staged;
 
@@ -107,11 +112,15 @@ export function SubstitutionsDialog({
     !staged.busy && selectedId !== null && (selectedComingOff || swapsStaged(plan) < subsLeft);
   const noneLeft = subsLeft - swapsStaged(plan) <= 0 && !selectedComingOff;
 
-  // The engine says what role each swap would leave the substitute with; the screen asks for the
-  // staged swaps and for the one under the pointer.
+  // The engine says what role each swap would leave the substitute with, the swaps asked as one
+  // chain in the order they would be sent so each meets the state the earlier ones leave. The tray
+  // is asked about the plan as staged; the preview about the plan as it would stand if the bench
+  // player under the pointer were pressed (his swap takes the place of an earlier one for the same
+  // starter, as `stageSwap` puts it). Two questions, so a preview never changes a line of the tray.
   const previewPair = selected && incoming ? { offId: selected.id, onId: incoming.id } : null;
-  const roleAfter = useRolesAfterComingOn(
-    [...swaps, ...(previewPair ? [previewPair] : [])],
+  const roleAfterPlan = useRolesAfterComingOn(stagedSwaps(plan), revision);
+  const roleAfterPreview = useRolesAfterComingOn(
+    previewPair ? stagedSwaps(stageSwap(plan, previewPair.offId, previewPair.onId, subsLeft)) : [],
     revision,
   );
   const lineRankOf = (position: string) => positions.lineRankOf(position);
@@ -121,7 +130,7 @@ export function SubstitutionsDialog({
     players: everyone,
     numberOf,
     conditionOf,
-    roleAfter,
+    roleAfter: roleAfterPlan,
     lineRankOf,
     t: (key, options) => String(t(key, options)),
   });
@@ -191,7 +200,9 @@ export function SubstitutionsDialog({
             onPreview={setPreviewId}
             selected={selected}
             incoming={incoming}
-            roleAfter={selected && incoming ? roleAfter(selected.id, incoming.id) : undefined}
+            roleAfter={
+              selected && incoming ? roleAfterPreview(selected.id, incoming.id) : undefined
+            }
             otherLine={
               selected && incoming
                 ? lineRankOf(selected.position) !== lineRankOf(incoming.position)
@@ -216,6 +227,7 @@ export function SubstitutionsDialog({
             side={side}
             players={view.team.players}
             plan={plan}
+            admittedRoles={view.admittedRoles}
             locked={staged.busy}
             onFormationChange={onFormationChange}
             onPlayStyleChange={onPlayStyleChange}
@@ -228,6 +240,7 @@ export function SubstitutionsDialog({
           substitutionsLeft={Math.max(0, subsLeft - swapsStaged(plan))}
           outcome={staged.outcome}
           busy={staged.busy}
+          confirmBlocked={formationPending}
           leaving={staged.leaving}
           onUnstage={staged.unstage}
           onConfirm={staged.confirm}

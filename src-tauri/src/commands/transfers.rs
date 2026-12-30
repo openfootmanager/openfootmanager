@@ -106,6 +106,38 @@ pub fn preview_transfer_bid_financial_impact(
 }
 
 #[tauri::command]
+pub fn get_resumed_transfer_feedback(
+    state: State<'_, Arc<StateManager>>,
+    player_id: String,
+    offer_id: String,
+) -> Result<NegotiationFeedback, String> {
+    resumed_feedback_for_active_game(&state, &player_id, &offer_id)
+}
+
+pub(crate) fn resumed_feedback_for_active_game(
+    state: &StateManager,
+    player_id: &str,
+    offer_id: &str,
+) -> Result<NegotiationFeedback, String> {
+    state
+        .get_game(|game| get_resumed_transfer_feedback_internal(game, player_id, offer_id))
+        .ok_or_else(|| "be.error.noActiveGameSession".to_string())?
+}
+
+/// MCP checks which offers the manager may see on this same snapshot.
+pub(crate) fn get_resumed_transfer_feedback_internal(
+    game: &Game,
+    player_id: &str,
+    offer_id: &str,
+) -> Result<NegotiationFeedback, String> {
+    info!(
+        "[cmd] get_resumed_transfer_feedback: player_id={}, offer_id={}",
+        player_id, offer_id
+    );
+    ofm_core::transfers::resumed_transfer_feedback(game, player_id, offer_id)
+}
+
+#[tauri::command]
 pub fn get_bid_negotiation_status(
     state: State<'_, Arc<StateManager>>,
     player_id: String,
@@ -446,8 +478,19 @@ pub fn send_scout(
         "[cmd] send_scout: scout_id={}, player_id={}",
         scout_id, player_id
     );
-    mutate_active_game_for(&state, Career::Token(career_token), |game| {
-        ofm_core::scouting::send_scout(game, &scout_id, &player_id)
+    send_scout_internal(&state, Career::Token(career_token), &scout_id, &player_id)
+}
+
+/// Sends a scout to watch a player in the career `career` names; refused if another career is
+/// active. `send_scout` checks everything before its one write, so a refusal changes nothing.
+pub fn send_scout_internal(
+    state: &StateManager,
+    career: Career,
+    scout_id: &str,
+    player_id: &str,
+) -> Result<Game, String> {
+    mutate_active_game_for(state, career, |game| {
+        ofm_core::scouting::send_scout(game, scout_id, player_id)
     })
 }
 
@@ -464,19 +507,43 @@ pub fn start_youth_scouting(
         "[cmd] start_youth_scouting: scout_id={}, region={:?}, objective={:?}, target_position={:?}",
         scout_id, region, objective, target_position
     );
-    let region = parse_youth_region(region.as_deref())?;
-    let objective = parse_youth_objective(objective.as_deref())?;
-    let target_position = parse_youth_target_position(target_position.as_deref())?;
+    start_youth_scouting_internal(
+        &state,
+        Career::Token(career_token),
+        &scout_id,
+        region.as_deref(),
+        objective.as_deref(),
+        target_position.as_deref(),
+        Game::clone,
+    )
+}
 
-    mutate_active_game_for(&state, Career::Token(career_token), |game| {
+/// Sends a scout on a youth search in the career `career` names; refused if another career is
+/// active. An option left out, or empty, is the screen's default: a domestic, balanced search for
+/// any position. `project` takes what the caller answers with, before the lock is
+/// released: the screen a copy of the game, a tool nothing.
+pub fn start_youth_scouting_internal<R>(
+    state: &StateManager,
+    career: Career,
+    scout_id: &str,
+    region: Option<&str>,
+    objective: Option<&str>,
+    target_position: Option<&str>,
+    project: impl FnOnce(&Game) -> R,
+) -> Result<R, String> {
+    let region = parse_youth_region(region)?;
+    let objective = parse_youth_objective(objective)?;
+    let target_position = parse_youth_target_position(target_position)?;
+    state.update_game_for(career, |game| {
         ofm_core::scouting::start_youth_scouting(
             game,
-            &scout_id,
+            scout_id,
             region,
             objective,
             target_position,
-        )
-    })
+        )?;
+        Ok(project(game))
+    })?
 }
 
 #[tauri::command]
@@ -489,9 +556,26 @@ pub fn cancel_youth_scouting(
         "[cmd] cancel_youth_scouting: assignment_id={}",
         assignment_id
     );
-    mutate_active_game_for(&state, Career::Token(career_token), |game| {
-        ofm_core::scouting::cancel_youth_scouting(game, &assignment_id)
-    })
+    cancel_youth_scouting_internal(
+        &state,
+        Career::Token(career_token),
+        &assignment_id,
+        Game::clone,
+    )
+}
+
+/// Ends a youth search in the career `career` names; refused if another career is active. An
+/// unknown search removes nothing before it is refused.
+pub fn cancel_youth_scouting_internal<R>(
+    state: &StateManager,
+    career: Career,
+    assignment_id: &str,
+    project: impl FnOnce(&Game) -> R,
+) -> Result<R, String> {
+    state.update_game_for(career, |game| {
+        ofm_core::scouting::cancel_youth_scouting(game, assignment_id)?;
+        Ok(project(game))
+    })?
 }
 
 #[tauri::command]
@@ -505,9 +589,28 @@ pub fn reassign_youth_scouting(
         "[cmd] reassign_youth_scouting: assignment_id={}, scout_id={}",
         assignment_id, scout_id
     );
-    mutate_active_game_for(&state, Career::Token(career_token), |game| {
-        ofm_core::scouting::reassign_youth_scouting(game, &assignment_id, &scout_id)
-    })
+    reassign_youth_scouting_internal(
+        &state,
+        Career::Token(career_token),
+        &assignment_id,
+        &scout_id,
+        Game::clone,
+    )
+}
+
+/// Hands a youth search to another scout in the career `career` names; refused if another career
+/// is active. Everything is checked before the one field it writes.
+pub fn reassign_youth_scouting_internal<R>(
+    state: &StateManager,
+    career: Career,
+    assignment_id: &str,
+    scout_id: &str,
+    project: impl FnOnce(&Game) -> R,
+) -> Result<R, String> {
+    state.update_game_for(career, |game| {
+        ofm_core::scouting::reassign_youth_scouting(game, assignment_id, scout_id)?;
+        Ok(project(game))
+    })?
 }
 
 fn parse_youth_region(value: Option<&str>) -> Result<YouthScoutingRegion, String> {
@@ -521,21 +624,32 @@ fn parse_youth_region(value: Option<&str>) -> Result<YouthScoutingRegion, String
 fn parse_youth_objective(value: Option<&str>) -> Result<YouthScoutingObjective, String> {
     match value {
         None | Some("") | Some("Balanced") => Ok(YouthScoutingObjective::Balanced),
-        Some("HighPotential") => Ok(YouthScoutingObjective::HighPotential),
-        Some("ReadySoon") => Ok(YouthScoutingObjective::ReadySoon),
+        Some("HighPotential" | "Potential") => Ok(YouthScoutingObjective::HighPotential),
+        Some("ReadySoon" | "Immediate") => Ok(YouthScoutingObjective::ReadySoon),
         Some(_) => Err(INVALID_YOUTH_SCOUTING_OBJECTIVE_ERROR.to_string()),
     }
 }
 
+/// The position group a youth search looks for. The screen sends the group's name; an agent may
+/// also send a position code, in any case.
 fn parse_youth_target_position(value: Option<&str>) -> Result<Option<Position>, String> {
-    match value {
-        None | Some("") => Ok(None),
-        Some("Goalkeeper") => Ok(Some(Position::Goalkeeper)),
-        Some("Defender") => Ok(Some(Position::Defender)),
-        Some("Midfielder") => Ok(Some(Position::Midfielder)),
-        Some("Forward") => Ok(Some(Position::Forward)),
-        Some(_) => Err(INVALID_YOUTH_SCOUTING_TARGET_POSITION_ERROR.to_string()),
-    }
+    let Some(value) = value.filter(|value| !value.is_empty()) else {
+        return Ok(None);
+    };
+    let position = match value.to_uppercase().as_str() {
+        "GK" | "GOALKEEPER" => Position::Goalkeeper,
+        "DF" | "DEFENDER" | "CB" | "LCB" | "RCB" | "LB" | "RB" | "LWB" | "RWB" => {
+            Position::Defender
+        }
+        "MF" | "MIDFIELDER" | "DM" | "CDM" | "CM" | "LCM" | "RCM" | "AM" | "CAM" | "LM" | "RM" => {
+            Position::Midfielder
+        }
+        "FW" | "FORWARD" | "ST" | "CF" | "LS" | "RS" | "LW" | "RW" | "LF" | "RF" => {
+            Position::Forward
+        }
+        _ => return Err(INVALID_YOUTH_SCOUTING_TARGET_POSITION_ERROR.to_string()),
+    };
+    Ok(Some(position))
 }
 
 #[cfg(test)]
@@ -544,10 +658,12 @@ mod tests {
         counter_loan_offer_internal, counter_offer_internal, exercise_loan_buy_option_internal,
         make_loan_offer_internal, make_transfer_bid_internal,
         preview_transfer_bid_financial_impact_internal, respond_to_loan_offer_internal,
-        respond_to_offer_internal, toggle_loan_list_internal, toggle_transfer_list_internal,
+        respond_to_offer_internal, resumed_feedback_for_active_game, toggle_loan_list_internal,
+        toggle_transfer_list_internal,
     };
     use chrono::{TimeZone, Utc};
     use domain::manager::Manager;
+    use domain::negotiation::{ClubMood, NegotiationMood};
     use domain::player::{
         ActiveLoan, LoanOffer, LoanOfferStatus, Player, PlayerAttributes, Position, TransferOffer,
         TransferOfferStatus,
@@ -773,6 +889,7 @@ mod tests {
             registration_date: None,
             closed_on: None,
             registration_failure_reason: None,
+            club_mood: None,
         });
         player
     }
@@ -910,6 +1027,44 @@ mod tests {
             crate::commands::game_json::game_json(&before)
         );
         assert!(make_transfer_bid_internal(&state, Career::Token(2), "player-2", 900_000).is_ok());
+    }
+
+    /// Given an offer whose club was left guarded, with numbers no round's rule gives
+    /// When the talks over it are reopened
+    /// Then they show what the offer holds.
+    #[test]
+    fn reopened_talks_show_what_the_offer_holds() {
+        let state = StateManager::new();
+        let mut game = make_game();
+        game.players[0].transfer_offers[0].club_mood = Some(ClubMood {
+            mood: NegotiationMood::Guarded,
+            tension: 61,
+            patience: 23,
+        });
+        state.set_game(game);
+
+        let shown = resumed_feedback_for_active_game(&state, "player-1", "offer-1").unwrap();
+
+        assert_eq!(
+            (shown.mood, shown.tension, shown.patience),
+            (NegotiationMood::Guarded, 61, 23)
+        );
+    }
+
+    /// Given a player with no offer of that id
+    /// When talks over it are asked for
+    /// Then the request is refused.
+    #[test]
+    fn talks_over_an_offer_that_is_not_there_are_refused() {
+        let state = StateManager::new();
+        state.set_game(make_game());
+
+        let refused = resumed_feedback_for_active_game(&state, "player-1", "offer-gone");
+
+        assert_eq!(
+            refused.map(|_| ()),
+            Err("be.error.transfers.offerNotPending".to_string())
+        );
     }
 
     #[test]
@@ -1571,6 +1726,33 @@ mod tests {
             result.unwrap_err(),
             super::INVALID_YOUTH_SCOUTING_TARGET_POSITION_ERROR
         );
+    }
+
+    /// Given the shorthands an agent may send
+    /// When they are read by the parser the screen uses too
+    /// Then each names the option it always did
+    #[test]
+    fn the_shorthands_an_agent_sends_name_the_same_options() {
+        assert_eq!(
+            super::parse_youth_objective(Some("Potential")),
+            Ok(super::YouthScoutingObjective::HighPotential)
+        );
+        assert_eq!(
+            super::parse_youth_objective(Some("Immediate")),
+            Ok(super::YouthScoutingObjective::ReadySoon)
+        );
+        for (code, position) in [
+            ("gk", Position::Goalkeeper),
+            ("LWB", Position::Defender),
+            ("cam", Position::Midfielder),
+            ("ST", Position::Forward),
+        ] {
+            assert_eq!(
+                super::parse_youth_target_position(Some(code)),
+                Ok(Some(position)),
+                "{code}"
+            );
+        }
     }
 
     #[test]

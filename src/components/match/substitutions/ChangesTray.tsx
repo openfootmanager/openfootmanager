@@ -26,6 +26,8 @@ export interface ChangesTrayProps {
   /** How the last confirmation went, when it stopped short. */
   outcome: ConfirmOutcome | null;
   busy: boolean;
+  /** Something the plan depends on is not answered yet: it cannot be confirmed for now. */
+  confirmBlocked: boolean;
   leaving: boolean;
   onUnstage: (change: StagedChange) => void;
   onConfirm: () => void;
@@ -43,6 +45,7 @@ export function ChangesTray({
   substitutionsLeft,
   outcome,
   busy,
+  confirmBlocked,
   leaving,
   onUnstage,
   onConfirm,
@@ -102,7 +105,11 @@ export function ChangesTray({
             >
               {t("substitutions.discardAll")}
             </Button>
-            <Button size="sm" disabled={busy || lines.length === 0} onClick={onConfirm}>
+            <Button
+              size="sm"
+              disabled={busy || confirmBlocked || lines.length === 0}
+              onClick={onConfirm}
+            >
               {t("substitutions.confirmCount", { count: lines.length })}
             </Button>
           </div>
@@ -124,7 +131,7 @@ export function ChangesTray({
       {leaving ? (
         <div ref={prompt} role="alertdialog" aria-label={leaveTitle} className={ALERT_CLASS}>
           <span className="min-w-0 flex-1 font-semibold">{leaveTitle}</span>
-          <Button size="sm" disabled={busy} onClick={onLeaveConfirm}>
+          <Button size="sm" disabled={busy || confirmBlocked} onClick={onLeaveConfirm}>
             {t("substitutions.confirmAndClose")}
           </Button>
           <Button size="sm" variant="outline" disabled={busy} onClick={onLeaveDiscard}>

@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use super::{LiveMatchState, MatchPhase, MatchSnapshot, PenaltyShootoutSnapshot};
 use crate::report::TeamStats;
-use crate::types::Side;
+use crate::types::{PlayerRole, Side};
 
 // ---------------------------------------------------------------------------
 // Snapshot generation — read-only view of match state for the UI
@@ -134,7 +134,26 @@ impl LiveMatchState {
             player_ratings,
             home_stats,
             away_stats,
+            home_admitted_roles: self.admitted_roles(Side::Home),
+            away_admitted_roles: self.admitted_roles(Side::Away),
         }
+    }
+
+    /// The roles each starter of `side` may take in the slot he stands in, by player id, in the
+    /// engine's role order: what `slot_admits_role` says, asked of every role.
+    fn admitted_roles(&self, side: Side) -> HashMap<String, Vec<PlayerRole>> {
+        self.team(side)
+            .players
+            .iter()
+            .enumerate()
+            .map(|(index, player)| {
+                let admitted = PlayerRole::ALL
+                    .into_iter()
+                    .filter(|role| self.slot_admits_role(side, index, player.position, *role))
+                    .collect();
+                (player.id.clone(), admitted)
+            })
+            .collect()
     }
 }
 
@@ -256,5 +275,79 @@ mod team_stats_tests {
         assert_eq!(snapshot.home_stats, report.home_stats);
         assert_eq!(snapshot.away_stats, report.away_stats);
         assert_eq!(snapshot.away_stats.penalties, 1);
+    }
+}
+
+#[cfg(test)]
+mod admitted_roles_tests {
+    use crate::live_match::LiveMatchState;
+    use crate::test_support::full_side;
+    use crate::types::{MatchConfig, PlayerRole, Side};
+
+    fn state() -> LiveMatchState {
+        LiveMatchState::new(
+            full_side("h"),
+            full_side("a"),
+            MatchConfig::default(),
+            vec![],
+            vec![],
+            false,
+        )
+    }
+
+    /// Given the host has said which roles each slot admits (the left-back's slot Standard and
+    /// Stopper, every other Standard only),
+    /// When a snapshot is taken,
+    /// Then each starter is listed with the roles of his own slot, by id, not those of his line.
+    #[test]
+    fn a_snapshot_lists_each_starters_slot_roles() {
+        let mut state = state();
+        let mut slots = vec![vec![PlayerRole::Standard]; 11];
+        slots[1] = vec![PlayerRole::Standard, PlayerRole::Stopper];
+        state.set_slot_roles(Side::Home, slots);
+
+        let snapshot = state.snapshot();
+
+        assert_eq!(
+            snapshot.home_admitted_roles["h_def0"],
+            vec![PlayerRole::Standard, PlayerRole::Stopper]
+        );
+        assert_eq!(
+            snapshot.home_admitted_roles["h_def1"],
+            vec![PlayerRole::Standard]
+        );
+        assert_eq!(snapshot.home_admitted_roles.len(), 11);
+    }
+
+    /// Given the same slot roles,
+    /// When the snapshot is serialized as the screen receives it,
+    /// Then the roles are an object by player id of role names, in the field names the screen reads.
+    #[test]
+    fn the_admitted_roles_reach_the_screen_by_player_id() {
+        let mut state = state();
+        let mut slots = vec![vec![PlayerRole::Standard]; 11];
+        slots[1] = vec![PlayerRole::Standard, PlayerRole::Stopper];
+        state.set_slot_roles(Side::Home, slots);
+
+        let sent = serde_json::to_value(state.snapshot()).expect("a snapshot serializes");
+
+        assert_eq!(
+            sent["home_admitted_roles"]["h_def0"],
+            serde_json::json!(["Standard", "Stopper"])
+        );
+        assert!(sent["away_admitted_roles"].is_object());
+    }
+
+    /// Given no slot roles from the host,
+    /// When a snapshot is taken,
+    /// Then a defender is offered the roles that suit a defender and not a forward's.
+    #[test]
+    fn without_slot_roles_a_starter_is_offered_what_suits_his_line() {
+        let snapshot = state().snapshot();
+
+        let defender = &snapshot.away_admitted_roles["a_def0"];
+
+        assert!(defender.contains(&PlayerRole::Stopper));
+        assert!(!defender.contains(&PlayerRole::Poacher));
     }
 }

@@ -4,6 +4,10 @@
 // since the build before it. The website's download page reads it to list past nightlies.
 //
 //   node .github/scripts/update-nightly-history.mjs <history.json> <nightly-release-manifest.json>
+//   node .github/scripts/update-nightly-history.mjs moves-latest <latest.json> <nightly-release-manifest.json>
+//
+// The second prints whether the nightly becomes the metadata branch's latest over <latest.json>
+// (which may be missing): see movesLatest.
 //
 // Run from a checkout with full history (actions/checkout fetch-depth: 0): the commit lists come
 // from `git log <previous build>..<this build>`.
@@ -12,8 +16,8 @@
 // already on GitHub (needs `gh` and GH_TOKEN), so there is no separate backfill step.
 //
 // Tolerant of runs arriving out of order or not at all: the previous build is the newest one
-// published *before* this one, so a build whose metadata run was cancelled (the workflow cancels
-// an older run when a newer one starts) simply has its commits counted in the next build's range.
+// published *before* this one, so a late build is linked in where it belongs, and a build whose
+// metadata run never finished simply has its commits counted in the next build's range.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -49,6 +53,17 @@ export const gitCli = {
 };
 
 const newestFirst = (a, b) => b.publishedAt.localeCompare(a.publishedAt);
+
+/**
+ * Whether `manifest` becomes the latest nightly over `latest`, the metadata branch's (null when
+ * there is none): only forward, by publication time, the order the history uses (#1552). A late or
+ * re-run older nightly would otherwise roll the website's latest nightly back. The latest nightly
+ * sent again replaces itself, so a corrected manifest lands.
+ */
+export function movesLatest(latest, manifest) {
+  if (!latest || latest.tag === manifest.tag) return true;
+  return manifest.publishedAt.localeCompare(latest.publishedAt) > 0;
+}
 
 /** `build` linked to `previous`: the build before it, and the commits between the two. */
 function linked(build, previous, git) {
@@ -154,6 +169,17 @@ function releasedManifests(exceptTag) {
   return manifests;
 }
 
+function printMovesLatest([latestPath, manifestPath]) {
+  if (!latestPath || !manifestPath) {
+    console.error(
+      "usage: update-nightly-history.mjs moves-latest <latest.json> <nightly-release-manifest.json>",
+    );
+    process.exit(2);
+  }
+  const latest = existsSync(latestPath) ? JSON.parse(readFileSync(latestPath, "utf8")) : null;
+  console.log(String(movesLatest(latest, JSON.parse(readFileSync(manifestPath, "utf8")))));
+}
+
 function main([historyPath, manifestPath]) {
   if (!historyPath || !manifestPath) {
     console.error(
@@ -189,5 +215,7 @@ function main([historyPath, manifestPath]) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  main(process.argv.slice(2));
+  const [command, ...rest] = process.argv.slice(2);
+  if (command === "moves-latest") printMovesLatest(rest);
+  else main([command, ...rest]);
 }

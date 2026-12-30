@@ -89,6 +89,22 @@ describe("ProgressBar", () => {
   });
 
   /**
+   * Given a condition bar with a backend tone
+   * When the bar is drawn on a panel
+   * Then the solid fill sits on an outlined chrome track.
+   */
+  it.each(["good", "fair", "low", "bad"] as const)(
+    "sets the %s condition fill apart from its track",
+    (tone) => {
+      render(<ProgressBar value={30} tone={tone} label="Condition" />);
+      const track = screen.getByRole("progressbar", { name: "Condition" });
+      expect(track).toHaveClass("bg-chrome", "ring-1", "ring-line-strong");
+      expect(track).not.toHaveClass("bg-line");
+      expect(track.firstElementChild).toHaveClass(`bg-tone-${tone}-solid`);
+    },
+  );
+
+  /**
    * Given a caller that names the bar
    * When it is drawn
    * Then a screen reader hears a progress bar with that name, its value (clamped to 0-100) and its

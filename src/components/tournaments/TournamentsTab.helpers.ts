@@ -9,17 +9,6 @@ export function isKnockoutCompetition(competition: LeagueData): boolean {
   );
 }
 
-export function byTablePosition(
-  a: { points: number; goals_for: number; goals_against: number },
-  b: { points: number; goals_for: number; goals_against: number },
-): number {
-  return (
-    b.points - a.points ||
-    b.goals_for - b.goals_against - (a.goals_for - a.goals_against) ||
-    b.goals_for - a.goals_for
-  );
-}
-
 /** Round names arrive as backend data ("Final", "Round of 16"); localize the known shapes. */
 export function localizedRoundName(t: TFunction, name: string): string {
   if (name === "Final") return t("tournaments.rounds.final");

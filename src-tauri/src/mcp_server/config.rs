@@ -444,6 +444,31 @@ mod tests {
         assert!(McpMode::Sandbox.disabled_tools().is_empty());
     }
 
+    /// Given each tool that shares its write with a screen command (#592)
+    /// When the hidden tools are listed in each mode
+    /// Then a competing agent still cannot choose a club or load a save, still can scout, apply
+    ///      for jobs and set his shootout order, and a sandbox agent can do all of them.
+    #[test]
+    fn sharing_a_command_opens_no_tool_to_a_competing_agent() {
+        let hidden = |mode: McpMode, tool: &str| mode.disabled_tools().contains(&tool);
+        for (tool, hidden_in_competition) in [
+            ("game_select_team", true),
+            ("game_load_save", true),
+            ("scout_send", false),
+            ("scout_youth_cancel", false),
+            ("scout_youth_reassign", false),
+            ("jobs_apply", false),
+            ("match_set_shootout_order", false),
+        ] {
+            assert_eq!(
+                hidden(McpMode::Competition, tool),
+                hidden_in_competition,
+                "{tool}"
+            );
+            assert!(!hidden(McpMode::Sandbox, tool), "{tool}");
+        }
+    }
+
     /// Given the dev flag is not passed, in either mode
     /// When the hidden tools are listed
     /// Then the dev dump is hidden, and with the flag in sandbox mode it is not.

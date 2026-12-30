@@ -21,6 +21,8 @@ pub use application::updates::{UpdateOffer, UpdateRoute};
 pub use commands::channel_save_copy::ChannelSaveCopyOffer;
 pub use commands::channel_save_delete::{CareersPlayedOnThere, DeleteHereOutcome};
 pub use commands::finances::EnvelopeReallocationCommandResponse;
+pub use commands::jobs::JobApplicationResponse;
+pub use commands::package_editor::PackageProjectData;
 pub use commands::world_library::{WorldLibraryRow, WorldsLibrary};
 use commands::*;
 pub use release_channel::ReleaseChannel;
@@ -88,6 +90,7 @@ pub fn run() {
         )
         .manage(state_manager.clone())
         .manage(Arc::new(report::prepared::PreparedUploads::default()))
+        .manage(Arc::new(commands::report::PreviewedReport::default()))
         .manage(updater::LaunchUpdate::default())
         .setup(move |app| {
             use tauri::Manager as TauriManager;
@@ -119,6 +122,12 @@ pub fn run() {
 
             let saves_dir = app_data_dir.join("saves");
             let mut save_manager = SaveManager::init(&saves_dir).map_err(std::io::Error::other)?;
+            // An unread save tried again at a listing is written back under the lock a copy from
+            // the other build takes, so the two never interleave (#1640).
+            match commands::channel_save_copy::DataFolders::of(app.handle()) {
+                Ok(folders) => save_manager.guard_index_writes_with(folders.lock_file()),
+                Err(error) => log::warn!("[setup] no import lock for the save index: {error}"),
+            }
 
             // Run legacy migration if old saves.db exists
             if db::legacy_migration::has_legacy_db(&app_data_dir) {
@@ -187,8 +196,8 @@ pub fn run() {
                                 options: auto_start.options.clone(),
                             },
                         )
-                        .and_then(|save_id| {
-                            save_id.ok_or_else(|| {
+                        .and_then(|career| {
+                            career.save_id.ok_or_else(|| {
                                 crate::commands::game::AUTO_START_NEEDS_CLUB_ERROR.to_string()
                             })
                         }) {
@@ -257,6 +266,7 @@ pub fn run() {
             write_temp_database,
             select_team,
             get_saves,
+            get_unread_save_files,
             load_game,
             get_active_game,
             get_career_stage,
@@ -280,6 +290,7 @@ pub fn run() {
             get_familiarity,
             get_tactics_lineup,
             get_manager_standing,
+            get_board_expectation,
             get_managers_page,
             get_squad,
             get_staff,
@@ -325,6 +336,7 @@ pub fn run() {
             set_training_schedule,
             get_training_focus_attributes,
             get_rating_tiers,
+            get_condition_bands,
             set_training_groups,
             set_player_training_focus,
             set_player_squad_role,
@@ -349,6 +361,7 @@ pub fn run() {
             exercise_loan_buy_option,
             preview_transfer_bid_financial_impact,
             get_bid_negotiation_status,
+            get_resumed_transfer_feedback,
             respond_to_offer,
             respond_to_loan_offer,
             counter_loan_offer,
@@ -360,6 +373,7 @@ pub fn run() {
             check_season_complete,
             advance_to_next_season,
             get_season_awards,
+            get_league_season_awards,
             get_followed_division,
             get_hall_of_fame_legends,
             get_hall_of_fame_champions,
@@ -375,7 +389,7 @@ pub fn run() {
             get_match_snapshot,
             get_live_player_status,
             get_live_match_user_side,
-            get_role_after_substitution,
+            get_roles_after_substitutions,
             finish_live_match,
             generate_player_portrait,
             prewarm_player_portraits,

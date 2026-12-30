@@ -1,3 +1,4 @@
+import type { PlayerRole } from "../../../store/types";
 import type { EnginePlayerData, MatchSnapshot } from "../types";
 import { knockMinutes } from "./knocks";
 
@@ -9,7 +10,11 @@ export interface SideView {
   subsMade: number;
   /** The minute each of the side's players last took a knock. */
   knocks: Record<string, number>;
+  /** The roles the slot each starter stands in admits, by player id, as the engine says them. */
+  admittedRoles: Record<string, PlayerRole[]>;
 }
+
+const NO_ROLES: Record<string, PlayerRole[]> = {};
 
 export function sideView(snapshot: MatchSnapshot, side: "Home" | "Away"): SideView {
   const home = side === "Home";
@@ -22,5 +27,6 @@ export function sideView(snapshot: MatchSnapshot, side: "Home" | "Away"): SideVi
     yellows: home ? snapshot.home_yellows : snapshot.away_yellows,
     subsMade: home ? snapshot.home_subs_made : snapshot.away_subs_made,
     knocks: knockMinutes(snapshot.events, playerIds),
+    admittedRoles: (home ? snapshot.home_admitted_roles : snapshot.away_admitted_roles) ?? NO_ROLES,
   };
 }
