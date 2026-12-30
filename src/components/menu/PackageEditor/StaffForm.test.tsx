@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { StaffForm } from "./StaffForm";
@@ -32,6 +33,31 @@ function renderForm(staff: Partial<StaffDef> = {}, updateField = vi.fn()) {
 }
 
 describe("StaffForm", () => {
+  /** Given a saved staff member with an empty id, when opened for repair,
+   * then Save is disabled even though no suggestion is pending. */
+  it("requires an id before saving a staff member", () => {
+    function Host() {
+      const [editing, setEditing] = useState({ ...emptyStaff(), firstName: "東京" });
+      return (
+        <StaffForm
+          editing={editing}
+          editingIndex={0}
+          isBusy={false}
+          onBack={vi.fn()}
+          onSave={vi.fn()}
+          updateField={(key, value) => setEditing((current) => ({ ...current, [key]: value }))}
+        />
+      );
+    }
+    render(<Host />);
+    const save = screen.getByRole("button", { name: "worldEditor.saveStaff" });
+    expect(save).toBeDisabled();
+    fireEvent.change(screen.getByRole("textbox", { name: "worldEditor.staffId" }), {
+      target: { value: "tokyo-coach" },
+    });
+    expect(save).toBeEnabled();
+  });
+
   it("explains that a club's manager comes from its assistant manager", () => {
     // There is no `manager` schema. A club's manager is built at world start
     // from its `AssistantManager` staff member (ofm_core `ai_hiring.rs`), and
