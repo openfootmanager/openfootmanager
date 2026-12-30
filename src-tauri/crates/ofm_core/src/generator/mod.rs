@@ -2034,16 +2034,18 @@ mod tests {
         players
     }
 
-    /// Given a package club with three authored forwards, the strongest club of the lower of its
-    ///       nation's two divisions,
+    /// Given a package club with three authored forwards, one of them written into its academy, the
+    ///       strongest club of the lower of its nation's two divisions,
     /// When it is built with its division stretched to its nation's spread and without,
-    /// Then its generated players differ and every authored one is exactly the same: a package's
-    ///      authored players are never re-rated by the division their club is in.
+    /// Then its generated players differ and every authored one is exactly the same, his place in
+    ///      the senior squad or the academy included: a package's authored players are never
+    ///      re-rated by the division their club is in.
     #[test]
     fn a_stretched_division_leaves_authored_players_alone() {
-        let authored: Vec<package::PlayerDef> = (0..3)
+        let mut authored: Vec<package::PlayerDef> = (0..3)
             .map(|index| authored_player(index, Position::Forward))
             .collect();
+        authored[2].youth = true;
         let places: Vec<Option<DivisionPlace>> = (0..4)
             .map(|club| {
                 Some(DivisionPlace {
@@ -2057,14 +2059,16 @@ mod tests {
         let stretched = division_spread::division_spreads(&places, &ranges)[2];
 
         let split = |division| {
-            let (mut written, drawn): (Vec<Player>, Vec<Player>) =
-                package_club_in(&authored, division)
-                    .into_iter()
-                    .partition(|player| player.id.starts_with("authored-"));
-            // His role is his place among his team-mates, whoever they are: not his own rating.
-            for player in &mut written {
-                player.squad_role = SquadRole::default();
-            }
+            let (written, drawn): (Vec<Player>, Vec<Player>) = package_club_in(&authored, division)
+                .into_iter()
+                .partition(|player| player.id.starts_with("authored-"));
+            assert_eq!(
+                written
+                    .iter()
+                    .map(|player| player.squad_role)
+                    .collect::<Vec<_>>(),
+                [SquadRole::Senior, SquadRole::Senior, SquadRole::Youth]
+            );
             (
                 serde_json::to_value(written).expect("players serialize"),
                 drawn.iter().map(|player| player.ovr).collect::<Vec<_>>(),
