@@ -109,7 +109,8 @@ export default function SavesList({
                     <button
                       type="button"
                       onClick={() => onDelete(save.id)}
-                      className="flex-1 py-2 bg-red-500 hover:bg-red-600 text-white text-sm font-heading font-bold uppercase tracking-wider rounded-lg transition-colors"
+                      disabled={Boolean(loadingSaveId)}
+                      className="flex-1 py-2 bg-red-500 enabled:hover:bg-red-600 disabled:opacity-50 text-white text-sm font-heading font-bold uppercase tracking-wider rounded-lg transition-colors"
                     >
                       {t("menu.delete")}
                     </button>
@@ -141,7 +142,7 @@ export default function SavesList({
                       {loadingSaveId === save.id ? (
                         // An old save is converted the first time it is opened, which can take ten
                         // seconds: a spinner this small does not say so on its own.
-                        <span className="flex items-center gap-2 flex-shrink-0 text-sm text-fg-muted">
+                        <span className="flex items-center gap-2 flex-shrink-0 text-body text-fg-muted">
                           {t("common.loading")}
                           <Spinner decorative className="w-4 h-4 border-2 border-primary-500" />
                         </span>

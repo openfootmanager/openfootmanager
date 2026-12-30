@@ -236,4 +236,33 @@ describe("SavesList", () => {
     expect(onLoad).not.toHaveBeenCalled();
     expect(onConfirmDelete).not.toHaveBeenCalled();
   });
+
+  /**
+   * Given the player was asked to confirm deleting one save, and then started loading another
+   * When they press Delete in the confirmation still on screen
+   * Then nothing is deleted: the delete would wait for the load to end and then remove the save.
+   *      Cancel still answers.
+   */
+  it("does not delete from a confirmation left open while another save loads", () => {
+    const onDelete = vi.fn();
+    const onConfirmDelete = vi.fn();
+    render(
+      <SavesList
+        saves={[save(), save({ id: "save-2", name: "Other Save" })]}
+        isLoading={false}
+        loadingSaveId="save-2"
+        confirmDeleteId="save-1"
+        onLoad={vi.fn()}
+        onDelete={onDelete}
+        onConfirmDelete={onConfirmDelete}
+        onClose={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(onDelete).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onConfirmDelete).toHaveBeenCalledWith(null);
+  });
 });
