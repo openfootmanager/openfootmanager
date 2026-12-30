@@ -40,20 +40,27 @@ def refuse_repeated_rows(path, row, seen):
 
 
 def spread_rows(path):
-    tables, seen = defaultdict(list), set()
+    tables, seen, complete = defaultdict(list), set(), set()
     with open(path) as handle:
         for line in handle:
             kind, _, rest = line.strip().partition(" ")
-            if kind != "DIVISION_CLUB":
+            if kind not in ("DIVISION_CLUB", "DIVISION_WORLD"):
                 continue
             row = dict(field.split("=", 1) for field in rest.split(" "))
             if row.get("season", "1") != "1":
+                continue
+            if kind == "DIVISION_WORLD":
+                complete.add((row["world"], int(row["seed"])))
                 continue
             refuse_repeated_rows(path, row, seen)
             key = (row["world"], int(row["seed"]), row["nation"], int(row["tier"]))
             tables[key].append((float(row["ovr"]), float(row["reputation"])))
     if not tables:
         sys.exit(f"{path}: no DIVISION_CLUB rows")
+    # A world's own row is printed after its last club's.
+    cut_short = {(world, seed) for world, seed, _, _ in tables} - complete
+    if cut_short:
+        sys.exit(f"{path}: openings that stop before their last club: {sorted(cut_short)}")
     return {key: np.array(rows) for key, rows in tables.items()}
 
 

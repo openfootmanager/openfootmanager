@@ -118,6 +118,14 @@ class DivisionScripts(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, "two runs are in one file"):
                     reader(path)
 
+    def test_an_opening_cut_short_is_refused(self):
+        """Given a log that stops halfway through a seed's last division, when its opening is read,
+        then it stops: the clubs that are missing would change the spread."""
+        path = self.file("cut.txt", opening(71), opening(72)[: CLUBS // 2])
+
+        with self.assertRaisesRegex(SystemExit, "stop before their last club.*72"):
+            spread_rows(path)
+
     def test_a_spread_is_the_root_of_the_tables_mean_variance(self):
         """Given tables of four and of two clubs with variances 13 and 1, when their spread is taken,
         then it is the root of 7, as in `src/divisions.rs`."""
