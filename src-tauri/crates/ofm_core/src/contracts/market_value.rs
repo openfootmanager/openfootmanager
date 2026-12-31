@@ -8,7 +8,6 @@
 use super::worth::{player_worth, worth_on};
 use crate::game::Game;
 use crate::generator::package::{MAX_AUTHORED_VALUE, RATING_MAX};
-use domain::date::Day;
 use domain::player::{AuthoredValue, Player};
 use std::collections::HashSet;
 
