@@ -28,9 +28,7 @@ impl Day {
 
     /// A rumour belongs to the day at the place it was written, even across UTC midnight.
     pub fn parse_in_own_offset(text: &str) -> Option<Self> {
-        DateTime::parse_from_rfc3339(text)
-            .ok()
-            .map(|stamp| Self(stamp.date_naive()))
+        parse_timestamp(text).map(|stamp| Self(stamp.date_naive()))
     }
 
     pub fn to_iso(self) -> String {
@@ -129,9 +127,13 @@ impl std::str::FromStr for Moment {
     }
 }
 
+fn parse_timestamp(text: &str) -> Option<DateTime<chrono::FixedOffset>> {
+    DateTime::parse_from_rfc3339(text).ok()
+}
+
 impl Moment {
     pub fn parse_rfc3339(text: &str) -> Option<Self> {
-        let value = DateTime::parse_from_rfc3339(text).ok()?;
+        let value = parse_timestamp(text)?;
         Some(Self(value.with_timezone(&Utc)))
     }
 
@@ -469,14 +471,18 @@ mod tests {
         assert_eq!(Day::parse_in_own_offset("2025-01-01T00:15:00"), None);
     }
 
-    /// Given both sides of New Year in UTC, when choosing the package year, then the computer's zone decides.
+    /// Given a local New Year, when choosing a package year, then it changes at local midnight.
     #[test]
     fn the_package_year_follows_local_midnight() {
-        for text in ["2024-12-31T23:59:59Z", "2025-01-01T00:00:00Z"] {
-            let instant = Moment::parse_rfc3339(text).unwrap();
-            let local = instant.0.with_timezone(&chrono::Local);
-            assert_eq!(instant.local_year(), local.year());
-        }
+        use chrono::TimeZone;
+
+        let midnight = chrono::Local
+            .with_ymd_and_hms(2025, 1, 1, 0, 0, 0)
+            .earliest()
+            .unwrap();
+        let opening = midnight.with_timezone(&Utc);
+        assert_eq!(Moment(opening - Duration::seconds(1)).local_year(), 2024);
+        assert_eq!(Moment(opening).local_year(), 2025);
     }
 
     /// Given a leap day with a fractional second, when moved to another leap year, then only the year changes.
