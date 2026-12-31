@@ -33,8 +33,11 @@ pub use release_channel::ReleaseChannel;
 #[cfg(feature = "mcp")]
 mod mcp_server;
 
+use commands::channel_save_copy::DataFolders;
+use db::legacy_migration::LegacyMigrationResult;
 use db::save_manager::SaveManager;
 use ofm_core::state::StateManager;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 pub(crate) use db::save_manager::SAVE_MANAGER_UNAVAILABLE_ERROR;
@@ -101,12 +104,7 @@ pub fn run() {
             main_window::show_unless_headless(app)?;
             platform::watch_web_processes(app);
 
-            let app_data_dir = app
-                .path()
-                .app_data_dir()
-                .map_err(|_| std::io::Error::other(SAVE_MANAGER_UNAVAILABLE_ERROR))?;
-            std::fs::create_dir_all(&app_data_dir)
-                .map_err(|_| std::io::Error::other(SAVE_MANAGER_UNAVAILABLE_ERROR))?;
+            let app_data_dir = prepare_data_dir(app.path().app_data_dir())?;
 
             // Give the panic hook somewhere to write, then report and clear whatever the previous
             // launch left. Done here rather than later in `setup` so that a panic in any of the
@@ -123,38 +121,15 @@ pub fn run() {
                 report::prepared::sweep_stale_uploads(&cache_dir);
             }
 
-            let saves_dir = app_data_dir.join("saves");
-            let mut save_manager = SaveManager::init(&saves_dir).map_err(std::io::Error::other)?;
-            // An unread save tried again at a listing is written back under the lock a copy from
-            // the other build takes, so the two never interleave (#1640).
-            match commands::channel_save_copy::DataFolders::of(app.handle()) {
-                Ok(folders) => save_manager.guard_index_writes_with(folders.lock_file()),
-                Err(error) => log::warn!("[setup] no import lock for the save index: {error}"),
-            }
+            let mut save_manager =
+                open_save_manager(&app_data_dir, || DataFolders::of(app.handle()))?;
 
             // Run legacy migration if old saves.db exists
             if db::legacy_migration::has_legacy_db(&app_data_dir) {
                 log::info!("[setup] Legacy saves.db detected, migrating...");
                 match db::legacy_migration::migrate_legacy_saves(&app_data_dir, &mut save_manager) {
                     Ok(results) => {
-                        let success = results
-                            .iter()
-                            .filter(|r| {
-                                matches!(
-                                    r,
-                                    db::legacy_migration::LegacyMigrationResult::Success { .. }
-                                )
-                            })
-                            .count();
-                        let failed = results
-                            .iter()
-                            .filter(|r| {
-                                matches!(
-                                    r,
-                                    db::legacy_migration::LegacyMigrationResult::Failed { .. }
-                                )
-                            })
-                            .count();
+                        let (success, failed) = migration_counts(&results);
                         log::info!(
                             "[setup] Legacy migration complete: {} succeeded, {} failed",
                             success,
@@ -467,5 +442,154 @@ pub fn run() {
         // all was also the one that told us least. Panicking with the formatted message puts the
         // reason in the log file, in `last-crash.json`, and on stderr.
         panic!("Tauri failed to start: {error}");
+    }
+}
+
+fn prepare_data_dir(path: tauri::Result<PathBuf>) -> std::io::Result<PathBuf> {
+    let path = path.map_err(|_| std::io::Error::other(SAVE_MANAGER_UNAVAILABLE_ERROR))?;
+    std::fs::create_dir_all(&path)
+        .map_err(|_| std::io::Error::other(SAVE_MANAGER_UNAVAILABLE_ERROR))?;
+    Ok(path)
+}
+
+fn open_save_manager(
+    app_data_dir: &Path,
+    folders: impl FnOnce() -> Result<DataFolders, String>,
+) -> std::io::Result<SaveManager> {
+    let mut save_manager =
+        SaveManager::init(&app_data_dir.join("saves")).map_err(std::io::Error::other)?;
+    // Retrying an unread save can write the index. It must share the lock taken by
+    // a copy from the other build so the two writes never interleave (#1640).
+    match folders() {
+        Ok(folders) => save_manager.guard_index_writes_with(folders.lock_file()),
+        Err(error) => log::warn!("[setup] no import lock for the save index: {error}"),
+    }
+    Ok(save_manager)
+}
+
+fn migration_counts(results: &[LegacyMigrationResult]) -> (usize, usize) {
+    let mut success = 0;
+    let mut failed = 0;
+    for result in results {
+        match result {
+            LegacyMigrationResult::Success { .. } => success += 1,
+            LegacyMigrationResult::Failed { .. } => failed += 1,
+        }
+    }
+    (success, failed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Given a missing data folder, when setup prepares it, then the full path exists.
+    #[test]
+    fn setup_creates_the_app_data_folder_and_its_parents() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("data").join("app");
+
+        let prepared = prepare_data_dir(Ok(path.clone())).unwrap();
+
+        assert_eq!(prepared, path);
+        assert!(prepared.is_dir());
+    }
+
+    /// Given no app data path, when setup asks for it, then it reports the save manager error.
+    #[test]
+    fn a_missing_data_path_stops_setup_with_the_save_manager_error() {
+        let error = prepare_data_dir(Err(tauri::Error::UnknownPath)).unwrap_err();
+
+        assert_eq!(error.kind(), std::io::ErrorKind::Other);
+        assert_eq!(error.to_string(), "be.error.saveManagerUnavailable");
+    }
+
+    /// Given a file in place of the data folder, when setup tries to create the folder,
+    /// then it reports the same save manager error.
+    #[test]
+    fn a_blocked_data_folder_stops_setup_with_the_save_manager_error() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+
+        let error = prepare_data_dir(Ok(file.path().to_path_buf())).unwrap_err();
+
+        assert_eq!(error.kind(), std::io::ErrorKind::Other);
+        assert_eq!(error.to_string(), "be.error.saveManagerUnavailable");
+    }
+
+    /// Given an unreadable index, when setup opens the saves, then it keeps the index error
+    /// and stops before looking for the import lock.
+    #[test]
+    fn a_broken_save_index_stops_setup_before_the_lock_lookup() {
+        let root = tempfile::tempdir().unwrap();
+        let saves = root.path().join("saves");
+        std::fs::create_dir(&saves).unwrap();
+        std::fs::write(saves.join("save_index.json"), b"{").unwrap();
+
+        let Err(error) = open_save_manager(root.path(), || panic!("unexpected lock lookup")) else {
+            panic!("the index is invalid");
+        };
+
+        assert_eq!(error.kind(), std::io::ErrorKind::Other);
+        assert_eq!(error.to_string(), "be.error.saveIndex.loadFailed");
+    }
+
+    /// Given no path for the import lock, when setup opens the saves, then the menu can list them.
+    #[test]
+    fn a_failed_lock_lookup_still_allows_listing_saves() {
+        let root = tempfile::tempdir().unwrap();
+
+        let mut saves = open_save_manager(root.path(), || Err("no data path".into())).unwrap();
+
+        assert!(saves.load_saves().unwrap().is_empty());
+        assert!(root.path().join("saves/save_index.json").is_file());
+    }
+
+    /// Given a copy holding this build's lock, when the menu lists saves without an index,
+    /// then the index is written only after the copy finishes.
+    #[test]
+    fn the_startup_save_manager_defers_index_rebuild_during_an_import() {
+        let root = tempfile::tempdir().unwrap();
+        let channel = ReleaseChannel::Nightly;
+        let data = root.path().join(channel.identifier());
+        let folders = DataFolders::under(root.path(), channel);
+        let lock = folders.lock_file();
+        let mut saves = open_save_manager(&data, || Ok(folders)).unwrap();
+        let import = db::save_index_manager::try_lock_import(&lock)
+            .unwrap()
+            .unwrap();
+        let index = data.join("saves/save_index.json");
+
+        saves.load_saves().unwrap();
+        assert!(!index.exists());
+        drop(import);
+        saves.load_saves().unwrap();
+        assert!(index.is_file());
+    }
+
+    /// Given two migrated saves and one failure, when setup reports the migration,
+    /// then it counts each outcome separately in success and failure order.
+    #[test]
+    fn migration_counts_successes_before_failures() {
+        let migrated = |id: &str| LegacyMigrationResult::Success {
+            old_id: id.into(),
+            new_id: format!("new-{id}"),
+            name: id.into(),
+        };
+        let failed = LegacyMigrationResult::Failed {
+            old_id: "b".into(),
+            name: "b".into(),
+            reason: "invalid save".into(),
+        };
+
+        assert_eq!(
+            migration_counts(&[migrated("a"), failed, migrated("c")]),
+            (2, 1)
+        );
+    }
+
+    /// Given an empty legacy database, when setup counts the results, then both counts are zero.
+    #[test]
+    fn an_empty_migration_has_no_successes_or_failures() {
+        assert_eq!(migration_counts(&[]), (0, 0));
     }
 }
