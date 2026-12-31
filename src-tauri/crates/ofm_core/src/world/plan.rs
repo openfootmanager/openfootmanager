@@ -250,7 +250,10 @@ fn split_season_definition(
         country_id: Some(context.country.clone()),
         required_region_ids: vec![context.region_id.clone()],
         priority,
-        format: league_format(CompetitionFormat::LeagueTable),
+        format: FormatDef {
+            legs: Some(1),
+            ..league_format(CompetitionFormat::LeagueTable)
+        },
         participants: ParticipantSpec {
             explicit: Some(division_ids.to_vec()),
             selector: None,

@@ -220,6 +220,282 @@ mod tests {
         )
     }
 
+    fn competition<'a>(game: &'a Game, id: &str) -> &'a League {
+        game.competition_by_id(id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+    }
+
+    /// Given a package that asks for three meetings in an Argentine or Colombian Apertura,
+    /// When the imported world becomes a game,
+    /// Then its calendar and every pair of clubs keep all three meetings.
+    #[test]
+    fn a_package_keeps_its_own_number_of_meetings_in_a_half_season() {
+        use crate::generator::{
+            WorldPackage, authored_reputations, build_world_from_package_seeded,
+        };
+        use serde_json::json;
+
+        for country in ["AR", "CO"] {
+            let mut package = WorldPackage::default();
+            for club in ["a", "b", "c", "d"] {
+                package.teams.push(
+                    serde_json::from_value(json!({
+                        "id": club, "name": club, "country": country, "city": club,
+                        "colors": {"primary": "#112233", "secondary": "#ffffff"}
+                    }))
+                    .unwrap(),
+                );
+            }
+            let id = format!("{}-d1-apertura", country.to_lowercase());
+            package.competitions.push(
+                serde_json::from_value(json!({
+                    "id": id, "name": "Apertura", "type": "League", "scope": "Domestic",
+                    "countryId": country, "format": {"kind": "LeagueTable", "legs": 3},
+                    "participants": {"explicit": ["a", "b", "c", "d"]},
+                    "seasonStartMonth": 2, "seasonStartDay": 1,
+                    "calendar": {"division": {"familyId": "league", "tier": 1, "phase": "opening"},
+                                 "windowEnd": {"month": 6, "day": 30}}
+                }))
+                .unwrap(),
+            );
+            let world = build_world_from_package_seeded(
+                5,
+                &package,
+                Some(2033),
+                &DefinitionSources::embedded_only(),
+            )
+            .unwrap();
+            let (game, _) = build_game_from_imported_world(
+                GameClock::new(start_date_for_year(2033).unwrap().into()),
+                manager(),
+                PastHistory {
+                    start_year: 2033,
+                    depth_years: 0,
+                },
+                world,
+                ReputationBasis::Authored(&authored_reputations(&package)),
+            );
+
+            let half = competition(&game, &id);
+            assert_eq!(crate::schedule::league_table_legs(half), 3);
+            assert_meetings(half, 4, 3);
+        }
+    }
+
+    fn assert_meetings(table: &League, clubs: usize, meetings: usize) {
+        let mut pairs = std::collections::BTreeMap::new();
+        let members: std::collections::BTreeSet<_> = table.participant_ids.iter().collect();
+        assert_eq!(members.len(), clubs);
+        for fixture in table
+            .fixtures
+            .iter()
+            .filter(|f| f.counts_for_league_standings())
+        {
+            let mut pair = [&fixture.home_team_id, &fixture.away_team_id];
+            pair.sort();
+            assert_ne!(pair[0], pair[1]);
+            assert!(pair.iter().all(|club| members.contains(club)));
+            *pairs.entry(pair).or_insert(0usize) += 1;
+        }
+        assert_eq!(pairs.len(), clubs * (clubs - 1) / 2, "{}", table.id);
+        for (pair, count) in pairs {
+            assert_eq!(count, meetings, "{} {pair:?}", table.id);
+        }
+    }
+
+    fn split_world(country: &str, year: i32, clubs: usize) -> Game {
+        let sources = DefinitionSources::embedded_only();
+        let mut config = WorldGenConfig::standard_from(&sources);
+        // Colombia has a calendar but no shipped club pool. Portugal supplies the
+        // other region needed for the continental cup to draw a field.
+        config
+            .nations
+            .retain(|nation| matches!(nation.code.as_str(), "AR" | "PT"));
+        let south = config
+            .nations
+            .iter_mut()
+            .find(|nation| nation.code == "AR")
+            .unwrap();
+        south.code = country.into();
+        config.opening_year = Some(year as u32);
+        config.clubs_per_division = clubs;
+        let world = generate_world_data_seeded_with(5, &config, &sources);
+        let (game, _) = build_game_from_world_data(
+            GameClock::new(start_date_for_year(year).unwrap().into()),
+            manager(),
+            PastHistory {
+                start_year: year,
+                depth_years: 0,
+            },
+            world,
+            ReputationBasis::Stored,
+        );
+        game
+    }
+
+    fn halves<'a>(game: &'a Game, country: &str) -> [&'a League; 2] {
+        let code = country.to_lowercase();
+        ["apertura", "clausura"].map(|phase| competition(game, &format!("{code}-d1-{phase}")))
+    }
+
+    /// Given a new Argentine or Colombian division,
+    /// When the world builds its two league tables,
+    /// Then every pair plays once in each half and each table has 19 rounds.
+    #[test]
+    fn every_pair_meets_once_in_each_generated_half() {
+        for country in ["AR", "CO"] {
+            let game = split_world(country, 2033, 20);
+            for half in halves(&game, country) {
+                assert_meetings(half, 20, 1);
+                assert_eq!(crate::schedule::league_table_legs(half), 1);
+                assert!(crate::end_of_season::has_full_schedule(half));
+                assert_eq!(half.fixtures.iter().map(|f| f.matchday).max(), Some(19));
+            }
+            assert_meetings(competition(&game, "pt-d1"), 20, 2);
+        }
+    }
+
+    fn assert_windows(game: &Game, country: &str, year: i32) {
+        use chrono::NaiveDate;
+        let date = |y, m, d| NaiveDate::from_ymd_opt(y, m, d).unwrap();
+        let [opening, closing] = halves(game, country);
+        let dates = |half: &League, first: NaiveDate, last: NaiveDate| {
+            let end = half.calendar.as_ref().unwrap().season.window_end.unwrap();
+            assert_eq!((end.month, end.day), (last.month() as u8, last.day() as u8));
+            assert_eq!(
+                (half.season_start_month, half.season_start_day),
+                (first.month() as u8, first.day() as u8)
+            );
+            let mut played = Vec::new();
+            for fixture in half
+                .fixtures
+                .iter()
+                .filter(|f| f.counts_for_league_standings())
+            {
+                let day = NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d").unwrap();
+                assert!(
+                    (first..=last).contains(&day),
+                    "{} on {day} outside {first} to {last}",
+                    half.id
+                );
+                played.push(day);
+            }
+            played
+        };
+        let early = dates(opening, date(year, 2, 1), date(year, 6, 30));
+        let late = dates(closing, date(year, 7, 1), date(year + 1, 1, 31));
+        assert!(early.iter().max().unwrap() < late.iter().min().unwrap());
+    }
+
+    fn check_local_start(game: &mut Game, country: &str, year: i32) {
+        let club = crate::world::strongest_club(&game.teams, country)
+            .unwrap()
+            .to_owned();
+        crate::career::date_opening_contracts(game, Some(&club));
+        assert_eq!(game.clock.current_date.month(), 1);
+        for id in [
+            format!("{}-cup", country.to_lowercase()),
+            "continental-champions-cup".into(),
+        ] {
+            let cup = competition(game, &id);
+            assert!(cup.participant_ids.contains(&club));
+            assert!(!cup.fixtures.is_empty());
+        }
+        let today = game.clock.current_date.date_naive().into();
+        let blackout = crate::national_team::international_blackout_around(game, today);
+        assert!(!blackout.is_empty());
+        for half in halves(game, country) {
+            for fixture in half
+                .fixtures
+                .iter()
+                .filter(|f| f.counts_for_league_standings())
+            {
+                let day = domain::date::Day::parse_strict(&fixture.date).unwrap();
+                assert!(!blackout.contains(&day), "{} on {day}", half.id);
+            }
+        }
+        assert_windows(game, country, year);
+    }
+
+    /// Given both cups and international dates in a new Argentine or Colombian world,
+    /// When the calendar is settled at world creation and again for a local career,
+    /// Then each half stays within its own dates, including in a World Cup summer.
+    #[test]
+    fn the_generated_halves_finish_inside_their_separate_windows() {
+        for country in ["AR", "CO"] {
+            for year in [2033, 2034] {
+                let mut game = split_world(country, year, 20);
+                assert_windows(&game, country, year);
+                if year == 2034 {
+                    assert!(
+                        game.competitions
+                            .iter()
+                            .any(crate::world_cup::is_world_cup_finals)
+                    );
+                }
+                check_local_start(&mut game, country, year);
+            }
+        }
+    }
+
+    /// Given a division with a bye each round or the largest tail folded into a division,
+    /// When the generator schedules both halves,
+    /// Then the bye costs a round and every game still fits in its half.
+    #[test]
+    fn odd_divisions_fit_their_bye_rounds_inside_both_windows() {
+        for (country, clubs) in [("AR", 21), ("CO", 29)] {
+            let mut game = split_world(country, 2033, clubs);
+            for half in halves(&game, country) {
+                assert_meetings(half, clubs, 1);
+                assert_eq!(
+                    half.fixtures.iter().map(|f| f.matchday).max(),
+                    Some(clubs as u32)
+                );
+            }
+            assert_windows(&game, country, 2033);
+            check_local_start(&mut game, country, 2033);
+        }
+    }
+
+    /// Given a split season where gate money goes to the home club,
+    /// When both halves are scheduled,
+    /// Then every club hosts nine or ten games per half and every visitor hosts the return.
+    #[test]
+    fn the_two_halves_share_home_matches_evenly() {
+        for country in ["AR", "CO"] {
+            let game = split_world(country, 2033, 20);
+            let [opening, closing] = halves(&game, country);
+            for half in [opening, closing] {
+                for club in &half.participant_ids {
+                    let homes = half
+                        .fixtures
+                        .iter()
+                        .filter(|f| f.counts_for_league_standings() && &f.home_team_id == club)
+                        .count();
+                    assert!(
+                        (9..=10).contains(&homes),
+                        "{club} hosts {homes} in {}",
+                        half.id
+                    );
+                }
+            }
+            for first in opening
+                .fixtures
+                .iter()
+                .filter(|f| f.counts_for_league_standings())
+            {
+                assert!(
+                    closing
+                        .fixtures
+                        .iter()
+                        .any(|f| f.counts_for_league_standings()
+                            && f.home_team_id == first.away_team_id
+                            && f.away_team_id == first.home_team_id)
+                );
+            }
+        }
+    }
+
     /// Given a world generated from a seed,
     /// When a game is built from it,
     /// Then the game carries the seed, every club and player, a competition structure, and the

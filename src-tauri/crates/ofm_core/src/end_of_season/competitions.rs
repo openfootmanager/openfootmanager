@@ -450,6 +450,56 @@ mod tests {
     use crate::end_of_season::{is_season_complete, season_has_started};
     use domain::league::{FixtureCompetition, FixtureStatus, League};
 
+    /// Given generated Argentine and Colombian divisions,
+    /// When two successive rollovers replace their finished tables,
+    /// Then each new edition still has only one meeting per pair.
+    #[test]
+    fn renewed_halves_keep_one_meeting_per_pair() {
+        let mut game = calendar_game(at(2035, 1, 1));
+        for country in ["AR", "CO"] {
+            for index in 0..5 {
+                game.teams.push(crate::world::test_fixtures::nation_team(
+                    &format!("{country}-{index}"),
+                    country,
+                    900 - index,
+                ));
+            }
+        }
+        crate::world::ensure_multi_competition_foundations(&mut game);
+        let mut rng = crate::seed::rng_from_u64(5);
+        for year in [2035, 2036] {
+            let now = at(year, 12, 31);
+            for table in &mut game.competitions {
+                crate::catchup::simulate_past_fixtures(table, &game.players, now, &mut rng);
+            }
+            game.clock.current_date = now;
+            regenerate_competitions_for_new_season(
+                &mut game,
+                year as u32 + 1,
+                now + Duration::days(28),
+            );
+            for country in ["ar", "co"] {
+                for phase in ["apertura", "clausura"] {
+                    let id = format!("{country}-d1-{phase}");
+                    let table = game.competition_by_id(&id).unwrap();
+                    assert_eq!(table.season, year as u32 + 1);
+                    assert_eq!(crate::schedule::league_table_legs(table), 1);
+                    let mut pairs = std::collections::BTreeSet::new();
+                    for fixture in table
+                        .fixtures
+                        .iter()
+                        .filter(|f| f.counts_for_league_standings())
+                    {
+                        let mut pair = [&fixture.home_team_id, &fixture.away_team_id];
+                        pair.sort();
+                        assert!(pairs.insert(pair), "{id} repeats {pair:?}");
+                    }
+                    assert_eq!(pairs.len(), 10);
+                }
+            }
+        }
+    }
+
     fn add_division(game: &mut Game, id: &str, region: &str, start: DateTime<Utc>) {
         let teams: Vec<String> = (0..8).map(|i| format!("{id}-{i}")).collect();
         let mut division =

@@ -1,3 +1,4 @@
+use domain::competition_calendar::{CalendarDate, SeasonPhase};
 use domain::date::{Day, Moment};
 use domain::league::{
     CompetitionFormat, CompetitionRules, CompetitionScope, CompetitionType, Fixture,
@@ -87,6 +88,92 @@ pub fn build_round_robin_fixtures_with(
     legs: u8,
     matchday_gap_days: i64,
 ) -> Vec<Fixture> {
+    round_robin(
+        competition_id,
+        team_ids,
+        start_date,
+        fixture_competition,
+        legs,
+        matchday_gap_days,
+        SeasonPhase::Annual,
+    )
+}
+
+/// The calendar is attached before the first draw so a renewal uses the same rules.
+pub(crate) fn schedule_table(league: &mut League, start: Day, competition: FixtureCompetition) {
+    let legs = league_table_legs(league);
+    let mut phase = SeasonPhase::Annual;
+    let mut gap = LEAGUE_MATCHDAY_GAP_DAYS;
+    if legs == 1
+        && league
+            .country_id
+            .as_deref()
+            .is_some_and(crate::nations::is_split_season_country)
+        && let Some(calendar) = &mut league.calendar
+    {
+        phase = calendar
+            .season
+            .division
+            .as_ref()
+            .map_or(SeasonPhase::Annual, |d| d.phase);
+        if phase == SeasonPhase::Opening {
+            if let Some(end) = calendar.season.window_end
+                && (start.month(), start.day()) == (2, 1)
+            {
+                gap = opening_gap(start, end, league.participant_ids.len());
+            }
+            calendar.matchday_gap_days = Some(gap);
+        }
+    }
+    league.fixtures = round_robin(
+        &league.id,
+        &league.participant_ids,
+        start,
+        competition,
+        legs,
+        gap.into(),
+        phase,
+    );
+}
+
+// The finals can close June before the last weekly round. Plan around them before
+// catch-up, since the calendar sweep can only move matches forward.
+fn opening_gap(start: Day, end: CalendarDate, clubs: usize) -> u32 {
+    let intervals = round_robin_matchdays(clubs, 1).saturating_sub(1);
+    if intervals == 0 {
+        return LEAGUE_MATCHDAY_GAP_DAYS;
+    }
+    let Some(mut last) = Day::from_ymd(start.year(), end.month.into(), end.day.into()) else {
+        return LEAGUE_MATCHDAY_GAP_DAYS;
+    };
+    if last <= start {
+        return LEAGUE_MATCHDAY_GAP_DAYS;
+    }
+    if crate::world_cup::is_world_cup_summer(start.year())
+        && let Ok(kickoff) = crate::world::start_date_for_year(start.year())
+    {
+        last = last.min(
+            kickoff
+                .day()
+                .add_days(-crate::calendar_booking::MIN_GAP_DAYS),
+        );
+    }
+    let available = last.days_since(start) / intervals as i64;
+    available.clamp(
+        crate::calendar_booking::MIN_GAP_DAYS,
+        LEAGUE_MATCHDAY_GAP_DAYS.into(),
+    ) as u32
+}
+
+fn round_robin(
+    competition_id: &str,
+    team_ids: &[String],
+    start_date: Day,
+    fixture_competition: FixtureCompetition,
+    legs: u8,
+    matchday_gap_days: i64,
+    phase: SeasonPhase,
+) -> Vec<Fixture> {
     let n = team_ids.len();
     if n < 2 || legs == 0 {
         return Vec::new();
@@ -97,7 +184,6 @@ pub fn build_round_robin_fixtures_with(
     let mut fixtures = Vec::new();
     let mut matchday: u32 = 1;
 
-    // Even-numbered legs reverse home and away.
     for leg in 0..legs {
         let mut indices: Vec<usize> = (0..slots).collect();
         for _round in 0..rounds {
@@ -106,7 +192,7 @@ pub fn build_round_robin_fixtures_with(
                 .to_iso();
             for i in 0..half {
                 let (mut home, mut away) = (indices[i], indices[slots - 1 - i]);
-                if leg % 2 == 1 {
+                if reverse_venue(phase, home, away, leg) {
                     std::mem::swap(&mut home, &mut away);
                 }
                 if home >= n || away >= n {
@@ -138,6 +224,19 @@ pub fn build_round_robin_fixtures_with(
         }
     }
     fixtures
+}
+
+fn reverse_venue(phase: SeasonPhase, home: usize, away: usize, leg: u8) -> bool {
+    // The fixed club in the circle would otherwise host every match in both halves.
+    // Alternating by distance balances even and odd fields, including the club with a bye.
+    match phase {
+        SeasonPhase::Annual => leg % 2 == 1,
+        SeasonPhase::Opening | SeasonPhase::Closing => {
+            let lower_hosts = home.abs_diff(away) % 2 == 1;
+            let swap = (home < away) != lower_hosts;
+            swap != (phase == SeasonPhase::Closing)
+        }
+    }
 }
 
 /// Redistribute fixture dates so that at most `max_per_day` fixtures fall on any
@@ -180,34 +279,18 @@ pub fn spread_fixture_dates(fixtures: &mut [Fixture], start_date: Day, max_per_d
 /// Participants are taken from `participant_ids`, falling back to the previous
 /// standings for legacy leagues that never recorded a participant list.
 pub fn regenerate_league_for_season(league: &mut League, season: u32, start_date: Day) {
-    let team_ids: Vec<String> = if !league.participant_ids.is_empty() {
-        league.participant_ids.clone()
-    } else {
-        league.standings.iter().map(|s| s.team_id.clone()).collect()
-    };
-
-    let legs = league_table_legs(league);
-    league.participant_ids = team_ids.clone();
+    if league.participant_ids.is_empty() {
+        league.participant_ids = league.standings.iter().map(|s| s.team_id.clone()).collect();
+    }
     league.season = season;
     crate::calendar_identity::record_regenerated_calendar(league, start_date);
-    league.fixtures.clear();
-    league.standings = team_ids
+    league.standings = league
+        .participant_ids
         .iter()
         .map(|id| StandingEntry::new(id.clone()))
         .collect();
 
-    if team_ids.len() >= 2 {
-        // The legs it was authored with: a single round robin stays one (#1177).
-        let fixtures = build_round_robin_fixtures_with(
-            &league.id,
-            &team_ids,
-            start_date,
-            FixtureCompetition::League,
-            legs,
-            LEAGUE_MATCHDAY_GAP_DAYS.into(),
-        );
-        league.fixtures.extend(fixtures);
-    }
+    schedule_table(league, start_date, FixtureCompetition::League);
 }
 
 /// Reset a knockout competition for a new season in place, preserving identity

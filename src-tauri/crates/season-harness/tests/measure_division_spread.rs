@@ -8,9 +8,8 @@
 //!   reputation, cash, weekly wage bill as the game pays it (staff included, a loan shared by its
 //!   two clubs) and the number of players registered with it.
 //! * `DIVISION_SEASON`: the club's league season, against the Club OVR it opened the season with.
-//!   Only for a league whose season lies within England's, whose rollover ends one. In the first
-//!   season Brazil and Argentina have none: theirs was half over when the world opened. From the
-//!   second on, the game starts theirs again after England's rollover, and they are printed.
+//!   Only tables played in full since the clubs were rated count at England's rollover.
+//!   The first Argentine Apertura has already finished when the world opens in July.
 //! * `DIVISION_WORLD`: the whole world as a season is about to start: the shares of S- and A-tier
 //!   seniors, their mean rating, the wonderkids, and who holds the stars.
 //!
