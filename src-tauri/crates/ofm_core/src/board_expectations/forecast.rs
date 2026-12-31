@@ -420,7 +420,7 @@ mod tests {
             "Test League",
             EDITION,
             &ids,
-            start,
+            start.into(),
         ));
         game
     }

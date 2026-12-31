@@ -69,7 +69,7 @@ fn seeded_world(seed: u64) -> Game {
         "Floor League",
         2026,
         &team_ids,
-        start,
+        start.into(),
     ));
     ofm_core::season_context::refresh_game_context(&mut game);
     game

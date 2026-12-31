@@ -1022,7 +1022,10 @@ fn a_two_season_qualifying_campaign_survives_the_rollover_and_feeds_the_cup() {
             .expect("the campaign starts two seasons out");
         assert_eq!(qualifying.season, 2026);
         let windows = ofm_core::national_team::international_window_dates(
-            Utc.with_ymd_and_hms(2024, 8, 1, 0, 0, 0).unwrap(),
+            Utc.with_ymd_and_hms(2024, 8, 1, 0, 0, 0)
+                .unwrap()
+                .date_naive()
+                .into(),
         );
         (
             qualifying.id.clone(),
@@ -1071,7 +1074,10 @@ fn a_two_season_qualifying_campaign_survives_the_rollover_and_feeds_the_cup() {
             "played results carry over and the outrun June window is settled"
         );
         let windows = ofm_core::national_team::international_window_dates(
-            Utc.with_ymd_and_hms(2025, 8, 1, 0, 0, 0).unwrap(),
+            Utc.with_ymd_and_hms(2025, 8, 1, 0, 0, 0)
+                .unwrap()
+                .date_naive()
+                .into(),
         );
         let window_days: std::collections::HashSet<String> =
             ofm_core::national_team::international_window_span_dates(&windows)
@@ -1141,7 +1147,7 @@ mod between_jobs {
         game.seed = 17;
         game.clock = GameClock::new(Utc.with_ymd_and_hms(2025, 6, 2, 12, 0, 0).unwrap());
         let windows = ofm_core::national_team::international_window_dates(
-            Utc.with_ymd_and_hms(2024, 8, 1, 0, 0, 0).unwrap(),
+            domain::date::Day::from_ymd(2024, 8, 1).unwrap(),
         );
         schedule_world_cup_qualifying(game, 2026, &windows);
         for date in ofm_core::national_team::international_window_span_dates(&windows) {
@@ -2155,7 +2161,7 @@ fn round_robin_season_game(
     let mut fixtures = ofm_core::schedule::build_round_robin_fixtures_with(
         "league1",
         &clubs,
-        start,
+        start.date_naive().into(),
         FixtureCompetition::League,
         legs,
         7,

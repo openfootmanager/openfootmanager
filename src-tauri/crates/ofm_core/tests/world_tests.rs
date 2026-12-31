@@ -78,7 +78,11 @@ fn production_world(start_year: i32, user_team: &str) -> Game {
             ));
         }
     }
-    let clock = GameClock::new(start_date_for_year(start_year).expect("valid start year"));
+    let clock = GameClock::new(
+        start_date_for_year(start_year)
+            .expect("valid start year")
+            .into(),
+    );
     let mut game = Game::new(clock, manager_for(user_team), teams, vec![], vec![], vec![]);
     ensure_multi_competition_foundations(&mut game);
     game.sync_legacy_league();

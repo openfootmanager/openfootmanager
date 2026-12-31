@@ -1,6 +1,7 @@
 //! The match-day path for every national tournament, independent of scope and region.
 
 use crate::{game::Game, national_team, world_cup};
+use domain::date::Day;
 use domain::league::{CompetitionFormat, CompetitionType, FixtureStatus, League, MatchResult};
 
 /// Play national tournaments due today, including those outside the user's active simulation scope.
@@ -20,7 +21,7 @@ pub(crate) fn process_selected_fixtures_due(
     selected: impl Fn(&League) -> bool,
     publication_history: Option<&std::collections::BTreeSet<(String, String)>>,
 ) -> usize {
-    let Ok(day) = chrono::NaiveDate::parse_from_str(today, "%Y-%m-%d") else {
+    let Some(day) = Day::parse_lenient(today) else {
         return 0;
     };
     let indices: Vec<_> = game

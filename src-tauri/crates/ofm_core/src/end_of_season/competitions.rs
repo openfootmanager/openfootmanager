@@ -94,21 +94,21 @@ pub(super) fn regenerate_competitions_for_new_season(
         let season_calendar::NextEdition {
             season: comp_next_season,
             start: comp_next_start,
-        } = season_calendar::next_edition(competition, &game.clock, rollover_anchor);
+        } = season_calendar::next_edition(competition, &game.clock, rollover_anchor.into());
 
         match competition.rules.format {
             CompetitionFormat::LeagueTable => {
                 crate::schedule::regenerate_league_for_season(
                     competition,
                     comp_next_season,
-                    comp_next_start,
+                    comp_next_start.day(),
                 );
             }
             CompetitionFormat::GroupAndKnockout => {
                 crate::group_stage::regenerate_for_season(
                     competition,
                     comp_next_season,
-                    comp_next_start,
+                    comp_next_start.day(),
                 );
             }
             CompetitionFormat::Knockout => {
@@ -147,7 +147,9 @@ fn finish_world_cup_cycle(game: &mut Game) -> WorldCupCycle {
     // A club season can finish in spring; the finals still begin in the summer break.
     let kickoff = if world_cup_due {
         crate::world::start_date_for_year(earliest_kickoff.year())
-            .map_or(earliest_kickoff, |summer| earliest_kickoff.max(summer))
+            .map_or(earliest_kickoff, |summer| {
+                earliest_kickoff.max(summer.into())
+            })
     } else {
         earliest_kickoff
     };
@@ -263,7 +265,7 @@ fn manage_international_calendar(
         {
             crate::world_cup::schedule_world_cup_with_history(
                 game,
-                kickoff,
+                kickoff.into(),
                 &crate::world_cup::FORMAT_48,
                 qualified_field,
                 &published,
@@ -274,12 +276,13 @@ fn manage_international_calendar(
         return;
     }
 
-    let window_dates = crate::national_team::international_window_dates(next_start);
+    let opening_day = next_start.date_naive().into();
+    let window_dates = crate::national_team::international_window_dates(opening_day);
     if window_dates.is_empty() {
         return;
     }
-    let leads_into_world_cup = crate::world_cup::season_leads_into_world_cup(next_start);
-    let starts_qualifying = crate::world_cup::season_starts_world_cup_qualifying(next_start);
+    let leads_into_world_cup = crate::world_cup::season_leads_into_world_cup(opening_day);
+    let starts_qualifying = crate::world_cup::season_starts_world_cup_qualifying(opening_day);
     let qualifying_in_progress = game
         .competitions
         .iter()
@@ -449,7 +452,8 @@ mod tests {
 
     fn add_division(game: &mut Game, id: &str, region: &str, start: DateTime<Utc>) {
         let teams: Vec<String> = (0..8).map(|i| format!("{id}-{i}")).collect();
-        let mut division = crate::schedule::generate_league(id, start.year() as u32, &teams, start);
+        let mut division =
+            crate::schedule::generate_league(id, start.year() as u32, &teams, start.into());
         division.id = id.into();
         division.region_id = Some(region.into());
         division.scope = CompetitionScope::Domestic;
@@ -555,7 +559,7 @@ mod tests {
         crate::schedule::regenerate_league_for_season(
             &mut game.competitions[0],
             next_start.year() as u32,
-            next_start,
+            next_start.date_naive().into(),
         );
         assert_eq!(game.competitions[0].season, next_start.year() as u32);
         assert!(
@@ -699,7 +703,10 @@ mod tests {
         let national_day =
             chrono::NaiveDate::parse_from_str(&fixtures[0].date, "%Y-%m-%d").unwrap();
         let club_day = chrono::NaiveDate::parse_from_str(&club_match.date, "%Y-%m-%d").unwrap();
-        assert!(!crate::calendar_booking::too_close(national_day, club_day));
+        assert!(!crate::calendar_booking::too_close(
+            national_day.into(),
+            club_day.into()
+        ));
         assert_eq!(crate::calendar_repair::repair_loaded_calendar(&mut game), 0);
     }
 
@@ -708,7 +715,8 @@ mod tests {
     #[test]
     fn continuing_qualifying_settles_club_matches_before_reload() {
         let mut game = calendar_game(at(2033, 6, 20));
-        let first_windows = crate::national_team::international_window_dates(at(2032, 7, 1));
+        let first_windows =
+            crate::national_team::international_window_dates(at(2032, 7, 1).date_naive().into());
         crate::world_cup::schedule_world_cup_qualifying(&mut game, 2034, &first_windows);
         let qualifier = game
             .competitions
@@ -847,7 +855,7 @@ mod tests {
     /// and a subsequent load repair changes nothing or announces another postponement.
     #[test]
     fn world_cup_rollover_settles_international_windows_before_reload() {
-        let start = crate::world::start_date_for_year(2030).unwrap();
+        let start: DateTime<Utc> = crate::world::start_date_for_year(2030).unwrap().into();
         assert_eq!(
             start.date_naive(),
             chrono::NaiveDate::from_ymd_opt(2030, 6, 1).unwrap()
@@ -865,11 +873,9 @@ mod tests {
         assert!(crate::world_cup::is_world_cup_summer(
             (game.clock.current_date + Duration::days(2)).year()
         ));
-        let blackout = crate::national_team::international_blackout_around(
-            &game,
-            game.clock.current_date.date_naive(),
-        );
-        assert!(blackout.contains(&chrono::NaiveDate::from_ymd_opt(2034, 9, 9).unwrap()));
+        let blackout =
+            crate::national_team::international_blackout_around(&game, game.clock.today());
+        assert!(blackout.contains(&chrono::NaiveDate::from_ymd_opt(2034, 9, 9).unwrap().into()));
 
         regenerate_competitions_for_new_season(&mut game, 2035, at(2034, 6, 29));
 
@@ -883,10 +889,8 @@ mod tests {
             fixture.date, "2034-09-09",
             "the rollover must move the window fixture"
         );
-        let blackout = crate::national_team::international_blackout_around(
-            &game,
-            game.clock.current_date.date_naive(),
-        );
+        let blackout =
+            crate::national_team::international_blackout_around(&game, game.clock.today());
         for fixture in game
             .competitions
             .iter()
@@ -898,7 +902,7 @@ mod tests {
         {
             let date = chrono::NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d").unwrap();
             assert!(
-                !blackout.contains(&date),
+                !blackout.contains(&date.into()),
                 "{} remains on a window",
                 fixture.id
             );
@@ -1043,10 +1047,8 @@ mod tests {
 
         regenerate_competitions_for_new_season(&mut game, season + 1, at(2034, 7, 1));
 
-        let blackout = crate::national_team::international_blackout_around(
-            &game,
-            game.clock.current_date.date_naive(),
-        );
+        let blackout =
+            crate::national_team::international_blackout_around(&game, game.clock.today());
         let mut after = game.competitions[0].clone();
         assert_eq!(after.fixtures.len(), renewed.fixtures.len());
         for (fixture, original) in after.fixtures.iter_mut().zip(&renewed.fixtures) {
@@ -1054,11 +1056,11 @@ mod tests {
             let old_date = chrono::NaiveDate::parse_from_str(&original.date, "%Y-%m-%d").unwrap();
             let new_date = chrono::NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d").unwrap();
             assert!(
-                blackout.contains(&old_date),
+                blackout.contains(&old_date.into()),
                 "the published date clashes with the finals"
             );
             assert!(
-                !blackout.contains(&new_date),
+                !blackout.contains(&new_date.into()),
                 "the moved date avoids the finals"
             );
             let postponement = fixture
@@ -1304,7 +1306,7 @@ mod tests {
                 &format!("Nations {priority}"),
                 (year - 1) as u32,
                 &["nt-ENG".into(), opponent.into()],
-                at(year - 1, month, day),
+                at(year - 1, month, day).into(),
                 CompetitionType::InternationalNation,
                 CompetitionScope::Continental,
             );
@@ -1324,7 +1326,7 @@ mod tests {
             "Published nations",
             year as u32,
             &["nt-ENG".into(), "nt-ES".into()],
-            at(year, month, day),
+            at(year, month, day).into(),
             CompetitionType::InternationalNation,
             CompetitionScope::Continental,
         );
@@ -1416,7 +1418,7 @@ mod tests {
                 nation_name: "England".into(),
             });
         for cup in &mut game.competitions[..2] {
-            crate::schedule::regenerate_knockout_for_season(cup, 2034, at(2034, 6, 1));
+            crate::schedule::regenerate_knockout_for_season(cup, 2034, at(2034, 6, 1).into());
         }
         manage_international_calendar(
             &mut game,
