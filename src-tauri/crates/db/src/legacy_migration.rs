@@ -220,14 +220,14 @@ mod tests {
     }
 
     fn minimal_game_json() -> String {
-        use chrono::{TimeZone, Utc};
+        use domain::date::Day;
         use domain::player::{PlayerAttributes, Position};
         use domain::staff::{StaffAttributes, StaffRole};
         use ofm_core::clock::GameClock;
         use ofm_core::game::Game;
 
-        let start = Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap();
-        let clock = GameClock::new(start);
+        let start = Day::from_ymd(2026, 7, 1).unwrap().midnight();
+        let clock = GameClock::at(start);
         let manager = domain::manager::Manager::new(
             "mgr-001".to_string(),
             "Test".to_string(),
@@ -335,12 +335,12 @@ mod tests {
     }
 
     fn legacy_game_json_with_mirrored_starting_xi() -> String {
-        use chrono::{TimeZone, Utc};
+        use domain::date::Day;
         use domain::player::{Footedness, Player, PlayerAttributes, Position};
         use ofm_core::clock::GameClock;
 
-        let start = Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap();
-        let clock = GameClock::new(start);
+        let start = Day::from_ymd(2026, 7, 1).unwrap().midnight();
+        let clock = GameClock::at(start);
         let mut manager = domain::manager::Manager::new(
             "mgr-001".to_string(),
             "Test".to_string(),
