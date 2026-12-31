@@ -1,16 +1,16 @@
-import { useRatingTiers } from "../../hooks/useRatingTiers";
+import type { ContractRiskLevel } from "../../lib/contractUtils";
 import { useContractRiskLevels } from "../../hooks/useContractWarningStages";
 import { gameKnowledgeRevision } from "../../lib/playerKnowledge";
 import PlayerListFilters from "../players/PlayerListFilters";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import type {
   GameStateData,
   PlayerData,
   PlayerSelectionOptions,
   TeamData,
 } from "../../store/gameStore";
-import { Badge, Card, PositionBadges, Select, ViewSwitch } from "../ui";
-import { MoreVertical, Users } from "lucide-react";
+import { Badge, Card, Select, ViewSwitch } from "../ui";
+import { Users } from "lucide-react";
 import { getPlayerOvr } from "../../lib/helpers";
 import type { PlayerAttribute } from "../../lib/playerAttributes";
 import {
@@ -19,7 +19,7 @@ import {
   isRuledOutOfMatchDay,
 } from "../../lib/playerSquad";
 import { useTranslation } from "react-i18next";
-import ContextMenu, { type ContextMenuHandle } from "../ContextMenu";
+import type { ContextMenuItem } from "../ContextMenu";
 import { clearContractExitIntent, setContractExitIntent } from "../../services/contractService";
 import { setStartingXi } from "../../services/squadService";
 import { resolveBackendError } from "../../utils/backendI18n";
@@ -33,20 +33,17 @@ import {
   buildPitchRows,
   buildPitchSlotRows,
   buildPromoteToStartingXi,
-  getPreferredPositions,
   getSquadTacticalFit,
   lineupReady,
   isPlayerOutOfPosition,
   startingXiIdsOf,
   translatePositionAbbreviation,
-  translatePositionLabel,
 } from "./SquadTab.helpers";
 import { squadPageQuery, useSquadMatches } from "./useSquadMatches";
 import { useFamiliarity } from "../../hooks/useFamiliarity";
 import { usePositionTable } from "../../hooks/usePositionGroups";
 import { useClubLineup } from "../../hooks/useTacticsLineupProjection";
 import { findTacticsPresetBySetup } from "../tactics/TacticsTab.helpers";
-import { SquadNameAside, useSquadRosterColumns } from "./SquadRosterView.columns";
 import { squadRowMenuItems } from "./SquadRosterView.menu";
 import {
   DEFAULT_SQUAD_LIST_SORT_STATE,
@@ -64,11 +61,21 @@ import { SquadColumnsButton } from "./SquadColumnsButton";
 import { SquadRosterTable } from "./SquadRosterTable";
 import { useSquadColumns } from "./useSquadColumns";
 import { useListView } from "../../hooks/useListView";
-import { contextMenuPoint } from "../../lib/contextMenuPoint";
 import type { DeployedPosition } from "./SquadCardGrid";
 import SquadCardsView from "./SquadCardsView";
 import { sortSquadRoster } from "./SquadRosterView.sort";
-import { INSET_FOCUS_RING } from "../ui/focusRing";
+import type { SquadSortControlProps } from "./SquadSortControl";
+
+export interface SquadRosterListProps extends SquadSortControlProps {
+  /** The roster as filtered and sorted for the table: the cards draw the same list. */
+  players: readonly PlayerData[];
+  teamName: string;
+  isStarter: (player: PlayerData) => boolean;
+  deployedPositionOf: (player: PlayerData) => DeployedPosition | null;
+  riskLevelOf: (playerId: string) => ContractRiskLevel;
+  menuItemsFor: (player: PlayerData) => ContextMenuItem[];
+  onSelectPlayer: (id: string) => void;
+}
 
 interface SquadRosterViewProps {
   /** The game the club's lineup is asked for: the one every screen derives its revision from. */
@@ -97,7 +104,6 @@ export default function SquadRosterView({
   onSortStateChange,
   filterControl,
 }: SquadRosterViewProps) {
-  const tierOf = useRatingTiers();
   const { t, i18n } = useTranslation();
   const [view, setView] = useListView();
   const [attributeColumns, setAttributeColumns] = useSquadColumns();
@@ -108,8 +114,6 @@ export default function SquadRosterView({
   );
   const [contractActionPlayerId, setContractActionPlayerId] = useState<string | null>(null);
   const [contractActionError, setContractActionError] = useState<string | null>(null);
-  const menuRefs = useRef<Map<string, ContextMenuHandle>>(new Map());
-  const [openMenuPlayerId, setOpenMenuPlayerId] = useState<string | null>(null);
 
   const positionTable = usePositionTable();
   const familiarity = useFamiliarity();
@@ -366,34 +370,6 @@ export default function SquadRosterView({
     }
   };
 
-  const renderPreferredPositionMeta = (player: PlayerData) => {
-    const [natural, ...alternates] = getPreferredPositions(player);
-    const deployed = deployedPositionOf(player);
-    return (
-      <PositionBadges
-        // Table C: one line of up to three, the deployed position kept, the rest as "+n".
-        max={3}
-        oneLine
-        natural={natural}
-        alternates={alternates}
-        deployed={deployed?.position}
-        familiarity={deployed?.familiarity ?? undefined}
-        describe={(position) => ({
-          label: translatePositionAbbreviation(t, position),
-          name: translatePositionLabel(t, position),
-        })}
-      />
-    );
-  };
-
-  const columns = useSquadRosterColumns({
-    t,
-    language: i18n.language,
-    tierOf,
-    riskLevelOf,
-    renderPositions: renderPreferredPositionMeta,
-    attributes: attributeColumns,
-  });
   const benchHasCover = available.some((candidate) => !xiIds.has(candidate.id));
   const menuContextFor = (player: PlayerData) => ({
     t,
@@ -408,6 +384,20 @@ export default function SquadRosterView({
     updateContractExitIntent,
     onActionError: (error: unknown) => setContractActionError(resolveBackendError(error)),
   });
+
+  const list: SquadRosterListProps = {
+    players: filteredRoster,
+    teamName: team.name,
+    isStarter: (player) => xiIds.has(player.id),
+    deployedPositionOf,
+    riskLevelOf,
+    menuItemsFor: (player) => squadRowMenuItems(player, menuContextFor(player)),
+    onSelectPlayer,
+    attributes: attributeColumns,
+    sortKey,
+    sortDir,
+    onSort: toggleSort,
+  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -562,83 +552,9 @@ export default function SquadRosterView({
           ) : null}
         </div>
         {view === "cards" ? (
-          <SquadCardsView
-            players={filteredRoster}
-            teamName={team.name}
-            kit={team.colors}
-            isStarter={(player) => xiIds.has(player.id)}
-            deployedPositionOf={deployedPositionOf}
-            riskLevelOf={riskLevelOf}
-            menuItemsFor={(player) => squadRowMenuItems(player, menuContextFor(player))}
-            onSelectPlayer={onSelectPlayer}
-            attributes={attributeColumns}
-            sortKey={sortKey}
-            sortDir={sortDir}
-            onSort={toggleSort}
-          />
+          <SquadCardsView {...list} kit={team.colors} />
         ) : (
-          <SquadRosterTable
-            label={t("squad.title", { team: team.name })}
-            columns={columns}
-            rows={filteredRoster}
-            rowKey={(player) => player.id}
-            rowName={(player) => player.match_name}
-            attributes={attributeColumns}
-            sortKey={sortKey}
-            sortDir={sortDir}
-            onSort={toggleSort}
-            onOpen={(player) => onSelectPlayer(player.id)}
-            rowAccent={(player) =>
-              xiIds.has(player.id) ? "selected" : isRuledOutOfMatchDay(player) ? "danger" : null
-            }
-            onRowContextMenu={(player, event) => {
-              const point = contextMenuPoint(event, event.currentTarget);
-              menuRefs.current.get(player.id)?.open(point.x, point.y);
-            }}
-            primaryAside={(player) => (
-              <SquadNameAside player={player} starting={xiIds.has(player.id)} t={t} />
-            )}
-            rowAction={{
-              header: t("common.actions"),
-              cell: (player) => (
-                <ContextMenu
-                  items={squadRowMenuItems(player, menuContextFor(player))}
-                  ref={(handle) => {
-                    if (handle) menuRefs.current.set(player.id, handle);
-                    else menuRefs.current.delete(player.id);
-                  }}
-                  onOpenChange={(open) => {
-                    setOpenMenuPlayerId((prev) => {
-                      if (open) return player.id;
-                      return prev === player.id ? null : prev;
-                    });
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      menuRefs.current.get(player.id)?.open(rect.left, rect.bottom + 4);
-                    }}
-                    aria-label={t("common.playerActions", { name: player.match_name })}
-                    aria-haspopup="menu"
-                    aria-expanded={openMenuPlayerId === player.id}
-                    className={`relative rounded-md p-1.5 text-fg-subtle transition-colors hover:text-fg ${INSET_FOCUS_RING}`}
-                  >
-                    <MoreVertical className="h-4 w-4" />
-                    {player.injury || riskLevelOf(player.id) !== "stable" ? (
-                      // Decoration: the injury and the contract stage are said in words in the row.
-                      <span
-                        aria-hidden="true"
-                        className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-warning-solid"
-                      />
-                    ) : null}
-                  </button>
-                </ContextMenu>
-              ),
-            }}
-            empty={t("squad.noPlayers")}
-          />
+          <SquadRosterTable {...list} />
         )}
       </Card>
 
