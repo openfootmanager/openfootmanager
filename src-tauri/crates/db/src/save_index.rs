@@ -64,7 +64,8 @@ pub struct SaveIndex {
     /// disk (#1640). An older build ignores the field, and drops it if it writes the index.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unread_files: Vec<String>,
-    /// Losing these checks costs another examination. Unread files never qualify.
+    /// Losing these checks costs another examination. An unread file keeps only whose copy it was,
+    /// so that deleting that career still leaves it out.
     #[serde(
         default,
         deserialize_with = "checks_or_none",
@@ -99,6 +100,13 @@ pub(crate) enum Verdict {
     },
     // The player deleted the listed career. Leave their own unchanged backups alone.
     DeletedCopy,
+}
+
+impl Verdict {
+    /// Worth keeping while the file cannot be read: a career deleted meanwhile must stay deleted.
+    fn names_a_career(&self) -> bool {
+        matches!(self, Self::OtherCopy { .. } | Self::DeletedCopy)
+    }
 }
 
 /// A later build may keep checks this one has no word for. They only save time, so they are dropped
@@ -160,9 +168,10 @@ impl SaveIndex {
         if !self.remove(id) {
             return false;
         }
-        for (_, verdict) in self.checked_files.values_mut() {
+        for (name, (_, verdict)) in &mut self.checked_files {
             if matches!(verdict, Verdict::OtherCopy { id: career, .. } if career.as_str() == id) {
                 *verdict = Verdict::DeletedCopy;
+                self.unread_files.retain(|unread| unread != name);
             }
         }
         true
@@ -796,9 +805,19 @@ pub(crate) fn check_unread_files_again(
             changed = true;
             continue;
         }
+        // Known before it became unreadable, and the same file still.
+        if index.still_checked(saves_dir, &file_name) {
+            changed = true;
+            continue;
+        }
         let previous = index.checked_files.remove(&file_name);
         match index.examine(&path, &file_name, scratch, &mut copies) {
-            Checked::Unread(_) => index.unread_files.push(file_name),
+            Checked::Unread(_) => {
+                if let Some(check) = previous.filter(|(_, verdict)| verdict.names_a_career()) {
+                    index.checked_files.insert(file_name.clone(), check);
+                }
+                index.unread_files.push(file_name);
+            }
             Checked::NotASave(reason) | Checked::Unsupported(reason) => {
                 log::warn!("[save_index] {file_name} is no save ({reason}); no longer named");
                 changed = true;
@@ -882,8 +901,8 @@ fn list_beside_the_listed_copy(
             Some(Checked::Listed(as_held, loads)) if as_held.id != entry.id => {
                 // The old name now holds another career. Never save it under a stale ID.
                 index.replace(entry);
+                loadable.insert(listed.clone(), loads);
                 if index.find(&as_held.id).is_none() {
-                    loadable.insert(listed, loads);
                     index.add(as_held);
                 } else {
                     index.unread_files.push(listed);
@@ -991,9 +1010,10 @@ pub(crate) fn keep_writes_made_since(
             .retain(|name| *name != save.db_filename);
         written.checked_files.remove(&save.db_filename);
     }
-    for name in &written.unread_files {
-        written.checked_files.remove(name);
-    }
+    let unread = &written.unread_files;
+    written
+        .checked_files
+        .retain(|name, (_, verdict)| verdict.names_a_career() || !unread.contains(name));
 }
 
 /// What a rebuild found in one file.

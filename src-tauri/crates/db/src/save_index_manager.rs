@@ -720,6 +720,59 @@ mod tests {
         assert!(std::fs::read(backup).unwrap() == before);
     }
 
+    /// A known backup that could not be read when it had to be compared again.
+    fn unread_known_backup() -> (tempfile::TempDir, PathBuf) {
+        let (dir, career) = career_with_backup();
+        let backup = dir.path().join("backup.db");
+        assert_eq!(checks_on_listing(dir.path()), 2);
+        played_at(&career, "2099-01-01T00:00:00Z");
+        block_reading(&backup);
+        assert_eq!(checks_on_listing(dir.path()), 1);
+        assert_eq!(index_on_disk(dir.path()).unread_files, ["backup.db"]);
+        (dir, backup)
+    }
+
+    fn delete_the_career(folder: &Path) {
+        assert!(
+            SaveManager::init(folder)
+                .unwrap()
+                .delete_save(crate::v020_saves::SAVE_ID)
+                .unwrap()
+        );
+    }
+
+    /// Given a known backup that cannot be read just now, when the player deletes the career
+    /// and the backup can be read again, then the deleted career stays out of the list.
+    #[test]
+    fn deleting_a_career_does_not_restore_a_backup_that_was_unreadable() {
+        let (dir, backup) = unread_known_backup();
+        delete_the_career(dir.path());
+        assert!(index_on_disk(dir.path()).unread_files.is_empty());
+        unblock_reading(&backup);
+
+        assert_eq!(checks_on_listing(dir.path()), 0);
+
+        assert!(index_on_disk(dir.path()).saves.is_empty());
+        assert!(backup.exists());
+    }
+
+    /// Given the same deletion, when a listing finds the backup still unreadable and the next
+    /// one can read it, then the deleted career stays out of the list and nothing is unread.
+    #[test]
+    fn a_listing_between_the_deletion_and_the_recovery_changes_nothing() {
+        let (dir, backup) = unread_known_backup();
+        delete_the_career(dir.path());
+        assert_eq!(checks_on_listing(dir.path()), 1);
+        assert_eq!(index_on_disk(dir.path()).unread_files, ["backup.db"]);
+        unblock_reading(&backup);
+
+        assert_eq!(checks_on_listing(dir.path()), 0);
+
+        let disk = index_on_disk(dir.path());
+        assert!(disk.saves.is_empty());
+        assert!(disk.unread_files.is_empty());
+    }
+
     /// Given a listing that read the index before a menu deletion, when its retry
     /// writes afterwards, then the player's unchanged backup stays out of the menu.
     #[test]
@@ -1877,6 +1930,26 @@ mod tests {
             disk.unread_files,
             ["alpha-copy.db", "charlie.db", "delta.db"]
         );
+    }
+
+    /// Given Alpha's listed file now holding a copy of Charlie, and a backup of Alpha found,
+    /// when listing, then that file was read and only waits to be compared with Charlie's own.
+    #[test]
+    fn a_file_that_now_holds_a_listed_career_waits_for_comparison() {
+        let dir = tempfile::tempdir().unwrap();
+        let files = careers_and_no_index(dir.path(), &["Alpha", "Charlie"]);
+        let mut manager = SaveIndexManager::init(dir.path()).unwrap();
+        manager.ensure_loaded().unwrap();
+        std::fs::copy(&files[0], dir.path().join("backup.db")).unwrap();
+        std::fs::copy(&files[1], &files[0]).unwrap();
+
+        manager.retry_unread().unwrap();
+
+        assert_eq!(manager.unread_files(), [file_name(&files[0])]);
+        assert_eq!(manager.uncompared_files(), [file_name(&files[0])]);
+        manager.retry_unread().unwrap();
+        assert!(manager.unread_files().is_empty());
+        assert_eq!(manager.list_saves().len(), 2);
     }
 
     /// Given a comparison that could not finish, when the listed file becomes readable,

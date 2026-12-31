@@ -639,8 +639,9 @@ is skipped on the IPC payload because it only grows.
   the next visit. A listed file this build refuses cannot stand in for a playable one.
 - **Deleting a career from the menu** removes its listed file and kept upgrade copies.
   Leave the player's own backups on disk. Keep previously compared, unchanged backups out
-  of the list after a deliberate deletion. New play makes a backup eligible again. A rebuild
-  or an older writer that drops the record can also bring it back.
+  of the list after a deliberate deletion, also when one could not be read at the time. New play
+  makes a backup eligible again. A rebuild or an older writer that drops the record can also
+  bring it back.
 - **If index missing**: scan `saves/` directory and rebuild the index from each `.db` that is a
   regular file. A link is skipped: the game never makes one, and a player's link to the other
   build's save must not be upgraded by a listing (#1617). Each save is validated on a copy in a
