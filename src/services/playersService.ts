@@ -53,6 +53,8 @@ export interface PlayerSummary {
   team_id: string | null;
   team_name: string | null;
   market_value: number;
+  /** The top of the range when the club does not know him; null when `market_value` is exact. */
+  market_value_to: number | null;
   /** His rating when the club knows it (its own player, a division rival); null otherwise. */
   ovr: number | null;
   transfer_listed: boolean;

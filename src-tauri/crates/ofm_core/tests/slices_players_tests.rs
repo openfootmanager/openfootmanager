@@ -6,6 +6,7 @@ use domain::player::{Injury, Player, PlayerAttributes, Position};
 use domain::team::Team;
 use ofm_core::clock::GameClock;
 use ofm_core::game::Game;
+use ofm_core::game::ScoutedPlayer;
 use ofm_core::game::ScoutingAssignment;
 use ofm_core::player_knowledge::VisibleWage;
 use ofm_core::slices::players::{
@@ -1636,4 +1637,273 @@ fn the_own_squad_includes_the_youth_academy() {
 
     let ids: Vec<&str> = page.items.iter().map(|item| item.id.as_str()).collect();
     assert_eq!(ids, ["reserve"]);
+}
+
+/// Two players of a division the club does not watch, worth 2,100,000 and 2,380,517: close enough
+/// that a range shows them alike, and named so the name order is the reverse of the value order.
+fn two_strangers(mine_cash: i64) -> Game {
+    two_strangers_named("Zed Lower", "Abe Higher", mine_cash)
+}
+
+/// The two strangers with names of the test's choosing, for one that reads the order they come in.
+fn two_strangers_named(lower_name: &str, higher_name: &str, mine_cash: i64) -> Game {
+    let mut lower = PlayerSpec::new("lower", lower_name, Some("faraway"));
+    lower.market_value = 2_100_000;
+    let mut higher = PlayerSpec::new("higher", higher_name, Some("faraway"));
+    higher.market_value = 2_380_517;
+    game_managing_mine(mine_cash, mine_cash, vec![lower.build(), higher.build()])
+}
+
+/// What the row for `id` shows of his value: the figure, and the top of the range if it is one.
+fn shown_value(game: &Game, id: &str) -> (u64, Option<u64>) {
+    let row = query_page(game, &baseline_query())
+        .items
+        .into_iter()
+        .find(|item| item.id == id)
+        .expect("the player is listed");
+    (row.market_value, row.market_value_to)
+}
+
+/// Given two players the club does not know, close in value
+/// When their rows are read
+/// Then both show the same range and neither shows his value
+#[test]
+fn a_row_never_carries_a_strangers_exact_value() {
+    let game = two_strangers(0);
+
+    let lower = shown_value(&game, "lower");
+
+    assert_eq!(lower, shown_value(&game, "higher"));
+    assert!(lower.0 != 2_100_000 && lower.0 != 2_380_517);
+    assert!(lower.1.is_some());
+}
+
+/// Given a player of the club's own division
+/// When his row is read
+/// Then his value is exact: the club already knows his rating
+#[test]
+fn a_division_rivals_value_is_exact() {
+    let mut rival = PlayerSpec::new("rival", "Rival", Some("other"));
+    rival.market_value = 2_380_517;
+    let game = game_managing_mine(0, 0, vec![rival.build()]);
+
+    assert_eq!(shown_value(&game, "rival"), (2_380_517, None));
+}
+
+/// Given two strangers close in value
+/// When a least value falls between their true values
+/// Then the list answers the same for both
+#[test]
+fn a_least_value_answers_the_same_for_two_strangers_in_one_range() {
+    assert_ne!(ids(&two_strangers(0), &worth_at_least(2_200_000)).len(), 1);
+}
+
+/// Given two strangers close in value
+/// When a greatest value falls between their true values
+/// Then the list answers the same for both
+#[test]
+fn a_greatest_value_answers_the_same_for_two_strangers_in_one_range() {
+    assert_ne!(ids(&two_strangers(0), &worth_at_most(2_200_000)).len(), 1);
+}
+
+fn worth_at_least(bound: u64) -> PlayersPageQuery {
+    let mut query = baseline_query();
+    query.value_min = Some(bound);
+    query
+}
+
+fn worth_at_most(bound: u64) -> PlayersPageQuery {
+    let mut query = baseline_query();
+    query.value_max = Some(bound);
+    query
+}
+
+fn within_the_clubs_means() -> PlayersPageQuery {
+    let mut query = baseline_query();
+    query.in_budget = true;
+    query
+}
+
+const NOBODY: [&str; 0] = [];
+
+/// Given two strangers whose range is 2 to 3 million
+/// When a least value is just under the top of that range
+/// Then both are listed: a value inside it could reach the bound
+#[test]
+fn a_stranger_is_listed_while_his_range_reaches_a_least_value() {
+    let listed = ids(&two_strangers(0), &worth_at_least(2_999_999));
+
+    assert_eq!(listed, ["higher", "lower"]);
+}
+
+/// Given two strangers whose range is 2 to 3 million
+/// When a least value is the top of that range
+/// Then neither is listed: a value on that step opens the next range
+#[test]
+fn a_stranger_is_not_listed_once_a_least_value_leaves_his_range() {
+    let listed = ids(&two_strangers(0), &worth_at_least(3_000_000));
+
+    assert_eq!(listed, NOBODY);
+}
+
+/// Given two strangers whose range is 2 to 3 million
+/// When a greatest value is the foot of that range
+/// Then both are listed: a value inside it could be as low
+#[test]
+fn a_stranger_is_listed_while_his_range_reaches_a_greatest_value() {
+    let listed = ids(&two_strangers(0), &worth_at_most(2_000_000));
+
+    assert_eq!(listed, ["higher", "lower"]);
+}
+
+/// Given two strangers whose range is 2 to 3 million
+/// When a greatest value is just under the foot of that range
+/// Then neither is listed
+#[test]
+fn a_stranger_is_not_listed_once_a_greatest_value_leaves_his_range() {
+    let listed = ids(&two_strangers(0), &worth_at_most(1_999_999));
+
+    assert_eq!(listed, NOBODY);
+}
+
+/// Given two strangers whose range is 2 to 3 million and a club that can pay 2,000,000
+/// When "in budget" is on
+/// Then both are listed: the foot of the range is within its means
+#[test]
+fn a_stranger_is_in_budget_while_the_club_can_pay_the_foot_of_his_range() {
+    let listed = ids(&two_strangers(2_000_000), &within_the_clubs_means());
+
+    assert_eq!(listed, ["higher", "lower"]);
+}
+
+/// Given two strangers whose range is 2 to 3 million and a club that can pay 1,999,999
+/// When "in budget" is on
+/// Then neither is listed
+#[test]
+fn a_stranger_is_not_in_budget_below_the_foot_of_his_range() {
+    let listed = ids(&two_strangers(1_999_999), &within_the_clubs_means());
+
+    assert_eq!(listed, NOBODY);
+}
+
+/// The players of `game` in the order a sort by value puts them.
+fn sorted_by_value(game: &Game, ascending: bool) -> Vec<String> {
+    let mut query = baseline_query();
+    query.sort_key = PlayerSortKey::Value;
+    query.sort_asc = ascending;
+    query_page(game, &query)
+        .items
+        .into_iter()
+        .map(|item| item.id)
+        .collect()
+}
+
+/// Given two strangers close in value, the dearer one first by name
+/// When the list is sorted by value, cheapest first
+/// Then their names order them, not their true values
+#[test]
+fn sorting_by_value_upwards_does_not_order_two_strangers_in_one_range() {
+    let game = two_strangers_named("Zed Lower", "Abe Higher", 0);
+
+    assert_eq!(sorted_by_value(&game, true), ["higher", "lower"]);
+}
+
+/// Given two strangers close in value, the cheaper one first by name
+/// When the list is sorted by value, dearest first
+/// Then their names order them, not their true values
+#[test]
+fn sorting_by_value_downwards_does_not_order_two_strangers_in_one_range() {
+    let game = two_strangers_named("Abe Lower", "Zed Higher", 0);
+
+    assert_eq!(sorted_by_value(&game, false), ["lower", "higher"]);
+}
+
+/// Given a club that can pay 2,200,000 and two strangers worth a little less and a little more
+/// When "in budget" is on
+/// Then it answers the same for both
+#[test]
+fn in_budget_answers_the_same_for_two_strangers_in_one_range() {
+    let game = two_strangers(2_200_000);
+
+    assert_ne!(ids(&game, &within_the_clubs_means()).len(), 1);
+}
+
+/// A report on `player_id`, written on `scouted_on`.
+fn report_on(game: &mut Game, player_id: &str, scouted_on: &str) {
+    game.scouted_players.push(ScoutedPlayer {
+        player_id: player_id.to_string(),
+        scouted_on: scouted_on.to_string(),
+        attributes: default_attrs(65),
+        potential: None,
+        scout_name: None,
+    });
+}
+
+/// Given a stranger the club's scout has just reported on
+/// When his row is read
+/// Then his value is exact
+#[test]
+fn a_current_report_shows_the_exact_value() {
+    let mut game = two_strangers(0);
+    report_on(&mut game, "higher", "2026-07-01");
+
+    assert_eq!(shown_value(&game, "higher"), (2_380_517, None));
+}
+
+/// Given a report written before the last season rollover
+/// When the player's row is read
+/// Then his value is a range again: he has developed since the scout saw him
+#[test]
+fn an_out_of_date_report_shows_a_range() {
+    let mut game = two_strangers(0);
+    report_on(&mut game, "higher", "2026-05-01");
+    game.last_season_rollover_on = Some("2026-06-30".to_string());
+
+    assert_eq!(shown_value(&game, "higher"), shown_value(&game, "lower"));
+}
+
+/// Bounds stepping across the two strangers' range, and to either side of its ends and of each true
+/// value.
+fn bounds_around_their_range() -> impl Iterator<Item = u64> {
+    let beside = [
+        1_999_999, 2_099_999, 2_100_001, 2_380_516, 2_380_517, 2_380_518, 3_000_001,
+    ];
+    (1_900_000..=3_100_000).step_by(10_000).chain(beside)
+}
+
+/// Given two strangers in one range
+/// When a least value is moved step by step across that range
+/// Then at no step does the list answer differently for the two: filtering again and again cannot
+///      narrow a range
+#[test]
+fn no_run_of_least_values_narrows_a_strangers_range() {
+    let game = two_strangers(0);
+    for bound in bounds_around_their_range() {
+        assert_ne!(ids(&game, &worth_at_least(bound)).len(), 1, "bound {bound}");
+    }
+}
+
+/// Given two strangers in one range
+/// When a greatest value is moved step by step across that range
+/// Then at no step does the list answer differently for the two
+#[test]
+fn no_run_of_greatest_values_narrows_a_strangers_range() {
+    let game = two_strangers(0);
+    for bound in bounds_around_their_range() {
+        assert_ne!(ids(&game, &worth_at_most(bound)).len(), 1, "bound {bound}");
+    }
+}
+
+/// Given two strangers in one range
+/// When the club's means move step by step across that range, with "in budget" on
+/// Then at no step does the list answer differently for the two
+#[test]
+fn no_run_of_budgets_narrows_a_strangers_range() {
+    for means in bounds_around_their_range() {
+        let game = two_strangers(i64::try_from(means).unwrap());
+
+        let listed = ids(&game, &within_the_clubs_means());
+
+        assert_ne!(listed.len(), 1, "means {means}");
+    }
 }

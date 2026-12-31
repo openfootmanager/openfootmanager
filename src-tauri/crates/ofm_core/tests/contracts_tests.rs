@@ -18,13 +18,14 @@ use ofm_core::clock::GameClock;
 use ofm_core::contracts::{
     ContractWarningStage, DelegatedRenewalOptions, DelegatedRenewalResultStatus, RenewalDecision,
     RenewalOffer, clear_contract_exit_intent, contract_warning_stages, delegate_renewals,
-    evaluate_renewal_offer, free_agent_opening_offer, has_let_expire_intent,
-    offer_free_agent_contract, preview_contract_termination, project_free_agent_contract_impact,
-    project_renewal_financial_impact, propose_renewal, set_contract_exit_intent,
-    terminate_contract_now,
+    evaluate_renewal_offer, free_agent_expected_wage, free_agent_opening_offer,
+    has_let_expire_intent, offer_free_agent_contract, preview_contract_termination,
+    project_free_agent_contract_impact, project_renewal_financial_impact, propose_renewal,
+    set_contract_exit_intent, terminate_contract_now,
 };
 use ofm_core::finances::calc_wages;
-use ofm_core::game::Game;
+use ofm_core::game::{Game, ScoutedPlayer};
+use ofm_core::player_knowledge::VisibleExpectedWage;
 use proptest::prelude::*;
 
 fn default_attrs() -> PlayerAttributes {
@@ -876,7 +877,7 @@ fn free_agent_offer_rejects_contracts_longer_than_five_years() {
 
 /// Given a 26-year-old free agent rated 45 (worth 1,215,000, a wage of 6,075), content (morale 75),
 ///       with no contract left, and a manager at a club of reputation 50
-/// When the manager opens contract talks with him
+/// When the manager, whose scout has a current report on him, opens contract talks with him
 /// Then the opening offer is the wage he expects from that club: his 6,075 raised for his age, his
 ///      worth (6,075 x 1.05 for his age, 6,379, to the nearest 500: 6,500), for the three years a
 ///      player his age expects
@@ -885,6 +886,7 @@ fn a_free_agents_opening_offer_is_the_wage_he_expects_from_the_managers_club() {
     let mut game = make_free_agent_game();
     game.players[0].market_value = 1_210_000;
     game.players[0].ovr = 45;
+    scout_the_free_agent(&mut game, "2026-07-20");
 
     let offer = free_agent_opening_offer(&game, "free-agent-1").expect("opening offer");
 
@@ -895,6 +897,129 @@ fn a_free_agents_opening_offer_is_the_wage_he_expects_from_the_managers_club() {
             contract_years: 3,
         }
     );
+}
+
+/// A scout's report on the free agent, dated `scouted_on`.
+fn scout_the_free_agent(game: &mut Game, scouted_on: &str) {
+    game.scouted_players.push(ScoutedPlayer {
+        player_id: "free-agent-1".to_string(),
+        scouted_on: scouted_on.to_string(),
+        attributes: default_attrs(),
+        potential: None,
+        scout_name: None,
+    });
+}
+
+/// A free agent of 26 rated 45, content, who asks 6,500 of the manager's club; his worth of
+/// 1,215,000 falls between 1,000,000 and 1,500,000, and the asks at those two are 5,500 and 8,000.
+fn free_agent_asking_6500() -> Game {
+    let mut game = make_free_agent_game();
+    game.players[0].ovr = 45;
+    game.players[0].market_value = 1_215_000;
+    game
+}
+
+/// Given a free agent who asks 6,500, whom no scout has reported on
+/// When the manager opens contract talks with him
+/// Then the club can tell only that he asks between 5,500 and 8,000, and the offer opens at 6,750,
+///      the middle
+#[test]
+fn a_strangers_opening_offer_is_the_middle_of_the_range_he_asks_in() {
+    let game = free_agent_asking_6500();
+
+    let expected = free_agent_expected_wage(&game, "free-agent-1").expect("a range");
+    let offer = free_agent_opening_offer(&game, "free-agent-1").expect("opening offer");
+
+    assert_eq!(
+        expected,
+        VisibleExpectedWage {
+            from: 5_500,
+            to: Some(8_000)
+        }
+    );
+    assert_eq!((offer.weekly_wage, offer.contract_years), (6_750, 3));
+}
+
+/// Given a free agent who asks 6,500, and a current scout report on him
+/// When the club asks what he expects
+/// Then it is exactly 6,500
+#[test]
+fn a_current_report_tells_exactly_what_a_free_agent_asks() {
+    let mut game = free_agent_asking_6500();
+    game.last_season_rollover_on = Some("2026-06-30".to_string());
+    scout_the_free_agent(&mut game, "2026-07-20");
+
+    let expected = free_agent_expected_wage(&game, "free-agent-1").expect("a figure");
+
+    assert_eq!(
+        expected,
+        VisibleExpectedWage {
+            from: 6_500,
+            to: None
+        }
+    );
+}
+
+/// Given a free agent who asks 6,500, and a report from before the last season ended
+/// When the club asks what he expects
+/// Then it is the range of a player nobody scouted: an old report counts as none
+#[test]
+fn an_out_of_date_report_leaves_what_a_free_agent_asks_a_range() {
+    let mut game = free_agent_asking_6500();
+    game.last_season_rollover_on = Some("2026-06-30".to_string());
+    scout_the_free_agent(&mut game, "2026-05-20");
+
+    let expected = free_agent_expected_wage(&game, "free-agent-1").expect("a range");
+
+    assert_eq!(
+        expected,
+        VisibleExpectedWage {
+            from: 5_500,
+            to: Some(8_000)
+        }
+    );
+}
+
+/// Given an unscouted free agent who asks 6,500, whose author valued him at 40,000,000 against the
+///       1,215,000 his rating and age are worth
+/// When the club asks what he expects
+/// Then it is still 5,500 to 8,000, which holds his 6,500: the range follows his worth, as his ask
+///      does, where one built on the author's value would start at 157,500
+#[test]
+fn an_authored_value_leaves_the_expected_range_around_what_he_asks() {
+    let mut game = free_agent_asking_6500();
+    game.players[0].market_value = 40_000_000;
+
+    let expected = free_agent_expected_wage(&game, "free-agent-1").expect("a range");
+
+    assert_eq!(
+        expected,
+        VisibleExpectedWage {
+            from: 5_500,
+            to: Some(8_000)
+        }
+    );
+}
+
+/// Given an unscouted free agent who asks 6,500
+/// When the manager offers 6,000, inside the range the club was shown but under his ask
+/// Then he counters with his own 6,500: the range changes what is shown and not what he wants
+#[test]
+fn a_range_does_not_change_what_the_free_agent_wants() {
+    let mut game = free_agent_asking_6500();
+
+    let outcome = offer_free_agent_contract(
+        &mut game,
+        "free-agent-1",
+        RenewalOffer {
+            weekly_wage: 6_000,
+            contract_years: 3,
+        },
+    )
+    .expect("an answer");
+
+    assert_eq!(outcome.decision, RenewalDecision::CounterOffer);
+    assert_eq!(outcome.suggested_wage, Some(6_500));
 }
 
 /// A free agent whose demands stack: young, rated 58 (worth 2,018,400), unhappy, out of contract,
@@ -913,11 +1038,12 @@ fn demanding_free_agent_game() -> Game {
 /// Given a free agent who expects 12,000 a week from the manager's club, and is insulted below
 ///       7,800 (the maintainer's ruling, 29 Oct 2026: the opener is what he expects, never under
 ///       the insult floor)
-/// When the manager opens contract talks with him
+/// When the manager, whose scout has a current report on him, opens contract talks with him
 /// Then the opening offer is the 12,000 he expects, not his 10,000 reference wage
 #[test]
 fn a_free_agents_opening_offer_is_never_below_the_wage_that_would_insult_him() {
-    let game = demanding_free_agent_game();
+    let mut game = demanding_free_agent_game();
+    scout_the_free_agent(&mut game, "2026-07-20");
 
     let offer = free_agent_opening_offer(&game, "free-agent-1").expect("opening offer");
 
@@ -940,8 +1066,8 @@ fn sending_the_opening_offer_does_not_block_talks() {
 proptest! {
     #![proptest_config(ProptestConfig { cases: 256, failure_persistence: None, ..ProptestConfig::default() })]
 
-    /// Given any free agent (age 16 to 40, any morale, rated anywhere from 0 to 100) and a
-    ///       manager at a club of any reputation
+    /// Given any free agent (age 16 to 40, any morale, rated anywhere from 0 to 100), scouted or
+    ///       not, and a manager at a club of any reputation
     /// When the manager sends the opening offer as it stands
     /// Then the player never breaks off talks at the insult; the board may still refuse the wage
     #[test]
@@ -950,12 +1076,16 @@ proptest! {
         morale in 0..=100_u8,
         ovr in 0..=100_u8,
         club_reputation in 0..=1000_u32,
+        scouted in any::<bool>(),
     ) {
         let mut game = make_free_agent_game();
         game.players[0].date_of_birth = format!("{birth_year}-03-15");
         game.players[0].morale = morale;
         game.players[0].ovr = ovr;
         game.teams[0].reputation = club_reputation;
+        if scouted {
+            scout_the_free_agent(&mut game, "2026-07-20");
+        }
         let offer = free_agent_opening_offer(&game, "free-agent-1").expect("opening offer");
 
         match offer_free_agent_contract(&mut game, "free-agent-1", offer) {

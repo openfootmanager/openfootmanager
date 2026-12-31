@@ -58,6 +58,8 @@ export interface TeamCard {
    */
   club_ovr: number | null;
   total_value: number;
+  /** The top of the range when the club does not know the whole squad; null when exact. */
+  total_value_to: number | null;
   league_pos: number;
   standing: TeamStanding | null;
   /** The club's last five results as "W", "D" or "L", oldest first. Results are public. */

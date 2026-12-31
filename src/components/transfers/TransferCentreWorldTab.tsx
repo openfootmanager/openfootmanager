@@ -11,7 +11,7 @@ import type {
   TransferRumourData,
 } from "../../store/gameStore";
 import { formatDateShort } from "../../lib/dateFormatting";
-import { formatVal } from "../../lib/valueFormatting";
+import { formatMarketValue, formatVal } from "../../lib/valueFormatting";
 import { Badge, Card, CardBody, CardHeader } from "../ui";
 import { SUNKEN_FOCUS_RING } from "../ui/focusRing";
 
@@ -171,7 +171,9 @@ function TransferRumoursSection({
                   <StatTile
                     icon={<UserRound className="h-4 w-4" />}
                     label={t("finances.marketValue")}
-                    value={player ? formatVal(player.market_value) : "-"}
+                    value={
+                      player ? formatMarketValue(player.market_value, player.market_value_to) : "-"
+                    }
                   />
                 </div>
               </div>
