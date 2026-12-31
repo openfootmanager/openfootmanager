@@ -4,7 +4,7 @@
 use std::collections::{HashMap, HashSet};
 
 use chrono::NaiveDate;
-use domain::league::Fixture;
+use domain::league::{Fixture, League};
 use domain::player::{Player, PlayerMovementEntry, PlayerMovementKind};
 use domain::staff::StaffRole;
 use serde::Serialize;
@@ -118,11 +118,11 @@ impl KnowledgeView {
         self.club.as_deref() == Some(club_id) || self.known_clubs.contains(club_id)
     }
 
-    /// Whether the club is one of the two sides of `fixture`.
-    pub(crate) fn is_in_match(&self, fixture: &Fixture) -> bool {
+    /// Whether the club plays in `fixture`, a match of `competition` ([`Game::is_match_of_club`]).
+    pub(crate) fn is_in_match(&self, competition: &League, fixture: &Fixture) -> bool {
         self.club
-            .as_ref()
-            .is_some_and(|club| *club == fixture.home_team_id || *club == fixture.away_team_id)
+            .as_deref()
+            .is_some_and(|club| Game::is_match_of_club(competition, fixture, club))
     }
 
     fn condition_for(&self, knowledge: &PlayerKnowledge, player: &Player) -> Option<u8> {

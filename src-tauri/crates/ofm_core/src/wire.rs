@@ -171,7 +171,8 @@ impl<'a> ReaderLeague<'a> {
             required_region_ids,
             participant_ids,
             rules,
-            fixtures,
+            // `ReaderFixtures` reads them from the league.
+            fixtures: _,
             standings,
             groups,
             knockout_rounds,
@@ -196,7 +197,10 @@ impl<'a> ReaderLeague<'a> {
             required_region_ids,
             participant_ids,
             rules,
-            fixtures: ReaderFixtures { fixtures, view },
+            fixtures: ReaderFixtures {
+                competition: league,
+                view,
+            },
             standings,
             groups,
             knockout_rounds,
@@ -242,16 +246,20 @@ impl TS for ReaderLeague<'_> {
 
 /// A competition's fixtures for a reader: the report of a match his club did not play reads `null`.
 struct ReaderFixtures<'a> {
-    fixtures: &'a [Fixture],
+    competition: &'a League,
     view: &'a KnowledgeView,
 }
 
 impl Serialize for ReaderFixtures<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let mut seq = serializer.serialize_seq(Some(self.fixtures.len()))?;
-        for fixture in self.fixtures {
+        let fixtures = &self.competition.fixtures;
+        let mut seq = serializer.serialize_seq(Some(fixtures.len()))?;
+        for fixture in fixtures {
             match &fixture.result {
-                Some(result) if result.report.is_some() && !self.view.is_in_match(fixture) => {
+                Some(result)
+                    if result.report.is_some()
+                        && !self.view.is_in_match(self.competition, fixture) =>
+                {
                     seq.serialize_element(&without_report(fixture, result))?;
                 }
                 _ => seq.serialize_element(fixture)?,
@@ -715,6 +723,7 @@ mod tests {
     use crate::test_support::uniform_attributes;
     use chrono::{TimeZone, Utc};
     use domain::contract_ledger::ContractRecord;
+    use domain::league::FixtureCompetition;
     use domain::manager::Manager;
     use domain::message::MessageContext;
     use domain::player::Position;
@@ -1423,6 +1432,40 @@ mod tests {
             let others = &league["fixtures"][1]["result"];
             assert_eq!(others["home_goals"], 1);
             assert_eq!(others["home_scorers"][0]["minute"], 61);
+        }
+    }
+
+    /// Given a package club with the id of a national side, which has played for its nation, and the
+    ///       club's own league match, both with a report
+    /// When the game is sent
+    /// Then only the league match carries its report: a national side's match is never a club's,
+    ///      whether the competition or the fixture says so
+    #[test]
+    fn a_national_side_with_the_clubs_id_keeps_its_report_out() {
+        for (kind, played_in) in [
+            (
+                CompetitionType::InternationalNation,
+                FixtureCompetition::Cup,
+            ),
+            (
+                CompetitionType::Cup,
+                FixtureCompetition::InternationalNation,
+            ),
+        ] {
+            let mut game = world_with_played_matches();
+            let mut nations = League::new("nations".into(), "Nations".into(), 2026, &[]);
+            nations.kind = kind;
+            let mut match_of_nations = played("nations-match", "mine", "faraway");
+            match_of_nations.competition = played_in;
+            nations.fixtures = vec![match_of_nations];
+            game.competitions.push(nations);
+
+            let value = serde_json::to_value(game).unwrap();
+
+            let league = &value["competitions"][0];
+            assert_eq!(reports_in(league)[0]["total_minutes"], 94);
+            let nations = &value["competitions"][1];
+            assert_eq!(reports_in(nations), [&serde_json::Value::Null]);
         }
     }
 

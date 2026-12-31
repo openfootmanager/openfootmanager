@@ -546,7 +546,7 @@ impl Game {
     /// Whether the club `team_id` plays in `fixture`, a match of `competition`. A national team's
     /// match never is a club's, even when a package gives a club the id of a national side: the
     /// national-team engine plays it, and no club match can be started from it.
-    fn is_match_of_club(
+    pub(crate) fn is_match_of_club(
         competition: &League,
         fixture: &domain::league::Fixture,
         team_id: &str,
