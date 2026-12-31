@@ -673,7 +673,7 @@ export default function PreMatchSetup({
             <button
               type="button"
               onClick={onStart}
-              className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-primary-500 to-primary-600 px-8 py-3 font-heading font-bold uppercase tracking-wider text-sm text-white shadow-lg shadow-primary-500/20 transition-all hover:from-primary-600 hover:to-primary-700 hover:scale-[1.02] active:scale-[0.98]"
+              className="flex items-center gap-2 rounded-xl bg-primary-700 px-8 py-3 font-heading font-bold uppercase tracking-wider text-sm text-on-brand shadow-lg shadow-primary-700/20 transition-all hover:bg-primary-800 hover:scale-[1.02] active:scale-[0.98]"
             >
               {t("match.startMatch")}
               <ChevronRight className="h-4 w-4" />

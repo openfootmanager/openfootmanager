@@ -243,7 +243,7 @@ export default function ScheduleCalendarGrid({
               <span
                 className={
                   day.isToday
-                    ? "w-6 h-6 flex items-center justify-center rounded-full bg-primary-500 text-white text-xs"
+                    ? "w-6 h-6 flex items-center justify-center rounded-full bg-selected-fill text-on-brand text-xs"
                     : ""
                 }
               >
