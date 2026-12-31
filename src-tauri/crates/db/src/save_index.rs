@@ -990,26 +990,18 @@ pub(crate) fn keep_writes_made_since(
             written.remove(&as_read.id);
         }
     }
-    // A delete can finish while discovery is checking a backup. Respect it only
-    // for those exact bytes, never for progress saved since the comparison.
+    // A delete can finish while discovery is checking a backup. It hides only those exact bytes,
+    // never progress saved since the comparison. The record itself always stays: a file that
+    // cannot be compared just now is compared at a later listing, by the stamp kept in it.
     for (name, check) in &now.checked_files {
-        let (deleted, Verdict::DeletedCopy) = check else {
-            continue;
-        };
-        if read.checked_files.get(name) == Some(check) {
-            continue;
-        }
-        match file_in(saves_dir, name).as_deref().and_then(file_stamp) {
-            Some(stamp) if stamp == *deleted => {
+        if let (stamp, Verdict::DeletedCopy) = check
+            && read.checked_files.get(name) != Some(check)
+        {
+            if file_in(saves_dir, name).as_deref().and_then(file_stamp) == Some(*stamp) {
                 written.saves.retain(|entry| entry.db_filename != *name);
                 written.unread_files.retain(|unread| unread != name);
-                written.checked_files.insert(name.clone(), check.clone());
             }
-            Some(_) => {}
-            // Not comparable just now: a later listing decides, by the stamp kept here.
-            None => {
-                written.checked_files.insert(name.clone(), check.clone());
-            }
+            written.checked_files.insert(name.clone(), check.clone());
         }
     }
     // Discovery can add names that neither copy of the index knew about.
@@ -1467,6 +1459,63 @@ mod tests {
         keep_writes_made_since(&read, &now, &mut written, Path::new("."), &HashMap::new());
 
         assert_eq!(written.saves, vec![career("bravo", "3")]);
+    }
+
+    /// A folder with the file "backup.db", and what each window holds after another one deletes the
+    /// career it is a backup of: as this window read the index, and as the other wrote it. The stamp
+    /// kept with the deletion is not the file's stamp now.
+    fn a_deletion_the_backup_does_not_match() -> (tempfile::TempDir, SaveIndex, SaveIndex) {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("backup.db"), "a backup").unwrap();
+        let stamp = (8, Duration::from_secs(1), Some(1));
+        let mut read = index_of(vec![career("alpha", "1")], &[]);
+        let verdict = Verdict::OtherCopy {
+            id: "alpha".into(),
+            listed: "alpha.db".into(),
+            listed_stamp: stamp,
+            schema: MIGRATION_COUNT,
+            save_format: CURRENT_SAVE_FORMAT_VERSION,
+        };
+        read.checked_files
+            .insert("backup.db".into(), (stamp, verdict));
+        let mut now = index_of(vec![], &[]);
+        now.checked_files
+            .insert("backup.db".into(), (stamp, Verdict::DeletedCopy));
+        (dir, read, now)
+    }
+
+    /// Given another window that deleted a career while its backup could not be opened, so that the
+    ///      backup's stamp cannot match the one kept
+    /// When this window keeps the writes made since it read the index
+    /// Then the deletion is remembered, and the backup is compared with it at a later listing
+    #[test]
+    fn a_deletion_is_remembered_when_the_backup_does_not_match_it_now() {
+        let (dir, read, now) = a_deletion_the_backup_does_not_match();
+        let mut written = read.clone();
+
+        keep_writes_made_since(&read, &now, &mut written, dir.path(), &HashMap::new());
+
+        assert!(written.saves.is_empty());
+        assert_eq!(written.checked_files, now.checked_files);
+    }
+
+    /// Given another window that deleted a career, and a backup of it played on since, which this
+    ///      window has just listed
+    /// When this window keeps the writes made since it read the index
+    /// Then the backup stays listed: the deletion was of what it held before
+    #[test]
+    fn a_deletion_meanwhile_keeps_a_backup_played_on_since_in_the_list() {
+        let (dir, read, now) = a_deletion_the_backup_does_not_match();
+        let played = SaveEntry {
+            db_filename: "backup.db".to_string(),
+            ..career("alpha", "2")
+        };
+        let mut written = index_of(vec![played.clone()], &[]);
+
+        keep_writes_made_since(&read, &now, &mut written, dir.path(), &HashMap::new());
+
+        assert_eq!(written.saves, vec![played]);
+        assert!(written.checked_files.is_empty());
     }
 
     /// Given an index that names a save file it could not read
