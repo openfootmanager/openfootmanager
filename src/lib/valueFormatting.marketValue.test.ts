@@ -13,6 +13,15 @@ describe("market value as the club may see it", () => {
   });
 
   /**
+   * Given a player the club does not know who is worth nothing, so both ends are 0
+   * When his value is formatted
+   * Then 0 is shown once.
+   */
+  it("shows one figure when both ends are the same", () => {
+    expect(formatMarketValue(0, 0)).toBe(formatVal(0));
+  });
+
+  /**
    * Given the range of a player the club does not know
    * When it is formatted
    * Then both ends are shown.

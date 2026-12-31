@@ -213,7 +213,25 @@ describe("TeamProfile.viewModel", () => {
     ]);
     expect(viewModel.totalWages).toBe(36000);
     expect(viewModel.totalValue).toBe(1050000);
+    expect(viewModel.totalValueTo).toBeNull();
     expect(viewModel.manager?.id).toBe("manager-1");
+  });
+
+  /**
+   * Given a club with one player worth 2 to 3 million and one the scouts value at 600,000
+   * When its profile is built
+   * Then the squad is worth 2.6 to 3.6 million, not the foot of the range alone.
+   */
+  it("gives a squad the club does not fully know a range", () => {
+    const game = createGameState();
+    game.players = [
+      createPlayer({ id: "stranger", market_value: 2_000_000, market_value_to: 3_000_000 }),
+      createPlayer({ id: "scouted", market_value: 600_000 }),
+    ];
+
+    const profile = buildTeamProfileViewModel(createTeam(), game, null, cannedPositionTable());
+
+    expect([profile.totalValue, profile.totalValueTo]).toEqual([2_600_000, 3_600_000]);
   });
 
   it("sorts a roster whose positions are granular, not legacy buckets", () => {

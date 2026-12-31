@@ -20,9 +20,9 @@ pub(super) fn project_card(
         .unwrap_or(&[]);
     let roster_size = roster.len();
     // Of the values the club may see: an exact total would tell an unknown squad's worth.
-    let total_value: u64 = roster
+    let total_value: VisibleValue = roster
         .iter()
-        .map(|p| VisibleValue::of(&view.knowledge(p), p.market_value).from)
+        .map(|p| VisibleValue::of(&view.knowledge(p), p.market_value))
         .sum();
     // The rating of a squad the club does not know is withheld, never made from the few players
     // it has scouted (maintainer, L2c).
@@ -40,7 +40,8 @@ pub(super) fn project_card(
         team: project_team_data(team),
         roster_size,
         club_ovr,
-        total_value,
+        total_value: total_value.from,
+        total_value_to: total_value.to,
         league_pos,
         standing,
         form: team.form.clone(),

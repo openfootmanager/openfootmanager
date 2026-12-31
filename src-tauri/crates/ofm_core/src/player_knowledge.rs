@@ -265,6 +265,20 @@ impl VisibleValue {
         let (from, to) = value_range(value);
         Self { from, to: Some(to) }
     }
+
+    fn top(self) -> u64 {
+        self.to.unwrap_or(self.from)
+    }
+}
+
+/// A squad's value as the club may see it: exact when every player's is, a range otherwise.
+impl std::iter::Sum for VisibleValue {
+    fn sum<I: Iterator<Item = Self>>(values: I) -> Self {
+        values.fold(Self::exact(0), |total, value| Self {
+            from: total.from + value.from,
+            to: (total.to.is_some() || value.to.is_some()).then(|| total.top() + value.top()),
+        })
+    }
 }
 
 /// The range a value the club does not know is shown in: from the step at or under it to the next,

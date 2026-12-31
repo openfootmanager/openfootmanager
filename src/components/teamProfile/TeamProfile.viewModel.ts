@@ -21,6 +21,12 @@ function squadWages(game: GameStateData, teamId: string): number | null {
   return total;
 }
 
+/** The top of the squad's value, or null when the club knows every player's exactly. */
+function topOfSquadValue(roster: GamePlayerData[]): number | null {
+  if (roster.every((player) => player.market_value_to == null)) return null;
+  return roster.reduce((sum, player) => sum + (player.market_value_to ?? player.market_value), 0);
+}
+
 export function buildTeamProfileViewModel(
   team: TeamData,
   gameState: GameStateData,
@@ -36,6 +42,7 @@ export function buildTeamProfileViewModel(
     roster,
     totalWages: squadWages(gameState, team.id),
     totalValue: roster.reduce((sum, player) => sum + player.market_value, 0),
+    totalValueTo: topOfSquadValue(roster),
     manager: gameState.manager.team_id === team.id ? gameState.manager : null,
     leaguePos: leagueStanding?.league_pos ?? 0,
     standings: leagueStanding?.standing ?? null,
