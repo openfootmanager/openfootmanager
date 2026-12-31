@@ -170,6 +170,7 @@ pub async fn preview_free_agent_contract_impact(
     weekly_wage: u32,
 ) -> Result<FreeAgentContractProjectionCommandResponse, String> {
     preview_free_agent_contract_impact_internal(&state, &player_id, weekly_wage)
+        .map(|(projection, _)| FreeAgentContractProjectionCommandResponse { projection })
 }
 
 #[tauri::command]
@@ -333,23 +334,31 @@ pub fn offer_free_agent_contract_internal(
         .and_then(|response| response)
 }
 
+/// What an offer of `weekly_wage` to a free agent would do to the club's wages, and what he would
+/// ask of the club as far as it can tell. Both come from one read of the game: read one after the
+/// other, they could be of two different clubs.
 pub fn preview_free_agent_contract_impact_internal(
     state: &StateManager,
     player_id: &str,
     weekly_wage: u32,
-) -> Result<FreeAgentContractProjectionCommandResponse, String> {
+) -> Result<(RenewalFinancialProjection, VisibleExpectedWage), String> {
     info!(
         "[cmd] preview_free_agent_contract_impact: player_id={}, weekly_wage={}",
         player_id, weekly_wage
     );
 
-    let projection = state
+    state
         .get_game(|game| {
-            ofm_core::contracts::project_free_agent_contract_impact(game, player_id, weekly_wage)
+            Ok((
+                ofm_core::contracts::project_free_agent_contract_impact(
+                    game,
+                    player_id,
+                    weekly_wage,
+                )?,
+                ofm_core::contracts::free_agent_expected_wage(game, player_id)?,
+            ))
         })
-        .ok_or_else(|| "be.error.noActiveGameSession".to_string())??;
-
-    Ok(FreeAgentContractProjectionCommandResponse { projection })
+        .ok_or_else(|| "be.error.noActiveGameSession".to_string())?
 }
 
 pub fn get_free_agent_opening_offer_internal(
@@ -484,6 +493,7 @@ mod tests {
     use ofm_core::clock::GameClock;
     use ofm_core::contracts::RenewalDecision;
     use ofm_core::game::Game;
+    use ofm_core::player_knowledge::VisibleExpectedWage;
     use ofm_core::state::Career;
     use ofm_core::state::StateManager;
     use std::fs;
@@ -971,12 +981,44 @@ mod tests {
         let state = StateManager::new();
         state.set_game(make_free_agent_game());
 
-        let response = preview_free_agent_contract_impact_internal(&state, "player-1", 4_000)
-            .expect("response");
+        let (projection, _) =
+            preview_free_agent_contract_impact_internal(&state, "player-1", 4_000)
+                .expect("response");
 
-        assert_eq!(response.projection.current_annual_wage_bill, 0);
-        assert_eq!(response.projection.projected_annual_wage_bill, 4_000);
-        assert!(response.projection.policy_allows);
+        assert_eq!(projection.current_annual_wage_bill, 0);
+        assert_eq!(projection.projected_annual_wage_bill, 4_000);
+        assert!(projection.policy_allows);
+    }
+
+    /// A free agent of 26 rated 45, whom nobody scouted, who would ask between 5,500 and 8,000.
+    fn make_unscouted_free_agent_game() -> Game {
+        let mut game = make_free_agent_game();
+        game.players[0].ovr = 45;
+        game.players[0].morale = 75;
+        game.teams[0].reputation = 50;
+        game
+    }
+
+    /// Given an unscouted free agent of 26 rated 45, who would ask between 5,500 and 8,000
+    /// When an offer of 4,000 to him is previewed
+    /// Then what he would ask comes beside the bill the offer makes
+    #[test]
+    fn preview_free_agent_contract_impact_internal_gives_what_he_would_ask() {
+        let state = StateManager::new();
+        state.set_game(make_unscouted_free_agent_game());
+
+        let (projection, expected_wage) =
+            preview_free_agent_contract_impact_internal(&state, "player-1", 4_000)
+                .expect("response");
+
+        assert_eq!(projection.projected_annual_wage_bill, 4_000);
+        assert_eq!(
+            expected_wage,
+            VisibleExpectedWage {
+                from: 5_500,
+                to: Some(8_000)
+            }
+        );
     }
 
     /// Given an unscouted free agent of 26 rated 45, who would ask between 5,500 and 8,000
@@ -984,12 +1026,8 @@ mod tests {
     /// Then it gets the middle of that range for three years, and the range beside it
     #[test]
     fn get_free_agent_opening_offer_internal_sends_the_offer_and_the_range() {
-        let mut game = make_free_agent_game();
-        game.players[0].ovr = 45;
-        game.players[0].morale = 75;
-        game.teams[0].reputation = 50;
         let state = StateManager::new();
-        state.set_game(game);
+        state.set_game(make_unscouted_free_agent_game());
 
         let offer = get_free_agent_opening_offer_internal(&state, "player-1").expect("offer");
 

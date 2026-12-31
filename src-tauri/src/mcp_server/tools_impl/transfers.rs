@@ -378,25 +378,16 @@ pub fn transfer_free_agent_offer(
 
 // ─── transfer_free_agent_preview ────────────────────────────────────────────
 
-pub fn transfer_free_agent_preview(
-    ctx: Arc<McpContext>,
+pub fn transfer_free_agent_preview<R: tauri::Runtime>(
+    ctx: Arc<McpContext<R>>,
     player_id: String,
     weekly_wage: u32,
 ) -> Result<FreeAgentPreview, String> {
-    ctx.state_manager
-        .get_game(|game| free_agent_preview_in(game, &player_id, weekly_wage))
-        .ok_or_else(|| "be.error.noActiveGameSession".to_string())?
-}
-
-/// The projection and the wage he would ask, both of `game`: read one after the other from the live
-/// game, they could be of two different clubs.
-fn free_agent_preview_in(
-    game: &Game,
-    player_id: &str,
-    weekly_wage: u32,
-) -> Result<FreeAgentPreview, String> {
-    let p = ofm_core::contracts::project_free_agent_contract_impact(game, player_id, weekly_wage)?;
-    let expected = ofm_core::contracts::free_agent_expected_wage(game, player_id)?;
+    let (p, expected) = crate::commands::contracts::preview_free_agent_contract_impact_internal(
+        &ctx.state_manager,
+        &player_id,
+        weekly_wage,
+    )?;
     Ok(FreeAgentPreview {
         weekly_wage,
         expected_weekly_wage: expected.from,
@@ -781,9 +772,11 @@ mod bid_answer_tests {
 
 #[cfg(test)]
 mod free_agent_preview_tests {
-    use super::free_agent_preview_in;
     use super::market_tests::{player, scout, world, MY_CLUB};
+    use super::transfer_free_agent_preview;
+    use crate::mcp_server::tools_impl::testkit::McpTestApp;
     use domain::team::Team;
+    use mcp_results::transfers::FreeAgentPreview;
     use ofm_core::game::Game;
 
     /// The market's world, where my club pays its one player of its own 5,000 a week and "free" is a
@@ -808,13 +801,18 @@ mod free_agent_preview_tests {
         game
     }
 
+    /// What the tool answers about an offer of 6,750 to the free agent of `game`.
+    fn preview_in(game: Game) -> FreeAgentPreview {
+        let app = McpTestApp::with_game(game);
+        transfer_free_agent_preview(app.ctx.clone(), "free".to_string(), 6_750).unwrap()
+    }
+
     /// Given a free agent nobody scouted, who asks 6,500, and a club that pays 5,000 a week
     /// When the agent previews an offer of 6,750 to him
-    /// Then what he asks is 5,500 to 8,000, beside the bill of 11,750 the offer would make, both
-    ///      worked out from the one game the preview was given
+    /// Then what he asks is 5,500 to 8,000, beside the bill of 11,750 the offer would make
     #[test]
     fn a_strangers_preview_gives_the_range_he_would_ask_in() {
-        let preview = free_agent_preview_in(&world_with_a_free_agent(), "free", 6_750).unwrap();
+        let preview = preview_in(world_with_a_free_agent());
 
         assert_eq!(
             (
@@ -841,7 +839,7 @@ mod free_agent_preview_tests {
         let mut game = world_with_a_free_agent();
         scout(&mut game, "free");
 
-        let preview = free_agent_preview_in(&game, "free", 6_750).unwrap();
+        let preview = preview_in(game);
 
         assert_eq!(
             (
