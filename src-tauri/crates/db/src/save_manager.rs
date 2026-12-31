@@ -454,19 +454,23 @@ fn repair_academies_and_calendar(
 
 /// Writes a repaired career. The statistics of the matches its repair `played` go in with it, after
 /// the ones the file holds: a result in the table with nobody's statistics behind it is never saved.
+/// Returns the career's statistics when that took reading them, so that the load need not read them
+/// again.
 fn write_repaired(
     db: &GameDatabase,
     game: &Game,
     played: StatsState,
     save_id: &str,
     save_name: &str,
-) -> Result<(), String> {
+) -> Result<Option<StatsState>, String> {
     if played.team_matches().next().is_none() {
-        return GamePersistenceWriter::write_game(db, game, save_id, save_name);
+        GamePersistenceWriter::write_game(db, game, save_id, save_name)?;
+        return Ok(None);
     }
     let mut stats = GamePersistenceReader::read_stats_state(db)?;
     stats.append(played);
-    GamePersistenceWriter::write_game_and_stats(db, game, &stats, save_id, save_name)
+    GamePersistenceWriter::write_game_and_stats(db, game, &stats, save_id, save_name)?;
+    Ok(Some(stats))
 }
 
 /// Tell the player once about data the loader had to set aside, after every repair has run.
@@ -992,10 +996,13 @@ impl SaveManager {
         save_id: &str,
         on_progress: &mut impl FnMut(Progress),
     ) -> Result<(Game, StatsState), String> {
-        let (game, entry, upgraded_now) = self.read_career(save_id, on_progress)?;
-        let stats = self
-            .stats_in(&entry)
-            .map_err(|error| not_read(error, upgraded_now, &entry))?;
+        let (game, stats, entry, upgraded_now) = self.read_career(save_id, on_progress)?;
+        let stats = match stats {
+            Some(stats) => stats,
+            None => self
+                .stats_in(&entry)
+                .map_err(|error| not_read(error, upgraded_now, &entry))?,
+        };
         self.opened.insert(save_id.to_string(), entry);
         Ok((game, stats))
     }
@@ -1005,13 +1012,13 @@ impl SaveManager {
         self.load_career(save_id).map(|(game, _)| game)
     }
 
-    /// The listed career `save_id`, upgraded and repaired, with the entry it was read from and
-    /// whether this upgraded it.
+    /// The listed career `save_id`, upgraded and repaired, with its statistics if the repair had to
+    /// read them, the entry it was read from and whether this upgraded it.
     fn read_career(
         &mut self,
         save_id: &str,
         on_progress: &mut impl FnMut(Progress),
-    ) -> Result<(Game, SaveEntry, bool), String> {
+    ) -> Result<(Game, Option<StatsState>, SaveEntry, bool), String> {
         self.ensure_save_index_ready()?;
 
         let entry = self
@@ -1033,20 +1040,21 @@ impl SaveManager {
                 meta_repo::load_meta(db.conn()),
                 Ok(Some(meta)) if meta.save_format_version < meta_repo::CURRENT_SAVE_FORMAT_VERSION
             );
-        let game = self
+        let (game, stats) = self
             .read_opened(db, &entry, &db_path, on_progress)
             .map_err(|error| not_read(error, upgraded_now, &entry))?;
-        Ok((game, entry, upgraded_now))
+        Ok((game, stats, entry, upgraded_now))
     }
 
-    /// The career in `db`, opened from `db_path`: read, repaired, and saved again when that changed it.
+    /// The career in `db`, opened from `db_path`: read, repaired, and saved again when that changed it,
+    /// with its statistics if the repair had to read them.
     fn read_opened(
         &mut self,
         db: GameDatabase,
         entry: &SaveEntry,
         db_path: &Path,
         on_progress: &mut impl FnMut(Progress),
-    ) -> Result<Game, String> {
+    ) -> Result<(Game, Option<StatsState>), String> {
         let (save_id, save_name) = (entry.id.as_str(), entry.name.clone());
         db.reclaim_free_space();
         let mut game = GamePersistenceReader::read_game(&db)
@@ -1070,10 +1078,11 @@ impl SaveManager {
 
         drop(db);
 
+        let mut stats = None;
         if needs_resave {
             snapshot_db_before_write(db_path)?;
             let db = GameDatabase::open(db_path)?;
-            write_repaired(&db, &game, played, save_id, &save_name)?;
+            stats = write_repaired(&db, &game, played, save_id, &save_name)?;
             game.cash_journal_dirty_ids.clear();
             drop(db);
 
@@ -1094,7 +1103,7 @@ impl SaveManager {
             })?;
         }
 
-        Ok(game)
+        Ok((game, stats))
     }
 
     /// Delete a save (removes DB file and index entry).
@@ -2308,7 +2317,8 @@ mod tests {
     ///       (#608)
     /// When it is loaded
     /// Then the match was played: its report and the statistics of both sides are in the career
-    ///      returned and in the save's own file, after the statistics that were there
+    ///      returned and in the save's own file, after the statistics that were there, and the two
+    ///      hold the same statistics
     #[test]
     fn loading_a_save_plays_a_stranded_match_and_writes_it_with_its_statistics() {
         let dir = tempfile::tempdir().unwrap();
@@ -2335,6 +2345,10 @@ mod tests {
         assert!(players >= 22, "{players} players");
         assert_eq!(clubs, 2);
         assert_eq!(statistics_in_the_file(&db, "fix-current"), (1, 1));
+        assert_eq!(
+            serde_json::to_value(&stats).unwrap(),
+            serde_json::to_value(GamePersistenceReader::read_stats_state(&db).unwrap()).unwrap()
+        );
     }
 
     /// Given a save with the statistics of one match and another match stranded, whose file refuses new
