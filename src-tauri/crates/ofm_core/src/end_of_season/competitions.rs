@@ -52,12 +52,8 @@ pub(super) fn regenerate_competitions_for_new_season(
     if game.competitions.is_empty() {
         return;
     }
-    let first_new_edition = game.edition_archive.len();
-    crate::edition_archive::archive_finished_editions(
-        &mut game.edition_archive,
-        &game.competitions,
-    );
-    crate::manager_records::credit_managers_of_newly_archived_leagues(game, first_new_edition);
+    let closing = closing_at_rollover(game);
+    super::closing::archive(game, &closing);
 
     let WorldCupCycle {
         kickoff,
@@ -65,7 +61,6 @@ pub(super) fn regenerate_competitions_for_new_season(
         qualified_field,
     } = finish_world_cup_cycle(game);
 
-    let closing = closing_at_rollover(game);
     apply_promotion_relegation_and_qualification(game, &closing);
 
     // The competitions the player has already seen the dates of: a league kept through the

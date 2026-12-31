@@ -39,6 +39,42 @@ fn division_changes(competitions: &[League], timing: Timing) -> Vec<DivisionPlan
     plan
 }
 
+/// Until both tables finish there is no movement plan to inspect. Follow declared
+/// promotion routes first so neither end loses its results before the exchange.
+pub(super) fn wait_for_exchange_partners(tables: &[League], waiting: &mut HashSet<String>) {
+    let leagues: std::collections::HashMap<_, _> = tables
+        .iter()
+        .filter(|table| crate::world::ladder::is_ladder_table(table))
+        .map(|table| (table.id.as_str(), country_key(table)))
+        .collect();
+    let mut links = Vec::new();
+    for source in tables {
+        let Some(&from) = leagues.get(source.id.as_str()) else {
+            continue;
+        };
+        for berth in &source.berths {
+            if matches!(berth.rule, domain::league::BerthRule::PositionRange { .. })
+                && let Some(&to) = leagues.get(berth.target.as_str())
+                && from != to
+            {
+                links.push((from, to));
+            }
+        }
+    }
+    loop {
+        let before = waiting.len();
+        for &(from, to) in &links {
+            if waiting.contains(from) || waiting.contains(to) {
+                waiting.insert(from.to_string());
+                waiting.insert(to.to_string());
+            }
+        }
+        if waiting.len() == before {
+            return;
+        }
+    }
+}
+
 /// Moves the clubs of the `closing` leagues. A country with an exchange that touches a league that
 /// is not closing keeps every club where it is, for the day it closes as a whole. So does each
 /// country it exchanges clubs with: half an exchange would leave one club in no league and another

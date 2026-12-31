@@ -203,15 +203,13 @@ pub fn is_season_complete(game: &Game) -> bool {
     // season before it finishes would skip promotion for the whole country.
     let user_countries: std::collections::BTreeSet<&str> = user_leagues
         .iter()
-        .filter_map(|league| league.country_id.as_deref())
+        .copied()
+        .map(closing::country_key)
         .collect();
     let today = game.clock.current_date.format("%Y-%m-%d").to_string();
     !game.competitions.iter().any(|competition| {
         crate::world::ladder::is_ladder_table(competition)
-            && competition
-                .country_id
-                .as_deref()
-                .is_some_and(|country| user_countries.contains(country))
+            && user_countries.contains(closing::country_key(competition))
             && season_has_started(competition)
             && !is_league_season_ended(competition)
             && has_a_fixture_still_to_come(competition, &today)
@@ -228,12 +226,16 @@ pub fn is_season_complete(game: &Game) -> bool {
 /// appear — the very failure the country-wide wait exists to prevent. The same
 /// goes for a date that is not one, which no day ever matches.
 fn has_a_fixture_still_to_come(competition: &League, today: &str) -> bool {
-    competition.fixtures.iter().any(|fixture| {
-        fixture.counts_for_league_standings()
-            && fixture.status == FixtureStatus::Scheduled
-            && fixture.date.as_str() >= today
-            && domain::date::Day::parse_strict(&fixture.date).is_some()
-    })
+    competition
+        .fixtures
+        .iter()
+        .any(|fixture| fixture.counts_for_league_standings() && can_still_play(fixture, today))
+}
+
+fn can_still_play(fixture: &domain::league::Fixture, today: &str) -> bool {
+    fixture.status == FixtureStatus::Scheduled
+        && fixture.date.as_str() >= today
+        && domain::date::Day::parse_strict(&fixture.date).is_some()
 }
 
 /// The clubs a competition registers.
