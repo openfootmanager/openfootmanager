@@ -7,6 +7,7 @@ use domain::league::{CompetitionType, Fixture, FixtureStatus, League};
 use ofm_core::career::StartPhase;
 use ofm_core::end_of_season::is_league_complete;
 use ofm_core::game::Game;
+use ofm_core::player_identity::upgrade_game_player_identities;
 use ofm_core::season_awards::compute_division_season_awards;
 use season_harness::fingerprint::{fingerprint, first_difference};
 use season_harness::invariants::{CLUB_RESTS_BETWEEN_MATCHES, Invariants};
@@ -137,7 +138,8 @@ fn a_mid_season_career_plays_every_match_up_to_the_day_it_opens() {
 
 /// Given a career that opens after four months of matches and training
 /// When it begins
-/// Then every player has the rating he had when the world was built
+/// Then every player has the rating any new career gives him, missed matches or none: the one at
+///      his natural position
 #[test]
 fn the_missed_months_change_no_players_rating() {
     let spec = WorldSpec {
@@ -145,7 +147,8 @@ fn the_missed_months_change_no_players_rating() {
         start_phase: StartPhase::MidSeason,
         ..WorldSpec::gate(1)
     };
-    let (built, _) = spec.build_before_the_career().expect("the world builds");
+    let (mut built, _) = spec.build_before_the_career().expect("the world builds");
+    upgrade_game_player_identities(&mut built);
 
     let opened = spec.build().expect("the career begins");
 
@@ -164,13 +167,14 @@ fn the_missed_months_change_no_players_rating() {
     assert!(changed.is_empty(), "e.g. {changed:?}");
 }
 
-/// Given Argentina's opening tournament, over before a career begins on 1 July
+/// Given Argentina's opening tournament, over before a career begins on 29 October
 /// When its awards are worked out
 /// Then it has a top scorer, as a league that was played does
 #[test]
 fn a_league_that_ended_before_the_career_gives_its_awards() {
     let game = WorldSpec {
         nations: ENGLAND_AND_ARGENTINA,
+        start_phase: StartPhase::MidSeason,
         ..WorldSpec::gate(1)
     }
     .build()
