@@ -1,55 +1,48 @@
-use super::world_year;
+use super::world_year::{self, RunAt};
 use crate::game::Game;
 use std::collections::HashSet;
 
+/// `yearly_season` is the season the world's yearly work runs under, when this season end is the
+/// one that runs it. When it is not, only the retirements put off until a league ended are decided.
 pub(super) fn renew_squads_and_budgets(
     game: &mut Game,
     season: u32,
+    yearly_season: Option<u32>,
     renewed_envelope_clubs: &HashSet<String>,
 ) {
     crate::transfers::fold_settled_spend_into_unrenewed_limits(game, renewed_envelope_clubs);
+    let today = game.clock.current_date.date_naive();
+    if let Some(yearly_season) = yearly_season {
+        let decided_by = world_year::deciding_country(game);
+        world_year::run_the_worlds_year(game, today, yearly_season, RunAt::SeasonEnd);
+        game.world_year.decided_by = decided_by;
+    } else {
+        crate::aging::hold_put_off_reviews(game, today, RunAt::SeasonEnd);
+    }
     world_year::note_rollover(game, season);
-    let decided_by = world_year::deciding_country(game);
-    apply_season_end_squad_turnover(game, game.clock.current_date.date_naive(), season);
-    world_year::note_yearly_run(game, season, decided_by);
     // After every EOS journal post: later settlements, including on this calendar
     // day, belong to the new season. Date-only comparison cannot split the day.
     game.last_season_rollover_journal_len =
         Some(u32::try_from(game.cash_journal.len()).unwrap_or(u32::MAX));
-    // After the turnover, so a value is from the rating and the age he starts the next season with.
-    crate::contracts::refresh_market_values(game);
-    // After the turnover, so the squad each club's budget is set from is the one it starts the next
-    // season with.
+    // After the yearly work, so the squad each club's budget is set from is the one it starts the
+    // next season with.
     crate::ai_wage_budget::restamp_ai_wage_budgets(game);
     // The player's club answers to the same income, and is told.
     crate::wage_budget_income::trim_users_wage_budget(game);
 }
 
-/// Development runs once at each rollover, after the career snapshots. Retirement
-/// waits for the playing league to finish, for at most one rollover. Staff age out
-/// here too. Several players can leave one club at once, so every AI club
-/// rebuilds immediately. Youth intake comes last so a club cannot promote
-/// a fifteen-year-old on the day he joins based on his rating alone.
-pub fn apply_season_end_squad_turnover(game: &mut Game, date: chrono::NaiveDate, season: u32) {
-    crate::aging::apply_seasonal_aging(game, date, season);
-    crate::staff_retirement::apply_staff_retirement(game, date);
-    crate::ai_staff_hiring::hire_for_every_ai_club(game);
-    game.last_season_rollover_on = Some(date.format("%Y-%m-%d").to_string());
-    crate::ai_contracts::plan_every_ai_squad(game);
-    crate::youth_intake::apply_youth_intake(game, date, season);
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{apply_season_end_squad_turnover, renew_squads_and_budgets};
+    use super::renew_squads_and_budgets;
     use crate::end_of_season::tests::{at, calendar_game};
+    use crate::end_of_season::{RunAt, run_the_worlds_year};
     use crate::game::Game;
     use crate::test_support::{club_in_442, natural_eleven, rated_player};
     use domain::player::Position;
     use domain::staff::{Staff, StaffAttributes, StaffRole};
 
     /// Given a coach of 80 at a club and the season's end on 30 June 2030
-    /// When the season's squad turnover runs
+    /// When the world's yearly work runs
     /// Then he has retired, as part of that turnover: the rollover is where staff age out.
     #[test]
     fn the_season_end_retires_the_staff_who_are_due() {
@@ -79,17 +72,18 @@ mod tests {
         coach.team_id = Some("ai".into());
         game.staff.push(coach);
 
-        apply_season_end_squad_turnover(
+        run_the_worlds_year(
             &mut game,
             chrono::NaiveDate::from_ymd_opt(2030, 6, 30).unwrap(),
             2030,
+            RunAt::SeasonEnd,
         );
 
         assert!(game.staff.iter().all(|staff| staff.id != "old-coach"));
     }
 
     /// Given an AI club whose only coach is 80, and a younger coach on the market
-    /// When the season's squad turnover runs
+    /// When the world's yearly work runs
     /// Then the old coach has retired and the club has the market's coach in his place the same
     ///      day: it does not wait a week for its review.
     #[test]
@@ -127,10 +121,11 @@ mod tests {
         game.staff.push(coach("old", "1950-01-01", Some("ai")));
         game.staff.push(coach("young", "1990-01-01", None));
 
-        apply_season_end_squad_turnover(
+        run_the_worlds_year(
             &mut game,
             chrono::NaiveDate::from_ymd_opt(2030, 6, 30).unwrap(),
             2030,
+            RunAt::SeasonEnd,
         );
 
         assert!(game.staff.iter().all(|staff| staff.id != "old"));
@@ -139,18 +134,19 @@ mod tests {
     }
 
     /// Given a season that ends on 30 May 2027
-    /// When its squad turnover runs, and every player ages and develops
-    /// Then the game keeps that day as its last rollover, so a scout's report from before it reads
+    /// When the world's yearly work runs, and every player ages and develops
+    /// Then the game keeps that day, so a scout's report from before it reads
     ///      as out of date
     #[test]
     fn a_season_end_records_the_day_players_developed() {
         let mut game = calendar_game(at(2027, 5, 30));
         game.last_season_rollover_on = Some("2026-05-28".to_string());
 
-        apply_season_end_squad_turnover(
+        run_the_worlds_year(
             &mut game,
             chrono::NaiveDate::from_ymd_opt(2027, 5, 30).unwrap(),
             2026,
+            RunAt::SeasonEnd,
         );
 
         assert_eq!(game.last_season_rollover_on.as_deref(), Some("2027-05-30"));
@@ -199,7 +195,7 @@ mod tests {
         for player in &mut game.players {
             player.market_value = 1;
         }
-        renew_squads_and_budgets(&mut game, 2026, &Default::default());
+        renew_squads_and_budgets(&mut game, 2026, Some(2026), &Default::default());
         game
     }
 

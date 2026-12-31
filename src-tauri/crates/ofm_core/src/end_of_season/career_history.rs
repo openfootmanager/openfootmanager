@@ -1,7 +1,9 @@
 //! The career row a season leaves on each player who played in it.
 
-use super::world_year::last_rollover_on;
+use super::{rollover_division, world_year::last_rollover_on};
 use crate::game::Game;
+use domain::player::Player;
+use domain::team::Team;
 
 /// Each player with appearances gets career entries for the season: one per club he played for,
 /// from his stints (`domain::career_stints`), the club he is with now for what he did since he
@@ -21,12 +23,37 @@ use crate::game::Game;
 /// potential not stored, 0, has none to record). The minutes and the average rating are each
 /// club's own, from the stints. Only a row that exists (a club he appeared for) gets a snapshot.
 pub(super) fn record_season_career_entries(game: &mut Game, season: u32) {
-    let season_began_on = last_rollover_on(game).map(str::to_string);
+    let ending = OpenSeason {
+        season,
+        began_on: last_rollover_on(game).map(str::to_string),
+    };
     for player in game.players.iter_mut() {
+        ending.write_rows(player, &game.teams);
+    }
+}
+
+/// The season whose figures are counting now, for the career rows they become.
+pub(crate) struct OpenSeason {
+    season: u32,
+    began_on: Option<String>,
+}
+
+impl OpenSeason {
+    /// The season under way, for a player who leaves the game before it ends: his row is the one
+    /// the next season end would have written.
+    pub(crate) fn of(game: &Game) -> Self {
+        let this_year = || u32::try_from(game.clock.today().year()).unwrap_or_default();
+        Self {
+            season: rollover_division(game).map_or_else(this_year, |division| division.season),
+            began_on: last_rollover_on(game).map(str::to_string),
+        }
+    }
+
+    pub(crate) fn write_rows(&self, player: &mut Player, teams: &[Team]) {
         let team_name = player
             .team_id
             .as_ref()
-            .and_then(|tid| game.teams.iter().find(|t| &t.id == tid))
+            .and_then(|tid| teams.iter().find(|t| &t.id == tid))
             .map(|t| t.name.clone())
             .unwrap_or_default();
         let team_id = player.team_id.clone().unwrap_or_default();
@@ -34,9 +61,9 @@ pub(super) fn record_season_career_entries(game: &mut Game, season: u32) {
         let mut entries =
             player
                 .season_stints
-                .career_entries(season, &player.stats, &team_id, &team_name);
+                .career_entries(self.season, &player.stats, &team_id, &team_name);
         for entry in &mut entries {
-            entry.season_began_on = season_began_on.clone();
+            entry.season_began_on = self.began_on.clone();
             entry.ovr = Some(player.ovr);
             entry.potential = (player.potential > 0).then_some(player.potential);
         }

@@ -1,7 +1,7 @@
 //! A club never runs out of players — proven over seasons, not asserted.
 //!
 //! These play whole seasons of seeded generated worlds through the real day
-//! (`turn::process_day`), with the season end's squad turnover between them —
+//! (`turn::process_day`), with the world's yearly work between them —
 //! aging, retirements, every club's youth intake and every AI club rebuilding —
 //! and check that ordinary squad management keeps every AI club at the squad
 //! floor without the emergency top-up ever firing, and that the world's
@@ -136,7 +136,7 @@ fn census(game: &Game, before: &HashSet<String>, season_end: &str) -> Census {
     }
 }
 
-/// Play `years` seasons — every day, then the season end's squad turnover —
+/// Play `years` seasons — every day, then the world's yearly work —
 /// and fail on the first AI club found below the floor at a season's end.
 /// Returns the census at each season's end.
 fn play_seasons(game: &mut Game, years: u32, label: &str) -> Vec<Census> {
@@ -159,7 +159,12 @@ fn play_seasons_watching(
         }
         let today = game.clock.current_date.date_naive();
         let before: HashSet<String> = game.players.iter().map(|p| p.id.clone()).collect();
-        ofm_core::end_of_season::apply_season_end_squad_turnover(game, today, 2026 + year);
+        ofm_core::end_of_season::run_the_worlds_year(
+            game,
+            today,
+            2026 + year,
+            ofm_core::end_of_season::RunAt::SeasonEnd,
+        );
         for club in ai_clubs(game) {
             assert!(
                 squad_shortfall(game, &club).is_empty(),
@@ -344,7 +349,12 @@ fn a_world_with_no_free_agents_and_no_academies_still_finishes_every_day() {
         })
         .sum();
     let today = game.clock.current_date.date_naive();
-    ofm_core::end_of_season::apply_season_end_squad_turnover(&mut game, today, 2026);
+    ofm_core::end_of_season::run_the_worlds_year(
+        &mut game,
+        today,
+        2026,
+        ofm_core::end_of_season::RunAt::SeasonEnd,
+    );
     for _ in 0..30 {
         turn::process_day(&mut game);
     }

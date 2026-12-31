@@ -13,14 +13,21 @@ mod squads;
 mod staff_market;
 mod world_year;
 use crate::game::Game;
+pub(crate) use career_history::OpenSeason;
 pub(crate) use club_league::club_league_tables;
 pub use club_league::{club_league_table, club_league_table_in, followed_club, user_division};
 use domain::league::{CompetitionFormat, FixtureStatus, League};
 pub use season_preview::{division_phase, division_tier};
-pub use squads::apply_season_end_squad_turnover;
 pub use staff_market::RETIRED_PLAYER_SCOUT_ID_PREFIX;
-pub(crate) use world_year::open_world_year;
-pub use world_year::{WorldYear, backfill_world_year, last_rollover_on};
+pub(crate) use staff_market::offer_the_days_retirees;
+pub(crate) use world_year::{
+    EarlierRows, open_world_year, rows_behind_a_put_off_review, rows_since_the_last_run,
+    turn_on_the_anniversary,
+};
+pub use world_year::{
+    RunAt, WorldYear, backfill_world_year, expected_yearly_run, last_rollover_on,
+    run_the_worlds_year,
+};
 
 mod berths;
 pub(crate) mod season_calendar;
@@ -444,9 +451,12 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     );
 
     career_history::record_season_career_entries(game, season);
-    squads::renew_squads_and_budgets(game, season, &prizes.renewed_envelope_clubs);
+    let yearly_season = world_year::season_due_at_rollover(game, season);
+    squads::renew_squads_and_budgets(game, season, yearly_season, &prizes.renewed_envelope_clubs);
     player_statistics::reset_for_new_season(game, &closing);
-    staff_market::renew_candidates(game, season);
+    if let Some(yearly_season) = yearly_season {
+        staff_market::renew_candidates(game, yearly_season);
+    }
 
     board::review_user_manager(game, &report);
     season_report::publish_awards(game, shows_a_league, awards_article, &closing);

@@ -1,9 +1,13 @@
 use crate::contracts::{iso, record_movement};
-use crate::end_of_season::{club_league_tables, is_league_season_ended, season_has_started};
+use crate::end_of_season::{
+    EarlierRows, OpenSeason, RunAt, club_league_tables, is_league_season_ended,
+    rows_behind_a_put_off_review, rows_since_the_last_run, season_has_started,
+};
 use crate::game::Game;
 use chrono::NaiveDate;
-use domain::league::League;
+use domain::league::{FixtureStatus, League};
 use domain::player::{Player, PlayerMovementEntry, PlayerMovementKind};
+use domain::team::Team;
 use std::collections::HashSet;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
@@ -25,7 +29,61 @@ fn has_expired_contract(player: &Player, current_date: NaiveDate) -> bool {
         .is_some_and(|contract_end| contract_end < current_date)
 }
 
-fn retirement_chance(player: &Player, age: i32, current_date: NaiveDate) -> u32 {
+/// What a retirement is judged on besides age, contract and club: the year's matches.
+struct YearsFigures {
+    appearances: u32,
+    avg_rating: f32,
+}
+
+impl YearsFigures {
+    /// This season's figures, with the `earlier` rows of the same year when a season end has
+    /// cleared the figures since.
+    fn of(player: &Player, earlier: Option<&EarlierRows>) -> Self {
+        let this_season = Self {
+            appearances: player.stats.appearances,
+            avg_rating: player.stats.avg_rating,
+        };
+        let rows = earlier.into_iter().flat_map(|earlier| {
+            player
+                .career
+                .iter()
+                .filter(|row| earlier.include(row))
+                .map(|row| Self {
+                    appearances: row.appearances,
+                    avg_rating: row.average_rating.unwrap_or_default(),
+                })
+        });
+        rows.fold(this_season, Self::and)
+    }
+
+    /// Two parts of a year together: a part without a rating leaves the other's as it is.
+    fn and(self, other: Self) -> Self {
+        let rated = [&self, &other]
+            .into_iter()
+            .filter(|part| crate::match_rating::is_rated(part.avg_rating));
+        let (points, matches) = rated.fold((0.0, 0), |(points, matches), part| {
+            (
+                points + part.avg_rating * part.appearances as f32,
+                matches + part.appearances,
+            )
+        });
+        Self {
+            appearances: self.appearances + other.appearances,
+            avg_rating: if matches > 0 {
+                points / matches as f32
+            } else {
+                0.0
+            },
+        }
+    }
+}
+
+fn retirement_chance(
+    player: &Player,
+    figures: &YearsFigures,
+    age: i32,
+    current_date: NaiveDate,
+) -> u32 {
     if age < FIRST_RETIREMENT_AGE {
         return 0;
     }
@@ -45,14 +103,14 @@ fn retirement_chance(player: &Player, age: i32, current_date: NaiveDate) -> u32 
     if player.team_id.is_none() {
         chance += 10;
     }
-    if player.stats.appearances < 10 {
+    if figures.appearances < 10 {
         chance += 8;
     }
-    if crate::match_rating::is_rated(player.stats.avg_rating) {
-        if player.stats.avg_rating <= 6.4 {
+    if crate::match_rating::is_rated(figures.avg_rating) {
+        if figures.avg_rating <= 6.4 {
             chance += 8;
         }
-        if player.stats.avg_rating >= 7.4 {
+        if figures.avg_rating >= 7.4 {
             chance = chance.saturating_sub(10);
         }
     }
@@ -60,14 +118,42 @@ fn retirement_chance(player: &Player, age: i32, current_date: NaiveDate) -> u32 
     chance.min(100)
 }
 
-fn should_retire(player: &Player, age: i32, current_date: NaiveDate, season: u32) -> bool {
-    let chance = retirement_chance(player, age, current_date);
+fn should_retire(
+    player: &Player,
+    figures: &YearsFigures,
+    age: i32,
+    current_date: NaiveDate,
+    season: u32,
+) -> bool {
+    let chance = retirement_chance(player, figures, age, current_date);
     if chance == 0 {
         return false;
     }
 
     let roll = seeded_value(&player.id, season, "retirement-roll") % 100;
     roll < chance
+}
+
+/// Takes a player who retires off his club's sheets and ends his career, with a row for the
+/// `open_season` he does not see out. Returns the club he was under contract to, for the
+/// agreements his career ends.
+fn retire_from_the_game(
+    player: &mut Player,
+    teams: &mut [Team],
+    current_date: NaiveDate,
+    open_season: Option<&OpenSeason>,
+) -> Option<String> {
+    if let Some(season) = open_season {
+        season.write_rows(player, teams);
+    }
+    if let Some(team_id) = player.team_id.as_deref()
+        && let Some(team) = teams.iter_mut().find(|team| team.id == team_id)
+    {
+        team.remove_player_references(&player.id);
+    }
+    let contract_club = player.contract_club_id().map(str::to_string);
+    retire_player(player, current_date);
+    contract_club
 }
 
 fn retire_player(player: &mut Player, current_date: NaiveDate) {
@@ -126,14 +212,24 @@ fn waiting_for_league_end(competitions: &[League], club: &str) -> bool {
     })
 }
 
-pub fn apply_seasonal_aging(game: &mut Game, current_date: NaiveDate, season: u32) {
+fn clubs_waiting_for_league_end(game: &Game) -> HashSet<String> {
     let competitions = game.competitions_in_play();
-    let waiting: HashSet<String> = game
-        .teams
+    game.teams
         .iter()
         .filter(|team| waiting_for_league_end(competitions, &team.id))
         .map(|team| team.id.clone())
-        .collect();
+        .collect()
+}
+
+pub fn apply_seasonal_aging(game: &mut Game, current_date: NaiveDate, season: u32, at: RunAt) {
+    let open_season = (at == RunAt::MidSeason).then(|| OpenSeason::of(game));
+    let waiting = clubs_waiting_for_league_end(game);
+    // A season end stages its World Cup after this, from the players who are left.
+    let at_a_world_cup = match at {
+        RunAt::SeasonEnd => HashSet::new(),
+        RunAt::MidSeason => players_at_a_world_cup(game),
+    };
+    let earlier = rows_since_the_last_run(game);
     let world_seed = game.seed;
     // Each retiree and the club he was under contract to, for the agreements his career ends.
     let mut retirees: Vec<(usize, Option<String>)> = Vec::new();
@@ -153,33 +249,106 @@ pub fn apply_seasonal_aging(game: &mut Game, current_date: NaiveDate, season: u3
         let already_waited = player.season_stints.retirement_deferred;
         player.season_stints.retirement_deferred = age >= FIRST_RETIREMENT_AGE
             && !already_waited
-            && playing_club.is_some_and(|club| waiting.contains(club));
+            && (playing_club.is_some_and(|club| waiting.contains(club))
+                || at_a_world_cup.contains(&player.id));
         if player.season_stints.retirement_deferred {
             continue;
         }
-        if should_retire(player, age, current_date, season) {
-            if let Some(team_id) = player.team_id.clone()
-                && let Some(team) = game.teams.iter_mut().find(|team| team.id == team_id)
-            {
-                team.remove_player_references(&player.id);
-            }
-            retirees.push((index, player.contract_club_id().map(str::to_string)));
-            retire_player(player, current_date);
+        let figures = YearsFigures::of(player, earlier.as_ref());
+        if should_retire(player, &figures, age, current_date, season) {
+            let contract_club =
+                retire_from_the_game(player, &mut game.teams, current_date, open_season.as_ref());
+            retirees.push((index, contract_club));
         }
     }
     cancel_retirees_agreements(game, &retirees, &iso(current_date));
     crate::retirees::archive_retired_players(game, &iso(current_date), season);
 }
 
+/// Decides the retirements the last yearly run put off because the player's league was still being
+/// played, for those whose league has ended. The roll and the season are that run's. A player
+/// picked for a World Cup that is still to finish waits for the next review, and so does one who
+/// has left his club since.
+pub(crate) fn hold_put_off_reviews(game: &mut Game, current_date: NaiveDate, at: RunAt) {
+    let put_off = |player: &Player| player.season_stints.retirement_deferred;
+    let Some(season) = game.world_year.season else {
+        return;
+    };
+    if !game.players.iter().any(put_off) {
+        return;
+    }
+    let waiting = clubs_waiting_for_league_end(game);
+    let at_a_world_cup = players_at_a_world_cup(game);
+    let earlier = rows_behind_a_put_off_review(game);
+    let open_season = (at == RunAt::MidSeason).then(|| OpenSeason::of(game));
+    let is_due = |player: &Player| {
+        let finished = |club: &String| !waiting.contains(club);
+        put_off(player)
+            && player.team_id.as_ref().is_some_and(finished)
+            && !at_a_world_cup.contains(&player.id)
+    };
+    let mut retirees: Vec<(usize, Option<String>)> = Vec::new();
+    for (index, player) in game.players.iter_mut().enumerate() {
+        if !is_due(player) {
+            continue;
+        }
+        player.season_stints.retirement_deferred = false;
+        let age = domain::age::age_on_or_unknown(current_date, &player.date_of_birth);
+        let figures = YearsFigures::of(player, earlier.as_ref());
+        if should_retire(player, &figures, age, current_date, season) {
+            let contract_club =
+                retire_from_the_game(player, &mut game.teams, current_date, open_season.as_ref());
+            retirees.push((index, contract_club));
+        }
+    }
+    if retirees.is_empty() {
+        return;
+    }
+    let today = iso(current_date);
+    cancel_retirees_agreements(game, &retirees, &today);
+    crate::retirees::archive_retired_players(game, &today, season);
+    // The yearly run has already turned its own retirees into coaches and scouts.
+    crate::end_of_season::offer_the_days_retirees(game);
+}
+
+/// The players in a squad for World Cup finals with matches still to come.
+fn players_at_a_world_cup(game: &Game) -> HashSet<String> {
+    let to_come = |cup: &League| {
+        cup.fixtures
+            .iter()
+            .any(|fixture| fixture.status == FixtureStatus::Scheduled)
+    };
+    let nations: HashSet<&str> = game
+        .competitions
+        .iter()
+        .filter(|cup| crate::world_cup::is_world_cup_finals(cup) && to_come(cup))
+        .flat_map(|cup| &cup.participant_ids)
+        .map(String::as_str)
+        .collect();
+    game.national_teams
+        .iter()
+        .filter(|team| nations.contains(team.id.as_str()))
+        .flat_map(|team| team.squad_player_ids.iter().cloned())
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{apply_seasonal_aging, retirement_chance, should_retire};
+    use super::{RunAt, YearsFigures, hold_put_off_reviews};
     use crate::clock::GameClock;
     use crate::game::Game;
     use chrono::{NaiveDate, TimeZone, Utc};
     use domain::manager::Manager;
-    use domain::player::{Player, PlayerAttributes, PlayerSeasonStats, Position};
+    use domain::player::{CareerEntry, Player, PlayerAttributes, PlayerSeasonStats, Position};
     use domain::team::Team;
+
+    fn apply_seasonal_aging(game: &mut Game, on: NaiveDate, season: u32) {
+        super::apply_seasonal_aging(game, on, season, RunAt::SeasonEnd);
+    }
+
+    fn retirement_chance(player: &Player, age: i32, on: NaiveDate) -> u32 {
+        super::retirement_chance(player, &YearsFigures::of(player, None), age, on)
+    }
 
     fn make_player(id: &str, dob: &str) -> Player {
         let mut player = Player::new(
@@ -268,7 +437,14 @@ mod tests {
         };
 
         let age = domain::age::age_on_or_unknown(current_date, &player.date_of_birth);
-        assert!(should_retire(&player, age, current_date, 1));
+        let figures = YearsFigures::of(&player, None);
+        assert!(super::should_retire(
+            &player,
+            &figures,
+            age,
+            current_date,
+            1
+        ));
     }
 
     #[test]
@@ -455,6 +631,183 @@ mod tests {
             ),
             (32, 24)
         );
+    }
+
+    fn career_row(
+        season: u32,
+        began_on: &str,
+        appearances: u32,
+        rating: Option<f32>,
+    ) -> CareerEntry {
+        CareerEntry {
+            season,
+            team_id: "team1".to_string(),
+            appearances,
+            season_began_on: Some(began_on.to_string()),
+            average_rating: rating,
+            ..CareerEntry::default()
+        }
+    }
+
+    /// A game whose last yearly run was on `run_on`, and whose season ended on 23 February 2027
+    /// with rows for the matches since 15 May 2026.
+    fn game_since(player: Player, run_on: &str) -> Game {
+        let mut game = make_game(vec![player]);
+        game.last_season_rollover_on = Some(run_on.to_string());
+        game.world_year = crate::end_of_season::WorldYear {
+            season: Some(2025),
+            last_rollover_on: Some("2027-02-23".to_string()),
+            rollover_before_on: Some("2026-05-15".to_string()),
+            last_rollover_season: Some(2026),
+            known: true,
+            ..Default::default()
+        };
+        game
+    }
+
+    /// Given a veteran with 30 matches before a season end that did not run the yearly work, 3
+    ///       since, and 20 the year before
+    /// When the year's figures are read at the next run
+    /// Then he has 33, rated by the match over both parts.
+    #[test]
+    fn a_year_cut_by_a_season_end_counts_the_matches_on_both_sides_of_it() {
+        let mut veteran = contracted_veteran("mover");
+        veteran.stats.appearances = 3;
+        veteran.stats.avg_rating = 6.0;
+        veteran.career = vec![
+            career_row(2025, "2025-05-15", 20, Some(6.0)),
+            career_row(2026, "2026-05-15", 30, Some(7.1)),
+        ];
+        let game = game_since(veteran, "2026-05-15");
+
+        let year = YearsFigures::of(
+            &game.players[0],
+            crate::end_of_season::rows_since_the_last_run(&game).as_ref(),
+        );
+
+        assert_eq!(year.appearances, 33);
+        assert!((year.avg_rating - 7.0).abs() < 0.001, "{}", year.avg_rating);
+    }
+
+    /// Given a veteran whose season ended on the day of the last yearly run
+    /// When the year's figures are read at the next run
+    /// Then they are this season's alone: that season end closed the year before.
+    #[test]
+    fn a_manager_who_stays_has_his_players_judged_on_the_season_alone() {
+        let mut veteran = contracted_veteran("stayer");
+        veteran.stats.appearances = 3;
+        veteran.career = vec![career_row(2026, "2026-05-15", 30, Some(7.0))];
+        let game = game_since(veteran, "2027-02-23");
+
+        assert!(crate::end_of_season::rows_since_the_last_run(&game).is_none());
+    }
+
+    /// Given two veterans whose review was put off, one with 30 matches before the season end
+    ///       that put it off and one with none, and 3 each since
+    /// When their year is read for the review
+    /// Then only the second is short of ten matches.
+    #[test]
+    fn a_put_off_review_counts_the_matches_before_the_rollover() {
+        let appearances_in = |rows: Vec<CareerEntry>| {
+            let mut veteran = contracted_veteran("waiting");
+            veteran.stats.appearances = 3;
+            veteran.career = rows;
+            let game = game_since(veteran, "2027-02-23");
+            let earlier = crate::end_of_season::rows_behind_a_put_off_review(&game);
+            YearsFigures::of(&game.players[0], earlier.as_ref()).appearances
+        };
+
+        assert_eq!(
+            (
+                appearances_in(vec![career_row(2026, "2026-05-15", 30, None)]),
+                appearances_in(vec![]),
+            ),
+            (33, 3)
+        );
+    }
+
+    /// A player who is sure to retire at his next review, with 3 matches and a goal since the last
+    /// season end, whose review was put off on 23 February 2027.
+    fn waiting_veteran(id: &str) -> Player {
+        let mut player = make_player(id, "1988-01-01");
+        player.season_stints.retirement_deferred = true;
+        player.stats.appearances = 3;
+        player.stats.goals = 1;
+        player
+    }
+
+    fn hold_reviews_in_april(game: &mut Game) {
+        game.clock.current_date = Utc.with_ymd_and_hms(2027, 4, 20, 12, 0, 0).unwrap();
+        let today = NaiveDate::from_ymd_opt(2027, 4, 20).unwrap();
+        hold_put_off_reviews(game, today, RunAt::MidSeason);
+    }
+
+    fn ids(game: &Game) -> Vec<&str> {
+        game.players.iter().map(|p| p.id.as_str()).collect()
+    }
+
+    /// Given a player whose review was put off and whose club has no league left to play, one with
+    ///       no review owed, and one who has left his club since
+    /// When the put-off reviews are held
+    /// Then only the first has retired, under the season of the run that put it off.
+    #[test]
+    fn a_put_off_review_is_held_once_the_league_has_ended() {
+        let mut game = game_since(waiting_veteran("waiting"), "2027-02-23");
+        game.players.push(make_player("playing", "1988-01-01"));
+        let mut released = waiting_veteran("released");
+        released.team_id = None;
+        game.players.push(released);
+
+        hold_reviews_in_april(&mut game);
+
+        assert_eq!(ids(&game), ["playing", "released"]);
+        let retired = &game.retired_players[0];
+        assert_eq!(
+            (retired.retired_season, retired.retired_on.as_str()),
+            (2025, "2027-04-20")
+        );
+    }
+
+    /// Given a player who retires in the middle of the season with 3 matches and a goal in it
+    /// When his put-off review is held
+    /// Then his career ends with a row for them, and he is on the market as a manager.
+    #[test]
+    fn a_player_who_retires_mid_season_keeps_the_matches_of_that_season() {
+        let mut game = game_since(waiting_veteran("waiting"), "2027-02-23");
+
+        hold_reviews_in_april(&mut game);
+
+        let last = game.retired_players[0].career.last().expect("a last row");
+        assert_eq!((last.appearances, last.goals), (3, 1));
+        assert_eq!(last.season_began_on.as_deref(), Some("2027-02-23"));
+        assert!(game.managers.iter().any(|m| m.id == "mgr_retired_waiting"));
+    }
+
+    /// Given a player whose league has ended, picked for a World Cup that is still to be played
+    /// When the put-off reviews are held
+    /// Then he is still in the game, and his review is still owed.
+    #[test]
+    fn a_player_picked_for_a_world_cup_is_not_reviewed_before_it() {
+        let mut game = game_since(waiting_veteran("star"), "2027-02-23");
+        let mut nation =
+            domain::national_team::NationalTeam::new("nt".into(), "nt".into(), "NT".into(), None);
+        nation.squad_player_ids.push("star".to_string());
+        game.national_teams.push(nation);
+        let mut cup = crate::schedule::generate_league(
+            "World Cup",
+            2027,
+            &["nt".into(), "other".into()],
+            game.clock.get_date(),
+        );
+        cup.id = "world-cup-2027".to_string();
+        cup.kind = domain::league::CompetitionType::InternationalNation;
+        cup.scope = domain::league::CompetitionScope::International;
+        game.competitions.push(cup);
+
+        hold_reviews_in_april(&mut game);
+
+        assert_eq!(ids(&game), ["star"]);
+        assert!(game.players[0].season_stints.retirement_deferred);
     }
 
     /// Given a 34-year-old whose contract ended on 1 May

@@ -8,10 +8,27 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{club_league_table, rollover_division, season_tables};
+use super::{
+    club_league_table, is_season_complete, rollover_division, season_tables, staff_market,
+};
 use crate::game::Game;
-use domain::league::League;
+use domain::date::Day;
+use domain::league::{FixtureStatus, League};
 use domain::player::CareerEntry;
+
+/// How far from twelve months after the last run another country's season end may fall and still
+/// run the yearly work, in days. Seasons end on slightly different days each year.
+const SLACK_DAYS: i64 = 30;
+/// Twelve months, for the comparison with [`SLACK_DAYS`].
+const DAYS_IN_A_YEAR: i64 = 365;
+
+/// Whether the yearly work comes with a season end, which has just written what every player did to
+/// his career, or on a day of its own while the figures are still counting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RunAt {
+    SeasonEnd,
+    MidSeason,
+}
 
 /// The yearly work's record. Persistence is `game_meta.world_year_json`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -76,10 +93,182 @@ pub(super) fn note_rollover(game: &mut Game, season: u32) {
     year.known = true;
 }
 
-/// Records a run of the yearly work under `season`.
-pub(super) fn note_yearly_run(game: &mut Game, season: u32, decided_by: Option<String>) {
+/// The world's yearly work: the one place it happens, on `date`, under `season`.
+///
+/// Every player grows by a year, and those due retire. A retirement waits for the league the
+/// player is in to finish, for at most one run. Staff age out here too. Several players can leave
+/// one club at once, so every AI club rebuilds immediately. The youth intake comes after that, so
+/// a club cannot promote a fifteen-year-old on the day he joins. The market values come last, from
+/// the rating and the age each player goes on with.
+///
+/// `season` must be one no other run has had: retirements are rolled by it, and the intake's
+/// letter is sent once for it. `season_due_at_rollover` and the day loop both give the next one.
+pub fn run_the_worlds_year(game: &mut Game, date: chrono::NaiveDate, season: u32, at: RunAt) {
+    crate::aging::apply_seasonal_aging(game, date, season, at);
+    crate::staff_retirement::apply_staff_retirement(game, date);
+    crate::ai_staff_hiring::hire_for_every_ai_club(game);
+    game.last_season_rollover_on = Some(date.format("%Y-%m-%d").to_string());
+    crate::ai_contracts::plan_every_ai_squad(game);
+    crate::youth_intake::apply_youth_intake(game, date, season);
+    crate::contracts::refresh_market_values(game);
     game.world_year.season = Some(season);
-    game.world_year.decided_by = decided_by;
+}
+
+/// The season the yearly work runs under at a season end that finishes `finished_season`, or
+/// `None` when it is not due.
+///
+/// It is due at every season end of the country that decided the last run, however many days
+/// apart they fall, so a manager who stays has it once a season. Another country's season end runs
+/// it only when a year has gone by, give or take [`SLACK_DAYS`], and that country decides from
+/// then on.
+pub(super) fn season_due_at_rollover(game: &Game, finished_season: u32) -> Option<u32> {
+    let year = &game.world_year;
+    let due = !year.known
+        || country_still_decides(game)
+        || game.clock.today().days_since(last_turn(game)) >= DAYS_IN_A_YEAR - SLACK_DAYS;
+    due.then(|| match year.season {
+        Some(last) => finished_season.max(last.saturating_add(1)),
+        None => finished_season,
+    })
+}
+
+/// Whether the user's season end is still that of the country that decided the last run.
+fn country_still_decides(game: &Game) -> bool {
+    let decided_by = &game.world_year.decided_by;
+    decided_by.is_some() && *decided_by == deciding_country(game)
+}
+
+/// The day the world's year last turned: the last run, or the career's first day.
+fn last_turn(game: &Game) -> Day {
+    game.last_season_rollover_on
+        .as_deref()
+        .and_then(Day::parse_lenient)
+        .unwrap_or_else(|| first_day(game))
+}
+
+fn first_day(game: &Game) -> Day {
+    game.clock.start_date.date_naive().into()
+}
+
+fn anniversary(game: &Game) -> Option<Day> {
+    last_turn(game).checked_add_months(12)
+}
+
+/// Runs the yearly work on its anniversary for a manager who has moved to a country whose season
+/// ends at another time of year. Called at the end of each day; does nothing on all but one a year.
+pub(crate) fn turn_on_the_anniversary(game: &mut Game) {
+    if !is_due_on_the_anniversary(game) {
+        return;
+    }
+    let season = match game.world_year.season {
+        Some(last) => last.saturating_add(1),
+        None => u32::try_from(first_day(game).year()).unwrap_or_default(),
+    };
+    let today = game.clock.current_date.date_naive();
+    run_the_worlds_year(game, today, season, RunAt::MidSeason);
+    game.world_year.decided_by = None;
+    staff_market::renew_candidates(game, season);
+    // The day's own check of the squads has already run.
+    crate::squad_floor::warn_users_club_after_the_rollover(game);
+}
+
+fn is_due_on_the_anniversary(game: &Game) -> bool {
+    let today = game.clock.today();
+    let Some(anniversary) = anniversary(game) else {
+        return false;
+    };
+    if !game.world_year.known || today < anniversary || country_still_decides(game) {
+        return false;
+    }
+    let waits_until = anniversary.checked_add_days(SLACK_DAYS);
+    let season_ends_soon = is_season_complete(game)
+        || last_match_to_come(game).is_some_and(|last| Some(last) <= waits_until);
+    !(season_ends_soon && Some(today) <= waits_until)
+}
+
+/// The day of the last match the deciding country's leagues still have to play.
+fn last_match_to_come(game: &Game) -> Option<Day> {
+    last_league_day(game, |status| *status == FixtureStatus::Scheduled)
+}
+
+fn last_league_day(game: &Game, counts: impl Fn(&FixtureStatus) -> bool) -> Option<Day> {
+    let country = deciding_country(game)?;
+    game.competitions_in_play()
+        .iter()
+        .filter(|table| crate::world::ladder::is_ladder_table(table))
+        .filter(|table| country_of(table) == country)
+        .flat_map(|table| &table.fixtures)
+        .filter(|fixture| fixture.counts_for_league_standings() && counts(&fixture.status))
+        .filter_map(|fixture| Day::parse_lenient(&fixture.date))
+        .max()
+}
+
+/// The day the yearly work is expected to run next, for whoever has to act or warn before it.
+///
+/// While the country that decided the last run still decides, and before a career's first run, it
+/// is the last league match of that country's season: the season end comes the day after it, or
+/// later if the user waits. Otherwise it is twelve months after the last run, or the season end of
+/// the country the manager is in now when that falls within 30 days of it.
+///
+/// It is an estimate, so ask again each day rather than keep it. A postponed match moves it by
+/// days. A move to another country before then replaces the season end by the anniversary or the
+/// other way round, which is up to about a month either way; and a manager who moves in a career's
+/// first season waits for twelve months from its first day, which can be up to three months later
+/// than the season end it replaces. It is in the past between the last match and the season end.
+/// `None` only when there is no such day in the calendar.
+pub fn expected_yearly_run(game: &Game) -> Option<Day> {
+    let anniversary = anniversary(game)?;
+    let Some(season_end) = last_league_day(game, |_| true) else {
+        return Some(anniversary);
+    };
+    let season_end_runs_it = !game.world_year.known
+        || country_still_decides(game)
+        || season_end.days_since(anniversary).abs() <= SLACK_DAYS;
+    Some(if season_end_runs_it {
+        season_end
+    } else {
+        anniversary
+    })
+}
+
+/// The rows the last season end wrote: matches a player's retirement is judged on beyond this
+/// season's figures.
+pub(crate) struct EarlierRows {
+    season: u32,
+    began_on: Option<String>,
+}
+
+impl EarlierRows {
+    pub(crate) fn include(&self, row: &CareerEntry) -> bool {
+        row.season == self.season && row.season_began_on == self.began_on
+    }
+}
+
+/// The rows of a season end that has come since the yearly work last ran. The season's figures
+/// began again there, so on their own they are only part of the year's. `None` when both fell on
+/// one day, as they always do for a manager who stays.
+pub(crate) fn rows_since_the_last_run(game: &Game) -> Option<EarlierRows> {
+    let since_the_run = game.world_year.last_rollover_on > game.last_season_rollover_on;
+    (game.world_year.known && since_the_run)
+        .then(|| rows_of_the_last_rollover(game))
+        .flatten()
+}
+
+/// The rows of the season a put-off review looks back on, when that season's figures were cleared
+/// at the season end that put it off. `None` when the anniversary put it off: the season went on.
+pub(crate) fn rows_behind_a_put_off_review(game: &Game) -> Option<EarlierRows> {
+    let cleared_since = game.world_year.last_rollover_on >= game.last_season_rollover_on;
+    (game.world_year.known && cleared_since)
+        .then(|| rows_of_the_last_rollover(game))
+        .flatten()
+}
+
+fn rows_of_the_last_rollover(game: &Game) -> Option<EarlierRows> {
+    let year = &game.world_year;
+    year.last_rollover_season.map(|season| EarlierRows {
+        season,
+        began_on: year.rollover_before_on.clone(),
+    })
 }
 
 /// Works the record out for a save from before it was kept, from what the save does hold. The same
@@ -155,4 +344,346 @@ fn newest_career_row(game: &Game) -> Option<&CareerEntry> {
         .iter()
         .flat_map(|player| &player.career)
         .max_by_key(stamp)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::end_of_season::process_end_of_season;
+    use crate::test_support::{club_in_442, game_with_user_at_user, natural_eleven};
+    use domain::league::MatchResult;
+    use domain::player::{PlayerAttributes, SquadRole};
+
+    const CLUBS: [&str; 4] = ["eng", "eng-rival", "user", "bra-rival"];
+
+    fn day(year: i32, month: u32, day: u32) -> Day {
+        Day::from_ymd(year, month, day).unwrap()
+    }
+
+    /// A league of two clubs in `country` whose two matches are a week apart, the last on `last`.
+    fn league(country: &str, season: u32, clubs: [&str; 2], last: Day) -> League {
+        let clubs = clubs.map(str::to_string);
+        let mut league = crate::schedule::generate_league(country, season, &clubs, last.midnight());
+        league.country_id = Some(country.into());
+        let rounds = league.fixtures.len() as i64;
+        for (round, fixture) in league.fixtures.iter_mut().enumerate() {
+            fixture.date = last.add_days(7 * (round as i64 + 1 - rounds)).to_iso();
+        }
+        league
+    }
+
+    fn play_out(league: &mut League) {
+        for fixture in &mut league.fixtures {
+            fixture.status = FixtureStatus::Completed;
+            fixture.result = Some(MatchResult {
+                home_goals: 1,
+                report: Some(Default::default()),
+                ..Default::default()
+            });
+        }
+        for standing in &mut league.standings {
+            standing.record_result(1, 0);
+            standing.record_result(0, 1);
+        }
+    }
+
+    /// The user's club "user" is Brazilian and "eng" English, each with a rival and an eleven. The
+    /// yearly work last ran on 18 April 2027, at the English season end.
+    fn a_manager_who_moved_to_brazil(brazil_ends: Day) -> Game {
+        let mut players: Vec<_> = CLUBS
+            .iter()
+            .flat_map(|club| natural_eleven(club, club, 60))
+            .collect();
+        for player in &mut players {
+            // Of an age to grow, with room to.
+            player.date_of_birth = "2008-01-01".into();
+            player.potential = 85;
+        }
+        let mut game = game_with_user_at_user(CLUBS.map(club_in_442).to_vec(), players);
+        for team in &mut game.teams {
+            team.wage_budget = 1_000_000;
+        }
+        game.competitions = vec![
+            league("ENG", 2027, ["eng", "eng-rival"], day(2028, 4, 17)),
+            league("BR", 2027, ["user", "bra-rival"], brazil_ends),
+        ];
+        game.last_season_rollover_on = Some("2027-04-18".into());
+        game.world_year = WorldYear {
+            decided_by: Some("ENG".into()),
+            season: Some(2026),
+            last_rollover_on: Some("2027-04-18".into()),
+            rollover_before_on: None,
+            last_rollover_season: Some(2026),
+            known: true,
+        };
+        game
+    }
+
+    fn move_to(game: &mut Game, club: &str) {
+        game.manager.team_id = Some(club.into());
+        game.sync_user_manager_record();
+    }
+
+    fn on(game: &mut Game, today: Day) {
+        game.clock.current_date = today.noon().into();
+    }
+
+    fn youngsters_of(game: &Game, club: &str) -> usize {
+        game.players
+            .iter()
+            .filter(|player| player.team_id.as_deref() == Some(club))
+            .filter(|player| player.squad_role == SquadRole::Youth)
+            .count()
+    }
+
+    fn intake_letters(game: &Game) -> Vec<&str> {
+        game.messages
+            .iter()
+            .map(|message| message.id.as_str())
+            .filter(|id| id.starts_with("youth_intake_"))
+            .collect()
+    }
+
+    /// The attributes of the players the world began with.
+    fn attributes(game: &Game) -> Vec<PlayerAttributes> {
+        let from_the_start = |id: &str| CLUBS.iter().any(|club| id.starts_with(club));
+        game.players
+            .iter()
+            .filter(|player| from_the_start(&player.id))
+            .map(|player| player.attributes.clone())
+            .collect()
+    }
+
+    /// Given England decided the last run and its season ends 343 days later
+    /// When the season end asks
+    /// Then the yearly work is due, under the season that ended.
+    #[test]
+    fn a_manager_who_stays_has_the_yearly_work_at_every_season_end() {
+        let mut game = a_manager_who_moved_to_brazil(day(2028, 2, 22));
+        move_to(&mut game, "eng");
+        on(&mut game, day(2028, 3, 26));
+
+        assert_eq!(season_due_at_rollover(&game, 2027), Some(2027));
+    }
+
+    /// Given England decided the last run, 200 days ago, and a manager still there
+    /// When a season end asks
+    /// Then it is due: a stay is counted in seasons and never in days.
+    #[test]
+    fn a_short_season_still_turns_the_year_for_a_manager_who_stays() {
+        let mut game = a_manager_who_moved_to_brazil(day(2028, 2, 22));
+        move_to(&mut game, "eng");
+        on(&mut game, day(2027, 11, 4));
+
+        assert_eq!(season_due_at_rollover(&game, 2027), Some(2027));
+    }
+
+    /// Given a yearly run on 18 April 2027 in England and a manager now in Brazil
+    /// When Brazil's season ends on 22 February 2028
+    /// Then no player develops, no academy takes anyone in and the date stands.
+    #[test]
+    fn a_season_end_ten_months_after_a_move_leaves_the_worlds_year_alone() {
+        let mut game = a_manager_who_moved_to_brazil(day(2028, 2, 22));
+        play_out(&mut game.competitions[1]);
+        on(&mut game, day(2028, 2, 23));
+        let before = attributes(&game);
+
+        process_end_of_season(&mut game);
+
+        assert_eq!(attributes(&game), before);
+        assert!(CLUBS.iter().all(|club| youngsters_of(&game, club) == 0));
+        assert_eq!(game.last_season_rollover_on.as_deref(), Some("2027-04-18"));
+        assert_eq!(last_rollover_on(&game), Some("2028-02-23"));
+        assert_eq!(game.world_year.decided_by.as_deref(), Some("ENG"));
+    }
+
+    /// Given a yearly run on 18 April 2027 in England and a manager now in Brazil
+    /// When 17 and then 18 April 2028 end
+    /// Then nothing happens on the first day, and on the second players develop and every club
+    ///      takes youngsters in, under the next season.
+    #[test]
+    fn the_worlds_year_turns_on_its_anniversary_after_a_move() {
+        let mut game = a_manager_who_moved_to_brazil(day(2028, 12, 1));
+        let before = attributes(&game);
+        on(&mut game, day(2028, 4, 17));
+        turn_on_the_anniversary(&mut game);
+        assert_eq!(attributes(&game), before);
+
+        on(&mut game, day(2028, 4, 18));
+        turn_on_the_anniversary(&mut game);
+
+        assert_ne!(attributes(&game), before);
+        assert!(CLUBS.iter().all(|club| youngsters_of(&game, club) > 0));
+        assert_eq!(intake_letters(&game), ["youth_intake_user_2027"]);
+        assert_eq!(game.last_season_rollover_on.as_deref(), Some("2028-04-18"));
+        assert_eq!(game.world_year.season, Some(2027));
+        assert_eq!(game.world_year.decided_by, None);
+        assert_eq!(last_rollover_on(&game), Some("2027-04-18"));
+    }
+
+    /// Given the yearly work has just run on its anniversary
+    /// When the following days end
+    /// Then it does not run again.
+    #[test]
+    fn the_anniversary_turns_the_year_once() {
+        let mut game = a_manager_who_moved_to_brazil(day(2028, 12, 1));
+        on(&mut game, day(2028, 4, 18));
+        turn_on_the_anniversary(&mut game);
+        let after = attributes(&game);
+
+        for later in [19, 20, 30] {
+            on(&mut game, day(2028, 4, later));
+            turn_on_the_anniversary(&mut game);
+        }
+
+        assert_eq!(attributes(&game), after);
+        assert_eq!(intake_letters(&game).len(), 1);
+    }
+
+    /// Given a move to a league whose last match is 20 days after the anniversary
+    /// When the days pass until its season has ended
+    /// Then the day loop leaves the year alone, and that season end turns it and decides from then.
+    #[test]
+    fn a_neighbouring_season_end_takes_the_worlds_year_over() {
+        let mut game = a_manager_who_moved_to_brazil(day(2028, 5, 8));
+        for today in [day(2028, 4, 18), day(2028, 5, 7)] {
+            on(&mut game, today);
+            turn_on_the_anniversary(&mut game);
+        }
+        play_out(&mut game.competitions[1]);
+        on(&mut game, day(2028, 5, 9));
+        turn_on_the_anniversary(&mut game);
+        assert_eq!(game.last_season_rollover_on.as_deref(), Some("2027-04-18"));
+
+        process_end_of_season(&mut game);
+
+        assert_eq!(game.last_season_rollover_on.as_deref(), Some("2028-05-09"));
+        assert_eq!(game.world_year.decided_by.as_deref(), Some("BR"));
+    }
+
+    /// Given a season that has ended 20 days after the anniversary, and a user who plays on
+    /// When 31 days have passed since the anniversary
+    /// Then the year turns without waiting any longer.
+    #[test]
+    fn the_year_waits_a_month_for_a_season_end_and_no_longer() {
+        let mut game = a_manager_who_moved_to_brazil(day(2028, 5, 8));
+        play_out(&mut game.competitions[1]);
+        on(&mut game, day(2028, 5, 18));
+        turn_on_the_anniversary(&mut game);
+        assert_eq!(game.last_season_rollover_on.as_deref(), Some("2027-04-18"));
+
+        on(&mut game, day(2028, 5, 19));
+        turn_on_the_anniversary(&mut game);
+
+        assert_eq!(game.last_season_rollover_on.as_deref(), Some("2028-05-19"));
+    }
+
+    /// Given England decided the last run and its season is long past the anniversary
+    /// When a day ends
+    /// Then nothing runs: the season end of a manager who stays is the only one that turns it.
+    #[test]
+    fn a_late_season_end_does_not_turn_the_year_in_the_day_loop_for_a_manager_who_stays() {
+        let mut game = a_manager_who_moved_to_brazil(day(2028, 12, 1));
+        move_to(&mut game, "eng");
+        game.competitions[0] = league("ENG", 2027, ["eng", "eng-rival"], day(2028, 7, 1));
+        on(&mut game, day(2028, 6, 1));
+
+        turn_on_the_anniversary(&mut game);
+
+        assert_eq!(game.last_season_rollover_on.as_deref(), Some("2027-04-18"));
+    }
+
+    /// Given the year turned on its anniversary and a manager back in England two days later
+    /// When England's season ends
+    /// Then it is not due again.
+    #[test]
+    fn coming_home_just_after_the_anniversary_does_not_turn_the_year_twice() {
+        let mut game = a_manager_who_moved_to_brazil(day(2028, 12, 1));
+        on(&mut game, day(2028, 4, 18));
+        turn_on_the_anniversary(&mut game);
+        move_to(&mut game, "eng");
+        on(&mut game, day(2028, 4, 20));
+
+        assert_eq!(season_due_at_rollover(&game, 2027), None);
+    }
+
+    /// Given the year turned under 2027 on its anniversary, and a season labelled 2027 that ends
+    ///       a year later
+    /// When that season end asks
+    /// Then the run is under 2028: no two share a season.
+    #[test]
+    fn each_yearly_run_has_a_season_label_of_its_own() {
+        let mut game = a_manager_who_moved_to_brazil(day(2028, 12, 1));
+        on(&mut game, day(2028, 4, 18));
+        turn_on_the_anniversary(&mut game);
+        assert_eq!(game.world_year.season, Some(2027));
+        on(&mut game, day(2029, 4, 18));
+
+        assert_eq!(season_due_at_rollover(&game, 2027), Some(2028));
+    }
+
+    /// Given a manager sacked in England, whose last club's league still decides
+    /// When that league ends
+    /// Then the yearly work is due.
+    #[test]
+    fn a_manager_without_a_club_turns_the_year_with_the_league_he_follows() {
+        let mut game = a_manager_who_moved_to_brazil(day(2028, 12, 1));
+        game.manager.career_history = vec![domain::manager::ManagerCareerEntry::open(
+            "eng".into(),
+            "eng".into(),
+            "2026-09-01".into(),
+        )];
+        game.manager.fire("2028-02-01");
+        on(&mut game, day(2028, 3, 1));
+
+        assert_eq!(season_due_at_rollover(&game, 2027), Some(2027));
+    }
+
+    /// Given a game whose record was never started
+    /// When days pass and a season ends
+    /// Then no day turns the year and every season end does.
+    #[test]
+    fn a_game_without_a_record_turns_the_year_at_every_season_end() {
+        let mut game = a_manager_who_moved_to_brazil(day(2028, 12, 1));
+        game.world_year = WorldYear::default();
+        on(&mut game, day(2028, 6, 1));
+
+        turn_on_the_anniversary(&mut game);
+
+        assert_eq!(game.last_season_rollover_on.as_deref(), Some("2027-04-18"));
+        assert_eq!(season_due_at_rollover(&game, 2027), Some(2027));
+    }
+
+    /// Given England decided the last run and the manager is still there
+    /// When the next run is asked for
+    /// Then it is the last match of England's season, also in a career's first season.
+    #[test]
+    fn a_manager_who_stays_can_expect_the_yearly_work_at_the_end_of_the_season() {
+        let mut game = a_manager_who_moved_to_brazil(day(2028, 2, 22));
+        move_to(&mut game, "eng");
+        on(&mut game, day(2027, 9, 1));
+        assert_eq!(expected_yearly_run(&game), Some(day(2028, 4, 17)));
+
+        game.last_season_rollover_on = None;
+        open_world_year(&mut game);
+
+        assert_eq!(expected_yearly_run(&game), Some(day(2028, 4, 17)));
+    }
+
+    /// Given a manager who has moved to a league that ends ten months after the last run, and one
+    ///       that ends 20 days after its anniversary
+    /// When the next run is asked for
+    /// Then it is the anniversary for the first and the season's last match for the second.
+    #[test]
+    fn a_manager_who_moved_can_expect_it_a_year_after_the_last_or_at_a_season_end_near_it() {
+        for (brazil_ends, expected) in [
+            (day(2028, 2, 22), day(2028, 4, 18)),
+            (day(2028, 5, 8), day(2028, 5, 8)),
+        ] {
+            let mut game = a_manager_who_moved_to_brazil(brazil_ends);
+            on(&mut game, day(2027, 9, 1));
+
+            assert_eq!(expected_yearly_run(&game), Some(expected));
+        }
+    }
 }

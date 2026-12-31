@@ -541,14 +541,19 @@ mod tests {
     }
 
     /// Given an AI club with no seniors to spare and nothing on the market, when
-    /// the season end's squad turnover runs, then the youngsters it takes in are
+    /// the world's yearly work runs, then the youngsters it takes in are
     /// still in its academy afterwards: a fifteen-year-old joins to be brought
     /// on, not to be promoted by the rebuild on the day he arrives.
     #[test]
     fn a_recruit_is_not_promoted_on_the_day_he_joins() {
         let before = world([0, 0, 0, 0], [0, 0, 0, 0]);
         let mut after = before.clone();
-        crate::end_of_season::apply_season_end_squad_turnover(&mut after, season_end(), SEASON);
+        crate::end_of_season::run_the_worlds_year(
+            &mut after,
+            season_end(),
+            SEASON,
+            crate::end_of_season::RunAt::SeasonEnd,
+        );
 
         let recruits = newcomers(&before, &after, "rival");
         assert_eq!(recruits.len(), MAX_INTAKE);

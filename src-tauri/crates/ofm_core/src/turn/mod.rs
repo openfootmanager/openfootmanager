@@ -219,6 +219,9 @@ fn process_day_common(game: &mut Game, today: &str) {
     crate::ai_manager_appointments::appoint_permanent_managers(game);
     crate::job_offers::check_job_offers(game);
     crate::inbox_archive::archive_on_the_first_of_the_month(game);
+    // Last: a year of growth and the retirements come after everything the day still asks of the
+    // players it began with.
+    crate::end_of_season::turn_on_the_anniversary(game);
 }
 
 /// Marks the start of a day, before any match of it is played: notes which knockout fixtures the

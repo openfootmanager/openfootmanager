@@ -1120,7 +1120,12 @@ mod tests {
         game.players[0].date_of_birth = "1980-01-01".to_string();
 
         let today = game.clock.current_date.date_naive();
-        crate::aging::apply_seasonal_aging(&mut game, today, 2025);
+        crate::aging::apply_seasonal_aging(
+            &mut game,
+            today,
+            2025,
+            crate::end_of_season::RunAt::SeasonEnd,
+        );
 
         let failures = registration_failures(&game);
         assert_eq!(failures.len(), 1);
@@ -1236,7 +1241,12 @@ mod tests {
         game.players[0].date_of_birth = "1980-01-01".to_string();
 
         let today = game.clock.current_date.date_naive();
-        crate::aging::apply_seasonal_aging(&mut game, today, 2025);
+        crate::aging::apply_seasonal_aging(
+            &mut game,
+            today,
+            2025,
+            crate::end_of_season::RunAt::SeasonEnd,
+        );
 
         assert_eq!(loan_cancellations(&game).len(), 1);
     }
