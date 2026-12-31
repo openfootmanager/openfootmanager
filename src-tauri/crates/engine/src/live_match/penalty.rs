@@ -3,7 +3,7 @@ use std::cmp::Reverse;
 use rand::{Rng, RngExt};
 
 use crate::event::{EventType, MatchEvent};
-use crate::shared::PlayerSnap;
+use crate::shared::{PlayerSnap, pick_penalty_taker};
 use crate::types::{PlayerData, Position, Side, Zone};
 
 use super::{
@@ -234,21 +234,6 @@ impl LiveMatchState {
         self.penalty_state.decided()
     }
 
-    /// The position a side picks its penalty taker from when it has no designated taker on
-    /// the pitch: a forward, else a midfielder, else a defender. Only a side with nobody but
-    /// its goalkeeper left asks for the goalkeeper; asking for a position nobody holds would
-    /// have picked from everyone, the goalkeeper included.
-    fn penalty_takers_position(&self, side: Side) -> Position {
-        [Position::Forward, Position::Midfielder, Position::Defender]
-            .into_iter()
-            .find(|position| {
-                self.team_ref(side).players.iter().any(|player| {
-                    player.position == *position && self.is_on_the_pitch(side, &player.id)
-                })
-            })
-            .unwrap_or(Position::Goalkeeper)
-    }
-
     pub(super) fn resolve_in_match_penalty<R: Rng>(
         &mut self,
         minute: u8,
@@ -268,7 +253,17 @@ impl LiveMatchState {
             .filter(|id| self.is_on_the_pitch(att_side, id));
         let taker = match designated {
             Some(id) => self.snap_player_by_id(&id, att_side),
-            None => self.snap_player(att_side, self.penalty_takers_position(att_side), rng),
+            None => pick_penalty_taker(
+                &self.team_ref(att_side).players,
+                &self.sent_off,
+                &[
+                    Position::Forward,
+                    Position::Midfielder,
+                    Position::Defender,
+                    Position::Goalkeeper,
+                ],
+                rng,
+            ),
         };
         let gk = self.snap_player(att_side.opposite(), Position::Goalkeeper, rng);
 
@@ -515,5 +510,20 @@ mod stand_in_tests {
             }
         }
         assert!((1..96).contains(&misses));
+    }
+
+    /// Given the only forward is standing in goal, when the live match picks a penalty taker,
+    /// then a midfielder takes the kick.
+    #[test]
+    fn a_lone_forward_in_goal_leaves_live_penalties_to_midfielders() {
+        let mut state = penalty_match(true);
+        state.away.players[1].position = Position::Forward;
+        state.test_send_off("a_fwd0");
+        state.test_send_off("a_fwd1");
+        let mut rng = StdRng::seed_from_u64(1773);
+        for minute in 1..=20 {
+            let kicks = state.resolve_in_match_penalty(minute, Side::Away, &mut rng);
+            assert!(kicks[0].player_id.as_deref().unwrap().starts_with("a_mid"));
+        }
     }
 }

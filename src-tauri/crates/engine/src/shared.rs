@@ -193,7 +193,7 @@ pub(crate) fn snap_from_squad<R: Rng>(
 }
 
 /// An empty outfield line can borrow anyone. In goal only the stand-in can cover.
-/// `excluded` keeps the shooter out of the draw for an assist.
+/// `excluded` keeps a shooter from assisting himself or a stand-in from taking a penalty.
 fn draw_available<'a, R: Rng>(
     players: &'a [PlayerData],
     sent_off: &std::collections::HashSet<String>,
@@ -235,6 +235,39 @@ pub(crate) fn goalkeeper_in_goal<'a>(
         .clone()
         .find(|player| player.position == Position::Goalkeeper)
         .or_else(|| on_pitch.next())
+}
+
+/// A stand-in still has his outfield position on the teamsheet. Leave him out
+/// both when finding the first available line and when drawing from it.
+pub(crate) fn pick_penalty_taker<R: Rng>(
+    players: &[PlayerData],
+    sent_off: &std::collections::HashSet<String>,
+    lines: &[Position],
+    rng: &mut R,
+) -> PlayerSnap {
+    let stand_in = goalkeeper_in_goal(players, sent_off)
+        .filter(|player| player.position != Position::Goalkeeper);
+    let excluded = stand_in.map(|player| player.id.as_str());
+    let preferred = lines.iter().copied().find(|line| {
+        players.iter().any(|player| {
+            player.position == *line
+                && !sent_off.contains(&player.id)
+                && Some(player.id.as_str()) != excluded
+        })
+    });
+    // The instant engine asks for a forward even with none left, so the
+    // draw then falls back to the whole side as it did before.
+    draw_available(
+        players,
+        sent_off,
+        preferred.unwrap_or(Position::Forward),
+        excluded,
+        rng,
+    )
+    .or(stand_in)
+    .or_else(|| players.first())
+    .map(PlayerSnap::from)
+    .unwrap_or_else(PlayerSnap::nobody)
 }
 
 /// How often a player of each outfield line takes a shot, against a forward's 1.0. Penalties and

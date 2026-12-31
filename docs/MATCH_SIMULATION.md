@@ -305,7 +305,7 @@ In live mode, player condition depletes each minute based on `fatigue_per_minute
 
 ### In-match penalties
 
-A penalty awarded during play is taken by the side's designated penalty taker while that player is on the pitch. Otherwise, or when the taker has been sent off or substituted off, it goes to a forward. With no forward left it goes to a midfielder, then a defender, and the goalkeeper takes it only when nobody else is left.
+In a live match, a penalty awarded during play is taken by the side's designated penalty taker while that player is on the pitch. Otherwise, or when the taker has been sent off or substituted off, it goes to a forward. With no forward left it goes to a midfielder, then a defender, and the goalkeeper takes it only when nobody else is left. The instant engine picks a forward or, if none is left, any available player. Both engines leave the stand-in out of the automatic draw while a teammate can take the kick.
 
 ### Penalty Shootout
 

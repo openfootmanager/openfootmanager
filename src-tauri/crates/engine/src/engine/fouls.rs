@@ -1,7 +1,7 @@
 use rand::{Rng, RngExt};
 
 use crate::event::{EventType, MatchEvent};
-use crate::shared::{PlayerSnap, TraitContext, trait_bonus};
+use crate::shared::{PlayerSnap, TraitContext, pick_penalty_taker, trait_bonus};
 use crate::types::{Position, Side, Zone};
 
 use super::MatchContext;
@@ -116,7 +116,12 @@ pub(super) fn resolve_penalty<R: Rng>(
     att_side: Side,
     rng: &mut R,
 ) {
-    let taker = snap_player(ctx, att_side, Position::Forward, rng);
+    let taker = pick_penalty_taker(
+        &ctx.team(att_side).players,
+        &ctx.sent_off,
+        &[Position::Forward],
+        rng,
+    );
     let gk = snap_player(ctx, att_side.opposite(), Position::Goalkeeper, rng);
 
     let shoot_skill = (taker.shooting as f64 + taker.decisions as f64) / 2.0;
@@ -169,5 +174,27 @@ mod tests {
             assert_eq!(short.away_score, regular.away_score, "kick {minute}");
         }
         assert!((1..90).contains(&regular.away_score));
+    }
+
+    /// Given a forward standing in goal, when his team wins penalties in an instant match,
+    /// then the other forwards take them.
+    #[test]
+    fn a_forward_in_goal_leaves_instant_penalties_to_the_other_forwards() {
+        let mut home = full_side("h");
+        home.players[0] = crate::test_support::player("stand_in", Position::Forward);
+        let away = full_side("a");
+        let config = MatchConfig::default();
+        let mut ctx = MatchContext::new(&home, &away, &config);
+        let mut rng = StdRng::seed_from_u64(1773);
+        for minute in 1..=20 {
+            resolve_penalty(&mut ctx, minute, Side::Home, &mut rng);
+        }
+        assert_eq!(ctx.events.len(), 20);
+        for kick in ctx.events {
+            assert!(matches!(
+                kick.player_id.as_deref(),
+                Some("h_fwd0" | "h_fwd1")
+            ));
+        }
     }
 }
