@@ -904,7 +904,7 @@ fn kick_off_unwatched_match(
 ) -> Result<LiveMatchSession, String> {
     let allows_extra_time = crate::matchday::fixture_allows_extra_time(game, fixture_index);
     prepare_kick_off(game, fixture_index, lookups.as_deref_mut());
-    create_live_match_with(
+    build_session(
         game,
         fixture_index,
         MatchMode::Instant,
@@ -935,7 +935,7 @@ pub fn create_live_match(
     mode: MatchMode,
     allows_extra_time: bool,
 ) -> Result<LiveMatchSession, String> {
-    let mut session = create_live_match_with(game, fixture_index, mode, allows_extra_time, None)?;
+    let mut session = build_session(game, fixture_index, mode, allows_extra_time, None)?;
     session.squad_players = [&session.home_team_id, &session.away_team_id]
         .into_iter()
         .flat_map(|team_id| club_players_of(game, None, team_id))
@@ -1052,7 +1052,7 @@ fn capture_side_slots(
 /// The session every match is played on, watched or not, without what only a watched one needs:
 /// [`create_live_match`] adds that. `lookups` is for a matchday that has already found the clubs with
 /// a match soon: where each club's players stand, and who plays again soon.
-fn create_live_match_with(
+fn build_session(
     game: &Game,
     fixture_index: usize,
     mode: MatchMode,
@@ -1179,12 +1179,13 @@ pub struct UnwatchedFixture {
 
 /// Play a fixture nobody is watching, start to finish.
 ///
-/// The same session the player's own match runs on, with one difference: no side
-/// belongs to the user. `create_live_match` reads the user's club off
-/// `game.manager`, which is the right answer while the player is sitting through
-/// the match and exactly the wrong one here — it would leave one dugout empty,
-/// and the empty one would always be the player's. A match nobody watches has an
-/// AI manager on both touchlines.
+/// The same session the player's own match runs on, with two differences. It has
+/// no copies of the squads or the league round, which only a manager on the
+/// touchline and the digest after the match read. And no side belongs to the user.
+/// `build_session` reads the user's club off `game.manager`, which is the right
+/// answer while the player is sitting through the match and exactly the wrong one
+/// here: it would leave one dugout empty, and the empty one would always be the
+/// player's. A match nobody watches has an AI manager on both touchlines.
 ///
 /// The one way a fixture in `game.league` is played without anyone watching:
 /// the matchday loop plays every other fixture of the day through it, and
