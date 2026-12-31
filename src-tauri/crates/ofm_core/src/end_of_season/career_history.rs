@@ -1,5 +1,6 @@
 //! The career row a season leaves on each player who played in it.
 
+use super::world_year::last_rollover_on;
 use crate::game::Game;
 
 /// Each player with appearances gets career entries for the season: one per club he played for,
@@ -7,8 +8,8 @@ use crate::game::Game;
 /// arrived. A save from before stints has none, so its whole season goes to his club.
 ///
 /// Each row carries the days of its stint, and the day the season's stats began counting
-/// (`Game::last_season_rollover_on`): the career projection places a row by them (#1402). That day
-/// is read here, BEFORE the rollover overwrites it with its own (`apply_season_end_squad_turnover`
+/// (`last_rollover_on`): the career projection places a row by them (#1402). That day
+/// is read here, BEFORE the rollover overwrites it with its own (`world_year::note_rollover`
 /// runs after this), so it is the start of the season that is ending, not of the next one. It is
 /// `None` until a first rollover has recorded one; the projection then uses the calendar's start.
 ///
@@ -20,7 +21,7 @@ use crate::game::Game;
 /// potential not stored, 0, has none to record). The minutes and the average rating are each
 /// club's own, from the stints. Only a row that exists (a club he appeared for) gets a snapshot.
 pub(super) fn record_season_career_entries(game: &mut Game, season: u32) {
-    let season_began_on = game.last_season_rollover_on.clone();
+    let season_began_on = last_rollover_on(game).map(str::to_string);
     for player in game.players.iter_mut() {
         let team_name = player
             .team_id

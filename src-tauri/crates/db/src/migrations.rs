@@ -19,7 +19,7 @@ pub const MIGRATION_COUNT: usize = MIGRATIONS.len();
 /// **Lowering this is almost always wrong.** A save written by a release with N migrations
 /// reports `user_version = N` and expects every column those migrations added; a build with
 /// fewer can neither open it nor recreate it.
-const EXPECTED_MIGRATION_COUNT: usize = 73;
+const EXPECTED_MIGRATION_COUNT: usize = 74;
 
 // Compile-time rather than a test: adding or removing a migration should fail the build, not
 // merely turn a suite red.
@@ -237,6 +237,11 @@ pub(crate) const MIGRATIONS: &[(&str, &str)] = &[
     (
         "v073_player_authored_value.sql",
         include_str!("sql/v073_player_authored_value.sql"),
+    ),
+    // V74: When the world's yearly work last ran and when the season's figures began (#1802)
+    (
+        "v074_world_year.sql",
+        include_str!("sql/v074_world_year.sql"),
     ),
 ];
 
@@ -918,6 +923,44 @@ mod tests {
         }
     }
 
+    /// Given a v073 save with a career row
+    /// When the save is migrated to v074 twice
+    /// Then its yearly record is empty, to be worked out on load, and the rest of the row is kept
+    #[test]
+    fn world_year_v074_upgrades_a_v073_save_with_an_empty_record() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        Migrations::new(
+            MIGRATIONS
+                .iter()
+                .take(73)
+                .map(|(_, sql)| M::up(sql))
+                .collect(),
+        )
+        .to_latest(&mut conn)
+        .unwrap();
+        conn.execute(
+            "INSERT INTO game_meta (save_id, save_name, manager_id, start_date, game_date) VALUES ('save', 'Old career', 'manager', '2033-02-01', '2033-06-30')",
+            [],
+        )
+        .unwrap();
+        assert!(
+            conn.prepare("SELECT world_year_json FROM game_meta")
+                .is_err()
+        );
+
+        for _ in 0..2 {
+            all_migrations().to_latest(&mut conn).unwrap();
+            let row: (String, String) = conn
+                .query_row(
+                    "SELECT save_name, world_year_json FROM game_meta",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .expect("v074 must add the column to a real v073 save");
+            assert_eq!(row, ("Old career".to_string(), "{}".to_string()));
+        }
+    }
+
     /// Given a real v060 save, written before the season rollover date was kept
     /// When it is migrated, twice
     /// Then its game_meta row reads "no rollover recorded" (NULL), so no scout report in it is
@@ -1357,6 +1400,7 @@ mod tests {
     ("v071_compact_match_stats.sql", 0x4d933651025c1b14),
     ("v072_rollover_journal_len.sql", 0xb151b056dacfe23d),
     ("v073_player_authored_value.sql", 0x22a50489161e5e75),
+    ("v074_world_year.sql", 0x058a7e547e6c3052),
     ];
 
     /// Given the migrations already shipped

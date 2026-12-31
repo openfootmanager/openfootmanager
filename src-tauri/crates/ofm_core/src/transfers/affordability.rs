@@ -69,7 +69,7 @@ pub(crate) fn transfer_fee_ceiling(team: &Team, committed: i64, spent: i64) -> u
 }
 
 /// Net transfer-fee spend this season for `team_id`: purchases raise it, sales lower it.
-/// Posts on or before [`Game::last_season_rollover_on`] belong to the previous season,
+/// Posts on or before [`crate::end_of_season::last_rollover_on`] belong to the previous season,
 /// unless [`Game::last_season_rollover_journal_len`] is set: then posts at that index
 /// and after belong to the new season, including settlements on the rollover day.
 pub fn settled_transfer_spend(game: &Game, team_id: &str) -> i64 {
@@ -94,10 +94,7 @@ fn season_transfer_fees(game: &Game) -> impl Iterator<Item = &CashPost> {
 pub(super) fn this_seasons_spend_includes_date(game: &Game, date: &str) -> bool {
     match game.last_season_rollover_journal_len {
         Some(_) => true,
-        None => game
-            .last_season_rollover_on
-            .as_deref()
-            .is_none_or(|day| date > day),
+        None => crate::end_of_season::last_rollover_on(game).is_none_or(|day| date > day),
     }
 }
 

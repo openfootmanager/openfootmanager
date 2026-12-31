@@ -1,3 +1,4 @@
+use super::world_year;
 use crate::game::Game;
 use std::collections::HashSet;
 
@@ -7,7 +8,14 @@ pub(super) fn renew_squads_and_budgets(
     renewed_envelope_clubs: &HashSet<String>,
 ) {
     crate::transfers::fold_settled_spend_into_unrenewed_limits(game, renewed_envelope_clubs);
+    world_year::note_rollover(game, season);
+    let decided_by = world_year::deciding_country(game);
     apply_season_end_squad_turnover(game, game.clock.current_date.date_naive(), season);
+    world_year::note_yearly_run(game, season, decided_by);
+    // After every EOS journal post: later settlements, including on this calendar
+    // day, belong to the new season. Date-only comparison cannot split the day.
+    game.last_season_rollover_journal_len =
+        Some(u32::try_from(game.cash_journal.len()).unwrap_or(u32::MAX));
     // After the turnover, so a value is from the rating and the age he starts the next season with.
     crate::contracts::refresh_market_values(game);
     // After the turnover, so the squad each club's budget is set from is the one it starts the next
@@ -29,10 +37,6 @@ pub fn apply_season_end_squad_turnover(game: &mut Game, date: chrono::NaiveDate,
     game.last_season_rollover_on = Some(date.format("%Y-%m-%d").to_string());
     crate::ai_contracts::plan_every_ai_squad(game);
     crate::youth_intake::apply_youth_intake(game, date, season);
-    // After every EOS journal post: later settlements, including on this calendar
-    // day, belong to the new season. Date-only comparison cannot split the day.
-    game.last_season_rollover_journal_len =
-        Some(u32::try_from(game.cash_journal.len()).unwrap_or(u32::MAX));
 }
 
 #[cfg(test)]
@@ -150,6 +154,15 @@ mod tests {
         );
 
         assert_eq!(game.last_season_rollover_on.as_deref(), Some("2027-05-30"));
+    }
+
+    /// Given a season that has ended
+    /// When the squads are renewed
+    /// Then the new season's spending is counted from after every post already in the journal.
+    #[test]
+    fn the_new_seasons_spending_starts_after_the_season_ends_own_posts() {
+        let game = a_season_ended_with_stale_values();
+
         assert_eq!(
             game.last_season_rollover_journal_len,
             Some(game.cash_journal.len() as u32)

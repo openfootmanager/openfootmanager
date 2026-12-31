@@ -112,7 +112,9 @@ pub struct CareerScope {
 /// 5. the manager takes the club ([`take_charge_of_club`]);
 /// 6. player positions are made granular, so they are right now rather than after
 ///    the first save and reload, and an author's prices are then noted against what
-///    the players are worth ([`remember_authored_values`]).
+///    the players are worth ([`remember_authored_values`]);
+/// 7. the world's yearly work is set to follow the club's country
+///    ([`crate::end_of_season::WorldYear`]).
 ///
 /// `game` is changed in place; on an error after step 1 it may be partly changed,
 /// so callers pass a copy and keep the original until this returns `Ok`.
@@ -152,6 +154,7 @@ pub fn begin_career(
     // already under way would otherwise never get one. After a world build this issues nothing.
     crate::board_expectations::issue_missing_forecasts(game);
     crate::board_expectations::issue_opening_mandates(game);
+    crate::end_of_season::open_world_year(game);
     Ok(stats_state)
 }
 

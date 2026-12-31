@@ -97,6 +97,30 @@ fn an_english_career_opens_on_the_clock_it_was_given() {
     assert_contracts_started_by_the_opening_date(&game);
 }
 
+/// Given a world with an English and a Brazilian club,
+/// When a career begins at either,
+/// Then the world's yearly work follows that club's country, and no season has ended yet.
+#[test]
+fn the_worlds_year_follows_the_country_a_career_begins_in() {
+    for club in ["eng-a", "br-a"] {
+        let mut game = world_awaiting_a_manager();
+
+        begin(&mut game, club).expect("the career begins");
+
+        let country = crate::end_of_season::club_league_table(&game, club)
+            .and_then(|league| league.country_id.clone());
+        assert!(country.is_some());
+        assert_eq!(
+            game.world_year,
+            crate::end_of_season::WorldYear {
+                decided_by: country,
+                known: true,
+                ..Default::default()
+            }
+        );
+    }
+}
+
 /// Given a Brazilian club, whose season began before the game's clock,
 /// When the career begins,
 /// Then the clock is set back to the day that club's season opens, and the

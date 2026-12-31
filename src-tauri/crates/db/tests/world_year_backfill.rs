@@ -1,0 +1,295 @@
+//! What a save from before `game_meta.world_year_json` reads as the world's yearly record.
+
+use chrono::{TimeZone, Utc};
+use db::game_database::GameDatabase;
+use db::save_manager::SaveManager;
+use domain::{
+    edition_archive::CompletedEdition,
+    league::League,
+    manager::{Manager, ManagerCareerEntry},
+    player::{CareerEntry, Player, PlayerAttributes, Position},
+    stats::StatsState,
+    team::Team,
+};
+use ofm_core::{clock::GameClock, end_of_season::WorldYear, game::Game};
+
+const ENGLISH_CLUB: &str = "eng-club";
+const BRAZILIAN_CLUB: &str = "bra-club";
+
+fn club(id: &str, country: &str) -> Team {
+    Team::new(
+        id.into(),
+        id.into(),
+        id.into(),
+        country.into(),
+        "Town".into(),
+        "Ground".into(),
+        10_000,
+    )
+}
+
+fn league(id: &str, country: &str, club: &str) -> League {
+    let mut league = League::new(id.into(), id.into(), 2027, &[club.into()]);
+    league.country_id = Some(country.into());
+    league
+}
+
+fn finished(competition: &str, club: &str, season: u32, completed_on: &str) -> CompletedEdition {
+    CompletedEdition {
+        competition_id: competition.into(),
+        season,
+        completed_on: completed_on.into(),
+        champion_id: club.into(),
+        participant_ids: vec![club.into()],
+        standings: vec![],
+        groups: vec![],
+        knockout_rounds: vec![],
+        fixtures: vec![],
+    }
+}
+
+fn attributes() -> PlayerAttributes {
+    serde_json::from_value(serde_json::json!({
+        "pace": 60, "stamina": 60, "strength": 60, "agility": 60, "passing": 60,
+        "shooting": 60, "tackling": 60, "dribbling": 60, "defending": 60, "positioning": 60,
+        "vision": 60, "decisions": 60, "composure": 60, "aggression": 60, "teamwork": 60,
+        "leadership": 60, "handling": 20, "reflexes": 20, "aerial": 60
+    }))
+    .unwrap()
+}
+
+/// A career that opened at the English club on 1 July 2026, now in Brazil or still in England.
+/// Nobody has recorded when the yearly work ran.
+fn career(current_club: &str) -> Game {
+    let mut manager = Manager::new(
+        "manager".into(),
+        "Test".into(),
+        "Manager".into(),
+        "1980-01-01".into(),
+        "ENG".into(),
+    );
+    manager.hire(current_club.into());
+    let mut english = ManagerCareerEntry::open(
+        ENGLISH_CLUB.into(),
+        "English Club".into(),
+        "2026-07-01".into(),
+    );
+    if current_club == BRAZILIAN_CLUB {
+        english.end_date = Some("2027-06-15".into());
+        manager.career_history = vec![
+            english,
+            ManagerCareerEntry::open(
+                BRAZILIAN_CLUB.into(),
+                "Brazilian Club".into(),
+                "2027-06-15".into(),
+            ),
+        ];
+    } else {
+        manager.career_history = vec![english];
+    }
+    let mut game = Game::new(
+        GameClock::new(Utc.with_ymd_and_hms(2026, 7, 1, 12, 0, 0).unwrap()),
+        manager,
+        vec![club(ENGLISH_CLUB, "ENG"), club(BRAZILIAN_CLUB, "BR")],
+        vec![],
+        vec![],
+        vec![],
+    );
+    game.clock.current_date = Utc.with_ymd_and_hms(2027, 9, 1, 12, 0, 0).unwrap();
+    game.competitions = vec![
+        league("eng-1", "ENG", ENGLISH_CLUB),
+        league("bra-1", "BR", BRAZILIAN_CLUB),
+    ];
+    game
+}
+
+/// The English season end of 18 April 2027, with the row it wrote for a player. It was the
+/// career's first, so the row says no day the season began on.
+fn end_the_english_season(game: &mut Game) {
+    game.last_season_rollover_on = Some("2027-04-18".into());
+    game.edition_archive
+        .push(finished("eng-1", ENGLISH_CLUB, 2026, "2027-04-17"));
+    let mut player = Player::new(
+        "player".into(),
+        "Player".into(),
+        "Player".into(),
+        "2000-01-01".into(),
+        "ENG".into(),
+        Position::Midfielder,
+        attributes(),
+    );
+    player.career = [2025, 2026]
+        .map(|season| CareerEntry {
+            season,
+            team_id: ENGLISH_CLUB.into(),
+            appearances: 20,
+            ..CareerEntry::default()
+        })
+        .into();
+    game.players.push(player);
+}
+
+/// The Brazilian season end of 23 February 2028 that ran the yearly work a second time.
+fn end_the_brazilian_season(game: &mut Game) {
+    game.clock.current_date = Utc.with_ymd_and_hms(2028, 3, 1, 12, 0, 0).unwrap();
+    game.last_season_rollover_on = Some("2028-02-23".into());
+    game.edition_archive
+        .push(finished("bra-1", BRAZILIAN_CLUB, 2027, "2028-02-22"));
+    game.players[0].career.push(CareerEntry {
+        season: 2027,
+        team_id: BRAZILIAN_CLUB.into(),
+        appearances: 20,
+        season_began_on: Some("2027-04-18".into()),
+        ..CareerEntry::default()
+    });
+}
+
+/// `game` saved, its yearly record emptied as the migration leaves an old save, and loaded.
+fn loaded_from_an_old_save(game: &Game) -> Game {
+    let dir = tempfile::tempdir().unwrap();
+    let id = SaveManager::init(dir.path())
+        .unwrap()
+        .create_save(game, "Old career")
+        .unwrap();
+    GameDatabase::open(&dir.path().join(format!("{id}.db")))
+        .unwrap()
+        .conn()
+        .execute("UPDATE game_meta SET world_year_json = '{}'", [])
+        .unwrap();
+    SaveManager::init(dir.path())
+        .unwrap()
+        .load_game(&id)
+        .unwrap()
+}
+
+/// Given an old save in its first season
+/// When it is loaded
+/// Then the country of the manager's first club decides the world's year, and no season has ended.
+#[test]
+fn an_old_save_in_its_first_season_follows_the_managers_first_club() {
+    let loaded = loaded_from_an_old_save(&career(BRAZILIAN_CLUB));
+
+    assert_eq!(
+        loaded.world_year,
+        WorldYear {
+            decided_by: Some("ENG".into()),
+            known: true,
+            ..WorldYear::default()
+        }
+    );
+}
+
+/// Given an old save whose manager never left England, after one season end
+/// When it is loaded
+/// Then England decided it, under the season it finished, and the rows it wrote are known.
+#[test]
+fn an_old_save_that_never_moved_keeps_its_own_country() {
+    let mut game = career(ENGLISH_CLUB);
+    end_the_english_season(&mut game);
+
+    let loaded = loaded_from_an_old_save(&game);
+
+    assert_eq!(
+        loaded.world_year,
+        WorldYear {
+            decided_by: Some("ENG".into()),
+            season: Some(2026),
+            last_rollover_on: Some("2027-04-18".into()),
+            rollover_before_on: None,
+            last_rollover_season: Some(2026),
+            known: true,
+        }
+    );
+}
+
+/// Given an old save made in Brazil, after an English season end and before a Brazilian one
+/// When it is loaded
+/// Then England decided the last run, so the Brazilian season end is not taken for another year.
+#[test]
+fn an_old_save_made_after_a_move_knows_the_country_it_came_from() {
+    let mut game = career(BRAZILIAN_CLUB);
+    end_the_english_season(&mut game);
+
+    let year = loaded_from_an_old_save(&game).world_year;
+
+    assert_eq!(year.decided_by.as_deref(), Some("ENG"));
+    assert_eq!(year.season, Some(2026));
+}
+
+/// Given an old save in which the Brazilian season end has already run the yearly work again
+/// When it is loaded
+/// Then it goes on from that run, and the rows it wrote are told apart by the day they began.
+#[test]
+fn an_old_save_with_two_season_ends_goes_on_from_the_last() {
+    let mut game = career(BRAZILIAN_CLUB);
+    end_the_english_season(&mut game);
+    end_the_brazilian_season(&mut game);
+
+    let loaded = loaded_from_an_old_save(&game);
+
+    assert_eq!(
+        loaded.world_year,
+        WorldYear {
+            decided_by: Some("BR".into()),
+            season: Some(2027),
+            last_rollover_on: Some("2028-02-23".into()),
+            rollover_before_on: Some("2027-04-18".into()),
+            last_rollover_season: Some(2027),
+            known: true,
+        }
+    );
+}
+
+/// Given an old save whose manager's former club is in no league any more
+/// When it is loaded
+/// Then the country whose season end is the user's now decides, as it did before.
+#[test]
+fn an_old_save_without_the_former_clubs_league_follows_the_current_one() {
+    let mut game = career(BRAZILIAN_CLUB);
+    end_the_english_season(&mut game);
+    game.competitions.retain(|league| league.id == "bra-1");
+
+    let year = loaded_from_an_old_save(&game).world_year;
+
+    assert_eq!(year.decided_by.as_deref(), Some("BR"));
+}
+
+/// Given a career whose record names every part of the world's year
+/// When it is saved and a fresh reader loads it
+/// Then the save itself holds the record, and the career has it back unchanged.
+#[test]
+fn the_worlds_year_survives_a_save() {
+    let mut game = career(BRAZILIAN_CLUB);
+    game.last_season_rollover_on = Some("2028-04-18".into());
+    game.world_year = WorldYear {
+        decided_by: None,
+        season: Some(2027),
+        last_rollover_on: Some("2028-02-23".into()),
+        rollover_before_on: Some("2027-04-18".into()),
+        last_rollover_season: Some(2026),
+        known: true,
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let id = SaveManager::init(dir.path())
+        .unwrap()
+        .create_save_with_stats(&game, &StatsState::default(), "Career")
+        .unwrap();
+
+    let stored: String = GameDatabase::open(&dir.path().join(format!("{id}.db")))
+        .unwrap()
+        .conn()
+        .query_row("SELECT world_year_json FROM game_meta", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    let loaded = SaveManager::init(dir.path())
+        .unwrap()
+        .load_game(&id)
+        .unwrap();
+
+    assert_eq!(
+        serde_json::from_str::<WorldYear>(&stored).unwrap(),
+        game.world_year
+    );
+    assert_eq!(loaded.world_year, game.world_year);
+}

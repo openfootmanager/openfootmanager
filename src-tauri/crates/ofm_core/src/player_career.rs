@@ -7,7 +7,7 @@
 //! - **The statistics season is the world's.** Every player's stats are recorded and reset at one
 //!   rollover, the rollover division's, so that division's calendar is everyone's statistics season
 //!   (`statistics_season`). The season in progress began on the day the stats were last reset
-//!   (`Game::last_season_rollover_on`), which is not always the calendar's start; an earlier season
+//!   (`end_of_season::last_rollover_on`), which is not always the calendar's start; an earlier season
 //!   began on the day its rows recorded, and on the calendar's start month and day for rows from
 //!   before that was kept.
 //! - **A career row is one club stint**, and a stint with no appearance has no row, so the nth row of
@@ -127,7 +127,7 @@ impl StatisticsSeason {
 
     /// The first day `season`'s stats counted: the real reset day for the season in progress,
     /// the calendar's start for any other. The game keeps only the latest reset day
-    /// (`last_season_rollover_on`, overwritten at every rollover): a past season's own day is on
+    /// (`end_of_season::last_rollover_on`, overwritten at every rollover): a past season's own day is on
     /// its career rows (`CareerEntry::season_began_on`, which `place_rows` reads first), and only a
     /// row from before it was kept falls back here, to the calendar's start. That can sort a stint
     /// that began between the real reset and the calendar's start after a move that preceded it
@@ -567,7 +567,7 @@ fn in_progress_rows(
 /// The world's statistics season: the rollover division's calendar, and the day the stats were
 /// last reset. Without a division (a world with no league) the calendar is the default's.
 fn statistics_season(game: &Game) -> StatisticsSeason {
-    let began = game.last_season_rollover_on.as_deref().and_then(parse_day);
+    let began = crate::end_of_season::last_rollover_on(game).and_then(parse_day);
     match crate::end_of_season::rollover_division(game) {
         Some(league) => StatisticsSeason {
             current: league.season,

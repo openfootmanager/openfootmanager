@@ -11,6 +11,7 @@ mod season_preview;
 mod season_report;
 mod squads;
 mod staff_market;
+mod world_year;
 use crate::game::Game;
 pub(crate) use club_league::club_league_tables;
 pub use club_league::{club_league_table, club_league_table_in, followed_club, user_division};
@@ -18,6 +19,8 @@ use domain::league::{CompetitionFormat, FixtureStatus, League};
 pub use season_preview::{division_phase, division_tier};
 pub use squads::apply_season_end_squad_turnover;
 pub use staff_market::RETIRED_PLAYER_SCOUT_ID_PREFIX;
+pub(crate) use world_year::open_world_year;
+pub use world_year::{WorldYear, backfill_world_year, last_rollover_on};
 
 mod berths;
 pub(crate) mod season_calendar;

@@ -97,6 +97,8 @@ fn write_game_to_connection(
         serde_json::to_string(&game.emitted_events).map_err(|_| game_persistence_write_error())?;
     let board_json =
         serde_json::to_string(&game.board).map_err(|_| game_persistence_write_error())?;
+    let world_year_json =
+        serde_json::to_string(&game.world_year).map_err(|_| game_persistence_write_error())?;
     let extra_translations_json = serde_json::to_string(&game.extra_translations)
         .map_err(|_| game_persistence_write_error())?;
     let package_lockfile_json = serde_json::to_string(&game.package_lockfile)
@@ -135,6 +137,7 @@ fn write_game_to_connection(
             days_since_last_job_offer: game.days_since_last_job_offer,
             board_json,
             last_season_rollover_journal_len: game.last_season_rollover_journal_len,
+            world_year_json,
             available_staff_market_last_activity_date: game
                 .available_staff_market_last_activity_date
                 .clone(),
@@ -502,6 +505,12 @@ impl GamePersistenceReader {
             cash_journal_dirty_ids: Vec::new(),
             squad_floor_top_ups: Vec::new(),
             board,
+            // Lost, it reads as a save from before it, and is worked out again on load.
+            world_year: json_column::read(
+                conn,
+                meta_cell("world_year_json"),
+                &meta.world_year_json,
+            ),
         };
         game.promote_legacy_league();
         for competition in &mut game.competitions {
@@ -629,6 +638,7 @@ mod tests {
             days_since_last_job_offer: None,
             board_json: "{}".to_string(),
             last_season_rollover_journal_len: None,
+            world_year_json: "{}".to_string(),
         }
     }
 

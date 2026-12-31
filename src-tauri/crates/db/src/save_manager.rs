@@ -399,6 +399,10 @@ fn repair_academies_and_calendar(game: &mut Game, save_id: &str, save_format_ver
         ofm_core::transfers::lift_transfer_budgets_by_settled_spend(game);
     }
 
+    // After the rollover day, which it starts from. Worked out alike at every load until the
+    // career is saved again, so it asks for no write of its own.
+    ofm_core::end_of_season::backfill_world_year(game);
+
     // A save written before the squad floor was enforced can open with
     // clubs already short of it. Before the stranded-fixture repair below:
     // that one scores fixtures from the squads, so it reads them repaired.
