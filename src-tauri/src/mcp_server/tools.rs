@@ -443,8 +443,10 @@ async fn complete(
 // ⚠️  When adding a new tool here, also add it to tool_catalog() below and
 //     to docs/MCP_SERVER.md. See the checklist at tool_catalog().
 
+const GAME_NEW_DESCRIPTION: &str =
+    "Create a manager and load a world from world_source or generate one with an optional seed, start_year and start_phase. Set team_id to start and save at a club. A new manager starts clubless without team_id. Use game_select_team to choose the first club.";
 const GAME_SELECT_TEAM_DESCRIPTION: &str =
-    "Pick a team to manage and save the career. If a match is open, call match_finish first.";
+    "Choose a club and save the career. This works only for your first club. After leaving a club, use jobs_available to find vacancies and jobs_apply to apply. If a match is open, call match_finish first.";
 const JOBS_APPLY_DESCRIPTION: &str =
     "Apply for a job. Employed managers can only move to better clubs. If a match is open, call match_finish first.";
 const INBOX_RESOLVE_ACTION_DESCRIPTION: &str =
@@ -1804,7 +1806,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     // game_new
     custom_tool!(
         "game_new",
-        "Create a manager and a world (generated from an optional seed, or loaded from world_source). With team_id the career starts and is saved; without it the game waits for game_select_team",
+        GAME_NEW_DESCRIPTION,
         build_schema(
             &[
                 ("first_name", "string", "Manager first name"),
@@ -1833,7 +1835,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
                 (
                     "team_id",
                     "string",
-                    "Team to manage (required if world has no pre-assigned manager)"
+                    "First club ID. Omit it to choose a new manager's first club later with game_select_team."
                 ),
             ],
             &["first_name", "last_name", "nationality"]
@@ -2473,11 +2475,7 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
             "Season",
         ),
         // Game Lifecycle
-        (
-            "game_new",
-            "Create a manager and a world: loaded from world_source, or generated from an optional seed, start_year and start_phase. Without team_id the game is clubless until game_select_team",
-            "Game Lifecycle",
-        ),
+        ("game_new", GAME_NEW_DESCRIPTION, "Game Lifecycle"),
         (
             "game_select_team",
             GAME_SELECT_TEAM_DESCRIPTION,
@@ -2582,6 +2580,22 @@ mod tests {
             .unwrap();
 
         assert!(description.contains("seed") && description.contains("clubless"));
+    }
+
+    /// Given an agent looking up game_select_team
+    /// When the catalog describes the choice
+    /// Then it limits the choice to the first club and names both tools for finding another job.
+    #[test]
+    fn club_selection_help_explains_how_to_find_the_next_job() {
+        let (_, description, _) = tool_catalog()
+            .into_iter()
+            .find(|(name, _, _)| *name == "game_select_team")
+            .expect("club selection in the catalog");
+
+        assert!(description.contains("first club"));
+        assert!(description.contains("jobs_available"));
+        assert!(description.contains("jobs_apply"));
+        assert!(description.contains("match_finish"));
     }
 
     /// Given a manager looking up intensity, when help lists the training tool,
