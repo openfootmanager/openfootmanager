@@ -247,7 +247,14 @@ fn last_match_to_come(game: &Game) -> Option<Day> {
 
 /// The day of the last match of the deciding country's leagues, among those whose status `counts`.
 pub(super) fn last_league_day(game: &Game, counts: impl Fn(&FixtureStatus) -> bool) -> Option<Day> {
-    let country = deciding_country(game)?;
+    last_league_day_in(game, &deciding_country(game)?, counts)
+}
+
+pub(super) fn last_league_day_in(
+    game: &Game,
+    country: &str,
+    counts: impl Fn(&FixtureStatus) -> bool,
+) -> Option<Day> {
     game.competitions_in_play()
         .iter()
         .filter(|table| crate::world::ladder::is_ladder_table(table))

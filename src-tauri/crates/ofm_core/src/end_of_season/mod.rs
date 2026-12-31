@@ -18,6 +18,7 @@ pub(crate) use closing::close_finished_countries;
 pub use closing::{closing_after_the_day, closing_at_rollover};
 pub(crate) use club_league::club_league_tables;
 pub use club_league::{club_league_table, club_league_table_in, followed_club, user_division};
+pub(crate) use competitions::{LAST_SUMMER_MONTH, draw_overdue_finals};
 use domain::league::{CompetitionFormat, FixtureStatus, League};
 pub use season_preview::{division_phase, division_tier};
 pub use staff_market::RETIRED_PLAYER_SCOUT_ID_PREFIX;
