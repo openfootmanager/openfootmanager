@@ -94,7 +94,7 @@ export default function TeamProfileRosterCard({
                     <td className="py-3 px-5">
                       <div className="flex items-center gap-3 min-w-0">
                         <PlayerAvatar player={player} />
-                        <span className="block truncate font-semibold text-sm text-gray-800 dark:text-gray-200 group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors">
+                        <span className="block truncate font-semibold text-sm text-gray-800 dark:text-gray-200 group-hover:text-selected transition-colors">
                           {player.full_name}
                         </span>
                       </div>

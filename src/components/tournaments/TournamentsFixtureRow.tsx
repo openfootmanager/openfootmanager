@@ -33,10 +33,7 @@ export default function TournamentsFixtureRow({
     }));
 
   const teamName = (teamId: string, align: "text-right" | "text-left") => {
-    const tone =
-      teamId === userTeamId
-        ? "text-primary-600 dark:text-primary-400"
-        : "text-gray-800 dark:text-gray-200";
+    const tone = teamId === userTeamId ? "text-selected" : "text-gray-800 dark:text-gray-200";
 
     // A national team has no page to open, so it stays plain text rather than
     // a button that goes nowhere.

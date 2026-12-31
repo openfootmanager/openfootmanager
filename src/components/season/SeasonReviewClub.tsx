@@ -49,7 +49,7 @@ export default function SeasonReviewClub({ gameState, standings, isChampion }: P
                 </div>
               </div>
               <div className="flex items-center justify-center gap-8 text-sm">
-                <span className="text-green-500 font-heading font-bold">
+                <span className="text-positive font-heading font-bold">
                   {userStanding?.won || 0}
                   {t("common.won")}
                 </span>

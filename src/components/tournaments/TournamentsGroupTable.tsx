@@ -59,7 +59,7 @@ export default function TournamentsGroupTable({ group, teams }: TournamentsGroup
                   {idx + 1}
                 </td>
                 <td
-                  className={`py-1.5 px-3 font-semibold text-sm ${isUser ? "text-primary-600 dark:text-primary-400" : "text-gray-800 dark:text-gray-200"}`}
+                  className={`py-1.5 px-3 font-semibold text-sm ${isUser ? "text-selected" : "text-gray-800 dark:text-gray-200"}`}
                 >
                   {clickable ? (
                     <button

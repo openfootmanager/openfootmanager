@@ -111,7 +111,7 @@ export default function StandingsTable({
                   className={pad}
                 />
                 <td
-                  className={`${pad} font-semibold text-sm ${isUser ? "text-primary-600 dark:text-primary-400" : "text-gray-800 dark:text-gray-200"}`}
+                  className={`${pad} font-semibold text-sm ${isUser ? "text-selected" : "text-gray-800 dark:text-gray-200"}`}
                 >
                   {clickable ? (
                     <button

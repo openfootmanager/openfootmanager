@@ -181,6 +181,19 @@ function tintedContrast(mode: Mode, classes: string, surface: string, hovered: b
 
 describe.each(MODES)("tinted controls in %s", (mode) => {
   const isDark = mode.endsWith("dark");
+  /** Given a highlighted row, when the club or value is shown, then the text clears its wash. */
+  it.each([
+    ["club in the standings", "selected", 1, 0.1],
+    ["club in a fixture", "selected", 0.5, 0.05],
+    ["league points", "fg", 1, 0.1],
+    ["scouting workload", "fg-muted", 1, 0.1],
+  ] as const)("keeps the %s readable on a highlighted row", (_, role, day, night) => {
+    const wash = rendered(mode, isDark ? "--color-primary-500" : "--color-primary-50");
+    wash[3] = isDark ? night : day;
+    const surface = over(wash, rendered(mode, "--color-panel"));
+    expect(contrast(rendered(mode, `--color-${role}`), surface)).toBeGreaterThanOrEqual(4.5);
+  });
+
   /** Given the read state, when Home mutes the sender initial, then it remains readable. */
   it("keeps a read sender initial readable", () => {
     const base = rendered(mode, isDark ? "--color-navy-600" : "--color-page");

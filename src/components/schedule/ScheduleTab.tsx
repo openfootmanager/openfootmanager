@@ -515,7 +515,7 @@ function MatchdayGroupCard({
                       onClick={() => onSelectTeam(fixture.home_team_id)}
                       className={`flex-1 cursor-pointer text-right text-sm font-semibold hover:underline ${
                         fixture.home_team_id === userTeamId
-                          ? "text-primary-600 dark:text-primary-400"
+                          ? "text-selected"
                           : "text-gray-800 dark:text-gray-200"
                       }`}
                     >
@@ -542,7 +542,7 @@ function MatchdayGroupCard({
                       onClick={() => onSelectTeam(fixture.away_team_id)}
                       className={`flex-1 cursor-pointer text-left text-sm font-semibold hover:underline ${
                         fixture.away_team_id === userTeamId
-                          ? "text-primary-600 dark:text-primary-400"
+                          ? "text-selected"
                           : "text-gray-800 dark:text-gray-200"
                       }`}
                     >
@@ -768,9 +768,7 @@ function StandingsView({
                       <td
                         onClick={() => onSelectTeam(entry.team_id)}
                         className={`cursor-pointer px-4 py-3 text-sm font-semibold hover:underline ${
-                          isUser
-                            ? "text-primary-600 dark:text-primary-400"
-                            : "text-gray-800 dark:text-gray-200"
+                          isUser ? "text-selected" : "text-gray-800 dark:text-gray-200"
                         }`}
                       >
                         {getTeamName(gameState.teams, entry.team_id, t)}

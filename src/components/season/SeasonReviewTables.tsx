@@ -40,7 +40,7 @@ export default function SeasonReviewTables({ gameState, league, standings, isCha
                       {idx + 1}
                     </span>
                     <span
-                      className={`flex-1 text-sm font-semibold ${isUser ? "text-primary-600 dark:text-primary-400" : "text-gray-800 dark:text-gray-200"}`}
+                      className={`flex-1 text-sm font-semibold ${isUser ? "text-selected" : "text-gray-800 dark:text-gray-200"}`}
                     >
                       {teamName}
                     </span>
