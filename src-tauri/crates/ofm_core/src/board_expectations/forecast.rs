@@ -193,7 +193,8 @@ fn forecasts_among(
 /// day's matches.
 ///
 /// A match dated before today was played under the settlement the forecast recorded, and keeps
-/// it; today's and later matches are the engine's. So each match is scored the way it was settled,
+/// it; where none was recorded, a result without a report came from a scoreline. Today's and later
+/// matches are the engine's. So each match is scored the way it was settled,
 /// as the season harness fits it. Known limit: a refit scores the earlier matches with the new
 /// constants, since the old ones are gone.
 pub(crate) fn rescore_forecasts_on_changed_settlement(game: &mut Game) {
@@ -245,19 +246,33 @@ fn rescore_edition(game: &mut Game, competition_id: &str, season: u32) {
             .map(|(club_id, schedule)| (club_id.to_string(), schedule.points))
             .collect::<HashMap<String, f64>>()
     };
+    // A forecast saved before the settlement was recorded: a score the engine made has a report.
+    let decided_by_scoreline = |fixture: &Fixture| {
+        fixture
+            .result
+            .as_ref()
+            .is_some_and(|result| result.report.is_none())
+    };
+    let unrecorded_by_engine = points_of(Settlement::MatchEngine, &|fixture: &Fixture| {
+        played_earlier(fixture) && !decided_by_scoreline(fixture)
+    });
+    let unrecorded_by_scoreline = points_of(Settlement::Scoreline, &|fixture: &Fixture| {
+        played_earlier(fixture) && decided_by_scoreline(fixture)
+    });
     let earlier_by_engine = points_of(Settlement::MatchEngine, &played_earlier);
     let earlier_by_scoreline = points_of(Settlement::Scoreline, &played_earlier);
     let from_today = points_of(Settlement::MatchEngine, &|fixture: &Fixture| {
         !played_earlier(fixture)
     });
     for forecast in game.board.forecasts.iter_mut().filter(|f| in_edition(f)) {
-        let earlier = match forecast.settlement.unwrap_or(Settlement::MatchEngine) {
-            Settlement::MatchEngine => &earlier_by_engine,
-            Settlement::Scoreline => &earlier_by_scoreline,
-        };
         let club = &forecast.club_id;
-        forecast.ovr_points = earlier.get(club).copied().unwrap_or(0.0)
-            + from_today.get(club).copied().unwrap_or(0.0);
+        let of_club = |points: &HashMap<String, f64>| points.get(club).copied().unwrap_or(0.0);
+        let earlier = match forecast.settlement {
+            Some(Settlement::MatchEngine) => of_club(&earlier_by_engine),
+            Some(Settlement::Scoreline) => of_club(&earlier_by_scoreline),
+            None => of_club(&unrecorded_by_engine) + of_club(&unrecorded_by_scoreline),
+        };
+        forecast.ovr_points = earlier + of_club(&from_today);
         forecast.settlement = Some(Settlement::MatchEngine);
         forecast.model_version = MODEL_VERSION;
     }
@@ -379,7 +394,7 @@ mod tests {
     use crate::board_expectations::outcomes::expected_points;
     use crate::test_support::{club_in_442, game_with_user_at_user, natural_eleven};
     use chrono::{TimeZone, Utc};
-    use domain::league::FixtureStatus;
+    use domain::league::{CompactMatchReport, FixtureStatus, MatchResult};
 
     const EDITION: u32 = 2026;
 
@@ -572,6 +587,47 @@ mod tests {
             rescored.ovr_points
         );
         assert_eq!(rescored.settlement, Some(Settlement::MatchEngine));
+    }
+
+    /// Given a save from before the settlement was recorded, its league's first match played by the
+    ///       match engine and its second settled by scoreline, both on earlier days
+    /// When the forecasts are checked
+    /// Then each match is scored with the model it was settled by, which its report tells
+    #[test]
+    fn an_unrecorded_settlement_is_read_from_each_earlier_result() {
+        let mut game = game_with_league(&[("a", Some(70)), ("b", Some(60))]);
+        issue_missing_forecasts(&mut game);
+        for forecast in &mut game.board.forecasts {
+            forecast.settlement = None;
+        }
+        let fixtures = &mut game.competitions[0].fixtures;
+        fixtures.sort_by(|left, right| left.date.cmp(&right.date));
+        for (fixture, report) in fixtures
+            .iter_mut()
+            .zip([Some(CompactMatchReport::default()), None])
+        {
+            fixture.status = FixtureStatus::Completed;
+            fixture.result = Some(MatchResult {
+                report,
+                ..Default::default()
+            });
+        }
+        let (by_engine, by_scoreline) = (fixtures[0].id.clone(), fixtures[1].id.clone());
+        game.clock.current_date = Utc.with_ymd_and_hms(2027, 6, 1, 12, 0, 0).unwrap();
+
+        rescore_forecasts_on_changed_settlement(&mut game);
+
+        let expected =
+            points_from_fixtures_where(&game, "a", Settlement::MatchEngine, |fixture| {
+                fixture.id == by_engine
+            }) + points_from_fixtures_where(&game, "a", Settlement::Scoreline, |fixture| {
+                fixture.id == by_scoreline
+            });
+        let rescored = forecast_of(&game, "a").ovr_points;
+        assert!(
+            (rescored - expected).abs() < 1e-9,
+            "{rescored} against {expected}"
+        );
     }
 
     /// Given a followed league's forecast saved by an older model, with no settlement recorded
