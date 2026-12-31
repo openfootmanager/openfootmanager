@@ -269,7 +269,9 @@ pub async fn select_team(
         |_| Ok(()),
         // The screen may have gone: a career is not lost for a message nobody reads.
         |progress| {
-            let _ = on_progress.send(progress);
+            if let Err(error) = on_progress.send(progress) {
+                log::debug!("[cmd] select_team: progress not shown: {error}");
+            }
         },
     )
     .map(|(game, _)| game)

@@ -31,6 +31,14 @@ pub fn play_missed_days(
         &mut |captured: StatsState| stats_state.append(captured),
         on_progress,
     );
+    // A cup round drawn on the way moves league matches, and the daily sweep takes their dates for
+    // shown ones. Nobody has seen this career's calendar yet.
+    for competition in &mut game.competitions {
+        for fixture in &mut competition.fixtures {
+            fixture.postponement = None;
+        }
+    }
+    game.sync_legacy_league();
     // Issued when these editions had not kicked off. One that is over by now keeps none.
     crate::board_expectations::reissue_open_forecasts(game);
     stats_state
@@ -67,6 +75,7 @@ mod tests {
     use crate::calendar_booking::too_close;
     use crate::clock::GameClock;
     use crate::game::Game;
+    use crate::group_stage::{GroupStageConfig, generate_group_knockout_cup_with};
     use crate::matchday::stranded_fixtures;
     use crate::test_support::{club_in_442, rated_player, squad_of_fifteen};
     use crate::turn::missed_days::Progress;
@@ -299,6 +308,55 @@ mod tests {
                 "{club} had no rest: {dates:?}"
             );
         }
+    }
+
+    /// Given a cup whose groups are over before the career opens, and whose semi-finals are drawn
+    ///       onto the third round of the same clubs' league
+    /// When the career begins
+    /// Then that round moved out of their way, and no match is shown as postponed
+    #[test]
+    fn a_league_match_that_makes_way_for_a_drawn_round_is_not_postponed() {
+        const THIRD_ROUND: &str = "2026-08-15";
+        let on_third_round = |competitions: &[League], name: &str| {
+            competitions
+                .iter()
+                .filter(|competition| competition.name == name)
+                .flat_map(|competition| &competition.fixtures)
+                .filter(|fixture| fixture.date == THIRD_ROUND)
+                .count()
+        };
+        let cup = generate_group_knockout_cup_with(
+            "Cup",
+            2026,
+            &UNDER_WAY.map(String::from),
+            noon("2026-08-04"),
+            CompetitionType::Cup,
+            CompetitionScope::Domestic,
+            &GroupStageConfig {
+                group_size: 2,
+                legs: 1,
+                qualifiers_per_group: 2,
+                knockout_round_gap_days: 11,
+                knockout_matches_per_day: 2,
+                ..GroupStageConfig::default()
+            },
+        );
+        let mut game = world(vec![
+            league("First Division", &UNDER_WAY, "2026-08-01"),
+            cup,
+        ]);
+        assert_eq!(on_third_round(&game.competitions, "First Division"), 2);
+
+        begin_at(&mut game, "x");
+
+        assert_eq!(on_third_round(&game.competitions, "Cup"), 2);
+        assert_eq!(on_third_round(&game.competitions, "First Division"), 0);
+        assert!(
+            game.competitions
+                .iter()
+                .flat_map(|competition| &competition.fixtures)
+                .all(|fixture| fixture.postponement.is_none())
+        );
     }
 
     /// Given a world whose only league begins after the career opens

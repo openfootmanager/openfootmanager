@@ -58,12 +58,13 @@ describe("selectTeam", () => {
    * Then nobody hears it
    */
   it.each([
-    ["begins", () => ({})],
-    ["is refused", () => Promise.reject("be.error.saveNotFound")],
-  ])("stops listening once the career %s", async (_outcome, settle) => {
+    ["begins", () => ({}), "fulfilled"],
+    ["is refused", () => Promise.reject("be.error.saveNotFound"), "rejected"],
+  ])("stops listening once the career %s", async (_outcome, settle, status) => {
     backendThatPlaysADay(settle);
     const onMissedDay = vi.fn();
-    await selectTeam(CHOICE, onMissedDay).catch(() => {});
+    const [start] = await Promise.allSettled([selectTeam(CHOICE, onMissedDay)]);
+    expect(start.status).toBe(status);
     onMissedDay.mockClear();
 
     sentChannel(vi.mocked(invoke).mock.calls[0][1]).onmessage({ days_played: 2, days: 3 });

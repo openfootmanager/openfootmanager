@@ -8,6 +8,7 @@ import { useGameStore } from "../store/gameStore";
 import type { MissedDaysProgress } from "../store/generated/MissedDaysProgress";
 import { createPlayer, createTeam } from "../test-utils/factories";
 import type { FakeChannel } from "../test-utils/tauriChannel";
+import { resolveBackendError } from "../utils/backendI18n";
 import { ThemeProvider } from "../context/ThemeContext";
 import TeamSelection from "./TeamSelection";
 
@@ -45,7 +46,9 @@ const translate = vi.hoisted(
       ? String(params.defaultValue)
       : key === "teamSelect.missedMatches.days"
         ? `${key} ${params?.played}/${params?.total}`
-        : key,
+        : key === "teamSelect.failedToSelectTeam"
+          ? `${key} ${params?.error}`
+          : key,
 );
 const i18nState = vi.hoisted(() => ({ language: "en" }));
 
@@ -368,7 +371,10 @@ describe("TeamSelection", () => {
     await waitFor(() =>
       expect(within(pageHeader()).getByRole("button", { name: "teamSelect.manage" })).toBeEnabled(),
     );
-    expect(showError).toHaveBeenCalledWith("errors.title", "teamSelect.failedToSelectTeam");
+    expect(showError).toHaveBeenCalledWith(
+      "errors.title",
+      `teamSelect.failedToSelectTeam ${resolveBackendError("be.error.saveNotFound")}`,
+    );
     expect(screen.queryByRole("progressbar")).toBeNull();
     expect(screen.getByRole("button", { name: "teamSelect.back" })).toBeEnabled();
   });
