@@ -759,6 +759,20 @@ describe("useTransferBidFlow", (): void => {
   });
 
   /**
+   * Given a player the club does not know, worth 2 to 3 million
+   * When the manager opens a bid
+   * Then the field reads 2.5, the middle of the range.
+   */
+  it("opens at the middle of a stranger's range", () => {
+    const target = createPlayer({ market_value: 2_000_000, market_value_to: 3_000_000 });
+
+    render(<HookHarness gameState={createGameState([target])} target={target} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+
+    expect(screen.getByLabelText("Bid amount")).toHaveValue("2.5");
+  });
+
+  /**
    * Given a club that counters with €1,234,567
    * When the counter comes back
    * Then the amount keeps every euro of it (1.234567), so resubmitting it asks for what was
