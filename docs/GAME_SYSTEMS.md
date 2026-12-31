@@ -370,9 +370,9 @@ qualifying and unplayed fixtures from past dates cannot hold it open.
 In a world with only cups there is no league season to advance.
 
 Even at zero matches left, the season waits for other divisions in the same country
-as the league that sets the calendar. Only divisions that have started and still have
-matches to play today or later can delay the end. That lets promotion and relegation
-happen together. Leagues still playing abroad keep their fixtures and standings.
+as the league that sets the calendar, one that has yet to kick off included. Only divisions
+that still have matches to play today or later can delay the end. That lets promotion and
+relegation happen together. Leagues still playing abroad keep their fixtures and standings.
 
 When the season ends, **Continue** is disabled and Home offers **Start Next Season**.
 With no followed division, the manager can still advance but sees no league table,
@@ -707,12 +707,12 @@ things that follow from it keep their own dates (`ofm_core::end_of_season`).
 **The world's yearly work** (`world_year::run_the_worlds_year`) happens to every club and player at
 once: a year of growth, the retirements, staff retiring and being hired, every AI club's squad
 rebuilt, the youth intake and new market values. For a manager who stays in one country it is part
-of each season's end. A manager who moves gets the next season's end at another time of year, so
-the work keeps its old date instead: it runs in the day loop twelve months after the last run, even
-in the middle of the new country's season. If the new country's season ends within 30 days of that
-day, the work moves to that season's end and stays there. No player develops twice in a year or skips
-one. `Game::world_year` records which country decided the last run; `expected_yearly_run` gives the
-day the next one is expected.
+of each season's end, however long the season was. A manager who moves gets the next season's end at
+another time of year, so the work keeps its old date instead: it runs in the day loop twelve months
+after the last run, even in the middle of the new country's season. If the new country's season ends
+within 30 days of that day, the work moves to that season's end and stays there. So a move makes no
+player develop twice in a year or skip one. `Game::world_year` records which country decided the
+last run; `expected_yearly_run` gives the day the next one is expected.
 
 **A league is renewed when its country has finished** (`closing`). At the manager's season end that
 is every country whose divisions have all ended. A country still playing is left alone, all its

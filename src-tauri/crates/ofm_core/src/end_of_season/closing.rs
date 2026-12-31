@@ -5,7 +5,7 @@
 //! and down between them. The day loop settles and renews it on the day its last match is played
 //! (#1802). A country whose season ended before the rollover waits for it.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use domain::league::League;
 
@@ -39,6 +39,13 @@ pub(crate) fn close_finished_countries(game: &mut Game) {
     if !closing.is_empty() {
         close(game, &closing);
     }
+}
+
+/// Whether one of `countries` has a division still to play, one yet to kick off included. The rollover
+/// renews none of its divisions until then, so the season must not be offered as over before.
+pub(super) fn any_still_plays(game: &Game, countries: &BTreeSet<&str>) -> bool {
+    let playing = Countries::of(game).playing;
+    countries.iter().any(|country| playing.contains(*country))
 }
 
 /// What a country is told apart by. A league of no country stands alone.
@@ -260,7 +267,7 @@ fn clubs_of(table: &League) -> impl Iterator<Item = &str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::end_of_season::WorldYear;
+    use crate::end_of_season::{WorldYear, is_season_complete};
     use crate::test_support::{club_in_442, game_with_user_at_user};
     use domain::competition_calendar::CalendarMetadata;
     use domain::date::Day;
@@ -433,6 +440,31 @@ mod tests {
         assert_eq!(seasons(&game), [2028, 2028]);
         let first = &table(&game, "eng-1").participant_ids;
         assert!(first.contains(&"e".to_string()) && !first.contains(&"d".to_string()));
+    }
+
+    /// Given a manager whose division has ended, and a second division that kicks off a week later
+    /// When the season is asked for before it kicks off, and again after its last match
+    /// Then it goes on at the first, and at the second it is over and renews both.
+    #[test]
+    fn the_managers_season_waits_for_a_division_that_has_not_kicked_off() {
+        let mut game = england_after_a_rollover_abroad();
+        let last = Day::from_ymd(2028, 4, 18).unwrap();
+        game.competitions[1] = division("eng-2", "ENG", 1, SECOND, last);
+        game.manager.team_id = Some("a".into());
+        let mut play_on_to = |day: Day| {
+            for league in &mut game.competitions {
+                play_until(league, day);
+            }
+            game.clock.current_date = day.add_days(1).noon().into();
+            (is_season_complete(&game), closing_at_rollover(&game))
+        };
+
+        let (over, _) = play_on_to(march(7));
+        assert!(!over);
+
+        let (over, closing) = play_on_to(last);
+        assert!(over);
+        assert!(closing.contains("eng-1") && closing.contains("eng-2"));
     }
 
     /// Given a country with one division ended and one in play

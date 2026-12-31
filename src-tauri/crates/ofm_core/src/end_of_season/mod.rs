@@ -215,7 +215,7 @@ pub fn is_season_complete(game: &Game) -> bool {
             && season_has_started(competition)
             && !is_league_season_ended(competition)
             && has_a_fixture_still_to_come(competition, &today)
-    })
+    }) && !closing::any_still_plays(game, &user_countries)
 }
 
 /// True when `competition` still has a match the day loop can reach.
