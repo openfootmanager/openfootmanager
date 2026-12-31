@@ -406,7 +406,9 @@ The `ofm_core/turn/` bridge is the only place the conversion is allowed to live 
    `ai_select_starting_xi()`, a reputation-driven policy that rotates for freshness. A club
    with too few fit players to fill the formation makes the shortfall up from its injured
    list rather than fielding a short side. A club with nobody at all forfeits 3-0
-   (`turn/forfeit.rs`): the engine is never given an empty side. The builder also maps
+   (`turn/forfeit.rs`): the engine is never given an empty side. When it is the player's own
+   match, no live session opens and `matchday::finish_forfeited_matchday_with_capture()`
+   finishes the day instead. The builder also maps
    positions, play styles, roles, the nine tactical dials, and all 19 attributes + traits.
 2. **`simulate_matchday()`** — for each fixture on a match day, opens a `LiveMatchSession`
    through `create_live_match()` and runs it to completion. The bench comes with it, so an

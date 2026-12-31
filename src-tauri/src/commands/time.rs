@@ -1426,35 +1426,32 @@ mod tests {
 
     /// Given a match day of a club with no players, in a world with nobody to sign
     /// When the agent asks to continue anyway
-    /// Then it is still refused, with the empty-squad key: that match cannot be played, so the
-    ///      date stays and the match is still to play. The mail about the short squad has come, so
-    ///      the screens are told.
+    /// Then the match is forfeited 3-0, the agent reads the defeat in the answer, the inbox tells of
+    ///      it, the date moves one day and the screens are told.
     #[cfg(feature = "mcp")]
     #[test]
-    fn continuing_anyway_does_not_play_a_match_the_club_has_nobody_for() {
+    fn continuing_anyway_forfeits_a_match_the_club_has_nobody_for() {
         use crate::mcp_server::tools_impl::testkit::McpTestApp;
         use crate::mcp_server::tools_impl::time::time_advance;
         let mut game = make_game_with_matchday();
         game.players
             .retain(|player| player.team_id.as_deref() != Some("team1"));
         let match_day = game.clock.current_date;
-        let mail = game.messages.len();
         let app = McpTestApp::with_game(game);
 
-        let refused = time_advance(app.ctx.clone(), true);
+        let day = time_advance(app.ctx.clone(), true).expect("the day goes on");
 
-        assert_eq!(
-            refused,
-            Err("be.error.liveMatch.emptySquad".to_string()),
-            "continuing goes past warnings, not past a match nobody can play"
-        );
+        let your_match = day.your_match.expect("the agent's match of the day");
+        assert_eq!((your_match.your_goals, your_match.their_goals), (0, 3));
         let game = app.game();
-        assert_eq!(game.clock.current_date, match_day);
         assert_eq!(
-            game.league.unwrap().fixtures[0].status,
-            FixtureStatus::Scheduled
+            game.clock.current_date,
+            match_day + chrono::Duration::days(1)
         );
-        assert!(game.messages.len() > mail, "the short squad brings mail");
+        assert!(game
+            .messages
+            .iter()
+            .any(|message| message.id == "forfeit_fixture-1"));
         assert_eq!(app.changes_announced(), 1);
     }
 
@@ -2303,6 +2300,41 @@ mod tests {
         assert!(round_summary.is_complete);
         assert_eq!(round_summary.pending_fixture_count, 0);
         assert_eq!(round_summary.completed_results.len(), 2);
+    }
+
+    /// Given the user's match day, reached a day at a time, and an opponent with nobody to field
+    /// When the day is asked for again, and then the match is started live
+    /// Then the first stops on the match and leaves it to be played, and the second settles it as a
+    ///      forfeit and moves on to the next day.
+    #[test]
+    fn a_match_day_reached_day_by_day_ends_in_a_forfeit_when_the_opponent_has_nobody() {
+        let mut game = make_game_with_competition_matchday();
+        game.players
+            .retain(|player| player.team_id.as_deref() != Some("team2"));
+        let match_day = game.clock.current_date;
+        let state = StateManager::new();
+        state.set_game(game);
+
+        let stopped = super::advance_one_day_internal(&state, ofm_core::state::Career::Active)
+            .expect("advance_one_day result");
+        assert_eq!(
+            stopped.get("action").and_then(Value::as_str),
+            Some("match_day")
+        );
+        let played =
+            advance_time_with_mode_internal(&state, ofm_core::state::Career::Active, "live")
+                .expect("the day goes on");
+
+        let game = played.game.expect("a day that is over hands back the game");
+        assert_eq!(
+            game.clock.current_date,
+            match_day + chrono::Duration::days(1)
+        );
+        let result = game.competitions[0].fixtures[0].result.as_ref();
+        assert_eq!(
+            result.map(|result| (result.home_goals, result.away_goals)),
+            Some((3, 0))
+        );
     }
 
     #[test]

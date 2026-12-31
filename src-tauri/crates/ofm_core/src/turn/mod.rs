@@ -24,6 +24,7 @@ use log::{debug, info};
 
 // Re-export public items
 pub use cup_round_summary::{CupRoundSummary, CupTieResult, build_cup_round_summaries};
+pub(crate) use forfeit::settle_by_forfeit;
 pub use news::generate_matchday_news;
 #[cfg(test)]
 pub(crate) use news::generate_weekly_rumours_for_test;
@@ -866,7 +867,7 @@ fn simulate_single_match_with_capture<F>(
         ),
         Err(error) => {
             log::error!("[turn] fixture {idx} could not be played ({error})");
-            forfeit::settle_by_forfeit(game, idx);
+            settle_by_forfeit(game, idx);
         }
     }
 }

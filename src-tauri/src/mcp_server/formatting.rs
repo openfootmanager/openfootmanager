@@ -250,7 +250,10 @@ fn fixed_message(key: &str) -> String {
                 .to_string()
         }
         "be.error.liveMatch.emptySquad" => {
-            "One of the teams has no available players, so the match cannot be played.".to_string()
+            "One of the teams has no available players, so there is no match to open. Call \
+             `time_advance`: the match is forfeited, 3-0 to the side that can play, and the day \
+             moves on. Warnings about your own squad need `continue_anyway` set to true."
+                .to_string()
         }
         "be.error.liveMatch.maxSubstitutionsReached" => {
             "Maximum substitutions reached: no more changes are allowed in this match.".to_string()

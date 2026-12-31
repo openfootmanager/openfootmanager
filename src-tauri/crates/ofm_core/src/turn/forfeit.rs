@@ -21,7 +21,7 @@ const FORFEIT_GOALS: u8 = 3;
 ///
 /// Returns whether the match was settled. One already settled, and one both sides could play, are
 /// left as they are: something else kept such a match from starting.
-pub(super) fn settle_by_forfeit(game: &mut Game, idx: usize) -> bool {
+pub(crate) fn settle_by_forfeit(game: &mut Game, idx: usize) -> bool {
     let Some((home, away)) = game
         .league
         .as_ref()
