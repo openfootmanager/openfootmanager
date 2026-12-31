@@ -63,7 +63,12 @@ export function useCareerActions(
       }
     }
     isClosingRef.current = true;
-    await getCurrentWindow().destroy();
+    try {
+      await getCurrentWindow().destroy();
+    } catch (err) {
+      isClosingRef.current = false;
+      setSaveError(err);
+    }
   };
 
   const handleExitToMenu = async () => {

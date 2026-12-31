@@ -313,6 +313,19 @@ it("keeps the unsaved career open after Save and Quit fails", async () => {
   expect(button(i18n.t("closeConfirm.saveQuit"))).toBeVisible();
 });
 
+/** Given unsaved changes, when Quit fails, then the next close asks again. */
+it("asks about unsaved changes again after the window fails to close", async () => {
+  destroy.mockRejectedValueOnce(new Error("window busy"));
+  await openDashboard();
+  expect(await requestClose()).toHaveBeenCalledOnce();
+  fireEvent.click(button(i18n.t("closeConfirm.quitNoSave")));
+  expect(await screen.findByRole("alert")).toHaveTextContent("window busy");
+  expect(destroy).toHaveBeenCalledOnce();
+  expect(useGameStore.getState().isDirty).toBe(true);
+  expect(await requestClose()).toHaveBeenCalledOnce();
+  expect(screen.getByRole("dialog", { name: i18n.t("closeConfirm.title") })).toBeVisible();
+});
+
 /** Given a saved career, when the window closes, then no confirmation blocks it. */
 it("lets a clean career close and removes the window listener on unmount", async () => {
   const page = await openDashboard();
