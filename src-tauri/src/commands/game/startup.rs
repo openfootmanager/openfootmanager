@@ -57,7 +57,7 @@ pub(super) fn current_date_for_phase(
     start_year: i32,
     start_phase: StartPhase,
 ) -> Result<chrono::DateTime<Utc>, String> {
-    let start_date = start_date_for_year(start_year)?;
+    let start_date: chrono::DateTime<Utc> = start_date_for_year(start_year)?.into();
     Ok(match start_phase {
         StartPhase::SeasonStart => start_date,
         StartPhase::MidSeason => start_date + Duration::days(120),
@@ -417,7 +417,9 @@ mod tests {
     fn start_date_for_historical_world_cup_year_opens_in_june() {
         use chrono::Datelike;
 
-        let start = start_date_for_year(1962).expect("1962 is a valid start year");
+        let start: chrono::DateTime<Utc> = start_date_for_year(1962)
+            .expect("1962 is a valid start year")
+            .into();
 
         assert_eq!(start.year(), 1962);
         assert_eq!(start.month(), 6);
@@ -467,7 +469,7 @@ mod tests {
     fn start_date_for_year_uses_selected_july_first() {
         let start_date = start_date_for_year(2032).unwrap();
 
-        assert_eq!(start_date.to_rfc3339(), "2032-07-01T00:00:00+00:00");
+        assert_eq!(start_date.to_rfc3339_offset(), "2032-07-01T00:00:00+00:00");
     }
 
     #[test]
@@ -650,7 +652,7 @@ mod tests {
 
     #[test]
     fn preseason_league_setup_uses_selected_start_year_for_context() {
-        let clock = GameClock::new(start_date_for_year(2032).unwrap());
+        let clock = GameClock::new(start_date_for_year(2032).unwrap().into());
         let mut manager = domain::manager::Manager::new(
             "mgr1".to_string(),
             "Alex".to_string(),
@@ -691,7 +693,7 @@ mod tests {
             "Premier Division",
             preseason_league_year(&game.clock),
             &team_ids,
-            season_start.into(),
+            season_start,
         ));
         refresh_game_context(&mut game);
 
@@ -709,7 +711,7 @@ mod tests {
 
     #[test]
     fn generating_past_history_populates_default_twelve_prior_seasons() {
-        let clock = GameClock::new(start_date_for_year(2032).unwrap());
+        let clock = GameClock::new(start_date_for_year(2032).unwrap().into());
         let manager = domain::manager::Manager::new(
             "mgr-user".to_string(),
             "Alex".to_string(),

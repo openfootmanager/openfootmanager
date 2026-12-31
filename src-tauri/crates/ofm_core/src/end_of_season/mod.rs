@@ -495,7 +495,9 @@ fn regenerate_competitions_for_new_season(
     // A club season can finish in spring; the finals still begin in the summer break.
     let kickoff = if world_cup_due {
         crate::world::start_date_for_year(earliest_kickoff.year())
-            .map_or(earliest_kickoff, |summer| earliest_kickoff.max(summer))
+            .map_or(earliest_kickoff, |summer| {
+                earliest_kickoff.max(summer.into())
+            })
     } else {
         earliest_kickoff
     };
@@ -716,15 +718,13 @@ fn manage_international_calendar(
         return;
     }
 
-    let window_dates =
-        crate::national_team::international_window_dates(next_start.date_naive().into());
+    let opening_day = next_start.date_naive().into();
+    let window_dates = crate::national_team::international_window_dates(opening_day);
     if window_dates.is_empty() {
         return;
     }
-    let leads_into_world_cup =
-        crate::world_cup::season_leads_into_world_cup(next_start.date_naive().into());
-    let starts_qualifying =
-        crate::world_cup::season_starts_world_cup_qualifying(next_start.date_naive().into());
+    let leads_into_world_cup = crate::world_cup::season_leads_into_world_cup(opening_day);
+    let starts_qualifying = crate::world_cup::season_starts_world_cup_qualifying(opening_day);
     let qualifying_in_progress = game
         .competitions
         .iter()
@@ -1952,7 +1952,7 @@ mod tests {
     /// and a subsequent load repair changes nothing or announces another postponement.
     #[test]
     fn world_cup_rollover_settles_international_windows_before_reload() {
-        let start = crate::world::start_date_for_year(2030).unwrap();
+        let start: DateTime<Utc> = crate::world::start_date_for_year(2030).unwrap().into();
         assert_eq!(
             start.date_naive(),
             chrono::NaiveDate::from_ymd_opt(2030, 6, 1).unwrap()

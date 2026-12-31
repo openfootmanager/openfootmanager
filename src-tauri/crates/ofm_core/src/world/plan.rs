@@ -563,7 +563,7 @@ mod tests {
             .collect();
         let start = start_date_for_year(2032).expect("valid start year");
         let game = Game::new(
-            GameClock::new(start),
+            GameClock::new(start.into()),
             manager_for("eng-00"),
             teams,
             vec![],
@@ -608,7 +608,7 @@ mod tests {
             .collect();
         let start = start_date_for_year(2032).expect("valid start year");
         let game = Game::new(
-            GameClock::new(start),
+            GameClock::new(start.into()),
             manager_for("eng-00"),
             teams,
             vec![],
@@ -678,7 +678,7 @@ mod tests {
             .collect();
         let start = start_date_for_year(2032).expect("valid start year");
         let game = Game::new(
-            GameClock::new(start),
+            GameClock::new(start.into()),
             manager_for("eng-00"),
             teams,
             vec![],
@@ -713,7 +713,7 @@ mod tests {
             .collect();
         let start = start_date_for_year(2032).expect("valid start year");
         let game = Game::new(
-            GameClock::new(start),
+            GameClock::new(start.into()),
             manager_for("eng-00"),
             teams,
             vec![],
@@ -777,7 +777,7 @@ mod tests {
             .collect();
         let start = start_date_for_year(2033).unwrap();
         let game = Game::new(
-            GameClock::new(start),
+            GameClock::new(start.into()),
             manager_for("AR-1"),
             teams,
             vec![],
@@ -815,7 +815,7 @@ mod tests {
             .collect();
         let start = start_date_for_year(2033).unwrap();
         let game = Game::new(
-            GameClock::new(start),
+            GameClock::new(start.into()),
             manager_for("ar-0"),
             teams,
             vec![],
@@ -889,7 +889,7 @@ mod tests {
             .collect();
         let start = start_date_for_year(2033).unwrap();
         let game = Game::new(
-            GameClock::new(start),
+            GameClock::new(start.into()),
             manager_for("eng-0"),
             teams,
             vec![],

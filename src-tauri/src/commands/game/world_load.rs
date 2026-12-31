@@ -227,7 +227,7 @@ pub(super) fn game_clock_for_world(
     metadata: &ofm_core::generator::WorldDataMetadata,
 ) -> Result<GameClock, String> {
     let start_year = world_start_year(startup_options, metadata);
-    let mut clock = GameClock::new(start_date_for_year(start_year)?);
+    let mut clock = GameClock::new(start_date_for_year(start_year)?.into());
     clock.current_date = match metadata.kind {
         ofm_core::generator::WorldDataKind::HistoricalSnapshot => metadata
             .snapshot_date

@@ -48,7 +48,7 @@ pub(super) fn default_player_attributes() -> domain::player::PlayerAttributes {
 }
 
 pub(crate) fn make_bootstrap_test_game() -> Game {
-    let clock = GameClock::new(start_date_for_year(2032).unwrap());
+    let clock = GameClock::new(start_date_for_year(2032).unwrap().into());
     let manager = domain::manager::Manager::new(
         "mgr-user".to_string(),
         "Alex".to_string(),

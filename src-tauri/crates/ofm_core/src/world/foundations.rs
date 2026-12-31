@@ -234,9 +234,8 @@ fn ensure_international_windows(game: &mut Game, retained: &std::collections::Ha
         return;
     }
 
-    let window_dates = crate::national_team::international_window_dates(
-        preseason_season_start(&game.clock).date_naive().into(),
-    );
+    let opening_day = preseason_season_start(&game.clock).day();
+    let window_dates = crate::national_team::international_window_dates(opening_day);
     if window_dates.is_empty() {
         return;
     }
@@ -249,12 +248,8 @@ fn ensure_international_windows(game: &mut Game, retained: &std::collections::Ha
         .competitions
         .iter()
         .any(crate::world_cup::is_world_cup_qualifying);
-    let leads_into_world_cup = crate::world_cup::season_leads_into_world_cup(
-        preseason_season_start(&game.clock).date_naive().into(),
-    );
-    let starts_qualifying = crate::world_cup::season_starts_world_cup_qualifying(
-        preseason_season_start(&game.clock).date_naive().into(),
-    );
+    let leads_into_world_cup = crate::world_cup::season_leads_into_world_cup(opening_day);
+    let starts_qualifying = crate::world_cup::season_starts_world_cup_qualifying(opening_day);
     if needs_fixtures && !qualifying_running {
         // A career starting two seasons before a World Cup opens with the full
         // home-and-away qualifying campaign; one starting the season before
@@ -263,21 +258,19 @@ fn ensure_international_windows(game: &mut Game, retained: &std::collections::Ha
         if starts_qualifying {
             crate::world_cup::schedule_world_cup_qualifying(
                 game,
-                preseason_season_start(&game.clock).year() + 2,
+                opening_day.year() + 2,
                 &window_dates,
             );
         } else if leads_into_world_cup {
             crate::world_cup::schedule_world_cup_qualifying(
                 game,
-                preseason_season_start(&game.clock).year() + 1,
+                opening_day.year() + 1,
                 &window_dates,
             );
         } else {
             // Keyed by the year the windows belong to, as the rollover's are.
-            let mut friendlies_rng = game.rng_for(
-                "national-team-friendlies",
-                &preseason_season_start(&game.clock).year().to_string(),
-            );
+            let mut friendlies_rng =
+                game.rng_for("national-team-friendlies", &opening_day.year().to_string());
             crate::national_team::schedule_national_team_friendlies(
                 &mut game.national_teams,
                 &window_dates,
@@ -654,7 +647,7 @@ mod tests {
         }
         teams.push(nation_team("and-0", "AND", 100));
 
-        let clock = GameClock::new(start_date_for_year(2032).unwrap());
+        let clock = GameClock::new(start_date_for_year(2032).unwrap().into());
         let manager = domain::manager::Manager::new(
             "mgr".to_string(),
             "A".to_string(),
@@ -1125,7 +1118,11 @@ mod tests {
         let teams: Vec<_> = (0..12)
             .map(|index| nation_team(&format!("eng-{index:02}"), "ENG", 1000 - index))
             .collect();
-        let clock = GameClock::new(start_date_for_year(2032).expect("a valid start year"));
+        let clock = GameClock::new(
+            start_date_for_year(2032)
+                .expect("a valid start year")
+                .into(),
+        );
         let mut game = Game::new(clock, manager_for("eng-00"), teams, vec![], vec![], vec![]);
 
         ensure_multi_competition_foundations_with(&mut game, 6);
@@ -1193,7 +1190,11 @@ mod tests {
         let teams: Vec<_> = (0..20)
             .map(|index| nation_team(&format!("eng-{index:02}"), "ENG", 1000 - index))
             .collect();
-        let clock = GameClock::new(start_date_for_year(2032).expect("a valid start year"));
+        let clock = GameClock::new(
+            start_date_for_year(2032)
+                .expect("a valid start year")
+                .into(),
+        );
         let mut game = Game::new(clock, manager_for("eng-00"), teams, vec![], vec![], vec![]);
 
         ensure_multi_competition_foundations(&mut game);
@@ -1358,7 +1359,11 @@ mod tests {
         let teams: Vec<_> = (0..12)
             .map(|index| nation_team(&format!("eng-{index:02}"), "ENG", 1000 - index))
             .collect();
-        let clock = GameClock::new(start_date_for_year(2032).expect("a valid start year"));
+        let clock = GameClock::new(
+            start_date_for_year(2032)
+                .expect("a valid start year")
+                .into(),
+        );
         let mut game = Game::new(clock, manager_for("eng-00"), teams, vec![], vec![], vec![]);
 
         ensure_multi_competition_foundations(&mut game);
@@ -1382,7 +1387,11 @@ mod tests {
         let teams: Vec<_> = (0..18)
             .map(|index| nation_team(&format!("eng-{index:02}"), "ENG", 1000 - index))
             .collect();
-        let clock = GameClock::new(start_date_for_year(2032).expect("a valid start year"));
+        let clock = GameClock::new(
+            start_date_for_year(2032)
+                .expect("a valid start year")
+                .into(),
+        );
         let mut game = Game::new(clock, manager_for("eng-00"), teams, vec![], vec![], vec![]);
 
         ensure_multi_competition_foundations_with(&mut game, 6);
