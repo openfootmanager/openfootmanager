@@ -516,6 +516,64 @@ mod tests {
         assert_eq!(mistyped.status, FixtureStatus::Scheduled);
     }
 
+    /// Given a league with one round before the opening day and one on it
+    /// When a career begins, and its first day is then played
+    /// Then the round of the opening day waited for that day, and was played once: two matches with a
+    ///      report, their statistics, and one appearance for each player in them
+    #[test]
+    fn the_matches_of_the_opening_day_are_played_on_it_and_once() {
+        const OPENING_DAY: &str = "2027-08-21";
+        let mut game = world_opening(
+            OPENING_DAY,
+            vec![
+                league("First Division", &UNDER_WAY, "2027-08-14"),
+                league("Autumn League", &NOT_BEGUN, "2027-09-18"),
+            ],
+        );
+        let appearances = |game: &Game| -> u32 {
+            game.players
+                .iter()
+                .filter(|p| {
+                    UNDER_WAY
+                        .iter()
+                        .any(|club| p.team_id.as_deref() == Some(*club))
+                })
+                .map(|p| p.stats.appearances)
+                .sum()
+        };
+        let reports_on_the_opening_day = |game: &Game| {
+            game.competitions[0]
+                .fixtures
+                .iter()
+                .filter(|fixture| fixture.date == OPENING_DAY)
+                .filter_map(|fixture| fixture.result.as_ref())
+                .filter(|result| result.report.is_some())
+                .count()
+        };
+
+        let (missed_rows, _) = begin_at(&mut game, "x");
+
+        assert_eq!(missed_rows.team_matches().len(), 2 * 2);
+        assert!(
+            missed_rows
+                .team_matches()
+                .all(|row| row.date == "2027-08-14")
+        );
+        assert_eq!(reports_on_the_opening_day(&game), 0);
+        let before = appearances(&game);
+
+        let mut rows = StatsState::default();
+        crate::turn::process_day_with_capture(&mut game, &mut |captured: StatsState| {
+            rows.append(captured);
+        });
+
+        assert_eq!(reports_on_the_opening_day(&game), 2);
+        assert_eq!(rows.team_matches().len(), 2 * 2);
+        assert!(rows.team_matches().all(|row| row.date == OPENING_DAY));
+        let played = u32::try_from(rows.player_matches().len()).unwrap();
+        assert_eq!(appearances(&game) - before, played);
+    }
+
     /// Given a career that opens on Thursday 12 August 2027, and a club with a home match on the
     ///       Tuesday before and another on the Saturday after
     /// When its first payday comes, on Monday 16 August
