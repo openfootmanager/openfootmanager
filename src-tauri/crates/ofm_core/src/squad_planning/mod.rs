@@ -4,6 +4,7 @@
 //! an emergency. Planning keeps a club clear of that floor, so the emergency has nothing to do.
 
 mod filling_a_place;
+mod signing_terms;
 #[cfg(test)]
 pub(crate) mod test_fixtures;
 

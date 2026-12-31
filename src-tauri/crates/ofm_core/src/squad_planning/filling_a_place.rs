@@ -1,8 +1,11 @@
 //! Who takes an open place in a club's senior squad: one of its own youngsters, or a free agent.
 
-use domain::player::{Position, SquadRole};
+use domain::date::Day;
+use domain::player::{Player, Position, SquadRole};
 use domain::team::Team;
 
+use super::signing_terms::{wage_for_the_floor, wage_to_join};
+use crate::contract_wage_policy::ClubWageFacts;
 use crate::game::Game;
 
 /// How one player came into a club's senior squad.
@@ -17,47 +20,57 @@ pub(crate) enum BroughtIn {
 ///
 /// The club's own academy comes first: promotion costs no new wages, and the
 /// player is already the club's. Then the free-agent market, best first, the
-/// first one the board lets the club pay ([`wage_policy_verdict`] — which
-/// always yields for a club below the floor). The shared source for the
-/// emergency top-up and an AI club's ordinary squad planning.
-///
-/// [`wage_policy_verdict`]: crate::contract_wage_policy::wage_policy_verdict
+/// first one who joins for what the club may pay ([`wage_to_join`]). When
+/// nobody does, a club below the floor pays the best what he asks
+/// ([`wage_for_the_floor`]). The shared source for the emergency top-up and an
+/// AI club's ordinary squad planning.
 pub(crate) fn bring_in_one(game: &mut Game, team: &Team, group: &Position) -> Option<BroughtIn> {
     if let Some(index) = best_academy_player(game, &team.id, group) {
         game.players[index].squad_role = SquadRole::Senior;
         return Some(BroughtIn::Promoted(game.players[index].id.clone()));
     }
 
-    let current_date = game.clock.today();
-    let is_users_club = game.manager.team_id.as_deref() == Some(team.id.as_str());
+    let candidates = free_agents_best_first(game, group);
+    sign_the_first_at(game, team, &candidates, wage_to_join)
+        .or_else(|| sign_the_first_at(game, team, &candidates, wage_for_the_floor))
+}
+
+/// Signs the first of `candidates` who has a wage under `terms`, for that wage.
+fn sign_the_first_at(
+    game: &mut Game,
+    team: &Team,
+    candidates: &[usize],
+    terms: fn(&ClubWageFacts, &Team, &Player, Day) -> Option<u32>,
+) -> Option<BroughtIn> {
+    let today = game.clock.today();
     // A club past its cap is refused every free agent in the pool: its bill and who stays are
     // found once, and again only if a signing that failed may have changed them.
-    let mut facts = crate::contract_wage_policy::ClubWageFacts::of(game, &team.id);
-    for index in free_agents_best_first(game, group) {
-        let wage = crate::contracts::expected_wage(&game.players[index], team, current_date);
-        if !facts.verdict(team, &game.players[index], wage).permits() {
-            continue;
-        }
-        let Some(years) = crate::contracts::squad_signing_years(
-            &game.players[index],
-            current_date,
-            is_users_club,
-        ) else {
+    let mut club = ClubWageFacts::of(game, &team.id);
+    for &index in candidates {
+        let Some(wage) = terms(&club, team, &game.players[index], today) else {
             continue;
         };
-        match crate::contracts::sign_free_agent(game, index, team, wage, years, current_date) {
-            Ok(()) => return Some(BroughtIn::Signed(game.players[index].id.clone())),
-            Err(error) => {
-                log::error!(
-                    "[squad_planning] could not sign {} for {}: {error}",
-                    game.players[index].id,
-                    team.id
-                );
-                facts = crate::contract_wage_policy::ClubWageFacts::of(game, &team.id);
-            }
+        if let Some(signed) = sign(game, team, index, wage) {
+            return Some(signed);
         }
+        club = ClubWageFacts::of(game, &team.id);
     }
     None
+}
+
+fn sign(game: &mut Game, team: &Team, index: usize, wage: u32) -> Option<BroughtIn> {
+    let today = game.clock.today();
+    let is_users_club = game.manager.team_id.as_deref() == Some(team.id.as_str());
+    let years = crate::contracts::squad_signing_years(&game.players[index], today, is_users_club)?;
+    if let Err(error) = crate::contracts::sign_free_agent(game, index, team, wage, years, today) {
+        log::error!(
+            "[squad_planning] could not sign {} for {}: {error}",
+            game.players[index].id,
+            team.id
+        );
+        return None;
+    }
+    Some(BroughtIn::Signed(game.players[index].id.clone()))
 }
 
 /// The club's academy player of this group it would promote first: the best
