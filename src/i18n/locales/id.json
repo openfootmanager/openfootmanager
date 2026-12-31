@@ -286,6 +286,8 @@
       "targetPlace": "Target: peringkat {{place}} atau lebih baik, atau {{points}} poin",
       "targetPoints": "Target: {{points}} poin",
       "targetSinceTakeover": "Target: {{points}} poin dari {{games}} laga yang tersisa saat kamu mengambil alih",
+      "targetMatchesLeft": "Target: {{points}} poin dari {{games}} laga yang tersisa",
+      "previewTitle": "Yang akan diminta manajemen darimu",
       "targetUnavailable": "Target terkini tidak bisa ditampilkan saat ini.",
       "progress": "Kini {{place}} dari {{clubs}} · {{points}} poin dari {{played}} laga · sisa {{remaining}}",
       "progressNoPlace": "{{points}} poin dari {{played}} laga · sisa {{remaining}}",

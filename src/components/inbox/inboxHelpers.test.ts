@@ -10,6 +10,7 @@ import {
   getFilteredMessages,
   getNavigationTarget,
   isPlayerEventMessage,
+  openJobOfferClubId,
   sortInboxMessages,
   toggleVisibleSelection,
   UNREAD_FILTER,
@@ -156,4 +157,29 @@ describe("getActionButtonClassName", () => {
       );
     },
   );
+});
+
+describe("openJobOfferClubId", () => {
+  const context = { team_id: "team-2", player_id: null, fixture_id: null, match_result: null };
+  const respond = (resolved: boolean): MessageAction => ({
+    id: "respond",
+    label: "Respond",
+    action_type: "Acknowledge",
+    resolved,
+  });
+
+  /**
+   * Given a job offer still to be answered, the same one answered, one with no choice left on it,
+   *       and an open message of another kind about the same club
+   * When the club offering a job is asked for
+   * Then only the first names it
+   */
+  it("names the club of an offer still to be answered, and of nothing else", () => {
+    const offer = createMessage({ id: "job_offer_team-2_2025-01-01", context });
+
+    expect(openJobOfferClubId({ ...offer, actions: [respond(false)] })).toBe("team-2");
+    expect(openJobOfferClubId({ ...offer, actions: [respond(true)] })).toBeNull();
+    expect(openJobOfferClubId({ ...offer, actions: [] })).toBeNull();
+    expect(openJobOfferClubId({ ...offer, id: "m1", actions: [respond(false)] })).toBeNull();
+  });
 });

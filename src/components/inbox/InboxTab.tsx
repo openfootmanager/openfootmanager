@@ -418,6 +418,8 @@ export default function InboxTab({
             currentTeamName={currentTeamName}
             language={i18n.language}
             knowledgeRevision={knowledgeRevision}
+            gameRevision={gameState?.revision ?? 0}
+            competitions={gameState?.competitions}
             selectedMessage={selectedMessage}
             isActionInFlight={isResolvingAction}
             actionError={actionError}

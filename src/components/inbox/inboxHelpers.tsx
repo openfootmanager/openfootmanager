@@ -327,6 +327,17 @@ export function getNavigationTarget(route: string): NavigationTarget {
   };
 }
 
+export function isJobOfferMessage(messageId: string): boolean {
+  return messageId.startsWith("job_offer_");
+}
+
+/** The club offering the user a job in `message`, while the offer is still to be answered. */
+export function openJobOfferClubId(message: MessageData): string | null {
+  const isOpen =
+    isJobOfferMessage(message.id) && message.actions.some((action) => !action.resolved);
+  return isOpen ? (message.context?.team_id ?? null) : null;
+}
+
 export function isPlayerEventMessage(messageId: string): boolean {
   return PLAYER_EVENT_MESSAGE_PREFIXES.some((prefix) => messageId.startsWith(prefix));
 }

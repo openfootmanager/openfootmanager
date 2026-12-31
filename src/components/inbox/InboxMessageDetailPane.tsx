@@ -4,11 +4,13 @@ import type { JSX } from "react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import type { NamedCompetition } from "../../lib/competitionName";
 import { formatDateFull } from "../../lib/helpers";
 import type { MessageData } from "../../store/gameStore";
 import ScoutPlayerCard from "../ScoutPlayerCard";
 import SwitchClubConfirmModal from "../SwitchClubConfirmModal";
 import { Badge, Button } from "../ui";
+import InboxBoardPreview from "./InboxBoardPreview";
 import InboxDelegatedRenewalReport from "./InboxDelegatedRenewalReport";
 import InboxYouthProspectCard from "./InboxYouthProspectCard";
 import { useYouthProspectOpinions } from "../../hooks/useYouthProspectOpinions";
@@ -18,7 +20,9 @@ import {
   getCategoryColor,
   getCategoryIcon,
   isChooseOptionAction,
+  isJobOfferMessage,
   isPlayerEventMessage,
+  openJobOfferClubId,
   renderMessageBodyLine,
 } from "./inboxHelpers";
 
@@ -36,6 +40,10 @@ interface InboxMessageDetailPaneProps {
   language: string;
   /** The game's knowledge revision (`gameKnowledgeRevision`): the scout's opinions are asked again when it moves. */
   knowledgeRevision: string;
+  /** Counts every write to the game: a job offer's board is asked again when it moves. */
+  gameRevision: number;
+  /** The game's competitions, for the league a job offer's board names. */
+  competitions: readonly NamedCompetition[] | undefined;
   selectedMessage: MessageData | null;
   /** A response is on its way to the backend: no other one is sent until it answers. */
   isActionInFlight: boolean;
@@ -64,6 +72,8 @@ export default function InboxMessageDetailPane({
   currentTeamName,
   language,
   knowledgeRevision,
+  gameRevision,
+  competitions,
   selectedMessage,
   isActionInFlight,
   actionError,
@@ -90,12 +100,13 @@ export default function InboxMessageDetailPane({
     youthReportId,
     prospectValuesRevision(knowledgeRevision, selectedMessage),
   );
+  const offeringClubId = selectedMessage && openJobOfferClubId(selectedMessage);
   const linkedPlayerId = selectedMessage?.context?.player_id ?? null;
 
   const handleOptionClick = (messageId: string, actionId: string, optionId: string) => {
     const offerTeamId = selectedMessage?.context?.team_id ?? null;
     const isSwitch =
-      messageId.startsWith("job_offer_") &&
+      isJobOfferMessage(messageId) &&
       optionId === "accept" &&
       !!currentTeamId &&
       !!selectedMessage &&
@@ -284,6 +295,14 @@ export default function InboxMessageDetailPane({
                   selectedMessage.context.match_result.away_team_id}
               </span>
             </div>
+          ) : null}
+
+          {offeringClubId ? (
+            <InboxBoardPreview
+              clubId={offeringClubId}
+              revision={`${knowledgeRevision}|${gameRevision}`}
+              competitions={competitions}
+            />
           ) : null}
 
           {actionError ? (

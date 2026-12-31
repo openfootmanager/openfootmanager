@@ -286,6 +286,8 @@
       "targetPlace": "Obiettivo: {{place}} posizione o meglio, oppure {{points}} punti",
       "targetPoints": "Obiettivo: {{points}} punti",
       "targetSinceTakeover": "Obiettivo: {{points}} punti nelle {{games}} partite rimaste al tuo arrivo",
+      "targetMatchesLeft": "Obiettivo: {{points}} punti nelle {{games}} partite che restano",
+      "previewTitle": "Cosa ti chiederebbe la dirigenza",
       "targetUnavailable": "L'obiettivo attuale non può essere mostrato in questo momento.",
       "progress": "Ora {{place}} su {{clubs}} · {{points}} pt in {{played}} partite · ne restano {{remaining}}",
       "progressNoPlace": "{{points}} pt in {{played}} partite · ne restano {{remaining}}",

@@ -286,6 +286,8 @@
       "targetPlace": "Meta: {{place}} posição ou melhor, ou {{points}} pontos",
       "targetPoints": "Meta: {{points}} pontos",
       "targetSinceTakeover": "Meta: {{points}} pontos nos {{games}} jogos que restavam quando você assumiu",
+      "targetMatchesLeft": "Meta: {{points}} pontos nos {{games}} jogos que restam",
+      "previewTitle": "O que a diretoria pediria a você",
       "targetUnavailable": "A meta atual não pode ser exibida no momento.",
       "progress": "Agora {{place}} de {{clubs}} · {{points}} pts em {{played}} jogos · faltam {{remaining}}",
       "progressNoPlace": "{{points}} pts em {{played}} jogos · faltam {{remaining}}",

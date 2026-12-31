@@ -13,16 +13,20 @@ export function ObjectiveCards({ children }: { children: ReactNode }) {
 export function ObjectiveCard({
   title,
   status,
+  headingLevel = 4,
   children,
 }: {
   title: string;
   status?: ReactNode;
+  /** One below the heading the cards sit under. */
+  headingLevel?: 4 | 5;
   children?: ReactNode;
 }) {
+  const Heading = `h${headingLevel}` as const;
   return (
     <li className="flex flex-col gap-2 rounded-lg border border-line bg-sunken p-4">
       <div className="flex items-start justify-between gap-2">
-        <h4 className="text-body font-heading font-bold text-fg">{title}</h4>
+        <Heading className="text-body font-heading font-bold text-fg">{title}</Heading>
         {status}
       </div>
       {children}

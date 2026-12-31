@@ -286,6 +286,8 @@
       "targetPlace": "Hedef: {{place}} sıra veya daha iyisi ya da {{points}} puan",
       "targetPoints": "Hedef: {{points}} puan",
       "targetSinceTakeover": "Hedef: göreve geldiğinizde kalan {{games}} maçtan {{points}} puan",
+      "targetMatchesLeft": "Hedef: kalan {{games}} maçtan {{points}} puan",
+      "previewTitle": "Yönetim sizden ne isterdi",
       "targetUnavailable": "Güncel hedef şu anda gösterilemiyor.",
       "progress": "Şu an {{clubs}} takım içinde {{place}} · {{played}} maçta {{points}} puan · {{remaining}} maç kaldı",
       "progressNoPlace": "{{played}} maçta {{points}} puan · {{remaining}} maç kaldı",

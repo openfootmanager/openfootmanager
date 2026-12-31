@@ -286,6 +286,8 @@
       "targetPlace": "目标：{{place}}名或更好，或拿到 {{points}} 分",
       "targetPoints": "目标：{{points}} 分",
       "targetSinceTakeover": "目标：在你接手时剩余的 {{games}} 场比赛中拿到 {{points}} 分",
+      "targetMatchesLeft": "目标：在剩余的 {{games}} 场比赛中拿到 {{points}} 分",
+      "previewTitle": "董事会将对你提出的要求",
       "targetUnavailable": "目前无法显示当前目标。",
       "progress": "目前 {{clubs}} 队中排{{place}} · {{played}} 场得 {{points}} 分 · 还剩 {{remaining}} 场",
       "progressNoPlace": "{{played}} 场得 {{points}} 分 · 还剩 {{remaining}} 场",

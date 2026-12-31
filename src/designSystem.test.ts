@@ -24,6 +24,8 @@ const FINISHED_FOLDERS = [
   "./components/home/HomeBoardCard.tsx",
   // The pieces it shares with the preview of a club's board before the user takes the club (#1526).
   "./components/board/",
+  // That preview in a job offer. The rest of the inbox is not finished.
+  "./components/inbox/InboxBoardPreview.tsx",
   "./components/dashboard/DashboardSidebar.tsx",
   "./components/dashboard/DashboardWorkspaceContent.tsx",
   "./pages/Dashboard.tsx",

@@ -286,6 +286,8 @@
       "targetPlace": "Target: {{place}} or better, or {{points}} points",
       "targetPoints": "Target: {{points}} points",
       "targetSinceTakeover": "Target: {{points}} points from the {{games}} matches left when you took over",
+      "targetMatchesLeft": "Target: {{points}} points from the {{games}} matches left",
+      "previewTitle": "What the board would ask of you",
       "targetUnavailable": "The current target can't be shown right now.",
       "progress": "Now {{place}} of {{clubs}} · {{points}} pts from {{played}} played · {{remaining}} to play",
       "progressNoPlace": "{{points}} pts from {{played}} played · {{remaining}} to play",
