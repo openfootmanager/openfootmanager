@@ -110,6 +110,14 @@ fn date_opening_contracts(game: &mut Game, align_clock_to: Option<&str>) {
     record_opening_contracts(game, &club_anchors);
 }
 
+/// The first payday pays the home matches of the week behind it, which can reach back before the day
+/// the career opens. No money moves for those: a club's cash is what it has on the opening day.
+fn pay_gates_from_the_opening(game: &mut Game) {
+    if game.gate_settled_from.is_none() {
+        game.gate_settled_from = Some(game.clock.today().to_iso());
+    }
+}
+
 /// What the player asked to follow, on top of the chosen club's own
 /// region and competitions. `None` asks for nothing more.
 #[derive(Debug, Clone, Default)]
@@ -164,6 +172,7 @@ pub fn begin_career_with_progress(
     ensure_multi_competition_foundations(game);
     date_opening_contracts(game, Some(team_id));
     let opening = game.clock.current_date;
+    pay_gates_from_the_opening(game);
 
     let (regions, competitions) =
         resolve_simulation_scope(game, team_id, scope.regions, scope.competitions)?;
@@ -202,6 +211,7 @@ pub fn begin_career_with_progress(
 /// and its players are as of that day, so only the matches left unplayed before it are played.
 pub fn resume_career(game: &mut Game, stats_state: StatsState) -> StatsState {
     date_opening_contracts(game, None);
+    pay_gates_from_the_opening(game);
     crate::ai_hiring::seed_ai_managers(game);
     let stats_state = play_missed_days(game, stats_state, Mode::MatchesOnly, &mut |_| {});
     crate::season_context::refresh_game_context(game);

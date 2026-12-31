@@ -125,6 +125,7 @@ mod tests {
     use crate::world::test_fixtures::unemployed_manager;
     use domain::board::MandateKind;
     use domain::date::{Day, Moment};
+    use domain::finance::CashKind;
     use domain::league::{
         CompetitionScope, CompetitionType, Fixture, FixtureStatus, League, MatchResult,
         Postponement, RescheduleReason,
@@ -513,6 +514,39 @@ mod tests {
         assert_eq!(rows.team_matches().len(), 11 * 2);
         let mistyped = &game.competitions[0].fixtures[0];
         assert_eq!(mistyped.status, FixtureStatus::Scheduled);
+    }
+
+    /// Given a career that opens on Thursday 12 August 2027, and a club with a home match on the
+    ///       Tuesday before and another on the Saturday after
+    /// When its first payday comes, on Monday 16 August
+    /// Then the club is paid the gate of the Saturday, once, and never that of the Tuesday
+    #[test]
+    fn the_first_payday_pays_no_gate_from_before_the_career() {
+        let mut summer = league("Summer League", &OVER, "2027-08-10");
+        let hosts = (OVER[0].to_string(), OVER[1].to_string());
+        for (fixture, date) in summer.fixtures.iter_mut().zip(["2027-08-10", "2027-08-14"]) {
+            (fixture.home_team_id, fixture.away_team_id) = hosts.clone();
+            fixture.date = date.to_string();
+        }
+        let after_the_opening = format!("gate-{}", summer.fixtures[1].id);
+        let autumn = league("Autumn League", &NOT_BEGUN, "2027-09-18");
+        let mut game = world_opening("2027-08-12", vec![summer, autumn]);
+
+        begin_at(&mut game, "x");
+        while game.clock.today() <= date("2027-08-16") {
+            crate::turn::process_day(&mut game);
+        }
+
+        let summer = &game.competitions[0];
+        let played = |f: &Fixture| f.status == FixtureStatus::Completed;
+        assert!(summer.fixtures.iter().all(played));
+        let gates: Vec<&str> = game
+            .cash_journal
+            .iter()
+            .filter(|post| post.club_id == OVER[0] && post.kind == CashKind::Matchday)
+            .map(|post| post.id.as_str())
+            .collect();
+        assert_eq!(gates, [after_the_opening.as_str()]);
     }
 
     /// Given a match of 5 September that was moved, and shown as postponed, before the world was exported
