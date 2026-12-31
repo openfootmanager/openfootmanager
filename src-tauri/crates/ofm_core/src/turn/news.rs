@@ -1,7 +1,7 @@
 use crate::game::Game;
 use crate::messages;
 use crate::news;
-use chrono::{Datelike, Duration, NaiveDate};
+use domain::date::Day;
 use domain::league::{Fixture, FixtureStatus, League, StandingEntry, TransferRumour};
 use rand::seq::SliceRandom;
 use std::collections::{HashMap, HashSet};
@@ -98,13 +98,8 @@ fn standings_rows(game: &Game, league: &League) -> Vec<(String, u32, i16)> {
         .collect()
 }
 
-fn pre_match_target_date(today: &str) -> Option<String> {
-    let today_date = chrono::NaiveDate::parse_from_str(today, "%Y-%m-%d").ok()?;
-    Some(
-        (today_date + chrono::Duration::days(3))
-            .format("%Y-%m-%d")
-            .to_string(),
-    )
+fn pre_match_target_date(today: &str) -> Option<Day> {
+    Some(Day::parse_lenient(today)?.add_days(3))
 }
 
 fn scheduled_user_fixtures_for_date<'a>(
@@ -133,8 +128,8 @@ fn opponent_for_fixture<'a>(fixture: &'a Fixture, user_team_id: &str) -> (&'a st
 }
 
 fn weekly_digest_suffix(game: &Game) -> String {
-    let iso_week = game.clock.current_date.iso_week();
-    format!("{}_w{:02}", iso_week.year(), iso_week.week())
+    let (year, week) = game.clock.today().iso_week();
+    format!("{year}_w{week:02}")
 }
 
 fn season_has_started(league: &League) -> bool {
@@ -284,7 +279,7 @@ fn rumour_candidates(game: &Game) -> Vec<(String, String, String, String)> {
     // (player_id, player_name, team_id, team_name)
     let user_team_id = game.manager.team_id.as_deref().unwrap_or("");
 
-    let current_date = game.clock.current_date.date_naive();
+    let current_date = game.clock.today();
 
     // `team_name` scans every team, and this runs once per surviving candidate.
     // One borrowed index turns a players × teams sweep into two linear passes.
@@ -307,14 +302,9 @@ fn rumour_candidates(game: &Game) -> Vec<(String, String, String, String)> {
                 return false;
             }
             let high_value = p.market_value >= 800_000;
-            let short_contract = p
-                .contract_end()
-                .and_then(|end| chrono::NaiveDate::parse_from_str(end, "%Y-%m-%d").ok())
-                .map(|end| {
-                    let days = (end - current_date).num_days();
-                    (1..=365).contains(&days)
-                })
-                .unwrap_or(false);
+            let short_contract =
+                crate::contracts::contract_days_remaining(p.contract_end(), current_date)
+                    .is_some_and(|days| (1..=365).contains(&days));
             let low_morale = p.morale <= 45;
             high_value || short_contract || low_morale
         })
@@ -332,13 +322,15 @@ fn rumour_candidates(game: &Game) -> Vec<(String, String, String, String)> {
         .collect()
 }
 
-fn prune_stale_transfer_rumours(league: &mut League, current_date: NaiveDate) {
-    let earliest_kept_date = current_date - Duration::days(TRANSFER_RUMOUR_RETENTION_DAYS - 1);
+fn first_day_of_window(today: Day, days: i64) -> Day {
+    today.add_days(-days.saturating_sub(1))
+}
+
+fn prune_stale_transfer_rumours(league: &mut League, current_date: Day) {
+    let earliest_kept_date = first_day_of_window(current_date, TRANSFER_RUMOUR_RETENTION_DAYS);
 
     league.transfer_rumours.retain(|rumour| {
-        chrono::DateTime::parse_from_rfc3339(&rumour.date)
-            .map(|created_at| created_at.date_naive() >= earliest_kept_date)
-            .unwrap_or(true)
+        Day::parse_in_own_offset(&rumour.date).is_none_or(|day| day >= earliest_kept_date)
     });
 }
 
@@ -368,7 +360,7 @@ fn weekly_rumour_articles(
     date: &str,
 ) -> Vec<domain::news::NewsArticle> {
     let mut rng = game.rng_today(&format!("news/weekly-rumours/{suffix}"));
-    let current_date = game.clock.current_date.date_naive();
+    let current_date = game.clock.today();
     let existing_article_ids: HashSet<String> =
         game.news.iter().map(|article| article.id.clone()).collect();
     if let Some(league) = rumour_league_mut(game) {
@@ -424,10 +416,10 @@ fn weekly_rumour_articles(
 
 fn completed_preseason_fixtures_for_window(
     league: &League,
-    current_date: NaiveDate,
+    current_date: Day,
     window_days: i64,
 ) -> Vec<&Fixture> {
-    let window_start = current_date - Duration::days(window_days.saturating_sub(1));
+    let window_start = first_day_of_window(current_date, window_days);
 
     league
         .fixtures
@@ -439,11 +431,9 @@ fn completed_preseason_fixtures_for_window(
                     domain::league::FixtureCompetition::Friendly
                         | domain::league::FixtureCompetition::PreseasonTournament
                 )
-                && NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d")
-                    .map(|fixture_date| {
-                        fixture_date >= window_start && fixture_date <= current_date
-                    })
-                    .unwrap_or(false)
+                && Day::parse_lenient(&fixture.date).is_some_and(|fixture_date| {
+                    fixture_date >= window_start && fixture_date <= current_date
+                })
         })
         .collect()
 }
@@ -546,19 +536,19 @@ fn keep_highest_priority(
 
 fn completed_transfers_for_window(
     game: &Game,
-    current_date: NaiveDate,
+    current_date: Day,
     window_days: i64,
 ) -> Vec<(String, String, String, String, String, String, u64)> {
     let Some(league) = &game.league else {
         return Vec::new();
     };
 
-    let window_start = current_date - Duration::days(window_days.saturating_sub(1));
+    let window_start = first_day_of_window(current_date, window_days);
     let mut transfers: Vec<_> = league
         .transfer_log
         .iter()
         .filter_map(|transfer| {
-            let transfer_date = NaiveDate::parse_from_str(&transfer.date, "%Y-%m-%d").ok()?;
+            let transfer_date = Day::parse_lenient(&transfer.date)?;
             if transfer_date < window_start || transfer_date > current_date {
                 return None;
             }
@@ -607,7 +597,7 @@ fn weekly_transfer_roundup_article(
         return None;
     }
 
-    let transfers = completed_transfers_for_window(game, game.clock.current_date.date_naive(), 7);
+    let transfers = completed_transfers_for_window(game, game.clock.today(), 7);
     if transfers.is_empty() {
         return None;
     }
@@ -676,8 +666,8 @@ fn generate_preseason_digest_news(game: &mut Game, today: &str) {
         return;
     }
 
-    let current_date = game.clock.current_date.date_naive();
-    let date = game.clock.current_date.to_rfc3339();
+    let current_date = game.clock.today();
+    let date = game.clock.now().to_rfc3339_offset();
     let Some(league) = &game.league else {
         return;
     };
@@ -704,7 +694,7 @@ fn generate_preseason_digest_news(game: &mut Game, today: &str) {
 }
 
 pub(super) fn generate_weekly_digest_news(game: &mut Game, today: &str) {
-    if game.clock.current_date.weekday().num_days_from_monday() != 0 {
+    if game.clock.today().weekday_from_monday() != 0 {
         return;
     }
 
@@ -724,7 +714,7 @@ pub(super) fn generate_weekly_digest_news(game: &mut Game, today: &str) {
         return;
     }
 
-    let date = game.clock.current_date.to_rfc3339();
+    let date = game.clock.now().to_rfc3339_offset();
     // A league the player does not follow has no digest: nothing here speaks of its matches.
     let leader_team_id = game
         .competition_in_active_scope(league)
@@ -807,7 +797,7 @@ pub(super) fn generate_match_news(
     let away_name = team_name_or(game, away_team_id, "Away");
     let home_scorers = scorers_for_side(game, report, engine::Side::Home);
     let away_scorers = scorers_for_side(game, report, engine::Side::Away);
-    let date = game.clock.current_date.to_rfc3339();
+    let date = game.clock.now().to_rfc3339_offset();
 
     let article = news::match_report_article(&news::MatchReportFacts {
         fixture_id: &fixture.id,
@@ -859,7 +849,7 @@ pub fn generate_matchday_news(game: &mut Game, today: &str) {
         .unwrap_or_default();
     // The clock's time of day on the day being summarised: the day is `today`, which is also what
     // the fixtures were filtered by, so the article id and the filter cannot disagree.
-    let clock_stamp = game.clock.current_date.to_rfc3339();
+    let clock_stamp = game.clock.now().to_rfc3339_offset();
     let date_str = format!("{today}{}", clock_stamp.get(10..).unwrap_or_default());
 
     // Don't duplicate. The competition id is part of the key because the live-match day now
@@ -890,7 +880,7 @@ pub(super) fn generate_pre_match_messages(game: &mut Game, today: &str) {
     };
 
     let target_str = match pre_match_target_date(today) {
-        Some(date) => date,
+        Some(date) => date.to_iso(),
         None => return,
     };
 
@@ -915,7 +905,7 @@ pub(super) fn generate_pre_match_messages(game: &mut Game, today: &str) {
                 is_home,
                 fixture.matchday,
                 &target_str,
-                &game.clock.current_date.to_rfc3339(),
+                &game.clock.now().to_rfc3339_offset(),
             ));
         }
     }
@@ -930,7 +920,7 @@ mod tests {
     };
     use crate::clock::GameClock;
     use crate::game::Game;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::{
         Fixture, FixtureCompetition, FixtureStatus, League, MatchResult, StandingEntry,
         TransferRumour,
@@ -1078,7 +1068,7 @@ mod tests {
     }
 
     fn make_game(today: &str, todays_fixture_status: FixtureStatus) -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2025, 8, 12, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2025, 8, 12).unwrap().noon());
         let manager = make_manager();
         let teams = vec![
             make_team("team1", "Alpha FC"),
@@ -1128,7 +1118,7 @@ mod tests {
     }
 
     fn set_current_date(game: &mut Game, year: i32, month: u32, day: u32) {
-        game.clock = GameClock::new(Utc.with_ymd_and_hms(year, month, day, 12, 0, 0).unwrap());
+        game.clock = GameClock::at(Day::from_ymd(year, month, day).unwrap().noon());
     }
 
     fn standing_mut<'a>(game: &'a mut Game, team_id: &str) -> &'a mut StandingEntry {
@@ -2132,7 +2122,7 @@ mod tests {
 
     /// Fill `count` of the day's world-news slots with articles already published today.
     fn publish_earlier_news_today(game: &mut Game, count: usize) {
-        let today = game.clock.current_date.to_rfc3339();
+        let today = game.clock.now().to_rfc3339_offset();
         for index in 0..count {
             game.news.push(domain::news::NewsArticle::new(
                 format!("earlier_{index}"),
@@ -2774,6 +2764,7 @@ mod tests {
 mod date_tests {
     use super::weekly_digest_suffix;
     use crate::test_support::game_with_user_at_user;
+    use domain::date::Day;
 
     /// Given a digest near New Year, when its key is built, then both parts
     /// belong to the ISO week, including week 53 and the zero-padded first week.
@@ -2815,6 +2806,50 @@ mod date_tests {
         assert_eq!(super::available_world_news_slots(&game, zulu), capacity);
     }
 
+    /// Given rumours on either side of midnight, when pruning, then the written days decide and unreadable dates stay in order.
+    #[test]
+    fn rumour_expiry_uses_each_writers_day_and_keeps_unreadable_dates() {
+        use domain::league::{League, TransferRumour};
+        let mut league = League::new(
+            "league".into(),
+            "League".into(),
+            2024,
+            &["a".into(), "b".into()],
+        );
+        for date in [
+            "2024-02-29T00:01:00+02:00",
+            "2024-02-28T23:59:00-02:00",
+            "unknown",
+        ] {
+            league.transfer_rumours.push(TransferRumour {
+                id: date.into(),
+                date: date.into(),
+                player_id: "p".into(),
+                player_name: "Pat".into(),
+                team_id: "a".into(),
+                team_name: "A".into(),
+            });
+        }
+        super::prune_stale_transfer_rumours(&mut league, Day::from_ymd(2024, 3, 27).unwrap());
+        assert_eq!(
+            league
+                .transfer_rumours
+                .iter()
+                .map(|rumour| rumour.date.as_str())
+                .collect::<Vec<_>>(),
+            ["2024-02-29T00:01:00+02:00", "unknown"]
+        );
+    }
+
+    /// Given an unpadded day before leap day, when preparing a preview, then it covers three days ahead.
+    #[test]
+    fn previews_accept_unpadded_days_and_count_leap_day() {
+        assert_eq!(
+            super::pre_match_target_date("2024-2-27"),
+            Day::from_ymd(2024, 3, 1)
+        );
+    }
+
     /// Given two spellings of each rumour date, when pruning at the 28-day boundary,
     /// then both expire together and leap day counts toward the retention period.
     #[test]
@@ -2838,7 +2873,7 @@ mod date_tests {
                 });
             }
         }
-        super::prune_stale_transfer_rumours(&mut league, "2024-03-27".parse().unwrap());
+        super::prune_stale_transfer_rumours(&mut league, Day::from_ymd(2024, 3, 27).unwrap());
         assert_eq!(
             league
                 .transfer_rumours
