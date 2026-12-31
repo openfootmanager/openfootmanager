@@ -106,9 +106,22 @@ fn gated_fixtures_next_week(game: &Game) -> Vec<&Fixture> {
 /// Each fixture is its own journal batch: a gate that cannot be posted leaves the rest posted and
 /// itself unpaid, so the next settlement tries it again.
 pub fn settle_gate_income(game: &mut Game, today: Day) {
+    settle_gates(game, today, |_| true);
+}
+
+/// [`settle_gate_income`] for the home fixtures of `competitions` only, whose tables are about to be
+/// replaced. Every other gate is left to Monday's payday.
+pub(crate) fn settle_gates_of(game: &mut Game, today: Day, competitions: &HashSet<String>) {
+    settle_gates(game, today, |fixture| {
+        competitions.contains(&fixture.competition_id)
+    });
+}
+
+fn settle_gates(game: &mut Game, today: Day, is_settled_now: impl Fn(&Fixture) -> bool) {
     let settled_from = settlement_start(game, today);
     let due: Vec<Fixture> = due_fixtures(game, settled_from, today)
         .into_iter()
+        .filter(|&fixture| is_settled_now(fixture))
         .cloned()
         .collect();
 

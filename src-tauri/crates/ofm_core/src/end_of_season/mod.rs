@@ -1,5 +1,6 @@
 mod board;
 mod career_history;
+mod closing;
 mod club_league;
 mod club_records;
 mod competitions;
@@ -10,21 +11,33 @@ mod season_preview;
 mod season_report;
 mod squads;
 mod staff_market;
+mod world_year;
 use crate::game::Game;
+pub(crate) use career_history::OpenSeason;
+pub(crate) use closing::close_finished_countries;
+pub use closing::closing_at_rollover;
 pub(crate) use club_league::club_league_tables;
 pub use club_league::{club_league_table, club_league_table_in, followed_club, user_division};
 use domain::league::{CompetitionFormat, FixtureStatus, League};
 pub use season_preview::{division_phase, division_tier};
-pub use squads::apply_season_end_squad_turnover;
 pub use staff_market::RETIRED_PLAYER_SCOUT_ID_PREFIX;
+pub(crate) use staff_market::offer_the_days_retirees;
+pub(crate) use world_year::{
+    EarlierRows, open_world_year, rows_behind_a_put_off_review, rows_since_the_last_run,
+    turn_on_the_anniversary,
+};
+pub use world_year::{
+    RunAt, WorldYear, backfill_world_year, expected_yearly_run, last_rollover_on,
+    run_the_worlds_year,
+};
 
 mod berths;
 pub(crate) mod season_calendar;
-pub(crate) use berths::table_zones;
 pub use berths::{
     berth_qualified_entrants, competition_has_incoming_berths, continental_qualified_entrants,
     resolve_continental_fields,
 };
+pub(crate) use berths::{field_from_last_finished, table_zones};
 
 /// The league fixtures a season of `team_count` clubs over `legs` legs holds: every club meets
 /// every other once per leg. Odd-sized leagues reach the same total via byes.
@@ -80,12 +93,13 @@ pub fn is_league_complete(league: &League) -> bool {
             .all(|fixture| fixture.status == FixtureStatus::Completed)
 }
 
-/// Whether the rollover regenerates this competition. League tables that are mid-season (started
-/// but not finished) return false so their fixtures are not wiped during a hemisphere-foreign
-/// rollover. A cup is regenerated once its edition is finished, or when it has no fixtures yet
-/// (freshly-seeded cups must receive new participants each season). A cup with a tie still to
-/// play, a final the calendar postponed past the league's last round, say, is kept: the sweep
-/// plays or moves it, and it is never dropped unplayed.
+/// Whether this competition's edition has ended, so that it can be renewed. A league table that is
+/// mid-season returns false: its fixtures must not be wiped by the rollover of another country. A
+/// league that has ended still waits while its country is playing (`closing`). A cup is regenerated
+/// once its edition is finished, or when it has no fixtures yet (freshly-seeded cups must receive
+/// new participants each season). A cup with a tie still to play, a final the calendar postponed
+/// past the league's last round, say, is kept: the sweep plays or moves it, and it is never
+/// dropped unplayed.
 pub fn is_regenerated_at_rollover(competition: &League) -> bool {
     match competition.rules.format {
         CompetitionFormat::LeagueTable => is_league_season_ended(competition),
@@ -93,15 +107,6 @@ pub fn is_regenerated_at_rollover(competition: &League) -> bool {
             is_cup_edition_finished(competition)
         }
     }
-}
-
-/// The competitions a rollover now would leave running, with everything still counted for them.
-pub(crate) fn competitions_still_in_play(game: &Game) -> std::collections::HashSet<String> {
-    game.competitions_in_play()
-        .iter()
-        .filter(|competition| !is_regenerated_at_rollover(competition))
-        .map(|competition| competition.id.clone())
-        .collect()
 }
 
 /// A cup with nothing in it is a fresh one; otherwise it is finished once every tie is played.
@@ -210,7 +215,7 @@ pub fn is_season_complete(game: &Game) -> bool {
             && season_has_started(competition)
             && !is_league_season_ended(competition)
             && has_a_fixture_still_to_come(competition, &today)
-    })
+    }) && !closing::any_still_plays(game, &user_countries)
 }
 
 /// True when `competition` still has a match the day loop can reach.
@@ -220,12 +225,14 @@ pub fn is_season_complete(game: &Game) -> bool {
 /// never report its season ended. Such a tier is stale rather than playing, and
 /// waiting on it would mean the season could never complete at all: the
 /// rollover would refuse forever and the end-of-season screen would never
-/// appear — the very failure the country-wide wait exists to prevent.
+/// appear — the very failure the country-wide wait exists to prevent. The same
+/// goes for a date that is not one, which no day ever matches.
 fn has_a_fixture_still_to_come(competition: &League, today: &str) -> bool {
     competition.fixtures.iter().any(|fixture| {
         fixture.counts_for_league_standings()
             && fixture.status == FixtureStatus::Scheduled
             && fixture.date.as_str() >= today
+            && domain::date::Day::parse_strict(&fixture.date).is_some()
     })
 }
 
@@ -400,14 +407,15 @@ pub(crate) fn rollover_division(game: &Game) -> Option<&League> {
 }
 
 /// For a save from before the rollover day was kept: take it from the latest finished edition of a
-/// league table the manager's club played in, so a report from an earlier season in that save still
-/// reads as out of date. True when it filled the day in. A new career has no such edition and stays
-/// without one.
+/// league table the [`followed_club`] played in, so a report from an earlier season in that save
+/// still reads as out of date, and the world's yearly work is not run again too soon. True when it filled the day in. A new career has no such edition and stays
+/// without one. So does one whose record has a season end and no yearly run: a manager who moved in
+/// the first season can finish the new country's before the world's year is over.
 pub fn backfill_last_season_rollover(game: &mut Game) -> bool {
-    if game.last_season_rollover_on.is_some() {
+    if game.last_season_rollover_on.is_some() || game.world_year.last_rollover_on.is_some() {
         return false;
     }
-    let Some(manager_club) = game.manager.team_id.as_deref() else {
+    let Some(club) = followed_club(game) else {
         return false;
     };
     let is_league_table = |competition_id: &str| {
@@ -419,7 +427,7 @@ pub fn backfill_last_season_rollover(game: &mut Game) -> bool {
     let last_league_season_end = game
         .edition_archive
         .iter()
-        .filter(|edition| edition.participant_ids.iter().any(|id| id == manager_club))
+        .filter(|edition| edition.participant_ids.iter().any(|id| id == club))
         .filter(|edition| is_league_table(&edition.competition_id))
         .map(|edition| edition.completed_on.as_str())
         .max()
@@ -438,22 +446,36 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     };
     let season = report.summary.season;
     let shows_a_league = report.shows_a_league;
+    let closing = closing::closing_at_rollover(game);
+    let finishing_clubs = closing::clubs_that_finish_at_rollover(game, &closing);
 
-    league_awards::record_finished_leagues(game);
+    league_awards::record_finished_leagues(game, &closing);
     let prizes = club_records::record_results_and_pay_prizes(
         game,
         &report.user_team_id,
         &report.last_fixture_date,
+        &closing,
     );
 
     career_history::record_season_career_entries(game, season);
-    squads::renew_squads_and_budgets(game, season, &prizes.renewed_envelope_clubs);
-    player_statistics::reset_for_new_season(game);
-    staff_market::renew_candidates(game, season);
+    let yearly_season = world_year::season_due_at_rollover(game, season);
+    squads::renew_squads_and_budgets(
+        game,
+        season,
+        yearly_season,
+        &prizes.renewed_envelope_clubs,
+        &finishing_clubs,
+    );
+    player_statistics::reset_for_new_season(game, &closing);
+    if let Some(yearly_season) = yearly_season {
+        staff_market::renew_candidates(game, yearly_season);
+    } else {
+        world_year::pass_on_to_the_anniversary(game, &closing);
+    }
 
     board::review_user_manager(game, &report);
-    season_report::publish_awards(game, shows_a_league, awards_article);
-    board::close_forecasts_and_renew_budgets(game, season);
+    season_report::publish_awards(game, shows_a_league, awards_article, &closing);
+    board::close_forecasts_and_renew_budgets(game, season, &finishing_clubs);
 
     let next_season = competitions::renew(game, season, &report.last_fixture_date);
     // After the competitions move on, so the warning is keyed to the season a load reads (#1555).
@@ -465,7 +487,7 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     }
 
     season_letter::send_board_letters(game, &report, &prizes);
-    season_letter::send_schedule(game, next_season, shows_a_league, report.last_fixture_date);
+    season_letter::send_schedule(game, next_season, &report);
     crate::season_context::refresh_game_context(game);
 
     season_report::summary_for_user(report.summary, shows_a_league)
@@ -487,10 +509,13 @@ pub fn advance_to_next_season(game: &mut Game) -> Result<EndOfSeasonSummary, Str
         return Err("be.error.seasonNotComplete".to_string());
     }
 
+    // Read before the tables are replaced.
+    let finishing_clubs =
+        closing::clubs_that_finish_at_rollover(game, &closing::closing_at_rollover(game));
     let summary = process_end_of_season(game);
     crate::firing::check_manager_firing(game);
     // After the season's sackings, so a board is judged on the season it saw (#1514).
-    crate::board_judgement::drift_toward_neutral(game);
+    crate::board_judgement::drift_toward_neutral(game, &finishing_clubs);
     crate::inbox_archive::archive_old_mail(game);
     Ok(summary)
 }
@@ -662,6 +687,29 @@ mod tests {
                 .any(|id| id.starts_with("squad_below_floor_user_"))
         );
         assert!(messages.ends_with(&["season_payout_2026", "season_end_2026", "new_season_2027"]));
+    }
+
+    /// Given a manager whose season end in another country finished a season labelled 2026 too,
+    /// when the season rolls over, then the three letters come again, under ids of their own.
+    #[test]
+    fn a_second_season_with_the_same_label_still_brings_its_letters() {
+        let mut game = final_weekend();
+        let sent = ["season_payout_2026", "season_end_2026", "new_season_2027"];
+        game.emitted_events.extend(sent.map(str::to_string));
+        game.world_year.last_rollover_season = Some(2026);
+        let league = game.competitions[0].id.clone();
+
+        process_end_of_season(&mut game);
+
+        let received: Vec<&str> = game
+            .messages
+            .iter()
+            .map(|message| message.id.as_str())
+            .collect();
+        for letter in sent {
+            let id = format!("{letter}_{league}");
+            assert!(received.contains(&id.as_str()), "{id}");
+        }
     }
 
     /// Given the screens show a complete season, when the season rolls over,
@@ -847,11 +895,30 @@ mod tests {
         assert_eq!(game.last_season_rollover_on.as_deref(), Some("2027-05-25"));
     }
 
-    /// Given an old career whose manager is out of work
+    /// Given an old career whose manager was sacked by "mine", whose league season finished on 22 May
+    /// When it is loaded
+    /// Then the day comes from the league he follows, that of his last club
+    #[test]
+    fn a_manager_out_of_work_takes_the_rollover_from_his_last_league() {
+        let mut game = career_saved_before_the_rollover_was_kept(&[(
+            "division-one",
+            CompetitionFormat::LeagueTable,
+            "2027-05-22",
+        )]);
+        game.manager
+            .ensure_open_career_entry(MY_CLUB, "Mine", "2026-07-01");
+        game.manager.fire("2027-06-10");
+
+        assert!(backfill_last_season_rollover(&mut game));
+
+        assert_eq!(game.last_season_rollover_on.as_deref(), Some("2027-05-22"));
+    }
+
+    /// Given an old career whose manager has never had a club
     /// When it is loaded
     /// Then no club's league gives a day: none is set
     #[test]
-    fn an_unemployed_manager_gets_no_backfilled_rollover() {
+    fn a_manager_who_never_had_a_club_gets_no_backfilled_rollover() {
         let mut game = career_saved_before_the_rollover_was_kept(&[(
             "division-one",
             CompetitionFormat::LeagueTable,

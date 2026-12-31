@@ -12,9 +12,11 @@ mod pyramid;
 #[cfg(test)]
 mod test_support;
 
+use super::closing::country_key;
 use crate::promotion::{DivisionPlan, TableZones, apply_plan};
 use crate::world::ladder::division_order;
 use domain::league::League;
+use std::collections::HashSet;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Timing {
@@ -37,9 +39,60 @@ fn division_changes(competitions: &[League], timing: Timing) -> Vec<DivisionPlan
     plan
 }
 
-pub(super) fn move_clubs(competitions: &mut [League]) {
-    let plan = division_changes(competitions, Timing::Rollover);
+/// Moves the clubs of the `closing` leagues. A country with an exchange that touches a league that
+/// is not closing keeps every club where it is, for the day it closes as a whole. So does each
+/// country it exchanges clubs with: half an exchange would leave one club in no league and another
+/// in two.
+pub(super) fn move_clubs(competitions: &mut [League], closing: &HashSet<String>) {
+    let mut plan = division_changes(competitions, Timing::Rollover);
+    let waiting = countries_that_wait(competitions, &plan, closing);
+    for (league, movement) in competitions.iter().zip(&mut plan) {
+        if waiting.contains(country_key(league)) {
+            movement.roster.clone_from(&league.participant_ids);
+        }
+    }
     apply_plan(competitions, plan);
+}
+
+/// The countries of the leagues that change clubs and are not closing, and every country linked to
+/// one of them by a club that moves, through any number of others.
+fn countries_that_wait<'a>(
+    competitions: &'a [League],
+    plan: &[DivisionPlan],
+    closing: &HashSet<String>,
+) -> HashSet<&'a str> {
+    let moves: Vec<HashSet<&String>> = competitions
+        .iter()
+        .zip(plan)
+        .map(|(league, movement)| {
+            let before: HashSet<&String> = league.participant_ids.iter().collect();
+            let after: HashSet<&String> = movement.roster.iter().collect();
+            before.symmetric_difference(&after).copied().collect()
+        })
+        .collect();
+    let mut waiting: HashSet<&'a str> = competitions
+        .iter()
+        .zip(&moves)
+        .filter(|(league, moving)| !closing.contains(&league.id) && !moving.is_empty())
+        .map(|(league, _)| country_key(league))
+        .collect();
+    loop {
+        let staying: HashSet<&String> = competitions
+            .iter()
+            .zip(&moves)
+            .filter(|(league, _)| waiting.contains(country_key(league)))
+            .flat_map(|(_, moving)| moving.iter().copied())
+            .collect();
+        let known = waiting.len();
+        for (league, moving) in competitions.iter().zip(&moves) {
+            if !moving.is_disjoint(&staying) {
+                waiting.insert(country_key(league));
+            }
+        }
+        if waiting.len() == known {
+            return waiting;
+        }
+    }
 }
 
 pub(crate) fn table_zones(competitions: &[League]) -> impl Iterator<Item = TableZones> {
@@ -52,6 +105,7 @@ pub use continental::{
     berth_qualified_entrants, competition_has_incoming_berths, continental_qualified_entrants,
     resolve_continental_fields,
 };
+pub(crate) use continental::{feeders, field_from_last_finished};
 
 #[cfg(test)]
 mod zone_tests;

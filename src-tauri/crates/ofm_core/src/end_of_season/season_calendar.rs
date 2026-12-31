@@ -2,6 +2,9 @@ use crate::clock::GameClock;
 use domain::date::{Day, Moment};
 use domain::league::League;
 
+/// The break every competition keeps between two editions, in days.
+pub(crate) const BREAK_DAYS: i64 = 28;
+
 /// The edition a completed competition renews into.
 pub(crate) struct NextEdition {
     pub season: u32,
