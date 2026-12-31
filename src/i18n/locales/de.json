@@ -406,7 +406,7 @@
       "label": "Gewählter Verein",
       "emptyTitle": "Noch kein Verein gewählt",
       "emptyHint": "Wähle einen Verein aus der Liste, um Kader, Budgets und die Erwartung des Vorstands zu sehen.",
-      "boardExpects": "Vorstand erwartet",
+      "fullSeasonAim": "Ziel für die ganze Saison",
       "transferBudget": "Transferbudget",
       "wageBudget": "Gehaltsbudget",
       "balance": "Kontostand",

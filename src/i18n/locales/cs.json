@@ -406,7 +406,7 @@
       "label": "Vybraný klub",
       "emptyTitle": "Zatím nebyl vybrán žádný klub",
       "emptyHint": "Vyberte klub ze seznamu a uvidíte jeho kádr, rozpočty a očekávání vedení.",
-      "boardExpects": "Vedení očekává",
+      "fullSeasonAim": "Cíl na celou sezónu",
       "transferBudget": "Přestupový rozpočet",
       "wageBudget": "Mzdový rozpočet",
       "balance": "Zůstatek",

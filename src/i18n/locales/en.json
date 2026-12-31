@@ -406,7 +406,7 @@
       "label": "Chosen club",
       "emptyTitle": "No club chosen yet",
       "emptyHint": "Pick a club from the list to see its squad, budgets and what the board expects.",
-      "boardExpects": "Board expects",
+      "fullSeasonAim": "Full-season aim",
       "transferBudget": "Transfer budget",
       "wageBudget": "Wage budget",
       "balance": "Balance",

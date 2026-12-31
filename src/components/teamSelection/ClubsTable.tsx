@@ -131,7 +131,9 @@ export default function ClubsTable({
     },
     {
       key: "expects",
-      header: t("teamSelect.card.boardExpects"),
+      // What the club aims for over a whole season. Its board may ask less of a manager who starts
+      // late, which the chosen club's card shows.
+      header: t("teamSelect.card.fullSeasonAim"),
       drawer: true,
       wrap: true,
       cell: (team) => {

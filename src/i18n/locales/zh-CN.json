@@ -406,7 +406,7 @@
       "label": "已选俱乐部",
       "emptyTitle": "尚未选择俱乐部",
       "emptyHint": "从列表中选择一家俱乐部，查看其阵容、预算和董事会的期望。",
-      "boardExpects": "董事会期望",
+      "fullSeasonAim": "完整赛季目标",
       "transferBudget": "转会预算",
       "wageBudget": "薪资预算",
       "balance": "余额",

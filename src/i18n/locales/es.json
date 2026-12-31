@@ -406,7 +406,7 @@
       "label": "Club elegido",
       "emptyTitle": "Aún no has elegido club",
       "emptyHint": "Elige un club de la lista para ver su plantilla, sus presupuestos y lo que espera la directiva.",
-      "boardExpects": "La directiva espera",
+      "fullSeasonAim": "Objetivo de temporada completa",
       "transferBudget": "Presupuesto de fichajes",
       "wageBudget": "Presupuesto salarial",
       "balance": "Saldo",
