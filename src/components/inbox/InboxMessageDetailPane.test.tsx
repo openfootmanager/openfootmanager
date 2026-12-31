@@ -344,3 +344,46 @@ describe("what a job offer's board would ask", () => {
     expect(await screen.findByText("Target: 4th or better, or 55 points")).toBeInTheDocument();
   });
 });
+
+describe("an open message in a small window", () => {
+  const scrollArea = () => {
+    const area = screen
+      .getByRole("heading", { name: jobOffer.subject })
+      .closest(".overflow-y-auto");
+    if (!(area instanceof HTMLElement)) throw new Error("the subject is outside the scroll area");
+    return area;
+  };
+
+  /**
+   * Given a job offer whose heading alone could fill the smallest window
+   * When it is open
+   * Then its heading scrolls together with the answers, so they can always be reached
+   */
+  it("scrolls its heading together with the answers", async () => {
+    answerBoardPreview(async () => null);
+
+    render(pane(jobOffer));
+    await settle();
+
+    expect(
+      within(scrollArea()).getByRole("button", { name: /Accept the position/ }),
+    ).toBeInTheDocument();
+  });
+
+  /**
+   * Given an open message scrolled down to its answers
+   * When another message is opened
+   * Then the new one starts at its heading
+   */
+  it("starts another message at its heading", async () => {
+    answerBoardPreview(async () => null);
+    const { rerender } = render(pane(jobOffer));
+    await settle();
+    scrollArea().scrollTop = 120;
+
+    rerender(pane({ ...jobOffer, id: "job_offer_team-3" }));
+    await settle();
+
+    expect(scrollArea().scrollTop).toBe(0);
+  });
+});

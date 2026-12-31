@@ -189,7 +189,7 @@ export function sortInboxMessages(
 export function getListPaneClassName(hasSelectedMessage: boolean): string {
   const visibilityClassName = hasSelectedMessage ? "hidden md:flex" : "flex";
 
-  return `${visibilityClassName} flex-col w-full md:w-96 md:min-w-[384px] border-r border-gray-200 dark:border-navy-600`;
+  return `${visibilityClassName} flex-col w-full md:w-72 md:shrink-0 lg:w-96 border-r border-gray-200 dark:border-navy-600`;
 }
 
 export function getMessageRowClassName(isSelected: boolean, isRead: boolean): string {
