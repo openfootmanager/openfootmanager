@@ -9,37 +9,14 @@ import type {
   TeamData,
 } from "../../store/gameStore";
 import { Card } from "../ui";
-import { getPlayerOvr } from "../../lib/helpers";
 import type { PlayerAttribute } from "../../lib/playerAttributes";
-import {
-  isFirstTeamSquadPlayer,
-  isMatchDayEligible,
-  isRuledOutOfMatchDay,
-} from "../../lib/playerSquad";
 import { useTranslation } from "react-i18next";
 import type { ContextMenuItem } from "../ContextMenu";
 import { clearContractExitIntent, setContractExitIntent } from "../../services/contractService";
 import { setStartingXi } from "../../services/squadService";
 import { resolveBackendError } from "../../utils/backendI18n";
-import {
-  buildActivePositionMap,
-  buildRoleCoverageSummary,
-  buildDemoteFromStartingXi,
-  EMPTY_XI_SLOT,
-  getBestRoleForFormation,
-  getCurrentPosition,
-  buildPitchRows,
-  buildPitchSlotRows,
-  buildPromoteToStartingXi,
-  getSquadTacticalFit,
-  lineupReady,
-  isPlayerOutOfPosition,
-  startingXiIdsOf,
-} from "./SquadTab.helpers";
 import { useSquadMatches } from "./useSquadMatches";
-import { useFamiliarity } from "../../hooks/useFamiliarity";
-import { usePositionTable } from "../../hooks/usePositionGroups";
-import { useClubLineup } from "../../hooks/useTacticsLineupProjection";
+import { useSquadRosterLineup } from "./SquadRosterView.lineup";
 import { squadRowMenuItems } from "./SquadRosterView.menu";
 import {
   DEFAULT_SQUAD_LIST_SORT_STATE,
@@ -109,68 +86,9 @@ export default function SquadRosterView({
   const [contractActionPlayerId, setContractActionPlayerId] = useState<string | null>(null);
   const [contractActionError, setContractActionError] = useState<string | null>(null);
 
-  const positionTable = usePositionTable();
-  const familiarity = useFamiliarity();
-  // The club's slots as the backend has them (a moved slot as moved): the one lineup the dashboard,
-  // the profile menu and Tactics share. Until it answers the formation's own positions stand.
-  const lineupAnswer = useClubLineup(gameState);
-  const backendLineup = lineupAnswer.lineup;
-  // One flag for grading and for changing a lineup: the table, the familiarity and the squad's
-  // answer for this revision.
-  const canGradeLineup = lineupReady(positionTable, familiarity) && squadAnswered;
-  // A change to the lineup is worked out from the club's slots, so it also waits for the backend's
-  // lineup (grading and display may use the formation's own positions meanwhile): a moved slot would
-  // otherwise be filled as if it were unmoved.
-  const canChangeLineup = canGradeLineup && lineupAnswer.loaded;
-  const roster = players
-    .filter((player) => isFirstTeamSquadPlayer(player))
-    .sort(
-      (a, b) =>
-        positionTable.lineRankOf(a.position) - positionTable.lineRankOf(b.position) ||
-        getPlayerOvr(b) - getPlayerOvr(a),
-    );
-
-  const playersById = useMemo(() => new Map(roster.map((player) => [player.id, player])), [roster]);
+  const lineup = useSquadRosterLineup(gameState, team, players, squadAnswered);
+  const { roster, startingXiIds, isStarter, canGradeLineup, canChangeLineup } = lineup;
   const riskLevelOf = useContractRiskLevels(roster, clockDate);
-
-  const available = roster.filter(isMatchDayEligible);
-  // The saved XI is drawn from everyone the backend has not ruled out: before get_squad answers no
-  // player carries a verdict (so `available` is empty) and the XI would not be drawn at all. Only
-  // display reads this pool; a lineup action keeps the strict `available`.
-  const drawable = roster.filter((player) => !isRuledOutOfMatchDay(player));
-  const formation = team.formation || "4-4-2";
-  const startingXiIds = useMemo(
-    () => startingXiIdsOf(backendLineup, formation, team.starting_xi_ids || [], drawable),
-    [drawable, team.starting_xi_ids, formation, backendLineup],
-  );
-  const pitchSlotRows = buildPitchSlotRows(
-    buildPitchRows(formation, backendLineup),
-    startingXiIds,
-    playersById,
-  );
-  const xiActivePosition = buildActivePositionMap(pitchSlotRows);
-  const xiIds = useMemo(() => new Set(startingXiIds), [startingXiIds]);
-  const roleCoverage = useMemo(
-    () =>
-      buildRoleCoverageSummary(
-        drawable,
-        startingXiIds,
-        formation,
-        positionTable,
-        familiarity,
-        backendLineup,
-      ),
-    [drawable, startingXiIds, formation, positionTable, familiarity, backendLineup],
-  );
-  const rolesNeedingCover = useMemo(
-    () =>
-      new Set(
-        roleCoverage
-          .filter((coverage) => coverage.status !== "covered")
-          .map((coverage) => coverage.role),
-      ),
-    [roleCoverage],
-  );
   const heldSortState = sortState ?? localSortState;
   const activeSortState = useMemo(
     () => sortByShownColumns(heldSortState, attributeColumns),
@@ -199,36 +117,6 @@ export default function SquadRosterView({
   const toggleSort = (key: SquadListSortKey) =>
     updateSortState(nextSquadSort(activeSortState, key));
 
-  const isOutOfPosition = (player: PlayerData): boolean => {
-    return (
-      xiIds.has(player.id) &&
-      isPlayerOutOfPosition(
-        player,
-        getCurrentPosition(player, xiActivePosition),
-        positionTable,
-        familiarity,
-      )
-    );
-  };
-
-  const getTacticalFit = (player: PlayerData) => {
-    return getSquadTacticalFit(
-      player,
-      getCurrentPosition(player, xiActivePosition),
-      positionTable,
-      familiarity,
-    );
-  };
-
-  /** A starter's slot and how it suits him, as his row's badge and his card both say it. */
-  const deployedPositionOf = (player: PlayerData): DeployedPosition | null =>
-    xiIds.has(player.id)
-      ? {
-          position: getCurrentPosition(player, xiActivePosition),
-          familiarity: getTacticalFit(player),
-        }
-      : null;
-
   // Search, position, age and rating are the backend's one players query, asked again when the
   // game or the eleven (which decides where each starter plays) changes.
   const matches = useSquadMatches(
@@ -236,60 +124,15 @@ export default function SquadRosterView({
     `${gameState ? gameKnowledgeRevision(gameState) : ""}|${gameState?.revision}|${startingXiIds.join(",")}`,
   );
 
-  const matchesFilters = (player: PlayerData): boolean => {
-    const inXI = xiIds.has(player.id);
-    if (matches.ids && !matches.ids.has(player.id)) return false;
-
-    switch (statusFilter) {
-      case "xi":
-        return inXI;
-      case "bench":
-        return !inXI;
-      case "naturalFit":
-        return getTacticalFit(player) === "natural";
-      case "needsCover":
-        return rolesNeedingCover.has(
-          getBestRoleForFormation(player, formation, positionTable, backendLineup),
-        );
-      case "outOfPosition":
-        return isOutOfPosition(player);
-      case "injured":
-        return Boolean(player.injury);
-      default:
-        return true;
-    }
-  };
-
-  const filteredRoster = useMemo(() => {
-    const list = roster.filter((player) => matchesFilters(player));
-
-    return sortSquadRoster(
-      list,
-      activeSortState,
-      { isStarter: (player) => xiIds.has(player.id), positionRankOf: positionTable.rankOf },
-      i18n.language,
-    );
-  }, [
+  const filteredRoster = sortSquadRoster(
+    roster.filter(
+      (player) =>
+        (!matches.ids || matches.ids.has(player.id)) && lineup.matchesStatus(player, statusFilter),
+    ),
     activeSortState,
-    formation,
+    { isStarter, positionRankOf: lineup.positionRankOf },
     i18n.language,
-    matches.ids,
-    positionTable,
-    roleCoverage,
-    roster,
-    startingXiIds,
-    statusFilter,
-    t,
-    xiActivePosition,
-    xiIds,
-  ]);
-
-  const starterCount = startingXiIds.filter((id) => id !== EMPTY_XI_SLOT).length;
-  const benchCount = Math.max(roster.length - starterCount, 0);
-  const naturalFitCount = roster.filter((player) => getTacticalFit(player) === "natural").length;
-  const outOfPositionCount = roster.filter((player) => isOutOfPosition(player)).length;
-  const injuredCount = roster.filter((player) => player.injury).length;
-  const thinCoverageCount = roleCoverage.filter((coverage) => coverage.status !== "covered").length;
+  );
 
   // Every roster action that succeeds clears the last one's error: it no longer stands.
   const completeMutation = (game: GameStateData) => {
@@ -329,30 +172,8 @@ export default function SquadRosterView({
     playerId: string,
     action: "promote" | "demote",
   ): Promise<void> => {
-    const nextXiIds =
-      action === "promote"
-        ? buildPromoteToStartingXi(
-            startingXiIds,
-            playersById,
-            formation,
-            playerId,
-            positionTable,
-            familiarity,
-            backendLineup,
-          )
-        : buildDemoteFromStartingXi(
-            startingXiIds,
-            available,
-            formation,
-            playerId,
-            positionTable,
-            familiarity,
-            backendLineup,
-          );
-
-    if (!nextXiIds || nextXiIds.join(",") === startingXiIds.join(",")) {
-      return;
-    }
+    const nextXiIds = lineup.planLineupChange(playerId, action);
+    if (!nextXiIds) return;
 
     try {
       await persistStartingXi(nextXiIds);
@@ -361,11 +182,10 @@ export default function SquadRosterView({
     }
   };
 
-  const benchHasCover = available.some((candidate) => !xiIds.has(candidate.id));
   const menuContextFor = (player: PlayerData) => ({
     t,
-    inStartingXi: xiIds.has(player.id),
-    canBench: benchHasCover,
+    inStartingXi: isStarter(player),
+    canBench: lineup.benchHasCover,
     contractRisk: riskLevelOf(player.id),
     contractActionPending: contractActionPlayerId === player.id,
     onSelectPlayer,
@@ -379,8 +199,8 @@ export default function SquadRosterView({
   const list: SquadRosterListProps = {
     players: filteredRoster,
     teamName: team.name,
-    isStarter: (player) => xiIds.has(player.id),
-    deployedPositionOf,
+    isStarter,
+    deployedPositionOf: lineup.deployedPositionOf,
     riskLevelOf,
     menuItemsFor: (player) => squadRowMenuItems(player, menuContextFor(player)),
     onSelectPlayer,
@@ -396,14 +216,7 @@ export default function SquadRosterView({
         filters={filters}
         searchError={matches.error}
         canGradeLineup={canGradeLineup}
-        counts={{
-          starterCount,
-          benchCount,
-          naturalFitCount,
-          thinCoverageCount,
-          outOfPositionCount,
-          injuredCount,
-        }}
+        counts={lineup.counts}
         shown={filteredRoster.length}
         view={view}
         setView={setView}
@@ -414,12 +227,12 @@ export default function SquadRosterView({
       <Card>
         <SquadCoverage
           teamName={team.name}
-          formation={formation}
+          formation={lineup.formation}
           activePlayStyle={team.play_style || "Balanced"}
           shown={filteredRoster.length}
           total={roster.length}
-          roleCoverage={canGradeLineup ? roleCoverage : null}
-          thinCoverageCount={thinCoverageCount}
+          roleCoverage={canGradeLineup ? lineup.roleCoverage : null}
+          thinCoverageCount={lineup.counts.thinCoverageCount}
         />
         {view === "cards" ? (
           <SquadCardsView {...list} kit={team.colors} />
