@@ -67,6 +67,23 @@ describe("useTournamentsData", () => {
   ];
 
   /**
+   * Given the game identifies the league and lists a cup first
+   * When the competitions view is still loading
+   * Then the page already shows the league.
+   */
+  it("uses the game's competition while waiting for the view", () => {
+    const state = gameState({
+      competitions: cupFirst,
+      league: competition("league"),
+      active_competition_ids: ["cup", "league"],
+    });
+
+    const { result } = renderHook(() => useTournamentsData(state));
+
+    expect(result.current.league?.id).toBe("league");
+  });
+
+  /**
    * Given the club's cup is first while the page loads
    * When the competitions view identifies the league
    * Then the league replaces the temporary choice.

@@ -96,6 +96,47 @@ describe("getUserCompetition", () => {
     }) as unknown as Parameters<typeof getUserCompetition>[0];
 
   /**
+   * Given a club playing in a cup and a regional league the game has selected
+   * When the cup comes first in the list
+   * Then the cards read the live league table for the selected id.
+   */
+  it("reads the regional league selected by the game ahead of a cup", () => {
+    const state = game("t1", []);
+    const league = {
+      ...mirror,
+      kind: "League",
+      scope: "Regional",
+      participant_ids: ["t1"],
+      fixtures: [],
+      standings: [],
+    };
+    state.competitions = [{ ...league, id: "cup", kind: "Cup" }, league];
+
+    expect(getUserCompetition(state)).toBe(league);
+  });
+
+  /**
+   * Given the game still names the previous club's league
+   * When the manager takes a club in another league
+   * Then the previous club's league cannot win the selection.
+   */
+  it("ignores a league the club does not play in", () => {
+    const state = game("t1", []);
+    const league = {
+      ...mirror,
+      kind: "League",
+      scope: "Domestic",
+      participant_ids: ["t1"],
+      fixtures: [],
+      standings: [],
+      id: "new",
+    };
+    state.competitions = [{ ...league, id: mirror.id, participant_ids: ["other"] }, league];
+
+    expect(getUserCompetition(state)).toBe(league);
+  });
+
+  /**
    * Given a manager sacked from a club (no club now, one in his history), and the mirror the game
    *       keeps on his last club's league
    * When the screens ask for his competition

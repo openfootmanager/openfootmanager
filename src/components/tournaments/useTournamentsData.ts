@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 
-import { competitionsOnShow } from "../../lib/fixtures";
+import { clubCompetitionFromGame, competitionsOnShow } from "../../lib/fixtures";
 import type { GameStateData, LeagueData } from "../../store/gameStore";
 import type { SeasonContextData, WorldCupChampionData } from "../../store/types";
 import {
@@ -87,7 +87,9 @@ export function useTournamentsData(gameState: GameStateData): UseTournamentsData
   const activeCompetitions = competitionsOnShow(allCompetitions, activeIds, userTeamId ?? null);
 
   const selected = activeCompetitions.find((c) => c.id === selectedCompetitionId);
-  const clubCompetitionId = competitionsView?.user_competition_id;
+  const clubCompetitionId = competitionsView
+    ? competitionsView.user_competition_id
+    : clubCompetitionFromGame(gameState, activeCompetitions)?.id;
   const followedClubCompetition =
     clubCompetitionId && (activeIds.length === 0 || activeIds.includes(clubCompetitionId))
       ? activeCompetitions.find((c) => c.id === clubCompetitionId)
