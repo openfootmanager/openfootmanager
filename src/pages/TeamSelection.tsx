@@ -38,7 +38,7 @@ export default function TeamSelection() {
     setSelectedLeagueId,
     setSelectedTeamId,
     isConfirming,
-    missedDays,
+    showMissedDays,
     competitions,
     regions,
     leagueGroups,
@@ -114,7 +114,7 @@ export default function TeamSelection() {
         </div>
       </header>
 
-      {missedDays ? <MissedDaysBar progress={missedDays} /> : null}
+      <MissedDaysBar ref={showMissedDays} />
 
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-3.5 px-5 pb-4 pt-4 lg:grid-cols-[14.5rem_minmax(0,1fr)_20rem]">
         {/* The club is chosen once the career is starting: another pick would change nothing. */}

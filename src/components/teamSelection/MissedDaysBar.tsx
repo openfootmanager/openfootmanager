@@ -1,11 +1,24 @@
+import { type Ref, useImperativeHandle, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { MissedDaysProgress } from "../../store/generated/MissedDaysProgress";
 import { ProgressBar } from "../ui";
 
-/** How many of the days the career opened too late for have been played, while it starts. */
-export default function MissedDaysBar({ progress }: { progress: MissedDaysProgress }) {
+/** Tells the bar how far the missed days have got; null takes it away. */
+export type ShowMissedDays = (progress: MissedDaysProgress | null) => void;
+
+/**
+ * How many of the days the career opened too late for have been played, while it starts. Hundreds of
+ * days are reported in a few seconds, so the bar keeps the count itself: the page and its table of
+ * clubs are not drawn again for each.
+ */
+export default function MissedDaysBar({ ref }: { ref: Ref<ShowMissedDays> }) {
   const { t } = useTranslation();
+  // Null until the backend plays a day the career missed, which for many careers is never.
+  const [progress, setProgress] = useState<MissedDaysProgress | null>(null);
+  useImperativeHandle(ref, () => setProgress, []);
+  if (!progress) return null;
+
   const label = t("teamSelect.missedMatches.label");
 
   return (

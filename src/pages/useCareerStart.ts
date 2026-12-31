@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import type { ShowMissedDays } from "../components/teamSelection/MissedDaysBar";
 import { showError } from "../lib/errorDialog";
 import { type ClubChoice, selectTeam } from "../services/careerService";
 import { prewarmManagerSquadPortraits } from "../services/portraitService";
 import type { GameStateData } from "../store/gameStore";
-import type { MissedDaysProgress } from "../store/generated/MissedDaysProgress";
 import { resolveBackendError } from "../utils/backendI18n";
 
 interface UseCareerStartArgs {
@@ -14,18 +14,22 @@ interface UseCareerStartArgs {
   navigate: (path: string) => void;
 }
 
-/** Begins the career at the club the player chose, and says how far its missed matches have got. */
+/**
+ * Begins the career at the club the player chose, and tells the bar that holds `showMissedDays` how
+ * far its missed matches have got.
+ */
 export function useCareerStart({ setGameState, setGameActive, navigate }: UseCareerStartArgs) {
   const { t } = useTranslation();
   const [isConfirming, setIsConfirming] = useState(false);
-  // Null until the backend plays a day the career missed, which for many careers is never.
-  const [missedDays, setMissedDays] = useState<MissedDaysProgress | null>(null);
+  const showMissedDays = useRef<ShowMissedDays>(null);
 
   const startCareer = async (choice: ClubChoice) => {
     if (isConfirming) return;
     setIsConfirming(true);
     try {
-      const updatedGame = await selectTeam(choice, setMissedDays);
+      const updatedGame = await selectTeam(choice, (progress) =>
+        showMissedDays.current?.(progress),
+      );
       try {
         await prewarmManagerSquadPortraits(updatedGame);
       } catch (portraitError) {
@@ -36,7 +40,7 @@ export function useCareerStart({ setGameState, setGameActive, navigate }: UseCar
       navigate("/dashboard");
     } catch (error) {
       console.error("Failed to select team:", error);
-      setMissedDays(null);
+      showMissedDays.current?.(null);
       await showError(
         t("errors.title"),
         t("teamSelect.failedToSelectTeam", { error: resolveBackendError(error) }),
@@ -46,5 +50,5 @@ export function useCareerStart({ setGameState, setGameActive, navigate }: UseCar
     }
   };
 
-  return { isConfirming, missedDays, startCareer };
+  return { isConfirming, showMissedDays, startCareer };
 }

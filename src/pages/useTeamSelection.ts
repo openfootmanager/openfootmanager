@@ -43,7 +43,7 @@ export function useTeamSelection({
   // the same way). Applying the dialog makes the choice explicit, region by region.
   const [playerRegionIds, setPlayerRegionIds] = useState<ReadonlySet<string> | null>(null);
   const [competitionSelection, setCompetitionSelection] = useState<CompetitionSelection>({});
-  const { isConfirming, missedDays, startCareer } = useCareerStart({
+  const { isConfirming, showMissedDays, startCareer } = useCareerStart({
     setGameState,
     setGameActive,
     navigate,
@@ -281,7 +281,7 @@ export function useTeamSelection({
     setSelectedLeagueId,
     setSelectedTeamId,
     isConfirming,
-    missedDays,
+    showMissedDays,
     competitions,
     regions,
     activeRegionIds,
