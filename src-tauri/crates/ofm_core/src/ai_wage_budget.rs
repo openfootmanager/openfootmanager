@@ -217,6 +217,27 @@ mod tests {
         assert_eq!(budget_of(&game, "ai"), 37_527);
     }
 
+    /// Given an AI club whose player rated 60 is worth 2,160,000 and stored at 90,000,000
+    /// When the values are updated before the budgets are set
+    /// Then its budget is the 11,613 it is without the update: a budget never reads a stored value
+    #[test]
+    fn an_update_of_the_values_moves_no_budget() {
+        let mut dear = player("a", "ai", 60);
+        dear.market_value = 90_000_000;
+        let mut game = game_of(vec![dear], vec![]);
+        let mut updated = game.clone();
+        crate::contracts::refresh_market_values(&mut updated);
+
+        restamp_ai_wage_budgets(&mut game);
+        restamp_ai_wage_budgets(&mut updated);
+
+        assert_eq!(updated.players[0].market_value, 2_160_000);
+        assert_eq!(
+            [budget_of(&game, "ai"), budget_of(&updated, "ai")],
+            [11_613, 11_613]
+        );
+    }
+
     /// Given the player's own club with a squad and a budget of 77,777
     /// When the budgets are set at a season's end
     /// Then the player's budget is untouched: it is the player's to set

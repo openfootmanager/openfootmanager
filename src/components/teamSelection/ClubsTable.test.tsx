@@ -150,6 +150,19 @@ describe("ClubsTable", () => {
   });
 
   /**
+   * Given a career that opens with the season under way, where a board asks less of a newcomer
+   * When the table is drawn
+   * Then its column is named as the club's aim for a full season, not as what the board expects
+   */
+  it("names the club's aim as one for a full season", () => {
+    renderTable();
+
+    expect(
+      screen.getByRole("columnheader", { name: "teamSelect.card.fullSeasonAim" }),
+    ).toBeInTheDocument();
+  });
+
+  /**
    * Given the backend's facts for two clubs, and none yet for a third
    * When the table is drawn
    * Then each club's reputation word and the board's expectation are the keys the backend names,

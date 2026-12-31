@@ -7,7 +7,8 @@ import { User } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { GeneratedAvatar } from "../../ui/GeneratedAvatar";
 import { GeneratedCrest } from "../../ui/GeneratedCrest";
-import { POSITION_COLOR, PLAYER_ATTR_GROUPS } from "./helpers";
+import { ATTRIBUTE_GROUPS } from "../../../lib/playerAttributes";
+import { POSITION_COLOR } from "./helpers";
 import type { PlayerAttributesDef, PlayerDef, Position, TeamDef } from "./types";
 import { useAssetDataUrl } from "../../../hooks/useAssetDataUrl";
 
@@ -139,19 +140,17 @@ export function PlayerPreviewCard({
         {/* Full attribute breakdown */}
         {displayAttrs && (
           <div className="flex flex-col gap-2">
-            {PLAYER_ATTR_GROUPS.map(({ groupKey, keys }) => {
-              const anySet = keys.some((k) => displayAttrs[k as keyof typeof displayAttrs] != null);
+            {ATTRIBUTE_GROUPS.map(({ labelKey, attrs }) => {
+              const anySet = attrs.some((attribute) => displayAttrs[attribute] != null);
               if (!anySet) return null;
               return (
-                <div key={groupKey}>
+                <div key={labelKey}>
                   <p className="text-[10px] font-heading font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500 mb-1">
-                    {t(`common.attrGroups.${groupKey}`)}
+                    {t(labelKey)}
                   </p>
                   <div className="grid grid-cols-2 gap-x-3 gap-y-0.5">
-                    {keys.map((key) => {
-                      const val = displayAttrs[key as keyof typeof displayAttrs] as
-                        | number
-                        | undefined;
+                    {attrs.map((key) => {
+                      const val = displayAttrs[key];
                       if (val == null) return null;
                       const label = t(`common.attributes.${key}`).slice(0, 3).toUpperCase();
                       return (

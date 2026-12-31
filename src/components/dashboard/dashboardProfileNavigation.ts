@@ -19,17 +19,21 @@ export interface DashboardProfileNavigationState {
   navHistory: DashboardProfileHistoryEntry[];
 }
 
-/** `selectedPlayerId` opens that player's profile at once: the dev page harness starts on one. */
+/**
+ * `selectedPlayerId` opens that player's profile at once, and `initialMessageId` that message of the
+ * inbox: the dev page harness starts on one.
+ */
 export function createDashboardProfileNavigationState(
   activeTab: string,
   selectedPlayerId: string | null = null,
+  initialMessageId: string | null = null,
 ): DashboardProfileNavigationState {
   return {
     activeTab,
     selectedPlayerId,
     selectedPlayerOptions: null,
     selectedTeamId: null,
-    initialMessageId: null,
+    initialMessageId,
     navHistory: [],
   };
 }

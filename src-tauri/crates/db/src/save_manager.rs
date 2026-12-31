@@ -11,8 +11,7 @@ use ofm_core::game::Game;
 use ofm_core::generator;
 use ofm_core::player_identity;
 use ofm_core::player_rating::{
-    effective_rating_for_assignment, formation_row_lengths, reconcile_wonderkid_trait,
-    refresh_player_derived, team_slots,
+    effective_rating_for_assignment, formation_row_lengths, reconcile_wonderkid_trait, team_slots,
 };
 
 use crate::game_database::{GameDatabase, has_older_tables};
@@ -146,6 +145,11 @@ fn apply_load_upgrades(
     needs_resave |= upgrade_identities_and_finances(db, game, save_format_version)?;
     needs_resave |= backfill_derived_player_facts(game, save_id);
     needs_resave |= repair_academies_and_calendar(game, save_id, save_format_version);
+    if save_format_version < 12 {
+        // apply_save_format_upgrades flags the write that saves them with the new format, so a save
+        // is updated here once; from then on the season's end, 1 January and 1 July do it.
+        update_values_of_an_old_save(game);
+    }
     announce_set_aside_cells(db, game);
     if league_repo::needs_cleanup(
         db.conn(),
@@ -154,6 +158,14 @@ fn apply_load_upgrades(
         needs_resave = true;
     }
     Ok(needs_resave)
+}
+
+/// Values the players of a save from before values followed the player, keeping a price only an
+/// author can have given. After [`backfill_derived_player_facts`]: the ratings are what the values
+/// are worked from.
+pub(crate) fn update_values_of_an_old_save(game: &mut Game) {
+    ofm_core::contracts::remember_authored_values(game);
+    ofm_core::contracts::refresh_market_values(game);
 }
 
 /// Seed what a save written under an older format needs, and flag the resave that restamps it.
@@ -314,19 +326,14 @@ fn upgrade_identities_and_finances(
 }
 
 /// Backfill OVR/potential and re-judge the wonderkid tag on the game clock's date.
-fn backfill_derived_player_facts(game: &mut Game, save_id: &str) -> bool {
+pub(crate) fn backfill_derived_player_facts(game: &mut Game, save_id: &str) -> bool {
     let mut needs_resave = false;
 
     // Backfill OVR/potential for players from older saves that don't have them yet.
     // Ages are reckoned on the game clock's date.
     let today = game.clock.today();
-    let backfill_count = game.players.iter().filter(|p| p.ovr == 0).count();
+    let backfill_count = player_identity::rate_unrated_players(game);
     if backfill_count > 0 {
-        for player in game.players.iter_mut() {
-            if player.ovr == 0 {
-                refresh_player_derived(player, today);
-            }
-        }
         info!(
             "[save_manager] backfilled OVR/potential for {} players in save {}",
             backfill_count, save_id
@@ -1512,6 +1519,74 @@ mod tests {
         );
         game.league = Some(league);
         game
+    }
+
+    /// Given an old Apertura with a result and the return match still to play,
+    /// When a fresh save manager loads the career,
+    /// Then both fixtures and the table survive and the next edition still has two meetings.
+    #[test]
+    fn loading_an_old_apertura_keeps_its_matches_table_and_return_leg() {
+        assert_an_old_apertura_survives_loading(true);
+    }
+
+    /// Given the same Apertura in a save from before calendars were stored,
+    /// When a fresh save manager loads the career,
+    /// Then its two meetings are read from the fixtures, and it survives the same way.
+    #[test]
+    fn loading_an_old_apertura_without_a_calendar_keeps_its_two_meetings() {
+        assert_an_old_apertura_survives_loading(false);
+    }
+
+    fn assert_an_old_apertura_survives_loading(stored_calendar: bool) {
+        let mut game = sample_game_with_league();
+        let start = Utc.with_ymd_and_hms(2033, 2, 1, 0, 0, 0).unwrap();
+        game.clock = GameClock::new(start);
+        game.clock.current_date = start + chrono::Duration::days(1);
+        let id = "ar-d1-apertura";
+        let definition = serde_json::from_value(serde_json::json!({
+            "id": id, "name": "Apertura", "type": "League", "scope": "Domestic",
+            "countryId": "AR", "format": {"kind": "LeagueTable"},
+            "seasonStartMonth": 2, "seasonStartDay": 1,
+            "participants": {"explicit": ["team-001", "team-002"]},
+            "calendar": {"division": {"familyId": "ar-league", "tier": 1, "phase": "opening"},
+                         "windowEnd": {"month": 6, "day": 30}}
+        }))
+        .unwrap();
+        let mut table =
+            generator::build_explicit_competition(&definition, 2033, start.into()).unwrap();
+        if !stored_calendar {
+            table.calendar = None;
+        }
+        table.fixtures[0].status = FixtureStatus::Completed;
+        table.fixtures[0].result = Some(domain::league::MatchResult {
+            home_goals: 2,
+            ..Default::default()
+        });
+        table.standings[0].record_result(2, 0);
+        table.standings[1].record_result(0, 2);
+        assert_eq!(table.fixtures.len(), 2);
+        assert_eq!(table.fixtures[1].status, FixtureStatus::Scheduled);
+        let matches = serde_json::to_value(&table.fixtures).unwrap();
+        let standings = serde_json::to_value(&table.standings).unwrap();
+        game.competitions = vec![table];
+        game.sync_legacy_league();
+        let dir = tempfile::tempdir().unwrap();
+        let save_id = SaveManager::init(dir.path())
+            .unwrap()
+            .create_save(&game, "Career")
+            .unwrap();
+
+        let mut loaded = SaveManager::init(dir.path())
+            .unwrap()
+            .load_game(&save_id)
+            .unwrap();
+        let half = loaded.competition_by_id_mut(id).unwrap();
+        assert_eq!(serde_json::to_value(&half.fixtures).unwrap(), matches);
+        assert_eq!(serde_json::to_value(&half.standings).unwrap(), standings);
+        assert_eq!(ofm_core::schedule::league_table_legs(half), 2);
+        let next = domain::date::Day::from_ymd(2034, 2, 1).unwrap();
+        ofm_core::schedule::regenerate_league_for_season(half, 2034, next);
+        assert_eq!(half.fixtures.len(), 2);
     }
 
     fn sample_game_with_ai_loan_candidates() -> Game {
@@ -6087,6 +6162,94 @@ mod tests {
         connection
             .execute("UPDATE game_meta SET save_format_version = ?1", [version])
             .unwrap();
+    }
+
+    /// `sample_game`'s player, stored at `value` in a save of `format`, as the save's file holds him
+    /// after the save is loaded.
+    fn player_on_disk_after_a_load(value: u64, format: u32) -> domain::player::Player {
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = SaveManager::init(&dir.path().join("saves")).unwrap();
+        let mut game = sample_game();
+        game.players[0].ovr = 70;
+        game.players[0].market_value = value;
+        let id = manager.create_save(&game, "Career").unwrap();
+        stamp_format(&manager, &id, format);
+
+        manager.load_game(&id).unwrap();
+
+        let db = GameDatabase::open(&manager.save_db_path(&id).unwrap()).unwrap();
+        crate::repositories::player_repo::load_all_players(db.conn())
+            .unwrap()
+            .into_iter()
+            .find(|player| player.id == "p-001")
+            .unwrap()
+    }
+
+    /// What `sample_game`'s player, 26 in it, is worth at the rating he has.
+    fn worth_at_26(player: &domain::player::Player) -> u64 {
+        ofm_core::contracts::player_worth(u32::from(player.ovr), 26)
+    }
+
+    /// Given a format-11 save whose player is still valued at the 1,000,000 he was generated with
+    /// When it is loaded
+    /// Then the save's own file holds what he is worth now
+    #[test]
+    fn a_save_from_before_values_followed_the_player_has_them_updated_on_load() {
+        let player = player_on_disk_after_a_load(1_000_000, 11);
+
+        assert_eq!(player.market_value, worth_at_26(&player));
+    }
+
+    /// Given a save of this format whose player is valued at 1,000,000, not yet what he is worth
+    /// When it is loaded
+    /// Then he keeps it until the next update day: loading a save is not one
+    #[test]
+    fn loading_a_current_save_updates_no_value() {
+        let player = player_on_disk_after_a_load(1_000_000, meta_repo::CURRENT_SAVE_FORMAT_VERSION);
+
+        assert_eq!(player.market_value, 1_000_000);
+    }
+
+    /// Given a format-11 save whose player is valued at 9,000,000, which the formula cannot give
+    /// When it is loaded
+    /// Then that is kept as his author's price, measured from what he is worth now
+    #[test]
+    fn an_old_saves_authored_price_is_kept_on_load() {
+        let player = player_on_disk_after_a_load(9_000_000, 11);
+
+        assert_eq!(player.market_value, 9_000_000);
+        assert_eq!(
+            player.authored_value,
+            Some(domain::player::AuthoredValue {
+                value: 9_000_000,
+                worth_at_start: worth_at_26(&player),
+            })
+        );
+    }
+
+    /// Given a format-11 save whose player is valued at 7,500,000, just above the 7,350,750 that is
+    ///       the most the formula gives
+    /// When it is loaded
+    /// Then that is kept as his author's price
+    #[test]
+    fn an_old_saves_price_just_above_the_formulas_highest_is_kept_on_load() {
+        let player = player_on_disk_after_a_load(7_500_000, 11);
+
+        assert_eq!(player.market_value, 7_500_000);
+        assert_eq!(
+            player.authored_value.map(|authored| authored.value),
+            Some(7_500_000)
+        );
+    }
+
+    /// Given a format-11 save whose player has no value
+    /// When it is loaded
+    /// Then he is valued at what he is worth, not kept at nothing as if an author had said so
+    #[test]
+    fn an_old_saves_player_with_no_value_gets_one_on_load() {
+        let player = player_on_disk_after_a_load(0, 11);
+
+        assert_eq!(player.market_value, worth_at_26(&player));
     }
 
     /// Given a save written before the archive (format 8) whose roster still holds a retiree,

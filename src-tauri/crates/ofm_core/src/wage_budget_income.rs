@@ -127,8 +127,8 @@ fn earned_amount(kind: CashKind, amount: i64) -> Option<i64> {
 
 /// The clubs whose budget this rollover sets, each with the season it answers for: a club with a
 /// league season that has finished and has not had a budget set for that year. The two halves of
-/// a split season carry one year, so they set one budget between them, and a half still running
-/// does not hold back the one that has finished (on some calendars one always is). Read before the
+/// a split season carry one year, so they set one budget between them. Even in older saves with
+/// overlapping halves, a half still running cannot hold back a finished one. Read before the
 /// rollover regenerates the competitions. A club in no league table answers to the calendar year.
 pub(crate) fn clubs_due_a_budget(game: &Game) -> HashMap<String, u32> {
     let tables: Vec<&League> = if game.competitions.is_empty() {

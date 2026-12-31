@@ -123,7 +123,7 @@ fn live_the_day(game: &mut Game, clubs: &HashSet<String>) {
 }
 
 /// The day of `fixture` when it is one of `days` and nobody has played it.
-fn missed_on(fixture: &Fixture, days: &Range<Day>) -> Option<Day> {
+pub(crate) fn missed_on(fixture: &Fixture, days: &Range<Day>) -> Option<Day> {
     Day::parse_lenient(&fixture.date)
         .filter(|day| fixture.status == FixtureStatus::Scheduled && days.contains(day))
 }
@@ -576,6 +576,33 @@ mod tests {
         play_missed_days(&mut game);
 
         assert!(ratings(&game) == before, "a rating changed");
+    }
+
+    /// Given a career that opens on 10 January, in a league with a match missed since 20 December, and
+    ///       players stored at a value of 1
+    /// When the missed days are played, 1 January among them
+    /// Then nobody is valued anew: the update days before a career opens are not its own
+    #[test]
+    fn missed_days_over_an_update_day_change_no_value() {
+        let mut game = world();
+        game.competitions = vec![league("Winter League", &UNDER_WAY, "2026-12-20")];
+        game.sync_legacy_league();
+        game.clock.current_date = noon("2027-01-10").into();
+        for player in &mut game.players {
+            player.market_value = 1;
+        }
+        let mut last_day = None;
+
+        play(
+            &mut game,
+            date("2026-12-20")..date("2027-01-10"),
+            Mode::CareerStart,
+            &mut |_: StatsState| {},
+            &mut |step: Progress| last_day = Some(step),
+        );
+
+        assert!(last_day.is_some_and(|step| step.days_played == step.days));
+        assert!(game.players.iter().all(|player| player.market_value == 1));
     }
 
     /// Given clubs whose players are as they are on the opening day, one of them tired and forty days

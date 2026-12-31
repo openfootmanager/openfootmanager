@@ -45,11 +45,12 @@ fn a_free_agent_who_was_overpaid_signs_at_what_he_asks() {
     assert!(matches!(outcome.decision, RenewalDecision::Accepted));
 }
 
-/// A 30-year-old free agent valued 4,000,000: he expects 20,000 a week, will not hear below
-/// 17,000 (85% of the 20,000 his value implies), and is only insulted below 13,000.
+/// A 30-year-old free agent worth 4,000,000: he expects 20,000 a week, will not hear below
+/// 17,000 (85% of the 20,000 his worth implies), and is only insulted below 13,000. The value stored
+/// for him is a quarter of that, and changes none of it.
 fn valuable_veteran_free_agent_game() -> Game {
     let mut game = make_free_agent_game();
-    game.players[0].market_value = 4_000_000;
+    game.players[0].market_value = 1_000_000;
     // Rated 100 at 30: worth 4,000,000, a wage of 20,000.
     game.players[0].ovr = 100;
     game.players[0].date_of_birth = "1996-01-01".to_string();

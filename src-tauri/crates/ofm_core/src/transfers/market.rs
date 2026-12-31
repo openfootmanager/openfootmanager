@@ -5,7 +5,6 @@
 //! budget in `lifecycle`, which is what keeps a listed player from being buried in offers.
 
 use super::*;
-use rand::seq::SliceRandom;
 
 use crate::squad_floor::group_index as position_group_index;
 
@@ -162,7 +161,7 @@ pub fn evaluate_transfer_market(game: &mut Game) {
         return;
     }
     let mut sweep = MarketSweep::new(game);
-    for buyer_id in market_buyer_ids(game, &sweep.today) {
+    for buyer_id in market_buyer_ids(game) {
         sweep.visit_buyer(game, &buyer_id);
     }
 }
@@ -223,12 +222,9 @@ fn market_shortlist(
     shortlist
 }
 
-fn market_buyer_ids(game: &Game, today: &str) -> Vec<String> {
-    let mut clubs = crate::ai_tactics::ai_clubs(game);
-    // The draw must replay even if the save lists the clubs in a different order.
-    clubs.sort_unstable();
-    clubs.shuffle(&mut game.rng_for("transfers/buyer-order", today));
-    clubs
+fn market_buyer_ids(game: &Game) -> Vec<String> {
+    let clubs = crate::ai_tactics::ai_clubs(game);
+    crate::ai_tactics::in_turn(game, clubs, "transfers/buyer-order")
 }
 
 struct MarketSweep {
@@ -536,7 +532,12 @@ pub fn generate_incoming_transfer_offers(game: &mut Game) {
 #[cfg(test)]
 mod tests {
     use super::{Game, evaluate_transfer_market, market_buyer_ids};
-    use crate::transfers::tests::{bargain, full_squad, make_game, make_team};
+    use crate::transfers::tests::{acceptance_game, bargain, full_squad, make_game, make_team};
+    use crate::transfers::{TransferNegotiationDecision, make_transfer_bid, process_loan_returns};
+    use crate::turn::{finish_live_match_day, process_day};
+    use domain::player::ActiveLoan;
+    use domain::season::TransferWindowStatus;
+    use rand::seq::SliceRandom;
 
     fn competing_clubs() -> Game {
         let mut game = make_game();
@@ -560,7 +561,7 @@ mod tests {
     }
 
     fn turns(game: &Game) -> Vec<String> {
-        market_buyer_ids(game, &game.clock.today().to_iso())
+        market_buyer_ids(game)
     }
 
     fn purchases(mut game: Game) -> Vec<(String, String)> {
@@ -603,6 +604,18 @@ mod tests {
         assert_eq!(sales.len(), 2);
         assert_eq!(order, turns(&replay));
         assert_eq!(sales, purchases(replay));
+    }
+
+    /// Given a career seed and a date, when the market's turns are drawn, then they come from the
+    /// market's own stream: under another name, a career would replay different sales.
+    #[test]
+    fn the_market_draws_its_turns_from_its_own_stream() {
+        let game = competing_clubs();
+        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let mut drawn = ["a", "b", "c", "s"];
+        drawn.shuffle(&mut game.rng_for("transfers/buyer-order", &today));
+
+        assert_eq!(turns(&game), drawn);
     }
 
     /// Given the same clubs on one date, when the career seed changes,
@@ -684,5 +697,97 @@ mod tests {
             game.clock.advance_days(1);
         }
         assert_eq!(bidders.len(), 2);
+    }
+
+    /// `game` on 1 January 2026, after `finish` ended the day before. `player-award` is rated 50, so
+    /// he is worth 1,500,000, but was stored until then at 100,000. The window is open and nobody
+    /// has bid.
+    fn new_years_day(mut game: Game, finish: fn(&mut Game)) -> Game {
+        let eve = domain::date::Day::from_ymd(2025, 12, 31).unwrap();
+        game.clock.current_date = eve.noon().into();
+        game.players[0].ovr = 50;
+        game.players[0].market_value = 100_000;
+
+        finish(&mut game);
+
+        game.season_context.transfer_window.status = TransferWindowStatus::Open;
+        game.players[0].transfer_offers.clear();
+        assert_eq!(game.players[0].id, "player-award");
+        game
+    }
+
+    /// A rival's player, whom nobody wants on loan.
+    fn rivals_player() -> Game {
+        let mut game = acceptance_game("team2", false);
+        game.players[0].loan_listed = false;
+        game
+    }
+
+    /// Given a rival's player whose value is updated on 1 January
+    /// When the user bids that morning what the old value would have bought him for at the dearest
+    /// Then his club turns it down
+    #[test]
+    fn a_bid_at_the_old_value_fails_on_the_morning_of_an_update_day() {
+        let mut game = new_years_day(rivals_player(), process_day);
+
+        let outcome = make_transfer_bid(&mut game, "player-award", 160_000).unwrap();
+
+        assert_eq!(outcome.decision, TransferNegotiationDecision::Rejected);
+    }
+
+    /// Given the same player, and a user whose live match was on 31 December
+    /// When the user bids the same the next morning
+    /// Then his club turns it down then too
+    #[test]
+    fn a_bid_at_the_old_value_fails_on_the_morning_after_a_live_match() {
+        let mut game = new_years_day(rivals_player(), finish_live_match_day);
+
+        let outcome = make_transfer_bid(&mut game, "player-award", 160_000).unwrap();
+
+        assert_eq!(outcome.decision, TransferNegotiationDecision::Rejected);
+    }
+
+    /// Given the user's top scorer, whose value is updated on 1 January
+    /// When a club bids for him that day
+    /// Then it bids what he is worth
+    #[test]
+    fn a_club_bids_the_new_value_on_an_update_day() {
+        let mut game = new_years_day(make_game(), process_day);
+
+        evaluate_transfer_market(&mut game);
+
+        let player = &game.players[0];
+        let bids: Vec<u64> = player.transfer_offers.iter().map(|bid| bid.fee).collect();
+        assert_eq!(
+            bids,
+            vec![crate::contracts::worth_on(player, game.clock.today())]
+        );
+    }
+
+    /// Given the user's player on loan at a rival until 1 January, with an option to buy at
+    ///       1,200,000, which is far above his old value and well below his new one
+    /// When the loan ends that day
+    /// Then the rival buys him
+    #[test]
+    fn a_loan_that_ends_on_an_update_day_is_judged_at_the_new_value() {
+        let mut game = rivals_player();
+        game.players[0].active_loan = Some(ActiveLoan {
+            parent_team_id: "team1".into(),
+            loan_team_id: "team2".into(),
+            start_date: "2025-08-01".into(),
+            end_date: "2026-01-01".into(),
+            wage_contribution_pct: 60,
+            buy_option_fee: Some(1_200_000),
+            loan_start_minutes: 0,
+            loan_start_appearances: 0,
+            development_reported_minutes: 0,
+            development_reported_appearances: 0,
+        });
+        let mut game = new_years_day(game, process_day);
+
+        process_loan_returns(&mut game);
+
+        assert_eq!(game.players[0].team_id.as_deref(), Some("team2"));
+        assert!(game.players[0].active_loan.is_none());
     }
 }

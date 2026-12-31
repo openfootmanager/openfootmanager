@@ -9,9 +9,10 @@ import type {
   PlayerSelectionOptions,
   TeamData,
 } from "../../store/gameStore";
-import { Badge, Card, DataTable, PositionBadges, Select, ViewSwitch } from "../ui";
+import { Badge, Card, PositionBadges, Select, ViewSwitch } from "../ui";
 import { MoreVertical, Users } from "lucide-react";
 import { getPlayerOvr } from "../../lib/helpers";
+import type { PlayerAttribute } from "../../lib/playerAttributes";
 import {
   isFirstTeamSquadPlayer,
   isMatchDayEligible,
@@ -50,6 +51,8 @@ import { squadRowMenuItems } from "./SquadRosterView.menu";
 import {
   DEFAULT_SQUAD_LIST_SORT_STATE,
   isSquadQueryActive,
+  nextSquadSort,
+  sortByShownColumns,
   SQUAD_FIT_STATUS_OPTIONS,
   type FilterScope,
   type SquadListSortKey,
@@ -57,6 +60,9 @@ import {
   type SquadRosterFilterControl,
   useSquadRosterFilters,
 } from "./SquadRosterView.state";
+import { SquadColumnsButton } from "./SquadColumnsButton";
+import { SquadRosterTable } from "./SquadRosterTable";
+import { useSquadColumns } from "./useSquadColumns";
 import { useListView } from "../../hooks/useListView";
 import { contextMenuPoint } from "../../lib/contextMenuPoint";
 import type { DeployedPosition } from "./SquadCardGrid";
@@ -94,6 +100,7 @@ export default function SquadRosterView({
   const tierOf = useRatingTiers();
   const { t, i18n } = useTranslation();
   const [view, setView] = useListView();
+  const [attributeColumns, setAttributeColumns] = useSquadColumns();
   const { query, statusFilter, patchQuery, setStatusFilter, clearFilters } =
     useSquadRosterFilters(filterControl);
   const [localSortState, setLocalSortState] = useState<SquadListSortState>(
@@ -168,7 +175,11 @@ export default function SquadRosterView({
       ),
     [roleCoverage],
   );
-  const activeSortState = sortState ?? localSortState;
+  const heldSortState = sortState ?? localSortState;
+  const activeSortState = useMemo(
+    () => sortByShownColumns(heldSortState, attributeColumns),
+    [heldSortState, attributeColumns],
+  );
   const sortKey = activeSortState.sortKey;
   const sortDir = activeSortState.sortDir;
 
@@ -181,23 +192,16 @@ export default function SquadRosterView({
     setLocalSortState(nextSortState);
   };
 
-  const toggleSort = (key: SquadListSortKey) => {
-    if (sortKey === key) {
-      updateSortState({
-        sortKey,
-        sortDir: sortDir === "asc" ? "desc" : "asc",
-      });
-      return;
+  const chooseColumns = (chosen: PlayerAttribute[]) => {
+    setAttributeColumns(chosen);
+    // A column taken away takes its sort with it, so that asking for it again does not bring it back.
+    if (attributeColumns.some((shown) => !chosen.includes(shown))) {
+      updateSortState(sortByShownColumns(heldSortState, chosen));
     }
-
-    // Sensible starting direction per column: OVR, condition, morale default
-    // to desc (higher first); everything else defaults to asc.
-    const descByDefault: SquadListSortKey[] = ["ovr", "condition", "morale"];
-    updateSortState({
-      sortKey: key,
-      sortDir: descByDefault.includes(key) ? "desc" : "asc",
-    });
   };
+
+  const toggleSort = (key: SquadListSortKey) =>
+    updateSortState(nextSquadSort(activeSortState, key));
 
   const isOutOfPosition = (player: PlayerData): boolean => {
     return (
@@ -265,19 +269,18 @@ export default function SquadRosterView({
 
     return sortSquadRoster(
       list,
-      { sortKey, sortDir },
+      activeSortState,
       { isStarter: (player) => xiIds.has(player.id), positionRankOf: positionTable.rankOf },
       i18n.language,
     );
   }, [
+    activeSortState,
     formation,
     i18n.language,
     matches.ids,
     positionTable,
     roleCoverage,
     roster,
-    sortDir,
-    sortKey,
     startingXiIds,
     statusFilter,
     t,
@@ -389,6 +392,7 @@ export default function SquadRosterView({
     tierOf,
     riskLevelOf,
     renderPositions: renderPreferredPositionMeta,
+    attributes: attributeColumns,
   });
   const benchHasCover = available.some((candidate) => !xiIds.has(candidate.id));
   const menuContextFor = (player: PlayerData) => ({
@@ -455,7 +459,12 @@ export default function SquadRosterView({
               </p>
             ) : null}
           </div>
-          <ViewSwitch value={view} onChange={setView} />
+          <div className="flex items-center gap-3">
+            {view === "table" ? (
+              <SquadColumnsButton chosen={attributeColumns} onChange={chooseColumns} />
+            ) : null}
+            <ViewSwitch value={view} onChange={setView} />
+          </div>
         </div>
         <div className="px-4 pb-4 flex flex-wrap gap-2">
           <Badge variant="primary" size="sm">
@@ -562,19 +571,22 @@ export default function SquadRosterView({
             riskLevelOf={riskLevelOf}
             menuItemsFor={(player) => squadRowMenuItems(player, menuContextFor(player))}
             onSelectPlayer={onSelectPlayer}
+            attributes={attributeColumns}
             sortKey={sortKey}
             sortDir={sortDir}
             onSort={toggleSort}
           />
         ) : (
-          <DataTable
+          <SquadRosterTable
             label={t("squad.title", { team: team.name })}
             columns={columns}
             rows={filteredRoster}
             rowKey={(player) => player.id}
             rowName={(player) => player.match_name}
-            sort={{ key: sortKey, direction: sortDir }}
-            onSortChange={(key) => toggleSort(key as SquadListSortKey)}
+            attributes={attributeColumns}
+            sortKey={sortKey}
+            sortDir={sortDir}
+            onSort={toggleSort}
             onOpen={(player) => onSelectPlayer(player.id)}
             rowAccent={(player) =>
               xiIds.has(player.id) ? "selected" : isRuledOutOfMatchDay(player) ? "danger" : null

@@ -21,8 +21,8 @@ fn feedback_on(player: &Player, offer: RenewalOffer) -> domain::negotiation::Neg
     .expect("every answer carries feedback")
 }
 
-/// Given player-1 with 75 days left (24), morale 50 (12), manager trust 35 (12) and a value of
-///       1,000,000 (6)
+/// Given player-1 with 75 days left (24), morale 50 (12), manager trust 35 (12) and a rating
+///       that makes him worth 960,000 (6)
 /// When an offer is weighed
 /// Then the tension is 76: the base 22 plus each pressure once
 #[test]
@@ -30,19 +30,20 @@ fn renewal_tension_adds_contract_urgency_morale_trust_and_value_pressures() {
     let mut player = make_player();
     player.morale = 50;
     player.morale_core.manager_trust = 35;
-    player.market_value = 1_000_000;
+    player.ovr = 40;
 
     assert_eq!(feedback_on(&player, offer(15_000, 3)).tension, 76);
 }
 
-/// Given a content player-1 the manager has a fair relationship with, at 150 and then 300 days
-///       from the end of his contract
+/// Given a content player-1 worth 735,000 the manager has a fair relationship with, at 150 and then
+///       300 days from the end of his contract
 /// When an offer is weighed
 /// Then the tension is 38 and then 30: the urgency eases from 16 to 8 as the end moves away
 #[test]
 fn renewal_tension_eases_as_the_contract_end_moves_further_away() {
     let tension_with_end = |contract_end: &str| {
         let mut player = make_player();
+        player.ovr = 35;
         player.morale_core.manager_trust = 50;
         player.stage_contract_end(Some(contract_end.to_string()));
         feedback_on(&player, offer(15_000, 3)).tension
@@ -99,7 +100,7 @@ fn a_renewal_agreed_in_the_second_round_of_the_day_has_the_late_acceptance_headl
     );
 }
 
-/// Given player-1, on 12,000 and wanting 14,000, with tension 46
+/// Given player-1, on 12,000 and wanting 14,000, with tension 58
 /// When he counters a 13,000 offer in the first round
 /// Then the headline is firm, not tense and not an acceptance
 #[test]
@@ -115,13 +116,14 @@ fn a_first_round_counter_offer_below_tension_seventy_is_firm() {
     );
 }
 
-/// Given player-1 trusts the manager little (28), so tension is only 58
+/// Given player-1 trusts the manager little (28), with 300 days left, so tension is only 54
 /// When he turns down a fair 14,000 offer over the relationship
 /// Then the headline is tense: a refusal over the relationship reads as tense at any tension
 #[test]
 fn a_renewal_refused_over_the_relationship_reads_as_tense() {
     let mut game = make_game();
     game.players[0].morale_core.manager_trust = 28;
+    game.players[0].stage_contract_end(Some("2027-05-28".to_string()));
 
     let outcome = propose_renewal(&mut game, "player-1", offer(14_000, 3)).expect("an answer");
 
