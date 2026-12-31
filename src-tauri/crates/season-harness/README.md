@@ -75,11 +75,14 @@ lists the careers and settings. The career stays in England unless `OFM_MEASURE_
 | Field | Meaning |
 | --- | --- |
 | `days_since_last` | Days since the rollover before |
-| `developed`, `developed_early` | Players the rollover changed, and those it had already changed less than 335 days before. Lower bounds: one who develops without a change is not seen |
+| `developed`, `developed_early` | Players the rollover changed, and those it had already changed less than a year before, give or take 30 days. Lower bounds: one who develops without a change is not seen |
 | `intakes`, `intakes_early` | The same for clubs that took a new youngster |
 | `retired_of` | `age:retired/players of that age before the rollover` |
 | `idle` | `country:last match:days` where every league table ended more than 28 days before |
 | `held` | `competition:season:played/fixtures` for each competition that has not ended |
+
+After a move the run also fails when the yearly work falls more than 30 days from its anniversary,
+or when a country stands idle past the day its next season should open.
 
 A `WORLDCUP` line follows for each World Cup seen so far, with its first and last match.
 

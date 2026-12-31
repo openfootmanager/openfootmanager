@@ -453,6 +453,14 @@ pub fn advance_knockout_competition_round(cup: &mut League) {
     });
 }
 
+/// Whether `cup` has drawn its last round: one tie with no bye beside it, whose winner is the
+/// champion ([`advance_knockout_competition_round`] draws another round for two or more).
+pub(crate) fn has_drawn_its_final(cup: &League) -> bool {
+    cup.knockout_rounds
+        .last()
+        .is_some_and(|round| round.fixture_ids.len() == 1 && round.bye_team_ids.is_empty())
+}
+
 /// Shared knockout-round completion core: once the first incomplete round is
 /// fully played, mark it complete and seed the next round with the seeding
 /// order `next_round_order` chooses from the round's winners and byes —
@@ -501,12 +509,8 @@ pub fn advance_knockout_round_with(
     let byes = next_round.bye_team_ids.clone();
 
     if let Some(advancing) = next_round_order(&winners, &byes) {
-        let last_round_date = round_fixtures
-            .iter()
-            .map(|fixture| fixture.date.as_str())
-            .max()
-            .unwrap_or("2026-01-01");
-        let round_start = next_round_start(last_round_date, cup.rules.knockout_round_gap_days);
+        let played_on = round_fixtures.iter().map(|fixture| fixture.date.as_str());
+        let round_start = next_round_start(played_on, cup.rules.knockout_round_gap_days);
         let fixture_competition = cup
             .fixtures
             .iter()
@@ -517,7 +521,16 @@ pub fn advance_knockout_round_with(
     }
 }
 
-pub(crate) fn next_round_start(last_date: &str, gap_days: u32) -> Moment {
+/// The start of the round after the one played on `dates`: `gap_days` after the last of them. They
+/// are compared as days and not as text, because an old save may hold `2030-12-2`.
+pub(crate) fn next_round_start<'a>(
+    dates: impl IntoIterator<Item = &'a str>,
+    gap_days: u32,
+) -> Moment {
+    let last_date = dates
+        .into_iter()
+        .max_by_key(|date| Day::parse_lenient(date))
+        .unwrap_or("2026-01-01");
     fixture_start_or_now(last_date).add_days(i64::from(gap_days))
 }
 
@@ -673,9 +686,24 @@ mod tests {
     #[test]
     fn the_next_round_counts_leap_day_from_an_unpadded_date() {
         assert_eq!(
-            next_round_start("2024-2-28", 2).to_rfc3339_offset(),
+            next_round_start(["2024-2-28"], 2).to_rfc3339_offset(),
             "2024-03-01T00:00:00+00:00"
         );
+    }
+
+    /// Given a round played on `2030-12-10` and on `2030-12-2`, which sorts after it as text, and one
+    ///       whose other date can't be read
+    /// When the next round is dated a week later
+    /// Then it is the 17th both times
+    #[test]
+    fn the_next_round_counts_from_the_latest_day_however_it_is_written() {
+        for other in ["2030-12-2", "someday"] {
+            assert_eq!(
+                next_round_start([other, "2030-12-10"], 7).to_rfc3339_offset(),
+                "2030-12-17T00:00:00+00:00",
+                "{other}"
+            );
+        }
     }
 
     /// Given an afternoon draw, when a tie is seeded, then its id keeps the time and its date does not.

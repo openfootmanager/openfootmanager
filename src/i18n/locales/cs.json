@@ -20,6 +20,7 @@
     "noResults": "Žádné výsledky",
     "importedDescription": "Importovaná databáze světa",
     "importedPackageDescription": "Importovaný balíček světa",
+    "playingMissedMatches": "Hrají se zmeškané zápasy z této uložené hry",
     "loadGameFailed": "Nepodařilo se načíst hru: {{error}}",
     "loadSavesFailed": "Nepodařilo se zobrazit uložené hry: {{error}}",
     "unreadSaves": "Tyto soubory uložených her se teď nepodařilo přečíst, proto v tomto seznamu nejsou. Nic nebylo změněno. Zavřete ostatní programy, které je používají, nebo uvolněte místo na disku a pak tento seznam otevřete znovu. Soubory: {{files}}",
@@ -286,6 +287,8 @@
       "targetPlace": "Cíl: {{place}} místo nebo lepší, nebo bodů: {{points}}",
       "targetPoints": "Cíl: {{points}} b.",
       "targetSinceTakeover": "Cíl: bodů {{points}} ze zápasů, které zbývaly při vašem příchodu (počet: {{games}})",
+      "targetMatchesLeft": "Cíl: bodů {{points}} ze zbývajících zápasů (počet: {{games}})",
+      "previewTitle": "Co by od vás vedení žádalo",
       "targetUnavailable": "Aktuální cíl teď nelze zobrazit.",
       "progress": "Nyní {{place}} z {{clubs}} · bodů: {{points}}, odehráno: {{played}} · zbývá: {{remaining}}",
       "progressNoPlace": "Bodů: {{points}}, odehráno: {{played}} · zbývá: {{remaining}}",
@@ -357,8 +360,7 @@
     "subtitle": "Zvolte tým, který chcete trénovat",
     "confirming": "Potvrzování...",
     "missedMatches": {
-      "label": "Hrají se zápasy před vaším příchodem",
-      "days": "Den {{played}} z {{total}}"
+      "label": "Hrají se zápasy před vaším příchodem"
     },
     "manage": "Trénovat {{name}}",
     "steps": {
@@ -404,9 +406,7 @@
       "label": "Vybraný klub",
       "emptyTitle": "Zatím nebyl vybrán žádný klub",
       "emptyHint": "Vyberte klub ze seznamu a uvidíte jeho kádr, rozpočty a očekávání vedení.",
-      "boardExpects": "Vedení očekává",
-      "boardExpectsDetail": "Do {{position}}. místa, nebo {{points}} ligových bodů",
-      "boardExpectsPointsDetail": "{{points}} ligových bodů",
+      "fullSeasonAim": "Cíl na celou sezónu",
       "transferBudget": "Přestupový rozpočet",
       "wageBudget": "Mzdový rozpočet",
       "balance": "Zůstatek",
@@ -749,7 +749,8 @@
     "sortAscending": "Vzestupně",
     "lineupLoading": "Kádr se ještě načítá, proto zatím nelze měnit sestavu.",
     "nationalityShort": "Nár.",
-    "ageShort": "Věk"
+    "ageShort": "Věk",
+    "dayOfTotal": "Den {{played}} z {{total}}"
   },
   "teamSelection": {
     "title": "Vyberte si klub",

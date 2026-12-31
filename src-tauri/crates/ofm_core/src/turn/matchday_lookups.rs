@@ -13,15 +13,35 @@ pub(crate) struct MatchdayLookups {
     clubs_with_a_match_soon: HashSet<String>,
     club_positions: HashMap<String, Vec<usize>>,
     fixtures_counted: usize,
+    squads: SquadsAtKickOff,
+}
+
+/// What kick-off may do to the two clubs before it picks their sides.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SquadsAtKickOff {
+    /// A club below the squad floor calls up its academy or signs a free agent, and the user's saved
+    /// eleven loses the academy players who cannot start.
+    MadeReady,
+    /// Nothing: whoever the club has plays.
+    AsTheyStand,
 }
 
 impl MatchdayLookups {
     pub(crate) fn of(game: &Game) -> Self {
+        Self::with_squads(game, SquadsAtKickOff::MadeReady)
+    }
+
+    pub(crate) fn with_squads(game: &Game, squads: SquadsAtKickOff) -> Self {
         Self {
             clubs_with_a_match_soon: super::squad::clubs_with_a_match_soon(game),
             club_positions: crate::match_day_eligibility::positions_by_club(&game.players),
             fixtures_counted: fixtures_in_play(game),
+            squads,
         }
+    }
+
+    pub(crate) fn squads_at_kick_off(&self) -> SquadsAtKickOff {
+        self.squads
     }
 
     /// Whether the club plays again within the congestion window.

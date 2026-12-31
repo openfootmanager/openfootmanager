@@ -12,6 +12,7 @@ mod ai_wage_budget;
 pub(crate) mod board_expectations;
 pub(crate) mod board_judgement;
 pub mod board_objectives;
+pub mod board_preview;
 pub mod board_state;
 pub mod board_view;
 pub mod calendar_booking;

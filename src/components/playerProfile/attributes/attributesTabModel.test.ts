@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { createPlayer } from "../../../test-utils/factories";
+import { ATTRIBUTE_GROUPS } from "../../../lib/playerAttributes";
 import { attributeColumns } from "./attributesTabModel";
 
 const names = (key: string) => key;
@@ -28,6 +29,16 @@ const DISTINCT = {
 };
 
 describe("attributeColumns", () => {
+  /** Given either profile, when reading a group, then its attributes follow the squad's order. */
+  it.each([false, true])("keeps the shared order within each group (keeper: %s)", (keeper) => {
+    const columns = attributeColumns(DISTINCT, keeper, names);
+    expect(columns).toHaveLength(3);
+    for (const column of columns) {
+      const group = ATTRIBUTE_GROUPS.find(({ labelKey }) => labelKey === column.label);
+      expect(column.attrs.map(({ key }) => key)).toEqual(group?.attrs);
+    }
+  });
+
   /**
    * Given an outfield player
    * When his attributes are laid out in columns

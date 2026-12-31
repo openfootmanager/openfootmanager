@@ -10,7 +10,7 @@ use domain::age::age_on_or_unknown;
 use domain::date::Day;
 use domain::player::{Player, PlayerMovementKind, SquadRole};
 
-use crate::aging::{players_a_world_cup_keeps, retire_players};
+use crate::aging::{players_at_a_world_cup, retire_players};
 use crate::end_of_season::RunAt;
 use crate::game::Game;
 use crate::player_tier::{B_TIER_MIN_RATING, is_a_tier};
@@ -27,7 +27,7 @@ const THREE_SEASONS: i64 = 965;
 /// The part of the yearly work that comes before the clubs plan their squads: free agents who have
 /// waited too long retire, and the youngsters who need nobody to pick them become seniors.
 pub(crate) fn before_the_clubs_plan(game: &mut Game, date: Day, season: u32, at: RunAt) {
-    let retiring = done_waiting(game, date, at);
+    let retiring = done_waiting(game, date);
     if !retiring.is_empty() {
         retire_players(game, &retiring, date.into(), season, at);
     }
@@ -42,7 +42,7 @@ pub(crate) fn before_the_clubs_plan(game: &mut Game, date: Day, season: u32, at:
 /// promoted when it planned, leave the game. The user's go only once a letter has said
 /// so, and another one says who went.
 pub(crate) fn after_the_clubs_planned(game: &mut Game, date: Day, season: u32, at: RunAt) {
-    let at_a_world_cup = players_a_world_cup_keeps(game, at);
+    let at_a_world_cup = players_at_a_world_cup(game);
     let leaving: Vec<usize> = game
         .players
         .iter()
@@ -76,8 +76,8 @@ fn is_the_users(game: &Game, player: &Player) -> bool {
 /// Where the free agents who have waited too long stand in `game.players`. The longest waiting go
 /// first, and nobody goes who would leave his nation with fewer players than a World Cup squad is
 /// topped up to: the game would only make a new one in his place.
-fn done_waiting(game: &Game, today: Day, at: RunAt) -> Vec<usize> {
-    let at_a_world_cup = players_a_world_cup_keeps(game, at);
+fn done_waiting(game: &Game, today: Day) -> Vec<usize> {
+    let at_a_world_cup = players_at_a_world_cup(game);
     let mut waited: Vec<(Reverse<i64>, &str, usize)> = game
         .players
         .iter()

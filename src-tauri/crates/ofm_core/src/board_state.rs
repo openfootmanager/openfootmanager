@@ -66,6 +66,15 @@ pub(crate) fn open_stint_after_the_days_matches(
     id
 }
 
+/// Whether the manager of `stint` answers for a fixture dated `date`: one on a later day, or one on
+/// the day the stint opened unless it opened after that day's matches (an AI appointment in the
+/// day's tail). The one rule for the board's mandates and for its judgement of each result.
+pub(crate) fn answers_for(stint: &Stint, date: &str) -> bool {
+    let day = date.get(..10).unwrap_or(date);
+    let started = stint.started_on.as_str();
+    day > started || (day == started && !stint.opened_after_the_days_matches)
+}
+
 /// The id of the open stint of `manager_id` at `club_id`, if there is one.
 pub(crate) fn open_stint_id(board: &BoardState, manager_id: &str, club_id: &str) -> Option<u64> {
     board

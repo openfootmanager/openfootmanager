@@ -20,6 +20,7 @@
     "noResults": "Keine Ergebnisse",
     "importedDescription": "Importierte Weltdatenbank",
     "importedPackageDescription": "Importiertes Welt-Paket",
+    "playingMissedMatches": "Die versäumten Spiele dieses Spielstands werden ausgetragen",
     "loadGameFailed": "Speicherstand konnte nicht geladen werden: {{error}}",
     "loadSavesFailed": "Deine Speicherstände konnten nicht aufgelistet werden: {{error}}",
     "unreadSaves": "Diese Speicherdateien konnten gerade nicht gelesen werden, daher fehlen sie in dieser Liste. Nichts wurde verändert. Schließe andere Programme, die sie verwenden, oder gib Speicherplatz frei und öffne diese Liste dann erneut. Dateien: {{files}}",
@@ -286,6 +287,8 @@
       "targetPlace": "Ziel: {{place}} Platz oder besser, oder {{points}} Punkte",
       "targetPoints": "Ziel: {{points}} Punkte",
       "targetSinceTakeover": "Ziel: {{points}} Punkte aus den {{games}} Spielen, die bei deiner Übernahme noch übrig waren",
+      "targetMatchesLeft": "Ziel: {{points}} Punkte aus den {{games}} Spielen, die noch übrig sind",
+      "previewTitle": "Was der Vorstand von dir verlangen würde",
       "targetUnavailable": "Das aktuelle Ziel kann gerade nicht angezeigt werden.",
       "progress": "Aktuell {{place}} Platz von {{clubs}} · {{points}} Pkt. aus {{played}} Spielen · noch {{remaining}} zu spielen",
       "progressNoPlace": "{{points}} Pkt. aus {{played}} Spielen · noch {{remaining}} zu spielen",
@@ -357,8 +360,7 @@
     "subtitle": "Wähle das Team, das du trainieren möchtest",
     "confirming": "Bestätige...",
     "missedMatches": {
-      "label": "Die Spiele vor deinem Amtsantritt werden ausgetragen",
-      "days": "Tag {{played}} von {{total}}"
+      "label": "Die Spiele vor deinem Amtsantritt werden ausgetragen"
     },
     "manage": "{{name}} trainieren",
     "steps": {
@@ -404,9 +406,7 @@
       "label": "Gewählter Verein",
       "emptyTitle": "Noch kein Verein gewählt",
       "emptyHint": "Wähle einen Verein aus der Liste, um Kader, Budgets und die Erwartung des Vorstands zu sehen.",
-      "boardExpects": "Vorstand erwartet",
-      "boardExpectsDetail": "Top {{position}} oder {{points}} Ligapunkte",
-      "boardExpectsPointsDetail": "{{points}} Ligapunkte",
+      "fullSeasonAim": "Ziel für die ganze Saison",
       "transferBudget": "Transferbudget",
       "wageBudget": "Gehaltsbudget",
       "balance": "Kontostand",
@@ -749,7 +749,8 @@
     "sortAscending": "Aufsteigend",
     "lineupLoading": "Der Kader wird noch geladen, daher sind Aufstellungsänderungen noch nicht möglich.",
     "nationalityShort": "Nat.",
-    "ageShort": "Alter"
+    "ageShort": "Alter",
+    "dayOfTotal": "Tag {{played}} von {{total}}"
   },
   "teamSelection": {
     "title": "Wähle Deinen Verein",

@@ -15,7 +15,7 @@ mod world_year;
 use crate::game::Game;
 pub(crate) use career_history::OpenSeason;
 pub(crate) use closing::close_finished_countries;
-pub use closing::closing_at_rollover;
+pub use closing::{closing_after_the_day, closing_at_rollover};
 pub(crate) use club_league::club_league_tables;
 pub use club_league::{club_league_table, club_league_table_in, followed_club, user_division};
 use domain::league::{CompetitionFormat, FixtureStatus, League};
@@ -38,6 +38,7 @@ pub use berths::{
     resolve_continental_fields,
 };
 pub(crate) use berths::{field_from_last_finished, table_zones};
+pub use season_calendar::next_edition_opens_on;
 
 /// The league fixtures a season of `team_count` clubs over `legs` legs holds: every club meets
 /// every other once per leg. Odd-sized leagues reach the same total via byes.
@@ -129,14 +130,21 @@ fn has_league_season(league: &League, today: &str) -> bool {
                 .any(|fixture| fixture.counts_for_league_standings()))
 }
 
-/// Without a followed division the rollover takes the first domestic league in the list. It must
+/// Without a followed division the rollover takes the league that ranks first in the world. It must
 /// stay the same one from year to year: taking whichever is under way would move to a league
 /// abroad once this one is renewed, and roll the whole world over again when that one ends.
 fn world_season_table(game: &Game) -> Option<&League> {
     let today = game.clock.current_date.format("%Y-%m-%d").to_string();
-    game.competitions_in_play().iter().find(|table| {
-        crate::world::ladder::is_ladder_table(table) && has_league_season(table, &today)
-    })
+    first_ranked_ladder_table(game, |table| has_league_season(table, &today))
+}
+
+/// By priority and then by id. The order of the list would not do: a save hands the competitions
+/// back sorted by season too, so a renewed league changes places in it.
+fn first_ranked_ladder_table(game: &Game, counts: impl Fn(&League) -> bool) -> Option<&League> {
+    game.competitions_in_play()
+        .iter()
+        .filter(|table| crate::world::ladder::is_ladder_table(table) && counts(table))
+        .min_by_key(|table| (table.priority, table.id.as_str()))
 }
 
 /// Both halves of a split season count, even when the screens still show the opening half.
@@ -203,19 +211,17 @@ pub fn is_season_complete(game: &Game) -> bool {
     // season before it finishes would skip promotion for the whole country.
     let user_countries: std::collections::BTreeSet<&str> = user_leagues
         .iter()
-        .filter_map(|league| league.country_id.as_deref())
+        .copied()
+        .map(closing::country_key)
         .collect();
     let today = game.clock.current_date.format("%Y-%m-%d").to_string();
     !game.competitions.iter().any(|competition| {
         crate::world::ladder::is_ladder_table(competition)
-            && competition
-                .country_id
-                .as_deref()
-                .is_some_and(|country| user_countries.contains(country))
+            && user_countries.contains(closing::country_key(competition))
             && season_has_started(competition)
             && !is_league_season_ended(competition)
             && has_a_fixture_still_to_come(competition, &today)
-    })
+    }) && !closing::any_still_plays(game, &user_countries)
 }
 
 /// True when `competition` still has a match the day loop can reach.
@@ -225,13 +231,19 @@ pub fn is_season_complete(game: &Game) -> bool {
 /// never report its season ended. Such a tier is stale rather than playing, and
 /// waiting on it would mean the season could never complete at all: the
 /// rollover would refuse forever and the end-of-season screen would never
-/// appear — the very failure the country-wide wait exists to prevent.
+/// appear — the very failure the country-wide wait exists to prevent. The same
+/// goes for a date that is not one, which no day ever matches.
 fn has_a_fixture_still_to_come(competition: &League, today: &str) -> bool {
-    competition.fixtures.iter().any(|fixture| {
-        fixture.counts_for_league_standings()
-            && fixture.status == FixtureStatus::Scheduled
-            && fixture.date.as_str() >= today
-    })
+    competition
+        .fixtures
+        .iter()
+        .any(|fixture| fixture.counts_for_league_standings() && can_still_play(fixture, today))
+}
+
+fn can_still_play(fixture: &domain::league::Fixture, today: &str) -> bool {
+    fixture.status == FixtureStatus::Scheduled
+        && fixture.date.as_str() >= today
+        && domain::date::Day::parse_strict(&fixture.date).is_some()
 }
 
 /// The clubs a competition registers.
@@ -396,24 +408,20 @@ pub fn refresh_user_competition_scope(game: &mut Game) {
 pub(crate) fn rollover_division(game: &Game) -> Option<&League> {
     user_division(game)
         .or_else(|| world_season_table(game))
-        .or_else(|| {
-            // Player history still needs a calendar before fixtures have been drawn.
-            game.competitions_in_play()
-                .iter()
-                .find(|table| crate::world::ladder::is_ladder_table(table))
-        })
+        // Player history still needs a calendar before fixtures have been drawn.
+        .or_else(|| first_ranked_ladder_table(game, |_| true))
 }
 
 /// For a save from before the rollover day was kept: take it from the latest finished edition of a
-/// league table the manager's club played in, so a report from an earlier season in that save still
-/// reads as out of date. True when it filled the day in. A new career has no such edition and stays
+/// league table the [`followed_club`] played in, so a report from an earlier season in that save
+/// still reads as out of date, and the world's yearly work is not run again too soon. True when it filled the day in. A new career has no such edition and stays
 /// without one. So does one whose record has a season end and no yearly run: a manager who moved in
 /// the first season can finish the new country's before the world's year is over.
 pub fn backfill_last_season_rollover(game: &mut Game) -> bool {
     if game.last_season_rollover_on.is_some() || game.world_year.last_rollover_on.is_some() {
         return false;
     }
-    let Some(manager_club) = game.manager.team_id.as_deref() else {
+    let Some(club) = followed_club(game) else {
         return false;
     };
     let is_league_table = |competition_id: &str| {
@@ -425,7 +433,7 @@ pub fn backfill_last_season_rollover(game: &mut Game) -> bool {
     let last_league_season_end = game
         .edition_archive
         .iter()
-        .filter(|edition| edition.participant_ids.iter().any(|id| id == manager_club))
+        .filter(|edition| edition.participant_ids.iter().any(|id| id == club))
         .filter(|edition| is_league_table(&edition.competition_id))
         .map(|edition| edition.completed_on.as_str())
         .max()
@@ -467,6 +475,8 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     player_statistics::reset_for_new_season(game, &closing);
     if let Some(yearly_season) = yearly_season {
         staff_market::renew_candidates(game, yearly_season);
+    } else {
+        world_year::pass_on_to_the_anniversary(game, &closing);
     }
 
     board::review_user_manager(game, &report);
@@ -891,11 +901,30 @@ mod tests {
         assert_eq!(game.last_season_rollover_on.as_deref(), Some("2027-05-25"));
     }
 
-    /// Given an old career whose manager is out of work
+    /// Given an old career whose manager was sacked by "mine", whose league season finished on 22 May
+    /// When it is loaded
+    /// Then the day comes from the league he follows, that of his last club
+    #[test]
+    fn a_manager_out_of_work_takes_the_rollover_from_his_last_league() {
+        let mut game = career_saved_before_the_rollover_was_kept(&[(
+            "division-one",
+            CompetitionFormat::LeagueTable,
+            "2027-05-22",
+        )]);
+        game.manager
+            .ensure_open_career_entry(MY_CLUB, "Mine", "2026-07-01");
+        game.manager.fire("2027-06-10");
+
+        assert!(backfill_last_season_rollover(&mut game));
+
+        assert_eq!(game.last_season_rollover_on.as_deref(), Some("2027-05-22"));
+    }
+
+    /// Given an old career whose manager has never had a club
     /// When it is loaded
     /// Then no club's league gives a day: none is set
     #[test]
-    fn an_unemployed_manager_gets_no_backfilled_rollover() {
+    fn a_manager_who_never_had_a_club_gets_no_backfilled_rollover() {
         let mut game = career_saved_before_the_rollover_was_kept(&[(
             "division-one",
             CompetitionFormat::LeagueTable,
@@ -936,5 +965,71 @@ mod tests {
         assert!(!backfill_last_season_rollover(&mut game));
 
         assert_eq!(game.last_season_rollover_on.as_deref(), Some("2027-05-30"));
+    }
+
+    /// A manager who has never had a club, on 1 March 2027, and two countries' leagues of the same
+    /// priority with matches still to play: "alpha" is listed first and "beta" second.
+    fn two_countries_without_a_club() -> Game {
+        let mut game = calendar_game(at(2027, 3, 1));
+        for (id, country) in [("alpha", "AR"), ("beta", "ENG")] {
+            let clubs = ["a", "b", "c", "d"].map(|club| format!("{id}-{club}"));
+            let opening = at(2027, 2, 20);
+            let mut league = crate::schedule::generate_league(id, 2026, &clubs, opening.into());
+            league.id = id.into();
+            league.country_id = Some(country.into());
+            game.competitions.push(league);
+        }
+        game
+    }
+
+    fn renew_early(game: &mut Game, id: &str) {
+        let league = game.competitions.iter_mut().find(|league| league.id == id);
+        let league = league.unwrap();
+        league.season += 1;
+        for fixture in &mut league.fixtures {
+            fixture.date = fixture.date.replace("2027-", "2028-");
+        }
+    }
+
+    /// Given a manager who has never had a club, before and after the first matches are drawn
+    /// When the same leagues are listed the other way round
+    /// Then the same league decides when the season ends
+    #[test]
+    fn the_order_of_the_list_does_not_choose_the_league_that_ends_the_season() {
+        for drawn in [true, false] {
+            let mut game = two_countries_without_a_club();
+            if !drawn {
+                for league in &mut game.competitions {
+                    league.fixtures.clear();
+                }
+            }
+            let decides = |game: &Game| rollover_division(game).map(|league| league.id.clone());
+            assert_eq!(decides(&game).as_deref(), Some("alpha"), "drawn: {drawn}");
+
+            game.competitions.reverse();
+
+            assert_eq!(decides(&game).as_deref(), Some("alpha"), "drawn: {drawn}");
+        }
+    }
+
+    /// Given a manager who has never had a club, and one of two leagues already on its next season
+    /// When a save hands the competitions back by priority, latest season and name
+    /// Then the league that decided the season before still does, whichever of them was renewed
+    #[test]
+    fn a_renewed_league_does_not_change_the_league_that_ends_the_season() {
+        for renewed in ["alpha", "beta"] {
+            let mut game = two_countries_without_a_club();
+            renew_early(&mut game, renewed);
+            game.competitions.sort_by_key(|league| {
+                let latest_first = std::cmp::Reverse(league.season);
+                (league.priority, latest_first, league.name.clone())
+            });
+            assert_eq!(game.competitions[0].id, renewed);
+
+            let tables = season_tables(&game);
+
+            assert_eq!(tables.len(), 1);
+            assert_eq!(tables[0].id, "alpha", "renewed: {renewed}");
+        }
     }
 }

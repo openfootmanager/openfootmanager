@@ -20,6 +20,7 @@
     "noResults": "Tidak ada hasil",
     "importedDescription": "Database dunia yang diimpor",
     "importedPackageDescription": "Paket dunia yang diimpor",
+    "playingMissedMatches": "Memainkan pertandingan yang terlewat di simpanan ini",
     "loadGameFailed": "Tidak dapat memuat simpanan: {{error}}",
     "loadSavesFailed": "Tidak dapat menampilkan daftar simpanan: {{error}}",
     "unreadSaves": "File simpanan ini tidak dapat dibaca saat ini, jadi file ini tidak ada di daftar ini. Tidak ada yang diubah. Tutup program lain yang sedang memakainya, atau kosongkan ruang disk, lalu buka daftar ini lagi. File: {{files}}",
@@ -286,6 +287,8 @@
       "targetPlace": "Target: peringkat {{place}} atau lebih baik, atau {{points}} poin",
       "targetPoints": "Target: {{points}} poin",
       "targetSinceTakeover": "Target: {{points}} poin dari {{games}} laga yang tersisa saat kamu mengambil alih",
+      "targetMatchesLeft": "Target: {{points}} poin dari {{games}} laga yang tersisa",
+      "previewTitle": "Yang akan diminta manajemen darimu",
       "targetUnavailable": "Target terkini tidak bisa ditampilkan saat ini.",
       "progress": "Kini {{place}} dari {{clubs}} · {{points}} poin dari {{played}} laga · sisa {{remaining}}",
       "progressNoPlace": "{{points}} poin dari {{played}} laga · sisa {{remaining}}",
@@ -357,8 +360,7 @@
     "subtitle": "Pilih tim yang ingin dikelola",
     "confirming": "Mengonfirmasi...",
     "missedMatches": {
-      "label": "Memainkan pertandingan sebelum kamu datang",
-      "days": "Hari {{played}} dari {{total}}"
+      "label": "Memainkan pertandingan sebelum kamu datang"
     },
     "manage": "Kelola {{name}}",
     "steps": {
@@ -404,9 +406,7 @@
       "label": "Klub terpilih",
       "emptyTitle": "Belum ada klub terpilih",
       "emptyHint": "Pilih klub dari daftar untuk melihat skuad, anggaran, dan target manajemen.",
-      "boardExpects": "Target manajemen",
-      "boardExpectsDetail": "{{position}} teratas, atau {{points}} poin liga",
-      "boardExpectsPointsDetail": "{{points}} poin liga",
+      "fullSeasonAim": "Target semusim penuh",
       "transferBudget": "Anggaran transfer",
       "wageBudget": "Anggaran gaji",
       "balance": "Saldo",
@@ -749,7 +749,8 @@
     "sortAscending": "Naik",
     "lineupLoading": "Skuad masih dimuat, jadi perubahan susunan pemain belum tersedia.",
     "nationalityShort": "WN",
-    "ageShort": "Umur"
+    "ageShort": "Umur",
+    "dayOfTotal": "Hari {{played}} dari {{total}}"
   },
   "teamSelection": {
     "title": "Pilih Klub",

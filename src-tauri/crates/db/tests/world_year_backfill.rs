@@ -218,6 +218,97 @@ fn an_old_save_made_after_a_move_knows_the_country_it_came_from() {
     assert_eq!(year.season, Some(2026));
 }
 
+/// Given an old save without the day of its last season end, whose manager moved from England to
+///       Brazil, finished the season there on 6 December 2027 and was then sacked
+/// When it is loaded in January
+/// Then the yearly work counts from that December: it is not owed again since July.
+#[test]
+fn an_old_save_of_a_manager_out_of_work_knows_its_last_season_end() {
+    let mut game = career(BRAZILIAN_CLUB);
+    game.edition_archive
+        .push(finished("bra-1", BRAZILIAN_CLUB, 2027, "2027-12-06"));
+    game.manager.fire("2027-12-20");
+    game.clock.current_date = Utc.with_ymd_and_hms(2028, 1, 10, 12, 0, 0).unwrap();
+
+    let loaded = loaded_from_an_old_save(&game);
+
+    assert_eq!(
+        loaded.last_season_rollover_on.as_deref(),
+        Some("2027-12-06")
+    );
+    assert_eq!(loaded.world_year.decided_by.as_deref(), Some("BR"));
+    assert_eq!(loaded.world_year.season, Some(2027));
+}
+
+/// Given an old save whose manager moved to Brazil on the day of the last season end
+/// When it is loaded
+/// Then Brazil decided it when the new club was given a finish that day, as only a season end after
+///      the move does, and England when it was not.
+#[test]
+fn an_old_save_with_a_move_on_the_season_ends_day_knows_which_came_first() {
+    for (finish_at_the_new_club, decided_by) in [(Some(3), "BR"), (None, "ENG")] {
+        let mut game = career(BRAZILIAN_CLUB);
+        end_the_english_season(&mut game);
+        let [english, brazilian] = game.manager.career_history.as_mut_slice() else {
+            panic!("two spells");
+        };
+        english.end_date = Some("2027-04-18".into());
+        brazilian.start_date = "2027-04-18".into();
+        brazilian.best_league_position = finish_at_the_new_club;
+
+        let year = loaded_from_an_old_save(&game).world_year;
+
+        assert_eq!(year.decided_by.as_deref(), Some(decided_by));
+    }
+}
+
+/// What the first twelve months count from in an old save of 1 December 2027, still in its first
+/// season, whose clock started on 1 July 2026. `None` is that day.
+fn counts_from(first_club_on: &str, gates_from: Option<&str>) -> Option<String> {
+    let mut game = career(ENGLISH_CLUB);
+    game.manager.career_history[0].start_date = first_club_on.into();
+    game.gate_settled_from = gates_from.map(str::to_string);
+    game.clock.current_date = Utc.with_ymd_and_hms(2027, 12, 1, 12, 0, 0).unwrap();
+    loaded_from_an_old_save(&game).world_year.counts_from
+}
+
+/// Given an old save of a career opened on 20 November 2027 in a world exported from another, which
+///       holds the day it pays gates from, or is from before that was kept, or whose manager had a
+///       club in that world from its first day
+/// When it is loaded
+/// Then its first twelve months count from the last 1 July before it opened.
+#[test]
+fn an_old_save_of_a_world_exported_in_its_second_year_counts_from_its_own_opening() {
+    for (first_club_on, gates_from) in [
+        ("2027-11-20", Some("2027-11-20")),
+        ("2027-11-20", None),
+        ("2026-07-01", Some("2027-11-20")),
+    ] {
+        let counted = counts_from(first_club_on, gates_from);
+
+        assert_eq!(
+            counted.as_deref(),
+            Some("2027-07-01"),
+            "{first_club_on} {gates_from:?}"
+        );
+    }
+}
+
+/// Given an old save whose first season has gone on for 17 months, with gates paid from its first
+///       day or from no day on record
+/// When it is loaded
+/// Then its first twelve months count from the career's first day: its manager was there.
+#[test]
+fn an_old_save_in_a_long_first_season_counts_from_its_first_day() {
+    for gates_from in [Some("2026-07-01"), None] {
+        assert_eq!(
+            counts_from("2026-07-01", gates_from),
+            None,
+            "{gates_from:?}"
+        );
+    }
+}
+
 /// Given an old save in which the Brazilian season end has already run the yearly work again
 /// When it is loaded
 /// Then it goes on from that run, and the rows it wrote are told apart by the day they began.

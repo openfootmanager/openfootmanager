@@ -1,22 +1,21 @@
 //! What each rollover does to the whole world, and what it finds unfinished (#1802).
 //!
-//! The rollover follows the season of the manager's country but does a year's work for everyone:
-//! every player develops and every club takes a youth intake. Two rollovers less than a year apart
-//! do that work twice. A league still in play at one rollover is not renewed until the next, and
-//! stands idle once it has ended. This log counts both, and lists each day the yearly work was done:
-//! at a rollover, or on its anniversary for a manager who has moved.
+//! Track repeated development, missed openers and the day of each yearly run.
+//! A move can put that run on its anniversary between two season ends.
 //!
 //! Measurement only.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 
-use chrono::NaiveDate;
+use chrono::{Months, NaiveDate};
 use domain::age::age_on_or_unknown;
+use domain::date::Day;
 use domain::league::{FixtureStatus, League};
 use domain::player::{PlayerAttributes, SquadRole};
 use ofm_core::end_of_season::{
-    EndOfSeasonSummary, closing_at_rollover, is_regenerated_at_rollover, season_tables,
+    EndOfSeasonSummary, closing_at_rollover, is_regenerated_at_rollover, next_edition_opens_on,
+    season_tables,
 };
 use ofm_core::game::Game;
 use ofm_core::world::ladder::domestic_tables_by_country;
@@ -26,9 +25,9 @@ use ofm_core::world_cup::{
 
 use crate::driver::SeasonObserver;
 
-/// Work repeated sooner than this is a second time in one year. A season's end moves by days from
-/// one year to the next, so a full year would count ordinary seasons.
-const SHORT_YEAR_DAYS: i64 = 335;
+/// How far from the anniversary of the last run the next may fall. A season's end moves by days from
+/// one year to the next, and one within a month of the anniversary runs the work instead of it.
+const SLACK_DAYS: i64 = 30;
 
 /// No anniversary comes sooner after the last run than this.
 const YEAR_DAYS: i64 = 365;
@@ -69,7 +68,9 @@ pub struct YearlyRun {
     pub on: NaiveDate,
     pub days_since_last: Option<i64>,
     pub at_a_rollover: bool,
-    pub work: YearlyWork,
+    /// `None` when nobody looked at the world the evening before, as less than a year after the
+    /// last run. What it did is then missing from the early counts of later runs too.
+    pub work: Option<YearlyWork>,
 }
 
 /// The yearly work seen between two looks at the world. On a day of its own the day's training is
@@ -115,10 +116,14 @@ impl fmt::Display for YearlyRun {
         let since = self
             .days_since_last
             .map_or("-".to_string(), |days| days.to_string());
+        let work = self
+            .work
+            .as_ref()
+            .map_or("work=unknown".to_string(), |work| work.to_string());
         write!(
             f,
-            "on={} days_since_last={since} at_a_rollover={} {}",
-            self.on, self.at_a_rollover, self.work
+            "on={} days_since_last={since} at_a_rollover={} {work}",
+            self.on, self.at_a_rollover
         )
     }
 }
@@ -212,6 +217,8 @@ pub struct WorldYearLog {
     intake_on: HashMap<String, NaiveDate>,
     pub rollovers: Vec<Rollover>,
     pub yearly_runs: Vec<YearlyRun>,
+    /// Each country that stood idle past the day its next season should have opened, once a stand.
+    pub missed_openers: BTreeSet<String>,
     pub world_cups: BTreeMap<u32, WorldCupDates>,
 }
 
@@ -275,10 +282,73 @@ fn repeated_within_a_year(
 ) -> bool {
     last_done
         .insert(id.to_string(), today)
-        .is_some_and(|previous| (today - previous).num_days() < SHORT_YEAR_DAYS)
+        .is_some_and(|previous| days_past_the_anniversary(previous, today) < -SLACK_DAYS)
+}
+
+/// How many days after the anniversary of `last` the day `on` is, by the calendar: a leap year's
+/// 366th day moves neither. Below nought before it.
+fn days_past_the_anniversary(last: NaiveDate, on: NaiveDate) -> i64 {
+    let anniversary = last.checked_add_months(Months::new(12));
+    (on - anniversary.expect("a year later is a date")).num_days()
+}
+
+/// The countries whose leagues have all ended and whose next opening day had gone by before
+/// `today`. Only the country the manager follows waits for the screen.
+fn countries_past_their_opener(game: &Game, today: Day) -> Vec<String> {
+    let deciding = season_tables(game)
+        .first()
+        .and_then(|table| table.country_id.as_deref());
+    if deciding.is_none() {
+        return Vec::new();
+    }
+    domestic_tables_by_country(game)
+        .into_iter()
+        .filter(|(country, _)| deciding != Some(*country))
+        .filter(|(_, tables)| tables.iter().all(|table| is_regenerated_at_rollover(table)))
+        .filter_map(|(country, tables)| {
+            let ended_on = tables
+                .iter()
+                .filter_map(|table| last_league_match(table))
+                .max()?;
+            let opens_on = tables
+                .iter()
+                .map(|table| next_edition_opens_on(table, &game.clock, ended_on.into()))
+                .min()?;
+            (opens_on < today).then(|| {
+                let opens_on = opens_on.to_iso();
+                format!("{country} ended on {ended_on} and did not open on {opens_on}")
+            })
+        })
+        .collect()
 }
 
 impl WorldYearLog {
+    /// The stretches between `opened_on` and `now` in which the yearly work was not done once a
+    /// year, the time before the first run and since the last one included. Only the first run may
+    /// come early: a career can open in the middle of a season.
+    pub fn years_not_turned_once(&self, opened_on: NaiveDate, now: NaiveDate) -> Vec<String> {
+        let mut broken = Vec::new();
+        let mut last = opened_on;
+        for (runs_before, run) in self.yearly_runs.iter().enumerate() {
+            let days = days_past_the_anniversary(last, run.on);
+            let is_early = runs_before > 0 && days < -SLACK_DAYS;
+            if is_early || days > SLACK_DAYS {
+                broken.push(format!(
+                    "from {last} to {}, {days} days past the anniversary",
+                    run.on
+                ));
+            }
+            last = run.on;
+        }
+        let days = days_past_the_anniversary(last, now);
+        if days > SLACK_DAYS {
+            broken.push(format!(
+                "no run since {last}, {days} days past the anniversary"
+            ));
+        }
+        broken
+    }
+
     fn note_world_cups(&mut self, game: &Game) {
         for cup in game.competitions.iter().filter(|competition| {
             is_world_cup_competition(competition)
@@ -311,12 +381,16 @@ impl WorldYearLog {
         }
     }
 
+    /// The game's record of the last run, when it is not the last one noted.
+    fn run_to_note(&self, game: &Game) -> Option<NaiveDate> {
+        let noted = self.yearly_runs.last().map(|run| run.on);
+        last_run(game).filter(|on| noted != Some(*on))
+    }
+
     /// Notes a run if the game's record of the last one has moved on.
-    fn note_yearly_run(&mut self, game: &Game, at_a_rollover: bool, work: YearlyWork) {
-        let previous = self.yearly_runs.last().map(|run| run.on);
-        if let Some(on) = last_run(game)
-            && previous != Some(on)
-        {
+    fn note_yearly_run(&mut self, game: &Game, at_a_rollover: bool, work: Option<YearlyWork>) {
+        if let Some(on) = self.run_to_note(game) {
+            let previous = self.yearly_runs.last().map(|run| run.on);
             self.yearly_runs.push(YearlyRun {
                 on,
                 days_since_last: previous.map(|previous| (on - previous).num_days()),
@@ -326,18 +400,16 @@ impl WorldYearLog {
         }
     }
 
-    /// Tells a run on a day of its own from the players of the evening before.
+    /// Notes a run on a day of its own, with what it did when the players of the evening before are
+    /// known.
     fn watch_for_an_anniversary(&mut self, game: &Game) {
-        let last = last_run(game);
-        if let Some(before) = self.before_the_day.take()
-            && let Some(on) = last
-            && self.yearly_runs.last().map(|run| run.on) != Some(on)
-        {
-            let work = self.work_since(&before, game, on);
+        let before = self.before_the_day.take();
+        if let Some(on) = self.run_to_note(game) {
+            let work = before.map(|before| self.work_since(&before, game, on));
             self.note_yearly_run(game, false, work);
         }
         // The clock is on the next day by now, so this is how far apart a run then would be.
-        let since = last.unwrap_or_else(|| game.clock.start_date.date_naive());
+        let since = last_run(game).unwrap_or_else(|| game.clock.start_date.date_naive());
         let next = game.clock.current_date.date_naive();
         if (next - since).num_days() >= YEAR_DAYS {
             self.before_the_day = Some(players_now(game));
@@ -407,6 +479,8 @@ impl SeasonObserver for WorldYearLog {
     fn on_day_end(&mut self, game: &Game, _season: u32, _day: u32) {
         self.note_world_cups(game);
         self.watch_for_an_anniversary(game);
+        let missed = countries_past_their_opener(game, game.clock.today());
+        self.missed_openers.extend(missed);
     }
 
     fn on_before_rollover(&mut self, game: &Game, _season: u32) {
@@ -430,7 +504,7 @@ impl SeasonObserver for WorldYearLog {
         let today = game.clock.current_date.date_naive();
         let work = self.work_since(&before.players, game, today);
         self.before_the_day = None;
-        self.note_yearly_run(game, true, work.clone());
+        self.note_yearly_run(game, true, Some(work.clone()));
         let days_since_last = self
             .rollovers
             .last()
@@ -595,7 +669,179 @@ mod tests {
         };
         assert!(first.at_a_rollover && !second.at_a_rollover);
         assert_eq!(second.days_since_last, Some(365));
-        assert_eq!((second.work.developed, second.work.developed_early), (1, 0));
+        let work = second.work.as_ref().expect("the evening before was seen");
+        assert_eq!((work.developed, work.developed_early), (1, 0));
+    }
+
+    /// Given a rollover that did the yearly work on 18 April 2027
+    /// When the work is done again on 18 February 2028, a day of its own, and at a rollover on
+    ///      18 April 2028
+    /// Then all three runs are logged, the one in between with its work unknown, and neither
+    ///      stretch between them passes for a year.
+    #[test]
+    fn a_yearly_run_ten_months_after_another_is_found_when_a_rollover_follows_it() {
+        let date = |day: &str| -> NaiveDate { day.parse().expect("a date") };
+        let mut game = game_with(vec![], vec![]);
+        let mut log = WorldYearLog::default();
+        roll_over(&mut log, &mut game, |game| {
+            game.last_season_rollover_on = Some(TODAY.to_string());
+        });
+        // The evening before: the clock already shows the day the work is done on.
+        game.clock.advance_days(306);
+        assert_eq!(game.clock.today().to_iso(), "2028-02-18");
+        log.on_day_end(&game, 2, 306);
+
+        game.last_season_rollover_on = Some("2028-02-18".to_string());
+        game.clock.advance_days(1);
+        log.on_day_end(&game, 2, 307);
+        game.clock.advance_days(59);
+        roll_over(&mut log, &mut game, |game| {
+            game.last_season_rollover_on = Some("2028-04-18".to_string());
+        });
+
+        let known: Vec<bool> = log
+            .yearly_runs
+            .iter()
+            .map(|run| run.work.is_some())
+            .collect();
+        assert_eq!(known, [true, false, true]);
+        assert_eq!(
+            log.years_not_turned_once(date("2026-07-01"), date("2028-06-01")),
+            [
+                "from 2027-04-18 to 2028-02-18, -60 days past the anniversary",
+                "from 2028-02-18 to 2028-04-18, -306 days past the anniversary",
+            ]
+        );
+    }
+
+    /// A log of yearly runs on each of `days`.
+    fn runs_on(days: &[&str]) -> WorldYearLog {
+        let date = |day: &str| -> NaiveDate { day.parse().expect("a date") };
+        WorldYearLog {
+            yearly_runs: days
+                .iter()
+                .map(|day| YearlyRun {
+                    on: date(day),
+                    days_since_last: None,
+                    at_a_rollover: true,
+                    work: None,
+                })
+                .collect(),
+            ..WorldYearLog::default()
+        }
+    }
+
+    /// Given a career from July 2026 to June 2029
+    /// When its yearly runs are held to one a year
+    /// Then a run each spring passes, and a first or last run that is missing, or one ten months
+    ///      after another, does not.
+    #[test]
+    fn a_year_without_its_run_is_found_at_either_end_of_a_career() {
+        let day = |year, month| NaiveDate::from_ymd_opt(year, month, 1).expect("a date");
+        let stretches = |days: &[&str]| {
+            runs_on(days)
+                .years_not_turned_once(day(2026, 7), day(2029, 6))
+                .len()
+        };
+
+        assert_eq!(stretches(&["2027-04-18", "2028-04-18", "2029-04-18"]), 0);
+        assert_eq!(stretches(&["2028-04-18", "2029-04-18"]), 1, "no first run");
+        assert_eq!(stretches(&["2027-04-18", "2028-04-18"]), 1, "no last run");
+        assert_eq!(
+            stretches(&["2027-04-18", "2028-02-18", "2029-02-18"]),
+            1,
+            "a run ten months after another"
+        );
+        assert_eq!(stretches(&[]), 1, "no run at all");
+    }
+
+    /// Given a yearly run on 18 April 2027, and a leap year after it
+    /// When the next run comes 31 or 30 days before its anniversary, or 30 or 31 after it, or the
+    ///      career ends without one 30 or 31 days after it
+    /// Then the 30 days pass and the 31 do not: 29 February is no day of the slack.
+    #[test]
+    fn a_leap_day_does_not_change_how_far_from_its_anniversary_a_run_may_be() {
+        let date = |day: &str| -> NaiveDate { day.parse().expect("a date") };
+        let broken = |days: &[&str], now: &str| {
+            runs_on(days)
+                .years_not_turned_once(date("2026-07-01"), date(now))
+                .len()
+        };
+        let next_run_on = |day| broken(&["2027-04-18", day], "2028-06-01");
+
+        assert_eq!(
+            (next_run_on("2028-03-18"), next_run_on("2028-03-19")),
+            (1, 0)
+        );
+        assert_eq!(
+            (next_run_on("2028-05-18"), next_run_on("2028-05-19")),
+            (0, 1)
+        );
+        assert_eq!(broken(&["2027-04-18"], "2028-05-18"), 0);
+        assert_eq!(broken(&["2027-04-18"], "2028-05-19"), 1);
+    }
+
+    /// Given a manager in England on 18 April, Brazil's league, which ended in November and opens in
+    ///       January, and Portugal's, which ended in March and opens in August
+    /// When the last yearly run was decided by Brazil, and when it was decided by England
+    /// Then Brazil alone has missed its start in both careers.
+    #[test]
+    fn a_country_idle_past_its_opening_day_is_found_even_when_the_manager_stays() {
+        let mut brazil = table("bra", "BR", &["2026-04-01", "2026-11-30"]);
+        (brazil.season_start_month, brazil.season_start_day) = (1, 28);
+        // A manager without a club waits for the league that ranks first.
+        brazil.priority = 1;
+        let mut game = game_with(
+            vec![],
+            vec![
+                table("eng", "ENG", &["2026-08-15", "2027-05-23"]),
+                brazil,
+                table("por", "PT", &["2026-08-15", "2027-03-28"]),
+            ],
+        );
+        let mut missed_after_a_run_in = |country: &str| {
+            game.world_year.decided_by = Some(country.to_string());
+            let mut log = WorldYearLog::default();
+            log.on_day_end(&game, 1, 1);
+            log.missed_openers.into_iter().collect::<Vec<_>>()
+        };
+
+        assert_eq!(
+            missed_after_a_run_in("BR"),
+            ["BR ended on 2026-11-30 and did not open on 2027-01-28"]
+        );
+        assert_eq!(
+            missed_after_a_run_in("ENG"),
+            ["BR ended on 2026-11-30 and did not open on 2027-01-28"]
+        );
+    }
+
+    /// Given a manager in England, and Portugal's 2026 season, which opened on 1 August and ran past
+    ///       its next opening day to 15 August 2027
+    /// When four weeks have gone by since, and then one day more
+    /// Then Portugal has missed its start on the second day only, and not a year later.
+    #[test]
+    fn a_season_that_ran_past_its_next_opening_day_is_late_after_the_break() {
+        let england = table("eng", "ENG", &["2027-08-14", "2028-05-21"]);
+        let mut portugal = table("por", "PT", &["2026-08-01", "2027-08-15"]);
+        (portugal.season_start_month, portugal.season_start_day) = (8, 1);
+        for fixture in &mut portugal.fixtures {
+            fixture.status = FixtureStatus::Completed;
+        }
+        let mut game = game_with(vec![], vec![england, portugal]);
+        let mut log = WorldYearLog::default();
+
+        game.clock.advance_days(147);
+        assert_eq!(game.clock.today().to_iso(), "2027-09-12");
+        log.on_day_end(&game, 1, 147);
+        assert!(log.missed_openers.is_empty(), "{:?}", log.missed_openers);
+        game.clock.advance_days(1);
+        log.on_day_end(&game, 1, 148);
+
+        assert_eq!(
+            log.missed_openers.into_iter().collect::<Vec<_>>(),
+            ["PT ended on 2027-08-15 and did not open on 2027-09-12"]
+        );
     }
 
     /// Given two players

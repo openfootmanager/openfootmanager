@@ -20,6 +20,7 @@
     "noResults": "无结果",
     "importedDescription": "已导入的世界数据库",
     "importedPackageDescription": "已导入的世界包",
+    "playingMissedMatches": "正在进行此存档错过的比赛",
     "loadGameFailed": "无法加载存档：{{error}}",
     "loadSavesFailed": "无法列出你的存档：{{error}}",
     "unreadSaves": "暂时无法读取这些存档文件，因此它们不在此列表中。没有任何内容被更改。请关闭正在使用这些文件的其他程序，或释放一些磁盘空间，然后重新打开此列表。文件：{{files}}",
@@ -286,6 +287,8 @@
       "targetPlace": "目标：{{place}}名或更好，或拿到 {{points}} 分",
       "targetPoints": "目标：{{points}} 分",
       "targetSinceTakeover": "目标：在你接手时剩余的 {{games}} 场比赛中拿到 {{points}} 分",
+      "targetMatchesLeft": "目标：在剩余的 {{games}} 场比赛中拿到 {{points}} 分",
+      "previewTitle": "董事会将对你提出的要求",
       "targetUnavailable": "目前无法显示当前目标。",
       "progress": "目前 {{clubs}} 队中排{{place}} · {{played}} 场得 {{points}} 分 · 还剩 {{remaining}} 场",
       "progressNoPlace": "{{played}} 场得 {{points}} 分 · 还剩 {{remaining}} 场",
@@ -357,8 +360,7 @@
     "subtitle": "选择您想管理的球队",
     "confirming": "确认中...",
     "missedMatches": {
-      "label": "正在进行你上任前的比赛",
-      "days": "第 {{played}} 天，共 {{total}} 天"
+      "label": "正在进行你上任前的比赛"
     },
     "manage": "管理 {{name}}",
     "steps": {
@@ -404,9 +406,7 @@
       "label": "已选俱乐部",
       "emptyTitle": "尚未选择俱乐部",
       "emptyHint": "从列表中选择一家俱乐部，查看其阵容、预算和董事会的期望。",
-      "boardExpects": "董事会期望",
-      "boardExpectsDetail": "前 {{position}} 名,或联赛积分 {{points}} 分",
-      "boardExpectsPointsDetail": "联赛积分 {{points}} 分",
+      "fullSeasonAim": "完整赛季目标",
       "transferBudget": "转会预算",
       "wageBudget": "薪资预算",
       "balance": "余额",
@@ -749,7 +749,8 @@
     "sortAscending": "升序",
     "lineupLoading": "球队阵容仍在加载，因此暂时无法更改首发阵容。",
     "nationalityShort": "国籍",
-    "ageShort": "年龄"
+    "ageShort": "年龄",
+    "dayOfTotal": "第 {{played}} 天，共 {{total}} 天"
   },
   "teamSelection": {
     "title": "选择您的俱乐部",

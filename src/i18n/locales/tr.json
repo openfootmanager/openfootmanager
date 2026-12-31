@@ -20,6 +20,7 @@
     "noResults": "Sonuç yok",
     "importedDescription": "İçe aktarılan dünya veritabanı",
     "importedPackageDescription": "İçe aktarılmış dünya paketi",
+    "playingMissedMatches": "Bu kayıttaki oynanmamış maçlar oynanıyor",
     "loadGameFailed": "Kayıt yüklenemedi: {{error}}",
     "loadSavesFailed": "Kayıtların listelenemedi: {{error}}",
     "unreadSaves": "Bu kayıt dosyaları şu anda okunamadı, bu yüzden bu listede yer almıyorlar. Hiçbir şey değiştirilmedi. Onları kullanan diğer programları kapat veya diskte yer aç, sonra bu listeyi yeniden aç. Dosyalar: {{files}}",
@@ -286,6 +287,8 @@
       "targetPlace": "Hedef: {{place}} sıra veya daha iyisi ya da {{points}} puan",
       "targetPoints": "Hedef: {{points}} puan",
       "targetSinceTakeover": "Hedef: göreve geldiğinizde kalan {{games}} maçtan {{points}} puan",
+      "targetMatchesLeft": "Hedef: kalan {{games}} maçtan {{points}} puan",
+      "previewTitle": "Yönetim sizden ne isterdi",
       "targetUnavailable": "Güncel hedef şu anda gösterilemiyor.",
       "progress": "Şu an {{clubs}} takım içinde {{place}} · {{played}} maçta {{points}} puan · {{remaining}} maç kaldı",
       "progressNoPlace": "{{played}} maçta {{points}} puan · {{remaining}} maç kaldı",
@@ -357,8 +360,7 @@
     "subtitle": "Yönetmek istediğin takımı seç",
     "confirming": "Onaylanıyor...",
     "missedMatches": {
-      "label": "Göreve gelmenizden önceki maçlar oynanıyor",
-      "days": "Gün {{played}} / {{total}}"
+      "label": "Göreve gelmenizden önceki maçlar oynanıyor"
     },
     "manage": "{{name}} takımını yönet",
     "steps": {
@@ -404,9 +406,7 @@
       "label": "Seçilen kulüp",
       "emptyTitle": "Henüz kulüp seçilmedi",
       "emptyHint": "Kadrosunu, bütçelerini ve yönetimin beklentisini görmek için listeden bir kulüp seçin.",
-      "boardExpects": "Yönetim bekliyor",
-      "boardExpectsDetail": "İlk {{position}} ya da {{points}} lig puanı",
-      "boardExpectsPointsDetail": "{{points}} lig puanı",
+      "fullSeasonAim": "Tam sezon hedefi",
       "transferBudget": "Transfer bütçesi",
       "wageBudget": "Maaş bütçesi",
       "balance": "Bakiye",
@@ -749,7 +749,8 @@
     "sortAscending": "Artan",
     "lineupLoading": "Kadro hâlâ yükleniyor, bu yüzden diziliş değişiklikleri henüz kullanılamıyor.",
     "nationalityShort": "Uyr.",
-    "ageShort": "Yaş"
+    "ageShort": "Yaş",
+    "dayOfTotal": "Gün {{played}} / {{total}}"
   },
   "teamSelection": {
     "title": "Kulübünü Seç",

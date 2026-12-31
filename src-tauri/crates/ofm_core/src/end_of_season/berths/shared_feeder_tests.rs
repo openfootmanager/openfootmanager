@@ -534,6 +534,66 @@ fn move_all_clubs(leagues: &mut [League]) {
     super::super::move_clubs(leagues, &closing);
 }
 
+/// The clubs of each league after those named in `closing` have closed.
+fn rosters_after(leagues: &[League], closing: &[&str]) -> Vec<Vec<String>> {
+    let mut leagues = leagues.to_vec();
+    let closing = closing.iter().map(|id| id.to_string()).collect();
+    super::super::move_clubs(&mut leagues, &closing);
+    leagues
+        .into_iter()
+        .map(|league| league.participant_ids)
+        .collect()
+}
+
+fn feeder(id: &str, priority: u32, country: &str, clubs: [&str; 2], target: &str) -> League {
+    let mut league = division(id, priority, country, &[(clubs[0], 9), (clubs[1], 0)]);
+    league.berths.push(position_berth(target, 1, 1));
+    league
+}
+
+/// Given an English league whose winner goes up into a Brazilian one, and another Brazilian
+///       division still playing
+/// When the English league closes alone, and when all three do
+/// Then no club changes league the first time, and the two change places the second.
+#[test]
+fn an_exchange_with_a_country_still_playing_moves_neither_club() {
+    let leagues = [
+        feeder("north", 1, "ENG", ["a", "b"], "central"),
+        division("central", 0, "BR", &[("c", 9), ("d", 0)]),
+        division("lower", 2, "BR", &[("e", 9), ("f", 0)]),
+    ];
+
+    assert_eq!(
+        rosters_after(&leagues, &["north"]),
+        [["a", "b"], ["c", "d"], ["e", "f"]]
+    );
+    assert_eq!(
+        rosters_after(&leagues, &["north", "central", "lower"]),
+        [["b", "d"], ["c", "a"], ["e", "f"]]
+    );
+}
+
+/// Given an English league that feeds a French one, which feeds a Brazilian one, and another
+///       Brazilian division still playing
+/// When England and France close
+/// Then no club of the three countries changes league.
+#[test]
+fn an_exchange_waits_for_a_country_two_links_away() {
+    let leagues = [
+        feeder("north", 2, "ENG", ["a", "b"], "middle"),
+        feeder("middle", 1, "FRA", ["c", "d"], "central"),
+        division("central", 0, "BR", &[("e", 9), ("f", 0)]),
+        division("lower", 3, "BR", &[("g", 9), ("h", 0)]),
+    ];
+
+    assert_eq!(
+        rosters_after(&leagues, &["north", "middle"]),
+        [["a", "b"], ["c", "d"], ["e", "f"], ["g", "h"]]
+    );
+    let all = ["north", "middle", "central", "lower"];
+    assert_ne!(rosters_after(&leagues, &all)[0], ["a", "b"]);
+}
+
 /// Given halves that drifted apart in an old save, when two seasons finish,
 /// then each refusal names the leagues and neither roster is repaired.
 #[test]

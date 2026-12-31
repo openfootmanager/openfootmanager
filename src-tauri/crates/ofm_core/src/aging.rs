@@ -222,7 +222,9 @@ fn clubs_waiting_for_league_end(game: &Game) -> HashSet<String> {
 
 pub fn apply_seasonal_aging(game: &mut Game, current_date: NaiveDate, season: u32, at: RunAt) {
     let waiting = clubs_waiting_for_league_end(game);
-    let at_a_world_cup = players_a_world_cup_keeps(game, at);
+    // The finals this season end stages come after this, from the players who are left. Those an
+    // earlier one staged, in another country, have their squads already.
+    let at_a_world_cup = players_at_a_world_cup(game);
     let earlier = rows_since_the_last_run(game);
     let world_seed = game.seed;
     let mut retiring = Vec::new();
@@ -286,7 +288,8 @@ pub(crate) fn retire_players(
 /// Decides the retirements the last yearly run put off because the player's league was still being
 /// played, for those whose league has ended. The roll and the season are that run's. A player
 /// picked for a World Cup that is still to finish waits for the next review, and so does one who
-/// has left his club since.
+/// has left his club since. An AI club that loses a player here fills his place the same day, as
+/// after the yearly run.
 pub(crate) fn hold_put_off_reviews(game: &mut Game, current_date: NaiveDate, at: RunAt) {
     let put_off = |player: &Player| player.season_stints.retirement_deferred;
     let Some(season) = game.world_year.season else {
@@ -305,6 +308,7 @@ pub(crate) fn hold_put_off_reviews(game: &mut Game, current_date: NaiveDate, at:
             && !at_a_world_cup.contains(&player.id)
     };
     let mut retiring = Vec::new();
+    let mut clubs_left: HashSet<String> = HashSet::new();
     for (index, player) in game.players.iter_mut().enumerate() {
         if !is_due(player) {
             continue;
@@ -313,6 +317,7 @@ pub(crate) fn hold_put_off_reviews(game: &mut Game, current_date: NaiveDate, at:
         let age = domain::age::age_on_or_unknown(current_date, &player.date_of_birth);
         let figures = YearsFigures::of(player, earlier.as_ref());
         if should_retire(player, &figures, age, current_date, season) {
+            clubs_left.extend(player.team_id.clone());
             retiring.push(index);
         }
     }
@@ -322,19 +327,12 @@ pub(crate) fn hold_put_off_reviews(game: &mut Game, current_date: NaiveDate, at:
     retire_players(game, &retiring, current_date, season, at);
     // The yearly run has already turned its own retirees into coaches and scouts.
     crate::end_of_season::offer_the_days_retirees(game);
+    crate::squad_planning::plan_squads_after_departures(game, &clubs_left);
 }
 
-/// Whom a yearly run leaves for the next one, because they are at a World Cup. A season end stages
-/// its World Cup after the run, from the players who are left, so it leaves nobody.
-pub(crate) fn players_a_world_cup_keeps(game: &Game, at: RunAt) -> HashSet<String> {
-    match at {
-        RunAt::SeasonEnd => HashSet::new(),
-        RunAt::MidSeason => players_at_a_world_cup(game),
-    }
-}
-
-/// The players in a squad for World Cup finals with matches still to come.
-fn players_at_a_world_cup(game: &Game) -> HashSet<String> {
+/// The players in a squad for World Cup finals with matches still to come. Whoever decides who leaves
+/// the game lets them play those first.
+pub(crate) fn players_at_a_world_cup(game: &Game) -> HashSet<String> {
     let today = game.clock.today().to_iso();
     let nations: HashSet<&str> = game
         .competitions
@@ -707,6 +705,31 @@ mod tests {
         assert!((year.avg_rating - 7.0).abs() < 0.001, "{}", year.avg_rating);
     }
 
+    /// Given a yearly run at England's season end in May, season ends in Norway in November and in
+    ///       Brazil in December, and a veteran with 30 matches before the first, 1 between them and
+    ///       1 since
+    /// When the year's figures are read at the next run
+    /// Then he has 32, and not the 20 of the season before the run.
+    #[test]
+    fn a_year_cut_by_two_season_ends_counts_the_matches_of_all_three_parts() {
+        let mut veteran = contracted_veteran("traveller");
+        veteran.stats.appearances = 1;
+        veteran.career = vec![
+            career_row(2025, "2025-05-15", 20, None),
+            career_row(2026, "2026-05-15", 30, None),
+            career_row(2026, "2026-11-20", 1, None),
+        ];
+        let mut game = game_since(veteran, "2026-05-15");
+        game.world_year.last_rollover_on = Some("2026-12-06".to_string());
+        game.world_year.rollover_before_on = Some("2026-11-20".to_string());
+        game.world_year.rollover_before_season = Some(2026);
+
+        let earlier = crate::end_of_season::rows_since_the_last_run(&game);
+        let year = YearsFigures::of(&game.players[0], earlier.as_ref());
+
+        assert_eq!(year.appearances, 32);
+    }
+
     /// Given a veteran with 20 matches nobody rated, and two spells of 10 rated 8.0 and 6.0
     /// When the year's figures are read
     /// Then he has 40, rated 7.0: the unrated matches weigh on neither side.
@@ -855,6 +878,27 @@ mod tests {
         crate::test_support::pick_for_a_world_cup(&mut game, &["star"], kickoff);
 
         hold_reviews_in_april(&mut game);
+
+        assert_eq!(ids(&game), ["star"]);
+        assert!(game.players[0].season_stints.retirement_deferred);
+    }
+
+    /// Given two players of 39 whose leagues have ended, one of them in the squad for a World Cup
+    ///       that a season end abroad put on the calendar
+    /// When a season end runs the yearly work before the finals
+    /// Then only the other has retired: the review of the one picked is owed.
+    #[test]
+    fn a_season_end_retires_nobody_picked_for_a_world_cup_already_staged() {
+        let mut star = waiting_veteran("star");
+        star.season_stints.retirement_deferred = false;
+        let mut game = game_since(star.clone(), "2027-02-23");
+        star.id = "other".into();
+        game.players.push(star);
+        let kickoff = domain::date::Day::from_ymd(2027, 6, 12).unwrap();
+        crate::test_support::pick_for_a_world_cup(&mut game, &["star"], kickoff);
+
+        let in_april = NaiveDate::from_ymd_opt(2027, 4, 20).unwrap();
+        apply_seasonal_aging(&mut game, in_april, 2026);
 
         assert_eq!(ids(&game), ["star"]);
         assert!(game.players[0].season_stints.retirement_deferred);

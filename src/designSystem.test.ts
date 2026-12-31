@@ -22,6 +22,10 @@ const FINISHED_FOLDERS = [
   "./components/dashboard/dashboardStyles.ts",
   // Home's board card, built on the tokens from its first commit (#1512).
   "./components/home/HomeBoardCard.tsx",
+  // The pieces it shares with the preview of a club's board before the user takes the club (#1526).
+  "./components/board/",
+  // That preview in a job offer. The rest of the inbox is not finished.
+  "./components/inbox/InboxBoardPreview.tsx",
   "./components/dashboard/DashboardSidebar.tsx",
   "./components/dashboard/DashboardWorkspaceContent.tsx",
   "./pages/Dashboard.tsx",
@@ -57,6 +61,8 @@ const FINISHED_FOLDERS = [
   // table and chosen-club card. The simulation settings it opens are the dialog's slice, T3.
   "./pages/TeamSelection.tsx",
   "./components/teamSelection/",
+  // The missed matches' progress, shown while a career starts or loads.
+  "./components/MissedDaysBar.tsx",
   // The substitutions dialog (A+B, approved 8 Dec 2026): its pitch, the two tables, the tray, the
   // preview and the Shape tab. The half-time page that opens it is not finished.
   "./components/match/substitutions/",

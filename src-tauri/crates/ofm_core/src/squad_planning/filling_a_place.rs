@@ -156,6 +156,13 @@ pub(super) fn sign(game: &mut Game, team: &Team, index: usize, wage: u32) -> Opt
     })
 }
 
+/// Whether [`bring_in_one`] would find a player of `group` to try for `team`, whatever the board says
+/// of his wage.
+pub(crate) fn has_someone_to_bring_in(game: &Game, team: &Team, group: &Position) -> bool {
+    best_academy_player(game, &team.id, group, 0).is_some()
+        || !who_can_be_signed(game, team, group).is_empty()
+}
+
 /// The club's academy player of this group it would promote first, of those at least `youngest`
 /// years old: the best rated, then the oldest, then the lowest id, so the answer does not depend
 /// on the order players are stored in.

@@ -1,7 +1,6 @@
 //! Renewing a cup the day its edition is finished.
 //!
-//! The rollover renews every competition together, when the user's league ends. A cup is not the
-//! user's league: its last tie can be played long before the rollover, or, when the calendar
+//! A cup's last tie can be played long before the rollover, or, when the calendar
 //! postpones a tie past the league's last round, after it. Waiting for the rollover left the first
 //! idle for months and the second a whole rollover late. So a finished cup is archived and
 //! renewed by the same rule the rollover uses, but on its own day: the day its next edition is
@@ -20,19 +19,17 @@ use log::{debug, warn};
 
 use crate::edition_archive::archive_completed_edition;
 use crate::end_of_season::{
-    field_from_last_finished, is_cup_edition_finished, season_calendar::next_edition,
+    field_from_last_finished, is_cup_edition_finished, refresh_user_competition_scope,
+    season_calendar::{BREAK_DAYS, next_edition},
 };
 use crate::game::Game;
-
-/// The shared break the rollover keeps between editions, in days.
-const BREAK_BETWEEN_EDITIONS_DAYS: i64 = 28;
 
 pub(crate) fn is_continental_cup(competition: &League) -> bool {
     competition.kind == CompetitionType::ContinentalClub
         && competition.scope == CompetitionScope::Continental
 }
 
-fn is_domestic_cup(competition: &League) -> bool {
+pub(crate) fn is_domestic_cup(competition: &League) -> bool {
     competition.kind == CompetitionType::Cup
         && matches!(
             competition.scope,
@@ -68,12 +65,13 @@ pub(crate) fn renew_finished_cups(game: &mut Game, today: &str) -> usize {
     let Some(day) = Day::parse_lenient(today) else {
         return 0;
     };
-    let Some(after_break) = day.checked_add_days(BREAK_BETWEEN_EDITIONS_DAYS) else {
+    let Some(after_break) = day.checked_add_days(BREAK_DAYS) else {
         return 0;
     };
     let today_start = day.midnight();
     let earliest_start = after_break.midnight();
     let mut renewed = 0;
+    let mut drew_a_new_field = false;
     for index in 0..game.competitions.len() {
         let cup = &game.competitions[index];
         if !is_renewed_by_the_day(cup)
@@ -96,6 +94,7 @@ pub(crate) fn renew_finished_cups(game: &mut Game, today: &str) -> usize {
         let cup = &mut game.competitions[index];
         if let Some(field) = next_field {
             cup.participant_ids = field;
+            drew_a_new_field = true;
         }
         debug!(
             "[cup-renewal] {} season {} finished on {today}; renewing as season {}",
@@ -112,6 +111,9 @@ pub(crate) fn renew_finished_cups(game: &mut Game, today: &str) -> usize {
         }
         renewed += 1;
     }
+    if drew_a_new_field {
+        refresh_user_competition_scope(game);
+    }
     renewed
 }
 
@@ -121,7 +123,7 @@ mod tests {
     use crate::clock::GameClock;
     use crate::competition_test_support::{cup, group_cup};
 
-    use domain::league::FixtureStatus;
+    use domain::league::{Berth, BerthRule, FixtureStatus};
     use domain::manager::Manager;
 
     fn game_with(competitions: Vec<League>) -> Game {
@@ -336,6 +338,148 @@ mod tests {
         ];
         assert_eq!(field, expected);
         assert_eq!((cup.season, cup.fixtures.is_empty()), (2034, false));
+    }
+
+    /// A finished cup of eight whose next edition opens on `opens_in_september` 2034.
+    fn continental_cup(id: &str, priority: u32, opens_in_september: u8) -> League {
+        let mut continental = september_cup();
+        continental.id = id.into();
+        for fixture in &mut continental.fixtures {
+            fixture.competition_id = id.into();
+        }
+        continental.kind = CompetitionType::ContinentalClub;
+        continental.scope = CompetitionScope::Continental;
+        continental.priority = priority;
+        continental.season_start_day = opens_in_september;
+        continental
+    }
+
+    /// Two continental cups, of which `first` was drawn on 4 August and the other opens on 20
+    /// September. The top two of England's finished table, eng-6 and eng-5, and its cup winner go to
+    /// the Champions Cup, and eng-4 and eng-3 to the Europa Cup. The cup was won by eng-4 on 12
+    /// August.
+    fn one_cup_drawn_before_a_cup_final(first: &str) -> Game {
+        let opens = |id: &str| if id == first { 1 } else { 20 };
+        let berth = |target: &str, rule: BerthRule| Berth {
+            target: target.into(),
+            rule,
+            fallback_to: None,
+        };
+        let mut league = division_in_play("eng", &six_clubs("eng"));
+        for fixture in &mut league.fixtures {
+            fixture.status = FixtureStatus::Completed;
+        }
+        league.berths = vec![
+            berth("champions", BerthRule::PositionRange { from: 1, to: 2 }),
+            berth("europa", BerthRule::PositionRange { from: 3, to: 4 }),
+        ];
+        let mut national = League::new("eng-cup".into(), "Cup".into(), 2034, &[]);
+        national.kind = CompetitionType::Cup;
+        national.scope = CompetitionScope::Domestic;
+        national.berths = vec![berth("champions", BerthRule::CupWinner)];
+        let mut game = game_with(vec![
+            continental_cup("champions", 0, opens("champions")),
+            continental_cup("europa", 1, opens("europa")),
+            league,
+            national,
+        ]);
+        assert_eq!(renew_finished_cups(&mut game, "2034-08-04"), 1);
+        game.edition_archive
+            .push(domain::edition_archive::CompletedEdition {
+                competition_id: "eng-cup".into(),
+                season: 2033,
+                completed_on: "2034-08-12".into(),
+                champion_id: "eng-4".into(),
+                participant_ids: vec![],
+                standings: vec![],
+                groups: vec![],
+                knockout_rounds: vec![],
+                fixtures: vec![],
+            });
+        game
+    }
+
+    /// The same with the other cup drawn too, on 23 August.
+    fn two_cups_drawn_around_a_cup_final(first: &str) -> Game {
+        let mut game = one_cup_drawn_before_a_cup_final(first);
+        assert_eq!(renew_finished_cups(&mut game, "2034-08-23"), 1);
+        game
+    }
+
+    fn sorted_field(game: &Game, id: &str) -> Vec<String> {
+        let mut field = game.competition_by_id(id).unwrap().participant_ids.clone();
+        field.sort();
+        field
+    }
+
+    /// Given a career that follows England's league only, and a user whose club has qualified for a
+    ///       continental cup
+    /// When the cup is drawn
+    /// Then the career follows the cup too, and the region it is played in.
+    #[test]
+    fn the_users_club_follows_a_continental_cup_it_is_drawn_into() {
+        let mut league = division_in_play("eng", &six_clubs("eng"));
+        for fixture in &mut league.fixtures {
+            fixture.status = FixtureStatus::Completed;
+        }
+        let mut continental = continental_cup("champions", 0, 1);
+        continental.required_region_ids = vec!["everywhere".into()];
+        let mut game = game_with(vec![continental, league]);
+        game.manager.team_id = Some("eng-6".into());
+        game.active_competition_ids = vec!["eng".into()];
+        game.active_region_ids = vec!["england".into()];
+
+        assert_eq!(renew_finished_cups(&mut game, "2034-08-04"), 1);
+
+        assert!(sorted_field(&game, "champions").contains(&"eng-6".to_string()));
+        assert_eq!(game.active_competition_ids, ["eng", "champions"]);
+        assert!(game.active_region_ids.contains(&"everywhere".to_string()));
+    }
+
+    /// Given a club already drawn into the Europa Cup that then wins its national cup
+    /// When the Champions Cup is drawn 19 days later
+    /// Then it stays in the Europa Cup only: no club plays in both.
+    #[test]
+    fn a_club_drawn_into_one_continental_cup_is_not_drawn_into_another() {
+        let game = two_cups_drawn_around_a_cup_final("europa");
+
+        assert_eq!(sorted_field(&game, "europa"), ["eng-3", "eng-4"]);
+        assert_eq!(sorted_field(&game, "champions"), ["eng-5", "eng-6"]);
+    }
+
+    /// Given a club that wins its national cup after it is drawn into a Europa Cup of two clubs, and
+    ///       the Europa Cup's only match played on 1 September
+    /// When the Champions Cup of that season is drawn on 4 October
+    /// Then the club is not in it: it has played its continental season.
+    #[test]
+    fn a_club_is_not_drawn_into_a_second_continental_cup_when_its_first_is_over() {
+        let mut game = one_cup_drawn_before_a_cup_final("europa");
+        for cup in &mut game.competitions {
+            match cup.id.as_str() {
+                "champions" => (cup.season_start_month, cup.season_start_day) = (11, 1),
+                "europa" => cup.fixtures[0].status = FixtureStatus::Completed,
+                _ => {}
+            }
+        }
+        assert!(is_cup_edition_finished(
+            game.competition_by_id("europa").unwrap()
+        ));
+
+        assert_eq!(renew_finished_cups(&mut game, "2034-10-04"), 1);
+
+        assert_eq!(sorted_field(&game, "europa"), ["eng-3", "eng-4"]);
+        assert_eq!(sorted_field(&game, "champions"), ["eng-5", "eng-6"]);
+    }
+
+    /// Given a club that wins its national cup after the Champions Cup has been drawn without it
+    /// When the Europa Cup is drawn
+    /// Then it takes the place its league finish earned there: it is not left without a cup.
+    #[test]
+    fn a_club_too_late_for_one_continental_cup_takes_its_place_in_the_next() {
+        let game = two_cups_drawn_around_a_cup_final("champions");
+
+        assert_eq!(sorted_field(&game, "champions"), ["eng-5", "eng-6"]);
+        assert_eq!(sorted_field(&game, "europa"), ["eng-3", "eng-4"]);
     }
 
     /// Given a finished World Cup, When the day ends, Then it is not renewed: the rollover stages it.

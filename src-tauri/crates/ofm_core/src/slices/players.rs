@@ -568,3 +568,39 @@ fn team_name_for<'a>(player: &'a Player, teams: &'a TeamLookup) -> &'a str {
 fn position_rank(pos: &Position) -> u32 {
     pos.to_group_position().sort_rank()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::{game_with_user_at_user, rated_player, uniform_attributes};
+
+    /// Given a player worth more than the limit since a report of 74, when the manager filters
+    /// by price, then he is listed at the price shown and excluded one unit below it.
+    #[test]
+    fn the_price_filter_uses_the_reported_value() {
+        let target = rated_player("target", "away", Position::Striker, 76);
+        let mut game = game_with_user_at_user(vec![], vec![target]);
+        crate::contracts::refresh_market_values(&mut game);
+        assert_eq!(game.players[0].market_value, 2_310_400);
+        game.scouted_players.push(crate::game::ScoutedPlayer {
+            player_id: "target".into(),
+            scouted_on: "2026-08-15".into(),
+            attributes: uniform_attributes(74),
+            potential: None,
+            scout_name: None,
+        });
+        let mut query: PlayersPageQuery = serde_json::from_value(serde_json::json!({
+            "status": "all", "sort_key": "value", "sort_asc": true,
+            "page": 1, "page_size": 10, "value_max": 2_190_400
+        }))
+        .unwrap();
+
+        let page = query_page(&game, &query);
+
+        assert_eq!(page.total, 1);
+        assert_eq!(page.items[0].market_value, 2_190_400);
+        assert_eq!(page.items[0].market_value_to, None);
+        query.value_max = Some(2_190_399);
+        assert_eq!(query_page(&game, &query).total, 0);
+    }
+}

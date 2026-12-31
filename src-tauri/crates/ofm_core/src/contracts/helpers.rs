@@ -3,7 +3,7 @@
 //! from the original contracts.rs.
 
 use super::*;
-use crate::player_knowledge::{VisibleExpectedWage, VisibleValue, player_knowledge};
+use crate::player_knowledge::{KnowledgeView, VisibleExpectedWage};
 
 /// The manager's club: the one a contract the manager offers is with.
 pub(crate) fn managed_team(game: &Game) -> Result<&Team, String> {
@@ -82,15 +82,14 @@ pub(crate) fn expected_wage(player: &Player, team: &Team, current_date: Day) -> 
 /// [`expected_wage`] as far as the manager's club can tell. The range runs between the asks at the
 /// two ends of the range his worth falls in, so it tells the club nothing that range does not.
 ///
-/// It starts from his worth today and not from his stored `market_value`, because his ask does. An
-/// author's value can be far from his worth, and a range built on it would not hold what he asks.
+/// A current report supplies the rating. An author's price never enters a wage request.
 pub(crate) fn visible_expected_wage(
     game: &Game,
     player: &Player,
     team: &Team,
 ) -> VisibleExpectedWage {
     let today = game.clock.today();
-    let worth = VisibleValue::of(&player_knowledge(game, player), worth_on(player, today));
+    let worth = KnowledgeView::of(game).visible_worth(player);
     let asked_at = |worth| wage_asked_at_worth(worth, player, team, today);
     VisibleExpectedWage {
         from: asked_at(worth.from),
@@ -569,11 +568,11 @@ mod tests {
     /// Then all show one wage range: it tells their ratings apart no further than their worth does
     #[test]
     fn a_strangers_expected_range_tells_no_more_than_the_range_of_his_worth() {
-        let unknown = crate::player_knowledge::PlayerKnowledge::Unknown;
+        use crate::player_knowledge::VisibleValue;
         let mut shown = HashMap::new();
         for (stranger, age) in strangers_of_every_kind() {
             let (ovr, morale) = (stranger.ovr, stranger.morale);
-            let worth = VisibleValue::of(&unknown, player_worth(u32::from(ovr), age));
+            let worth = VisibleValue::range(player_worth(u32::from(ovr), age));
 
             let range = range_shown_for(stranger);
 

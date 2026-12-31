@@ -268,9 +268,7 @@ pub fn run_seasons(
     moves.sort_by_key(|planned| planned.on);
     let mut moves = moves.into_iter().peekable();
     if options.without_a_club {
-        let today = game.clock.today().to_iso();
-        game.manager.fire(&today);
-        game.sync_user_manager_record();
+        leave_the_club(game);
     }
     for season in 1..=options.seasons {
         let mut day = 0;
@@ -356,6 +354,24 @@ fn advance_one_day(
             Ok(false)
         }
     }
+}
+
+/// The manager is out of work and the club looks for another, as after a sacking in the game, but
+/// with no letter and no news of it.
+fn leave_the_club(game: &mut Game) {
+    let today = game.clock.today().to_iso();
+    for club in &mut game.teams {
+        if club.manager_id.as_deref() == Some(game.manager.id.as_str()) {
+            club.manager_id = None;
+        }
+    }
+    for stint in &mut game.board.stints {
+        if stint.manager_id == game.manager.id && stint.ended_on.is_none() {
+            stint.ended_on = Some(today.clone());
+        }
+    }
+    game.manager.fire(&today);
+    game.sync_user_manager_record();
 }
 
 /// The club's own manager goes first, by the game's sacking: a club has to be vacant to hire.
@@ -503,6 +519,28 @@ mod tests {
             "{error}"
         );
         assert_eq!(game.manager.team_id, None);
+    }
+
+    /// Given a manager with a club
+    /// When they leave it for a run without one
+    /// Then the club has no manager and can hire another, and its board has no manager to judge.
+    #[test]
+    fn a_club_left_for_a_run_without_one_is_vacant() {
+        let mut game = WorldSpec::gate(1).build().expect("the world builds");
+        let left = game.manager.team_id.clone().expect("a club");
+        let manager = game.manager.id.clone();
+        let club_of = |game: &Game| {
+            let club = game.teams.iter().find(|team| team.id == left);
+            club.expect("the club is there").manager_id.clone()
+        };
+        assert_eq!(club_of(&game).as_deref(), Some(manager.as_str()));
+
+        leave_the_club(&mut game);
+
+        assert_eq!(club_of(&game), None);
+        let is_open = |stint: &domain::board::Stint| stint.ended_on.is_none();
+        let mut stints = game.board.stints.iter();
+        assert!(!stints.any(|stint| stint.manager_id == manager && is_open(stint)));
     }
 
     /// Given a move to a country the world has no club of

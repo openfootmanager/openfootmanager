@@ -1,4 +1,4 @@
-import { act, fireEvent, within } from "@testing-library/react";
+import { act, fireEvent, waitFor, within } from "@testing-library/react";
 import { clearMocks } from "@tauri-apps/api/mocks";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -7,8 +7,10 @@ import { useGameStore } from "../../store/gameStore";
 import { readStyleGuideOptions } from "../styleGuide/styleGuideOptions";
 import { gameState } from "./fixture.generated";
 import {
+  HARNESS_OFFERS,
   HARNESS_PAGES,
   HARNESS_PROFILES,
+  type HarnessOffer,
   type HarnessPage,
   type HarnessProfile,
 } from "./harnessPage";
@@ -17,6 +19,9 @@ import { mountPageHarness } from "./mount";
 
 /** Long enough for the dashboard and the page to ask for everything they ask for on mount. */
 const SETTLE_MS = 500;
+
+/** For a wait on something named: as long as a slow machine may take, and no longer than needed. */
+const CONTENT_WAIT = { timeout: 10_000 };
 
 beforeAll(async () => {
   // jsdom has no matchMedia; ThemeProvider asks it for the system theme.
@@ -54,6 +59,9 @@ const PAGE_CONTENT: Record<HarnessPage, (view: ReturnType<typeof within>) => voi
   profile: (view) => expect(view.getAllByRole("heading", { level: 1 }).length).toBeGreaterThan(0),
   // The formation picker: only the Tactics tab draws it.
   tactics: (view) => expect(view.getByRole("combobox", { name: "Formation" })).toBeInTheDocument(),
+  // The job offer it opens on, still to be answered.
+  inbox: (view) =>
+    expect(view.getByRole("button", { name: /^Accept the position/ })).toBeInTheDocument(),
 };
 
 afterEach(async () => {
@@ -225,6 +233,58 @@ describe("the player profile's states", () => {
       expect(within(root).getAllByText(fullName).length).toBeGreaterThan(0);
       expect(window.__pageHarness?.unanswered).toEqual([]);
       KNOWLEDGE_SHOWS[variant](within(root));
+    },
+    15_000,
+  );
+});
+
+/** What each offer's board would ask, as the page words it; null for an offer with no preview. */
+const OFFER_SHOWS: Record<HarnessOffer, string | null> = {
+  beforeSeason: "Target: 5th or better, or 53 points",
+  midSeason: "Target: 21 points from the 18 matches left",
+  noTarget: null,
+};
+
+describe("the inbox's job offers", () => {
+  /**
+   * Given each job offer the inbox can open on
+   * When the page is mounted on it and has settled
+   * Then it shows what that board would ask, or nothing where the board would set no target, above
+   *      a choice that can be answered, and the fixture answered every command it asked for
+   */
+  it.each(HARNESS_OFFERS)(
+    "shows the %s offer and asks for no command the fixture cannot answer",
+    async (offer) => {
+      const root = document.createElement("div");
+      document.body.append(root);
+
+      await act(async () => {
+        mounted = await mountPageHarness(
+          root,
+          "inbox",
+          readStyleGuideOptions(""),
+          "en",
+          undefined,
+          undefined,
+          offer,
+        );
+      });
+      const view = within(root);
+      const preview = () => view.queryByRole("region", { name: "What the board would ask of you" });
+      await waitFor(
+        () => expect(window.__pageHarness?.calls).toContain("get_job_board_preview"),
+        CONTENT_WAIT,
+      );
+      const shown = OFFER_SHOWS[offer];
+      if (shown === null) {
+        // Nothing to wait for: the answer is let through, and still draws nothing.
+        await act(async () => {});
+        expect(preview()).toBeNull();
+      } else {
+        await waitFor(() => expect(preview()).toHaveTextContent(shown), CONTENT_WAIT);
+      }
+      expect(view.getByRole("button", { name: /^Accept the position/ })).toBeEnabled();
+      expect(window.__pageHarness?.unanswered).toEqual([]);
     },
     15_000,
   );

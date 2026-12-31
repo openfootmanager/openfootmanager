@@ -20,6 +20,7 @@
     "noResults": "Aucun résultat",
     "importedDescription": "Base de données de monde importée",
     "importedPackageDescription": "Package de monde importé",
+    "playingMissedMatches": "Les matchs manquants de cette sauvegarde se jouent",
     "loadGameFailed": "Impossible de charger la sauvegarde : {{error}}",
     "loadSavesFailed": "Impossible d'afficher vos sauvegardes : {{error}}",
     "unreadSaves": "Ces fichiers de sauvegarde n'ont pas pu être lus pour le moment, ils ne figurent donc pas dans cette liste. Rien n'a été modifié. Fermez tout autre programme qui les utilise, ou libérez de l'espace disque, puis rouvrez cette liste. Fichiers : {{files}}",
@@ -286,6 +287,8 @@
       "targetPlace": "Objectif : {{place}} place ou mieux, ou {{points}} points",
       "targetPoints": "Objectif : {{points}} points",
       "targetSinceTakeover": "Objectif : {{points}} points sur les {{games}} matchs restants à votre arrivée",
+      "targetMatchesLeft": "Objectif : {{points}} points sur les {{games}} matchs restants",
+      "previewTitle": "Ce que le conseil vous demanderait",
       "targetUnavailable": "L'objectif actuel ne peut pas être affiché pour le moment.",
       "progress": "Actuellement {{place}} sur {{clubs}} · {{points}} pts en {{played}} matchs · {{remaining}} à jouer",
       "progressNoPlace": "{{points}} pts en {{played}} matchs · {{remaining}} à jouer",
@@ -357,8 +360,7 @@
     "subtitle": "Sélectionnez l'équipe que vous voulez entraîner",
     "confirming": "Confirmation...",
     "missedMatches": {
-      "label": "Les matchs précédant votre arrivée se jouent",
-      "days": "Jour {{played}} sur {{total}}"
+      "label": "Les matchs précédant votre arrivée se jouent"
     },
     "manage": "Entraîner {{name}}",
     "steps": {
@@ -404,9 +406,7 @@
       "label": "Club choisi",
       "emptyTitle": "Aucun club choisi pour l'instant",
       "emptyHint": "Choisissez un club dans la liste pour voir son effectif, ses budgets et ce qu'attend la direction.",
-      "boardExpects": "La direction attend",
-      "boardExpectsDetail": "Top {{position}} ou {{points}} points en championnat",
-      "boardExpectsPointsDetail": "{{points}} points en championnat",
+      "fullSeasonAim": "Objectif sur la saison entière",
       "transferBudget": "Budget transferts",
       "wageBudget": "Budget salaires",
       "balance": "Solde",
@@ -749,7 +749,8 @@
     "sortAscending": "Croissant",
     "lineupLoading": "L'effectif est encore en cours de chargement : les changements de composition ne sont pas encore disponibles.",
     "nationalityShort": "Nat.",
-    "ageShort": "Âge"
+    "ageShort": "Âge",
+    "dayOfTotal": "Jour {{played}} sur {{total}}"
   },
   "teamSelection": {
     "title": "Choisissez Votre Club",

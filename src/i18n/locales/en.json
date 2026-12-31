@@ -20,6 +20,7 @@
     "noResults": "No results",
     "importedDescription": "Imported world database",
     "importedPackageDescription": "Imported world package",
+    "playingMissedMatches": "Playing the matches this save missed",
     "loadGameFailed": "Couldn't load the save: {{error}}",
     "loadSavesFailed": "Couldn't list your saves: {{error}}",
     "unreadSaves": "These save files couldn't be read just now, so they aren't in this list. Nothing was changed. Close any other program using them, or free some disk space, then open this list again. Files: {{files}}",
@@ -286,6 +287,8 @@
       "targetPlace": "Target: {{place}} or better, or {{points}} points",
       "targetPoints": "Target: {{points}} points",
       "targetSinceTakeover": "Target: {{points}} points from the {{games}} matches left when you took over",
+      "targetMatchesLeft": "Target: {{points}} points from the {{games}} matches left",
+      "previewTitle": "What the board would ask of you",
       "targetUnavailable": "The current target can't be shown right now.",
       "progress": "Now {{place}} of {{clubs}} · {{points}} pts from {{played}} played · {{remaining}} to play",
       "progressNoPlace": "{{points}} pts from {{played}} played · {{remaining}} to play",
@@ -357,8 +360,7 @@
     "subtitle": "Select the team you want to manage",
     "confirming": "Confirming...",
     "missedMatches": {
-      "label": "Playing the matches before you take over",
-      "days": "Day {{played}} of {{total}}"
+      "label": "Playing the matches before you take over"
     },
     "manage": "Manage {{name}}",
     "steps": {
@@ -404,9 +406,7 @@
       "label": "Chosen club",
       "emptyTitle": "No club chosen yet",
       "emptyHint": "Pick a club from the list to see its squad, budgets and what the board expects.",
-      "boardExpects": "Board expects",
-      "boardExpectsDetail": "Top {{position}}, or {{points}} league points",
-      "boardExpectsPointsDetail": "{{points}} league points",
+      "fullSeasonAim": "Full-season aim",
       "transferBudget": "Transfer budget",
       "wageBudget": "Wage budget",
       "balance": "Balance",
@@ -749,7 +749,8 @@
     "sortAscending": "Ascending",
     "lineupLoading": "The squad is still loading, so lineup changes are not available yet.",
     "nationalityShort": "Nat.",
-    "ageShort": "Age"
+    "ageShort": "Age",
+    "dayOfTotal": "Day {{played}} of {{total}}"
   },
   "teamSelection": {
     "title": "Choose Your Club",

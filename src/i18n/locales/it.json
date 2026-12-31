@@ -20,6 +20,7 @@
     "noResults": "Nessun risultato",
     "importedDescription": "Database del mondo importato",
     "importedPackageDescription": "Pacchetto mondo importato",
+    "playingMissedMatches": "Si giocano le partite mancanti di questo salvataggio",
     "loadGameFailed": "Impossibile caricare il salvataggio: {{error}}",
     "loadSavesFailed": "Impossibile elencare i tuoi salvataggi: {{error}}",
     "unreadSaves": "Al momento non è stato possibile leggere questi file di salvataggio, quindi non sono in questo elenco. Nulla è stato modificato. Chiudi qualsiasi altro programma che li stia usando, o libera spazio su disco, poi riapri questo elenco. File: {{files}}",
@@ -286,6 +287,8 @@
       "targetPlace": "Obiettivo: {{place}} posizione o meglio, oppure {{points}} punti",
       "targetPoints": "Obiettivo: {{points}} punti",
       "targetSinceTakeover": "Obiettivo: {{points}} punti nelle {{games}} partite rimaste al tuo arrivo",
+      "targetMatchesLeft": "Obiettivo: {{points}} punti nelle {{games}} partite che restano",
+      "previewTitle": "Cosa ti chiederebbe la dirigenza",
       "targetUnavailable": "L'obiettivo attuale non può essere mostrato in questo momento.",
       "progress": "Ora {{place}} su {{clubs}} · {{points}} pt in {{played}} partite · ne restano {{remaining}}",
       "progressNoPlace": "{{points}} pt in {{played}} partite · ne restano {{remaining}}",
@@ -376,8 +379,7 @@
     "subtitle": "Seleziona la squadra che vuoi allenare",
     "confirming": "Conferma in corso...",
     "missedMatches": {
-      "label": "Si giocano le partite precedenti al tuo arrivo",
-      "days": "Giorno {{played}} di {{total}}"
+      "label": "Si giocano le partite precedenti al tuo arrivo"
     },
     "manage": "Allena {{name}}",
     "steps": {
@@ -423,9 +425,7 @@
       "label": "Club scelto",
       "emptyTitle": "Nessun club scelto",
       "emptyHint": "Scegli un club dalla lista per vederne la rosa, i budget e ciò che si aspetta la dirigenza.",
-      "boardExpects": "La dirigenza si aspetta",
-      "boardExpectsDetail": "Top {{position}} o {{points}} punti in campionato",
-      "boardExpectsPointsDetail": "{{points}} punti in campionato",
+      "fullSeasonAim": "Obiettivo per l'intera stagione",
       "transferBudget": "Budget trasferimenti",
       "wageBudget": "Budget stipendi",
       "balance": "Saldo",
@@ -768,7 +768,8 @@
     "sortAscending": "Crescente",
     "lineupLoading": "La rosa è ancora in caricamento, quindi le modifiche alla formazione non sono ancora disponibili.",
     "nationalityShort": "Naz.",
-    "ageShort": "Età"
+    "ageShort": "Età",
+    "dayOfTotal": "Giorno {{played}} di {{total}}"
   },
   "teamSelection": {
     "title": "Scegli il tuo club",

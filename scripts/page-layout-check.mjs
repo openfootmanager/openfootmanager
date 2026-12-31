@@ -15,8 +15,8 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const WINDOWS = [
   { width: 1280, height: 800, scale: "normal", lang: "en" },
@@ -26,7 +26,7 @@ const WINDOWS = [
 ];
 
 /** The harness's pages (HARNESS_PAGES in src/dev/pageHarness/harnessPage.ts; a test holds them equal). */
-const PAGES = ["home", "squad", "players", "teams", "managers", "staff", "tactics"];
+const PAGES = ["home", "squad", "players", "teams", "managers", "staff", "tactics", "inbox"];
 
 /**
  * The player profile, which looks different for each way the club can know a player (HARNESS_PROFILES
@@ -75,6 +75,7 @@ const TACTICS_RUSSIAN_WINDOWS = [
 const SQUAD_COLUMNS_WINDOWS = [
   ...WINDOWS,
   { width: 960, height: 640, scale: "small", lang: "ru" },
+  { width: 960, height: 640, scale: "large", lang: "en" },
   { width: 1280, height: 800, scale: "normal", lang: "ru" },
 ];
 
@@ -148,9 +149,35 @@ export const REQUIRED_FACES = [
   })),
 ];
 
+/** A folded header still names its attribute, even when only the details show it. */
+export function collectTableHeaders(doc) {
+  return [...doc.querySelectorAll("table[aria-label]")]
+    .filter((table) => table.clientHeight > 0)
+    .map((table) => ({
+      label: table.getAttribute("aria-label"),
+      headers: [...table.querySelectorAll("thead th[aria-label]")].map((header) =>
+        header.getAttribute("aria-label"),
+      ),
+    }));
+}
+
+function squadColumnProblems(lang, tables) {
+  // The expectation comes from the case, independent of the URL the browser actually received.
+  const locales = join(dirname(fileURLToPath(import.meta.url)), "../src/i18n/locales");
+  const { squad, common } = JSON.parse(readFileSync(join(locales, `${lang}.json`), "utf8"));
+  const [before, after] = squad.title.split("{{team}}");
+  const roster = tables.find(({ label }) => label.startsWith(before) && label.endsWith(after));
+  if (!roster) return ["no visible squad table"];
+  const missing = Object.values(common.attributes).filter((name) => !roster.headers.includes(name));
+  return missing.length ? [`missing squad columns: ${missing.join(", ")}`] : [];
+}
+
 /** What is wrong with one measured case; empty when it passes. */
 export function judge({
   page,
+  columns,
+  lang,
+  tableHeaders = [],
   scrollWidth,
   innerWidth,
   scrollHeight,
@@ -192,6 +219,7 @@ export function judge({
   if (regionsFit && regionsMissing) {
     problems.push("no visible region on the page matches the case's fit selector");
   }
+  if (columns === "all") problems.push(...squadColumnProblems(lang, tableHeaders));
   if (tablesFit && tablesScroll.length > 0) {
     problems.push(`table scrolls sideways inside its container: ${tablesScroll.join(", ")}`);
   }
@@ -318,6 +346,7 @@ const measureExpression = (fitSelector) => `(async () => {
     regionsScroll: regions.all,
     regionsOverflow: regions.overflow,
     regionsMissing: regions.missing,
+    tableHeaders: (${collectTableHeaders.toString()})(document),
     // A table whose container scrolls sideways: the page's own width never shows it.
     tablesScroll: [...document.querySelectorAll("table")]
       .filter((table) => {
@@ -330,7 +359,7 @@ const measureExpression = (fitSelector) => `(async () => {
   });
 })()`;
 
-function caseUrl(base, { page, player, view, columns, library, scale, lang }) {
+export function caseUrl(base, { page, player, view, columns, library, scale, lang }) {
   const query = new URLSearchParams({ theme: "light", scale, lang });
   if (page) query.set("page", page);
   if (player) query.set("player", player);
@@ -453,13 +482,8 @@ async function main(base) {
         console.log(`device pixel ratio: ${measured.devicePixelRatio}`);
         console.log(`fonts loaded: ${measured.loadedFaces.join(", ")}`);
       }
-      const problems = judge({
-        ...measured,
-        page: testCase.page,
-        tablesFit: testCase.tablesFit,
-        regionsFit: Boolean(testCase.regionsFit),
-      });
-      const label = `${testCase.page ?? "style guide"}${testCase.player ? ` (${testCase.player})` : ""}${testCase.view ? ` (${testCase.view})` : ""} ${testCase.width}×${testCase.height} ${testCase.scale} ${testCase.lang}`;
+      const problems = judge({ ...testCase, ...measured });
+      const label = `${testCase.page ?? "style guide"}${testCase.player ? ` (${testCase.player})` : ""}${testCase.view ? ` (${testCase.view})` : ""}${testCase.columns ? " (all columns)" : ""} ${testCase.width}×${testCase.height} ${testCase.scale} ${testCase.lang}`;
       console.log(
         `${problems.length === 0 ? "ok  " : "FAIL"} ${label}${problems.length ? `: ${problems.join("; ")}` : ""}`,
       );

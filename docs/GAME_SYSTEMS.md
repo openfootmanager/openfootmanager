@@ -331,9 +331,7 @@ the venues, giving each club 19 home matches in 38 league games.
 
 Rounds normally start a week apart. If the Apertura needs more room for a large
 division or a June World Cup, the draw shortens the gap between rounds. The
-calendar then moves games to avoid cup ties and international dates. A late
-rollover can still delay the next edition. The two halves close together, when
-the Clausura ends (see [The season's end](#the-seasons-end)).
+calendar then moves games to avoid cup ties and international dates. The two halves close together after the last domestic match, including any final (see [The season's end](#the-seasons-end)).
 
 The calendar stores the meeting count in `league_legs`. Completion and renewal
 read it through `schedule::league_table_legs`. Board forecasts and targets use
@@ -355,6 +353,18 @@ A world exported from a career already holds results, and its players are as of 
 
 National-team matches are not part of it.
 
+### Matches a Save Missed
+
+A save can hold matches for days that have passed: older versions skipped some days, and a career begun in mid-season before 0.4.0 never played the matches from before it. Loading the save plays them (`ofm_core::catchup::repair_stranded_fixtures`), the oldest day first and each with the dice of its own day:
+
+- A club match is played by the match engine between the squads as they are now. It counts for the table, the bracket, the statistics, and the board of a manager who was in charge when that day's matches were due. A round that a cup then draws for a day that has passed is played too, before the matches of any later day.
+- Playing it changes nothing else. Nobody ends up more tired, hurt or upset, no club signs a player for it, and no message is sent, no news written and no money moved while it is played.
+- What a completed match brings later still comes. The next Monday pays the home club its gate, if the match falls on or after the day the save pays gates from (`gate_settled_from`). A cup round drawn for a day still to come can clash with another match: one of the two is postponed, and the player gets the usual message when it is their club's.
+- National-team matches are played afterwards by their own model, with the tiredness and the news they always bring.
+- A match that already has a score keeps it, also when an older version gave it one with no match behind it.
+
+The results and their statistics are written to the save at once, so the next load has nothing to play.
+
 ### When the season ends
 
 The manager follows the current club or, while out of work, the last club managed.
@@ -370,9 +380,9 @@ qualifying and unplayed fixtures from past dates cannot hold it open.
 In a world with only cups there is no league season to advance.
 
 Even at zero matches left, the season waits for other divisions in the same country
-as the league that sets the calendar. Only divisions that have started and still have
-matches to play today or later can delay the end. That lets promotion and relegation
-happen together. Leagues still playing abroad keep their fixtures and standings.
+as the league that sets the calendar, one that has yet to kick off included. Only divisions
+that still have matches to play today or later can delay the end. A league that exchanges clubs with a division abroad also waits for that country.
+That lets promotion and relegation happen together.
 
 When the season ends, **Continue** is disabled and Home offers **Start Next Season**.
 With no followed division, the manager can still advance but sees no league table,
@@ -583,7 +593,7 @@ Club cash is an append-only journal (`post` / `post_all`). `Team.finance` is a c
 |-------|-------------|
 | `finance` | Cached cash balance (can be negative). Cash moves only through the journal. |
 | `wage_budget` | Cap on committed weekly wages (player + staff, loan-split): a club's bill may reach 110% of it and no further, and a club already past that may keep or lower the bill it has but not raise it, the same for the player's club and every AI club, except that a deal the club needs to keep its squad at the floor in a position group may take the bill past the cap (the squad-floor waiver: `contract_wage_policy::verdict_for_bills` allows it after the cap check fails, and it is the only way past the cap). An AI club's budget is set again at each season's end, after the squad turnover, by the rule world generation used (its bill over 93-95% usage by reputation) from what its active players are worth at their ratings and ages and its staff's wages (`ai_wage_budget`; a loaned player is split between borrower and parent as the bill splits him). The player's club's budget is not restamped from its squad: the finance lever sets it. At every season's end every club's budget also follows what the club earns (`wage_budget_income`): it is the lower of its ceiling (an AI club's squad figure above; the player's own budget, so income never raises it) and the higher of 85% of the club's weekly income over the last 52 weeks and 90% of the budget it had, so income trims a budget by at most a tenth a season (an AI club whose squad is worth less than that falls to the squad figure). When the player's budget falls, the board sends one message with the old budget, the new one and what income supports. |
-| `transfer_budget` | Board season limit for transfer fees. Settlement does not change this scalar. Available room is the limit minus reserved pending-registration fees minus net settled `TransferFeeOut`/`TransferFeeIn` this season (from journal index `last_season_rollover_journal_len`, falling back to dates after `last_season_rollover_on` without a cursor). Sale proceeds raise available room through negative net spend. End of season sets a new limit at 15% of cash for clubs in finished leagues. Wage permission is not refilled at season end. Clubs whose league is still playing keep their available room by folding settled spend into the stored limit before the season cutoff advances. A fee posted on the rollover calendar day after that cutoff still counts toward the new season. |
+| `transfer_budget` | Board season limit for transfer fees. Settlement does not change this scalar. Available room is the limit minus reserved pending-registration fees minus net settled `TransferFeeOut`/`TransferFeeIn` this season (from journal index `last_season_rollover_journal_len`, falling back to dates after the last season's end, `end_of_season::last_rollover_on`, without a cursor). Sale proceeds raise available room through negative net spend. End of season sets a new limit at 15% of cash for clubs in finished leagues. Wage permission is not refilled at season end. Clubs whose league is still playing keep their available room by folding settled spend into the stored limit before the season cutoff advances. A fee posted on the rollover calendar day after that cutoff still counts toward the new season. |
 | `season_income` / `season_expenses` | Gross in/out caches maintained from journal posts |
 
 Stored `Player.wage` / `Staff.wage` are weekly euros. Monday deducts those amounts (loanees split by `wage_contribution_pct`). Hiring staff commits the wage against the board's 110% policy and posts nothing; payday is the cash event.
@@ -648,6 +658,21 @@ are worked from his rating and age on the day, never from the stored value, so a
 of them. An author's price can still count through the opening wage: a player whose package gives a
 `value` but no `wage` starts on a wage sized from that value. The club's opening wage budget is worked
 from its wages, and a renewal never asks for less than 75% of the wage he is on.
+
+#### What a current scout report shows
+
+For a player at your club or in your division you see the stored value and his exact wage request.
+For anyone else you see ranges unless you have a current report. A report from before the last
+season rollover is out of date.
+
+A current report gives one figure for each. If his rating still matches the report, you see the
+stored value and his exact request. If he has improved or declined, both figures use the rating
+your scout saw at his natural position and his age today. An author's price keeps its proportion,
+including a price of zero. His wage request still reflects his morale and your club's standing.
+
+A new bid opens at the value you see. The projected wage bill and board warning use the request
+you see. A free agent's opening offer uses it too. The seller, the player and the board judge the
+offer on their own figures, so an offer that looked good in the report can fall short.
 
 ### Loan talks
 
@@ -737,45 +762,84 @@ things that follow from it keep their own dates (`ofm_core::end_of_season`).
 
 **The world's yearly work** (`world_year::run_the_worlds_year`) happens to every club and player at
 once: a year of growth, the retirements, staff retiring and being hired, every AI club's squad
-rebuilt, the youngsters of 21 nobody promoted leaving, the youth intake and new market values. For a manager who stays in one country it is part
-of each season's end. A manager who moves gets the next season's end at another time of year, so
-the work keeps its old date instead: it runs in the day loop twelve months after the last run, even
-in the middle of the new country's season. If the new country's season ends within 30 days of that
-day, the work moves to that season's end and stays there. No player develops twice in a year or skips
-one. `Game::world_year` records which country decided the last run; `expected_yearly_run` gives the
-day the next one is expected.
+rebuilt, the youngsters of 21 nobody promoted leaving, the youth intake and new market values. For a
+manager who stays in one country it is part of each season's end, however long the season was. A
+manager who moves gets the next season's end at another time of year, so the work keeps its old date
+instead: it runs in the day loop twelve months after the last run, even in the middle of the new
+country's season. If the new country's season ends within 30 days of that day, the work moves to that
+season's end and stays there. So a move makes no player develop twice in a year or skip one. `Game::world_year` records which country decided the
+last run; `expected_yearly_run` gives the day the next one is expected. Once that country's season
+has ended without the work, because the manager was abroad, the next run stays on its anniversary,
+also for a manager who goes home before it.
 
-**A league is renewed when its country has finished** (`closing`). At the manager's season end that
-is every country whose divisions have all ended. A country still playing is left alone, all its
-divisions together, and closes in the day loop on the day of its last match: awards, prize money,
-the clubs' budgets, promotion and relegation and the next fixtures. A country whose season starts
-and ends between two of the manager's season ends waits for the second. In careers begun before the
-halves of a split season stopped overlapping, each half closes by itself.
+**Foreign leagues close on their own last day** (`closing`). The day ends after the boards
+have reviewed finished tables. Once the country has finished its leagues, playoffs and domestic
+and regional cups for that season, the game settles its leagues together. A cup already drawn
+for next season does not delay them. The cup brackets keep their own renewal dates. Countries
+that exchange clubs wait for one another. If the manager follows one of them, both wait for the
+end-of-season screen. The same rule applies while the manager is out of work.
 
-The continental cup takes its clubs from the final tables of several countries. It is renewed at the
-manager's season end when all of them have finished. Otherwise it waits until four weeks before it
-opens and takes the last season each country finished.
+Each league records awards and credits managers when it enters the archive. A split division
+pays one prize after both halves. The clubs get their new budgets, promotion and relegation
+take effect and the next league fixtures are drawn for the usual opening dates, at least 28
+days away. An older save with a finished country waiting closes it on the first day played.
+Only the figures for the closed leagues are cleared. Career rows and season totals still turn
+over on the manager's screen. A retirement review already owed from the yearly run can finish
+when the league ends.
+
+Contracts expire on their own dates, including 30 June. Loans return on their agreed dates.
+Squad planning keeps its weekly and yearly runs. The transfer window still follows the
+manager's league.
+
+A continental cup in play keeps its field. A finished one renews at the rollover if its
+feeders have finished. Otherwise it draws four weeks before opening. When a feeder has
+restarted, its last finished table and cup winner still decide places. A club drawn into
+one cup keeps that place when another cup sharing its berths draws later.
+
+### World Cup
+
+The draw uses the year the next league season opens. A December finish in Brazil
+can therefore draw the following June's World Cup. A manager out of work follows
+the same league as on the season screen. The first match is on 1 June or two days
+after the draw, whichever comes later.
+
+A move can skip both Brazil's December screen and England's spring screen. In that
+case the old country's season end or the yearly run can draw the coming summer's
+finals. The yearly work keeps its own date. A tournament already on the calendar
+keeps its draw. After the final, the champion's record prevents a second draw.
+
+Before the draw, the game plays any remaining qualifiers and playoffs to decide
+the field. A career without a qualifying campaign uses squad strength and regional
+places. Club fixtures move clear of the whole tournament, including
+the knockout rounds that have yet to be drawn.
 
 ## Player development and retirement
 
 The yearly work applies one year of development. When it comes with a season's end, that first
 records career ratings and potential.
 The player's age, position and individual curve still determine his development. Scout reports
-from before that day become stale.
+from before that day [stop giving a single value and wage request](#what-a-current-scout-report-shows).
 
 A player whose league is still running keeps playing. His retirement is reviewed on the day that
 league closes. In a split season both halves of the oldest started year must finish. This also
 covers older saves where the next Apertura has already started by then.
 Loans follow the borrowing club. Free agents and players outside a league keep the usual review.
-A player picked for a World Cup that is still to be played is not reviewed between season ends
-before it is over.
+A player picked for a World Cup that is on the calendar and not over yet is not reviewed before it
+is. The finals a season's end puts on the calendar itself are drawn after its reviews, from the
+players who are left.
 
-A review is judged on a full year's matches, on both sides of a season's end that fell within it. It
-can wait only for one yearly run. If a move, a change of manager's club or a delayed schedule
-leaves the player in another unfinished season, the next run reviews him anyway. The save
+A review is judged on this season's matches and those of every season's end since the last yearly
+run. In a career that never moves that is one season. A season's row in a player's career is not
+split by date, so it is not always exactly a year: when the last run came on its anniversary, in the
+middle of a season, the matches of that season from before it count in the next review too, or none
+of that season's do if two season ends have come since.
+
+A review can wait only for one yearly run. If a move, a change of manager's club or a delayed
+schedule leaves the player in another unfinished season, the next run reviews him anyway. The save
 keeps that obligation with his season stints. Contracts still expire on their own dates.
-AI clubs rebuild after the yearly retirements and before youth intake. The user gets a warning if their
-club falls below the squad minimum.
+AI clubs rebuild after the yearly retirements and before youth intake, and those that lose a player to
+a review held when a league closes rebuild that day. The user gets a warning if their club falls below
+the squad minimum.
 
 ### Leaving the game early
 

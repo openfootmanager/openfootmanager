@@ -303,13 +303,8 @@ fn squad_strength(players: &[Player], xi: &[usize]) -> f64 {
     total as f64 / xi.len() as f64
 }
 
-/// Derive a scoreline from the two sides' strengths. Shared with
-/// `catchup`, which settles missed club matches by scoreline only.
-pub(crate) fn simulate_scoreline(
-    home_strength: f64,
-    away_strength: f64,
-    rng: &mut impl Rng,
-) -> (u8, u8) {
+/// Derive a scoreline from the two sides' strengths.
+fn simulate_scoreline(home_strength: f64, away_strength: f64, rng: &mut impl Rng) -> (u8, u8) {
     let edge = (home_strength - away_strength) / 10.0;
     let home_xg = (1.3 + 0.25 * edge).clamp(0.2, 4.0);
     let away_xg = (1.1 - 0.25 * edge).clamp(0.2, 4.0);
@@ -333,11 +328,7 @@ pub(crate) fn simulate_extra_time(
 /// A penalty shootout decided from squad strength: five kicks each, then sudden
 /// death until one side leads after equal kicks. Returns `(home, away)` — never
 /// a tie.
-pub(crate) fn simulate_shootout(
-    home_strength: f64,
-    away_strength: f64,
-    rng: &mut impl Rng,
-) -> (u8, u8) {
+fn simulate_shootout(home_strength: f64, away_strength: f64, rng: &mut impl Rng) -> (u8, u8) {
     // Conversion rates nudged a little by the strength edge around a ~0.75 base.
     let edge = (home_strength - away_strength) / 100.0;
     let home_rate = (0.75 + edge).clamp(0.55, 0.92);

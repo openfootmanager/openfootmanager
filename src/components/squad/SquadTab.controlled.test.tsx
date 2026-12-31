@@ -502,10 +502,9 @@ describe("the squad list's attribute columns", () => {
   /**
    * Given a table too narrow for any attribute, with pace chosen
    * When the user sorts by pace
-   * Then the sort control that stands in for the header orders the list, and pace is in the row's
-   *      details.
+   * Then the sort control that stands in for the header orders the list.
    */
-  it("keeps an attribute that does not fit in the row's details, still to sort by", () => {
+  it("sorts by pace when the column does not fit", () => {
     tableIsWide(640);
     renderSquad(["pace"]);
 
@@ -513,11 +512,24 @@ describe("the squad list's attribute columns", () => {
     fireEvent.click(screen.getByRole("option", { name: "common.attributes.pace" }));
 
     expect(order()).toEqual(["D1", "F1", "M1"]);
-    const toggle = within(screen.getByRole("row", { name: /\bM1\b/ })).getByRole("button", {
-      name: "common.detailsFor",
-    });
-    fireEvent.click(toggle);
+  });
+
+  /** Given a folded pace column, when the manager opens M1's details, then his pace is revealed. */
+  it("shows the folded pace value only after opening the player's details", () => {
+    tableIsWide(640);
+    renderSquad(["pace"]);
+    const row = within(screen.getByRole("row", { name: /\bM1\b/ }));
+    expect(header("pace")).toHaveClass("hidden");
+    expect(row.getByRole("cell", { name: "60" })).toHaveClass("hidden");
+    const toggle = row.getByRole("button", { name: "common.detailsFor" });
     const details = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(details).not.toBeVisible();
+
+    fireEvent.click(toggle);
+
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(details).toBeVisible();
     expect(details).toHaveTextContent("common.attributes.pace60");
   });
 });

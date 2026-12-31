@@ -9,7 +9,7 @@ mod signing_terms;
 pub(crate) mod test_fixtures;
 mod weekly_search;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use domain::team::Team;
 
@@ -17,7 +17,7 @@ use crate::contracts::RENEWAL_HORIZON_DAYS;
 use crate::game::Game;
 use crate::squad_floor::{MIN_PLAYERS_PER_GROUP, groups_thinnest_first};
 
-pub(crate) use filling_a_place::{BroughtIn, bring_in_one};
+pub(crate) use filling_a_place::{BroughtIn, bring_in_one, has_someone_to_bring_in};
 pub(crate) use weekly_search::look_for_free_agents;
 
 /// What an AI club's ordinary squad planning keeps above the floor: one more
@@ -51,7 +51,15 @@ pub(crate) fn plan_every_ai_squad(game: &mut Game) {
     plan_squads(game, clubs, "squads/season-end-planning-order");
 }
 
-/// Both plannings can fall on one date, so each has its own `stream`: from one stream the club that
+/// The AI clubs among `clubs` plan their squads at once: what a club does the day retirements put off
+/// until its league ended take players from it.
+pub(crate) fn plan_squads_after_departures(game: &mut Game, clubs: &HashSet<String>) {
+    let mut ai_clubs = crate::ai_tactics::ai_clubs(game);
+    ai_clubs.retain(|club| clubs.contains(club));
+    plan_squads(game, ai_clubs, "squads/departures-planning-order");
+}
+
+/// The plannings can fall on one date, so each has its own `stream`: from one stream the club that
 /// came first in one would come first in the other too.
 fn plan_squads(game: &mut Game, clubs: Vec<String>, stream: &str) {
     let clubs = crate::ai_tactics::in_turn(game, clubs, stream);

@@ -36,7 +36,7 @@ fn visit_wire_roots(visitor: &mut impl TypeVisitor) {
     visitor.visit::<ofm_core::game::Game>();
     visitor.visit::<ofm_core::slices::squad::SquadPlayer>();
     visitor.visit::<ofm_core::slices::team_selection::TeamSelectionRatings>();
-    // `select_team` sends it over its channel; nothing in `Game` reaches it.
+    // `select_team` and `load_game` send it over their channel; nothing in `Game` reaches it.
     visitor.visit::<ofm_core::turn::missed_days::Progress>();
     // `get_potential_opinion` returns it; nothing in `Game` reaches it.
     visitor.visit::<ofm_core::potential_opinion::PotentialOpinion>();
@@ -52,6 +52,9 @@ fn visit_wire_roots(visitor: &mut impl TypeVisitor) {
     visitor.visit::<ofm_core::manager_standing::ManagerStanding>();
     // `get_board_expectation` returns it; nothing in `Game` reaches it.
     visitor.visit::<ofm_core::board_view::BoardExpectationView>();
+    // `get_job_board_preview` and `get_career_start_board_preview` return it; nothing in `Game`
+    // reaches it.
+    visitor.visit::<ofm_core::board_preview::BoardPreview>();
     // `get_managers_page` returns the first and takes the second; nothing in `Game` reaches them.
     visitor.visit::<ofm_core::slices::managers::ManagersPage>();
     visitor.visit::<ofm_core::slices::managers::ManagersStatus>();
