@@ -10,7 +10,7 @@
 use domain::player::Position;
 use domain::stats::StatsState;
 
-use super::{CareerScope, begin_career, date_opening_contracts};
+use super::{CareerScope, begin_career, date_opening_contracts, resume_career};
 use crate::clock::GameClock;
 use crate::game::Game;
 use crate::world::test_fixtures::{nation_team, player_at, unemployed_manager};
@@ -555,6 +555,32 @@ fn an_authors_price_is_measured_from_the_day_the_career_opens() {
         Some(domain::player::AuthoredValue {
             value: 9_000_000,
             worth_at_start: worth,
+        })
+    );
+}
+
+/// Given an exported world whose manager has a club, and a player an author priced, 23 that day
+/// When the career goes on in it
+/// Then his price is noted against what he is worth at 23
+#[test]
+fn an_authors_price_is_noted_when_an_exported_career_goes_on() {
+    let mut game = world_awaiting_a_manager();
+    game.manager.hire(game.teams[0].id.clone());
+    game.teams[0].manager_id = Some(game.manager.id.clone());
+    let id = game.players[0].id.clone();
+    let born = game.clock.today().year() - 23;
+    game.players[0].date_of_birth = format!("{born}-01-01");
+    game.players[0].ovr = 60;
+    game.players[0].market_value = 9_000_000;
+
+    resume_career(&mut game, StatsState::default());
+
+    let player = game.players.iter().find(|player| player.id == id).unwrap();
+    assert_eq!(
+        player.authored_value,
+        Some(domain::player::AuthoredValue {
+            value: 9_000_000,
+            worth_at_start: crate::contracts::player_worth(u32::from(player.ovr), 23),
         })
     );
 }
