@@ -3,7 +3,7 @@ mod commercial;
 #[path = "finances_tests/levers.rs"]
 mod levers;
 
-use chrono::{TimeZone, Utc};
+use domain::date::Day;
 use domain::league::{
     Fixture, FixtureCompetition, FixtureStatus, League, MatchResult, StandingEntry,
 };
@@ -99,7 +99,7 @@ fn make_staff(id: &str, team_id: &str, wage: u32) -> Staff {
 /// Create a game set on a Monday (weekday 0) so process_weekly_finances runs.
 fn make_monday_game() -> Game {
     // 2025-06-16 is a Monday
-    let date = Utc.with_ymd_and_hms(2025, 6, 16, 12, 0, 0).unwrap();
+    let date = Day::from_ymd(2025, 6, 16).unwrap().noon().into();
     let clock = GameClock::new(date);
     let mut manager = Manager::new(
         "mgr1".to_string(),
@@ -437,7 +437,7 @@ fn request_board_support_recovers_cash_crisis_and_applies_board_costs() {
 }
 
 fn post_transfer_fee(game: &mut Game, amount: i64, kind: finances::CashKind) {
-    let date = game.clock.current_date.date_naive();
+    let date = game.clock.today();
     finances::post(game, "team1", amount, kind, date).expect("fee posts");
 }
 
@@ -1063,7 +1063,7 @@ fn wages_deducted_on_monday() {
 
 #[test]
 fn stored_weekly_wage_is_posted_in_full_on_monday() {
-    let date = Utc.with_ymd_and_hms(2025, 6, 16, 12, 0, 0).unwrap();
+    let date = Day::from_ymd(2025, 6, 16).unwrap().noon().into();
     let clock = GameClock::new(date);
     let mut manager = Manager::new(
         "mgr1".to_string(),
@@ -1098,7 +1098,7 @@ fn stored_weekly_wage_is_posted_in_full_on_monday() {
 
 #[test]
 fn monday_payday_splits_loan_wages_between_parent_and_loanee() {
-    let date = Utc.with_ymd_and_hms(2025, 6, 16, 12, 0, 0).unwrap();
+    let date = Day::from_ymd(2025, 6, 16).unwrap().noon().into();
     let clock = GameClock::new(date);
     let mut manager = Manager::new(
         "mgr1".to_string(),
@@ -1175,7 +1175,7 @@ fn season_expenses_tracked() {
 #[test]
 fn weekly_wages_are_charged_to_each_member_own_team() {
     // Given: two teams on a Monday, each with its own players and staff
-    let date = Utc.with_ymd_and_hms(2025, 6, 16, 12, 0, 0).unwrap();
+    let date = Day::from_ymd(2025, 6, 16).unwrap().noon().into();
     let clock = GameClock::new(date);
     let mut manager = Manager::new(
         "mgr1".to_string(),
@@ -1223,7 +1223,7 @@ fn weekly_wages_are_charged_to_each_member_own_team() {
 fn no_processing_on_non_monday() {
     let mut game = make_monday_game();
     // Change to Tuesday
-    game.clock.current_date = Utc.with_ymd_and_hms(2025, 6, 17, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2025, 6, 17).unwrap().noon().into();
     let initial_finance = game.teams[0].finance;
 
     finances::process_weekly_finances(&mut game);
@@ -1344,9 +1344,9 @@ fn repeated_critical_finance_weeks_continue_to_reduce_satisfaction() {
     game.manager.satisfaction = 80;
 
     finances::process_weekly_finances(&mut game);
-    game.clock.current_date += chrono::Duration::days(7);
+    game.clock.advance_days(7);
     finances::process_weekly_finances(&mut game);
-    game.clock.current_date += chrono::Duration::days(7);
+    game.clock.advance_days(7);
     finances::process_weekly_finances(&mut game);
 
     assert_eq!(game.manager.satisfaction, 68);
@@ -1391,7 +1391,7 @@ fn after_the_grace_a_seasons_finance_pressure_stops_at_the_cap() {
 
     for _ in 0..5 {
         finances::process_weekly_finances(&mut game);
-        game.clock.current_date += chrono::Duration::days(7);
+        game.clock.advance_days(7);
     }
 
     assert_eq!(
@@ -1862,7 +1862,7 @@ fn the_lever_message_is_sent_once_per_season_per_open_set_even_after_deletion() 
     finances::process_weekly_finances(&mut game);
     game.messages
         .retain(|m| !m.id.starts_with("finance_levers_"));
-    game.clock.current_date += chrono::Duration::days(7);
+    game.clock.advance_days(7);
     finances::process_weekly_finances(&mut game);
 
     assert!(lever_messages(&game).is_empty());
@@ -1887,10 +1887,10 @@ fn levers_that_close_and_reopen_in_a_season_are_not_announced_again() {
         remaining_weeks: 8,
         bonus_criteria: vec![],
     });
-    game.clock.current_date += chrono::Duration::days(7);
+    game.clock.advance_days(7);
     finances::process_weekly_finances(&mut game);
     game.teams[0].sponsorship = None;
-    game.clock.current_date += chrono::Duration::days(7);
+    game.clock.advance_days(7);
     finances::process_weekly_finances(&mut game);
 
     assert_eq!(lever_messages(&game).len(), 1);
@@ -1918,7 +1918,7 @@ fn a_lever_that_opens_for_the_first_time_in_a_season_is_announced() {
     );
 
     game.teams[0].sponsorship = None;
-    game.clock.current_date += chrono::Duration::days(7);
+    game.clock.advance_days(7);
     finances::process_weekly_finances(&mut game);
 
     let messages = lever_messages(&game);
@@ -1939,7 +1939,7 @@ fn the_lever_message_is_sent_again_in_a_new_season() {
     game.teams[0].finance = -100_000;
     finances::process_weekly_finances(&mut game);
     // 52 weeks later is a Monday again, in the next calendar season.
-    game.clock.current_date += chrono::Duration::days(364);
+    game.clock.advance_days(364);
 
     finances::process_weekly_finances(&mut game);
 
@@ -1965,7 +1965,7 @@ fn the_lever_message_is_sent_again_when_the_league_season_rolls_over() {
     assert_eq!(lever_messages(&game).len(), 1);
 
     game.league.as_mut().expect("league").season = 2;
-    game.clock.current_date += chrono::Duration::days(7);
+    game.clock.advance_days(7);
     finances::process_weekly_finances(&mut game);
 
     assert_eq!(lever_messages(&game).len(), 2);
@@ -1989,7 +1989,7 @@ fn a_manager_who_changes_club_mid_season_hears_about_the_new_clubs_levers() {
     assert_eq!(lever_messages(&game).len(), 1);
 
     game.manager.team_id = Some("team2".to_string());
-    game.clock.current_date += chrono::Duration::days(7);
+    game.clock.advance_days(7);
     finances::process_weekly_finances(&mut game);
 
     assert_eq!(lever_messages(&game).len(), 2);

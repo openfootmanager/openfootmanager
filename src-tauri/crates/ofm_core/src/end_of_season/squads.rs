@@ -24,7 +24,7 @@ pub(super) fn renew_squads_and_budgets(
 /// a fifteen-year-old on the day he joins based on his rating alone.
 pub fn apply_season_end_squad_turnover(game: &mut Game, date: chrono::NaiveDate, season: u32) {
     crate::aging::apply_seasonal_aging(game, date, season);
-    crate::staff_retirement::apply_staff_retirement(game, date);
+    crate::staff_retirement::apply_staff_retirement(game, date.into());
     crate::ai_staff_hiring::hire_for_every_ai_club(game);
     game.last_season_rollover_on = Some(date.format("%Y-%m-%d").to_string());
     crate::ai_contracts::plan_every_ai_squad(game);
@@ -191,7 +191,7 @@ mod tests {
     }
 
     fn values_off_the_formula(game: &Game) -> Vec<(&str, u64)> {
-        let today = game.clock.current_date.date_naive();
+        let today = game.clock.today();
         game.players
             .iter()
             .filter(|player| player.market_value != crate::contracts::worth_on(player, today))

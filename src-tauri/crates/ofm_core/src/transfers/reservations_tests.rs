@@ -85,7 +85,7 @@ fn registration_consumes_its_reservation_and_pays_once() {
     let next = preview_player(&mut game);
     game.teams[0].transfer_budget = 2_000_001;
     make_transfer_bid(&mut game, "player-award", 2_000_001).unwrap();
-    game.clock.current_date = chrono::DateTime::parse_from_rfc3339("2026-07-02T12:00:00Z")
+    game.clock.current_date = domain::date::Moment::parse_rfc3339("2026-07-02T12:00:00Z")
         .unwrap()
         .into();
     game.season_context.transfer_window.status = TransferWindowStatus::Open;
@@ -139,7 +139,7 @@ fn failed_registration_releases_the_reserved_fee() {
     let next = preview_player(&mut game);
     make_transfer_bid(&mut game, "player-award", 2_000_001).unwrap();
     game.players[0].team_id = None;
-    game.clock.current_date = chrono::DateTime::parse_from_rfc3339("2026-07-02T12:00:00Z")
+    game.clock.current_date = domain::date::Moment::parse_rfc3339("2026-07-02T12:00:00Z")
         .unwrap()
         .into();
     game.season_context.transfer_window.status = TransferWindowStatus::Open;
@@ -163,7 +163,7 @@ fn a_missed_window_releases_the_agreed_fee() {
     let mut game = acceptance_game("team2", true);
     let next = preview_player(&mut game);
     make_transfer_bid(&mut game, "player-award", 2_000_001).unwrap();
-    game.clock.current_date = chrono::DateTime::parse_from_rfc3339("2026-09-02T12:00:00Z")
+    game.clock.current_date = domain::date::Moment::parse_rfc3339("2026-09-02T12:00:00Z")
         .unwrap()
         .into();
     process_pending_transfer_registrations(&mut game);
@@ -264,7 +264,7 @@ fn missed_window_notice_game(user_is_seller: bool) -> Game {
     } else {
         make_transfer_bid(&mut game, "player-award", 2_000_001).unwrap();
     }
-    game.clock.current_date = chrono::DateTime::parse_from_rfc3339("2026-09-02T12:00:00Z")
+    game.clock.current_date = domain::date::Moment::parse_rfc3339("2026-09-02T12:00:00Z")
         .unwrap()
         .into();
     process_pending_transfer_registrations(&mut game);

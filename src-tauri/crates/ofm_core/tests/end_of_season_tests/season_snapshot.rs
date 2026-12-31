@@ -79,7 +79,7 @@ fn a_seasons_row_keeps_his_rating_from_before_he_aged() {
     veteran.attributes.passing = 70;
     ofm_core::player_rating::refresh_player_derived(
         veteran,
-        chrono::NaiveDate::from_ymd_opt(2026, 5, 20).unwrap(),
+        chrono::NaiveDate::from_ymd_opt(2026, 5, 20).unwrap().into(),
     );
     let rating_at_the_end = veteran.ovr;
 

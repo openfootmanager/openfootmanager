@@ -23,7 +23,7 @@ const NEAR_MISS_PLACES: u32 = 2;
 /// yet reviewed it for. Run in the day's tail, after the day's matches and before the board
 /// decides on its managers, so the review is what that decision reads.
 pub(crate) fn review_completed_editions(game: &mut Game) {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let relegation = crate::board_expectations::RelegationPlaces::new(&game.competitions);
     let due: Vec<(u64, EditionReview)> = league_editions(game)
         .filter(|league| crate::end_of_season::is_league_complete(league))
@@ -179,7 +179,7 @@ fn season_share(league: &League, mandate: &SeasonMandate) -> f64 {
 mod tests {
     use super::*;
     use crate::test_support::{club_in_442, game_with_user_at_user};
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::{FixtureStatus, MatchResult, StandingEntry};
     use domain::manager::Manager;
 
@@ -325,12 +325,12 @@ mod tests {
                 _ => team.manager_id.clone(),
             };
         }
-        let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 9, 12).unwrap().noon();
         let mut league = crate::schedule::generate_league(
             "Test League",
             2026,
             &["a".to_string(), "b".to_string()],
-            start.into(),
+            start,
         );
         for fixture in &mut league.fixtures {
             let a_at_home = fixture.home_team_id == "a";

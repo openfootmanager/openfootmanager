@@ -197,7 +197,7 @@ pub fn query_team_selection(game: &Game) -> TeamSelectionRatings {
 mod tests {
     use super::*;
     use crate::clock::GameClock;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::manager::{Manager, ManagerCareerEntry};
     use domain::player::Position;
     use domain::team::Team;
@@ -238,7 +238,7 @@ mod tests {
             "1980-01-01".into(),
             "ENG".into(),
         );
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 7, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 7, 1).unwrap().noon().into());
         Game::new(
             clock,
             manager,

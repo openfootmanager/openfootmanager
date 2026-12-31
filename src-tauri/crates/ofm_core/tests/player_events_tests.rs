@@ -7,7 +7,7 @@ mod consequences;
 #[path = "player_events_tests/responses.rs"]
 mod responses;
 
-use chrono::{TimeZone, Utc};
+use domain::date::Day;
 use domain::league::{
     CompetitionType, Fixture, FixtureCompetition, FixtureStatus, GoalEvent, League, MatchResult,
     StandingEntry,
@@ -80,7 +80,7 @@ fn make_team(id: &str, name: &str) -> Team {
 }
 
 fn make_game() -> Game {
-    let date = Utc.with_ymd_and_hms(2025, 6, 15, 12, 0, 0).unwrap();
+    let date = Day::from_ymd(2025, 6, 15).unwrap().noon().into();
     let clock = GameClock::new(date);
     let mut manager = Manager::new(
         "mgr1".to_string(),
@@ -226,9 +226,7 @@ fn upgrading_a_save_does_not_re_warn_about_a_contract_or_re_apply_the_morale_hit
     // warning and subtracts morale a second time. No deletion required: the
     // original message is still sitting in the inbox.
     let mut game = make_game();
-    let six_month_end = (game.clock.current_date + chrono::Duration::days(150))
-        .format("%Y-%m-%d")
-        .to_string();
+    let six_month_end = game.clock.today().add_days(150).to_iso();
     let player = game.players.iter_mut().find(|p| p.id == "p_fwd0").unwrap();
     player.stage_contract_end(Some(six_month_end));
     let morale_before = player.morale;
@@ -265,9 +263,7 @@ fn upgrading_a_save_still_warns_about_a_contract_renewed_since_the_old_warning()
     // deal that has since been renewed, so translating its key would silence the
     // new deal's warning when it comes due. Seeding must not reach that far.
     let mut game = make_game();
-    let renewed_end = (game.clock.current_date + chrono::Duration::days(150))
-        .format("%Y-%m-%d")
-        .to_string();
+    let renewed_end = game.clock.today().add_days(150).to_iso();
     game.players
         .iter_mut()
         .find(|p| p.id == "p_fwd0")
@@ -296,9 +292,7 @@ fn upgrading_a_save_still_warns_when_the_renewal_lands_on_the_same_stage() {
     // new one. Only the message's own horizon can: it was written about a
     // contract ending on a specific day, and that day is not this contract's.
     let mut game = make_game();
-    let renewed_end = (game.clock.current_date + chrono::Duration::days(150))
-        .format("%Y-%m-%d")
-        .to_string();
+    let renewed_end = game.clock.today().add_days(150).to_iso();
     let player = game.players.iter_mut().find(|p| p.id == "p_fwd0").unwrap();
     player.stage_contract_end(Some(renewed_end.clone()));
     let morale_before = player.morale;
@@ -697,9 +691,7 @@ fn happy_player_message_with_high_morale() {
 #[test]
 fn contract_warning_cadence_changes_by_horizon() {
     let mut twelve_month_game = make_game();
-    let twelve_month_end = (twelve_month_game.clock.current_date + chrono::Duration::days(330))
-        .format("%Y-%m-%d")
-        .to_string();
+    let twelve_month_end = twelve_month_game.clock.today().add_days(330).to_iso();
     twelve_month_game
         .players
         .iter_mut()
@@ -718,9 +710,7 @@ fn contract_warning_cadence_changes_by_horizon() {
     );
 
     let mut six_month_game = make_game();
-    let six_month_end = (six_month_game.clock.current_date + chrono::Duration::days(150))
-        .format("%Y-%m-%d")
-        .to_string();
+    let six_month_end = six_month_game.clock.today().add_days(150).to_iso();
     six_month_game
         .players
         .iter_mut()
@@ -739,9 +729,7 @@ fn contract_warning_cadence_changes_by_horizon() {
     );
 
     let mut three_month_game = make_game();
-    let three_month_end = (three_month_game.clock.current_date + chrono::Duration::days(60))
-        .format("%Y-%m-%d")
-        .to_string();
+    let three_month_end = three_month_game.clock.today().add_days(60).to_iso();
     three_month_game
         .players
         .iter_mut()
@@ -760,9 +748,7 @@ fn contract_warning_cadence_changes_by_horizon() {
     );
 
     let mut final_weeks_game = make_game();
-    let final_weeks_end = (final_weeks_game.clock.current_date + chrono::Duration::days(20))
-        .format("%Y-%m-%d")
-        .to_string();
+    let final_weeks_end = final_weeks_game.clock.today().add_days(20).to_iso();
     final_weeks_game
         .players
         .iter_mut()
@@ -792,11 +778,8 @@ fn contract_pressure_intensifies_as_expiry_approaches() {
         .find(|p| p.id == "p_fwd0")
         .unwrap();
     twelve_month_player.morale = 80;
-    twelve_month_player.stage_contract_end(Some(
-        (twelve_month_game.clock.current_date + chrono::Duration::days(330))
-            .format("%Y-%m-%d")
-            .to_string(),
-    ));
+    twelve_month_player
+        .stage_contract_end(Some(twelve_month_game.clock.today().add_days(330).to_iso()));
 
     let final_weeks_player = final_weeks_game
         .players
@@ -804,11 +787,8 @@ fn contract_pressure_intensifies_as_expiry_approaches() {
         .find(|p| p.id == "p_fwd0")
         .unwrap();
     final_weeks_player.morale = 80;
-    final_weeks_player.stage_contract_end(Some(
-        (final_weeks_game.clock.current_date + chrono::Duration::days(20))
-            .format("%Y-%m-%d")
-            .to_string(),
-    ));
+    final_weeks_player
+        .stage_contract_end(Some(final_weeks_game.clock.today().add_days(20).to_iso()));
 
     player_events::check_player_events(&mut twelve_month_game);
     player_events::check_player_events(&mut final_weeks_game);
@@ -843,20 +823,12 @@ fn takeover_contract_review_replaces_first_day_contract_spam() {
         .iter_mut()
         .find(|p| p.id == "p_fwd0")
         .unwrap()
-        .stage_contract_end(Some(
-            (game.clock.current_date + chrono::Duration::days(20))
-                .format("%Y-%m-%d")
-                .to_string(),
-        ));
+        .stage_contract_end(Some(game.clock.today().add_days(20).to_iso()));
     game.players
         .iter_mut()
         .find(|p| p.id == "p_fwd1")
         .unwrap()
-        .stage_contract_end(Some(
-            (game.clock.current_date + chrono::Duration::days(150))
-                .format("%Y-%m-%d")
-                .to_string(),
-        ));
+        .stage_contract_end(Some(game.clock.today().add_days(150).to_iso()));
 
     player_events::generate_takeover_contract_review_message(&mut game);
 
@@ -879,9 +851,7 @@ fn takeover_contract_review_replaces_first_day_contract_spam() {
 #[test]
 fn no_contract_concern_beyond_twelve_months() {
     let mut game = make_game();
-    let end_date = (game.clock.current_date + chrono::Duration::days(420))
-        .format("%Y-%m-%d")
-        .to_string();
+    let end_date = game.clock.today().add_days(420).to_iso();
     game.players
         .iter_mut()
         .find(|p| p.id == "p_fwd0")
@@ -904,9 +874,7 @@ fn no_contract_concern_beyond_twelve_months() {
 #[test]
 fn no_contract_concern_if_expired() {
     let mut game = make_game();
-    let end_date = (game.clock.current_date - chrono::Duration::days(10))
-        .format("%Y-%m-%d")
-        .to_string();
+    let end_date = game.clock.today().add_days(-10).to_iso();
     game.players
         .iter_mut()
         .find(|p| p.id == "p_fwd0")
@@ -1616,9 +1584,7 @@ fn contract_no_renewal_tanks_morale() {
 #[test]
 fn contract_no_renewal_blocks_future_renewal_talks() {
     let mut game = make_game();
-    let expected_blocked_until = (game.clock.current_date + chrono::Duration::days(60))
-        .format("%Y-%m-%d")
-        .to_string();
+    let expected_blocked_until = game.clock.today().add_days(60).to_iso();
     inject_player_message(&mut game, "contract_concern_p_fwd0", "p_fwd0", "respond");
 
     player_events::apply_player_response(
@@ -1738,9 +1704,7 @@ fn a_reply_that_upsets_a_player_stops_at_ten() {
 #[test]
 fn final_weeks_contract_pressure_stops_at_ten() {
     let mut game = make_game();
-    let end = (game.clock.current_date + chrono::Duration::days(20))
-        .format("%Y-%m-%d")
-        .to_string();
+    let end = game.clock.today().add_days(20).to_iso();
     let player = game.players.iter_mut().find(|p| p.id == "p_fwd0").unwrap();
     player.morale = 12;
     player.stage_contract_end(Some(end));

@@ -46,7 +46,7 @@ pub(crate) fn issue_missing_forecasts(game: &mut Game) {
             .or_default()
             .insert(forecast.club_id.as_str());
     }
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let issued: Vec<ClubEditionForecast> = game
         .competitions
         .iter()
@@ -238,7 +238,7 @@ fn rescore_edition(game: &mut Game, competition_id: &str, season: u32) {
         .map(|forecast| (forecast.club_id.as_str(), forecast.club_ovr))
         .collect();
     rated.sort_by(|left, right| right.1.total_cmp(&left.1).then_with(|| left.0.cmp(right.0)));
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let played_earlier = |fixture: &Fixture| fixture.date.as_str() < today.as_str();
     let points_of = |settled: Settlement, counted: &dyn Fn(&Fixture) -> bool| {
         club_schedules(league, &rated, settled, counted)
@@ -393,7 +393,7 @@ mod tests {
     use super::*;
     use crate::board_expectations::outcomes::expected_points;
     use crate::test_support::{club_in_442, game_with_user_at_user, natural_eleven};
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::{CompactMatchReport, FixtureStatus, MatchResult};
 
     const EDITION: u32 = 2026;
@@ -415,12 +415,12 @@ mod tests {
             .collect();
         let mut game = game_with_user_at_user(teams, players);
         let ids: Vec<String> = clubs.iter().map(|(id, _)| (*id).to_string()).collect();
-        let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 9, 12).unwrap().noon();
         game.competitions.push(crate::schedule::generate_league(
             "Test League",
             EDITION,
             &ids,
-            start.into(),
+            start,
         ));
         game
     }
@@ -566,12 +566,7 @@ mod tests {
             .collect();
         dates.sort();
         let second_match_day = dates[1].clone();
-        game.clock.current_date = Utc.from_utc_datetime(
-            &chrono::NaiveDate::parse_from_str(&second_match_day, "%Y-%m-%d")
-                .unwrap()
-                .and_hms_opt(12, 0, 0)
-                .unwrap(),
-        );
+        game.clock.current_date = Day::parse_lenient(&second_match_day).unwrap().noon().into();
 
         rescore_forecasts_on_changed_settlement(&mut game);
 
@@ -613,7 +608,7 @@ mod tests {
             });
         }
         let (by_engine, by_scoreline) = (fixtures[0].id.clone(), fixtures[1].id.clone());
-        game.clock.current_date = Utc.with_ymd_and_hms(2027, 6, 1, 12, 0, 0).unwrap();
+        game.clock.current_date = Day::from_ymd(2027, 6, 1).unwrap().noon().into();
 
         rescore_forecasts_on_changed_settlement(&mut game);
 

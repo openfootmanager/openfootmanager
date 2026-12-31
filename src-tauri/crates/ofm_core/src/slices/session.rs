@@ -88,7 +88,7 @@ pub fn project_session(game: &Game) -> SessionState {
         unread_news_count: {
             // Don't count future-dated articles (e.g. a World Cup kickoff dated
             // at kickoff) — they aren't shown in the feed until their day.
-            let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+            let today = game.clock.today().to_iso();
             game.news
                 .iter()
                 .filter(|a| !a.read && crate::slices::news::article_is_visible(&a.date, &today))
@@ -171,7 +171,7 @@ mod tests {
     use super::*;
     use crate::clock::GameClock;
     use crate::game::Game;
-    use chrono::Utc;
+    use domain::date::Day;
     use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League, StandingEntry};
     use domain::manager::Manager;
     use domain::message::InboxMessage;
@@ -179,10 +179,7 @@ mod tests {
     use domain::team::Team;
 
     fn make_clock() -> GameClock {
-        GameClock {
-            current_date: Utc::now(),
-            start_date: Utc::now(),
-        }
+        GameClock::new(Day::from_ymd(2025, 8, 18).unwrap().noon().into())
     }
 
     fn make_manager(team_id: Option<&str>) -> Manager {
@@ -297,9 +294,8 @@ mod tests {
 
     #[test]
     fn session_unread_news_excludes_future_dated_articles() {
-        use chrono::TimeZone;
         let mut game = make_game_with_team();
-        game.clock.current_date = Utc.with_ymd_and_hms(2026, 2, 15, 12, 0, 0).unwrap();
+        game.clock.current_date = Day::from_ymd(2026, 2, 15).unwrap().noon().into();
         game.news = vec![
             news_article("past-unread", "2026-02-10", false),
             news_article("today-unread", "2026-02-15T08:00:00+00:00", false),

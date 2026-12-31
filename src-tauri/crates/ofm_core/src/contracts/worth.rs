@@ -7,7 +7,7 @@
 //! this takes the rating and age themselves.
 
 use super::consts::{MARKET_VALUE_TO_WAGE_RATIO, MINIMUM_DEFAULT_WAGE};
-use chrono::NaiveDate;
+use domain::date::Day;
 use domain::player::Player;
 
 /// What age does to worth: the young are valued for the years in front of them, the old for few.
@@ -30,8 +30,8 @@ pub fn player_worth(ovr: u32, age: i32) -> u64 {
 }
 
 /// What `player` is worth on `date`: from his rating now and his age that day.
-pub(crate) fn worth_on(player: &Player, date: NaiveDate) -> u64 {
-    let age = domain::age::age_on_or_unknown(date, &player.date_of_birth);
+pub(crate) fn worth_on(player: &Player, date: Day) -> u64 {
+    let age = domain::age::age_on_or_unknown(date.into(), &player.date_of_birth);
     player_worth(u32::from(player.ovr), age)
 }
 

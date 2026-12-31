@@ -163,7 +163,7 @@ fn take_in(game: &mut Game, team_index: usize, plan: &IntakePlan, date: NaiveDat
 struct Drawn {
     recruit: Player,
     asking: u32,
-    end: NaiveDate,
+    end: domain::date::Day,
 }
 
 /// Draw `plan`'s youngsters for the club at `team_index`, in plan order, each
@@ -194,11 +194,12 @@ fn draw_recruits(game: &Game, team_index: usize, plan: &IntakePlan, date: NaiveD
             let own_terms = recruit
                 .contract_end()
                 .and_then(crate::contracts::parse_contract_date)
-                .filter(|end| *end > date)
+                .filter(|end| *end > date.into())
                 .map(|end| (recruit.wage(), end))
                 .filter(|(wage, _)| *wage > 0);
-            let (asking, end) = own_terms
-                .or_else(|| crate::contracts::standard_contract_terms(&recruit, team, date, 0))?;
+            let (asking, end) = own_terms.or_else(|| {
+                crate::contracts::standard_contract_terms(&recruit, team, date.into(), 0)
+            })?;
             Some(Drawn {
                 recruit,
                 asking,
@@ -233,9 +234,14 @@ fn sign_until_refused(
             &mut recruit,
             crate::contracts::contract_entry(
                 PlayerMovementKind::FreeAgentSigning,
-                date,
+                date.into(),
                 team,
-                crate::contracts::contract_record(date, end, wage, ContractSource::FreeAgent),
+                crate::contracts::contract_record(
+                    date.into(),
+                    end,
+                    wage,
+                    ContractSource::FreeAgent,
+                ),
             ),
         );
         recruit.jersey_number = crate::roster::resolve_jersey_for(game, &recruit, team);
@@ -696,7 +702,7 @@ mod tests {
         let drawn = |id: &str, asking: u32| Drawn {
             recruit: youngster(id, "rival", Position::Forward),
             asking,
-            end,
+            end: end.into(),
         };
         let recruits = vec![drawn("dear", 3_000), drawn("cheap", 300)];
         let rival_index = game

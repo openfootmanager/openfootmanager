@@ -17,7 +17,34 @@ use rand::Rng;
 use focus_attributes::focus_gains;
 pub use focus_attributes::{TrainingFocusAttributes, training_focus_attributes};
 pub use injuries::roll_training_injuries;
+pub(crate) use injuries::roll_training_injuries_in;
 pub(crate) use reserves::TrainingSquads;
+
+/// Which clubs the day's upkeep of players is for (training, recovery, training injuries and the
+/// weekly step of morale), and what a session may give a player.
+#[derive(Clone, Copy)]
+pub(crate) struct TrainingScope<'a> {
+    /// `None` is the whole world, players without a club included.
+    pub(crate) clubs: Option<&'a std::collections::HashSet<String>>,
+    /// Whether a session may raise attributes, and with them the ratings and traits.
+    pub(crate) raises_attributes: bool,
+}
+
+impl TrainingScope<'static> {
+    /// An ordinary day.
+    pub(crate) const WHOLE_WORLD: Self = Self {
+        clubs: None,
+        raises_attributes: true,
+    };
+}
+
+impl TrainingScope<'_> {
+    /// Whether the day is for `club_id`, or for a player without a club when that is `None`.
+    pub(crate) fn covers(&self, club_id: Option<&str>) -> bool {
+        self.clubs
+            .is_none_or(|clubs| club_id.is_some_and(|id| clubs.contains(id)))
+    }
+}
 
 /// Computed coaching quality for a team's staff.
 pub struct TeamCoachingBonus {
@@ -101,6 +128,7 @@ struct TrainingDay {
     date: chrono::NaiveDate,
     /// The game's seed, which a player's development traits are drawn from.
     world_seed: u64,
+    raises_attributes: bool,
 }
 
 /// Below this individual condition a player is automatically rested in training
@@ -245,14 +273,15 @@ struct TeamTrainingPlan {
 ///
 /// `weekday_num` is 0=Mon .. 6=Sun (chrono Weekday::num_days_from_monday()).
 pub fn process_training(game: &mut Game, weekday_num: u32) {
-    let squads = TrainingSquads::new(game, weekday_num);
+    let squads = TrainingSquads::new(game, weekday_num, TrainingScope::WHOLE_WORLD);
     process_training_with_squads(game, weekday_num, squads);
 }
 
+/// [`process_training`] for the clubs `squads` was picked for.
 pub(crate) fn process_training_with_squads(
     game: &mut Game,
     weekday_num: u32,
-    mut squads: TrainingSquads,
+    mut squads: TrainingSquads<'_>,
 ) {
     // Ages are reckoned on the game's own date.
     let current_date = game.clock.current_date.date_naive();
@@ -264,7 +293,7 @@ pub(crate) fn process_training_with_squads(
         .teams
         .iter()
         .filter_map(|t| {
-            if squads.playing_today.contains(&t.id) {
+            if !squads.train_today(&t.id) {
                 return None;
             }
             let bonus = compute_coaching_bonus(game, &t.id, &t.training_focus);
@@ -296,6 +325,7 @@ pub(crate) fn process_training_with_squads(
         weekday_num,
         date: current_date,
         world_seed: game.seed,
+        raises_attributes: squads.scope.raises_attributes,
     };
     // One stream for the day's session: players are visited in the order of `game.players`,
     // which is stable, and `process_training` runs once a day.
@@ -442,6 +472,37 @@ fn train_player(
         return;
     }
 
+    if day.raises_attributes {
+        raise_attributes(player, age, plan, &session, day, rng);
+    }
+    apply_fitness_change(
+        &mut player.fitness,
+        &session.focus,
+        session.intensity_mult,
+        rng,
+    );
+
+    // Apply condition: deplete from training, then recover
+    player.condition = player.condition.saturating_sub(session.condition_cost);
+    let stamina_factor = player.attributes.stamina as f64 / 100.0;
+    let recovery = (session.recovery_base
+        * (0.5 + stamina_factor * 0.5)
+        * age_rec
+        * morale_rec
+        * condition_rec
+        * fitness_rec) as u8;
+    player.condition = (player.condition + recovery).min(100);
+}
+
+/// What the session adds to the attributes it works on, and the ratings and traits that follow.
+fn raise_attributes(
+    player: &mut Player,
+    age: u32,
+    plan: &TeamTrainingPlan,
+    session: &PlayerTrainingSession,
+    day: &TrainingDay,
+    rng: &mut impl Rng,
+) {
     // Younger players grow faster and older ones slower, smoothly: by where the player is on his own
     // development curve (late bloomers and goalkeepers read later) and how far he is from his
     // ceiling. There is no step by age and no gate at the ceiling.
@@ -465,26 +526,9 @@ fn train_player(
         gain,
         rng,
     );
-    apply_fitness_change(
-        &mut player.fitness,
-        &session.focus,
-        session.intensity_mult,
-        rng,
-    );
 
     // Refresh position-weighted OVR and traits after attribute gains.
-    refresh_player_derived(player, day.date);
-
-    // Apply condition: deplete from training, then recover
-    player.condition = player.condition.saturating_sub(session.condition_cost);
-    let stamina_factor = player.attributes.stamina as f64 / 100.0;
-    let recovery = (session.recovery_base
-        * (0.5 + stamina_factor * 0.5)
-        * age_rec
-        * morale_rec
-        * condition_rec
-        * fitness_rec) as u8;
-    player.condition = (player.condition + recovery).min(100);
+    refresh_player_derived(player, day.date.into());
 }
 
 /// Apply fitness changes based on training focus.
@@ -666,7 +710,7 @@ mod tests {
         player.condition = 100;
         player.fitness = 80;
         player.morale = 80;
-        refresh_player_derived(&mut player, domain::age::season_midpoint(2026));
+        refresh_player_derived(&mut player, domain::age::season_midpoint(2026).into());
         player
     }
 
@@ -695,6 +739,7 @@ mod tests {
                 weekday_num,
                 date: domain::age::season_midpoint(2026),
                 world_seed: 1,
+                raises_attributes: true,
             },
             &mut lowest_roll(),
         );
@@ -772,6 +817,7 @@ mod tests {
                 weekday_num: 0,
                 date: domain::age::season_midpoint(2026),
                 world_seed: 1,
+                raises_attributes: true,
             },
             &mut between_gain_rates(),
         );
@@ -866,7 +912,7 @@ mod tests {
         player.condition = 100;
         player.fitness = 80;
         player.morale = 80;
-        refresh_player_derived(&mut player, domain::age::season_midpoint(2026));
+        refresh_player_derived(&mut player, domain::age::season_midpoint(2026).into());
         player.potential = player.ovr;
         player
     }
@@ -896,12 +942,13 @@ mod tests {
                             weekday_num: day % 5,
                             date: domain::age::season_midpoint(2026),
                             world_seed: 1,
+                            raises_attributes: true,
                         },
                         &mut rng,
                     );
                 }
                 crate::development::develop_one_season(&mut player, age, 1, &mut rng);
-                refresh_player_derived(&mut player, domain::age::season_midpoint(2026));
+                refresh_player_derived(&mut player, domain::age::season_midpoint(2026).into());
                 total += f64::from(player.ovr) - before;
             }
             let net = total / f64::from(seeds as u32);
@@ -946,7 +993,7 @@ mod tests {
         let mut player = keeper("team1");
         player.attributes.handling = 98;
         player.attributes.reflexes = 98;
-        refresh_player_derived(&mut player, domain::age::season_midpoint(2026));
+        refresh_player_derived(&mut player, domain::age::season_midpoint(2026).into());
         let plan = plan(TrainingFocus::Technical);
         session(&mut player, &plan, 0);
         session(&mut player, &plan, 0);
@@ -994,6 +1041,7 @@ mod tests {
                     weekday_num: 2,
                     date: chrono::NaiveDate::from_ymd_opt(2026, 3, 1).unwrap(),
                     world_seed: 1,
+                    raises_attributes: true,
                 },
                 &mut lowest_roll(),
             );
@@ -1068,7 +1116,7 @@ mod tests {
         let mut player = keeper("team1");
         player.attributes.handling = 84;
         player.attributes.reflexes = 84;
-        refresh_player_derived(&mut player, domain::age::season_midpoint(2026));
+        refresh_player_derived(&mut player, domain::age::season_midpoint(2026).into());
         let before_ovr = player.ovr;
         assert!(!player.traits.contains(&PlayerTrait::SafeHands));
         assert!(!player.traits.contains(&PlayerTrait::CatReflexes));
@@ -1449,6 +1497,7 @@ mod tests {
             weekday_num: A_TRAINING_DAY,
             date: domain::age::season_midpoint(2026),
             world_seed: 1,
+            raises_attributes: true,
         };
         (0..sessions)
             .map(|_| {

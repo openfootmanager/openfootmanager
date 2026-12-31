@@ -1,6 +1,6 @@
 use crate::game::Game;
 use crate::morale::apply_morale_change;
-use chrono::Days;
+use domain::date::Day;
 use domain::player::{
     ContractExitIntent, ContractRenewalState, Player, PlayerPromise, PlayerPromiseKind,
     RecentTreatmentMemory, RenewalSessionOutcome, RenewalSessionStatus,
@@ -588,7 +588,7 @@ pub fn apply_player_response(
     // Apply morale change
     if let Some(player) = game.players.iter_mut().find(|p| p.id == player_id) {
         let action_key = treatment_key(message_id, option_id);
-        let current_day = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let current_day = game.clock.today().to_iso();
         let adjusted_delta = capped_by_unresolved_issue(
             reduced_by_recent_treatment(outcome.delta, player, &action_key),
             player,
@@ -632,12 +632,7 @@ pub fn apply_player_response(
                     renewal_state.last_outcome = Some(RenewalSessionOutcome::Stalled);
                 }
                 "no_renewal" => {
-                    let blocked_until = game
-                        .clock
-                        .current_date
-                        .date_naive()
-                        .checked_add_days(Days::new(60))
-                        .map(|date| date.format("%Y-%m-%d").to_string());
+                    let blocked_until = game.clock.today().checked_add_days(60).map(Day::to_iso);
                     renewal_state.status = RenewalSessionStatus::Blocked;
                     renewal_state.manager_blocked_until = blocked_until;
                     renewal_state.last_outcome = Some(RenewalSessionOutcome::BlockedByManager);

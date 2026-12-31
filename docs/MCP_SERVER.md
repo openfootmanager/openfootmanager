@@ -246,8 +246,8 @@ Most of these are **disabled in competition mode** — agents use `--mcp-auto-st
 
 | Tool | Description |
 |------|-------------|
-| `game_new` | Create a new manager and a world: loaded from `world_source`, or generated (compact) from an optional `seed`, `start_year` and `start_phase` (`seasonStart` or `midSeason`). With `team_id` the career starts and is saved; without it the game is clubless until `game_select_team` |
-| `game_select_team` | Pick a team to manage and save the career. Finish any open match first. |
+| `game_new` | Create a manager and load a world from `world_source` or generate a compact one with an optional `seed`, `start_year` and `start_phase` (`seasonStart` or `midSeason`). Set `team_id` to start and save at a club. Omit it to choose a new manager's first club later with `game_select_team`. If the world's own manager has had a club and is out of work, the career is saved at once and the next club comes through `jobs_apply`. |
+| `game_select_team` | Choose the first club of a career and save the game. Finish any open match with `match_finish` first. After a sacking or resignation, you need a job offer or a successful application, even for a vacant club. Use `jobs_available` to find openings and `jobs_apply` to apply. |
 | `game_load_save` | Load an existing save |
 | `game_save` | Persist the current game |
 | `game_exit` | Auto-save and return to menu |
@@ -287,7 +287,7 @@ scheduled date to start. An open match still blocks a second start until
 | `jobs_available` | List current job openings. Employed managers only see clubs that are a step up in reputation. |
 | `jobs_apply` | Apply for a job (result: Hired / Rejected / InvalidTeam / AlreadyEmployed / SameTeam / NotBetterClub). Employed managers can switch to better clubs. Finish any open match before applying. |
 
-> **Club Switching**: Employed managers can now receive job offers from bigger clubs and apply for them. When hired at a new club, your old club's manager slot is cleared, your career history entry for the old club is closed, and a new open entry for the new club is created. Use `jobs_available` to see opportunities and `jobs_apply` to accept one.
+> To **change clubs**, use `jobs_available` to find openings and `jobs_apply` to apply. If a club sends you an offer, answer it with `inbox_resolve_action`. Employed managers can move to bigger clubs. When you move, your old club becomes vacant and your career history records the end of one job and the start of the next.
 
 ### Help (2 tools)
 
@@ -561,9 +561,10 @@ A fixture scheduled for another day returns `be.error.liveMatch.fixtureNotToday`
 `match_finish` checks the date again. If the match is no longer today's, it closes it and
 returns the same error without recording a result or ending the day.
 
-While a live-match session exists, `game_save`, `time_advance`,
-`time_skip_to_match_day`, `season_advance`, `jobs_apply`, `game_select_team` and a second
-`match_start` are refused with `be.error.liveMatch.inProgress`. Save-on-exit also refuses
+While a live-match session exists, `game_save`, `time_advance`, `time_skip_to_match_day`,
+`season_advance`, `jobs_apply` and a second `match_start` are refused with
+`be.error.liveMatch.inProgress`. A valid first club choice through `game_select_team`
+gets the same error. Save-on-exit also refuses
 before clearing the game (`game_exit` and Tauri `exit_to_menu`). The game,
 fixtures, clock and existing session stay unchanged, and no save is written.
 Call `match_finish` before trying again.

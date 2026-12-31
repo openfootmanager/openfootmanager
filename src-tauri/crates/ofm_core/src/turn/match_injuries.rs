@@ -19,7 +19,7 @@ pub(super) fn apply_match_injuries(
     report: &engine::MatchReport,
 ) {
     let user_team_id = game.manager.team_id.clone();
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let mut physio_reports = Vec::new();
 
     for event in report
@@ -69,7 +69,7 @@ pub(super) fn apply_match_injuries(
 mod tests {
     use super::*;
     use crate::{clock::GameClock, test_support::uniform_attributes};
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::{
         manager::Manager,
         player::{Injury, Player, Position},
@@ -79,7 +79,7 @@ mod tests {
     use std::collections::HashMap;
 
     fn game() -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2025, 6, 15, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2025, 6, 15).unwrap().noon().into());
         let mut manager = Manager::new(
             "manager".into(),
             "Test".into(),
