@@ -69,8 +69,8 @@ fn best_known_first(game: &Game, clubs: Vec<String>, stream: &str) -> Vec<String
     clubs
 }
 
-/// Fills each of `club_ids`' empty roles, club by club in that order; `wage_cap_applies` holds each hire to the board's wage
-/// cap, as the player's own hire is.
+/// Fills each of `club_ids`' empty roles, club by club in that order; `wage_cap_applies` holds each
+/// hire to the board's wage cap, as the player's own hire is.
 fn fill_empty_roles(game: &mut Game, club_ids: &[String], wage_cap_applies: bool) {
     for club in club_ids {
         for role in &StaffRole::ALL {
@@ -129,7 +129,9 @@ fn may_sign(game: &Game, club: &str, candidate: &Staff) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ai_tactics::review_weekday;
     use crate::clock::GameClock;
+    use crate::squad_planning::test_fixtures::{DAILY, WEEKLY};
     use domain::date::Day;
     use domain::manager::Manager;
     use domain::staff::{Staff, StaffAttributes, StaffRole};
@@ -318,12 +320,31 @@ mod tests {
         );
     }
 
-    /// The club that hires the only coach on the market if every club reviews its staff today,
-    /// tomorrow and so on for twenty days, each day from the same world: "top" and "low", equally
-    /// well known, are both without a coach.
-    fn hirers_over_20_days(stored_in_reverse: bool) -> Vec<String> {
+    /// The review of the clubs whose day it is, as the daily loop runs it.
+    fn weekly_review(game: &mut Game) {
+        let weekday = game.clock.today().weekday_from_monday();
+        apply_ai_staff_hiring(game, weekday);
+    }
+
+    /// A club whose weekly review falls on the same day as that of "top".
+    fn rival() -> String {
+        (0..)
+            .map(|number| format!("rival{number}"))
+            .find(|id| review_weekday(id) == review_weekday("top"))
+            .expect("one of them shares the day")
+    }
+
+    /// The club that hires the only coach on the market if `review` runs today and on nineteen
+    /// later days, each time from the same world: "top" and its rival, equally well known, are both
+    /// without a coach, and today is their review day.
+    fn hirers_on_20_days(
+        stored_in_reverse: bool,
+        days_apart: i64,
+        review: fn(&mut Game),
+    ) -> Vec<String> {
+        let rival = rival();
         let mut staff = full_staff("user");
-        for club_id in ["top", "low"] {
+        for club_id in ["top", rival.as_str()] {
             staff.extend(
                 full_staff(club_id)
                     .into_iter()
@@ -332,22 +353,32 @@ mod tests {
         }
         staff.push(member("only", StaffRole::Coach, 60, 100, None));
         let mut game = game_of(staff);
+        game.teams[2].id = rival;
         for team in &mut game.teams {
             team.reputation = 500;
         }
         if stored_in_reverse {
             game.teams.reverse();
         }
+        while game.clock.today().weekday_from_monday() != review_weekday("top") {
+            game.clock.advance_days(1);
+        }
         (0..20)
-            .map(|days| {
+            .map(|turn| {
                 let mut day = game.clone();
-                day.clock.advance_days(days);
-                hire_for_every_ai_club(&mut day);
+                day.clock.advance_days(turn * days_apart);
+                review(&mut day);
                 holder_of(&day, "only")
                     .expect("a club hires him")
                     .to_string()
             })
             .collect()
+    }
+
+    fn assert_each_club_hires_him_some_day(hirers: &[String]) {
+        for club in ["top".to_string(), rival()] {
+            assert!(hirers.contains(&club), "{club} never");
+        }
     }
 
     /// Given two equally well known clubs without a coach and one coach, stored one way and the
@@ -356,7 +387,10 @@ mod tests {
     /// Then the same club hires him
     #[test]
     fn moving_a_club_in_the_list_changes_no_hire() {
-        assert_eq!(hirers_over_20_days(false), hirers_over_20_days(true));
+        assert_eq!(
+            hirers_on_20_days(false, DAILY, hire_for_every_ai_club),
+            hirers_on_20_days(true, DAILY, hire_for_every_ai_club)
+        );
     }
 
     /// Given two equally well known clubs without a coach and one coach
@@ -364,11 +398,41 @@ mod tests {
     /// Then each club comes first, and hires him, at least once
     #[test]
     fn equally_known_clubs_each_get_the_first_turn_some_day() {
-        let hirers = hirers_over_20_days(false);
+        assert_each_club_hires_him_some_day(&hirers_on_20_days(
+            false,
+            DAILY,
+            hire_for_every_ai_club,
+        ));
+    }
 
-        for club in ["top", "low"] {
-            assert!(hirers.iter().any(|hirer| hirer == club), "{club} never");
-        }
+    /// Given the same two clubs, which share their review day, stored one way and the other
+    /// When the weekly review runs on each of twenty weeks
+    /// Then the same club hires him
+    #[test]
+    fn moving_a_club_in_the_list_changes_no_weekly_hire() {
+        assert_eq!(
+            hirers_on_20_days(false, WEEKLY, weekly_review),
+            hirers_on_20_days(true, WEEKLY, weekly_review)
+        );
+    }
+
+    /// Given the same two clubs, which share their review day
+    /// When the weekly review runs on each of twenty weeks
+    /// Then each club comes first, and hires him, at least once
+    #[test]
+    fn equally_known_clubs_each_get_the_first_turn_some_week() {
+        assert_each_club_hires_him_some_day(&hirers_on_20_days(false, WEEKLY, weekly_review));
+    }
+
+    /// Given the same two clubs on the same twenty review days
+    /// When the weekly review runs, and when every AI club reviews its staff at a season's end
+    /// Then the two do not share their draws
+    #[test]
+    fn the_weekly_review_and_the_seasons_end_draw_their_own_turns() {
+        assert_ne!(
+            hirers_on_20_days(false, WEEKLY, weekly_review),
+            hirers_on_20_days(false, WEEKLY, hire_for_every_ai_club)
+        );
     }
 
     /// Given "low" without a coach, a wage bill far over its wage budget, and two coaches on the

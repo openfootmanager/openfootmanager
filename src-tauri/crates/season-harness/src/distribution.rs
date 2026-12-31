@@ -186,11 +186,11 @@ mod tests {
         assert_eq!(report.senior_ovr_a_share, 0.5);
     }
 
-    /// Given a senior rated S and one rated 60 at a club, a senior rated S and one rated A without
-    ///       one, and a youth rated A at a club,
+    /// Given a senior rated S and one rated 60 at a club, seniors rated S, A and 60 without one, and
+    ///       a youth rated A at a club,
     /// When the world is reported,
-    /// Then half the club's seniors are S and none are A, while of all seniors half are S and a
-    ///      quarter A.
+    /// Then half the club's seniors are S and none are A, while of all seniors two in five are S and
+    ///      one in five is A.
     #[test]
     fn the_club_shares_leave_out_free_agents_and_youths() {
         let at_a_club = |mut player: Player| {
@@ -202,6 +202,7 @@ mod tests {
             at_a_club(player("1995-01-01", 60, 60)),
             player("1995-01-01", 84, 84),
             player("1995-01-01", 78, 78),
+            player("1995-01-01", 60, 60),
             at_a_club(player("2007-01-01", 78, 78)),
         ];
 
@@ -209,8 +210,8 @@ mod tests {
 
         assert_eq!(report.club_senior_ovr_s_share, 0.5);
         assert_eq!(report.club_senior_ovr_a_share, 0.0);
-        assert_eq!(report.senior_ovr_s_share, 0.5);
-        assert_eq!(report.senior_ovr_a_share, 0.25);
+        assert_eq!(report.senior_ovr_s_share, 0.4);
+        assert_eq!(report.senior_ovr_a_share, 0.2);
     }
 
     /// Given a senior rated A at a club and one rated A without one,
