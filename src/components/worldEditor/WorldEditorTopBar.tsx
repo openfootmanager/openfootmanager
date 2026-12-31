@@ -121,7 +121,7 @@ export function WorldEditorTopBar({
           className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors"
         >
           {autoSave ? (
-            <ToggleRight className="w-4 h-4 text-primary-500" />
+            <ToggleRight className="w-4 h-4 text-selected" />
           ) : (
             <ToggleLeft className="w-4 h-4" />
           )}

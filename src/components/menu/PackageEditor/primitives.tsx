@@ -2,6 +2,7 @@ import { HelpCircle } from "lucide-react";
 import { useState, useRef, useEffect, useId } from "react";
 import { useTranslation } from "react-i18next";
 import { Select } from "../../../components/ui/Select";
+import { SUNKEN_FOCUS_RING } from "../../ui/focusRing";
 
 export const inputClass =
   "w-full rounded-lg border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 px-3 py-2 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-400 transition";
@@ -128,7 +129,7 @@ export function InlineHelp({ text }: InlineHelpProps) {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="text-gray-400 dark:text-gray-500 hover:text-primary-500 dark:hover:text-primary-400 transition-colors"
+        className={`text-fg-subtle hover:text-selected transition-colors rounded-sm ${SUNKEN_FOCUS_RING}`}
         aria-label={t("worldEditor.helpLabel")}
       >
         <HelpCircle className="w-3.5 h-3.5" />

@@ -20,6 +20,7 @@ import { naturalPositionOf } from "../../lib/positions";
 import { usePositionTable } from "../../hooks/usePositionGroups";
 import GroupNameInput from "./GroupNameInput";
 import type { TrainingChange, TrainingSaveKind } from "./useTrainingSave";
+import { PANEL_FOCUS_RING } from "../ui/focusRing";
 
 type TrainingGroup = TrainingGroupData;
 const MAX_TRAINING_GROUPS = 5;
@@ -157,7 +158,7 @@ export default function TrainingGroupsCard({
               type="button"
               onClick={addGroup}
               disabled={isSaving}
-              className="flex items-center gap-1.5 text-xs font-heading font-bold uppercase tracking-wider text-primary-500 hover:text-primary-400 transition-colors disabled:opacity-50"
+              className={`flex items-center gap-1.5 text-xs font-heading font-bold uppercase tracking-wider text-selected hover:text-fg transition-colors disabled:opacity-50 rounded-sm ${PANEL_FOCUS_RING}`}
             >
               <Plus className="w-4 h-4" /> {t("training.groups.addGroup")}
             </button>

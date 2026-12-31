@@ -402,7 +402,7 @@ export default function Settings() {
             </button>
           </SettingRow>
           {exportPath && (
-            <p className="text-xs text-primary-500 -mt-2 ml-1">
+            <p className="text-xs text-positive -mt-2 ml-1">
               {t("settings.exportedTo", { path: exportPath })}
             </p>
           )}

@@ -291,6 +291,76 @@ function report(check: (path: string, source: string) => string[]): string[] {
   );
 }
 
+/** These colours reach only icons beside words. Home's schedule colour also paints the word. */
+function paleGreenText(path: string, source: string): string[] {
+  if (!source.includes("text-primary-500")) return [];
+  const iconColours: Record<string, RegExp> = {
+    "./components/inbox/inboxHelpers.tsx": /Welcome: "text-primary-500"/,
+    "./components/staff/StaffTab.tsx": /Coach: "text-primary-500"/,
+    "./components/training/TrainingTab.tsx": /Balanced: "text-primary-500"/,
+    "./components/home/HomeOnboardingChecklistCard.tsx":
+      /flex-shrink-0 \$\{step\.done \? "text-primary-500"/g,
+  };
+  const code = iconColours[path] ? source.replace(iconColours[path], "") : source;
+  const text = code
+    .replace(
+      /<(Briefcase|CalendarClock|CheckCircle2|Clock|GraduationCap|Package|Play|ScanSearch|Shield|Trophy) className="[^"]*" \/>/g,
+      "",
+    )
+    .replace(/<span className="text-primary-500">\{icon\}<\/span>/g, "")
+    .replace(/<input\s+type="checkbox"[^<]*?\/>/g, (tag) => tag.replace("text-primary-500", ""));
+  return linesMatching(text, /(?<![\w:-])(?:(?!dark:)[\w-]+:)*text-primary-500\b/g);
+}
+
+/** Given all screens, when light theme text is drawn or hovered, then none uses the pale brand green. */
+it("keeps pale green off light theme text across src", () => {
+  const failures = Object.entries(SOURCES).flatMap(([path, source]) =>
+    paleGreenText(path, source).map((hit) => `${path}:${hit}`),
+  );
+  expect(failures).toEqual([]);
+});
+
+const ROLE_TEXT =
+  /^(?:fg(?:-muted|-subtle)?|on-brand|chrome-fg(?:-muted)?|selected|positive|warning|danger|info|tone-(?:top|good|fair|low|bad))$/;
+
+const NON_COLOUR_TEXT =
+  /^(?:caption|body|lead|heading|title|display|xs|sm|base|lg|[2-9]?xl|\[[\d.]+(?:px|rem|em)\]|left|center|right|justify|start|end|ellipsis|clip|wrap|nowrap|balance|pretty)$/;
+
+/** Compare colours in the same state only. A raw base colour can have a role on hover. */
+function darkTextOverrides(classes: string): string[] {
+  const states = new Set<string>();
+  const overrides = new Map<string, string>();
+  for (const token of classes.split(/\s+/)) {
+    const parts = token.split(":");
+    const utility = parts.pop();
+    if (!utility?.startsWith("text-")) continue;
+    const colour = utility.slice(5).split("/")[0];
+    if (!parts.includes("dark")) {
+      if (ROLE_TEXT.test(colour)) states.add(parts.join(":"));
+    } else if (!NON_COLOUR_TEXT.test(colour)) {
+      overrides.set(parts.filter((part) => part !== "dark").join(":"), token);
+    }
+  }
+  return [...overrides].filter(([state]) => states.has(state)).map(([, token]) => token);
+}
+
+/** Given all screens, when dark mode is active, then the theme still controls each role colour. */
+it("leaves role text colours to the theme across src", () => {
+  const failures: string[] = [];
+  for (const [path, source] of Object.entries(SOURCES)) {
+    if (!source.includes("dark:")) continue;
+    const code = withoutComments(source);
+    for (const match of code.matchAll(CLASS_STRING)) {
+      // Quoted alternatives in a template belong to different branches.
+      const lists = (match[2] ?? match[3]).split(/["']/);
+      for (const token of lists.flatMap(darkTextOverrides)) {
+        failures.push(`${path}:${code.slice(0, match.index).split("\n").length}: ${token}`);
+      }
+    }
+  }
+  expect(failures).toEqual([]);
+});
+
 describe("design system rules in finished folders", () => {
   /**
    * Given a finished folder,
@@ -388,6 +458,42 @@ describe("design system rules in finished folders", () => {
 
 /** Each check is proved against a fixture that breaks it and one that keeps it. */
 describe("the rule checks themselves", () => {
+  /** Given a role and a dark override, when they apply in the same state, then the override is reported. */
+  it.each([
+    ["text-fg-muted dark:text-primary-500", "dark:text-primary-500"],
+    ["dark:hover:text-white hover:text-fg", "dark:hover:text-white"],
+    ["text-selected dark:text-current", "dark:text-current"],
+    ["text-fg dark:text-panel", "dark:text-panel"],
+    ["text-tone-good hover:text-selected hover:dark:text-gray-200", "hover:dark:text-gray-200"],
+  ])("finds the dark override in %s", (classes, override) => {
+    expect(darkTextOverrides(classes)).toEqual([override]);
+  });
+
+  /** Given a role colour, when dark mode only changes the size, then the colour is unaffected. */
+  it("allows a dark text size alongside a role colour", () => {
+    expect(darkTextOverrides("text-fg dark:text-caption")).toEqual([]);
+  });
+
+  /** Given a raw base colour, when only hover uses a role, then the base dark colour is allowed. */
+  it("keeps hover separate from the base colour", () => {
+    expect(darkTextOverrides("text-gray-700 dark:text-gray-200 hover:text-selected")).toEqual([]);
+  });
+
+  /** Given a label or a colour map, when the rule runs, then it catches light variants only. */
+  it("distinguishes light text and hover colours from dark overrides and icons", () => {
+    const source = [
+      'const colour = "text-primary-500 dark:text-primary-400"',
+      '<button className="hover:text-primary-500">View</button>',
+      '<span className="text-positive dark:text-primary-500">Done</span>',
+      '<Clock className="text-primary-500" />',
+      '<button className="hover:text-selected dark:hover:text-primary-500">Back</button>',
+    ];
+    expect(paleGreenText("card.tsx", source.join("\n"))).toEqual([
+      "1: text-primary-500",
+      "2: hover:text-primary-500",
+    ]);
+  });
+
   /** Given a size class, an arbitrary px size and an inline font size, then each is reported. */
   it("catches a Tailwind size, an arbitrary size and an inline font size", () => {
     expect(typeViolations('<p className="text-sm text-[10px]" style={{ fontSize: 9 }} />')).toEqual(

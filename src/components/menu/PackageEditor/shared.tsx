@@ -4,6 +4,7 @@ import { Spinner } from "../../ui/Spinner";
 import { Plus, Copy, Download, Edit2, Trash2, ArrowLeft, CheckCircle, X } from "lucide-react";
 import { useRootFontPx } from "../../../hooks/useRootFontPx";
 import { VirtualList } from "../../ui/VirtualList";
+import { PANEL_FOCUS_RING } from "../../ui/focusRing";
 
 // ---------------------------------------------------------------------------
 // EntityListShell
@@ -38,7 +39,7 @@ export function EntityListShell({
         type="button"
         ref={addButtonRef}
         onClick={onAdd}
-        className="flex items-center justify-center gap-2 w-full py-2.5 border border-dashed border-gray-300 dark:border-navy-500 rounded-xl text-sm text-gray-500 dark:text-gray-400 hover:text-primary-500 dark:hover:text-primary-400 hover:border-primary-400 dark:hover:border-primary-500 transition-colors"
+        className={`flex items-center justify-center gap-2 w-full py-2.5 border border-dashed border-gray-300 dark:border-navy-500 rounded-xl text-sm text-fg-muted hover:text-selected hover:border-primary-400 dark:hover:border-primary-500 transition-colors ${PANEL_FOCUS_RING}`}
       >
         <Plus className="w-4 h-4" />
         <span className="font-heading font-bold uppercase tracking-wider">{addLabel}</span>
@@ -179,7 +180,7 @@ export function ExportCsvButton({ onClick }: { onClick: () => void }) {
       onClick={onClick}
       title={t("worldEditor.exportCsv")}
       aria-label={t("worldEditor.exportCsv")}
-      className="flex items-center justify-center p-1.5 rounded-lg border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 text-gray-400 dark:text-gray-500 hover:text-primary-500 dark:hover:text-primary-400 hover:border-primary-400 dark:hover:border-primary-500 transition-colors flex-shrink-0"
+      className={`flex items-center justify-center p-1.5 rounded-lg border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 text-fg-subtle hover:text-selected hover:border-primary-400 dark:hover:border-primary-500 transition-colors flex-shrink-0 ${PANEL_FOCUS_RING}`}
     >
       <Download className="w-3.5 h-3.5" />
     </button>
