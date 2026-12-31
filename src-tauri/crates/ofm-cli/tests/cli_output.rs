@@ -339,14 +339,108 @@ fn shared_club_database(name: &str) -> PathBuf {
     dir
 }
 
-fn select_two(dir: &Path, league: &str) {
+fn set_selector(dir: &Path, league: &str, selector: serde_json::Value) {
     let file = format!("{league}.json");
     let mut entry: serde_json::Value =
         serde_json::from_slice(&std::fs::read(dir.join(&file)).unwrap()).unwrap();
-    entry["participants"] = serde_json::json!({
-        "selector":{"kind":"topByReputation","country":"ENG","count":2}
-    });
+    entry["participants"] = serde_json::json!({"selector":selector});
     write(dir, &file, &entry.to_string());
+}
+
+fn select_two(dir: &Path, league: &str) {
+    set_selector(
+        dir,
+        league,
+        serde_json::json!({"kind":"topByReputation","country":"ENG","count":2}),
+    );
+}
+
+fn patch_with_two_halves(name: &str) -> PathBuf {
+    let patch = league_base(name);
+    write(&patch, "package.json", PATCH_MANIFEST);
+    league(&patch, "opening", 0, &["a", "b"], None);
+    league(&patch, "closing", 1, &["b", "a"], None);
+    league(&patch, "north", 2, &["p", "q"], Some("opening"));
+    league(&patch, "south", 2, &["c", "d"], Some("closing"));
+    patch
+}
+
+/// Given the opening table excludes the closing clubs, when checked without a base,
+/// then the patch reports both tied feeders because the tables can never be halves.
+#[test]
+fn excluding_the_other_table_keeps_both_priority_errors_in_the_patch() {
+    let patch = patch_with_two_halves("excluded-half");
+    set_selector(
+        &patch,
+        "opening",
+        serde_json::json!({
+            "kind":"topByReputation","country":"ENG","count":2,"excludeCompetitions":["closing"]
+        }),
+    );
+    let result = validate(&patch, &[]);
+    let printed = stdout(&result);
+    assert!(!result.status.success(), "{printed}");
+    assert_eq!(
+        printed.matches("duplicateTierPriority").count(),
+        2,
+        "{printed}"
+    );
+    assert!(
+        printed.contains("north.json") && printed.contains("south.json"),
+        "{printed}"
+    );
+}
+
+/// Given the opening clubs come from a fixed list, when the patch is checked,
+/// then extra clubs in a base cannot turn that table into the closing half.
+#[test]
+fn selecting_from_a_fixed_competition_cannot_hide_a_priority_conflict() {
+    let patch = patch_with_two_halves("fixed-source");
+    league(&patch, "qualifier", 3, &["base-fc", "a"], None);
+    set_selector(
+        &patch,
+        "opening",
+        serde_json::json!({
+            "kind":"championsOf","sourceCompetition":"qualifier","count":2
+        }),
+    );
+    let result = validate(&patch, &[]);
+    let printed = stdout(&result);
+    assert!(!result.status.success(), "{printed}");
+    assert_eq!(
+        printed.matches("duplicateTierPriority").count(),
+        2,
+        "{printed}"
+    );
+}
+
+/// Given north initially selects the opening clubs, when stronger base clubs take
+/// their places, then north and south can feed the same division at equal priority.
+#[test]
+fn a_base_can_turn_a_selected_feeders_internal_place_into_an_external_one() {
+    let patch = patch_with_two_halves("selected-feeder");
+    select_two(&patch, "north");
+    let base = stronger_clubs("new-north");
+    let result = validate(&patch, &[&base]);
+    let printed = stdout(&result);
+    assert!(result.status.success(), "{printed}");
+    assert!(!printed.contains("patchClubRefsUnverified"), "{printed}");
+}
+
+/// Given north selects the opening clubs, when the patch is the entire career world,
+/// then its internal place cannot excuse either league's priority.
+#[test]
+fn starting_a_patch_alone_rechecks_the_selected_feeders_priority() {
+    let patch = patch_with_two_halves("selected-feeder-alone");
+    select_two(&patch, "north");
+    let (_, errors) = ofm_core::generator::load_world_package_as_world(&patch);
+    assert_eq!(errors.len(), 2, "{errors:?}");
+    assert!(
+        errors
+            .iter()
+            .all(|error| error.code == "be.error.competitionDef.duplicateTierPriority"),
+        "{errors:?}"
+    );
 }
 
 fn selected_half_patch(name: &str, closing: &[&str]) -> PathBuf {
@@ -451,7 +545,18 @@ fn the_merged_selector_decides_whether_a_club_is_shared() {
     assert!(alone.status.success(), "{}", stdout(&alone));
     assert!(stdout(&alone).contains("be.warning.package.sharedClub"));
 
-    let base = scratch("stronger-clubs");
+    let base = stronger_clubs("stronger-clubs");
+    let merged = validate(&patch, &[&base]);
+    assert!(merged.status.success(), "{}", stdout(&merged));
+    assert!(
+        !stdout(&merged).contains("be.warning.package.sharedClub"),
+        "{}",
+        stdout(&merged)
+    );
+}
+
+fn stronger_clubs(name: &str) -> PathBuf {
+    let base = scratch(name);
     write(&base, "package.json", BASE_MANIFEST);
     let teams = ["first", "second"].map(|id| {
         serde_json::json!({
@@ -464,13 +569,7 @@ fn the_merged_selector_decides_whether_a_club_is_shared() {
         "teams.json",
         &serde_json::json!({"schema":"team","items":teams}).to_string(),
     );
-    let merged = validate(&patch, &[&base]);
-    assert!(merged.status.success(), "{}", stdout(&merged));
-    assert!(
-        !stdout(&merged).contains("be.warning.package.sharedClub"),
-        "{}",
-        stdout(&merged)
-    );
+    base
 }
 
 /// Given two leagues share a club but feed different divisions, when the author validates,
