@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { invoke } from "@tauri-apps/api/core";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import RoundDigestScreen from "./RoundDigestScreen";
 import type { GameStateData } from "../../store/gameStore";
@@ -110,6 +111,7 @@ function makeSnapshot(): MatchSnapshot {
 
 function makeGameState(): GameStateData {
   return {
+    career_token: 7,
     clock: { current_date: "2026-08-10", start_date: "2026-08-01" },
     manager: {
       id: "mgr1",
@@ -322,6 +324,12 @@ const defaultProps = {
   onPressConference: vi.fn(),
   onFinish: vi.fn(),
 };
+
+const mockedInvoke = vi.mocked(invoke);
+
+beforeEach(() => {
+  mockedInvoke.mockReset();
+});
 
 describe("RoundDigestScreen", () => {
   it("renders the matchday heading and league name for a league fixture", () => {
@@ -621,61 +629,203 @@ describe("RoundDigestScreen", () => {
     expect(onFinish).toHaveBeenCalledOnce();
   });
 
-  const gameStateWithReport = (): GameStateData => {
-    return {
-      ...makeGameState(),
-      league: {
-        ...makeGameState().league!,
-        fixtures: [
-          {
-            id: "fix2",
-            competition: "League" as const,
-            home_team_id: "team3",
-            away_team_id: "team2",
-            date: "2026-08-10",
-            status: "Completed" as const,
-            result: {
-              home_goals: 3,
-              away_goals: 0,
-              home_scorers: [],
-              away_scorers: [],
-              report: {
-                events: [],
-                home_stats: {
-                  possession_pct: 60,
-                  shots: 10,
-                  shots_on_target: 5,
-                  fouls: 8,
-                  corners: 4,
-                  yellow_cards: 1,
-                },
-                away_stats: {
-                  possession_pct: 40,
-                  shots: 5,
-                  shots_on_target: 2,
-                  fouls: 12,
-                  corners: 2,
-                  yellow_cards: 2,
-                },
-              },
-            },
-            round: 1,
-            matchday: 1,
-          },
-        ],
-      },
-    } as unknown as GameStateData;
+  /** The report of the round's other match: the store holds that match without it. */
+  const report = {
+    total_minutes: 90,
+    events: [
+      { minute: 12, event_type: "Goal", side: "Home", player_id: "p9", secondary_player_id: null },
+    ],
+    home_stats: {
+      possession_pct: 60,
+      shots: 10,
+      shots_on_target: 5,
+      fouls: 8,
+      corners: 4,
+      yellow_cards: 1,
+      red_cards: 0,
+    },
+    away_stats: {
+      possession_pct: 40,
+      shots: 5,
+      shots_on_target: 2,
+      fouls: 12,
+      corners: 2,
+      yellow_cards: 2,
+      red_cards: 0,
+    },
   };
+  const reportSummary = "60-40 match.possession • 15 match.shots • 3 match.yellowCards";
 
-  it("opens and closes the other-match details modal", () => {
-    const gameState = gameStateWithReport();
+  /**
+   * Given a league round whose other match the store holds without its report
+   * When the digest is shown
+   * Then the report is read from the career on screen, by the league's id and the match's, and the
+   *      card shows its statistics.
+   */
+  it("shows the statistics of the round's other match", async () => {
+    mockedInvoke.mockResolvedValue(report);
 
-    render(<RoundDigestScreen {...defaultProps} gameState={gameState} />);
+    render(<RoundDigestScreen {...defaultProps} />);
 
-    fireEvent.click(screen.getByText("match.viewDetails"));
+    expect(await screen.findByText(reportSummary)).toBeInTheDocument();
+    expect(mockedInvoke.mock.calls).toEqual([
+      ["get_match_report", { careerToken: 7, competitionId: "league1", fixtureId: "fix2" }],
+    ]);
+  });
+
+  /**
+   * Given a cup tie with another tie of the round played the same day, in a competition that is not
+   *       the league
+   * When the digest is shown
+   * Then the other tie's report is read from the cup.
+   */
+  it("shows the statistics of another tie of the user's cup round", async () => {
+    const base = makeGameState();
+    const own = { ...defaultProps.currentFixture, id: "tie-own", competition: "Cup" as const };
+    const other = playedBeside(own, "tie-other");
+    mockedInvoke.mockResolvedValue(report);
+
+    render(
+      <RoundDigestScreen
+        {...defaultProps}
+        roundSummary={null}
+        currentFixture={own}
+        gameState={{
+          ...base,
+          competitions: [{ ...base.league!, id: "cup", fixtures: [own, other] }],
+        }}
+      />,
+    );
+
+    expect(await screen.findByText(reportSummary)).toBeInTheDocument();
+    expect(mockedInvoke.mock.calls).toEqual([
+      ["get_match_report", { careerToken: 7, competitionId: "cup", fixtureId: "tie-other" }],
+    ]);
+  });
+
+  /**
+   * Given a friendly-cup match on a day the league also played, where another match of the cup and
+   *       one of the league round carry the same id
+   * When the digest is shown and the cup match's details are opened
+   * Then each card shows its own match's statistics, and the details are the cup match's.
+   */
+  it("tells two matches with one id apart by their competition", async () => {
+    const base = makeGameState();
+    const own = {
+      ...defaultProps.currentFixture,
+      id: "friendly-cup-own",
+      competition: "FriendlyCup" as const,
+      competitive: false,
+    };
+    const sharesTheLeagueMatchsId = playedBeside(own, "fix2");
+    mockedInvoke.mockImplementation(async (_command, args) =>
+      (args as { competitionId: string }).competitionId === "league1"
+        ? report
+        : { ...report, home_stats: { ...report.home_stats, shots: 30 } },
+    );
+
+    render(
+      <RoundDigestScreen
+        {...defaultProps}
+        currentFixture={own}
+        gameState={{
+          ...base,
+          competitions: [
+            { ...base.league!, id: "friendly-cup", fixtures: [own, sharesTheLeagueMatchsId] },
+          ],
+        }}
+      />,
+    );
+
+    const cupStatistics = await screen.findByText(/35 match\.shots/);
+    expect(screen.getByText(reportSummary)).toBeInTheDocument();
+
+    const cupCard = cupStatistics.parentElement as HTMLElement;
+    fireEvent.click(within(cupCard).getByRole("button", { name: "match.viewDetails" }));
+
+    const details = within(screen.getByRole("dialog"));
+    expect(details.getByText("Gamma FC 4 – 0 Beta FC")).toBeInTheDocument();
+    expect(details.getByText("match.shots: 30 – 5")).toBeInTheDocument();
+  });
+
+  /**
+   * Given a cup tie the backend's cup summary lists, with another tie of the round played the same
+   *       day
+   * When the digest is shown
+   * Then the other tie is a row of that summary, and its report, which no card shows, is not read.
+   */
+  it("reads no report for a tie the cup summary already lists", async () => {
+    const base = makeGameState();
+    const own = { ...defaultProps.currentFixture, id: "tie-own", competition: "Cup" as const };
+    const other = playedBeside(own, "tie-other");
+    mockedInvoke.mockResolvedValue(report);
+
+    render(
+      <RoundDigestScreen
+        {...defaultProps}
+        roundSummary={null}
+        currentFixture={own}
+        gameState={{
+          ...base,
+          competitions: [{ ...base.league!, id: "cup", fixtures: [own, other] }],
+        }}
+        cupRoundSummaries={[
+          {
+            competition_id: "cup",
+            competition_name: "National Cup",
+            round_name: null,
+            is_complete: true,
+            pending_fixture_count: 0,
+            results: [own, other].map((tie) => ({
+              fixture_id: tie.id,
+              home_team_id: tie.home_team_id,
+              home_team_name: tie.home_team_id === "team1" ? "Alpha FC" : "Gamma FC",
+              away_team_id: tie.away_team_id,
+              away_team_name: "Beta FC",
+              home_goals: tie.result.home_goals,
+              away_goals: tie.result.away_goals,
+              home_penalties: null,
+              away_penalties: null,
+              advancing_team_id: null,
+              advancing_team_name: null,
+            })),
+          },
+        ]}
+      />,
+    );
+    await act(async () => undefined);
+
+    expect(screen.getByText("Gamma FC 4 – 0 Beta FC")).toBeInTheDocument();
+    expect(mockedInvoke).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Given a round whose other match's report cannot be read
+   * When the digest is shown
+   * Then the match keeps its score, with no statistics and no details to open.
+   */
+  it("lists the other match without statistics when its report cannot be read", async () => {
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    mockedInvoke.mockRejectedValue("be.error.liveMatch.fixtureNotFound");
+
+    render(<RoundDigestScreen {...defaultProps} />);
+    await act(async () => undefined);
+
+    expect(screen.getByText(/3 – 0/)).toBeInTheDocument();
+    expect(screen.queryByText("match.viewDetails")).not.toBeInTheDocument();
+    expect(screen.queryByText(/match\.possession/)).not.toBeInTheDocument();
+    warned.mockRestore();
+  });
+
+  it("opens and closes the other-match details modal", async () => {
+    mockedInvoke.mockResolvedValue(report);
+    render(<RoundDigestScreen {...defaultProps} />);
+
+    fireEvent.click(await screen.findByText("match.viewDetails"));
 
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(screen.getByText("match.matchDetails")).toBeInTheDocument();
+    expect(screen.getByText("12'")).toBeInTheDocument();
 
     fireEvent.click(screen.getByText("common.close"));
 
@@ -687,9 +837,10 @@ describe("RoundDigestScreen", () => {
    * When the player presses Escape
    * Then it closes and focus returns to the button that opened it.
    */
-  it("closes the other-match details on Escape and gives focus back", () => {
-    render(<RoundDigestScreen {...defaultProps} gameState={gameStateWithReport()} />);
-    const opener = screen.getByText("match.viewDetails");
+  it("closes the other-match details on Escape and gives focus back", async () => {
+    mockedInvoke.mockResolvedValue(report);
+    render(<RoundDigestScreen {...defaultProps} />);
+    const opener = await screen.findByText("match.viewDetails");
     opener.focus();
     fireEvent.click(opener);
     expect(screen.getByRole("dialog", { name: "match.matchDetails" })).toHaveFocus();
