@@ -6,6 +6,7 @@ import { useHeldPlayersPage } from "../../hooks/useHeldPlayersPage";
 import type { PlayerSortKey } from "../../services/playersService";
 import type { GameStateData, PlayerSelectionOptions } from "../../store/gameStore";
 import { Select, ViewSwitch } from "../ui";
+import PlayerListAlert from "./PlayerListAlert";
 import PlayerListFilters from "./PlayerListFilters";
 import PlayersCardsView from "./PlayersCardsView";
 import PlayersDealModals from "./PlayersDealModals";
@@ -94,16 +95,18 @@ export default function PlayersListTab({
         }
       />
 
-      <p className="mb-3 font-heading text-caption font-medium text-fg-subtle">
-        <Filter className="w-3.5 h-3.5 inline mr-1 -mt-0.5" />
-        {t("players.nPlayersFound", { count: total })}
-      </p>
+      {slice && !fetchError && (
+        <p className="mb-3 font-heading text-caption font-medium text-fg-subtle">
+          <Filter className="w-3.5 h-3.5 inline mr-1 -mt-0.5" />
+          {t("players.nPlayersFound", { count: total })}
+        </p>
+      )}
 
-      {fetchError ? <ListAlert message={fetchError} /> : null}
+      {fetchError ? <PlayerListAlert message={fetchError} onRetry={refetchSlice} /> : null}
 
-      {scoutError ? <ListAlert message={scoutError} /> : null}
+      {scoutError ? <PlayerListAlert message={scoutError} /> : null}
 
-      {listingError ? <ListAlert message={listingError} /> : null}
+      {listingError ? <PlayerListAlert message={listingError} /> : null}
 
       {view === "cards" ? (
         <PlayersCardsView
@@ -116,17 +119,5 @@ export default function PlayersListTab({
       )}
       <PlayersDealModals teams={gameState.teams} bidFlow={bidFlow} contractFlow={contractFlow} />
     </div>
-  );
-}
-
-/** A failure above the list: a sentence on the danger tint, so it is read as a warning in both themes. */
-function ListAlert({ message }: { message: string }) {
-  return (
-    <p
-      role="alert"
-      className="mb-3 rounded-lg border border-line bg-danger-tint px-4 py-2 text-body font-medium text-danger"
-    >
-      {message}
-    </p>
   );
 }
