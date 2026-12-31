@@ -289,7 +289,7 @@ export function FormationPitch({
               aria-describedby={descriptionId}
               onFocus={() => focusToken(p.id)}
               onBlur={blurToken}
-              className={`${sharedClass} rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-300/70 ${isQueuedOff ? "opacity-50" : ""}`}
+              className={`${sharedClass} rounded-xl focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent-300/70 ${isQueuedOff ? "opacity-50" : ""}`}
               style={sharedStyle}
               onClick={() => {
                 if (!isQueuedOff) onPlayerClick(p.id);
