@@ -1,3 +1,4 @@
+use domain::date::Day;
 use log::info;
 
 use ofm_core::contracts::{contract_warning_stage, has_let_expire_intent};
@@ -251,7 +252,7 @@ fn urgent_unread_messages_blocker(game: &Game) -> Option<serde_json::Value> {
 fn key_contract_risk_blocker(
     roster: &[&domain::player::Player],
     effective_healthy_xi_ids: &[String],
-    current_date: chrono::NaiveDate,
+    current_date: Day,
 ) -> Option<serde_json::Value> {
     let effective_xi_id_set: std::collections::HashSet<&str> = effective_healthy_xi_ids
         .iter()
@@ -274,7 +275,7 @@ fn key_contract_risk_blocker(
         .take(3)
         .filter(|player| {
             !has_let_expire_intent(player)
-                && contract_warning_stage(player.contract_end(), current_date.into()).is_some()
+                && contract_warning_stage(player.contract_end(), current_date).is_some()
         })
         .map(|player| player.match_name.as_str())
         .collect();
@@ -296,14 +297,14 @@ fn key_contract_risk_blocker(
 fn contract_wage_risk_blocker(
     team: &domain::team::Team,
     roster: &[&domain::player::Player],
-    current_date: chrono::NaiveDate,
+    current_date: Day,
 ) -> Option<serde_json::Value> {
     let at_risk_wages: u32 = roster
         .iter()
         .copied()
         .filter(|player| {
             !has_let_expire_intent(player)
-                && contract_warning_stage(player.contract_end(), current_date.into()).is_some()
+                && contract_warning_stage(player.contract_end(), current_date).is_some()
         })
         .map(|player| player.wage())
         .sum();
@@ -347,7 +348,7 @@ pub fn compute_blocking_actions(game: &Game) -> Vec<serde_json::Value> {
         }
     };
     let saved_xi_ids = &team.starting_xi_ids;
-    let current_date = game.clock.current_date.date_naive();
+    let current_date = game.clock.today();
     let effective_healthy_xi_ids =
         build_effective_healthy_starting_xi_ids(saved_xi_ids, &roster, &team_slots(team));
 
@@ -389,7 +390,7 @@ pub fn compute_blocking_actions(game: &Game) -> Vec<serde_json::Value> {
 
     info!(
         "[cmd] compute_blocking_actions: date={}, team={}, roster={}, xi={}, blockers={:?}",
-        game.clock.current_date.format("%Y-%m-%d"),
+        current_date.to_iso(),
         team.id,
         roster.len(),
         effective_healthy_xi_ids.len(),
@@ -402,7 +403,7 @@ pub fn compute_blocking_actions(game: &Game) -> Vec<serde_json::Value> {
 #[cfg(test)]
 mod tests {
     use super::{compute_blocking_actions, stopping_blockers, INFORMATIONAL_SEVERITY};
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::manager::Manager;
     use domain::message::{InboxMessage, MessagePriority};
     use domain::team::Team;
@@ -421,7 +422,7 @@ mod tests {
     /// Then the first lists both kinds, and the second keeps every real blocker and drops the mail.
     #[test]
     fn stopping_blockers_keep_every_real_blocker_and_drop_the_informational_ones() {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2026, 8, 1).unwrap().noon());
         let mut manager = Manager::new(
             "m".to_string(),
             "A".to_string(),

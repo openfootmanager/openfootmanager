@@ -76,7 +76,7 @@ fn advance_day_in_mode(
     mode: &str,
     captures: &mut Vec<domain::stats::StatsState>,
 ) -> Result<AdvancedDay, String> {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     // Before anything is played, so a round drawn by today's results is known to be new.
     ofm_core::turn::begin_day(game);
     let round_context = ofm_core::matchday::user_league_round_context(game);
@@ -265,7 +265,7 @@ fn advanced_day_response(
 #[cfg(test)]
 mod tests {
     use super::advance_time_with_mode;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League};
     use domain::manager::Manager;
     use domain::player::Player;
@@ -305,7 +305,7 @@ mod tests {
             "England".to_string(),
         );
         manager.hire("eng-00".to_string());
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2036, 5, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2036, 5, 1).unwrap().noon());
         let mut game = Game::new(clock, manager, vec![], vec![], vec![], vec![]);
         game.competitions = competitions;
         game.league = mirror;
@@ -356,7 +356,7 @@ mod tests {
         let (today, status) = state
             .get_game(|game| {
                 (
-                    game.clock.current_date.date_naive().to_string(),
+                    game.clock.today().to_iso(),
                     game.competitions[0].fixtures[0].status.clone(),
                 )
             })
@@ -599,7 +599,7 @@ mod tests {
                     .filter_map(|message| message.subject_key.clone())
                     .collect();
                 (
-                    game.clock.current_date.date_naive().to_string(),
+                    game.clock.today().to_iso(),
                     result.map(|result| (result.home_goals, result.away_goals)),
                     mail,
                 )
