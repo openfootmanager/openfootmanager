@@ -20,7 +20,8 @@ use log::{debug, warn};
 
 use crate::edition_archive::archive_completed_edition;
 use crate::end_of_season::{
-    field_from_last_finished, is_cup_edition_finished, season_calendar::next_edition,
+    field_from_last_finished, is_cup_edition_finished, refresh_user_competition_scope,
+    season_calendar::next_edition,
 };
 use crate::game::Game;
 
@@ -74,6 +75,7 @@ pub(crate) fn renew_finished_cups(game: &mut Game, today: &str) -> usize {
     let today_start = day.midnight();
     let earliest_start = after_break.midnight();
     let mut renewed = 0;
+    let mut drew_a_new_field = false;
     for index in 0..game.competitions.len() {
         let cup = &game.competitions[index];
         if !is_renewed_by_the_day(cup)
@@ -96,6 +98,7 @@ pub(crate) fn renew_finished_cups(game: &mut Game, today: &str) -> usize {
         let cup = &mut game.competitions[index];
         if let Some(field) = next_field {
             cup.participant_ids = field;
+            drew_a_new_field = true;
         }
         debug!(
             "[cup-renewal] {} season {} finished on {today}; renewing as season {}",
@@ -111,6 +114,9 @@ pub(crate) fn renew_finished_cups(game: &mut Game, today: &str) -> usize {
             CompetitionFormat::LeagueTable => continue,
         }
         renewed += 1;
+    }
+    if drew_a_new_field {
+        refresh_user_competition_scope(game);
     }
     renewed
 }
@@ -401,6 +407,30 @@ mod tests {
         let mut field = game.competition_by_id(id).unwrap().participant_ids.clone();
         field.sort();
         field
+    }
+
+    /// Given a career that follows England's league only, and a user whose club has qualified for a
+    ///       continental cup
+    /// When the cup is drawn
+    /// Then the career follows the cup too, and the region it is played in.
+    #[test]
+    fn the_users_club_follows_a_continental_cup_it_is_drawn_into() {
+        let mut league = division_in_play("eng", &six_clubs("eng"));
+        for fixture in &mut league.fixtures {
+            fixture.status = FixtureStatus::Completed;
+        }
+        let mut continental = continental_cup("champions", 0, 1);
+        continental.required_region_ids = vec!["everywhere".into()];
+        let mut game = game_with(vec![continental, league]);
+        game.manager.team_id = Some("eng-6".into());
+        game.active_competition_ids = vec!["eng".into()];
+        game.active_region_ids = vec!["england".into()];
+
+        assert_eq!(renew_finished_cups(&mut game, "2034-08-04"), 1);
+
+        assert!(sorted_field(&game, "champions").contains(&"eng-6".to_string()));
+        assert_eq!(game.active_competition_ids, ["eng", "champions"]);
+        assert!(game.active_region_ids.contains(&"everywhere".to_string()));
     }
 
     /// Given a club already drawn into the Europa Cup that then wins its national cup
