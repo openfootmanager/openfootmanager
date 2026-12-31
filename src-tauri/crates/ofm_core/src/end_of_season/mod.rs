@@ -419,14 +419,14 @@ pub fn backfill_last_season_rollover(game: &mut Game) -> bool {
 
 /// Record the season, settle the squads and renew completed competitions.
 pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
-    // Before any competition is regenerated: a home fixture played since the last Monday is paid
-    // now, while it is still in the calendar, and the Monday after the rollover pays nothing twice.
+    // Pay home fixtures since Monday while they are still on the calendar, once per fixture.
     crate::finances::gate::settle_gate_income(game, game.clock.current_date.date_naive());
 
     let Some((report, awards_article)) = season_report::prepare(game) else {
         return EndOfSeasonSummary::default();
     };
     let season = report.summary.season;
+    let shows_a_league = report.shows_a_league;
 
     league_awards::record_finished_leagues(game);
     let prizes = club_records::record_results_and_pay_prizes(
@@ -441,37 +441,23 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     staff_market::renew_candidates(game, season);
 
     board::review_user_manager(game, &report);
-    season_report::publish_awards(game, report.shows_a_league, awards_article);
+    season_report::publish_awards(game, shows_a_league, awards_article);
     board::close_forecasts_and_renew_budgets(game, season);
 
     let next_season = competitions::renew(game, season, &report.last_fixture_date);
     // After the competitions move on, so the warning is keyed to the season a load reads (#1555).
     crate::squad_floor::warn_users_club_after_the_rollover(game);
 
-    // The preview is of the user's division as the new season has it, after promotion and
-    // relegation (#1179).
-    if report.shows_a_league {
+    // Promotion and relegation can change which division the preview covers (#1179).
+    if shows_a_league {
         season_preview::publish(game);
     }
 
     season_letter::send_board_letters(game, &report, &prizes);
-    season_letter::send_schedule(
-        game,
-        next_season,
-        report.shows_a_league,
-        report.last_fixture_date,
-    );
+    season_letter::send_schedule(game, next_season, shows_a_league, report.last_fixture_date);
     crate::season_context::refresh_game_context(game);
 
-    // A manager with no league of his own is shown no summary of the one the rollover finished on.
-    if report.shows_a_league {
-        report.summary
-    } else {
-        EndOfSeasonSummary {
-            season,
-            ..EndOfSeasonSummary::default()
-        }
-    }
+    season_report::summary_for_user(report.summary, shows_a_league)
 }
 
 /// Roll a finished season over: the one sequence behind the player's "advance

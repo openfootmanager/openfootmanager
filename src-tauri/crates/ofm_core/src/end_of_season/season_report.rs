@@ -124,3 +124,18 @@ pub(super) fn publish_awards(
         game.news.extend(awards_article);
     }
 }
+
+// A manager who follows no league should not see the results of the fallback division.
+pub(super) fn summary_for_user(
+    summary: EndOfSeasonSummary,
+    shows_a_league: bool,
+) -> EndOfSeasonSummary {
+    if shows_a_league {
+        summary
+    } else {
+        EndOfSeasonSummary {
+            season: summary.season,
+            ..EndOfSeasonSummary::default()
+        }
+    }
+}
