@@ -1,7 +1,6 @@
 import type { ContractRiskLevel } from "../../lib/contractUtils";
 import { useContractRiskLevels } from "../../hooks/useContractWarningStages";
 import { gameKnowledgeRevision } from "../../lib/playerKnowledge";
-import PlayerListFilters from "../players/PlayerListFilters";
 import { useMemo, useState } from "react";
 import type {
   GameStateData,
@@ -9,8 +8,7 @@ import type {
   PlayerSelectionOptions,
   TeamData,
 } from "../../store/gameStore";
-import { Badge, Card, Select, ViewSwitch } from "../ui";
-import { Users } from "lucide-react";
+import { Card } from "../ui";
 import { getPlayerOvr } from "../../lib/helpers";
 import type { PlayerAttribute } from "../../lib/playerAttributes";
 import {
@@ -37,27 +35,23 @@ import {
   lineupReady,
   isPlayerOutOfPosition,
   startingXiIdsOf,
-  translatePositionAbbreviation,
 } from "./SquadTab.helpers";
-import { squadPageQuery, useSquadMatches } from "./useSquadMatches";
+import { useSquadMatches } from "./useSquadMatches";
 import { useFamiliarity } from "../../hooks/useFamiliarity";
 import { usePositionTable } from "../../hooks/usePositionGroups";
 import { useClubLineup } from "../../hooks/useTacticsLineupProjection";
-import { findTacticsPresetBySetup } from "../tactics/TacticsTab.helpers";
 import { squadRowMenuItems } from "./SquadRosterView.menu";
 import {
   DEFAULT_SQUAD_LIST_SORT_STATE,
-  isSquadQueryActive,
   nextSquadSort,
   sortByShownColumns,
-  SQUAD_FIT_STATUS_OPTIONS,
-  type FilterScope,
   type SquadListSortKey,
   type SquadListSortState,
   type SquadRosterFilterControl,
   useSquadRosterFilters,
 } from "./SquadRosterView.state";
-import { SquadColumnsButton } from "./SquadColumnsButton";
+import { SquadCoverage } from "./SquadRosterView.coverage";
+import { SquadFilterBar } from "./SquadRosterView.filters";
 import { SquadRosterTable } from "./SquadRosterTable";
 import { useSquadColumns } from "./useSquadColumns";
 import { useListView } from "../../hooks/useListView";
@@ -107,8 +101,8 @@ export default function SquadRosterView({
   const { t, i18n } = useTranslation();
   const [view, setView] = useListView();
   const [attributeColumns, setAttributeColumns] = useSquadColumns();
-  const { query, statusFilter, patchQuery, setStatusFilter, clearFilters } =
-    useSquadRosterFilters(filterControl);
+  const filters = useSquadRosterFilters(filterControl);
+  const { query, statusFilter } = filters;
   const [localSortState, setLocalSortState] = useState<SquadListSortState>(
     DEFAULT_SQUAD_LIST_SORT_STATE,
   );
@@ -145,8 +139,6 @@ export default function SquadRosterView({
   // display reads this pool; a lineup action keeps the strict `available`.
   const drawable = roster.filter((player) => !isRuledOutOfMatchDay(player));
   const formation = team.formation || "4-4-2";
-  const activePlayStyle = team.play_style || "Balanced";
-  const currentPreset = findTacticsPresetBySetup(formation, activePlayStyle);
   const startingXiIds = useMemo(
     () => startingXiIdsOf(backendLineup, formation, team.starting_xi_ids || [], drawable),
     [drawable, team.starting_xi_ids, formation, backendLineup],
@@ -292,7 +284,6 @@ export default function SquadRosterView({
     xiIds,
   ]);
 
-  const hasActiveFilters = isSquadQueryActive(query) || statusFilter !== "all";
   const starterCount = startingXiIds.filter((id) => id !== EMPTY_XI_SLOT).length;
   const benchCount = Math.max(roster.length - starterCount, 0);
   const naturalFitCount = roster.filter((player) => getTacticalFit(player) === "natural").length;
@@ -401,156 +392,35 @@ export default function SquadRosterView({
 
   return (
     <div className="flex flex-col gap-4">
-      <Card>
-        <div className="p-4 flex flex-wrap items-start gap-3">
-          <div className="min-w-0 flex-1">
-            <PlayerListFilters
-              query={squadPageQuery(query)}
-              onChange={patchQuery}
-              statusOptions={[]}
-              trailing={
-                <>
-                  <Select
-                    value={statusFilter}
-                    onChange={(event) => setStatusFilter(event.target.value as FilterScope)}
-                    aria-label={t("common.status")}
-                  >
-                    <option value="all">{t("common.allPlayers")}</option>
-                    <option value="xi">{t("preMatch.startingXI")}</option>
-                    <option value="bench">{t("preMatch.substitutes")}</option>
-                    {/* Keep a retained fit choice visible while grading is unavailable. */}
-                    {SQUAD_FIT_STATUS_OPTIONS.filter(
-                      ([value]) => canGradeLineup || value === statusFilter,
-                    ).map(([value, label]) => (
-                      <option key={value} value={value} disabled={!canGradeLineup}>
-                        {t(label)}
-                      </option>
-                    ))}
-                    <option value="injured">{t("common.injured")}</option>
-                  </Select>
-                  <button
-                    type="button"
-                    onClick={clearFilters}
-                    disabled={!hasActiveFilters}
-                    className={`px-3 py-2 rounded-lg text-xs font-heading font-bold uppercase tracking-wider transition-all focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-focus ${
-                      hasActiveFilters
-                        ? "bg-sunken text-fg-muted hover:bg-hover hover:text-fg"
-                        : "bg-sunken text-fg-subtle cursor-not-allowed"
-                    }`}
-                  >
-                    {t("common.clear")}
-                  </button>
-                </>
-              }
-            />
-            {matches.error ? (
-              <p role="alert" className="text-caption text-danger">
-                {matches.error}
-              </p>
-            ) : null}
-          </div>
-          <div className="flex items-center gap-3">
-            {view === "table" ? (
-              <SquadColumnsButton chosen={attributeColumns} onChange={chooseColumns} />
-            ) : null}
-            <ViewSwitch value={view} onChange={setView} />
-          </div>
-        </div>
-        <div className="px-4 pb-4 flex flex-wrap gap-2">
-          <Badge variant="primary" size="sm">
-            {starterCount} {t("squad.starter")}
-          </Badge>
-          <Badge variant="neutral" size="sm">
-            {benchCount} {t("squad.benchOption")}
-          </Badge>
-          {canGradeLineup ? (
-            <Badge variant="success" size="sm">
-              {naturalFitCount} {t("squad.naturalFit")}
-            </Badge>
-          ) : null}
-          {/* Coverage counts natural starters by the backend's grade: nothing is claimed before it. */}
-          {canGradeLineup ? (
-            <Badge variant={thinCoverageCount > 0 ? "accent" : "success"} size="sm">
-              {thinCoverageCount} {t("squad.needsCover")}
-            </Badge>
-          ) : null}
-          {canGradeLineup ? (
-            <Badge variant={outOfPositionCount > 0 ? "danger" : "success"} size="sm">
-              {outOfPositionCount} {t("squad.outOfPosition")}
-            </Badge>
-          ) : null}
-          <Badge variant={injuredCount > 0 ? "danger" : "neutral"} size="sm">
-            {injuredCount} {t("common.injured")}
-          </Badge>
-          <Badge variant="primary" size="sm">
-            {filteredRoster.length} {t("squad.playersLabel")}
-          </Badge>
-        </div>
-        {/* Why the lineup actions are disabled, so they are not silent. */}
-        {canGradeLineup ? null : (
-          <p role="status" className="px-4 pb-4 text-caption text-fg-muted">
-            {t("common.lineupLoading")}
-          </p>
-        )}
-      </Card>
+      <SquadFilterBar
+        filters={filters}
+        searchError={matches.error}
+        canGradeLineup={canGradeLineup}
+        counts={{
+          starterCount,
+          benchCount,
+          naturalFitCount,
+          thinCoverageCount,
+          outOfPositionCount,
+          injuredCount,
+        }}
+        shown={filteredRoster.length}
+        view={view}
+        setView={setView}
+        attributeColumns={attributeColumns}
+        chooseColumns={chooseColumns}
+      />
 
       <Card>
-        <div className="p-4 border-b border-gray-100 dark:border-navy-600 bg-linear-to-r from-navy-700 to-navy-800 rounded-t-xl">
-          <h3 className="text-sm font-heading font-bold text-white uppercase tracking-wide flex items-center gap-2">
-            <Users className="w-4 h-4 text-accent-400" />
-            {t("squad.title", { team: team.name })}
-          </h3>
-          <p className="text-xs text-gray-400 mt-0.5">
-            {filteredRoster.length} / {roster.length} {t("squad.playersLabel")}
-          </p>
-          <p className="text-xs text-gray-400 mt-1">
-            {t("squad.currentPlan")}: {formation} /{" "}
-            {currentPreset
-              ? t(`tactics.presetNames.${currentPreset.id}`, currentPreset.id)
-              : t(`common.playStyles.${activePlayStyle}`, activePlayStyle)}
-          </p>
-          {canGradeLineup ? (
-            <div className="mt-3 flex flex-col gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-heading font-bold uppercase tracking-wider text-gray-300">
-                  {t("squad.coverageTitle")}
-                </span>
-                <Badge variant={thinCoverageCount > 0 ? "danger" : "success"} size="sm">
-                  {thinCoverageCount > 0
-                    ? t("squad.coverageNeedsAttention", {
-                        count: thinCoverageCount,
-                      })
-                    : t("squad.coverageStable")}
-                </Badge>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {roleCoverage.map((coverage) => (
-                  <Badge
-                    key={coverage.role}
-                    variant={
-                      coverage.status === "covered"
-                        ? "success"
-                        : coverage.status === "thin"
-                          ? "accent"
-                          : "danger"
-                    }
-                    size="sm"
-                    className="gap-1"
-                  >
-                    <span>{translatePositionAbbreviation(t, coverage.role)}</span>
-                    <span>
-                      {t("squad.coverageBadge", {
-                        starters: coverage.naturalStarters,
-                        required: coverage.requiredSlots,
-                        bench: coverage.benchOptions,
-                      })}
-                    </span>
-                  </Badge>
-                ))}
-              </div>
-            </div>
-          ) : null}
-        </div>
+        <SquadCoverage
+          teamName={team.name}
+          formation={formation}
+          activePlayStyle={team.play_style || "Balanced"}
+          shown={filteredRoster.length}
+          total={roster.length}
+          roleCoverage={canGradeLineup ? roleCoverage : null}
+          thinCoverageCount={thinCoverageCount}
+        />
         {view === "cards" ? (
           <SquadCardsView {...list} kit={team.colors} />
         ) : (
