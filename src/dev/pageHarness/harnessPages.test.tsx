@@ -1,4 +1,4 @@
-import { act, fireEvent, within } from "@testing-library/react";
+import { act, fireEvent, waitFor, within } from "@testing-library/react";
 import { clearMocks } from "@tauri-apps/api/mocks";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -19,6 +19,9 @@ import { mountPageHarness } from "./mount";
 
 /** Long enough for the dashboard and the page to ask for everything they ask for on mount. */
 const SETTLE_MS = 500;
+
+/** For a wait on something named: as long as a slow machine may take, and no longer than needed. */
+const CONTENT_WAIT = { timeout: 10_000 };
 
 beforeAll(async () => {
   // jsdom has no matchMedia; ThemeProvider asks it for the system theme.
@@ -266,17 +269,21 @@ describe("the inbox's job offers", () => {
           offer,
         );
       });
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
-      });
-
       const view = within(root);
-      expect(view.getByRole("button", { name: /^Accept the position/ })).toBeEnabled();
-      const preview = view.queryByRole("region", { name: "What the board would ask of you" });
+      const preview = () => view.queryByRole("region", { name: "What the board would ask of you" });
+      await waitFor(
+        () => expect(window.__pageHarness?.calls).toContain("get_job_board_preview"),
+        CONTENT_WAIT,
+      );
       const shown = OFFER_SHOWS[offer];
-      if (shown === null) expect(preview).toBeNull();
-      else expect(preview).toHaveTextContent(shown);
-      expect(window.__pageHarness?.calls).toContain("get_job_board_preview");
+      if (shown === null) {
+        // Nothing to wait for: the answer is let through, and still draws nothing.
+        await act(async () => {});
+        expect(preview()).toBeNull();
+      } else {
+        await waitFor(() => expect(preview()).toHaveTextContent(shown), CONTENT_WAIT);
+      }
+      expect(view.getByRole("button", { name: /^Accept the position/ })).toBeEnabled();
       expect(window.__pageHarness?.unanswered).toEqual([]);
     },
     15_000,
