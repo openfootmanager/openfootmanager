@@ -18,8 +18,9 @@ use crate::driver::SeasonObserver;
 /// rating says little about the player he will be.
 pub const SENIOR_MIN_AGE: i32 = 21;
 
-/// The world's players on one day. Shares are fractions of senior players, except
-/// `youth_share` and `wonderkid_share`, which are fractions of all players.
+/// The world's players on one day. Shares are fractions of senior players, except the
+/// `club_senior_` shares, which are fractions of the senior players with a club, and `youth_share`
+/// and `wonderkid_share`, which are fractions of all players.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DistributionReport {
     pub players: usize,
@@ -27,6 +28,9 @@ pub struct DistributionReport {
     pub mean_senior_ovr: f64,
     pub senior_ovr_s_share: f64,
     pub senior_ovr_a_share: f64,
+    /// Free agents left out: what the clubs field, however many players wait without one.
+    pub club_senior_ovr_s_share: f64,
+    pub club_senior_ovr_a_share: f64,
     pub senior_ceiling_s_share: f64,
     pub senior_ceiling_a_share: f64,
     pub youth_share: f64,
@@ -46,6 +50,7 @@ fn distribution_of(players: &[Player], on: NaiveDate) -> DistributionReport {
     let mut seniors = 0usize;
     let mut ovr_sum = 0u64;
     let (mut ovr_s, mut ovr_a, mut ceiling_s, mut ceiling_a) = (0usize, 0usize, 0usize, 0usize);
+    let (mut club_seniors, mut club_ovr_s, mut club_ovr_a) = (0usize, 0usize, 0usize);
     let mut wonderkids = 0usize;
     for player in &players {
         let age = age_on_or_unknown(on, &player.date_of_birth);
@@ -57,9 +62,17 @@ fn distribution_of(players: &[Player], on: NaiveDate) -> DistributionReport {
         }
         seniors += 1;
         ovr_sum += u64::from(player.ovr);
+        let at_a_club = usize::from(player.team_id.is_some());
+        club_seniors += at_a_club;
         match player_tier(player.ovr) {
-            PlayerTier::S => ovr_s += 1,
-            PlayerTier::A => ovr_a += 1,
+            PlayerTier::S => {
+                ovr_s += 1;
+                club_ovr_s += at_a_club;
+            }
+            PlayerTier::A => {
+                ovr_a += 1;
+                club_ovr_a += at_a_club;
+            }
             PlayerTier::B | PlayerTier::Rest => {}
         }
         match player_tier(player.potential) {
@@ -85,6 +98,8 @@ fn distribution_of(players: &[Player], on: NaiveDate) -> DistributionReport {
         },
         senior_ovr_s_share: share(ovr_s, seniors),
         senior_ovr_a_share: share(ovr_a, seniors),
+        club_senior_ovr_s_share: share(club_ovr_s, club_seniors),
+        club_senior_ovr_a_share: share(club_ovr_a, club_seniors),
         senior_ceiling_s_share: share(ceiling_s, seniors),
         senior_ceiling_a_share: share(ceiling_a, seniors),
         youth_share: share(players.len() - seniors, players.len()),
@@ -169,6 +184,31 @@ mod tests {
         assert_eq!(report.seniors, 4);
         assert_eq!(report.senior_ovr_s_share, 0.25);
         assert_eq!(report.senior_ovr_a_share, 0.5);
+    }
+
+    /// Given a senior rated S and one rated 60 at a club, a senior rated A without one, and a youth
+    ///       rated A at a club,
+    /// When the world is reported,
+    /// Then half the club's seniors are S and none are A, while all seniors are a third each.
+    #[test]
+    fn the_club_shares_leave_out_free_agents_and_youths() {
+        let at_a_club = |mut player: Player| {
+            player.team_id = Some("club".to_string());
+            player
+        };
+        let players = [
+            at_a_club(player("1995-01-01", 83, 83)),
+            at_a_club(player("1995-01-01", 60, 60)),
+            player("1995-01-01", 78, 78),
+            at_a_club(player("2007-01-01", 78, 78)),
+        ];
+
+        let report = distribution_of(&players, on());
+
+        assert_eq!(report.club_senior_ovr_s_share, 0.5);
+        assert_eq!(report.club_senior_ovr_a_share, 0.0);
+        assert_eq!(report.senior_ovr_s_share, 1.0 / 3.0);
+        assert_eq!(report.senior_ovr_a_share, 1.0 / 3.0);
     }
 
     /// Given a senior with a 60 rating and an S ceiling, and a senior with an A rating and an A ceiling,
@@ -256,6 +296,7 @@ mod tests {
 
         assert_eq!(report.seniors, 0);
         assert_eq!(report.mean_senior_ovr, 0.0);
+        assert_eq!(report.club_senior_ovr_s_share, 0.0);
         assert_eq!(report.youth_share, 0.0);
     }
 
