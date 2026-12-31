@@ -87,6 +87,31 @@ pub(super) fn game_before_the_users_match() -> Game {
     game
 }
 
+/// Given a day on which the user's league and another both play
+/// When the day is processed in one sweep
+/// Then the legacy mirror is the user's league with the day's results, not the one played last, and
+///      no competition lost its place in the list
+#[test]
+fn a_day_of_several_competitions_leaves_the_users_league_in_the_mirror() {
+    let mut game = game_before_the_users_match();
+
+    ofm_core::turn::process_day(&mut game);
+
+    let ids: Vec<&str> = game
+        .competitions
+        .iter()
+        .map(|competition| competition.id.as_str())
+        .collect();
+    assert_eq!(ids, ["league1", "league2"]);
+    let mirror = game.league.as_ref().expect("the mirror is written again");
+    assert_eq!(mirror.id, "league1");
+    assert_eq!(mirror.fixtures[0].status, FixtureStatus::Completed);
+    assert_eq!(
+        serde_json::to_value(&mirror.standings).unwrap(),
+        serde_json::to_value(&game.competitions[0].standings).unwrap(),
+    );
+}
+
 #[test]
 fn playing_the_users_matchday_leaves_nothing_due_today_unplayed() {
     // The invariant the season harness asserts across a whole season, stated once here: after a day
@@ -284,7 +309,7 @@ fn a_competition_index_that_names_no_competition_is_refused() {
 /// mirror only — **when** the day is played with no competition named, **then** the match is played
 /// from the mirror.
 ///
-/// `None` is what `scheduled_user_fixture_index` answers for such a save: there is no competition to
+/// `None` is what `Game::scheduled_user_fixture_on` answers for such a save: there is no competition to
 /// name, and the mirror already holds the fixture. This used to be an index one past the end, which
 /// is why the out-of-range guard could not simply refuse everything beyond the list — the legacy
 /// case and a genuinely wrong index were the same value. Now they are different types of answer,

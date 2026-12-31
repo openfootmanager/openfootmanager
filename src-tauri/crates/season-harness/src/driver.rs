@@ -278,13 +278,16 @@ fn advance_one_day(
 ) -> Result<bool, HarnessError> {
     let fixture = match path {
         DayPath::Batch => None,
-        DayPath::UserMatchLive => users_fixture_today(game),
+        DayPath::UserMatchLive => {
+            let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+            game.scheduled_user_fixture_on(&today)
+        }
     };
     match fixture {
         Some((competition_index, fixture_index)) => {
             matchday::play_user_matchday_with_capture(
                 game,
-                Some(competition_index),
+                competition_index,
                 fixture_index,
                 &mut |stats| captured.push(stats),
             )
@@ -300,26 +303,6 @@ fn advance_one_day(
             Ok(false)
         }
     }
-}
-
-/// The competition and fixture index of the player's own match today, if any.
-fn users_fixture_today(game: &Game) -> Option<(usize, usize)> {
-    let team_id = game.manager.team_id.as_deref()?;
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
-    game.competitions
-        .iter()
-        .enumerate()
-        .find_map(|(competition_index, competition)| {
-            competition
-                .fixtures
-                .iter()
-                .position(|fixture| {
-                    fixture.date == today
-                        && fixture.status == FixtureStatus::Scheduled
-                        && (fixture.home_team_id == team_id || fixture.away_team_id == team_id)
-                })
-                .map(|fixture_index| (competition_index, fixture_index))
-        })
 }
 
 fn keep_employed(game: &mut Game) {
@@ -352,4 +335,39 @@ fn unfinished_competitions(game: &Game) -> Vec<String> {
             ))
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::worlds::WorldSpec;
+
+    /// Given a save from before the world had a list of competitions, its one league holding the
+    ///       user's match of the day
+    /// When the day is played on the live path
+    /// Then the user's match goes through it, as the game plays such a save
+    #[test]
+    fn a_legacy_saves_match_is_played_on_the_live_path() {
+        let mut game = WorldSpec::gate(1).build().expect("the world builds");
+        let club = game.manager.team_id.clone().expect("a club");
+        let league = game.league.clone().expect("the user's league");
+        let opening = league
+            .fixtures
+            .iter()
+            .filter(|fixture| fixture.home_team_id == club || fixture.away_team_id == club)
+            .filter(|fixture| fixture.status == FixtureStatus::Scheduled)
+            .map(|fixture| fixture.date.clone())
+            .min()
+            .expect("a match to play");
+        let opening = chrono::NaiveDate::parse_from_str(&opening, "%Y-%m-%d").expect("a date");
+        let wait = opening - game.clock.current_date.date_naive();
+        game.clock.advance_days(wait.num_days());
+        game.competitions.clear();
+        game.league = Some(league);
+
+        let played_live = advance_one_day(&mut game, DayPath::UserMatchLive, 1, 1, &mut Vec::new())
+            .expect("the day is played");
+
+        assert!(played_live);
+    }
 }

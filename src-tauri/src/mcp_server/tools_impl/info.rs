@@ -13,7 +13,7 @@ use crate::mcp_server::context::McpContext;
 use crate::mcp_server::tools_impl::helpers::{
     age_from_dob, format_position, require_game, require_league, serde_label, user_team,
 };
-use domain::league::{CompetitionType, Fixture, FixtureCompetition, FixtureStatus, League};
+use domain::league::{Fixture, FixtureStatus, League};
 use domain::player::PlayerAttributes;
 use ofm_core::game::Game;
 use ofm_core::player_knowledge::{player_knowledge, PlayerKnowledge};
@@ -1133,11 +1133,11 @@ mod competition_mirror_tests {
         assert_eq!(fixtures_from(&game).unwrap_err(), "be.error.noTeamAssigned");
     }
 
-    /// Given a career that follows only its league, and a competition outside that scope
+    /// Given a club with a cup tie tomorrow, in a cup the career does not follow
     /// When an agent asks for its fixtures
-    /// Then only the league's are listed, as on the schedule screen
+    /// Then the tie is listed with the league's match, as on the schedule screen: it is the club's
     #[test]
-    fn the_fixtures_leave_out_a_competition_the_screen_does_not_show() {
+    fn the_fixtures_name_a_cup_the_career_does_not_follow() {
         let mut game = game_with_cup_tomorrow();
         game.active_competition_ids = vec!["league1".to_string()];
 
@@ -1148,7 +1148,7 @@ mod competition_mirror_tests {
             .iter()
             .map(|row| row.competition.as_str())
             .collect();
-        assert_eq!(listed, ["First Division"]);
+        assert_eq!(listed, ["Cup", "First Division"]);
     }
 
     /// Given a cup tie between two other clubs
@@ -1166,30 +1166,17 @@ mod competition_mirror_tests {
     }
 
     /// Given a national side with the same ID as my club, when I list fixtures,
-    /// then only the club match has IDs for match_start.
+    /// then only the club match is listed.
     #[test]
-    fn a_national_team_match_gets_no_club_match_ids() {
-        for (kind, competition) in [
-            (
-                CompetitionType::InternationalNation,
-                FixtureCompetition::Cup,
-            ),
-            (
-                CompetitionType::Cup,
-                FixtureCompetition::InternationalNation,
-            ),
-        ] {
-            let mut game = game_with_cup_tomorrow();
-            game.competitions[1].kind = kind;
-            game.competitions[1].fixtures[0].competition = competition;
+    fn a_national_team_match_is_not_listed_as_the_clubs() {
+        let mut game = game_with_cup_tomorrow();
+        game.competitions[1].kind = CompetitionType::InternationalNation;
+        game.competitions[1].fixtures[0].competition = FixtureCompetition::InternationalNation;
 
-            let list = serde_json::to_value(fixtures_from(&game).unwrap()).unwrap();
+        let fixtures = fixtures_from(&game).expect("a club in a league");
 
-            for field in ["competition_id", "fixture_id"] {
-                assert!(list["upcoming"][0].get(field).is_none());
-                assert!(list["upcoming"][1][field].is_string());
-            }
-        }
+        assert_eq!(fixtures.upcoming.len(), 1);
+        assert_eq!(fixtures.upcoming[0].date, "2025-06-22");
     }
 
     /// Given a fixture marked InProgress, when I list fixtures, then it has no IDs for a new start.
@@ -1345,14 +1332,12 @@ fn fixtures_from(game: &Game) -> Result<Fixtures, String> {
 fn fixture_row(game: &Game, competition: &League, f: &Fixture) -> FixtureRow {
     // match_start resolves the holding competition first. A friendly can have a blank
     // competition_id of its own even though the league holds it.
-    let scheduled_club_match = f.status == FixtureStatus::Scheduled
-        && competition.kind != CompetitionType::InternationalNation
-        && f.competition != FixtureCompetition::InternationalNation;
+    let scheduled = f.status == FixtureStatus::Scheduled;
     FixtureRow {
         date: f.date.clone(),
         competition: backend_text::fixture_competition(game, competition, f),
-        competition_id: scheduled_club_match.then(|| competition.id.clone()),
-        fixture_id: scheduled_club_match.then(|| f.id.clone()),
+        competition_id: scheduled.then(|| competition.id.clone()),
+        fixture_id: scheduled.then(|| f.id.clone()),
         score: f
             .result
             .as_ref()

@@ -270,7 +270,7 @@ list of problems. Nothing loads half-broken.
 | `scope` | `string` | Yes | `Domestic`, `Regional`, `Continental`, or `International`. |
 | `countryId` | `string` | No | Country code. Competitions sharing a `countryId` form a promotion/relegation pyramid, ordered by `priority` (lower = higher division). Adjacent tiers swap by default. A domestic league that is the primary `PositionRange` berth target is filled from its feeders instead, and is not chained into the linear ladder. Two or more feeders sharing one target also leave the ladder as a set, so a tier below them needs its own berths into the groups to have a promotion path; a sole feeder keeps its ladder edge. A tier tied with a berth target or a sibling feeder also skips automatic swaps. |
 | `regionId` | `string` | No | Region id this competition belongs to. |
-| `requiredRegionIds` | `string[]` | No | Regions that must be active for this competition to be simulated. |
+| `requiredRegionIds` | `string[]` | No | Regions that must be followed for this competition to be followed. |
 | `priority` | `number` | No | Sort order in lists and tier within a country pyramid. When two divisions share a priority, their `positionRange` berths decide which is higher: a division that sends its first place to another sits below it, and one that sends its last place without its first sits above it. A lone berth for middle places goes up. When the berths don't settle it, the competition whose id sorts first is higher. |
 | `format` | `object` | Yes | See **Format**. |
 | `participants` | `object` | Yes | See **Participants**. |

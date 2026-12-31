@@ -1,7 +1,7 @@
 use chrono::{TimeZone, Utc};
 use db::save_manager::SaveManager;
 use domain::{
-    league::{Fixture, FixtureStatus, League, MatchResult},
+    league::{Fixture, FixtureStatus, League, MatchResult, UnplayedReason},
     manager::Manager,
     player::{
         Player, PlayerAttributes, PlayerMovementEntry, PlayerMovementKind, PlayerSeasonStats,
@@ -30,7 +30,10 @@ fn fixture(id: &str, competition_id: &str, clubs: [&str; 2], date: &str, played:
         } else {
             FixtureStatus::Scheduled
         },
-        result: played.then(MatchResult::default),
+        result: played.then(|| MatchResult {
+            report: Some(Default::default()),
+            ..Default::default()
+        }),
         ..Default::default()
     }
 }
@@ -176,6 +179,128 @@ fn a_retired_top_scorer_wins_after_the_career_is_saved_and_loaded() {
         ("veteran", "bra-a FC", 30.0)
     );
     assert!(reloaded.world_history.departed_contenders.is_empty());
+}
+
+/// Given an English and a Brazilian season over, one Brazilian match settled by scoreline
+/// When the career is saved, loaded by a fresh reader, and the season rolls over
+/// Then the Brazilian league has no top scorer and the English one has: which matches were played
+///      is in the save.
+#[test]
+fn a_season_partly_settled_by_scoreline_has_no_top_scorer_after_a_reload() {
+    let mut game = spring_career();
+    let mut english = scorer("english-star", "eng-a", "2005-01-01", 9);
+    let goals = english.league_stats_by_competition.remove("bra").unwrap();
+    english
+        .league_stats_by_competition
+        .insert("eng".into(), goals);
+    game.players.push(english);
+    let brazilian = &mut game.competitions[1];
+    brazilian.fixtures.truncate(1);
+    brazilian.fixtures[0].result.as_mut().unwrap().report = None;
+
+    let mut loaded = saved_and_loaded(&game);
+    process_end_of_season(&mut loaded);
+
+    let top_scorer = |league: &str| {
+        let record = loaded.world_history.league_season_awards(league, 2030);
+        record
+            .expect("the season is recorded")
+            .golden_boot
+            .as_ref()
+            .map(|winner| winner.player_id.as_str())
+    };
+    assert_eq!(top_scorer("bra"), None);
+    assert_eq!(top_scorer("eng"), Some("english-star"));
+}
+
+/// Given a Brazilian season whose last match was left unplayed on a day that has passed
+/// When the career is loaded, which settles that match, then saved and loaded again, and the season
+///      rolls over
+/// Then the league has its top scorer: that the match was missed is in the save.
+#[test]
+fn a_match_settled_on_a_load_costs_no_award_after_another_reload() {
+    let mut game = spring_career();
+    let brazilian = &mut game.competitions[1];
+    brazilian.fixtures.truncate(1);
+    brazilian.fixtures[0].status = FixtureStatus::Scheduled;
+    brazilian.fixtures[0].result = None;
+
+    let mut reloaded = saved_and_loaded(&saved_and_loaded(&game));
+
+    let settled = reloaded
+        .competitions
+        .iter()
+        .find(|competition| competition.id == "bra")
+        .and_then(|competition| competition.fixtures[0].result.as_ref())
+        .expect("the load settled the match");
+    assert!(settled.report.is_none());
+    assert_eq!(settled.unplayed, Some(UnplayedReason::MissedDay));
+
+    process_end_of_season(&mut reloaded);
+
+    let record = reloaded
+        .world_history
+        .league_season_awards("bra", 2030)
+        .expect("the season is recorded");
+    assert!(record.golden_boot.is_some());
+}
+
+/// The top scorer on record for a Brazilian season of two matches, the first on matchday 1 and the
+/// second on `matchday`, each missed on its day and settled by a load of its own, months apart.
+fn top_scorer_after_two_loads_settled_a_match_each(matchday: u32) -> Option<String> {
+    let mut game = spring_career();
+    let [first, last] = &mut game.competitions[1].fixtures[..] else {
+        panic!("a season of two matches");
+    };
+    first.status = FixtureStatus::Scheduled;
+    first.result = None;
+    first.matchday = 1;
+    last.matchday = matchday;
+
+    let mut in_autumn = saved_and_loaded(&game);
+    assert_eq!(missed_matches_of_the_brazilian_league(&in_autumn), 1);
+    in_autumn.clock.current_date = Utc.with_ymd_and_hms(2031, 9, 1, 12, 0, 0).unwrap();
+    let mut reloaded = saved_and_loaded(&in_autumn);
+    assert_eq!(missed_matches_of_the_brazilian_league(&reloaded), 2);
+
+    process_end_of_season(&mut reloaded);
+
+    let record = reloaded.world_history.league_season_awards("bra", 2030);
+    record
+        .expect("the season is recorded")
+        .golden_boot
+        .as_ref()
+        .map(|winner| winner.player_id.clone())
+}
+
+fn missed_matches_of_the_brazilian_league(game: &Game) -> usize {
+    game.competitions
+        .iter()
+        .filter(|competition| competition.id == "bra")
+        .flat_map(|competition| &competition.fixtures)
+        .filter_map(|fixture| fixture.result.as_ref())
+        .filter(|result| result.unplayed == Some(UnplayedReason::MissedDay))
+        .count()
+}
+
+/// Given two matches of one matchday, each settled by a different load
+/// When the season rolls over
+/// Then the league has its top scorer.
+#[test]
+fn matches_of_one_matchday_settled_on_two_loads_cost_no_award() {
+    let top_scorer = top_scorer_after_two_loads_settled_a_match_each(1);
+
+    assert_eq!(top_scorer.as_deref(), Some("veteran"));
+}
+
+/// Given matches of two matchdays, each settled by a different load
+/// When the season rolls over
+/// Then the league has no top scorer: what each load settled adds up over the season.
+#[test]
+fn matches_of_two_matchdays_settled_on_two_loads_cost_the_awards() {
+    let top_scorer = top_scorer_after_two_loads_settled_a_match_each(2);
+
+    assert_eq!(top_scorer, None);
 }
 
 /// The top scorer of the Brazilian league, its two scorers level on 20 goals and in the roster in

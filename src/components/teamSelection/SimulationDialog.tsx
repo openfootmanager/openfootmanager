@@ -24,7 +24,7 @@ interface SimulationDialogProps {
   /** Every competition of the world, in the order to list them. */
   competitions: readonly LeagueData[];
   teams: readonly TeamData[];
-  /** The chosen club's competitions: always simulated, so locked. None until a club is chosen. */
+  /** The chosen club's competitions: always followed, so locked. None until a club is chosen. */
   yourCompetitions: readonly LeagueData[];
   /** The settings as they stand: the draft starts here, and Cancel leaves them so. */
   initial: ScopeDraft;
@@ -48,8 +48,8 @@ function LockChip({ lock, id }: { lock: RegionLock; id: string }) {
 }
 
 /**
- * What the world simulates (team selection A, the approved dialog): where the career starts, the
- * regions simulated and the competitions, in a dialog the player applies or cancels. The home
+ * What the player follows (team selection A, the approved dialog): where the career starts, the
+ * regions and the competitions followed, in a dialog the player applies or cancels. The home
  * region and the regions the chosen club's competitions need are locked on; a competition whose
  * region is off is blocked and says which region it needs, with a button to add it. Everything is
  * a draft until Apply, so Cancel (the close button, Escape, the footer) leaves the settings as they

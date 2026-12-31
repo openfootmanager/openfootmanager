@@ -2312,24 +2312,15 @@ mod tests {
         );
     }
 
-    /// Given only an inactive cup tie today, when I pick a league match, then I can watch it.
+    /// Given a career that follows only the league, and my cup tie today
+    /// When I pick a league match between two other clubs
+    /// Then I am sent to my own and nothing changes: following a competition decides whose matches
+    ///      make the news, not whether my club's match is mine to play.
     #[test]
-    fn a_cup_outside_the_active_competitions_does_not_block_a_league_match() {
+    fn a_cup_tie_i_do_not_follow_still_protects_my_match() {
         let mut game = game_with_only_a_cup_tie_for_my_club_today();
         game.active_competition_ids = vec!["league1".into()];
-        let state = StateManager::new();
-        state.set_game(game);
-        super::start_live_match_internal(
-            &state,
-            ofm_core::state::Career::Active,
-            1,
-            "spectator",
-            false,
-            None,
-            None,
-        )
-        .expect("no club match due today");
-        assert_eq!(state.take_live_match().unwrap().fixture_id, "fix2");
+        assert_other_match_refused(game, 1, None);
     }
 
     /// Given no club, when I name a league fixture, then I can still watch it.

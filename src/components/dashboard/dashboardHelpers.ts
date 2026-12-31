@@ -3,8 +3,7 @@ import { knownPlayers } from "../../lib/playerKnowledge";
 import type { FixtureData, GamePlayerData, GameStateData, TeamData } from "../../store/gameStore";
 import { formatVal } from "../../lib/helpers";
 import { competitionDisplayName } from "../../lib/competitionName";
-import { getAllFixturesAcrossCompetitions } from "../../lib/fixtures";
-import { getActiveCompetitions } from "../../lib/helpers";
+import { getAllCompetitions, getClubFixtures } from "../../lib/fixtures";
 import type { TeamFinanceSnapshotData } from "../../services/financeService";
 import { type LineupPositions, startingXiIdsOf } from "../squad/SquadTab.helpers";
 import { isMessageVisible } from "../../utils/newsVisibility";
@@ -35,18 +34,12 @@ type DashboardFinanceVerdict = Pick<
 >;
 
 export function getTodayMatchFixture(gameState: GameStateData): FixtureData | null {
-  const fixtures = getAllFixturesAcrossCompetitions(gameState);
   const today = gameState.clock.current_date.split("T")[0];
 
   return (
-    fixtures.find((fixture) => {
-      return (
-        fixture.date === today &&
-        fixture.status === "Scheduled" &&
-        (fixture.home_team_id === gameState.manager.team_id ||
-          fixture.away_team_id === gameState.manager.team_id)
-      );
-    }) ?? null
+    getClubFixtures(gameState).find(
+      (fixture) => fixture.date === today && fixture.status === "Scheduled",
+    ) ?? null
   );
 }
 
@@ -70,7 +63,7 @@ export function clubCompetitionLabel(
     return null;
   }
 
-  const competition = getActiveCompetitions(gameState).find(
+  const competition = getAllCompetitions(gameState).find(
     (candidate) => candidate.id === standing.competition_id,
   );
 

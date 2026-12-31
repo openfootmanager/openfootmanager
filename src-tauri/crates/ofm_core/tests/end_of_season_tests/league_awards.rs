@@ -1,5 +1,5 @@
 use super::*;
-
+use domain::league::UnplayedReason;
 use domain::player::{PlayerMovementEntry, PlayerMovementKind};
 use domain::world_history::HistoricalSeasonAwardsRecord;
 
@@ -49,6 +49,170 @@ fn a_league_the_user_is_not_in_records_its_own_winners() {
     let second = recorded(&game, "eng-2", 1);
     assert_eq!(top_scorer(second), ("p3", 30.0));
     assert_eq!(second.player_of_year.as_ref().unwrap().player_id, "p3");
+}
+
+/// Given a league with one match of its season settled by scoreline, and another played in full
+/// When the season rolls over
+/// Then the first keeps its manager award and has no player award, and the second has its scorer.
+#[test]
+fn a_league_with_a_match_settled_by_scoreline_has_no_player_awards() {
+    let mut game = make_two_division_game("team1");
+    game.sync_user_manager_record();
+    game.players.push(scorer("p3", "team3", "eng-2", 30, 8.0));
+    let result = game.competitions[0].fixtures[0].result.as_mut().unwrap();
+    result.report = None;
+
+    process_end_of_season(&mut game);
+
+    let first = recorded(&game, "eng-1", 1);
+    assert!(first.manager_of_season.is_some());
+    assert_eq!(
+        [
+            &first.golden_boot,
+            &first.assist_king,
+            &first.player_of_year,
+            &first.clean_sheet_king,
+            &first.most_appearances,
+            &first.young_player,
+        ],
+        [&None; 6]
+    );
+    assert_eq!(top_scorer(recorded(&game, "eng-2", 1)), ("p3", 30.0));
+}
+
+/// Given the user's league over, with one match of its season settled by scoreline
+/// When the season rolls over
+/// Then the season-end screen has the record's winners: a manager and no player. No news article
+///      names a top scorer.
+#[test]
+fn the_season_end_screen_names_no_player_the_record_does_not() {
+    let mut game = make_two_division_game("team1");
+    game.sync_user_manager_record();
+    let result = game.competitions[0].fixtures[0].result.as_mut().unwrap();
+    result.report = None;
+
+    let summary = process_end_of_season(&mut game);
+
+    let record = recorded(&game, "eng-1", 1);
+    assert!(record.manager_of_season.is_some());
+    assert_eq!(
+        &summary.season_awards.winners(1, Some("eng-1".into())),
+        record
+    );
+    assert_eq!(summary.golden_boot_player, "");
+    assert!(
+        !game
+            .news
+            .iter()
+            .any(|article| article.id.starts_with("season_awards_"))
+    );
+}
+
+/// The user's league over, its first match given a score for `reason` and not played, and the season
+/// rolled over: the top scorer on record, and the one the season-end screen names.
+fn top_scorers_with_a_match_unplayed(reason: UnplayedReason) -> (Option<String>, String) {
+    let mut game = make_two_division_game("team1");
+    let result = game.competitions[0].fixtures[0].result.as_mut().unwrap();
+    result.report = None;
+    result.unplayed = Some(reason);
+
+    let summary = process_end_of_season(&mut game);
+
+    let on_record = recorded(&game, "eng-1", 1).golden_boot.as_ref();
+    (
+        on_record.map(|winner| winner.player_name.clone()),
+        summary.golden_boot_player,
+    )
+}
+
+/// Given the user's league over, with one match missed on its day and settled on a load
+/// When the season rolls over
+/// Then its top scorer is on record, and the season-end screen names the same one.
+#[test]
+fn a_match_missed_on_its_day_costs_the_users_league_no_award() {
+    let (on_record, on_screen) = top_scorers_with_a_match_unplayed(UnplayedReason::MissedDay);
+
+    assert!(!on_screen.is_empty());
+    assert_eq!(on_record, Some(on_screen));
+}
+
+/// The user's league over, both its matches unplayed for `reason`, the second on `matchday`, and the
+/// season rolled over: the top scorer on record, and the one the season-end screen names.
+fn top_scorers_with_two_matches_unplayed(
+    reason: UnplayedReason,
+    matchday: u32,
+) -> (Option<String>, String) {
+    let mut game = make_two_division_game("team1");
+    game.competitions[0].fixtures[1].matchday = matchday;
+    for fixture in &mut game.competitions[0].fixtures {
+        let result = fixture.result.as_mut().unwrap();
+        result.report = None;
+        result.unplayed = Some(reason);
+    }
+
+    let summary = process_end_of_season(&mut game);
+
+    let on_record = recorded(&game, "eng-1", 1).golden_boot.as_ref();
+    (
+        on_record.map(|winner| winner.player_name.clone()),
+        summary.golden_boot_player,
+    )
+}
+
+/// Given the user's league over, with two matches of one matchday missed
+/// When the season rolls over
+/// Then its top scorer is on record, and the season-end screen names the same one.
+#[test]
+fn a_missed_matchday_costs_the_users_league_no_award() {
+    let (on_record, on_screen) =
+        top_scorers_with_two_matches_unplayed(UnplayedReason::MissedDay, 1);
+
+    assert!(!on_screen.is_empty());
+    assert_eq!(on_record, Some(on_screen));
+}
+
+/// Given the user's league over, with matches of two matchdays missed
+/// When the season rolls over
+/// Then no top scorer is on record or on the season-end screen.
+#[test]
+fn matches_missed_on_two_matchdays_leave_the_users_league_without_a_top_scorer() {
+    let top_scorers = top_scorers_with_two_matches_unplayed(UnplayedReason::MissedDay, 2);
+
+    assert_eq!(top_scorers, (None, String::new()));
+}
+
+/// Given the user's league over, with matches of two matchdays a side could not be fielded for
+/// When the season rolls over
+/// Then its top scorer is on record, and the season-end screen names the same one: only matches
+///      missed on their day are limited.
+#[test]
+fn sides_that_could_not_be_fielded_on_two_matchdays_cost_the_users_league_no_award() {
+    let (on_record, on_screen) =
+        top_scorers_with_two_matches_unplayed(UnplayedReason::NoSideToField, 2);
+
+    assert!(!on_screen.is_empty());
+    assert_eq!(on_record, Some(on_screen));
+}
+
+/// Given the user's league over, with one match a side could not be fielded for
+/// When the season rolls over
+/// Then its top scorer is on record, and the season-end screen names the same one.
+#[test]
+fn a_match_a_side_could_not_be_fielded_for_costs_the_users_league_no_award() {
+    let (on_record, on_screen) = top_scorers_with_a_match_unplayed(UnplayedReason::NoSideToField);
+
+    assert!(!on_screen.is_empty());
+    assert_eq!(on_record, Some(on_screen));
+}
+
+/// Given the user's league over, with a match given a score because it fell before the career
+/// When the season rolls over
+/// Then no top scorer is on record or on the season-end screen.
+#[test]
+fn a_match_from_before_the_career_leaves_the_users_league_without_a_top_scorer() {
+    let top_scorers = top_scorers_with_a_match_unplayed(UnplayedReason::BeforeTheCareer);
+
+    assert_eq!(top_scorers, (None, String::new()));
 }
 
 /// Given a player with 4 league goals and 26 in all, the rest scored in a cup, and a rival with 9
@@ -177,7 +341,11 @@ pub(super) fn play_out(game: &mut Game, competition_id: &str) {
         .unwrap();
     for fixture in &mut league.fixtures {
         fixture.status = FixtureStatus::Completed;
-        fixture.result.get_or_insert_with(MatchResult::default);
+        // A report, as a match that was played has: a result without one costs the league its awards.
+        fixture.result.get_or_insert_with(|| MatchResult {
+            report: Some(Default::default()),
+            ..MatchResult::default()
+        });
     }
 }
 

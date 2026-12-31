@@ -111,8 +111,8 @@ Self-contained simulation engine, deliberately **decoupled from `domain`**. Defi
 
 See [MATCH_SIMULATION.md](MATCH_SIMULATION.md) for full details.
 
-- **`engine.rs`** — Instant full-match simulation (`simulate_with_rng()`, which draws from the generator it is handed). Reached only by the tools now — `sim-bench` and the `sim_lab` command — since every fixture in an actively simulated competition goes through `live_match`
-- **`live_match.rs`** — Step-by-step `LiveMatchState` with phase management, commands, substitutions. The path every match in an active competition takes, watched or not. Dormant competitions and national-team fixtures use their own cheaper models
+- **`engine.rs`** — Instant full-match simulation (`simulate_with_rng()`, which draws from the generator it is handed). Reached only by the tools now — `sim-bench` and the `sim_lab` command — since every club fixture goes through `live_match`
+- **`live_match.rs`** — Step-by-step `LiveMatchState` with phase management, commands, substitutions. The path every club match takes, watched or not. Fixtures missed before the career, and national-team fixtures, use their own cheaper models
 - **`ai.rs`** — AI manager decisions (`AiProfile`, `ai_decide()`)
 - **`types.rs`** — Engine-specific data types and `MatchConfig`
 - **`event.rs`** — `MatchEvent` + `EventType` (22 variants)
@@ -220,7 +220,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `list_world_databases` | — | `Vec<WorldDatabaseInfo>` | Scan for available world databases |
 | `start_new_game` | first_name, last_name, dob, nationality, startup_options?, world_source?, competition_definitions_json?, package_ids? | — | Create game, generate or load world |
 | `validate_manager_dob` | dob, start_year, start_phase | `Option<String>` | The translation key of what is wrong with a manager's date of birth on the day a generated-world career opens (1 June in a World Cup summer, else 1 July, plus 120 days mid-season), or null. The one age rule `start_new_game` applies; the create-manager form shows the answer. A historical package can set its own opening date, so `start_new_game` still has the last word |
-| `select_team` | team_id, active_region_ids?, active_competition_ids? | `Game` | Put the manager in charge of a club and open the career (`ofm_core::career::begin_career`): the chosen club's region and competitions are always simulated, plus the regions and competitions named here. Saves the career at once, into the loaded save or a new one, and installs it. An unknown club gives `be.error.teamNotFound`. An open match gives `be.error.liveMatch.inProgress` before any save or change to the career |
+| `select_team` | team_id, active_region_ids?, active_competition_ids? | `Game` | Put the manager in charge of a club and open the career (`ofm_core::career::begin_career`): the chosen club's region and competitions are always followed, plus the regions and competitions named here. Saves the career at once, into the loaded save or a new one, and installs it. An unknown club gives `be.error.teamNotFound`. An open match gives `be.error.liveMatch.inProgress` before any save or change to the career |
 | `get_active_game` | — | `GameStateData` | Get current game state |
 | `get_career_stage` | — | `awaitingClub` \| `unemployed` \| `employed` | Decided in Rust (`career_stage`): a manager with no club who has never held one is awaiting a club, so the menu and dashboard send them to team selection; a sacked manager stays on the dashboard |
 | `advance_time` | career_token | `Game` | Advance one day |

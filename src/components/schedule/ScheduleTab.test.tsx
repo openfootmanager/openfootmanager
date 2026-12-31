@@ -571,6 +571,44 @@ describe("ScheduleTab", () => {
   });
 
   /**
+   * Given a career that follows only a Brazilian league, and a club in the English one
+   * When the schedule opens
+   * Then it opens on the club's own league, and offers the followed one beside it.
+   */
+  it("opens on the club's league though the career does not follow it", async () => {
+    const state = makeGameState(true);
+    state.competitions = [
+      {
+        id: "bra-1",
+        name: "Brazil First Division",
+        season: 1,
+        participant_ids: ["team-3", "team-4"],
+        fixtures: [],
+        standings: [],
+      },
+      {
+        id: "eng-1",
+        name: "England First Division",
+        season: 1,
+        participant_ids: ["team-1", "team-2"],
+        fixtures: [],
+        standings: [],
+      },
+    ];
+    state.active_competition_ids = ["bra-1"];
+
+    render(<ScheduleTab gameState={state} onSelectTeam={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(mockedInvoke).toHaveBeenCalledWith("get_schedule", {
+        query: { competition_id: "eng-1" },
+      });
+    });
+    fireEvent.click(screen.getByRole("combobox", { name: "Competition" }));
+    expect(screen.getByRole("option", { name: "Brazil First Division" })).toBeInTheDocument();
+  });
+
+  /**
    * Given opening and closing competitions at the same tier
    * When the schedule selector renders
    * Then both localized option labels include their phase

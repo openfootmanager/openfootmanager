@@ -262,8 +262,8 @@ Pass its `competition_id` and `fixture_id` to `match_start` with `mode` set to `
 The first ID comes from the competition that holds the match and the second from
 the fixture itself. This works in competition mode without `info_game_state` or a league index.
 
-Only your club's fixtures marked `Scheduled` get IDs. Results and national team
-matches get none. Future fixtures show both IDs, but you must wait until the
+Only fixtures marked `Scheduled` get IDs; results get none. National team matches
+are not listed. Future fixtures show both IDs, but you must wait until the
 scheduled date to start. An open match still blocks a second start until
 `match_finish`. The list adds no player or financial details.
 
@@ -551,9 +551,9 @@ the day does not begin and you can start your club's match instead, or call
 `time_advance` to have it played for you.
 
 Continue looks for a scheduled home or away match for `manager.team_id` on the game
-date in the active competitions, then checks the league mirror using the competition's
-current schedule when available. National team duties do not count. With no club or
-no club match due today, you can still start another club's match.
+date in every competition, whether or not the career follows it. A save from before
+`competitions` has its one league checked instead. National team duties do not count.
+With no club or no club match due today, you can still start another club's match.
 
 A fixture scheduled for another day returns `be.error.liveMatch.fixtureNotToday`.
 `match_finish` checks the date again. If the match is no longer today's, it closes it and

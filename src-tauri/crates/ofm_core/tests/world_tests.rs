@@ -101,6 +101,30 @@ fn game_seeded_rng(n: u64) -> impl rand::Rng {
     ofm_core::seed::rng_for_seed(n, "world-tests", "2100-01-01")
 }
 
+/// Given a new world, some of whose leagues began before the career does
+/// When it is built
+/// Then every league match with a score says it was from before the career
+#[test]
+fn a_match_settled_when_the_world_is_built_says_it_was_before_the_career() {
+    let game = production_world(2035, "eng-00");
+
+    let settled: Vec<_> = game
+        .competitions
+        .iter()
+        .flat_map(|competition| &competition.fixtures)
+        .filter(|fixture| fixture.counts_for_league_standings())
+        .filter_map(|fixture| fixture.result.as_ref())
+        .map(|result| result.unplayed)
+        .collect();
+
+    assert!(!settled.is_empty());
+    assert!(
+        settled
+            .iter()
+            .all(|reason| *reason == Some(domain::league::UnplayedReason::BeforeTheCareer))
+    );
+}
+
 #[test]
 fn a_generated_world_promotes_and_relegates_for_three_seasons_running() {
     let mut game = production_world(2035, "eng-00");

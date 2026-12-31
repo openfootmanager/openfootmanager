@@ -1,5 +1,5 @@
 use crate::game::Game;
-use domain::league::League;
+use domain::league::{League, UnplayedReason};
 use domain::manager::Manager;
 use domain::player::{Player, PlayerSeasonStats, Position};
 use domain::world_history::{
@@ -442,6 +442,56 @@ pub fn user_division_season_awards(game: &Game) -> SeasonAwards {
 /// since left it. Its manager award ranks the participating clubs by that division's table.
 pub fn compute_division_season_awards(game: &Game, division: &League) -> SeasonAwards {
     compute_awards(game, Some(division))
+}
+
+/// The awards of a league whose season is over, for its record and for the season-end screen and
+/// news alike. During the season the awards screen shows `compute_division_season_awards`, the
+/// current leaders.
+///
+/// A league whose season was partly scoreline-only has no player awards: nobody was credited with
+/// those matches, so its stats leave part of the season out. Its manager award rests on the
+/// table, which has every result.
+pub(crate) fn final_season_awards(game: &Game, league: &League) -> SeasonAwards {
+    let awards = compute_division_season_awards(game, league);
+    if is_partly_scoreline_only(league) {
+        SeasonAwards {
+            manager_of_season: awards.manager_of_season,
+            ..SeasonAwards::default()
+        }
+    } else {
+        awards
+    }
+}
+
+/// The most matchdays of a season a league can have missed matches on and still name player awards.
+const MISSED_MATCHDAYS_ALLOWED: usize = 1;
+
+/// Whether part of `league`'s season was given scores and never played: before the career began, or
+/// in a build that settled the leagues nobody followed that way, which left no reason.
+///
+/// An odd match in a season that was played costs the league nothing (maintainer ruling, 23 Dec
+/// 2026): one a side could not be fielded for, or one missed on its day. A league that missed
+/// matches on more than [`MISSED_MATCHDAYS_ALLOWED`] matchdays lost weeks of its season (#608), and
+/// that counts, whichever loads settled them.
+fn is_partly_scoreline_only(league: &League) -> bool {
+    let mut missed_matchdays = HashSet::new();
+    for fixture in &league.fixtures {
+        let Some(result) = fixture
+            .result
+            .as_ref()
+            .filter(|result| fixture.counts_for_league_standings() && result.report.is_none())
+        else {
+            continue;
+        };
+        match result.unplayed {
+            None | Some(UnplayedReason::BeforeTheCareer) => return true,
+            Some(UnplayedReason::MissedDay) => {
+                missed_matchdays.insert(fixture.matchday);
+            }
+            Some(UnplayedReason::NoSideToField) => {}
+        }
+    }
+    missed_matchdays.len() > MISSED_MATCHDAYS_ALLOWED
 }
 
 fn compute_awards(game: &Game, division: Option<&League>) -> SeasonAwards {

@@ -393,6 +393,22 @@ pub struct MatchResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub expected_points: Option<ExpectedPoints>,
+    /// Why a club match has a score and no `report`. `None` for a match that was played, and for
+    /// a score from before this was recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub unplayed: Option<UnplayedReason>,
+}
+
+/// Why a match was given a score without being played.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub enum UnplayedReason {
+    /// Its day had passed when the career began.
+    BeforeTheCareer,
+    /// Its day went by in the career without it, and a load of the save settled it.
+    MissedDay,
+    /// A side had nobody to field.
+    NoSideToField,
 }
 
 /// The league points each side of one match was expected to take at kick-off, and the board stint
@@ -500,7 +516,7 @@ pub struct GoalEvent {
     pub minute: u8,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, TS)]
 pub struct CompactMatchReport {
     pub total_minutes: u8,
     pub home_stats: CompactTeamMatchStats,
@@ -508,7 +524,7 @@ pub struct CompactMatchReport {
     pub events: Vec<CompactMatchEvent>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, TS)]
 pub struct CompactTeamMatchStats {
     pub possession_pct: u8,
     pub shots: u16,
