@@ -1,5 +1,5 @@
 import { Activity } from "react";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { DashboardTabContentModel } from "../components/dashboard/dashboardTabContentModel";
@@ -176,7 +176,7 @@ it("shows the new error after a failed retry", async () => {
   const alert = await screen.findByRole("alert");
   expect(alert).toHaveTextContent("storage offline");
   expect(alert).not.toHaveTextContent("No active game session");
-  expect(alert).toHaveFocus();
+  await waitFor(() => expect(alert).toHaveFocus());
 });
 
 /** Given a failed load, when the retry succeeds, then the dashboard replaces the alert. */
@@ -507,6 +507,56 @@ it("stops Save and Quit if the game changes during the save", async () => {
   expect(screen.getByRole("alert")).toHaveTextContent("Save again");
   expect(await requestClose()).toHaveBeenCalledOnce();
   expect(button(i18n.t("closeConfirm.saveQuit"))).toBeVisible();
+});
+
+/** Given Save and Quit, when a refresh brings the same game again, then the window still closes. */
+it("quits after a save during which nothing changed", async () => {
+  const save = pending<void>();
+  answers.save_game = () => save.promise;
+  await openDashboard();
+  expect(await requestClose()).toHaveBeenCalledOnce();
+  fireEvent.click(button(i18n.t("closeConfirm.saveQuit")));
+  const before = useGameStore.getState().gameState;
+  game = structuredClone(game);
+  await refresh();
+  expect(useGameStore.getState().gameState).not.toBe(before);
+  await act(async () => save.resolve());
+  expect(destroy).toHaveBeenCalledOnce();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+async function openAnotherCareerDuringASave(save: Promise<void>) {
+  answers.save_game = () => save;
+  await openDashboard();
+  expect(await requestClose()).toHaveBeenCalledOnce();
+  fireEvent.click(button(i18n.t("closeConfirm.saveQuit")));
+  game = { ...game, career_token: 18 };
+  await refresh();
+  expect(useGameStore.getState().gameState?.career_token).toBe(18);
+}
+
+/** Given Save and Quit, when another career opens first, then it stays open, unsaved and unwarned. */
+it("ignores a save that finishes after another career opened", async () => {
+  const save = pending<void>();
+  await openAnotherCareerDuringASave(save.promise);
+  await act(async () => save.resolve());
+  expect(destroy).not.toHaveBeenCalled();
+  expect(useGameStore.getState().isDirty).toBe(true);
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(button(i18n.t("common.save"))).toBeEnabled();
+});
+
+/** Given Save and Quit, when it fails after another career opened, then that one shows no error. */
+it("keeps a failed save's reason out of the next career", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const save = pending<void>();
+  await openAnotherCareerDuringASave(
+    save.promise.then(() => Promise.reject(new Error("disk full"))),
+  );
+  await act(async () => save.resolve());
+  expect(log).toHaveBeenCalledWith("Failed to save:", expect.any(Error));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(button(i18n.t("common.save"))).toBeEnabled();
 });
 
 /** Given a disk error, when Save fails, then the reason stays visible and closing still asks. */

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { NavigateFunction } from "react-router-dom";
 
 import { exitToMenu, saveGame } from "../../services/sessionService";
+import { changedBetween } from "../../store/gameSnapshot";
 import { useGameStore } from "../../store/gameStore";
 
 export function useCareerActions(
@@ -43,11 +44,14 @@ export function useCareerActions(
     setIsSaving(true);
     setSaveError(null);
     setSaveFlash(false);
+    const { careerEpoch: savedIn, gameState: saved } = useGameStore.getState();
+    // Another career can open while this one is saved. The answer says nothing of that one.
+    const isAnotherCareer = () => useGameStore.getState().careerEpoch !== savedIn;
     try {
-      // Inbox edits replace the snapshot without changing its career token or revision.
-      const snapshot = useGameStore.getState().gameState;
       await saveGame();
-      if (useGameStore.getState().gameState !== snapshot) {
+      if (isAnotherCareer()) return;
+      const held = useGameStore.getState().gameState;
+      if (saved && held && changedBetween(saved, held)) {
         setSaveError("dashboard.changedDuringSave");
         return;
       }
@@ -56,7 +60,7 @@ export function useCareerActions(
       else setSaveFlash(true);
     } catch (err) {
       console.error("Failed to save:", err);
-      setSaveError(err);
+      if (!isAnotherCareer()) setSaveError(err);
     } finally {
       setIsSaving(false);
     }
