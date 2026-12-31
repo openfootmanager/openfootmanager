@@ -14,7 +14,7 @@ use super::{
 };
 use crate::game::Game;
 use domain::date::Day;
-use domain::league::{FixtureStatus, League};
+use domain::league::FixtureStatus;
 use domain::player::CareerEntry;
 
 /// How far from twelve months after the last run another country's season end may fall and still
@@ -400,7 +400,7 @@ mod tests {
     use super::*;
     use crate::end_of_season::process_end_of_season;
     use crate::test_support::{club_in_442, game_with_user_at_user, natural_eleven};
-    use domain::league::MatchResult;
+    use domain::league::{League, MatchResult};
     use domain::player::{PlayerAttributes, SquadRole};
 
     const CLUBS: [&str; 4] = ["eng", "eng-rival", "user", "bra-rival"];

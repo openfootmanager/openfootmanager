@@ -648,6 +648,24 @@ mod tests {
         assert!(FIRST.iter().all(|club| paid_for(&game, club).len() == 1));
     }
 
+    /// Given a career begun when the halves overlapped, with the closing half yet to kick off, and a
+    ///       second division that has ended
+    /// When a season ends abroad
+    /// Then the second division is renewed with it: such a closing half is not waited for.
+    #[test]
+    fn an_overlapping_closing_half_yet_to_kick_off_holds_no_division_back() {
+        let mut game = a_split_season(2, "2028-03-08");
+        let ended = Day::from_ymd(2028, 2, 22).unwrap();
+        let second = division("ar-second", "AR", 2, SECOND, ended);
+        game.competitions.push(second);
+        for league in &mut game.competitions {
+            play_until(league, ended);
+        }
+        game.clock.current_date = ended.add_days(1).noon().into();
+
+        assert!(closing_at_rollover(&game).contains("ar-second"));
+    }
+
     /// Given a career begun when the halves overlapped, with the opening half ended and the closing
     ///       one under way
     /// When a season ends abroad, and the closing half ends after the next opening half has begun
