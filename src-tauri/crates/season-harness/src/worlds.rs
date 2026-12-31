@@ -5,9 +5,10 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
+use chrono::Duration;
 use domain::manager::Manager;
 use domain::stats::StatsState;
-use ofm_core::career::{CareerScope, begin_career};
+use ofm_core::career::{CareerScope, MID_SEASON_DAYS, StartPhase, begin_career};
 use ofm_core::clock::GameClock;
 use ofm_core::game::Game;
 use ofm_core::generator::{
@@ -65,6 +66,8 @@ pub struct WorldSpec {
     /// The manager takes this nation's strongest club.
     pub user_nation: &'static str,
     pub start_year: i32,
+    /// When in the season of `start_year` the career opens.
+    pub start_phase: StartPhase,
     pub scope: Scope,
     /// A package directory to build the world from, as the app does for an installed package.
     /// `None` generates the world from `nations` instead.
@@ -80,6 +83,7 @@ impl WorldSpec {
             nations: GATE_NATIONS,
             user_nation: "ENG",
             start_year: 2033,
+            start_phase: StartPhase::SeasonStart,
             scope: Scope::Followed,
             package: None,
         }
@@ -115,41 +119,67 @@ impl WorldSpec {
         Self { scope, ..self }
     }
 
+    /// The world with the manager in charge of [`club`](Self::club), on the career's first day.
     pub fn build(&self) -> Result<Game, String> {
+        let (mut game, stats) = self.build_before_the_career()?;
+        let club = self.club(&game)?;
+        begin_career(&mut game, &club, CareerScope::default(), stats)?;
+        if self.scope == Scope::Everything {
+            game.active_region_ids.clear();
+            game.active_competition_ids.clear();
+        }
+        Ok(game)
+    }
+
+    /// The world and its statistics as a new career finds them, with no club chosen yet.
+    pub fn build_before_the_career(&self) -> Result<(Game, StatsState), String> {
         match &self.package {
             Some(directory) => self.build_from_package(directory),
             None => self.build_generated(),
         }
     }
 
+    /// The club the manager takes.
+    pub fn club(&self, game: &Game) -> Result<String, String> {
+        ofm_core::world::strongest_club(&game.teams, self.user_nation)
+            .map(str::to_string)
+            .ok_or_else(|| format!("the world has no {} club", self.user_nation))
+    }
+
+    /// The clock the app gives a new career.
+    fn clock(&self) -> Result<GameClock, String> {
+        let mut clock = GameClock::new(start_date_for_year(self.start_year)?.into());
+        if self.start_phase == StartPhase::MidSeason {
+            clock.current_date = clock.start_date + Duration::days(MID_SEASON_DAYS);
+        }
+        Ok(clock)
+    }
+
     /// What a new career does with an installed package: pack it, load it, merge it with the
     /// others (here none), build the world from the seed with the authored reputations, and build
     /// the game from the world.
-    fn build_from_package(&self, directory: &Path) -> Result<Game, String> {
+    fn build_from_package(&self, directory: &Path) -> Result<(Game, StatsState), String> {
         let sources = DefinitionSources::embedded_only();
         let merged = load_installed_package(directory)?;
         let authored = authored_reputations(&merged);
         let opening_year = u32::try_from(self.start_year).map_err(|error| error.to_string())?;
         let world =
             build_world_from_package_seeded(self.seed, &merged, Some(opening_year), &sources)?;
-        let clock = GameClock::new(start_date_for_year(self.start_year)?.into());
         let history = PastHistory {
             start_year: self.start_year,
             depth_years: 0,
         };
         // A package is an imported world: prepared for a career as the app prepares it.
-        let (mut game, stats) = build_game_from_imported_world(
-            clock,
+        Ok(build_game_from_imported_world(
+            self.clock()?,
             harness_manager(),
             history,
             world,
             ReputationBasis::Authored(&authored),
-        );
-        self.begin_career_in(&mut game, stats)?;
-        Ok(game)
+        ))
     }
 
-    fn build_generated(&self) -> Result<Game, String> {
+    fn build_generated(&self) -> Result<(Game, StatsState), String> {
         let sources = DefinitionSources::embedded_only();
         let mut config = WorldGenConfig::standard_from(&sources);
         if !self.nations.is_empty() {
@@ -166,9 +196,10 @@ impl WorldSpec {
         // the game's, so the day's dice are the seed's too.
         let game_seed = world.generation_seed.unwrap_or(self.seed);
 
-        let start = start_date_for_year(self.start_year)?;
+        let clock = self.clock()?;
+        let opening = clock.current_date.format("%Y-%m-%d").to_string();
         let mut game = Game::new(
-            GameClock::new(start.into()),
+            clock,
             harness_manager(),
             world.teams,
             world.players,
@@ -176,27 +207,10 @@ impl WorldSpec {
             vec![],
         );
         game.seed = game_seed;
-        game.available_staff_market_last_activity_date = Some(start.day().to_iso());
+        game.available_staff_market_last_activity_date = Some(opening);
         repair_opening_youth_academies(&mut game);
 
-        self.begin_career_in(&mut game, StatsState::default())?;
-        Ok(game)
-    }
-
-    fn begin_career_in(&self, game: &mut Game, stats: StatsState) -> Result<(), String> {
-        let club = self.strongest_club(game)?;
-        begin_career(game, &club, CareerScope::default(), stats)?;
-        if self.scope == Scope::Everything {
-            game.active_region_ids.clear();
-            game.active_competition_ids.clear();
-        }
-        Ok(())
-    }
-
-    fn strongest_club(&self, game: &Game) -> Result<String, String> {
-        ofm_core::world::strongest_club(&game.teams, self.user_nation)
-            .map(str::to_string)
-            .ok_or_else(|| format!("the world has no {} club", self.user_nation))
+        Ok((game, StatsState::default()))
     }
 }
 

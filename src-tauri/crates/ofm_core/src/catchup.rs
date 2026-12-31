@@ -1,9 +1,8 @@
-//! Mid-season catch-up simulation.
+//! Settling matches that were not played on their day by a score alone, with no match behind it.
 //!
-//! When a game starts and a competition's season began before the game's
-//! anchor date (July 1), this module fills in the missing matchdays with
-//! quick scoreline-only results so the player joins a living, in-progress
-//! season rather than a blank table.
+//! Loading a save repairs its missed matches this way ([`repair_stranded_fixtures`]). A new career
+//! does not: it plays the matches dated before its opening day
+//! ([`begin_career`](crate::career::begin_career)).
 
 use crate::board_judgement::BoardSteps;
 use crate::game::Game;
@@ -30,7 +29,7 @@ pub(crate) fn club_strength(game: &Game, club_id: &str, lookups: Option<&Matchda
 
 /// The strength a scoreline is simulated from: the side a club would field today, rated as it would
 /// play, tired legs included. Every scoreline settled without the match engine reads it (a
-/// stranded fixture, the catch-up of a season a career joins under way).
+/// stranded fixture found as a save loads).
 ///
 /// It is simulation, not a judgement of the club: the board, the upset headlines and the season
 /// preview read Club OVR (`club_rating`), which ignores condition and the user's lineup. Scorelines
@@ -41,8 +40,7 @@ pub(crate) fn club_strength(game: &Game, club_id: &str, lookups: Option<&Matchda
 /// slot he would play, out-of-position penalty included
 /// (`player_rating::effective_rating_for_assignment`). A club that can field nobody is a neutral 50.
 ///
-/// The one exception is the catch-up of a season already under way while a world is still being
-/// built ([`simulate_past_fixtures`]): there is no game yet to pick a side in, so each club is
+/// The one exception is [`simulate_past_fixtures`], which has no game to pick a side in: each club is
 /// rated on its best eleven by OVR ([`best_eleven_strength`]).
 ///
 /// Asked for each of `club_ids` at once, with the world's matchday lookups found once and its
@@ -102,7 +100,7 @@ fn eleven_strength(slots: &[Position], eleven: &[&Player]) -> f64 {
 }
 
 /// Average OVR of the best eleven among club `club_id`'s eligible players; neutral when it has
-/// none. Only the catch-up of a world still being built reads it ([`club_strengths`] says why).
+/// none. Only [`simulate_past_fixtures`] reads it ([`club_strengths`] says why).
 fn best_eleven_strength(players: &[Player], club_id: &str) -> f64 {
     let club = crate::match_day_eligibility::club_players(players, club_id);
     let mut ovrs: Vec<u8> = crate::match_day_eligibility::eligible_among(&club)
@@ -180,8 +178,7 @@ fn scoreline_result(
 }
 
 /// Simulate all fixtures in `competition` whose date is before `cutoff`,
-/// filling in random scorelines and updating standings. Called once at
-/// new-game creation for leagues that started before the game's anchor date.
+/// filling in random scorelines and updating standings.
 ///
 /// Resolving a knockout round *seeds the next one* — dated later, but often still before `cutoff` —
 /// so this plays again until a pass finds nothing due, and a bracket that ended before the career
@@ -189,9 +186,10 @@ fn scoreline_result(
 ///
 /// Returns how many fixtures it resolved in all.
 ///
-/// This form is for a world still being built, with no game to pick a side in: each club is rated
-/// on its best eleven ([`club_strengths`] says why). A career's catch-up uses
-/// [`simulate_past_fixtures_with`] and the clubs' [`club_strengths`].
+/// It is given no game to pick a side in, so each club is rated on its best eleven
+/// ([`club_strengths`] says why). Only tests call it, to
+/// play whole seasons quickly: a new career plays its missed matches with the match engine
+/// ([`begin_career`](crate::career::begin_career)).
 pub fn simulate_past_fixtures(
     competition: &mut League,
     players: &[Player],
@@ -275,9 +273,8 @@ fn settle_past_fixtures(
 
 /// Resolve fixtures left `Scheduled` with a date that has already passed.
 ///
-/// Called on every save load. Distinct from [`simulate_past_fixtures`], which runs once at career
-/// creation to fill in a season that began before the game's anchor date — this is a repair for
-/// fixtures that *should* have been played during the career and were not.
+/// Called on every save load: a repair for fixtures that *should* have been played during the
+/// career and were not. The matches dated before a career opens are played as it begins.
 ///
 /// It exists because #608 skipped whole days: on any day the player watched their own match, every
 /// other competition's fixtures due that day were never simulated. Nothing picks them up afterwards,
@@ -305,7 +302,7 @@ fn yesterday(today: NaiveDate) -> Option<NaiveDate> {
 
 /// National-team football, which the club match engine never simulates — the same test
 /// `turn::competition_indices_due_today` applies when it decides what a day's club sweep may touch.
-fn is_national_team_competition(competition: &League) -> bool {
+pub(crate) fn is_national_team_competition(competition: &League) -> bool {
     competition.kind == CompetitionType::InternationalNation
 }
 
