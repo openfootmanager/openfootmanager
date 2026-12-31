@@ -34,7 +34,7 @@ export function RetryButton({
         type="button"
         onClick={onRetry}
         aria-describedby={description ? descriptionId : undefined}
-        className={`rounded font-semibold underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 ${TONE_CLASSES[tone]}`}
+        className={`rounded font-semibold underline underline-offset-2 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 ${TONE_CLASSES[tone]}`}
       >
         {children}
       </button>

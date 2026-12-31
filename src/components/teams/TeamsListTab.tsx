@@ -155,7 +155,7 @@ export default function TeamsListTab({ gameState, onSelectTeam }: TeamsListTabPr
             onChange={(event) => setSearch(event.target.value)}
             placeholder={t("teams.searchPlaceholder")}
             aria-label={t("teams.searchPlaceholder")}
-            className="w-full rounded-lg border border-line bg-sunken py-2 pl-9 pr-3 text-body text-fg outline-none placeholder:text-fg-subtle focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
+            className="w-full rounded-lg border border-line bg-sunken py-2 pl-9 pr-3 text-body text-fg focus:outline-hidden placeholder:text-fg-subtle focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
           />
         </div>
         <ViewSwitch value={view} onChange={setView} />
@@ -181,7 +181,7 @@ export default function TeamsListTab({ gameState, onSelectTeam }: TeamsListTabPr
                 type="button"
                 onClick={() => setExpandedRegions((set) => toggle(set, region.id))}
                 aria-expanded={regionOpen}
-                className="flex items-center gap-2 rounded-lg bg-sunken px-3 py-2 text-left hover:bg-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
+                className="flex items-center gap-2 rounded-lg bg-sunken px-3 py-2 text-left hover:bg-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
               >
                 {regionOpen ? (
                   <ChevronDown aria-hidden="true" className="h-4 w-4 text-fg-muted" />
@@ -206,7 +206,7 @@ export default function TeamsListTab({ gameState, onSelectTeam }: TeamsListTabPr
                         type="button"
                         onClick={() => setExpandedLeagues((set) => toggle(set, leagueKey))}
                         aria-expanded={leagueOpen}
-                        className="flex items-center gap-2 rounded-lg px-3 py-1.5 text-left hover:bg-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
+                        className="flex items-center gap-2 rounded-lg px-3 py-1.5 text-left hover:bg-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
                       >
                         {leagueOpen ? (
                           <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 text-fg-subtle" />

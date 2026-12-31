@@ -157,6 +157,29 @@ fn match_start_schema() -> Arc<serde_json::Map<String, serde_json::Value>> {
     Arc::new(schema)
 }
 
+const INFO_MATCH_REPORT_DESCRIPTION: &str = "One match's statistics and events, for the matches \
+    info_game_state sends without a report. Send competition_id = game.competitions[i].id and \
+    fixture_id = game.competitions[i].fixtures[j].id from its reply. It covers the seasons in play, \
+    not the archive of past ones. Not available in competition mode.";
+
+fn info_match_report_schema() -> Arc<serde_json::Map<String, serde_json::Value>> {
+    build_schema(
+        &[
+            (
+                "competition_id",
+                "string",
+                "game.competitions[i].id in info_game_state's reply",
+            ),
+            (
+                "fixture_id",
+                "string",
+                "game.competitions[i].fixtures[j].id, from the same competition",
+            ),
+        ],
+        &["competition_id", "fixture_id"],
+    )
+}
+
 /// Helper to create a simple tool with no parameters.
 fn simple_tool(name: &'static str, description: &'static str) -> Tool {
     Tool::new(name, description, empty_input_schema())
@@ -1890,8 +1913,31 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     // McpMode::disabled_tools)
     real_tool!(
         "info_game_state",
-        "Full game state as JSON (useful for programmatic access; not available in competition mode)",
+        "Full game state as JSON (useful for programmatic access; other clubs' match reports are left out, see info_match_report; not available in competition mode)",
         tools_impl::info::info_game_state
+    );
+
+    // info_match_report — the reports info_game_state leaves out (hidden in competition mode with it)
+    custom_tool!(
+        "info_match_report",
+        INFO_MATCH_REPORT_DESCRIPTION,
+        info_match_report_schema(),
+        ctx,
+        args,
+        {
+            let competition_id = match require_string_param(args, "competition_id") {
+                Ok(v) => v,
+                Err(e) => return Ok(e),
+            };
+            let fixture_id = match require_string_param(args, "fixture_id") {
+                Ok(v) => v,
+                Err(e) => return Ok(e),
+            };
+            match tools_impl::info::info_match_report(ctx, competition_id, fixture_id) {
+                Ok(value) => Ok(success(value)),
+                Err(e) => Ok(err_result(&e)),
+            }
+        }
     );
 
     // dev_full_game_state — the same dump for the end-to-end harness: only registered with
@@ -2125,7 +2171,12 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
         ),
         (
             "info_game_state",
-            "Full game state as JSON (programmatic access); not in competition mode",
+            "Full game state as JSON (programmatic access), without other clubs' match reports; not in competition mode",
+            "Information",
+        ),
+        (
+            "info_match_report",
+            INFO_MATCH_REPORT_DESCRIPTION,
             "Information",
         ),
         (
@@ -2585,6 +2636,27 @@ mod tests {
         for id in ["competition_id", "fixture_id"] {
             let description = schema["properties"][id]["description"].as_str().unwrap();
             assert!(description.contains("info_fixtures"), "{description}");
+        }
+    }
+
+    /// Given the info_match_report tool as an agent lists it and as it finds it in the help
+    /// When the agent reads which ids to send
+    /// Then each place says where in info_game_state's reply they are
+    #[test]
+    fn a_match_reports_ids_are_named_by_their_place_in_the_game_state() {
+        let (_, help, _) = tool_catalog()
+            .into_iter()
+            .find(|(name, _, _)| *name == "info_match_report")
+            .unwrap();
+        let schema = info_match_report_schema();
+        let properties = &schema["properties"];
+        for (id, place) in [
+            ("competition_id", "game.competitions[i].id"),
+            ("fixture_id", "game.competitions[i].fixtures[j].id"),
+        ] {
+            let parameter = properties[id]["description"].as_str().unwrap();
+            assert!(parameter.contains(place), "{parameter}");
+            assert!(help.contains(&format!("{id} = {place}")), "{help}");
         }
     }
 

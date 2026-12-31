@@ -106,7 +106,7 @@ export function FreeAgentContractForm({
         value={wage}
         onChange={(event) => onWageChange(event.target.value)}
         aria-describedby={expectedWage ? "free-agent-expected-wage" : undefined}
-        className="w-full px-3 py-2 rounded-lg bg-gray-50 dark:bg-navy-700 border border-gray-200 dark:border-navy-600 text-sm text-gray-800 dark:text-gray-200 mb-1 focus:outline-none focus:ring-2 focus:ring-primary-500/50"
+        className="w-full px-3 py-2 rounded-lg bg-gray-50 dark:bg-navy-700 border border-gray-200 dark:border-navy-600 text-sm text-gray-800 dark:text-gray-200 mb-1 focus:outline-hidden focus:ring-2 focus:ring-primary-500/50"
       />
       <p id="free-agent-expected-wage" className="text-caption text-fg-muted mb-3">
         {expectedWage
@@ -130,7 +130,7 @@ export function FreeAgentContractForm({
         step="1"
         value={contractLength}
         onChange={(event) => onContractLengthChange(event.target.value)}
-        className="w-full px-3 py-2 rounded-lg bg-gray-50 dark:bg-navy-700 border border-gray-200 dark:border-navy-600 text-sm text-gray-800 dark:text-gray-200 mb-3 focus:outline-none focus:ring-2 focus:ring-primary-500/50"
+        className="w-full px-3 py-2 rounded-lg bg-gray-50 dark:bg-navy-700 border border-gray-200 dark:border-navy-600 text-sm text-gray-800 dark:text-gray-200 mb-3 focus:outline-hidden focus:ring-2 focus:ring-primary-500/50"
       />
 
       {projection ? (

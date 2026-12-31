@@ -278,6 +278,7 @@ pub fn run() {
             get_team_card,
             get_team_selection_ratings,
             get_schedule,
+            get_match_report,
             get_news_feed,
             get_messages_page,
             get_competitions_view,

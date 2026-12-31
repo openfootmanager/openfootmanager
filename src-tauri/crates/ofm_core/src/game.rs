@@ -144,7 +144,7 @@ pub struct Game {
     /// from it), and as the turn loop's working buffer (`sync_legacy_league`
     /// mirrors the user's competition here). Do not add new readers; it will be
     /// removed once the save-format gate has migrated all saves off it.
-    #[serde(default)]
+    #[serde(default, serialize_with = "crate::wire::league_for_reader")]
     pub league: Option<League>,
     #[serde(default)]
     pub scouting_assignments: Vec<ScoutingAssignment>,
@@ -546,7 +546,7 @@ impl Game {
     /// Whether the club `team_id` plays in `fixture`, a match of `competition`. A national team's
     /// match never is a club's, even when a package gives a club the id of a national side: the
     /// national-team engine plays it, and no club match can be started from it.
-    fn is_match_of_club(
+    pub(crate) fn is_match_of_club(
         competition: &League,
         fixture: &domain::league::Fixture,
         team_id: &str,

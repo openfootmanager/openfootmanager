@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use tauri::State;
 
+use domain::league::CompactMatchReport;
 use domain::message::InboxMessage;
 use ofm_core::board_view::{board_expectation, BoardExpectationView};
 use ofm_core::familiarity_projection::{familiarity_projection, FamiliarityProjection};
@@ -19,7 +20,9 @@ use ofm_core::slices::inbox::{query_messages, MessagesQuery};
 use ofm_core::slices::managers::{query_managers_page, ManagersPage, ManagersStatus};
 use ofm_core::slices::news::{query_news_feed, NewsFeed, NewsFeedQuery};
 use ofm_core::slices::players::{query_page, PlayersPage, PlayersPageQuery};
-use ofm_core::slices::schedule::{query_schedule, ScheduleQuery, ScheduleSlice};
+use ofm_core::slices::schedule::{
+    query_match_report, query_schedule, ScheduleQuery, ScheduleSlice,
+};
 use ofm_core::slices::scouted_report::{query_scouted_report, ScoutedReportView};
 use ofm_core::slices::session::{project_session, SessionState, SessionStateQuery};
 use ofm_core::slices::squad::{query_squad, SquadPlayer};
@@ -29,7 +32,7 @@ use ofm_core::slices::teams::{
     query_club_league_standing, query_directory, query_team_card, ClubLeagueStanding, TeamCard,
     TeamsDirectory, TeamsDirectoryQuery,
 };
-use ofm_core::state::StateManager;
+use ofm_core::state::{Career, StateManager};
 use ofm_core::tactics_lineup::{tactics_lineup, TacticsLineup};
 
 const NO_ACTIVE_GAME: &str = "be.error.noActiveGameSession";
@@ -103,6 +106,38 @@ fn get_schedule_internal(
     state
         .get_game(|game| {
             query_schedule(game, query).ok_or_else(|| COMPETITION_NOT_FOUND.to_string())
+        })
+        .unwrap_or_else(|| Err(NO_ACTIVE_GAME.to_string()))
+}
+
+/// One match's report: its statistics and events. The game sent to the screens carries only the
+/// user's own matches' reports. Null for a match that has none. Refused for a replaced career: two
+/// careers from one world have the same fixture ids.
+#[tauri::command]
+pub async fn get_match_report(
+    state: State<'_, Arc<StateManager>>,
+    career_token: u64,
+    competition_id: String,
+    fixture_id: String,
+) -> Result<Option<CompactMatchReport>, String> {
+    get_match_report_internal(
+        &state,
+        Career::Token(career_token),
+        &competition_id,
+        &fixture_id,
+    )
+}
+
+pub fn get_match_report_internal(
+    state: &StateManager,
+    career: Career,
+    competition_id: &str,
+    fixture_id: &str,
+) -> Result<Option<CompactMatchReport>, String> {
+    state
+        .get_game(|game| {
+            career.check(game)?;
+            query_match_report(game, competition_id, fixture_id)
         })
         .unwrap_or_else(|| Err(NO_ACTIVE_GAME.to_string()))
 }
@@ -1449,6 +1484,68 @@ mod tests {
         assert_eq!(
             schedule_of(&career_with_a_league(), "league"),
             Ok("league".to_string())
+        );
+    }
+
+    /// The career with a league, in which "f1" was played and has a report of `total_minutes`.
+    fn career_with_a_report(total_minutes: u8) -> ofm_core::game::Game {
+        let mut game = career_with_a_league().get_game(Clone::clone).unwrap();
+        game.competitions[0].fixtures = vec![domain::league::Fixture {
+            id: "f1".into(),
+            result: Some(domain::league::MatchResult {
+                report: Some(CompactMatchReport {
+                    total_minutes,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }];
+        game
+    }
+
+    /// The length of "f1" as its report gives it, which tells two careers' matches apart.
+    fn reported_minutes(state: &StateManager, career: Career) -> Result<Option<u8>, String> {
+        get_match_report_internal(state, career, "league", "f1")
+            .map(|report| report.map(|report| report.total_minutes))
+    }
+
+    /// Given a career whose league has a played match
+    /// When its report is asked for, and then with no game loaded
+    /// Then the report is answered, and without a game it is refused with the no-session key
+    #[test]
+    fn the_match_report_adapter_answers_the_active_careers_match() {
+        let state = StateManager::new();
+        state.set_game(career_with_a_report(94));
+
+        assert_eq!(reported_minutes(&state, Career::Active), Ok(Some(94)));
+        assert_eq!(
+            reported_minutes(&StateManager::new(), Career::Active),
+            Err(NO_ACTIVE_GAME.to_string())
+        );
+    }
+
+    /// Given a screen left open on a match of one career, and another career loaded since whose
+    ///       match has the same ids
+    /// When that screen asks for the match's report, and then the new career's own screen does
+    /// Then the first is refused and the second gets the new career's report
+    #[test]
+    fn a_match_report_is_refused_to_a_replaced_career() {
+        let state = StateManager::new();
+        let load = |total_minutes| {
+            let stats = domain::stats::StatsState::default();
+            let game = career_with_a_report(total_minutes);
+            crate::application::career::install_career(&state, game, stats, None)
+        };
+        let (replaced, loaded) = (load(91), load(95));
+
+        assert_eq!(
+            reported_minutes(&state, Career::Token(replaced)),
+            Err(ofm_core::state::CAREER_CHANGED_ERROR.to_string())
+        );
+        assert_eq!(
+            reported_minutes(&state, Career::Token(loaded)),
+            Ok(Some(95))
         );
     }
 }

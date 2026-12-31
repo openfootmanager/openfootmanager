@@ -387,6 +387,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `get_teams_directory` | query (`search`) | `TeamsDirectory` | Every club as a card, grouped by region and league, filtered by name or city |
 | `get_competitions_view` | query (`{}`) | `CompetitionsView` | Every competition, with the club, national team and scorer names its screens need, the World Cup champions, and the active competitions |
 | `get_schedule` | query (`competition_id`) | `ScheduleSlice` | One competition's fixtures grouped into past and upcoming matchdays, and the date of the user's next match. An unknown competition id is `be.error.competitionNotFound` |
+| `get_match_report` | career_token, competition_id, fixture_id | `CompactMatchReport` or null | One match's statistics and events. The game sent to the screens holds the reports of the user's own matches only (`ofm_core::wire`), so the round digest asks for each other match it lists. Null for a match with no report. An unknown competition is `be.error.competitionNotFound`, an unknown match `be.error.liveMatch.fixtureNotFound`, and a replaced career `be.error.careerChanged` |
 
 ### Manager Profile Commands
 

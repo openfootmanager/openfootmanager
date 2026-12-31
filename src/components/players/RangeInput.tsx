@@ -39,7 +39,7 @@ export function RangeInput({ label, value, onChange, max, unit, fill }: RangeInp
         placeholder={label}
         value={value ?? ""}
         onChange={(event) => onChange(toRangeBound(event.target.value, max ?? Infinity))}
-        className="w-full min-w-0 bg-transparent py-1.5 text-fg outline-none placeholder:text-fg-subtle"
+        className="w-full min-w-0 bg-transparent py-1.5 text-fg focus:outline-hidden placeholder:text-fg-subtle"
       />
     </span>
   );

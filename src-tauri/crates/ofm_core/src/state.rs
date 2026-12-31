@@ -2,8 +2,8 @@ use crate::game::Game;
 use crate::live_match_manager::LiveMatchSession;
 use domain::stats::StatsState;
 use std::collections::HashSet;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 
 fn set_option<T>(mutex: &Mutex<Option<T>>, value: T) {
     let mut lock = mutex.lock().unwrap();
@@ -90,7 +90,9 @@ impl Career {
 /// exactly that, or hold a lock across an `.await`.
 pub struct StateManager {
     active_game: Mutex<Option<Game>>,
-    active_stats: Mutex<Option<StatsState>>,
+    /// Shared, so a save can hold the history while it writes without a copy of it
+    /// ([`StateManager::share_stats_state`]).
+    active_stats: Mutex<Option<Arc<StatsState>>>,
     live_match: Mutex<Option<LiveMatchSession>>,
     active_save_id: Mutex<Option<String>>,
     /// Last career token handed out (`next_career_token`); 0 is never issued.
@@ -195,21 +197,32 @@ impl StateManager {
     }
 
     pub fn set_stats_state(&self, stats: StatsState) {
-        set_option(&self.active_stats, stats);
+        set_option(&self.active_stats, Arc::new(stats));
     }
 
     pub fn get_stats_state<F, R>(&self, f: F) -> Option<R>
     where
         F: FnOnce(&StatsState) -> R,
     {
-        with_option(&self.active_stats, f)
+        with_option(&self.active_stats, |stats| f(stats))
+    }
+
+    /// The match history as it stands, shared rather than copied: with every match played it grows
+    /// by over 100 MB a season. The lock is held only to take it, so a save writes it to disk while
+    /// the statistics screens go on reading.
+    ///
+    /// Drop it before the next match is recorded. Recording into a shared history copies it first
+    /// (`append_stats_state`), so nothing is lost, but the copy is what sharing is there to avoid.
+    /// A save drops it in time: it holds the operation gate every advance and finished match takes.
+    pub fn share_stats_state(&self) -> Option<Arc<StatsState>> {
+        cloned_option(&self.active_stats)
     }
 
     pub fn with_stats_state<F, R>(&self, f: F) -> Option<R>
     where
         F: FnOnce(&mut StatsState) -> R,
     {
-        with_option_mut(&self.active_stats, f)
+        with_option_mut(&self.active_stats, |stats| f(Arc::make_mut(stats)))
     }
 
     pub fn clear_stats_state(&self) {
@@ -219,8 +232,8 @@ impl StateManager {
     pub fn append_stats_state(&self, stats: StatsState) {
         let mut lock = self.active_stats.lock().unwrap();
         match lock.as_mut() {
-            Some(current) => current.append(stats),
-            None => *lock = Some(stats),
+            Some(current) => Arc::make_mut(current).append(stats),
+            None => *lock = Some(Arc::new(stats)),
         }
     }
 
@@ -270,7 +283,9 @@ mod tests {
     use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League, StandingEntry};
     use domain::manager::Manager;
     use domain::player::{Player, PlayerAttributes, Position};
+    use domain::stats::{StatsState, TeamMatchStatsRecord};
     use domain::team::Team;
+    use std::sync::Arc;
 
     fn default_attrs(pos: Position) -> PlayerAttributes {
         let group = pos.to_group_position();
@@ -663,5 +678,78 @@ mod tests {
         assert!(state.claim_team_talk_moment("f1/HalfTime"));
         state.clear_game();
         assert!(state.claim_team_talk_moment("f1/HalfTime"));
+    }
+
+    fn a_match_between(home: &str, away: &str) -> StatsState {
+        StatsState {
+            player_matches: vec![],
+            team_matches: vec![TeamMatchStatsRecord {
+                fixture_id: format!("{home}-{away}"),
+                season: 1,
+                matchday: 1,
+                date: "2025-06-15".to_string(),
+                competition: FixtureCompetition::League,
+                team_id: home.to_string(),
+                opponent_team_id: away.to_string(),
+                home_team_id: home.to_string(),
+                away_team_id: away.to_string(),
+                goals_for: 2,
+                goals_against: 1,
+                possession_pct: 55,
+                shots: 12,
+                shots_on_target: 5,
+                passes_completed: 400,
+                passes_attempted: 480,
+                tackles_won: 15,
+                interceptions: 9,
+                fouls_committed: 11,
+                yellow_cards: 1,
+                red_cards: 0,
+            }],
+        }
+    }
+
+    fn fixtures_of(stats: &StatsState) -> Vec<&str> {
+        stats
+            .team_matches
+            .iter()
+            .map(|record| record.fixture_id.as_str())
+            .collect()
+    }
+
+    /// Given a recorded match
+    /// When the history is shared and let go, and another match is recorded
+    /// Then sharing copied nothing, and the history grew where it was
+    #[test]
+    fn sharing_the_history_copies_nothing() {
+        let state = StateManager::new();
+        state.set_stats_state(a_match_between("a", "b"));
+
+        let first = state.share_stats_state().unwrap();
+        let second = state.share_stats_state().unwrap();
+        assert!(Arc::ptr_eq(&first, &second));
+
+        let place = Arc::as_ptr(&first);
+        drop((first, second));
+        state.append_stats_state(a_match_between("c", "d"));
+        let grown = state.share_stats_state().unwrap();
+        assert_eq!(Arc::as_ptr(&grown), place);
+        assert_eq!(fixtures_of(&grown), ["a-b", "c-d"]);
+    }
+
+    /// Given a history shared with a save that is still writing it
+    /// When a match is recorded
+    /// Then the save's history stays as it was taken, and the match is in the live one
+    #[test]
+    fn a_match_recorded_while_the_history_is_shared_is_not_lost() {
+        let state = StateManager::new();
+        state.set_stats_state(a_match_between("a", "b"));
+        let being_saved = state.share_stats_state().unwrap();
+
+        state.append_stats_state(a_match_between("c", "d"));
+
+        assert_eq!(fixtures_of(&being_saved), ["a-b"]);
+        let live = state.share_stats_state().unwrap();
+        assert_eq!(fixtures_of(&live), ["a-b", "c-d"]);
     }
 }

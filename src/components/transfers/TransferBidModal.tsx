@@ -162,7 +162,7 @@ export function TransferBidForm({
               onBidAmountChange(stepMillionsInput(bidAmount, event.key === "ArrowUp" ? 1 : -1));
             }}
             aria-describedby={bidFee !== null && bidFee > 0 ? "bid-amount-exact" : undefined}
-            className="w-full px-3 py-2 rounded-lg bg-sunken border border-line text-body text-fg mb-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
+            className="w-full px-3 py-2 rounded-lg bg-sunken border border-line text-body text-fg mb-1 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
           />
           {bidFee !== null && bidFee > 0 && typedBidFee !== null ? (
             <p id="bid-amount-exact" className="text-caption text-fg-muted mb-3">

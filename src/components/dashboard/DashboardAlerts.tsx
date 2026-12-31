@@ -19,7 +19,7 @@ interface DashboardAlertsProps {
 const ALERT_BASE =
   "flex items-center gap-2 rounded-lg border border-line px-4 py-2 text-body font-medium";
 const ALERT_LINK =
-  "transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page";
+  "transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page";
 
 const ALERT_TONE: Record<DashboardAlert["severity"], { tint: string; hover: string }> = {
   warn: { tint: "bg-warning-tint text-warning", hover: "hover:border-warning-solid" },
