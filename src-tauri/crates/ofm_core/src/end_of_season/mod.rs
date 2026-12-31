@@ -1,3 +1,4 @@
+mod board;
 mod career_history;
 mod club_league;
 mod club_records;
@@ -827,77 +828,30 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     let Some((report, awards_article)) = season_report::prepare(game) else {
         return EndOfSeasonSummary::default();
     };
+    let season = report.summary.season;
+
+    league_awards::record_finished_leagues(game);
+    let prizes = club_records::record_results_and_pay_prizes(
+        game,
+        &report.user_team_id,
+        &report.last_fixture_date,
+    );
+
+    career_history::record_season_career_entries(game, season);
+    squads::renew_squads_and_budgets(game, season, &prizes.renewed_envelope_clubs);
+    player_statistics::reset_for_new_season(game);
+    staff_market::renew_candidates(game, season);
+
+    board::review_user_manager(game, &report);
+
     let season_report::SeasonReport {
         summary,
         user_team_id,
-        user_standing,
         last_fixture_date,
         shows_a_league,
+        ..
     } = report;
-    let season = summary.season;
     let user_position = summary.user_position;
-
-    league_awards::record_finished_leagues(game);
-    let prizes =
-        club_records::record_results_and_pay_prizes(game, &user_team_id, &last_fixture_date);
-
-    career_history::record_season_career_entries(game, season);
-
-    squads::renew_squads_and_budgets(game, season, &prizes.renewed_envelope_clubs);
-    player_statistics::reset_for_new_season(game);
-
-    staff_market::renew_candidates(game, season);
-
-    // 6. Credit the user's manager with his division's season. Every other club's manager is
-    //    credited from the archived editions at the rollover (step 7).
-    if let Some(standing) = &user_standing {
-        let team_name = game
-            .teams
-            .iter()
-            .find(|t| t.id == user_team_id)
-            .map(|t| t.name.clone())
-            .unwrap_or_default();
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
-        let board_stint =
-            crate::board_state::open_stint_id(&game.board, &game.manager.id, &user_team_id);
-        crate::manager_records::credit_league_season(
-            &mut game.manager,
-            &crate::manager_records::LeagueSeason {
-                team_id: &user_team_id,
-                team_name: &team_name,
-                won: standing.won,
-                drawn: standing.drawn,
-                lost: standing.lost,
-                position: user_position,
-                on: &today,
-                board_stint,
-            },
-        );
-    }
-
-    // 6b. Evaluate board objectives and adjust satisfaction
-    let obj_delta = crate::board_objectives::evaluate_objectives(game);
-    let before = game.manager.satisfaction;
-    let new_sat = (before as i16 + obj_delta as i16).clamp(0, 100) as u8;
-    game.manager.satisfaction = new_sat;
-    // A legacy season's objectives judge the season's results, as the review does a mandate's.
-    if let Some(stint_id) =
-        crate::board_state::open_stint_id(&game.board, &game.manager.id, &user_team_id)
-    {
-        crate::board_state::record_pressure(
-            game,
-            stint_id,
-            domain::board::PressureCause::Review,
-            i32::from(new_sat) - i32::from(before),
-            new_sat,
-        );
-    }
-    // The user's manager is also listed in `game.managers`, where the managers list and a live
-    // match's AI profile read him; bring that copy up to the season just credited now, not at the
-    // next day's sync.
-    game.sync_user_manager_record();
-    // Clear objectives for next season (will be regenerated on first process_day)
-    game.board_objectives.clear();
 
     // 6c. Clear old news articles from the previous season. A press conference about a match that
     //     stays in the game (a cup with a tie still to play) is kept: its article is what stops a
