@@ -9,6 +9,7 @@ pub struct Day(NaiveDate);
 impl Day {
     pub const MIN: Self = Self(NaiveDate::MIN);
     pub const MAX: Self = Self(NaiveDate::MAX);
+    pub const UNIX_EPOCH: Self = Self(DateTime::UNIX_EPOCH.naive_utc().date());
 
     pub fn from_ymd(year: i32, month: u32, day: u32) -> Option<Self> {
         NaiveDate::from_ymd_opt(year, month, day).map(Self)
@@ -197,6 +198,13 @@ mod tests {
 
     fn day(text: &str) -> Day {
         Day::parse_strict(text).unwrap()
+    }
+
+    /// Given the Unix epoch day, when it starts in UTC, then the timestamp is zero.
+    #[test]
+    fn the_unix_epoch_day_starts_at_second_zero() {
+        assert_eq!(Day::UNIX_EPOCH.to_iso(), "1970-01-01");
+        assert_eq!(Day::UNIX_EPOCH.midnight().unix_seconds(), 0);
     }
 
     /// Given a leap day, when shifting across February in either direction, then the day is counted.
