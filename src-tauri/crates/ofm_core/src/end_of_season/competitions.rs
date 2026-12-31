@@ -137,7 +137,19 @@ fn finish_world_cup_cycle(game: &mut Game) -> WorldCupCycle {
     // Read the World Cup field from this cycle's qualifying before competitions
     // are retired below.
     let earliest_kickoff = game.clock.now().add_days(2);
-    let world_cup_due = crate::world_cup::is_world_cup_summer(earliest_kickoff.day().year());
+    let today = game.clock.today().to_iso();
+    // A season that ends late in the year of the finals follows them: they are held once. The first
+    // such season end retires the finals, so a later one in the same year finds only the champion.
+    let year = earliest_kickoff.day().year() as u32;
+    let champions = &game.world_history.world_cup_champions;
+    let finals_were_played = champions.iter().any(|champion| champion.year == year)
+        || game.competitions.iter().any(|cup| {
+            crate::world_cup::is_world_cup_finals(cup)
+                && cup.season == year
+                && !crate::world_cup::finals_are_still_to_play(cup, &today)
+        });
+    let world_cup_due =
+        crate::world_cup::is_world_cup_summer(earliest_kickoff.day().year()) && !finals_were_played;
     // A club season can finish in spring; the finals still begin in the summer break.
     let kickoff = if world_cup_due {
         crate::world::start_date_for_year(earliest_kickoff.day().year())
@@ -168,7 +180,6 @@ fn finish_world_cup_cycle(game: &mut Game) -> WorldCupCycle {
     // rollover and is re-anchored below. So do finals another country's season end staged this
     // year that are still to be played: they are not drawn again.
     let kickoff_year = kickoff.day().year().max(0) as u32;
-    let today = game.clock.today().to_iso();
     game.competitions.retain(|competition| {
         if !crate::world_cup::is_world_cup_competition(competition)
             || crate::world_cup::finals_are_still_to_play(competition, &today)
@@ -1296,6 +1307,66 @@ mod tests {
             serde_json::to_value(&record.standings).unwrap(),
             final_table
         );
+    }
+
+    /// Given a career that opened in a World Cup summer and played the finals,
+    /// When its first season ends in November of the same year,
+    /// Then those finals are retired and no second World Cup is staged.
+    #[test]
+    fn a_season_that_ends_after_the_world_cup_stages_no_second_one() {
+        let game = after_the_world_cup_and_a_november_season_end();
+
+        assert!(
+            !has_world_cup_finals(&game),
+            "the 2034 World Cup was staged twice"
+        );
+    }
+
+    /// Given a manager whose season ended in November, after that summer's World Cup,
+    /// When the club they join next ends its season in December,
+    /// Then the World Cup is not staged again.
+    #[test]
+    fn a_second_season_end_after_the_world_cup_stages_no_second_one() {
+        let mut game = after_the_world_cup_and_a_november_season_end();
+        game.clock.current_date = at(2034, 12, 10);
+        add_division(&mut game, "br-d2", "south-america", at(2034, 3, 21).into());
+
+        regenerate_competitions_for_new_season(&mut game, 2035, at(2035, 1, 7).into());
+
+        assert!(
+            !has_world_cup_finals(&game),
+            "the 2034 World Cup was staged twice"
+        );
+    }
+
+    fn has_world_cup_finals(game: &Game) -> bool {
+        game.competitions
+            .iter()
+            .any(crate::world_cup::is_world_cup_finals)
+    }
+
+    fn after_the_world_cup_and_a_november_season_end() -> Game {
+        let mut game = calendar_game(at(2034, 6, 1));
+        assert!(crate::world_cup::schedule_world_cup_if_due(
+            &mut game,
+            at(2034, 6, 3).into()
+        ));
+        let opening = domain::date::Day::from_ymd(2034, 6, 3).unwrap();
+        for day in 0..60 {
+            let today = opening.add_days(day).to_iso();
+            crate::world_cup::process_world_cup_fixtures_due(&mut game, &today);
+        }
+        assert_eq!(game.world_history.world_cup_champions.len(), 1);
+
+        game.clock.current_date = at(2034, 11, 5);
+        add_division(
+            &mut game,
+            "ar-d1-clausura",
+            "south-america",
+            at(2034, 7, 1).into(),
+        );
+        regenerate_competitions_for_new_season(&mut game, 2035, at(2034, 12, 3).into());
+        game
     }
 
     /// Given World Cup finals drawn at a season end in February, for the summer
