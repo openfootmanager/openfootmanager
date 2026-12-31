@@ -7,7 +7,7 @@
 
 use chrono::{Datelike, Duration, Utc};
 
-use ofm_core::career::StartPhase;
+use ofm_core::career::{StartPhase, MID_SEASON_DAYS};
 use ofm_core::world::{start_date_for_year, MIN_START_YEAR};
 
 /// A manager must be at least this old on the day the career opens.
@@ -60,7 +60,7 @@ pub(super) fn current_date_for_phase(
     let start_date = start_date_for_year(start_year)?;
     Ok(match start_phase {
         StartPhase::SeasonStart => start_date,
-        StartPhase::MidSeason => start_date + Duration::days(120),
+        StartPhase::MidSeason => start_date + Duration::days(MID_SEASON_DAYS),
     })
 }
 

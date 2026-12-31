@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{TimeZone, Utc};
-use domain::league::{CompetitionFormat, League};
+use domain::league::{CompetitionFormat, CompetitionType, League};
 use domain::manager::Manager;
 
 use ofm_core::clock::GameClock;
@@ -96,33 +96,28 @@ fn assert_one_league_per_club(game: &Game, sizes: &BTreeMap<String, usize>, labe
     assert!(violations.is_empty(), "{label}: {violations:#?}");
 }
 
-/// A catch-up draws from a generator it is handed; these tests do not care which.
+/// Matches are settled with a generator handed over; these tests do not care which.
 fn game_seeded_rng(n: u64) -> impl rand::Rng {
     ofm_core::seed::rng_for_seed(n, "world-tests", "2100-01-01")
 }
 
-/// Given a new world, some of whose leagues began before the career does
+/// Given a new world, some of whose competitions began before the day it opens
 /// When it is built
-/// Then every league match with a score says it was from before the career
+/// Then no club match has a score: those dated before that day are left to be played
 #[test]
-fn a_match_settled_when_the_world_is_built_says_it_was_before_the_career() {
+fn building_a_world_gives_no_club_match_a_score() {
     let game = production_world(2035, "eng-00");
+    let opening = game.clock.current_date.format("%Y-%m-%d").to_string();
 
-    let settled: Vec<_> = game
+    let club_matches: Vec<_> = game
         .competitions
         .iter()
+        .filter(|competition| competition.kind != CompetitionType::InternationalNation)
         .flat_map(|competition| &competition.fixtures)
-        .filter(|fixture| fixture.counts_for_league_standings())
-        .filter_map(|fixture| fixture.result.as_ref())
-        .map(|result| result.unplayed)
         .collect();
 
-    assert!(!settled.is_empty());
-    assert!(
-        settled
-            .iter()
-            .all(|reason| *reason == Some(domain::league::UnplayedReason::BeforeTheCareer))
-    );
+    assert!(club_matches.iter().any(|fixture| fixture.date < opening));
+    assert!(club_matches.iter().all(|fixture| fixture.result.is_none()));
 }
 
 #[test]

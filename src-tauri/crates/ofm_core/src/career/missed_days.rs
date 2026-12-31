@@ -1,0 +1,294 @@
+//! The matches a career opens too late for: a league that runs on the calendar year is half played
+//! on 1 July, and a career can open in the middle of any season (#807).
+
+use chrono::NaiveDate;
+use domain::stats::StatsState;
+
+use crate::catchup::is_national_team_competition;
+use crate::game::Game;
+use crate::matchday::is_stranded;
+use crate::turn::missed_days::{self, Progress};
+
+/// Plays every club match dated before the day the career opens, and adds their statistics to
+/// `stats_state`. A career that missed none is left as it was, and `on_progress` is never called.
+///
+/// Call it with the clock on the opening day and every club under its manager.
+pub fn play_missed_days(
+    game: &mut Game,
+    mut stats_state: StatsState,
+    on_progress: &mut impl FnMut(Progress),
+) -> StatsState {
+    let opening = game.clock.current_date.date_naive();
+    let Some(first_day) = first_missed_day(game, opening) else {
+        return stats_state;
+    };
+    settle_calendar_from(game, first_day);
+    // A side is picked by its players' own positions, as on any day of a career.
+    crate::player_identity::upgrade_game_player_identities(game);
+    missed_days::play(
+        game,
+        first_day..opening,
+        &mut |captured: StatsState| stats_state.append(captured),
+        on_progress,
+    );
+    // Issued when these editions had not kicked off. One that is over by now keeps none.
+    crate::board_expectations::reissue_open_forecasts(game);
+    stats_state
+}
+
+/// The day of the earliest club match still to be played that is dated before `opening`.
+fn first_missed_day(game: &Game, opening: NaiveDate) -> Option<NaiveDate> {
+    let eve = opening.pred_opt()?;
+    game.competitions_in_play()
+        .iter()
+        .filter(|competition| !is_national_team_competition(competition))
+        .flat_map(|competition| &competition.fixtures)
+        .filter(|fixture| is_stranded(fixture, eve))
+        .filter_map(|fixture| NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d").ok())
+        .min()
+}
+
+/// The world build keeps clubs from playing twice in a few days, but only from the opening day on.
+/// The days before it need the same, and none of their dates was ever shown to the player, so a
+/// match that moves is not a postponed one.
+fn settle_calendar_from(game: &mut Game, first_day: NaiveDate) {
+    let blackout = crate::national_team::international_blackout_around(game, first_day);
+    crate::calendar_reconcile::settle_generated_calendar(
+        &mut game.competitions,
+        &blackout,
+        first_day,
+    );
+    game.sync_legacy_league();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{CareerScope, begin_career_with_progress, play_missed_days};
+    use crate::calendar_booking::too_close;
+    use crate::clock::GameClock;
+    use crate::game::Game;
+    use crate::matchday::stranded_fixtures;
+    use crate::test_support::{club_in_442, squad_of_fifteen};
+    use crate::turn::missed_days::Progress;
+    use crate::world::test_fixtures::unemployed_manager;
+    use chrono::{DateTime, NaiveDate, Utc};
+    use domain::board::MandateKind;
+    use domain::league::{CompetitionScope, CompetitionType, Fixture, League};
+    use domain::stats::StatsState;
+
+    /// The clubs of a league with five of its six rounds dated before the career opens.
+    const UNDER_WAY: [&str; 4] = ["a", "b", "c", "d"];
+    /// The clubs of a league that is over by then.
+    const OVER: [&str; 2] = ["e", "f"];
+    /// The clubs of a league that begins after it.
+    const NOT_BEGUN: [&str; 2] = ["x", "y"];
+    const OPENING: &str = "2026-09-01";
+
+    fn date(text: &str) -> NaiveDate {
+        NaiveDate::parse_from_str(text, "%Y-%m-%d").unwrap()
+    }
+
+    fn noon(text: &str) -> DateTime<Utc> {
+        date(text).and_hms_opt(12, 0, 0).unwrap().and_utc()
+    }
+
+    fn league(name: &str, clubs: &[&str], first_round: &str) -> League {
+        let ids: Vec<String> = clubs.iter().map(|id| (*id).to_string()).collect();
+        crate::schedule::generate_league(name, 2026, &ids, noon(first_round))
+    }
+
+    /// A world made for 1 July whose career opens in mid-season, on 1 September, with nobody in
+    /// charge of any club.
+    fn world(competitions: Vec<League>) -> Game {
+        let clubs = || UNDER_WAY.iter().chain(&OVER).chain(&NOT_BEGUN);
+        let mut clock = GameClock::new(noon("2026-07-01"));
+        clock.current_date = noon(OPENING);
+        let teams = clubs().map(|id| club_in_442(id)).collect();
+        let players = clubs().flat_map(|id| squad_of_fifteen(id)).collect();
+        let mut game = Game::new(clock, unemployed_manager(), teams, players, vec![], vec![]);
+        game.seed = 807;
+        game.competitions = competitions;
+        game.sync_legacy_league();
+        game
+    }
+
+    fn three_leagues() -> Vec<League> {
+        vec![
+            league("First Division", &UNDER_WAY, "2026-08-01"),
+            league("Summer League", &OVER, "2026-07-04"),
+            league("Autumn League", &NOT_BEGUN, "2026-09-19"),
+        ]
+    }
+
+    fn begin_at(game: &mut Game, club: &str) -> (StatsState, Vec<Progress>) {
+        let mut progress = Vec::new();
+        let rows = begin_career_with_progress(
+            game,
+            club,
+            CareerScope::default(),
+            StatsState::default(),
+            &mut |step| progress.push(step),
+        )
+        .expect("the career begins");
+        (rows, progress)
+    }
+
+    fn matches_before_the_opening(game: &Game) -> Vec<&Fixture> {
+        game.competitions
+            .iter()
+            .filter(|competition| competition.kind != CompetitionType::InternationalNation)
+            .flat_map(|competition| &competition.fixtures)
+            .filter(|fixture| fixture.date.as_str() < OPENING)
+            .collect()
+    }
+
+    /// Given a league under way and one that is over, and a career at a club of neither
+    /// When it begins
+    /// Then the twelve matches before its opening day have a report and their statistics, none is
+    ///      left to play, and the days were counted from the first of them
+    #[test]
+    fn every_match_before_the_opening_day_is_played() {
+        let mut game = world(three_leagues());
+
+        let (rows, progress) = begin_at(&mut game, "x");
+
+        let matches = matches_before_the_opening(&game);
+        assert_eq!(matches.len(), 12);
+        for fixture in matches {
+            let result = fixture.result.as_ref().expect("a result");
+            assert!(result.report.is_some(), "{} has no report", fixture.date);
+            let sides = rows
+                .team_matches
+                .iter()
+                .filter(|row| row.fixture_id == fixture.id)
+                .count();
+            assert_eq!(sides, 2);
+        }
+        assert!(stranded_fixtures(&game, date("2026-08-31")).is_empty());
+        // 4 July to 31 August.
+        assert_eq!(
+            progress.last(),
+            Some(&Progress {
+                days_played: 59,
+                days: 59
+            })
+        );
+        assert_eq!(game.clock.current_date, noon(OPENING));
+    }
+
+    /// Given a career at a club whose league has one round left, each forecast issued before a
+    ///       match was played, as a world build issues them
+    /// When it begins
+    /// Then the club played its five missed matches under the manager it had, so its new one was
+    ///      not judged on them and answers for the last round alone
+    #[test]
+    fn the_chosen_club_plays_its_missed_matches_before_the_player_takes_it() {
+        let mut game = world(three_leagues());
+        crate::board_expectations::issue_missing_forecasts(&mut game);
+        crate::board_expectations::issue_opening_mandates(&mut game);
+        let fans_before = game.manager.fan_approval;
+
+        begin_at(&mut game, "a");
+
+        let club = game.teams.iter().find(|team| team.id == "a").unwrap();
+        assert_eq!(club.form.len(), 5);
+        assert_eq!(game.manager.fan_approval, fans_before);
+        let stint = game
+            .board
+            .stints
+            .iter()
+            .find(|stint| stint.manager_id == game.manager.id && stint.ended_on.is_none())
+            .expect("the player's stint");
+        assert_eq!(stint.started_on, OPENING);
+        let contract = game
+            .board
+            .mandates
+            .iter()
+            .find(|mandate| mandate.stint_id == Some(stint.id))
+            .expect("the player's own mandate");
+        assert_eq!((contract.kind, contract.games), (MandateKind::Remaining, 1));
+    }
+
+    /// Given the forecasts and mandates a world build issues, before a match is played
+    /// When a career begins
+    /// Then the league under way is forecast as one under way, and the league that is over has
+    ///      neither forecast nor mandate left
+    #[test]
+    fn forecasts_and_mandates_are_issued_again_after_the_missed_matches() {
+        let mut game = world(three_leagues());
+        crate::board_expectations::issue_missing_forecasts(&mut game);
+        crate::board_expectations::issue_opening_mandates(&mut game);
+        let forecast_partial = |game: &Game, club: &str| {
+            game.board
+                .forecasts
+                .iter()
+                .find(|forecast| forecast.club_id == club)
+                .map(|forecast| forecast.partial)
+        };
+        assert_eq!(forecast_partial(&game, "a"), Some(false));
+        assert_eq!(forecast_partial(&game, "e"), Some(false));
+
+        begin_at(&mut game, "x");
+
+        assert_eq!(forecast_partial(&game, "a"), Some(true));
+        assert_eq!(forecast_partial(&game, "e"), None);
+        assert!(game.board.mandates.iter().all(|m| m.club_id != "e"));
+    }
+
+    /// Given a cup whose semi-finals fall on the first round of the same clubs' league
+    /// When a career begins after both
+    /// Then every club had its days of rest between matches, and no match is shown as postponed
+    #[test]
+    fn missed_matches_never_clash() {
+        let mut cup = crate::schedule::generate_knockout_cup(
+            "Cup",
+            2026,
+            &UNDER_WAY.map(String::from),
+            noon("2026-08-01"),
+            CompetitionType::Cup,
+            CompetitionScope::Domestic,
+        );
+        cup.rules.knockout_round_gap_days = 10;
+        for semi_final in &mut cup.fixtures {
+            semi_final.date = "2026-08-01".to_string();
+        }
+        let mut game = world(vec![
+            league("First Division", &UNDER_WAY, "2026-08-01"),
+            cup,
+        ]);
+
+        begin_at(&mut game, "x");
+
+        let matches = matches_before_the_opening(&game);
+        assert!(matches.iter().all(|fixture| fixture.postponement.is_none()));
+        for club in UNDER_WAY {
+            let mut dates: Vec<NaiveDate> = matches
+                .iter()
+                .filter(|fixture| fixture.home_team_id == club || fixture.away_team_id == club)
+                .map(|fixture| date(&fixture.date))
+                .collect();
+            dates.sort_unstable();
+            assert!(dates.len() >= 6, "{club} is in both: {dates:?}");
+            assert!(
+                dates.windows(2).all(|pair| !too_close(pair[0], pair[1])),
+                "{club} had no rest: {dates:?}"
+            );
+        }
+    }
+
+    /// Given a world whose only league begins after the career opens
+    /// When its missed days are played
+    /// Then the game is as it was, no statistics are added, and no day is counted
+    #[test]
+    fn a_career_that_missed_no_match_is_left_as_it_was() {
+        let mut game = world(vec![league("Autumn League", &NOT_BEGUN, "2026-09-19")]);
+        let before = crate::wire::truthful_value(&game).unwrap();
+        let mut days = 0;
+
+        let rows = play_missed_days(&mut game, StatsState::default(), &mut |_| days += 1);
+
+        assert!(crate::wire::truthful_value(&game).unwrap() == before);
+        assert!(rows.team_matches.is_empty() && rows.player_matches.is_empty());
+        assert_eq!(days, 0);
+    }
+}

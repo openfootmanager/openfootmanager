@@ -39,25 +39,6 @@ pub(crate) fn build_foundation_competitions(game: &Game, division_size: usize) -
         .filter_map(|(def, start)| {
             let mut competition =
                 crate::generator::build_explicit_competition(def, season, *start)?;
-            // FM-style: if this competition's season already began before the game
-            // anchor date, simulate the missing matchdays so the player joins a
-            // living in-progress season rather than a blank table.
-            if *start <= game_start {
-                let mut rng = game.rng_for(
-                    &format!("catchup/foundations/{}", competition.id),
-                    &game_start.format("%Y-%m-%d").to_string(),
-                );
-                let strengths = crate::catchup::club_strengths(
-                    game,
-                    competition.participant_ids.iter().map(String::as_str),
-                );
-                crate::catchup::simulate_past_fixtures_with(
-                    &mut competition,
-                    &strengths,
-                    game_start,
-                    &mut rng,
-                );
-            }
             if competition.id.starts_with("br-state-") {
                 finalize_brazil_state_competition(&mut competition);
             }
@@ -67,10 +48,6 @@ pub(crate) fn build_foundation_competitions(game: &Game, division_size: usize) -
 }
 
 pub fn rebuild_competitions_for_management_date(game: &mut Game, management_date: DateTime<Utc>) {
-    // Found before the competitions are borrowed to be rebuilt.
-    let strengths =
-        crate::catchup::club_strengths(game, game.teams.iter().map(|team| team.id.as_str()));
-    let seed = game.seed;
     for competition in &mut game.competitions {
         // International tournaments (the World Cup and its qualifying) own a fixed
         // calendar tied to the cup year, not the club's hemisphere. Re-anchoring
@@ -81,7 +58,7 @@ pub fn rebuild_competitions_for_management_date(game: &mut Game, management_date
         {
             continue;
         }
-        let (start, is_mid_season) = crate::generator::start_date_at_game_open(
+        let (start, _) = crate::generator::start_date_at_game_open(
             management_date,
             competition.season_start_month,
             competition.season_start_day,
@@ -98,19 +75,6 @@ pub fn rebuild_competitions_for_management_date(game: &mut Game, management_date
                 crate::schedule::regenerate_knockout_for_season(competition, season, start)
             }
         }
-        if is_mid_season {
-            let mut rng = crate::seed::rng_for_seed(
-                seed,
-                &format!("catchup/foundations/{}", competition.id),
-                &management_date.format("%Y-%m-%d").to_string(),
-            );
-            crate::catchup::simulate_past_fixtures_with(
-                competition,
-                &strengths,
-                management_date,
-                &mut rng,
-            );
-        }
     }
 
     let existing: std::collections::HashSet<String> = game
@@ -119,7 +83,7 @@ pub fn rebuild_competitions_for_management_date(game: &mut Game, management_date
         .map(|competition| competition.id.clone())
         .collect();
     let season = preseason_league_year(&game.clock);
-    let mut missing_states: Vec<(League, DateTime<Utc>)> =
+    let missing_states: Vec<League> =
         build_foundation_competition_plan(game, management_date, TOP_DIVISION_SIZE)
             .into_iter()
             .filter(|(definition, _)| {
@@ -129,29 +93,10 @@ pub fn rebuild_competitions_for_management_date(game: &mut Game, management_date
                 let mut competition =
                     crate::generator::build_explicit_competition(&definition, season, start)?;
                 finalize_brazil_state_competition(&mut competition);
-                Some((competition, start))
+                Some(competition)
             })
             .collect();
-    for (competition, start) in &mut missing_states {
-        if *start <= management_date {
-            let mut rng = game.rng_for(
-                &format!("catchup/foundations/{}", competition.id),
-                &management_date.format("%Y-%m-%d").to_string(),
-            );
-            let strengths = crate::catchup::club_strengths(
-                game,
-                competition.participant_ids.iter().map(String::as_str),
-            );
-            crate::catchup::simulate_past_fixtures_with(
-                competition,
-                &strengths,
-                management_date,
-                &mut rng,
-            );
-        }
-    }
-    game.competitions
-        .extend(missing_states.into_iter().map(|(c, _)| c));
+    game.competitions.extend(missing_states);
     // The editions were regenerated in place: the same id and season, new fixtures. A forecast
     // kept from before judges a schedule that is gone, and would never be issued again.
     crate::board_expectations::reissue_open_forecasts(game);
@@ -414,11 +359,13 @@ mod tests {
     use domain::league::{CompetitionScope, CompetitionType, FixtureCompetition};
     use domain::manager::Manager;
 
+    /// Given a world opening on 1 July with divisions that began in January to March, and one that
+    ///       begins in August
+    /// When its competitions are built
+    /// Then the matches of the divisions under way are all still to play, those from before 1 July
+    ///      too, and they get no preseason; the August one does
     #[test]
-    fn preseason_opening_in_started_division_creates_no_past_scheduled_fixtures() {
-        // This pins the combined no-stranded-fixture invariant: either the
-        // opener guard or the friendly-date filter alone prevents past fixtures
-        // here. The partway-through-preseason test isolates the date filter.
+    fn a_division_already_under_way_gets_its_calendar_and_no_score_or_preseason() {
         let now = Utc.with_ymd_and_hms(2033, 7, 1, 12, 0, 0).unwrap();
         let teams = [("BR", 8), ("AR", 4), ("ENG", 4)]
             .into_iter()
@@ -442,18 +389,17 @@ mod tests {
         for id in ["br-d1", "br-d2", "ar-d1-apertura"] {
             let division = game.competitions.iter().find(|c| c.id == id).unwrap();
             assert!(
-                division.fixtures.iter().any(|f| {
-                    f.competition == FixtureCompetition::League
-                        && f.status == domain::league::FixtureStatus::Completed
-                }),
+                division
+                    .fixtures
+                    .iter()
+                    .any(|f| f.date.as_str() < "2033-07-01"),
                 "{id} has already begun"
             );
             assert!(
                 division.fixtures.iter().all(|f| {
-                    f.date.as_str() >= "2033-07-01"
-                        || f.status != domain::league::FixtureStatus::Scheduled
+                    f.status == domain::league::FixtureStatus::Scheduled && f.result.is_none()
                 }),
-                "{id} must have no scheduled fixture before the clock"
+                "{id} has a match nobody played"
             );
             assert!(
                 division

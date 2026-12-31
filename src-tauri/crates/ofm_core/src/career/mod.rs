@@ -5,6 +5,7 @@
 //! once, and the callers are thin adapters over it.
 
 mod bootstrap;
+mod missed_days;
 #[cfg(test)]
 mod tests;
 
@@ -13,12 +14,17 @@ use domain::stats::StatsState;
 use crate::contracts::{club_season_anchors, record_opening_contracts};
 use crate::game::Game;
 use crate::player_identity::upgrade_game_player_identities;
+use crate::turn::missed_days::Progress;
 use crate::world::{
     ensure_multi_competition_foundations, rebuild_competitions_for_management_date,
     resolve_simulation_scope, team_season_anchor,
 };
 
 use bootstrap::takeover_club;
+pub use missed_days::play_missed_days;
+
+/// How long after the season's start a [`StartPhase::MidSeason`] career opens.
+pub const MID_SEASON_DAYS: i64 = 120;
 
 /// Where in its season a career opens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,8 +115,10 @@ pub struct CareerScope {
 ///    ([`date_opening_contracts`] — it reads each club's season anchor *before* the
 ///    clock moves, which is the reason this ordering is written once);
 /// 4. what the career follows is resolved for the club and what was asked for;
-/// 5. the manager takes the club ([`take_charge_of_club`]);
-/// 6. player positions are made granular, so they are right now rather than after
+/// 5. every club without a manager gets one, and the club matches dated before the opening are
+///    played ([`play_missed_days`]), the chosen club's by its own manager;
+/// 6. the player takes the club ([`take_charge_of_club`]);
+/// 7. player positions are made granular, so they are right now rather than after
 ///    the first save and reload.
 ///
 /// `game` is changed in place; on an error after step 1 it may be partly changed,
@@ -120,6 +128,18 @@ pub fn begin_career(
     team_id: &str,
     scope: CareerScope,
     stats_state: StatsState,
+) -> Result<StatsState, String> {
+    begin_career_with_progress(game, team_id, scope, stats_state, &mut |_| {})
+}
+
+/// [`begin_career`], telling `on_progress` of each missed day as it is played. It is never told
+/// anything when the career missed no match.
+pub fn begin_career_with_progress(
+    game: &mut Game,
+    team_id: &str,
+    scope: CareerScope,
+    stats_state: StatsState,
+    on_progress: &mut impl FnMut(Progress),
 ) -> Result<StatsState, String> {
     if !game.teams.iter().any(|team| team.id == team_id) {
         return Err("be.error.teamNotFound".to_string());
@@ -134,6 +154,8 @@ pub fn begin_career(
     game.active_region_ids = regions;
     game.active_competition_ids = competitions;
 
+    crate::ai_hiring::seed_ai_managers(game);
+    let stats_state = play_missed_days(game, stats_state, on_progress);
     let stats_state = take_charge_of_club(game, team_id, stats_state)?;
 
     // Contract starts were stamped against `opening`. The clock may move on from
@@ -146,7 +168,8 @@ pub fn begin_career(
     upgrade_game_player_identities(game);
     // The career's opening is the board's: a game put together from a world without the world
     // build's last steps (the season harness's) has no forecast or mandate yet, and an edition
-    // already under way would otherwise never get one. After a world build this issues nothing.
+    // already under way would otherwise never get one. After a world build this issues only the
+    // player's contract for the matches left of such an edition.
     crate::board_expectations::issue_missing_forecasts(game);
     crate::board_expectations::issue_opening_mandates(game);
     Ok(stats_state)

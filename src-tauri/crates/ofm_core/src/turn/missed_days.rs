@@ -150,7 +150,7 @@ mod tests {
     use super::{Progress, play};
     use crate::game::Game;
     use crate::test_support::{
-        club_in_442, game_with_user_at_user, natural_eleven, rated_player, uniform_attributes,
+        club_in_442, game_with_user_at_user, rated_player, squad_of_fifteen, uniform_attributes,
     };
     use chrono::{DateTime, NaiveDate, Utc};
     use domain::league::{
@@ -181,29 +181,6 @@ mod tests {
         date("2026-08-01")..date("2026-09-01")
     }
 
-    /// Fifteen seniors, the squad floor's number in each group, with room to grow.
-    fn squad(club: &str) -> Vec<Player> {
-        let spares = [
-            Position::Goalkeeper,
-            Position::Defender,
-            Position::Midfielder,
-            Position::Forward,
-        ];
-        let mut squad = natural_eleven(&format!("{club}-xi"), club, 65);
-        for (index, position) in spares.into_iter().enumerate() {
-            squad.push(rated_player(
-                &format!("{club}-spare{index}"),
-                club,
-                position,
-                60,
-            ));
-        }
-        for player in &mut squad {
-            player.potential = 95;
-        }
-        squad
-    }
-
     fn league(name: &str, clubs: &[&str], first_round: &str) -> League {
         let ids: Vec<String> = clubs.iter().map(|id| (*id).to_string()).collect();
         crate::schedule::generate_league(name, 2026, &ids, noon(first_round))
@@ -214,7 +191,7 @@ mod tests {
     fn world() -> Game {
         let clubs = UNDER_WAY.iter().chain(&NOT_BEGUN);
         let teams = clubs.clone().map(|id| club_in_442(id)).collect();
-        let mut players: Vec<Player> = clubs.flat_map(|id| squad(id)).collect();
+        let mut players: Vec<Player> = clubs.flat_map(|id| squad_of_fifteen(id)).collect();
         let mut free_agent = rated_player("free-agent", "nobody", Position::Goalkeeper, 80);
         free_agent.team_id = None;
         players.push(free_agent);

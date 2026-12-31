@@ -415,8 +415,8 @@ fn a_brazilian_career_starts_no_board_stint_after_its_opening_day() {
     assert!(stint.started_on <= opening, "starts {}", stint.started_on);
 }
 
-/// Given the board's forecasts issued on the provisional date, 1 July 2032, when Brazil's
-///       2031 edition was already under way (so forecast partial)
+/// Given the board's forecasts issued on the provisional date, 1 July 2032, months after Brazil's
+///       edition was due to begin
 /// When a Brazilian career opens and sets the clock back to 15 December 2031, regenerating
 ///      that edition unplayed under the same id and season
 /// Then the edition's forecasts are issued again on the opening day, for a season not started
@@ -445,8 +445,8 @@ fn a_brazilian_career_reissues_the_forecasts_of_its_rewound_season() {
     );
 }
 
-/// Given a fresh world built on 1 July 2032 whose twenty-club Brazilian league is caught up to
-///       half way: its 2032 edition is still being played
+/// Given a fresh world built on 1 July 2032 whose twenty-club Brazilian league began months before
+///       and goes on for months after
 /// When the player looks at a Brazilian club, then opens a career there (the clock set back to
 ///      15 December 2031 and the edition rebuilt unplayed)
 /// Then the club showed what its board asks before the career opened, and the board then asks the
@@ -474,9 +474,11 @@ fn a_brazilian_club_shows_its_board_mandate_before_and_after_the_career_opens() 
         .iter()
         .find(|league| league.id == "br-d1")
         .expect("Brazil's top flight");
+    let on_or_after_the_opening =
+        |fixture: &domain::league::Fixture| fixture.date.as_str() >= "2032-07-01";
     assert!(
-        crate::end_of_season::season_has_started(league)
-            && !crate::end_of_season::is_league_complete(league),
+        league.fixtures.iter().any(on_or_after_the_opening)
+            && !league.fixtures.iter().all(on_or_after_the_opening),
         "the edition is under way on the world's opening day"
     );
     // Staged, so a failure names the step that lost the mandate.
