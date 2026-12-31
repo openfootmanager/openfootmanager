@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
@@ -42,6 +42,30 @@ const MATCH_SPEED_KEYS = ["slow", "normal", "fast"] as const;
 const UI_SCALE_KEYS = ["small", "normal", "large", "xlarge"] as const;
 const SIDEBAR_WIDTH_KEYS = ["compact", "standard", "wide"] as const;
 const SIDEBAR_BEHAVIOUR_KEYS = ["normal", "hover", "click", "icons"] as const;
+
+function SaveActions() {
+  const [clearing, setClearing] = useState(false);
+  const [revision, setRevision] = useState(0);
+
+  // Remount both offers after every attempt, even if the last index write
+  // failed. Late replies then belong to the old rows and cannot put them back.
+  return (
+    <>
+      {!clearing && (
+        <Fragment key={revision}>
+          <ChannelSaveCopySetting />
+          <CareersPlayedOnThereSetting />
+        </Fragment>
+      )}
+      <ClearSavesSetting
+        onClearingChange={(busy) => {
+          setClearing(busy);
+          if (!busy) setRevision((previous) => previous + 1);
+        }}
+      />
+    </>
+  );
+}
 
 export default function Settings() {
   const navigate = useNavigate();
@@ -407,10 +431,7 @@ export default function Settings() {
             </p>
           )}
 
-          <ChannelSaveCopySetting />
-          <CareersPlayedOnThereSetting />
-
-          <ClearSavesSetting />
+          <SaveActions />
         </Section>
 
         {/* ─── Help ─── */}

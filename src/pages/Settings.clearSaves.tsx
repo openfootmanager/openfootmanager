@@ -46,7 +46,11 @@ function ClearWarnings({ report }: { report: ClearSavesReport }) {
   );
 }
 
-export function ClearSavesSetting() {
+export function ClearSavesSetting({
+  onClearingChange,
+}: {
+  onClearingChange?: (busy: boolean) => void;
+}) {
   const { t } = useTranslation();
   const inCareer = useGameStore((state) => state.hasActiveGame);
   const [step, setStep] = useState<Step>({ kind: "idle" });
@@ -63,12 +67,15 @@ export function ClearSavesSetting() {
   const confirm = async () => {
     trigger.current?.focus();
     setStep({ kind: "clearing" });
+    onClearingChange?.(true);
     try {
       const report = await clearAllSaves();
       const clean = !report.kept && !hasWarnings(report);
       setStep(clean ? { kind: "cleared" } : { kind: "report", report });
     } catch (error) {
       setStep({ kind: "failed", error });
+    } finally {
+      onClearingChange?.(false);
     }
   };
 
