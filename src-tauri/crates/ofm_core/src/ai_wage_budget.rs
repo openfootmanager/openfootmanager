@@ -15,13 +15,14 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::contracts::{player_worth, weekly_wage_for_worth};
+use crate::end_of_season::RunAt;
 use crate::finances::weekly_commitment_at_wage;
 use crate::game::Game;
 use crate::generator::normalized_wage_budget;
 
 /// Set the weekly wage budget of every AI club among `clubs` whose season has finished from its
 /// squad's worth now and its staff's wages. A club with neither keeps the budget it has.
-pub(crate) fn restamp_ai_wage_budgets(game: &mut Game, clubs: &HashSet<String>) {
+pub(crate) fn restamp_ai_wage_budgets(game: &mut Game, clubs: &HashSet<String>, at: RunAt) {
     let on = game.clock.today();
     let mut worth_bills: HashMap<String, i64> = HashMap::new();
     for player in game.players.iter().filter(|player| !player.retired) {
@@ -47,7 +48,7 @@ pub(crate) fn restamp_ai_wage_budgets(game: &mut Game, clubs: &HashSet<String>) 
         }
     }
     let user_club = game.manager.team_id.clone();
-    let income = crate::wage_budget_income::weekly_income_by_club(game);
+    let income = crate::wage_budget_income::weekly_income_by_club_at(game, at);
     let due = crate::wage_budget_income::clubs_due_a_budget(game);
     for team in &mut game.teams {
         if user_club.as_deref() == Some(team.id.as_str()) || !clubs.contains(&team.id) {
@@ -85,7 +86,7 @@ mod tests {
 
     fn restamp_ai_wage_budgets(game: &mut Game) {
         let everyone = game.teams.iter().map(|team| team.id.clone()).collect();
-        super::restamp_ai_wage_budgets(game, &everyone);
+        super::restamp_ai_wage_budgets(game, &everyone, RunAt::SeasonEnd);
     }
 
     /// Given an AI club due a budget that is not among the clubs whose season ends now
@@ -95,7 +96,7 @@ mod tests {
     fn a_club_whose_country_is_still_playing_waits_for_its_budget() {
         let mut game = game_of(vec![player("p", "ai", 80)], vec![]);
 
-        super::restamp_ai_wage_budgets(&mut game, &HashSet::new());
+        super::restamp_ai_wage_budgets(&mut game, &HashSet::new(), RunAt::SeasonEnd);
 
         assert_eq!(budget_of(&game, "ai"), 1);
     }

@@ -27,7 +27,7 @@ pub(super) fn renew_squads_and_budgets(
         Some(u32::try_from(game.cash_journal.len()).unwrap_or(u32::MAX));
     // After the yearly work, so the squad each club's budget is set from is the one it starts the
     // next season with.
-    crate::ai_wage_budget::restamp_ai_wage_budgets(game, finishing_clubs);
+    crate::ai_wage_budget::restamp_ai_wage_budgets(game, finishing_clubs, RunAt::SeasonEnd);
     // The player's club answers to the same income, and is told.
     crate::wage_budget_income::trim_users_wage_budget(game);
 }

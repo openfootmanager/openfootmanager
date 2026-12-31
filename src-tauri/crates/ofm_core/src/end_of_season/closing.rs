@@ -173,7 +173,7 @@ fn close(game: &mut Game, closing: &HashSet<String>) {
     // The clubs' spending still counts from the last rollover, so a new limit has to hold it.
     crate::transfers::lift_limits_by_settled_spend(game, &prizes.renewed_envelope_clubs);
     crate::aging::hold_put_off_reviews(game, today.into(), RunAt::MidSeason);
-    crate::ai_wage_budget::restamp_ai_wage_budgets(game, &clubs);
+    crate::ai_wage_budget::restamp_ai_wage_budgets(game, &clubs, RunAt::MidSeason);
     player_statistics::clear_league_figures(game, closing);
 
     crate::board_expectations::close_completed_editions(game);
@@ -272,7 +272,7 @@ fn clubs_of(table: &League) -> impl Iterator<Item = &str> {
 mod tests {
     use super::*;
     use crate::end_of_season::{WorldYear, is_season_complete};
-    use crate::test_support::{club_in_442, game_with_user_at_user};
+    use crate::test_support::{club_in_442, game_with_user_at_user, natural_eleven};
     use domain::competition_calendar::CalendarMetadata;
     use domain::date::Day;
     use domain::finance::CashKind;
@@ -671,6 +671,35 @@ mod tests {
         assert_eq!(users_gates(&game), 0);
         crate::finances::gate::settle_gate_income(&mut game, march(20));
         assert_eq!(users_gates(&game), 1);
+    }
+
+    /// Given a sponsor's payment 52 weeks before the Monday England closes, or a day after that
+    /// When its clubs' wage budgets are set that evening, after the day's payday
+    /// Then only the second counts: the year before holds 52 paydays, not 53.
+    #[test]
+    fn a_club_whose_league_closes_on_a_monday_is_budgeted_on_a_year_of_paydays() {
+        let budget_with = |paid_on: Option<Day>| {
+            let mut game = england_after_a_rollover_abroad();
+            game.competitions[1] = division("eng-2", "ENG", 1, SECOND, march(13));
+            // Worth far more than the club earns, so its income sets the budget.
+            game.players = natural_eleven("h", "h", 90);
+            for player in &mut game.players {
+                player.date_of_birth = "2006-01-01".into();
+            }
+            let club = game.teams.iter_mut().find(|team| team.id == "h");
+            club.unwrap().wage_budget = 0;
+            if let Some(day) = paid_on {
+                crate::finances::post(&mut game, "h", 5_200_000, CashKind::Sponsorship, day)
+                    .unwrap();
+            }
+            end_the_day(&mut game, march(13));
+            assert_eq!(seasons(&game), [2028, 2028]);
+            team(&game, "h").wage_budget
+        };
+        let a_year_before = march(13).add_days(-364);
+
+        assert_eq!(budget_with(Some(a_year_before)), budget_with(None));
+        assert!(budget_with(Some(a_year_before.add_days(1))) > budget_with(None));
     }
 
     /// Given a finished continental cup fed by England
