@@ -702,6 +702,57 @@ describe("RoundDigestScreen", () => {
   });
 
   /**
+   * Given a cup tie the backend's cup summary lists, with another tie of the round played the same
+   *       day
+   * When the digest is shown
+   * Then the other tie is a row of that summary, and its report, which no card shows, is not read.
+   */
+  it("reads no report for a tie the cup summary already lists", async () => {
+    const base = makeGameState();
+    const own = { ...defaultProps.currentFixture, id: "tie-own", competition: "Cup" as const };
+    const other = playedBeside(own, "tie-other");
+    mockedInvoke.mockResolvedValue(report);
+
+    render(
+      <RoundDigestScreen
+        {...defaultProps}
+        roundSummary={null}
+        currentFixture={own}
+        gameState={{
+          ...base,
+          competitions: [{ ...base.league!, id: "cup", fixtures: [own, other] }],
+        }}
+        cupRoundSummaries={[
+          {
+            competition_id: "cup",
+            competition_name: "National Cup",
+            round_name: null,
+            is_complete: true,
+            pending_fixture_count: 0,
+            results: [own, other].map((tie) => ({
+              fixture_id: tie.id,
+              home_team_id: tie.home_team_id,
+              home_team_name: tie.home_team_id === "team1" ? "Alpha FC" : "Gamma FC",
+              away_team_id: tie.away_team_id,
+              away_team_name: "Beta FC",
+              home_goals: tie.result.home_goals,
+              away_goals: tie.result.away_goals,
+              home_penalties: null,
+              away_penalties: null,
+              advancing_team_id: null,
+              advancing_team_name: null,
+            })),
+          },
+        ]}
+      />,
+    );
+    await act(async () => undefined);
+
+    expect(screen.getByText("Gamma FC 4 – 0 Beta FC")).toBeInTheDocument();
+    expect(mockedInvoke).not.toHaveBeenCalled();
+  });
+
+  /**
    * Given a round whose other match's report cannot be read
    * When the digest is shown
    * Then the match keeps its score, with no statistics and no details to open.

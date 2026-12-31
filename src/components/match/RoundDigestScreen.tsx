@@ -129,7 +129,7 @@ export default function RoundDigestScreen({
     gameState.league;
 
   const competitionEntries: OtherMatchEntry[] =
-    userPlayedInLeagueRound || !matchCompetition
+    userPlayedInLeagueRound || cupSummaryHasMatch || !matchCompetition
       ? []
       : matchCompetition.fixtures
           .filter(
