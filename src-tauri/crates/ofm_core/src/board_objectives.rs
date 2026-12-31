@@ -277,7 +277,7 @@ pub fn generate_objectives(game: &mut Game) {
     ));
     game.board_objectives = objectives;
 
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let msg_id = board_message_id(&user_team_id, season, &mandate);
     // The ledger, not the mailbox: a message the player deleted was still sent.
     if !game.emitted_events.contains(&msg_id) {
@@ -465,8 +465,8 @@ mod tests {
     };
     use crate::clock::GameClock;
     use crate::game::{BoardObjective, Game, ObjectiveType};
-    use chrono::{TimeZone, Utc};
     use domain::board::{MandateKind, SeasonMandate};
+    use domain::date::Day;
     use domain::league::{
         CompetitionType, Fixture, FixtureCompetition, FixtureStatus, League, MatchResult,
         StandingEntry,
@@ -530,7 +530,7 @@ mod tests {
     }
 
     fn make_game(user_reputation: u32, season: u32, team_count: usize) -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2025, 8, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2025, 8, 1).unwrap().noon().into());
         let mut manager = Manager::new(
             "mgr1".to_string(),
             "Alex".to_string(),

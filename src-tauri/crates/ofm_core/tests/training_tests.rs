@@ -932,7 +932,7 @@ fn peaked_player_does_not_gain_from_training() {
             .iter_mut()
             .find(|p| p.id == peaked_id)
             .expect("prime player exists");
-        refresh_player_derived(p, today);
+        refresh_player_derived(p, today.into());
         p.potential = p.ovr;
     }
 

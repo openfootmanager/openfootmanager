@@ -75,7 +75,7 @@ fn the_shared_evaluator_refuses_non_extending_terms() {
     let outcome = evaluate_renewal_offer(
         &game.players[0],
         &game.teams[0],
-        game.clock.current_date.date_naive(),
+        game.clock.today(),
         &RenewalOffer {
             weekly_wage: 30_000,
             contract_years: 1,

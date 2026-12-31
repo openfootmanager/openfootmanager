@@ -74,7 +74,7 @@ pub(crate) fn backend_text_with_param(key: &str, param_name: &str, param_value: 
 /// There is no premium for how important he is or for how little of his contract is left. The
 /// generator prices a player at his worth with neither, so a premium on each renewal re-priced every
 /// squad above the budget set from it (#1535), and rounding up added about 4% to an average wage.
-pub(crate) fn expected_wage(player: &Player, team: &Team, current_date: NaiveDate) -> u32 {
+pub(crate) fn expected_wage(player: &Player, team: &Team, current_date: Day) -> u32 {
     let worth = worth_on(player, current_date);
     wage_asked_at_worth(worth, player, team, current_date)
 }
@@ -89,7 +89,7 @@ pub(crate) fn visible_expected_wage(
     player: &Player,
     team: &Team,
 ) -> VisibleExpectedWage {
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
     let worth = VisibleValue::of(&player_knowledge(game, player), worth_on(player, today));
     let asked_at = |worth| wage_asked_at_worth(worth, player, team, today);
     VisibleExpectedWage {
@@ -98,15 +98,15 @@ pub(crate) fn visible_expected_wage(
     }
 }
 
-fn worth_on(player: &Player, date: NaiveDate) -> u64 {
-    let age = domain::age::age_on_or_unknown(date, &player.date_of_birth);
+fn worth_on(player: &Player, date: Day) -> u64 {
+    let age = domain::age::age_on_or_unknown(date.into(), &player.date_of_birth);
     player_worth(u32::from(player.ovr), age)
 }
 
 /// What `player` would ask if he were worth `worth`. A higher worth never asks less, so what he does
 /// ask always lies between the asks at two worths around his own.
-fn wage_asked_at_worth(worth: u64, player: &Player, team: &Team, current_date: NaiveDate) -> u32 {
-    let age = domain::age::age_on_or_unknown(current_date, &player.date_of_birth);
+fn wage_asked_at_worth(worth: u64, player: &Player, team: &Team, current_date: Day) -> u32 {
+    let age = domain::age::age_on_or_unknown(current_date.into(), &player.date_of_birth);
     let mut wage = weekly_wage_for_worth(worth) as f32;
 
     if age <= 27 {
@@ -143,7 +143,7 @@ fn least_a_player_asks_to_stay(current_wage: u32) -> u32 {
 /// quarters of his current wage. The one ask for the manager's renewals, the assistant's, and an AI
 /// club's. An offer below it is refused, and a player not kept leaves for free agency when his
 /// contract ends.
-pub(crate) fn renewal_ask(player: &Player, team: &Team, current_date: NaiveDate) -> u32 {
+pub(crate) fn renewal_ask(player: &Player, team: &Team, current_date: Day) -> u32 {
     expected_wage(player, team, current_date).max(least_a_player_asks_to_stay(player.wage()))
 }
 
@@ -157,8 +157,8 @@ pub(crate) fn reference_player_wage(player: &Player) -> u32 {
     round_up_to_nearest_thousand(derived_wage.min(u32::MAX as u64) as u32)
 }
 
-pub(crate) fn expected_contract_years(player: &Player, current_date: NaiveDate) -> u32 {
-    let age = domain::age::age_on_or_unknown(current_date, &player.date_of_birth);
+pub(crate) fn expected_contract_years(player: &Player, current_date: Day) -> u32 {
+    let age = domain::age::age_on_or_unknown(current_date.into(), &player.date_of_birth);
 
     if age <= 28 {
         return 3;
@@ -176,7 +176,7 @@ pub(crate) fn expected_contract_years(player: &Player, current_date: NaiveDate) 
 /// The user's club has no such review, even after an emergency signing.
 pub(crate) fn squad_signing_years(
     player: &Player,
-    current_date: NaiveDate,
+    current_date: Day,
     is_users_club: bool,
 ) -> Option<u32> {
     let expected = expected_contract_years(player, current_date);
@@ -185,13 +185,13 @@ pub(crate) fn squad_signing_years(
     }
     (expected..=MAX_CONTRACT_YEARS).find(|&years| {
         contract_end_after(current_date, years)
-            .is_some_and(|end| (end - current_date).num_days() > RENEWAL_HORIZON_DAYS)
+            .is_some_and(|end| end.days_since(current_date) > RENEWAL_HORIZON_DAYS)
     })
 }
 
 /// Renewals honour the player's preferred length without offering an end that
 /// fails to extend the existing deal.
-pub(crate) fn expected_renewal_years(player: &Player, current_date: NaiveDate) -> Option<u32> {
+pub(crate) fn expected_renewal_years(player: &Player, current_date: Day) -> Option<u32> {
     minimum_renewal_years(current_date, player.contract_end())
         .map(|minimum| expected_contract_years(player, current_date).max(minimum))
 }
@@ -208,7 +208,7 @@ pub(crate) fn is_insulting_wage_offer(expected_wage: u32, offered_wage: u32) -> 
     offered_wage < insulting_floor
 }
 
-pub(crate) fn remaining_contract_days(player: &Player, current_date: NaiveDate) -> i64 {
+pub(crate) fn remaining_contract_days(player: &Player, current_date: Day) -> i64 {
     contract_days_remaining(player.contract_end(), current_date)
         .unwrap_or(0)
         .max(0)
@@ -226,16 +226,16 @@ pub(crate) fn round_up_to_nearest_thousand(value: u32) -> u32 {
 ///
 /// Dates are plain strings on the wire and in saves, so every reader parses them;
 /// this is the one place that says how.
-pub(crate) fn parse_contract_date(value: &str) -> Option<NaiveDate> {
-    NaiveDate::parse_from_str(value, "%Y-%m-%d").ok()
+pub(crate) fn parse_contract_date(value: &str) -> Option<Day> {
+    Day::parse_lenient(value)
 }
 
 pub(crate) fn contract_days_remaining(
     contract_end: Option<&str>,
-    current_date: NaiveDate,
+    current_date: Day,
 ) -> Option<i64> {
     let contract_end_date = parse_contract_date(contract_end?)?;
-    Some((contract_end_date - current_date).num_days())
+    Some(contract_end_date.days_since(current_date))
 }
 
 #[cfg(test)]
@@ -295,8 +295,8 @@ mod tests {
         team
     }
 
-    fn first_of_august() -> NaiveDate {
-        NaiveDate::from_ymd_opt(2026, 8, 1).unwrap()
+    fn first_of_august() -> Day {
+        Day::from_ymd(2026, 8, 1).unwrap()
     }
 
     /// Given a player just 32 rated 95 (worth 3,610,000, a wage of 18,050 a week), content, 100 days
@@ -422,7 +422,7 @@ mod tests {
             "England".to_string(),
         );
         manager.hire("club".to_string());
-        let noon = first_of_august().and_hms_opt(12, 0, 0).unwrap().and_utc();
+        let noon = first_of_august().noon().into();
         let clock = crate::clock::GameClock::new(noon);
         Game::new(
             clock,
@@ -693,7 +693,7 @@ mod tests {
 
     fn assert_days_left(today: &str, end: &str, days: Option<i64>) {
         assert_eq!(
-            contract_days_remaining(Some(end), today.parse().unwrap()),
+            contract_days_remaining(Some(end), Day::parse_lenient(today).unwrap()),
             days,
             "{today} to {end}"
         );

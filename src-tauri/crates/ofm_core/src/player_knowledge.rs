@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use chrono::NaiveDate;
+use domain::date::Day;
 use domain::league::{Fixture, League};
 use domain::player::{Player, PlayerMovementEntry, PlayerMovementKind};
 use domain::staff::StaffRole;
@@ -155,7 +155,7 @@ fn clubs_in_division_of<'a>(game: &'a Game, club: &str) -> HashSet<&'a str> {
 
 /// The clubs `club` meets today, in any competition.
 fn opponents_today<'a>(game: &'a Game, club: &str) -> HashSet<&'a str> {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     game.competitions
         .iter()
         .flat_map(|competition| &competition.fixtures)
@@ -449,9 +449,9 @@ pub fn potential_opinion(game: &Game, player: &Player) -> Option<PotentialOpinio
 fn coaches_opinion(game: &Game, player: &Player) -> Option<PotentialOpinion> {
     let club = game.manager.team_id.as_deref()?;
     let since = trains_with_club_since(player, club)?;
-    let since = NaiveDate::parse_from_str(since, "%Y-%m-%d").ok()?;
-    let today = game.clock.current_date.date_naive();
-    if (today - since).num_days() < COACHES_OPINION_AFTER_DAYS {
+    let since = Day::parse_lenient(since)?;
+    let today = game.clock.today();
+    if today.days_since(since) < COACHES_OPINION_AFTER_DAYS {
         return None;
     }
     // The coaching staff's best eye (the maintainer's "coaches' opinion": not a scout's or a
@@ -482,9 +482,9 @@ fn coaches_opinion(game: &Game, player: &Player) -> Option<PotentialOpinion> {
 /// The player as the club sees him today, rated `rating`. His age is today's, whatever day the
 /// opinion was formed: a player who has outgrown wonderkid age since his report is not one.
 fn seen_today(game: &Game, player: &Player, rating: u8) -> SeenPlayer {
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
     SeenPlayer {
-        age: domain::age::playing_age(today, &player.date_of_birth),
+        age: domain::age::playing_age(today.into(), &player.date_of_birth),
         rating,
     }
 }
@@ -640,7 +640,6 @@ mod tests {
     use super::*;
     use crate::clock::GameClock;
     use crate::test_support::uniform_attributes;
-    use chrono::{TimeZone, Utc};
     use domain::league::League;
     use domain::manager::Manager;
     use domain::player::{ActiveLoan, Position};
@@ -700,7 +699,7 @@ mod tests {
             "GB".to_string(),
         );
         manager.team_id = manager_club.map(str::to_string);
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 9, 15).unwrap().noon().into());
         let mut game = Game::new(clock, manager, vec![], players, vec![], vec![]);
         game.competitions = vec![
             division("division-one", &[MY_CLUB, "rival"]),
@@ -2024,8 +2023,8 @@ mod tests {
     /// Whether the game's own rule calls "far" a wonderkid, from his true potential and rating.
     fn truly_a_wonderkid(game: &Game) -> bool {
         let far = &game.players[0];
-        let today = game.clock.current_date.date_naive();
-        let age = domain::age::playing_age(today, &far.date_of_birth);
+        let today = game.clock.today();
+        let age = domain::age::playing_age(today.into(), &far.date_of_birth);
         crate::player_rating::qualifies_for_wonderkid(age, far.potential, far.ovr)
     }
 
@@ -2097,8 +2096,8 @@ mod tests {
         game.scouted_players[0].scouted_on = "2026-03-10".to_string();
         let max_age = crate::player_rating::WONDERKID_MAX_AGE;
         let age_on = |date: &str| {
-            let on = NaiveDate::parse_from_str(date, "%Y-%m-%d").unwrap();
-            domain::age::playing_age(on, "2005-06-01")
+            let on = Day::parse_lenient(date).unwrap();
+            domain::age::playing_age(on.into(), "2005-06-01")
         };
 
         assert_eq!(

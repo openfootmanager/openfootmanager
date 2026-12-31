@@ -45,7 +45,7 @@ pub fn query_squad(game: &Game, team_id: &str) -> Result<Vec<SquadPlayer>, Strin
         .into_iter()
         .map(|p| p.id.as_str())
         .collect();
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
     Ok(game
         .players
         .iter()
@@ -54,7 +54,7 @@ pub fn query_squad(game: &Game, team_id: &str) -> Result<Vec<SquadPlayer>, Strin
             // A copy for the screens: never the potential (`crate::wire`).
             player: crate::wire::without_potential(p.clone()),
             match_day_eligible: eligible.contains(p.id.as_str()),
-            youth_age_eligible: young_enough_for_youth_academy(&p.date_of_birth, today)
+            youth_age_eligible: young_enough_for_youth_academy(&p.date_of_birth, today.into())
                 .unwrap_or(false),
             condition_status: condition_status(p.condition),
         })
@@ -196,13 +196,12 @@ mod tests {
     #[test]
     fn a_squad_row_says_whether_he_is_young_enough_for_the_academy() {
         let mut game = match_day_game(true, 17, 3);
-        let today = game.clock.current_date.date_naive();
+        let today = game.clock.today();
         let born = |years: i32, days_later: i64| {
-            let day = today + chrono::Duration::days(days_later);
-            chrono::Datelike::with_year(&day, chrono::Datelike::year(&day) - years)
+            let day = today.add_days(days_later);
+            day.with_year(day.year() - years)
                 .expect("not a leap day")
-                .format("%Y-%m-%d")
-                .to_string()
+                .to_iso()
         };
         game.players[0].date_of_birth = born(22, 1);
         game.players[1].date_of_birth = born(22, 0);
