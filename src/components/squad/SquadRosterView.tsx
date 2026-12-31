@@ -1,38 +1,33 @@
-import type { ContractRiskLevel } from "../../lib/contractUtils";
+import { useTranslation } from "react-i18next";
+
 import { useContractRiskLevels } from "../../hooks/useContractWarningStages";
+import { useListView } from "../../hooks/useListView";
+import type { ContractRiskLevel } from "../../lib/contractUtils";
 import { gameKnowledgeRevision } from "../../lib/playerKnowledge";
-import { useMemo, useState } from "react";
 import type {
   GameStateData,
   PlayerData,
   PlayerSelectionOptions,
   TeamData,
 } from "../../store/gameStore";
-import { Card } from "../ui";
-import type { PlayerAttribute } from "../../lib/playerAttributes";
-import { useTranslation } from "react-i18next";
 import type { ContextMenuItem } from "../ContextMenu";
-import { useSquadMatches } from "./useSquadMatches";
+import { Card } from "../ui";
+import type { DeployedPosition } from "./SquadCardGrid";
+import SquadCardsView from "./SquadCardsView";
+import { SquadRosterTable } from "./SquadRosterTable";
+import { SquadCoverage } from "./SquadRosterView.coverage";
+import { SquadFilterBar } from "./SquadRosterView.filters";
 import { useSquadRosterLineup } from "./SquadRosterView.lineup";
 import { useSquadPlayerActions } from "./SquadRosterView.menu";
+import { sortSquadRoster } from "./SquadRosterView.sort";
 import {
-  DEFAULT_SQUAD_LIST_SORT_STATE,
-  nextSquadSort,
-  sortByShownColumns,
-  type SquadListSortKey,
   type SquadListSortState,
   type SquadRosterFilterControl,
   useSquadRosterFilters,
 } from "./SquadRosterView.state";
-import { SquadCoverage } from "./SquadRosterView.coverage";
-import { SquadFilterBar } from "./SquadRosterView.filters";
-import { SquadRosterTable } from "./SquadRosterTable";
-import { useSquadColumns } from "./useSquadColumns";
-import { useListView } from "../../hooks/useListView";
-import type { DeployedPosition } from "./SquadCardGrid";
-import SquadCardsView from "./SquadCardsView";
-import { sortSquadRoster } from "./SquadRosterView.sort";
 import type { SquadSortControlProps } from "./SquadSortControl";
+import { useSquadColumns } from "./useSquadColumns";
+import { useSquadMatches } from "./useSquadMatches";
 
 export interface SquadRosterListProps extends SquadSortControlProps {
   /** The roster as filtered and sorted for the table: the cards draw the same list. */
@@ -74,43 +69,16 @@ export default function SquadRosterView({
 }: SquadRosterViewProps) {
   const { i18n } = useTranslation();
   const [view, setView] = useListView();
-  const [attributeColumns, setAttributeColumns] = useSquadColumns();
+  const { attributeColumns, chooseColumns, activeSort, toggleSort } = useSquadColumns(
+    sortState,
+    onSortStateChange,
+  );
   const filters = useSquadRosterFilters(filterControl);
   const { query, statusFilter } = filters;
-  const [localSortState, setLocalSortState] = useState<SquadListSortState>(
-    DEFAULT_SQUAD_LIST_SORT_STATE,
-  );
 
   const lineup = useSquadRosterLineup(gameState, team, players, squadAnswered);
   const { roster, startingXiIds, isStarter, canGradeLineup } = lineup;
   const riskLevelOf = useContractRiskLevels(roster, clockDate);
-  const heldSortState = sortState ?? localSortState;
-  const activeSortState = useMemo(
-    () => sortByShownColumns(heldSortState, attributeColumns),
-    [heldSortState, attributeColumns],
-  );
-  const sortKey = activeSortState.sortKey;
-  const sortDir = activeSortState.sortDir;
-
-  const updateSortState = (nextSortState: SquadListSortState) => {
-    if (onSortStateChange) {
-      onSortStateChange(nextSortState);
-      return;
-    }
-
-    setLocalSortState(nextSortState);
-  };
-
-  const chooseColumns = (chosen: PlayerAttribute[]) => {
-    setAttributeColumns(chosen);
-    // A column taken away takes its sort with it, so that asking for it again does not bring it back.
-    if (attributeColumns.some((shown) => !chosen.includes(shown))) {
-      updateSortState(sortByShownColumns(heldSortState, chosen));
-    }
-  };
-
-  const toggleSort = (key: SquadListSortKey) =>
-    updateSortState(nextSquadSort(activeSortState, key));
 
   // Search, position, age and rating are the backend's one players query, asked again when the
   // game or the eleven (which decides where each starter plays) changes.
@@ -124,7 +92,7 @@ export default function SquadRosterView({
       (player) =>
         (!matches.ids || matches.ids.has(player.id)) && lineup.matchesStatus(player, statusFilter),
     ),
-    activeSortState,
+    activeSort,
     { isStarter, positionRankOf: lineup.positionRankOf },
     i18n.language,
   );
@@ -145,8 +113,8 @@ export default function SquadRosterView({
     menuItemsFor,
     onSelectPlayer,
     attributes: attributeColumns,
-    sortKey,
-    sortDir,
+    sortKey: activeSort.sortKey,
+    sortDir: activeSort.sortDir,
     onSort: toggleSort,
   };
 
