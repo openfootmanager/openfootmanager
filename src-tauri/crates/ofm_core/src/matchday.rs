@@ -12,7 +12,7 @@
 
 use crate::game::Game;
 use crate::live_match_manager;
-use chrono::NaiveDate;
+use domain::date::Day;
 use domain::league::{Fixture, FixtureStatus, StandingEntry};
 use domain::stats::StatsState;
 use engine::report::MatchReport;
@@ -52,7 +52,7 @@ pub struct LeagueRoundContext {
 /// before `competitions` existed, where the mirror *is* the league. Reaching for it whenever no
 /// league is found would hand a cup-only club whatever the mirror happened to hold.
 pub fn user_league_round_context(game: &Game) -> Option<LeagueRoundContext> {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let league = game.user_league().or_else(|| {
         game.competitions
             .is_empty()
@@ -123,7 +123,7 @@ pub fn play_user_matchday_with_capture<F>(
 where
     F: FnMut(StatsState),
 {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     crate::turn::begin_day(game);
 
     // The mirror is swapped in before the session is built, because the kick-off gate and
@@ -210,7 +210,7 @@ where
     if !crate::turn::settle_by_forfeit(game, fixture_index) {
         return false;
     }
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     crate::turn::simulate_other_matches_with_capture(game, &today, Some(fixture_index), on_capture);
     put_the_competition_back(game, competition_index);
     crate::turn::finish_live_match_day_with_capture(game, on_capture);
@@ -233,10 +233,9 @@ fn put_the_competition_back(game: &mut Game, competition_index: Option<usize>) {
 ///
 /// An unreadable date is *not* stranded. Rewriting a fixture whose date cannot even be read is
 /// the more destructive of the two mistakes.
-pub fn is_stranded(fixture: &Fixture, on_or_before: NaiveDate) -> bool {
+pub fn is_stranded(fixture: &Fixture, on_or_before: Day) -> bool {
     fixture.status == FixtureStatus::Scheduled
-        && NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d")
-            .is_ok_and(|date| date <= on_or_before)
+        && Day::parse_lenient(&fixture.date).is_some_and(|date| date <= on_or_before)
 }
 
 /// A fixture [`stranded_fixtures`] found, and where it lives.
@@ -254,7 +253,7 @@ pub struct StrandedFixture {
 ///
 /// The core tests and load-time repair share this definition of a stranded fixture. The
 /// season harness can use the same query when its integration lands.
-pub fn stranded_fixtures(game: &Game, on_or_before: NaiveDate) -> Vec<StrandedFixture> {
+pub fn stranded_fixtures(game: &Game, on_or_before: Day) -> Vec<StrandedFixture> {
     let club = game.competitions_in_play().iter().flat_map(|competition| {
         competition
             .fixtures
@@ -280,7 +279,7 @@ mod tests {
     use super::user_league_round_context;
     use crate::clock::GameClock;
     use crate::game::Game;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::{
         CompetitionType, Fixture, FixtureCompetition, FixtureStatus, League, StandingEntry,
     };
@@ -297,7 +296,7 @@ mod tests {
             "England".to_string(),
         );
         manager.hire(team_id.to_string());
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2036, 5, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2036, 5, 1).unwrap().noon().into());
         Game::new(clock, manager, vec![], vec![], vec![], vec![])
     }
 
@@ -457,7 +456,7 @@ mod tests {
         use super::super::{StrandedFixture, stranded_fixtures};
         use crate::clock::GameClock;
         use crate::game::Game;
-        use chrono::{NaiveDate, TimeZone, Utc};
+        use domain::date::Day;
         use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League};
         use domain::manager::Manager;
         use domain::national_team::NationalTeam;
@@ -486,7 +485,7 @@ mod tests {
                 "England".to_string(),
             );
             let mut game = Game::new(
-                GameClock::new(Utc.with_ymd_and_hms(2030, 9, 10, 0, 0, 0).unwrap()),
+                GameClock::new(Day::from_ymd(2030, 9, 10).unwrap().midnight().into()),
                 manager,
                 vec![],
                 vec![],
@@ -499,8 +498,8 @@ mod tests {
             game
         }
 
-        fn day(date: &str) -> NaiveDate {
-            NaiveDate::parse_from_str(date, "%Y-%m-%d").unwrap()
+        fn day(date: &str) -> Day {
+            Day::parse_lenient(date).unwrap()
         }
 
         /// Given a game with one Scheduled fixture dated yesterday,
@@ -590,6 +589,15 @@ mod tests {
                     ("other".to_string(), "elsewhere".to_string())
                 ]
             );
+        }
+
+        /// Given an unpadded fixture, when checked on its due day, then its original spelling survives.
+        #[test]
+        fn a_stranded_fixture_keeps_its_unpadded_date() {
+            let game = game_with(vec![fixture("old", "2030-9-10", FixtureStatus::Scheduled)]);
+            let stranded = stranded_fixtures(&game, game.clock.today());
+            assert_eq!(stranded.len(), 1);
+            assert_eq!(stranded[0].date, "2030-9-10");
         }
 
         /// Given a fixture whose date cannot be read,

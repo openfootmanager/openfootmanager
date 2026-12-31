@@ -19,7 +19,11 @@ use crate::world::{ensure_multi_competition_foundations, infer_region_id, start_
 /// Brazilian ones, three players each under contract until 30 June 2033. It opens
 /// on 1 July 2032, which is before Brazil's season and after England's.
 fn world_awaiting_a_manager() -> Game {
-    let clock = GameClock::new(start_date_for_year(2032).expect("a valid start year"));
+    let clock = GameClock::new(
+        start_date_for_year(2032)
+            .expect("a valid start year")
+            .into(),
+    );
     let teams = vec![
         nation_team("eng-a", "ENG", 500),
         nation_team("eng-b", "ENG", 400),

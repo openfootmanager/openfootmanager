@@ -248,7 +248,7 @@ fn settle_past_fixtures(
             .fixtures
             .iter()
             .enumerate()
-            .filter(|(_, fixture)| crate::matchday::is_stranded(fixture, on_or_before))
+            .filter(|(_, fixture)| crate::matchday::is_stranded(fixture, on_or_before.into()))
             .map(|(i, _)| i)
             .collect();
         if due.is_empty() {
@@ -316,7 +316,7 @@ fn stranded_in(competition: &League, today: NaiveDate) -> usize {
     competition
         .fixtures
         .iter()
-        .filter(|fixture| crate::matchday::is_stranded(fixture, on_or_before))
+        .filter(|fixture| crate::matchday::is_stranded(fixture, on_or_before.into()))
         .count()
 }
 
@@ -325,7 +325,7 @@ fn stranded_in(competition: &League, today: NaiveDate) -> usize {
 /// count is how they stayed stranded — the early return saw nothing to do.
 fn count_stranded(game: &Game, today: NaiveDate) -> usize {
     yesterday(today).map_or(0, |on_or_before| {
-        crate::matchday::stranded_fixtures(game, on_or_before).len()
+        crate::matchday::stranded_fixtures(game, on_or_before.into()).len()
     })
 }
 
@@ -348,7 +348,7 @@ fn stranded_international_dates(game: &Game, today: NaiveDate) -> Vec<String> {
                 .iter()
                 .flat_map(|team| team.fixtures.iter()),
         )
-        .filter(|fixture| crate::matchday::is_stranded(fixture, on_or_before))
+        .filter(|fixture| crate::matchday::is_stranded(fixture, on_or_before.into()))
         .map(|fixture| fixture.date.clone())
         .collect();
     dates.sort();
@@ -377,7 +377,7 @@ fn stranded_expectations(
                 .iter()
                 .filter(|fixture| {
                     fixture.counts_for_league_standings()
-                        && crate::matchday::is_stranded(fixture, on_or_before)
+                        && crate::matchday::is_stranded(fixture, on_or_before.into())
                 })
                 .map(move |fixture| (competition, fixture))
         })
@@ -1658,7 +1658,7 @@ mod judged_repair_tests {
             "League",
             2026,
             &["a".to_string(), "b".to_string()],
-            start,
+            start.into(),
         ));
         let first = game.competitions[0]
             .fixtures

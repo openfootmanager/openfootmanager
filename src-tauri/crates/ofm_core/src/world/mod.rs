@@ -8,7 +8,7 @@
 //! while it sat behind a private module in the Tauri crate, no test could reach
 //! it — which is why promotion, relegation and season rollover went unguarded.
 
-use chrono::{Datelike, Duration, TimeZone, Utc};
+use domain::date::{Day, Moment};
 use domain::league::{CompetitionScope, League};
 use domain::national_team::NationalTeam;
 
@@ -30,7 +30,7 @@ use crate::game::Game;
 /// Must match `MIN_CAREER_START_YEAR` in `src/pages/MainMenu.tsx`.
 pub const MIN_START_YEAR: i32 = 1900;
 
-pub fn start_date_for_year(start_year: i32) -> Result<chrono::DateTime<Utc>, String> {
+pub fn start_date_for_year(start_year: i32) -> Result<Moment, String> {
     // Use June 1 in World Cup years so a fresh career opens just before the
     // tournament, keeping the WC in June rather than scheduling it in July.
     let month = if crate::world_cup::is_world_cup_summer(start_year) {
@@ -38,17 +38,18 @@ pub fn start_date_for_year(start_year: i32) -> Result<chrono::DateTime<Utc>, Str
     } else {
         7
     };
-    Utc.with_ymd_and_hms(start_year, month, 1, 0, 0, 0)
-        .single()
+    Day::from_ymd(start_year, month, 1)
+        .map(Day::midnight)
         .ok_or_else(|| "be.error.createManager.invalidStartYear".to_string())
 }
 
-pub fn preseason_season_start(clock: &GameClock) -> chrono::DateTime<Utc> {
-    clock.start_date + Duration::days(30)
+pub fn preseason_season_start(clock: &GameClock) -> Moment {
+    Moment::from(clock.start_date).add_days(30)
 }
 
 pub fn preseason_league_year(clock: &GameClock) -> u32 {
-    let year = clock.start_date.year() + i32::from(clock.start_date.month() == 12);
+    let opening = Moment::from(clock.start_date).day();
+    let year = opening.year() + i32::from(opening.month() == 12);
     // Only reachable for a negative year, which the start-year floor rules out.
     u32::try_from(year).unwrap_or(MIN_START_YEAR as u32)
 }
@@ -285,6 +286,25 @@ fn brazil_state_region(city: &str) -> Option<&'static str> {
 mod tests {
     use super::*;
     use crate::world::test_fixtures::nation_team;
+
+    /// Given a leap year opening at noon, when preseason ends, then the first match keeps that time.
+    #[test]
+    fn preseason_counts_leap_day_and_keeps_the_opening_time() {
+        let clock = GameClock::new("2024-02-01T12:00:00Z".parse().unwrap());
+        assert_eq!(
+            preseason_season_start(&clock).to_rfc3339_z(),
+            "2024-03-02T12:00:00Z"
+        );
+    }
+
+    /// Given a year outside the calendar, when a career opens, then it gets the invalid year key.
+    #[test]
+    fn a_year_before_the_calendar_is_refused() {
+        assert_eq!(
+            start_date_for_year(i32::MIN).unwrap_err(),
+            "be.error.createManager.invalidStartYear"
+        );
+    }
 
     /// Given an opening near December, when the season is named and scheduled,
     /// then December always labels the next year even when thirty days still fit.
