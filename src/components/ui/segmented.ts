@@ -25,6 +25,6 @@ export const SEGMENTED = {
     quiet: `bg-panel text-fg shadow-sm ring-1 ring-line-strong ${CHOSEN}`,
     strong: `bg-selected-fill text-on-brand shadow-sm ${CHOSEN}`,
     /** Chosen but not running, like a paused match's speed: outlined, so it differs from both. */
-    outlined: `bg-panel text-selected ring-2 ring-inset ring-selected ${CHOSEN}`,
+    outlined: `bg-panel text-selected ring-2 ring-inset ring-selected ${CHOSEN} forced-colors:underline`,
   },
 } as const;

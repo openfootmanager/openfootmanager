@@ -54,6 +54,16 @@ describe("SegmentedControl", () => {
     },
   );
 
+  /** Given a paused speed, when play resumes, then the choice keeps its fill and loses its underline. */
+  it("distinguishes a paused speed from a running one in contrast themes", () => {
+    const { rerender } = render(<Harness emphasis="outlined" />);
+    const speed = screen.getByRole("radio", { name: "Normal" });
+    expect(speed).toHaveClass("forced-colors:bg-[Highlight]", "forced-colors:underline");
+    rerender(<Harness emphasis="strong" />);
+    expect(speed).toHaveClass("forced-colors:bg-[Highlight]");
+    expect(speed).not.toHaveClass("forced-colors:underline");
+  });
+
   /** Given a disabled group, when colours are forced, then the grey choices keep one underline. */
   it("distinguishes the chosen disabled option in GrayText", () => {
     render(
