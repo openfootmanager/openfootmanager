@@ -50,6 +50,22 @@ exceeds the gate file's 120-second budget. The run then failed on youth
 intake ([#1694](https://github.com/openfootmanager/openfootmanager/issues/1694)).
 The estimate includes setup and predates this measurement.
 
+## The world's year (#1802)
+
+`tests/measure_world_year.rs` plays one career and prints a line per rollover. Its module comment
+lists the careers and settings. The career stays in England unless `OFM_MEASURE_RUN` says otherwise.
+
+| Field | Meaning |
+| --- | --- |
+| `days_since_last` | Days since the rollover before |
+| `developed`, `developed_early` | Players the rollover changed, and those it had already changed less than 335 days before. Lower bounds: one who develops without a change is not seen |
+| `intakes`, `intakes_early` | The same for clubs that took a new youngster |
+| `retired_of` | `age:retired/players of that age before the rollover` |
+| `idle` | `country:last match:days` where every league table ended more than 28 days before |
+| `held` | `competition:season:played/fixtures` for each competition that has not ended |
+
+A `WORLDCUP` line follows for each World Cup seen so far, with its first and last match.
+
 ## Randomness outside the seed
 
 No ambient draw deciding a seeded match, day or rollover was found in the

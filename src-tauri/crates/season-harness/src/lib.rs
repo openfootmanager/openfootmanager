@@ -21,6 +21,7 @@
 //! * [`fingerprint`] reduces a world to what a replay must reproduce.
 //! * [`pyramid`] reports the age bands of the world's players.
 //! * [`reputation`] reports where the S and A players play, by the club's reputation.
+//! * [`world_year`] reports what each rollover does to the whole world, and what it leaves in play.
 //! * [`invariants`] are the rules, held to after every day and every rollover.
 
 pub mod ageing;
@@ -37,4 +38,5 @@ pub mod reputation;
 pub mod staff_churn;
 pub mod staff_distribution;
 pub mod wage_budget;
+pub mod world_year;
 pub mod worlds;
