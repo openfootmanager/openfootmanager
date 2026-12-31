@@ -123,7 +123,7 @@ The `initialize` result's `serverInfo.version` is the package version plus the s
 |------|-------------|
 | `info_game_summary` | High-level overview: date, league position, finances, next match, unread messages |
 | `info_game_state` | Full game state as JSON (programmatic access), as the screens receive it: no player's potential (each reads 0) and no wage the club doesn't know exactly (null); other clubs' matches come without their reports (`info_match_report` reads one); see `ofm_core::wire`; not available in competition mode |
-| `info_match_report` | One match's statistics and events, by `competition_id` and `fixture_id` as `info_game_state` names them; `report` is null for a match that has none. Not available in competition mode |
+| `info_match_report` | One match's statistics and events. Send `competition_id` = `game.competitions[i].id` and `fixture_id` = `game.competitions[i].fixtures[j].id` from the `info_game_state` reply. `report` is null for a match that has none. It covers the seasons in play, not the archive of past ones. Not available in competition mode |
 | `dev_full_game_state` | Test infrastructure: the whole game as JSON, true potentials included (`ofm_core::wire::truthful_value`), so the harness can compare it with a saved game. Only with `--dev-full-state`; never in competition mode |
 | `info_standings` | Full league table with goal difference |
 | `info_fixtures` | Your club's upcoming fixtures and last five results across all its competitions. Each scheduled match lists `competition_id` and `fixture_id` for `match_start`. |

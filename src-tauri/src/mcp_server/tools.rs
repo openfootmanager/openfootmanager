@@ -157,6 +157,29 @@ fn match_start_schema() -> Arc<serde_json::Map<String, serde_json::Value>> {
     Arc::new(schema)
 }
 
+const INFO_MATCH_REPORT_DESCRIPTION: &str = "One match's statistics and events, for the matches \
+    info_game_state sends without a report. Send competition_id = game.competitions[i].id and \
+    fixture_id = game.competitions[i].fixtures[j].id from its reply. It covers the seasons in play, \
+    not the archive of past ones. Not available in competition mode.";
+
+fn info_match_report_schema() -> Arc<serde_json::Map<String, serde_json::Value>> {
+    build_schema(
+        &[
+            (
+                "competition_id",
+                "string",
+                "game.competitions[i].id in info_game_state's reply",
+            ),
+            (
+                "fixture_id",
+                "string",
+                "game.competitions[i].fixtures[j].id, from the same competition",
+            ),
+        ],
+        &["competition_id", "fixture_id"],
+    )
+}
+
 /// Helper to create a simple tool with no parameters.
 fn simple_tool(name: &'static str, description: &'static str) -> Tool {
     Tool::new(name, description, empty_input_schema())
@@ -1897,14 +1920,8 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     // info_match_report — the reports info_game_state leaves out (hidden in competition mode with it)
     custom_tool!(
         "info_match_report",
-        "One match's statistics and events, for the matches info_game_state sends without a report (not available in competition mode)",
-        build_schema(
-            &[
-                ("competition_id", "string", "ID of the competition the match belongs to"),
-                ("fixture_id", "string", "The match's fixture ID")
-            ],
-            &["competition_id", "fixture_id"]
-        ),
+        INFO_MATCH_REPORT_DESCRIPTION,
+        info_match_report_schema(),
         ctx,
         args,
         {
@@ -2159,7 +2176,7 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
         ),
         (
             "info_match_report",
-            "One match's statistics and events, by competition and fixture ID from info_game_state; not in competition mode",
+            INFO_MATCH_REPORT_DESCRIPTION,
             "Information",
         ),
         (
@@ -2619,6 +2636,27 @@ mod tests {
         for id in ["competition_id", "fixture_id"] {
             let description = schema["properties"][id]["description"].as_str().unwrap();
             assert!(description.contains("info_fixtures"), "{description}");
+        }
+    }
+
+    /// Given the info_match_report tool as an agent lists it and as it finds it in the help
+    /// When the agent reads which ids to send
+    /// Then each place says where in info_game_state's reply they are
+    #[test]
+    fn a_match_reports_ids_are_named_by_their_place_in_the_game_state() {
+        let (_, help, _) = tool_catalog()
+            .into_iter()
+            .find(|(name, _, _)| *name == "info_match_report")
+            .unwrap();
+        let schema = info_match_report_schema();
+        let properties = &schema["properties"];
+        for (id, place) in [
+            ("competition_id", "game.competitions[i].id"),
+            ("fixture_id", "game.competitions[i].fixtures[j].id"),
+        ] {
+            let parameter = properties[id]["description"].as_str().unwrap();
+            assert!(parameter.contains(place), "{parameter}");
+            assert!(help.contains(&format!("{id} = {place}")), "{help}");
         }
     }
 
