@@ -1,5 +1,6 @@
 mod career_history;
 mod club_league;
+mod club_records;
 mod league_awards;
 mod player_statistics;
 mod season_letter;
@@ -10,16 +11,12 @@ use crate::promotion::Direction;
 use chrono::{DateTime, Datelike, Duration, Utc};
 pub(crate) use club_league::club_league_tables;
 pub use club_league::{club_league_table, club_league_table_in, followed_club, user_division};
-use domain::league::{
-    CompetitionFormat, CompetitionScope, CompetitionType, FixtureStatus, League, StandingEntry,
-};
+use domain::league::{CompetitionFormat, CompetitionScope, CompetitionType, FixtureStatus, League};
 use domain::manager::Manager;
 use domain::message::*;
 use domain::staff::{Staff, StaffAttributes, StaffRole};
-use domain::team::{FinancialTransaction, FinancialTransactionKind, TeamSeasonRecord};
 use season_letter::{season_review_body, users_season_verdict};
 pub use season_preview::{division_phase, division_tier};
-use std::collections::HashSet;
 
 mod berths;
 pub(crate) mod season_calendar;
@@ -204,54 +201,6 @@ pub fn is_season_complete(game: &Game) -> bool {
     !leagues.is_empty() && leagues.into_iter().all(is_league_complete)
 }
 
-const PRIZE_MONEY_BY_POSITION: [i64; 10] = [
-    5_000_000, 3_000_000, 1_500_000, 750_000, 400_000, 300_000, 250_000, 200_000, 175_000, 150_000,
-];
-
-const SEASON_PAYOUT_LEDGER_DESCRIPTION_KEY: &str = "be.msg.seasonPayout.ledgerDescription";
-
-fn backend_text_with_params(key: &str, params: [(&str, String); 2]) -> String {
-    let mut text = String::from(key);
-
-    for (index, (param_name, param_value)) in params.into_iter().enumerate() {
-        text.push(if index == 0 { '?' } else { '&' });
-        text.push_str(param_name);
-        text.push('=');
-        text.push_str(&param_value);
-    }
-
-    text
-}
-
-// The finishing place goes as a bare number: the frontend writes it as an ordinal in the player's
-// language (`ordinal` in `resolveParamValues`), never an English suffix from here.
-fn prize_money_ledger_description(season: u32, position: u32) -> String {
-    backend_text_with_params(
-        SEASON_PAYOUT_LEDGER_DESCRIPTION_KEY,
-        [
-            ("season", season.to_string()),
-            ("position", position.to_string()),
-        ],
-    )
-}
-
-fn prize_money_for_position(position: u32) -> i64 {
-    if position == 0 {
-        return 0;
-    }
-
-    PRIZE_MONEY_BY_POSITION
-        .get(position.saturating_sub(1) as usize)
-        .copied()
-        .unwrap_or(150_000)
-}
-
-/// Prize money for a finishing position, halved for each tier below the top
-/// flight (tier 0 = top division).
-fn division_prize_money(position: u32, tier: u32) -> i64 {
-    prize_money_for_position(position) >> tier
-}
-
 /// True when `competition` still has a match the day loop can reach.
 ///
 /// A fixture is played on the day it is dated, and the loop never looks back,
@@ -337,75 +286,6 @@ fn collapse_repeated_divisions(group: &mut Vec<&League>) {
         }
     }
     *group = kept;
-}
-
-/// A division whose season has just been played out: its final table, how far
-/// down its own pyramid it sits, and the season it belongs to.
-struct FinishedDivision {
-    competition_id: String,
-    standings: Vec<StandingEntry>,
-    tier: u32,
-    season: u32,
-}
-
-/// Final standings for every league-table competition that has finished,
-/// falling back to the legacy single league.
-///
-/// Tier is the division's rank among *all* the leagues sharing a country,
-/// not just the finished ones. Ranking the finished ones alone made a second
-/// division the top flight whenever the first was still playing, and prize
-/// money is halved per tier — so its champion banked a top-flight 5,000,000
-/// instead of 2,500,000.
-///
-/// Each division also carries its own season. The caller used to stamp every
-/// record with the *user's* season, which mislabels a foreign league running on
-/// another calendar: its 2034 results were recorded as 2035.
-fn division_standings_with_tiers(game: &Game) -> Vec<FinishedDivision> {
-    if game.competitions.is_empty() {
-        return game
-            .league
-            .iter()
-            .map(|league| FinishedDivision {
-                competition_id: league.id.clone(),
-                standings: league.sorted_standings(),
-                tier: 0,
-                season: league.season,
-            })
-            .collect();
-    }
-
-    let mut divisions: Vec<FinishedDivision> = ladder_rungs(game)
-        .into_iter()
-        .filter(|(_, league)| is_league_season_ended(league)) // ranked, but nothing to pay out or record yet
-        .map(|(tier, league)| FinishedDivision {
-            competition_id: league.id.clone(),
-            standings: league.sorted_standings(),
-            tier,
-            season: league.season,
-        })
-        .collect();
-    let standalone = standalone_leagues(game);
-    for league in standalone {
-        if !is_league_season_ended(league) {
-            continue;
-        }
-        divisions.push(FinishedDivision {
-            competition_id: league.id.clone(),
-            standings: league.sorted_standings(),
-            tier: 0,
-            season: league.season,
-        });
-    }
-    divisions
-}
-
-/// The leagues that belong to no country, each its own top flight.
-fn standalone_leagues(game: &Game) -> Vec<&League> {
-    game.competitions
-        .iter()
-        .filter(|competition| crate::world::ladder::is_ladder_table(competition))
-        .filter(|league| league.country_id.is_none())
-        .collect()
 }
 
 /// The tier of every competition on a country's league ladder, top flight 0: the rungs
@@ -973,96 +853,17 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     let season = summary.season;
     let user_position = summary.user_position;
 
-    // 3b. Keep every finished league's award winners while their stats are still there.
     league_awards::record_finished_leagues(game);
-
-    // 4. Record team season history, pay prize money, and update reputation for
-    //    every league division — not just the user's competition — so the whole
-    //    pyramid crowns champions and keeps records.
-    let divisions = division_standings_with_tiers(game);
-    let user_division_tier = divisions
-        .iter()
-        .find(|division| {
-            division
-                .standings
-                .iter()
-                .any(|entry| entry.team_id == user_team_id)
-        })
-        .map(|division| division.tier)
-        .unwrap_or(0);
-    let mut user_prize_posted = false;
-    let mut renewed_envelope_clubs = HashSet::new();
-    for division in divisions {
-        let (division_standings, tier, season, competition_id) = (
-            division.standings,
-            division.tier,
-            division.season,
-            division.competition_id,
-        );
-        for (idx, standing) in division_standings.iter().enumerate() {
-            let position = (idx + 1) as u32;
-            let prize_money = division_prize_money(position, tier);
-            let team_id = standing.team_id.clone();
-            let prize_posted = if prize_money > 0 {
-                let date = chrono::NaiveDate::parse_from_str(&last_fixture_date, "%Y-%m-%d")
-                    .unwrap_or_else(|_| game.clock.current_date.date_naive());
-                match crate::finances::post(
-                    game,
-                    &team_id,
-                    prize_money,
-                    crate::finances::CashKind::PrizeMoney,
-                    date,
-                ) {
-                    Ok(_) => true,
-                    Err(err) => {
-                        log::error!("end-of-season prize post failed for {team_id}: {err}");
-                        false
-                    }
-                }
-            } else {
-                false
-            };
-            if prize_posted && team_id == user_team_id {
-                user_prize_posted = true;
-            }
-            if let Some(team) = game.teams.iter_mut().find(|t| t.id == team_id) {
-                team.history.push(TeamSeasonRecord {
-                    season,
-                    league_position: position,
-                    played: standing.played,
-                    won: standing.won,
-                    drawn: standing.drawn,
-                    lost: standing.lost,
-                    goals_for: standing.goals_for,
-                    goals_against: standing.goals_against,
-                    competition_id: competition_id.clone(),
-                });
-                team.form.clear();
-
-                if prize_posted {
-                    team.financial_ledger.push(FinancialTransaction {
-                        date: last_fixture_date.clone(),
-                        description: prize_money_ledger_description(season, position),
-                        amount: prize_money,
-                        kind: FinancialTransactionKind::PrizeMoney,
-                    });
-                }
-
-                // Match generator::build_team_with_identity's 15% of cash, floored
-                // at zero for indebted clubs. Renewal discards unused room and
-                // the rollover cursor excludes fees from the season just ended.
-                team.transfer_budget = ((team.finance as f64 * 0.15) as i64).max(0);
-                renewed_envelope_clubs.insert(team.id.clone());
-            }
-        }
-
-        crate::reputation::update_team_reputation(game, &division_standings);
-    }
+    let prizes =
+        club_records::record_results_and_pay_prizes(game, &user_team_id, &last_fixture_date);
 
     // 5. Record player career entries and reset stats
     career_history::record_season_career_entries(game, season);
 
-    crate::transfers::fold_settled_spend_into_unrenewed_limits(game, &renewed_envelope_clubs);
+    crate::transfers::fold_settled_spend_into_unrenewed_limits(
+        game,
+        &prizes.renewed_envelope_clubs,
+    );
     apply_season_end_squad_turnover(game, game.clock.current_date.date_naive(), season);
     // After the turnover, so the squad each club's budget is set from is the one it starts the next
     // season with.
@@ -1176,11 +977,13 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     // Each check reads the live ledger rather than a snapshot: the three emits
     // below are interleaved with the checks, so a snapshot would go stale.
     let payout_msg_id = format!("season_payout_{}", season);
-    let user_prize_money = division_prize_money(user_position, user_division_tier);
+    let user_prize_money =
+        club_records::division_prize_money(user_position, prizes.user_division_tier);
     // The board writes to a manager it employs: with no club there is no finish to review or prize
     // to pay (the review would read "0th" for a club called nothing).
     let employed = game.manager.team_id.is_some();
-    if employed && user_prize_posted && !crate::inbox::already_emitted(game, &payout_msg_id) {
+    if employed && prizes.user_prize_posted && !crate::inbox::already_emitted(game, &payout_msg_id)
+    {
         let payout_message = InboxMessage::new(
             payout_msg_id,
             String::new(),
