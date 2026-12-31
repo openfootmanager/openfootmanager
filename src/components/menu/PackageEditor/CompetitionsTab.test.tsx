@@ -138,4 +138,14 @@ describe("CompetitionsTab", () => {
     expect(screen.getByText("Imported").closest('[role="listitem"]')).toBe(importedBefore);
     errors.mockRestore();
   });
+
+  it("keeps each competition's row when duplicate ids change order", () => {
+    const [a, b] = competitions(2).map((record) => ({ ...record, id: "shared" }));
+    const view = render(tab([a, b]));
+    const first = screen.getByText(a.name).closest('[role="listitem"]');
+    expect(first).not.toBeNull();
+
+    view.rerender(tab([b, a]));
+    expect(screen.getByText(a.name).closest('[role="listitem"]')).toBe(first);
+  });
 });
