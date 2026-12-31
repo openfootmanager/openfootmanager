@@ -158,6 +158,21 @@ pub(crate) fn took_charge_on(manager: &Manager) -> Option<&str> {
         .map(|entry| entry.start_date.as_str())
 }
 
+/// Dates every open spell that would begin after today from today. The world seats its managers on
+/// the day it is built, and a career can set the clock back from it to the start of its club's
+/// season.
+pub(crate) fn date_appointments_by_today(game: &mut Game) {
+    let today = game.clock.today().to_iso();
+    for spell in game
+        .managers
+        .iter_mut()
+        .flat_map(|manager| &mut manager.career_history)
+        .filter(|spell| spell.end_date.is_none() && spell.start_date > today)
+    {
+        spell.start_date = today.clone();
+    }
+}
+
 fn team_has_manager_history(game: &Game, team_id: &str) -> bool {
     game.managers
         .iter()

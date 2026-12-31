@@ -23,6 +23,12 @@ pub struct WorldHistoryArchive {
     /// until that league's awards are recorded.
     #[serde(default)]
     pub departed_contenders: Vec<DepartedContender>,
+    /// The first season of a generated past the clubs' managers have not been given yet. Set when
+    /// the world is built, taken when a career begins in it; `None` in a save from before it, whose
+    /// managers have theirs. No screen reads it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(skip)]
+    pub managers_owed_from: Option<u32>,
 }
 
 /// What one league's awards need of a player who is no longer in the game when it ends.
@@ -350,6 +356,25 @@ mod tests {
 
         assert!(archive.rivalries.is_empty());
         assert!(archive.season_awards.is_empty());
+    }
+
+    /// Given a world whose managers are still owed its past from 2020, and a save from before that
+    ///       was kept
+    /// When each is loaded
+    /// Then the first still owes it, and the second owes nothing
+    #[test]
+    fn what_the_managers_are_owed_survives_a_save() {
+        let world = WorldHistoryArchive {
+            managers_owed_from: Some(2020),
+            ..Default::default()
+        };
+
+        let loaded: WorldHistoryArchive =
+            serde_json::from_str(&serde_json::to_string(&world).unwrap()).unwrap();
+        let older: WorldHistoryArchive = serde_json::from_str("{}").unwrap();
+
+        assert_eq!(loaded.managers_owed_from, Some(2020));
+        assert_eq!(older.managers_owed_from, None);
     }
 
     #[test]

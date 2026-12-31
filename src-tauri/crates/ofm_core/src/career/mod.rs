@@ -91,7 +91,9 @@ fn align_clock_to_club_season(game: &mut Game, team_id: &str) {
         rebuild_competitions_for_management_date(game, actual_start.into());
         game.national_teams.clear();
         ensure_multi_competition_foundations(game);
-        // Stints opened on the date the world was built on would start after the career opens.
+        // The spells and stints opened on the date the world was built on would start after the
+        // career opens.
+        crate::ai_hiring::date_appointments_by_today(game);
         crate::board_state::reconcile_open_stints(game);
     }
 }
@@ -145,7 +147,9 @@ pub struct CareerScope {
 /// 5. a vacant club that never had a manager gets one, and the club matches dated before the
 ///    opening are played ([`play_missed_days`]), the chosen club's by its own manager. In a world
 ///    that already holds results its players have lived those days, so only the matches are played;
-/// 6. the player takes the club ([`take_charge_of_club`]);
+/// 6. the clubs' managers are given the seasons the world was built with
+///    (`history::credit_managers_with_the_past`), and the player takes the club
+///    ([`take_charge_of_club`]);
 /// 7. player positions are made granular, so they are right now rather than after
 ///    the first save and reload, players without a rating get theirs, and an author's prices are
 ///    then noted against what the players are worth ([`settle_opening_values`]).
@@ -225,6 +229,7 @@ fn begin_career_spending_missed_days(
 
     crate::ai_hiring::seed_ai_managers(game);
     let stats_state = spend_missed_days(game, stats_state);
+    crate::history::credit_managers_with_the_past(game);
     let stats_state = take_charge_of_club(game, team_id, stats_state)?;
 
     // Contract starts were stamped against `opening`. The clock may move on from
@@ -253,6 +258,7 @@ pub fn resume_career(game: &mut Game, stats_state: StatsState) -> StatsState {
     pay_gates_from_the_opening(game);
     crate::ai_hiring::seed_ai_managers(game);
     let stats_state = play_missed_days(game, stats_state, Mode::MatchesOnly, &mut |_| {});
+    crate::history::credit_managers_with_the_past(game);
     settle_opening_values(game);
     crate::season_context::refresh_game_context(game);
     crate::transfers::seed_opening_ai_loan_market(game);

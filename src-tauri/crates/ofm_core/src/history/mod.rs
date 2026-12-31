@@ -6,6 +6,8 @@ mod managers;
 mod rivalries;
 mod tables;
 
+pub(crate) use managers::credit_managers_with_the_past;
+
 use crate::game::Game;
 use crate::season_awards::{SeasonAwards, compute_season_awards};
 use crate::stable_hash::stable_hash;
@@ -13,7 +15,7 @@ use careers::{reset_player_stats, upsert_player_career};
 use domain::date::Day;
 use domain::league::{League, StandingEntry};
 use domain::world_history::WorldRivalry;
-use managers::{prepare_seeded_managers, upsert_manager_history};
+use managers::answers_for_past_season;
 use rivalries::update_historical_rivalries;
 use std::collections::HashSet;
 use tables::{PastTable, simulate_past_tables, upsert_team_history};
@@ -39,7 +41,8 @@ fn season_start_string(season: u32) -> String {
 
 /// Gives the world the `history_depth_years` seasons before `start_year`: a table for each of its
 /// leagues, the careers and awards that follow from them, and rivalries between clubs that finished
-/// first and second.
+/// first and second. The clubs' managers are given these seasons later, as a career begins
+/// (`credit_managers_with_the_past`), so they have to be in post by now.
 ///
 /// What the world arrived with is its author's and is left alone: a league season any of its clubs
 /// has a record of, a player's career, a season's awards, a rivalry.
@@ -53,8 +56,9 @@ pub fn generate_past_world_history(game: &mut Game, start_year: i32, history_dep
         return;
     }
 
-    prepare_seeded_managers(game, first_season as u32);
+    game.world_history.managers_owed_from = Some(first_season as u32);
 
+    let today = game.clock.today().to_iso();
     let original_date = game.clock.current_date;
     let original_league = game.league.clone();
     let authored = AuthoredPast::of(game);
@@ -83,7 +87,6 @@ pub fn generate_past_world_history(game: &mut Game, start_year: i32, history_dep
             .flat_map(|table| table.standings.iter().cloned())
             .collect();
         upsert_team_history(game, season, &tables);
-        upsert_manager_history(game, &tables, season);
         upsert_player_career(game, season, &standings, &authored.careers);
 
         game.clock.current_date = Day::from_ymd(season_year + 1, 5, 31)
@@ -102,7 +105,7 @@ pub fn generate_past_world_history(game: &mut Game, start_year: i32, history_dep
         });
 
         if !authored.awarded_seasons.contains(&season) {
-            let awards = past_season_awards(game, &standings);
+            let awards = past_season_awards(game, &standings, season, &today);
             game.world_history
                 .record_season_awards(awards.winners(season, None));
         }
@@ -159,8 +162,14 @@ fn has_a_record_of(game: &Game, table: &PastTable, season: u32) -> bool {
     })
 }
 
-/// The awards of the season whose tables make up `standings`, held in `game.league`.
-fn past_season_awards(game: &mut Game, standings: &[StandingEntry]) -> SeasonAwards {
+/// The awards of the `season` whose tables make up `standings`, held in `game.league`. No manager is
+/// named when the winning club's was not there yet, or has a record that does not hold the season.
+fn past_season_awards(
+    game: &mut Game,
+    standings: &[StandingEntry],
+    season: u32,
+    today: &str,
+) -> SeasonAwards {
     let clubs: HashSet<&str> = standings
         .iter()
         .map(|standing| standing.team_id.as_str())
@@ -178,7 +187,16 @@ fn past_season_awards(game: &mut Game, standings: &[StandingEntry]) -> SeasonAwa
         })
         .cloned()
         .collect();
-    let awards = compute_season_awards(game);
+    let mut awards = compute_season_awards(game);
+    let winner = awards
+        .manager_of_season
+        .first()
+        .and_then(|entry| everyone.iter().find(|one| one.id == entry.manager_id));
+    if winner.is_some_and(|winner| {
+        winner.id == game.manager_id || !answers_for_past_season(winner, season, today)
+    }) {
+        awards.manager_of_season.clear();
+    }
     game.managers = everyone;
     awards
 }
@@ -428,11 +446,6 @@ mod tests {
 
         assert!(game.teams.iter().all(|team| team.history.len() == 3));
         assert!(game.players.iter().any(|player| !player.career.is_empty()));
-        assert!(
-            game.managers
-                .iter()
-                .any(|manager| !manager.career_history.is_empty())
-        );
         assert_eq!(game.world_history.season_awards.len(), 3);
         assert!(!game.world_history.rivalries.is_empty());
     }
@@ -441,6 +454,8 @@ mod tests {
     fn generate_past_world_history_is_deterministic() {
         let mut left = make_game();
         let mut right = make_game();
+        crate::ai_hiring::seed_ai_managers(&mut left);
+        crate::ai_hiring::seed_ai_managers(&mut right);
 
         generate_past_world_history(&mut left, 2032, 4);
         generate_past_world_history(&mut right, 2032, 4);
@@ -658,6 +673,7 @@ mod tests {
     #[test]
     fn every_generated_season_names_a_manager_of_the_season() {
         let mut game = make_game();
+        crate::ai_hiring::seed_ai_managers(&mut game);
 
         generate_past_world_history(&mut game, 2032, 2);
 
@@ -669,5 +685,33 @@ mod tests {
             .collect();
         named.sort_unstable();
         assert_eq!(named, vec![(2030, true), (2031, true)]);
+    }
+
+    /// Given clubs whose managers a world file put in charge on 1 January 2031, none with a match on
+    ///       record
+    /// When the seasons of 2030 and 2031 are generated
+    /// Then 2030 names no manager of the season, for the champions' was not there yet, and 2031 does
+    #[test]
+    fn a_season_before_the_champions_manager_came_names_none() {
+        let mut game = make_game();
+        crate::ai_hiring::seed_ai_managers(&mut game);
+        for spell in game
+            .managers
+            .iter_mut()
+            .flat_map(|manager| &mut manager.career_history)
+        {
+            spell.start_date = "2031-01-01".to_string();
+        }
+
+        generate_past_world_history(&mut game, 2032, 2);
+
+        let mut named: Vec<(u32, bool)> = game
+            .world_history
+            .season_awards
+            .iter()
+            .map(|record| (record.season, record.manager_of_season.is_some()))
+            .collect();
+        named.sort_unstable();
+        assert_eq!(named, vec![(2030, false), (2031, true)]);
     }
 }

@@ -927,6 +927,7 @@ mod tests {
             2032,
             &clubs,
         )];
+        ofm_core::ai_hiring::seed_ai_managers(&mut game);
 
         ofm_core::history::generate_past_world_history(
             &mut game,
