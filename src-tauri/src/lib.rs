@@ -71,7 +71,7 @@ pub fn run() {
     // seen, and handed to the running window, before anything else starts. The graphics startup
     // attempt is recorded right after it, so a second launch records nothing. See
     // `single_instance::guarded_builder`.
-    let result = single_instance::guarded_builder(tauri::Builder::default())
+    let builder = single_instance::guarded_builder(tauri::Builder::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         // Registered with no permission for the webview: checks go through Rust, behind the
@@ -93,11 +93,9 @@ pub fn run() {
                 .rotation_strategy(tauri_plugin_log::RotationStrategy::KeepSome(5))
                 .max_file_size(5_000_000) // 5 MB per log file
                 .build(),
-        )
-        .manage(state_manager.clone())
-        .manage(Arc::new(report::prepared::PreparedUploads::default()))
-        .manage(Arc::new(commands::report::PreviewedReport::default()))
-        .manage(updater::LaunchUpdate::default())
+        );
+
+    let result = manage_before_setup(builder, &state_manager)
         .setup(move |app| {
             use tauri::Manager as TauriManager;
 
@@ -110,12 +108,7 @@ pub fn run() {
             // launch left. Done here rather than later in `setup` so that a panic in any of the
             // startup work below — save manager init, the legacy migration — is itself recorded.
             crash::set_crash_file(crash::crash_file_in(&app_data_dir));
-            // Held rather than dropped: the file has to be cleared here or the same crash is
-            // reported on every launch, but the bug report is filed later in this same session.
-            app.manage(crash::PreviousCrash(crash::take_previous_crash(
-                &app_data_dir,
-            )));
-            app.manage(crash::CrashPromptDismissed::default());
+            hold_previous_crash(app, &app_data_dir);
 
             if let Ok(cache_dir) = app.path().app_cache_dir() {
                 report::prepared::sweep_stale_uploads(&cache_dir);
@@ -124,22 +117,7 @@ pub fn run() {
             let mut save_manager =
                 open_save_manager(&app_data_dir, || DataFolders::of(app.handle()))?;
 
-            // Run legacy migration if old saves.db exists
-            if db::legacy_migration::has_legacy_db(&app_data_dir) {
-                log::info!("[setup] Legacy saves.db detected, migrating...");
-                match db::legacy_migration::migrate_legacy_saves(&app_data_dir, &mut save_manager) {
-                    Ok(results) => {
-                        let (success, failed) = migration_counts(&results);
-                        log::info!(
-                            "[setup] Legacy migration complete: {} succeeded, {} failed",
-                            success,
-                            failed
-                        );
-                    }
-                    Err(e) => log::error!("[setup] Legacy migration failed: {}", e),
-                }
-            }
-
+            migrate_legacy_saves(&app_data_dir, &mut save_manager);
             app.manage(Arc::new(SaveManagerState(Mutex::new(save_manager))));
 
             #[cfg(feature = "mcp")]
@@ -371,11 +349,33 @@ pub fn run() {
     }
 }
 
+fn manage_before_setup<R: tauri::Runtime>(
+    builder: tauri::Builder<R>,
+    state_manager: &Arc<StateManager>,
+) -> tauri::Builder<R> {
+    builder
+        .manage(state_manager.clone())
+        .manage(Arc::new(report::prepared::PreparedUploads::default()))
+        .manage(Arc::new(commands::report::PreviewedReport::default()))
+        .manage(updater::LaunchUpdate::default())
+}
+
 fn prepare_data_dir(path: tauri::Result<PathBuf>) -> std::io::Result<PathBuf> {
     let path = path.map_err(|_| std::io::Error::other(SAVE_MANAGER_UNAVAILABLE_ERROR))?;
     std::fs::create_dir_all(&path)
         .map_err(|_| std::io::Error::other(SAVE_MANAGER_UNAVAILABLE_ERROR))?;
     Ok(path)
+}
+
+fn hold_previous_crash<R: tauri::Runtime>(app: &tauri::App<R>, app_data_dir: &Path) {
+    use tauri::Manager;
+
+    // Clear the file so the next launch won't report it again. The prompt and bug
+    // report still need the record for the rest of this session.
+    app.manage(crash::PreviousCrash(crash::take_previous_crash(
+        app_data_dir,
+    )));
+    app.manage(crash::CrashPromptDismissed::default());
 }
 
 fn open_save_manager(
@@ -393,6 +393,24 @@ fn open_save_manager(
     Ok(save_manager)
 }
 
+fn migrate_legacy_saves(app_data_dir: &Path, save_manager: &mut SaveManager) {
+    if !db::legacy_migration::has_legacy_db(app_data_dir) {
+        return;
+    }
+    log::info!("[setup] Legacy saves.db detected, migrating...");
+    match db::legacy_migration::migrate_legacy_saves(app_data_dir, save_manager) {
+        Ok(results) => {
+            let (success, failed) = migration_counts(&results);
+            log::info!(
+                "[setup] Legacy migration complete: {} succeeded, {} failed",
+                success,
+                failed
+            );
+        }
+        Err(e) => log::error!("[setup] Legacy migration failed: {}", e),
+    }
+}
+
 fn migration_counts(results: &[LegacyMigrationResult]) -> (usize, usize) {
     let mut success = 0;
     let mut failed = 0;
@@ -408,6 +426,77 @@ fn migration_counts(results: &[LegacyMigrationResult]) -> (usize, usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tauri::Manager;
+
+    /// Given the game state created at launch, when the builder installs its initial state,
+    /// then commands share that game and can reach both reports and the updater before setup.
+    #[test]
+    fn the_builder_shares_the_game_and_installs_report_and_update_state() {
+        let game = Arc::new(StateManager::new());
+        let app = manage_before_setup(tauri::test::mock_builder(), &game)
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+
+        assert!(Arc::ptr_eq(&game, app.state::<Arc<StateManager>>().inner()));
+        assert!(app
+            .try_state::<Arc<report::prepared::PreparedUploads>>()
+            .is_some());
+        assert!(app
+            .try_state::<Arc<commands::report::PreviewedReport>>()
+            .is_some());
+        assert!(app.try_state::<updater::LaunchUpdate>().is_some());
+        assert!(app.try_state::<Arc<SaveManagerState>>().is_none());
+    }
+
+    /// Given a previous crash, when setup removes the file, then the prompt can still
+    /// show that crash in this session.
+    #[test]
+    fn setup_holds_the_previous_crash_for_the_prompt_after_clearing_the_file() {
+        let app = tauri::test::mock_app();
+        let root = tempfile::tempdir().unwrap();
+        let file = crash::crash_file_in(root.path());
+        std::fs::write(&file, r#"{"message":"prior crash"}"#).unwrap();
+
+        hold_previous_crash(&app, root.path());
+
+        assert!(!file.exists());
+        let notice = crash::pending_notice(
+            &app.state::<crash::PreviousCrash>(),
+            &app.state::<crash::CrashPromptDismissed>(),
+            &report::redact::Redactor::new(None, None, None),
+        );
+        assert_eq!(notice.unwrap().message, "prior crash");
+    }
+
+    /// Given a legacy database with no rows, when setup migrates it, then the next
+    /// launch will find only the archived database.
+    #[test]
+    fn setup_archives_an_empty_legacy_database() {
+        let root = tempfile::tempdir().unwrap();
+        let mut saves = SaveManager::init(&root.path().join("saves")).unwrap();
+        let legacy = root.path().join("saves.db");
+        std::fs::write(&legacy, b"").unwrap();
+
+        migrate_legacy_saves(root.path(), &mut saves);
+
+        assert!(!legacy.exists());
+        assert!(root.path().join("saves.db.migrated").is_file());
+    }
+
+    /// Given a corrupt legacy database, when migration fails, then the original stays
+    /// in place and the menu can still list saves.
+    #[test]
+    fn a_failed_legacy_migration_leaves_the_save_manager_usable() {
+        let root = tempfile::tempdir().unwrap();
+        let mut saves = SaveManager::init(&root.path().join("saves")).unwrap();
+        let legacy = root.path().join("saves.db");
+        std::fs::write(&legacy, b"invalid database").unwrap();
+
+        migrate_legacy_saves(root.path(), &mut saves);
+
+        assert_eq!(std::fs::read(legacy).unwrap(), b"invalid database");
+        assert!(saves.load_saves().unwrap().is_empty());
+    }
 
     /// Given a missing data folder, when setup prepares it, then the full path exists.
     #[test]

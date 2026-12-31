@@ -509,12 +509,16 @@ mod tests {
     ///      above pin: no plugin can be registered before the guard.
     #[test]
     fn run_starts_its_builder_from_the_guarded_builder() {
-        let builder: String = include_str!("lib.rs")
-            .split("let result = ")
-            .nth(1)
-            .expect("the builder statement in run()")
-            .split_whitespace()
-            .collect();
+        let (_, run) = include_str!("lib.rs")
+            .split_once("pub fn run() {")
+            .expect("the app entry point");
+        let (run, _) = run.split_once("\n}").expect("the end of run()");
+        let (before, builder) = run
+            .split_once("let builder = ")
+            .expect("the builder statement in run()");
+        let before: String = before.split_whitespace().collect();
+        assert!(!before.contains(".plugin("), "a plugin precedes the guard");
+        let builder: String = builder.split_whitespace().collect();
 
         assert!(
             builder.starts_with("single_instance::guarded_builder(tauri::Builder::default())"),
