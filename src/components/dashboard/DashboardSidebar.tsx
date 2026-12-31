@@ -43,7 +43,7 @@ interface DashboardSidebarProps {
   onToggleCollapse: () => void;
   unreadMessagesCount: number;
   todayHasMatch?: boolean;
-  managerName: string | null;
+  managerName: string;
   teamName: string | null;
   /** The league the club plays in, shown under the club name from every tab. */
   competitionName?: string | null;

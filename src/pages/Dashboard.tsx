@@ -154,16 +154,8 @@ export default function Dashboard({
   initialPlayerId,
 }: DashboardProps): JSX.Element {
   const navigate = useNavigate();
-  const {
-    hasActiveGame,
-    managerName,
-    gameState,
-    sessionState,
-    setGameState,
-    clearGame,
-    isDirty,
-    markClean,
-  } = useGameStore();
+  const { hasActiveGame, gameState, sessionState, setGameState, clearGame, isDirty, markClean } =
+    useGameStore();
   const { t } = useTranslation();
   // The club's slots as the backend has them, shared with every other screen that asks.
   const clubLineupAnswer = useClubLineup(gameState);
@@ -294,7 +286,7 @@ export default function Dashboard({
         }}
         unreadMessagesCount={unreadMessagesCount}
         todayHasMatch={hasMatchToday}
-        managerName={managerName}
+        managerName={gameState.manager.display_name}
         teamName={myTeamName}
         competitionName={myCompetitionName}
         onNavigateSettings={handleNavigateSettings}

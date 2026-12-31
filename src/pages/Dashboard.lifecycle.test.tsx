@@ -80,7 +80,7 @@ beforeEach(async () => {
   navigate.mockClear();
   game = { ...createGameState(), career_token: 17 };
   useGameStore.getState().clearGame();
-  useGameStore.getState().setGameActive(true, "Jane Doe");
+  useGameStore.getState().setGameActive(true);
   useGameStore.getState().setGameState(game);
   useSettingsStore.setState({ loaded: true });
   answers = {
@@ -197,7 +197,7 @@ it("closes the unreadable career before returning to the menu", async () => {
   expect(useGameStore.getState().hasActiveGame).toBe(true);
   await act(async () => exit.resolve());
   expect(useGameStore.getState().hasActiveGame).toBe(false);
-  expect(useGameStore.getState().managerName).toBeNull();
+  expect(useGameStore.getState().gameState).toBeNull();
   expect(navigate).toHaveBeenCalledWith("/");
 });
 
@@ -233,6 +233,25 @@ it("clears the career and returns to the menu when refresh fails", async () => {
   expect(useGameStore.getState().hasActiveGame).toBe(false);
   expect(useGameStore.getState().gameState).toBeNull();
   expect(navigate).toHaveBeenCalledWith("/");
+});
+
+/** Given an open career, when another replaces it, then the sidebar shows its manager's display name. */
+it("shows the new manager's display name after an external career switch", async () => {
+  await openDashboard();
+  expect(button("Manager")).toHaveAccessibleDescription(/^Jane Doe Alpha FC/);
+  game = {
+    ...game,
+    career_token: 18,
+    manager: {
+      ...game.manager,
+      first_name: "Ana",
+      last_name: "Silva",
+      known_as: "Nina",
+      display_name: "Nina",
+    },
+  };
+  await refresh();
+  expect(button("Manager")).toHaveAccessibleDescription(/^Nina Alpha FC/);
 });
 
 /** Given a slow first load, when another career opens first, then visits use the new save id. */

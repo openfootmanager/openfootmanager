@@ -23,7 +23,7 @@ type CompetitionSelection = Record<string, boolean>;
 interface UseTeamSelectionArgs {
   gameState: GameStateData | null;
   setGameState: (game: GameStateData) => void;
-  setGameActive: (active: boolean, managerName: string) => void;
+  setGameActive: (active: boolean) => void;
   navigate: (path: string) => void;
 }
 
@@ -275,8 +275,7 @@ export function useTeamSelection({
         console.warn("Portrait prewarm failed after team selection:", portraitError);
       }
       setGameState(updatedGame);
-      const mgr = updatedGame.manager;
-      setGameActive(true, mgr.display_name);
+      setGameActive(true);
       navigate("/dashboard");
     } catch (error) {
       console.error("Failed to select team:", error);
