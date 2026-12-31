@@ -278,7 +278,7 @@ mod tests {
     use crate::clock::GameClock;
     use crate::game::Game;
     use crate::live_match_manager::{self, MatchMode};
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League, StandingEntry};
     use domain::manager::Manager;
     use domain::player::{Player, PlayerAttributes, Position};
@@ -392,7 +392,7 @@ mod tests {
     }
 
     fn make_game_with_fixture() -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2025, 6, 15, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2025, 6, 15).unwrap().noon());
         let mut manager = Manager::new(
             "mgr1".to_string(),
             "Test".to_string(),
@@ -636,7 +636,7 @@ mod tests {
     }
 
     fn game_for_moments() -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 5, 20, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2026, 5, 20).unwrap().noon());
         let manager = Manager::new(
             "mgr".to_string(),
             "Test".to_string(),

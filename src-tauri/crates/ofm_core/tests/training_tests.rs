@@ -1,4 +1,4 @@
-use chrono::{TimeZone, Utc};
+use domain::date::Day;
 use domain::manager::Manager;
 use domain::player::{Player, PlayerAttributes, Position};
 use domain::staff::{Staff, StaffAttributes, StaffRole};
@@ -346,8 +346,8 @@ fn recovery_focus_no_attribute_gains() {
 #[test]
 fn no_coaching_staff_reduces_gains() {
     // Game with no staff
-    let date = Utc.with_ymd_and_hms(2025, 6, 16, 12, 0, 0).unwrap();
-    let clock = GameClock::new(date);
+    let date = Day::from_ymd(2025, 6, 16).unwrap().noon();
+    let clock = GameClock::at(date);
     let mut manager = Manager::new(
         "mgr1".to_string(),
         "Test".to_string(),
@@ -616,8 +616,8 @@ fn all_focuses_run_without_panic() {
 #[test]
 fn each_team_trains_under_its_own_focus() {
     // Given: two teams with different focuses, each with one player
-    let date = Utc.with_ymd_and_hms(2025, 6, 16, 12, 0, 0).unwrap();
-    let clock = GameClock::new(date);
+    let date = Day::from_ymd(2025, 6, 16).unwrap().noon();
+    let clock = GameClock::at(date);
     let mut manager = Manager::new(
         "mgr1".to_string(),
         "Test".to_string(),
@@ -720,8 +720,8 @@ fn each_team_trains_under_its_own_focus() {
 #[test]
 fn players_without_a_real_team_are_not_trained() {
     // Given: a free agent (no team) and a player pointing at a non-existent team
-    let date = Utc.with_ymd_and_hms(2025, 6, 16, 12, 0, 0).unwrap();
-    let clock = GameClock::new(date);
+    let date = Day::from_ymd(2025, 6, 16).unwrap().noon();
+    let clock = GameClock::at(date);
     let mut manager = Manager::new(
         "mgr1".to_string(),
         "Test".to_string(),
@@ -924,7 +924,7 @@ fn peaked_player_does_not_gain_from_training() {
 
     // Prime-age player (age ~27 in 2025). Compute their natural OVR from
     // default_attrs, then peg potential to it so they have no headroom.
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
     let peaked_id = "p2".to_string();
     {
         let p = game
@@ -932,7 +932,7 @@ fn peaked_player_does_not_gain_from_training() {
             .iter_mut()
             .find(|p| p.id == peaked_id)
             .expect("prime player exists");
-        refresh_player_derived(p, today.into());
+        refresh_player_derived(p, today);
         p.potential = p.ovr;
     }
 

@@ -10,6 +10,7 @@ use slots::{
     compute_alternate_position, is_youth_reserved_slot, jersey_number_for_slot, position_for_slot,
 };
 
+use domain::date::Day;
 use domain::player::{Player, Position};
 use domain::team::PlayStyle;
 use rand::{Rng, RngExt};
@@ -24,6 +25,11 @@ use crate::player_rating::{
 use names::{
     authored_match_name, canonicalize_generated_nationality, pick_name_from_def, resolve_def_name,
 };
+
+fn generated_contract_end(opening_year: u32, years: u32) -> Option<Day> {
+    let start = Day::from_ymd(i32::try_from(opening_year).ok()?, 1, 1)?;
+    contract_end_after(start, years)
+}
 
 // ---------------------------------------------------------------------------
 // Helper functions for world generation
@@ -135,10 +141,7 @@ pub(super) fn generate_random_player_from_def(
     } else {
         2
     };
-    let contract_end = i32::try_from(opening_year)
-        .ok()
-        .and_then(|year| chrono::NaiveDate::from_ymd_opt(year, 1, 1))
-        .and_then(|start| contract_end_after(start.into(), contract_years));
+    let contract_end = generated_contract_end(opening_year, contract_years);
 
     let mut player = Player::new(
         p_id,
@@ -292,10 +295,7 @@ pub(super) fn generate_player_from_def(
     } else {
         rng.random_range(1..4)
     };
-    let generated_contract_end = i32::try_from(opening_year)
-        .ok()
-        .and_then(|year| chrono::NaiveDate::from_ymd_opt(year, 1, 1))
-        .and_then(|start| contract_end_after(start.into(), contract_years));
+    let rolled_end = generated_contract_end(opening_year, contract_years);
     // Validation is what tells an author their contract cannot be resolved. Generation
     // never panics on one and falls back to the roll, as it would for no contract.
     let authored_contract =
@@ -327,7 +327,7 @@ pub(super) fn generate_player_from_def(
     player.market_value = market_value;
     player.stage_wage(wage);
     player.stage_contract_start(authored_contract.start.map(iso));
-    player.stage_contract_end(authored_contract.end.or(generated_contract_end).map(iso));
+    player.stage_contract_end(authored_contract.end.or(rolled_end).map(iso));
     player.condition = def.condition.unwrap_or_else(|| rng.random_range(75..100));
     player.morale = def.morale.unwrap_or_else(|| rng.random_range(40..76));
     apply_authored_profile(&mut player, def);
@@ -392,6 +392,21 @@ mod fixtures {
 mod tests {
     use super::fixtures::generate_from_json;
     use super::*;
+
+    /// Given an opening year at the edge of the calendar, when rolling a contract, then an impossible end is absent.
+    #[test]
+    fn a_generated_contract_cannot_run_beyond_the_calendar() {
+        assert_eq!(generated_contract_end(Day::MAX.year() as u32, 1), None);
+    }
+
+    /// Given a two year deal, when a player is generated, then it ends on the second June after the opening year.
+    #[test]
+    fn a_generated_contract_ends_in_june_of_the_target_year() {
+        assert_eq!(
+            generated_contract_end(2026, 2).unwrap().to_iso(),
+            "2028-06-30"
+        );
+    }
 
     /// Given a date of birth that validation would have refused, reaching generation anyway (#594).
     ///       "1990" is chosen because its first four characters read as a year: only the date check
