@@ -13,8 +13,9 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (
       key: string,
-      options?: { wage?: string; value?: string; fee?: string; symbol?: string },
+      options?: { wage?: string; value?: string; fee?: string; symbol?: string; percent?: number },
     ) => {
+      if (key === "transfers.loanWageSummary") return `${options?.percent}% (${options?.wage})`;
       if (key === "transfers.playerValue") return `Value ${options?.value}`;
       if (key === "transfers.loanBuyOptionSummary") return `Option ${options?.fee}`;
       if (key === "transfers.buyOptionFee") return `Buy Option Fee (${options?.symbol})`;
@@ -95,7 +96,7 @@ describe("the wage share a loan offer would cover", () => {
     renderLoanForm({ kind: "exact", weekly: 101 }, 50);
 
     expect(screen.getByRole("dialog", { name: "transfers.makeLoanOffer" })).toHaveTextContent(
-      `transfers.loanWageSummary(${formatExactMoney(50)})`,
+      `50% (${formatExactMoney(50)})`,
     );
   });
 
@@ -108,7 +109,7 @@ describe("the wage share a loan offer would cover", () => {
     renderLoanForm({ kind: "approximate", weekly: 201 }, 49.5);
 
     expect(screen.getByRole("dialog", { name: "transfers.makeLoanOffer" })).toHaveTextContent(
-      `transfers.loanWageSummary(playerProfile.approximateWage(${formatExactMoney(100)}))`,
+      `50% (playerProfile.approximateWage(${formatExactMoney(100)}))`,
     );
   });
 
@@ -120,8 +121,9 @@ describe("the wage share a loan offer would cover", () => {
   it("hides the amount when the club may not see his wage", () => {
     renderLoanForm({ kind: "hidden" }, 50);
 
-    expect(screen.getByText("transfers.loanWageSummary(–)")).toBeInTheDocument();
-    expect(screen.queryByText(new RegExp(formatExactMoney(6000)))).not.toBeInTheDocument();
+    const dialog = screen.getByRole("dialog", { name: "transfers.makeLoanOffer" });
+    expect(dialog).toHaveTextContent("50% (–)");
+    expect(dialog).not.toHaveTextContent(formatExactMoney(6000));
   });
 
   /**
@@ -132,11 +134,9 @@ describe("the wage share a loan offer would cover", () => {
   it("writes the share of a scouted player's wage as about", () => {
     renderLoanForm({ kind: "approximate", weekly: 12000 }, 50);
 
-    expect(
-      screen.getByText(
-        `transfers.loanWageSummary(playerProfile.approximateWage(${formatExactMoney(6000)}))`,
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "transfers.makeLoanOffer" })).toHaveTextContent(
+      `50% (playerProfile.approximateWage(${formatExactMoney(6000)}))`,
+    );
   });
 
   /**
@@ -147,9 +147,9 @@ describe("the wage share a loan offer would cover", () => {
   it("writes the exact share when the club sees his exact wage", () => {
     renderLoanForm({ kind: "exact", weekly: 12000 }, 75);
 
-    expect(
-      screen.getByText(`transfers.loanWageSummary(${formatExactMoney(9000)})`),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "transfers.makeLoanOffer" })).toHaveTextContent(
+      `75% (${formatExactMoney(9000)})`,
+    );
   });
 
   /**
@@ -160,9 +160,9 @@ describe("the wage share a loan offer would cover", () => {
   it("writes a zero share at 0% even when the wage is hidden", () => {
     renderLoanForm({ kind: "hidden" }, 0);
 
-    expect(
-      screen.getByText(`transfers.loanWageSummary(${formatExactMoney(0)})`),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "transfers.makeLoanOffer" })).toHaveTextContent(
+      `0% (${formatExactMoney(0)})`,
+    );
   });
 });
 
