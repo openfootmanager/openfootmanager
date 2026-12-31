@@ -1040,6 +1040,98 @@ mod tests {
             .count()
     }
 
+    const VETERANS: [(&str, u8, &str); 3] = [
+        ("reserve", 65, "1989-01-01"),
+        ("best", 80, "1991-01-01"),
+        ("backup", 70, "1990-01-01"),
+    ];
+
+    fn veteran_keepers_available_on(date: &str) -> Game {
+        let mut game = world();
+        game.clock = GameClock::new(format!("{date}T12:00:00Z").parse().unwrap());
+        for (id, rating, born) in VETERANS {
+            let mut keeper = free_agent(id, Position::Goalkeeper, rating);
+            keeper.date_of_birth = born.to_string();
+            game.players.push(keeper);
+        }
+        game
+    }
+
+    fn assert_one_veteran_signed(game: &Game, end: &str) {
+        let date = game.clock.current_date;
+        let ids = VETERANS.map(|(id, _, _)| id);
+        assert_eq!(signed_by_ai(game, &ids), 1, "{date}");
+        let keeper = game.players.iter().find(|p| p.id == "best").unwrap();
+        assert_eq!(keeper.team_id.as_deref(), Some("ai"));
+        assert_eq!(keeper.wage(), 6_000);
+        assert_eq!(keeper.contract_end(), Some(end), "{date}");
+    }
+
+    /// Given a keeper gap outside the December cutoff, when the club plans,
+    /// then it signs the best veteran at his usual wage for one year.
+    #[test]
+    fn november_and_january_keep_the_same_keeper_wage_and_term() {
+        for (date, end) in [("2026-11-01", "2027-06-30"), ("2027-01-02", "2028-06-30")] {
+            let mut game = veteran_keepers_available_on(date);
+            game.players.retain(|p| p.id != "ai_Goalkeeper2");
+
+            apply_ai_squad_planning(&mut game, review_day());
+
+            assert_one_veteran_signed(&game, end);
+        }
+    }
+
+    /// Given a long-serving keeper with 100 days left, when the club plans,
+    /// then it signs a replacement and leaves his old deal alone.
+    #[test]
+    fn a_keeper_with_one_hundred_days_left_is_replaced() {
+        let mut game = veteran_keepers_available_on("2026-11-01");
+        let keeper = game
+            .players
+            .iter_mut()
+            .find(|p| p.id == "ai_Goalkeeper2")
+            .unwrap();
+        keeper.stage_contract_start(Some("2022-07-01".to_string()));
+        keeper.stage_contract_end(Some("2027-02-09".to_string()));
+
+        apply_ai_squad_planning(&mut game, review_day());
+
+        assert_eq!(contract_end(&game, "ai_Goalkeeper2"), "2027-02-09");
+        assert_one_veteran_signed(&game, "2027-06-30");
+    }
+
+    /// Given a free veteran on 30 December, when the user accepts his asking terms,
+    /// then the one-year offer still ends the coming June.
+    #[test]
+    fn the_user_can_sign_a_veteran_for_one_year_in_late_december() {
+        let mut game = veteran_keepers_available_on("2026-12-30");
+        let offer = crate::contracts::free_agent_opening_offer(&game, "best").unwrap();
+        assert_eq!(offer.contract_years, 1);
+
+        let result = crate::contracts::offer_free_agent_contract(&mut game, "best", offer).unwrap();
+
+        assert_eq!(result.decision, RenewalDecision::Accepted);
+        assert_eq!(club_of(&game, "best"), Some("user"));
+        assert_eq!(contract_end(&game, "best"), "2027-06-30");
+    }
+
+    /// Given no user keeper on 30 December, when kick-off forces a signing,
+    /// then the user's club still gives the veteran his usual one-year deal.
+    #[test]
+    fn an_emergency_keeper_for_the_users_club_keeps_his_one_year_deal() {
+        let mut game = veteran_keepers_available_on("2026-12-30");
+        game.players
+            .retain(|p| !p.id.starts_with("user_Goalkeeper"));
+        let seniors = crate::squad_floor::senior_counts(&game, "user");
+
+        assert!(crate::squad_floor::ready_for_kick_off(
+            &mut game, "user", seniors
+        ));
+
+        assert_eq!(club_of(&game, "best"), Some("user"));
+        assert_eq!(contract_end(&game, "best"), "2027-06-30");
+    }
+
     /// Given an AI club one keeper below its margin and three affordable free-agent keepers, when
     /// it plans its squad, then it signs exactly one: the signing is counted before it asks again.
     #[test]
