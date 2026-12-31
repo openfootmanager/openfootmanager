@@ -2166,6 +2166,14 @@
     "clearSavesDuringCareerDesc": "Eliminar permanentemente todas las partidas guardadas, con sus copias guardadas antes de una actualización, excepto la carrera abierta",
     "clear": "Borrar",
     "savesCleared": "¡Guardados borrados!",
+    "clearFailedNames": "No se pudo eliminar {{names}}.",
+    "clearedListOutdated": "Se eliminaron las partidas. Pueden seguir apareciendo en «{{loadGame}}» hasta que vuelvas a eliminar todas las partidas.",
+    "deletedStillListed": "Las partidas eliminadas pueden aparecer en «{{loadGame}}» hasta que vuelvas a eliminar todas las partidas.",
+    "unreadFilesLeft": {
+      "one": "No se ha podido leer {{files}} archivo de guardado por ahora. Sigue en la carpeta de partidas guardadas. Abre «{{loadGame}}» para volver a intentarlo.",
+      "few": "No se han podido leer {{files}} archivos de guardado por ahora. Siguen en la carpeta de partidas guardadas. Abre «{{loadGame}}» para volver a intentarlo.",
+      "other": "No se han podido leer {{files}} archivos de guardado por ahora. Siguen en la carpeta de partidas guardadas. Abre «{{loadGame}}» para volver a intentarlo."
+    },
     "about": "Acerca de",
     "matchModes": {
       "live": "Ir al Campo",
@@ -3206,7 +3214,7 @@
         "unreadable": "Este archivo no es una partida que el juego pueda leer.",
         "developmentBuild": "La estructura de esta partida no coincide con ninguna versión que esta conozca, así que puede venir de una versión de desarrollo o estar dañada. No se puede copiar con seguridad, así que se ha quedado donde está.",
         "legacyFormat": "Esta partida usa un formato antiguo de prelanzamiento que esta versión no puede leer, así que no se puede copiar. Se ha quedado donde está.",
-        "busy": "Otra ventana de esta versión ya está copiando estas carreras. Deja que termine allí.",
+        "busy": "Otra ventana está usando estas partidas. Inténtalo de nuevo en un momento.",
         "answerNotRecorded": "No se pudo guardar tu respuesta. Inténtalo de nuevo."
       },
       "saveManagerUnavailable": "Los datos guardados no están disponibles temporalmente.",
@@ -4188,6 +4196,7 @@
       "package": {
         "countryWithoutRegion": "Este paquete define el país «{{name}}» ({{code}}) fuera de la lista de países del juego y no lo sitúa en ninguna confederación, así que sus clubes se archivan en Europa. Asígnale una confederación.",
         "blockedReturn": "El club «{{team}}» juega en «{{competition}}» y en «{{target}}». Si le corresponde volver de «{{target}}», ningún club ascenderá ni descenderá entre estas ligas esa temporada.",
+        "sharedClub": "El club «{{team}}» juega en «{{other}}» y en «{{competition}}», que otorgan plazas en divisiones distintas. Si se clasifica por ambas vías, ocupará la plaza en la división superior y seguirá inscrito en la otra liga.",
         "blankTeamField": "El campo «{{field}}» del club «{{id}}» está vacío.",
         "nonStandardTeamColor": "Usa el formato #RRGGBB en «{{field}}» del club «{{id}}» para que el selector muestre el color.",
         "ratingOutsideRange": "La valoración «{{field}}» de «{{id}}» está fuera del intervalo recomendado de {{min}} a {{max}}.",

@@ -53,7 +53,7 @@ const SCHEDULE_ICONS: Record<string, { icon: React.ReactNode; color: string }> =
   Intense: { icon: <Flame className="w-3.5 h-3.5" />, color: "text-red-500" },
   Balanced: {
     icon: <Scale className="w-3.5 h-3.5" />,
-    color: "text-primary-500",
+    color: "text-fg-muted",
   },
   Light: {
     icon: <Feather className="w-3.5 h-3.5" />,

@@ -132,7 +132,7 @@ export function CompetitionPreviewCard({
 
         {/* Type + Scope */}
         <div className="flex gap-1.5 flex-wrap">
-          <span className="text-[10px] font-heading font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-primary-50 dark:bg-primary-500/10 text-primary-600 dark:text-primary-400">
+          <span className="text-[10px] font-heading font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-primary-50 dark:bg-primary-500/10 text-fg-muted">
             {t(`teamSelect.kinds.${competition.type}`, { defaultValue: competition.type })}
           </span>
           <span className="text-[10px] font-heading font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-gray-100 dark:bg-navy-600 text-gray-500 dark:text-gray-400">

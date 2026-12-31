@@ -46,7 +46,7 @@ export default function ManagerProfileList({
             >
               <div className="flex-1 flex items-center justify-between min-w-0">
                 <span
-                  className={`font-heading font-bold text-sm uppercase tracking-wide truncate ${isSelected ? "text-primary-600 dark:text-primary-400" : "text-gray-900 dark:text-white"}`}
+                  className={`font-heading font-bold text-sm uppercase tracking-wide truncate ${isSelected ? "text-selected" : "text-gray-900 dark:text-white"}`}
                 >
                   {profile.first_name} {profile.last_name}
                 </span>

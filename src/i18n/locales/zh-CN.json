@@ -2166,6 +2166,14 @@
     "clearSavesDuringCareerDesc": "永久删除当前生涯以外的所有存档，以及更新前为它们保留的副本",
     "clear": "清除",
     "savesCleared": "存档已清除！",
+    "clearFailedNames": "无法删除{{names}}。",
+    "clearedListOutdated": "存档已删除。再次清空存档前，这些存档可能仍会出现在“{{loadGame}}”列表中。",
+    "deletedStillListed": "再次清空存档前，已删除的存档可能仍会出现在“{{loadGame}}”列表中。",
+    "unreadFilesLeft": {
+      "one": "有 {{files}} 个存档文件暂时无法读取，仍在存档文件夹中。打开“{{loadGame}}”重试。",
+      "few": "有 {{files}} 个存档文件暂时无法读取，仍在存档文件夹中。打开“{{loadGame}}”重试。",
+      "other": "有 {{files}} 个存档文件暂时无法读取，仍在存档文件夹中。打开“{{loadGame}}”重试。"
+    },
     "about": "关于",
     "matchModes": {
       "live": "亲临赛场",
@@ -3206,7 +3214,7 @@
         "unreadable": "这个文件不是游戏能读取的存档。",
         "developmentBuild": "这个存档的结构与本版本已知的任何版本都不匹配，可能来自开发版本，也可能已损坏。无法安全复制，已保留在原处。",
         "legacyFormat": "这个存档采用本版本无法读取的旧预发布格式，因此无法复制，已保留在原处。",
-        "busy": "此版本的另一个窗口正在复制这些生涯，请让它在那里完成。",
+        "busy": "另一个窗口正在使用这些存档。请稍后重试。",
         "answerNotRecorded": "无法保存你的回答，请重试。"
       },
       "saveManagerUnavailable": "存档数据暂时不可用。",
@@ -4188,6 +4196,7 @@
       "package": {
         "countryWithoutRegion": "该包定义了不在游戏国家列表中的国家“{{name}}”（{{code}}），且未将其归入任何联合会，因此其俱乐部会被归入欧洲。请为其指定一个联合会。",
         "blockedReturn": "俱乐部“{{team}}”同时参加了“{{competition}}”和“{{target}}”。如果该俱乐部应从“{{target}}”返回，该赛季这些联赛之间就不会有任何俱乐部升降级。",
+        "sharedClub": "俱乐部“{{team}}”同时参加“{{other}}”和“{{competition}}”，这两项联赛提供通往不同联赛的名额。如果该俱乐部通过两项联赛都获得了资格，它将选择级别较高的联赛，并保留在另一项联赛的注册资格。",
         "blankTeamField": "俱乐部“{{id}}”的“{{field}}”字段为空。",
         "nonStandardTeamColor": "请为俱乐部“{{id}}”的“{{field}}”使用 #RRGGBB 格式，以便颜色选择器显示该颜色。",
         "ratingOutsideRange": "“{{id}}”的“{{field}}”评分超出了建议范围 {{min}}–{{max}}。",

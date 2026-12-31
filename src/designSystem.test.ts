@@ -291,6 +291,112 @@ function report(check: (path: string, source: string) => string[]): string[] {
   );
 }
 
+/** Given each filter group, when a filter is active, then it uses the tested on-brand pair. */
+it.each([
+  ["inbox/inboxHelpers", 1],
+  ["news/NewsTab", 2],
+  ["staff/StaffTab", 4],
+  ["schedule/ScheduleTab", 1],
+] as const)("uses the readable selected fill for filters in %s", (file, count) => {
+  const source = SOURCES[`./components/${file}.tsx`];
+  const choices = [...source.matchAll(/"([^"\n]+)"/g)]
+    .map((match) => match[1].split(/\s+/))
+    .filter((classes) => classes.includes("bg-selected-fill"));
+  expect(choices).toHaveLength(count);
+  for (const classes of choices) expect(classes).toContain("text-on-brand");
+});
+
+const RAW_TEXT =
+  /(?<![\w:-])(?:(?!dark:)[\w-]+:)*text-(?:(?:primary|green|emerald|success|teal|lime)-\d+|indigo-[345]00)\b/g;
+
+// Only these fragments are exempt. A new label elsewhere in the same file still fails.
+const ICON_OR_CHROME: Record<string, RegExp> = {
+  // Always navy, including in light mode. The scout link and manager details stay bright.
+  "./components/ScoutPlayerCard.tsx": /hover:text-primary-400 transition-colors flex items-center/,
+  "./components/manager/ManagerTab.tsx":
+    /text-3xl text-primary-400 border-2|text-primary-400 text-sm font-semibold mt-0\.5(?: hover:text-primary-300)?/g,
+  // Icon maps and wrappers beside a label.
+  "./components/inbox/inboxHelpers.tsx": /(?:Welcome|Training|Finance|Contract): "text-\w+-500"/g,
+  "./components/staff/StaffTab.tsx": /Coach: "text-primary-500"/,
+  "./components/training/TrainingTab.tsx": /Balanced: "text-primary-500"/,
+  "./components/match/TeamTalkIcons.tsx": /color: "text-green-400"/,
+  "./components/home/HomeOnboardingChecklistCard.tsx":
+    /flex-shrink-0 \$\{step\.done \? "text-primary-500"/g,
+  "./components/diagnostics/PreviewRow.tsx": /text-primary-600 dark:text-primary-400 shrink-0/,
+  "./components/diagnostics/ReportDialogHeader.tsx":
+    /text-primary-600 dark:text-primary-400 shrink-0/,
+  "./components/dashboard/DashboardExitSavingModal.tsx":
+    /rounded-full bg-primary-100 text-primary-600/,
+  "./components/dashboard/DashboardSimulatingModal.tsx":
+    /rounded-full bg-primary-100 text-primary-600/g,
+};
+
+/** Skip decorative icons, including the three world cards' icon boxes, and native checkboxes. */
+function rawTextColours(path: string, source: string): string[] {
+  if (path.startsWith("./dev/") || path === "./pages/SimLab.tsx") return [];
+  if (source.search(RAW_TEXT) === -1) return [];
+  const exception = ICON_OR_CHROME[path];
+  const code = exception ? source.replace(exception, "") : source;
+  const text = code
+    .replace(
+      /<(Briefcase|CalendarClock|CheckCircle2|Clock|GraduationCap|Package|Play|Save|ScanSearch|Shield|Swords|Trophy|User|Users) className="[^"]*" \/>/g,
+      "",
+    )
+    .replace(/text-primary-700(?=[^"]*">\s*<(?:Medal|TrendingUp|UserRound) )/g, "")
+    .replace(/<span className="text-primary-500">\{icon\}<\/span>/g, "")
+    .replace(/<input\s+type="checkbox"[^<]*?\/>/g, (tag) => tag.replace("text-primary-500", ""));
+  return linesMatching(text, RAW_TEXT);
+}
+
+/** Given a shipped screen, when its text is shown or hovered, then green and indigo use roles. */
+it("keeps raw greens and pale indigo off light theme text across src", () => {
+  const failures = Object.entries(SOURCES).flatMap(([path, source]) =>
+    rawTextColours(path, source).map((hit) => `${path}:${hit}`),
+  );
+  expect(failures).toEqual([]);
+});
+
+const ROLE_TEXT =
+  /^(?:fg(?:-muted|-subtle)?|match-home|match-away|on-brand|chrome-fg(?:-muted)?|selected|positive|warning|danger|info|tone-(?:top|good|fair|low|bad))$/;
+
+const NON_COLOUR_TEXT =
+  /^(?:caption|body|lead|heading|title|display|xs|sm|base|lg|[2-9]?xl|\[[\d.]+(?:px|rem|em)\]|left|center|right|justify|start|end|ellipsis|clip|wrap|nowrap|balance|pretty)$/;
+
+/** Compare colours in the same state only. A raw base colour can have a role on hover. */
+function darkTextOverrides(classes: string): string[] {
+  const states = new Set<string>();
+  const overrides = new Map<string, string>();
+  for (const token of classes.split(/\s+/)) {
+    const parts = token.split(":");
+    const utility = parts.pop();
+    if (!utility?.startsWith("text-")) continue;
+    const colour = utility.slice(5).split("/")[0];
+    if (!parts.includes("dark")) {
+      if (ROLE_TEXT.test(colour)) states.add(parts.join(":"));
+    } else if (!NON_COLOUR_TEXT.test(colour)) {
+      overrides.set(parts.filter((part) => part !== "dark").join(":"), token);
+    }
+  }
+  return [...overrides].filter(([state]) => states.has(state)).map(([, token]) => token);
+}
+
+/** Given all screens, when dark mode is active, then the theme still controls each role colour. */
+it("leaves role text colours to the theme across src", () => {
+  const failures: string[] = [];
+  for (const [path, source] of Object.entries(SOURCES)) {
+    if (!source.includes("dark:")) continue;
+    const code = withoutComments(source);
+    for (const match of code.matchAll(CLASS_STRING)) {
+      // Quoted alternatives in a template belong to different branches.
+      const lists = (match[2] ?? match[3]).split(/["']/);
+      for (const token of lists.flatMap(darkTextOverrides)) {
+        failures.push(`${path}:${code.slice(0, match.index).split("\n").length}: ${token}`);
+      }
+    }
+  }
+  expect(failures).toEqual([]);
+});
+
 describe("design system rules in finished folders", () => {
   /**
    * Given a finished folder,
@@ -388,6 +494,64 @@ describe("design system rules in finished folders", () => {
 
 /** Each check is proved against a fixture that breaks it and one that keeps it. */
 describe("the rule checks themselves", () => {
+  /** Given a role and a dark override, when they apply in the same state, then the override is reported. */
+  it.each([
+    ["text-fg-muted dark:text-primary-500", "dark:text-primary-500"],
+    ["dark:hover:text-white hover:text-fg", "dark:hover:text-white"],
+    ["text-selected dark:text-current", "dark:text-current"],
+    ["text-fg dark:text-panel", "dark:text-panel"],
+    ["text-match-away dark:text-indigo-400", "dark:text-indigo-400"],
+    ["text-tone-good hover:text-selected hover:dark:text-gray-200", "hover:dark:text-gray-200"],
+  ])("finds the dark override in %s", (classes, override) => {
+    expect(darkTextOverrides(classes)).toEqual([override]);
+  });
+
+  /** Given a role colour, when dark mode only changes the size, then the colour is unaffected. */
+  it("allows a dark text size alongside a role colour", () => {
+    expect(darkTextOverrides("text-fg dark:text-caption")).toEqual([]);
+  });
+
+  /** Given a raw base colour, when only hover uses a role, then the base dark colour is allowed. */
+  it("keeps hover separate from the base colour", () => {
+    expect(darkTextOverrides("text-gray-700 dark:text-gray-200 hover:text-selected")).toEqual([]);
+  });
+
+  /** Given a light colour, when it appears in a state or map, then the guard reports it. */
+  it.each([
+    "text-green-600",
+    "hover:text-emerald-400",
+    "group-hover:text-primary-600",
+    "text-indigo-400",
+    "text-success-500",
+  ])("finds %s on light text", (colour) => {
+    expect(rawTextColours("card.tsx", `<p className="${colour}">Club</p>`)).toEqual([
+      `1: ${colour}`,
+    ]);
+  });
+
+  /** Given a navy header, when a new label appears below it, then only the header is exempt. */
+  it("still checks the light part of the manager profile", () => {
+    const source = '"text-primary-400 text-sm font-semibold mt-0.5"\n"text-primary-400"';
+    expect(rawTextColours("./components/manager/ManagerTab.tsx", source)).toEqual([
+      "2: text-primary-400",
+    ]);
+  });
+
+  /** Given a label or a colour map, when the rule runs, then it catches light variants only. */
+  it("distinguishes light text and hover colours from dark overrides and icons", () => {
+    const source = [
+      'const colour = "text-primary-500 dark:text-primary-400"',
+      '<button className="hover:text-primary-500">View</button>',
+      '<span className="text-positive dark:text-primary-500">Done</span>',
+      '<Clock className="text-primary-500" />',
+      '<button className="hover:text-selected dark:hover:text-primary-500">Back</button>',
+    ];
+    expect(rawTextColours("card.tsx", source.join("\n"))).toEqual([
+      "1: text-primary-500",
+      "2: hover:text-primary-500",
+    ]);
+  });
+
   /** Given a size class, an arbitrary px size and an inline font size, then each is reported. */
   it("catches a Tailwind size, an arbitrary size and an inline font size", () => {
     expect(typeViolations('<p className="text-sm text-[10px]" style={{ fontSize: 9 }} />')).toEqual(

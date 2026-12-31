@@ -321,7 +321,8 @@ fn copy_saves_into_scope(
             }));
         return report;
     }
-    let here = manager.list_saves().to_vec();
+    let mut here = manager.list_saves().to_vec();
+    here.retain(|entry| !entry.file_is_missing(manager.saves_dir()));
     set_aside_played_since(&mut plan, &here, source.channel);
     let base_listed = |filename: &str| here.iter().any(|own| own.db_filename == filename);
     for save in plan.copyable {
@@ -527,14 +528,7 @@ fn copy_one(
     // indexing leaves the file unlisted, and that file is indexed now rather than replaced. The
     // destination's name, not the source's: a second career lands under a name of its own.
     let destination = manager.saves_dir().join(destination_name);
-    let there = match fs::symlink_metadata(&destination) {
-        // The game puts no link or folder there, and indexing one would change what it points at.
-        Ok(metadata) if !metadata.is_file() => return Err(COPY_FAILED_ERROR.to_string()),
-        Ok(_) => true,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
-        Err(_) => return Err(COPY_FAILED_ERROR.to_string()),
-    };
-    if there {
+    if regular_file_present(&destination).map_err(|_| COPY_FAILED_ERROR.to_string())? {
         if manager.lists_save_file(destination_name) {
             return Ok(CopyOutcome::AlreadyPresent);
         }
@@ -786,9 +780,58 @@ fn roll_back_on_a_copy(
     Ok(staging)
 }
 
-/// [`put_in_place`], then drop the staging name.
+/// Nothing at all at `path`, not even a broken link. Anything else there, or an error asking,
+/// is something.
+pub(crate) fn is_absent(path: &Path) -> bool {
+    matches!(regular_file_present(path), Ok(false))
+}
+
+pub(crate) const SQLITE_SIDECARS: [&str; 3] = ["-journal", "-wal", "-shm"];
+
+/// Neither the database nor its SQLite files may be links or folders.
+pub(crate) fn regular_file_present(path: &Path) -> std::io::Result<bool> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.is_file() => Ok(true),
+        Ok(_) => Err(std::io::ErrorKind::InvalidInput.into()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+/// A database removed by an older build or moved by hand can leave pages
+/// SQLite would replay into the new copy. Keep them outside SQLite's names.
+fn publish_copy(staging: &Path, destination: &Path) -> std::io::Result<bool> {
+    if regular_file_present(destination)? {
+        return Ok(false);
+    }
+    for suffix in SQLITE_SIDECARS {
+        let path = sidecar(destination, suffix);
+        if !regular_file_present(&path)? {
+            continue;
+        }
+        let mut kept = sidecar(&path, ".leftover");
+        if regular_file_present(&kept)? {
+            kept = sidecar(&path, &format!(".{}.leftover", uuid::Uuid::new_v4()));
+        }
+        // Another window can save the career again while this copy is staged.
+        if regular_file_present(destination)? {
+            return Ok(false);
+        }
+        if !put_in_place(&path, &kept)? {
+            return Err(std::io::ErrorKind::AlreadyExists.into());
+        }
+        log::warn!("[save_copy] moved {path:?} to {kept:?} before copying");
+        // The hard-link fallback can leave both names if unlinking failed.
+        if !is_absent(&path) {
+            return Err(std::io::ErrorKind::AlreadyExists.into());
+        }
+    }
+    put_in_place(staging, destination)
+}
+
+/// Drop the staging name even if a leftover could not be moved.
 fn publish_without_replacing(staging: &Path, destination: &Path) -> std::io::Result<bool> {
-    let published = put_in_place(staging, destination);
+    let published = publish_copy(staging, destination);
     remove_leftover(staging);
     published
 }
@@ -2698,6 +2741,186 @@ pub(crate) mod tests {
             "{:?}",
             report.failed
         );
+    }
+
+    /// Given a folder where a journal would go, when the copy cannot make
+    /// the destination safe, then it publishes nothing and leaves the folder alone.
+    #[test]
+    fn a_blocked_journal_prevents_publication() {
+        let stable = tempfile::tempdir().unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        let files = stable_saves(stable.path(), &["Cup"]);
+        let destination = nightly.path().join(&files[0]);
+        let journal = sidecar(&destination, "-journal");
+        fs::create_dir(&journal).unwrap();
+        let mut manager = SaveManager::init(nightly.path()).unwrap();
+
+        let report = copy_saves_into(&mut manager, from_stable(stable.path()));
+
+        assert_eq!(report.failed[0].error, COPY_FAILED_ERROR);
+        assert!(journal.is_dir());
+        assert!(!destination.exists());
+        assert!(manager.list_saves().is_empty());
+    }
+
+    /// Given a second window writing the destination, when a staged copy
+    /// is ready to publish, then the writer keeps its journal.
+    #[test]
+    fn publishing_preserves_the_journal_of_a_save_that_came_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let staging = dir.path().join("cup.db.copying");
+        let destination = dir.path().join("cup.db");
+        let journal = sidecar(&destination, "-journal");
+        fs::write(&staging, b"copy").unwrap();
+        fs::write(&destination, b"new progress").unwrap();
+        fs::write(&journal, b"rollback").unwrap();
+
+        assert!(!publish_without_replacing(&staging, &destination).unwrap());
+
+        assert_eq!(fs::read(journal).unwrap(), b"rollback");
+        assert!(!staging.exists());
+    }
+
+    /// Given a log and shared memory from an earlier save, when copying into
+    /// the empty slot, then both files survive under names SQLite ignores.
+    #[test]
+    fn copying_moves_the_write_ahead_log_and_shared_memory_aside() {
+        let dir = tempfile::tempdir().unwrap();
+        let staging = dir.path().join("cup.db.copying");
+        let destination = dir.path().join("cup.db");
+        fs::write(&staging, b"copy").unwrap();
+        fs::write(dir.path().join("cup.db-wal"), b"log").unwrap();
+        fs::write(dir.path().join("cup.db-shm"), b"memory").unwrap();
+
+        assert!(publish_without_replacing(&staging, &destination).unwrap());
+
+        assert_eq!(fs::read(destination).unwrap(), b"copy");
+        for (suffix, bytes) in [("wal", "log"), ("shm", "memory")] {
+            assert!(!dir.path().join(format!("cup.db-{suffix}")).exists());
+            let kept = dir.path().join(format!("cup.db-{suffix}.leftover"));
+            assert_eq!(fs::read_to_string(kept).unwrap(), bytes);
+        }
+    }
+
+    /// Given a journal already kept from a previous copy, when another is
+    /// found, then copying keeps both journals without replacing either.
+    #[test]
+    fn a_second_leftover_never_overwrites_the_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let staging = dir.path().join("cup.db.copying");
+        let destination = dir.path().join("cup.db");
+        let first = dir.path().join("cup.db-journal.leftover");
+        fs::write(&first, b"first").unwrap();
+        fs::write(dir.path().join("cup.db-journal"), b"second").unwrap();
+        fs::write(&staging, b"copy").unwrap();
+
+        assert!(publish_without_replacing(&staging, &destination).unwrap());
+
+        assert_eq!(fs::read(&first).unwrap(), b"first");
+        let other = fs::read_dir(dir.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .find(|path| path != &first && path.extension().is_some_and(|ext| ext == "leftover"))
+            .unwrap();
+        assert_eq!(fs::read(other).unwrap(), b"second");
+        assert!(!dir.path().join("cup.db-journal").exists());
+    }
+
+    /// Given a folder blocking the move, when the journal cannot be put
+    /// aside, then the copy leaves the journal in place and publishes nothing.
+    #[test]
+    fn a_blocked_move_keeps_the_journal_and_stops_publication() {
+        let dir = tempfile::tempdir().unwrap();
+        let staging = dir.path().join("cup.db.copying");
+        let destination = dir.path().join("cup.db");
+        let journal = dir.path().join("cup.db-journal");
+        fs::write(&staging, b"copy").unwrap();
+        fs::write(&journal, b"rollback").unwrap();
+        fs::create_dir(dir.path().join("cup.db-journal.leftover")).unwrap();
+
+        assert!(publish_without_replacing(&staging, &destination).is_err());
+
+        assert_eq!(fs::read(journal).unwrap(), b"rollback");
+        assert!(!destination.exists());
+        assert!(!staging.exists());
+    }
+
+    /// Given a linked journal, when copying to an empty destination,
+    /// then neither the link nor its target is moved.
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_journal_at_the_destination_stops_publication() {
+        let dir = tempfile::tempdir().unwrap();
+        let staging = dir.path().join("cup.db.copying");
+        let destination = dir.path().join("cup.db");
+        let journal = dir.path().join("cup.db-journal");
+        fs::write(&staging, b"copy").unwrap();
+        let target = dir.path().join("another.db-journal");
+        fs::write(&target, b"rollback").unwrap();
+        std::os::unix::fs::symlink(&target, &journal).unwrap();
+
+        assert!(publish_without_replacing(&staging, &destination).is_err());
+
+        assert!(journal.is_symlink());
+        assert_eq!(fs::read(target).unwrap(), b"rollback");
+        assert!(!destination.exists());
+    }
+
+    // Use a playable database as the leftover so reading it by mistake would
+    // yield a real career. Remove the new copy to isolate the leftover.
+    fn folder_with_only_a_leftover() -> tempfile::TempDir {
+        let source = tempfile::tempdir().unwrap();
+        let file = stable_saves(source.path(), &["Old"]).remove(0);
+        let dir = tempfile::tempdir().unwrap();
+        let staging = dir.path().join("cup.db.copying");
+        let destination = dir.path().join("cup.db");
+        fs::copy(source.path().join(file), dir.path().join("cup.db-wal")).unwrap();
+        fs::write(&staging, b"copy").unwrap();
+        assert!(publish_without_replacing(&staging, &destination).unwrap());
+        fs::remove_file(destination).unwrap();
+        assert!(dir.path().join("cup.db-wal.leftover").is_file());
+        dir
+    }
+
+    /// Given a renamed log, when Load Game reads the folder, then it lists no career.
+    #[test]
+    fn load_game_ignores_a_renamed_log() {
+        let dir = folder_with_only_a_leftover();
+        let mut saves = SaveManager::init(dir.path()).unwrap();
+
+        assert!(saves.load_saves().unwrap().is_empty());
+        assert!(saves.unread_save_files().is_empty());
+    }
+
+    /// Given a renamed log, when rebuilding the index, then it is never examined as a save.
+    #[test]
+    fn an_index_rebuild_skips_a_renamed_log() {
+        let dir = folder_with_only_a_leftover();
+
+        let (index, checks) = crate::save_index::rebuild_index(dir.path()).unwrap();
+
+        assert!(checks.is_empty());
+        assert!(index.saves.is_empty());
+        assert!(index.unread_files.is_empty());
+    }
+
+    /// Given a renamed log, when counting unread saves, then the log does not count.
+    #[test]
+    fn a_renamed_log_does_not_count_as_an_unread_save() {
+        let dir = folder_with_only_a_leftover();
+
+        let unread =
+            crate::save_index::unread_files_remaining(dir.path(), &["cup.db-wal.leftover".into()]);
+
+        assert_eq!(unread, 0);
+    }
+
+    /// Given a renamed log, when the other build plans a copy, then it offers nothing.
+    #[test]
+    fn a_copy_plan_ignores_a_renamed_log() {
+        let dir = folder_with_only_a_leftover();
+
+        assert_eq!(plan_save_copy(dir.path()), SaveCopyPlan::default());
     }
 
     /// Given two copies of the same save running at once (two nightly windows),

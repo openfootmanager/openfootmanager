@@ -2166,6 +2166,14 @@
     "clearSavesDuringCareerDesc": "Supprimer définitivement toutes les parties sauvegardées sauf la carrière en cours, avec leurs copies gardées avant une mise à jour",
     "clear": "Supprimer",
     "savesCleared": "Sauvegardes supprimées !",
+    "clearFailedNames": "Impossible de supprimer {{names}}.",
+    "clearedListOutdated": "Les sauvegardes ont été supprimées. Elles peuvent encore figurer dans « {{loadGame}} » jusqu’à la prochaine suppression de toutes les sauvegardes.",
+    "deletedStillListed": "Les sauvegardes supprimées peuvent figurer dans « {{loadGame}} » jusqu’à la prochaine suppression de toutes les sauvegardes.",
+    "unreadFilesLeft": {
+      "one": "{{files}} fichier de sauvegarde n’a pas pu être lu pour le moment et reste dans le dossier des sauvegardes. Ouvrez « {{loadGame}} » pour réessayer.",
+      "few": "{{files}} fichiers de sauvegarde n’ont pas pu être lus pour le moment et restent dans le dossier des sauvegardes. Ouvrez « {{loadGame}} » pour réessayer.",
+      "other": "{{files}} fichiers de sauvegarde n’ont pas pu être lus pour le moment et restent dans le dossier des sauvegardes. Ouvrez « {{loadGame}} » pour réessayer."
+    },
     "about": "À propos",
     "matchModes": {
       "live": "Aller sur le Terrain",
@@ -3206,7 +3214,7 @@
         "unreadable": "Ce fichier n'est pas une sauvegarde que le jeu peut lire.",
         "developmentBuild": "La structure de cette sauvegarde ne correspond à aucune version que celle-ci connaît : elle provient peut-être d'une version de développement ou est endommagée. Elle ne peut pas être copiée sans risque et a été laissée en place.",
         "legacyFormat": "Cette sauvegarde utilise un ancien format de préversion que cette version ne sait pas lire : elle ne peut donc pas être copiée. Elle a été laissée en place.",
-        "busy": "Une autre fenêtre de cette version copie déjà ces carrières. Laissez-la terminer.",
+        "busy": "Une autre fenêtre utilise ces sauvegardes. Réessayez dans un instant.",
         "answerNotRecorded": "Votre réponse n'a pas pu être enregistrée. Réessayez."
       },
       "saveManagerUnavailable": "Les données de sauvegarde sont temporairement indisponibles.",
@@ -4188,6 +4196,7 @@
       "package": {
         "countryWithoutRegion": "Ce paquet définit le pays « {{name}} » ({{code}}) en dehors de la liste des pays du jeu et ne le place dans aucune confédération ; ses clubs sont donc classés en Europe. Donnez-lui une confédération.",
         "blockedReturn": "Le club « {{team}} » joue dans « {{competition}} » et « {{target}} ». Si ce club doit revenir de « {{target}} », aucun club ne montera ni ne descendra entre ces championnats cette saison-là.",
+        "sharedClub": "Le club « {{team}} » joue dans « {{other}} » et « {{competition}} ». Ces championnats offrent des places dans des divisions différentes. Si le club se qualifie par les deux voies, il prendra la place en division supérieure et restera inscrit dans l’autre championnat.",
         "blankTeamField": "Le champ « {{field}} » du club « {{id}} » est vide.",
         "nonStandardTeamColor": "Utilisez le format #RRGGBB pour « {{field}} » du club « {{id}} » afin que le sélecteur affiche la couleur.",
         "ratingOutsideRange": "La note « {{field}} » de « {{id}} » est en dehors de la plage recommandée de {{min}} à {{max}}.",

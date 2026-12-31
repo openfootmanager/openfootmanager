@@ -111,7 +111,7 @@ function TransferCard({
       </div>
       <div className="min-w-0 flex-1">
         <p
-          className={`text-xs truncate ${involvesUser ? "font-bold text-primary-600 dark:text-primary-400" : "font-medium text-gray-800 dark:text-gray-200"}`}
+          className={`text-xs truncate ${involvesUser ? "font-bold text-selected" : "font-medium text-gray-800 dark:text-gray-200"}`}
         >
           {player}
         </p>
@@ -370,13 +370,11 @@ export default function DashboardSimulatingModal({
               <div className="bg-primary-50 rounded-lg px-4 py-3 dark:bg-primary-900/20">
                 <div className="flex items-center gap-2 mb-2">
                   <Swords className="h-4 w-4 text-primary-600 dark:text-primary-400" />
-                  <span className="text-sm font-semibold text-primary-800 dark:text-primary-300">
+                  <span className="text-sm font-semibold text-fg">
                     {t("dashboard.digestMatchDay")}
                   </span>
                 </div>
-                <p className="text-xs text-primary-700 dark:text-primary-400 mb-3">
-                  {t("dashboard.digestMatchDayDesc")}
-                </p>
+                <p className="text-xs text-fg-muted mb-3">{t("dashboard.digestMatchDayDesc")}</p>
                 <button
                   type="button"
                   onClick={onDismiss}

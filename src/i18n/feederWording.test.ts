@@ -47,3 +47,22 @@ it("explains the seasonal halt to promotion and relegation", () => {
     "zh-CN": /该赛季.*不会有任何俱乐部升降级/,
   });
 });
+
+/** Given a club qualifies through both leagues, when an author reads the warning,
+ * then it explains both the higher offer and the registration the club keeps. */
+it("explains which place the club takes and where it stays registered", () => {
+  expectRule("be.warning.package.sharedClub", {
+    en: /higher division.*stays registered in the other league/,
+    de: /höheren Spielklasse.*bleibt in der anderen Liga gemeldet/,
+    cs: /vyšší soutěži.*zůstane přihlášen v té druhé lize/,
+    es: /división superior.*seguirá inscrito en la otra liga/,
+    fr: /division supérieure.*restera inscrit dans l’autre championnat/,
+    id: /divisi yang lebih tinggi.*tetap terdaftar di liga lainnya/,
+    it: /divisione superiore.*resterà iscritto all’altro campionato/,
+    pt: /divisão superior.*continuará inscrito na outra liga/,
+    "pt-BR": /divisão mais alta.*continuará inscrito na outra liga/,
+    ru: /более высоком дивизионе.*останется заявленным в другой лиге/,
+    tr: /üst ligdeki.*diğer ligdeki kaydı devam eder/,
+    "zh-CN": /级别较高的联赛.*保留在另一项联赛的注册资格/,
+  });
+});

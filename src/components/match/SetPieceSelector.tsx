@@ -177,13 +177,11 @@ export default function SetPieceSelector({
                 }}
                 className={`flex items-center gap-2 px-2 py-1.5 rounded text-left transition-colors ${
                   isCurrent
-                    ? "bg-primary-500/20 text-primary-500 dark:text-primary-400"
+                    ? "bg-primary-500/20 text-selected"
                     : "hover:bg-gray-100 dark:hover:bg-navy-600 text-gray-700 dark:text-gray-300"
                 }`}
               >
-                <span className="w-3 shrink-0">
-                  {isCurrent && <Check className="w-3 h-3 text-primary-400" />}
-                </span>
+                <span className="w-3 shrink-0">{isCurrent && <Check className="w-3 h-3" />}</span>
                 <span className="min-w-0 flex-1 truncate text-sm font-medium">{p.name}</span>
                 <Badge variant="neutral" size="sm">
                   {getTranslatedPositionAbbreviation(p.position)}

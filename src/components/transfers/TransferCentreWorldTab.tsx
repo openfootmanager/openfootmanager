@@ -13,6 +13,7 @@ import type {
 import { formatDateShort } from "../../lib/dateFormatting";
 import { formatVal } from "../../lib/valueFormatting";
 import { Badge, Card, CardBody, CardHeader } from "../ui";
+import { SUNKEN_FOCUS_RING } from "../ui/focusRing";
 
 interface TransferCentreWorldTabProps {
   gameState: GameStateData;
@@ -52,7 +53,7 @@ export default function TransferCentreWorldTab({
       <Card accent="primary">
         <CardBody className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
           <div>
-            <p className="text-xs font-heading font-bold uppercase tracking-[0.25em] text-primary-500">
+            <p className="text-xs font-heading font-bold uppercase tracking-[0.25em] text-fg-muted">
               {t("transferCentreWorld.title")}
             </p>
             <h2 className="text-2xl font-heading font-bold uppercase tracking-wide text-gray-900 dark:text-gray-100">
@@ -139,7 +140,7 @@ function TransferRumoursSection({
                         player: rumour.player_name,
                       })}
                       onClick={() => onSelectPlayer?.(rumour.player_id)}
-                      className="text-left text-xl font-heading font-bold uppercase tracking-wide text-primary-500 transition-colors hover:text-primary-400"
+                      className={`text-left text-xl font-heading font-bold uppercase tracking-wide text-selected transition-colors hover:text-fg rounded-sm ${SUNKEN_FOCUS_RING}`}
                     >
                       {rumour.player_name}
                     </button>
@@ -150,7 +151,7 @@ function TransferRumoursSection({
                       <button
                         type="button"
                         onClick={() => onSelectTeam?.(rumour.team_id)}
-                        className="text-left font-semibold text-gray-700 transition-colors hover:text-primary-500 dark:text-gray-200"
+                        className={`text-left font-semibold text-gray-700 transition-colors hover:text-selected dark:text-gray-200 rounded-sm ${SUNKEN_FOCUS_RING}`}
                       >
                         {rumour.team_name}
                       </button>
@@ -286,7 +287,7 @@ function TeamLine({ label, teamId, teamName, onSelectTeam }: TeamLineProps) {
       <button
         type="button"
         onClick={() => onSelectTeam?.(teamId)}
-        className="text-left font-semibold text-gray-700 transition-colors hover:text-primary-500 dark:text-gray-200"
+        className={`text-left font-semibold text-gray-700 transition-colors hover:text-selected dark:text-gray-200 rounded-sm ${SUNKEN_FOCUS_RING}`}
       >
         {teamName}
       </button>

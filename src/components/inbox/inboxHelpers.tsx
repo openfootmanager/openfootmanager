@@ -46,7 +46,7 @@ export const UNREAD_FILTER = "__unread";
 
 const FILTER_BUTTON_BASE_CLASS =
   "px-3 py-1.5 rounded-lg text-xs font-heading font-bold uppercase tracking-wider transition-all";
-const FILTER_BUTTON_ACTIVE_CLASS = "bg-primary-500 text-white shadow-sm";
+const FILTER_BUTTON_ACTIVE_CLASS = "bg-selected-fill text-on-brand shadow-sm";
 const FILTER_BUTTON_INACTIVE_CLASS =
   "bg-white dark:bg-navy-800 text-gray-500 dark:text-gray-400 border border-gray-200 dark:border-navy-600 hover:text-gray-700 dark:hover:text-gray-200";
 
@@ -262,7 +262,7 @@ export function renderMessageBodyLine(line: string, index: number): JSX.Element 
     return (
       <p key={index} className={`${baseClassName} text-gray-700 dark:text-gray-300`}>
         <span className="flex items-start gap-2">
-          <span className="text-primary-500 mt-0.5">•</span>
+          <span className="text-fg-muted mt-0.5">•</span>
           <span>{line.replace("•", "").trim()}</span>
         </span>
       </p>

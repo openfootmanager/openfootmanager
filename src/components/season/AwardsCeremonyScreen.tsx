@@ -12,6 +12,7 @@ import type {
   SeasonManagerAwardEntryData,
 } from "../../store/gameStore";
 import { Badge, Card, CardBody } from "../ui";
+import { PANEL_FOCUS_RING } from "../ui/focusRing";
 
 interface AwardsCeremonyScreenProps {
   season: number;
@@ -311,7 +312,7 @@ function WinnerCard({
               <button
                 type="button"
                 onClick={onSelectName}
-                className="mt-1 text-left text-2xl font-heading font-bold uppercase tracking-wide text-gray-900 transition-colors hover:text-primary-500 dark:text-gray-100 dark:hover:text-primary-400"
+                className={`mt-1 text-left text-2xl font-heading font-bold uppercase tracking-wide text-gray-900 transition-colors hover:text-selected dark:text-gray-100 rounded-sm ${PANEL_FOCUS_RING}`}
               >
                 {name}
               </button>

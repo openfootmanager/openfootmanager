@@ -217,4 +217,25 @@ describe("the club's own matches", () => {
       "eng-cup",
     ]);
   });
+
+  /**
+   * Given a package club with the id of a national side, whose tournament the career may follow
+   * When a screen lists the competitions to browse
+   * Then the tournament is listed only when it is followed
+   */
+  it.each([
+    { followed: ["ar-d1"], shown: ["ar-d1", "eng-d2", "eng-cup"] },
+    { followed: ["ar-d1", "nations"], shown: ["nations", "ar-d1", "eng-d2", "eng-cup"] },
+  ])("list a national side's tournament only if followed, following $followed", (career) => {
+    const nations = {
+      ...competition("nations", [match("international", "2036-05-01", "t1", "nt-ar")]),
+      kind: "InternationalNation",
+    };
+    const withNations = game({
+      competitions: [nations, abroad, league, cup, quiet],
+      active_competition_ids: career.followed,
+    });
+
+    expect(getCompetitionsOnShow(withNations).map((shown) => shown.id)).toEqual(career.shown);
+  });
 });

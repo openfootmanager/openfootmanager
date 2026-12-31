@@ -2166,6 +2166,14 @@
     "clearSavesDuringCareerDesc": "Açık olan kariyer hariç tüm kayıtlı oyunları, güncellemeden önce saklanan kopyalarıyla birlikte kalıcı olarak sil",
     "clear": "Temizle",
     "savesCleared": "Kayıtlar silindi!",
+    "clearFailedNames": "{{names}} silinemedi.",
+    "clearedListOutdated": "Kayıtlar silindi. Tüm kayıtları tekrar silene kadar “{{loadGame}}” listesinde görünebilirler.",
+    "deletedStillListed": "Silinen kayıtlar, tüm kayıtları tekrar silene kadar “{{loadGame}}” listesinde görünebilir.",
+    "unreadFilesLeft": {
+      "one": "Şu anda {{files}} kayıt dosyası okunamadı. Hâlâ kayıt klasöründe. Tekrar denemek için “{{loadGame}}” ekranını aç.",
+      "few": "Şu anda {{files}} kayıt dosyası okunamadı. Hâlâ kayıt klasöründeler. Tekrar denemek için “{{loadGame}}” ekranını aç.",
+      "other": "Şu anda {{files}} kayıt dosyası okunamadı. Hâlâ kayıt klasöründeler. Tekrar denemek için “{{loadGame}}” ekranını aç."
+    },
     "about": "Hakkında",
     "matchModes": {
       "live": "Sahaya Çık",
@@ -3249,7 +3257,7 @@
         "unreadable": "Bu dosya oyunun okuyabildiği bir kayıt değil.",
         "developmentBuild": "Bu kaydın yapısı bu sürümün bildiği hiçbir sürümle eşleşmiyor; bir geliştirme sürümünden gelmiş ya da bozulmuş olabilir. Güvenle kopyalanamadığı için yerinde bırakıldı.",
         "legacyFormat": "Bu kayıt, bu sürümün okuyamadığı eski bir ön sürüm biçimini kullanıyor, bu yüzden kopyalanamıyor. Yerinde bırakıldı.",
-        "busy": "Bu sürümün başka bir penceresi bu kariyerleri zaten kopyalıyor. Orada bitmesini bekle.",
+        "busy": "Bu kayıtlar başka bir pencerede kullanılıyor. Biraz sonra tekrar dene.",
         "answerNotRecorded": "Yanıtın kaydedilemedi. Yeniden dene."
       },
       "finance": {
@@ -4188,6 +4196,7 @@
       "package": {
         "countryWithoutRegion": "Bu paket, oyunun ülke listesinde olmayan \"{{name}}\" ({{code}}) ülkesini tanımlıyor ve hiçbir konfederasyona yerleştirmiyor; bu yüzden kulüpleri Avrupa altında toplanıyor. Ona bir konfederasyon verin.",
         "blockedReturn": "“{{team}}” kulübü hem “{{competition}}” hem de “{{target}}” liginde oynuyor. Bu kulübün “{{target}}” liginden geri dönmesi gerekirse o sezon bu ligler arasında hiçbir kulüp üst lige yükselemeyecek veya alt lige düşmeyecek.",
+        "sharedClub": "“{{team}}” kulübü “{{other}}” ve “{{competition}}” liglerinde oynuyor. Bu ligler farklı liglere katılma hakkı veriyor. Kulüp her ikisinden de katılma hakkı kazanırsa daha üst ligdeki yeri alır ve diğer ligdeki kaydı devam eder.",
         "blankTeamField": "“{{id}}” kulübünün “{{field}}” alanı boş.",
         "nonStandardTeamColor": "Renk seçicinin rengi gösterebilmesi için “{{id}}” kulübünün “{{field}}” alanında #RRGGBB biçimini kullanın.",
         "ratingOutsideRange": "“{{id}}” için “{{field}}” puanı önerilen {{min}}–{{max}} aralığının dışında.",

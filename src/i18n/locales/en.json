@@ -2166,6 +2166,14 @@
     "clearSavesDuringCareerDesc": "Permanently delete all saved games except the open career, with their copies from before an update",
     "clear": "Clear",
     "savesCleared": "Saves cleared!",
+    "clearFailedNames": "Couldn't delete {{names}}.",
+    "clearedListOutdated": "The saves were deleted. {{loadGame}} may still list them until you clear again.",
+    "deletedStillListed": "Deleted saves may still appear in {{loadGame}} until you clear again.",
+    "unreadFilesLeft": {
+      "one": "{{files}} save file couldn't be read and is still in the saves folder. Open {{loadGame}} to try again.",
+      "few": "{{files}} save files couldn't be read and are still in the saves folder. Open {{loadGame}} to try again.",
+      "other": "{{files}} save files couldn't be read and are still in the saves folder. Open {{loadGame}} to try again."
+    },
     "about": "About",
     "matchModes": {
       "live": "Go to the Field",
@@ -3249,7 +3257,7 @@
         "unreadable": "This file is not a save the game can read.",
         "developmentBuild": "This save's layout doesn't match any version this build knows, so it may come from a development build or be damaged. It can't be copied safely, so it was left where it is.",
         "legacyFormat": "This save uses an old pre-release format this build can't read, so it can't be copied. It was left where it is.",
-        "busy": "Another window of this version is already copying these careers. Let it finish there.",
+        "busy": "Another window is using these saves. Try again shortly.",
         "answerNotRecorded": "Your answer could not be saved. Try again."
       },
       "finance": {
@@ -4188,6 +4196,7 @@
       "package": {
         "countryWithoutRegion": "This package defines the country \"{{name}}\" ({{code}}) outside the game's nation list and puts it in no confederation, so its clubs are filed under Europe. Give it a confederation to place it.",
         "blockedReturn": "Club “{{team}}” plays in both “{{competition}}” and “{{target}}”. If it is due to return from “{{target}}”, no club will go up or down between these leagues that season.",
+        "sharedClub": "Club “{{team}}” plays in “{{other}}” and “{{competition}}”, which offer places in different divisions. If it qualifies through both, it takes the place in the higher division and stays registered in the other league.",
         "blankTeamField": "Club \"{{id}}\" has a blank \"{{field}}\" field.",
         "nonStandardTeamColor": "Use #RRGGBB for \"{{field}}\" of club \"{{id}}\" so the colour picker can display it.",
         "ratingOutsideRange": "The rating \"{{field}}\" for \"{{id}}\" is outside the recommended range of {{min}}–{{max}}.",

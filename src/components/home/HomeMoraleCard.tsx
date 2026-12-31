@@ -4,6 +4,7 @@ import type { PlayerData } from "../../store/gameStore";
 import { naturalPositionOf } from "../../lib/positions";
 import { MoraleValue, Badge, Card, CardBody, CardHeader, PlayerAvatar } from "../ui";
 import { translatePositionAbbreviation } from "../squad/SquadTab.helpers";
+import { HOME_CARD_LINK } from "./homeCardStyles";
 
 interface HomeMoraleCardProps {
   hotPlayers: PlayerData[];
@@ -26,11 +27,7 @@ export default function HomeMoraleCard({
     <Card>
       <CardHeader
         action={
-          <button
-            type="button"
-            onClick={() => onNavigate?.("Squad")}
-            className="text-primary-500 dark:text-primary-400 text-caption font-heading font-bold uppercase tracking-label hover:text-primary-600 dark:hover:text-primary-300 transition-colors rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
-          >
+          <button type="button" onClick={() => onNavigate?.("Squad")} className={HOME_CARD_LINK}>
             {t("dashboard.squad")}
           </button>
         }

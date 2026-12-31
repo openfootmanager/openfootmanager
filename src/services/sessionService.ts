@@ -1,4 +1,4 @@
-import type { KeptCareer } from "../store/generated/KeptCareer";
+import type { ClearSavesReport } from "../store/generated/ClearSavesReport";
 import type {
   GameStateData,
   BoardObjective,
@@ -21,9 +21,8 @@ export function getActiveSaveId(): Promise<string | null> {
   return invoke("get_active_save_id");
 }
 
-/** The open career whose file stayed, or null when no file was kept. */
-export function clearAllSaves(): Promise<KeptCareer | null> {
-  return invoke("clear_all_saves");
+export function clearAllSaves(): Promise<ClearSavesReport> {
+  return invoke<ClearSavesReport>("clear_all_saves");
 }
 
 export function saveGame(): Promise<void> {

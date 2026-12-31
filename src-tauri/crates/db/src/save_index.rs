@@ -34,6 +34,18 @@ pub struct SaveEntry {
 }
 
 impl SaveEntry {
+    /// A delete can remove the file but fail to write the index. An error inspecting
+    /// a file is not evidence that it is gone.
+    pub fn file_is_missing(&self, saves_dir: &Path) -> bool {
+        matches!(named_file(saves_dir, &self.db_filename), NamedFile::Free(_))
+    }
+
+    /// Includes an inaccessible file or a directory blocking deletion. An unsafe
+    /// index path or link is never a local career.
+    pub fn names_a_save_in(&self, saves_dir: &Path) -> bool {
+        matches!(named_file(saves_dir, &self.db_filename), NamedFile::Save(_))
+    }
+
     pub(crate) fn play_time(&self) -> Option<chrono::DateTime<chrono::FixedOffset>> {
         chrono::DateTime::parse_from_rfc3339(&self.last_played_at).ok()
     }
@@ -490,6 +502,17 @@ enum Presence {
     Unknown,
 }
 
+/// Count only files still in this folder. Leave recovery to the next listing:
+/// retrying here could turn a file the player never saw into a delete target.
+pub fn unread_files_remaining(saves_dir: &Path, unread: &[String]) -> usize {
+    unread
+        .iter()
+        .filter_map(|name| file_in(saves_dir, name))
+        .filter(|path| presence(fs::symlink_metadata(path)) != Presence::Gone)
+        .collect::<std::collections::HashSet<_>>()
+        .len()
+}
+
 fn presence(metadata: std::io::Result<fs::Metadata>) -> Presence {
     match metadata {
         Ok(metadata) if metadata.is_file() => Presence::RegularFile,
@@ -898,6 +921,38 @@ mod tests {
         assert_eq!(refused, Presence::Unknown);
         assert_eq!(missing, Presence::Gone);
         assert_eq!(folder, Presence::Gone);
+    }
+
+    // A loop in a parent fails even for a user who can bypass file permissions.
+    #[cfg(unix)]
+    fn inaccessible_folder(root: &Path) -> PathBuf {
+        let folder = root.join("saves");
+        std::os::unix::fs::symlink("saves", &folder).unwrap();
+        let error = fs::symlink_metadata(folder.join("cup.db")).unwrap_err();
+        assert_ne!(error.kind(), std::io::ErrorKind::NotFound);
+        folder
+    }
+
+    /// Given a listed file that cannot be examined, when planning a copy,
+    /// then its name is not treated as free.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_that_cannot_be_examined_is_not_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = inaccessible_folder(dir.path());
+
+        assert!(!career("cup", "").file_is_missing(&folder));
+    }
+
+    /// Given an unread file that cannot be examined, when clearing counts what stayed,
+    /// then the file still counts.
+    #[cfg(unix)]
+    #[test]
+    fn an_unread_file_that_cannot_be_examined_still_counts() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = inaccessible_folder(dir.path());
+
+        assert_eq!(unread_files_remaining(&folder, &["cup.db".into()]), 1);
     }
 
     fn career(id: &str, last_played_at: &str) -> SaveEntry {
