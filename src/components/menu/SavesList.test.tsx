@@ -39,6 +39,7 @@ function renderList(
     isLoading?: boolean;
     loadingSaveId?: string | null;
     unreadFiles?: string[];
+    uncomparedFiles?: string[];
     onDelete?: (saveId: string) => void;
   } = {},
 ) {
@@ -46,6 +47,7 @@ function renderList(
     <SavesList
       saves={saves}
       unreadFiles={options.unreadFiles}
+      uncomparedFiles={options.uncomparedFiles}
       isLoading={options.isLoading ?? false}
       loadingSaveId={options.loadingSaveId}
       confirmDeleteId={confirmDeleteId}
@@ -61,6 +63,34 @@ describe("SavesList", () => {
   beforeEach(async () => {
     bytesKept.mockReset().mockResolvedValue(null);
     await i18n.changeLanguage("en");
+  });
+
+  /** Given both kinds of failure, when listing, then each file has the right notice. */
+  it("distinguishes an unfinished comparison from a failed read", () => {
+    renderList([save()], null, { unreadFiles: ["busy.db"], uncomparedFiles: ["copy.db"] });
+
+    const failed = screen.getByText(/couldn't be read/);
+    expect(failed).toHaveTextContent("busy.db");
+    expect(failed).not.toHaveTextContent("copy.db");
+    expect(screen.getByText(/1 save file couldn't be fully checked/)).toHaveTextContent("copy.db");
+  });
+
+  /** Given several copies, when listing, then the plural notice names every copy. */
+  it("names all the copies that could not be compared", () => {
+    renderList([save()], null, { uncomparedFiles: ["a.db", "b.db"] });
+
+    expect(screen.getByText(/2 save files couldn't be fully checked/)).toHaveTextContent(
+      "a.db, b.db",
+    );
+    expect(screen.queryByText(/couldn't be read/)).toBeNull();
+  });
+
+  /** Given two copies in Czech, when listing, then the notice uses the few form. */
+  it("uses the Czech few form for two copies", async () => {
+    await i18n.changeLanguage("cs");
+    renderList([save()], null, { uncomparedFiles: ["a.db", "b.db"] });
+
+    expect(screen.getByText(/2 soubory uložených her/)).toHaveTextContent("a.db, b.db");
   });
 
   /**

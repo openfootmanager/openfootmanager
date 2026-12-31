@@ -656,6 +656,9 @@ is skipped on the IPC payload because it only grows.
   time (#1617, item 13). When checking the listed copy, the retry uses the later of the play
   times in its file and its index entry. It forgets a name only if the file is confirmed gone,
   replaced by something other than a regular file, or found to hold no save this build lists.
+  If a file was read but the listed copy could not be checked, keep the file in
+  `unread_files` for the next attempt. Load Game names it separately as not fully checked,
+  both on screen and in the spoken notice. Only this listing knows which comparisons failed.
   Creating and saving a career preserve unread names without retrying the files.
   Only a verdict leaves a file out: not an SQLite database, one holding no career (no
   `game_meta` row), a schema this build's migrations do not reach, or one newer than this build's,

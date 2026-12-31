@@ -14,6 +14,8 @@ pub struct SaveIndexManager {
     index_path: PathBuf,
     index: SaveIndex,
     index_needs_rebuild: bool,
+    /// A reason for this listing only. Both kinds of file stay in the same retry list.
+    uncompared: Vec<String>,
     /// Where a rebuild makes the copies it checks (see [`rebuild_index_using`]).
     scratch: ScratchFolder,
     /// The lock a copy from the other build holds while it writes the index, when this folder
@@ -62,6 +64,7 @@ impl SaveIndexManager {
             index_path,
             index,
             index_needs_rebuild,
+            uncompared: Vec::new(),
             scratch: tempfile::tempdir,
             import_lock: None,
         })
@@ -114,6 +117,14 @@ impl SaveIndexManager {
         &self.index.unread_files
     }
 
+    pub(crate) fn uncompared_files(&self) -> Vec<String> {
+        self.unread_files()
+            .iter()
+            .filter(|name| self.uncompared.contains(name))
+            .cloned()
+            .collect()
+    }
+
     /// A listing can find files an older build forgot when it wrote the index.
     /// Ordinary saves never scan for these or wait for the import lock.
     pub fn retry_unread(&mut self) -> Result<(), String> {
@@ -162,10 +173,25 @@ impl SaveIndexManager {
         let (saves_dir, scratch) = (self.saves_dir.clone(), self.scratch);
         // Trying them again is optional: while the index stays loaded, its careers are listed even
         // when the retry cannot take the lock or write (#1640).
-        match self.update_with_checks(|index, loadable| {
+        let mut uncompared = None;
+        let result = self.update_with_checks(|index, loadable| {
             let added = index.queue_unlisted(&saves_dir, names);
-            check_unread_files_again(index, &saves_dir, scratch, loadable) || added
-        }) {
+            let changed = check_unread_files_again(index, &saves_dir, scratch, loadable);
+            // A pending file with a loadability verdict was read. Only the comparison failed.
+            uncompared = Some(
+                index
+                    .unread_files
+                    .iter()
+                    .filter(|name| loadable.contains_key(*name))
+                    .cloned()
+                    .collect(),
+            );
+            changed || added
+        });
+        if let Some(files) = uncompared {
+            self.uncompared = files;
+        }
+        match result {
             Ok(IndexUpdate::Busy) => log::info!(
                 "[save_index] a copy from the other build holds the saves; unread saves are tried \
                  at the next listing"
@@ -1814,6 +1840,46 @@ mod tests {
         );
         unblock_reading(&copy);
         manager
+    }
+
+    /// Given a readable copy beside a busy listed career and two unreadable files,
+    /// when listing, then only the copy awaits comparison and all three stay retryable.
+    #[test]
+    fn a_readable_copy_waits_for_comparison_separately_from_failed_reads() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = unread_alpha_copy(dir.path());
+        block_reading(&dir.path().join("alpha.db"));
+
+        manager.retry_unread().unwrap();
+
+        assert_eq!(manager.uncompared_files(), ["alpha-copy.db"]);
+        let disk = index_on_disk(dir.path());
+        assert_eq!(disk.saves[0].db_filename, "alpha.db");
+        assert_eq!(
+            disk.unread_files,
+            ["alpha-copy.db", "charlie.db", "delta.db"]
+        );
+    }
+
+    /// Given a comparison that could not finish, when the listed file becomes readable,
+    /// then the notice clears and the newer copy is listed.
+    #[test]
+    fn finishing_a_comparison_clears_the_notice() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = unread_alpha_copy(dir.path());
+        let listed = dir.path().join("alpha.db");
+        block_reading(&listed);
+        manager.retry_unread().unwrap();
+        assert_eq!(manager.uncompared_files(), ["alpha-copy.db"]);
+        unblock_reading(&listed);
+
+        manager.retry_unread().unwrap();
+
+        assert!(manager.uncompared_files().is_empty());
+        assert_eq!(
+            index_on_disk(dir.path()).saves[0].db_filename,
+            "alpha-copy.db"
+        );
     }
 
     /// Given two windows listing alpha.db and three unread files, when one recovers the

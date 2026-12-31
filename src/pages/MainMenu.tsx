@@ -23,6 +23,8 @@ import { FolderOpen, Settings, PlusCircle, ChevronRight, Power, Package, Bug } f
 import { DISCORD_INVITE_URL, GITHUB_REPO_URL } from "../lib/communityLinks";
 import { ReportBugModal } from "../components/diagnostics/ReportBugModal";
 import { EMPTY_DRAFT, type ReportDraft } from "../components/diagnostics/ReportBugModal.helpers";
+import { pendingSaveFiles } from "../services/sessionService";
+import { SaveFileNotices } from "../components/menu/SaveFileNotices";
 import { StartupPrompts } from "../components/menu/StartupPrompts";
 import { showError } from "../lib/errorDialog";
 
@@ -190,7 +192,10 @@ export default function MainMenu() {
   >("main");
   const [showProfileConfirm, setShowProfileConfirm] = useState(false);
   const [saves, setSaves] = useState<SaveEntry[]>([]);
-  const [unreadSaveFiles, setUnreadSaveFiles] = useState<string[]>([]);
+  const [pending, setPending] = useState<{ unread: string[]; uncompared: string[] }>({
+    unread: [],
+    uncompared: [],
+  });
   const [isLoadingSaves, setIsLoadingSaves] = useState(false);
   const latestListing = useRef(0);
   const [loadingSaveId, setLoadingSaveId] = useState<string | null>(null);
@@ -464,17 +469,6 @@ export default function MainMenu() {
     }
   };
 
-  // Asked after get_saves, which tries those files again (#1640). The names add to the list; a
-  // failure to fetch them must not cost the careers that did load.
-  const unreadSaveFileNames = async (): Promise<string[]> => {
-    try {
-      return (await invoke<string[] | null>("get_unread_save_files")) ?? [];
-    } catch (error) {
-      console.error("Failed to fetch the unread save files:", error);
-      return [];
-    }
-  };
-
   const handleOpenLoadMenu = async () => {
     // Only the listing the player is waiting on changes the menu: one they closed and opened
     // again starts another, and the first must not close the list or overwrite it (#1640).
@@ -484,10 +478,10 @@ export default function MainMenu() {
     setIsLoadingSaves(true);
     try {
       const dbSaves = await invoke<SaveEntry[]>("get_saves");
-      const unreadFiles = await unreadSaveFileNames();
+      const notices = await pendingSaveFiles(dbSaves.length > 0);
       if (isLatest()) {
         setSaves(dbSaves);
-        setUnreadSaveFiles(unreadFiles);
+        setPending(notices);
       }
     } catch (error) {
       console.error("Failed to load saves:", error);
@@ -659,13 +653,11 @@ export default function MainMenu() {
         <div className="bg-white dark:bg-navy-800 p-8 rounded-b-2xl shadow-xl dark:shadow-2xl border border-gray-200 dark:border-navy-600 border-t-0 transition-all duration-500">
           {/* Mounted before the load request starts, so the initial list load is announced. */}
           <div id="saves-loading-status" aria-live="polite" aria-atomic="true" className="sr-only">
-            {isLoadingSaves
-              ? t("menu.loadingSaves")
-              : // The notice appears only once loading ends, too late for a role of its own to
-                // be announced (ARIA22), so this region, there from the start, reads it (#1640).
-                menuState === "load" && unreadSaveFiles.length > 0
-                ? t("menu.unreadSaves", { files: unreadSaveFiles.join(", ") })
-                : ""}
+            {isLoadingSaves ? (
+              t("menu.loadingSaves")
+            ) : menuState === "load" ? (
+              <SaveFileNotices {...pending} />
+            ) : null}
           </div>
 
           {/* Logo */}
@@ -834,7 +826,8 @@ export default function MainMenu() {
               <SavesList
                 loadingSaveId={loadingSaveId}
                 saves={saves}
-                unreadFiles={unreadSaveFiles}
+                unreadFiles={pending.unread}
+                uncomparedFiles={pending.uncompared}
                 isLoading={isLoadingSaves}
                 confirmDeleteId={confirmDeleteId}
                 onLoad={handleLoadGame}

@@ -23,6 +23,11 @@
     "loadGameFailed": "Não foi possível carregar o save: {{error}}",
     "loadSavesFailed": "Não foi possível listar seus saves: {{error}}",
     "unreadSaves": "Não foi possível ler estes arquivos de save agora, então eles não aparecem nesta lista. Nada foi alterado. Feche qualquer outro programa que os esteja usando, ou libere espaço em disco, e abra esta lista de novo. Arquivos: {{files}}",
+    "uncheckedSaves": {
+      "one": "Não foi possível verificar por completo {{total}} arquivo de save. Abra esta lista de novo para repetir a comparação. {{files}}",
+      "few": "Não foi possível verificar por completo {{total}} arquivos de save. Abra esta lista de novo para repetir a comparação. {{files}}",
+      "other": "Não foi possível verificar por completo {{total}} arquivos de save. Abra esta lista de novo para repetir a comparação. {{files}}"
+    },
     "invalidWorldDb": "Arquivo de banco de dados de mundo inválido: {{error}}",
     "failedStartGame": "Falha ao iniciar o jogo: {{error}}",
     "openDiscord": "Abrir comunidade Discord",
