@@ -197,7 +197,9 @@ pub(super) fn pass_on_to_the_anniversary(game: &mut Game, closing: &HashSet<Stri
         .filter(|table| crate::world::ladder::is_ladder_table(table))
         .any(|table| game.world_year.decided_by.as_deref() == Some(country_key(table)));
     if ended_without_it {
+        // In the first season the anniversary can fall in July, after the finals start.
         game.world_year.decided_by = None;
+        super::competitions::draw_after_move(game);
     }
 }
 
@@ -219,6 +221,7 @@ pub(crate) fn turn_on_the_anniversary(game: &mut Game) {
     run_the_worlds_year(game, today, season, RunAt::MidSeason);
     game.world_year.decided_by = None;
     staff_market::renew_candidates(game, season);
+    super::competitions::draw_after_move(game);
     // The day's own check of the squads has already run.
     crate::squad_floor::warn_users_club_after_the_rollover(game);
 }

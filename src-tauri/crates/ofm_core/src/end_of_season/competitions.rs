@@ -151,6 +151,27 @@ fn needs_world_cup_draw(game: &Game, year: i32) -> bool {
             .any(|cup| crate::world_cup::is_world_cup_finals(cup) && cup.season == year as u32)
 }
 
+/// A move can skip both the December and spring screens. The old country's
+/// season end or the yearly run then covers the coming summer, whichever comes first.
+pub(super) fn draw_after_move(game: &mut Game) {
+    let today = game.clock.today();
+    let year = today.year() + i32::from(today.month() > 6);
+    if !needs_world_cup_draw(game, year) {
+        return;
+    }
+    let cycle = finish_world_cup_cycle(game, year);
+    let retained = left_running(game, &HashSet::new());
+    manage_international_calendar(
+        game,
+        today,
+        cycle.kickoff,
+        cycle.world_cup_due,
+        cycle.qualified_field,
+        &retained,
+    );
+    game.sync_legacy_league();
+}
+
 fn finish_world_cup_cycle(game: &mut Game, year: i32) -> WorldCupCycle {
     let earliest_kickoff = game.clock.now().add_days(2);
     let today = game.clock.today().to_iso();
@@ -711,6 +732,47 @@ mod tests {
         renew(&mut game, 2029, "2030-04-17");
         assert_eq!(only_finals(&game).name, "December draw");
         assert_eq!(first_day_of_finals(&game), "2030-06-01");
+    }
+
+    /// Given a move to Brazil after its season has opened and before England finishes,
+    /// When the previous English rollover reaches its anniversary in April,
+    /// Then the summer draw takes place without waiting for December.
+    #[test]
+    fn moving_from_england_to_brazil_draws_the_finals_on_the_anniversary() {
+        let mut game = calendar_game(at(2029, 4, 18));
+        game.clock.current_date = at(2030, 4, 18);
+        add_division(&mut game, "br", "south-america", at(2030, 1, 28).into());
+        game.competitions[0].country_id = Some("BR".into());
+        game.competitions[0].fixtures.last_mut().unwrap().date = "2030-12-05".into();
+        game.manager.hire("br-0".into());
+        game.world_year.known = true;
+        game.world_year.decided_by = Some("ENG".into());
+        game.last_season_rollover_on = Some("2029-04-18".into());
+        add_unfinished_qualifying(&mut game);
+        super::super::world_year::turn_on_the_anniversary(&mut game);
+        assert_eq!(first_day_of_finals(&game), "2030-06-01");
+        assert_eq!(game.competitions[0].season, 2030);
+    }
+
+    /// Given a July start in England and a move after Brazil has opened,
+    /// When England ends before the first anniversary,
+    /// Then the finals open in June without bringing the yearly work forward.
+    #[test]
+    fn a_first_season_move_with_a_july_anniversary_keeps_the_june_finals() {
+        let mut game = calendar_game(at(2029, 7, 1));
+        game.clock.current_date = at(2030, 4, 18);
+        add_division(&mut game, "eng", "europe", at(2029, 8, 1).into());
+        game.competitions[0].country_id = Some("ENG".into());
+        game.manager.hire("eng-0".into());
+        super::super::world_year::open_world_year(&mut game);
+        add_division(&mut game, "br", "south-america", at(2030, 1, 28).into());
+        game.competitions[1].country_id = Some("BR".into());
+        game.manager.hire("br-0".into());
+        add_unfinished_qualifying(&mut game);
+        super::super::closing::close_finished_countries(&mut game);
+        assert_eq!(first_day_of_finals(&game), "2030-06-01");
+        assert!(game.last_season_rollover_on.is_none());
+        assert_eq!(game.competitions[0].season, 2030);
     }
 
     /// Given an English season ending after the usual summer kickoff,
