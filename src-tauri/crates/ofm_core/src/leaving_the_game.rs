@@ -19,13 +19,15 @@ use crate::without_a_club::days_without_a_club;
 use crate::world_cup::{TOPPED_UP_POOL, nation_of};
 
 /// How long a free agent looks for a club, in days: a little short of two years, so that one released
-/// in June has had two whole seasons when the second season end comes, in May.
+/// in June has had two whole seasons when the second season end comes, in May. It is asked once a
+/// year, when the world turns a year older, whatever day that is after a manager has moved abroad.
 const TWO_SEASONS: i64 = 600;
 /// The same for a B-tier player, who has three.
 const THREE_SEASONS: i64 = 965;
 
 /// The part of the yearly work that comes before the clubs plan their squads: free agents who have
-/// waited too long retire, and the youngsters who need nobody to pick them become seniors.
+/// waited too long retire, and the youngsters who need nobody to pick them become seniors. Whoever
+/// the review of his age retires has gone before this, so it only ever takes one who would stay.
 pub(crate) fn before_the_clubs_plan(game: &mut Game, date: Day, season: u32, at: RunAt) {
     let retiring = done_waiting(game, date);
     if !retiring.is_empty() {
@@ -426,12 +428,9 @@ mod tests {
         assert!(!is_in_the_game(&after_a_year(veteran), "veteran"));
     }
 
-    /// Given a youngster of 21 and a free agent of 66 who would both leave, picked for a World Cup
-    ///       that is still to be played
-    /// When a year turns in the middle of the season
-    /// Then both stay until the next one
-    #[test]
-    fn nobody_leaves_a_world_cup_squad() {
+    /// Has a youngster of 21 and a free agent of 66 who would both leave picked for a World Cup that is
+    /// still to be played, turns the year, and checks that both are still there.
+    fn assert_a_world_cup_squad_stays(at: RunAt) {
         let mut game = world();
         let agent = free_agent("agent", Position::Midfielder, 66);
         game.players.push(waiting_for(700, agent));
@@ -443,11 +442,74 @@ mod tests {
             today.add_days(30),
         );
 
-        before_the_clubs_plan(&mut game, today, SEASON, RunAt::MidSeason);
-        after_the_clubs_planned(&mut game, today, SEASON, RunAt::MidSeason);
+        before_the_clubs_plan(&mut game, today, SEASON, at);
+        after_the_clubs_planned(&mut game, today, SEASON, at);
 
         assert!(is_in_the_game(&game, "agent"));
         assert_eq!(found(&game, "youngster").squad_role, SquadRole::Youth);
+    }
+
+    /// Given a youngster of 21 and a free agent of 66 who would both leave, picked for a World Cup
+    ///       that is still to be played
+    /// When a year turns in the middle of the season
+    /// Then both stay until the next one
+    #[test]
+    fn nobody_leaves_a_world_cup_squad() {
+        assert_a_world_cup_squad_stays(RunAt::MidSeason);
+    }
+
+    /// Given the same two, picked for a World Cup another country's season end put on the calendar
+    /// When a season end turns the year before the finals
+    /// Then both stay until the next one
+    #[test]
+    fn nobody_leaves_a_world_cup_squad_at_a_season_end() {
+        assert_a_world_cup_squad_stays(RunAt::SeasonEnd);
+    }
+
+    /// Given twenty free agents of 34 rated 66, all 700 days without a club, of whom the review of
+    ///       their age retires some and leaves others
+    /// When a year turns
+    /// Then all twenty have retired, each once: who stays after that review has still waited too long
+    #[test]
+    fn a_veteran_who_has_waited_too_long_retires_whatever_the_review_of_his_age_says() {
+        let mut game = world();
+        for n in 0..20 {
+            let mut agent = free_agent(&format!("veteran{n}"), Position::Midfielder, 66);
+            agent.date_of_birth = "1992-01-01".to_string();
+            game.players.push(waiting_for(700, agent));
+        }
+
+        a_year_turns(&mut game);
+
+        for n in 0..20 {
+            let id = format!("veteran{n}");
+            assert!(!is_in_the_game(&game, &id), "{id}");
+            let retired = game.retired_players.iter().filter(|p| p.id == id);
+            assert_eq!(retired.count(), 1, "{id}");
+        }
+    }
+
+    /// Given a nation of 18 players, two of them free agents who have waited 900 days, one of 27 and
+    ///       one of 38
+    /// When a year turns
+    /// Then only the one of 38 has retired: his nation keeps nobody from retiring of age
+    #[test]
+    fn a_nation_of_18_keeps_a_free_agent_but_not_past_his_age() {
+        let mut game = world();
+        for player in game.players.iter_mut().take(16) {
+            player.football_nation = "SMR".to_string();
+        }
+        for (id, born) in [("younger", "1999-01-01"), ("old", "1988-01-01")] {
+            let mut agent = free_agent(id, Position::Midfielder, 66);
+            agent.football_nation = "SMR".to_string();
+            agent.date_of_birth = born.to_string();
+            game.players.push(waiting_for(900, agent));
+        }
+
+        a_year_turns(&mut game);
+
+        assert!(is_in_the_game(&game, "younger"));
+        assert!(!is_in_the_game(&game, "old"));
     }
 
     /// Given a youngster of 21 and a free agent of 27 who leave the game, each with matches behind him
