@@ -17,9 +17,9 @@
 //! One thing is left out at a career's start: the matches the career missed are counted as played,
 //! without the match engine and without a score, since playing half a season takes seconds. The
 //! board asks the same either way: it counts the matches left, and rates the squads by attributes,
-//! which a missed day never moves. A club that came short of players makes no difference: the world
-//! build has already filled it, as far as its academy and the free agents go. Where the results
-//! could still change what it asks, there is no preview (`career::begin_career_without_playing`).
+//! which a missed day never moves. Where it might not (a cup round still to draw, a club of the
+//! league that could sign a player at a kick-off), there is no preview
+//! (`career::begin_career_without_playing`).
 //!
 //! Each function takes the copy by value: the caller cannot hand over the game itself.
 
@@ -62,8 +62,9 @@ pub fn job_board_preview(mut copy: Game, team_id: &str) -> Option<BoardPreview> 
 }
 
 /// What the board of `team_id` would ask if the user began the career there. `None` once the career
-/// has begun, for a club that does not exist, when its board would set no mandate, or when a cup
-/// round the career missed could still change how many league matches are left.
+/// has begun, for a club that does not exist, when its board would set no mandate, or when the
+/// matches the career missed could still change it: a cup round among them moves a league match, or
+/// a kick-off signs a player for a club that came short.
 ///
 /// What the player chooses to simulate is left at its default: it decides what the career follows,
 /// not what a board asks.
@@ -106,6 +107,7 @@ mod tests {
     use chrono::{TimeZone, Utc};
     use domain::league::{CompetitionScope, CompetitionType, FixtureStatus, MatchResult};
     use domain::message::{ActionType, InboxMessage, MessageAction, MessageContext};
+    use domain::player::Position;
     use domain::stats::StatsState;
 
     const OFFER: &str = "job_offer_b_2026-09-01";
@@ -515,6 +517,51 @@ mod tests {
         assert_the_board_asks_what_the_start_showed(&preview, &game);
     }
 
+    /// A world that holds results, on 1 July: Brazil's matches played until the end of May, and
+    /// those of June never.
+    fn world_with_june_unplayed() -> Game {
+        let mut game = leagues_opened_after(0);
+        for fixture in game
+            .competitions
+            .iter_mut()
+            .flat_map(|league| &mut league.fixtures)
+            .filter(|fixture| fixture.date.as_str() < "2032-06-01")
+        {
+            fixture.status = FixtureStatus::Completed;
+            fixture.result = Some(MatchResult::default());
+        }
+        game
+    }
+
+    fn senior_keepers(game: &Game, club: &str) -> usize {
+        let keeper = crate::squad_floor::group_index(&Position::Goalkeeper);
+        crate::squad_floor::senior_counts(game, club)[keeper]
+    }
+
+    /// Given a world with June's matches unplayed in Brazil, where one of its clubs is a keeper
+    ///       short and one is free to sign
+    /// When the player reads what the board of another Brazilian club would ask, then begins there
+    /// Then there is nothing to show: the short club signs a keeper at a kick-off of June, and the
+    ///      board rates the league's squads after it
+    #[test]
+    fn a_rival_that_could_sign_at_a_missed_kick_off_hides_the_preview() {
+        let mut game = world_with_june_unplayed();
+        let keeper = game
+            .players
+            .iter_mut()
+            .find(|player| {
+                player.team_id.as_deref() == Some("br-2") && player.position == Position::Goalkeeper
+            })
+            .expect("a keeper");
+        keeper.team_id = None;
+        let short = senior_keepers(&game, "br-2");
+
+        assert_eq!(career_start_board_preview(game.clone(), "br-1"), None);
+
+        begin(&mut game, "br-1", CareerScope::default());
+        assert!(senior_keepers(&game, "br-2") > short);
+    }
+
     /// Given a world opened in mid-season, England's league half gone
     /// When the player reads what an English board would ask, then begins there and the missed
     ///      matches are played
@@ -554,17 +601,8 @@ mod tests {
     ///      exactly that
     #[test]
     fn a_world_that_holds_results_shows_what_the_board_then_asks() {
-        let mut game = leagues_opened_after(0);
+        let mut game = world_with_june_unplayed();
         let july = game.clock.current_date;
-        for fixture in game
-            .competitions
-            .iter_mut()
-            .flat_map(|league| &mut league.fixtures)
-            .filter(|fixture| fixture.date.as_str() < "2032-06-01")
-        {
-            fixture.status = FixtureStatus::Completed;
-            fixture.result = Some(MatchResult::default());
-        }
 
         let preview = career_start_board_preview(game.clone(), "br-1").expect("matches are left");
 

@@ -179,7 +179,7 @@ pub fn begin_career_with_progress(
 /// Begins the career on a copy of the game that is only asked what the board of `team_id` wants
 /// (`board_preview`), by the steps of [`begin_career`] with no match played
 /// ([`missed_days::count_missed_days_as_played`]). `None` when no career can begin there, or when
-/// what the board would ask turns on the results of the missed matches.
+/// what the board would ask may turn on the missed matches themselves.
 pub(crate) fn begin_career_without_playing(game: &mut Game, team_id: &str) -> Option<()> {
     let mut board_is_certain = true;
     begin_career_spending_missed_days(

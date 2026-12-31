@@ -45,17 +45,18 @@ pub(super) fn play_missed_days(
 /// wants (`board_preview`): each missed match counts as played and gets no score, so the match
 /// engine never runs. The board reads which matches are over and how the squads rate, never a
 /// score, and a missed day moves no rating, so it does not matter how the players spend the days
-/// ([`Mode`]). Nor does the kick-off gate matter, which fills a club short of players: the world
-/// build has filled every club it could (`squad_floor::repair_squads_on_load`), from the players
-/// the gate would look through.
+/// ([`Mode`]).
 ///
-/// Returns whether that board would ask the same after the real matches. It might not when a cup
-/// round drawn on the missed days could move one of the club's league matches past the opening:
-/// the clubs in that round are known only from results, and the board counts the matches left.
+/// Returns whether that board would ask the same after the real matches. It might not in two cases:
+/// - a cup round drawn on the missed days could move one of the club's league matches past the
+///   opening: the clubs in that round are known only from results, and the board counts the matches
+///   left;
+/// - a kick-off could sign a player for a club of its league, which the board rates against it.
 pub(super) fn count_missed_days_as_played(game: &mut Game, club_id: &str) -> bool {
     let mut board_is_certain = true;
     spend_missed_days(game, |game, days| {
-        board_is_certain = !a_draw_may_move_a_league_match(game, club_id, &days);
+        board_is_certain = !a_draw_may_move_a_league_match(game, club_id, &days)
+            && !a_kick_off_may_change_a_leagues_squads(game, club_id, &days);
         for competition in club_competitions(&mut game.competitions) {
             for fixture in &mut competition.fixtures {
                 if let Some(day) = missed_on(fixture, &days) {
@@ -122,6 +123,37 @@ fn a_draw_may_move_a_league_match(game: &Game, club_id: &str, days: &Range<Day>)
                 .iter()
                 .flat_map(|league| league_member_ids(league))
                 .any(|club| Game::club_takes_part_in(cup, club))
+        })
+}
+
+/// Whether a match missed on `days` could bring a player to a club of `club_id`'s league, itself
+/// included. The world build has already filled every club it could, from the same players
+/// (`squad_floor::repair_squads_on_load`), so one still short of players it could have is rare: an
+/// imported club past its wage cap with a player out on loan. The build counts him as back by the
+/// coming 30 June and refuses the signing; before the 30 June just gone, he was not.
+fn a_kick_off_may_change_a_leagues_squads(game: &Game, club_id: &str, days: &Range<Day>) -> bool {
+    let missed_a_match = |club: &str| {
+        game.competitions
+            .iter()
+            .filter(|competition| !is_national_team_competition(competition))
+            .flat_map(|competition| &competition.fixtures)
+            .any(|fixture| {
+                (fixture.home_team_id == club || fixture.away_team_id == club)
+                    && missed_on(fixture, days).is_some()
+            })
+    };
+    game.competitions
+        .iter()
+        .filter(|competition| Game::club_takes_part_in(competition, club_id))
+        .filter(|competition| {
+            competition
+                .fixtures
+                .iter()
+                .any(Fixture::counts_for_league_standings)
+        })
+        .flat_map(league_member_ids)
+        .any(|club| {
+            missed_a_match(club) && crate::squad_floor::a_kick_off_may_bring_someone_in(game, club)
         })
 }
 
