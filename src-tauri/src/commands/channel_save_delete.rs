@@ -417,6 +417,38 @@ mod tests {
         }
     }
 
+    /// Given a checked delete offer and both locks held by the deleting window,
+    /// when another window saves before removal, then the file at risk already holds new play.
+    #[test]
+    fn even_both_locks_let_a_save_overtake_the_delete_check() {
+        let machine = Machine::new();
+        let id = played_on_in_the_nightly(&machine);
+        let stable = machine.folders(ReleaseChannel::Stable);
+        let folder = machine.saves_dir(ReleaseChannel::Stable);
+        let mut other = machine.saves(ReleaseChannel::Stable);
+        other.guard_index_writes_with(stable.lock_file());
+        let _import = lock_import(&stable).unwrap();
+        let index_lock = std::fs::File::create(folder.join("save_index.lock")).unwrap();
+        index_lock.try_lock().unwrap();
+        assert_eq!(stable_list(&machine).careers[0].save_id, id);
+        let checked = other.list_saves()[0].clone();
+
+        let mut game = career();
+        game.manager.first_name = "Grace".to_string();
+        other.save_game(&game, &id).unwrap();
+
+        let fresh = machine.saves(ReleaseChannel::Stable);
+        let saved = &fresh.list_saves()[0];
+        assert_eq!(saved.db_filename, checked.db_filename);
+        assert_ne!(saved.checksum, checked.checksum);
+        assert_eq!(
+            saved.checksum,
+            db::save_index::compute_checksum(&folder.join(&saved.db_filename)).unwrap()
+        );
+        assert_eq!(saved.manager_name, "Grace Lovelace");
+        assert!(stable_list(&machine).careers.is_empty());
+    }
+
     /// Given a stable build configured with its import lock, when the player accepts the
     /// delete offer under that lock, then deletion takes its own index lock and succeeds.
     #[test]

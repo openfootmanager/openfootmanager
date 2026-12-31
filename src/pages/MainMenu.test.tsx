@@ -1360,6 +1360,24 @@ describe("MainMenu routing of an active career", () => {
     expect(await screen.findByText("Copied Career")).toBeVisible();
   });
 
+  /** Given a pending comparison, when Load Game opens, then the live region explains it. */
+  it("announces an unfinished comparison without saying the file was unreadable", async () => {
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_active_game") throw "be.error.noActiveGameSession";
+      if (command === "get_saves") return [{ id: "save-1", name: "Listed" }];
+      if (command === "get_unread_save_files") return ["copy.db"];
+      if (command === "get_manager_profiles" || command === "list_installed_packages") return [];
+      return null;
+    });
+    const { container } = render(<MainMenu />);
+    fireEvent.click(screen.getByRole("button", { name: "menu.loadGame" }));
+
+    const status = container.querySelector("#saves-loading-status");
+    await waitFor(() => expect(status).toHaveTextContent("menu.uncheckedSaves.one"));
+    expect(status).not.toHaveTextContent("menu.unreadSaves");
+    expect(mockedInvoke).toHaveBeenCalledWith("get_unread_save_files", { onlyUncompared: true });
+  });
+
   /**
    * Given a listing that could read no save file just now, and names the files it could not
    * When the player opens Load Game
