@@ -104,7 +104,7 @@ fn loan_negotiation_game(id: &str) -> Game {
     let mut player = make_player(id);
     player.loan_listed = true;
     player.ovr = 62;
-    player.potential = 74;
+    player.date_of_birth = "2006-01-01".into();
     player.stats.appearances = 2;
     player.stats.minutes_played = 180;
     player.stage_wage(520_000);
@@ -275,7 +275,7 @@ fn accepted_loan_offer_moves_player_until_return_date() {
     let mut player = make_player("player-loan-target");
     player.loan_listed = true;
     player.ovr = 62;
-    player.potential = 74;
+    player.date_of_birth = "2006-01-01".into();
     player.stats.appearances = 2;
     player.stats.minutes_played = 180;
     player.stage_wage(520_000);
@@ -347,7 +347,7 @@ fn accepted_closed_window_loan_is_registered_when_the_window_opens() {
     let mut player = make_player("player-scheduled-loan");
     player.loan_listed = true;
     player.ovr = 62;
-    player.potential = 74;
+    player.date_of_birth = "2006-01-01".into();
     player.stage_wage(520_000);
 
     let mut game = make_game_with_player(
@@ -487,7 +487,7 @@ fn accepted_post_window_loan_is_scheduled_for_the_next_window() {
     player.loan_listed = true;
     player.stage_contract_end(Some("2028-07-31".to_string()));
     player.ovr = 62;
-    player.potential = 74;
+    player.date_of_birth = "2006-01-01".into();
     player.stage_wage(520_000);
 
     let mut game = make_game_with_player(
@@ -590,7 +590,7 @@ fn loan_offer_rejects_end_date_after_player_contract() {
     player.loan_listed = true;
     player.stage_contract_end(Some("2026-12-01".to_string()));
     player.ovr = 62;
-    player.potential = 74;
+    player.date_of_birth = "2006-01-01".into();
     player.stats.appearances = 0;
     player.stage_wage(520_000);
 
@@ -699,7 +699,7 @@ fn loan_offer_does_not_require_cash_to_cover_wage_share() {
     let mut player = make_player("player-loan-cash");
     player.loan_listed = true;
     player.ovr = 62;
-    player.potential = 74;
+    player.date_of_birth = "2006-01-01".into();
     player.stats.appearances = 0;
     player.stage_wage(120_000);
     let mut game = make_game_with_player(player, vec![], 50_000, 2_000_000);
@@ -715,7 +715,6 @@ fn loan_buy_option_can_be_exercised_from_active_user_loan() {
     let mut player = make_player("player-loan-to-buy");
     player.loan_listed = true;
     player.ovr = 62;
-    player.potential = 74;
     player.stats.appearances = 0;
     player.stage_wage(520_000);
     // The parent club's contract, signed long before the loan. A loan must leave it
@@ -1190,7 +1189,7 @@ fn incoming_loan_offer_is_generated_for_loan_listed_user_player() {
     let mut player = make_user_player("player-user-loan");
     player.loan_listed = true;
     player.ovr = 68;
-    player.potential = 80;
+    player.date_of_birth = "2006-01-01".into();
     player.stats.appearances = 0;
     player.stage_wage(260_000);
 
@@ -1217,7 +1216,7 @@ fn incoming_loan_offers_are_capped_per_user_player_per_day() {
     let mut player = make_user_player("player-user-loan-flood");
     player.loan_listed = true;
     player.ovr = 68;
-    player.potential = 80;
+    player.date_of_birth = "2006-01-01".into();
     player.stats.appearances = 0;
     player.stage_wage(260_000);
 
@@ -1257,7 +1256,7 @@ fn incoming_loan_offer_does_not_block_permanent_transfer_interest() {
     let mut loan_player = make_user_player("player-user-loan-mixed-market");
     loan_player.loan_listed = true;
     loan_player.ovr = 68;
-    loan_player.potential = 80;
+    loan_player.date_of_birth = "2006-01-01".into();
     loan_player.stats.appearances = 0;
     loan_player.stage_wage(260_000);
 
@@ -1362,7 +1361,7 @@ fn countering_incoming_loan_offer_can_execute_accepted_terms() {
     player.loan_listed = true;
     player.stage_wage(520_000);
     player.ovr = 68;
-    player.potential = 78;
+    player.date_of_birth = "2006-01-01".into();
     player
         .loan_offers
         .push(make_pending_incoming_loan_offer("loan-counter-1", 65, None));
@@ -1409,7 +1408,7 @@ fn countering_incoming_loan_offer_can_keep_talks_live_with_suggested_terms() {
     player.loan_listed = true;
     player.stage_wage(520_000);
     player.ovr = 60;
-    player.potential = 62;
+    player.date_of_birth = "2000-01-01".into();
     player.loan_offers.push(make_pending_incoming_loan_offer(
         "loan-counter-live",
         40,
@@ -1792,7 +1791,6 @@ fn a_loan_out_and_back_writes_movements_but_no_contract() {
     let mut player = make_player("player-loan-no-contract");
     player.loan_listed = true;
     player.ovr = 62;
-    player.potential = 74;
     player.stage_wage(520_000);
     player.stage_contract_start(Some("2019-07-01".to_string()));
     let mut game = make_game_with_player(
@@ -1834,7 +1832,6 @@ fn a_loan_to_buy_creates_a_new_contract_with_the_buyers_terms() {
     let mut player = make_player("player-buy-terms");
     player.loan_listed = true;
     player.ovr = 62;
-    player.potential = 74;
     player.stats.appearances = 0;
     player.stage_wage(520_000);
     player.stage_contract_start(Some("2019-07-01".to_string()));
@@ -1883,7 +1880,6 @@ fn a_loan_to_buy_is_judged_at_the_whole_wage_not_the_loan_share() {
     let mut player = make_player("player-buy-over-policy");
     player.loan_listed = true;
     player.ovr = 62;
-    player.potential = 74;
     player.stats.appearances = 0;
     // 10,000 at his club: on loan he costs the borrower 40% of it, 4,000. The wage the borrower
     // would pay to buy him is his own ask (12,000), the more of the two.
@@ -2103,18 +2099,18 @@ fn a_loan_development_report_comes_every_thirty_days_and_never_on_the_first_day(
     assert_eq!(report_days, vec!["2026-08-31"]);
 }
 
-/// Given a user player rated 60 with potential 66 on a 520,000 wage, and team-2 offering to pay
+/// Given a 22-year-old rated 60 on a 520,000 wage, and team-2 offering to pay
 ///       40% of it on loan
 /// When the user counters at 70%
-/// Then team-2 counters at 66%: 20 points more for a player with some room to grow, plus 6 for a
-///      modest wage, and no further.
+/// Then team-2 counters at 66%, adding 20 points for his age and 6 for a
+///      modest wage.
 #[test]
 fn a_borrower_concedes_twenty_more_points_of_wage_for_a_promising_loanee() {
     let mut player = make_user_player("player-promising-loanee");
     player.loan_listed = true;
     player.stage_wage(520_000);
     player.ovr = 60;
-    player.potential = 66;
+    player.date_of_birth = "2004-01-01".into();
     player
         .loan_offers
         .push(make_pending_incoming_loan_offer("loan-promising", 40, None));
@@ -2143,7 +2139,6 @@ fn a_buy_option_can_be_exercised_with_exactly_the_fee_left_in_the_transfer_budge
     let mut player = make_player("player-exact-budget");
     player.loan_listed = true;
     player.ovr = 62;
-    player.potential = 74;
     player.stats.appearances = 0;
     player.stage_wage(520_000);
     let mut game = make_game_with_player(player, vec![], 5_000_000, 2_000_000);
@@ -2179,7 +2174,6 @@ fn a_loan_to_buy_within_the_whole_wage_budget_is_not_charged_the_loan_share_twic
     let mut player = make_player("player-buy-within-policy");
     player.loan_listed = true;
     player.ovr = 62;
-    player.potential = 74;
     player.stats.appearances = 0;
     player.stage_wage(520_000);
     let mut game = make_game_with_player(player, vec![], 5_000_000, 2_000_000);

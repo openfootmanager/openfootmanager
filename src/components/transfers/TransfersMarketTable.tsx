@@ -13,6 +13,7 @@ type TransfersMarketPaginationProps = {
     | "marketRangeFrom"
     | "marketRangeTo"
     | "marketTotal"
+    | "marketLoaded"
     | "setMarketPage"
     | "safeMarketPage"
     | "marketTotalPages"
@@ -54,6 +55,7 @@ export type TransfersMarketTableState = Pick<
   | "marketRangeFrom"
   | "marketRangeTo"
   | "marketTotal"
+  | "marketLoaded"
   | "setMarketPage"
   | "safeMarketPage"
   | "marketTotalPages"
@@ -67,6 +69,7 @@ export function TransfersMarketPagination({ state }: TransfersMarketPaginationPr
     marketRangeFrom,
     marketRangeTo,
     marketTotal,
+    marketLoaded,
     setMarketPage,
     safeMarketPage,
     marketTotalPages,
@@ -74,11 +77,13 @@ export function TransfersMarketPagination({ state }: TransfersMarketPaginationPr
   return showMarketPagination ? (
     <div className="flex items-center justify-between border-t border-gray-100 px-4 py-3 dark:border-navy-600">
       <p className="text-xs font-heading text-gray-500 dark:text-gray-300">
-        {t("players.showingRange", {
-          from: marketRangeFrom,
-          to: marketRangeTo,
-          total: marketTotal,
-        })}
+        {marketLoaded
+          ? t("players.showingRange", {
+              from: marketRangeFrom,
+              to: marketRangeTo,
+              total: marketTotal,
+            })
+          : null}
       </p>
       <div className="flex items-center gap-1">
         <button
