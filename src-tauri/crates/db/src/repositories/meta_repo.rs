@@ -105,7 +105,10 @@ fn default_board_json() -> String {
 /// pending-registration fees minus net settled TransferFeeOut/In this season. A pre-v11 save
 /// stored remaining after settlement, so on load the limit is reconstructed once as
 /// `remaining + spent_net`. Running that twice would double-count spend.
-pub const CURRENT_SAVE_FORMAT_VERSION: u32 = 11;
+/// v12 = a player's market value follows him (#1539). Nothing is stored differently: the number is
+/// here only so a pre-v12 save has its values, still those its players were generated with, updated
+/// once on load and never again. Migration V73 is what keeps an older build out.
+pub const CURRENT_SAVE_FORMAT_VERSION: u32 = 12;
 
 /// Baseline for a save that predates the version field entirely (reads as the
 /// pre-gate format, so it gets migrated and restamped to current on load).

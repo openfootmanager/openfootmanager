@@ -353,8 +353,10 @@ pub(crate) fn league_for_reader<S: Serializer>(
 
 /// What a reader never receives of a player: his potential, and the Wonderkid tag the game reads off
 /// it (`player_rating::qualifies_for_wonderkid`), which would tell the true potential in one bit.
-/// The club's own verdict reaches the profile as `PotentialOpinion::wonderkid` instead.
+/// The club's own verdict reaches the profile as `PotentialOpinion::wonderkid` instead. Nor the price
+/// an author gave him, an exact figure for a player the club may know only a range for.
 fn redact(player: &mut Player) {
+    player.authored_value = None;
     player.potential = 0;
     player.traits.retain(|tag| *tag != PlayerTrait::Wonderkid);
     // Each season's record of it too (`CareerEntry::potential`).
@@ -363,8 +365,8 @@ fn redact(player: &mut Player) {
     }
 }
 
-/// `player` as a reader may receive him: everything but his potential, which reads 0, and the
-/// Wonderkid tag read from it (`redact`).
+/// `player` as a reader may receive him: everything but his potential, which reads 0, the Wonderkid
+/// tag read from it and an author's price (`redact`).
 pub fn without_potential(mut player: Player) -> Player {
     redact(&mut player);
     player
@@ -585,6 +587,8 @@ impl ReaderPlayer {
             ovr,
             potential,
             market_value: _,
+            // None by now (`redact`), as the JSON of a player without one leaves it out.
+            authored_value: _,
             stats,
             league_stats_by_competition,
             career,
@@ -1345,6 +1349,40 @@ mod tests {
         let truth = serde_json::to_value(without_potential(own)).unwrap();
 
         assert_eq!(reader, truth);
+    }
+
+    /// Given a rival whose author priced him at 100,000,000, named in a youth report too
+    /// When the game is sent to the screens, and written as the game holds it
+    /// Then the screens receive nothing of the author's price, in the list, the report or a copy of
+    ///      the player on his own, and the game keeps it
+    #[test]
+    fn an_authors_price_reaches_no_reader() {
+        let holds_a_price = |player: &serde_json::Value| {
+            player
+                .get("authored_value")
+                .is_some_and(|price| !price.is_null())
+        };
+        let mut game = world();
+        game.players[1].authored_value = Some(domain::player::AuthoredValue {
+            value: 100_000_000,
+            worth_at_start: 5_301_600,
+        });
+        let priced = game.players[1].clone();
+        game.messages[0].context.youth_prospects = Some(vec![priced.clone()]);
+
+        let sent = serde_json::to_value(&game).unwrap();
+        let held = truthful_value(&game).unwrap();
+
+        assert_eq!(sent["players"][1].get("authored_value"), None);
+        let prospect = &sent["messages"][0]["context"]["youth_prospects"][0];
+        assert_eq!(prospect["id"], priced.id.as_str());
+        assert!(!holds_a_price(prospect), "{prospect}");
+        let alone = serde_json::to_value(without_potential(priced)).unwrap();
+        assert!(!holds_a_price(&alone), "{alone}");
+        assert_eq!(
+            held["players"][1]["authored_value"]["value"],
+            100_000_000_u64
+        );
     }
 
     /// Given the truthful scope, and a reader's copy written inside it and after it

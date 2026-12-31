@@ -73,6 +73,11 @@ pub struct Player {
     // `wage`, `contract_start` and `contract_end` when a player is serialized, so the
     // frontend and the save columns keep the shape they always had.
     pub market_value: u64,
+    /// The price an author set for him, none when the game's formula priced him. No reader receives
+    /// it: it names an exact figure for a player the club may only know a range for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(skip)]
+    pub authored_value: Option<AuthoredValue>,
 
     // Season stats: every competitive match (`ofm_core::turn::post_match`).
     pub stats: PlayerSeasonStats,
@@ -117,6 +122,15 @@ pub struct Player {
     /// Jersey/squad number (1–99). None means unassigned.
     #[serde(default)]
     pub jersey_number: Option<u8>,
+}
+
+/// A market value an author set, with the point it is measured from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct AuthoredValue {
+    pub value: u64,
+    /// What his rating and age made him worth when the career opened. 0 until it has.
+    #[serde(default)]
+    pub worth_at_start: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS)]
@@ -1072,6 +1086,7 @@ impl Player {
             ovr: 0,
             potential: 0,
             market_value: 0,
+            authored_value: None,
             stats: PlayerSeasonStats::default(),
             league_stats_by_competition: Default::default(),
             career: Vec::new(),
@@ -1363,5 +1378,6 @@ mod tests {
         assert_eq!(player.natural_position, Position::Midfielder);
         assert!(!player.retired);
         assert!(player.movement_history.is_empty());
+        assert_eq!(player.authored_value, None);
     }
 }

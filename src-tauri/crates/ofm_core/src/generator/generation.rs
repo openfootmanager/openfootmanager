@@ -325,6 +325,10 @@ pub(super) fn generate_player_from_def(
         .map(|photo| photo.trim().to_string())
         .filter(|photo| !photo.is_empty());
     player.market_value = market_value;
+    player.authored_value = def.value.map(|value| domain::player::AuthoredValue {
+        value,
+        worth_at_start: 0,
+    });
     player.stage_wage(wage);
     player.stage_contract_start(authored_contract.start.map(iso));
     player.stage_contract_end(authored_contract.end.or(rolled_end).map(iso));
@@ -626,6 +630,47 @@ mod tests {
 
         assert_eq!(player.wage(), 12_345);
         assert_eq!(player.market_value, 9_000_000);
+    }
+
+    /// Given a package player with a value of 0 and one with no value
+    /// When both are generated
+    /// Then the 0 is remembered as the author's price, and the other has none to remember
+    #[test]
+    fn only_a_written_value_is_remembered_as_the_authors() {
+        let priced = |extra| generate_from_json(striker_json(extra), 2026).authored_value;
+
+        assert_eq!(
+            priced(serde_json::json!({ "value": 0 })),
+            Some(domain::player::AuthoredValue::default())
+        );
+        assert_eq!(priced(serde_json::json!({})), None);
+    }
+
+    /// Given a package player of 36 rated 70, priced at 3,840,000: what the formula gives someone of
+    ///       24 to 28 rated 80, so his price alone does not show that an author set it
+    /// When the career opens, and his values are updated with nothing about him changed
+    /// Then the price is still his author's, not the 980,000 the formula gives him
+    #[test]
+    fn a_written_value_the_formula_could_give_is_still_the_authors() {
+        let player = generate_from_json(
+            striker_json(serde_json::json!({ "value": 3_840_000 })),
+            2026,
+        );
+        assert_eq!(
+            player.authored_value,
+            Some(domain::player::AuthoredValue {
+                value: 3_840_000,
+                worth_at_start: 0,
+            })
+        );
+        let mut game = crate::test_support::game_with_user_at_user(vec![], vec![player]);
+        let today = game.clock.today();
+        crate::player_rating::refresh_player_derived(&mut game.players[0], today);
+
+        crate::contracts::remember_authored_values(&mut game);
+        crate::contracts::refresh_market_values(&mut game);
+
+        assert_eq!(game.players[0].market_value, 3_840_000);
     }
 
     /// Omit the wage and it is sized from the value the player actually ends up

@@ -81,7 +81,7 @@ pub fn offer_free_agent_contract(
     let round = next_renewal_round(&game.players[player_index], Some(today.as_str()));
     let expected_wage = expected_wage(&game.players[player_index], &team, current_date);
     let expected_years = expected_contract_years(&game.players[player_index], current_date);
-    let reference_wage = reference_player_wage(&game.players[player_index]);
+    let reference_wage = reference_player_wage(&game.players[player_index], current_date);
     let minimum_wage = minimum_acceptable_wage(reference_wage).min(expected_wage);
 
     if offer.contract_years == 0 || offer.contract_years > MAX_CONTRACT_YEARS {

@@ -38,6 +38,12 @@ pub fn upsert_player(conn: &Connection, p: &Player) -> Result<(), String> {
         .active_loan
         .as_ref()
         .map(|loan| serde_json::to_string(loan).unwrap_or_default());
+    let authored_value_json = p
+        .authored_value
+        .as_ref()
+        .map(serde_json::to_string)
+        .transpose()
+        .map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
     let morale_core_json = serde_json::to_string(&p.morale_core)
         .map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
     let media_json =
@@ -71,8 +77,8 @@ pub fn upsert_player(conn: &Connection, p: &Player) -> Result<(), String> {
           transfer_listed, loan_listed, transfer_offers, alternate_positions,
           natural_position, training_focus, morale_core, footedness, weak_foot, fitness, squad_role,
           ovr, potential, media_json, jersey_number, loan_offers, active_loan, movement_history,
-          contract_start, league_stats_by_competition, season_stints)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36, ?37, ?38, ?39, ?40, ?41)
+          contract_start, league_stats_by_competition, season_stints, authored_value)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36, ?37, ?38, ?39, ?40, ?41, ?42)
          ON CONFLICT(id) DO UPDATE SET
            match_name = excluded.match_name,
            full_name = excluded.full_name,
@@ -113,7 +119,8 @@ pub fn upsert_player(conn: &Connection, p: &Player) -> Result<(), String> {
            active_loan = excluded.active_loan,
            movement_history = excluded.movement_history,
            league_stats_by_competition = excluded.league_stats_by_competition,
-           season_stints = excluded.season_stints",
+           season_stints = excluded.season_stints,
+           authored_value = excluded.authored_value",
     )
     .map_err(write_failed)?
     .execute(params![
@@ -158,6 +165,7 @@ pub fn upsert_player(conn: &Connection, p: &Player) -> Result<(), String> {
             p.contract_start(),
             league_stats_by_competition_json,
             season_stints_json,
+            authored_value_json,
         ])
     .map_err(write_failed)?;
     Ok(())
@@ -284,7 +292,7 @@ pub fn load_all_players(conn: &Connection) -> Result<Vec<Player>, String> {
                     COALESCE(loan_offers, '[]'), active_loan,
                     COALESCE(movement_history, '[]'),
                     contract_start, COALESCE(league_stats_by_competition, '{}'),
-                    COALESCE(season_stints, '{}')
+                    COALESCE(season_stints, '{}'), authored_value
              FROM players",
         )
         .map_err(|_| GAME_PERSISTENCE_LOAD_ERROR.to_string())?;
@@ -313,7 +321,7 @@ pub fn load_players_by_team(conn: &Connection, team_id: &str) -> Result<Vec<Play
                     COALESCE(loan_offers, '[]'), active_loan,
                     COALESCE(movement_history, '[]'),
                     contract_start, COALESCE(league_stats_by_competition, '{}'),
-                    COALESCE(season_stints, '{}')
+                    COALESCE(season_stints, '{}'), authored_value
              FROM players WHERE team_id = ?1",
         )
         .map_err(|_| GAME_PERSISTENCE_LOAD_ERROR.to_string())?;
@@ -342,6 +350,7 @@ fn row_to_player(conn: &Connection, row: &rusqlite::Row) -> rusqlite::Result<Pla
     let stats_json: String = row.get(18)?;
     let league_stats_by_competition_json: String = row.get(39)?;
     let season_stints_json: String = row.get(40)?;
+    let authored_value_json: Option<String> = row.get(41)?;
     let stats: domain::player::PlayerSeasonStats =
         json_column::read(conn, cell("stats"), &stats_json);
     let career_json: String = row.get(19)?;
@@ -442,6 +451,11 @@ fn row_to_player(conn: &Connection, row: &rusqlite::Row) -> rusqlite::Result<Pla
         ovr,
         potential,
         market_value: market_value_i64 as u64,
+        authored_value: json_column::read_optional(
+            conn,
+            cell("authored_value"),
+            authored_value_json.as_deref(),
+        ),
         stats,
         league_stats_by_competition: json_column::read(
             conn,
@@ -494,9 +508,9 @@ mod tests {
     }
     use crate::game_database::GameDatabase;
     use domain::player::{
-        ActiveLoan, Injury, LoanOffer, LoanOfferStatus, PlayerIssue, PlayerIssueCategory,
-        PlayerMoraleCore, PlayerMovementEntry, PlayerMovementKind, TransferOffer,
-        TransferOfferStatus,
+        ActiveLoan, AuthoredValue, Injury, LoanOffer, LoanOfferStatus, PlayerIssue,
+        PlayerIssueCategory, PlayerMoraleCore, PlayerMovementEntry, PlayerMovementKind,
+        TransferOffer, TransferOfferStatus,
     };
     use rusqlite::Connection;
 
@@ -1374,6 +1388,66 @@ mod tests {
         assert_eq!(
             stored.season_stints,
             domain::career_stints::SeasonStints::default()
+        );
+    }
+
+    /// The authored value the players table holds for `id`, read from the row by both queries that
+    /// load players.
+    fn stored_authored_value(conn: &Connection, id: &str) -> Option<AuthoredValue> {
+        let find = |players: Vec<Player>| {
+            players
+                .into_iter()
+                .find(|player| player.id == id)
+                .unwrap()
+                .authored_value
+        };
+        let from_all = find(load_all_players(conn).unwrap());
+        let from_team = find(load_players_by_team(conn, "team-a").unwrap());
+        assert_eq!(from_all, from_team);
+        from_all
+    }
+
+    /// Given a player an author priced at 100,000,000, worth 5,301,600 when the career opened
+    /// When he is saved to SQLite and the players table is read back
+    /// Then both figures are there: the price is measured from the second for the whole career
+    #[test]
+    fn an_authored_value_survives_sqlite() {
+        let db = test_db();
+        let mut player = sample_player("p-authored", Some("team-a"));
+        let authored = AuthoredValue {
+            value: 100_000_000,
+            worth_at_start: 5_301_600,
+        };
+        player.authored_value = Some(authored);
+
+        upsert_player(db.conn(), &player).unwrap();
+
+        assert_eq!(
+            stored_authored_value(db.conn(), "p-authored"),
+            Some(authored)
+        );
+    }
+
+    /// Given a player saved before his authored value was known
+    /// When he is saved again with one
+    /// Then the row holds it: the update writes it as the insert does
+    #[test]
+    fn saving_a_player_again_updates_his_authored_value() {
+        let db = test_db();
+        let mut player = sample_player("p-authored", Some("team-a"));
+        upsert_player(db.conn(), &player).unwrap();
+        assert_eq!(stored_authored_value(db.conn(), "p-authored"), None);
+        let authored = AuthoredValue {
+            value: 7,
+            worth_at_start: 3,
+        };
+        player.authored_value = Some(authored);
+
+        upsert_player(db.conn(), &player).unwrap();
+
+        assert_eq!(
+            stored_authored_value(db.conn(), "p-authored"),
+            Some(authored)
         );
     }
 
