@@ -40,6 +40,12 @@ impl SaveEntry {
         matches!(named_file(saves_dir, &self.db_filename), NamedFile::Free(_))
     }
 
+    /// Includes an inaccessible file or a directory blocking deletion. An unsafe
+    /// index path or link is never a local career.
+    pub fn names_a_save_in(&self, saves_dir: &Path) -> bool {
+        matches!(named_file(saves_dir, &self.db_filename), NamedFile::Save(_))
+    }
+
     pub(crate) fn play_time(&self) -> Option<chrono::DateTime<chrono::FixedOffset>> {
         chrono::DateTime::parse_from_rfc3339(&self.last_played_at).ok()
     }

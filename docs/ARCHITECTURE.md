@@ -440,7 +440,7 @@ The `/sim-lab` page builds synthetic teams to tune the match engine without a lo
 |---------|-----------|---------|-------------|
 | `get_settings` | — | `AppSettings` | Load settings from disk |
 | `save_settings` | settings | — | Persist settings |
-| `clear_all_saves` | — | `ClearSavesReport` | Try every listed save except the open career, deleting its copies too. Return the open save kept, names that could not be deleted, the number of unread files left and whether the index update failed after deletion |
+| `clear_all_saves` | None | `ClearSavesReport` | Keep the open career and its copies. Try to delete every other listed career with its copies. Report the open save kept, names that remain, the unread file count and any index update failure |
 | `export_world_database` | export_path | `String` | Export world to JSON |
 | `collect_diagnostics` | — | `ReportPreview` | The report preview: app version, platform and webview, the logs and their redacted sizes. Packs the logs once and holds that snapshot, named by `snapshot_id`, for the export and the upload to send |
 | `export_report_bundle` | snapshot_id, output_path, report_text, include_save | `BundleSummary` | Write the previewed report bundle where the player chose; refuses a snapshot that is no longer held |
@@ -456,7 +456,7 @@ The `/sim-lab` page builds synthetic teams to tune the match engine without a lo
 | `channel_save_copy_plan` | — | `Option<ChannelSaveCopyOffer>` | Settings: the other build's saves this build can open and those it leaves behind, whatever the first-launch answer was (#1482). `None` on stable until a nightly has run here |
 | `copy_other_channel_saves` | — | `SaveCopyReport` | Settings: copy those saves under the import lock; never overwrites, records no answer |
 | `careers_played_on_there` | — | `Option<CareersPlayedOnThere>` | Settings: careers here whose save in the other build, by the copy's record, holds everything here and was saved there since; the file there whole (#583, E2-2). `None` when the other build has no saves folder |
-| `delete_career_played_on_there` | `save_id` | `DeleteHereOutcome` | Settings: delete one such career here after re-reading this build's index and checking it again under the save manager and import locks; the open career and one no longer behind stay. Returns `missing` if the file or entry is already gone |
+| `delete_career_played_on_there` | `save_id` | `DeleteHereOutcome` | Recheck the local career under the save manager and import locks before deleting it. An open career or one no longer behind stays. Return `missing` if its file or entry is already gone |
 | `answer_channel_save_copy_offer` | copy | `SaveCopyReport` | Copy those saves into this build's own folder (or decline) and record the answer; never writes to the other build's folder |
 | `check_for_update` | — | `Option<UpdateOffer>` | Main menu: this launch's update from this build's own feed, only with online features and auto-check on, no career open, and a build that can be updated. The feed is read once per launch, and the update is offered to every main menu until the player answers it. `None` otherwise, or when the feed has nothing newer for this channel (#583) |
 | `install_update` | version | — | Install the update offered (exactly that version), then relaunch. Refused offline, mid-career, or for a deb/rpm or dev build, and asked again before the install and before the restart, so a career opened during the download is never ended |

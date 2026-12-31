@@ -307,12 +307,40 @@ fn clear_all_saves_internal(
 
 fn clear_listed_saves(state: &StateManager, saves: &mut SaveManager) -> ClearSavesReport {
     let open_id = state.get_save_id();
-    let mut report = ClearSavesReport::default();
-    // Take one list. A delete refreshes the index, and load_saves would also
-    // retry unread files and silently add the ones it recovers to this clear.
-    for save in saves.list_saves().to_vec() {
+    // A delete refreshes the index. Take one list without retrying unread files,
+    // which would silently add any recovered careers to this clear.
+    let listed = saves.list_saves().to_vec();
+    let mut index_update_failed = false;
+    for save in &listed {
         if open_id.as_ref() == Some(&save.id) {
-            // An index entry alone does not mean there was a file to keep.
+            continue;
+        }
+        if let Err(error) = delete_save_internal(state, saves, &save.id) {
+            log::warn!("[saves] could not finish deleting {}: {error}", save.id);
+            index_update_failed |= error == db::save_index_manager::SAVE_INDEX_WRITE_ERROR;
+        }
+    }
+    clear_report(saves, listed, open_id.as_deref(), index_update_failed)
+}
+
+fn clear_report(
+    saves: &SaveManager,
+    listed: Vec<db::save_index::SaveEntry>,
+    open_id: Option<&str>,
+    index_update_failed: bool,
+) -> ClearSavesReport {
+    let mut report = ClearSavesReport {
+        index_update_failed,
+        unread_count: db::save_index::unread_files_remaining(
+            saves.saves_dir(),
+            &saves.unread_save_files(),
+        ),
+        ..Default::default()
+    };
+    // A failed index write can leave an entry with no file. A full save in
+    // another window can put a file back even after a successful delete.
+    for save in listed {
+        if open_id == Some(save.id.as_str()) {
             if saves
                 .save_db_path(&save.id)
                 .is_some_and(|path| path.is_file())
@@ -322,19 +350,10 @@ fn clear_listed_saves(state: &StateManager, saves: &mut SaveManager) -> ClearSav
                     name: save.name,
                 });
             }
-        } else if let Err(error) = delete_save_internal(state, saves, &save.id) {
-            log::warn!("[saves] could not finish deleting {}: {error}", save.id);
-            // Removing the file comes before writing the index. A stale entry
-            // after a write failure must not be reported as a surviving career.
-            if save.file_is_missing(saves.saves_dir()) {
-                report.index_update_failed = true;
-            } else {
-                report.failed_names.push(save.name);
-            }
+        } else if save.names_a_save_in(saves.saves_dir()) {
+            report.failed_names.push(save.name);
         }
     }
-    report.unread_count =
-        db::save_index::unread_files_remaining(saves.saves_dir(), &saves.unread_save_files());
     report
 }
 
@@ -779,6 +798,27 @@ mod clear_saves_tests {
 
         assert_eq!(error, "be.error.saveIndex.loadFailed");
         assert!(path.is_file());
+    }
+
+    /// Given a successful delete, when another window saves again before the report,
+    /// then the player sees the career that came back.
+    #[test]
+    fn the_clear_report_names_a_save_recreated_before_the_clear_finished() {
+        let mut other = OpenCareer::new();
+        let mut here = SaveManager::init(other.dir.path()).unwrap();
+        let targets = here.list_saves().to_vec();
+        assert!(here.delete_save(&other.id).unwrap());
+        assert!(here.list_saves().is_empty());
+        saving::persist_active_game(&other.state, &mut other.saves, other.career).unwrap();
+
+        let report = super::clear_report(&here, targets, None, false);
+
+        assert_eq!(report.failed_names, ["Treble"]);
+        assert!(!report.index_update_failed);
+        assert_eq!(
+            SaveManager::init(other.dir.path()).unwrap().list_saves()[0].id,
+            other.id
+        );
     }
 
     /// Given play in another window, when it saves again after a clear,
