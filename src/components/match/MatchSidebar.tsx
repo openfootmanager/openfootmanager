@@ -6,6 +6,7 @@ import { type MatchPace, MatchSpeedControl } from "./MatchSpeedControl";
 import { ShapeFailure } from "./ShapeFailure";
 import { getEventDisplay, getPlayerName } from "./helpers";
 import { FORMATIONS, type MatchEvent, type MatchSnapshot } from "./types";
+import { INSET_FOCUS_RING } from "../ui/focusRing";
 
 interface MatchTeam {
   name: string;
@@ -179,7 +180,7 @@ export function MatchSidebar({
           aria-label={t("match.keyEvents")}
           // biome-ignore lint/a11y/noNoninteractiveTabindex: the scrollable key events need a tab stop for keyboard scrolling in WebKit
           tabIndex={0}
-          className="min-h-0 flex-1 overflow-auto overscroll-contain focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
+          className={`min-h-0 flex-1 overflow-auto overscroll-contain ${INSET_FOCUS_RING}`}
         >
           <div className="flex flex-col gap-1.5">
             {keyEvents.map((evt, i) => {

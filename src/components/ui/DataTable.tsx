@@ -3,6 +3,7 @@ import { Fragment, type MouseEvent, type ReactNode, useId, useState } from "reac
 import { useTranslation } from "react-i18next";
 import type { SortDirection } from "../../lib/sortRows";
 import { isOnControl } from "./clickTarget";
+import { INSET_FOCUS_RING } from "./focusRing";
 
 export type { SortDirection };
 
@@ -85,8 +86,7 @@ interface DataTableProps<Row> {
 }
 
 /** The cell's and the header's own controls are inset-ringed: the table scrolls inside a box. */
-const CONTROL_FOCUS =
-  "rounded focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus";
+const CONTROL_FOCUS = `rounded ${INSET_FOCUS_RING}`;
 
 /** Hidden under the narrow breakpoint (the drawer column) and above it (the drawer itself). */
 const FOLDED = "@max-3xl:hidden";

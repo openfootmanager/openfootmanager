@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { TacticsPhaseSettings } from "../../store/types";
 import { Select } from "../ui";
 import { PHASE_SECTIONS } from "./PhaseBlueprintPanel";
+import { INSET_FOCUS_RING } from "../ui/focusRing";
 
 /** The panel's sections, in the order a match is played, then the set pieces. */
 export type InstructionsSection = "withBall" | "transitions" | "withoutBall" | "setPieces";
@@ -171,7 +172,7 @@ export default function TacticsInstructionsPanel({
                 aria-expanded={expanded}
                 aria-controls={bodyId}
                 onClick={() => onToggleSection(section)}
-                className="flex min-h-row w-full items-center justify-between gap-2 bg-sunken px-4 text-left font-heading text-body font-bold uppercase tracking-label text-fg hover:bg-hover focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
+                className={`flex min-h-row w-full items-center justify-between gap-2 bg-sunken px-4 text-left font-heading text-body font-bold uppercase tracking-label text-fg hover:bg-hover ${INSET_FOCUS_RING}`}
               >
                 {t(SECTION_TITLE_KEYS[section])}
                 <ChevronDown

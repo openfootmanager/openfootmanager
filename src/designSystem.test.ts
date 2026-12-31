@@ -412,6 +412,39 @@ it("keeps keyboard focus visible in contrast themes across src", () => {
   expect(failures).toEqual([]);
 });
 
+function insetRingsWithAnOutsideOutline(path: string, source: string): string[] {
+  const code = withoutComments(source);
+  return [...code.matchAll(CLASS_STRING)].flatMap((match) => {
+    const classes = match[2] ?? match[3] ?? "";
+    if (!/focus(?:-visible|-within)?:ring-inset\b/.test(classes)) return [];
+    if (/(?<![\w-])forced-colors:focus:-outline-offset-2\b/.test(classes)) return [];
+    return [`${path}:${code.slice(0, match.index).split("\n").length}: ${classes}`];
+  });
+}
+
+/** Given one class string, when its focus ring is inset, then its contrast-theme outline is too. */
+it.each([
+  ["focus:outline-hidden focus-visible:ring-inset", 1],
+  ["focus:outline-hidden focus-visible:ring-inset forced-colors:focus:-outline-offset-2", 0],
+  ["focus:outline-hidden focus-visible:ring-offset-2", 0],
+  ["ring-1 ring-inset ring-line", 0],
+])("judges the inset ring of %s", (classes, faults) => {
+  expect(
+    insetRingsWithAnOutsideOutline("Fixture.tsx", `<a className="${classes}" />`),
+  ).toHaveLength(faults);
+});
+
+/**
+ * Given all screens, when a control draws its focus ring inside itself, then the outline that
+ * contrast themes show is drawn inside too: the box around such a control clips what is outside.
+ */
+it("keeps the contrast-theme outline of an inset ring inside the control across src", () => {
+  const failures = Object.entries(SOURCES).flatMap(([path, source]) =>
+    insetRingsWithAnOutsideOutline(path, source),
+  );
+  expect(failures).toEqual([]);
+});
+
 const ROLE_TEXT =
   /^(?:fg(?:-muted|-subtle)?|match-home|match-away|on-brand|chrome-fg(?:-muted)?|selected|positive|warning|danger|info|tone-(?:top|good|fair|low|bad))$/;
 

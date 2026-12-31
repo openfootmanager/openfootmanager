@@ -15,6 +15,7 @@ import type { StaffRow } from "../../services/staffService";
 import { resolveTranslatedErrorMessage } from "../../utils/errorMessage";
 import ContextMenu, { type ContextMenuHandle, type ContextMenuItem } from "../ContextMenu";
 import { CountryFlag, DataTable, type DataTableColumn, RatingChip } from "../ui";
+import { INSET_FOCUS_RING } from "../ui/focusRing";
 
 type StaffSortKey =
   | "name"
@@ -84,7 +85,7 @@ function StaffRowMenu({ row, items }: { row: StaffRow; items: ContextMenuItem[] 
         aria-label={t("staff.staffActions", { name: row.display_name })}
         aria-haspopup="menu"
         aria-expanded={menuOpen}
-        className="rounded-md p-1.5 text-fg-subtle transition-colors hover:text-fg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
+        className={`rounded-md p-1.5 text-fg-subtle transition-colors hover:text-fg ${INSET_FOCUS_RING}`}
       >
         <MoreVertical aria-hidden="true" className="h-4 w-4" />
       </button>

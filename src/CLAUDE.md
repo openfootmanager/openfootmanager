@@ -101,7 +101,8 @@ Otherwise keep it next to its feature.
   focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page`. The ring is
   drawn on `focus-visible`, so a click doesn't light it, and it is always `ring-focus`
   (`designSystem.test.ts` rule 6). Never `outline-none`: Windows contrast themes
-  drop the ring, and `outline-hidden` keeps an outline there. Removing an outline without replacing
+  drop the ring, and `outline-hidden` keeps an outline there. Inside a box that clips (a scrolling
+  list, a table, a menu) use `INSET_FOCUS_RING` from `components/ui/focusRing.ts`. Removing an outline without replacing
   it is a bug.
 - Semantic elements. A clickable `div` is not a button; a `<button>` is.
 - Every icon-only control gets an accessible name — `aria-label` with a **translated** string.

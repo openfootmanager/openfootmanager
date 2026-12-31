@@ -22,6 +22,7 @@ import { MoraleValue, Badge, ConditionMeter, PositionBadge, RatingChip } from ".
 import { rovingTarget } from "../../ui/roving";
 import { sortByPositionGroup } from "../sortByPositionGroup";
 import type { EnginePlayerData } from "../types";
+import { INSET_FOCUS_RING } from "../../ui/focusRing";
 
 // One set of columns for both tables: number, line, name (with its card and knock marks), morale,
 // condition, overall. Each table is its own container and its columns follow its own width, in
@@ -34,8 +35,7 @@ const METER_BAR = "w-11 @max-[27rem]:hidden";
 const MORALE_CELL = "hidden text-caption text-right @[24rem]:block";
 const STAGED_CHIP = "shrink-0 whitespace-nowrap @max-[25rem]:hidden";
 
-const ROW_CLASS =
-  "grid h-row w-full items-center gap-2 border-b border-line px-3 text-left text-body text-fg transition-colors hover:bg-hover focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-60 aria-pressed:bg-selected-tint aria-pressed:ring-2 aria-pressed:ring-inset aria-pressed:ring-selected";
+const ROW_CLASS = `grid h-row w-full items-center gap-2 border-b border-line px-3 text-left text-body text-fg transition-colors hover:bg-hover ${INSET_FOCUS_RING} disabled:cursor-not-allowed disabled:opacity-60 aria-pressed:bg-selected-tint aria-pressed:ring-2 aria-pressed:ring-inset aria-pressed:ring-selected`;
 
 /**
  * One tab stop for a list of row buttons, and the up and down arrows between them. A row that

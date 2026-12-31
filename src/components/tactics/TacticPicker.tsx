@@ -11,6 +11,7 @@ import {
 } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
+import { INSET_FOCUS_RING } from "../ui/focusRing";
 
 export interface TacticsLibraryEntry {
   description: string;
@@ -233,7 +234,7 @@ function TacticPickerGroup({
             aria-selected={entry.id === activeId}
             onClick={() => onPick(entry.id)}
             // Inset ring: the list scrolls inside a box that would clip an offset ring.
-            className={`w-full rounded-lg border px-3 py-2 text-left transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus ${
+            className={`w-full rounded-lg border px-3 py-2 text-left transition-colors ${INSET_FOCUS_RING} ${
               entry.id === activeId
                 ? "border-selected bg-selected-tint"
                 : "border-transparent bg-sunken hover:border-line hover:bg-hover"

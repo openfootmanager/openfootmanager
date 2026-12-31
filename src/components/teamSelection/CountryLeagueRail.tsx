@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { countryName } from "../../lib/countries";
 import { CountryFlag } from "../ui";
+import { INSET_FOCUS_RING } from "../ui/focusRing";
 
 interface RailLeague {
   id: string;
@@ -21,9 +22,6 @@ interface CountryLeagueRailProps {
   onSelectLeague: (id: string) => void;
 }
 
-const ROW_FOCUS =
-  "focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus";
-
 function LeagueList({
   leagues,
   activeLeagueId,
@@ -40,7 +38,7 @@ function LeagueList({
               type="button"
               aria-current={active ? "true" : undefined}
               onClick={() => onSelectLeague(league.id)}
-              className={`flex min-h-9 w-full items-center justify-between gap-2 rounded-lg py-1 pl-8 pr-2.5 text-left text-body ${ROW_FOCUS} ${
+              className={`flex min-h-9 w-full items-center justify-between gap-2 rounded-lg py-1 pl-8 pr-2.5 text-left text-body ${INSET_FOCUS_RING} ${
                 active
                   ? "bg-selected-tint font-semibold text-selected"
                   : "text-fg-muted hover:bg-hover"
@@ -104,7 +102,7 @@ export default function CountryLeagueRail({
                 type="button"
                 aria-current={open ? "true" : undefined}
                 onClick={() => onSelectCountry(code)}
-                className={`flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 py-1 text-left text-body font-semibold text-fg hover:bg-hover ${ROW_FOCUS}`}
+                className={`flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 py-1 text-left text-body font-semibold text-fg hover:bg-hover ${INSET_FOCUS_RING}`}
               >
                 <CountryFlag
                   code={code}
