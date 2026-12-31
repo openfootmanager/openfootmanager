@@ -158,7 +158,7 @@ pub fn build_game_from_world_data(
             // division. Otherwise history runs with no competitions and treats the
             // whole world as one mega-league (≈880-match seasons).
             crate::world::ensure_multi_competition_foundations(&mut game);
-            crate::history_generation::generate_past_world_history(
+            crate::history::generate_past_world_history(
                 &mut game,
                 history.start_year,
                 history.depth_years,

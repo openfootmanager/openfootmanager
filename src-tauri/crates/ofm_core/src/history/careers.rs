@@ -1,0 +1,279 @@
+use super::deterministic_u32;
+use crate::game::Game;
+use domain::league::StandingEntry;
+use domain::player::{CareerEntry, Player, PlayerSeasonStats, Position};
+use std::collections::HashMap;
+
+fn synthesize_player_season(
+    player: &Player,
+    matches_played: u32,
+    season: u32,
+) -> PlayerSeasonStats {
+    let missed_matches = deterministic_u32((&player.id, season, "missed"), 8);
+    let appearances = matches_played.saturating_sub(missed_matches).max(8);
+    let minutes_played = appearances.saturating_mul(90);
+    let group_position = player.position.to_group_position();
+
+    let (goals, assists, clean_sheets, shots, passes_completed, tackles_won, interceptions) =
+        match group_position {
+            Position::Goalkeeper => {
+                let clean_sheets =
+                    appearances / 3 + deterministic_u32((&player.id, season, "clean_sheets"), 4);
+                (
+                    0,
+                    0,
+                    clean_sheets,
+                    0,
+                    appearances.saturating_mul(18),
+                    appearances / 2,
+                    appearances,
+                )
+            }
+            Position::Defender => {
+                let clean_sheets =
+                    appearances / 4 + deterministic_u32((&player.id, season, "clean_sheets"), 3);
+                (
+                    appearances / 12 + deterministic_u32((&player.id, season, "goals"), 3),
+                    appearances / 10 + deterministic_u32((&player.id, season, "assists"), 3),
+                    clean_sheets,
+                    appearances.saturating_mul(1),
+                    appearances.saturating_mul(26),
+                    appearances.saturating_mul(3),
+                    appearances.saturating_mul(2),
+                )
+            }
+            Position::Midfielder => (
+                appearances / 6 + deterministic_u32((&player.id, season, "goals"), 5),
+                appearances / 5 + deterministic_u32((&player.id, season, "assists"), 4),
+                0,
+                appearances.saturating_mul(2),
+                appearances.saturating_mul(32),
+                appearances.saturating_mul(2),
+                appearances.saturating_mul(2),
+            ),
+            Position::Forward => (
+                appearances / 3 + deterministic_u32((&player.id, season, "goals"), 8),
+                appearances / 7 + deterministic_u32((&player.id, season, "assists"), 3),
+                0,
+                appearances.saturating_mul(3),
+                appearances.saturating_mul(18),
+                appearances,
+                appearances / 2,
+            ),
+            _ => unreachable!(),
+        };
+
+    let shots_on_target = shots.saturating_sub(shots / 3);
+    let passes_attempted = passes_completed.saturating_add(appearances.saturating_mul(4));
+    let fouls_committed = deterministic_u32((&player.id, season, "fouls"), appearances.max(1));
+
+    PlayerSeasonStats {
+        appearances,
+        goals,
+        assists,
+        clean_sheets,
+        yellow_cards: deterministic_u32((&player.id, season, "yellow"), 5),
+        red_cards: deterministic_u32((&player.id, season, "red"), 2),
+        // Historical counts are synthesized, but no match ratings were recorded.
+        avg_rating: 0.0,
+        rated_appearances: 0,
+        minutes_played,
+        shots,
+        shots_on_target,
+        passes_completed,
+        passes_attempted,
+        tackles_won,
+        interceptions,
+        fouls_committed,
+    }
+}
+
+/// Youngest age at which a generated career season is recorded.
+const MIN_SENIOR_CAREER_AGE: i32 = 18;
+
+pub(super) fn upsert_player_career(game: &mut Game, season: u32, standings: &[StandingEntry]) {
+    let played_by_team: HashMap<&str, u32> = standings
+        .iter()
+        .map(|standing| (standing.team_id.as_str(), standing.played))
+        .collect();
+    let team_names: HashMap<&str, &str> = game
+        .teams
+        .iter()
+        .map(|team| (team.id.as_str(), team.name.as_str()))
+        .collect();
+
+    for player in game.players.iter_mut() {
+        let Some(team_id) = player.team_id.as_deref() else {
+            continue;
+        };
+        let Some(matches_played) = played_by_team.get(team_id).copied() else {
+            continue;
+        };
+        // No youth teams yet, so a career starts with the season a player is a senior at
+        // kick-off. `opening_player_age` measures on 1 July, the date seasons start here.
+        if crate::generator::opening_player_age(&player.date_of_birth, season as i32)
+            .is_some_and(|age| age < MIN_SENIOR_CAREER_AGE)
+        {
+            player.reset_season_totals();
+            player.league_stats_by_competition.clear();
+            continue;
+        }
+
+        player.stats = synthesize_player_season(player, matches_played, season);
+        player.career.retain(|entry| entry.season != season);
+        let entry = CareerEntry {
+            season,
+            team_id: team_id.to_string(),
+            team_name: team_names
+                .get(team_id)
+                .copied()
+                .unwrap_or_default()
+                .to_string(),
+            appearances: player.stats.appearances,
+            goals: player.stats.goals,
+            assists: player.stats.assists,
+            // The synthesized season's minutes and rating. Its rating and potential at the end
+            // stay unrecorded: the past is generated, and the player's ratings today are not
+            // what they were then.
+            minutes: Some(player.stats.minutes_played),
+            average_rating: (player.stats.rated_appearances > 0).then_some(player.stats.avg_rating),
+            ..Default::default()
+        };
+
+        if player
+            .career
+            .last()
+            .is_none_or(|existing| existing.season < season)
+        {
+            player.career.push(entry);
+        } else {
+            player.career.push(entry);
+            player.career.sort_by_key(|left| left.season);
+        }
+    }
+}
+
+pub(super) fn reset_player_stats(game: &mut Game) {
+    for player in &mut game.players {
+        player.reset_season_totals();
+        player.league_stats_by_competition.clear();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::game::Game;
+    use crate::history::generate_past_world_history;
+    use crate::history::tests::{make_game, make_player};
+    use domain::player::{CareerEntry, Position};
+
+    fn career_seasons(game: &Game, player_id: &str) -> Vec<u32> {
+        game.players
+            .iter()
+            .find(|player| player.id == player_id)
+            .expect("player")
+            .career
+            .iter()
+            .map(|entry| entry.season)
+            .collect()
+    }
+
+    /// Given a world whose past is generated
+    /// When a player's generated seasons are read
+    /// Then each records the synthesized minutes (90 a game) and no rating or potential: the past
+    ///      is generated, not remembered
+    #[test]
+    fn a_generated_season_records_its_minutes_and_no_snapshot() {
+        let mut game = make_game();
+
+        generate_past_world_history(&mut game, 2032, 3);
+
+        let seasons = &game.players[0].career;
+        assert!(!seasons.is_empty(), "a generated career");
+        for season in seasons {
+            assert_eq!(season.minutes, Some(season.appearances * 90), "{season:?}");
+            assert!(season.appearances > 0);
+            assert_eq!((season.ovr, season.potential), (None, None));
+        }
+    }
+
+    #[test]
+    fn generated_career_starts_in_the_season_a_player_turns_eighteen() {
+        let mut game = make_game();
+        // 21 at the 2032 start: senior from 2029, so 2029-2031 of a 12-season backfill.
+        game.players[0].date_of_birth = "2011-03-15".to_string();
+
+        generate_past_world_history(&mut game, 2032, 12);
+
+        assert_eq!(career_seasons(&game, "player-1"), vec![2029, 2030, 2031]);
+    }
+
+    #[test]
+    fn underage_imported_stats_cannot_win_first_backfilled_season_awards() {
+        let mut game = make_game();
+        let player = &mut game.players[0];
+        player.date_of_birth = "2015-03-15".to_string(); // 16 at the 2031 season start.
+        player.stats.appearances = 38;
+        player.stats.goals = 999;
+        player.career.push(CareerEntry {
+            season: 2031,
+            team_id: player.team_id.clone().expect("club"),
+            team_name: "Club 1".to_string(),
+            appearances: 38,
+            goals: 999,
+            assists: 0,
+            ..Default::default()
+        });
+
+        generate_past_world_history(&mut game, 2032, 1);
+
+        let first_season_awards = game
+            .world_history
+            .season_awards
+            .iter()
+            .find(|awards| awards.season == 2031)
+            .expect("first backfilled season awards");
+        assert_ne!(
+            first_season_awards
+                .golden_boot
+                .as_ref()
+                .expect("winner")
+                .player_id,
+            "player-1"
+        );
+        assert_eq!(career_seasons(&game, "player-1"), vec![2031]);
+        assert_eq!(game.players[0].career[0].goals, 999);
+    }
+
+    #[test]
+    fn a_birthday_on_the_season_start_counts_across_a_leap_year() {
+        let mut game = make_game();
+        // Born 1 July of a leap year: 18 on 1 July 2022 exactly. Day-of-year arithmetic
+        // compares ordinal 183 (2004) with 182 (2022) and wrongly calls him 17.
+        game.players[0].date_of_birth = "2004-07-01".to_string();
+        // One day younger: still 17 when the 2022 season starts.
+        game.players[1].date_of_birth = "2004-07-02".to_string();
+
+        generate_past_world_history(&mut game, 2024, 3);
+
+        assert_eq!(career_seasons(&game, "player-1"), vec![2022, 2023]);
+        assert_eq!(career_seasons(&game, "player-2"), vec![2023]);
+    }
+
+    /// Given generated history for every position group, when stats are synthesized,
+    /// then no match rating is invented.
+    #[test]
+    fn synthesized_player_seasons_are_unrated_in_every_position_group() {
+        for position in [
+            Position::Goalkeeper,
+            Position::Defender,
+            Position::Midfielder,
+            Position::Forward,
+        ] {
+            let player = make_player("team-1", 0, position, 80);
+            let stats = super::synthesize_player_season(&player, 38, 2031);
+            assert_eq!(stats.avg_rating, 0.0);
+            assert!(stats.appearances > 0);
+        }
+    }
+}
