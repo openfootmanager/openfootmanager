@@ -26,8 +26,20 @@ export function PossessionDonut({
   const roundedHome = Math.round(normalizedHome);
   const roundedAway = 100 - roundedHome;
   const data = [
-    { name: homeTeamName, value: roundedHome },
-    { name: awayTeamName, value: roundedAway },
+    {
+      side: "home",
+      name: homeTeamName,
+      value: roundedHome,
+      kit: homeColor,
+      text: "text-match-home",
+    },
+    {
+      side: "away",
+      name: awayTeamName,
+      value: roundedAway,
+      kit: awayColor,
+      text: "text-match-away",
+    },
   ];
 
   return (
@@ -47,8 +59,9 @@ export function PossessionDonut({
               dataKey="value"
               strokeWidth={0}
             >
-              <Cell fill={homeColor} />
-              <Cell fill={awayColor} />
+              {data.map(({ kit, side }) => (
+                <Cell key={side} fill={kit} />
+              ))}
             </Pie>
             <Tooltip
               contentStyle={{
@@ -69,8 +82,16 @@ export function PossessionDonut({
         </div>
       </div>
       <div className="flex gap-3 text-[9px] font-heading uppercase tracking-wider">
-        <span className="text-match-home">{roundedHome}%</span>
-        <span className="text-match-away">{roundedAway}%</span>
+        {data.map(({ value, kit, side, text }) => (
+          <span key={side} className={`inline-flex items-center gap-1 ${text}`}>
+            <span
+              aria-hidden="true"
+              className="size-2 shrink-0 rounded-sm border border-fg-muted"
+              style={{ backgroundColor: kit }}
+            />
+            {value}%
+          </span>
+        ))}
       </div>
     </div>
   );
