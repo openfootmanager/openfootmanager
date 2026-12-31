@@ -646,7 +646,7 @@ fn loan_interest_is_higher_through_fifty_five() {
     player.loan_listed = true;
     let [lower, higher] = [55, 56].map(|morale| {
         player.morale = morale;
-        super::incoming_loan_interest_score(player)
+        super::incoming_loan_interest_score(player, super::LoanOutlook::Established)
     });
     assert_eq!(lower, higher + 5);
 }

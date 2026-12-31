@@ -558,6 +558,17 @@ Each player has:
 - `loan_listed: bool` — Whether the player is available for loan
 - `transfer_offers: Vec<TransferOffer>` — Pending offers. An agreement stamps `wage_offered` with the buyer's standard wage so delayed registration uses the frozen wage. A stored 0 still means "use the standard terms on the registration day".
 
+### Loan talks
+
+Clubs judge a prospect by his age on the day of talks and his current rating.
+He qualifies through age 20, or through 21 if rated at least 65. He draws more
+interest, his club can ask for a smaller wage share, and both clubs put a higher
+price on a buy option. With at most three appearances, a prospect gets no option
+in an incoming offer. Other players through age 22 can still earn a smaller
+wage concession from the borrower. The opening loan list breaks ties on birth
+date by lower rating, then player ID. Actual growth on loan still depends on
+the player's hidden potential.
+
 ### Transfer Views (Frontend)
 
 The `TransfersTab` provides 4 views:
