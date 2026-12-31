@@ -214,7 +214,7 @@ pub fn send_scout(game: &mut Game, scout_id: &str, player_id: &str) -> Result<()
     // Create assignment (2-5 days depending on scout quality)
     let days = assignment_days_for_player_scouting(scout.attributes.judging_ability);
 
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     game.scouting_assignments.push(ScoutingAssignment {
         // Made from what the assignment is, so a replay of the save starts the same one.
         id: crate::seed::derived_id(&["scouting", scout_id, player_id, &today]),
@@ -257,7 +257,7 @@ pub fn start_youth_scouting(
 
     let days =
         assignment_days_for_youth_scouting(scout.attributes.judging_potential, region, objective);
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let search = format!("{region:?}/{objective:?}/{target_position:?}");
     game.youth_scouting_assignments
         .push(YouthScoutingAssignment {
@@ -321,7 +321,7 @@ pub fn reassign_youth_scouting(
 /// Process scouting assignments daily. Called from process_day().
 /// Decrements days, delivers reports when complete.
 pub fn process_scouting(game: &mut Game) {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let mut completed: Vec<ScoutingAssignment> = Vec::new();
     let mut completed_youth: Vec<YouthScoutingAssignment> = Vec::new();
 
@@ -539,7 +539,7 @@ fn complete_youth_scouting_assignment(
 
     // Prospects are scouted mid-career, so they are aged against the running
     // clock rather than the year the world opened in.
-    let current_year = chrono::Datelike::year(&game.clock.current_date) as u32;
+    let current_year = game.clock.today().year() as u32;
     let mut rng = game.rng_today(&format!("youth-scouting/{}", assignment.id));
     let reputations = crate::generator::ReputationScale::of_clubs(&game.teams);
     let prospects = generate_youth_recruitment_candidates(

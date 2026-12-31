@@ -6,7 +6,7 @@ pub use responses::{
     build_response_band_weights, pick_response_band,
 };
 
-use crate::contracts::{contract_warning_stage, has_let_expire_intent};
+use crate::contracts::{contract_days_remaining, contract_warning_stage, has_let_expire_intent};
 use crate::game::Game;
 use crate::morale::apply_morale_change;
 use domain::message::InboxMessage;
@@ -22,7 +22,7 @@ fn should_generate_contract_concern(stage: crate::contracts::ContractWarningStag
 }
 
 pub fn generate_takeover_contract_review_message(game: &mut Game) {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let user_team_id = match game.manager.team_id.as_deref() {
         Some(id) => id,
         None => return,
@@ -84,12 +84,12 @@ fn talk_cooldown_active(player: &domain::player::Player, today: &str) -> bool {
 }
 
 pub fn generate_contract_concern_messages(game: &mut Game, apply_morale_pressure: bool) {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let user_team_id = match game.manager.team_id.clone() {
         Some(id) => id,
         None => return,
     };
-    let current_date = game.clock.current_date.date_naive();
+    let current_date = game.clock.today();
     // The ledger, not the mailbox: a message the player deleted was still sent.
     // Borrowed, not cloned — the ledger is never pruned, so it only grows.
     let existing_ids = &game.emitted_events;
@@ -104,7 +104,7 @@ pub fn generate_contract_concern_messages(game: &mut Game, apply_morale_pressure
             continue;
         }
 
-        let Some(stage) = contract_warning_stage(player.contract_end(), current_date.into()) else {
+        let Some(stage) = contract_warning_stage(player.contract_end(), current_date) else {
             continue;
         };
 
@@ -130,7 +130,8 @@ pub fn generate_contract_concern_messages(game: &mut Game, apply_morale_pressure
             continue;
         }
 
-        let Ok(end_date) = chrono::NaiveDate::parse_from_str(&contract_end, "%Y-%m-%d") else {
+        let Some(days_remaining) = contract_days_remaining(Some(&contract_end), current_date)
+        else {
             continue;
         };
 
@@ -141,7 +142,6 @@ pub fn generate_contract_concern_messages(game: &mut Game, apply_morale_pressure
             player.morale = apply_morale_change(player.morale, -stage.morale_pressure());
         }
 
-        let days_remaining = (end_date - current_date).num_days();
         new_messages.push(contract_concern_message(
             &msg_id,
             &player.id,
@@ -157,7 +157,7 @@ pub fn generate_contract_concern_messages(game: &mut Game, apply_morale_pressure
 /// Check all player-related events and generate inbox messages.
 /// Called once per day from process_day().
 pub fn check_player_events(game: &mut Game) {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let user_team_id = match game.manager.team_id.clone() {
         Some(id) => id,
         None => return,
