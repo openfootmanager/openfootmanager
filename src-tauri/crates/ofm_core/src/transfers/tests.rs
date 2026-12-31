@@ -9,7 +9,7 @@ use domain::player::{
 use domain::season::TransferWindowStatus;
 use domain::team::Team;
 
-fn make_team(id: &str, name: &str, reputation: u32) -> Team {
+pub(super) fn make_team(id: &str, name: &str, reputation: u32) -> Team {
     let mut team = Team::new(
         id.to_string(),
         name.to_string(),
@@ -277,7 +277,7 @@ fn squad_player(id: &str, club: &str, position: Position, wage: u32) -> Player {
 
 /// A senior squad that can spare one forward: two keepers, five defenders, five midfielders and
 /// three forwards, each on a token wage.
-fn full_squad(club: &str) -> Vec<Player> {
+pub(super) fn full_squad(club: &str) -> Vec<Player> {
     [
         (Position::Goalkeeper, 2),
         (Position::Defender, 5),
@@ -293,7 +293,7 @@ fn full_squad(club: &str) -> Vec<Player> {
 }
 
 /// A forward on the transfer list with a contract about to end: the AI clubs go for him.
-fn bargain(id: &str, club: &str, wage: u32) -> Player {
+pub(super) fn bargain(id: &str, club: &str, wage: u32) -> Player {
     let mut player = squad_player(id, club, Position::Forward, wage);
     player.transfer_listed = true;
     player.stage_contract_end(Some("2026-02-20".to_string()));
@@ -308,6 +308,8 @@ fn bargain(id: &str, club: &str, wage: u32) -> Player {
 #[test]
 fn a_club_that_just_sold_is_held_to_the_wage_bill_it_has_after_the_sale() {
     let mut game = make_game();
+    // Beta must buy before Atlas checks its wage bill on 12 January.
+    game.seed = 7;
     game.players.clear();
     game.teams = vec![
         make_team("team1", "Alpha FC", 700),
@@ -423,6 +425,8 @@ fn a_buyer_moves_on_from_a_target_its_board_would_refuse() {
 /// day's market in which club "b" buys him.
 fn market_sale_with_open_talks_from(bidder: &str) -> Game {
     let mut game = make_game();
+    // Beta must buy before Cobra can win the player it may already be bidding for.
+    game.seed = 7;
     game.players.clear();
     game.teams = vec![
         make_team("team1", "Alpha FC", 700),

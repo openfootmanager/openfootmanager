@@ -550,6 +550,8 @@ A career started from a world file (a world exported from a career or written in
 ## Transfers
 
 The transfer system provides a market for buying, selling, and loaning players.
+Each day the window is open, every AI club gets one turn in an order drawn from the career seed and date, regardless of how the save lists the clubs.
+The market completes at most two transfers between AI clubs per day, but later clubs can still make transfer and loan offers for your players.
 
 ### Player Transfer Status
 
