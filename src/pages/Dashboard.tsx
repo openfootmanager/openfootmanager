@@ -1,12 +1,11 @@
 import { useSquadFitness } from "../hooks/useSquadFitness";
 import { prefetchFamiliarity, useFamiliarityRevision } from "../hooks/useFamiliarity";
 import { useClubLineup } from "../hooks/useTacticsLineupProjection";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { JSX } from "react";
 import { useNavigate } from "react-router-dom";
-import { saveGame, exitToMenu } from "../services/sessionService";
 import { resolveBackendError } from "../utils/backendI18n";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { useCareerActions } from "../components/dashboard/useCareerActions";
 import { useActiveCareer } from "../components/dashboard/useActiveCareer";
 import type { MatchModeType } from "../hooks/useAdvanceTime";
 import { useGameStore } from "../store/gameStore";
@@ -125,8 +124,6 @@ export default function Dashboard({
   useEffect(() => {
     if (!settingsLoaded) loadSettings();
   }, [settingsLoaded, loadSettings]);
-  const [isSaving, setIsSaving] = useState(false);
-  const [saveFlash, setSaveFlash] = useState(false);
   const [saveError, setSaveError] = useState<unknown>(null);
   // Counts the pages chosen from the sidebar's drawer: the drawer closes, and the page's heading
   // takes the focus so a keyboard player lands on the page, not back on the sidebar. A count, not a
@@ -136,8 +133,6 @@ export default function Dashboard({
   const [profileNavigation, setProfileNavigation] = useState(() =>
     createDashboardProfileNavigationState(initialTab, initialPlayerId ?? null),
   );
-  const [showExitConfirm, setShowExitConfirm] = useState(false);
-  const [isExitingToMenu, setIsExitingToMenu] = useState(false);
   // The roster's sort and filters have this one owner, and a different career starts them afresh.
   const squadList = useSquadListState(gameState?.career_token ?? 0);
   const squadFitness = useSquadFitness(gameState);
@@ -230,56 +225,7 @@ export default function Dashboard({
     setSaveError,
   );
 
-  const handleSave = useCallback(async () => {
-    setIsSaving(true);
-    setSaveError(null);
-    setSaveFlash(false);
-    try {
-      await saveGame();
-      markClean();
-      setSaveFlash(true);
-      setTimeout(() => setSaveFlash(false), 2000);
-    } catch (err) {
-      console.error("Failed to save:", err);
-      setSaveError(err);
-    } finally {
-      setIsSaving(false);
-    }
-  }, [markClean]);
-
-  // Intercept window close to warn about unsaved changes
-  const [showCloseConfirm, setShowCloseConfirm] = useState(false);
-  const isClosingRef = useRef(false);
-  useEffect(() => {
-    const appWindow = getCurrentWindow();
-    const unlisten = appWindow.onCloseRequested(async (event) => {
-      if (isClosingRef.current) return;
-      if (isDirty) {
-        event.preventDefault();
-        setShowCloseConfirm(true);
-      }
-    });
-    return () => {
-      unlisten.then((fn) => fn());
-    };
-  }, [isDirty]);
-
-  const handleCloseQuit = async (save: boolean) => {
-    setShowCloseConfirm(false);
-    setSaveError(null);
-    if (save) {
-      try {
-        await saveGame();
-        markClean();
-      } catch (err) {
-        console.error("Auto-save on close failed:", err);
-        setSaveError(err);
-        return;
-      }
-    }
-    isClosingRef.current = true;
-    await getCurrentWindow().destroy();
-  };
+  const careerActions = useCareerActions(isDirty, markClean, clearGame, navigate, setSaveError);
 
   const MODE_META: Record<MatchModeType, DashboardMatchModeMeta> = {
     live: {
@@ -319,25 +265,6 @@ export default function Dashboard({
   function handleBack(): void {
     setProfileNavigation((currentState) => goBackDashboardProfile(currentState));
   }
-
-  const handleExitToMenu = async () => {
-    if (isExitingToMenu) {
-      return;
-    }
-
-    setIsExitingToMenu(true);
-    setSaveError(null);
-    try {
-      await exitToMenu();
-      clearGame();
-      navigate("/");
-    } catch (err) {
-      console.error("Failed to exit:", err);
-      setSaveError(err);
-    } finally {
-      setIsExitingToMenu(false);
-    }
-  };
 
   function selectPlayer(id: string, options?: PlayerSelectionOptions): void {
     setProfileNavigation((currentState) => selectDashboardPlayer(currentState, id, options));
@@ -467,11 +394,7 @@ export default function Dashboard({
         competitionName={myCompetitionName}
         onNavigateSettings={handleNavigateSettings}
         isUnemployed={isUnemployed ?? false}
-        onExitClick={() => {
-          if (!isExitingToMenu) {
-            setShowExitConfirm(true);
-          }
-        }}
+        onExitClick={careerActions.onExitClick}
       />
 
       <DashboardOverlays
@@ -479,17 +402,11 @@ export default function Dashboard({
         currentModeMeta={currentModeMeta}
         isAdvancing={isAdvancing}
         handleConfirmMatch={handleConfirmMatch}
-        handleExitToMenu={handleExitToMenu}
+        {...careerActions.confirmations}
         handleNavigate={handleNavigate}
-        handleCloseQuit={handleCloseQuit}
-        isExitingToMenu={isExitingToMenu}
         matchMode={matchMode}
         setBlockerModal={setBlockerModal}
-        setShowCloseConfirm={setShowCloseConfirm}
-        setShowExitConfirm={setShowExitConfirm}
         setShowMatchConfirm={setShowMatchConfirm}
-        showCloseConfirm={showCloseConfirm}
-        showExitConfirm={showExitConfirm}
         showMatchConfirm={showMatchConfirm}
         teams={gameState.teams}
         todayMatchFixture={todayMatchFixture}
@@ -530,19 +447,17 @@ export default function Dashboard({
           hasProfileHistory={hasProfileHistory}
           hasMatchToday={hasMatchToday}
           isAdvancing={isAdvancing}
-          isSaving={isSaving}
+          {...careerActions.saveButton}
           matchMode={matchMode}
           modeMeta={MODE_META}
           players={gameState.players}
           onBack={handleBack}
           onContinue={handleContinue}
-          onSave={handleSave}
           onSelectMatchMode={handleSelectMatchMode}
           onSelectSearchPlayer={handleSelectSearchPlayer}
           onSelectSearchTeam={handleSelectSearchTeam}
           onSkipToMatchDay={handleSkipToMatchDay}
           onToggleContinueMenu={handleToggleContinueMenu}
-          saveFlash={saveFlash}
           seasonComplete={seasonComplete}
           showContinueMenu={showContinueMenu}
           isUnemployed={isUnemployed ?? false}
