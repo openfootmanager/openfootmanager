@@ -7,6 +7,8 @@ interface PlayersPaginationProps {
   total: number;
   totalPages: number;
   onPage: (page: number) => void;
+  /** The page asked for didn't load, so the rows above are an earlier page's: no range is shown. */
+  failed?: boolean;
   /** What the pager sits on, so its focus ring is offset onto that colour: the page, or a card's panel. */
   surface?: "page" | "panel";
 }
@@ -18,6 +20,7 @@ export default function PlayersPagination({
   total,
   totalPages,
   onPage,
+  failed = false,
   surface = "page",
 }: PlayersPaginationProps) {
   const { t } = useTranslation();
@@ -27,11 +30,13 @@ export default function PlayersPagination({
   return (
     <div className="flex items-center justify-between px-4 py-3 border-t border-line">
       <p className="text-caption text-fg-muted font-heading">
-        {t("players.showingRange", {
-          from: (page - 1) * pageSize + 1,
-          to: Math.min(page * pageSize, total),
-          total,
-        })}
+        {failed
+          ? null
+          : t("players.showingRange", {
+              from: (page - 1) * pageSize + 1,
+              to: Math.min(page * pageSize, total),
+              total,
+            })}
       </p>
       <div className="flex items-center gap-1">
         <button

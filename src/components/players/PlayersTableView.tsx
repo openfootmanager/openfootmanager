@@ -208,6 +208,7 @@ export default function PlayersTableView({
           total={total}
           totalPages={totalPages}
           onPage={onPage}
+          failed={fetchError !== null}
         />
       </CardBody>
     </Card>

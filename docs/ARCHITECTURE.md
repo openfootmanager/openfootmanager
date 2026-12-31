@@ -202,6 +202,10 @@ Two Zustand stores:
 
 All frontend↔backend communication goes through Tauri's `invoke()` mechanism. Commands are defined in `src-tauri/src/lib.rs` and registered in the Tauri builder.
 
+Manager awards in `get_season_awards`, `advance_to_next_season`, `get_league_season_awards` and
+`Game.world_history` carry `win_rate` as a percentage or null before the first match. Awards news
+omits `managerWinRate` in that case. A played season without a win still has a rate of zero.
+
 ### Game Lifecycle Commands
 
 | Command | Parameters | Returns | Description |
@@ -216,7 +220,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `get_saves` | — | `Vec<SaveEntry>` | The save index, read from disk |
 | `get_active_save_id` | — | `Option<String>` | The id of the save the active career writes to, or null |
 | `delete_save` | save_id | `bool` | Delete a save and the copies kept from before it was upgraded; false when no save has that id. Deleting the active career's save also forgets it as the active save, so the career in memory no longer writes to it |
-| `get_session_state` | query (`{}`) | `SessionState` | The slim projection the Home screen and header read (`slices::session::project_session`): clock, manager, his club, season context, board objectives, scouting queues, unread counts and the user's competition with at most 5 fixtures. Unread news leaves out future-dated articles |
+| `get_session_state` | query (`{}`) | `SessionState` | The session projection for callers that request it (`slices::session::project_session`): clock, manager, his club, season context, board objectives, scouting queues, unread counts and the club's league with at most 5 fixtures. A club without a league gets its first competition. Unread news leaves out future-dated articles |
 | `list_world_databases` | — | `Vec<WorldDatabaseInfo>` | Scan for available world databases |
 | `start_new_game` | first_name, last_name, dob, nationality, startup_options?, world_source?, competition_definitions_json?, package_ids? | — | Create game, generate or load world |
 | `validate_manager_dob` | dob, start_year, start_phase | `Option<String>` | The translation key of what is wrong with a manager's date of birth on the day a generated-world career opens (1 June in a World Cup summer, else 1 July, plus 120 days mid-season), or null. The one age rule `start_new_game` applies; the create-manager form shows the answer. A historical package can set its own opening date, so `start_new_game` still has the last word |
@@ -308,7 +312,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `get_free_agent_opening_offer` | player_id | `{ weekly_wage, contract_years, expected_wage: { from, to } }` | The terms the contract form opens on for a free agent, and what he expects from the manager's club as far as it can tell (`free_agent_expected_wage` in `ofm_core::contracts`). With a current scout report `expected_wage` is the exact wage (`to` null) and the offer is that wage. For a stranger, or a player whose report is out of date, it is a range that holds what he asks, and the offer is its middle, which can be under or over his ask. Years are those a player his age expects. Never under the wage that would insult him; the manager may still offer less. Rejects a player at a club, a retired one, an unknown id, or a manager with no club |
 | `hire_staff` | staff_id, career_token | `Game` | Hire an unattached staff member |
 | `release_staff` | staff_id, career_token | `Game` | Release a staff member |
-| `get_finance_snapshot` | team_id? | snapshot | Canonical club finance snapshot |
+| `get_finance_snapshot` | team_id? | snapshot | The snapshot includes staff in `weekly_wage_spend`. The managed club also gets `weekly_player_wages`, its player bill after loan shares. That field is null for other clubs |
 | `request_board_support` | career_token | `{ game, result }` | Emergency cash from the board; once per season |
 | `reallocate_board_envelopes` | career_token, wage_delta_weekly | `{ game, result }` | Move weekly wage permission against the transfer limit; does not post cash |
 
@@ -385,7 +389,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 |---------|-----------|---------|-------------|
 | `get_players_page` | query (search, position filters, age, rating and value bounds, `in_budget`, scope, team, status, sort, page, page size) | `PlayersPage` | One page of the players list with the total and counts by status. Wage, rating and value are shown only as far as the club knows them, and a rating bound treats an unknown rating as failing it. A stranger's value, or that of a player whose report is out of date, is a range (`market_value` to `market_value_to`, `ofm_core::player_knowledge::VisibleValue`), because the exact one tells his rating; the value bounds, `in_budget` and the sort by value read that range |
 | `get_teams_directory` | query (`search`) | `TeamsDirectory` | Every club as a card, grouped by region and league, filtered by name or city |
-| `get_competitions_view` | query (`{}`) | `CompetitionsView` | Every competition, with the club, national team and scorer names its screens need, the World Cup champions, and the active competitions |
+| `get_competitions_view` | query (`{}`) | `CompetitionsView` | Every competition, with the club, national team and scorer names its screens need, the World Cup champions, the active competitions and `user_competition_id` (the same choice as the session, or null when no competition lists the club) |
 | `get_schedule` | query (`competition_id`) | `ScheduleSlice` | One competition's fixtures grouped into past and upcoming matchdays, and the date of the user's next match. An unknown competition id is `be.error.competitionNotFound` |
 | `get_match_report` | career_token, competition_id, fixture_id | `CompactMatchReport` or null | One match's statistics and events. The game sent to the screens holds the reports of the user's own matches only (`ofm_core::wire`), so the round digest asks for each other match it lists. Null for a match with no report. An unknown competition is `be.error.competitionNotFound`, an unknown match `be.error.liveMatch.fixtureNotFound`, and a replaced career `be.error.careerChanged` |
 

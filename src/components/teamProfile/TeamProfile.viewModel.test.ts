@@ -188,7 +188,7 @@ describe("TeamProfile.viewModel", () => {
     const game = createGameState();
     game.players.push({ ...createPlayer({ id: "rival", team_id: "other" }), wage: null });
     const profile = (id: string) =>
-      buildTeamProfileViewModel(createTeam({ id }), game, null, cannedPositionTable());
+      buildTeamProfileViewModel(createTeam({ id }), game, null, cannedPositionTable(), 36000);
 
     expect(profile("other").totalWages).toBeNull();
     // A rival with no players has no hidden wage to give it away: his bill is still not ours to read.
@@ -204,6 +204,7 @@ describe("TeamProfile.viewModel", () => {
       gameState,
       null,
       cannedPositionTable(),
+      36000,
     );
 
     expect(viewModel.roster.map((player) => player.id)).toEqual([
@@ -267,6 +268,7 @@ describe("TeamProfile.viewModel", () => {
       gameState,
       null,
       cannedPositionTable(),
+      null,
     );
 
     expect(viewModel.roster.map((player) => player.id)).toEqual([
@@ -276,7 +278,8 @@ describe("TeamProfile.viewModel", () => {
     ]);
   });
 
-  it("counts loan wage commitments instead of full current-roster wages", () => {
+  /** Given stale loan terms, when the profile opens, then the snapshot decides the player bill. */
+  it("uses the supplied player bill even when the roster suggests another amount", () => {
     const team = createTeam({ id: "team-1" });
     const gameState = createGameState({
       players: [
@@ -314,10 +317,28 @@ describe("TeamProfile.viewModel", () => {
       ],
     });
 
-    const viewModel = buildTeamProfileViewModel(team, gameState, null, cannedPositionTable());
+    const viewModel = buildTeamProfileViewModel(
+      team,
+      gameState,
+      null,
+      cannedPositionTable(),
+      32501,
+    );
 
     expect(viewModel.roster.map((player) => player.id)).toEqual(["owned-player", "loaned-in"]);
-    expect(viewModel.totalWages).toBe(33000);
+    expect(viewModel.totalWages).toBe(32501);
+  });
+
+  /** Given no current snapshot, when the profile opens, then it waits for the player bill. */
+  it("does not guess the bill while the snapshot loads", () => {
+    const model = buildTeamProfileViewModel(
+      createTeam(),
+      createGameState(),
+      null,
+      cannedPositionTable(),
+      null,
+    );
+    expect(model.totalWages).toBeNull();
   });
 
   const backendStanding: ClubLeagueStanding = {
@@ -346,6 +367,7 @@ describe("TeamProfile.viewModel", () => {
       createGameState(),
       backendStanding,
       cannedPositionTable(),
+      null,
     );
 
     expect(viewModel.leaguePos).toBe(4);
@@ -363,6 +385,7 @@ describe("TeamProfile.viewModel", () => {
       createGameState(),
       null,
       cannedPositionTable(),
+      null,
     );
 
     expect(viewModel.leaguePos).toBe(0);

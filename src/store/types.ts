@@ -849,7 +849,7 @@ export interface SeasonManagerAwardEntryData {
   team_id: string;
   team_name: string;
   value: number;
-  win_rate: number;
+  win_rate: number | null;
 }
 
 export interface SeasonAwardsData {

@@ -67,7 +67,7 @@ export default function ScoutingTab({
 }: ScoutingTabProps) {
   const { t } = useTranslation();
   const [sending, setSending] = useState<string | null>(null);
-  const [playerSearchError, setPlayerSearchError] = useState<string | null>(null);
+  const [scoutError, setScoutError] = useState<string | null>(null);
   const [startingYouthSearch, setStartingYouthSearch] = useState(false);
   const [selectedYouthScoutId, setSelectedYouthScoutId] = useState("");
   const [youthRegion, setYouthRegion] = useState("Domestic");
@@ -172,20 +172,16 @@ export default function ScoutingTab({
   const alreadyScoutingIds = buildAlreadyScoutingIds(assignments);
 
   const handleSendScout = async (playerId: string) => {
-    if (availableScouts.length === 0) {
-      setPlayerSearchError(null);
-      return;
-    }
+    if (availableScouts.length === 0) return;
     const scout = availableScouts[0];
-    setPlayerSearchError(null);
     setSending(playerId);
     try {
       const updated = await sendScout(scout.id, playerId);
-      setPlayerSearchError(null);
+      setScoutError(null);
       onGameUpdate(updated);
     } catch (err) {
       console.error("Failed to send scout:", err);
-      setPlayerSearchError(resolveTranslatedErrorMessage(getErrorMessage(err)));
+      setScoutError(resolveTranslatedErrorMessage(getErrorMessage(err)));
     } finally {
       setSending(null);
     }
@@ -321,8 +317,11 @@ export default function ScoutingTab({
           players={scoutablePlayers}
           teams={gameState.teams}
           query={scoutableQuery}
-          errorMessage={scoutableError ?? playerSearchError}
-          searchFailed={searchFailed}
+          searchFailure={
+            scoutableError ? { message: scoutableError, onRetry: refetchScoutable } : null
+          }
+          scoutError={scoutError}
+          hasAnswer={scoutableAnsweredQuery === scoutableQuery}
           alreadyScoutingIds={alreadyScoutingIds}
           availableScoutCount={availableScouts.length}
           sendingPlayerId={sending}
