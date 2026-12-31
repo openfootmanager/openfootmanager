@@ -398,6 +398,7 @@ mod clear_saves_tests {
     use crate::application::{auto_save, career::install_career, saving};
     use crate::commands::game::testkit::make_bootstrap_test_game;
     use db::save_manager::SaveManager;
+    use domain::date::Day;
     use ofm_core::state::{Career, StateManager};
     use std::fs;
     use std::sync::Mutex;
@@ -510,7 +511,7 @@ mod clear_saves_tests {
             }
         }
 
-        fn clear_and_advance(&mut self) -> chrono::NaiveDate {
+        fn clear_and_advance(&mut self) -> Day {
             clear(&self.state, &mut self.saves).unwrap();
             let before = auto_save::game_date(&self.state).unwrap();
             self.state
@@ -520,7 +521,7 @@ mod clear_saves_tests {
         }
     }
 
-    fn assert_listed_and_saved(dir: &std::path::Path, id: &str, before: chrono::NaiveDate) {
+    fn assert_listed_and_saved(dir: &std::path::Path, id: &str, before: Day) {
         let mut reader = SaveManager::init(dir).unwrap();
         assert!(reader
             .load_saves()
@@ -528,10 +529,7 @@ mod clear_saves_tests {
             .iter()
             .any(|entry| entry.id == id));
         let game = reader.load_game(id).unwrap();
-        assert_eq!(
-            game.clock.current_date.date_naive(),
-            before + chrono::Days::new(7)
-        );
+        assert_eq!(game.clock.today(), before.add_days(7));
     }
 
     /// Given an open career and two others, one with the same name,

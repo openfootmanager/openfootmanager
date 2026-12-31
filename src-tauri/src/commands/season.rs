@@ -115,7 +115,7 @@ pub(crate) mod tests {
         advance_to_next_season_internal, get_followed_division_internal,
         get_league_season_awards_internal,
     };
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::{
         Fixture, FixtureCompetition, FixtureStatus, League, MatchResult, StandingEntry,
     };
@@ -235,7 +235,7 @@ pub(crate) mod tests {
             ..Default::default()
         };
         let mut game = Game::new(
-            GameClock::new(Utc.with_ymd_and_hms(2025, 6, 15, 12, 0, 0).unwrap()),
+            GameClock::at(Day::from_ymd(2025, 6, 15).unwrap().noon()),
             manager,
             teams,
             players,

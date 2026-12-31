@@ -20,7 +20,7 @@ mod news_params;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::OnceLock;
 
-use chrono::{Datelike, NaiveDate};
+use domain::date::Day;
 use domain::message::{ActionOption, ActionType, InboxMessage, MessageAction};
 use domain::news::NewsArticle;
 use serde_json::Value;
@@ -376,9 +376,9 @@ fn date_param(key: &str, value: &str) -> String {
     if key != "start" && key != "end" {
         return value.to_string();
     }
-    let day = value.get(..10).unwrap_or(value);
-    match NaiveDate::parse_from_str(day, "%Y-%m-%d") {
-        Ok(date) if day.len() == 10 => {
+    let day = ofm_core::slices::news::article_day(value);
+    match Day::parse_lenient(day) {
+        Some(date) if day.len() == 10 => {
             format!(
                 "{} {} {}",
                 date.day(),
@@ -531,6 +531,21 @@ fn structured_details(params: &Params) -> BTreeMap<String, Value> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// Given a ten-byte day with a space, when shown in mail, then the written day survives.
+    #[test]
+    fn a_ten_byte_date_can_have_a_space_before_the_month() {
+        assert_eq!(
+            date_param("start", "2026- 7-01T00:15:00+03:00"),
+            "1 July 2026"
+        );
+    }
+
+    /// Given an unpadded short date, when shown in mail, then it stays as written.
+    #[test]
+    fn a_short_date_parameter_stays_as_written() {
+        assert_eq!(date_param("end", "2026-7-1"), "2026-7-1");
+    }
 
     /// The cases `backendI18n.ts` wrote, each with the text it made of them.
     const GOLDEN: &str = include_str!("../../../src/utils/backendTextGolden.json");

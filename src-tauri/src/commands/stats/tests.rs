@@ -1,5 +1,5 @@
-use chrono::{TimeZone, Utc};
 use domain::competition_calendar::{CalendarMetadata, DivisionIdentity, SeasonCalendar};
+use domain::date::Day;
 use domain::league::{FixtureCompetition, League, StandingEntry};
 use domain::manager::Manager;
 use domain::player::{Player, PlayerAttributes, PlayerSeasonStats, Position};
@@ -53,7 +53,7 @@ fn make_player(id: &str, team_id: &str, natural_position: Position) -> Player {
 }
 
 fn make_game(players: Vec<Player>) -> Game {
-    let clock = GameClock::new(Utc.with_ymd_and_hms(2025, 7, 1, 0, 0, 0).unwrap());
+    let clock = GameClock::at(Day::from_ymd(2025, 7, 1).unwrap().midnight());
     let mut manager = Manager::new(
         "mgr-1".to_string(),
         "Alex".to_string(),

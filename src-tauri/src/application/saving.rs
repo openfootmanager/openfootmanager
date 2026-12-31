@@ -86,7 +86,7 @@ fn persist_game_under_operation(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::FixtureCompetition;
     use domain::manager::Manager;
     use domain::stats::TeamMatchStatsRecord;
@@ -94,7 +94,7 @@ mod tests {
 
     fn saved_career() -> (tempfile::TempDir, StateManager, SaveManager) {
         let game = Game::new(
-            GameClock::new(Utc.with_ymd_and_hms(2026, 8, 16, 12, 0, 0).unwrap()),
+            GameClock::at(Day::from_ymd(2026, 8, 16).unwrap().noon()),
             Manager::new(
                 "m1".to_string(),
                 "A".to_string(),

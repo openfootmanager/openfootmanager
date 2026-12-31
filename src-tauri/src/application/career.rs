@@ -78,14 +78,14 @@ pub(crate) fn snapshot_career(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::manager::Manager;
     use ofm_core::clock::GameClock;
     use std::sync::mpsc;
     use std::time::Duration;
 
     fn game_managed_by(first_name: &str) -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 7, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2026, 7, 1).unwrap().noon());
         let manager = Manager::new(
             "mgr1".to_string(),
             first_name.to_string(),
