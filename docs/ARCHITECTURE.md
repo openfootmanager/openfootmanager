@@ -215,7 +215,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `get_season_awards` | — | `SeasonAwards` | The season's award races within the followed division (`season_awards::user_division_season_awards`); empty for a manager who has never had a club |
 | `get_saves` | — | `Vec<SaveEntry>` | The save index, read from disk |
 | `get_active_save_id` | — | `Option<String>` | The id of the save the active career writes to, or null |
-| `delete_save` | save_id | `bool` | Delete a save; false when no save has that id. Deleting the active career's save also forgets it as the active save, so the career in memory no longer writes to it |
+| `delete_save` | save_id | `bool` | Delete a save and the copies kept from before it was upgraded; false when no save has that id. Deleting the active career's save also forgets it as the active save, so the career in memory no longer writes to it |
 | `get_session_state` | query (`{}`) | `SessionState` | The slim projection the Home screen and header read (`slices::session::project_session`): clock, manager, his club, season context, board objectives, scouting queues, unread counts and the user's competition with at most 5 fixtures. Unread news leaves out future-dated articles |
 | `list_world_databases` | — | `Vec<WorldDatabaseInfo>` | Scan for available world databases |
 | `start_new_game` | first_name, last_name, dob, nationality, startup_options?, world_source?, competition_definitions_json?, package_ids? | — | Create game, generate or load world |
@@ -230,6 +230,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `save_game` | career_token | — | Persist current game |
 | `load_game` | save_id | — | Load a saved game |
 | `get_unread_save_files` | — | `string[]` | The save files the last listing (`get_saves`) could not read just now, by file name, for the Load Game menu to name beside the careers it lists (#1640) |
+| `get_bytes_kept_from_before_upgrades` | save_id | `number` or null | How many bytes are kept of a career from before it was upgraded, or null when nothing is, or an error when nobody can tell. A delete takes those copies too, and its confirmation says so (#1704) |
 | `exit_to_menu` | — | — | Save and clear active game |
 
 ### Match Commands
@@ -439,7 +440,7 @@ The `/sim-lab` page builds synthetic teams to tune the match engine without a lo
 |---------|-----------|---------|-------------|
 | `get_settings` | — | `AppSettings` | Load settings from disk |
 | `save_settings` | settings | — | Persist settings |
-| `clear_all_saves` | — | `Option<KeptCareer>` | Delete all saves except the open career. Return its save ID and name if its file was kept, otherwise null |
+| `clear_all_saves` | — | `Option<KeptCareer>` | Delete all saves except the open career, each with the copies kept from before it was upgraded. Return its save ID and name if its file was kept, otherwise null |
 | `export_world_database` | export_path | `String` | Export world to JSON |
 | `collect_diagnostics` | — | `ReportPreview` | The report preview: app version, platform and webview, the logs and their redacted sizes. Packs the logs once and holds that snapshot, named by `snapshot_id`, for the export and the upload to send |
 | `export_report_bundle` | snapshot_id, output_path, report_text, include_save | `BundleSummary` | Write the previewed report bundle where the player chose; refuses a snapshot that is no longer held |
