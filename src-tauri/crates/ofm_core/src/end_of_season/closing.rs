@@ -861,6 +861,29 @@ mod tests {
         assert!(table(&game, "eng-2").participant_ids.contains(&"a".into()));
     }
 
+    /// Given an older save in which France, England's partner, was renewed alone and opens in autumn,
+    /// when England's last match is played in March,
+    /// then England closes that day instead of waiting for France's new season to end.
+    #[test]
+    fn a_partner_renewed_before_it_begins_holds_nobody_back() {
+        let mut game = england_after_a_rollover_abroad();
+        let next_winter = Day::from_ymd(2028, 12, 5).unwrap();
+        let mut france = division("eng-2", "FR", 1, SECOND, next_winter);
+        france.season = 2028;
+        game.competitions[1] = france;
+        game.competitions[0].berths.push(domain::league::Berth {
+            target: "eng-2".into(),
+            rule: domain::league::BerthRule::PositionRange { from: 1, to: 1 },
+            fallback_to: None,
+        });
+
+        end_the_day(&mut game, march(7));
+
+        assert_eq!(seasons(&game), [2028, 2028]);
+        let clubs = &table(&game, "eng-1").participant_ids;
+        assert!(FIRST.iter().all(|club| clubs.contains(&club.to_string())));
+    }
+
     /// Given a deciding table without a country linked to France, when France still plays,
     /// then the manager cannot advance until both sides can exchange clubs.
     #[test]
