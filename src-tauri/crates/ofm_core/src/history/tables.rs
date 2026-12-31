@@ -91,7 +91,7 @@ fn roster_of(league: &League) -> HashSet<&str> {
     league_member_ids(league).into_iter().collect()
 }
 
-fn last_match_day(league: &League) -> Option<&str> {
+pub(super) fn last_match_day(league: &League) -> Option<&str> {
     league
         .fixtures
         .iter()

@@ -1,7 +1,9 @@
 //! The last seasons before a career, played by the match engine. Each is played on its own copy of
 //! the world as it was built, by the squads, in the divisions and under the managers of the opening
-//! day: nobody knows the ones of the time. No season reads another.
+//! day: nobody knows the ones of the time. No season reads another, so they can be played side by side.
 
+use super::AuthoredPast;
+use super::season_records::SeasonRecords;
 use crate::career::settle_calendar_from;
 use crate::catchup::is_national_team_competition;
 use crate::clock::GameClock;
@@ -12,6 +14,9 @@ use crate::stable_hash::stable_hash;
 use crate::turn::missed_days::{next_unplayed_day, play_past_season};
 use domain::date::Day;
 use domain::player::{Injury, Player, PlayerMoraleCore, SquadRole};
+use std::panic::resume_unwind;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::thread;
 
 /// How long after 1 July of its year a season can last. A calendar with a match later than that is
 /// one that never ends.
@@ -24,6 +29,51 @@ const ADULT_AGE: i32 = 18;
 
 /// Nobody younger on 1 July plays that season while his club has eleven others.
 const LEAST_PLAYING_AGE: i32 = 16;
+
+/// What the `seasons` seasons before `start_year` leave on `world`, the oldest first. The world itself
+/// is not changed.
+///
+/// They are played on up to `threads` threads, the calling one among them, each thread holding one
+/// copy of the world at a time. The records do not depend on how many there are.
+pub fn play_past_seasons(
+    world: &Game,
+    start_year: i32,
+    seasons: u32,
+    threads: usize,
+) -> Vec<SeasonRecords> {
+    let authored = AuthoredPast::of(world);
+    let next = AtomicU32::new(1);
+    let play_what_is_left = || {
+        let mut played = Vec::new();
+        loop {
+            let years_back = next.fetch_add(1, Ordering::Relaxed);
+            if years_back > seasons {
+                return played;
+            }
+            let year = start_year - years_back as i32;
+            let copy = play_on_a_copy(world, year);
+            played.push(SeasonRecords::of(copy, world, year as u32, &authored));
+        }
+    };
+    let mut played = thread::scope(|scope| {
+        // A thread the system refuses is one fewer: the others play its seasons.
+        let helpers: Vec<_> = (1..threads.min(seasons as usize))
+            .filter_map(|number| {
+                thread::Builder::new()
+                    .name(format!("past-season-{number}"))
+                    .spawn_scoped(scope, &play_what_is_left)
+                    .ok()
+            })
+            .collect();
+        let mut played = play_what_is_left();
+        for helper in helpers {
+            played.extend(helper.join().unwrap_or_else(|panic| resume_unwind(panic)));
+        }
+        played
+    });
+    played.sort_by_key(|records| records.season);
+    played
+}
 
 /// A copy of `world` that has played its season of `year`: every match of its leagues and cups. The
 /// cups have the clubs they open the career with.
@@ -100,7 +150,7 @@ fn hold_back_the_young(player: &mut Player, year: i32) {
 
 #[cfg(test)]
 mod tests {
-    use super::play_on_a_copy;
+    use super::{play_on_a_copy, play_past_seasons};
     use crate::career::StartPhase;
     use crate::competition_completion::verify_completed_edition;
     use crate::game::Game;
@@ -154,6 +204,21 @@ mod tests {
             }
         }
         assert!(everything_in(&world) == before, "the world has changed");
+    }
+
+    /// Given the three seasons before a career
+    /// When they are played one after another, and on three threads
+    /// Then both leave the same records, the oldest season first
+    #[test]
+    fn three_seasons_are_the_same_on_one_thread_and_on_three() {
+        let world = world();
+
+        let in_a_row = play_past_seasons(&world, START_YEAR, 3, 1);
+        let side_by_side = play_past_seasons(&world, START_YEAR, 3, 3);
+
+        let seasons: Vec<u32> = in_a_row.iter().map(|records| records.season).collect();
+        assert_eq!(seasons, [2030, 2031, 2032]);
+        assert!(side_by_side == in_a_row);
     }
 
     /// Who a player is, where he plays and how good he is.

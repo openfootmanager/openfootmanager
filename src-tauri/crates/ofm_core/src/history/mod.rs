@@ -8,11 +8,13 @@ mod managers;
 mod played;
 mod reopened;
 mod rivalries;
+mod season_records;
 mod tables;
 
 pub(crate) use managers::credit_managers_with_the_past;
-pub use played::play_on_a_copy;
+pub use played::{play_on_a_copy, play_past_seasons};
 pub(crate) use reopened::forget_seasons_still_open;
+pub use season_records::SeasonRecords;
 
 use crate::game::Game;
 use crate::season_awards::{SeasonAwards, compute_season_awards};

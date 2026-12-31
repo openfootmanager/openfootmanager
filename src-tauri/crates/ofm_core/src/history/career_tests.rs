@@ -19,14 +19,20 @@ use serde_json::Value;
 
 pub(super) const START_YEAR: i32 = 2033;
 
-/// Twenty clubs: England's and Brazil's two divisions, and Argentina's split season.
+/// Twenty clubs: a league of eight in England and in Brazil, and one of four in Argentina, whose
+/// season is split in two halves.
 pub(super) fn small_world() -> WorldData {
+    small_world_of(4)
+}
+
+/// The same leagues, with `clubs` clubs in Argentina's and twice as many in the others.
+pub(super) fn small_world_of(clubs: usize) -> WorldData {
     let sources = DefinitionSources::embedded_only();
     let mut config = WorldGenConfig::standard_from(&sources);
     config
         .nations
         .retain(|nation| matches!(nation.code.as_str(), "ENG" | "BR" | "AR"));
-    config.clubs_per_division = 4;
+    config.clubs_per_division = clubs;
     config.opening_year = Some(START_YEAR as u32);
     generate_world_data_seeded_with(5, &config, &sources)
 }
