@@ -258,6 +258,68 @@ mod tests {
         assert!(list.careers.is_empty());
     }
 
+    // Keep the actual database and rollback journal at the point SQLite has
+    // spilled uncommitted pages. Closing the connection would undo the write.
+    fn interrupt_save(file: &Path) -> PathBuf {
+        let journal = file.with_extension("db-journal");
+        let before = std::fs::read(file).unwrap();
+        let writer = db::game_database::GameDatabase::open(file).unwrap();
+        writer
+            .conn()
+            .execute_batch(
+                "PRAGMA journal_mode = DELETE;
+                 PRAGMA synchronous = FULL;
+                 PRAGMA cache_size = 1;
+                 BEGIN IMMEDIATE;
+                 UPDATE game_meta SET last_played_at = 'unfinished';
+                 CREATE TABLE unfinished (data BLOB);
+                 INSERT INTO unfinished VALUES (zeroblob(262144));",
+            )
+            .unwrap();
+        let pages = std::fs::read(file).unwrap();
+        let rollback = std::fs::read(&journal).unwrap();
+        assert!(pages != before, "SQLite spilled no pages");
+        assert!(rollback.starts_with(HOT_JOURNAL));
+        writer.conn().execute_batch("ROLLBACK").unwrap();
+        drop(writer);
+        std::fs::write(file, pages).unwrap();
+        std::fs::write(&journal, rollback).unwrap();
+        journal
+    }
+
+    fn copy_back_and_check_play_time(machine: &Machine, id: &str) {
+        let stable = machine.folders(ReleaseChannel::Stable);
+        let mut saves = machine.saves(ReleaseChannel::Stable);
+        let report = copy_other_channel_saves_internal(&stable, &mut saves).unwrap();
+        assert_eq!(report.copied.len(), 1, "{:?}", report.failed);
+        let reader = machine.saves(ReleaseChannel::Stable);
+        let file = reader.save_db_path(id).unwrap();
+        let copy = db::game_database::GameDatabase::open(&file).unwrap();
+        let played: String = copy
+            .conn()
+            .query_row("SELECT last_played_at FROM game_meta", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(played, LATER);
+    }
+
+    /// Given a stable save interrupted after spilling pages, when it is cleared
+    /// and copied back, then the nightly progress survives the first opening.
+    #[test]
+    fn clearing_a_crashed_save_then_copying_it_back_keeps_the_nightly_progress() {
+        let machine = Machine::new();
+        let id = played_on_in_the_nightly(&machine);
+        let stable = machine.folders(ReleaseChannel::Stable);
+        let mut saves = machine.saves(ReleaseChannel::Stable);
+        let file = saves.save_db_path(&id).unwrap();
+        let journal = interrupt_save(&file);
+
+        clear_all_saves_internal(&StateManager::new(), &mut saves, &stable).unwrap();
+
+        assert!(!file.exists());
+        assert!(!journal.exists());
+        copy_back_and_check_play_time(&machine, &id);
+    }
+
     fn listed_ids(manager: &mut SaveManager) -> Vec<String> {
         manager
             .load_saves()

@@ -787,6 +787,14 @@ fn roll_back_on_a_copy(
     Ok(staging)
 }
 
+/// Nothing at all at `path`, not even a broken link. Anything else there, or an error asking,
+/// is something.
+pub(crate) fn is_absent(path: &Path) -> bool {
+    matches!(std::fs::symlink_metadata(path), Err(error) if error.kind() == std::io::ErrorKind::NotFound)
+}
+
+pub(crate) const SQLITE_SIDECARS: [&str; 3] = ["-journal", "-wal", "-shm"];
+
 /// [`put_in_place`], then drop the staging name.
 fn publish_without_replacing(staging: &Path, destination: &Path) -> std::io::Result<bool> {
     let published = put_in_place(staging, destination);

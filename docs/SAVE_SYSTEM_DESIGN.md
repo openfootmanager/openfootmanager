@@ -80,6 +80,10 @@ only throwaway copies and call nothing.
 - **Deleting the career** deletes its copies once the career's own file is gone. The confirmation
   says so first, with their size (`get_bytes_kept_from_before_upgrades`), and waits for it before it
   lets the player confirm. A career deleted in 0.2.0 leaves its copy behind.
+  After removing the database, the game checks that it is still absent before removing each
+  SQLite file beside it (`-journal`, `-wal`, `-shm`). A career saved again before the index
+  update finishes keeps its copies. Another window of the same build could still save that
+  career between the last check and the removal of a file.
 
 **Clear All Saves** (#1721) reads the current index and tries each listed career once. It keeps
 the career open in this window and its copies. It leaves unread files for Load Game to try again
