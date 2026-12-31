@@ -168,10 +168,14 @@ fn finish_world_cup_cycle(game: &mut Game) -> WorldCupCycle {
     // cycle's editions instead of regenerating them, and stage new ones when the
     // calendar says so. A full qualifying campaign spans two seasons, so an
     // in-progress campaign (its cup still ahead) survives the intermediate
-    // rollover and is re-anchored below.
+    // rollover and is re-anchored below. So do finals another country's season end staged this
+    // year that are still to be played: they are not drawn again.
     let kickoff_year = kickoff.year().max(0) as u32;
+    let today = game.clock.today().to_iso();
     game.competitions.retain(|competition| {
-        if !crate::world_cup::is_world_cup_competition(competition) {
+        if !crate::world_cup::is_world_cup_competition(competition)
+            || crate::world_cup::finals_are_still_to_play(competition, &today)
+        {
             return true;
         }
         (crate::world_cup::is_world_cup_qualifying(competition)
@@ -397,7 +401,7 @@ pub(super) fn notify_user_division_change(
     // The renewed edition's own label: a delayed edition renews to the calendar year, which is not
     // always last season plus one.
     let renewed_season = new_division.season;
-    let msg_id = format!("{kind}_{renewed_season}");
+    let msg_id = super::season_letter::letter_id(game, kind, renewed_season, &new_division.id);
     if crate::inbox::already_emitted(game, &msg_id) {
         return;
     }
@@ -1284,6 +1288,32 @@ mod tests {
             serde_json::to_value(&record.standings).unwrap(),
             final_table
         );
+    }
+
+    /// Given World Cup finals drawn at a season end in February, for the summer
+    /// When a season ends in another country in April
+    /// Then the same finals stand: they are not drawn again.
+    #[test]
+    fn a_world_cup_still_to_be_played_survives_a_second_rollover() {
+        let mut game = calendar_game(at(2034, 2, 23));
+        regenerate_with_a_league(&mut game, at(2034, 2, 23));
+        let finals = |game: &mut Game| {
+            let is_cup = |c: &&mut League| crate::world_cup::is_world_cup_competition(c);
+            let mut cups: Vec<_> = game.competitions.iter_mut().filter(is_cup).collect();
+            assert_eq!(cups.len(), 1);
+            std::mem::take(&mut cups[0].name)
+        };
+        assert!(!finals(&mut game).is_empty());
+
+        game.clock.current_date = at(2034, 4, 18);
+        regenerate_competitions_for_new_season(&mut game, 2035, at(2034, 5, 16));
+
+        assert_eq!(finals(&mut game), "", "the finals were drawn again");
+    }
+
+    fn regenerate_with_a_league(game: &mut Game, now: DateTime<Utc>) {
+        add_division(game, "retained", "south-america", at(2034, 9, 1));
+        regenerate_competitions_for_new_season(game, 2035, now + Duration::days(28));
     }
 
     /// Given a finished division regenerated at the rollover whose new first round falls on the

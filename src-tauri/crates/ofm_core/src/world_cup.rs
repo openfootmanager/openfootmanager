@@ -90,6 +90,14 @@ pub(crate) fn is_world_cup_finals(cup: &League) -> bool {
     is_world_cup_competition(cup) && !is_world_cup_qualifying(cup) && !is_world_cup_playoff(cup)
 }
 
+/// Whether `cup` is World Cup finals with a match still to come on `today` or later.
+pub(crate) fn finals_are_still_to_play(cup: &League, today: &str) -> bool {
+    is_world_cup_finals(cup)
+        && cup.fixtures.iter().any(|fixture| {
+            fixture.status == FixtureStatus::Scheduled && fixture.date.as_str() >= today
+        })
+}
+
 /// The finals' planned last day, including knockout rounds not yet drawn. Actual round dates
 /// take precedence as they appear, so postponements update the reservation.
 pub(crate) fn finals_period(cup: &League) -> Option<(Day, Day)> {

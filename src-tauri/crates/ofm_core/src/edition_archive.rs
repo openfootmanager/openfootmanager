@@ -42,6 +42,17 @@ pub fn archive_completed_edition(
     Ok(ArchiveOutcome::Archived)
 }
 
+/// The last archived edition of `competition_id`.
+pub(crate) fn latest_edition<'a>(
+    archive: &'a [CompletedEdition],
+    competition_id: &str,
+) -> Option<&'a CompletedEdition> {
+    archive
+        .iter()
+        .filter(|edition| edition.competition_id == competition_id)
+        .max_by_key(|edition| edition.season)
+}
+
 /// The champion of the most recent archived edition of `competition_id` earlier than `season`.
 pub(crate) fn champion_of_latest_edition_before<'a>(
     archive: &'a [CompletedEdition],

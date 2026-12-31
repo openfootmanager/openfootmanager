@@ -45,6 +45,8 @@ pub struct WorldYear {
     pub rollover_before_on: Option<String>,
     /// The season those rows carry.
     pub last_rollover_season: Option<u32>,
+    /// The season of the season end before that one.
+    pub rollover_before_season: Option<u32>,
     /// Whether the record has been started. Without it, every season end runs the yearly work.
     pub known: bool,
 }
@@ -89,8 +91,16 @@ pub(super) fn note_rollover(game: &mut Game, season: u32) {
     let year = &mut game.world_year;
     year.rollover_before_on = before;
     year.last_rollover_on = Some(today);
+    year.rollover_before_season = year.last_rollover_season;
     year.last_rollover_season = Some(season);
     year.known = true;
+}
+
+/// Whether the last season end finished a season with the label of the one before it. Brazil's 2029
+/// ends in December and England's in May, so a manager who moves between them ends 2029 twice.
+pub(super) fn season_label_came_twice(game: &Game) -> bool {
+    let year = &game.world_year;
+    year.last_rollover_season.is_some() && year.last_rollover_season == year.rollover_before_season
 }
 
 /// The world's yearly work: the one place it happens, on `date`, under `season`.
@@ -299,6 +309,7 @@ pub fn backfill_world_year(game: &mut Game) {
         season,
         rollover_before_on: last_rows.and_then(|row| row.season_began_on.clone()),
         last_rollover_season: last_rows.map(|row| row.season),
+        rollover_before_season: None,
         last_rollover_on: last_run,
         known: true,
     };
@@ -414,6 +425,7 @@ mod tests {
             last_rollover_on: Some("2027-04-18".into()),
             rollover_before_on: None,
             last_rollover_season: Some(2026),
+            rollover_before_season: None,
             known: true,
         };
         game

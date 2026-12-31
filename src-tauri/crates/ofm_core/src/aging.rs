@@ -5,7 +5,7 @@ use crate::end_of_season::{
 };
 use crate::game::Game;
 use chrono::NaiveDate;
-use domain::league::{FixtureStatus, League};
+use domain::league::League;
 use domain::player::{Player, PlayerMovementEntry, PlayerMovementKind};
 use domain::team::Team;
 use std::collections::HashSet;
@@ -313,15 +313,11 @@ pub(crate) fn hold_put_off_reviews(game: &mut Game, current_date: NaiveDate, at:
 
 /// The players in a squad for World Cup finals with matches still to come.
 fn players_at_a_world_cup(game: &Game) -> HashSet<String> {
-    let to_come = |cup: &League| {
-        cup.fixtures
-            .iter()
-            .any(|fixture| fixture.status == FixtureStatus::Scheduled)
-    };
+    let today = game.clock.today().to_iso();
     let nations: HashSet<&str> = game
         .competitions
         .iter()
-        .filter(|cup| crate::world_cup::is_world_cup_finals(cup) && to_come(cup))
+        .filter(|cup| crate::world_cup::finals_are_still_to_play(cup, &today))
         .flat_map(|cup| &cup.participant_ids)
         .map(String::as_str)
         .collect();
@@ -797,7 +793,7 @@ mod tests {
             "World Cup",
             2027,
             &["nt".into(), "other".into()],
-            game.clock.get_date(),
+            domain::date::Day::from_ymd(2027, 6, 12).unwrap().midnight(),
         );
         cup.id = "world-cup-2027".to_string();
         cup.kind = domain::league::CompetitionType::InternationalNation;

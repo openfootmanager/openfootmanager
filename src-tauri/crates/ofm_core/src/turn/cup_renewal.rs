@@ -8,43 +8,58 @@
 //! four weeks from starting. Until then the finished bracket stays where the player can see who
 //! won; renewing on the day of the final would replace it with the next edition at once.
 //!
-//! Only domestic and regional cups: their entrants never change at the rollover. A continental
-//! competition's field is worked out from the whole season's domestic results, and a league
-//! needs its whole pyramid finished before it can renew, so both wait for the rollover.
+//! A domestic or regional cup keeps its entrants. A continental cup's field comes from the domestic
+//! results of several countries. The rollover fills it when all of them have finished their season
+//! by then; when one is still playing, or the cup itself is, it is filled here from the last season
+//! each has finished. A league needs its whole pyramid finished, so it is renewed elsewhere
+//! (`end_of_season::closing`).
 
 use domain::date::{Day, Moment};
 use domain::league::{CompetitionFormat, CompetitionScope, CompetitionType, League};
 use log::{debug, warn};
 
 use crate::edition_archive::archive_completed_edition;
-use crate::end_of_season::{is_cup_edition_finished, season_calendar::next_edition};
+use crate::end_of_season::{
+    field_from_last_finished, is_cup_edition_finished, season_calendar::next_edition,
+};
 use crate::game::Game;
 
 /// The shared break the rollover keeps between editions, in days.
 const BREAK_BETWEEN_EDITIONS_DAYS: i64 = 28;
 
-fn is_renewable_cup(competition: &League) -> bool {
+pub(crate) fn is_continental_cup(competition: &League) -> bool {
+    competition.kind == CompetitionType::ContinentalClub
+        && competition.scope == CompetitionScope::Continental
+}
+
+fn is_domestic_cup(competition: &League) -> bool {
     competition.kind == CompetitionType::Cup
         && matches!(
             competition.scope,
             CompetitionScope::Domestic | CompetitionScope::Regional
         )
+}
+
+/// Whether the day loop renews this cup once its edition has finished. A cup with no configured
+/// start (month 0), or with nothing drawn yet, is left to the rollover.
+pub(crate) fn is_renewed_by_the_day(competition: &League) -> bool {
+    (is_domestic_cup(competition) || is_continental_cup(competition))
         && matches!(
             competition.rules.format,
             CompetitionFormat::Knockout | CompetitionFormat::GroupAndKnockout
         )
         && !competition.fixtures.is_empty()
+        && competition.season_start_month != 0
 }
 
-/// Whether the cup's next edition is due to start within the shared break. A cup with no configured
-/// start (month 0) is left to the rollover.
+/// Whether the cup's next edition is due to start within the shared break.
 fn next_edition_is_near(
     cup: &League,
     clock: &crate::clock::GameClock,
     today_start: Moment,
     earliest_start: Moment,
 ) -> bool {
-    cup.season_start_month != 0 && next_edition(cup, clock, today_start).start <= earliest_start
+    next_edition(cup, clock, today_start).start <= earliest_start
 }
 
 /// Archives and renews every cup whose edition finished and whose next edition is near, and returns how many it renewed. A cup
@@ -61,7 +76,7 @@ pub(crate) fn renew_finished_cups(game: &mut Game, today: &str) -> usize {
     let mut renewed = 0;
     for index in 0..game.competitions.len() {
         let cup = &game.competitions[index];
-        if !is_renewable_cup(cup)
+        if !is_renewed_by_the_day(cup)
             || !is_cup_edition_finished(cup)
             || !next_edition_is_near(cup, &game.clock, today_start, earliest_start)
         {
@@ -75,7 +90,13 @@ pub(crate) fn renew_finished_cups(game: &mut Game, today: &str) -> usize {
             continue;
         }
         let edition = next_edition(cup, &game.clock, earliest_start);
+        let next_field = is_continental_cup(cup)
+            .then(|| field_from_last_finished(game, cup))
+            .filter(|field| field.len() >= 2);
         let cup = &mut game.competitions[index];
+        if let Some(field) = next_field {
+            cup.participant_ids = field;
+        }
         debug!(
             "[cup-renewal] {} season {} finished on {today}; renewing as season {}",
             cup.id, cup.season, edition.season
@@ -244,17 +265,86 @@ mod tests {
         );
     }
 
-    /// Given a finished continental competition and a finished World Cup, When the day ends,
-    /// Then neither is renewed: their fields come from the rollover.
+    /// A top division of the 2034 season with a match still to play, led by the last of `clubs`.
+    fn division_in_play(id: &str, clubs: &[String]) -> League {
+        let start = Day::from_ymd(2034, 9, 1).unwrap().midnight();
+        let mut league = crate::schedule::generate_league(id, 2034, clubs, start);
+        league.id = id.into();
+        league.country_id = Some(id.into());
+        league.region_id = Some("everywhere".into());
+        league.scope = CompetitionScope::Domestic;
+        league.standings = table_led_by(clubs.iter().rev());
+        league
+    }
+
+    fn table_led_by<'a>(
+        clubs: impl Iterator<Item = &'a String>,
+    ) -> Vec<domain::league::StandingEntry> {
+        clubs
+            .zip((0..30).rev())
+            .map(|(id, points)| {
+                let mut row = domain::league::StandingEntry::new(id.clone());
+                row.points = points;
+                row.played = 10;
+                row
+            })
+            .collect()
+    }
+
+    fn six_clubs(country: &str) -> Vec<String> {
+        (1..=6).map(|n| format!("{country}-{n}")).collect()
+    }
+
+    /// Given a finished continental cup four weeks from opening, fed by a country in the middle of
+    ///       a season and by one whose season has just ended
+    /// When the day ends
+    /// Then the first sends the top four of its last finished season, the second those of the one
+    ///      that has ended.
     #[test]
-    fn continental_and_international_competitions_are_left_to_the_rollover() {
+    fn a_continental_cup_is_filled_from_final_tables() {
         let mut continental = september_cup();
         continental.kind = CompetitionType::ContinentalClub;
         continental.scope = CompetitionScope::Continental;
+        continental.required_region_ids = vec!["everywhere".into()];
+        let (playing, ended) = (six_clubs("br"), six_clubs("eng"));
+        let in_play = division_in_play("br", &playing);
+        let mut finished = division_in_play("eng", &ended);
+        for fixture in &mut finished.fixtures {
+            fixture.status = FixtureStatus::Completed;
+        }
+        let mut game = game_with(vec![continental, in_play, finished]);
+        game.edition_archive
+            .push(domain::edition_archive::CompletedEdition {
+                competition_id: "br".into(),
+                season: 2033,
+                completed_on: "2033-12-05".into(),
+                champion_id: "br-1".into(),
+                participant_ids: playing.clone(),
+                standings: table_led_by(playing.iter()),
+                groups: vec![],
+                knockout_rounds: vec![],
+                fixtures: vec![],
+            });
+
+        assert_eq!(renew_finished_cups(&mut game, "2034-08-10"), 1);
+
+        let cup = &game.competitions[0];
+        let mut field = cup.participant_ids.clone();
+        field.sort();
+        let expected = [
+            "br-1", "br-2", "br-3", "br-4", "eng-3", "eng-4", "eng-5", "eng-6",
+        ];
+        assert_eq!(field, expected);
+        assert_eq!((cup.season, cup.fixtures.is_empty()), (2034, false));
+    }
+
+    /// Given a finished World Cup, When the day ends, Then it is not renewed: the rollover stages it.
+    #[test]
+    fn a_world_cup_is_left_to_the_rollover() {
         let mut world_cup = september_cup();
         world_cup.kind = CompetitionType::InternationalNation;
         world_cup.scope = CompetitionScope::International;
-        let mut game = game_with(vec![continental, world_cup]);
+        let mut game = game_with(vec![world_cup]);
 
         assert_eq!(renew_finished_cups(&mut game, "2034-08-10"), 0);
         assert!(game.edition_archive.is_empty());

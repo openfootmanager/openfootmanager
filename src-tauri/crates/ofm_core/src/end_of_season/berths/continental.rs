@@ -8,12 +8,83 @@
 //! exercise it through the public re-exports rather than against its internals.
 
 use super::division_order;
+use crate::end_of_season::is_league_season_ended;
 use crate::game::Game;
-use domain::league::{Berth, BerthRule, CompetitionScope, CompetitionType, League};
+use domain::league::{Berth, BerthRule, CompetitionScope, CompetitionType, League, StandingEntry};
 
 /// Domestic league finishes that earn a continental berth — the top N of each
 /// first division. Cup winners qualify on top of these.
 const CONTINENTAL_LEAGUE_SLOTS: usize = 4;
+
+/// Which tables and brackets award the places.
+#[derive(Debug, Clone, Copy)]
+enum Results {
+    /// The live ones: a season end has just finished them.
+    SeasonEnding,
+    /// Each competition's last finished ones, on a day when some are in the middle of a season.
+    LastFinished,
+}
+
+impl Results {
+    fn final_table(self, game: &Game, league: &League) -> Vec<StandingEntry> {
+        match self {
+            Self::LastFinished if !is_league_season_ended(league) => {
+                crate::edition_archive::latest_edition(&game.edition_archive, &league.id)
+                    .map(|edition| edition.standings.clone())
+                    .unwrap_or_default()
+            }
+            Self::SeasonEnding | Self::LastFinished => league.sorted_standings(),
+        }
+    }
+
+    fn cup_winner(self, game: &Game, cup: &League) -> Option<String> {
+        match self {
+            Self::SeasonEnding => cup_champion(game, cup),
+            Self::LastFinished => crate::world_cup::world_cup_champion(cup)
+                .or_else(|| last_archived_champion(game, cup)),
+        }
+    }
+}
+
+fn last_archived_champion(game: &Game, cup: &League) -> Option<String> {
+    crate::edition_archive::champion_of_latest_edition_before(
+        &game.edition_archive,
+        &cup.id,
+        cup.season,
+    )
+    .map(str::to_string)
+}
+
+/// The next field of the continental `cup` on a day between season ends, from the last season each
+/// of its feeders finished. A country that has not finished one yet sends nobody by its results.
+pub(crate) fn field_from_last_finished(game: &Game, cup: &League) -> Vec<String> {
+    continental_fields(game, Results::LastFinished)
+        .remove(&cup.id)
+        .unwrap_or_else(|| inferred_field(game, cup, Results::LastFinished))
+}
+
+/// The competitions whose results decide who plays in the continental `cup`.
+pub(crate) fn feeders<'a>(game: &'a Game, cup: &League) -> Vec<&'a League> {
+    let by_berth = competition_has_incoming_berths(game, &cup.id);
+    let regions = feeder_regions(game, cup);
+    let feeds = |source: &League| {
+        if by_berth {
+            source.berths.iter().any(|berth| {
+                berth.target == cup.id || berth.fallback_to.as_deref() == Some(cup.id.as_str())
+            })
+        } else {
+            source.scope == CompetitionScope::Domestic
+                && source
+                    .region_id
+                    .as_deref()
+                    .is_some_and(|region| regions.contains(region))
+        }
+    };
+    game.competitions
+        .iter()
+        .filter(|source| feeds(source))
+        .collect()
+}
 
 /// The competition's declared regions, or — if it declares none — every region
 /// present in the domestic competition set.
@@ -39,6 +110,10 @@ fn feeder_regions(game: &Game, competition: &League) -> std::collections::HashSe
 /// the field being frozen at world creation. Read from final standings, so call
 /// it before regeneration resets them.
 pub fn continental_qualified_entrants(game: &Game, competition: &League) -> Vec<String> {
+    inferred_field(game, competition, Results::SeasonEnding)
+}
+
+fn inferred_field(game: &Game, competition: &League, results: Results) -> Vec<String> {
     use std::collections::{BTreeMap, HashSet};
 
     let feeder_regions = feeder_regions(game, competition);
@@ -66,8 +141,8 @@ pub fn continental_qualified_entrants(game: &Game, competition: &League) -> Vec<
         first_division.entry(country).or_insert(competition);
     }
     for league in first_division.values() {
-        for entry in league
-            .sorted_standings()
+        for entry in results
+            .final_table(game, league)
             .into_iter()
             .take(CONTINENTAL_LEAGUE_SLOTS)
         {
@@ -85,7 +160,7 @@ pub fn continental_qualified_entrants(game: &Game, competition: &League) -> Vec<
         {
             continue;
         }
-        if let Some(winner) = cup_champion(game, competition)
+        if let Some(winner) = results.cup_winner(game, competition)
             && seen.insert(winner.clone())
         {
             qualified.push(winner);
@@ -125,12 +200,7 @@ pub(crate) fn cup_champion(game: &Game, cup: &League) -> Option<String> {
         if cup.season <= settling {
             return None;
         }
-        crate::edition_archive::champion_of_latest_edition_before(
-            &game.edition_archive,
-            &cup.id,
-            cup.season,
-        )
-        .map(str::to_string)
+        last_archived_champion(game, cup)
     })
 }
 
@@ -161,14 +231,19 @@ pub(super) fn position_range<T>(
 
 /// Teams a single berth rule selects from a competition's finished results.
 /// `PlayoffWinner` is scheduled and resolved separately (Phase C.3b).
-fn evaluate_berth_rule(game: &Game, source: &League, rule: &BerthRule) -> Vec<String> {
+fn evaluate_berth_rule(
+    game: &Game,
+    source: &League,
+    rule: &BerthRule,
+    results: Results,
+) -> Vec<String> {
     match rule {
         BerthRule::PositionRange { from, to } => {
-            position_range(source.sorted_standings().into_iter(), *from, *to)
+            position_range(results.final_table(game, source).into_iter(), *from, *to)
                 .map(|entry| entry.team_id)
                 .collect()
         }
-        BerthRule::CupWinner => cup_champion(game, source).into_iter().collect(),
+        BerthRule::CupWinner => results.cup_winner(game, source).into_iter().collect(),
         BerthRule::PlayoffWinner { .. } => Vec::new(),
     }
 }
@@ -179,7 +254,7 @@ fn berth_winners(game: &Game, source: &League, target_id: &str) -> Vec<String> {
         .berths
         .iter()
         .filter(|berth| berth.target == target_id)
-        .flat_map(|berth| evaluate_berth_rule(game, source, &berth.rule))
+        .flat_map(|berth| evaluate_berth_rule(game, source, &berth.rule, Results::SeasonEnding))
         .collect()
 }
 
@@ -307,6 +382,13 @@ where
 /// Returns `target_id -> field`; targets without incoming berths are absent
 /// (the caller keeps the inferred path for those).
 pub fn resolve_continental_fields(game: &Game) -> std::collections::HashMap<String, Vec<String>> {
+    continental_fields(game, Results::SeasonEnding)
+}
+
+fn continental_fields(
+    game: &Game,
+    results: Results,
+) -> std::collections::HashMap<String, Vec<String>> {
     resolve_berth_fields(
         &game.competitions,
         &division_order(&game.competitions),
@@ -316,7 +398,7 @@ pub fn resolve_continental_fields(game: &Game) -> std::collections::HashMap<Stri
             fill_from: Some(game),
             follow_fallback: true,
         },
-        |_, source, rule| evaluate_berth_rule(game, source, rule),
+        |_, source, rule| evaluate_berth_rule(game, source, rule, results),
     )
 }
 

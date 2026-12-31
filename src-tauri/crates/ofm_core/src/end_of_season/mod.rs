@@ -32,11 +32,11 @@ pub use world_year::{
 
 mod berths;
 pub(crate) mod season_calendar;
-pub(crate) use berths::table_zones;
 pub use berths::{
     berth_qualified_entrants, competition_has_incoming_berths, continental_qualified_entrants,
     resolve_continental_fields,
 };
+pub(crate) use berths::{field_from_last_finished, table_zones};
 
 /// The league fixtures a season of `team_count` clubs over `legs` legs holds: every club meets
 /// every other once per leg. Odd-sized leagues reach the same total via byes.
@@ -481,7 +481,7 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     }
 
     season_letter::send_board_letters(game, &report, &prizes);
-    season_letter::send_schedule(game, next_season, shows_a_league, report.last_fixture_date);
+    season_letter::send_schedule(game, next_season, &report);
     crate::season_context::refresh_game_context(game);
 
     season_report::summary_for_user(report.summary, shows_a_league)
@@ -681,6 +681,29 @@ mod tests {
                 .any(|id| id.starts_with("squad_below_floor_user_"))
         );
         assert!(messages.ends_with(&["season_payout_2026", "season_end_2026", "new_season_2027"]));
+    }
+
+    /// Given a manager whose season end in another country finished a season labelled 2026 too,
+    /// when the season rolls over, then the three letters come again, under ids of their own.
+    #[test]
+    fn a_second_season_with_the_same_label_still_brings_its_letters() {
+        let mut game = final_weekend();
+        let sent = ["season_payout_2026", "season_end_2026", "new_season_2027"];
+        game.emitted_events.extend(sent.map(str::to_string));
+        game.world_year.last_rollover_season = Some(2026);
+        let league = game.competitions[0].id.clone();
+
+        process_end_of_season(&mut game);
+
+        let received: Vec<&str> = game
+            .messages
+            .iter()
+            .map(|message| message.id.as_str())
+            .collect();
+        for letter in sent {
+            let id = format!("{letter}_{league}");
+            assert!(received.contains(&id.as_str()), "{id}");
+        }
     }
 
     /// Given the screens show a complete season, when the season rolls over,

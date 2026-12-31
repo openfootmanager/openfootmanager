@@ -15,6 +15,7 @@ use super::{
     season_has_started, season_tables, split_table_ids,
 };
 use crate::game::Game;
+use crate::turn::cup_renewal::{is_continental_cup, is_renewed_by_the_day};
 use crate::world::ladder::is_ladder_table;
 
 /// The competitions a rollover now settles and renews. Every step of the rollover asks this one
@@ -25,6 +26,7 @@ pub(super) fn closing_at_rollover(game: &Game) -> HashSet<String> {
         .iter()
         .filter(|competition| is_regenerated_at_rollover(competition))
         .filter(|competition| !countries.keep_waiting(competition))
+        .filter(|competition| !countries.are_filling(game, competition))
         .map(|competition| competition.id.clone())
         .collect()
 }
@@ -91,6 +93,16 @@ impl Countries {
         is_ladder_table(table)
             && self.playing.contains(country_key(table))
             && !self.overlapping_halves.contains(&table.id)
+    }
+
+    /// Whether a continental cup's next field still depends on a country that is playing. The day
+    /// loop renews the cup four weeks before it opens, from the final tables there are by then.
+    fn are_filling(&self, game: &Game, cup: &League) -> bool {
+        is_continental_cup(cup)
+            && is_renewed_by_the_day(cup)
+            && berths::feeders(game, cup)
+                .iter()
+                .any(|feeder| self.playing.contains(country_key(feeder)))
     }
 }
 
@@ -537,6 +549,35 @@ mod tests {
             .map(|post| post.club_id.clone())
             .collect();
         assert_eq!(paid, hosts);
+    }
+
+    /// Given a finished continental cup fed by England
+    /// When a season ends abroad with England still playing, and when England has finished
+    /// Then the cup is left to the day loop in the first case, and has its next field that day in
+    ///      the second.
+    #[test]
+    fn a_continental_cup_renews_at_the_rollover_when_every_feeder_has_finished() {
+        let mut cup = crate::competition_test_support::cup(8);
+        cup.kind = domain::league::CompetitionType::ContinentalClub;
+        cup.scope = domain::league::CompetitionScope::Continental;
+        cup.required_region_ids = vec!["europe".into()];
+        cup.season_start_month = 10;
+        let mut game = england_after_a_rollover_abroad();
+        for league in &mut game.competitions[..2] {
+            league.region_id = Some("europe".into());
+        }
+        let id = cup.id.clone();
+        game.competitions.push(cup);
+        let mut closes_on = |day: Day| {
+            for league in &mut game.competitions {
+                play_until(league, day);
+            }
+            game.clock.current_date = day.noon().into();
+            closing_at_rollover(&game).contains(&id)
+        };
+
+        assert!(!closes_on(march(8)));
+        assert!(closes_on(march(14)));
     }
 
     /// The two halves of a year between the same clubs. The opening half ended on 22 February; the
