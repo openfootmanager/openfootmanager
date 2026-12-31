@@ -9,7 +9,7 @@ export type ShowMissedDays = (progress: MissedDaysProgress | null) => void;
 
 interface MissedDaysBarProps {
   ref?: Ref<ShowMissedDays>;
-  /** What is being played, translated: it names the bar, and is written above it. */
+  /** What is being played, translated: it names the bar, is written above it and is announced. */
   label: string;
   className?: string;
 }
@@ -29,26 +29,34 @@ export default function MissedDaysBar({ ref, label, className = "" }: MissedDays
   // Null until the backend plays a day the career missed, which for most careers is never.
   const [progress, setProgress] = useState<MissedDaysProgress | null>(null);
   useImperativeHandle(ref, () => setProgress, []);
-  if (!progress) return null;
 
   return (
-    // The same function each time, so React calls it as the bar appears and not for each day.
-    <div ref={bringIntoView} className={`flex flex-col gap-1.5 ${className}`}>
-      <div className="flex justify-between gap-3 text-body">
-        <span className="text-fg">{label}</span>
-        <span className="shrink-0 tabular-nums text-fg-muted">
-          {t("common.dayOfTotal", {
-            played: progress.days_played,
-            total: progress.days,
-          })}
-        </span>
+    <>
+      {/* There before the first day is played, so the changed text is announced (ARIA22). It says
+          that the matches have begun and not each day, which would drown everything else. */}
+      <div role="status" className="sr-only">
+        {progress ? label : ""}
       </div>
-      <ProgressBar
-        value={Math.round((progress.days_played / progress.days) * 100)}
-        variant="primary"
-        size="md"
-        label={label}
-      />
-    </div>
+      {progress && (
+        // The same function each time, so React calls it as the bar appears and not for each day.
+        <div ref={bringIntoView} className={`flex flex-col gap-1.5 ${className}`}>
+          <div className="flex justify-between gap-3 text-body">
+            <span className="text-fg">{label}</span>
+            <span className="shrink-0 tabular-nums text-fg-muted">
+              {t("common.dayOfTotal", {
+                played: progress.days_played,
+                total: progress.days,
+              })}
+            </span>
+          </div>
+          <ProgressBar
+            value={Math.round((progress.days_played / progress.days) * 100)}
+            variant="primary"
+            size="md"
+            label={label}
+          />
+        </div>
+      )}
+    </>
   );
 }

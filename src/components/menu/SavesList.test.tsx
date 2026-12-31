@@ -287,7 +287,8 @@ describe("SavesList", () => {
   it("announces the save it is loading", () => {
     renderList([save()], null, { loadingSaveId: "save-1" });
 
-    expect(screen.getByRole("status")).toHaveTextContent("Loading...");
+    // The first is the list's; the row being loaded has one for its missed matches.
+    expect(screen.getAllByRole("status")[0]).toHaveTextContent("Loading...");
   });
 
   /**
@@ -312,7 +313,7 @@ describe("SavesList", () => {
 
     rerender(<SavesList {...props} loadingSaveId="save-1" />);
 
-    expect(screen.getByRole("status")).toBe(status);
+    expect(screen.getAllByRole("status")[0]).toBe(status);
     expect(status).toHaveTextContent("Loading...");
   });
 
@@ -337,6 +338,25 @@ describe("SavesList", () => {
       Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
     expect(follows(screen.getByText("Second Save"), bar)).toBe(true);
     expect(follows(bar, screen.getByText("Third Save"))).toBe(true);
+  });
+
+  /**
+   * Given a save being loaded, with an empty status region on its row
+   * When it is told of the first of the days it missed, and then of the next
+   * Then that same region says that its missed matches are being played, and says no more for the
+   *      second day
+   */
+  it("announces once that the missed matches are being played", () => {
+    const showMissedDays = createRef<ShowMissedDays>();
+    renderList([save()], null, { loadingSaveId: "save-1", showMissedDays });
+    const [, region] = screen.getAllByRole("status");
+    expect(region).toBeEmptyDOMElement();
+
+    act(() => showMissedDays.current?.({ days_played: 1, days: 48 }));
+    expect(region).toHaveTextContent(/^Playing the matches this save missed$/);
+
+    act(() => showMissedDays.current?.({ days_played: 2, days: 48 }));
+    expect(region).toHaveTextContent(/^Playing the matches this save missed$/);
   });
 
   /**
