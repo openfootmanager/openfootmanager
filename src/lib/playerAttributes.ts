@@ -62,18 +62,12 @@ const SHORT_NAME_LETTERS = 3;
 
 /**
  * An attribute's name cut for a narrow column header: its first three letters. Where another
- * attribute, or a header beside it (`taken`), starts with the same ones, its last word is cut
+ * attribute, or a header beside it, starts with the same ones, its last word is cut
  * instead ("Gioco aereo", beside "Gioco di squadra"), and then as many letters as tell them apart.
  */
-export function shortAttributeName(
-  attribute: PlayerAttribute,
-  t: (key: string) => string,
-  taken: readonly string[] = [],
-): string {
-  const nameOf = (one: PlayerAttribute) => t(`common.attributes.${one}`);
+function shortAttributeName(name: string, otherNames: string[]): string {
   const lastWordOf = (name: string) => name.slice(name.lastIndexOf(" ") + 1);
-  const name = nameOf(attribute);
-  const others = [...ATTRIBUTES.filter((other) => other !== attribute).map(nameOf), ...taken]
+  const others = otherNames
     .flatMap((other) => [other, lastWordOf(other)])
     .map((other) => other.toLowerCase());
   const isFree = (short: string) => !others.some((other) => other.startsWith(short.toLowerCase()));
@@ -84,4 +78,16 @@ export function shortAttributeName(
   const last = initial.toUpperCase() + rest.join("");
   const longer = letters.map((_, index) => letters.slice(0, index + 1).join(""));
   return [first, last, ...longer.slice(SHORT_NAME_LETTERS)].find((short) => isFree(short)) ?? name;
+}
+
+/** Include unselected attributes so adding a column never renames another one. */
+export function attributeHeaders(t: (key: string) => string, taken: readonly string[] = []) {
+  const names = ATTRIBUTES.map((key) => t(`common.attributes.${key}`));
+  return Object.fromEntries(
+    ATTRIBUTES.map((key, index) => {
+      const others = names.filter((_, other) => other !== index);
+      const header = shortAttributeName(names[index], [...others, ...taken]);
+      return [key, { header, headerLabel: names[index] }];
+    }),
+  ) as Record<PlayerAttribute, { header: string; headerLabel: string }>;
 }

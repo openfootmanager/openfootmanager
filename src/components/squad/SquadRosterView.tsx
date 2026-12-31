@@ -46,7 +46,7 @@ import { useFamiliarity } from "../../hooks/useFamiliarity";
 import { usePositionTable } from "../../hooks/usePositionGroups";
 import { useClubLineup } from "../../hooks/useTacticsLineupProjection";
 import { findTacticsPresetBySetup } from "../tactics/TacticsTab.helpers";
-import { SquadNameAside, squadRosterColumns } from "./SquadRosterView.columns";
+import { SquadNameAside, useSquadRosterColumns } from "./SquadRosterView.columns";
 import { squadRowMenuItems } from "./SquadRosterView.menu";
 import {
   DEFAULT_SQUAD_LIST_SORT_STATE,
@@ -386,7 +386,7 @@ export default function SquadRosterView({
     );
   };
 
-  const columns = squadRosterColumns({
+  const columns = useSquadRosterColumns({
     t,
     language: i18n.language,
     tierOf,

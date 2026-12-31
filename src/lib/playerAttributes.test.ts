@@ -7,7 +7,7 @@ import {
   ATTRIBUTE_GROUPS,
   knownAttributes,
   type PlayerAttribute,
-  shortAttributeName,
+  attributeHeaders,
 } from "./playerAttributes";
 
 describe("knownAttributes", () => {
@@ -43,13 +43,13 @@ describe("ATTRIBUTE_GROUPS", () => {
   });
 });
 
-describe("shortAttributeName", () => {
+describe("attributeHeaders", () => {
   const italian = (key: string) =>
     it_.common.attributes[key.split(".")[2] as keyof typeof it_.common.attributes];
 
   /** Given a name whose first letters no other attribute has, then three letters name it. */
   it("cuts a name to three letters", () => {
-    expect(shortAttributeName("dribbling", italian)).toBe("Dri");
+    expect(attributeHeaders(italian).dribbling.header).toBe("Dri");
   });
 
   /**
@@ -58,8 +58,8 @@ describe("shortAttributeName", () => {
    * Then each is named by its last word, which tells them apart.
    */
   it("cuts names that start with the same word to their last one", () => {
-    expect(shortAttributeName("teamwork", italian)).toBe("Squ");
-    expect(shortAttributeName("aerial", italian)).toBe("Aer");
+    expect(attributeHeaders(italian).teamwork.header).toBe("Squ");
+    expect(attributeHeaders(italian).aerial.header).toBe("Aer");
   });
 
   /**
@@ -70,12 +70,12 @@ describe("shortAttributeName", () => {
   it("keeps as many letters as tell two alike words apart", () => {
     const indonesian = (key: string) =>
       id.common.attributes[key.split(".")[2] as keyof typeof id.common.attributes];
-    expect(shortAttributeName("decisions", indonesian)).toBe("Kepu");
-    expect(shortAttributeName("leadership", indonesian)).toBe("Kepe");
+    expect(attributeHeaders(indonesian).decisions.header).toBe("Kepu");
+    expect(attributeHeaders(indonesian).leadership.header).toBe("Kepe");
   });
 
   /** Given a Position column headed "Pos.", then Positioning is not cut to the same letters. */
   it("is not cut to a header the table already has", () => {
-    expect(shortAttributeName("positioning", italian, ["Pos."])).toBe("Posi");
+    expect(attributeHeaders(italian, ["Pos."]).positioning.header).toBe("Posi");
   });
 });
