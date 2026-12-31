@@ -462,6 +462,20 @@ fn not_read(error: String, upgraded_now: bool, entry: &SaveEntry) -> String {
     crate::save_load_error::SaveLoadError::NotLoadedAfterUpgrade.i18n_key()
 }
 
+fn remove_orphaned_sidecars(database: &Path) {
+    for suffix in crate::save_copy::SQLITE_SIDECARS {
+        let path = crate::save_copy::sidecar(database, suffix);
+        // A full save in another window can bring the database back between
+        // removals. Check the database last, just before each removal.
+        if matches!(crate::save_copy::regular_file_present(&path), Ok(true))
+            && crate::save_copy::is_absent(database)
+            && let Err(error) = fs::remove_file(&path)
+        {
+            log::warn!("[save_manager] could not remove {path:?}: {error}");
+        }
+    }
+}
+
 impl SaveManager {
     /// Initialize the SaveManager without blocking startup on a missing save index.
     pub fn init(saves_dir: &Path) -> Result<Self, String> {
@@ -622,7 +636,11 @@ impl SaveManager {
         // build's while its format is newer; and a career that reads back, which an index rebuild
         // does not need but a copy that promises a playable save does.
         check_loadable(db_path)?;
-        self.save_index.record_if_absent(entry)
+        // The importer only adopts an existing file if it was unlisted. A listed
+        // destination here was absent and has just been published without replacing anything.
+        let destination_was_listed = self.lists_save_file(&entry.db_filename);
+        self.save_index
+            .record_if_absent(entry, destination_was_listed)
     }
 
     pub fn load_saves(&mut self) -> Result<Vec<SaveEntry>, String> {
@@ -1028,16 +1046,30 @@ impl SaveManager {
         };
 
         // An entry that names no save of the folder is only forgotten.
-        if let Ok(db_path) = self.file_of(&entry) {
-            fs::remove_file(&db_path).map_err(|_| SAVE_DELETE_ERROR.to_string())?;
+        let file = self.file_of(&entry).ok();
+        if let Some(path) = &file {
+            fs::remove_file(path).map_err(|_| SAVE_DELETE_ERROR.to_string())?;
         }
 
-        self.save_index.remove_save(save_id)?;
-        // By its file's name, there or not: a career whose file was lost can still have copies.
-        if let Ok(db_path) = self.file_to_write(&entry) {
-            crate::before_upgrade::delete_copies(&db_path);
+        self.finish_deletion(&entry, file.as_deref())
+    }
+
+    fn finish_deletion(
+        &mut self,
+        entry: &SaveEntry,
+        removed: Option<&Path>,
+    ) -> Result<bool, String> {
+        if let Some(path) = removed {
+            remove_orphaned_sidecars(path);
         }
-        self.opened.remove(save_id);
+        let update = self.save_index.remove_save(&entry.id);
+        // The index write can fail or wait behind a full save in another window.
+        // Only a career still gone at that point loses its kept copies.
+        if let NamedFile::Free(path) = named_file(&self.saves_dir, &entry.db_filename) {
+            crate::before_upgrade::delete_copies(&path);
+        }
+        update?;
+        self.opened.remove(&entry.id);
         Ok(true)
     }
 
@@ -4797,6 +4829,105 @@ mod tests {
         // File should be gone
         let db_path = saves_dir.join(format!("{}.db", save_id));
         assert!(!db_path.exists());
+    }
+
+    fn sqlite_files(file: &Path) -> [PathBuf; 3] {
+        ["-journal", "-wal", "-shm"].map(|suffix| {
+            let path = crate::save_copy::sidecar(file, suffix);
+            fs::write(&path, b"rollback data").unwrap();
+            path
+        })
+    }
+
+    /// Given a save with SQLite files beside it, when deletion succeeds,
+    /// then neither rollback nor write-ahead data can affect a future copy.
+    #[test]
+    fn deleting_a_save_removes_its_sqlite_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut saves = SaveManager::init(dir.path()).unwrap();
+        let id = saves.create_save(&sample_game(), "Cup").unwrap();
+        let file = saves.save_db_path(&id).unwrap();
+        let siblings = sqlite_files(&file);
+
+        assert!(saves.delete_save(&id).unwrap());
+
+        assert!(!file.exists());
+        assert!(siblings.iter().all(|path| !path.exists()));
+    }
+
+    /// Given a stale entry with no database, when the stale entry is cleared,
+    /// then the file sharing its journal name is left alone.
+    #[test]
+    fn forgetting_a_missing_save_does_not_delete_an_unidentified_journal() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut saves = SaveManager::init(dir.path()).unwrap();
+        let id = saves.create_save(&sample_game(), "Cup").unwrap();
+        let file = saves.save_db_path(&id).unwrap();
+        fs::remove_file(&file).unwrap();
+        let journal = crate::save_copy::sidecar(&file, "-journal");
+        fs::write(&journal, b"unknown").unwrap();
+
+        assert!(saves.delete_save(&id).unwrap());
+
+        assert_eq!(fs::read(journal).unwrap(), b"unknown");
+        assert!(
+            SaveManager::init(dir.path())
+                .unwrap()
+                .list_saves()
+                .is_empty()
+        );
+    }
+
+    /// Given a blocked save, when removing the database fails,
+    /// then the rollback files stay intact.
+    #[test]
+    fn a_failed_delete_keeps_the_sqlite_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut saves = SaveManager::init(dir.path()).unwrap();
+        let id = saves.create_save(&sample_game(), "Cup").unwrap();
+        let file = saves.save_db_path(&id).unwrap();
+        fs::remove_file(&file).unwrap();
+        fs::create_dir(&file).unwrap();
+        let siblings = sqlite_files(&file);
+
+        assert_eq!(saves.delete_save(&id).unwrap_err(), SAVE_DELETE_ERROR);
+
+        for path in siblings {
+            assert_eq!(fs::read(path).unwrap(), b"rollback data");
+        }
+    }
+
+    /// Given a database just removed, when another window saves it again
+    /// before cleanup, then its copies, SQLite files and new entry all stay.
+    #[test]
+    fn a_career_saved_again_before_cleanup_keeps_its_copies_and_sqlite_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut playing = SaveManager::init(dir.path()).unwrap();
+        let mut game = sample_game();
+        let id = playing.create_save(&game, "Cup").unwrap();
+        let file = playing.save_db_path(&id).unwrap();
+        crate::before_upgrade::plant_copy(&file, "v26.1", "2025-02-01T00:00:00Z");
+        let copy = dir
+            .path()
+            .join("before-upgrade/v26.1")
+            .join(format!("{id}.db"));
+        let kept = fs::read(&copy).unwrap();
+        let mut deleting = SaveManager::init(dir.path()).unwrap();
+        let entry = deleting.list_saves()[0].clone();
+        fs::remove_file(&file).unwrap();
+        game.manager.first_name = "Bea".into();
+        playing.save_game(&game, &id).unwrap();
+        let siblings = sqlite_files(&file);
+
+        deleting.finish_deletion(&entry, Some(&file)).unwrap();
+
+        assert_eq!(fs::read(copy).unwrap(), kept);
+        for path in siblings {
+            assert_eq!(fs::read(path).unwrap(), b"rollback data");
+        }
+        let reader = SaveManager::init(dir.path()).unwrap();
+        assert_eq!(reader.save_db_path(&id), Some(file));
+        assert!(reader.list_saves()[0].manager_name.contains("Bea"));
     }
 
     #[test]

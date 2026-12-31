@@ -2186,6 +2186,14 @@
     "clearSavesDuringCareerDesc": "Elimina definitivamente tutte le partite salvate tranne la carriera in corso, con le loro copie conservate prima di un aggiornamento",
     "clear": "Cancella",
     "savesCleared": "Salvataggi cancellati!",
+    "clearFailedNames": "Impossibile eliminare {{names}}.",
+    "clearedListOutdated": "I salvataggi sono stati eliminati. Potrebbero comparire in «{{loadGame}}» finché non elimini di nuovo tutti i salvataggi.",
+    "deletedStillListed": "I salvataggi eliminati potrebbero comparire in «{{loadGame}}» finché non elimini di nuovo tutti i salvataggi.",
+    "unreadFilesLeft": {
+      "one": "Al momento non è stato possibile leggere {{files}} file di salvataggio. È ancora nella cartella dei salvataggi. Apri «{{loadGame}}» per riprovare.",
+      "few": "Al momento non è stato possibile leggere {{files}} file di salvataggio. Sono ancora nella cartella dei salvataggi. Apri «{{loadGame}}» per riprovare.",
+      "other": "Al momento non è stato possibile leggere {{files}} file di salvataggio. Sono ancora nella cartella dei salvataggi. Apri «{{loadGame}}» per riprovare."
+    },
     "about": "Informazioni",
     "matchModes": {
       "live": "Vai in campo",
@@ -3207,7 +3215,7 @@
         "unreadable": "Questo file non è un salvataggio che il gioco possa leggere.",
         "developmentBuild": "La struttura di questo salvataggio non corrisponde a nessuna versione che questa conosca, quindi potrebbe provenire da una versione di sviluppo o essere danneggiato. Non può essere copiato in sicurezza ed è stato lasciato dov'è.",
         "legacyFormat": "Questo salvataggio usa un vecchio formato pre-release che questa versione non sa leggere, quindi non può essere copiato. È stato lasciato dov'è.",
-        "busy": "Un'altra finestra di questa versione sta già copiando queste carriere. Lascia che finisca lì.",
+        "busy": "Un’altra finestra sta usando questi salvataggi. Riprova tra poco.",
         "answerNotRecorded": "Non è stato possibile salvare la tua risposta. Riprova."
       },
       "saveManagerUnavailable": "I dati di salvataggio non sono temporaneamente disponibili.",

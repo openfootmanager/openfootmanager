@@ -28,7 +28,7 @@ const WORDING: Record<ReleaseChannel, { label: string; description: string }> = 
   },
 };
 
-const OUTCOME_MESSAGE: Record<DeleteHereOutcome, string> = {
+const OUTCOME_MESSAGE: Record<Exclude<DeleteHereOutcome, "missing">, string> = {
   deleted: "channelSaveDelete.deleted",
   still_open: "channelSaveDelete.stillOpen",
   not_played_on_there: "channelSaveDelete.notPlayedOnThere",
@@ -63,7 +63,13 @@ export function CareersPlayedOnThereSetting() {
       setConfirming(null);
       const name = saveDisplayName(career.name);
       void deleteCareerPlayedOnThere(career.save_id)
-        .then((outcome) => setMessage(t(OUTCOME_MESSAGE[outcome], { name })))
+        .then((outcome) =>
+          setMessage(
+            outcome === "missing"
+              ? t("be.error.saveNotFound", { saveId: name })
+              : t(OUTCOME_MESSAGE[outcome], { name }),
+          ),
+        )
         .catch((error: unknown) => setMessage(resolveBackendError(error)))
         .finally(readList);
     },

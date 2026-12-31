@@ -2167,6 +2167,14 @@
     "clearSavesDuringCareerDesc": "Trvale odstranit všechny uložené hry kromě otevřené kariéry, i s jejich kopiemi uchovanými před aktualizací",
     "clear": "Smazat",
     "savesCleared": "Uložené hry byly smazány!",
+    "clearFailedNames": "Nelze smazat {{names}}.",
+    "clearedListOutdated": "Uložené hry byly smazány. V nabídce „{{loadGame}}“ se mohou zobrazovat, dokud znovu nesmažete všechny uložené hry.",
+    "deletedStillListed": "Smazané hry se mohou zobrazovat v nabídce „{{loadGame}}“, dokud znovu nesmažete všechny uložené hry.",
+    "unreadFilesLeft": {
+      "one": "Ve složce uložených her zůstal {{files}} soubor, který se teď nepodařilo přečíst. Pro další pokus otevřete „{{loadGame}}“.",
+      "few": "Ve složce uložených her zůstaly {{files}} soubory, které se teď nepodařilo přečíst. Pro další pokus otevřete „{{loadGame}}“.",
+      "other": "Ve složce uložených her zůstalo {{files}} souborů, které se teď nepodařilo přečíst. Pro další pokus otevřete „{{loadGame}}“."
+    },
     "about": "O hře",
     "matchModes": {
       "live": "Vstoupit na hřiště",
@@ -3250,7 +3258,7 @@
         "unreadable": "Tento soubor není uložená hra, kterou hra dokáže přečíst.",
         "developmentBuild": "Rozvržení této uložené hry neodpovídá žádné verzi, kterou tato verze zná, takže může pocházet z vývojové verze nebo být poškozená. Nelze ji bezpečně zkopírovat, proto zůstala na místě.",
         "legacyFormat": "Tato uložená hra používá starý předběžný formát, který tato verze neumí přečíst, takže ji nelze zkopírovat. Zůstala na místě.",
-        "busy": "Tyto kariéry už kopíruje jiné okno této verze. Nechte ho kopírování dokončit.",
+        "busy": "Tyto uložené hry používá jiné okno. Zkuste to za chvíli znovu.",
         "answerNotRecorded": "Odpověď se nepodařilo uložit. Zkuste to znovu."
       },
       "finance": {

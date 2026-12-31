@@ -80,6 +80,24 @@ only throwaway copies and call nothing.
 - **Deleting the career** deletes its copies once the career's own file is gone. The confirmation
   says so first, with their size (`get_bytes_kept_from_before_upgrades`), and waits for it before it
   lets the player confirm. A career deleted in 0.2.0 leaves its copy behind.
+  After removing the database, the game checks that it is still absent before removing each
+  SQLite file beside it (`-journal`, `-wal`, `-shm`). A career saved again before the index
+  update finishes keeps its copies. Another window of the same build could still save that
+  career between the last check and the removal of a file.
+- **Copying into an empty slot** moves any regular SQLite files left beside a missing
+  database to names ending in `.leftover` before publishing the copy. This preserves the
+  bytes and keeps SQLite from replaying old pages. If a name is taken, the game adds a
+  unique ID. A link, folder or failed move stops the copy. Only names ending in `.db`
+  count as saves for listing, rebuilding the index, counting unread files and planning copies.
+
+**Clear All Saves** (#1721) reads the current index and tries each listed career once. It keeps
+the career open in this window and its copies. It leaves unread files for Load Game to try again
+and reports how many remain. A failed delete leaves that career and its copies in place and the
+player sees its name. If only the index update fails, the file and its copies are gone and the
+player can clear again to remove the stale entry from Load Game. Another window can still
+bring a career back with a full save. A career saved again after deletion is left out of the
+failure list. Settings reads both versions' offers again after each clear. A busy import lock
+stops a clear. On a disk without file locks, clearing logs a warning and continues.
 
 **To go back to the version that made a career:**
 

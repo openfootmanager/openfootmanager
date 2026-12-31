@@ -32,6 +32,8 @@ pub struct CareersPlayedOnThere {
 #[serde(rename_all = "snake_case")]
 pub enum DeleteHereOutcome {
     Deleted,
+    /// The save or its index entry was already gone when the player confirmed.
+    Missing,
     /// The career is open in this window, so it stays.
     StillOpen,
     /// No longer played on there more recently than here (played on here since the list was
@@ -73,26 +75,28 @@ pub(crate) fn delete_career_played_on_there_internal(
     // list. A save made after this read is not held back by the import lock, which ordinary
     // saving does not take; the window that remains is the delete itself.
     let here = own_saves.saves_on_disk()?;
-    let still_behind = here
-        .iter()
-        .find(|entry| entry.id == save_id)
-        .is_some_and(|entry| {
-            !played_on_there(
-                std::slice::from_ref(entry),
-                own_saves.saves_dir(),
-                &folders.other_saves(),
-            )
-            .is_empty()
+    let Some(entry) = here.iter().find(|entry| entry.id == save_id) else {
+        return Ok(DeleteHereOutcome::Missing);
+    };
+    if played_on_there(
+        std::slice::from_ref(entry),
+        own_saves.saves_dir(),
+        &folders.other_saves(),
+    )
+    .is_empty()
+    {
+        return Ok(if entry.file_is_missing(own_saves.saves_dir()) {
+            DeleteHereOutcome::Missing
+        } else {
+            DeleteHereOutcome::NotPlayedOnThere
         });
-    if !still_behind {
-        return Ok(DeleteHereOutcome::NotPlayedOnThere);
     }
     // Select the file from the current listing before deleting it.
     own_saves.reread_index()?;
     Ok(if delete_save_internal(state, own_saves, save_id)? {
         DeleteHereOutcome::Deleted
     } else {
-        DeleteHereOutcome::NotPlayedOnThere
+        DeleteHereOutcome::Missing
     })
 }
 
@@ -122,7 +126,10 @@ pub async fn delete_career_played_on_there(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::channel_save_copy::copy_other_channel_saves_internal;
+    use crate::commands::channel_save_copy::{
+        channel_save_copy_plan_internal, copy_other_channel_saves_internal,
+    };
+    use crate::commands::settings::clear_all_saves_internal;
     use crate::release_channel::{NIGHTLY_IDENTIFIER, STABLE_IDENTIFIER};
     use chrono::{TimeZone, Utc};
     use ofm_core::clock::GameClock;
@@ -218,6 +225,121 @@ mod tests {
         assert_eq!(report.copied.len(), 1, "the nightly copied the career");
         play_on(&machine.saves_dir(ReleaseChannel::Nightly), &id, LATER);
         id
+    }
+
+    /// Given a career played on in the nightly, when stable clears its saves,
+    /// then Delete here drops it and Copy offers it under its original name again.
+    #[test]
+    fn clearing_removes_the_delete_offer_and_restores_the_original_copy_offer() {
+        let machine = Machine::new();
+        let id = played_on_in_the_nightly(&machine);
+        let stable = machine.folders(ReleaseChannel::Stable);
+        let mut saves = machine.saves(ReleaseChannel::Stable);
+        let before = channel_save_copy_plan_internal(&stable, &mut saves)
+            .unwrap()
+            .unwrap()
+            .plan;
+        let file = format!("{id}.db");
+        assert_eq!(before.played_since[0].db_filename, file);
+        assert_eq!(stable_list(&machine).careers[0].save_id, id);
+
+        clear_all_saves_internal(&StateManager::new(), &mut saves, &stable).unwrap();
+
+        let after = channel_save_copy_plan_internal(&stable, &mut saves)
+            .unwrap()
+            .unwrap()
+            .plan;
+        assert!(after.played_since.is_empty());
+        assert_eq!(after.copyable.len(), 1);
+        assert_eq!(after.copyable[0].db_filename, file);
+        let list = careers_played_on_there_internal(&stable, &mut saves)
+            .unwrap()
+            .unwrap();
+        assert!(list.careers.is_empty());
+    }
+
+    // Keep the actual database and rollback journal at the point SQLite has
+    // spilled uncommitted pages. Closing the connection would undo the write.
+    fn interrupt_save(file: &Path) -> PathBuf {
+        let journal = file.with_extension("db-journal");
+        let before = std::fs::read(file).unwrap();
+        let writer = db::game_database::GameDatabase::open(file).unwrap();
+        writer
+            .conn()
+            .execute_batch(
+                "PRAGMA journal_mode = DELETE;
+                 PRAGMA synchronous = FULL;
+                 PRAGMA cache_size = 1;
+                 BEGIN IMMEDIATE;
+                 UPDATE game_meta SET last_played_at = 'unfinished';
+                 CREATE TABLE unfinished (data BLOB);
+                 INSERT INTO unfinished VALUES (zeroblob(262144));",
+            )
+            .unwrap();
+        let pages = std::fs::read(file).unwrap();
+        let rollback = std::fs::read(&journal).unwrap();
+        assert!(pages != before, "SQLite spilled no pages");
+        assert!(rollback.starts_with(HOT_JOURNAL));
+        writer.conn().execute_batch("ROLLBACK").unwrap();
+        drop(writer);
+        std::fs::write(file, pages).unwrap();
+        std::fs::write(&journal, rollback).unwrap();
+        journal
+    }
+
+    fn copy_back_and_check_play_time(machine: &Machine, id: &str) {
+        let stable = machine.folders(ReleaseChannel::Stable);
+        let mut saves = machine.saves(ReleaseChannel::Stable);
+        let report = copy_other_channel_saves_internal(&stable, &mut saves).unwrap();
+        assert_eq!(report.copied.len(), 1, "{:?}", report.failed);
+        let reader = machine.saves(ReleaseChannel::Stable);
+        let file = reader.save_db_path(id).unwrap();
+        let copy = db::game_database::GameDatabase::open(&file).unwrap();
+        let played: String = copy
+            .conn()
+            .query_row("SELECT last_played_at FROM game_meta", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(played, LATER);
+    }
+
+    /// Given a stable save interrupted after spilling pages, when it is cleared
+    /// and copied back, then the nightly progress survives the first opening.
+    #[test]
+    fn clearing_a_crashed_save_then_copying_it_back_keeps_the_nightly_progress() {
+        let machine = Machine::new();
+        let id = played_on_in_the_nightly(&machine);
+        let stable = machine.folders(ReleaseChannel::Stable);
+        let mut saves = machine.saves(ReleaseChannel::Stable);
+        let file = saves.save_db_path(&id).unwrap();
+        let journal = interrupt_save(&file);
+
+        clear_all_saves_internal(&StateManager::new(), &mut saves, &stable).unwrap();
+
+        assert!(!file.exists());
+        assert!(!journal.exists());
+        copy_back_and_check_play_time(&machine, &id);
+    }
+
+    /// Given a hot journal left by an older build, when the career is copied
+    /// back, then the nightly progress loads and the original journal is kept.
+    #[test]
+    fn copying_beside_an_old_hot_journal_preserves_its_bytes_and_the_nightly_progress() {
+        let machine = Machine::new();
+        let id = played_on_in_the_nightly(&machine);
+        let mut saves = machine.saves(ReleaseChannel::Stable);
+        let file = saves.save_db_path(&id).unwrap();
+        let journal = interrupt_save(&file);
+        let rollback = std::fs::read(&journal).unwrap();
+        saves.delete_save(&id).unwrap();
+        std::fs::write(&journal, &rollback).unwrap();
+
+        copy_back_and_check_play_time(&machine, &id);
+
+        assert!(!journal.exists());
+        assert_eq!(
+            std::fs::read(file.with_extension("db-journal.leftover")).unwrap(),
+            rollback
+        );
     }
 
     fn listed_ids(manager: &mut SaveManager) -> Vec<String> {
@@ -673,6 +795,44 @@ mod tests {
 
         assert_eq!(outcome, DeleteHereOutcome::NotPlayedOnThere);
         assert!(stable_dir.join(format!("{id}.db")).exists());
+    }
+
+    /// Given a delete offer, when another window deletes the save before confirmation,
+    /// then the old offer reports it missing.
+    #[test]
+    fn a_career_deleted_in_another_window_is_missing_here() {
+        let machine = Machine::new();
+        let id = played_on_in_the_nightly(&machine);
+        let mut here = machine.saves(ReleaseChannel::Stable);
+        assert_eq!(stable_list(&machine).careers[0].save_id, id);
+        assert!(machine
+            .saves(ReleaseChannel::Stable)
+            .delete_save(&id)
+            .unwrap());
+
+        let outcome = delete_career_played_on_there_internal(
+            &machine.folders(ReleaseChannel::Stable),
+            &StateManager::new(),
+            &mut here,
+            &id,
+        )
+        .unwrap();
+
+        assert_eq!(outcome, DeleteHereOutcome::Missing);
+    }
+
+    /// Given a stale index, when the local file is already gone, then it cannot be kept.
+    #[test]
+    fn a_missing_file_is_missing_even_if_still_indexed() {
+        let machine = Machine::new();
+        let id = played_on_in_the_nightly(&machine);
+        let path = machine
+            .saves(ReleaseChannel::Stable)
+            .save_db_path(&id)
+            .unwrap();
+        std::fs::remove_file(path).unwrap();
+
+        assert_eq!(delete_in_stable(&machine, &id), DeleteHereOutcome::Missing);
     }
 
     /// Given a stable career played on in the nightly, whose copy there was then removed,

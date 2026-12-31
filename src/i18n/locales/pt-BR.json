@@ -2167,6 +2167,14 @@
     "clearSavesDuringCareerDesc": "Excluir permanentemente todos os jogos salvos, exceto a carreira em andamento, com as cópias deles de antes de uma atualização",
     "clear": "Apagar",
     "savesCleared": "Saves apagados!",
+    "clearFailedNames": "Não foi possível excluir {{names}}.",
+    "clearedListOutdated": "Os saves foram excluídos. Eles ainda podem aparecer em “{{loadGame}}” até você excluir todos os saves de novo.",
+    "deletedStillListed": "Os saves excluídos podem aparecer em “{{loadGame}}” até você excluir todos os saves de novo.",
+    "unreadFilesLeft": {
+      "one": "Não foi possível ler {{files}} arquivo de save agora. Ele continua na pasta de saves. Abra “{{loadGame}}” para tentar de novo.",
+      "few": "Não foi possível ler {{files}} arquivos de save agora. Eles continuam na pasta de saves. Abra “{{loadGame}}” para tentar de novo.",
+      "other": "Não foi possível ler {{files}} arquivos de save agora. Eles continuam na pasta de saves. Abra “{{loadGame}}” para tentar de novo."
+    },
     "about": "Sobre",
     "matchModes": {
       "live": "Ir para o Campo",
@@ -3207,7 +3215,7 @@
         "unreadable": "Este arquivo não é um save que o jogo consiga ler.",
         "developmentBuild": "A estrutura deste save não corresponde a nenhuma versão que esta conheça, então ele pode ter vindo de uma versão de desenvolvimento ou estar danificado. Não pode ser copiado com segurança, então continua onde está.",
         "legacyFormat": "Este save usa um formato antigo de pré-lançamento que esta versão não consegue ler, então não pode ser copiado. Ele continua onde está.",
-        "busy": "Outra janela desta versão já está copiando estas carreiras. Deixe que ela termine.",
+        "busy": "Outra janela está usando esses jogos salvos. Tente de novo daqui a pouco.",
         "answerNotRecorded": "Não foi possível salvar sua resposta. Tente novamente."
       },
       "saveManagerUnavailable": "Os dados salvos estão temporariamente indisponíveis.",
