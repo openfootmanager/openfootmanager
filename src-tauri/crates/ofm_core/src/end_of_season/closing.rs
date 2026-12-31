@@ -230,7 +230,8 @@ fn clubs_that_finish(game: &Game, closing: &HashSet<String>) -> HashSet<String> 
 }
 
 /// The clubs with a league still going on in the season that closes, or in any for a club with
-/// none that closes. The other half of a split season counts before it starts.
+/// none that closes. The other half of a split season counts before it starts, and so does a league
+/// that has yet to kick off for a club with none that closes: its own end is still to come.
 fn clubs_still_playing<'a>(game: &'a Game, closing: &HashSet<String>) -> HashSet<&'a str> {
     let tables = || {
         game.competitions_in_play()
@@ -244,11 +245,13 @@ fn clubs_still_playing<'a>(game: &'a Game, closing: &HashSet<String>) -> HashSet
             *season = table.season.max(*season);
         }
     }
+    let today = game.clock.today().to_iso();
     let mut playing = HashSet::new();
     for table in tables().filter(|table| !closing.contains(&table.id)) {
         let started = season_has_started(table);
+        let plays_on = started || has_a_fixture_still_to_come(table, &today);
         playing.extend(clubs_of(table).filter(|club| {
-            closing_season.get(club).map_or(started, |&season| {
+            closing_season.get(club).map_or(plays_on, |&season| {
                 table.season == season || (started && table.season < season)
             })
         }));
@@ -400,6 +403,31 @@ mod tests {
             .collect();
         assert_eq!(prizes, [5_000_000]);
         assert_eq!(team(&game, "a").history.len(), 1);
+    }
+
+    /// Given England, whose clubs had their once-a-season board settlement when it closed
+    /// When a season ends in Brazil two weeks later, before England kicks off again
+    /// Then England's clubs are not settled a second time, and the manager's club is.
+    #[test]
+    fn a_league_settled_on_its_last_day_is_not_settled_again_before_it_kicks_off() {
+        let mut game = england_after_a_rollover_abroad();
+        end_the_day(&mut game, march(14));
+        for league in &mut game.competitions {
+            play_until(league, march(30));
+        }
+        game.clock.current_date = march(31).noon().into();
+
+        let closing = closing_at_rollover(&game);
+
+        assert_eq!(closing, HashSet::from(["bra".to_string()]));
+        let finishing = clubs_that_finish_at_rollover(&game, &closing);
+        assert!(
+            FIRST
+                .iter()
+                .chain(&SECOND)
+                .all(|club| !finishing.contains(*club))
+        );
+        assert!(finishing.contains("user") && finishing.contains("rival"));
     }
 
     /// Given two divisions held over, the first of which ends a week before the second
