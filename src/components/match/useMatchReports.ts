@@ -9,8 +9,13 @@ export interface MatchReference {
   fixtureId: string;
 }
 
+/** A match as a key. A fixture's id is only unique within its competition, so both are in it. */
+export function matchKey({ competitionId, fixtureId }: MatchReference): string {
+  return JSON.stringify([competitionId, fixtureId]);
+}
+
 /**
- * The reports of the matches a screen lists, by fixture id. They come together, so the list settles
+ * The reports of the matches a screen lists, by `matchKey`. They come together, so the list settles
  * once. Until then, and for a match with no report or one that could not be read, there is no entry
  * or a null one, and the screen shows the match without its statistics.
  */
@@ -26,12 +31,13 @@ export function useMatchReports(
     if (asked.length === 0) return;
     let isCancelled = false;
 
-    const readReport = async ({ competitionId, fixtureId }: MatchReference) => {
+    const readReport = async (match: MatchReference) => {
       try {
-        return [fixtureId, await fetchMatchReport(competitionId, fixtureId)] as const;
+        const report = await fetchMatchReport(match.competitionId, match.fixtureId);
+        return [matchKey(match), report] as const;
       } catch (error) {
-        console.warn("[useMatchReports] could not read a match's report", { fixtureId, error });
-        return [fixtureId, null] as const;
+        console.warn("[useMatchReports] could not read a match's report", { ...match, error });
+        return [matchKey(match), null] as const;
       }
     };
 

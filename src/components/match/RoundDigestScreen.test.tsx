@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import RoundDigestScreen from "./RoundDigestScreen";
@@ -699,6 +699,51 @@ describe("RoundDigestScreen", () => {
     expect(mockedInvoke.mock.calls).toEqual([
       ["get_match_report", { competitionId: "cup", fixtureId: "tie-other" }],
     ]);
+  });
+
+  /**
+   * Given a friendly-cup match on a day the league also played, where another match of the cup and
+   *       one of the league round carry the same id
+   * When the digest is shown and the cup match's details are opened
+   * Then each card shows its own match's statistics, and the details are the cup match's.
+   */
+  it("tells two matches with one id apart by their competition", async () => {
+    const base = makeGameState();
+    const own = {
+      ...defaultProps.currentFixture,
+      id: "friendly-cup-own",
+      competition: "FriendlyCup" as const,
+      competitive: false,
+    };
+    const sharesTheLeagueMatchsId = playedBeside(own, "fix2");
+    mockedInvoke.mockImplementation(async (_command, args) =>
+      (args as { competitionId: string }).competitionId === "league1"
+        ? report
+        : { ...report, home_stats: { ...report.home_stats, shots: 30 } },
+    );
+
+    render(
+      <RoundDigestScreen
+        {...defaultProps}
+        currentFixture={own}
+        gameState={{
+          ...base,
+          competitions: [
+            { ...base.league!, id: "friendly-cup", fixtures: [own, sharesTheLeagueMatchsId] },
+          ],
+        }}
+      />,
+    );
+
+    const cupStatistics = await screen.findByText(/35 match\.shots/);
+    expect(screen.getByText(reportSummary)).toBeInTheDocument();
+
+    const cupCard = cupStatistics.parentElement as HTMLElement;
+    fireEvent.click(within(cupCard).getByRole("button", { name: "match.viewDetails" }));
+
+    const details = within(screen.getByRole("dialog"));
+    expect(details.getByText("Gamma FC 4 – 0 Beta FC")).toBeInTheDocument();
+    expect(details.getByText("match.shots: 30 – 5")).toBeInTheDocument();
   });
 
   /**

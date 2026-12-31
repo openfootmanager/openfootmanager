@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fetchMatchReport } from "../../services/scheduleService";
 import type { CompactMatchReportData } from "../../store/types";
-import { useMatchReports } from "./useMatchReports";
+import { matchKey, useMatchReports } from "./useMatchReports";
 
 vi.mock("../../services/scheduleService", () => ({ fetchMatchReport: vi.fn() }));
 
@@ -20,13 +20,13 @@ describe("useMatchReports", () => {
       if (fixtureId === "unreadable") throw new Error("be.error.liveMatch.fixtureNotFound");
       return report;
     });
-    const round = ["unreadable", "read"].map((fixtureId) => ({
-      competitionId: "league1",
-      fixtureId,
-    }));
+    const unreadable = { competitionId: "league1", fixtureId: "unreadable" };
+    const read = { competitionId: "league1", fixtureId: "read" };
 
-    const { result } = renderHook(() => useMatchReports(round));
+    const { result } = renderHook(() => useMatchReports([unreadable, read]));
 
-    await waitFor(() => expect(result.current).toEqual({ unreadable: null, read: report }));
+    await waitFor(() =>
+      expect(result.current).toEqual({ [matchKey(unreadable)]: null, [matchKey(read)]: report }),
+    );
   });
 });

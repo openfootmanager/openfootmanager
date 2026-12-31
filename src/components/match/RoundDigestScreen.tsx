@@ -2,12 +2,12 @@ import { useState } from "react";
 import { localizeCompetitionName } from "../../lib/competitionName";
 import { useTranslation } from "react-i18next";
 import type { FixtureData, GameStateData } from "../../store/gameStore";
-import type { CompactMatchEventData } from "../../store/types";
+import type { CompactMatchEventData, CompactMatchReportData } from "../../store/types";
 import type { CupRoundSummary, MatchSnapshot, MatchEvent, RoundSummary } from "./types";
 import CupRoundSection from "./CupRoundSection";
 import { getEventDisplay, makeTeamFallback } from "./helpers";
 import { QuickStat } from "./PostMatchHelpers";
-import { useMatchReports } from "./useMatchReports";
+import { matchKey, type MatchReference, useMatchReports } from "./useMatchReports";
 import { Badge, Dialog, TeamLogo } from "../ui";
 import { Trophy, TrendingDown, Minus, ChevronRight, ArrowUp, ArrowDown, Flame } from "lucide-react";
 
@@ -22,7 +22,7 @@ interface RoundDigestScreenProps {
   onFinish: () => void;
 }
 interface OtherMatchEntry {
-  competitionId: string;
+  match: MatchReference;
   fixture: FixtureData;
   homeTeamName: string;
   awayTeamName: string;
@@ -39,7 +39,7 @@ export default function RoundDigestScreen({
   onFinish,
 }: RoundDigestScreenProps) {
   const { t } = useTranslation();
-  const [selectedOtherFixtureId, setSelectedOtherFixtureId] = useState<string | null>(null);
+  const [selectedMatchKey, setSelectedMatchKey] = useState<string | null>(null);
 
   const userTeamId = gameState.manager.team_id;
 
@@ -64,9 +64,7 @@ export default function RoundDigestScreen({
     return scorers.slice(0, 3).join(" • ");
   };
 
-  const formatOtherMatchStats = (fixture: FixtureData) => {
-    const report = otherMatchReports[fixture.id];
-    if (!report) return null;
+  const formatOtherMatchStats = (report: CompactMatchReportData) => {
     const totalYellow = report.home_stats.yellow_cards + report.away_stats.yellow_cards;
     return [
       `${report.home_stats.possession_pct}-${report.away_stats.possession_pct} ${t("match.possession")}`,
@@ -107,7 +105,7 @@ export default function RoundDigestScreen({
       return league && fixture?.result
         ? [
             {
-              competitionId: league.id,
+              match: { competitionId: league.id, fixtureId: fixture.id },
               fixture,
               homeTeamName: r.home_team_name,
               awayTeamName: r.away_team_name,
@@ -141,22 +139,20 @@ export default function RoundDigestScreen({
               f.competition === currentFixture?.competition,
           )
           .map((f) => ({
-            competitionId: matchCompetition.id,
+            match: { competitionId: matchCompetition.id, fixtureId: f.id },
             fixture: f,
             homeTeamName: getTeamNameById(f.home_team_id),
             awayTeamName: getTeamNameById(f.away_team_id),
           }));
 
   const otherEntries = [...leagueRoundEntries, ...competitionEntries];
-  const otherMatchReports = useMatchReports(
-    otherEntries.map(({ competitionId, fixture }) => ({ competitionId, fixtureId: fixture.id })),
-  );
+  const otherMatchReports = useMatchReports(otherEntries.map(({ match }) => match));
 
-  const selectedOtherFixture = selectedOtherFixtureId
-    ? otherEntries.find((e) => e.fixture.id === selectedOtherFixtureId)?.fixture || null
-    : null;
+  const selectedOtherFixture = otherEntries.find(
+    ({ match }) => matchKey(match) === selectedMatchKey,
+  )?.fixture;
   const selectedOtherFixtureReport =
-    selectedOtherFixture && otherMatchReports[selectedOtherFixture.id];
+    selectedMatchKey === null ? null : otherMatchReports[selectedMatchKey];
 
   // User result
   const homeFullTeam = gameState.teams.find((t) => t.id === snapshot.home_team.id);
@@ -199,10 +195,12 @@ export default function RoundDigestScreen({
         <div className="grid grid-cols-2 gap-3">
           {entries.map((entry) => {
             const scorerSummary = formatOtherMatchScorers(entry.fixture);
-            const statSummary = formatOtherMatchStats(entry.fixture);
+            const key = matchKey(entry.match);
+            const report = otherMatchReports[key];
+            const statSummary = report && formatOtherMatchStats(report);
             return (
               <div
-                key={entry.fixture.id}
+                key={key}
                 className="bg-white dark:bg-navy-800 rounded-xl border border-gray-200 dark:border-navy-700 shadow-sm px-4 py-3 transition-colors duration-300"
               >
                 <div className="flex items-center justify-between gap-2 mb-1">
@@ -210,10 +208,10 @@ export default function RoundDigestScreen({
                     {entry.homeTeamName} {entry.fixture.result?.home_goals} –{" "}
                     {entry.fixture.result?.away_goals} {entry.awayTeamName}
                   </span>
-                  {otherMatchReports[entry.fixture.id] && (
+                  {report && (
                     <button
                       type="button"
-                      onClick={() => setSelectedOtherFixtureId(entry.fixture.id)}
+                      onClick={() => setSelectedMatchKey(key)}
                       className="shrink-0 text-[10px] font-heading font-bold uppercase tracking-widest text-accent-400 hover:text-accent-300 transition-colors"
                     >
                       {t("match.viewDetails")}
@@ -523,7 +521,7 @@ export default function RoundDigestScreen({
       {selectedOtherFixture && selectedOtherFixtureReport && (
         <Dialog
           label={t("match.matchDetails")}
-          onClose={() => setSelectedOtherFixtureId(null)}
+          onClose={() => setSelectedMatchKey(null)}
           dismissOnBackdrop
           overlayClassName="bg-black/70 px-4"
           surfaceClassName="bg-white dark:bg-navy-900"
@@ -543,7 +541,7 @@ export default function RoundDigestScreen({
             </div>
             <button
               type="button"
-              onClick={() => setSelectedOtherFixtureId(null)}
+              onClick={() => setSelectedMatchKey(null)}
               className="rounded-lg px-3 py-2 text-sm font-heading font-bold uppercase tracking-wider text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-navy-800 dark:hover:text-white transition-colors"
             >
               {t("common.close")}
