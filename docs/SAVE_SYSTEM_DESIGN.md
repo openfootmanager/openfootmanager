@@ -294,10 +294,16 @@ after checking the other build's copy. As built:
   Opening a career alone usually moves nothing: `load_game` stamps the index only when the save
   needed an upgrade.
 - A delete re-reads this build's index, then checks that one career again under the save manager
-  lock and the import lock. Another window of this build may have saved the career since the
-  list was read. Ordinary saving does not take the import lock, so a save that lands during the
-  delete itself is not held back. The delete never removes the career open in this window, and
-  goes through `delete_save_internal`, so this build's own folder is the only one written.
+  lock and the import lock. It skips the career open in this window and calls
+  `delete_save_internal` only in this build's own folder.
+- **The remaining race (#1617, item 6).** Suppose the deleting window stops after its last
+  check, just before removing the file. Another window commits new play to that same file.
+  Even if the first window held both locks, the saver needs neither for SQLite and proceeds
+  without the index lock after 150 ms. The first window can then remove the new play.
+  Reading the index once more only moves that pause. Making the saver take a compulsory
+  lock before opening the database would make it wait beyond that limit or fail if the
+  deleting window stayed paused. The locks and save behaviour stay unchanged. Close other
+  windows of this build before accepting the offer.
 - A second career (E2-1b) has an id of its own, which the other build does not have, so it is
   never listed against the career it came from.
 
@@ -609,15 +615,46 @@ is skipped on the IPC payload because it only grows.
   The lock file stays in place so all writers open the same file. When both locks are needed,
   the import lock comes first. Ordinary saves take only the index lock. After 150 ms of contention,
   or when locking is unavailable, the writer logs a warning and still applies its change to a fresh
-  read. Writers can race in that fallback. The JSON write remains in place, so an unlocked reader
-  can still see a partial file (#1633).
+  read. Writers can race in that fallback.
+- **Atomic replacement** (#1617, item 17). Write and sync a private temporary file beside
+  the index and rename it over the index. If the index is a symbolic link, follow the chain
+  and replace its target in the target's folder. A missing target can be created. A loop or
+  an existing target that cannot be read as an index stops the write. A failure to remove
+  the temporary file is logged with its path.
+  On Unix a new index starts with mode `0600`. For a replacement, keep the old group with
+  `std::os::unix::fs::fchown` before restoring the access bits. If the system refuses the
+  group, keep only the old owner bits. The index lock stays beside the original index name.
 - **On save**, the database commit and checksum precede the index update. Saving the listed
   file keeps its copy origin. If another window deleted the career, a completed full save can
   list the file it just wrote again. A metadata or stats update cannot recreate a missing entry.
   A failed creation leaves the list and unread names as they were because the caller may remove
   the file. An unreadable index raises an error and is never replaced from the window's cache.
-- **On listing**, the usual path reads only the index. A name read from a copy is written back
-  only if the entry still matches the one that needed it.
+- **On listing** (#1617, item 11), compare the names directly in `saves/` with the listed
+  filenames. A complete list costs one directory read, with no extra lock or file checks.
+  A name read from a copy is written back only if the entry still matches the one that needed it.
+  Only regular files with text names ending in `.db` qualify. This skips links, everything
+  under `before-upgrade/`, snapshots, staged copies, SQLite sidecars and their leftovers.
+- **An older writer can drop unread names.** Check unlisted names against the fresh index under
+  the import lock. A published second career belongs to the importer until it releases that
+  lock. If it stops first, listing can recover the file without guessing its copy origin.
+  If the index is missing and an import holds the lock, show an in-memory rebuild. Skip
+  second-career filenames (version 8 UUIDs), publish nothing and try again next visit.
+  Newly found files use the same checks, retry list and comparison as a rebuild.
+- **The optional `checked_files` map** saves repeated copies of large files. A stamp includes
+  size, modification time and the SQLite change counter when available. A changed or uncertain
+  stamp calls for a fresh check. Remember files with no career and remember an unsupported
+  schema only for this build's migration count. Losing the map costs another check.
+- **Other copies of a career** can skip the full check only beside the same playable winner.
+  Check the index entry, both stamps and the build's schema number. A short read-only query
+  verifies that the winner still opens under the same career ID. A missing or unreadable
+  winner lets a playable backup take its place. Retry a temporarily unreadable winner on
+  the next visit. A listed file this build refuses cannot stand in for a playable one.
+- **Deleting a career from the menu** removes its listed file and kept upgrade copies.
+  Leave the player's own backups on disk. Keep previously compared, unchanged backups out
+  of the list after a deliberate deletion, also when one could not be read at the time or when
+  this build refuses every copy. New play
+  makes a backup eligible again. A rebuild or an older writer that drops the record can also
+  bring it back.
 - **If index missing**: scan `saves/` directory and rebuild the index from each `.db` that is a
   regular file. A link is skipped: the game never makes one, and a player's link to the other
   build's save must not be upgraded by a listing (#1617). Each save is validated on a copy in a
@@ -640,6 +677,9 @@ is skipped on the IPC payload because it only grows.
   time (#1617, item 13). When checking the listed copy, the retry uses the later of the play
   times in its file and its index entry. It forgets a name only if the file is confirmed gone,
   replaced by something other than a regular file, or found to hold no save this build lists.
+  If a file was read but the listed copy could not be checked, keep the file in
+  `unread_files` for the next attempt. Load Game names it separately as not fully checked,
+  both on screen and in the spoken notice. Only this listing knows which comparisons failed.
   Creating and saving a career preserve unread names without retrying the files.
   Only a verdict leaves a file out: not an SQLite database, one holding no career (no
   `game_meta` row), a schema this build's migrations do not reach, or one newer than this build's,
@@ -652,8 +692,6 @@ is skipped on the IPC payload because it only grows.
   write-ahead-log mode, which the game never writes, is named the same way. A listed save with no
   team name, as every refused save is, has its names filled in from a copy too: the listing never
   opens a save itself.
-  Limit: an older build ignores `unread_files` and drops it when it writes the index; the files it
-  named are then neither listed nor retried until the index is rebuilt.
 - **If DB invalid**: mark as corrupted in UI, do not crash.
 
 ### 3a. Query Safety and Atomicity
