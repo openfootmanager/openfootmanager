@@ -417,3 +417,18 @@ describe("useTournamentsData", () => {
     expect(result.current.worldCupChampion).toBeNull();
   });
 });
+
+/** Given identical club and date, when the career changes, then stale fixture names disappear. */
+it("uses the new career's team names until its competitions arrive", async () => {
+  mockedFetch.mockResolvedValueOnce(slice({ team_names: { "team-1": "Old Town" } }));
+  const { result, rerender } = renderHook(
+    (token: number) => useTournamentsData(gameState({ career_token: token })),
+    { initialProps: 11 },
+  );
+  await waitFor(() => expect(result.current.teamNames["team-1"]).toBe("Old Town"));
+
+  rerender(12);
+
+  expect(result.current.teamNames["team-1"]).toBe("Alpha FC");
+  expect(mockedFetch).toHaveBeenCalledTimes(2);
+});
