@@ -89,7 +89,8 @@ function DashboardLoadError({
   onExit: () => void;
 }) {
   const { t } = useTranslation();
-  const alert = useRef<HTMLParagraphElement>(null);
+  const reason = resolveBackendError(error);
+  const alert = useRef<HTMLDivElement>(null);
   useEffect(() => {
     alert.current?.focus();
   }, []);
@@ -98,9 +99,12 @@ function DashboardLoadError({
     <main className="flex min-h-screen items-center justify-center bg-page p-6">
       <Card className="w-full max-w-lg">
         <CardBody>
-          <p ref={alert} role="alert" tabIndex={-1} className="wrap-anywhere text-body text-danger">
-            {resolveBackendError(error) || t("errors.title")}
-          </p>
+          <div ref={alert} role="alert" tabIndex={-1} className="rounded-md outline-offset-8">
+            <h1 className="font-heading text-title font-bold uppercase tracking-label text-fg">
+              {t("errors.title")}
+            </h1>
+            {reason ? <p className="mt-2 wrap-anywhere text-body text-danger">{reason}</p> : null}
+          </div>
           <div className="mt-6 flex flex-wrap gap-3">
             <Button onClick={onRetry}>{t("errorBoundary.retry")}</Button>
             <Button variant="outline" onClick={onExit}>

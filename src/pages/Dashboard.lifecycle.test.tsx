@@ -160,6 +160,7 @@ async function openUnreadableCareer() {
 it("announces the first load failure and offers both ways out", async () => {
   await openUnreadableCareer();
   const alert = screen.getByRole("alert");
+  expect(screen.getByRole("heading", { name: "Something went wrong" })).toBeVisible();
   expect(alert).toHaveTextContent("No active game session");
   expect(alert).toHaveFocus();
   expect(button("Try again")).toBeEnabled();
