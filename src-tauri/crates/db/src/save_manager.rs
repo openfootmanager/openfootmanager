@@ -4155,6 +4155,71 @@ mod tests {
         assert_eq!(loaded.board, game.board);
     }
 
+    /// Given a save from before 0.4.0, with one match given a score when the career began and one
+    ///       when a load found it missed, and a forecast made for a league settled that way
+    /// When it is loaded
+    /// Then the words those builds wrote for all three are still read, and both scores stand
+    #[test]
+    fn a_save_with_matches_an_older_build_only_scored_still_loads() {
+        use domain::league::{MatchResult, UnplayedReason};
+        let dir = tempfile::tempdir().unwrap();
+        let mut sm = SaveManager::init(dir.path()).unwrap();
+        let mut game = sample_game_with_league();
+        let mut league = game.league.clone().expect("a league");
+        for (id, date, unplayed) in [
+            ("before", "2026-06-20", UnplayedReason::BeforeTheCareer),
+            ("missed", "2026-06-27", UnplayedReason::MissedDay),
+        ] {
+            league.fixtures.push(Fixture {
+                id: id.to_string(),
+                date: date.to_string(),
+                status: FixtureStatus::Completed,
+                result: Some(MatchResult {
+                    home_goals: 4,
+                    unplayed: Some(unplayed),
+                    ..Default::default()
+                }),
+                ..league.fixtures[0].clone()
+            });
+        }
+        game.competitions = vec![league];
+        game.board = a_board_nothing_like_the_default();
+        let id = sm.create_save(&game, "Older Career").unwrap();
+        let (fixtures, board): (String, String) = {
+            let db = GameDatabase::open_save(&dir.path().join(format!("{id}.db"))).unwrap();
+            db.conn()
+                .query_row(
+                    "SELECT fixtures_json, board_json FROM competitions, game_meta",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .unwrap()
+        };
+        assert!(
+            fixtures.contains(r#""unplayed":"BeforeTheCareer""#),
+            "{fixtures}"
+        );
+        assert!(fixtures.contains(r#""unplayed":"MissedDay""#), "{fixtures}");
+        assert!(board.contains(r#""settlement":"Scoreline""#), "{board}");
+
+        let loaded = sm.load_game(&id).unwrap();
+
+        let scored: Vec<_> = loaded.competitions[0]
+            .fixtures
+            .iter()
+            .filter_map(|fixture| fixture.result.as_ref())
+            .map(|result| (result.home_goals, result.unplayed))
+            .collect();
+        assert_eq!(
+            scored,
+            [
+                (4, Some(UnplayedReason::BeforeTheCareer)),
+                (4, Some(UnplayedReason::MissedDay))
+            ]
+        );
+        assert_eq!(loaded.board.forecasts, game.board.forecasts);
+    }
+
     /// Given a save written by the build before the board existed: its game_meta has no
     /// board_json column and the database is at the previous migration, and its user is in
     /// charge of a club since 1 July 2026

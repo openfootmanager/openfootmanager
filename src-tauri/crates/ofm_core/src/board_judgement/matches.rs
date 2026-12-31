@@ -116,11 +116,6 @@ impl BoardSteps {
             move_board(game, stint, change);
         }
     }
-
-    /// Adds `other`'s steps after these.
-    pub(crate) fn extend(&mut self, other: Self) {
-        self.0.extend(other.0);
-    }
 }
 
 /// The move of each board the league result at `fixture_index` of `league` is judged for.
