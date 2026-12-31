@@ -104,8 +104,8 @@ fn cancel_retirees_agreements(game: &mut Game, retirees: &[(usize, Option<String
     }
 }
 
-// A finished opening table cannot end a year whose closing half is still to play.
-// Conversely the next opening can already be under way when the previous year ends.
+// New split seasons finish after both halves. Check the oldest started year because
+// older saves can have the next Apertura under way when the previous Clausura ends.
 fn waiting_for_league_end(competitions: &[League], club: &str) -> bool {
     let tables: Vec<_> = club_league_tables(competitions, club).collect();
     let Some(season) = tables

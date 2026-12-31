@@ -102,7 +102,7 @@ fn align_clock_to_club_season(game: &mut Game, team_id: &str) {
 /// the clock's year and reading it after the clock has moved lands a year early;
 /// the clock is then moved; and starts are stamped last, against the date the career
 /// really opens on, so none can land after it.
-fn date_opening_contracts(game: &mut Game, align_clock_to: Option<&str>) {
+pub(crate) fn date_opening_contracts(game: &mut Game, align_clock_to: Option<&str>) {
     let club_anchors = club_season_anchors(game);
     if let Some(team_id) = align_clock_to {
         align_clock_to_club_season(game, team_id);

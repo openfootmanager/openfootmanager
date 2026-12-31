@@ -80,7 +80,7 @@ fn build_record(
 ) -> CrashRecord {
     CrashRecord {
         app_version: env!("CARGO_PKG_VERSION").to_owned(),
-        occurred_at: chrono::Utc::now().to_rfc3339(),
+        occurred_at: domain::date::Moment::from(std::time::SystemTime::now()).to_rfc3339_offset(),
         thread,
         location,
         message,
@@ -280,6 +280,14 @@ pub fn take_previous_crash(app_data_dir: &Path) -> Option<CrashRecord> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Given a crash, when the record is built, then it carries a numeric UTC offset.
+    #[test]
+    fn crash_times_keep_the_numeric_utc_offset() {
+        let text = sample().occurred_at;
+        assert!(text.ends_with("+00:00"));
+        assert!(domain::date::Moment::parse_rfc3339(&text).is_some());
+    }
 
     fn sample() -> CrashRecord {
         build_record(

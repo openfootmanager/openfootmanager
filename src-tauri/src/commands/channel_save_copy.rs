@@ -350,7 +350,7 @@ pub async fn answer_channel_save_copy_offer(
 mod tests {
     use super::*;
     use crate::release_channel::{NIGHTLY_IDENTIFIER, STABLE_IDENTIFIER};
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use ofm_core::clock::GameClock;
     use ofm_core::game::Game;
     use std::path::Path;
@@ -398,7 +398,7 @@ mod tests {
     }
 
     fn career() -> Game {
-        let start = Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 7, 1).unwrap().midnight();
         let manager = domain::manager::Manager::new(
             "mgr-user".to_string(),
             "Ada".to_string(),
@@ -407,7 +407,7 @@ mod tests {
             "GB".to_string(),
         );
         Game::new(
-            GameClock::new(start),
+            GameClock::at(start),
             manager,
             vec![],
             vec![],

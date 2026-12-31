@@ -1,3 +1,4 @@
+use domain::date::Day;
 use log::info;
 use serde::{Deserialize, Serialize};
 
@@ -76,25 +77,26 @@ fn advance_day_in_mode(
     mode: &str,
     captures: &mut Vec<domain::stats::StatsState>,
 ) -> Result<AdvancedDay, String> {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today();
     // Before anything is played, so a round drawn by today's results is known to be new.
     ofm_core::turn::begin_day(game);
     let round_context = ofm_core::matchday::user_league_round_context(game);
-    let user_fixture = game.scheduled_user_fixture_on(&today);
+    let fixture_date = today.to_iso();
+    let user_fixture = game.scheduled_user_fixture_on(&fixture_date);
     info!(
         "[cmd] advance_time_with_mode: date={}, user_team_id={:?}, user_fixture={:?}",
-        today, game.manager.team_id, user_fixture
+        fixture_date, game.manager.team_id, user_fixture
     );
     match (mode, user_fixture) {
         ("live" | "spectator", Some(fixture)) => {
-            advance_live_matchday(game, mode, fixture, &today, round_context, captures)
+            advance_live_matchday(game, mode, fixture, today, round_context, captures)
         }
         ("delegate", Some(fixture)) => {
-            advance_delegated_matchday(game, fixture, &today, round_context, captures)
+            advance_delegated_matchday(game, fixture, today, round_context, captures)
                 .map(|response| (response, None))
         }
         _ => Ok((
-            advance_simulated_day(game, mode, &today, round_context, captures),
+            advance_simulated_day(game, mode, today, round_context, captures),
             None,
         )),
     }
@@ -106,7 +108,7 @@ fn advance_live_matchday(
     game: &mut Game,
     mode: &str,
     fixture: (Option<usize>, usize),
-    today: &str,
+    today: Day,
     round_context: Option<LeagueRoundContext>,
     captures: &mut Vec<domain::stats::StatsState>,
 ) -> Result<AdvancedDay, String> {
@@ -158,9 +160,13 @@ fn advance_live_matchday(
         snapshot.away_team.name
     );
 
-    ofm_core::turn::simulate_other_matches_with_capture(game, today, Some(index), &mut |capture| {
-        captures.push(capture)
-    });
+    let today = today.to_iso();
+    ofm_core::turn::simulate_other_matches_with_capture(
+        game,
+        &today,
+        Some(index),
+        &mut |capture| captures.push(capture),
+    );
     if let Some(competition_index) = competition_index {
         if let Some(updated_competition) = game.league.take() {
             game.competitions[competition_index] = updated_competition;
@@ -181,7 +187,7 @@ fn advance_live_matchday(
             fixture_id: Some(fixture_id),
             mode: Some(mode.to_string()),
             round_summary,
-            cup_round_summaries: build_cup_round_summaries(game, today),
+            cup_round_summaries: build_cup_round_summaries(game, &today),
             results: Vec::new(),
             auto_save_error: None,
         },
@@ -192,14 +198,15 @@ fn advance_live_matchday(
 fn advance_delegated_matchday(
     game: &mut Game,
     fixture: (Option<usize>, usize),
-    today: &str,
+    today: Day,
     round_context: Option<LeagueRoundContext>,
     captures: &mut Vec<domain::stats::StatsState>,
 ) -> Result<AdvanceTimeWithModeResponse, String> {
     let (competition_index, index) = fixture;
     info!(
         "[cmd] advance_time_with_mode: delegate fixture_idx={}, date={}",
-        index, today
+        index,
+        today.to_iso()
     );
     // The whole day, in one call, so the harness and this branch cannot drift.
     let outcome = ofm_core::matchday::play_user_matchday_with_capture(
@@ -223,13 +230,14 @@ fn advance_delegated_matchday(
 fn advance_simulated_day(
     game: &mut Game,
     mode: &str,
-    today: &str,
+    today: Day,
     round_context: Option<LeagueRoundContext>,
     captures: &mut Vec<domain::stats::StatsState>,
 ) -> AdvanceTimeWithModeResponse {
     info!(
         "[cmd] advance_time_with_mode: normal_advance date={}, mode={}",
-        today, mode
+        today.to_iso(),
+        mode
     );
     ofm_core::turn::process_day_with_capture(game, &mut |capture| {
         captures.push(capture);
@@ -243,10 +251,11 @@ fn advance_simulated_day(
 
 fn advanced_day_response(
     game: &Game,
-    today: &str,
+    today: Day,
     round_summary: Option<RoundSummaryDto>,
 ) -> AdvanceTimeWithModeResponse {
-    let results = collect_advance_results(game, today);
+    let today = today.to_iso();
+    let results = collect_advance_results(game, &today);
     AdvanceTimeWithModeResponse {
         action: "advanced".to_string(),
         game: Some(game.clone()),
@@ -256,7 +265,7 @@ fn advanced_day_response(
         fixture_id: None,
         mode: None,
         round_summary,
-        cup_round_summaries: build_cup_round_summaries(game, today),
+        cup_round_summaries: build_cup_round_summaries(game, &today),
         results,
         auto_save_error: None,
     }
@@ -265,7 +274,7 @@ fn advanced_day_response(
 #[cfg(test)]
 mod tests {
     use super::advance_time_with_mode;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League};
     use domain::manager::Manager;
     use domain::player::Player;
@@ -305,7 +314,7 @@ mod tests {
             "England".to_string(),
         );
         manager.hire("eng-00".to_string());
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2036, 5, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2036, 5, 1).unwrap().noon());
         let mut game = Game::new(clock, manager, vec![], vec![], vec![], vec![]);
         game.competitions = competitions;
         game.league = mirror;
@@ -356,7 +365,7 @@ mod tests {
         let (today, status) = state
             .get_game(|game| {
                 (
-                    game.clock.current_date.date_naive().to_string(),
+                    game.clock.today().to_iso(),
                     game.competitions[0].fixtures[0].status.clone(),
                 )
             })
@@ -388,7 +397,7 @@ mod tests {
         game_with(vec![domestic.clone(), cup], Some(domestic))
     }
 
-    fn cup_ties_in_response(game: &Game, today: &str) -> Vec<String> {
+    fn cup_ties_in_response(game: &Game, today: Day) -> Vec<String> {
         super::advanced_day_response(game, today, None)
             .cup_round_summaries
             .iter()
@@ -402,7 +411,10 @@ mod tests {
     #[test]
     fn a_cup_only_day_carries_the_cup_summary() {
         let game = game_with_cup_and_league(vec![cup_tie("tie", "2036-05-01")], vec![]);
-        assert_eq!(cup_ties_in_response(&game, "2036-05-01"), vec!["tie"]);
+        assert_eq!(
+            cup_ties_in_response(&game, Day::from_ymd(2036, 5, 1).unwrap()),
+            vec!["tie"]
+        );
     }
 
     /// **Given** a cup tie and a league match on the same day,
@@ -429,7 +441,7 @@ mod tests {
         };
         let response = super::advanced_day_response(
             &game,
-            "2036-05-01",
+            game.clock.today(),
             super::build_round_summary_dto(&game, &context),
         );
         assert!(response.round_summary.is_some());
@@ -442,7 +454,7 @@ mod tests {
     #[test]
     fn a_league_only_day_carries_no_cup_summary() {
         let game = game_with_cup_and_league(vec![cup_tie("tie", "2036-05-08")], vec![]);
-        assert!(cup_ties_in_response(&game, "2036-05-01").is_empty());
+        assert!(cup_ties_in_response(&game, Day::from_ymd(2036, 5, 1).unwrap()).is_empty());
     }
 
     /// **Given** a cup tie moved from 1 May to 4 May,
@@ -451,8 +463,11 @@ mod tests {
     #[test]
     fn a_moved_cup_tie_appears_on_the_day_it_is_played() {
         let game = game_with_cup_and_league(vec![cup_tie("tie", "2036-05-04")], vec![]);
-        assert!(cup_ties_in_response(&game, "2036-05-01").is_empty());
-        assert_eq!(cup_ties_in_response(&game, "2036-05-04"), vec!["tie"]);
+        assert!(cup_ties_in_response(&game, Day::from_ymd(2036, 5, 1).unwrap()).is_empty());
+        assert_eq!(
+            cup_ties_in_response(&game, Day::from_ymd(2036, 5, 4).unwrap()),
+            vec!["tie"]
+        );
     }
 
     fn senior(id: &str, team_id: Option<&str>, position: domain::player::Position) -> Player {
@@ -599,7 +614,7 @@ mod tests {
                     .filter_map(|message| message.subject_key.clone())
                     .collect();
                 (
-                    game.clock.current_date.date_naive().to_string(),
+                    game.clock.today().to_iso(),
                     result.map(|result| (result.home_goals, result.away_goals)),
                     mail,
                 )
@@ -731,7 +746,7 @@ mod tests {
             &mut game,
             "live",
             (Some(0), 9),
-            "2036-05-01",
+            Day::from_ymd(2036, 5, 1).unwrap(),
             None,
             &mut Vec::new(),
         );
