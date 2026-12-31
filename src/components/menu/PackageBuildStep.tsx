@@ -1,3 +1,4 @@
+import { CONTRAST_INDICATOR, CONTRAST_MARK } from "../ui/contrast";
 import { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Spinner } from "../ui/Spinner";
@@ -68,6 +69,7 @@ function PackageCard({ pkg, isActive, onToggle, onUninstall }: PackageCardProps)
   return (
     <button
       type="button"
+      aria-pressed={isActive}
       onClick={onToggle}
       className={`flex items-start gap-3 w-full p-3 rounded-xl border transition-all duration-200 text-left ${
         isActive
@@ -78,11 +80,13 @@ function PackageCard({ pkg, isActive, onToggle, onUninstall }: PackageCardProps)
       {/* Toggle indicator */}
       <span
         className={`w-5 h-5 rounded border-2 flex-shrink-0 mt-0.5 flex items-center justify-center transition-colors pointer-events-none ${
-          isActive ? "bg-accent-500 border-accent-500" : "border-gray-300 dark:border-navy-500"
+          isActive
+            ? `bg-accent-500 border-accent-500 ${CONTRAST_INDICATOR}`
+            : "border-gray-300 dark:border-navy-500"
         }`}
         aria-hidden
       >
-        {isActive && <span className="w-2 h-2 rounded-sm bg-white" />}
+        {isActive && <span className={`w-2 h-2 rounded-sm bg-white ${CONTRAST_MARK}`} />}
       </span>
 
       {/* Logo or icon */}

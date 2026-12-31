@@ -36,3 +36,14 @@ export function choiceContrast(chosen: boolean) {
 
 // A row that is itself a button needs its outline free for keyboard focus.
 export const CONTRAST_ROW_EDGE = "forced-colors:border-l-4 forced-colors:border-l-[Highlight]";
+
+// A small square or dot is enough to show the choice on cards with their own artwork.
+export const CONTRAST_INDICATOR =
+  "forced-colors:forced-color-adjust-none forced-colors:transition-none forced-colors:bg-[Highlight] forced-colors:border-[ButtonText]";
+export const CONTRAST_MARK = "forced-colors:bg-[HighlightText]";
+
+// Leave the outlines of the season bars visible even for a zero with the minimum height.
+export function seasonBarContrast(chosen: boolean) {
+  const fill = chosen ? "forced-colors:fill-[Highlight]" : "forced-colors:fill-[Canvas]";
+  return `forced-colors:forced-color-adjust-none forced-colors:stroke-[CanvasText] ${fill}`;
+}
