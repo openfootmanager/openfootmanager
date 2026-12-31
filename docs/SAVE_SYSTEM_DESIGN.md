@@ -294,10 +294,16 @@ after checking the other build's copy. As built:
   Opening a career alone usually moves nothing: `load_game` stamps the index only when the save
   needed an upgrade.
 - A delete re-reads this build's index, then checks that one career again under the save manager
-  lock and the import lock. Another window of this build may have saved the career since the
-  list was read. Ordinary saving does not take the import lock, so a save that lands during the
-  delete itself is not held back. The delete never removes the career open in this window, and
-  goes through `delete_save_internal`, so this build's own folder is the only one written.
+  lock and the import lock. It skips the career open in this window and calls
+  `delete_save_internal` only in this build's own folder.
+- **The remaining race (#1617, item 6).** Suppose the deleting window stops after its last
+  check, just before removing the file. Another window commits new play to that same file.
+  Even if the first window held both locks, the saver needs neither for SQLite and proceeds
+  without the index lock after 150 ms. The first window can then remove the new play.
+  Reading the index once more only moves that pause. Making the saver take a compulsory
+  lock before opening the database would make it wait beyond that limit or fail if the
+  deleting window stayed paused. The locks and save behaviour stay unchanged. Close other
+  windows of this build before accepting the offer.
 - A second career (E2-1b) has an id of its own, which the other build does not have, so it is
   never listed against the career it came from.
 
