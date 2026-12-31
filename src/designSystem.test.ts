@@ -22,6 +22,8 @@ const FINISHED_FOLDERS = [
   "./components/dashboard/dashboardStyles.ts",
   // Home's board card, built on the tokens from its first commit (#1512).
   "./components/home/HomeBoardCard.tsx",
+  // The pieces it shares with the preview of a club's board before the user takes the club (#1526).
+  "./components/board/",
   "./components/dashboard/DashboardSidebar.tsx",
   "./components/dashboard/DashboardWorkspaceContent.tsx",
   "./pages/Dashboard.tsx",

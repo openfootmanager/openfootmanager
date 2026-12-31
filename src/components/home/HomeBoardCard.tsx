@@ -1,16 +1,21 @@
-import { AlertTriangle, CheckCircle2, ChevronDown, Circle } from "lucide-react";
-import { type JSX, type ReactNode, useId, useState } from "react";
+import { AlertTriangle, CheckCircle2, Circle } from "lucide-react";
+import type { JSX } from "react";
 import { useTranslation } from "react-i18next";
 
-import { localizeCompetitionName, type NamedCompetition } from "../../lib/competitionName";
-import { formatOrdinal } from "../../lib/ordinal";
+import type { NamedCompetition } from "../../lib/competitionName";
 import type { BoardObjective } from "../../store/gameStore";
 import type { BoardExpectationView } from "../../store/generated/BoardExpectationView";
-import type { ExpectationBasis } from "../../store/generated/ExpectationBasis";
 import type { ManagerStanding } from "../../store/generated/ManagerStanding";
+import {
+  editionTargetText,
+  type NumberWords,
+  numberWords,
+  type Translate,
+} from "../board/boardWords";
+import { BoardReasons, TargetLine } from "../board/LeagueTarget";
+import { ObjectiveCard, ObjectiveCards } from "../board/ObjectiveCards";
 import { Badge, Card, CardBody, CardHeader, ProgressBar } from "../ui";
 import { BOARD_CARD_ID, hasBoardCard } from "./boardCardId";
-import { partsToOneDecimal } from "./boardPoints";
 
 interface HomeBoardCardProps {
   /** The board's target and the user's progress (`get_board_expectation`); null with no mandate. */
@@ -26,8 +31,6 @@ interface HomeBoardCardProps {
   competitions: readonly NamedCompetition[] | undefined;
 }
 
-type Translate = ReturnType<typeof useTranslation>["t"];
-
 /**
  * The saved row of a kind among a mandate's: its place and points are one target, met by either,
  * and its wins a milestone, never judged (14 Dec ruling).
@@ -36,36 +39,10 @@ function rowOf(objectives: BoardObjective[], type: BoardObjective["objective_typ
   return objectives.find((objective) => objective.objective_type === type);
 }
 
-interface NumberWords {
-  points: (value: number) => string;
-  signed: (value: number) => string;
-  place: (value: number) => string;
-}
-
-function numberWords(language: string, t: Translate): NumberWords {
-  const points = new Intl.NumberFormat(language, { maximumFractionDigits: 1 });
-  const signed = new Intl.NumberFormat(language, {
-    maximumFractionDigits: 1,
-    signDisplay: "exceptZero",
-  });
-  return {
-    points: (value) => points.format(value),
-    signed: (value) => signed.format(value),
-    place: (value) => formatOrdinal(value, language, t, "place"),
-  };
-}
-
 function targetText(view: BoardExpectationView, words: NumberWords, t: Translate): string {
-  if (view.scope === "matches_left") {
-    return t("home.board.targetSinceTakeover", { points: view.points_floor, games: view.games });
-  }
-  if (view.position_target !== null) {
-    return t("home.board.targetPlace", {
-      place: words.place(view.position_target),
-      points: view.points_floor,
-    });
-  }
-  return t("home.board.targetPoints", { points: view.points_floor });
+  return view.scope === "matches_left"
+    ? t("home.board.targetSinceTakeover", { points: view.points_floor, games: view.games })
+    : editionTargetText(view, words, t);
 }
 
 function progressText(view: BoardExpectationView, words: NumberWords, t: Translate): string {
@@ -75,27 +52,6 @@ function progressText(view: BoardExpectationView, words: NumberWords, t: Transla
     return t("home.board.progressNoPlace", { points, played, remaining });
   }
   return t("home.board.progress", { place: words.place(place), clubs, points, played, remaining });
-}
-
-/** One objective the player can follow, in a card of its own inside the board's card. */
-function ObjectiveCard({
-  title,
-  status,
-  children,
-}: {
-  title: string;
-  status?: ReactNode;
-  children?: ReactNode;
-}) {
-  return (
-    <li className="flex flex-col gap-2 rounded-lg border border-line bg-sunken p-4">
-      <div className="flex items-start justify-between gap-2">
-        <h4 className="text-body font-heading font-bold text-fg">{title}</h4>
-        {status}
-      </div>
-      {children}
-    </li>
-  );
 }
 
 /** How far a count is towards what it needs. Plain decoration: the words beside it say the same. */
@@ -153,112 +109,6 @@ function CourseVerdict({ view, words }: { view: BoardExpectationView; words: Num
   );
 }
 
-interface Reason {
-  id: string;
-  points: number;
-  /** The reason in words, worth `points`. */
-  say: (points: number) => string;
-}
-
-/**
- * The reasons for the target, each worth points to one decimal that still add up to it. One worth
- * nothing is no reason and is left out, all but the squad's own worth.
- */
-function reasonLines(
-  basis: ExpectationBasis,
-  margin: number,
-  words: NumberWords,
-  t: Translate,
-): { id: string; text: string }[] {
-  const reasons: Reason[] = [
-    {
-      id: "squad",
-      points: basis.squad_points,
-      say: (points) =>
-        t("home.board.whyRank", {
-          rank: basis.ovr_rank,
-          clubs: basis.clubs,
-          points: words.points(points),
-        }),
-    },
-    {
-      id: "last_season",
-      points: basis.last_season_points,
-      say: (points) => t("home.board.whyLastSeason", { points: words.signed(points) }),
-    },
-    ...basis.ambition.map((contribution) => ({
-      id: contribution.factor,
-      points: contribution.points,
-      say: (points: number) =>
-        t("home.board.whyFactor", {
-          factor: t(`home.board.factor.${contribution.factor}`),
-          points: words.signed(points),
-        }),
-    })),
-    {
-      id: "season_limit",
-      points: basis.season_limit_points,
-      say: (points) => t("home.board.whySeasonLimit", { points: words.signed(points) }),
-    },
-    {
-      id: "margin",
-      points: margin,
-      say: (points) => t("home.board.whyMargin", { points: words.signed(points) }),
-    },
-  ];
-  const shown = partsToOneDecimal(reasons.map((reason) => reason.points));
-  return reasons
-    .map(({ id, say }, index) => ({ id, points: shown[index], say }))
-    .filter(({ id, points }) => id === "squad" || points !== 0)
-    .map(({ id, points, say }) => ({ id, text: say(points) }));
-}
-
-/**
- * Why the board asks for this: a disclosure, closed until the player opens it. The parts add up
- * to the points asked; `margin` (the target's points less those) closes the list on the target.
- */
-function BoardReasons({
-  basis,
-  margin,
-  words,
-}: {
-  basis: ExpectationBasis;
-  margin: number;
-  words: NumberWords;
-}) {
-  const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  const panelId = useId();
-  return (
-    <div className="flex flex-col gap-1.5">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={panelId}
-        onClick={() => setOpen((wasOpen) => !wasOpen)}
-        className="flex min-h-6 items-center gap-1 self-start rounded py-1 text-caption font-medium text-fg-muted hover:text-fg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-sunken"
-      >
-        <ChevronDown
-          aria-hidden="true"
-          className={`h-3.5 w-3.5 transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
-        />
-        {t("home.board.why")}
-      </button>
-      <ul
-        id={panelId}
-        // biome-ignore lint/a11y/noRedundantRoles: WebKit drops a list's semantics under list-style: none, so the role is restated.
-        role="list"
-        hidden={!open}
-        className="flex flex-col gap-1 text-caption text-fg"
-      >
-        {reasonLines(basis, margin, words, t).map((reason) => (
-          <li key={reason.id}>{reason.text}</li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
 /** What the board blames now, while a warning stands; nothing with no warning. */
 function WarningCauseLine({ standing }: { standing: ManagerStanding | null }) {
   const { t } = useTranslation();
@@ -283,12 +133,7 @@ function ExpectationSummary({
   const words = numberWords(i18n.language, t);
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-col gap-0.5">
-        <p className="text-body font-heading font-bold text-fg">{targetText(view, words, t)}</p>
-        <p className="text-caption text-fg-muted">
-          {localizeCompetitionName(view.competition_name, competitions, t, view.competition_id)}
-        </p>
-      </div>
+      <TargetLine view={view} target={targetText(view, words, t)} competitions={competitions} />
       <p className="text-body text-fg">{progressText(view, words, t)}</p>
       <TowardsBar
         count={view.progress.points}
@@ -296,13 +141,7 @@ function ExpectationSummary({
         variant={courseVariant(view)}
       />
       <CourseVerdict view={view} words={words} />
-      {view.basis && (
-        <BoardReasons
-          basis={view.basis}
-          margin={view.points_floor - view.requested_points}
-          words={words}
-        />
-      )}
+      <BoardReasons view={view} words={words} />
     </div>
   );
 }
@@ -455,7 +294,7 @@ export default function HomeBoardCard({
               countsDemands={countsDemands}
             />
           )}
-          <ul className="grid list-none grid-cols-[repeat(auto-fit,minmax(min(16rem,100%),1fr))] gap-3 p-0">
+          <ObjectiveCards>
             {(expectation || showsSavedTarget || (targetUnknown && settled)) && (
               <ObjectiveCard title={t("home.board.cards.league")}>
                 {expectation && (
@@ -478,7 +317,7 @@ export default function HomeBoardCard({
             {olderObjectives.length === 0 && winsHopedFor > 0 && (
               <WinsCard won={expectation?.progress.won ?? null} target={winsHopedFor} />
             )}
-          </ul>
+          </ObjectiveCards>
         </CardBody>
       </Card>
     </section>
