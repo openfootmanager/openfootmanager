@@ -236,6 +236,34 @@ describe("useTournamentsData", () => {
     expect(result.current.activeCompetitions.map((shown) => shown.id)).toContain("league-2");
   });
 
+  /**
+   * Given a manager without a club has Tournaments open
+   * When the manager takes a job on the same day and the page can't load again
+   * Then the page shows the new club's league from the game it has in memory.
+   */
+  it("drops the answer from before the job when the new one fails to load", async () => {
+    const league = competition("league-2", { kind: "League", participant_ids: ["team-1"] });
+    const competitions = [competition("league-1"), league];
+    const between = { team_id: null } as unknown as GameStateData["manager"];
+    mockedFetch.mockResolvedValueOnce(
+      slice({
+        competitions,
+        active_competition_ids: ["league-1"],
+        team_names: { "team-1": "Alpha" },
+      }),
+    );
+    const { result, rerender } = renderHook(({ state }) => useTournamentsData(state), {
+      initialProps: { state: gameState({ competitions, manager: between }) },
+    });
+    await waitFor(() => expect(result.current.teamNames["team-1"]).toBe("Alpha"));
+
+    mockedFetch.mockRejectedValueOnce(new Error("no answer"));
+    rerender({ state: gameState({ competitions, active_competition_ids: ["league-1"] }) });
+
+    await waitFor(() => expect(result.current.userTeamId).toBe("team-1"));
+    expect(result.current.activeCompetitions.map((shown) => shown.id)).toContain("league-2");
+  });
+
   // An empty active list means "no filter applied yet", not "nothing active" —
   // filtering on it would blank the screen while the slice is still loading.
   it("treats an empty active list as every competition", () => {

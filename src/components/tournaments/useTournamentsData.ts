@@ -48,8 +48,11 @@ export function useTournamentsData(gameState: GameStateData): UseTournamentsData
       })
       // A failed slice fetch is not fatal: every field below falls back to
       // gameState, so the screen still renders from the world already in
-      // memory. Worth surfacing once the screen has somewhere to show it.
-      .catch(() => {});
+      // memory. The answer from before goes, since it may be for another club.
+      // Worth surfacing once the screen has somewhere to show it.
+      .catch(() => {
+        if (!cancelled) setCompetitionsView(null);
+      });
     return () => {
       cancelled = true;
     };
