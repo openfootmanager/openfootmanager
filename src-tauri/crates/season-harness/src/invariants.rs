@@ -466,8 +466,9 @@ fn clashes_since(game: &Game, since: NaiveDate) -> Vec<String> {
 
 /// Given any club fixture marked Completed on or after the career's first day,
 /// When it has no match report,
-/// Then that is reported: a match the engine played leaves a report, and one settled by scoreline
-///      does not.
+/// Then that is reported: a match the engine played leaves a report, and one settled by scoreline or
+///      forfeited does not. A forfeit is in it on purpose: a club with nobody to field is a fault of
+///      the world, whatever score its match was given.
 ///
 /// It holds for every competition, followed or not. National-team tournaments are not club fixtures.
 fn completed_club_fixtures_have_reports(game: &Game) -> Vec<String> {
@@ -1548,6 +1549,28 @@ mod tests {
         game.active_competition_ids = vec!["some-other-competition".to_string()];
 
         assert!(!completed_club_fixtures_have_reports(&game).is_empty());
+    }
+
+    /// Given a match forfeited during the career, because a side had nobody to field,
+    /// When the rule reads the world,
+    /// Then it is reported: the reason on the result does not excuse it.
+    #[test]
+    fn a_forfeited_match_is_noticed() {
+        let mut game = world();
+        let day = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let (_, fixture_id) = complete_a_club_fixture_without_report(&mut game, &day);
+        game.competitions
+            .iter_mut()
+            .flat_map(|competition| competition.fixtures.iter_mut())
+            .filter(|fixture| fixture.id == fixture_id)
+            .filter_map(|fixture| fixture.result.as_mut())
+            .for_each(|result| {
+                result.unplayed = Some(domain::league::UnplayedReason::NoSideToField);
+            });
+
+        let faults = completed_club_fixtures_have_reports(&game);
+
+        assert!(mentions(&faults, &fixture_id), "{faults:?}");
     }
 
     /// Given a fixture completed without a report before the career began,
