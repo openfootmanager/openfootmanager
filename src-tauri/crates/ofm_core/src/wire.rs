@@ -1351,21 +1351,34 @@ mod tests {
         assert_eq!(reader, truth);
     }
 
-    /// Given a rival whose author priced him at 100,000,000
+    /// Given a rival whose author priced him at 100,000,000, named in a youth report too
     /// When the game is sent to the screens, and written as the game holds it
-    /// Then the screens receive nothing of the author's price, and the game keeps it
+    /// Then the screens receive nothing of the author's price, in the list, the report or a copy of
+    ///      the player on his own, and the game keeps it
     #[test]
     fn an_authors_price_reaches_no_reader() {
+        let holds_a_price = |player: &serde_json::Value| {
+            player
+                .get("authored_value")
+                .is_some_and(|price| !price.is_null())
+        };
         let mut game = world();
         game.players[1].authored_value = Some(domain::player::AuthoredValue {
             value: 100_000_000,
             worth_at_start: 5_301_600,
         });
+        let priced = game.players[1].clone();
+        game.messages[0].context.youth_prospects = Some(vec![priced.clone()]);
 
         let sent = serde_json::to_value(&game).unwrap();
         let held = truthful_value(&game).unwrap();
 
         assert_eq!(sent["players"][1].get("authored_value"), None);
+        let prospect = &sent["messages"][0]["context"]["youth_prospects"][0];
+        assert_eq!(prospect["id"], priced.id.as_str());
+        assert!(!holds_a_price(prospect), "{prospect}");
+        let alone = serde_json::to_value(without_potential(priced)).unwrap();
+        assert!(!holds_a_price(&alone), "{alone}");
         assert_eq!(
             held["players"][1]["authored_value"]["value"],
             100_000_000_u64
