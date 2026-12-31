@@ -1,9 +1,14 @@
+import type { TacticsLineupAnswer } from "../../hooks/useTacticsLineupProjection";
+import { hasBoardCard } from "../home/boardCardId";
+import { boardWarningAlert } from "./boardWarningAlert";
+import type { DashboardTabContentModel } from "./dashboardTabContentModel";
+import type { TFunction } from "i18next";
 import type { SquadFitness } from "../../services/squadService";
 import { knownPlayers } from "../../lib/playerKnowledge";
 import type { FixtureData, GamePlayerData, GameStateData, TeamData } from "../../store/gameStore";
 import { formatVal } from "../../lib/helpers";
 import { competitionDisplayName } from "../../lib/competitionName";
-import { getAllCompetitions, getClubFixtures } from "../../lib/fixtures";
+import { getAllCompetitions, getClubFixtures, getFixtureCompetitionName } from "../../lib/fixtures";
 import type { TeamFinanceSnapshotData } from "../../services/financeService";
 import { type LineupPositions, startingXiIdsOf } from "../squad/SquadTab.helpers";
 import { isMessageVisible } from "../../utils/newsVisibility";
@@ -256,4 +261,47 @@ export function getDashboardAlerts(
   }
 
   return alerts;
+}
+
+export function todayMatch(gameState: GameStateData | null, t: TFunction) {
+  const todayMatchFixture = gameState ? getTodayMatchFixture(gameState) : null;
+  const todayMatchCompetitionName =
+    gameState && todayMatchFixture
+      ? getFixtureCompetitionName(gameState, todayMatchFixture, t)
+      : undefined;
+  const hasMatchToday = todayMatchFixture !== null;
+  return { todayMatchFixture, todayMatchCompetitionName, hasMatchToday };
+}
+
+export function dashboardPageAlerts(
+  home: Pick<
+    DashboardTabContentModel,
+    "gameState" | "seasonComplete" | "seasonTransition" | "managerStanding" | "boardExpectation"
+  >,
+  hasMatchToday: boolean,
+  t: DashboardAlertTranslator,
+  financeVerdict: DashboardFinanceVerdict | null,
+  squadFitness: SquadFitness | null,
+  lineup: TacticsLineupAnswer,
+): DashboardAlert[] {
+  const { gameState, seasonComplete, seasonTransition, managerStanding, boardExpectation } = home;
+  // The board's warning leads: it is the one that can cost the manager the job.
+  const homeShowsBoardCard =
+    gameState.manager.team_id !== null &&
+    !seasonComplete &&
+    seasonTransition === null &&
+    hasBoardCard(boardExpectation, gameState.board_objectives ?? []);
+  const boardAlert = boardWarningAlert(managerStanding, homeShowsBoardCard, t);
+  return [
+    ...(boardAlert ? [boardAlert] : []),
+    ...getDashboardAlerts(
+      gameState,
+      hasMatchToday,
+      t,
+      financeVerdict,
+      squadFitness,
+      lineup.lineup,
+      lineup.failed,
+    ),
+  ];
 }
