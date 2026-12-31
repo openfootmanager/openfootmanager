@@ -144,11 +144,11 @@ export function MatchStats({ snapshot }: { snapshot: MatchSnapshot }) {
               {pct === null ? null : (
                 <>
                   <div
-                    className="h-full bg-primary-500 transition-all duration-500"
+                    className="h-full bg-primary-500 transition-all duration-500 motion-reduce:transition-none"
                     style={{ width: `${pct}%` }}
                   />
                   <div
-                    className="h-full bg-indigo-500 transition-all duration-500"
+                    className="h-full bg-indigo-500 transition-all duration-500 motion-reduce:transition-none"
                     style={{ width: `${100 - pct}%` }}
                   />
                 </>
