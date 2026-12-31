@@ -1,4 +1,5 @@
 import { useState } from "react";
+import MatchReportWindow from "../match/MatchReportWindow";
 import CompetitionsOverview from "./CompetitionsOverview";
 import TournamentsAwardsGrid from "./TournamentsAwardsGrid";
 import {
@@ -44,6 +45,7 @@ export default function TournamentsTab({
     seasonContext,
     isPreseason,
     activeCompetitions,
+    selectableCompetitions,
     setSelectedCompetitionId,
     league,
     currentSeason,
@@ -139,7 +141,7 @@ export default function TournamentsTab({
 
       <TournamentsLeagueHeader
         league={league}
-        activeCompetitions={activeCompetitions}
+        activeCompetitions={selectableCompetitions}
         onSelectCompetition={setSelectedCompetitionId}
         participantCount={participantCount}
         progress={progress}
@@ -185,7 +187,14 @@ export default function TournamentsTab({
 
       {/* Fixtures */}
       {view === "fixtures" && (
-        <TournamentsFixturesView sortedMatchdays={sortedMatchdays} teams={teams} />
+        <MatchReportWindow
+          careerToken={gameState.career_token ?? 0}
+          competitionId={league.id}
+          teams={gameState.teams}
+          players={gameState.players}
+        >
+          <TournamentsFixturesView sortedMatchdays={sortedMatchdays} teams={teams} />
+        </MatchReportWindow>
       )}
       {/* Awards */}
       {view === "awards" && (

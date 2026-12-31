@@ -1,0 +1,34 @@
+import type { CompactMatchReportData } from "../store/types";
+
+export function matchReport(scorer = "player-1"): CompactMatchReportData {
+  return {
+    total_minutes: 94,
+    events: [
+      {
+        minute: 14,
+        event_type: "Goal",
+        side: "Home",
+        player_id: scorer,
+        secondary_player_id: "provider",
+      },
+    ],
+    home_stats: {
+      possession_pct: 62,
+      shots: 10,
+      shots_on_target: 5,
+      fouls: 8,
+      corners: 4,
+      yellow_cards: 1,
+      red_cards: 0,
+    },
+    away_stats: {
+      possession_pct: 38,
+      shots: 5,
+      shots_on_target: 2,
+      fouls: 12,
+      corners: 2,
+      yellow_cards: 2,
+      red_cards: 0,
+    },
+  };
+}

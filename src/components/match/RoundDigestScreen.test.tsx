@@ -53,6 +53,7 @@ vi.mock("./PostMatchHelpers", () => ({
 }));
 
 vi.mock("./helpers", () => ({
+  getEventTypeLabel: (type: string) => type,
   getEventDisplay: () => ({ icon: "⚽", color: "text-green-500" }),
   makeTeamFallback: (name: string) => ({ name, short_name: name.slice(0, 3) }),
 }));

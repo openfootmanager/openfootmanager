@@ -47,3 +47,37 @@ it("shows a quiet match with its score and statistics", () => {
   fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
   expect(close).toHaveBeenCalledOnce();
 });
+
+/** Given missing names, when events are shown, then neither role nor the scorer exposes an id. */
+it("labels unknown scorers and substitutes without showing their ids", () => {
+  const goal = {
+    minute: 43,
+    event_type: "PenaltyGoal",
+    side: "Home" as const,
+    player_id: "gone",
+    secondary_player_id: null,
+  };
+  render(
+    <MatchDetailsDialog
+      match={{ ...match, result: { home_goals: 1, away_goals: 0 } }}
+      teams={[]}
+      players={[]}
+      report={{
+        total_minutes: 91,
+        home_stats: stats,
+        away_stats: stats,
+        events: [
+          goal,
+          { ...goal, event_type: "Substitution", player_id: null, secondary_player_id: "old" },
+        ],
+      }}
+      onClose={vi.fn()}
+    />,
+  );
+
+  const dialog = screen.getByRole("dialog", { name: "Match Details" });
+  expect(dialog).toHaveTextContent("Unknown (P)");
+  expect(dialog).toHaveTextContent("Unknown for Unknown");
+  expect(dialog).toHaveTextContent("Unknown 43'");
+  expect(dialog).not.toHaveTextContent(/gone|old/);
+});

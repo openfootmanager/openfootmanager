@@ -25,18 +25,16 @@ export function QuickStat({
 
   return (
     <div className="mb-2 last:mb-0">
-      <div className="flex justify-between text-xs mb-0.5">
+      <div className="flex justify-between gap-1 text-caption mb-0.5">
         <span className="font-heading font-bold text-match-home tabular-nums">{home}</span>
-        <span className="text-gray-600 dark:text-gray-500 font-heading uppercase tracking-wider text-[10px]">
-          {label}
-        </span>
+        <span className="text-fg-muted font-heading text-center">{label}</span>
         <span className="font-heading font-bold text-match-away tabular-nums">{away}</span>
       </div>
-      <div className="flex h-1 bg-gray-300 dark:bg-navy-700 rounded-full overflow-hidden transition-colors duration-300">
+      <div className="flex h-1 bg-line-strong rounded-full overflow-hidden transition-colors duration-300">
         {pct === null ? null : (
           <>
-            <div className="h-full bg-primary-500" style={{ width: `${pct}%` }} />
-            <div className="h-full bg-indigo-500" style={{ width: `${100 - pct}%` }} />
+            <div className="h-full bg-match-home" style={{ width: `${pct}%` }} />
+            <div className="h-full bg-match-away" style={{ width: `${100 - pct}%` }} />
           </>
         )}
       </div>

@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 
-import { clubCompetitionFromGame, competitionsOnShow } from "../../lib/fixtures";
+import {
+  clubCompetitionFromGame,
+  competitionsOnShow,
+  includingPlayedCompetitions,
+} from "../../lib/fixtures";
 import type { GameStateData, LeagueData } from "../../store/gameStore";
 import type { SeasonContextData, WorldCupChampionData } from "../../store/types";
 import {
@@ -18,6 +22,7 @@ interface UseTournamentsDataResult {
   seasonContext: SeasonContextData;
   isPreseason: boolean;
   activeCompetitions: LeagueData[];
+  selectableCompetitions: LeagueData[];
   setSelectedCompetitionId: (id: string | null) => void;
   league: LeagueData | null;
   currentSeason: number;
@@ -91,7 +96,8 @@ export function useTournamentsData(gameState: GameStateData): UseTournamentsData
     competitionsView?.active_competition_ids ?? gameState.active_competition_ids ?? [];
   const activeCompetitions = competitionsOnShow(allCompetitions, activeIds, userTeamId ?? null);
 
-  const selected = activeCompetitions.find((c) => c.id === selectedCompetitionId);
+  const selectableCompetitions = includingPlayedCompetitions(activeCompetitions, allCompetitions);
+  const selected = selectableCompetitions.find((c) => c.id === selectedCompetitionId);
   const clubCompetitionId = competitionsView
     ? competitionsView.user_competition_id
     : clubCompetitionFromGame(gameState, activeCompetitions)?.id;
@@ -104,6 +110,7 @@ export function useTournamentsData(gameState: GameStateData): UseTournamentsData
     followedClubCompetition ??
     activeCompetitions.find((c) => userTeamId && c.participant_ids?.includes(userTeamId)) ??
     activeCompetitions[0] ??
+    selectableCompetitions[0] ??
     gameState.league ??
     null;
   const currentSeason = league?.season ?? 0;
@@ -127,6 +134,7 @@ export function useTournamentsData(gameState: GameStateData): UseTournamentsData
     seasonContext,
     isPreseason,
     activeCompetitions,
+    selectableCompetitions,
     setSelectedCompetitionId,
     league,
     currentSeason,

@@ -1,10 +1,11 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { assert, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { FixtureData, GameStateData, PlayerData } from "../../store/gameStore";
 import TournamentsTab from "./TournamentsTab";
 import { createSeasonContext, createTeam } from "../../test-utils/factories";
+import { matchReport } from "../../test-utils/matchReport";
 import { tableOrderCases } from "../../test-utils/tableOrder";
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -15,6 +16,7 @@ vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
   useTranslation: () => ({
     t: (key: string, params?: Record<string, string | number>) => {
+      if (key === "match.assist") return `assist: ${params?.name}`;
       if (key === "tournaments.noActive") return "No active tournament";
       if (key === "schedule.standings") return "Standings";
       if (key === "schedule.fixtures") return "Fixtures";
@@ -237,11 +239,11 @@ function createGameState(withLeague = true): GameStateData {
   };
 }
 
-describe("TournamentsTab", () => {
-  beforeEach(() => {
-    vi.mocked(invoke).mockReset();
-  });
+beforeEach(() => {
+  vi.mocked(invoke).mockReset();
+});
 
+describe("TournamentsTab", () => {
   it("renders the empty state when there is no active tournament", () => {
     render(<TournamentsTab gameState={createGameState(false)} onSelectTeam={vi.fn()} />);
 
@@ -791,4 +793,125 @@ describe("TournamentsTab", () => {
 
     expect(screen.queryByText("tournaments.awards.currentLeaders")).not.toBeInTheDocument();
   });
+});
+
+const details = { name: "match.matchDetails" };
+const score = { name: /Alpha FC 1 - 0 Beta FC/ };
+
+function openFixtures(game = createGameState()) {
+  const page = render(<TournamentsTab gameState={game} onSelectTeam={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Fixtures" }));
+  return page;
+}
+
+/** Given two leagues with the same fixture id, when the unfollowed one is chosen,
+ * then only its selected match is read, including the scorer and the other club's players. */
+it("opens just the chosen result in an unfollowed league", async () => {
+  const game = createGameState();
+  assert(game.league);
+  game.career_token = 73;
+  game.active_competition_ids = [game.league.id];
+  game.teams.push(
+    createTeam({ id: "east", name: "East Borough" }),
+    createTeam({ id: "west", name: "West Town" }),
+  );
+  game.players.push(
+    createPlayer({ id: "nine", team_id: "east", match_name: "A. Luna" }),
+    createPlayer({ id: "provider", team_id: "east", match_name: "B. Rosa" }),
+  );
+  const other = createFixture({
+    home_team_id: "east",
+    away_team_id: "west",
+    result: {
+      home_goals: 1,
+      away_goals: 0,
+      home_scorers: [{ player_id: "nine", minute: 14 }],
+      away_scorers: [],
+    },
+  });
+  game.competitions = [
+    game.league,
+    {
+      id: "abroad",
+      name: "Coastal League",
+      season: 1,
+      standings: [],
+      participant_ids: ["east", "west"],
+      fixtures: [other, { ...other, id: "return", home_team_id: "west", away_team_id: "east" }],
+    },
+  ];
+  vi.mocked(invoke).mockImplementation(async (command) =>
+    command === "get_match_report" ? matchReport("nine") : null,
+  );
+  openFixtures(game);
+  fireEvent.click(screen.getByRole("combobox", { name: "common.competition" }));
+  fireEvent.click(screen.getByRole("option", { name: "Coastal League" }));
+  const button = screen.getByRole("button", { name: /East Borough 1 - 0 West Town/ });
+  const reads = () => vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === "get_match_report");
+  expect(reads()).toHaveLength(0);
+
+  fireEvent.click(button);
+
+  expect(await screen.findByRole("heading", { name: "match.matchEvents" })).toBeInTheDocument();
+  expect(reads()).toEqual([
+    ["get_match_report", { careerToken: 73, competitionId: "abroad", fixtureId: "fixture-1" }],
+  ]);
+  const dialog = screen.getByRole("dialog", details);
+  expect(dialog).toHaveTextContent("A. Luna (assist: B. Rosa)");
+  expect(dialog).toHaveTextContent("A. Luna 14'");
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  expect(button).toHaveFocus();
+});
+
+/** Given a row menu opened from a club, when details close, then focus goes to the score. */
+it("returns focus to the score after opening from the fixture menu", async () => {
+  vi.mocked(invoke).mockResolvedValue(null);
+  openFixtures();
+  const club = screen.getByRole("button", { name: "Beta FC" });
+  club.focus();
+  fireEvent.contextMenu(club);
+  fireEvent.click(screen.getByRole("menuitem", details));
+  expect(await screen.findByRole("dialog", details)).toHaveTextContent("Alpha FC 1 – 0 Beta FC");
+  fireEvent.click(screen.getByRole("button", { name: "common.close" }));
+  expect(screen.getByRole("button", score)).toHaveFocus();
+});
+
+/** Given an upcoming match, when the row and its menu open, then neither offers a report. */
+it("leaves vs plain and the fixture menu for clubs alone before kick-off", () => {
+  const game = createGameState();
+  assert(game.league);
+  game.league.fixtures = [createFixture({ status: "Scheduled", result: null })];
+  openFixtures(game);
+  const club = screen.getByRole("button", { name: "Beta FC" });
+  expect(screen.queryByRole("button", { name: /common.vs|match.matchDetails/ })).toBeNull();
+  expect(screen.getByText("common.vs")).toBeInTheDocument();
+  fireEvent.contextMenu(club);
+  expect(screen.getByRole("menuitem", { name: "View team: Beta FC" })).toBeInTheDocument();
+  expect(screen.queryByRole("menuitem", details)).toBeNull();
+});
+
+/** Given a pending report, when another career opens on the same ids, then the old answer is lost. */
+it("drops an answer from another career with identical fixture ids", async () => {
+  let answer: (value: unknown) => void = () => {
+    throw new Error("Report was never requested");
+  };
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command !== "get_match_report") return null;
+    return new Promise((resolve) => {
+      answer = resolve;
+    });
+  });
+  const page = openFixtures({ ...createGameState(), career_token: 11 });
+  fireEvent.click(screen.getByRole("button", score));
+  expect(screen.getByRole("dialog", details)).toHaveTextContent("common.loading");
+
+  page.rerender(
+    <TournamentsTab
+      gameState={{ ...createGameState(), career_token: 12 }}
+      onSelectTeam={vi.fn()}
+    />,
+  );
+  await act(async () => answer(matchReport()));
+  expect(screen.queryByRole("dialog", details)).toBeNull();
+  expect(screen.queryByText("62%")).toBeNull();
 });
