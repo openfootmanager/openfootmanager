@@ -63,7 +63,7 @@ export default function HomeSeasonStatusCard({
                   : t("season.noOpener")}
               </p>
               {daysUntilSeasonStart !== null && (
-                <p className="mt-1 text-xs text-primary-500 dark:text-primary-400">
+                <p className="mt-1 text-xs text-fg-muted">
                   {t("season.startsInDays", {
                     count: daysUntilSeasonStart,
                   })}

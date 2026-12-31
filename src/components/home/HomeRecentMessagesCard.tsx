@@ -6,6 +6,7 @@ import ContextMenu from "../ContextMenu";
 import type { ContextMenuItem } from "../ContextMenu";
 import { Card, CardBody, CardHeader } from "../ui";
 import { buildOpenMessageMenuItem } from "../inbox/inboxContextMenuItems";
+import { HOME_CARD_LINK } from "./homeCardStyles";
 
 interface HomeRecentMessagesCardProps {
   messages: MessageData[];
@@ -24,11 +25,7 @@ export default function HomeRecentMessagesCard({
     <Card>
       <CardHeader
         action={
-          <button
-            type="button"
-            onClick={() => onNavigate?.("Inbox")}
-            className="text-primary-500 dark:text-primary-400 text-xs font-heading font-bold uppercase tracking-wider hover:text-primary-600 dark:hover:text-primary-300 transition-colors"
-          >
+          <button type="button" onClick={() => onNavigate?.("Inbox")} className={HOME_CARD_LINK}>
             {t("home.viewAll")}
           </button>
         }

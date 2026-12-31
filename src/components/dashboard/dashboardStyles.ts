@@ -1,7 +1,6 @@
 /** Shared class names of the dashboard header and its search. */
 
-export const FOCUS_RING =
-  "focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel";
+export { PANEL_FOCUS_RING as FOCUS_RING } from "../ui/focusRing";
 
 // Inside a menu the ring is inset: an offset ring would be clipped by the menu's edge.
 export const MENU_FOCUS =

@@ -3,6 +3,7 @@ import { formatOrdinal } from "../../lib/ordinal";
 import { useTranslation } from "react-i18next";
 
 import { Badge, Card, CardBody, CardHeader, FormDots } from "../ui";
+import { HOME_CARD_LINK } from "./homeCardStyles";
 
 interface LeagueStandingSnapshot {
   team_id: string;
@@ -47,11 +48,7 @@ export default function HomeLeaguePositionCard({
     <Card accent="accent">
       <CardHeader
         action={
-          <button
-            type="button"
-            onClick={() => onNavigate?.("Schedule")}
-            className="text-primary-500 dark:text-primary-400 text-xs font-heading font-bold uppercase tracking-wider hover:text-primary-600 dark:hover:text-primary-300 transition-colors"
-          >
+          <button type="button" onClick={() => onNavigate?.("Schedule")} className={HOME_CARD_LINK}>
             {t("home.standings")}
           </button>
         }
@@ -145,7 +142,7 @@ export default function HomeLeaguePositionCard({
                   </span>
                 )}
                 {!winStreak && !loseStreak && unbeaten && (
-                  <span className="text-[10px] font-heading font-bold text-primary-500 uppercase tracking-wider">
+                  <span className="text-[10px] font-heading font-bold text-positive uppercase tracking-wider">
                     {t("home.unbeatenRun")}
                   </span>
                 )}
