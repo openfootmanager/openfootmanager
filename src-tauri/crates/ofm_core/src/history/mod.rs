@@ -5,11 +5,13 @@
 mod career_tests;
 mod careers;
 mod managers;
+mod played;
 mod reopened;
 mod rivalries;
 mod tables;
 
 pub(crate) use managers::credit_managers_with_the_past;
+pub use played::play_on_a_copy;
 pub(crate) use reopened::forget_seasons_still_open;
 
 use crate::game::Game;

@@ -228,6 +228,14 @@ fn put_the_competition_back(game: &mut Game, competition_index: Option<usize>) {
     }
 }
 
+/// Empties the events of each match's report, most of the memory a match takes. The report stays: by
+/// it the awards and the boards tell a match that was played from one that was given a score.
+pub(crate) fn drop_match_events<'a>(fixtures: impl Iterator<Item = &'a mut Fixture>) {
+    for report in fixtures.filter_map(|fixture| fixture.result.as_mut()?.report.as_mut()) {
+        report.events = Vec::new();
+    }
+}
+
 /// Whether `fixture` is still `Scheduled` although its day is `on_or_before` or earlier — a
 /// match nobody played, and nothing will: every "due today" check matches on the date alone.
 ///

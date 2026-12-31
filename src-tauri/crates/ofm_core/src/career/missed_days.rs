@@ -190,7 +190,7 @@ fn first_missed_day(game: &Game, opening: Day) -> Option<Day> {
 /// The world build keeps clubs from playing twice in a few days, but only from the opening day on.
 /// The days before it need the same, and none of their dates was ever shown to the player, so a
 /// match that moves is not a postponed one.
-fn settle_calendar_from(game: &mut Game, first_day: Day) {
+pub(crate) fn settle_calendar_from(game: &mut Game, first_day: Day) {
     let blackout = crate::national_team::international_blackout_around(game, first_day);
     crate::calendar_reconcile::settle_generated_calendar(
         &mut game.competitions,

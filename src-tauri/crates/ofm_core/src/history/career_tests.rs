@@ -17,10 +17,10 @@ use domain::manager::{Manager, ManagerCareerEntry};
 use domain::player::CareerEntry;
 use serde_json::Value;
 
-const START_YEAR: i32 = 2033;
+pub(super) const START_YEAR: i32 = 2033;
 
 /// Twenty clubs: England's and Brazil's two divisions, and Argentina's split season.
-fn small_world() -> WorldData {
+pub(super) fn small_world() -> WorldData {
     let sources = DefinitionSources::embedded_only();
     let mut config = WorldGenConfig::standard_from(&sources);
     config
@@ -32,7 +32,7 @@ fn small_world() -> WorldData {
 }
 
 /// `world` with `past_seasons` seasons behind it, and no club chosen yet.
-fn built(world: WorldData, past_seasons: u32, phase: StartPhase) -> Game {
+pub(super) fn built(world: WorldData, past_seasons: u32, phase: StartPhase) -> Game {
     let mut clock = GameClock::new(
         start_date_for_year(START_YEAR)
             .expect("a valid start year")
@@ -55,7 +55,7 @@ fn built(world: WorldData, past_seasons: u32, phase: StartPhase) -> Game {
     build_game_from_world_data(clock, user, history, world, ReputationBasis::Stored).0
 }
 
-fn club_of(game: &Game, nation: &str) -> String {
+pub(super) fn club_of(game: &Game, nation: &str) -> String {
     crate::world::strongest_club(&game.teams, nation)
         .map(str::to_string)
         .unwrap_or_else(|| panic!("no club of {nation}"))
@@ -125,7 +125,7 @@ fn take_the_past_out(game: &mut Game) {
 }
 
 /// The whole game as data, with the parts its own JSON leaves out.
-fn everything_in(game: &Game) -> Value {
+pub(super) fn everything_in(game: &Game) -> Value {
     serde_json::json!({
         "game": crate::wire::truthful_value(game).expect("the game is data"),
         "board": game.board,

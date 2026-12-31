@@ -7,7 +7,8 @@
 //! to the career, which has not begun.
 //!
 //! A loaded save can hold missed matches too ([`play_stranded`]). Its clubs have lived those days, so
-//! there the matches alone are played.
+//! there the matches alone are played. So are those of a season from before the career
+//! ([`play_past_season`]), whose clubs are the ones of the opening day.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ops::Range;
@@ -83,7 +84,7 @@ pub(crate) fn play<C, P>(
     let board = std::mem::take(&mut game.board);
     for (index, date) in dates.enumerate() {
         set_aside.turn_the_clock_to(game, date);
-        play_matches(game, on_capture);
+        play_matches(game, SquadsAtKickOff::MadeReady, on_capture);
         match &as_they_came {
             Some(as_they_came) => as_they_came.put_back(game),
             None => live_the_day(game, &clubs),
@@ -121,7 +122,7 @@ where
     P: FnMut(Progress),
 {
     let today = game.clock.today();
-    let Some(first) = next_stranded_day(game, None, today) else {
+    let Some(first) = next_unplayed_day(game, None, today) else {
         return;
     };
     let days = first..today;
@@ -140,13 +141,13 @@ where
             super::play_club_matches_due(game, &date.to_iso(), squads, on_capture);
             as_they_came.put_back(game);
             game.news.clear();
-            next = next_stranded_day(game, date.previous_day(), today);
+            next = next_unplayed_day(game, date.previous_day(), today);
             if next != Some(date) {
                 break;
             }
         }
         if next == Some(date) {
-            next = next_stranded_day(game, Some(date), today);
+            next = next_unplayed_day(game, Some(date), today);
         }
         days_played = days_in(&(first..date)) + 1;
         on_progress(Progress {
@@ -164,9 +165,43 @@ where
     set_aside.put_back(game);
 }
 
-/// The first day after `after`, and before `today`, on which a club match is still to be played.
-fn next_stranded_day(game: &Game, after: Option<Day>, today: Day) -> Option<Day> {
-    let eve = today.previous_day()?;
+/// Plays every club match of `days` on `game`, a copy of the world whose calendar was set back to a
+/// season before the career, the rounds the cups draw on the way included. Only the days with a match
+/// are visited, and the clock ends on the last of them.
+///
+/// The players are those of the opening day, so the season must not wear them down, and no club signs
+/// anybody. No board judges the results. The matches keep their reports and lose their events.
+///
+/// `match_threads` is how many threads a day's matches may use. They are played one after another
+/// today, and #849 may change that: a past already plays its seasons side by side.
+pub(crate) fn play_past_season(game: &mut Game, days: Range<Day>, match_threads: usize) {
+    let as_they_came = AsTheyCame::of(game);
+    game.board = Default::default();
+    let mut days_played = 0;
+    let mut next = Some(days.start);
+    while let Some(date) = next {
+        game.clock.current_date = date.noon().into();
+        play_matches(game, SquadsAtKickOff::AsTheyStand, &mut |_: StatsState| {});
+        as_they_came.put_back(game);
+        let today = date.to_iso();
+        crate::matchday::drop_match_events(
+            game.competitions
+                .iter_mut()
+                .flat_map(|competition| &mut competition.fixtures)
+                .filter(|fixture| fixture.date == today),
+        );
+        game.news.clear();
+        days_played += 1;
+        next = next_unplayed_day(game, Some(date), days.end);
+    }
+    log::debug!(
+        "[history] a past season took {days_played} days, on at most {match_threads} thread(s) each"
+    );
+}
+
+/// The first day after `after`, and before `end`, on which a club match is still to be played.
+pub(crate) fn next_unplayed_day(game: &Game, after: Option<Day>, end: Day) -> Option<Day> {
+    let eve = end.previous_day()?;
     game.competitions_in_play()
         .iter()
         .filter(|competition| !is_national_team_competition(competition))
@@ -181,14 +216,14 @@ fn days_in(days: &Range<Day>) -> usize {
     usize::try_from(days.end.days_since(days.start)).unwrap_or_default()
 }
 
-/// The club matches of a missed day.
-fn play_matches<C>(game: &mut Game, on_capture: &mut C)
+/// The club matches of the day the clock shows, between `squads`.
+fn play_matches<C>(game: &mut Game, squads: SquadsAtKickOff, on_capture: &mut C)
 where
     C: FnMut(StatsState),
 {
     let today = game.clock.today().to_iso();
     let shown_fixtures = calendar_sweep::shown_bracket_fixtures(game);
-    super::play_club_matches_due(game, &today, SquadsAtKickOff::MadeReady, on_capture);
+    super::play_club_matches_due(game, &today, squads, on_capture);
     // A cup round drawn today may fall on a league match of the same club.
     calendar_sweep::reconcile_calendar(game, &today, &shown_fixtures);
 }
