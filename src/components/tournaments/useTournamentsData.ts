@@ -37,6 +37,8 @@ export function useTournamentsData(gameState: GameStateData): UseTournamentsData
   const [selectedCompetitionId, setSelectedCompetitionId] = useState<string | null>(null);
 
   const currentDate = gameState.clock?.current_date;
+  // An agent can take a job for the player while this page is open, on the same day.
+  const managedClubId = gameState.manager.team_id;
 
   useEffect(() => {
     let cancelled = false;
@@ -51,7 +53,7 @@ export function useTournamentsData(gameState: GameStateData): UseTournamentsData
     return () => {
       cancelled = true;
     };
-  }, [currentDate]);
+  }, [currentDate, managedClubId]);
 
   // Fall back to name maps built from gameState while the slice loads. Each is
   // a separate binding, so its initializer runs on every render whether or not
