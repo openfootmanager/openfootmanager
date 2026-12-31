@@ -1621,73 +1621,75 @@ mod tests {
         game
     }
 
-    /// Given each way a day, a skip to match day and a continue to the next event can end
+    /// A squad with two injured starters, which stops every advance.
+    fn make_game_with_an_injured_starter_pair() -> Game {
+        let mut game = make_game(11);
+        for player_id in ["p2", "p5"] {
+            let player = game.players.iter_mut().find(|p| p.id == player_id).unwrap();
+            player.injury = Some(Injury {
+                name: "Hamstring".to_string(),
+                days_remaining: 7,
+            });
+        }
+        game
+    }
+
+    fn make_game_with_a_cup_tie_today() -> Game {
+        state_with_a_cup_tie_in(0).0.get_game(Clone::clone).unwrap()
+    }
+
+    /// The reply holds `action` and exactly `fields`, besides the three every reply has.
+    fn assert_the_reply_holds(advance: Advance, game: Game, action: &str, fields: &[&str]) {
+        let state = StateManager::new();
+        state.set_game(game);
+        let reply = as_sent(advance(&state, ofm_core::state::Career::Active).unwrap());
+
+        let mut sent: Vec<&str> = reply
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        sent.sort_unstable();
+        let mut expected = [&["action", "game", "results"][..], fields].concat();
+        expected.sort_unstable();
+        assert_eq!((reply["action"].as_str(), sent), (Some(action), expected));
+    }
+
+    /// Given a game that makes the advance end in one way
     /// When the reply is sent
     /// Then it holds the fields the screen reads for that ending, and no other
-    #[test]
-    fn each_ending_of_an_advance_sends_its_own_fields() {
-        let injured = || {
-            let mut game = make_game(11);
-            for player_id in ["p2", "p5"] {
-                let player = game.players.iter_mut().find(|p| p.id == player_id).unwrap();
-                player.injury = Some(Injury {
-                    name: "Hamstring".to_string(),
-                    days_remaining: 7,
-                });
+    macro_rules! each_ending_sends_its_own_fields {
+        ($($test:ident: $advance:path, $game:expr => $action:literal, $fields:expr;)+) => {$(
+            #[test]
+            fn $test() {
+                assert_the_reply_holds($advance, $game, $action, &$fields);
             }
-            game
-        };
-        let cup_tie_today = || state_with_a_cup_tie_in(0).0.get_game(Clone::clone).unwrap();
-        let sent = |advance: Advance, game: Game| {
-            let state = StateManager::new();
-            state.set_game(game);
-            let reply = as_sent(advance(&state, ofm_core::state::Career::Active).unwrap());
-            let mut fields: Vec<String> = reply.as_object().unwrap().keys().cloned().collect();
-            fields.sort();
-            (reply["action"].as_str().unwrap().to_string(), fields)
-        };
-        let one_day: Advance = super::advance_one_day_internal;
-        let skip: Advance = super::skip_to_match_day_internal;
-        let next_event: Advance = super::advance_to_next_event_internal;
-        let ending = |action: &str, fields: &[&str]| {
-            let mut fields: Vec<String> = fields.iter().map(|field| field.to_string()).collect();
-            fields.extend(["action", "game", "results"].map(str::to_string));
-            fields.sort();
-            (action.to_string(), fields)
-        };
+        )+};
+    }
 
-        let day_only = ["date"];
-        assert_eq!(sent(one_day, make_game(11)), ending("advanced", &day_only));
-        assert_eq!(
-            sent(one_day, cup_tie_today()),
-            ending("match_day", &day_only)
-        );
-        assert_eq!(
-            sent(one_day, injured()),
-            ending("blocked", &["date", "blockers"])
-        );
-        assert_eq!(
-            sent(one_day, make_game_about_to_sack_the_manager()),
-            ending("fired", &day_only)
-        );
-        assert_eq!(
-            sent(skip, cup_tie_today()),
-            ending("arrived", &["date", "days_skipped", "reached_match_day"])
-        );
-        assert_eq!(
-            sent(next_event, cup_tie_today()),
-            ending("arrived", &["days_skipped"])
-        );
-        for advance in [skip, next_event] {
-            assert_eq!(
-                sent(advance, injured()),
-                ending("blocked", &["blockers", "days_skipped"])
-            );
-            assert_eq!(
-                sent(advance, make_game_about_to_sack_the_manager()),
-                ending("fired", &["days_skipped"])
-            );
-        }
+    each_ending_sends_its_own_fields! {
+        a_day_that_passes_sends_its_date: super::advance_one_day_internal,
+            make_game(11) => "advanced", ["date"];
+        a_day_with_the_users_match_sends_its_date: super::advance_one_day_internal,
+            make_game_with_a_cup_tie_today() => "match_day", ["date"];
+        a_blocked_day_sends_its_date_and_blockers: super::advance_one_day_internal,
+            make_game_with_an_injured_starter_pair() => "blocked", ["date", "blockers"];
+        a_day_that_sacks_the_manager_sends_its_date: super::advance_one_day_internal,
+            make_game_about_to_sack_the_manager() => "fired", ["date"];
+        a_skip_that_arrives_says_whether_it_is_match_day: super::skip_to_match_day_internal,
+            make_game_with_a_cup_tie_today()
+                => "arrived", ["date", "days_skipped", "reached_match_day"];
+        a_blocked_skip_sends_its_blockers_and_days: super::skip_to_match_day_internal,
+            make_game_with_an_injured_starter_pair() => "blocked", ["blockers", "days_skipped"];
+        a_skip_that_sacks_the_manager_sends_its_days: super::skip_to_match_day_internal,
+            make_game_about_to_sack_the_manager() => "fired", ["days_skipped"];
+        a_continue_that_arrives_sends_its_days: super::advance_to_next_event_internal,
+            make_game_with_a_cup_tie_today() => "arrived", ["days_skipped"];
+        a_blocked_continue_sends_its_blockers_and_days: super::advance_to_next_event_internal,
+            make_game_with_an_injured_starter_pair() => "blocked", ["blockers", "days_skipped"];
+        a_continue_that_sacks_the_manager_sends_its_days: super::advance_to_next_event_internal,
+            make_game_about_to_sack_the_manager() => "fired", ["days_skipped"];
     }
 
     /// Given a manager on a warning whose board stands at 5, and his next match thirty days away
