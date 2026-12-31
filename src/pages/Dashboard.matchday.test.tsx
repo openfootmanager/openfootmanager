@@ -18,6 +18,9 @@ const actions = vi.hoisted(() => ({
   navigate: vi.fn(),
 }));
 
+// jsdom has no scrollIntoView; the digest of an advanced day scrolls its feed.
+Element.prototype.scrollIntoView = vi.fn();
+
 const invokeMock = vi.fn();
 let gameState = createGameState();
 let settings = {};
