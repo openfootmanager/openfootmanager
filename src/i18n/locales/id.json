@@ -1055,11 +1055,12 @@
     "todayIs": "Hari ini <strong>{{day}}</strong> — {{type}}.",
     "aTrainingDay": "hari latihan",
     "aRestDay": "hari istirahat",
-    "currentlyTraining": "Saat ini berlatih: <strong>{{attrs}}</strong> pada intensitas <strong>{{intensity}}</strong>.",
+    "currentlyTraining": "Rencana tim: <strong>{{attrs}}</strong> dengan intensitas <strong>{{intensity}}</strong>.",
     "goalkeepersLabel": "Kiper",
-    "recoveryNote": "Pemain akan fokus pada istirahat dan pemulihan kondisi di semua hari.",
+    "recoveryNote": "Latihan pemulihan memperbaiki kondisi tanpa menguras tenaga.",
     "effectiveFocus": "Fokus",
-    "trainingAppliedNote": "Latihan diterapkan pada hari latihan terjadwal saat kamu melanjutkan waktu. Hari istirahat memberikan pemulihan penuh.",
+    "reserveSessions": "Pada intensitas Sedang atau Tinggi, pemain di luar perkiraan Starting XI dengan kondisi di atas 85% bisa berlatih dengan intensitas Tinggi, bahkan sehari sebelum pertandingan. Mereka berkembang lebih cepat, tetapi lebih lelah. Pada intensitas Rendah, semua berlatih ringan.",
+    "trainingAppliedNote": "Saat kamu memajukan waktu, tim mengikuti jadwal kecuali pada hari pertandingan. Hari istirahat membantu pemain memulihkan kondisi.",
     "criticalCondition": "{{count}} pemain dalam kondisi kritis (<25%)",
     "exhaustedPlayers": "{{count}} pemain kelelahan (<40%)",
     "staffAlert": "Peringatan Staf",
@@ -1101,7 +1102,7 @@
       },
       "Recovery": {
         "label": "Pemulihan",
-        "desc": "Hari istirahat — pemulihan maksimal"
+        "desc": "Pulihkan kondisi tanpa meningkatkan atribut"
       }
     },
     "intensities": {

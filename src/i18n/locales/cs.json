@@ -664,7 +664,7 @@
       "pace": "Rychlost",
       "stamina": "Vytrvalost",
       "strength": "Síla",
-      "agility": "Abitita",
+      "agility": "Obratnost",
       "passing": "Přihrávky",
       "shooting": "Střelba",
       "tackling": "Odebírání míče",
@@ -1055,11 +1055,12 @@
     "todayIs": "Dnes je <strong>{{day}}</strong> — {{type}}.",
     "aTrainingDay": "tréninkový den",
     "aRestDay": "den volna",
-    "currentlyTraining": "Aktuální trénink: <strong>{{attrs}}</strong> s intenzitou <strong>{{intensity}}</strong>.",
+    "currentlyTraining": "Plán týmu: <strong>{{attrs}}</strong>, intenzita <strong>{{intensity}}</strong>.",
     "goalkeepersLabel": "Brankáři",
-    "recoveryNote": "V dny volna se hráči zaměří na odpočinek a obnovu kondice.",
+    "recoveryNote": "Regenerační trénink obnovuje kondici bez další zátěže.",
     "effectiveFocus": "Zaměření",
-    "trainingAppliedNote": "Trénink probíhá v naplánované tréninkové dny při postupu v čase. Dny volna poskytují plnou regeneraci.",
+    "reserveSessions": "Při střední nebo vysoké intenzitě mohou hráči mimo předpokládanou základní sestavu s kondicí nad 85 % trénovat s vysokou intenzitou, a to i den před zápasem. Zlepšují se rychleji, ale víc se unaví. Při nízké intenzitě trénují všichni zlehka.",
+    "trainingAppliedNote": "Při posunu času se tým řídí plánem kromě dnů, kdy hraje zápas. Volné dny pomáhají hráčům s regenerací.",
     "criticalCondition": "Počet hráčů v kritické kondici (<25 %): {{count}}",
     "exhaustedPlayers": "Počet vyčerpaných hráčů (<40 %): {{count}}",
     "staffAlert": "Upozornění personálu",
@@ -1101,7 +1102,7 @@
       },
       "Recovery": {
         "label": "Regenerace",
-        "desc": "Den volna — maximální odpočinek"
+        "desc": "Obnova kondice bez růstu atributů"
       }
     },
     "intensities": {
@@ -1805,7 +1806,7 @@
         "aerial": "VZD",
         "handling": "CHY",
         "reflexes": "REF",
-        "agility": "ABI",
+        "agility": "OBR",
         "stamina": "VYT"
       },
       "now": "Teď",

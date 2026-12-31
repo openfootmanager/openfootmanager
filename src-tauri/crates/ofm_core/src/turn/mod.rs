@@ -156,8 +156,8 @@ fn simulate_competition_day_with_capture<F>(
 /// recovered — the eighteen clubs with nothing on included.
 fn run_training_ground(game: &mut Game) {
     let weekday_num = game.clock.current_date.weekday().num_days_from_monday();
-    crate::ai_training::apply_ai_training_policies(game, weekday_num);
-    training::process_training(game, weekday_num);
+    let squads = crate::ai_training::plan_training(game, weekday_num);
+    training::process_training_with_squads(game, weekday_num, squads);
     training::check_squad_fitness_warnings(game);
     // Not a session, and deliberately not skipped for the clubs playing today:
     // a league plays whole rounds on one date, so a club whose review day landed
