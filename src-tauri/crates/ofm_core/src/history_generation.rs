@@ -1,6 +1,6 @@
 use crate::game::Game;
 use crate::seed::{rng_for_seed, standard_normal};
-use chrono::{TimeZone, Utc};
+use domain::date::Day;
 use domain::{
     league::{CompetitionScope, CompetitionType, League, StandingEntry},
     manager::ManagerCareerEntry,
@@ -666,9 +666,10 @@ pub fn generate_past_world_history(game: &mut Game, start_year: i32, history_dep
         upsert_manager_history(game, tables, season);
         upsert_player_career(game, season, &standings);
 
-        game.clock.current_date = Utc
-            .with_ymd_and_hms(season_year + 1, 5, 31, 0, 0, 0)
-            .unwrap();
+        game.clock.current_date = Day::from_ymd(season_year + 1, 5, 31)
+            .unwrap()
+            .midnight()
+            .into();
         game.league = Some(League {
             id: DEFAULT_HISTORY_LEAGUE_ID.to_string(),
             name: DEFAULT_HISTORY_LEAGUE_NAME.to_string(),
@@ -695,7 +696,7 @@ pub fn generate_past_world_history(game: &mut Game, start_year: i32, history_dep
 mod tests {
     use super::generate_past_world_history;
     use crate::{clock::GameClock, game::Game};
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::{
         league::League,
         manager::{Manager, ManagerCareerEntry},
@@ -810,7 +811,7 @@ mod tests {
     }
 
     fn make_game() -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2032, 7, 1, 0, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2032, 7, 1).unwrap().midnight());
         let manager = Manager::new(
             "mgr-user".to_string(),
             "Alex".to_string(),
@@ -922,7 +923,7 @@ mod tests {
     fn historical_standings_use_per_league_match_counts() {
         use domain::league::{League, StandingEntry};
 
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2032, 7, 1, 0, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2032, 7, 1).unwrap().midnight());
         let manager = Manager::new(
             "mgr".to_string(),
             "Alex".to_string(),
@@ -1311,7 +1312,7 @@ mod tests {
     #[test]
     fn a_clubs_place_in_the_past_is_its_place_in_its_own_league() {
         use domain::league::League;
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2032, 7, 1, 0, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2032, 7, 1).unwrap().midnight());
         let manager = Manager::new(
             "mgr".to_string(),
             "Alex".to_string(),
