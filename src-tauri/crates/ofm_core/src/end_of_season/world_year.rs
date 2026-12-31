@@ -22,7 +22,6 @@ use domain::player::CareerEntry;
 /// How far from twelve months after the last run another country's season end may fall and still
 /// run the yearly work, in days. Seasons end on slightly different days each year.
 const SLACK_DAYS: i64 = 30;
-/// Twelve months, for the comparison with [`SLACK_DAYS`].
 const DAYS_IN_A_YEAR: i64 = 365;
 
 /// Whether the yearly work comes with a season end, which has just written what every player did to
@@ -154,7 +153,7 @@ pub(super) fn season_due_at_rollover(game: &Game, finished_season: u32) -> Optio
     let year = &game.world_year;
     let due = !year.known
         || country_still_decides(game)
-        || game.clock.today().days_since(last_turn(game)) >= DAYS_IN_A_YEAR - SLACK_DAYS;
+        || anniversary(game).is_some_and(|due| game.clock.today().days_since(due) >= -SLACK_DAYS);
     due.then(|| match year.season {
         Some(last) => finished_season.max(last.saturating_add(1)),
         None => finished_season,
@@ -675,6 +674,22 @@ mod tests {
 
         assert_eq!(game.last_season_rollover_on.as_deref(), Some("2028-05-09"));
         assert_eq!(game.world_year.decided_by.as_deref(), Some("BR"));
+    }
+
+    /// Given a run on 18 April 2027 and a season abroad that ends in the leap year after it
+    /// When it ends on 18 March, 31 days before the anniversary, and on 19 March, 30 days before
+    /// Then only the second runs the yearly work: 29 February adds no day to the month's slack.
+    #[test]
+    fn a_leap_day_leaves_the_month_before_the_anniversary_as_long() {
+        let game = a_manager_who_moved_to_brazil(day(2028, 3, 17));
+        let due_on = |today: Day| {
+            let mut game = game.clone();
+            on(&mut game, today);
+            season_due_at_rollover(&game, 2027)
+        };
+
+        assert_eq!(due_on(day(2028, 3, 18)), None);
+        assert_eq!(due_on(day(2028, 3, 19)), Some(2027));
     }
 
     /// Given a season that has ended 20 days after the anniversary, and a user who plays on
