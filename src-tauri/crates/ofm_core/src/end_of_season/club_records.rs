@@ -47,7 +47,7 @@ pub(super) fn record_results_and_pay_prizes(
                     &team_id,
                     prize_money,
                     crate::finances::CashKind::PrizeMoney,
-                    date,
+                    date.into(),
                 ) {
                     Ok(_) => true,
                     Err(err) => {

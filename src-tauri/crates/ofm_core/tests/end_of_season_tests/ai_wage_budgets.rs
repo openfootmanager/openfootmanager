@@ -1,12 +1,13 @@
 use super::*;
+use domain::date::Day;
 
 // ---------------------------------------------------------------------------
 // An AI club's wage budget is set again by the rollover, from the squad it ends with (#1535)
 // ---------------------------------------------------------------------------
 
 /// What a player is paid at his worth on `on`: the wage the budget rule prices him at.
-fn worth_wage(player: &Player, on: chrono::NaiveDate) -> i64 {
-    let age = domain::age::age_on_or_unknown(on, &player.date_of_birth);
+fn worth_wage(player: &Player, on: Day) -> i64 {
+    let age = domain::age::age_on_or_unknown(on.into(), &player.date_of_birth);
     let worth = ofm_core::contracts::player_worth(u32::from(player.ovr), age);
     i64::from(ofm_core::contracts::weekly_wage_for_worth(worth))
 }
@@ -29,7 +30,7 @@ fn the_rollover_sets_the_ai_clubs_budget_from_the_squad_it_ends_with() {
     veteran.attributes.passing = 70;
     ofm_core::player_rating::refresh_player_derived(
         &mut veteran,
-        chrono::NaiveDate::from_ymd_opt(2026, 5, 20).unwrap().into(),
+        Day::from_ymd(2026, 5, 20).unwrap(),
     );
     let mut youngster = make_player("kid", "Kid", "team2", Position::Midfielder);
     youngster.date_of_birth = "2008-01-01".to_string();
@@ -41,7 +42,7 @@ fn the_rollover_sets_the_ai_clubs_budget_from_the_squad_it_ends_with() {
         game.retired_players.iter().any(|record| record.id == "vet"),
         "the veteran retires at this rollover: the precondition of the order this test pins"
     );
-    let on = game.clock.current_date.date_naive();
+    let on = game.clock.today();
     let bill: i64 = game
         .players
         .iter()
@@ -68,7 +69,7 @@ fn the_rollover_sets_the_ai_clubs_budget_from_the_squad_it_ends_with() {
 #[test]
 fn the_rollover_trims_the_players_wage_budget_to_what_income_supports_and_the_board_says_so() {
     let mut game = make_completed_season_game();
-    game.clock.start_date = game.clock.current_date - chrono::Duration::days(400);
+    game.clock.start_date = game.clock.now().add_days(-400).into();
     game.teams[0].wage_budget = 2_000_000;
 
     advance_to_next_season(&mut game).expect("a finished season advances");

@@ -390,8 +390,8 @@ mod tests {
     use ofm_core::clock::GameClock;
     use ofm_core::finances::post;
 
-    fn day() -> NaiveDate {
-        NaiveDate::from_ymd_opt(2026, 9, 5).unwrap()
+    fn day() -> domain::date::Day {
+        NaiveDate::from_ymd_opt(2026, 9, 5).unwrap().into()
     }
 
     /// Clubs "user" and "mate" in the player's division, "far" and "away" in another.

@@ -106,7 +106,7 @@ pub fn terminate_contract_now(
         .ok_or(ERR_PLAYER_NOT_OWNED_BY_CLUB.to_string())?
         .to_string();
     let today = game.clock.current_date.format("%Y-%m-%d").to_string();
-    let date = game.clock.current_date.date_naive();
+    let date = game.clock.today();
     if game.teams.iter().any(|team| team.id == team_id) {
         crate::finances::post(
             game,

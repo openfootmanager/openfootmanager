@@ -420,7 +420,7 @@ pub fn backfill_last_season_rollover(game: &mut Game) -> bool {
 /// Record the season, settle the squads and renew completed competitions.
 pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     // Pay home fixtures since Monday while they are still on the calendar, once per fixture.
-    crate::finances::gate::settle_gate_income(game, game.clock.current_date.date_naive());
+    crate::finances::gate::settle_gate_income(game, game.clock.today());
 
     let Some((report, awards_article)) = season_report::prepare(game) else {
         return EndOfSeasonSummary::default();

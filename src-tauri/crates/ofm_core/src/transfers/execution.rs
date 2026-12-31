@@ -216,7 +216,7 @@ pub(super) fn ensure_transfer_cash_postable(
     fee: u64,
 ) -> Result<(), String> {
     let fee_i64 = i64::try_from(fee).map_err(|_| "be.error.finance.amountOverflow".to_string())?;
-    let date = game.clock.current_date.date_naive();
+    let date = game.clock.today();
     crate::finances::validate_posts(
         game,
         &[
@@ -403,13 +403,13 @@ pub(super) fn execute_transfer(
                 to_team_id,
                 -fee_i64,
                 crate::finances::CashKind::TransferFeeOut,
-                date,
+                date.into(),
             ),
             crate::finances::PostRequest::new(
                 from_team_id,
                 fee_i64,
                 crate::finances::CashKind::TransferFeeIn,
-                date,
+                date.into(),
             ),
         ],
     )?;

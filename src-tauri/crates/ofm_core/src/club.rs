@@ -47,7 +47,7 @@ pub fn upgrade_facility(
         cost
     };
 
-    let date = game.clock.current_date.date_naive();
+    let date = game.clock.today();
     post(game, team_id, -cost, CashKind::Facilities, date)?;
 
     let team = game
