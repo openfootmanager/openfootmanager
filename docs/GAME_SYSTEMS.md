@@ -641,8 +641,11 @@ that a price is an author's depends on where the player came from:
   value. One the formula cannot give at any rating and age is taken for an author's. One it can give
   is taken for the game's own, even if an author wrote it, and so is 0: the next update replaces it.
 
-What a player asks for, the talks about it and the clubs' wage budgets are worked from his rating and
-age on the day, never from the stored value, so an update changes none of them.
+What a player asks for, the talks about it and the wage budgets computer clubs get at a season's end
+are worked from his rating and age on the day, never from the stored value, so an update changes none
+of them. An author's price can still count through the opening wage: a player whose package gives a
+`value` but no `wage` starts on a wage sized from that value. The club's opening wage budget is worked
+from its wages, and a renewal never asks for less than 75% of the wage he is on.
 
 ### Loan talks
 
