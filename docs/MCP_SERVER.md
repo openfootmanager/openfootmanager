@@ -253,7 +253,7 @@ Most of these are **disabled in competition mode** — agents use `--mcp-auto-st
 | `game_exit` | Auto-save and return to menu |
 | `game_export_world` | Export the world data to JSON (saved in app data directory with auto-generated filename) |
 | `game_list_saves` | List all saved games with manager name and date |
-| `game_delete_save` | Permanently delete a saved game |
+| `game_delete_save` | Permanently delete a saved game and the copies kept from before it was upgraded |
 | `game_list_world_databases` | List available world databases (built-in random + user JSON files) |
 | `game_is_finished` | Check if the current game/season is finished: `manager_fired`, `all_fixtures_completed`, `in_progress`, `other_divisions_still_playing` or `no_league_yet`, read the same way as `season_check_complete` |
 
@@ -264,8 +264,8 @@ Pass its `competition_id` and `fixture_id` to `match_start` with `mode` set to `
 The first ID comes from the competition that holds the match and the second from
 the fixture itself. This works in competition mode without `info_game_state` or a league index.
 
-Only your club's fixtures marked `Scheduled` get IDs. Results and national team
-matches get none. Future fixtures show both IDs, but you must wait until the
+Only fixtures marked `Scheduled` get IDs; results get none. National team matches
+are not listed. Future fixtures show both IDs, but you must wait until the
 scheduled date to start. An open match still blocks a second start until
 `match_finish`. The list adds no player or financial details.
 

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { KeptCopiesNotice } from "../components/menu/KeptCopiesNotice";
+import { useKeptCopies } from "../components/menu/useKeptCopies";
 import { Button, Dialog } from "../components/ui";
 import { formatDate } from "../lib/helpers";
 import { logError } from "../lib/logger";
@@ -139,16 +141,20 @@ function ConfirmDeleteHere({
 }) {
   const { t } = useTranslation();
   const headingId = useId();
+  const keptCopies = useKeptCopies(career.save_id);
   return (
     <Dialog labelledBy={headingId} onClose={onCancel} className="w-full max-w-md p-6">
       <p id={headingId} className="text-body text-fg">
         {t("channelSaveDelete.confirm", { name: saveDisplayName(career.name) })}
       </p>
+      <KeptCopiesNotice copies={keptCopies} />
       <div className="mt-4 flex justify-end gap-2">
         <Button variant="ghost" onClick={onCancel}>
           {t("common.cancel")}
         </Button>
-        <Button onClick={onConfirm}>{t("channelSaveDelete.confirmDelete")}</Button>
+        <Button onClick={onConfirm} disabled={keptCopies === "looking"}>
+          {t("channelSaveDelete.confirmDelete")}
+        </Button>
       </div>
     </Dialog>
   );

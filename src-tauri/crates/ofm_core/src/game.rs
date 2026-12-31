@@ -1,6 +1,6 @@
 use crate::clock::GameClock;
 use domain::finance::CashJournal;
-use domain::league::{CompetitionType, FixtureStatus, League};
+use domain::league::{CompetitionType, FixtureCompetition, FixtureStatus, League};
 use domain::manager::Manager;
 use domain::message::InboxMessage;
 use domain::national_team::NationalTeam;
@@ -488,7 +488,7 @@ impl Game {
             competition.fixtures.iter().position(|fixture| {
                 fixture.date == date
                     && fixture.status == FixtureStatus::Scheduled
-                    && (fixture.home_team_id == team_id || fixture.away_team_id == team_id)
+                    && Self::is_match_of_club(competition, fixture, team_id)
             })
         };
         if self.competitions.is_empty() {
@@ -508,11 +508,15 @@ impl Game {
         let today = self.clock.current_date.format("%Y-%m-%d").to_string();
         self.competitions_in_play()
             .iter()
-            .flat_map(|competition| competition.fixtures.iter())
+            .flat_map(|competition| {
+                competition
+                    .fixtures
+                    .iter()
+                    .filter(move |fixture| Self::is_match_of_club(competition, fixture, team_id))
+            })
             .filter(|fixture| {
                 fixture.date.as_str() >= today.as_str()
                     && fixture.status == FixtureStatus::Scheduled
-                    && (fixture.home_team_id == team_id || fixture.away_team_id == team_id)
             })
             .min_by(|a, b| a.date.cmp(&b.date).then(a.id.cmp(&b.id)))
     }
@@ -533,12 +537,23 @@ impl Game {
                     .iter()
                     .map(move |fixture| (competition, fixture))
             })
-            .filter(|(_, fixture)| {
-                fixture.home_team_id == team_id || fixture.away_team_id == team_id
-            })
+            .filter(|(competition, fixture)| Self::is_match_of_club(competition, fixture, team_id))
             .collect();
         fixtures.sort_by(|(_, a), (_, b)| a.date.cmp(&b.date).then(a.id.cmp(&b.id)));
         fixtures
+    }
+
+    /// Whether the club `team_id` plays in `fixture`, a match of `competition`. A national team's
+    /// match never is a club's, even when a package gives a club the id of a national side: the
+    /// national-team engine plays it, and no club match can be started from it.
+    fn is_match_of_club(
+        competition: &League,
+        fixture: &domain::league::Fixture,
+        team_id: &str,
+    ) -> bool {
+        competition.kind != CompetitionType::InternationalNation
+            && fixture.competition != FixtureCompetition::InternationalNation
+            && (fixture.home_team_id == team_id || fixture.away_team_id == team_id)
     }
 
     /// The only league a pre-competitions save has, if the user's club plays in it. `None` once
@@ -800,6 +815,54 @@ mod tests {
         );
         assert!(game.user_has_scheduled_match_on("2036-05-01"));
         assert_eq!(game.scheduled_user_fixture_on("2036-05-02"), None);
+    }
+
+    /// Given a package club with the id of a national side, which plays today, while the club's own
+    ///       match is a week later
+    /// When the user's match, next match and matches are looked for
+    /// Then only the club's own is found: the national-team engine plays the other
+    #[test]
+    fn a_national_team_with_the_clubs_id_plays_no_match_of_the_users() {
+        for (kind, competition) in [
+            (
+                CompetitionType::InternationalNation,
+                FixtureCompetition::InternationalNation,
+            ),
+            (
+                CompetitionType::InternationalNation,
+                FixtureCompetition::Cup,
+            ),
+            (
+                CompetitionType::Cup,
+                FixtureCompetition::InternationalNation,
+            ),
+        ] {
+            let mut game = game_with_only_a_legacy_league();
+            game.clock = GameClock::new(Utc.with_ymd_and_hms(2036, 5, 1, 12, 0, 0).unwrap());
+            game.manager.hire("nt-br".to_string());
+            let mut tournament =
+                division_with_matches("nations", &[("2036-05-01", "nt-br", "nt-ar")]);
+            tournament.kind = kind;
+            tournament.fixtures[0].competition = competition;
+            game.competitions = vec![
+                tournament,
+                division_with_matches("br-d1", &[("2036-05-08", "nt-br", "br-01")]),
+            ];
+
+            assert_eq!(game.scheduled_user_fixture_on("2036-05-01"), None);
+            assert_eq!(
+                game.scheduled_user_fixture_on("2036-05-08"),
+                Some((Some(1), 0))
+            );
+            let next = game.user_next_scheduled_fixture().expect("a league match");
+            assert_eq!(next.date, "2036-05-08");
+            let dates: Vec<&str> = game
+                .user_fixtures()
+                .iter()
+                .map(|(_, fixture)| fixture.date.as_str())
+                .collect();
+            assert_eq!(dates, ["2036-05-08"]);
+        }
     }
 
     /// Given a save written before competitions existed, whose only league is the mirror

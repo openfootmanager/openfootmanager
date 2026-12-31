@@ -328,6 +328,39 @@ mod tests {
         );
     }
 
+    /// Given a package club with the id of a national side, which plays today,
+    /// when the day is advanced to be watched,
+    /// then the national side's match is played like any other and the next day comes: no club
+    ///      match can be started from it.
+    #[test]
+    fn a_national_teams_match_does_not_hold_up_a_club_with_its_id() {
+        let mut nations = league(
+            "nations",
+            vec![Fixture {
+                competition: FixtureCompetition::InternationalNation,
+                ..scheduled("international", "2036-05-01", "eng-00", "nt-ar")
+            }],
+        );
+        nations.kind = domain::league::CompetitionType::InternationalNation;
+        let state = StateManager::new();
+        state.set_game(game_with(vec![nations], None));
+
+        let response = advance_time_with_mode(&state, ofm_core::state::Career::Active, "live")
+            .expect("the day goes on");
+
+        assert_eq!(response.action, "advanced");
+        let (today, status) = state
+            .get_game(|game| {
+                (
+                    game.clock.current_date.date_naive().to_string(),
+                    game.competitions[0].fixtures[0].status.clone(),
+                )
+            })
+            .expect("a game");
+        assert_eq!(today, "2036-05-02");
+        assert_eq!(status, FixtureStatus::Completed);
+    }
+
     fn cup_tie(id: &str, date: &str) -> Fixture {
         Fixture {
             competition_id: "cup".to_string(),
