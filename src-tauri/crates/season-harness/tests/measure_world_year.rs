@@ -10,7 +10,7 @@
 //! * `no-club`: a manager out of work from the first day, 3 seasons.
 //!
 //! It also logs each day the yearly work was done, and holds the run to two rules: after a move
-//! those days are 335 to 395 apart, and a country in play at a rollover is renewed on the day it
+//! those days are 335 to 395 apart, the first and the last within 395 of the career's ends, and a country in play at a rollover is renewed on the day it
 //! ends.
 //!
 //! `OFM_MEASURE_RUN` picks the career (`stays`), `OFM_MEASURE_WORLD` the world (`shipped`, or
@@ -189,17 +189,8 @@ fn the_worlds_yearly_work_at_each_rollover() {
     );
     assert_eq!(printing.rules.report_of("held-countries-are-renewed"), "");
     if planned > 0 {
-        let runs = &printing.log.yearly_runs;
-        let apart: Vec<i64> = runs.iter().filter_map(|run| run.days_since_last).collect();
-        assert!(
-            apart.iter().all(|days| (335..=395).contains(days)),
-            "days between yearly runs: {apart:?}"
-        );
-        let last_run = runs.last().map_or(opened_on, |run| run.on);
-        let waiting = (game.clock.current_date.date_naive() - last_run).num_days();
-        assert!(
-            waiting <= 395,
-            "no yearly run in the last {waiting} days, since {last_run}"
-        );
+        let now = game.clock.current_date.date_naive();
+        let broken = printing.log.years_not_turned_once(opened_on, now);
+        assert!(broken.is_empty(), "not once a year: {broken:?}");
     }
 }

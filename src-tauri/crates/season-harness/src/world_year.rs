@@ -30,6 +30,10 @@ use crate::driver::SeasonObserver;
 /// one year to the next, so a full year would count ordinary seasons.
 const SHORT_YEAR_DAYS: i64 = 335;
 
+/// A year without the work for longer than this is a year missed. A season end within 30 days of
+/// the anniversary runs it instead.
+const LONG_YEAR_DAYS: i64 = 395;
+
 /// No anniversary comes sooner after the last run than this.
 const YEAR_DAYS: i64 = 365;
 
@@ -279,6 +283,27 @@ fn repeated_within_a_year(
 }
 
 impl WorldYearLog {
+    /// The stretches between `opened_on` and `now` in which the yearly work was not done once a
+    /// year, the time before the first run and since the last one included. Only the first run may
+    /// come early: a career can open in the middle of a season.
+    pub fn years_not_turned_once(&self, opened_on: NaiveDate, now: NaiveDate) -> Vec<String> {
+        let mut broken = Vec::new();
+        let mut last = opened_on;
+        for (runs_before, run) in self.yearly_runs.iter().enumerate() {
+            let days = (run.on - last).num_days();
+            let is_early = runs_before > 0 && days < SHORT_YEAR_DAYS;
+            if is_early || days > LONG_YEAR_DAYS {
+                broken.push(format!("{days} days from {last} to {}", run.on));
+            }
+            last = run.on;
+        }
+        let waiting = (now - last).num_days();
+        if waiting > LONG_YEAR_DAYS {
+            broken.push(format!("no run in {waiting} days since {last}"));
+        }
+        broken
+    }
+
     fn note_world_cups(&mut self, game: &Game) {
         for cup in game.competitions.iter().filter(|competition| {
             is_world_cup_competition(competition)
@@ -596,6 +621,47 @@ mod tests {
         assert!(first.at_a_rollover && !second.at_a_rollover);
         assert_eq!(second.days_since_last, Some(365));
         assert_eq!((second.work.developed, second.work.developed_early), (1, 0));
+    }
+
+    /// A log of yearly runs on each of `days`.
+    fn runs_on(days: &[&str]) -> WorldYearLog {
+        let date = |day: &str| -> NaiveDate { day.parse().expect("a date") };
+        WorldYearLog {
+            yearly_runs: days
+                .iter()
+                .map(|day| YearlyRun {
+                    on: date(day),
+                    days_since_last: None,
+                    at_a_rollover: true,
+                    work: YearlyWork::default(),
+                })
+                .collect(),
+            ..WorldYearLog::default()
+        }
+    }
+
+    /// Given a career from July 2026 to June 2029
+    /// When its yearly runs are held to one a year
+    /// Then a run each spring passes, and a first or last run that is missing, or one ten months
+    ///      after another, does not.
+    #[test]
+    fn a_year_without_its_run_is_found_at_either_end_of_a_career() {
+        let day = |year, month| NaiveDate::from_ymd_opt(year, month, 1).expect("a date");
+        let stretches = |days: &[&str]| {
+            runs_on(days)
+                .years_not_turned_once(day(2026, 7), day(2029, 6))
+                .len()
+        };
+
+        assert_eq!(stretches(&["2027-04-18", "2028-04-18", "2029-04-18"]), 0);
+        assert_eq!(stretches(&["2028-04-18", "2029-04-18"]), 1, "no first run");
+        assert_eq!(stretches(&["2027-04-18", "2028-04-18"]), 1, "no last run");
+        assert_eq!(
+            stretches(&["2027-04-18", "2028-02-18", "2029-01-18"]),
+            1,
+            "a run ten months after another"
+        );
+        assert_eq!(stretches(&[]), 1, "no run at all");
     }
 
     /// Given two players
