@@ -48,7 +48,7 @@ export function ReportDescribeStep({
               onClick={() => onDraftChange({ frequency: value })}
               className={`flex-1 px-3 py-1.5 rounded-md text-xs font-heading font-bold uppercase tracking-wider transition-all focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 dark:focus:ring-offset-navy-800 ${
                 draft.frequency === value
-                  ? "bg-panel text-selected shadow-sm"
+                  ? "bg-selected-fill text-on-brand shadow-sm"
                   : "text-gray-600 dark:text-gray-400"
               }`}
             >
