@@ -350,6 +350,10 @@
     "title": "Vyberte si klub",
     "subtitle": "Zvolte tým, který chcete trénovat",
     "confirming": "Potvrzování...",
+    "missedMatches": {
+      "label": "Hrají se zápasy před vaším příchodem",
+      "days": "Den {{played}} z {{total}}"
+    },
     "manage": "Trénovat {{name}}",
     "steps": {
       "label": "Kroky nové kariéry",

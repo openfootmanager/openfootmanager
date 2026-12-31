@@ -350,6 +350,10 @@
     "title": "Kulübünü Seç",
     "subtitle": "Yönetmek istediğin takımı seç",
     "confirming": "Onaylanıyor...",
+    "missedMatches": {
+      "label": "Göreve gelmenizden önceki maçlar oynanıyor",
+      "days": "Gün {{played}} / {{total}}"
+    },
     "manage": "{{name}} takımını yönet",
     "steps": {
       "label": "Yeni kariyer adımları",

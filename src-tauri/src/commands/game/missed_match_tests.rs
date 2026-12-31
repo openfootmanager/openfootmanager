@@ -13,7 +13,8 @@ use crate::application::career::install_career;
 
 /// Given a career that opens in October, with its league's two August matches still to play
 /// When the player picks a club
-/// Then both were played, and their statistics are in the save's file beside those it had
+/// Then both were played, and their statistics are in the save's file beside those it had; the
+///      caller heard of each day from the first of them
 #[test]
 fn the_matches_a_career_missed_are_in_its_save() {
     let dir = tempfile::tempdir().unwrap();
@@ -26,15 +27,24 @@ fn the_matches_a_career_missed_are_in_its_save() {
         None,
     );
 
-    let (game, save_id) =
-        select_team_internal(&state, &mut saves, "team1", CareerScope::default(), |_| {
-            Ok(())
-        })
-        .unwrap();
+    let mut progress = Vec::new();
+
+    let (game, save_id) = select_team_internal(
+        &state,
+        &mut saves,
+        "team1",
+        CareerScope::default(),
+        |_| Ok(()),
+        |step| progress.push(step),
+    )
+    .unwrap();
 
     let saved = statistics_in_save(dir.path(), &save_id);
     assert_every_match_was_played_and_saved(&game, &saved);
     assert_eq!(saved.team_matches.len(), 1 + 2 * 2);
+    // 7 August to 30 September.
+    let days_played: Vec<usize> = progress.iter().map(|step| step.days_played).collect();
+    assert_eq!(days_played, (1..=55).collect::<Vec<_>>());
 }
 
 /// Given the same career, bound to a save that is not there any more
@@ -63,11 +73,18 @@ fn a_club_choice_that_fails_after_the_matches_changes_nothing() {
         )
     };
     let before = in_play();
+    let mut days = 0;
 
-    let refused = select_team_internal(&state, &mut saves, "team1", CareerScope::default(), |_| {
-        Ok(())
-    });
+    let refused = select_team_internal(
+        &state,
+        &mut saves,
+        "team1",
+        CareerScope::default(),
+        |_| Ok(()),
+        |_| days += 1,
+    );
 
     assert!(refused.is_err());
+    assert_eq!(days, 55, "the matches were played before it failed");
     assert!(in_play() == before, "the career in play changed");
 }

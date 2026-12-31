@@ -32,6 +32,8 @@ fn visit_wire_roots(visitor: &mut impl TypeVisitor) {
     visitor.visit::<ofm_core::game::Game>();
     visitor.visit::<ofm_core::slices::squad::SquadPlayer>();
     visitor.visit::<ofm_core::slices::team_selection::TeamSelectionRatings>();
+    // `select_team` sends it over its channel; nothing in `Game` reaches it.
+    visitor.visit::<ofm_core::turn::missed_days::Progress>();
     // `get_potential_opinion` returns it; nothing in `Game` reaches it.
     visitor.visit::<ofm_core::potential_opinion::PotentialOpinion>();
     // `get_player_career` returns it; nothing in `Game` reaches it.

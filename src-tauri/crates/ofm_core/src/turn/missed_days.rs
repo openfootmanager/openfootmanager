@@ -15,6 +15,8 @@ use domain::league::Fixture;
 use domain::message::InboxMessage;
 use domain::news::NewsArticle;
 use domain::stats::StatsState;
+use serde::Serialize;
+use ts_rs::TS;
 
 use super::calendar_sweep;
 use crate::catchup::is_national_team_competition;
@@ -24,7 +26,8 @@ use crate::training::{self, TrainingScope};
 
 /// How far through the missed days the game is. Days, because they are known from the start; the
 /// matches are not, since a cup draws its next round as it goes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[ts(rename = "MissedDaysProgress")]
 pub struct Progress {
     pub days_played: usize,
     pub days: usize,

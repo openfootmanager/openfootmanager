@@ -350,6 +350,10 @@
     "title": "Choose your club",
     "subtitle": "Select the team you want to manage",
     "confirming": "Confirming...",
+    "missedMatches": {
+      "label": "Playing the matches before you take over",
+      "days": "Day {{played}} of {{total}}"
+    },
     "manage": "Manage {{name}}",
     "steps": {
       "label": "New career steps",

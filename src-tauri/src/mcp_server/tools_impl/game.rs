@@ -136,6 +136,7 @@ fn select_team_after_waiting<R: tauri::Runtime>(
         crate::commands::game::CareerScope::default(),
         // Asked again: the manager may have taken a club while this call waited.
         |game| check_club_choice(game, &team_id),
+        |_| {},
     )?;
     drop(sm);
 

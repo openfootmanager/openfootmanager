@@ -1,14 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 
 import type { GameStateData, LeagueData, TeamData } from "../store/gameStore";
 import { getActiveCompetitions } from "../lib/helpers";
+import { useCareerStart } from "./useCareerStart";
 import { useTeamSelectionRatings } from "./useTeamSelectionRatings";
 import { competitionDisplayName } from "../lib/competitionName";
-import { resolveBackendError } from "../utils/backendI18n";
-import { prewarmManagerSquadPortraits } from "../services/portraitService";
-import { showError } from "../lib/errorDialog";
 import {
   activeRegionIds as scopeActiveRegionIds,
   competitionRequiredRegions,
@@ -46,7 +43,11 @@ export function useTeamSelection({
   // the same way). Applying the dialog makes the choice explicit, region by region.
   const [playerRegionIds, setPlayerRegionIds] = useState<ReadonlySet<string> | null>(null);
   const [competitionSelection, setCompetitionSelection] = useState<CompetitionSelection>({});
-  const [isConfirming, setIsConfirming] = useState(false);
+  const { isConfirming, missedDays, startCareer } = useCareerStart({
+    setGameState,
+    setGameActive,
+    navigate,
+  });
   const { clubRatings, getTeamAvgOvr } = useTeamSelectionRatings(gameState);
   const competitions = useMemo(
     () => (gameState ? sortCompetitions(getActiveCompetitions(gameState)) : []),
@@ -261,32 +262,12 @@ export function useTeamSelection({
   };
 
   const handleConfirm = async () => {
-    if (!selectedTeam || isConfirming) return;
-    setIsConfirming(true);
-    try {
-      const updatedGame = await invoke<GameStateData>("select_team", {
-        teamId: selectedTeam.id,
-        activeRegionIds,
-        activeCompetitionIds: enabledCompetitionIds,
-      });
-      try {
-        await prewarmManagerSquadPortraits(updatedGame);
-      } catch (portraitError) {
-        console.warn("Portrait prewarm failed after team selection:", portraitError);
-      }
-      setGameState(updatedGame);
-      const mgr = updatedGame.manager;
-      setGameActive(true, mgr.display_name);
-      navigate("/dashboard");
-    } catch (error) {
-      console.error("Failed to select team:", error);
-      await showError(
-        t("errors.title"),
-        t("teamSelect.failedToSelectTeam", { error: resolveBackendError(error) }),
-      );
-    } finally {
-      setIsConfirming(false);
-    }
+    if (!selectedTeam) return;
+    await startCareer({
+      teamId: selectedTeam.id,
+      activeRegionIds,
+      activeCompetitionIds: enabledCompetitionIds,
+    });
   };
 
   return {
@@ -300,6 +281,7 @@ export function useTeamSelection({
     setSelectedLeagueId,
     setSelectedTeamId,
     isConfirming,
+    missedDays,
     competitions,
     regions,
     activeRegionIds,

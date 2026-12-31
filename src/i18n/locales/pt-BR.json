@@ -350,6 +350,10 @@
     "title": "Escolha Seu Clube",
     "subtitle": "Selecione o time que você quer comandar",
     "confirming": "Confirmando...",
+    "missedMatches": {
+      "label": "Disputando as partidas anteriores à sua chegada",
+      "days": "Dia {{played}} de {{total}}"
+    },
     "manage": "Comandar {{name}}",
     "steps": {
       "label": "Etapas da nova carreira",

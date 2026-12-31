@@ -350,6 +350,10 @@
     "title": "选择您的俱乐部",
     "subtitle": "选择您想管理的球队",
     "confirming": "确认中...",
+    "missedMatches": {
+      "label": "正在进行你上任前的比赛",
+      "days": "第 {{played}} 天，共 {{total}} 天"
+    },
     "manage": "管理 {{name}}",
     "steps": {
       "label": "新生涯步骤",

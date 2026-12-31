@@ -369,6 +369,10 @@
     "title": "Scegli il tuo club",
     "subtitle": "Seleziona la squadra che vuoi allenare",
     "confirming": "Conferma in corso...",
+    "missedMatches": {
+      "label": "Si giocano le partite precedenti al tuo arrivo",
+      "days": "Giorno {{played}} di {{total}}"
+    },
     "manage": "Allena {{name}}",
     "steps": {
       "label": "Passaggi della nuova carriera",

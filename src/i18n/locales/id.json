@@ -350,6 +350,10 @@
     "title": "Pilih Klub",
     "subtitle": "Pilih tim yang ingin dikelola",
     "confirming": "Mengonfirmasi...",
+    "missedMatches": {
+      "label": "Memainkan pertandingan sebelum kamu datang",
+      "days": "Hari {{played}} dari {{total}}"
+    },
     "manage": "Kelola {{name}}",
     "steps": {
       "label": "Langkah karier baru",

@@ -7,6 +7,7 @@ import ChosenClubCard from "../components/teamSelection/ChosenClubCard";
 import ClubsTable from "../components/teamSelection/ClubsTable";
 import CountryLeagueRail from "../components/teamSelection/CountryLeagueRail";
 import ManageButton from "../components/teamSelection/ManageButton";
+import MissedDaysBar from "../components/teamSelection/MissedDaysBar";
 import SimulationDialog from "../components/teamSelection/SimulationDialog";
 import TeamSelectionStepper from "../components/teamSelection/TeamSelectionStepper";
 import { Button, ThemeToggle } from "../components/ui";
@@ -37,6 +38,7 @@ export default function TeamSelection() {
     setSelectedLeagueId,
     setSelectedTeamId,
     isConfirming,
+    missedDays,
     competitions,
     regions,
     leagueGroups,
@@ -69,6 +71,8 @@ export default function TeamSelection() {
           variant="ghost"
           size="sm"
           aria-label={t("teamSelect.back")}
+          // Leaving would not stop the career: it would open over whatever screen came next.
+          disabled={isConfirming}
           onClick={() => navigate("/")}
           icon={<ArrowLeft aria-hidden="true" />}
         >
@@ -108,6 +112,8 @@ export default function TeamSelection() {
           />
         </div>
       </header>
+
+      {missedDays ? <MissedDaysBar progress={missedDays} /> : null}
 
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-3.5 px-5 pb-4 pt-4 lg:grid-cols-[14.5rem_minmax(0,1fr)_20rem]">
         <CountryLeagueRail

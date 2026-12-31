@@ -1,6 +1,6 @@
 use log::info;
 use std::sync::Arc;
-use tauri::{Manager as TauriManager, State};
+use tauri::{ipc::Channel, Manager as TauriManager, State};
 
 use db::save_index::SaveEntry;
 use domain::manager::Manager;
@@ -31,7 +31,9 @@ pub(crate) use bootstrap::{
 pub(crate) use helpers::{
     default_save_name, first_package_error_message, map_save_manager_lock_error, second_career_name,
 };
-pub(crate) use ofm_core::career::{begin_career, CareerScope};
+use ofm_core::career::begin_career_with_progress;
+pub(crate) use ofm_core::career::CareerScope;
+use ofm_core::turn::missed_days::Progress;
 use ofm_core::world::*;
 use startup::*;
 use world_build::*;
@@ -242,6 +244,9 @@ fn install_new_game(
 }
 
 /// Step 2: User picks a team. Assigns manager, generates welcome message, saves to DB.
+///
+/// `on_progress` hears of each day the career opened too late for, as its matches are played, and
+/// nothing when it missed none.
 #[tauri::command]
 pub async fn select_team(
     state: State<'_, Arc<StateManager>>,
@@ -249,6 +254,7 @@ pub async fn select_team(
     team_id: String,
     active_region_ids: Option<Vec<String>>,
     active_competition_ids: Option<Vec<String>>,
+    on_progress: Channel<Progress>,
 ) -> Result<Game, String> {
     info!("[cmd] select_team: team_id={}", team_id);
     let mut sm = map_save_manager_lock_error(sm_state.0.lock())?;
@@ -261,6 +267,10 @@ pub async fn select_team(
             competitions: active_competition_ids,
         },
         |_| Ok(()),
+        // The screen may have gone: a career is not lost for a message nobody reads.
+        |progress| {
+            let _ = on_progress.send(progress);
+        },
     )
     .map(|(game, _)| game)
 }
@@ -276,6 +286,7 @@ pub(crate) fn select_team_internal(
     team_id: &str,
     scope: CareerScope,
     check: impl FnOnce(&Game) -> Result<(), String>,
+    mut on_progress: impl FnMut(Progress),
 ) -> Result<(Game, String), String> {
     let (mut game, loaded_save_id, operation) = crate::application::career::snapshot_career(state)?;
     check(&game)?;
@@ -283,7 +294,13 @@ pub(crate) fn select_team_internal(
         .get_stats_state(|stats| stats.clone())
         .unwrap_or_default();
     // `game` is a copy of the active game, so a refusal leaves the session untouched.
-    let stats_state = begin_career(&mut game, team_id, scope, current_stats_state)?;
+    let stats_state = begin_career_with_progress(
+        &mut game,
+        team_id,
+        scope,
+        current_stats_state,
+        &mut on_progress,
+    )?;
 
     let save_id = persist_chosen_club(loaded_save_id.as_deref(), sm, &game, &stats_state)?;
     let shown = crate::application::career::install_career_for_screen(

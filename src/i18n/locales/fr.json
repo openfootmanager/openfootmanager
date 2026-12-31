@@ -350,6 +350,10 @@
     "title": "Choisissez Votre Club",
     "subtitle": "Sélectionnez l'équipe que vous voulez entraîner",
     "confirming": "Confirmation...",
+    "missedMatches": {
+      "label": "Les matchs précédant votre arrivée se jouent",
+      "days": "Jour {{played}} sur {{total}}"
+    },
     "manage": "Entraîner {{name}}",
     "steps": {
       "label": "Étapes de la nouvelle carrière",

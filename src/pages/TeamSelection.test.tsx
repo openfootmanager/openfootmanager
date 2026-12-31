@@ -1,14 +1,21 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { showError } from "../lib/errorDialog";
 import type { GameStateData, LeagueData } from "../store/gameStore";
 import { useGameStore } from "../store/gameStore";
+import type { MissedDaysProgress } from "../store/generated/MissedDaysProgress";
 import { createPlayer, createTeam } from "../test-utils/factories";
+import type { FakeChannel } from "../test-utils/tauriChannel";
 import { ThemeProvider } from "../context/ThemeContext";
 import TeamSelection from "./TeamSelection";
 
-vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/core", async () => {
+  const { FakeChannel } = await import("../test-utils/tauriChannel");
+  return { invoke: vi.fn(), Channel: FakeChannel };
+});
+vi.mock("../lib/errorDialog", () => ({ showError: vi.fn() }));
 
 vi.mock("react-router-dom", () => ({
   useNavigate: () => vi.fn(),
@@ -34,7 +41,11 @@ vi.mock("../store/gameStore", () => ({ useGameStore: vi.fn() }));
 // memoised on it (the derived regions) a new value on every render.
 const translate = vi.hoisted(
   () => (key: string, params?: Record<string, string | number>) =>
-    params?.defaultValue !== undefined ? String(params.defaultValue) : key,
+    params?.defaultValue !== undefined
+      ? String(params.defaultValue)
+      : key === "teamSelect.missedMatches.days"
+        ? `${key} ${params?.played}/${params?.total}`
+        : key,
 );
 const i18nState = vi.hoisted(() => ({ language: "en" }));
 
@@ -124,6 +135,44 @@ function renderPage() {
       <TeamSelection />
     </ThemeProvider>,
   );
+}
+
+/** What the screen sent with `select_team`. */
+interface CareerRequest {
+  teamId: string;
+  onProgress: FakeChannel<MissedDaysProgress>;
+}
+
+function careerRequest(): CareerRequest {
+  const call = vi.mocked(invoke).mock.calls.find(([command]) => command === "select_team");
+  if (!call) throw new Error("no career was asked for");
+  return call[1] as unknown as CareerRequest;
+}
+
+/**
+ * Chooses Alpha FC and presses the header's Manage, with a backend that has not answered. The test
+ * plays the backend: `playDays` reports missed days, `refuse` fails the request.
+ */
+async function startCareer() {
+  let refuse: (error: string) => void = () => {};
+  vi.mocked(invoke).mockImplementation(async (command) =>
+    command === "select_team"
+      ? await new Promise<never>((_resolve, reject) => {
+          refuse = reject;
+        })
+      : undefined,
+  );
+  renderPage();
+  fireEvent.click(screen.getByRole("button", { name: "Alpha FC" }));
+  fireEvent.click(within(pageHeader()).getByRole("button", { name: "teamSelect.manage" }));
+  await waitFor(() =>
+    expect(screen.getAllByRole("button", { name: "teamSelect.confirming" })).toHaveLength(2),
+  );
+  const { onProgress } = careerRequest();
+  return {
+    playDays: (progress: MissedDaysProgress) => act(() => onProgress.onmessage(progress)),
+    refuse: (error: string) => act(async () => refuse(error)),
+  };
 }
 
 describe("TeamSelection", () => {
@@ -224,9 +273,10 @@ describe("TeamSelection", () => {
       await waitFor(() =>
         expect(vi.mocked(invoke).mock.calls.filter(([c]) => c === "select_team")).toHaveLength(1),
       );
-      const request = vi.mocked(invoke).mock.calls.find(([c]) => c === "select_team");
+      const request = careerRequest();
       cleanup();
-      return request;
+      // Each request has a channel of its own for its progress: the career is the rest.
+      return { ...request, onProgress: undefined };
     };
 
     const fromHeader = await requestsFrom(() =>
@@ -241,7 +291,7 @@ describe("TeamSelection", () => {
       ),
     );
 
-    expect(fromHeader?.[1]).toMatchObject({ teamId: "team-1" });
+    expect(fromHeader).toMatchObject({ teamId: "team-1" });
     expect(fromCard).toEqual(fromHeader);
   });
 
@@ -272,6 +322,55 @@ describe("TeamSelection", () => {
       fireEvent.click(button);
     }
     expect(vi.mocked(invoke).mock.calls.filter(([c]) => c === "select_team")).toHaveLength(1);
+  });
+
+  /**
+   * Given a career that opened too late for 48 days of matches
+   * When the backend says 12 of them are played
+   * Then a progress bar named for those matches stands at a quarter, the days are in words beside
+   *      it, and Back waits: leaving would not stop the career.
+   */
+  it("shows how many of the missed days are played while the career starts", async () => {
+    const backend = await startCareer();
+
+    backend.playDays({ days_played: 12, days: 48 });
+
+    expect(
+      screen.getByRole("progressbar", { name: "teamSelect.missedMatches.label" }),
+    ).toHaveAttribute("aria-valuenow", "25");
+    expect(screen.getByText("teamSelect.missedMatches.days 12/48")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "teamSelect.back" })).toBeDisabled();
+  });
+
+  /**
+   * Given a career that missed no match, so the backend reports no day
+   * When it is starting
+   * Then there is no progress bar.
+   */
+  it("shows no progress bar when the career missed no match", async () => {
+    await startCareer();
+
+    expect(screen.queryByRole("progressbar")).toBeNull();
+  });
+
+  /**
+   * Given a career starting, with some of its missed days played
+   * When the backend fails it
+   * Then the player is told why in their language, the bar is gone, and Manage and Back can be
+   *      pressed again.
+   */
+  it("leaves the screen usable when the career fails to start", async () => {
+    const backend = await startCareer();
+    backend.playDays({ days_played: 12, days: 48 });
+
+    await backend.refuse("be.error.saveNotFound");
+
+    await waitFor(() =>
+      expect(within(pageHeader()).getByRole("button", { name: "teamSelect.manage" })).toBeEnabled(),
+    );
+    expect(showError).toHaveBeenCalledWith("errors.title", "teamSelect.failedToSelectTeam");
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(screen.getByRole("button", { name: "teamSelect.back" })).toBeEnabled();
   });
 
   /**
