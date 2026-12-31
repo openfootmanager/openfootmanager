@@ -656,7 +656,7 @@ mod tests {
                 team_id: "team-1".to_string(),
                 team_name: "Alpha FC".to_string(),
                 value: 91.0,
-                win_rate: 72.2,
+                win_rate: Some(72.2),
             }),
         });
         archive

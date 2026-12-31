@@ -202,6 +202,10 @@ Two Zustand stores:
 
 All frontend↔backend communication goes through Tauri's `invoke()` mechanism. Commands are defined in `src-tauri/src/lib.rs` and registered in the Tauri builder.
 
+Manager awards in `get_season_awards`, `advance_to_next_season`, `get_league_season_awards` and
+`Game.world_history` carry `win_rate` as a percentage or null before the first match. Awards news
+omits `managerWinRate` in that case. A played season without a win still has a rate of zero.
+
 ### Game Lifecycle Commands
 
 | Command | Parameters | Returns | Description |
