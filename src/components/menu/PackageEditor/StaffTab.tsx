@@ -4,7 +4,7 @@ import { Search } from "lucide-react";
 import { EntityListFooter, EntityListShell, EntityRow, EntityRowList } from "./shared";
 import { buildTeamNameMap } from "./entityList.helpers";
 import type { StaffDef, TeamDef } from "./types";
-import { entityRowKey } from "./helpers";
+import { entityRowKey, repeatedIds } from "./helpers";
 
 const ROLE_COLOR: Record<string, string> = {
   AssistantManager: "bg-purple-600",
@@ -45,6 +45,7 @@ export function StaffTab({
   const [query, setQuery] = useState("");
 
   const teamNames = useMemo(() => buildTeamNameMap(teams), [teams]);
+  const repeated = useMemo(() => repeatedIds(staff), [staff]);
   const rows = useMemo(() => staff.map((s, i) => ({ s, i })), [staff]);
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -93,7 +94,7 @@ export function StaffTab({
     >
       <EntityRowList
         rows={filtered}
-        itemKey={({ s: member }) => entityRowKey(member)}
+        itemKey={({ s: member }) => entityRowKey(member, repeated)}
         label={t("worldEditor.sectionStaff")}
         selectedIndex={selectedIndex}
         resetKey={query}
