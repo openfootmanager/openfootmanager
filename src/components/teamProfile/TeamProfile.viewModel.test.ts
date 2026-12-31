@@ -230,7 +230,8 @@ describe("TeamProfile.viewModel", () => {
       createPlayer({ id: "scouted", market_value: 600_000 }),
     ];
 
-    const profile = buildTeamProfileViewModel(createTeam(), game, null, cannedPositionTable());
+    const positions = cannedPositionTable();
+    const profile = buildTeamProfileViewModel(createTeam(), game, null, positions, null);
 
     expect([profile.totalValue, profile.totalValueTo]).toEqual([2_600_000, 3_600_000]);
   });

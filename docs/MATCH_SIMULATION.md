@@ -77,6 +77,8 @@ When the ball reaches the attacking box, a shot is taken. This is every shot but
 
 The shooter is any outfield player on the pitch, weighted by the line he plays in: 1.0 for a forward, 0.25 for a midfielder, 0.09 for a defender (`SHOT_WEIGHT_*` in `shared.rs`, which gives their source and what they assume). An outfielder who has gone in goal is left out. The striker of a 4-5-1 of equals so scores about 38% of its goals, and `engine/tests/goal_share_tests.rs` pins the shares.
 
+If no goalkeeper is on the pitch, the first player still on it in lineup order stands in goal. He faces every shot, penalty and shootout kick until he leaves or a keeper comes on. If he leaves, the same rule picks his replacement. Both engines count his minutes in goal for the clean sheet. On a save, `ShotSaved` keeps the shooter as the primary player and names the stand-in as the secondary player. A regular keeper's saves keep the secondary player empty.
+
 The assister is a midfielder on the pitch other than the shooter, or any other teammate when there is none. A shooter left alone on the pitch has no assist.
 
 1. **Accuracy check** — base accuracy (configurable, default 24.5%) plus `(shooter_rating - 50) / 200`, from the shooter's `shooting + composure + decisions`. Clamped to 15%–85%.
@@ -303,7 +305,7 @@ In live mode, player condition depletes each minute based on `fatigue_per_minute
 
 ### In-match penalties
 
-A penalty awarded during play is taken by the side's designated penalty taker while that player is on the pitch. Otherwise, or when the taker has been sent off or substituted off, it goes to a forward. With no forward left it goes to a midfielder, then a defender, and the goalkeeper takes it only when nobody else is left.
+In a live match, a penalty awarded during play is taken by the side's designated penalty taker while that player is on the pitch. Otherwise, or when the taker has been sent off or substituted off, it goes to a forward. With no forward left it goes to a midfielder, then a defender, and the goalkeeper takes it only when nobody else is left. The instant engine picks a forward or, if none is left, any available player. Both engines leave the stand-in out of the automatic draw while a teammate can take the kick.
 
 ### Penalty Shootout
 
@@ -409,9 +411,12 @@ The `ofm_core/turn/` bridge is the only place the conversion is allowed to live 
    eight saved starters are still available; every other club goes through
    `ai_select_starting_xi()`, a reputation-driven policy that rotates for freshness. A club
    with too few fit players to fill the formation makes the shortfall up from its injured
-   list rather than fielding a short side — the engine has no forfeit, and an empty side
-   would crash it. The builder also maps positions, play styles, roles, the nine tactical
-   dials, and all 19 attributes + traits.
+   list rather than fielding a short side. A club with nobody at all forfeits 3-0,
+   and the match goes down as 0-0 when neither has anyone (`turn/forfeit.rs`): the engine is
+   never given an empty side. When it is the player's own
+   match, no live session opens and `matchday::finish_forfeited_matchday_with_capture()`
+   finishes the day instead. The builder also maps
+   positions, play styles, roles, the nine tactical dials, and all 19 attributes + traits.
 2. **`simulate_matchday()`** — for each fixture on a match day, opens a `LiveMatchSession`
    through `create_live_match()` and runs it to completion. The bench comes with it, so an
    unwatched match has substitutions and tactical changes like any other; `user_side` is

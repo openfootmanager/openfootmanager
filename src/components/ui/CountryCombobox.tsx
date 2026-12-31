@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Check, ChevronDown } from "lucide-react";
 import type { CountryFlag as CountryFlagType } from "./CountryFlag";
 import { Spinner } from "./Spinner";
+import { listboxOptionContrast } from "./contrast";
 
 type NationalityOption = { code: string; name: string };
 
@@ -315,7 +316,7 @@ export function CountryCombobox({
                           value === entry.code
                             ? "bg-selected-tint text-selected"
                             : "text-fg hover:bg-hover"
-                        } ${index === active ? "ring-2 ring-inset ring-focus" : ""}`}
+                        } ${index === active ? "ring-2 ring-inset ring-focus" : ""} ${listboxOptionContrast(index === active)}`}
                       >
                         <span className="flex items-center gap-2">
                           <resources.CountryFlag

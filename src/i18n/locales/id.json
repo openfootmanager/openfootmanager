@@ -3440,6 +3440,18 @@
         },
         "actionStandings": "Lihat Klasemen"
       },
+      "matchForfeited": {
+        "subject": {
+          "us": "Kalah WO: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+          "opponent": "Menang WO: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+          "neither": "Pertandingan Tidak Dimainkan: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}"
+        },
+        "body": {
+          "us": "Bos, kita tidak punya siapa pun untuk diturunkan melawan {{opponent}}, jadi kita kalah WO. Hasil yang dicatat: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Bos, {{opponent}} tidak punya siapa pun untuk diturunkan, jadi mereka kalah WO. Kemenangan milik kita: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "neither": "Bos, baik kita maupun {{opponent}} tidak punya siapa pun untuk diturunkan, jadi pertandingan tidak dimainkan. Hasil yang dicatat: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+        }
+      },
       "staffAdvice": {
         "subject": "Laporan Staf — Lowongan Kepelatihan",
         "body": "Bos, saya sudah melihat situasi staf di {{team}} dan ingin menyoroti beberapa hal:\n\n• Pelatih yang baik akan meningkatkan efektivitas latihan secara signifikan — pemain kamu akan berkembang lebih cepat.\n• Fisioterapis yang berkualifikasi membantu mencegah cedera dan mempercepat pemulihan antarpertandingan.\n• Para scout kami dapat membantu mengidentifikasi target transfer dan menilai lawan.\n\nSaya sangat menyarankan untuk mengisi lowongan sebelum musim dimulai. Kamu dapat menemukan staf yang tersedia di bagian Staf.\n\nSilakan cek ketika ada kesempatan.",

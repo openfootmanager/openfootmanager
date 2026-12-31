@@ -3440,6 +3440,18 @@
         },
         "actionStandings": "Tabelle ansehen"
       },
+      "matchForfeited": {
+        "subject": {
+          "us": "Niederlage am grünen Tisch: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+          "opponent": "Sieg am grünen Tisch: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+          "neither": "Spiel nicht ausgetragen: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}"
+        },
+        "body": {
+          "us": "Boss, wir konnten gegen {{opponent}} niemanden aufstellen und haben das Spiel am grünen Tisch verloren. Gewertet wird es mit {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Boss, {{opponent}} konnte niemanden aufstellen und hat das Spiel am grünen Tisch verloren. Der Sieg geht an uns: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "neither": "Boss, weder wir noch {{opponent}} konnten jemanden aufstellen, deshalb wurde das Spiel nicht ausgetragen. Gewertet wird es mit {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+        }
+      },
       "staffAdvice": {
         "subject": "Personalbericht — Offene Trainerstellen",
         "body": "Chef, ich habe mir die Personalsituation bei {{team}} angesehen und wollte einige Dinge ansprechen:\n\n• Ein guter Trainer wird die Trainingseffektivität erheblich verbessern — Ihre Spieler werden sich schneller entwickeln.\n• Ein qualifizierter Physiotherapeut hilft bei der Verletzungsprävention und beschleunigt die Erholung zwischen den Spielen.\n• Unsere Scouts können helfen, Transferziele zu identifizieren und Gegner zu bewerten.\n\nIch empfehle dringend, offene Stellen vor Saisonbeginn zu besetzen. Verfügbares Personal finden Sie im Personalbereich.\n\nSchauen Sie bei Gelegenheit vorbei.",
