@@ -657,4 +657,25 @@ test("the discard job runs whatever became of the jobs before it", () => {
   assert.match(job, /run: node \.github\/scripts\/nightly-releases\.mjs discard /);
 });
 
+// Given how the jobs of a nightly ended, when the discard job decides, then it deletes the draft
+// unless the nightly was published or there is no draft. GitHub reports a leg that never got a
+// runner as "abandoned" (run 52729951298), which is neither a failure nor a cancellation.
+const discardStep = nightly.split("- name: Delete this run's draft release")[1] ?? "";
+const discardCondition = discardStep.match(/\n        if: \$\{\{ (.+) \}\}\n/)?.[1];
+for (const { draft, legs, finalize, deletes } of [
+  { draft: "success", legs: "abandoned", finalize: "skipped", deletes: true },
+  { draft: "success", legs: "failure", finalize: "skipped", deletes: true },
+  { draft: "success", legs: "cancelled", finalize: "skipped", deletes: true },
+  { draft: "success", legs: "success", finalize: "failure", deletes: true },
+  { draft: "success", legs: "success", finalize: "success", deletes: false },
+  { draft: "skipped", legs: "skipped", finalize: "skipped", deletes: false },
+]) {
+  test(`a nightly with its draft ${draft}, its legs ${legs} and its finalize ${finalize} ${deletes ? "discards" : "leaves"} the draft`, () => {
+    assert.ok(discardCondition, "the delete step must have a condition");
+    const results = { "create-nightly-draft": draft, "publish-tauri-nightly": legs, "finalize-nightly": finalize };
+    const decided = discardCondition.replace(/needs\.([a-z-]+)\.result/g, (_, job) => JSON.stringify(results[job]));
+    assert.equal(Function(`return ${decided};`)(), deletes);
+  });
+}
+
 NODE
