@@ -562,6 +562,47 @@ mod tests {
         assert_eq!(last_rollover_on(&game), Some("2027-04-18"));
     }
 
+    fn mark_every_value(game: &mut Game) {
+        for player in &mut game.players {
+            player.market_value = 1;
+        }
+    }
+
+    /// Given a manager who has moved to Brazil, and every player stored at a value of 1
+    /// When the yearly work runs on its anniversary, 18 April 2028
+    /// Then each is valued at what he is worth that day, by the rating he goes on with.
+    #[test]
+    fn the_anniversary_values_every_player_at_what_he_is_worth() {
+        let mut game = a_manager_who_moved_to_brazil(day(2028, 12, 1));
+        mark_every_value(&mut game);
+        let today = day(2028, 4, 18);
+        on(&mut game, today);
+
+        turn_on_the_anniversary(&mut game);
+
+        assert_eq!(game.last_season_rollover_on.as_deref(), Some("2028-04-18"));
+        for player in &game.players {
+            let worth = crate::contracts::worth_on(player, today);
+            assert_eq!(player.market_value, worth, "{}", player.id);
+        }
+    }
+
+    /// Given a manager who has moved to Brazil, and every player stored at a value of 1
+    /// When Brazil's season ends without the yearly work
+    /// Then the values stand: no rating has just changed, and nobody is updated a fourth time a year.
+    #[test]
+    fn a_season_end_without_the_yearly_work_leaves_the_market_values() {
+        let mut game = a_manager_who_moved_to_brazil(day(2028, 2, 22));
+        mark_every_value(&mut game);
+        play_out(&mut game.competitions[1]);
+        on(&mut game, day(2028, 2, 23));
+
+        process_end_of_season(&mut game);
+
+        assert_eq!(last_rollover_on(&game), Some("2028-02-23"));
+        assert!(game.players.iter().all(|player| player.market_value == 1));
+    }
+
     /// Given the yearly work has just run on its anniversary
     /// When the following days end
     /// Then it does not run again.
