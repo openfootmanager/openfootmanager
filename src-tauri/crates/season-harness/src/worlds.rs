@@ -12,11 +12,14 @@ use ofm_core::career::{CareerScope, MID_SEASON_DAYS, StartPhase, begin_career};
 use ofm_core::clock::GameClock;
 use ofm_core::game::Game;
 use ofm_core::generator::{
-    DefinitionSources, ReputationBasis, WorldGenConfig, WorldPackage, authored_reputations,
-    build_world_from_package_seeded, export_directory_to_ofm, generate_world_data_seeded_with,
-    load_world_package_from_ofm, merge_world_packages, repair_opening_youth_academies,
+    DefinitionSources, ReputationBasis, WorldData, WorldGenConfig, WorldPackage,
+    authored_reputations, build_world_from_package_seeded, export_directory_to_ofm,
+    generate_world_data_seeded_with, load_world_package_from_ofm, merge_world_packages,
+    repair_opening_youth_academies,
 };
-use ofm_core::world::build::{PastHistory, build_game_from_imported_world};
+use ofm_core::world::build::{
+    PastHistory, build_game_from_imported_world, build_game_from_world_data,
+};
 use ofm_core::world::start_date_for_year;
 
 /// The package the harness builds a world from: forty English clubs in two divisions of twenty,
@@ -139,6 +142,29 @@ impl WorldSpec {
         }
     }
 
+    /// The world as the app holds it while the player chooses a club: its competitions founded, a
+    /// manager at every club, and no past. It is what past seasons are played on.
+    pub fn build_as_the_app_does(&self) -> Result<Game, String> {
+        match &self.package {
+            Some(directory) => Ok(self.build_from_package(directory)?.0),
+            None => Ok(build_game_from_world_data(
+                self.clock()?,
+                harness_manager(),
+                self.no_past(),
+                self.generated_world(),
+                ReputationBasis::Stored,
+            )
+            .0),
+        }
+    }
+
+    fn no_past(&self) -> PastHistory {
+        PastHistory {
+            start_year: self.start_year,
+            depth_years: 0,
+        }
+    }
+
     /// The club the manager takes.
     pub fn club(&self, game: &Game) -> Result<String, String> {
         ofm_core::world::strongest_club(&game.teams, self.user_nation)
@@ -165,21 +191,17 @@ impl WorldSpec {
         let opening_year = u32::try_from(self.start_year).map_err(|error| error.to_string())?;
         let world =
             build_world_from_package_seeded(self.seed, &merged, Some(opening_year), &sources)?;
-        let history = PastHistory {
-            start_year: self.start_year,
-            depth_years: 0,
-        };
         // A package is an imported world: prepared for a career as the app prepares it.
         Ok(build_game_from_imported_world(
             self.clock()?,
             harness_manager(),
-            history,
+            self.no_past(),
             world,
             ReputationBasis::Authored(&authored),
         ))
     }
 
-    fn build_generated(&self) -> Result<(Game, StatsState), String> {
+    fn generated_world(&self) -> WorldData {
         let sources = DefinitionSources::embedded_only();
         let mut config = WorldGenConfig::standard_from(&sources);
         if !self.nations.is_empty() {
@@ -191,7 +213,11 @@ impl WorldSpec {
         // wall clock, which makes a run differ by the day it is made and opens
         // a 2033 game with every contract a few years expired.
         config.opening_year = u32::try_from(self.start_year).ok();
-        let world = generate_world_data_seeded_with(self.seed, &config, &sources);
+        generate_world_data_seeded_with(self.seed, &config, &sources)
+    }
+
+    fn build_generated(&self) -> Result<(Game, StatsState), String> {
+        let world = self.generated_world();
         // What the app does when it builds a game from a generated world: the world's seed is
         // the game's, so the day's dice are the seed's too.
         let game_seed = world.generation_seed.unwrap_or(self.seed);
