@@ -312,6 +312,47 @@ fn no_manager_takes_charge_after_a_brazilian_start_opens() {
     }
 }
 
+/// Given a world with three past seasons and a manager its author puts at an English club from
+///       1 February 2033, after the day a Brazilian season opens
+/// When a career begins at a Brazilian club, which sets the clock back to 15 December
+/// Then his spell is as the author dated it, with none of those seasons in it
+#[test]
+fn an_authored_spell_is_not_moved_by_a_brazilian_start() {
+    let mut world = small_world();
+    let club = world
+        .teams
+        .iter()
+        .find(|team| team.football_nation == "ENG")
+        .map(|team| team.id.clone())
+        .expect("an English club");
+    let mut authored = Manager::new(
+        "authored".to_string(),
+        "Sam".to_string(),
+        "Author".to_string(),
+        "1970-01-01".to_string(),
+        "England".to_string(),
+    );
+    authored.hire(club.clone());
+    authored.career_history.push(ManagerCareerEntry::open(
+        club.clone(),
+        club,
+        "2033-02-01".to_string(),
+    ));
+    world.managers.push(authored);
+    let game = built(world, 3, StartPhase::SeasonStart);
+    let players_club = club_of(&game, "BR");
+
+    let game = begun(game, &players_club);
+
+    let authored = game.manager_by_id("authored").expect("he is at his club");
+    let spells: Vec<(&str, u32)> = authored
+        .career_history
+        .iter()
+        .map(|spell| (spell.start_date.as_str(), spell.matches))
+        .collect();
+    assert_eq!(spells, vec![("2033-02-01", 0)]);
+}
+
 /// Given a world with three past seasons
 /// When a career begins at an English club in the middle of its season
 /// Then the player alone answers for only the matches left: every other manager was there before the

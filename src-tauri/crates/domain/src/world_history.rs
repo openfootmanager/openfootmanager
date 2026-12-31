@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 use ts_rs::TS;
 
 use crate::player::{PlayerSeasonStats, Position};
@@ -29,6 +30,12 @@ pub struct WorldHistoryArchive {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(skip)]
     pub managers_owed_from: Option<u32>,
+    /// The ids of the managers the world gave its clubs when it was built, until a career begins in
+    /// it. What an author wrote about his own managers is never changed; these have no more behind
+    /// them than the world says. No screen reads it.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    #[ts(skip)]
+    pub managers_seated_by_the_world: BTreeSet<String>,
 }
 
 /// What one league's awards need of a player who is no longer in the game when it ends.
@@ -340,6 +347,7 @@ impl WorldRivalry {
 #[cfg(test)]
 mod tests {
     use super::{HistoricalPlayerAwardWinner, HistoricalSeasonAwardsRecord, WorldHistoryArchive};
+    use std::collections::BTreeSet;
 
     /// Given an older award without a rate, when loaded, then it stays unknown.
     #[test]
@@ -358,14 +366,15 @@ mod tests {
         assert!(archive.season_awards.is_empty());
     }
 
-    /// Given a world whose managers are still owed its past from 2020, and a save from before that
-    ///       was kept
+    /// Given a world that seated a manager and still owes its managers a past from 2020, and a save
+    ///       from before either was kept
     /// When each is loaded
-    /// Then the first still owes it, and the second owes nothing
+    /// Then the first still knows both, and the second owes nothing and seated nobody
     #[test]
     fn what_the_managers_are_owed_survives_a_save() {
         let world = WorldHistoryArchive {
             managers_owed_from: Some(2020),
+            managers_seated_by_the_world: BTreeSet::from(["mgr_alpha".to_string()]),
             ..Default::default()
         };
 
@@ -373,8 +382,8 @@ mod tests {
             serde_json::from_str(&serde_json::to_string(&world).unwrap()).unwrap();
         let older: WorldHistoryArchive = serde_json::from_str("{}").unwrap();
 
-        assert_eq!(loaded.managers_owed_from, Some(2020));
-        assert_eq!(older.managers_owed_from, None);
+        assert_eq!(loaded, world);
+        assert_eq!(older, WorldHistoryArchive::default());
     }
 
     #[test]

@@ -62,7 +62,6 @@ pub fn generate_past_world_history(game: &mut Game, start_year: i32, history_dep
 
     game.world_history.managers_owed_from = Some(first_season as u32);
 
-    let today = game.clock.today().to_iso();
     let original_date = game.clock.current_date;
     let original_league = game.league.clone();
     let authored = AuthoredPast::of(game);
@@ -109,7 +108,7 @@ pub fn generate_past_world_history(game: &mut Game, start_year: i32, history_dep
         });
 
         if !authored.awarded_seasons.contains(&season) {
-            let awards = past_season_awards(game, &standings, season, &today);
+            let awards = past_season_awards(game, &standings, season);
             game.world_history
                 .record_season_awards(awards.winners(season, None));
         }
@@ -168,12 +167,7 @@ fn has_a_record_of(game: &Game, table: &PastTable, season: u32) -> bool {
 
 /// The awards of the `season` whose tables make up `standings`, held in `game.league`. No manager is
 /// named when the winning club's was not there yet, or has a record that does not hold the season.
-fn past_season_awards(
-    game: &mut Game,
-    standings: &[StandingEntry],
-    season: u32,
-    today: &str,
-) -> SeasonAwards {
+fn past_season_awards(game: &mut Game, standings: &[StandingEntry], season: u32) -> SeasonAwards {
     let clubs: HashSet<&str> = standings
         .iter()
         .map(|standing| standing.team_id.as_str())
@@ -196,8 +190,9 @@ fn past_season_awards(
         .manager_of_season
         .first()
         .and_then(|entry| everyone.iter().find(|one| one.id == entry.manager_id));
+    let seated = &game.world_history.managers_seated_by_the_world;
     if winner.is_some_and(|winner| {
-        winner.id == game.manager_id || !answers_for_past_season(winner, season, today)
+        winner.id == game.manager_id || !answers_for_past_season(winner, season, seated)
     }) {
         awards.manager_of_season.clear();
     }
@@ -458,8 +453,8 @@ mod tests {
     fn generate_past_world_history_is_deterministic() {
         let mut left = make_game();
         let mut right = make_game();
-        crate::ai_hiring::seed_ai_managers(&mut left);
-        crate::ai_hiring::seed_ai_managers(&mut right);
+        crate::ai_hiring::fill_vacant_clubs(&mut left);
+        crate::ai_hiring::fill_vacant_clubs(&mut right);
 
         generate_past_world_history(&mut left, 2032, 4);
         generate_past_world_history(&mut right, 2032, 4);
@@ -525,7 +520,7 @@ mod tests {
     #[test]
     fn a_league_season_with_an_authored_row_is_left_to_its_author() {
         let mut game = make_game();
-        crate::ai_hiring::seed_ai_managers(&mut game);
+        crate::ai_hiring::fill_vacant_clubs(&mut game);
         let league = |id: &str, clubs: [&str; 2]| {
             League::new(id.into(), id.into(), 2032, &clubs.map(String::from))
         };
@@ -677,7 +672,7 @@ mod tests {
     #[test]
     fn every_generated_season_names_a_manager_of_the_season() {
         let mut game = make_game();
-        crate::ai_hiring::seed_ai_managers(&mut game);
+        crate::ai_hiring::fill_vacant_clubs(&mut game);
 
         generate_past_world_history(&mut game, 2032, 2);
 

@@ -7,12 +7,16 @@ use crate::game::Game;
 use crate::manager_records::{LeagueSeason, credit_league_season};
 use domain::manager::Manager;
 use domain::team::{Team, TeamSeasonRecord};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 /// Whether `season` counts on the record of `manager`, at his club today. An author who gave him
-/// matches has written his record, and one who dated his spell has said which seasons it holds. A
-/// spell that opens today is the world's own: it seated him with the club's past behind him.
-pub(super) fn answers_for_past_season(manager: &Manager, season: u32, today: &str) -> bool {
+/// matches has written his record, and one who dated his spell has said which seasons it holds. The
+/// managers in `seated_by_the_world` are its own: it gave them their clubs with the past behind them.
+pub(super) fn answers_for_past_season(
+    manager: &Manager,
+    season: u32,
+    seated_by_the_world: &BTreeSet<String>,
+) -> bool {
     let has_a_record = manager.career_stats.matches_managed > 0
         || manager.career_history.iter().any(|spell| spell.matches > 0);
     if has_a_record {
@@ -23,7 +27,7 @@ pub(super) fn answers_for_past_season(manager: &Manager, season: u32, today: &st
         .as_deref()
         .and_then(|club| manager.current_stint(club));
     spell.is_none_or(|spell| {
-        spell.start_date.as_str() >= today || spell.start_date <= season_start_string(season)
+        seated_by_the_world.contains(&manager.id) || spell.start_date <= season_start_string(season)
     })
 }
 
@@ -34,10 +38,10 @@ pub(super) fn answers_for_past_season(manager: &Manager, season: u32, today: &st
 /// manager who makes way keeps his record. It happens once: the world remembers what it still owes
 /// (`managers_owed_from`), and a save from before that owes nothing.
 pub(crate) fn credit_managers_with_the_past(game: &mut Game) {
+    let seated = std::mem::take(&mut game.world_history.managers_seated_by_the_world);
     let Some(first_season) = game.world_history.managers_owed_from.take() else {
         return;
     };
-    let today = game.clock.today().to_iso();
     let Game {
         managers,
         teams,
@@ -63,7 +67,7 @@ pub(crate) fn credit_managers_with_the_past(game: &mut Game) {
             .iter()
             .filter(|record| {
                 record.season >= first_season
-                    && answers_for_past_season(manager, record.season, &today)
+                    && answers_for_past_season(manager, record.season, &seated)
             })
             .collect();
         let Some(first) = seasons.iter().map(|record| record.season).min() else {
@@ -116,7 +120,7 @@ mod tests {
     #[test]
     fn a_clubs_manager_carries_the_clubs_past() {
         let mut game = make_game();
-        crate::ai_hiring::seed_ai_managers(&mut game);
+        crate::ai_hiring::fill_vacant_clubs(&mut game);
         generate_past_world_history(&mut game, 2032, 4);
 
         credit_managers_with_the_past(&mut game);
@@ -151,7 +155,7 @@ mod tests {
     #[test]
     fn managers_have_no_past_until_a_career_begins() {
         let mut game = make_game();
-        crate::ai_hiring::seed_ai_managers(&mut game);
+        crate::ai_hiring::fill_vacant_clubs(&mut game);
 
         generate_past_world_history(&mut game, 2032, 4);
 
@@ -178,6 +182,14 @@ mod tests {
         if let Some(team) = game.teams.iter_mut().find(|team| team.id == team_id) {
             team.manager_id = Some(id.clone());
         }
+        id
+    }
+
+    /// The same, for a manager the world gave the club when it was built.
+    fn seat_manager_at(game: &mut Game, team_id: &str, spells: Vec<ManagerCareerEntry>) -> String {
+        let id = put_manager_at(game, team_id, spells);
+        let seated = &mut game.world_history.managers_seated_by_the_world;
+        seated.insert(id.clone());
         id
     }
 
@@ -243,7 +255,7 @@ mod tests {
     #[test]
     fn a_manager_is_given_his_clubs_past_once() {
         let mut game = make_game();
-        let id = put_manager_at(
+        let id = seat_manager_at(
             &mut game,
             "team-1",
             vec![spell("team-1", "2032-07-01", None, 0)],
@@ -271,7 +283,7 @@ mod tests {
             spell("team-1", "2015-07-01", Some("2018-06-30"), 40),
             spell("team-1", "2032-07-01", None, 0),
         ];
-        let id = put_manager_at(&mut game, "team-1", spells);
+        let id = seat_manager_at(&mut game, "team-1", spells);
         owe_a_past(&mut game, "team-1", &[1, 1, 1]);
 
         credit_managers_with_the_past(&mut game);
@@ -310,6 +322,45 @@ mod tests {
         assert_eq!(manager.career_stats.trophies, 0);
     }
 
+    /// Given a career that begins on 1 July 2032, and a manager a world file puts at his club from
+    ///       that very day, with no matches on record
+    /// When he is given the club's last three seasons
+    /// Then none of them is his, and his spell keeps its start
+    #[test]
+    fn an_authored_spell_from_the_opening_day_holds_no_past_season() {
+        let mut game = make_game();
+        let id = put_manager_at(
+            &mut game,
+            "team-1",
+            vec![spell("team-1", "2032-07-01", None, 0)],
+        );
+        owe_a_past(&mut game, "team-1", &[1, 1, 1]);
+
+        credit_managers_with_the_past(&mut game);
+
+        let manager = manager(&game, &id);
+        let spell = open_spell(manager);
+        assert_eq!(
+            (spell.start_date.as_str(), spell.matches),
+            ("2032-07-01", 0)
+        );
+        assert_eq!(manager.career_stats.trophies, 0);
+    }
+
+    /// Given a world with no past to give, which remembers the managers it seated
+    /// When a career begins
+    /// Then it no longer does: from now on they are managers like any other
+    #[test]
+    fn a_career_forgets_whom_the_world_seated() {
+        let mut game = make_game();
+        crate::ai_hiring::fill_vacant_clubs(&mut game);
+        assert_eq!(game.world_history.managers_seated_by_the_world.len(), 4);
+
+        credit_managers_with_the_past(&mut game);
+
+        assert!(game.world_history.managers_seated_by_the_world.is_empty());
+    }
+
     /// Given a manager back at a club he left before: a closed spell there with no matches, then his
     ///       open one
     /// When a past season of 5 wins, 2 draws and 3 defeats is added
@@ -317,7 +368,7 @@ mod tests {
     #[test]
     fn a_past_season_counts_on_the_current_spell_not_an_earlier_one_at_the_same_club() {
         let mut game = make_game();
-        let id = put_manager_at(
+        let id = seat_manager_at(
             &mut game,
             "team-1",
             vec![
@@ -343,7 +394,7 @@ mod tests {
     #[test]
     fn a_better_finish_becomes_the_best_and_a_worse_one_does_not() {
         let mut game = make_game();
-        let id = put_manager_at(
+        let id = seat_manager_at(
             &mut game,
             "team-1",
             vec![spell("team-1", "2032-07-01", None, 0)],
@@ -368,7 +419,7 @@ mod tests {
     #[test]
     fn a_seated_managers_spell_and_stint_start_with_the_past() {
         let mut game = make_game();
-        crate::ai_hiring::seed_ai_managers(&mut game);
+        crate::ai_hiring::fill_vacant_clubs(&mut game);
         generate_past_world_history(&mut game, 2032, 4);
 
         credit_managers_with_the_past(&mut game);
