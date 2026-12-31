@@ -100,9 +100,9 @@ pub fn build_game_from_world_data(
     game.legacy_tactics_imported = true;
     // Stored on the game, which is the one place the day's dice come from.
     game.seed = seed;
-    // In place before a roster-baseline world's managers are seated below, by asking the archive
-    // whether a club has had one. An exported world is seeded later, in bootstrap, from this same
-    // field.
+    // In place before a roster-baseline world's managers are seated below: a new one must not take
+    // the id of someone in the archive. An exported world is seeded later, in bootstrap, which also
+    // asks the archive whether a club has had a manager.
     game.retired_managers = retired_managers;
     game.retired_players = retired_players;
     // A world exported before retirees had an archive still carries them among its players. Every
@@ -165,7 +165,7 @@ pub fn build_game_from_world_data(
     crate::squad_floor::repair_squads_on_load(&mut game);
     if starts_a_season {
         // Whatever past the world is given, so that the game that follows does not depend on it.
-        seat_managers(&mut game);
+        crate::world::seating::seat_managers(&mut game);
         // Once the leagues exist, whose tables a past season is made of, and every club has its
         // squad and its manager.
         crate::history::generate_past_world_history(
@@ -186,19 +186,6 @@ pub fn build_game_from_world_data(
     crate::board_expectations::issue_missing_forecasts(&mut game);
     crate::board_expectations::issue_opening_mandates(&mut game);
     (game, stats)
-}
-
-/// Puts a manager at every club: the one a world file says is there, or a new one.
-fn seat_managers(game: &mut Game) {
-    for manager in &game.managers {
-        let vacant_club = game.teams.iter_mut().find(|team| {
-            team.manager_id.is_none() && manager.team_id.as_deref() == Some(team.id.as_str())
-        });
-        if let Some(team) = vacant_club {
-            team.manager_id = Some(manager.id.clone());
-        }
-    }
-    crate::ai_hiring::seed_ai_managers(game);
 }
 
 #[cfg(test)]

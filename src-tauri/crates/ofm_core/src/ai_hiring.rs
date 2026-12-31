@@ -186,33 +186,50 @@ fn team_has_manager_history(game: &Game, team_id: &str) -> bool {
         })
 }
 
+/// Gives a new manager to every club that never had one. A club whose manager has left it is not
+/// filled here: that is a vacancy, and [`process_vacant_ai_clubs`] fills it in time.
 pub fn seed_ai_managers(game: &mut Game) {
+    record_the_user(game);
+    let never_managed: Vec<String> = clubs_without_a_manager(game)
+        .into_iter()
+        .filter(|team_id| !team_has_manager_history(game, team_id))
+        .collect();
+    appoint_new_managers(game, never_managed);
+}
+
+/// Gives a new manager to every club without one, whoever has managed it before: on the day a world
+/// is built no club is between two managers.
+pub(crate) fn fill_vacant_clubs(game: &mut Game) {
+    record_the_user(game);
+    let vacant = clubs_without_a_manager(game);
+    appoint_new_managers(game, vacant);
+}
+
+fn record_the_user(game: &mut Game) {
     if game.manager_id.is_empty() {
         game.manager_id = game.manager.id.clone();
     }
     game.sync_user_manager_record();
+}
 
-    let user_team_id = game.manager.team_id.clone();
-
-    let team_ids_to_seed: Vec<String> = game
-        .teams
+/// The clubs, other than the user's, that name no manager on record.
+fn clubs_without_a_manager(game: &Game) -> Vec<String> {
+    let user_team_id = game.manager.team_id.as_deref();
+    game.teams
         .iter()
-        .filter(|team| Some(team.id.clone()) != user_team_id)
+        .filter(|team| Some(team.id.as_str()) != user_team_id)
         .filter(|team| {
-            team.manager_id
-                .as_ref()
-                .and_then(|manager_id| {
-                    game.managers
-                        .iter()
-                        .find(|manager| &manager.id == manager_id)
-                })
-                .is_none()
+            !game
+                .managers
+                .iter()
+                .any(|manager| Some(&manager.id) == team.manager_id.as_ref())
         })
-        .filter(|team| !team_has_manager_history(game, &team.id))
         .map(|team| team.id.clone())
-        .collect();
+        .collect()
+}
 
-    for team_id in team_ids_to_seed {
+fn appoint_new_managers(game: &mut Game, team_ids: Vec<String>) {
+    for team_id in team_ids {
         let Some(manager) = create_generated_manager(game, &team_id) else {
             continue;
         };
