@@ -26,6 +26,13 @@ impl Day {
         NaiveDate::parse_from_str(text, "%Y-%m-%d").ok().map(Self)
     }
 
+    /// A rumour belongs to the day at the place it was written, even across UTC midnight.
+    pub fn parse_in_own_offset(text: &str) -> Option<Self> {
+        DateTime::parse_from_rfc3339(text)
+            .ok()
+            .map(|stamp| Self(stamp.date_naive()))
+    }
+
     pub fn to_iso(self) -> String {
         self.0.to_string()
     }
@@ -140,6 +147,14 @@ impl Moment {
 
     pub fn day(self) -> Day {
         Day(self.0.date_naive())
+    }
+
+    pub fn local_year(self) -> i32 {
+        self.0.with_timezone(&chrono::Local).year()
+    }
+
+    pub fn with_year(self, year: i32) -> Option<Self> {
+        self.0.with_year(year).map(Self)
     }
 
     pub fn unix_seconds(self) -> i64 {
@@ -434,5 +449,52 @@ mod tests {
         ] {
             assert_eq!(Moment::from(time).to_rfc3339_z(), text);
         }
+    }
+
+    /// Given a timestamp just after midnight, when read in its own offset, then the day can differ from UTC.
+    #[test]
+    fn the_written_offset_decides_the_day() {
+        assert_eq!(
+            Day::parse_in_own_offset("2025-01-01T00:15:00+01:00"),
+            Some(day("2025-01-01"))
+        );
+    }
+
+    /// Given a date without an offset, when read as a timestamp, then no day is returned.
+    #[test]
+    fn an_incomplete_timestamp_has_no_offset_day() {
+        assert_eq!(Day::parse_in_own_offset("2025-01-01T00:15:00"), None);
+    }
+
+    /// Given both sides of New Year in UTC, when choosing the package year, then the computer's zone decides.
+    #[test]
+    fn the_package_year_follows_local_midnight() {
+        for text in ["2024-12-31T23:59:59Z", "2025-01-01T00:00:00Z"] {
+            let instant = Moment::parse_rfc3339(text).unwrap();
+            let local = instant.0.with_timezone(&chrono::Local);
+            assert_eq!(instant.local_year(), local.year());
+        }
+    }
+
+    /// Given a leap day with a fractional second, when moved to another leap year, then only the year changes.
+    #[test]
+    fn changing_the_year_keeps_the_utc_time_and_day() {
+        let instant = Moment::parse_rfc3339("2024-02-29T23:45:01.125Z").unwrap();
+        assert_eq!(
+            instant.with_year(2028).unwrap().to_rfc3339_z(),
+            "2028-02-29T23:45:01.125Z"
+        );
+    }
+
+    /// Given a leap day, when the target year has no such day, then the replacement fails.
+    #[test]
+    fn a_leap_day_moment_has_no_match_in_a_common_year() {
+        assert_eq!(day("2024-02-29").noon().with_year(2025), None);
+    }
+
+    /// Given the last day in range, when a year of eligibility is added, then there is no expiry date.
+    #[test]
+    fn twelve_months_beyond_the_calendar_have_no_end_date() {
+        assert_eq!(Day::MAX.checked_add_months(12), None);
     }
 }
