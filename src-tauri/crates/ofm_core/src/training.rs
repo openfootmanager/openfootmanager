@@ -473,7 +473,7 @@ fn train_player(
     }
 
     if day.raises_attributes {
-        raise_attributes(player, plan, &session, day, rng);
+        raise_attributes(player, age, plan, &session, day, rng);
     }
     apply_fitness_change(
         &mut player.fitness,
@@ -497,6 +497,7 @@ fn train_player(
 /// What the session adds to the attributes it works on, and the ratings and traits that follow.
 fn raise_attributes(
     player: &mut Player,
+    age: u32,
     plan: &TeamTrainingPlan,
     session: &PlayerTrainingSession,
     day: &TrainingDay,
@@ -505,7 +506,6 @@ fn raise_attributes(
     // Younger players grow faster and older ones slower, smoothly: by where the player is on his own
     // development curve (late bloomers and goalkeepers read later) and how far he is from his
     // ceiling. There is no step by age and no gate at the ceiling.
-    let age = domain::age::playing_age(day.date, &player.date_of_birth);
     let traits = crate::development::traits_of(day.world_seed, &player.id);
     let curve = crate::development::curve_age(player, age as i32, &traits);
     let gap = player.potential.saturating_sub(player.ovr);
