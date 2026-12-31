@@ -162,7 +162,7 @@ pub struct LiveMatchSession {
     /// zero, since by then the round has been played.
     ///
     /// `None` when the user has no competition, in which case the finish path falls back to
-    /// today's context.
+    /// today's context, and in a match nobody watches.
     pub league_round_context: Option<crate::matchday::LeagueRoundContext>,
     pub home_team_id: String,
     pub away_team_id: String,
@@ -173,7 +173,8 @@ pub struct LiveMatchSession {
     /// step, command or finish meant for another career is refused instead of landing here.
     pub career_token: u64,
     /// Both clubs' players as the game knows them, by id, so a swap before kick-off can work
-    /// out what the newcomer's slot asks of him (`refit_pre_match_swap`).
+    /// out what the newcomer's slot asks of him (`refit_pre_match_swap`). Empty in a match nobody
+    /// watches, where no one can swap.
     squad_players: HashMap<String, Player>,
     /// The roles the user's team has saved, by player, as the session last saw them: seeded when
     /// the match is built and kept current by `follow_saved_role_before_kick_off` (a role saved
@@ -891,21 +892,22 @@ pub fn kick_off_live_match(
     mode: MatchMode,
     allows_extra_time: bool,
 ) -> Result<LiveMatchSession, String> {
-    kick_off_live_match_with(game, fixture_index, mode, allows_extra_time, None)
+    prepare_kick_off(game, fixture_index, None);
+    create_live_match(game, fixture_index, mode, allows_extra_time)
 }
 
-fn kick_off_live_match_with(
+/// [`kick_off_live_match`] for a match no one can step into.
+fn kick_off_unwatched_match(
     game: &mut Game,
     fixture_index: usize,
-    mode: MatchMode,
-    allows_extra_time: bool,
     mut lookups: Option<&mut MatchdayLookups>,
 ) -> Result<LiveMatchSession, String> {
+    let allows_extra_time = crate::matchday::fixture_allows_extra_time(game, fixture_index);
     prepare_kick_off(game, fixture_index, lookups.as_deref_mut());
     create_live_match_with(
         game,
         fixture_index,
-        mode,
+        MatchMode::Instant,
         allows_extra_time,
         lookups.as_deref(),
     )
@@ -933,7 +935,14 @@ pub fn create_live_match(
     mode: MatchMode,
     allows_extra_time: bool,
 ) -> Result<LiveMatchSession, String> {
-    create_live_match_with(game, fixture_index, mode, allows_extra_time, None)
+    let mut session = create_live_match_with(game, fixture_index, mode, allows_extra_time, None)?;
+    session.squad_players = [&session.home_team_id, &session.away_team_id]
+        .into_iter()
+        .flat_map(|team_id| club_players_of(game, None, team_id))
+        .map(|player| (player.id.clone(), player.clone()))
+        .collect();
+    session.league_round_context = crate::matchday::user_league_round_context(game);
+    Ok(session)
 }
 
 /// The roles the user's team has saved, for the session to remember (`LiveMatchSession::saved_roles`).
@@ -1040,8 +1049,9 @@ fn capture_side_slots(
     SideSlots { formation, slots }
 }
 
-/// [`create_live_match`] for a matchday that has already found the clubs with a match soon
-/// (`lookups`: where each club's players stand, and who plays again soon).
+/// The session every match is played on, watched or not, without what only a watched one needs:
+/// [`create_live_match`] adds that. `lookups` is for a matchday that has already found the clubs with
+/// a match soon: where each club's players stand, and who plays again soon.
 fn create_live_match_with(
     game: &Game,
     fixture_index: usize,
@@ -1069,11 +1079,6 @@ fn create_live_match_with(
     );
     let expected_points =
         crate::board_judgement::expected_for_fixture(game, fixture, (&home_club, &away_club));
-    let squad_players = home_club
-        .iter()
-        .chain(&away_club)
-        .map(|player| (player.id.clone(), (*player).clone()))
-        .collect();
     let (home_xi, home_bench) =
         build_team_with_bench_from(game, &home_team_id, &home_club, lookups);
     let (away_xi, away_bench) =
@@ -1145,14 +1150,14 @@ fn create_live_match_with(
         fixture_index,
         fixture_id: fixture.id.clone(),
         competition_id: league.id.clone(),
-        league_round_context: crate::matchday::user_league_round_context(game),
+        league_round_context: None,
         home_team_id,
         away_team_id,
         user_side,
         ai_home,
         ai_away,
         career_token: game.career_token,
-        squad_players,
+        squad_players: HashMap::new(),
         saved_roles,
         intended_roles,
         home_slots,
@@ -1185,7 +1190,7 @@ pub struct UnwatchedFixture {
 /// the matchday loop plays every other fixture of the day through it, and
 /// [`crate::matchday::play_user_matchday_with_capture`] the player's own when
 /// they delegate. It kicks off through the squad floor's gate
-/// ([`kick_off_live_match`]) and decides extra time by the one predicate,
+/// (`prepare_kick_off`) and decides extra time by the one predicate,
 /// [`crate::matchday::fixture_allows_extra_time`], so no caller can pass the
 /// wrong answer (#601). An `Err` is a side nobody could field.
 pub fn play_unwatched_fixture(
@@ -1201,14 +1206,7 @@ pub(crate) fn play_unwatched_fixture_with(
     fixture_index: usize,
     lookups: Option<&mut MatchdayLookups>,
 ) -> Result<UnwatchedFixture, String> {
-    let allows_extra_time = crate::matchday::fixture_allows_extra_time(game, fixture_index);
-    let mut session = kick_off_live_match_with(
-        game,
-        fixture_index,
-        MatchMode::Instant,
-        allows_extra_time,
-        lookups,
-    )?;
+    let mut session = kick_off_unwatched_match(game, fixture_index, lookups)?;
     session.run_to_completion();
 
     Ok(UnwatchedFixture {
@@ -1702,7 +1700,9 @@ mod tests {
     mod prepared_at_kick_off {
         use std::collections::HashMap;
 
-        use super::super::{LiveMatchSession, MatchMode, kick_off_live_match};
+        use super::super::{
+            LiveMatchSession, MatchMode, kick_off_live_match, kick_off_unwatched_match,
+        };
         use crate::game::Game;
         use crate::player_rating::formation_slots;
         use crate::test_support::{
@@ -1754,6 +1754,34 @@ mod tests {
 
         fn waiting_at_kick_off(game: &mut Game) -> LiveMatchSession {
             kick_off_live_match(game, 0, MatchMode::Live, false).expect("the match kicks off")
+        }
+
+        /// Given a round of the user's league
+        /// When a match of it that nobody watches kicks off
+        /// Then it carries no copy of the two squads and none of the league's table
+        #[test]
+        fn a_match_nobody_watches_copies_neither_the_squads_nor_the_table() {
+            let mut game = the_users_league_match();
+
+            let session = kick_off_unwatched_match(&mut game, 0, None).expect("it kicks off");
+
+            assert!(session.squad_players.is_empty());
+            assert!(session.league_round_context.is_none());
+        }
+
+        /// Given a round of the user's league
+        /// When the manager's own match kicks off to be watched
+        /// Then it carries every player of both clubs and the league's round, as the screens need
+        #[test]
+        fn a_watched_match_keeps_both_squads_and_the_league_round() {
+            let mut game = the_users_league_match();
+
+            let session = waiting_at_kick_off(&mut game);
+
+            assert_eq!(session.squad_players.len(), game.players.len());
+            let round = session.league_round_context.expect("the league's round");
+            assert_eq!(round.matchday, 3);
+            assert_eq!(round.previous_standings.len(), 2);
         }
 
         /// What each of the user's players in the match plays at in each line.
