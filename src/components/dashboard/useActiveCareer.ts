@@ -39,6 +39,7 @@ export function useActiveCareer(
         if (request === latestRequest.current && route !== "/dashboard") navigate(route);
       } catch (reason) {
         if (request !== latestRequest.current) return;
+        console.error("Failed to fetch game state:", reason);
         if (source === "open") {
           setLoadFailure({ reason });
           return;

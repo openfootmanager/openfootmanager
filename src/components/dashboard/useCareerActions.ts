@@ -55,6 +55,7 @@ export function useCareerActions(
       if (afterSave === "quit") await destroyWindow();
       else setSaveFlash(true);
     } catch (err) {
+      console.error("Failed to save:", err);
       setSaveError(err);
     } finally {
       setIsSaving(false);
@@ -72,6 +73,7 @@ export function useCareerActions(
     try {
       await getCurrentWindow().destroy();
     } catch (err) {
+      console.error("Failed to close the window:", err);
       isClosingRef.current = false;
       setSaveError(err);
     }
