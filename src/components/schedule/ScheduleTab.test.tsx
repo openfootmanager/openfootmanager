@@ -6,7 +6,12 @@ import type { FixtureData, GameStateData } from "../../store/gameStore";
 import type { MatchdayGroup, ScheduleSlice } from "../../services/scheduleService";
 import { formatMatchDate } from "../../lib/dateFormatting";
 import ScheduleTab from "./ScheduleTab";
-import { createSeasonContext, createTeam as makeTeam } from "../../test-utils/factories";
+import {
+  createPlayer,
+  createSeasonContext,
+  createTeam as makeTeam,
+} from "../../test-utils/factories";
+import { matchReport } from "../../test-utils/matchReport";
 import { tableOrderCases } from "../../test-utils/tableOrder";
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -817,5 +822,132 @@ describe("ScheduleTab", () => {
 
     expect(screen.getByTestId("schedule-callup-p1")).toBeInTheDocument();
     expect(screen.getByTestId("schedule-international-int-fix-1")).toBeInTheDocument();
+  });
+
+  function completedGroup(competitionId: string) {
+    return makeGroup({
+      key: "played",
+      date: "2026-08-02",
+      fixtures: [
+        {
+          ...makeGroup().fixtures[0],
+          date: "2026-08-02",
+          competition_id: competitionId,
+          status: "Completed",
+          result: { home_goals: 1, away_goals: 0 },
+        },
+      ],
+    });
+  }
+
+  /** Given a finished match outside the career's leagues, when its score opens in Fixtures,
+   * then the report comes from that competition and supplies the scorers missing from the row. */
+  it("opens an unfollowed league's report from the schedule fixture list", async () => {
+    const game = makeGameState(true);
+    game.career_token = 57;
+    game.players = [createPlayer({ team_id: "east", match_name: "R. Reis" })];
+    const other = makeFixture({
+      id: "fix-1",
+      home_team_id: "east",
+      away_team_id: "west",
+      result: {
+        home_goals: 1,
+        away_goals: 0,
+        home_scorers: [{ player_id: "player-1", minute: 14 }],
+        away_scorers: [],
+      },
+    });
+    game.competitions?.push({
+      id: "coast",
+      name: "Coastal League",
+      season: 1,
+      fixtures: [other],
+      standings: [],
+    });
+    const group = completedGroup("coast");
+    group.fixtures[0] = {
+      ...group.fixtures[0],
+      home_team_id: "east",
+      home_team_name: "East FC",
+      away_team_id: "west",
+      away_team_name: "West FC",
+    };
+    const own = makeSlice();
+    const abroad = makeSlice({
+      competition_id: "coast",
+      competition_name: "Coastal League",
+      upcoming_groups: [],
+      past_groups: [group],
+      next_user_match_date: null,
+    });
+    mockedInvoke.mockImplementation(async (command, args) => {
+      if (command === "get_match_report") return matchReport();
+      return (args as { query: { competition_id: string } }).query.competition_id === "coast"
+        ? abroad
+        : own;
+    });
+    const select = vi.fn();
+    render(<ScheduleTab gameState={game} onSelectTeam={select} />);
+    fireEvent.click(screen.getByRole("button", { name: "Fixtures" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Competition" }));
+    fireEvent.click(screen.getByRole("option", { name: "Coastal League" }));
+    const score = await screen.findByRole("button", { name: /East FC 1 - 0 West FC/ });
+    fireEvent.click(screen.getByRole("button", { name: "East FC" }));
+    expect(select).toHaveBeenCalledWith("east");
+    const reads = () => mockedInvoke.mock.calls.filter(([cmd]) => cmd === "get_match_report");
+    expect(reads()).toHaveLength(0);
+
+    fireEvent.click(score);
+
+    expect(await screen.findByRole("heading", { name: "match.scorers" })).toBeInTheDocument();
+    const dialog = screen.getByRole("dialog", { name: "match.matchDetails" });
+    expect(dialog).toHaveTextContent("R. Reis 14'");
+    expect(reads()).toEqual([
+      ["get_match_report", { careerToken: 57, competitionId: "coast", fixtureId: "fix-1" }],
+    ]);
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(score).toHaveFocus();
+  });
+
+  /** Given a past result in Calendar, when details open from its menu, then the score owns focus on close. */
+  it("opens the calendar result from its menu and returns to the score", async () => {
+    const slice = makeSlice({
+      upcoming_groups: [],
+      past_groups: [completedGroup("league-1")],
+      next_user_match_date: null,
+    });
+    mockedInvoke.mockImplementation(async (command) => (command === "get_schedule" ? slice : null));
+    render(<ScheduleTab gameState={makeGameState(true)} onSelectTeam={vi.fn()} />);
+    const score = await screen.findByRole("button", { name: /Alpha FC 1 - 0 Beta FC/ });
+    fireEvent.contextMenu(score);
+    fireEvent.click(screen.getByRole("menuitem", { name: "match.matchDetails" }));
+    expect(await screen.findByRole("dialog", { name: "match.matchDetails" })).toHaveTextContent(
+      "Alpha FC 1 – 0 Beta FC",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "common.close" }));
+    expect(score).toHaveFocus();
+  });
+
+  /** Given a played score, when the same league loads in another career, then old rows go away. */
+  it("hides the previous career's scores while the new schedule loads", async () => {
+    mockedInvoke.mockResolvedValue(
+      makeSlice({ upcoming_groups: [], past_groups: [completedGroup("league-1")] }),
+    );
+    const score = { name: /Alpha FC 1 - 0 Beta FC/ };
+    const page = render(
+      <ScheduleTab
+        gameState={{ ...makeGameState(true), career_token: 7 }}
+        onSelectTeam={vi.fn()}
+      />,
+    );
+    expect(await screen.findByRole("button", score)).toBeInTheDocument();
+    mockedInvoke.mockReturnValue(new Promise(() => {}));
+    page.rerender(
+      <ScheduleTab
+        gameState={{ ...makeGameState(true), career_token: 8 }}
+        onSelectTeam={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole("button", score)).toBeNull();
   });
 });
