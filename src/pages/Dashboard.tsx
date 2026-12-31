@@ -62,7 +62,7 @@ import {
   getBackgroundPortraitPrewarmKey,
   queueBackgroundPortraitPrewarm,
 } from "../services/portraitService";
-import { getFinanceSnapshot, type TeamFinanceSnapshotData } from "../services/financeService";
+import { useDashboardFinance } from "../components/dashboard/useDashboardFinance";
 import { isSeasonComplete } from "../lib/seasonContext";
 
 const CLUB_TABS = new Set([
@@ -162,36 +162,7 @@ export default function Dashboard({
   const warningToAnnounce = useWarningToAnnounce(gameState, managerStanding?.warning ?? null);
   const { transition: seasonTransition, changeTransition: changeSeasonTransition } =
     useSeasonTransition(gameState?.career_token ?? 0);
-  const [financeVerdict, setFinanceVerdict] = useState<{
-    teamId: string;
-    snapshot: TeamFinanceSnapshotData;
-  } | null>(null);
-
-  useEffect(() => {
-    const teamId = gameState?.manager.team_id;
-    if (!gameState || !teamId) {
-      setFinanceVerdict(null);
-      return;
-    }
-
-    let cancelled = false;
-    void getFinanceSnapshot(teamId)
-      .then(({ snapshot }) => {
-        if (!cancelled) {
-          setFinanceVerdict({ teamId, snapshot });
-        }
-      })
-      .catch((error) => {
-        console.error("Failed to load dashboard finance snapshot:", error);
-        if (!cancelled) {
-          setFinanceVerdict(null);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [gameState]);
+  const currentFinanceVerdict = useDashboardFinance(gameState);
 
   const activeSaveId = useActiveCareer(hasActiveGame, setGameState, clearGame, navigate);
 
@@ -483,8 +454,6 @@ export default function Dashboard({
     sessionState?.unread_messages_count ?? getUnreadMessagesCount(gameState);
   const myTeamName = getManagerTeamName(gameState);
   const myCompetitionName = clubCompetitionLabel(gameState, clubStanding.standing, t);
-  const currentFinanceVerdict =
-    financeVerdict?.teamId === gameState.manager.team_id ? financeVerdict.snapshot : null;
   // The board's warning leads: it is the one that can cost the manager the job.
   const homeShowsBoardCard =
     gameState.manager.team_id !== null &&
