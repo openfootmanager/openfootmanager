@@ -29,6 +29,15 @@ export const CONTRAST_FLAG =
 export const CONTRAST_ROW =
   "forced-colors:outline-2 forced-colors:outline-solid forced-colors:outline-[Highlight] forced-colors:-outline-offset-2";
 
+// A pitch token sits inside the button that takes focus, and the browser draws that focus as one
+// line in the same colour. A double line says "chosen" even while focus is on another player.
+export const CONTRAST_TOKEN =
+  "forced-colors:outline-4 forced-colors:outline-double forced-colors:outline-[Highlight] forced-colors:-outline-offset-4";
+
+// Each chart takes focus as one drawing, whose own focus ring vanishes on a dark contrast theme.
+export const CONTRAST_CHART_FOCUS =
+  "forced-colors:[&_svg:focus-visible]:outline-2 forced-colors:[&_svg:focus-visible]:outline-solid forced-colors:[&_svg:focus-visible]:outline-[Highlight] forced-colors:[&_svg:focus-visible]:-outline-offset-2";
+
 // These buttons can clip an outer focus ring. Their counts and icons must share the label's
 // background too, including when a dark-theme hover rule or a badge supplies its own.
 export function choiceContrast(chosen: boolean) {

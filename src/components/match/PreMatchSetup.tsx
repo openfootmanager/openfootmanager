@@ -1,4 +1,4 @@
-import { choiceContrast, CONTRAST_ROW } from "../ui/contrast";
+import { choiceContrast, CONTRAST_TOKEN } from "../ui/contrast";
 import { useRatingTiers } from "../../hooks/useRatingTiers";
 import { ratingTierClass } from "../../lib/ratingTier";
 import { knownPlayers } from "../../lib/playerKnowledge";
@@ -148,7 +148,7 @@ export default function PreMatchSetup({
     const displayPosition = slotPosition ?? player.position;
     return (
       <div
-        className={`${isSelected ? CONTRAST_ROW : ""} flex w-24 flex-col items-center gap-0.5 rounded-xl px-1 py-1 ${
+        className={`${isSelected ? CONTRAST_TOKEN : ""} flex w-24 flex-col items-center gap-0.5 rounded-xl px-1 py-1 ${
           isSelected ? "bg-accent-500/25 ring-2 ring-accent-300/70" : ""
         }`}
       >

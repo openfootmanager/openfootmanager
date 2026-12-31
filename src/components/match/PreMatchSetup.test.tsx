@@ -371,8 +371,8 @@ it("describes and outlines the chosen pre-match token", () => {
   const keeper = screen.getByRole("button", { name: "Home GK" });
   fireEvent.click(keeper);
   expect(keeper).toHaveAccessibleDescription(/tactics.selectedPlayer.*squad.pitchTokenTooltip/);
-  expect(keeper.firstElementChild).toHaveClass("forced-colors:outline-2");
+  expect(keeper.firstElementChild).toHaveClass("forced-colors:outline-double");
   fireEvent.click(keeper);
   expect(keeper).toHaveAccessibleDescription("squad.pitchTokenTooltip");
-  expect(keeper.firstElementChild).not.toHaveClass("forced-colors:outline-2");
+  expect(keeper.firstElementChild).not.toHaveClass("forced-colors:outline-double");
 });
