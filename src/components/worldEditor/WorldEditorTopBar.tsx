@@ -134,7 +134,7 @@ export function WorldEditorTopBar({
           onClick={onSave}
           disabled={isBusy}
           title={t("worldEditor.save")}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 text-xs font-heading font-bold uppercase tracking-wider text-gray-700 dark:text-gray-200 hover:border-primary-400 dark:hover:border-primary-500 hover:text-selected transition-all disabled:opacity-40"
+          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 text-xs font-heading font-bold uppercase tracking-wider text-gray-700 dark:text-gray-200 hover:border-primary-400 dark:hover:border-primary-500 hover:text-selected transition-all disabled:cursor-wait disabled:text-fg-muted"
         >
           {saveState === "saving" ? (
             <Spinner decorative className="w-3.5 h-3.5 border-2 border-current" />
@@ -162,7 +162,7 @@ export function WorldEditorTopBar({
           type="button"
           onClick={onValidate}
           disabled={isBusy}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 text-xs font-heading font-bold uppercase tracking-wider text-gray-700 dark:text-gray-200 hover:border-primary-400 dark:hover:border-primary-500 hover:text-selected transition-all disabled:opacity-50"
+          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 text-xs font-heading font-bold uppercase tracking-wider text-gray-700 dark:text-gray-200 hover:border-primary-400 dark:hover:border-primary-500 hover:text-selected transition-all disabled:cursor-wait disabled:text-fg-muted"
         >
           {isBusy ? (
             <Spinner decorative className="w-3.5 h-3.5 border-2 border-current" />

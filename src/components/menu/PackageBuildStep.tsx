@@ -273,7 +273,7 @@ export default function PackageBuildStep({
               type="button"
               onClick={onInstallPackage}
               disabled={isInstallingPackage}
-              className="flex items-center gap-1 text-xs font-heading font-bold uppercase tracking-wider text-selected hover:text-fg disabled:opacity-50 transition-colors"
+              className="flex items-center gap-1 text-xs font-heading font-bold uppercase tracking-wider text-selected hover:text-fg disabled:cursor-wait disabled:text-fg-muted transition-colors"
             >
               {isInstallingPackage ? (
                 <Spinner decorative className="w-3.5 h-3.5 border-2 border-current" />

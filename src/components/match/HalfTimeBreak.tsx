@@ -278,7 +278,7 @@ export default function HalfTimeBreak({
                         type="button"
                         onClick={handleDeliverTalk}
                         disabled={talkPending}
-                        className="w-full mt-3 py-2.5 bg-primary-500/20 hover:bg-primary-500/30 text-selected hover:text-fg rounded-lg font-heading font-bold text-sm uppercase tracking-wider transition-colors disabled:opacity-50"
+                        className="w-full mt-3 py-2.5 bg-primary-500/20 hover:bg-primary-500/30 text-selected hover:text-fg rounded-lg font-heading font-bold text-sm uppercase tracking-wider transition-colors disabled:cursor-wait disabled:text-fg-muted disabled:bg-sunken"
                       >
                         {t("match.deliverTeamTalk")}
                       </button>

@@ -158,7 +158,7 @@ export default function TrainingGroupsCard({
               type="button"
               onClick={addGroup}
               disabled={isSaving}
-              className={`flex items-center gap-1.5 text-xs font-heading font-bold uppercase tracking-wider text-selected hover:text-fg transition-colors disabled:opacity-50 rounded-sm ${PANEL_FOCUS_RING}`}
+              className={`flex items-center gap-1.5 text-xs font-heading font-bold uppercase tracking-wider text-selected hover:text-fg transition-colors disabled:cursor-wait disabled:text-fg-muted rounded-sm ${PANEL_FOCUS_RING}`}
             >
               <Plus className="w-4 h-4" /> {t("training.groups.addGroup")}
             </button>
