@@ -45,94 +45,11 @@ pub(crate) use db::save_manager::SAVE_MANAGER_UNAVAILABLE_ERROR;
 /// Tauri-managed wrapper around SaveManager.
 pub struct SaveManagerState(pub Mutex<SaveManager>);
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
-pub fn run() {
-    // Before anything that needs a display or a file: a harness asks a binary what it was built
-    // from without starting it, so a stale build is refused whatever the display is doing.
-    if build_info::requested(std::env::args_os().skip(1)) {
-        println!("{}", build_info::build_version());
-        return;
-    }
-
-    // First of all, so that everything below is covered — including plugin registration and the
-    // graphics configuration, where a panic would otherwise leave nothing at all behind. The hook
-    // has no file to write to yet; `setup` gives it one as soon as the app data directory
-    // resolves. See `crash`.
-    crash::install_panic_hook();
-
-    // Must run before the webview is built: on Linux, WebKitGTK and the graphics driver read the
-    // variables this sets when the web process starts. A no-op on Windows and macOS.
-    // See `platform` and `docs/LINUX_GRAPHICS.md`.
-    platform::configure_graphics(main_window::headless_requested());
-
-    let state_manager = Arc::new(StateManager::new());
-
-    // The single-instance guard goes first, as the plugin requires: a second launch has to be
-    // seen, and handed to the running window, before anything else starts. The graphics startup
-    // attempt is recorded right after it, so a second launch records nothing. See
-    // `single_instance::guarded_builder`.
-    let builder = single_instance::guarded_builder(tauri::Builder::default())
-        .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_dialog::init())
-        // Registered with no permission for the webview: checks go through Rust, behind the
-        // online-features gate (`updater`).
-        .plugin(updater::plugin())
-        .plugin(
-            tauri_plugin_log::Builder::new()
-                .level(log::LevelFilter::Info)
-                .level_for("openfootmanager_lib", log::LevelFilter::Debug)
-                .level_for("ofm_core", log::LevelFilter::Debug)
-                .level_for("engine", log::LevelFilter::Debug)
-                .level_for("db", log::LevelFilter::Debug)
-                // `KeepAll` meant the log folder grew for the life of the install and was never
-                // pruned — on a machine that had played a few hundred hours, the folder a bug
-                // reporter is asked to zip up is the largest thing in the report and almost all of
-                // it predates the bug. Five rotations of 5 MB bounds it at ~25 MB while still
-                // covering several sessions back. `KeepSome(5)` is five archived files plus
-                // the one currently being written, so the real ceiling is ~30 MB.
-                .rotation_strategy(tauri_plugin_log::RotationStrategy::KeepSome(5))
-                .max_file_size(5_000_000) // 5 MB per log file
-                .build(),
-        );
-
-    let result = manage_before_setup(builder, &state_manager)
-        .setup(move |app| {
-            use tauri::Manager as TauriManager;
-
-            main_window::show_unless_headless(app)?;
-            platform::watch_web_processes(app);
-
-            let app_data_dir = prepare_data_dir(app.path().app_data_dir())?;
-
-            // Give the panic hook somewhere to write, then report and clear whatever the previous
-            // launch left. Done here rather than later in `setup` so that a panic in any of the
-            // startup work below — save manager init, the legacy migration — is itself recorded.
-            crash::set_crash_file(crash::crash_file_in(&app_data_dir));
-            hold_previous_crash(app, &app_data_dir);
-
-            if let Ok(cache_dir) = app.path().app_cache_dir() {
-                report::prepared::sweep_stale_uploads(&cache_dir);
-            }
-
-            let mut save_manager =
-                open_save_manager(&app_data_dir, || DataFolders::of(app.handle()))?;
-
-            migrate_legacy_saves(&app_data_dir, &mut save_manager);
-            app.manage(Arc::new(SaveManagerState(Mutex::new(save_manager))));
-
-            #[cfg(feature = "mcp")]
-            mcp_server::start_if_requested(app)?;
-
-            // Last, deliberately: everything above can abort startup for reasons that have
-            // nothing to do with rendering — an unreadable save directory, a failed migration, a
-            // bad MCP config. Clearing the graphics marker only once past all of them keeps those
-            // failures from being counted as evidence that the GPU path is broken and eventually
-            // dropping the player onto CPU compositing for a save-system fault.
-            platform::watch_startup();
-
-            Ok(())
-        })
-        .invoke_handler(tauri::generate_handler![
+// Tauri takes all command paths in one list. Keep it here for the command tables
+// checked by tests/command_docs.rs, outside the steps that run at launch.
+macro_rules! app_commands {
+    () => {
+        tauri::generate_handler![
             list_world_databases,
             install_package,
             list_installed_packages,
@@ -337,16 +254,61 @@ pub fn run() {
             commands::updates::dismiss_update,
             commands::updates::channel_switch_plan,
             commands::updates::switch_channel
-        ])
+        ]
+    };
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    // The harness must be able to reject a stale build without a display or a data folder.
+    if build_info::requested(std::env::args_os().skip(1)) {
+        println!("{}", build_info::build_version());
+        return;
+    }
+
+    // Install the hook first so it covers graphics and plugin registration. Setup gives
+    // it a file as soon as the data folder is available.
+    crash::install_panic_hook();
+
+    // WebKitGTK and the driver read these variables when the web process starts, so
+    // configure Linux graphics before building the webview. Windows and macOS do nothing.
+    platform::configure_graphics(main_window::headless_requested());
+
+    let state_manager = Arc::new(StateManager::new());
+
+    // The single-instance guard must run first so it can hand a second launch to
+    // the running window before the next plugin records a graphics startup attempt.
+    let builder = single_instance::guarded_builder(tauri::Builder::default())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        // The webview has no updater permission. Checks go through the online gate in Rust.
+        .plugin(updater::plugin())
+        .plugin(log_plugin());
+
+    let result = manage_before_setup(builder, &state_manager)
+        .setup(setup)
+        .invoke_handler(app_commands!())
         .run(tauri::generate_context!());
 
     if let Err(error) = result {
-        // `panic_any(error)` used to be the whole of this. It carried a `tauri::Error`, which no
-        // panic handler can print — so the one failure that guarantees the player sees nothing at
-        // all was also the one that told us least. Panicking with the formatted message puts the
-        // reason in the log file, in `last-crash.json`, and on stderr.
+        // The panic hook needs text to put the cause in the log, last-crash.json and
+        // stderr. It cannot print a tauri::Error passed directly to panic_any.
         panic!("Tauri failed to start: {error}");
     }
+}
+
+fn log_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
+    tauri_plugin_log::Builder::new()
+        .level(log::LevelFilter::Info)
+        .level_for("openfootmanager_lib", log::LevelFilter::Debug)
+        .level_for("ofm_core", log::LevelFilter::Debug)
+        .level_for("engine", log::LevelFilter::Debug)
+        .level_for("db", log::LevelFilter::Debug)
+        // Keep several sessions for bug reports without letting the folder grow forever.
+        // Five archives plus the current file cap it at about 30 MB.
+        .rotation_strategy(tauri_plugin_log::RotationStrategy::KeepSome(5))
+        .max_file_size(5_000_000)
+        .build()
 }
 
 fn manage_before_setup<R: tauri::Runtime>(
@@ -358,6 +320,35 @@ fn manage_before_setup<R: tauri::Runtime>(
         .manage(Arc::new(report::prepared::PreparedUploads::default()))
         .manage(Arc::new(commands::report::PreviewedReport::default()))
         .manage(updater::LaunchUpdate::default())
+}
+
+fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    use tauri::Manager;
+
+    main_window::show_unless_headless(app)?;
+    platform::watch_web_processes(app);
+
+    let app_data_dir = prepare_data_dir(app.path().app_data_dir())?;
+    // A panic while opening or migrating saves must leave its own crash record.
+    crash::set_crash_file(crash::crash_file_in(&app_data_dir));
+    hold_previous_crash(app, &app_data_dir);
+
+    if let Ok(cache_dir) = app.path().app_cache_dir() {
+        report::prepared::sweep_stale_uploads(&cache_dir);
+    }
+
+    let mut save_manager = open_save_manager(&app_data_dir, || DataFolders::of(app.handle()))?;
+    migrate_legacy_saves(&app_data_dir, &mut save_manager);
+    app.manage(Arc::new(SaveManagerState(Mutex::new(save_manager))));
+
+    #[cfg(feature = "mcp")]
+    mcp_server::start_if_requested(app)?;
+
+    // Linux uses this marker to decide when to fall back to CPU compositing.
+    // Start the timer that clears it last, once save and server setup can no
+    // longer abort the launch for reasons unrelated to rendering.
+    platform::watch_startup();
+    Ok(())
 }
 
 fn prepare_data_dir(path: tauri::Result<PathBuf>) -> std::io::Result<PathBuf> {
