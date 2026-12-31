@@ -41,7 +41,7 @@ export function Switch({
 
   // Keeping the system fills also preserves outline-hidden's transparent ink and the theme ring.
   const contrastFocus =
-    "forced-colors:focus:outline-[ButtonText] forced-colors:focus:outline-offset-2 forced-colors:focus-visible:ring-0 forced-colors:focus-visible:ring-offset-0";
+    "forced-colors:focus-visible:outline-[ButtonText] forced-colors:focus-visible:outline-offset-2 forced-colors:focus-visible:ring-0 forced-colors:focus-visible:ring-offset-0";
 
   return (
     <button

@@ -54,8 +54,8 @@ describe("Switch", () => {
     render(<Switch label="Auto-save" checked onChange={vi.fn()} />);
     expect(screen.getByRole("switch", { name: "Auto-save" })).toHaveClass(
       "focus:outline-hidden",
-      "forced-colors:focus:outline-[ButtonText]",
-      "forced-colors:focus:outline-offset-2",
+      "forced-colors:focus-visible:outline-[ButtonText]",
+      "forced-colors:focus-visible:outline-offset-2",
     );
   });
 

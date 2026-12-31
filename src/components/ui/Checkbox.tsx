@@ -59,7 +59,7 @@ export function Checkbox({
       : "forced-colors:text-[HighlightText]";
   const markClass = `h-3 w-3 text-on-brand forced-colors:forced-color-adjust-none ${mark}`;
   const contrastFocus =
-    "forced-colors:peer-focus:outline-[ButtonText] forced-colors:peer-focus-visible:ring-0 forced-colors:peer-focus-visible:ring-offset-0";
+    "forced-colors:peer-focus-visible:outline-[ButtonText] forced-colors:peer-focus-visible:ring-0 forced-colors:peer-focus-visible:ring-offset-0";
 
   return (
     <label

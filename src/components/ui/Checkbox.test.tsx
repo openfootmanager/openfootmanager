@@ -49,7 +49,7 @@ describe("Checkbox", () => {
     const box = screen.getByRole("checkbox", { name: "Select all" }).nextElementSibling;
     expect(box).toHaveClass(
       "peer-focus:outline-hidden",
-      "forced-colors:peer-focus:outline-[ButtonText]",
+      "forced-colors:peer-focus-visible:outline-[ButtonText]",
     );
   });
 
