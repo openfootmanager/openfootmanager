@@ -7,17 +7,14 @@
 use super::*;
 use domain::player::TransferOffer;
 
-pub(crate) fn incoming_interest_score(
-    current_date: NaiveDate,
-    player: &domain::player::Player,
-) -> i32 {
+pub(crate) fn incoming_interest_score(current_date: Day, player: &domain::player::Player) -> i32 {
     let mut score = 0;
 
     if player.transfer_listed {
         score += 30;
     }
 
-    if let Some(days_remaining) = contract_days_remaining(current_date, player.contract_end()) {
+    if let Some(days_remaining) = contract_days_remaining(player.contract_end(), current_date) {
         if days_remaining <= 60 {
             score += 40;
         } else if days_remaining <= 180 {
@@ -39,13 +36,10 @@ pub(crate) fn incoming_interest_score(
 
     score
 }
-pub(crate) fn suggested_incoming_fee(
-    current_date: NaiveDate,
-    player: &domain::player::Player,
-) -> u64 {
+pub(crate) fn suggested_incoming_fee(current_date: Day, player: &domain::player::Player) -> u64 {
     let mut multiplier: f64 = if player.transfer_listed { 0.9 } else { 1.0 };
 
-    if let Some(days_remaining) = contract_days_remaining(current_date, player.contract_end()) {
+    if let Some(days_remaining) = contract_days_remaining(player.contract_end(), current_date) {
         if days_remaining <= 60 {
             multiplier -= 0.15;
         } else if days_remaining <= 180 {
@@ -75,7 +69,7 @@ pub(crate) fn find_open_offer_from_club<'a>(
 pub(crate) fn latest_negotiation_with_club<'a>(
     player: &'a domain::player::Player,
     club_id: &str,
-    today: NaiveDate,
+    today: Day,
 ) -> Option<&'a domain::player::TransferOffer> {
     if let Some(open) = find_open_offer_from_club(player, club_id) {
         return Some(open);
@@ -126,19 +120,13 @@ pub fn bid_negotiation_status(
         .iter()
         .find(|player| player.id == player_id)
         .ok_or_else(|| "be.error.playerNotFound".to_string())?;
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
 
     let offer = latest_negotiation_with_club(player, user_team_id, today);
     let broken_off = talks_are_broken_off(offer);
     let talks_resume_on = offer.filter(|_| broken_off).and_then(|offer| {
         let closed = offer.closed_on.as_deref().unwrap_or(&offer.date);
-        NaiveDate::parse_from_str(closed, "%Y-%m-%d")
-            .ok()
-            .map(|day| {
-                (day + Duration::days(REBID_COOLDOWN_DAYS))
-                    .format("%Y-%m-%d")
-                    .to_string()
-            })
+        Day::parse_lenient(closed).map(|day| day.add_days(REBID_COOLDOWN_DAYS).to_iso())
     });
 
     Ok(BidNegotiationStatus {
@@ -219,7 +207,7 @@ pub fn resumed_transfer_feedback(
 fn closed_within_cooldown(
     player: &domain::player::Player,
     offer: &domain::player::TransferOffer,
-    today: NaiveDate,
+    today: Day,
 ) -> bool {
     within_rebid_cooldown(offer.closed_on.as_deref(), &offer.date, today)
         && heard_by_current_owner(player, offer.closed_on.as_deref().unwrap_or(&offer.date))
@@ -277,8 +265,7 @@ pub(crate) fn upsert_transfer_offer<'a>(
         TransferOfferStatus::Rejected | TransferOfferStatus::Withdrawn
     );
 
-    let today = NaiveDate::parse_from_str(date, "%Y-%m-%d").ok();
-    let reusable = latest_negotiation_with_club(player, from_team_id, today.unwrap_or_default())
+    let reusable = latest_negotiation_with_club(player, from_team_id, negotiation_day(date))
         .and_then(|existing| {
             player
                 .transfer_offers
@@ -391,7 +378,7 @@ pub(crate) fn create_incoming_user_offer(
 /// cap can promise a fee the buyer cannot honor.
 pub(crate) fn buyer_counter_offer_ceiling(
     game: &Game,
-    current_date: NaiveDate,
+    current_date: Day,
     player: &domain::player::Player,
     current_offer_fee: u64,
     buyer_team: &domain::team::Team,
@@ -479,11 +466,11 @@ pub fn project_transfer_bid_financial_impact(
     // registration date is unresolvable (window closed with no future
     // opens_on) — the projection is purely informational, so it shouldn't
     // fail here.
-    let current_date = game.clock.current_date.date_naive();
+    let current_date = game.clock.today();
     let pending_registration_date = transfer_registration_date(game)
         .ok()
         .filter(|date| *date != current_date)
-        .map(|date| date.format("%Y-%m-%d").to_string());
+        .map(Day::to_iso);
 
     Ok(TransferBidFinancialProjection {
         transfer_budget_before,
@@ -585,10 +572,10 @@ fn prepare_outgoing_bid(
     player_id: &str,
     fee: u64,
 ) -> Result<OutgoingBidContext, String> {
-    let current_date = game.clock.current_date.date_naive();
+    let current_date = game.clock.today();
     let registration_date = transfer_registration_date(game)?;
     let register_immediately = registration_date == current_date;
-    let registration_date_string = registration_date.format("%Y-%m-%d").to_string();
+    let registration_date_string = registration_date.to_iso();
 
     let user_team_id = game
         .manager
@@ -639,7 +626,7 @@ fn prepare_outgoing_bid(
     let buyer_team = my_team;
 
     let threshold = minimum_acceptable_fee(current_date, player, owner_team, buyer_team);
-    let date = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let date = game.clock.today().to_iso();
     let existing_offer = latest_negotiation_with_club(player, &user_team_id, current_date);
     if talks_are_broken_off(existing_offer) {
         return Err(ERR_TALKS_BROKEN_OFF.into());
@@ -911,11 +898,7 @@ pub fn respond_to_offer(
                 TransferOfferStatus::PendingRegistration
             };
         } else {
-            close_transfer_offer(
-                o,
-                TransferOfferStatus::Rejected,
-                &current_date.format("%Y-%m-%d").to_string(),
-            );
+            close_transfer_offer(o, TransferOfferStatus::Rejected, &current_date.to_iso());
         }
         o.registration_date = if accept && !register_immediately {
             Some(registration_date_string.clone())
@@ -953,7 +936,7 @@ struct IncomingTransferResponse {
     user_team_id: String,
     from_team_id: String,
     fee: u64,
-    current_date: NaiveDate,
+    current_date: Day,
     register_immediately: bool,
     registration_date_string: String,
     openness_score: i32,
@@ -992,14 +975,14 @@ fn prepare_incoming_response(
 
     let from_team_id = offer.from_team_id.clone();
     let fee = offer.fee;
-    let current_date = game.clock.current_date.date_naive();
+    let current_date = game.clock.today();
     let registration_date = if accept {
         transfer_registration_date(game)?
     } else {
         current_date
     };
     let register_immediately = registration_date == current_date;
-    let registration_date_string = registration_date.format("%Y-%m-%d").to_string();
+    let registration_date_string = registration_date.to_iso();
     let owner_team = game
         .teams
         .iter()
@@ -1150,10 +1133,10 @@ fn prepare_incoming_counter(
         .ok_or("be.error.teamNotFound")?;
 
     let buyer_team_id = buyer_team.id.clone();
-    let current_date = game.clock.current_date.date_naive();
+    let current_date = game.clock.today();
     let registration_date = transfer_registration_date(game)?;
     let register_immediately = registration_date == current_date;
-    let registration_date_string = registration_date.format("%Y-%m-%d").to_string();
+    let registration_date_string = registration_date.to_iso();
     let round = offer.negotiation_round.max(1).saturating_add(1);
     let respected_signal = offer
         .suggested_counter_fee
@@ -1175,7 +1158,7 @@ fn prepare_incoming_counter(
             .min(budget_cap);
     let counter_window =
         ((counter_ceiling as f64) * if round >= 3 && stalled { 1.03 } else { 1.08 }).round() as u64;
-    let date = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let date = game.clock.today().to_iso();
 
     if accepted {
         // Before the offer is marked agreed: refusing after would leave it agreed
@@ -1339,7 +1322,7 @@ mod acceptance_tests {
     #[test]
     fn an_unrepresentable_contract_end_never_exposes_the_sellers_wage() {
         let mut game = acceptance_game("team2", false);
-        game.clock.current_date = chrono::DateTime::<chrono::Utc>::MAX_UTC;
+        game.clock.current_date = Day::MAX.noon().into();
         let preview = |game: &Game| {
             project_transfer_bid_financial_impact(game, "player-award", 600_000).unwrap()
         };
@@ -1642,7 +1625,7 @@ mod resumed_talks_tests {
         let player = &game.players[0];
         let team = |id: &str| game.teams.iter().find(|team| team.id == id).unwrap();
         minimum_acceptable_fee(
-            game.clock.current_date.date_naive(),
+            game.clock.today(),
             player,
             team(player.team_id.as_deref().unwrap()),
             team(&user),
@@ -1693,7 +1676,7 @@ mod resumed_talks_tests {
         let buyer = game.teams.iter().find(|team| team.id == "team2").unwrap();
         let ceiling = buyer_counter_offer_ceiling(
             &game,
-            game.clock.current_date.date_naive(),
+            game.clock.today(),
             &game.players[0],
             600_000,
             buyer,

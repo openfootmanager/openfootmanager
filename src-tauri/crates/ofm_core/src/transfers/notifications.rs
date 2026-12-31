@@ -31,7 +31,7 @@ pub(super) fn notify_transfer_agreement(
         TransferOfferStatus::Accepted => false,
         _ => return,
     };
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let mut message =
         crate::messages::transfer_complete_message(&player.full_name, offer.fee, &today);
     let phase = if pending { "agreed" } else { "complete" };
@@ -99,7 +99,7 @@ pub(super) fn notify_loan_agreement(game: &mut Game, player_id: &str, offer_id: 
         String::new(),
         String::new(),
         String::new(),
-        game.clock.current_date.format("%Y-%m-%d").to_string(),
+        game.clock.today().to_iso(),
     )
     .with_category(MessageCategory::Transfer)
     .with_priority(MessagePriority::Normal)

@@ -1,7 +1,7 @@
 use super::evaluate_transfer_market;
 use crate::clock::GameClock;
 use crate::game::Game;
-use chrono::{NaiveDate, TimeZone, Utc};
+use domain::date::Day;
 use domain::manager::Manager;
 use domain::player::{
     LoanOfferStatus, Player, PlayerAttributes, PlayerMovementKind, Position, TransferOfferStatus,
@@ -51,7 +51,7 @@ pub(super) fn sample_attributes() -> PlayerAttributes {
 }
 
 pub(super) fn make_game() -> Game {
-    let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 1, 12, 12, 0, 0).unwrap());
+    let clock = GameClock::new(Day::from_ymd(2026, 1, 12).unwrap().noon().into());
     let mut manager = Manager::new(
         "mgr-user".to_string(),
         "Alex".to_string(),
@@ -144,7 +144,7 @@ fn a_club_the_player_does_not_follow_shops_the_market_too() {
 
     evaluate_transfer_market(&mut game);
     // One new bid a day for one player: the second club gets its turn on the next.
-    game.clock.current_date += chrono::Duration::days(1);
+    game.clock.advance_days(1);
     evaluate_transfer_market(&mut game);
 
     let player = game
@@ -559,7 +559,7 @@ fn mover(morale: u8, appearances: u32) -> Player {
 
 fn openness_towards(player: &Player, buyer_reputation: u32) -> i32 {
     super::player_move_openness_score(
-        NaiveDate::from_ymd_opt(2026, 8, 1).unwrap(),
+        Day::from_ymd(2026, 8, 1).unwrap(),
         player,
         &make_team("owner", "Owner FC", 500),
         &make_team("buyer", "Buyer FC", buyer_reputation),
@@ -604,7 +604,7 @@ fn an_open_player_lowers_the_asking_price_by_a_tenth() {
     assert_eq!(openness_towards(&player, 750), 40);
 
     let asking = super::minimum_acceptable_fee(
-        NaiveDate::from_ymd_opt(2026, 8, 1).unwrap(),
+        Day::from_ymd(2026, 8, 1).unwrap(),
         &player,
         &make_team("owner", "Owner FC", 500),
         &make_team("buyer", "Buyer FC", 750),
@@ -620,12 +620,7 @@ fn the_seller_discounts_a_player_at_forty() {
     let player = &mut game.players[0];
     let fees = [40, 41].map(|morale| {
         player.morale = morale;
-        super::minimum_acceptable_fee(
-            game.clock.current_date.date_naive(),
-            player,
-            &game.teams[0],
-            &game.teams[1],
-        )
+        super::minimum_acceptable_fee(game.clock.today(), player, &game.teams[0], &game.teams[1])
     });
     assert_eq!(fees, [690_000, 720_000]);
 }
@@ -637,7 +632,7 @@ fn the_buyer_discounts_a_player_through_forty_five() {
     let player = &mut game.players[0];
     let fees = [45, 46].map(|morale| {
         player.morale = morale;
-        super::suggested_incoming_fee(game.clock.current_date.date_naive(), player)
+        super::suggested_incoming_fee(game.clock.today(), player)
     });
     assert_eq!(fees, [570_000, 600_000]);
 }

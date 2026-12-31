@@ -40,7 +40,7 @@ pub(crate) fn validate_loan_borrower_affordability(
 /// target.
 pub fn seed_opening_ai_loan_market(game: &mut Game) -> usize {
     let user_team_id = game.manager.team_id.as_deref();
-    let current_date = game.clock.current_date.date_naive();
+    let current_date = game.clock.today();
     let ai_teams: Vec<(String, HashSet<String>)> = game
         .teams
         .iter()
@@ -81,9 +81,8 @@ pub fn seed_opening_ai_loan_market(game: &mut Game) -> usize {
                     && !player_has_pending_registration(player)
                     && !starting_xi_ids.contains(&player.id)
                     && player.contract_end().is_some_and(|contract_end| {
-                        NaiveDate::parse_from_str(contract_end, "%Y-%m-%d").is_ok_and(|date| {
-                            date >= current_date
-                                + Duration::days(MIN_OPENING_LOAN_CONTRACT_RUNWAY_DAYS)
+                        Day::parse_lenient(contract_end).is_some_and(|date| {
+                            date >= current_date.add_days(MIN_OPENING_LOAN_CONTRACT_RUNWAY_DAYS)
                         })
                     })
             })
@@ -124,8 +123,8 @@ pub enum LoanOutlook {
 
 /// Clubs judge the player on the day of talks, even if registration is months away.
 /// The middle band earns only the smaller concession on the borrower's wage share.
-pub fn loan_outlook(on: NaiveDate, date_of_birth: &str, rating: u8) -> LoanOutlook {
-    let age = domain::age::age_on_or_unknown(on, date_of_birth);
+pub fn loan_outlook(on: Day, date_of_birth: &str, rating: u8) -> LoanOutlook {
+    let age = domain::age::age_on_or_unknown(on.into(), date_of_birth);
     let max_age = if rating >= RATED_PROSPECT_MIN_OVR {
         RATED_PROSPECT_MAX_AGE
     } else {
@@ -187,16 +186,12 @@ fn suggested_loan_buy_option_fee(player: &Player, outlook: LoanOutlook) -> Optio
         ((player.market_value as f64) * multiplier).round() as u64,
     ))
 }
-pub(crate) fn default_loan_end_date(
-    current_date: NaiveDate,
-    player: &domain::player::Player,
-) -> Option<String> {
-    let minimum_end_date = current_date + Duration::days(30);
-    let default_end_date = current_date + Duration::days(180);
+fn default_loan_end_date(current_date: Day, player: &Player) -> Option<Day> {
+    let minimum_end_date = current_date.add_days(30);
+    let default_end_date = current_date.add_days(180);
     let end_date = match player.contract_end() {
         Some(contract_end) => {
-            let contract_end_date = NaiveDate::parse_from_str(contract_end, "%Y-%m-%d").ok()?;
-            let latest_loan_end_date = contract_end_date;
+            let latest_loan_end_date = Day::parse_lenient(contract_end)?;
             if latest_loan_end_date < minimum_end_date {
                 return None;
             }
@@ -205,7 +200,7 @@ pub(crate) fn default_loan_end_date(
         None => default_end_date,
     };
 
-    Some(end_date.format("%Y-%m-%d").to_string())
+    Some(end_date)
 }
 /// The loan negotiation `club_id` is in over this player: its live offer, or the one the owner
 /// refused within [`REBID_COOLDOWN_DAYS`], which the next approach continues. The same rule as
@@ -213,7 +208,7 @@ pub(crate) fn default_loan_end_date(
 pub(crate) fn latest_loan_negotiation_with_club<'a>(
     player: &'a domain::player::Player,
     club_id: &str,
-    today: NaiveDate,
+    today: Day,
 ) -> Option<&'a domain::player::LoanOffer> {
     player
         .loan_offers
@@ -257,12 +252,8 @@ pub(crate) fn upsert_loan_offer(
         LoanOfferStatus::Rejected | LoanOfferStatus::Withdrawn
     );
 
-    let reusable = latest_loan_negotiation_with_club(
-        player,
-        from_team_id,
-        NaiveDate::parse_from_str(date, "%Y-%m-%d").unwrap_or_default(),
-    )
-    .map(|offer| offer.id.clone());
+    let reusable = latest_loan_negotiation_with_club(player, from_team_id, negotiation_day(date))
+        .map(|offer| offer.id.clone());
     if let Some(offer) = player
         .loan_offers
         .iter_mut()
@@ -318,7 +309,7 @@ pub(crate) fn create_incoming_user_loan_offer_if_any(
     buyer_id: &str,
     buyer_name: &str,
     today: &str,
-    current_date: NaiveDate,
+    current_date: Day,
     budget: IncomingOfferBudget<'_>,
 ) -> Option<String> {
     let candidate = game
@@ -355,7 +346,7 @@ pub(crate) fn create_incoming_user_loan_offer_if_any(
         .players
         .iter_mut()
         .find(|player| player.id == candidate_player_id)?;
-    let loan_end_date = default_loan_end_date(current_date, player)?;
+    let loan_end_date = default_loan_end_date(current_date, player)?.to_iso();
 
     let offer_id = upsert_loan_offer(
         player,
@@ -383,13 +374,10 @@ pub(crate) fn create_incoming_user_loan_offer_if_any(
     game.messages.push(message);
     Some(candidate_player_id)
 }
-pub(crate) fn parse_valid_loan_end_date(
-    current_date: NaiveDate,
-    end_date: &str,
-) -> Result<NaiveDate, String> {
-    let end_date = NaiveDate::parse_from_str(end_date, "%Y-%m-%d")
-        .map_err(|_| ERR_INVALID_LOAN_END_DATE.to_string())?;
-    let loan_days = (end_date - current_date).num_days();
+pub(crate) fn parse_valid_loan_end_date(current_date: Day, end_date: &str) -> Result<Day, String> {
+    let end_date =
+        Day::parse_lenient(end_date).ok_or_else(|| ERR_INVALID_LOAN_END_DATE.to_string())?;
+    let loan_days = end_date.days_since(current_date);
 
     if !(30..=370).contains(&loan_days) {
         return Err(ERR_INVALID_LOAN_END_DATE.to_string());
@@ -399,13 +387,13 @@ pub(crate) fn parse_valid_loan_end_date(
 }
 pub(crate) fn validate_loan_end_before_contract(
     player: &domain::player::Player,
-    loan_end_date: NaiveDate,
+    loan_end_date: Day,
 ) -> Result<(), String> {
     let Some(contract_end) = player.contract_end() else {
         return Ok(());
     };
-    let contract_end_date = NaiveDate::parse_from_str(contract_end, "%Y-%m-%d")
-        .map_err(|_| ERR_INVALID_LOAN_END_DATE.to_string())?;
+    let contract_end_date =
+        Day::parse_lenient(contract_end).ok_or_else(|| ERR_INVALID_LOAN_END_DATE.to_string())?;
 
     if loan_end_date > contract_end_date {
         return Err(ERR_INVALID_LOAN_END_DATE.to_string());
@@ -453,7 +441,7 @@ fn minimum_loan_buy_option_fee(player: &Player, owner_team: &Team, outlook: Loan
 fn owner_accepts_loan(
     player: &Player,
     owner_team: &Team,
-    on: NaiveDate,
+    on: Day,
     wage_contribution_pct: u8,
     buy_option_fee: Option<u64>,
 ) -> bool {
@@ -574,8 +562,8 @@ fn agreed_status(register_immediately: bool) -> LoanOfferStatus {
 fn loan_bid_round(
     player: &Player,
     user_team_id: &str,
-    current_date: NaiveDate,
-    end_date: NaiveDate,
+    current_date: Day,
+    end_date: Day,
 ) -> Result<u8, String> {
     if player.team_id.as_deref() == Some(user_team_id) {
         return Err(ERR_CANNOT_BID_ON_OWN_PLAYER.into());
@@ -656,13 +644,13 @@ pub fn make_loan_offer(
         return Err(ERR_INVALID_LOAN_BUY_OPTION.into());
     }
 
-    let current_date = game.clock.current_date.date_naive();
+    let current_date = game.clock.today();
     let registration_date = loan_registration_date(game)?;
     let register_immediately = registration_date == current_date;
     let end_date = parse_valid_loan_end_date(registration_date, end_date)?;
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
-    let start_date_string = registration_date.format("%Y-%m-%d").to_string();
-    let end_date_string = end_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
+    let start_date_string = registration_date.to_iso();
+    let end_date_string = end_date.to_iso();
 
     let user_team_id = game
         .manager
@@ -752,10 +740,10 @@ struct LoanPurchaseTerms {
     from_team_name: String,
     to_team_name: String,
     today: String,
-    date: domain::date::Day,
+    date: Day,
     buying_club: Team,
     new_wage: u32,
-    new_contract_end: domain::date::Day,
+    new_contract_end: Day,
 }
 fn prepare_loan_purchase(
     game: &Game,
@@ -818,7 +806,7 @@ fn prepare_loan_purchase(
         .find(|team| team.id == buying_team_id)
         .map(|team| team.name.clone())
         .unwrap_or_else(|| buying_team_id.to_string());
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let date = game.clock.today();
     // The buyer's terms, and the board's say on them, settled before any money moves.
     // The option names a fee and nothing else.
@@ -1071,9 +1059,9 @@ pub(crate) fn maybe_exercise_ai_loan_buy_option(game: &mut Game, player_id: &str
     )
     .is_ok()
 }
-pub(crate) fn active_loan_days(loan: &ActiveLoan, current_date: NaiveDate) -> Option<i64> {
-    let start_date = NaiveDate::parse_from_str(&loan.start_date, "%Y-%m-%d").ok()?;
-    Some((current_date - start_date).num_days().max(0))
+pub(crate) fn active_loan_days(loan: &ActiveLoan, current_date: Day) -> Option<i64> {
+    let start_date = Day::parse_lenient(&loan.start_date)?;
+    Some(current_date.days_since(start_date).max(0))
 }
 pub(crate) fn loan_development_report_id(
     player_id: &str,
@@ -1123,7 +1111,7 @@ pub(crate) fn improve_loan_player_attributes(player: &mut domain::player::Player
 pub(crate) fn apply_loan_development(
     player: &mut domain::player::Player,
     loan_team_reputation: u32,
-    on: chrono::NaiveDate,
+    on: Day,
     loan_minutes: u32,
     loan_appearances: u32,
 ) -> (u8, u8, u8) {
@@ -1156,7 +1144,7 @@ pub(crate) fn apply_loan_development(
     }
 
     if attribute_gains > 0 {
-        crate::player_rating::refresh_player_derived(player, on.into());
+        crate::player_rating::refresh_player_derived(player, on);
     }
 
     (ovr_before, player.ovr, attribute_gains)
@@ -1169,8 +1157,8 @@ pub(crate) fn loan_development_delta(current_total: u32, reported_total: u32) ->
     }
 }
 pub(crate) fn record_loan_development_report(game: &mut Game, player_id: &str, final_report: bool) {
-    let current_date = game.clock.current_date.date_naive();
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let current_date = game.clock.today();
+    let today = game.clock.today().to_iso();
     let report_id = loan_development_report_id(player_id, &today, final_report);
     if crate::inbox::already_emitted(game, &report_id) {
         return;
@@ -1236,13 +1224,13 @@ pub(crate) fn record_loan_development_report(game: &mut Game, player_id: &str, f
     }
 }
 pub fn process_loan_development_reports(game: &mut Game) {
-    let current_date = game.clock.current_date.date_naive();
+    let current_date = game.clock.today();
     let report_player_ids: Vec<String> = game
         .players
         .iter()
         .filter_map(|player| {
             let loan = player.active_loan.as_ref()?;
-            let end_date = NaiveDate::parse_from_str(&loan.end_date, "%Y-%m-%d").ok()?;
+            let end_date = Day::parse_lenient(&loan.end_date)?;
             if end_date <= current_date {
                 return None;
             }
@@ -1261,13 +1249,13 @@ pub fn process_loan_development_reports(game: &mut Game) {
     }
 }
 pub fn process_loan_returns(game: &mut Game) {
-    let current_date = game.clock.current_date.date_naive();
+    let current_date = game.clock.today();
     let returning_player_ids: Vec<String> = game
         .players
         .iter()
         .filter_map(|player| {
             let loan = player.active_loan.as_ref()?;
-            let end_date = NaiveDate::parse_from_str(&loan.end_date, "%Y-%m-%d").ok()?;
+            let end_date = Day::parse_lenient(&loan.end_date)?;
 
             if end_date <= current_date {
                 Some(player.id.clone())
@@ -1339,7 +1327,7 @@ pub fn process_loan_returns(game: &mut Game) {
                         to_team_name: Some(parent_team_name),
                         loan_end_date: Some(loan_end_date),
                         ..PlayerMovementEntry::new(
-                            game.clock.current_date.format("%Y-%m-%d").to_string(),
+                            game.clock.today().to_iso(),
                             PlayerMovementKind::LoanReturn,
                         )
                     },
@@ -1353,7 +1341,7 @@ pub fn process_loan_returns(game: &mut Game) {
 mod tests {
     use super::*;
     use crate::transfers::tests::{acceptance_game, incoming_loan, make_game, sample_attributes};
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
 
     /// Given three players born on the same day and one opening left,
     /// when their hidden potential changes, then the lowest rating and then ID still win.
@@ -1461,8 +1449,8 @@ mod tests {
             sample_attributes(),
         );
         player.potential = 99;
-        let on = chrono::NaiveDate::from_ymd_opt(2026, 3, 1).unwrap();
-        crate::player_rating::refresh_player_derived(&mut player, on.into());
+        let on = Day::from_ymd(2026, 3, 1).unwrap();
+        crate::player_rating::refresh_player_derived(&mut player, on);
         player.potential = 99;
 
         let (ovr_before, ovr_after, gains) = apply_loan_development(&mut player, 500, on, 900, 10);
@@ -1475,6 +1463,33 @@ mod tests {
             crate::player_rating::natural_ovr(&player).round() as u8,
             "the stored rating is not the one the raised attributes give"
         );
+    }
+
+    /// Given a loan starting on 30 January, when the end is a short leap date, then thirty days qualify.
+    #[test]
+    fn a_loan_can_end_on_an_unpadded_leap_day() {
+        let start = Day::from_ymd(2024, 1, 30).unwrap();
+        let end = parse_valid_loan_end_date(start, "2024-2-29").unwrap();
+        assert_eq!(end.to_iso(), "2024-02-29");
+    }
+
+    /// Given an impossible end, when a loan is proposed, then the original error key is returned.
+    #[test]
+    fn an_impossible_loan_end_is_refused() {
+        let start = Day::from_ymd(2025, 1, 1).unwrap();
+        assert_eq!(
+            parse_valid_loan_end_date(start, "2025-02-29"),
+            Err(ERR_INVALID_LOAN_END_DATE.to_string())
+        );
+    }
+
+    /// Given room for thirty days but not 180, when pricing a default loan, then the full shift panics.
+    #[test]
+    fn a_default_loan_past_the_calendar_limit_panics() {
+        let game = make_game();
+        let player = &game.players[0];
+        let start = Day::MAX.add_days(-30);
+        assert!(std::panic::catch_unwind(|| default_loan_end_date(start, player)).is_err());
     }
 
     fn contract_end_loan_game(user_is_parent: bool) -> Game {
@@ -1540,8 +1555,8 @@ mod tests {
     fn an_ai_loan_default_can_end_on_the_contract_date() {
         let game = contract_end_loan_game(true);
         assert_eq!(
-            super::default_loan_end_date(game.clock.current_date.date_naive(), &game.players[0]),
-            Some("2026-04-12".to_string()),
+            super::default_loan_end_date(game.clock.today(), &game.players[0]),
+            Day::from_ymd(2026, 4, 12),
         );
     }
 
@@ -1551,8 +1566,8 @@ mod tests {
         let mut game = make_game();
         game.players[0].stage_contract_end(Some("2026-02-11".to_string()));
         assert_eq!(
-            super::default_loan_end_date(game.clock.current_date.date_naive(), &game.players[0]),
-            Some("2026-02-11".to_string()),
+            super::default_loan_end_date(game.clock.today(), &game.players[0]),
+            Day::from_ymd(2026, 2, 11),
         );
     }
 
@@ -1562,7 +1577,7 @@ mod tests {
         let mut game = make_game();
         game.players[0].stage_contract_end(Some("2026-02-10".to_string()));
         assert_eq!(
-            super::default_loan_end_date(game.clock.current_date.date_naive(), &game.players[0]),
+            super::default_loan_end_date(game.clock.today(), &game.players[0]),
             None
         );
     }
@@ -1624,7 +1639,7 @@ mod tests {
         assert!(game.players[0].active_loan.is_none());
         let mut game: Game =
             serde_json::from_value(crate::wire::truthful_value(&game).unwrap()).unwrap();
-        game.clock.current_date = Utc.with_ymd_and_hms(2026, 2, 1, 12, 0, 0).unwrap();
+        game.clock.current_date = Day::from_ymd(2026, 2, 1).unwrap().noon().into();
         game.season_context.transfer_window.status = TransferWindowStatus::Open;
         super::process_pending_loan_registrations(&mut game);
         super::process_pending_loan_registrations(&mut game);
@@ -1648,7 +1663,7 @@ mod tests {
     }
 
     fn open_loan_window_and_register(game: &mut Game) {
-        game.clock.current_date = Utc.with_ymd_and_hms(2026, 2, 1, 12, 0, 0).unwrap();
+        game.clock.current_date = Day::from_ymd(2026, 2, 1).unwrap().noon().into();
         game.season_context.transfer_window.status = TransferWindowStatus::Open;
         super::process_pending_loan_registrations(game);
         assert_eq!(game.players[0].team_id.as_deref(), Some("team2"));
@@ -1702,7 +1717,7 @@ mod tests {
         game.players[0].loan_offers[0].status =
             domain::player::LoanOfferStatus::PendingRegistration;
         game.players[0].loan_offers[0].start_date = "2026-02-01".to_string();
-        game.clock.current_date = Utc.with_ymd_and_hms(2026, 2, 1, 12, 0, 0).unwrap();
+        game.clock.current_date = Day::from_ymd(2026, 2, 1).unwrap().noon().into();
         super::process_pending_loan_registrations(&mut game);
         assert_eq!(game.players[0].team_id.as_deref(), Some("team1"));
         assert!(game.players[0].active_loan.is_none());
@@ -1718,7 +1733,7 @@ mod tests {
     fn a_contract_end_loan_returns_then_releases_the_player() {
         let mut game = contract_end_loan_game(false);
         super::make_loan_offer(&mut game, "player-award", "2026-04-12", 100, None).unwrap();
-        game.clock.current_date = Utc.with_ymd_and_hms(2026, 4, 12, 12, 0, 0).unwrap();
+        game.clock.current_date = Day::from_ymd(2026, 4, 12).unwrap().noon().into();
         super::process_loan_returns(&mut game);
         crate::contracts::process_contract_expiries(&mut game);
         assert_eq!(
@@ -1801,7 +1816,7 @@ mod tests {
         loan_minutes: u32,
         loan_appearances: u32,
     ) -> u8 {
-        let on = chrono::NaiveDate::from_ymd_opt(2026, 3, 1).unwrap();
+        let on = Day::from_ymd(2026, 3, 1).unwrap();
         let (_, _, gains) = apply_loan_development(
             &mut loanee(),
             loan_team_reputation,
@@ -2118,7 +2133,7 @@ mod tests {
     /// then their true potential caps them at zero, one or two development cycles.
     #[test]
     fn true_potential_limits_the_number_of_loan_development_cycles() {
-        let on = NaiveDate::from_ymd_opt(2026, 3, 1).unwrap();
+        let on = Day::from_ymd(2026, 3, 1).unwrap();
         let gains = [0, 1, 2].map(|room| {
             let mut player = loanee();
             player.ovr = crate::player_rating::natural_ovr(&player).round() as u8;
