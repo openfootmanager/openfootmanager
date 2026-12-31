@@ -37,7 +37,7 @@ pub fn unplayed_clashes(game: &Game) -> Vec<String> {
     for (club, mut rows) in by_club {
         rows.sort();
         for pair in rows.windows(2) {
-            if too_close(pair[0].0, pair[1].0) {
+            if too_close(pair[0].0.into(), pair[1].0.into()) {
                 clashes.push(format!(
                     "{club}: {} {} and {} {}",
                     pair[0].1, pair[0].0, pair[1].1, pair[1].0

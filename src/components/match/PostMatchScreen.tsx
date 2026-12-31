@@ -1,3 +1,4 @@
+import { choiceContrast } from "../ui/contrast";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { GameStateData } from "../../store/gameStore";
@@ -337,7 +338,7 @@ export default function PostMatchScreen({
                 aria-selected={activeTab === tab.id}
                 aria-controls={`tabpanel-${tab.id}`}
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 px-5 py-3 text-sm font-heading font-bold uppercase tracking-wider border-b-2 transition-colors ${
+                className={`${choiceContrast(activeTab === tab.id)} flex items-center gap-2 px-5 py-3 text-sm font-heading font-bold uppercase tracking-wider border-b-2 transition-colors ${
                   activeTab === tab.id
                     ? "border-primary-500 text-selected"
                     : "border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
@@ -381,8 +382,9 @@ export default function PostMatchScreen({
                         <button
                           key={opt.id}
                           type="button"
+                          aria-pressed={selectedTalk === opt.id}
                           onClick={() => setSelectedTalk(opt.id)}
-                          className={`flex items-center gap-3 p-4 rounded-xl text-left transition-all ${
+                          className={`${choiceContrast(selectedTalk === opt.id)} flex items-center gap-3 p-4 rounded-xl text-left transition-all ${
                             selectedTalk === opt.id
                               ? "bg-primary-500/20 ring-2 ring-primary-500/50"
                               : "bg-gray-50 hover:bg-gray-100 dark:bg-navy-700/50 dark:hover:bg-navy-700"

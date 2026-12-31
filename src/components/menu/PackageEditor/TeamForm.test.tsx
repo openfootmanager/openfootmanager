@@ -95,3 +95,14 @@ describe("TeamForm club range guidance", () => {
     expect(screen.queryByText(/transfer budget/)).not.toBeInTheDocument();
   });
 });
+
+/** Given no authored kit pattern, when editing the team, then Solid is the visible default. */
+it("marks the default kit pattern as chosen", () => {
+  renderTeam({ kitPattern: null });
+  expect(screen.getByRole("button", { name: "Solid", pressed: true })).toHaveClass(
+    "forced-colors:bg-[Highlight]",
+  );
+  expect(screen.getByRole("button", { name: "Stripes", pressed: false })).toHaveClass(
+    "forced-colors:bg-[ButtonFace]",
+  );
+});

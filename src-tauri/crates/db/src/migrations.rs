@@ -1086,12 +1086,19 @@ mod tests {
         );
         let mut game = ofm_core::game::Game::new(clock, manager, vec![], vec![], vec![], vec![]);
         let windows = ofm_core::national_team::international_window_dates(
-            chrono::Utc.with_ymd_and_hms(2025, 8, 1, 0, 0, 0).unwrap(),
+            chrono::Utc
+                .with_ymd_and_hms(2025, 8, 1, 0, 0, 0)
+                .unwrap()
+                .date_naive()
+                .into(),
         );
         ofm_core::world_cup::schedule_world_cup_qualifying(&mut game, 2026, &windows);
         ofm_core::world_cup::schedule_world_cup(
             &mut game,
-            chrono::Utc.with_ymd_and_hms(2026, 6, 10, 0, 0, 0).unwrap(),
+            chrono::Utc
+                .with_ymd_and_hms(2026, 6, 10, 0, 0, 0)
+                .unwrap()
+                .into(),
             &ofm_core::world_cup::FORMAT_48,
         );
         game.competitions

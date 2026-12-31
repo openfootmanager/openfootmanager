@@ -80,7 +80,7 @@ pub(super) fn announce_inter_confed_playoff(game: &mut Game, year: u32, winners:
         .map(|code| nations::nation_display_name(code))
         .collect();
     params.insert("nations".to_string(), names.join(", "));
-    let date = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let date = game.clock.today().to_iso();
     game.news.push(
         NewsArticle::new(
             news_id,
@@ -261,7 +261,7 @@ fn build_playoff(game: &Game, year: u32, playoff_date: &str, ranked: &[String]) 
     cup.name_key = Some("tournaments.competitions.worldCupPlayoff".to_string());
     cup.participant_ids = entrant_ids.clone();
 
-    let prelim_start = crate::schedule::date_str_to_utc(playoff_date).unwrap_or_else(Utc::now);
+    let prelim_start = crate::schedule::fixture_start_or_now(playoff_date);
     crate::schedule::seed_knockout_round(
         &mut cup,
         &entrant_ids,

@@ -517,6 +517,10 @@ impl SaveManager {
         self.save_index.unread_files().to_vec()
     }
 
+    pub fn uncompared_save_files(&self) -> Vec<String> {
+        self.save_index.uncompared_files()
+    }
+
     /// How many bytes are kept of a career from before it was upgraded (#1704), or `None` when
     /// nothing is: deleting the career deletes that too, and says so first. Looked up in the index
     /// on disk: another window can have copied the career here. An error when nobody can tell, and
@@ -6449,7 +6453,7 @@ mod tests {
         let kickoff = Utc.with_ymd_and_hms(2030, 6, 10, 0, 0, 0).unwrap();
         ofm_core::world_cup::schedule_world_cup(
             &mut game,
-            kickoff,
+            kickoff.into(),
             &ofm_core::world_cup::FORMAT_48,
         );
         game

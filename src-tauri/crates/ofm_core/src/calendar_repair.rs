@@ -13,7 +13,7 @@ use crate::game::Game;
 /// clash are left alone. The first day to be played is the game's date, so a match dated that
 /// day may move. Idempotent: a settled calendar changes nothing and announces nothing.
 pub fn repair_loaded_calendar(game: &mut Game) -> usize {
-    let first_day_to_play = game.clock.current_date.date_naive();
+    let first_day_to_play = game.clock.today();
     let national_moves = crate::national_team::settle_tournaments(game, first_day_to_play)
         + crate::national_team::settle_friendlies(game, first_day_to_play);
     let blackout = crate::national_team::international_blackout_around(game, first_day_to_play);
@@ -33,7 +33,7 @@ pub fn repair_loaded_calendar(game: &mut Game) -> usize {
         game.sync_legacy_league();
         calendar_notice::announce_moved_matches(
             game,
-            &format!("postponed_load_{first_day_to_play}"),
+            &format!("postponed_load_{}", first_day_to_play.to_iso()),
             &moved,
         );
     }
@@ -44,7 +44,7 @@ pub fn repair_loaded_calendar(game: &mut Game) -> usize {
 mod tests {
     use super::*;
     use crate::clock::GameClock;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League, MatchResult};
     use domain::manager::Manager;
 
@@ -57,7 +57,7 @@ mod tests {
             "ENG".into(),
         );
         manager.hire(user_club.to_string());
-        let clock = GameClock::new(Utc.with_ymd_and_hms(year, month, day, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(year, month, day).unwrap().noon().into());
         Game::new(clock, manager, vec![], vec![], vec![], vec![])
     }
 
@@ -109,7 +109,7 @@ mod tests {
     }
 
     fn closest_unplayed_gap(game: &Game) -> i64 {
-        let mut dates: Vec<chrono::NaiveDate> = game
+        let mut dates: Vec<Day> = game
             .competitions
             .iter()
             .flat_map(|c| &c.fixtures)
@@ -117,12 +117,12 @@ mod tests {
                 f.status == FixtureStatus::Scheduled
                     && (f.home_team_id == "a" || f.away_team_id == "a")
             })
-            .map(|f| chrono::NaiveDate::parse_from_str(&f.date, "%Y-%m-%d").unwrap())
+            .map(|f| Day::parse_lenient(&f.date).unwrap())
             .collect();
         dates.sort();
         dates
             .windows(2)
-            .map(|pair| (pair[1] - pair[0]).num_days())
+            .map(|pair| pair[1].days_since(pair[0]))
             .min()
             .unwrap_or(i64::MAX)
     }

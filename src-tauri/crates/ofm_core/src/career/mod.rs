@@ -59,11 +59,11 @@ pub fn start_phase_for_game(game: &Game) -> StartPhase {
 fn align_clock_to_club_season(game: &mut Game, team_id: &str) {
     if start_phase_for_game(game) == StartPhase::SeasonStart
         && let Some(actual_start) = team_season_anchor(game, team_id)
-        && actual_start < game.clock.current_date
+        && actual_start < game.clock.now()
     {
-        game.clock.current_date = actual_start;
-        game.clock.start_date = actual_start;
-        rebuild_competitions_for_management_date(game, actual_start);
+        game.clock.current_date = actual_start.into();
+        game.clock.start_date = actual_start.into();
+        rebuild_competitions_for_management_date(game, actual_start.into());
         game.national_teams.clear();
         ensure_multi_competition_foundations(game);
         // Stints opened on the date the world was built on would start after the career opens.

@@ -23,6 +23,11 @@
     "loadGameFailed": "Couldn't load the save: {{error}}",
     "loadSavesFailed": "Couldn't list your saves: {{error}}",
     "unreadSaves": "These save files couldn't be read just now, so they aren't in this list. Nothing was changed. Close any other program using them, or free some disk space, then open this list again. Files: {{files}}",
+    "uncheckedSaves": {
+      "one": "{{total}} save file couldn't be fully checked. Open this list again to retry the comparison. {{files}}",
+      "few": "{{total}} save files couldn't be fully checked. Open this list again to retry the comparison. {{files}}",
+      "other": "{{total}} save files couldn't be fully checked. Open this list again to retry the comparison. {{files}}"
+    },
     "invalidWorldDb": "Invalid world database file: {{error}}",
     "failedStartGame": "Failed to start game: {{error}}",
     "openDiscord": "Open Discord community",

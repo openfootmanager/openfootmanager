@@ -126,6 +126,7 @@ export function TeamsTab({
             duplicateLabel={t("worldEditor.duplicateEntity")}
             editLabel={t("worldEditor.editTeam")}
             deleteLabel={t("worldEditor.deleteTeam")}
+            inVirtualList
             isSelected={selectedIndex === i}
             onClick={onSelect ? () => onSelect(i) : undefined}
           />

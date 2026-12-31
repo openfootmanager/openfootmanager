@@ -12,7 +12,7 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
-function answerQuestions() {
+function renderConference() {
   const finish = vi.fn();
   const update = vi.fn();
   render(
@@ -26,6 +26,11 @@ function answerQuestions() {
       />
     </ThemeContext.Provider>,
   );
+  return { finish, update };
+}
+
+function answerQuestions() {
+  const { finish, update } = renderConference();
   for (const question of ["result", "playerFocus", "tactics", "fans", "ahead"]) {
     const options = screen.getAllByRole("button", {
       name: new RegExp(`match.press.${question}.responses`),
@@ -95,4 +100,19 @@ it("finishes the conference after the answers are accepted", async () => {
   const { finish, update } = answerQuestions();
   await waitFor(() => expect(finish).toHaveBeenCalledOnce());
   expect(update).toHaveBeenCalledWith(game);
+});
+
+/** Given an answer, when every reply is locked, then the chosen one stays marked in grey. */
+it("distinguishes the answer after the responses are disabled", async () => {
+  await i18nReady;
+  renderConference();
+  fireEvent.click(screen.getByRole("button", { name: /result.responses.win.humble/ }));
+  const answer = screen.getByRole("button", { name: /result.responses.win.humble/, pressed: true });
+  const other = screen.getByRole("button", { name: /win.confident/, pressed: false });
+  expect(answer).toBeDisabled();
+  expect(answer).toHaveClass(
+    "forced-colors:disabled:underline",
+    "forced-colors:disabled:**:underline",
+  );
+  expect(other).not.toHaveClass("forced-colors:disabled:underline");
 });

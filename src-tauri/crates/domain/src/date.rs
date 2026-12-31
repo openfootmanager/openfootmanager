@@ -64,6 +64,11 @@ impl Day {
         (self.0 - other.0).num_days()
     }
 
+    /// Fixed schedules have always panicked on overflow. Searches use checked_add_days instead.
+    pub fn add_days(self, days: i64) -> Self {
+        Self(self.0 + Duration::days(days))
+    }
+
     pub fn checked_add_days(self, days: i64) -> Option<Self> {
         self.0
             .checked_add_signed(Duration::try_days(days)?)
@@ -105,6 +110,16 @@ impl Day {
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Moment(DateTime<Utc>);
+
+impl std::str::FromStr for Moment {
+    type Err = &'static str;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        text.parse::<DateTime<Utc>>()
+            .map(Self)
+            .map_err(|_| "invalid timestamp")
+    }
+}
 
 impl Moment {
     pub fn parse_rfc3339(text: &str) -> Option<Self> {
@@ -182,6 +197,35 @@ mod tests {
 
     fn day(text: &str) -> Day {
         Day::parse_strict(text).unwrap()
+    }
+
+    /// Given a leap day, when shifting across February in either direction, then the day is counted.
+    #[test]
+    fn signed_day_shifts_count_leap_day() {
+        let leap = day("2024-02-29");
+        assert_eq!(leap.add_days(-1), day("2024-02-28"));
+        assert_eq!(leap.add_days(1), day("2024-03-01"));
+    }
+
+    /// Given a shift beyond the calendar or duration limit, when applied, then it still panics.
+    #[test]
+    fn shifting_a_day_out_of_range_panics() {
+        for (start, days) in [(Day::MAX, 1), (Day::MIN, -1), (Day::MIN, i64::MAX)] {
+            assert!(std::panic::catch_unwind(|| start.add_days(days)).is_err());
+        }
+    }
+
+    /// Given an offset across midnight, when parsed for a draw, then the key keeps the UTC fraction.
+    #[test]
+    fn a_draw_start_parses_as_a_utc_instant() {
+        let start: Moment = "2024-03-01T00:30:00.123+01:00".parse().unwrap();
+        assert_eq!(start.to_rfc3339_offset(), "2024-02-29T23:30:00.123+00:00");
+    }
+
+    /// Given an impossible date, when parsed for a draw, then no start is returned.
+    #[test]
+    fn a_draw_start_rejects_an_impossible_day() {
+        assert!("2023-02-29T00:00:00Z".parse::<Moment>().is_err());
     }
 
     /// Given a real calendar day, when stored and read back, then all three fields keep their values.

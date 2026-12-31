@@ -60,6 +60,13 @@ interface TacticsPlayerTableProps {
   onClearSelection: () => void;
 }
 
+function isPicked(
+  playerId: string,
+  { selectedPlayerId, comparePlayerId }: TacticsPlayerTableProps,
+) {
+  return playerId === selectedPlayerId || playerId === comparePlayerId;
+}
+
 /**
  * The Tactics player table: one row per pitch slot for the eleven, then the substitutes and the
  * reserves. Each row shows its number, position, picture, name, the positions he can play (with
@@ -98,11 +105,7 @@ export default function TacticsPlayerTable(props: TacticsPlayerTableProps): JSX.
       rowTestId={(row) =>
         row.group === "xi" ? `xi-row-${row.player.id}` : `bench-player-${row.player.id}`
       }
-      rowAccent={(row) =>
-        row.player.id === props.selectedPlayerId || row.player.id === props.comparePlayerId
-          ? "selected"
-          : null
-      }
+      rowAccent={(row) => (isPicked(row.player.id, props) ? "selected" : null)}
       onRowContextMenu={(row, event) => {
         const point = contextMenuPoint(event, event.currentTarget);
         menuRefs.current.get(row.player.id)?.open(point.x, point.y);
@@ -326,7 +329,7 @@ function PlayerName({
       data-testid={
         section === "xi" ? `xi-player-${row.player.id}` : `pitch-bench-player-${row.player.id}`
       }
-      aria-pressed={row.player.id === props.selectedPlayerId}
+      aria-pressed={isPicked(row.player.id, props)}
       onClick={() => props.onTacticalSelect(row.player.id, section)}
       className={`inline-flex min-w-0 items-center gap-2 rounded text-left ${INSET_FOCUS_RING}`}
     >

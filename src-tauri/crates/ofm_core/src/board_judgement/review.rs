@@ -330,7 +330,7 @@ mod tests {
             "Test League",
             2026,
             &["a".to_string(), "b".to_string()],
-            start,
+            start.into(),
         );
         for fixture in &mut league.fixtures {
             let a_at_home = fixture.home_team_id == "a";

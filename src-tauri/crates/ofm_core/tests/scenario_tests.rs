@@ -76,7 +76,7 @@ fn make_scenario_game(seed: u64) -> Game {
         "Scenario League",
         2026,
         &team_ids,
-        start,
+        start.into(),
     ));
 
     ofm_core::season_context::refresh_game_context(&mut game);

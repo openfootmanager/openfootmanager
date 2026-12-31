@@ -1,7 +1,7 @@
 //! Strict, read-only completion proofs for the upcoming edition archive.
 //! The legacy rollover guard is not a proof that a cup reached its final.
 
-use chrono::NaiveDate;
+use domain::date::Day;
 use domain::league::{
     CompetitionFormat, Fixture, FixtureStatus, League, StandingEntry, UnplayedReason,
 };
@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct CompletionProof {
-    pub completed_on: NaiveDate,
+    pub completed_on: Day,
     pub champion_id: Option<String>,
 }
 
@@ -62,9 +62,7 @@ pub fn verify_completed_edition(
     let mut ids = BTreeSet::new();
     let mut completed_on = None;
     for f in &fixtures {
-        let date = crate::schedule::date_str_to_utc(&f.date)
-            .ok_or(CompletionFailure::InvalidFixtureData)?
-            .date_naive();
+        let date = Day::parse_lenient(&f.date).ok_or(CompletionFailure::InvalidFixtureData)?;
         if f.id.is_empty()
             || !ids.insert(f.id.as_str())
             || f.competition_id != competition.id
@@ -75,7 +73,7 @@ pub fn verify_completed_edition(
         {
             return Err(CompletionFailure::InvalidFixtureData);
         }
-        completed_on = Some(completed_on.map_or(date, |last: NaiveDate| last.max(date)));
+        completed_on = Some(completed_on.map_or(date, |last: Day| last.max(date)));
     }
     let champion_id = if let Some(legs) = legs {
         validate_table(
@@ -408,10 +406,7 @@ mod tests {
             for legs in [1, 2] {
                 let c = table(n, legs);
                 let proof = verify_completed_edition(&c, Some(legs)).unwrap();
-                assert_eq!(
-                    proof.completed_on.to_string(),
-                    c.fixtures.last().unwrap().date
-                );
+                assert_eq!(proof.completed_on.to_iso(), c.fixtures.last().unwrap().date);
                 assert_eq!(proof.champion_id, None);
             }
         }

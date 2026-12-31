@@ -902,7 +902,7 @@ fn a_career_after_two_seasons_has_no_calendar_repairs() {
     let rolled = rolled_over();
     let game = &rolled.calendar_game;
     let today = game.clock.current_date.date_naive();
-    let blackout = ofm_core::national_team::international_blackout_around(game, today);
+    let blackout = ofm_core::national_team::international_blackout_around(game, today.into());
     let mut checked = 0;
     for fixture in game.competitions.iter().flat_map(|c| &c.fixtures) {
         if fixture.status != FixtureStatus::Scheduled
@@ -914,7 +914,7 @@ fn a_career_after_two_seasons_has_no_calendar_repairs() {
         let date = chrono::NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d")
             .expect("a scheduled club fixture has a readable date");
         assert!(
-            !blackout.contains(&date),
+            !blackout.contains(&date.into()),
             "club fixture {} is on blackout {date}",
             fixture.id
         );
@@ -926,7 +926,7 @@ fn a_career_after_two_seasons_has_no_calendar_repairs() {
     let plan = ofm_core::calendar_reconcile::plan(
         &game.competitions,
         &blackout,
-        today.pred_opt().unwrap(),
+        today.pred_opt().unwrap().into(),
     )
     .expect("the two-season calendar can be planned");
     assert!(

@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use chrono::{DateTime, Datelike, NaiveDate, Utc};
+use domain::date::{Day, Moment};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -714,7 +714,7 @@ fn validate_format(competition: &CompetitionDefinition, errors: &mut Vec<Definit
     if let (Some(month), Some(day)) = (competition.season_start_month, competition.season_start_day)
         && (1..=12).contains(&month)
         && (1..=31).contains(&day)
-        && NaiveDate::from_ymd_opt(2000, month as u32, day as u32).is_none()
+        && Day::from_ymd(2000, month as u32, day as u32).is_none()
     {
         errors.push(
             DefinitionError::new("be.error.competitionDef.invalidSeasonDay", &competition.id)
@@ -1108,34 +1108,17 @@ fn detect_selector_cycles(file: &CompetitionDefinitionFile, errors: &mut Vec<Def
 // Season date helpers
 // ---------------------------------------------------------------------------
 
-/// Converts (year, month, day) to midnight UTC, clamping `day` down to the
-/// last valid day of the month when necessary (e.g. Feb 29 in a non-leap year
-/// becomes Feb 28). Month and day are also clamped into their valid ranges so
-/// this function is infallible even for DB-sourced values.
-pub(crate) fn date_utc(year: i32, month: u8, day: u8) -> DateTime<Utc> {
-    let m = month.clamp(1, 12);
-    let d = day.clamp(1, 31);
-    for candidate in (1..=d).rev() {
-        if let Some(naive) = NaiveDate::from_ymd_opt(year, m as u32, candidate as u32) {
-            return naive.and_hms_opt(0, 0, 0).unwrap().and_utc();
-        }
-    }
-    // m is 1..=12 after clamp, so day 1 always exists.
-    NaiveDate::from_ymd_opt(year, m as u32, 1)
+/// Clamp package fields to a real day in the chosen year. An unsupported year still panics.
+pub(crate) fn clamped_season_day(year: i32, month: u8, day: u8) -> Day {
+    let month = u32::from(month.clamp(1, 12));
+    (1..=day.clamp(1, 31))
+        .rev()
+        .find_map(|candidate| Day::from_ymd(year, month, u32::from(candidate)))
         .expect("month is 1–12")
-        .and_hms_opt(0, 0, 0)
-        .unwrap()
-        .and_utc()
 }
 
-/// At game-open: returns the competition's start date for the first season and
-/// whether it is already mid-season at that point (i.e. the competition's
-/// start date falls before `game_start`).
-pub fn start_date_at_game_open(
-    game_start: DateTime<Utc>,
-    month: u8,
-    day: u8,
-) -> (DateTime<Utc>, bool) {
+/// A competition is already underway on its opening day.
+pub fn start_date_at_game_open(game_start: Day, month: u8, day: u8) -> (Day, bool) {
     // A late-year management anchor belongs to the following calendar season,
     // so Jan–Mar competitions use their next occurrence.
     let year = if game_start.month() >= 10 && month <= 3 {
@@ -1143,20 +1126,18 @@ pub fn start_date_at_game_open(
     } else {
         game_start.year()
     };
-    let date = date_utc(year, month, day);
+    let date = clamped_season_day(year, month, day);
     let is_mid_season = date <= game_start;
     (date, is_mid_season)
 }
 
-/// At rollover: the next calendar occurrence of (month, day) strictly after
-/// `after`. Used to compute each competition's own next-season start without a
-/// single global rollover anchor.
-pub fn next_season_start(after: DateTime<Utc>, month: u8, day: u8) -> DateTime<Utc> {
-    let same_year = date_utc(after.year(), month, day);
+/// Midnight on the opener counts. Even a second later means the next year.
+pub fn next_season_start(after: Moment, month: u8, day: u8) -> Moment {
+    let same_year = clamped_season_day(after.day().year(), month, day).midnight();
     if same_year >= after {
         same_year
     } else {
-        date_utc(after.year() + 1, month, day)
+        clamped_season_day(after.day().year() + 1, month, day).midnight()
     }
 }
 
@@ -1315,7 +1296,7 @@ fn build_competition(
     def: &CompetitionDefinition,
     team_ids: &[String],
     season: u32,
-    season_start: DateTime<Utc>,
+    season_start: Moment,
 ) -> Option<League> {
     if team_ids.len() < 2 {
         return None;
@@ -1328,7 +1309,7 @@ fn build_competition(
             league.fixtures = crate::schedule::build_round_robin_fixtures_with(
                 &def.id,
                 team_ids,
-                season_start,
+                season_start.day(),
                 fixture_competition,
                 def.format.league_table_legs(),
                 crate::schedule::LEAGUE_MATCHDAY_GAP_DAYS.into(),
@@ -1375,7 +1356,7 @@ fn build_competition(
     competition.season_start_day = def.season_start_day.unwrap_or(1);
     competition.name_key = def.name_key.clone();
     competition.logo = def.logo.clone();
-    crate::calendar_identity::attach_definition_calendar(&mut competition, def, season_start);
+    crate::calendar_identity::attach_definition_calendar(&mut competition, def, season_start.day());
     // Rebuild standings to match the resolved participants for table formats.
     if def.format.kind == CompetitionFormat::LeagueTable {
         competition.standings = team_ids
@@ -1439,9 +1420,15 @@ pub fn resolve_definitions(
     file: &CompetitionDefinitionFile,
     world: &super::WorldData,
     season: u32,
-    game_start: DateTime<Utc>,
+    game_start: Moment,
 ) -> Vec<League> {
-    resolve_definitions_ranked(file, world, ReputationBasis::Stored, season, game_start)
+    resolve_definitions_ranked(
+        file,
+        world,
+        ReputationBasis::Stored,
+        season,
+        game_start.day(),
+    )
 }
 
 /// [`resolve_definitions`], ranking clubs by `basis`.
@@ -1450,7 +1437,7 @@ pub fn resolve_definitions_ranked(
     world: &super::WorldData,
     basis: ReputationBasis<'_>,
     season: u32,
-    game_start: DateTime<Utc>,
+    game_start: Day,
 ) -> Vec<League> {
     let resolved = resolve_definition_participants(file, &CompetitionField::of_world(world), basis);
 
@@ -1462,7 +1449,7 @@ pub fn resolve_definitions_ranked(
             let month = def.season_start_month.unwrap_or(8);
             let day = def.season_start_day.unwrap_or(1);
             let (comp_start, _) = start_date_at_game_open(game_start, month, day);
-            build_competition(def, &team_ids, season, comp_start)
+            build_competition(def, &team_ids, season, comp_start.midnight())
         })
         .collect()
 }
@@ -1476,7 +1463,7 @@ pub fn resolve_definitions_ranked(
 pub fn build_explicit_competition(
     def: &CompetitionDefinition,
     season: u32,
-    season_start: DateTime<Utc>,
+    season_start: Moment,
 ) -> Option<League> {
     let team_ids = def.participants.explicit.clone().unwrap_or_default();
     build_competition(def, &team_ids, season, season_start)
@@ -1484,6 +1471,22 @@ pub fn build_explicit_competition(
 
 #[cfg(test)]
 mod tests {
+    /// Given the last supported year, when the next opener needs another year, then the calendar still panics.
+    #[test]
+    fn the_next_opener_panics_beyond_the_last_year() {
+        let after = Day::MAX.noon();
+        assert!(std::panic::catch_unwind(|| next_season_start(after, 1, 1)).is_err());
+    }
+
+    /// Given an October opening, when a March competition is placed, then it starts next year.
+    #[test]
+    fn a_march_start_follows_an_october_opening() {
+        let opening = Day::from_ymd(2031, 10, 1).unwrap();
+        let (start, underway) = start_date_at_game_open(opening, 3, 1);
+        assert_eq!(start.to_iso(), "2032-03-01");
+        assert!(!underway);
+    }
+
     /// Given two authored group cups with the same name and the same teams but different ids,
     /// When both are built,
     /// Then no fixture id is shared: ids are keyed by the definition, not just by what it is
@@ -1491,8 +1494,7 @@ mod tests {
     #[test]
     fn two_group_cups_with_one_name_and_different_ids_share_no_fixture_id() {
         let teams: Vec<String> = (1..=8).map(|n| format!("team_{n}")).collect();
-        use chrono::TimeZone;
-        let start = chrono::Utc.with_ymd_and_hms(2026, 8, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 8, 1).unwrap().midnight();
         let build = |id: &str| {
             let mut cup = crate::group_stage::generate_group_knockout_cup_with(
                 "Same Name",
@@ -2024,9 +2026,8 @@ mod tests {
         }
     }
 
-    fn start() -> DateTime<Utc> {
-        use chrono::TimeZone;
-        Utc.with_ymd_and_hms(2026, 8, 1, 0, 0, 0).unwrap()
+    fn start() -> Moment {
+        Day::from_ymd(2026, 8, 1).unwrap().midnight()
     }
 
     fn selector_def(
