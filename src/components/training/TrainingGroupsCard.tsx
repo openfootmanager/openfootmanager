@@ -91,7 +91,7 @@ function TrainingGroupEditor({
         type="button"
         onClick={() => editGroups((saved) => saved.filter((item) => item.id !== group.id))}
         disabled={isSaving}
-        className="text-danger hover:bg-danger-tint rounded disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
+        className="text-danger hover:bg-danger-tint rounded disabled:opacity-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
         aria-label={t("training.groups.removeGroup")}
         title={t("training.groups.removeGroup")}
       >

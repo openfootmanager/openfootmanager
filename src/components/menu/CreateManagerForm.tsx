@@ -93,7 +93,7 @@ export default function CreateManagerForm({
         <button
           type="button"
           onClick={onClose}
-          className="rounded-lg p-1 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-navy-600 dark:hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
+          className="rounded-lg p-1 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-navy-600 dark:hover:text-white focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
           aria-label={t("common.close")}
         >
           <X className="h-5 w-5" aria-hidden="true" />
@@ -123,7 +123,7 @@ export default function CreateManagerForm({
             {t("createManager.firstName")}
           </label>
           <input
-            className={`w-full rounded-lg border bg-gray-50 p-3 text-gray-900 outline-none transition-all placeholder:text-gray-400 focus:ring-2 dark:bg-navy-900 dark:text-white dark:placeholder:text-gray-500 ${
+            className={`w-full rounded-lg border bg-gray-50 p-3 text-gray-900 focus:outline-hidden transition-all placeholder:text-gray-400 focus:ring-2 dark:bg-navy-900 dark:text-white dark:placeholder:text-gray-500 ${
               formErrors.firstName
                 ? "border-red-400 focus:border-red-500 focus:ring-red-500/20 dark:border-red-500"
                 : "border-gray-300 focus:border-primary-500 focus:ring-primary-500/20 dark:border-navy-600"
@@ -148,7 +148,7 @@ export default function CreateManagerForm({
             {t("createManager.lastName")}
           </label>
           <input
-            className={`w-full rounded-lg border bg-gray-50 p-3 text-gray-900 outline-none transition-all placeholder:text-gray-400 focus:ring-2 dark:bg-navy-900 dark:text-white dark:placeholder:text-gray-500 ${
+            className={`w-full rounded-lg border bg-gray-50 p-3 text-gray-900 focus:outline-hidden transition-all placeholder:text-gray-400 focus:ring-2 dark:bg-navy-900 dark:text-white dark:placeholder:text-gray-500 ${
               formErrors.lastName
                 ? "border-red-400 focus:border-red-500 focus:ring-red-500/20 dark:border-red-500"
                 : "border-gray-300 focus:border-primary-500 focus:ring-primary-500/20 dark:border-navy-600"
@@ -207,7 +207,7 @@ export default function CreateManagerForm({
             type="text"
             pattern="[0-9]*"
             inputMode="numeric"
-            className={`w-full rounded-lg border bg-gray-50 p-3 text-gray-900 outline-none transition-all placeholder:text-gray-400 focus:ring-2 dark:bg-navy-900 dark:text-white dark:placeholder:text-gray-500 ${
+            className={`w-full rounded-lg border bg-gray-50 p-3 text-gray-900 focus:outline-hidden transition-all placeholder:text-gray-400 focus:ring-2 dark:bg-navy-900 dark:text-white dark:placeholder:text-gray-500 ${
               formErrors.startYear
                 ? "border-red-400 focus:border-red-500 focus:ring-red-500/20 dark:border-red-500"
                 : "border-gray-300 focus:border-primary-500 focus:ring-primary-500/20 dark:border-navy-600"

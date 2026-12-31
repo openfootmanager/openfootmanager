@@ -14,7 +14,7 @@ import type { PositionTable } from "../../lib/positionTable";
 import { RangeInput } from "./RangeInput";
 
 const chip =
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page motion-reduce:transition-none px-3 py-1.5 rounded-lg text-caption font-heading font-bold uppercase tracking-label transition-all";
+  "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page motion-reduce:transition-none px-3 py-1.5 rounded-lg text-caption font-heading font-bold uppercase tracking-label transition-all";
 const chipOn = "bg-selected-fill text-on-brand shadow-sm";
 const chipOff = "bg-panel text-fg-muted border border-line hover:text-fg";
 
@@ -363,7 +363,7 @@ export default function PlayerListFilters({
           placeholder={searchPlaceholder ?? t("players.searchPlaceholder")}
           value={query.search ?? ""}
           onChange={(event) => onChange({ search: event.target.value || null })}
-          className="w-full pl-9 pr-3 py-2 rounded-lg bg-sunken border border-line text-body text-fg placeholder:text-fg-subtle outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
+          className="w-full pl-9 pr-3 py-2 rounded-lg bg-sunken border border-line text-body text-fg placeholder:text-fg-subtle focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
         />
       </div>
 

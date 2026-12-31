@@ -70,7 +70,7 @@ const WIDTH_CLASS: Record<SidebarLayout["slot"], string> = {
 };
 
 const FOCUS_RING =
-  "focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-chrome";
+  "focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-chrome";
 
 function NavItem({ active, badge, collapsed, icon, label, onClick }: NavItemProps): JSX.Element {
   const buttonClassName = `relative flex w-full items-center rounded-lg p-3 transition-colors duration-200 ${FOCUS_RING} ${

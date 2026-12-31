@@ -116,7 +116,7 @@ export function VirtualList<T>({
           aria-posinset={index + 1}
           aria-current={index === currentIndex || undefined}
           tabIndex={index === tabStop ? 0 : -1}
-          className="group absolute inset-x-0 rounded-xl outline-none focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page [&>*]:h-full"
+          className="group absolute inset-x-0 rounded-xl focus:outline-hidden focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page [&>*]:h-full"
           style={{ top: index * step, height: rowHeight }}
         >
           {renderItem(items[index], index)}

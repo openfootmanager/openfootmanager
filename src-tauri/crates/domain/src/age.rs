@@ -1,6 +1,6 @@
 //! How old someone is on a given day: the one rule every caller shares.
 
-use chrono::{Datelike, NaiveDate};
+use crate::date::{Day, LegacyDay};
 
 /// The age the game assumes for a birth date it cannot read, so a damaged record reads as an
 /// experienced player rather than a youth.
@@ -9,15 +9,16 @@ pub const UNKNOWN_BIRTH_AGE: i32 = 30;
 /// Whole years between `born` and `on`: the birthday counts from its own day. Compared by
 /// month and day, never by day-of-year, which is off by one after 28 February across a leap
 /// year.
-pub fn age_between(born: NaiveDate, on: NaiveDate) -> i32 {
+pub fn age_between(born: impl Into<Day>, on: impl Into<Day>) -> i32 {
+    let (born, on) = (born.into(), on.into());
     let had_birthday = (on.month(), on.day()) >= (born.month(), born.day());
     on.year() - born.year() - i32::from(!had_birthday)
 }
 
 /// The age on `on` of someone born on `date_of_birth` (`YYYY-MM-DD`), or `None` when the date
 /// cannot be read.
-pub fn age_on(on: NaiveDate, date_of_birth: &str) -> Option<i32> {
-    let born = NaiveDate::parse_from_str(date_of_birth, "%Y-%m-%d").ok()?;
+pub fn age_on(on: LegacyDay, date_of_birth: &str) -> Option<i32> {
+    let born = Day::parse_lenient(date_of_birth)?;
     Some(age_between(born, on))
 }
 
@@ -25,18 +26,18 @@ pub fn age_on(on: NaiveDate, date_of_birth: &str) -> Option<i32> {
 /// season, so a player born in December is not counted a year older for the whole of it.
 ///
 /// Total: a year beyond what a date can hold (no real game has one) reads as the earliest date.
-pub fn season_midpoint(year: i32) -> NaiveDate {
-    NaiveDate::from_ymd_opt(year, 7, 1).unwrap_or(NaiveDate::MIN)
+pub fn season_midpoint(year: i32) -> LegacyDay {
+    Day::from_ymd(year, 7, 1).unwrap_or(Day::MIN).into()
 }
 
 /// Whole years old on `on`, for the ratings and recovery bands that work in unsigned ages. A
 /// birth date that cannot be read is `UNKNOWN_BIRTH_AGE`, and a birth after `on` is zero.
-pub fn playing_age(on: NaiveDate, date_of_birth: &str) -> u32 {
+pub fn playing_age(on: LegacyDay, date_of_birth: &str) -> u32 {
     u32::try_from(age_on_or_unknown(on, date_of_birth)).unwrap_or(0)
 }
 
 /// `age_on`, with a birth date that cannot be read taken as `UNKNOWN_BIRTH_AGE`.
-pub fn age_on_or_unknown(on: NaiveDate, date_of_birth: &str) -> i32 {
+pub fn age_on_or_unknown(on: LegacyDay, date_of_birth: &str) -> i32 {
     age_on(on, date_of_birth).unwrap_or(UNKNOWN_BIRTH_AGE)
 }
 
@@ -44,8 +45,25 @@ pub fn age_on_or_unknown(on: NaiveDate, date_of_birth: &str) -> i32 {
 mod tests {
     use super::*;
 
-    fn day(year: i32, month: u32, day: u32) -> NaiveDate {
-        NaiveDate::from_ymd_opt(year, month, day).unwrap()
+    fn day(year: i32, month: u32, day: u32) -> LegacyDay {
+        Day::from_ymd(year, month, day).unwrap().into()
+    }
+
+    /// Given a birth before 1970, when either argument is a Day, then both readings agree on the age.
+    #[test]
+    fn old_and_new_dates_count_the_same_birthdays() {
+        let born = day(1960, 12, 31);
+        let on = day(2026, 1, 1);
+        assert_eq!(age_between(Day::from(born), on), 65);
+        assert_eq!(age_between(born, Day::from(on)), 65);
+    }
+
+    /// Given a year outside the calendar, when finding midseason, then the earliest day is used.
+    #[test]
+    fn an_impossible_season_year_falls_back_to_the_first_day() {
+        for year in [i32::MIN, i32::MAX] {
+            assert_eq!(Day::from(season_midpoint(year)), Day::MIN);
+        }
     }
 
     /// Given a birthday, when it is the day before, then he is still the younger age.

@@ -378,6 +378,8 @@ pub struct MatchResult {
     pub away_goals: u8,
     pub home_scorers: Vec<GoalEvent>,
     pub away_scorers: Vec<GoalEvent>,
+    /// The match's statistics and events. The game sent to a screen has it for the user's own
+    /// matches only: ask `get_match_report` for another match's.
     #[serde(default)]
     pub report: Option<CompactMatchReport>,
     /// Penalty-shootout score when a knockout tie is level after extra time.

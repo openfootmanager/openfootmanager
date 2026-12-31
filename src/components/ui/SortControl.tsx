@@ -55,7 +55,7 @@ export function SortControl<Key extends string>({
         aria-label={t("common.sortAscending")}
         aria-pressed={ascending}
         onClick={() => onChange(sortKey, !ascending)}
-        className="grid size-8 place-items-center rounded-lg border border-line bg-panel text-fg-muted hover:bg-hover hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
+        className="grid size-8 place-items-center rounded-lg border border-line bg-panel text-fg-muted hover:bg-hover hover:text-fg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
       >
         <DirectionIcon aria-hidden="true" className="h-4 w-4" />
       </button>

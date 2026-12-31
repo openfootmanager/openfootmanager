@@ -50,16 +50,6 @@ impl AutoSave {
     pub(crate) fn error(self) -> Option<String> {
         (self == Self::Failed).then(|| AUTO_SAVE_FAILED.to_string())
     }
-
-    /// Adds the error, if any, to an advance's JSON response as `auto_save_error`.
-    pub(crate) fn note_on(self, response: &mut serde_json::Value) {
-        if let (Some(error), Some(object)) = (self.error(), response.as_object_mut()) {
-            object.insert(
-                "auto_save_error".to_string(),
-                serde_json::Value::String(error),
-            );
-        }
-    }
 }
 
 /// Saves the active career when the advance that began on `before` has crossed into a new week
@@ -242,9 +232,6 @@ mod tests {
 
         assert_eq!(outcome, AutoSave::Failed);
         assert_eq!(outcome.error().as_deref(), Some(AUTO_SAVE_FAILED));
-        let mut response = serde_json::json!({ "action": "advanced" });
-        outcome.note_on(&mut response);
-        assert_eq!(response["auto_save_error"], AUTO_SAVE_FAILED);
     }
 
     /// Given a career that was never saved; when the week turns; then nothing is saved and the

@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "../ui";
 import { EventFeed, Lineups, MatchStats } from "./MatchPanels";
 import type { MatchEvent, MatchSnapshot } from "./types";
+import { INSET_FOCUS_RING } from "../ui/focusRing";
 
 export type ActivePanel = "events" | "stats" | "lineups";
 
@@ -91,7 +92,7 @@ export function MatchLivePanels({
         aria-label={t(`match.${activePanel}`)}
         // biome-ignore lint/a11y/noNoninteractiveTabindex: the scrollable history needs a tab stop for keyboard scrolling in WebKit
         tabIndex={0}
-        className="min-h-0 flex-1 overflow-auto overscroll-contain p-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
+        className={`min-h-0 flex-1 overflow-auto overscroll-contain p-4 ${INSET_FOCUS_RING}`}
       >
         {activePanel === "events" && (
           <EventFeed

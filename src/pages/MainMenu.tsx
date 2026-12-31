@@ -878,7 +878,7 @@ export default function MainMenu() {
           aria-label={t("menu.reportBug")}
           title={t("menu.reportBug")}
           onClick={() => setReportDraft(EMPTY_DRAFT)}
-          className="p-1.5 rounded-lg text-fg-muted hover:text-selected hover:bg-gray-100 dark:hover:bg-navy-700 transition-colors focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 dark:focus:ring-offset-navy-900"
+          className="p-1.5 rounded-lg text-fg-muted hover:text-selected hover:bg-gray-100 dark:hover:bg-navy-700 transition-colors focus:outline-hidden focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 dark:focus:ring-offset-navy-900"
         >
           <Bug className="w-5 h-5" />
         </button>
