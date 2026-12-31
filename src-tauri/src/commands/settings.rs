@@ -413,6 +413,27 @@ mod clear_saves_tests {
         );
     }
 
+    /// Given copies kept from before an upgrade, of the open career and of another,
+    /// when saves are cleared, then only the other's copy goes.
+    #[test]
+    fn clearing_keeps_the_copies_of_the_open_career_only() {
+        let mut open = OpenCareer::new();
+        let other = open
+            .saves
+            .create_save(&make_bootstrap_test_game(), "Other")
+            .unwrap();
+        let folder = open.dir.path().join("before-upgrade/v26.1");
+        std::fs::create_dir_all(&folder).unwrap();
+        let [own_copy, other_copy] = [&open.id, &other].map(|id| folder.join(format!("{id}.db")));
+        std::fs::write(&own_copy, b"kept").unwrap();
+        std::fs::write(&other_copy, b"kept").unwrap();
+
+        clear_all_saves_internal(&open.state, &mut open.saves).unwrap();
+
+        assert!(own_copy.exists());
+        assert!(!other_copy.exists());
+    }
+
     /// Given progress after clearing, when the player saves, then the listed career loads that progress.
     #[test]
     fn saving_after_clearing_writes_the_open_career() {
