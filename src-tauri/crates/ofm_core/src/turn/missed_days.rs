@@ -105,8 +105,9 @@ pub(crate) fn play<C, P>(
 /// each with the dice of its own day. The clock ends where it was.
 ///
 /// The matches count for the table, the bracket, the statistics and the boards of the managers who
-/// were in charge on their day, and change nothing else: the career lived those days, so nobody is
-/// more tired, hurt or upset than he came, no club signs anybody and the user hears nothing.
+/// were in charge on their day. Playing them changes nothing else: the career lived those days, so
+/// nobody is more tired, hurt or upset than he came, no club signs anybody and the user hears nothing.
+/// What a completed match brings later, such as its gate on the next payday, still comes.
 ///
 /// Only the days that hold such a match are visited, so an old date costs no more than a recent one.
 /// They keep their dates even when two of them fall together: the days are over, and a match moved
@@ -132,23 +133,26 @@ where
     let mut next = Some(first);
     while let Some(date) = next {
         set_aside.turn_the_clock_to(game, date);
-        // A cup may draw its next round for the very day its last one is played on.
+        // A cup may draw its next round for one of the next days, or for the very day its last one is
+        // played on, so what is left is asked again after each round.
         for _ in 0..MAX_REPAIR_PASSES {
             let squads = SquadsAtKickOff::AsTheyStand;
             super::play_club_matches_due(game, &date.to_iso(), squads, on_capture);
             as_they_came.put_back(game);
             game.news.clear();
-            if next_stranded_day(game, date.previous_day(), today) != Some(date) {
+            next = next_stranded_day(game, date.previous_day(), today);
+            if next != Some(date) {
                 break;
             }
+        }
+        if next == Some(date) {
+            next = next_stranded_day(game, Some(date), today);
         }
         days_played = days_in(&(first..date)) + 1;
         on_progress(Progress {
             days_played,
             days: total,
         });
-        // Asked again after each day, because a cup may have drawn a round for one of the next.
-        next = next_stranded_day(game, Some(date), today);
     }
     // The last match may have been days before yesterday, and nothing is left to wait for.
     if days_played < total {
