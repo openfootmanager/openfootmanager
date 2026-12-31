@@ -244,11 +244,11 @@ fn ambition_factor(factor: AmbitionFactor) -> AmbitionFactorView {
 mod tests {
     use super::*;
     use crate::test_support::{club_in_442, game_with_user_at_user};
-    use chrono::{TimeZone, Utc};
     use domain::board::{
         AmbitionContribution, BoardPressure, ClubEditionForecast, MandateKind, RequestBasis,
         SeasonMandate,
     };
+    use domain::date::Day;
     use domain::league::{ExpectedPoints, FixtureStatus, MatchResult};
 
     /// The user in charge of "a" since 1 July 2026, on an open stint, in a league of "a" and "b"
@@ -260,12 +260,12 @@ mod tests {
         game.manager.hire("a".to_string());
         let user_id = game.manager.id.clone();
         crate::board_state::open_stint(&mut game, &user_id, "a", "2026-07-01");
-        let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 9, 12).unwrap().noon();
         let league = crate::schedule::generate_league(
             "Test League",
             2026,
             &["a".to_string(), "b".to_string()],
-            start.into(),
+            start,
         );
         game.board.mandates.push(SeasonMandate {
             club_id: "a".into(),
@@ -465,12 +465,12 @@ mod tests {
         game.manager.hire("a".to_string());
         let user_id = game.manager.id.clone();
         crate::board_state::open_stint(&mut game, &user_id, "a", "2026-07-01");
-        let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 9, 12).unwrap().noon();
         let mut league = crate::schedule::generate_league(
             "Test League",
             2026,
             &["a".to_string(), "b".to_string(), "c".to_string()],
-            start.into(),
+            start,
         );
         let mut of_a: Vec<usize> = (0..league.fixtures.len())
             .filter(|&index| {

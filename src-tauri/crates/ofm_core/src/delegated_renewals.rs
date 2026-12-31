@@ -70,7 +70,7 @@ pub fn delegate_renewals(
                 return None;
             }
 
-            if contract_warning_stage(player.contract_end(), current_date).is_some() {
+            if contract_warning_stage(player.contract_end(), current_date.into()).is_some() {
                 return Some(index);
             }
 
@@ -86,8 +86,8 @@ pub fn delegate_renewals(
 
     for player_index in candidate_indices {
         let player = &game.players[player_index];
-        let expected_wage = renewal_ask(player, &team, current_date);
-        let expected_years = expected_renewal_years(player, current_date);
+        let expected_wage = renewal_ask(player, &team, current_date.into());
+        let expected_years = expected_renewal_years(player, current_date.into());
         let max_wage = round_up_to_nearest_thousand(
             player
                 .wage()
@@ -114,7 +114,7 @@ pub fn delegate_renewals(
             continue;
         }
 
-        if has_active_manager_block(player, current_date) {
+        if has_active_manager_block(player, current_date.into()) {
             report.failure_count += 1;
             case.note = String::new();
             case.note_key = Some("be.msg.delegatedRenewals.notes.managerBlocked".to_string());
@@ -188,7 +188,7 @@ pub fn delegate_renewals(
                 &team,
                 agreed_wage,
                 agreed_years,
-                current_date,
+                current_date.into(),
                 crate::contracts::RenewalAgreedBy::Assistant,
             )?;
             let player = &game.players[player_index];
@@ -276,7 +276,7 @@ fn delegated_limit_note(
     expected_wage: u32,
     expected_years: u32,
 ) -> (&'static str, HashMap<String, String>) {
-    if let Some(minimum) = minimum_renewal_years(current_date, player.contract_end())
+    if let Some(minimum) = minimum_renewal_years(current_date.into(), player.contract_end())
         && max_years < minimum
     {
         return (
@@ -301,7 +301,7 @@ fn assistant_delegation_score(
     let assistant_quality = crate::staff_rating::assistant_quality(assistant);
     let trust_bonus = i32::from(player.morale_core.manager_trust) / 3;
     let morale_bonus = i32::from(player.morale) / 2;
-    let urgency_bonus = match contract_warning_stage(player.contract_end(), current_date) {
+    let urgency_bonus = match contract_warning_stage(player.contract_end(), current_date.into()) {
         Some(ContractWarningStage::FinalWeeks) => 18,
         Some(ContractWarningStage::ThreeMonths) => 14,
         Some(ContractWarningStage::SixMonths) => 10,

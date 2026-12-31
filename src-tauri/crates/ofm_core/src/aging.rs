@@ -22,7 +22,7 @@ fn has_expired_contract(player: &Player, current_date: NaiveDate) -> bool {
     player
         .contract_end()
         .and_then(crate::contracts::parse_contract_date)
-        .is_some_and(|contract_end| contract_end < current_date)
+        .is_some_and(|contract_end| contract_end < current_date.into())
 }
 
 fn retirement_chance(player: &Player, age: i32, current_date: NaiveDate) -> u32 {
@@ -77,7 +77,7 @@ fn retire_player(player: &mut Player, current_date: NaiveDate) {
         player,
         PlayerMovementEntry {
             from_team_id: player.contract_club_id().map(str::to_string),
-            ..PlayerMovementEntry::new(iso(current_date), PlayerMovementKind::Retired)
+            ..PlayerMovementEntry::new(iso(current_date.into()), PlayerMovementKind::Retired)
         },
     );
     player.retired = true;
@@ -142,10 +142,10 @@ pub fn apply_seasonal_aging(game: &mut Game, current_date: NaiveDate, season: u3
         let mut stream = crate::seed::rng_for_seed(
             world_seed,
             &format!("development/{}", player.id),
-            &iso(current_date),
+            &iso(current_date.into()),
         );
         crate::development::develop_one_season(player, age, world_seed, &mut stream);
-        crate::player_rating::refresh_player_derived(player, current_date);
+        crate::player_rating::refresh_player_derived(player, current_date.into());
 
         // A loan follows the borrower. The missed review travels with the player even
         // if his next move puts him on another unfinished calendar.
@@ -167,8 +167,8 @@ pub fn apply_seasonal_aging(game: &mut Game, current_date: NaiveDate, season: u3
             retire_player(player, current_date);
         }
     }
-    cancel_retirees_agreements(game, &retirees, &iso(current_date));
-    crate::retirees::archive_retired_players(game, &iso(current_date), season);
+    cancel_retirees_agreements(game, &retirees, &iso(current_date.into()));
+    crate::retirees::archive_retired_players(game, &iso(current_date.into()), season);
 }
 
 #[cfg(test)]
@@ -501,7 +501,7 @@ mod tests {
                 player.stage_contract_end(Some("2030-06-30".to_string()));
                 crate::player_rating::refresh_player_derived(
                     &mut player,
-                    chrono::NaiveDate::from_ymd_opt(2026, 5, 20).unwrap(),
+                    chrono::NaiveDate::from_ymd_opt(2026, 5, 20).unwrap().into(),
                 );
                 player.potential = potential;
                 player

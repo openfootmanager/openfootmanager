@@ -290,8 +290,8 @@ pub(super) fn moved(satisfaction: u8, change: i32) -> u8 {
 mod tests {
     use super::*;
     use crate::test_support::{club_in_442, game_with_user_at_user, natural_eleven};
-    use chrono::{TimeZone, Utc};
     use domain::board::{BoardPressure, Stint};
+    use domain::date::Day;
 
     /// The user in charge of "a" and an AI manager in charge of "b", each on an open stint, both
     /// boards at 50; one league of the two, its double round robin unplayed. `ratings` rates each
@@ -333,12 +333,12 @@ mod tests {
                 _ => team.manager_id.clone(),
             };
         }
-        let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 9, 12).unwrap().noon();
         game.league = Some(crate::schedule::generate_league(
             "Test League",
             2026,
             &["a".to_string(), "b".to_string()],
-            start.into(),
+            start,
         ));
         game
     }

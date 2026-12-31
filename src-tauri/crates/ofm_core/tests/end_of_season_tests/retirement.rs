@@ -223,10 +223,7 @@ fn a_player_who_stays_keeps_his_pre_development_career_rating() {
     let mut game = pyramid_with_a_cup_final();
     let mut youth = youngster("team1");
     youth.stats.appearances = 10;
-    ofm_core::player_rating::refresh_player_derived(
-        &mut youth,
-        game.clock.current_date.date_naive(),
-    );
+    ofm_core::player_rating::refresh_player_derived(&mut youth, game.clock.today());
     let before = (youth.ovr, youth.potential);
     game.players.push(youth);
     ofm_core::turn::finish_live_match_day(&mut game);
@@ -301,7 +298,7 @@ fn develop_once(game: &Game, player: &mut Player, age: i32, day: &str) {
     let mut stream = game.rng_for(&format!("development/{}", player.id), day);
     ofm_core::development::develop_one_season(player, age, game.seed, &mut stream);
     let on = chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d").unwrap();
-    ofm_core::player_rating::refresh_player_derived(player, on);
+    ofm_core::player_rating::refresh_player_derived(player, on.into());
 }
 
 fn leaves_after_final(destination: Option<&str>) {

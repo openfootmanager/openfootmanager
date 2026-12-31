@@ -81,7 +81,7 @@ pub fn respond_to_loan_offer(
     if accept {
         crate::squad_floor::ensure_departure_keeps_floor(game, player_id)?;
     }
-    let current_date = game.clock.current_date.date_naive();
+    let current_date = game.clock.today();
     let registration_date = if accept {
         loan_registration_date(game)?
     } else {
@@ -90,7 +90,7 @@ pub fn respond_to_loan_offer(
     let end_date = if accept {
         let parsed = parse_valid_loan_end_date(registration_date, &offer.end_date)?;
         validate_loan_end_before_contract(player, parsed)?;
-        parsed.format("%Y-%m-%d").to_string()
+        parsed.to_iso()
     } else {
         offer.end_date.clone()
     };
@@ -99,7 +99,7 @@ pub fn respond_to_loan_offer(
         borrower_team_id: offer.from_team_id.clone(),
         register_immediately: registration_date == current_date,
         terms: LoanTerms {
-            start_date: registration_date.format("%Y-%m-%d").to_string(),
+            start_date: registration_date.to_iso(),
             end_date,
             wage_contribution_pct: offer.wage_contribution_pct,
             buy_option_fee: offer.buy_option_fee,
@@ -115,7 +115,7 @@ pub fn respond_to_loan_offer(
             agreement.terms.wage_contribution_pct,
         )?;
     }
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let offer = offer_mut(game, player_id, offer_id)?;
     if accept {
         offer.status = agreed_status(agreement.register_immediately);
@@ -160,7 +160,7 @@ fn evaluate_counter(
     borrower: &Team,
     offer: &LoanOffer,
     terms: &LoanTerms,
-    on: NaiveDate,
+    on: Day,
 ) -> LoanCounterEvaluation {
     let round = offer.negotiation_round.max(1).saturating_add(1);
     let outlook = loan_outlook(on, &player.date_of_birth, player.ovr);
@@ -258,12 +258,12 @@ pub fn counter_loan_offer(
     if buy_option_fee == Some(0) {
         return Err(ERR_INVALID_LOAN_BUY_OPTION.into());
     }
-    let current_date = game.clock.current_date.date_naive();
+    let current_date = game.clock.today();
     let registration_date = loan_registration_date(game)?;
     let parsed_end_date = parse_valid_loan_end_date(registration_date, end_date)?;
     let terms = LoanTerms {
-        start_date: registration_date.format("%Y-%m-%d").to_string(),
-        end_date: parsed_end_date.format("%Y-%m-%d").to_string(),
+        start_date: registration_date.to_iso(),
+        end_date: parsed_end_date.to_iso(),
         wage_contribution_pct,
         buy_option_fee,
     };
@@ -301,7 +301,7 @@ pub fn counter_loan_offer(
             )?;
         }
     }
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     record_counter(
         offer_mut(game, player_id, offer_id)?,
         &agreement,
@@ -316,7 +316,7 @@ pub fn counter_loan_offer(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::player::LoanOffer;
 
     const PLAYER_ID: &str = "player-award";
@@ -543,7 +543,7 @@ mod tests {
             LoanOfferStatus::PendingRegistration
         );
         assert!(game.players[0].active_loan.is_none());
-        game.clock.current_date = Utc.with_ymd_and_hms(2026, 1, 15, 12, 0, 0).unwrap();
+        game.clock.current_date = Day::from_ymd(2026, 1, 15).unwrap().noon().into();
         game.season_context.transfer_window.status = TransferWindowStatus::Open;
         process_pending_loan_registrations(&mut game);
         assert_eq!(
@@ -568,7 +568,7 @@ mod tests {
             game.players[0].loan_offers[0].status,
             LoanOfferStatus::PendingRegistration
         );
-        game.clock.current_date = Utc.with_ymd_and_hms(2026, 1, 15, 12, 0, 0).unwrap();
+        game.clock.current_date = Day::from_ymd(2026, 1, 15).unwrap().noon().into();
         game.season_context.transfer_window.status = TransferWindowStatus::Open;
         process_pending_loan_registrations(&mut game);
         assert_eq!(

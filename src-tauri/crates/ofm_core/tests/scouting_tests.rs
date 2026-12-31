@@ -1,7 +1,7 @@
 #[path = "scouting_tests/timing.rs"]
 mod timing;
 
-use chrono::{TimeZone, Utc};
+use domain::date::Day;
 use domain::manager::Manager;
 use domain::message::*;
 use domain::player::{Player, PlayerAttributes, Position};
@@ -89,7 +89,7 @@ fn make_scout(id: &str, team_id: &str, judging_ability: u8, judging_potential: u
 }
 
 fn make_game() -> Game {
-    let clock = GameClock::new(Utc.with_ymd_and_hms(2025, 6, 15, 12, 0, 0).unwrap());
+    let clock = GameClock::new(Day::from_ymd(2025, 6, 15).unwrap().noon().into());
     let mut manager = Manager::new(
         "mgr1".to_string(),
         "Test".to_string(),
@@ -1163,7 +1163,7 @@ fn signing_a_scouted_youth_records_a_free_agent_contract() {
         .clone();
     let action_id = message.actions[0].id.clone();
     let prospect_id = action_id.trim_start_matches("prospect:").to_string();
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
 
     apply_youth_recruitment_response(&mut game, &message.id, &action_id, "sign")
         .expect("expected sign effect");

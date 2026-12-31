@@ -23,7 +23,7 @@ pub const MIN_OPENING_RUNWAY_WEEKS: i64 = 16;
 pub(crate) use self::board_pressure::open_new_season_envelopes;
 use self::league_position::{league_position, league_positions};
 use crate::game::Game;
-use chrono::{Datelike, NaiveDate};
+use domain::date::Day;
 use domain::message::*;
 use domain::team::{
     FinancialTransaction, FinancialTransactionKind, Sponsorship, SponsorshipBonusCriterion, Team,
@@ -374,7 +374,7 @@ fn weekly_share(
 /// Call from `save_manager::load_game` after opening-balance backfill, gated
 /// on `save_format_version < 6`. Returns whether any club was credited.
 pub fn apply_weekly_unit_runway_floor(game: &mut Game) -> bool {
-    let date = game.clock.current_date.date_naive();
+    let date = game.clock.today();
     let team_ids: Vec<String> = game.teams.iter().map(|team| team.id.clone()).collect();
     let mut changed = false;
 
@@ -524,7 +524,7 @@ pub fn team_finance_snapshot(game: &Game, team_id: &str) -> Option<TeamFinanceSn
         overall_status: most_severe_level(wage_budget_status, runway_status),
         marketing_campaign_cooldown_days_remaining: marketing_campaign_cooldown_days_remaining(
             team,
-            game.clock.current_date.date_naive(),
+            game.clock.today(),
         ),
         cash_flow: cash_flow::weekly_cash_flow(game, team_id),
     })
@@ -709,7 +709,7 @@ fn announced_levers(game: &Game, season: u32, team_id: &str) -> std::collections
 fn board_support_season(game: &Game) -> u32 {
     crate::end_of_season::user_division(game)
         .map(|league| league.season)
-        .unwrap_or_else(|| game.clock.current_date.year().max(0) as u32)
+        .unwrap_or_else(|| game.clock.today().year().max(0) as u32)
 }
 
 fn sponsor_pitch_available(snapshot: &TeamFinanceSnapshot) -> bool {
@@ -746,20 +746,20 @@ fn marketing_campaign_available(snapshot: &TeamFinanceSnapshot) -> bool {
         )
 }
 
-fn most_recent_marketing_campaign_date(team: &Team) -> Option<NaiveDate> {
+fn most_recent_marketing_campaign_date(team: &Team) -> Option<Day> {
     team.financial_ledger
         .iter()
         .filter(|entry| entry.kind == FinancialTransactionKind::CommercialCampaign)
-        .filter_map(|entry| NaiveDate::parse_from_str(&entry.date, "%Y-%m-%d").ok())
+        .filter_map(|entry| Day::parse_lenient(&entry.date))
         .max()
 }
 
-fn marketing_campaign_cooldown_days_remaining(team: &Team, today: NaiveDate) -> u32 {
+fn marketing_campaign_cooldown_days_remaining(team: &Team, today: Day) -> u32 {
     let Some(last_campaign) = most_recent_marketing_campaign_date(team) else {
         return 0;
     };
 
-    let days_since = (today - last_campaign).num_days();
+    let days_since = today.days_since(last_campaign);
     if days_since >= MARKETING_CAMPAIGN_COOLDOWN_DAYS {
         0
     } else {
@@ -809,13 +809,10 @@ fn has_pending_sponsor_offer(game: &Game) -> bool {
 }
 
 fn sponsor_pitch_message_id(game: &Game) -> String {
-    format!(
-        "sponsor_pitch_{}",
-        game.clock.current_date.format("%Y-%m-%d")
-    )
+    format!("sponsor_pitch_{}", game.clock.today().to_iso())
 }
 
-fn sponsor_pitch_partner(team_id: &str, current_date: chrono::DateTime<chrono::Utc>) -> String {
+fn sponsor_pitch_partner(team_id: &str, current_date: Day) -> String {
     const SPONSORS: [&[&str]; 8] = [
         &["Northstar", "Logistics"],
         &["Harbor", "Bank"],
@@ -829,7 +826,7 @@ fn sponsor_pitch_partner(team_id: &str, current_date: chrono::DateTime<chrono::U
 
     let seed = team_id
         .bytes()
-        .fold(current_date.ordinal() as usize, |acc, byte| {
+        .fold(current_date.day_of_year() as usize, |acc, byte| {
             acc.wrapping_mul(31).wrapping_add(byte as usize)
         });
 
@@ -955,7 +952,7 @@ pub fn preview_sponsor_pitch(game: &Game, team_id: &str) -> Result<SponsorPitchP
     let current_position = league_position(game, team_id);
 
     Ok(SponsorPitchPreview {
-        sponsor_name: sponsor_pitch_partner(team_id, game.clock.current_date),
+        sponsor_name: sponsor_pitch_partner(team_id, game.clock.today()),
         weekly_amount: sponsor_pitch_weekly_amount(team, &snapshot, current_position),
         duration_weeks: SPONSOR_PITCH_DURATION_WEEKS,
     })
@@ -972,7 +969,7 @@ pub fn preview_marketing_campaign(
         return Err("be.error.finance.marketingCampaignUnavailable".to_string());
     }
 
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
     let team = game
         .teams
         .iter()
@@ -1058,7 +1055,7 @@ pub fn request_sponsor_pitch(game: &mut Game, team_id: &str) -> Result<SponsorPi
         .find(|team| team.id == team_id)
         .ok_or("be.error.managedTeamNotFound".to_string())?;
     let team_name = team.name.clone();
-    let date = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let date = game.clock.today().to_iso();
 
     let offer = crate::random_events::sponsor_offer_message(
         &message_id,
@@ -1082,11 +1079,11 @@ pub fn request_marketing_campaign(
     team_id: &str,
 ) -> Result<MarketingCampaignResult, String> {
     let preview = preview_marketing_campaign(game, team_id)?;
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
     let gross_revenue = preview.gross_revenue;
     let campaign_cost = preview.campaign_cost;
     let net_income = preview.net_income;
-    let today_label = today.format("%Y-%m-%d").to_string();
+    let today_label = today.to_iso();
     let message = marketing_campaign_message(
         &today_label,
         gross_revenue,
@@ -1136,7 +1133,7 @@ pub fn request_board_support(game: &mut Game, team_id: &str) -> Result<BoardSupp
     let season = board_support_season(game);
     let support_amount = preview.support_amount;
     let transfer_budget_reduction = preview.transfer_budget_reduction;
-    let date = game.clock.current_date.date_naive();
+    let date = game.clock.today();
     post(game, team_id, support_amount, CashKind::BoardSupport, date)?;
     let team = game
         .teams
@@ -1145,7 +1142,7 @@ pub fn request_board_support(game: &mut Game, team_id: &str) -> Result<BoardSupp
         .ok_or("be.error.managedTeamNotFound".to_string())?;
     team.transfer_budget -= transfer_budget_reduction;
     team.financial_ledger.push(FinancialTransaction {
-        date: game.clock.current_date.format("%Y-%m-%d").to_string(),
+        date: game.clock.today().to_iso(),
         description: board_support_description(season),
         amount: support_amount,
         kind: FinancialTransactionKind::BoardSupport,
@@ -1221,14 +1218,14 @@ fn commit_weekly_posts(game: &mut Game, reqs: &[PostRequest]) -> bool {
 /// - Add matchday revenue for home matches played that week
 /// - Check financial health and generate warnings
 pub fn process_weekly_finances(game: &mut Game) {
-    let weekday = game.clock.current_date.weekday().num_days_from_monday();
+    let weekday = game.clock.today().weekday_from_monday();
     if weekday != 0 {
         return; // Only process on Mondays
     }
 
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
 
-    let post_date = game.clock.current_date.date_naive();
+    let post_date = game.clock.today();
     let commercial_by_club = commercial::weekly_commercial_by_club(game);
     let weekly_by_club = weekly::weekly_posts_by_club(game, post_date, &commercial_by_club);
 
@@ -1433,7 +1430,7 @@ mod tests {
     use super::preview_sponsor_pitch;
     use crate::clock::GameClock;
     use crate::game::Game;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::League;
     use domain::manager::Manager;
     use domain::team::Team;
@@ -1565,7 +1562,7 @@ mod tests {
     }
 
     fn make_game() -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 2, 16, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 2, 16).unwrap().noon().into());
         let mut manager = Manager::new(
             "mgr-user".to_string(),
             "Alex".to_string(),
@@ -1730,7 +1727,7 @@ mod tests {
 
 #[cfg(test)]
 mod date_tests {
-    use super::{CashKind, post, preview_sponsor_pitch};
+    use super::{CashKind, Day, post, preview_sponsor_pitch};
     use crate::test_support::{club_in_442, game_with_user_at_user};
 
     /// Given the same indebted club, when it pitches on consecutive days,
@@ -1743,7 +1740,7 @@ mod date_tests {
             "user",
             -1_025_000,
             CashKind::PlayerWages,
-            "2024-02-27".parse().unwrap(),
+            Day::from_ymd(2024, 2, 27).unwrap(),
         )
         .unwrap();
         for (date, name) in [
@@ -1752,7 +1749,7 @@ mod date_tests {
             ("2024-03-01", "Northstar Logistics"),
             ("2025-03-01", "Evergreen Foods"),
         ] {
-            game.clock.current_date = format!("{date}T12:00:00Z").parse().unwrap();
+            game.clock.current_date = Day::parse_lenient(date).unwrap().noon().into();
             assert_eq!(
                 preview_sponsor_pitch(&game, "user").unwrap().sponsor_name,
                 name,

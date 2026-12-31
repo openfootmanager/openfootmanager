@@ -72,7 +72,7 @@ fn a_transfer_never_leaves_the_player_unpaid() {
 fn an_agreed_purchase_stamps_the_buyers_wage_on_the_offer() {
     let player = make_player("player-stamped-wage");
     let mut game = make_game_with_player(player, vec![], 5_000_000, 2_000_000);
-    game.clock.current_date = Utc.with_ymd_and_hms(2026, 12, 20, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2026, 12, 20).unwrap().noon().into();
     game.season_context.transfer_window.status = TransferWindowStatus::Closed;
     game.season_context.transfer_window.opens_on = Some("2027-01-01".to_string());
 
@@ -105,7 +105,7 @@ fn an_agreed_purchase_stamps_the_buyers_wage_on_the_offer() {
 fn registration_uses_the_wage_stamped_on_the_offer() {
     let player = make_player("player-frozen-wage");
     let mut game = make_game_with_player(player, vec![], 5_000_000, 2_000_000);
-    game.clock.current_date = Utc.with_ymd_and_hms(2026, 12, 20, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2026, 12, 20).unwrap().noon().into();
     game.season_context.transfer_window.status = TransferWindowStatus::Closed;
     game.season_context.transfer_window.opens_on = Some("2027-01-01".to_string());
     make_transfer_bid(&mut game, "player-frozen-wage", 2_000_000)
@@ -126,7 +126,7 @@ fn registration_uses_the_wage_stamped_on_the_offer() {
         .transfer_offers[0]
         .wage_offered = 12_345;
 
-    game.clock.current_date = Utc.with_ymd_and_hms(2027, 1, 1, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2027, 1, 1).unwrap().noon().into();
     game.season_context.transfer_window.status = TransferWindowStatus::Open;
     process_pending_transfer_registrations(&mut game);
 
@@ -150,7 +150,7 @@ fn registration_uses_the_wage_stamped_on_the_offer() {
 fn registration_uses_the_executing_offers_wage_when_the_buyer_has_two() {
     let player = make_player("player-two-offers");
     let mut game = make_game_with_player(player, vec![], 5_000_000, 2_000_000);
-    game.clock.current_date = Utc.with_ymd_and_hms(2026, 12, 20, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2026, 12, 20).unwrap().noon().into();
     game.season_context.transfer_window.status = TransferWindowStatus::Closed;
     game.season_context.transfer_window.opens_on = Some("2027-01-01".to_string());
     make_transfer_bid(&mut game, "player-two-offers", 2_000_000)
@@ -168,7 +168,7 @@ fn registration_uses_the_executing_offers_wage_when_the_buyer_has_two() {
     player.transfer_offers.insert(0, decoy);
     player.transfer_offers[1].wage_offered = 12_345;
 
-    game.clock.current_date = Utc.with_ymd_and_hms(2027, 1, 1, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2027, 1, 1).unwrap().noon().into();
     game.season_context.transfer_window.status = TransferWindowStatus::Open;
     process_pending_transfer_registrations(&mut game);
 
@@ -187,13 +187,13 @@ fn registration_uses_the_executing_offers_wage_when_the_buyer_has_two() {
 fn a_transfer_registered_after_the_window_dates_its_contract_from_registration() {
     let player = make_player("player-late-contract");
     let mut game = make_game_with_player(player, vec![], 5_000_000, 2_000_000);
-    game.clock.current_date = Utc.with_ymd_and_hms(2026, 12, 20, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2026, 12, 20).unwrap().noon().into();
     game.season_context.transfer_window.status = TransferWindowStatus::Closed;
     game.season_context.transfer_window.opens_on = Some("2027-01-01".to_string());
     make_transfer_bid(&mut game, "player-late-contract", 2_000_000)
         .expect("an accepted closed-window bid schedules registration");
 
-    game.clock.current_date = Utc.with_ymd_and_hms(2027, 1, 1, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2027, 1, 1).unwrap().noon().into();
     game.season_context.transfer_window.status = TransferWindowStatus::Open;
     process_pending_transfer_registrations(&mut game);
 
@@ -282,7 +282,7 @@ fn a_club_below_the_squad_floor_may_be_given_the_contract_the_policy_would_refus
 fn a_scheduled_transfer_whose_buyer_can_no_longer_pay_his_wage_does_not_register() {
     let player = make_player("player-late-refusal");
     let mut game = make_game_with_player(player, vec![], 5_000_000, 2_000_000);
-    game.clock.current_date = Utc.with_ymd_and_hms(2026, 12, 20, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2026, 12, 20).unwrap().noon().into();
     game.season_context.transfer_window.status = TransferWindowStatus::Closed;
     game.season_context.transfer_window.opens_on = Some("2027-01-01".to_string());
     make_transfer_bid(&mut game, "player-late-refusal", 2_000_000)
@@ -291,7 +291,7 @@ fn a_scheduled_transfer_whose_buyer_can_no_longer_pay_his_wage_does_not_register
     give_depth(&mut game, "team-1");
     game.teams[0].wage_budget = 1;
 
-    game.clock.current_date = Utc.with_ymd_and_hms(2027, 1, 1, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2027, 1, 1).unwrap().noon().into();
     game.season_context.transfer_window.status = TransferWindowStatus::Open;
     process_pending_transfer_registrations(&mut game);
 

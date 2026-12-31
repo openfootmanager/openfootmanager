@@ -37,7 +37,7 @@ pub fn project_renewal_financial_impact(
 pub fn evaluate_renewal_offer(
     player: &Player,
     team: &Team,
-    current_date: NaiveDate,
+    current_date: Day,
     offer: &RenewalOffer,
 ) -> RenewalOutcome {
     let round = next_renewal_round(player, None);
@@ -160,7 +160,7 @@ pub fn evaluate_renewal_offer(
 fn non_extending_renewal_outcome(
     player: &Player,
     team: &Team,
-    current_date: NaiveDate,
+    current_date: Day,
     offer: &RenewalOffer,
 ) -> Option<RenewalOutcome> {
     let minimum = minimum_renewal_years(current_date, player.contract_end());
@@ -198,8 +198,8 @@ fn non_extending_renewal_outcome(
 
 /// Blocked talks and a deal already agreed today retain their existing response
 /// before validation of a new offer, without cooling or recording an attempt.
-fn settled_renewal_outcome(player: &Player, current_date: NaiveDate) -> Option<RenewalOutcome> {
-    let today = current_date.format("%Y-%m-%d").to_string();
+fn settled_renewal_outcome(player: &Player, current_date: Day) -> Option<RenewalOutcome> {
+    let today = current_date.to_iso();
     let round = next_renewal_round(player, Some(today.as_str()));
     if has_active_manager_block(player, current_date) {
         return Some(renewal_outcome(
@@ -265,7 +265,7 @@ pub fn propose_renewal(
     }
 
     if offer.contract_years == 0 || offer.contract_years > MAX_CONTRACT_YEARS {
-        let current_date = game.clock.current_date.date_naive();
+        let current_date = game.clock.today();
         let round = next_renewal_round(&game.players[player_index], None);
         let expected_wage = renewal_ask(&game.players[player_index], &team, current_date);
         return Ok(renewal_outcome(
@@ -287,7 +287,7 @@ pub fn propose_renewal(
         ));
     }
 
-    let current_date = game.clock.current_date.date_naive();
+    let current_date = game.clock.today();
     if let Some(outcome) = settled_renewal_outcome(&game.players[player_index], current_date) {
         return Ok(outcome);
     }
@@ -297,7 +297,7 @@ pub fn propose_renewal(
         return Ok(outcome);
     }
     let cooled_off = cool_stale_renewal_session(&mut game.players[player_index], current_date);
-    let today = current_date.format("%Y-%m-%d").to_string();
+    let today = current_date.to_iso();
     let round = next_renewal_round(&game.players[player_index], Some(today.as_str()));
 
     let expected_wage = renewal_ask(&game.players[player_index], &team, current_date);
@@ -381,7 +381,7 @@ pub fn propose_renewal(
         RenewalDecision::Rejected => {
             state.status = outcome.session_status.clone();
             if outcome.session_status == RenewalSessionStatus::Blocked {
-                state.manager_blocked_until = renewal_blocked_until(current_date);
+                state.manager_blocked_until = renewal_blocked_until(current_date).map(Day::to_iso);
                 state.last_outcome = Some(RenewalSessionOutcome::BlockedByManager);
             } else {
                 state.manager_blocked_until = None;
@@ -418,10 +418,8 @@ pub fn delegate_renewals(
     delegate_renewals_service(game, options)
 }
 
-pub(crate) fn renewal_blocked_until(current_date: NaiveDate) -> Option<String> {
-    current_date
-        .checked_add_days(Days::new(INSULTING_RENEWAL_BLOCK_DAYS))
-        .map(|date| date.format("%Y-%m-%d").to_string())
+pub(crate) fn renewal_blocked_until(current_date: Day) -> Option<Day> {
+    current_date.checked_add_days(INSULTING_RENEWAL_BLOCK_DAYS)
 }
 
 pub(crate) fn next_renewal_round(player: &Player, today: Option<&str>) -> u8 {
@@ -438,7 +436,7 @@ pub(crate) fn next_renewal_round(player: &Player, today: Option<&str>) -> u8 {
     state.conversation_round.saturating_add(1).max(1)
 }
 
-pub(crate) fn cool_stale_renewal_session(player: &mut Player, current_date: NaiveDate) -> bool {
+pub(crate) fn cool_stale_renewal_session(player: &mut Player, current_date: Day) -> bool {
     let Some(state) = player.morale_core.renewal_state.as_mut() else {
         return false;
     };
@@ -454,11 +452,11 @@ pub(crate) fn cool_stale_renewal_session(player: &mut Player, current_date: Naiv
         return false;
     };
 
-    let Ok(last_attempt) = NaiveDate::parse_from_str(last_attempt_date, "%Y-%m-%d") else {
+    let Some(last_attempt) = Day::parse_lenient(last_attempt_date) else {
         return false;
     };
 
-    if (current_date - last_attempt).num_days() < RENEWAL_SESSION_STALE_DAYS {
+    if current_date.days_since(last_attempt) < RENEWAL_SESSION_STALE_DAYS {
         return false;
     }
 
@@ -482,7 +480,7 @@ pub(crate) fn with_wage_policy_waiver(
 
 pub(crate) fn build_renewal_feedback(
     player: &Player,
-    current_date: NaiveDate,
+    current_date: Day,
     decision: RenewalDecision,
     session_status: RenewalSessionStatus,
     round: u8,
@@ -592,7 +590,7 @@ pub(crate) fn should_manual_renewal_fail_on_relationship(
     relationship_margin > 0 && offered_wage < expected_wage.saturating_add(relationship_margin)
 }
 
-pub(crate) fn has_active_manager_block(player: &Player, current_date: NaiveDate) -> bool {
+pub(crate) fn has_active_manager_block(player: &Player, current_date: Day) -> bool {
     let Some(state) = player.morale_core.renewal_state.as_ref() else {
         return false;
     };
@@ -605,7 +603,7 @@ pub(crate) fn has_active_manager_block(player: &Player, current_date: NaiveDate)
         return true;
     };
 
-    NaiveDate::parse_from_str(blocked_until, "%Y-%m-%d")
+    Day::parse_lenient(blocked_until)
         .map(|blocked_until| blocked_until >= current_date)
         .unwrap_or(true)
 }
@@ -630,7 +628,7 @@ pub(crate) fn apply_agreed_renewal(
     club: &Team,
     weekly_wage: u32,
     contract_years: u32,
-    current_date: NaiveDate,
+    current_date: Day,
     agreed_by: RenewalAgreedBy,
 ) -> Result<(), String> {
     let new_contract_end = contract_end_after(current_date, contract_years)
@@ -638,7 +636,7 @@ pub(crate) fn apply_agreed_renewal(
     if !extends_contract(player.contract_end(), new_contract_end) {
         return Err(ERR_RENEWAL_DOES_NOT_EXTEND.to_string());
     }
-    let today = current_date.format("%Y-%m-%d").to_string();
+    let today = current_date.to_iso();
 
     record_movement(
         player,
@@ -674,4 +672,22 @@ pub(crate) fn apply_agreed_renewal(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Given a refusal in January, when the block lasts thirty days, then it includes leap day.
+    #[test]
+    fn a_thirty_day_block_from_january_30_ends_on_leap_day() {
+        let start = Day::from_ymd(2024, 1, 30).unwrap();
+        assert_eq!(renewal_blocked_until(start), Day::from_ymd(2024, 2, 29));
+    }
+
+    /// Given a refusal at the calendar limit, when the block is set, then it has no end date.
+    #[test]
+    fn a_renewal_block_beyond_the_calendar_has_no_end() {
+        assert_eq!(renewal_blocked_until(Day::MAX), None);
+    }
 }

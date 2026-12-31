@@ -473,7 +473,7 @@ fn train_player(
     );
 
     // Refresh position-weighted OVR and traits after attribute gains.
-    refresh_player_derived(player, day.date);
+    refresh_player_derived(player, day.date.into());
 
     // Apply condition: deplete from training, then recover
     player.condition = player.condition.saturating_sub(session.condition_cost);
@@ -666,7 +666,7 @@ mod tests {
         player.condition = 100;
         player.fitness = 80;
         player.morale = 80;
-        refresh_player_derived(&mut player, domain::age::season_midpoint(2026));
+        refresh_player_derived(&mut player, domain::age::season_midpoint(2026).into());
         player
     }
 
@@ -866,7 +866,7 @@ mod tests {
         player.condition = 100;
         player.fitness = 80;
         player.morale = 80;
-        refresh_player_derived(&mut player, domain::age::season_midpoint(2026));
+        refresh_player_derived(&mut player, domain::age::season_midpoint(2026).into());
         player.potential = player.ovr;
         player
     }
@@ -901,7 +901,7 @@ mod tests {
                     );
                 }
                 crate::development::develop_one_season(&mut player, age, 1, &mut rng);
-                refresh_player_derived(&mut player, domain::age::season_midpoint(2026));
+                refresh_player_derived(&mut player, domain::age::season_midpoint(2026).into());
                 total += f64::from(player.ovr) - before;
             }
             let net = total / f64::from(seeds as u32);
@@ -946,7 +946,7 @@ mod tests {
         let mut player = keeper("team1");
         player.attributes.handling = 98;
         player.attributes.reflexes = 98;
-        refresh_player_derived(&mut player, domain::age::season_midpoint(2026));
+        refresh_player_derived(&mut player, domain::age::season_midpoint(2026).into());
         let plan = plan(TrainingFocus::Technical);
         session(&mut player, &plan, 0);
         session(&mut player, &plan, 0);
@@ -1068,7 +1068,7 @@ mod tests {
         let mut player = keeper("team1");
         player.attributes.handling = 84;
         player.attributes.reflexes = 84;
-        refresh_player_derived(&mut player, domain::age::season_midpoint(2026));
+        refresh_player_derived(&mut player, domain::age::season_midpoint(2026).into());
         let before_ovr = player.ovr;
         assert!(!player.traits.contains(&PlayerTrait::SafeHands));
         assert!(!player.traits.contains(&PlayerTrait::CatReflexes));
