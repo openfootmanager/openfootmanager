@@ -297,6 +297,8 @@ pub fn run() {
             get_tactics_lineup,
             get_manager_standing,
             get_board_expectation,
+            get_job_board_preview,
+            get_career_start_board_preview,
             get_managers_page,
             get_squad,
             get_staff,
