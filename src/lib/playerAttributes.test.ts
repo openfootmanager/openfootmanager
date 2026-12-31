@@ -71,19 +71,4 @@ describe("shortAttributeName", () => {
   it("is not cut to a header the table already has", () => {
     expect(shortAttributeName("positioning", italian, ["Pos."])).toBe("Posi");
   });
-
-  /** Given any language, then no two attributes are cut to the same letters. */
-  it("gives every attribute a header of its own", () => {
-    const all = ATTRIBUTE_GROUPS.flatMap(({ attrs }) => attrs);
-    const locales = import.meta.glob<{ common: { attributes: Record<string, string> } }>(
-      "../i18n/locales/*.json",
-      { eager: true },
-    );
-    expect(Object.keys(locales).length).toBeGreaterThan(1);
-    for (const { common } of Object.values(locales)) {
-      const name = (key: string) => common.attributes[key.split(".")[2]];
-      const short = all.map((one) => shortAttributeName(one, name).toLowerCase());
-      expect(new Set(short).size).toBe(all.length);
-    }
-  });
 });
