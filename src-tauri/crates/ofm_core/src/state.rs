@@ -207,9 +207,8 @@ impl StateManager {
         with_option(&self.active_stats, |stats| f(stats))
     }
 
-    /// The match history as it stands, shared rather than copied: with every match played it grows
-    /// by over 100 MB a season. The lock is held only to take it, so a save writes it to disk while
-    /// the statistics screens go on reading.
+    /// Share the history across a save and the statistics screens. Holding the lock only to take
+    /// the snapshot keeps a long save from blocking readers.
     ///
     /// Drop it before the next match is recorded. Recording into a shared history copies it first
     /// (`append_stats_state`), so nothing is lost, but the copy is what sharing is there to avoid.

@@ -196,31 +196,29 @@ pub fn replace_stats_state(conn: &Connection, stats: &StatsState) -> Result<(), 
 /// is inserted. Before trusting that, the newest row must be the record it should be; a file that
 /// holds more than memory, or a different history, is rewritten in full instead of appended to.
 pub fn persist_stats_state(conn: &Connection, stats: &StatsState) -> Result<(), String> {
-    let players_held = held_prefix(
-        conn,
-        "match_stat_players",
-        "player",
-        stats.player_matches(),
-        |r| (r.fixture_id, r.player_id),
-    )?;
-    let teams_held = held_prefix(
-        conn,
-        "match_stat_teams",
-        "team",
-        stats.team_matches(),
-        |r| (r.fixture_id, r.team_id),
-    )?;
+    let players_held = held_prefix(conn, "match_stat_players", "player", |index| {
+        stats
+            .player_matches_from(index)
+            .next()
+            .map(|r| (r.fixture_id, r.player_id))
+    })?;
+    let teams_held = held_prefix(conn, "match_stat_teams", "team", |index| {
+        stats
+            .team_matches_from(index)
+            .next()
+            .map(|r| (r.fixture_id, r.team_id))
+    })?;
     match (players_held, teams_held) {
         (Some(players), Some(teams)) => append_records(
             conn,
-            stats.player_matches().skip(players),
-            stats.team_matches().skip(teams),
+            stats.player_matches_from(players),
+            stats.team_matches_from(teams),
         ),
         _ => replace_stats_state(conn, stats),
     }
 }
 
-/// How many of `records` the table already holds, or `None` when the table is not a prefix of them.
+/// How many records the table already holds, or `None` if the last one disagrees.
 ///
 /// The prefix is judged by its newest row alone: the table's `MAX(id)` is taken as the number of
 /// rows it holds (a rewrite empties the table first, so the ids are contiguous from 1) and that row
@@ -228,12 +226,11 @@ pub fn persist_stats_state(conn: &Connection, stats: &StatsState) -> Result<(), 
 /// saves are the only writer and only ever append, and the load reads the table in `id` order, so
 /// memory keeps the order the file has. A file altered in the middle by something else would not be
 /// noticed here.
-fn held_prefix<'a, T>(
+fn held_prefix<'a>(
     conn: &Connection,
     table: &str,
     subject_column: &str,
-    mut records: impl Iterator<Item = T>,
-    key: impl Fn(T) -> (&'a str, &'a str),
+    key_at: impl FnOnce(usize) -> Option<(&'a str, &'a str)>,
 ) -> Result<Option<usize>, String> {
     let newest: Option<i64> = conn
         .query_row(&format!("SELECT MAX(id) FROM {table}"), [], |row| {
@@ -244,7 +241,7 @@ fn held_prefix<'a, T>(
         return Ok(Some(0));
     };
     let held = usize::try_from(held).map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
-    let Some(last_held) = held.checked_sub(1).and_then(|index| records.nth(index)) else {
+    let Some((fixture, subject)) = held.checked_sub(1).and_then(key_at) else {
         return Ok(None);
     };
     let stored: Option<(String, String)> = conn
@@ -261,7 +258,6 @@ fn held_prefix<'a, T>(
         )
         .optional()
         .map_err(write_failed)?;
-    let (fixture, subject) = key(last_held);
     Ok(
         (stored.as_ref().map(|(f, s)| (f.as_str(), s.as_str())) == Some((fixture, subject)))
             .then_some(held),

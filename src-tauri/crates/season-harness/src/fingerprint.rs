@@ -655,7 +655,7 @@ impl StatsLog {
 impl SeasonObserver for StatsLog {
     fn on_stats_captured(&mut self, stats: &StatsState) {
         let mut players: Vec<_> = stats.player_matches().collect();
-        players.sort_unstable_by(|a, b| a.player_id.cmp(b.player_id));
+        players.sort_unstable_by_key(|record| record.player_id);
         self.captures += 1;
         self.lines.push("capture".to_string());
         for record in players {

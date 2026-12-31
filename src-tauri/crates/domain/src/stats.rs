@@ -1,11 +1,67 @@
 use crate::league::FixtureCompetition;
+use indexmap::IndexSet;
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-#[serde(default)]
+mod wire;
+
+/// Row position is part of the save format. Only the dictionaries can coalesce entries.
+#[derive(Debug, Clone, Default)]
 pub struct StatsState {
-    player_matches: Vec<PlayerMatchStatsRecord>,
-    team_matches: Vec<TeamMatchStatsRecord>,
+    ids: IndexSet<Box<str>>,
+    matches: IndexSet<MatchFacts<u32>>,
+    players: Vec<PlayerRow>,
+    teams: Vec<TeamRow>,
+}
+
+#[derive(Debug, Clone)]
+struct PlayerRow {
+    match_id: u32,
+    player_id: u32,
+    team_id: u32,
+    opponent_team_id: u32,
+    minutes_played: u8,
+    goals: u8,
+    assists: u8,
+    shots: u8,
+    shots_on_target: u8,
+    passes_completed: u8,
+    passes_attempted: u8,
+    tackles_won: u8,
+    interceptions: u8,
+    fouls_committed: u8,
+    yellow_cards: u8,
+    red_cards: u8,
+    rating: f32,
+}
+
+#[derive(Debug, Clone)]
+struct TeamRow {
+    match_id: u32,
+    team_id: u32,
+    opponent_team_id: u32,
+    possession_pct: u8,
+    shots: u16,
+    shots_on_target: u16,
+    passes_completed: u16,
+    passes_attempted: u16,
+    tackles_won: u16,
+    interceptions: u16,
+    fouls_committed: u16,
+    yellow_cards: u8,
+    red_cards: u8,
+}
+
+// A wrapped index would silently credit an unrelated player or match.
+fn number(index: usize) -> u32 {
+    assert!(u32::try_from(index).is_ok(), "history dictionary exhausted");
+    index as u32
+}
+
+// Doubling a long career's player vector can cost as much as the entire history so far.
+fn reserve_rows<T>(rows: &mut Vec<T>, additional: usize) {
+    if additional > rows.capacity() - rows.len() {
+        rows.reserve_exact(additional.max(rows.len() / 8));
+    }
 }
 
 impl StatsState {
@@ -13,33 +69,232 @@ impl StatsState {
         player_matches: Vec<PlayerMatchStatsRecord>,
         team_matches: Vec<TeamMatchStatsRecord>,
     ) -> Self {
-        Self {
-            player_matches,
-            team_matches,
+        let mut stats = Self {
+            players: Vec::with_capacity(player_matches.len()),
+            teams: Vec::with_capacity(team_matches.len()),
+            ..Self::default()
+        };
+        for record in player_matches {
+            stats.push_player(record);
         }
+        for record in team_matches {
+            stats.push_team(record);
+        }
+        stats
+    }
+
+    fn intern(&mut self, text: &str) -> u32 {
+        let index = self
+            .ids
+            .get_index_of(text)
+            .unwrap_or_else(|| self.ids.insert_full(text.into()).0);
+        number(index)
+    }
+
+    fn text(&self, id: u32) -> &str {
+        &self.ids[id as usize]
+    }
+
+    pub fn push_player(&mut self, record: PlayerMatchStatsRecord<impl AsRef<str>>) {
+        let r = record.map_text(|text| self.intern(text.as_ref()));
+        let match_id = number(self.matches.insert_full(r.facts()).0);
+        reserve_rows(&mut self.players, 1);
+        self.players.push(PlayerRow {
+            match_id,
+            player_id: r.player_id,
+            team_id: r.team_id,
+            opponent_team_id: r.opponent_team_id,
+            minutes_played: r.minutes_played,
+            goals: r.goals,
+            assists: r.assists,
+            shots: r.shots,
+            shots_on_target: r.shots_on_target,
+            passes_completed: r.passes_completed,
+            passes_attempted: r.passes_attempted,
+            tackles_won: r.tackles_won,
+            interceptions: r.interceptions,
+            fouls_committed: r.fouls_committed,
+            yellow_cards: r.yellow_cards,
+            red_cards: r.red_cards,
+            rating: r.rating,
+        });
+    }
+
+    pub fn push_team(&mut self, record: TeamMatchStatsRecord<impl AsRef<str>>) {
+        let r = record.map_text(|text| self.intern(text.as_ref()));
+        let match_id = number(self.matches.insert_full(r.facts()).0);
+        reserve_rows(&mut self.teams, 1);
+        self.teams.push(TeamRow {
+            match_id,
+            team_id: r.team_id,
+            opponent_team_id: r.opponent_team_id,
+            possession_pct: r.possession_pct,
+            shots: r.shots,
+            shots_on_target: r.shots_on_target,
+            passes_completed: r.passes_completed,
+            passes_attempted: r.passes_attempted,
+            tackles_won: r.tackles_won,
+            interceptions: r.interceptions,
+            fouls_committed: r.fouls_committed,
+            yellow_cards: r.yellow_cards,
+            red_cards: r.red_cards,
+        });
     }
 
     pub fn player_matches(&self) -> impl ExactSizeIterator<Item = PlayerMatchStatsRecord<&str>> {
-        self.player_matches
+        self.player_matches_from(0)
+    }
+
+    /// Slice before resolving names so incremental saves do no work for earlier rows.
+    pub fn player_matches_from(
+        &self,
+        start: usize,
+    ) -> impl ExactSizeIterator<Item = PlayerMatchStatsRecord<&str>> {
+        self.players
+            .get(start..)
+            .unwrap_or_default()
             .iter()
-            .map(|r| r.map_text(String::as_str))
+            .map(|row| self.player_record(row))
+    }
+
+    fn player_record(&self, row: &PlayerRow) -> PlayerMatchStatsRecord<&str> {
+        let facts = &self.matches[row.match_id as usize];
+        PlayerMatchStatsRecord {
+            fixture_id: self.text(facts.fixture_id),
+            season: facts.season,
+            matchday: facts.matchday,
+            date: self.text(facts.date),
+            competition: facts.competition.clone(),
+            player_id: self.text(row.player_id),
+            team_id: self.text(row.team_id),
+            opponent_team_id: self.text(row.opponent_team_id),
+            home_team_id: self.text(facts.home_team_id),
+            away_team_id: self.text(facts.away_team_id),
+            home_goals: facts.home_goals,
+            away_goals: facts.away_goals,
+            minutes_played: row.minutes_played,
+            goals: row.goals,
+            assists: row.assists,
+            shots: row.shots,
+            shots_on_target: row.shots_on_target,
+            passes_completed: row.passes_completed,
+            passes_attempted: row.passes_attempted,
+            tackles_won: row.tackles_won,
+            interceptions: row.interceptions,
+            fouls_committed: row.fouls_committed,
+            yellow_cards: row.yellow_cards,
+            red_cards: row.red_cards,
+            rating: row.rating,
+        }
     }
 
     pub fn team_matches(&self) -> impl ExactSizeIterator<Item = TeamMatchStatsRecord<&str>> {
-        self.team_matches.iter().map(|r| r.map_text(String::as_str))
+        self.team_matches_from(0)
     }
 
-    pub fn push_player(&mut self, record: PlayerMatchStatsRecord<&str>) {
-        self.player_matches.push(record.into_owned());
+    /// Slice before resolving names so incremental saves do no work for earlier rows.
+    pub fn team_matches_from(
+        &self,
+        start: usize,
+    ) -> impl ExactSizeIterator<Item = TeamMatchStatsRecord<&str>> {
+        self.teams
+            .get(start..)
+            .unwrap_or_default()
+            .iter()
+            .map(|row| self.team_record(row))
     }
 
-    pub fn push_team(&mut self, record: TeamMatchStatsRecord<&str>) {
-        self.team_matches.push(record.into_owned());
+    fn team_record(&self, row: &TeamRow) -> TeamMatchStatsRecord<&str> {
+        let facts = &self.matches[row.match_id as usize];
+        let (goals_for, goals_against) = orient_score(
+            row.team_id,
+            facts.away_team_id,
+            (facts.home_goals, facts.away_goals),
+        );
+        TeamMatchStatsRecord {
+            fixture_id: self.text(facts.fixture_id),
+            season: facts.season,
+            matchday: facts.matchday,
+            date: self.text(facts.date),
+            competition: facts.competition.clone(),
+            team_id: self.text(row.team_id),
+            opponent_team_id: self.text(row.opponent_team_id),
+            home_team_id: self.text(facts.home_team_id),
+            away_team_id: self.text(facts.away_team_id),
+            goals_for,
+            goals_against,
+            possession_pct: row.possession_pct,
+            shots: row.shots,
+            shots_on_target: row.shots_on_target,
+            passes_completed: row.passes_completed,
+            passes_attempted: row.passes_attempted,
+            tackles_won: row.tackles_won,
+            interceptions: row.interceptions,
+            fouls_committed: row.fouls_committed,
+            yellow_cards: row.yellow_cards,
+            red_cards: row.red_cards,
+        }
     }
 
     pub fn append(&mut self, other: StatsState) {
-        self.player_matches.extend(other.player_matches);
-        self.team_matches.extend(other.team_matches);
+        if self.players.is_empty() && self.teams.is_empty() {
+            *self = other;
+            return;
+        }
+
+        // Only translate names and matches once, even for an entire imported season.
+        let ids: Vec<_> = other
+            .ids
+            .into_iter()
+            .map(|text| number(self.ids.insert_full(text).0))
+            .collect();
+        let id = |old: u32| ids[old as usize];
+        let matches: Vec<_> = other
+            .matches
+            .into_iter()
+            .map(|facts| {
+                let remapped = MatchFacts {
+                    fixture_id: id(facts.fixture_id),
+                    date: id(facts.date),
+                    home_team_id: id(facts.home_team_id),
+                    away_team_id: id(facts.away_team_id),
+                    ..facts
+                };
+                number(self.matches.insert_full(remapped).0)
+            })
+            .collect();
+        reserve_rows(&mut self.players, other.players.len());
+        self.players
+            .extend(other.players.into_iter().map(|row| PlayerRow {
+                match_id: matches[row.match_id as usize],
+                player_id: id(row.player_id),
+                team_id: id(row.team_id),
+                opponent_team_id: id(row.opponent_team_id),
+                ..row
+            }));
+        reserve_rows(&mut self.teams, other.teams.len());
+        self.teams
+            .extend(other.teams.into_iter().map(|row| TeamRow {
+                match_id: matches[row.match_id as usize],
+                team_id: id(row.team_id),
+                opponent_team_id: id(row.opponent_team_id),
+                ..row
+            }));
+    }
+
+    /// Includes spare row slots and the text itself. Allocator rounding is platform dependent.
+    pub fn estimated_bytes(&self) -> usize {
+        // IndexSet stores a hash beside each value and a separate table of indices.
+        // Allow two words per index for control bytes and empty buckets.
+        fn set_bytes<T>(set: &IndexSet<T>) -> usize {
+            set.capacity() * (size_of::<T>() + 3 * size_of::<usize>())
+        }
+        size_of::<Self>()
+            + self.players.capacity() * size_of::<PlayerRow>()
+            + self.teams.capacity() * size_of::<TeamRow>()
+            + set_bytes(&self.ids)
+            + set_bytes(&self.matches)
+            + self.ids.iter().map(|text| text.len()).sum::<usize>()
     }
 }
 
@@ -185,13 +440,22 @@ impl TeamMatchStatsRecord<&str> {
     }
 }
 
+// Only the away club reverses the score in either direction. Old saves can name a third club.
+fn orient_score<Id: Eq>(team: Id, away: Id, goals: (u8, u8)) -> (u8, u8) {
+    if team == away {
+        (goals.1, goals.0)
+    } else {
+        goals
+    }
+}
+
 impl<Id: Copy + Eq> TeamMatchStatsRecord<Id> {
     pub fn facts(&self) -> MatchFacts<Id> {
-        let (home_goals, away_goals) = if self.team_id == self.away_team_id {
-            (self.goals_against, self.goals_for)
-        } else {
-            (self.goals_for, self.goals_against)
-        };
+        let (home_goals, away_goals) = orient_score(
+            self.team_id,
+            self.away_team_id,
+            (self.goals_for, self.goals_against),
+        );
         MatchFacts {
             fixture_id: self.fixture_id,
             season: self.season,
@@ -305,8 +569,18 @@ mod tests {
         let mut next = player();
         next.fixture_id = "earlier".into();
         next.player_id = "striker".into();
+        next.date = "2029-09-24".into();
+        next.home_team_id = "green".into();
+        next.away_team_id = "gold".into();
+        next.team_id = next.home_team_id.clone();
+        next.opponent_team_id = next.away_team_id.clone();
         let mut club = team();
         club.fixture_id = next.fixture_id.clone();
+        club.date = next.date.clone();
+        club.home_team_id = next.home_team_id.clone();
+        club.away_team_id = next.away_team_id.clone();
+        club.team_id = next.away_team_id.clone();
+        club.opponent_team_id = next.home_team_id.clone();
         club.goals_for = 6;
         let mut stats = StatsState::from_records(vec![player()], vec![team()]);
         stats.append(StatsState::from_records(
@@ -322,5 +596,99 @@ mod tests {
             stats.team_matches().collect::<Vec<_>>(),
             expected.team_matches().collect::<Vec<_>>()
         );
+    }
+
+    /// Given an old export with both lists, when imported and exported, then the bytes stay identical.
+    #[test]
+    fn both_lists_in_an_old_export_survive_import() {
+        let json = format!(r#"{{"player_matches":[{PLAYER},{PLAYER}],"team_matches":[{TEAM}]}}"#);
+        let stats: StatsState = serde_json::from_str(&json).unwrap();
+        assert_eq!(serde_json::to_string(&stats).unwrap(), json);
+    }
+
+    /// Given a match in both directions, when recorded, then all rows share the same facts and names.
+    #[test]
+    fn both_clubs_and_the_player_share_one_match() {
+        let mut home = team();
+        std::mem::swap(&mut home.team_id, &mut home.opponent_team_id);
+        std::mem::swap(&mut home.goals_for, &mut home.goals_against);
+        let stats = StatsState::from_records(vec![player()], vec![team(), home]);
+        assert_eq!(stats.matches.len(), 1);
+        assert_eq!(stats.ids.len(), 5);
+    }
+
+    /// Given a full world season, when each result is appended, then history stays below 15 MB.
+    #[test]
+    fn a_season_of_match_history_fits_in_fifteen_megabytes() {
+        // At the old 110 MB per season even a ten-season career used a gigabyte for history alone.
+        const LIMIT: usize = 15_000_000;
+        let mut stats = StatsState::default();
+        let player = player();
+        let team = team();
+        for n in 0..9_600 {
+            let fixture = format!("fixture-{n:028}");
+            let home = format!("club-{:031}", (2 * n) % 512);
+            let away = format!("club-{:031}", (2 * n + 1) % 512);
+            let date = format!("2030-{:02}-{:02}", n / 28 % 12 + 1, n % 28 + 1);
+            let mut players = Vec::new();
+            let mut teams = Vec::new();
+            for (side, opponent, scored, conceded) in [(&home, &away, 3, 1), (&away, &home, 1, 3)] {
+                teams.push(TeamMatchStatsRecord {
+                    fixture_id: fixture.clone(),
+                    date: date.clone(),
+                    home_team_id: home.clone(),
+                    away_team_id: away.clone(),
+                    team_id: side.clone(),
+                    opponent_team_id: opponent.clone(),
+                    goals_for: scored,
+                    goals_against: conceded,
+                    ..team.clone()
+                });
+                for slot in 0..11 {
+                    players.push(PlayerMatchStatsRecord {
+                        fixture_id: fixture.clone(),
+                        date: date.clone(),
+                        player_id: format!("{side}-{:02}", (slot + n / 256) % 25),
+                        home_team_id: home.clone(),
+                        away_team_id: away.clone(),
+                        team_id: side.clone(),
+                        opponent_team_id: opponent.clone(),
+                        ..player.clone()
+                    });
+                }
+            }
+            stats.append(StatsState::from_records(players, teams));
+        }
+        assert_eq!(stats.player_matches().len(), 211_200);
+        assert_eq!(stats.team_matches().len(), 19_200);
+        assert_eq!(stats.matches.len(), 9_600);
+        assert_eq!(stats.ids.len(), 9600 + 512 + 512 * 25 + 336);
+        let bytes = stats.estimated_bytes();
+        let text_bytes = (9600 + 512) * 36 + 512 * 25 * 39 + 336 * 10;
+        let minimum = 211_200 * size_of::<PlayerRow>()
+            + 19_200 * size_of::<TeamRow>()
+            + 9_600 * size_of::<MatchFacts<u32>>()
+            + text_bytes;
+        assert!(bytes >= minimum, "the estimate omits part of the history");
+        assert!(bytes < LIMIT, "{bytes} bytes for one season");
+    }
+
+    /// Given rows in both lists, when a save seeks past their ends, then neither list has a tail.
+    #[test]
+    fn a_save_longer_than_memory_has_no_matching_tail() {
+        let stats = StatsState::from_records(vec![player()], vec![team()]);
+        assert!(stats.player_matches_from(2).next().is_none());
+        assert!(stats.team_matches_from(2).next().is_none());
+    }
+
+    /// Given a positional pair of arrays accepted by the old reader, when loaded, then both records survive.
+    #[test]
+    fn positional_history_still_loads() {
+        let stats: StatsState = serde_json::from_str(&format!("[[{PLAYER}],[{TEAM}]]")).unwrap();
+        assert_eq!(
+            stats.player_matches().next().unwrap().into_owned(),
+            player()
+        );
+        assert_eq!(stats.team_matches().next().unwrap().into_owned(), team());
     }
 }

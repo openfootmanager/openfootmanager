@@ -1268,6 +1268,7 @@ name = "domain"
 version = "0.3.0"
 dependencies = [
  "chrono",
+ "indexmap 2.14.0",
  "serde",
  "serde_json",
  "ts-rs",
