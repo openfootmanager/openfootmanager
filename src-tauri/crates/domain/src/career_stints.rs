@@ -5,18 +5,15 @@
 //! is closed at every move, from what he had done by then, and the rollover credits the club he
 //! is with only what he did since he arrived.
 
-use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 
+use crate::date::Day;
 use crate::player::{CareerEntry, PlayerSeasonStats};
 
-/// The `YYYY-MM-DD` day a movement's date names, or `None` when it names none. A date written with
-/// a time is cut to its day, so every day kept here has the one format.
+/// Keep the original ten bytes of a readable movement date, even if a time follows.
 fn day_of(date: &str) -> Option<String> {
     let day = date.get(..10)?;
-    NaiveDate::parse_from_str(day, "%Y-%m-%d")
-        .ok()
-        .map(|_| day.to_string())
+    Day::parse_lenient(day).map(|_| day.to_string())
 }
 
 /// What a career row carries of a spell at a club: appearances, goals and assists, and the
@@ -441,6 +438,14 @@ mod tests {
 
     fn days(stint: &ClosedStint) -> (Option<&str>, Option<&str>) {
         (stint.from.as_deref(), stint.until.as_deref())
+    }
+
+    /// Given a readable ten-byte date with a space, when a stint closes, then it keeps the original text.
+    #[test]
+    fn a_move_keeps_the_spelling_of_its_day() {
+        let mut stints = SeasonStints::default();
+        stints.close(&stats(1, 0, 0), "a", "A", "2026- 7-01T12:00:00Z");
+        assert_eq!(stints.since.as_deref(), Some("2026- 7-01"));
     }
 
     /// Given a player who has been at his club since the season began

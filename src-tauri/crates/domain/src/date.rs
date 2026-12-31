@@ -142,7 +142,9 @@ impl Moment {
     }
 }
 
-// Step 5 removes these conversions once all callers use the game types.
+// Step 5 removes this alias and the conversions once all callers use the game types.
+pub(crate) type LegacyDay = NaiveDate;
+
 impl From<NaiveDate> for Day {
     fn from(day: NaiveDate) -> Self {
         Self(day)
