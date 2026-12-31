@@ -4,6 +4,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::season::BoardPreview;
 use crate::tool_results;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -80,6 +81,24 @@ impl fmt::Display for GameCreated {
                 "Use `game_select_team` only to choose your first club. If you have managed before, \
                  use `jobs_available` and `jobs_apply`."
             ),
+        }
+    }
+}
+
+/// What the board of a club would ask if you began the career there with `game_select_team`.
+/// `board_preview` is `None` when it would set no target.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TeamPreview {
+    pub team_id: String,
+    pub board_preview: Option<BoardPreview>,
+}
+
+impl fmt::Display for TeamPreview {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "## Board Preview: {}\n\n", self.team_id)?;
+        match &self.board_preview {
+            Some(preview) => write!(f, "The board would ask: {preview}."),
+            None => write!(f, "The board would set you no target."),
         }
     }
 }
@@ -204,6 +223,7 @@ tool_results!(
     SaveList,
     GameSaved,
     GameCreated,
+    TeamPreview,
     TeamSelected,
     SaveLoaded,
     ReturnedToMenu,

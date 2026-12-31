@@ -85,6 +85,7 @@ impl McpMode {
             Self::Sandbox => &[],
             Self::Competition => &[
                 "game_new",
+                "game_preview_team",
                 "game_select_team",
                 "game_export_world",
                 "game_exit",
@@ -428,13 +429,14 @@ mod tests {
     }
 
     /// Given competition mode, when the mode restrictions are collected,
-    /// then the five setup tools, the two state dumps and the match report are hidden.
+    /// then the six setup tools, the two state dumps and the match report are hidden.
     #[test]
     fn competition_hides_the_setup_tools_and_the_state_dumps() {
         assert_eq!(
             McpMode::Competition.disabled_tools(),
             [
                 "game_new",
+                "game_preview_team",
                 "game_select_team",
                 "game_export_world",
                 "game_exit",

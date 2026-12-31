@@ -2,7 +2,7 @@
 
 use mcp_results::game::{
     GameCreated, GameSaved, ReturnedToMenu, SaveDeleted, SaveList, SaveLoaded, SaveSummary,
-    TeamSelected, WorldDatabase, WorldDatabases, WorldExported,
+    TeamPreview, TeamSelected, WorldDatabase, WorldDatabases, WorldExported,
 };
 use ofm_core::career_stage::{career_stage, CareerStage};
 
@@ -108,6 +108,25 @@ fn check_club_choice(game: &ofm_core::game::Game, team_id: &str) -> Result<(), S
         return Err("be.error.teamNotFound".to_string());
     }
     Ok(())
+}
+
+/// What the club's board would ask of the agent if the career began there: what
+/// `season_board_expectation` then reads. Refused as `game_select_team` refuses the choice.
+pub fn game_preview_team<R: tauri::Runtime>(
+    ctx: Arc<McpContext<R>>,
+    team_id: String,
+) -> Result<TeamPreview, String> {
+    ctx.state_manager
+        .get_game(|game| check_club_choice(game, &team_id))
+        .ok_or_else(|| "be.error.noActiveGameSession".to_string())??;
+    let preview = crate::commands::board_preview::get_career_start_board_preview_internal(
+        &ctx.state_manager,
+        &team_id,
+    )?;
+    Ok(TeamPreview {
+        team_id,
+        board_preview: preview.map(super::season::board_preview_result),
+    })
 }
 
 pub fn game_select_team<R: tauri::Runtime>(
@@ -634,6 +653,73 @@ mod tests {
             .len()
     }
 
+    /// Given a career whose manager has not chosen a club
+    /// When an agent reads what a club's board would ask, then takes the club
+    /// Then nothing had changed before the choice, and the board asks the place, points, matches
+    ///      and wins the preview named
+    #[test]
+    fn a_club_preview_is_what_the_board_then_asks() {
+        use crate::commands::board_preview::tests::world_before_a_career;
+        let app = McpTestApp::with_game(world_before_a_career());
+        let club = app.game().teams[0].id.clone();
+
+        let preview = game_preview_team(Arc::clone(&app.ctx), club.clone())
+            .expect("a club to choose")
+            .board_preview
+            .expect("its board would set a target");
+
+        assert_eq!(app.game().manager.team_id, None);
+        assert_eq!(app.changes_announced(), 0);
+        game_select_team(Arc::clone(&app.ctx), club).expect("the club is taken");
+        let asked = crate::commands::slices::get_board_expectation_internal(&app.ctx.state_manager)
+            .expect("a game is loaded")
+            .expect("the board has set a mandate");
+        assert_eq!(
+            (
+                preview.position_target,
+                preview.points_floor,
+                preview.games,
+                preview.expected_wins
+            ),
+            (
+                asked.position_target,
+                asked.points_floor,
+                asked.games,
+                asked.expected_wins
+            )
+        );
+    }
+
+    /// Given no game, a manager who has a club, or a club that does not exist
+    /// When an agent reads what the club's board would ask
+    /// Then it is refused for the reason the choice itself would be
+    #[test]
+    fn a_club_preview_is_refused_as_the_choice_is() {
+        let mut managed = make_bootstrap_test_game();
+        managed.manager.hire("team1".to_string());
+        for (app, club, reason) in [
+            (
+                McpTestApp::new(StateManager::new()),
+                "team1",
+                "be.error.noActiveGameSession",
+            ),
+            (
+                McpTestApp::with_game(managed),
+                "team2",
+                "be.error.mcp.teamAlreadyAssigned",
+            ),
+            (
+                app_choosing_a_club(None),
+                "nowhere",
+                "be.error.teamNotFound",
+            ),
+        ] {
+            let refused = game_preview_team(Arc::clone(&app.ctx), club.to_string());
+
+            assert_eq!(refused.err().as_deref(), Some(reason));
+        }
+    }
+
     fn career_snapshot(app: &McpTestApp) -> serde_json::Value {
         serde_json::json!({
             "game": ofm_core::wire::truthful_value(&app.game()).expect("the full game"),
@@ -659,7 +745,7 @@ mod tests {
         assert!(game.manager.career_history[0].end_date.is_some());
     }
 
-    fn assert_job_advice(refused: Result<TeamSelected, String>) {
+    fn assert_job_advice<T: std::fmt::Debug>(refused: Result<T, String>) {
         let error = refused.expect_err("a second club choice");
         assert!(error.contains("jobs_available"), "{error}");
         assert!(error.contains("jobs_apply"), "{error}");
@@ -686,6 +772,22 @@ mod tests {
         assert_job_advice(refused);
         assert_eq!(app.game().manager_of_club("team2").unwrap().id, incumbent);
         assert_eq!(career_snapshot(&app), before);
+    }
+
+    /// Given a manager who was sacked, so the first club is behind them
+    /// When an agent reads what another club's board would ask if the career began there
+    /// Then it is refused with the advice on applying that the choice itself gives
+    #[test]
+    fn a_sacked_manager_cannot_preview_a_first_club() {
+        let mut game = make_bootstrap_test_game();
+        sack_manager(&mut game, 0);
+        let app = McpTestApp::with_game(game);
+
+        let preview = game_preview_team(Arc::clone(&app.ctx), "team2".into());
+        let choice = game_select_team(Arc::clone(&app.ctx), "team2".into());
+
+        assert_eq!(preview.as_ref().err(), choice.as_ref().err());
+        assert_job_advice(preview);
     }
 
     /// Given a sacked manager and a vacant club willing to hire them

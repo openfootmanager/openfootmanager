@@ -130,6 +130,60 @@ impl fmt::Display for SeasonAwards {
     }
 }
 
+/// What a club's board would ask of you if you took the club today: exactly the target you would
+/// then be given. Meeting the place or the points is enough.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BoardPreview {
+    pub competition: String,
+    pub season: u32,
+    /// `full_edition`, or `matches_left` for a club whose league season is under way (points only).
+    pub scope: String,
+    /// The highest place that meets the target; `None` when only points do.
+    pub position_target: Option<u32>,
+    /// The league points that meet the target, whatever the table says.
+    pub points_floor: u32,
+    /// The league matches the target covers.
+    pub games: u32,
+    /// The league wins the board hopes for; it never judges you on them.
+    pub expected_wins: u32,
+    /// The share of the wage budget wages must stay within, in percent: asked apart from the target.
+    pub wage_budget_percent: Option<u32>,
+    /// The club's Club OVR rank in the edition, 1 the strongest, when the board forecast it.
+    pub ovr_rank: Option<u32>,
+}
+
+impl fmt::Display for BoardPreview {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Some(place) = self.position_target {
+            write!(f, "place {place} or better, or ")?;
+        }
+        let left = if self.scope == "matches_left" {
+            " left"
+        } else {
+            ""
+        };
+        write!(
+            f,
+            "{} points from the {} matches{left} ({} {})",
+            self.points_floor, self.games, self.competition, self.season
+        )?;
+        if let Some(percent) = self.wage_budget_percent {
+            write!(f, "; wages at or below {percent}% of the wage budget")?;
+        }
+        if self.expected_wins > 0 {
+            write!(
+                f,
+                "; hoped for, not judged: {} league wins",
+                self.expected_wins
+            )?;
+        }
+        if let Some(rank) = self.ovr_rank {
+            write!(f, "; Club OVR rank {rank}")?;
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct JobOpening {
     pub team_id: String,
@@ -137,6 +191,9 @@ pub struct JobOpening {
     pub city: String,
     pub reputation: u32,
     pub last_league_position: Option<u32>,
+    /// What the board would ask of you; `None` when it would set no target.
+    #[serde(default)]
+    pub board_preview: Option<BoardPreview>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -171,6 +228,15 @@ impl fmt::Display for AvailableJobs {
                 job.reputation,
                 position
             )?;
+        }
+        for job in &self.jobs {
+            if let Some(preview) = &job.board_preview {
+                write!(
+                    f,
+                    "\nThe board of {} would ask: {preview}.\n",
+                    job.team_name
+                )?;
+            }
         }
         Ok(())
     }

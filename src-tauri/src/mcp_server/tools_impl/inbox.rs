@@ -5,13 +5,17 @@ use mcp_results::inbox::{
     InboxActionOption, InboxMessage, InboxMessages, MessageDeleted, MessageMarkedRead,
     OldMessagesCleared,
 };
+use mcp_results::season::BoardPreview;
 
 use crate::mcp_server::backend_text;
 use crate::mcp_server::context::McpContext;
 use crate::mcp_server::tools_impl::helpers::require_game;
+use crate::mcp_server::tools_impl::season::job_board_preview;
 use ofm_core::game::Game;
 use ofm_core::inbox_archive::{ArchiveCursor, ArchivedMessagesPage};
-use ofm_core::state::Career;
+use ofm_core::state::{Career, StateManager};
+use std::collections::hash_map::Entry;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 /// Archive messages per page when the agent does not say.
@@ -24,12 +28,48 @@ pub fn inbox_get_messages(
     category: Option<String>,
     unread_only: Option<bool>,
 ) -> Result<InboxMessages, String> {
-    let game = require_game(&ctx.state_manager)?;
-    Ok(inbox_messages_result(
-        &game,
-        category.as_deref(),
-        unread_only,
-    ))
+    inbox_for_state(&ctx.state_manager, category.as_deref(), unread_only)
+}
+
+fn inbox_for_state(
+    state: &StateManager,
+    category: Option<&str>,
+    unread_only: Option<bool>,
+) -> Result<InboxMessages, String> {
+    let game = require_game(state)?;
+    let mut inbox = inbox_messages_result(&game, category, unread_only);
+    add_board_previews(state, &game, &mut inbox)?;
+    Ok(inbox)
+}
+
+/// Puts on each job offer still to be answered what that club's board would ask, as the inbox
+/// screen shows it above the reply. Worked out once for a club that wrote more than once.
+fn add_board_previews(
+    state: &StateManager,
+    game: &Game,
+    inbox: &mut InboxMessages,
+) -> Result<(), String> {
+    let mut by_club: HashMap<&str, Option<BoardPreview>> = HashMap::new();
+    let open_offers = inbox.messages.iter_mut().filter(|message| {
+        ofm_core::job_offers::is_job_offer_id(&message.id)
+            && message.actions.iter().any(|action| !action.resolved)
+    });
+    for offer in open_offers {
+        let club = game
+            .messages
+            .iter()
+            .find(|message| message.id == offer.id)
+            .and_then(|message| message.context.team_id.as_deref());
+        let Some(club) = club else {
+            continue;
+        };
+        let preview = match by_club.entry(club) {
+            Entry::Occupied(known) => known.into_mut(),
+            Entry::Vacant(first) => first.insert(job_board_preview(state, club)?),
+        };
+        offer.board_preview = preview.clone();
+    }
+    Ok(())
 }
 
 /// The inbox as the player sees it, in words: the subject, body and sender are the English text
@@ -90,6 +130,7 @@ fn inbox_message_result(
             })
             .collect(),
         details: text.details,
+        board_preview: None,
     }
 }
 
@@ -251,7 +292,6 @@ mod tests {
     use domain::manager::Manager;
     use domain::message::{ActionOption, ActionType, InboxMessage, MessageAction};
     use ofm_core::clock::GameClock;
-    use std::collections::HashMap;
 
     fn game_with(messages: Vec<InboxMessage>) -> Game {
         let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap());
@@ -359,6 +399,57 @@ mod tests {
         assert!(archive.messages[0]
             .body
             .contains("in the Emerald League 2030 in Season 2030"));
+    }
+
+    /// Given a job offer still to be answered
+    /// When the agent reads the inbox, declines the offer and reads it again
+    /// Then the open offer carries what the club's board would ask, and the text says it; the
+    ///      answered one carries nothing, and no other message ever does
+    #[test]
+    fn an_open_job_offer_carries_what_the_board_would_ask() {
+        use crate::commands::board_preview::tests::{
+            career_with_a_vacant_club, offer_id, offered_a_job,
+        };
+        let (game, club) = career_with_a_vacant_club();
+        let state = StateManager::new();
+        state.set_game(offered_a_job(game, &club));
+        let offer = offer_id(&club);
+        let previews = |inbox: &InboxMessages| -> Vec<(String, BoardPreview)> {
+            inbox
+                .messages
+                .iter()
+                .filter_map(|m| Some((m.id.clone(), m.board_preview.clone()?)))
+                .collect()
+        };
+
+        let open = inbox_for_state(&state, None, None).expect("a game is loaded");
+
+        let asked = job_board_preview(&state, &club)
+            .expect("a game is loaded")
+            .expect("its board would set a target");
+        assert_eq!(previews(&open), [(offer.clone(), asked.clone())]);
+        // The text lists the first twenty messages; this one alone is enough to read.
+        let alone = InboxMessages {
+            messages: open
+                .messages
+                .into_iter()
+                .filter(|message| message.id == offer)
+                .collect(),
+        };
+        assert!(alone
+            .to_string()
+            .contains(&format!("The board would ask: {asked}.")));
+
+        crate::commands::messages::resolve_message_action_internal(
+            &state,
+            Career::Active,
+            &offer,
+            &format!("action-{offer}"),
+            Some("decline"),
+        )
+        .expect("the offer is declined");
+        let answered = inbox_for_state(&state, None, None).expect("a game is loaded");
+        assert!(previews(&answered).is_empty());
     }
 
     /// Given the messages the game writes with keys and params (the board's season objectives,

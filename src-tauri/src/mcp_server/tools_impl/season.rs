@@ -1,7 +1,7 @@
 //! MCP tool implementations: season
 
 use mcp_results::season::{
-    AvailableJobs, AwardWinner, BoardExpectation, BoardMandate, JobApplication,
+    AvailableJobs, AwardWinner, BoardExpectation, BoardMandate, BoardPreview, JobApplication,
     JobApplicationOutcome, JobOpening, SeasonAdvanced, SeasonAwards, SeasonStatus,
 };
 use ofm_core::board_view::{BoardExpectationView, MandateScope};
@@ -112,11 +112,7 @@ fn board_expectation_result(view: Option<BoardExpectationView>) -> BoardExpectat
             competition: view.competition_name,
             season: view.season,
             in_play: view.in_play,
-            scope: match view.scope {
-                MandateScope::FullEdition => "full_edition",
-                MandateScope::MatchesLeft => "matches_left",
-            }
-            .to_string(),
+            scope: scope_name(view.scope).to_string(),
             position_target: view.position_target,
             points_floor: view.points_floor,
             requested_points: view.requested_points,
@@ -143,6 +139,40 @@ fn board_expectation_result(view: Option<BoardExpectationView>) -> BoardExpectat
             .to_string(),
         }),
     }
+}
+
+fn scope_name(scope: MandateScope) -> &'static str {
+    match scope {
+        MandateScope::FullEdition => "full_edition",
+        MandateScope::MatchesLeft => "matches_left",
+    }
+}
+
+/// The screens' preview of a club's board (`ofm_core::board_preview`), as the job, inbox and
+/// club-choice tools word it to an agent.
+pub(crate) fn board_preview_result(preview: ofm_core::board_preview::BoardPreview) -> BoardPreview {
+    let asked = preview.expectation;
+    BoardPreview {
+        competition: asked.competition_name,
+        season: asked.season,
+        scope: scope_name(asked.scope).to_string(),
+        position_target: asked.position_target,
+        points_floor: asked.points_floor,
+        games: asked.games,
+        expected_wins: asked.expected_wins,
+        wage_budget_percent: preview.wage_budget_percent,
+        ovr_rank: asked.basis.map(|basis| basis.ovr_rank),
+    }
+}
+
+/// What the board of `team_id` would ask if the agent took the job there today, read through the
+/// command's own adapter.
+pub(crate) fn job_board_preview(
+    state: &StateManager,
+    team_id: &str,
+) -> Result<Option<BoardPreview>, String> {
+    let preview = crate::commands::board_preview::get_job_board_preview_internal(state, team_id)?;
+    Ok(preview.map(board_preview_result))
 }
 
 // ─── season_get_awards ──────────────────────────────────────────────────────
@@ -287,21 +317,25 @@ fn no_league_awards(game: &Game, competition_id: &str, season: u32) -> String {
 // ─── jobs_available ─────────────────────────────────────────────────────────
 
 pub fn jobs_available(ctx: Arc<McpContext>) -> Result<AvailableJobs, String> {
-    let game = require_game(&ctx.state_manager)?;
-    let jobs = ofm_core::job_offers::get_available_jobs(&game);
+    available_jobs_for_state(&ctx.state_manager)
+}
 
-    Ok(AvailableJobs {
-        jobs: jobs
-            .into_iter()
-            .map(|job| JobOpening {
+fn available_jobs_for_state(state: &StateManager) -> Result<AvailableJobs, String> {
+    let game = require_game(state)?;
+    let jobs = ofm_core::job_offers::get_available_jobs(&game)
+        .into_iter()
+        .map(|job| -> Result<JobOpening, String> {
+            Ok(JobOpening {
+                board_preview: job_board_preview(state, &job.team_id)?,
                 team_id: job.team_id,
                 team_name: job.team_name,
                 city: job.city,
                 reputation: job.reputation,
                 last_league_position: job.last_league_position,
             })
-            .collect(),
-    })
+        })
+        .collect::<Result<_, _>>()?;
+    Ok(AvailableJobs { jobs })
 }
 
 // ─── jobs_apply ──────────────────────────────────────────────────────────────
@@ -341,8 +375,8 @@ pub fn jobs_apply<R: tauri::Runtime>(
 #[cfg(test)]
 mod tests {
     use super::{
-        award_team_label, board_expectation_result, jobs_apply, league_awards_for_state,
-        season_advance_for_state, season_status,
+        available_jobs_for_state, award_team_label, board_expectation_result, jobs_apply,
+        league_awards_for_state, season_advance_for_state, season_status,
     };
     use crate::commands::season::{advance_to_next_season_internal, tests::completed_checkpoint};
     use crate::mcp_server::tools_impl::testkit::McpTestApp;
@@ -421,6 +455,49 @@ mod tests {
     #[test]
     fn the_agent_reads_no_target_without_a_board_view() {
         assert_eq!(board_expectation_result(None).mandate, None);
+    }
+
+    /// Given a job open at a club whose board has set its mandate, and one at a club in no league
+    /// When the agent lists the jobs
+    /// Then the first carries what its board would ask, as the screens' preview has it, and the
+    ///      text says it; the second carries none
+    #[test]
+    fn a_listed_job_carries_what_its_board_would_ask() {
+        use crate::commands::board_preview::{
+            get_job_board_preview_internal, tests::career_with_a_vacant_club,
+        };
+        let (mut game, vacant) = career_with_a_vacant_club();
+        let mut no_league = game.teams[1].clone();
+        no_league.id = "no-league".into();
+        no_league.name = "No League FC".into();
+        game.teams.push(no_league);
+        let state = StateManager::new();
+        state.set_game(game);
+        let screens = get_job_board_preview_internal(&state, &vacant)
+            .expect("a game is loaded")
+            .expect("the club has a mandate");
+
+        let listed = available_jobs_for_state(&state).expect("a game is loaded");
+
+        let opening = |club: &str| {
+            listed
+                .jobs
+                .iter()
+                .find(|job| job.team_id == club)
+                .unwrap_or_else(|| panic!("{club} has a job open"))
+        };
+        let asked = opening(&vacant)
+            .board_preview
+            .as_ref()
+            .expect("its board would set a target");
+        assert_eq!(asked.scope, "full_edition");
+        assert_eq!(asked.position_target, screens.expectation.position_target);
+        assert_eq!(asked.points_floor, screens.expectation.points_floor);
+        assert_eq!(asked.games, screens.expectation.games);
+        assert_eq!(asked.expected_wins, screens.expectation.expected_wins);
+        assert_eq!(asked.wage_budget_percent, screens.wage_budget_percent);
+        assert!(listed.to_string().contains(&format!("would ask: {asked}.")));
+        assert_eq!(opening("no-league").board_preview, None);
     }
 
     /// Given an award won by a player at no club (no team name stored)

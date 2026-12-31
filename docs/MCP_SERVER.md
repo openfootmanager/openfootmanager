@@ -78,6 +78,7 @@ In competition mode, the following tools are **completely omitted** from registr
 
 - `game_new` — agents cannot create new games
 - `game_select_team` — team is pre-assigned via `--mcp-auto-start`
+- `game_preview_team` — it answers for the club choice above, which a competition agent does not have; what a job's board would ask is on the job itself, in `jobs_available` and `inbox_get_messages`
 - `game_load_save` — agents cannot load arbitrary saves
 - `game_exit` — agents cannot quit to menu
 - `game_export_world` — agents cannot export the world
@@ -102,7 +103,7 @@ in `docs/ARCHITECTURE.md`.
 
 ## Tool Reference
 
-95 tools are available across 15 categories. Use the built-in `help_list_categories` and `help_find_tool` tools to discover tools at runtime.
+96 tools are available across 15 categories. Use the built-in `help_list_categories` and `help_find_tool` tools to discover tools at runtime.
 
 > **Adding a new tool?** Follow the checklist in `src-tauri/src/mcp_server/tools.rs` at `tool_catalog()` — register the route, add to the catalog, add the implementation, emit `game-state-changed` if it mutates state, update competition-mode disabled list if needed, and update this document.
 
@@ -199,7 +200,7 @@ The `initialize` result's `serverInfo.version` is the package version plus the s
 
 | Tool | Description |
 |------|-------------|
-| `inbox_get_messages` | List messages with optional category and read-status filters: subject, body and sender in English, and each message's actions with the action and option ids `inbox_resolve_action` takes |
+| `inbox_get_messages` | List messages with optional category and read-status filters: subject, body and sender in English, and each message's actions with the action and option ids `inbox_resolve_action` takes. A job offer still to be answered has a `board_preview`: what that club's board would ask of the agent (see `jobs_available`) |
 | `inbox_get_archived` | Read mail older than 180 days, newest first, a page at a time (`before_date`/`before_id` continue) |
 | `inbox_mark_read` | Mark a message as read |
 | `inbox_mark_all_read` | Mark all messages as read |
@@ -240,13 +241,14 @@ The `initialize` result's `serverInfo.version` is the package version plus the s
 | `season_get_league_awards` | The winners recorded for one league's finished season, by `competition_id` and `season`. When that league has none, the error lists the leagues that have awards that season, or the seasons that have any |
 | `season_board_expectation` | The board's target for the agent's league season (a place or a points total, or points only for the matches left after a mid-season takeover), the club's place and points, the off-course guard's own reading of the judged matches (points earned, expected at kick-off, the fewest that count as on course, on course or not, and "not judged" before the first judged match), the club's Club OVR rank in the edition, and what the board blames for any fall since it was last satisfied (`results`, `finances` or `both`). The same projection as `get_board_expectation` (`ofm_core::board_view`). |
 
-### Game Lifecycle (10 tools)
+### Game Lifecycle (11 tools)
 
 Most of these are **disabled in competition mode** — agents use `--mcp-auto-start` instead.
 
 | Tool | Description |
 |------|-------------|
 | `game_new` | Create a manager and load a world from `world_source` or generate a compact one with an optional `seed`, `start_year` and `start_phase` (`seasonStart` or `midSeason`). Set `team_id` to start and save at a club. Omit it to choose a new manager's first club later with `game_select_team`. If the world's own manager has had a club and is out of work, the career is saved at once and the next club comes through `jobs_apply`. |
+| `game_preview_team` | What a club's board would ask if the career began there, before `game_select_team`: exactly the target `season_board_expectation` then reads (`ofm_core::board_preview`, the career start on a copy of the game, with the matches it missed counted and not played). `board_preview` is null when it would set none, or when a cup round drawn among those matches could still change how many league matches are left. Refused as the choice itself is: for a manager who has or has had a club, or for an unknown club |
 | `game_select_team` | Choose the first club of a career and save the game. Finish any open match with `match_finish` first. After a sacking or resignation, you need a job offer or a successful application, even for a vacant club. Use `jobs_available` to find openings and `jobs_apply` to apply. |
 | `game_load_save` | Load an existing save |
 | `game_save` | Persist the current game |
@@ -284,7 +286,7 @@ scheduled date to start. An open match still blocks a second start until
 
 | Tool | Description |
 |------|-------------|
-| `jobs_available` | List current job openings. Employed managers only see clubs that are a step up in reputation. |
+| `jobs_available` | List current job openings. Employed managers only see clubs that are a step up in reputation. Each has a `board_preview`: exactly the target the agent would be given by taking the job today (`scope`, `position_target`, `points_floor` over `games`, or points alone for the matches left of a season under way), the wage budget asked apart from it, the wins hoped for but not judged, and the squad's Club OVR rank in that league. Null when the board would set none. It names none of the club's finances, so it is the same in competition mode. The screens' own preview (`get_job_board_preview`, `ofm_core::board_preview`) |
 | `jobs_apply` | Apply for a job (result: Hired / Rejected / InvalidTeam / AlreadyEmployed / SameTeam / NotBetterClub). Employed managers can switch to better clubs. Finish any open match before applying. |
 
 > To **change clubs**, use `jobs_available` to find openings and `jobs_apply` to apply. If a club sends you an offer, answer it with `inbox_resolve_action`. Employed managers can move to bigger clubs. When you move, your old club becomes vacant and your career history records the end of one job and the start of the next.

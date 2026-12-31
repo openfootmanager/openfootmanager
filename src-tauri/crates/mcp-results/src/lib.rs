@@ -184,6 +184,96 @@ mod tests {
         round_trips(none);
     }
 
+    fn board_preview(position_target: Option<u32>) -> season::BoardPreview {
+        season::BoardPreview {
+            competition: "Premier Division".to_string(),
+            season: 2026,
+            scope: if position_target.is_some() {
+                "full_edition"
+            } else {
+                "matches_left"
+            }
+            .to_string(),
+            position_target,
+            points_floor: 48,
+            games: 38,
+            expected_wins: 13,
+            wage_budget_percent: Some(100),
+            ovr_rank: Some(9),
+        }
+    }
+
+    /// Given a club whose board would ask for a season, and one it would ask for the matches left
+    /// When each preview is read as text
+    /// Then the first names the place or the points, the second points alone from the matches left,
+    ///      and both set the wage budget apart and say the wins are not judged
+    #[test]
+    fn a_board_preview_reads_as_one_target_with_the_rest_apart() {
+        let rest = "; wages at or below 100% of the wage budget; \
+                    hoped for, not judged: 13 league wins; Club OVR rank 9";
+
+        assert_eq!(
+            board_preview(Some(8)).to_string(),
+            format!(
+                "place 8 or better, or 48 points from the 38 matches (Premier Division 2026){rest}"
+            )
+        );
+        assert_eq!(
+            board_preview(None).to_string(),
+            format!("48 points from the 38 matches left (Premier Division 2026){rest}")
+        );
+    }
+
+    /// Given jobs with and without a preview, and a club's preview at the start of a career
+    /// When they are rendered and sent
+    /// Then the text gives the board's request only where there is one, a client reads both back,
+    ///      and one from a server that sends no preview reads as none
+    #[test]
+    fn board_previews_travel_with_jobs_and_clubs() {
+        let job = |name: &str, board_preview| season::JobOpening {
+            team_id: name.to_lowercase(),
+            team_name: name.to_string(),
+            city: "Town".to_string(),
+            reputation: 500,
+            last_league_position: None,
+            board_preview,
+        };
+        let jobs = season::AvailableJobs {
+            jobs: vec![
+                job("Reds", Some(board_preview(Some(8)))),
+                job("Blues", None),
+            ],
+        };
+
+        let text = jobs.to_string();
+
+        assert!(
+            text.contains("The board of Reds would ask: place 8"),
+            "{text}"
+        );
+        assert!(!text.contains("The board of Blues"), "{text}");
+        let mut older = serde_json::to_value(&jobs).unwrap();
+        older["jobs"][1]
+            .as_object_mut()
+            .unwrap()
+            .remove("board_preview");
+        assert_eq!(
+            serde_json::from_value::<season::AvailableJobs>(older).unwrap(),
+            jobs
+        );
+        round_trips(jobs);
+        round_trips(game::TeamPreview {
+            team_id: "reds".to_string(),
+            board_preview: Some(board_preview(None)),
+        });
+        let none = game::TeamPreview {
+            team_id: "blues".to_string(),
+            board_preview: None,
+        };
+        assert!(none.to_string().contains("no target"));
+        round_trips(none);
+    }
+
     /// Given results with no fields
     /// When they are serialized
     /// Then they are still objects, because structuredContent must be one.
@@ -288,6 +378,7 @@ mod tests {
                     date: "2026-08-01".to_string(),
                     actions: Vec::new(),
                     details: Default::default(),
+                    board_preview: None,
                 })
                 .collect(),
         };
