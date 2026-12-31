@@ -1,0 +1,127 @@
+//! What a bid's preview tells of the wage a player would ask: exact for one the club knows, a range
+//! for a stranger.
+
+use super::*;
+use ofm_core::game::ScoutedPlayer;
+use ofm_core::transfers::TransferBidFinancialProjection;
+
+const FEE: u64 = 1_000_000;
+
+/// A bid target of 26 rated `ovr` at a club the manager does not know. Rated 65 he is worth
+/// 2,535,000, between 2,000,000 and 3,000,000; he asks 13,500 and the asks at those two are 10,500
+/// and 15,500.
+fn stranger_rated(ovr: u8) -> Game {
+    let mut player = make_player("target");
+    player.ovr = ovr;
+    let mut game = make_game_with_player(player, vec![], 50_000_000, 50_000_000);
+    game.teams[0].reputation = 50;
+    game
+}
+
+fn scout_the_target(game: &mut Game) {
+    game.scouted_players.push(ScoutedPlayer {
+        player_id: "target".to_string(),
+        scouted_on: "2026-07-20".to_string(),
+        attributes: default_attrs(),
+        potential: None,
+        scout_name: None,
+    });
+}
+
+fn preview(game: &Game) -> TransferBidFinancialProjection {
+    project_transfer_bid_financial_impact(game, "target", FEE).expect("a preview")
+}
+
+/// Given a stranger who would ask 13,500, at a club with a wage budget of 200,000
+/// When a bid for him is previewed
+/// Then his ask is 10,500 to 15,500, and the bill after the bid and its share of the budget are the
+///      ranges those two make: subtracting the bill before gives the same range and never the 13,500
+#[test]
+fn a_strangers_bid_preview_gives_only_ranges_of_his_ask() {
+    let mut game = stranger_rated(65);
+    game.teams[0].wage_budget = 200_000;
+
+    let shown = preview(&game);
+
+    let before = shown.current_weekly_wage_spend;
+    assert_eq!(
+        (
+            shown.incoming_player_weekly_wage,
+            shown.incoming_player_weekly_wage_to
+        ),
+        (10_500, Some(15_500))
+    );
+    assert_eq!(
+        (
+            shown.projected_weekly_wage_spend - before,
+            shown.projected_weekly_wage_spend_to.map(|to| to - before)
+        ),
+        (10_500, Some(15_500))
+    );
+    assert_eq!(shown.annual_wage_bill_after - before, 10_500);
+    let share = |wage: i64| (((before + wage) as f64 / 200_000.0) * 100.0).round() as i64;
+    assert_eq!(
+        (
+            shown.projected_wage_budget_usage_pct,
+            shown.projected_wage_budget_usage_pct_to
+        ),
+        (share(10_500), Some(share(15_500)))
+    );
+}
+
+/// Given strangers of 26 rated 60 and 70, both worth between 2,000,000 and 3,000,000
+/// When a bid for each is previewed
+/// Then the two previews are the same: nothing in them tells the ratings apart
+#[test]
+fn a_bid_preview_does_not_tell_two_strangers_in_one_range_apart() {
+    assert_eq!(preview(&stranger_rated(60)), preview(&stranger_rated(70)));
+}
+
+/// Given the stranger who would ask 13,500, and a current scout report on him
+/// When a bid for him is previewed
+/// Then his ask is exactly 13,500 and no figure is a range
+#[test]
+fn a_scouted_targets_bid_preview_is_exact() {
+    let mut game = stranger_rated(65);
+    scout_the_target(&mut game);
+
+    let shown = preview(&game);
+
+    assert_eq!(shown.incoming_player_weekly_wage, 13_500);
+    assert_eq!(
+        shown.projected_weekly_wage_spend - shown.current_weekly_wage_spend,
+        13_500
+    );
+    assert_eq!(
+        (
+            shown.incoming_player_weekly_wage_to,
+            shown.projected_weekly_wage_spend_to,
+            shown.projected_wage_budget_usage_pct_to
+        ),
+        (None, None, None)
+    );
+}
+
+/// Given a club with no wage bill, whose board stops at 110% of the budget, and a stranger who would
+///       ask between 10,500 and 15,500
+/// When a bid for him is previewed on budgets of 9,000, 12,000 and 20,000
+/// Then the refusal is certain on the first, where even the foot is too much, only possible on the
+///      second, where the top is, and ruled out on the third
+#[test]
+fn the_boards_refusal_of_a_stranger_is_certain_only_from_the_foot_of_his_range() {
+    let verdict_on = |budget| {
+        let mut game = stranger_rated(65);
+        game.teams[0].wage_budget = budget;
+        let shown = preview(&game);
+        assert_eq!(shown.current_weekly_wage_spend, 0);
+        (
+            shown.blocked_by_wage_policy,
+            shown.may_be_blocked_by_wage_policy,
+        )
+    };
+
+    assert_eq!(
+        [verdict_on(9_000), verdict_on(12_000), verdict_on(20_000)],
+        [(true, false), (false, true), (false, false)]
+    );
+}

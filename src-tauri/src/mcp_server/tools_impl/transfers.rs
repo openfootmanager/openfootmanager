@@ -9,9 +9,11 @@ use crate::mcp_server::context::McpContext;
 use crate::mcp_server::tools_impl::helpers::{
     age_from_dob, format_position, require_game, serde_label,
 };
+use ofm_core::contracts::RenewalFinancialProjection;
 use ofm_core::game::Game;
 use ofm_core::player_knowledge::{
-    passes_wage_filter, player_knowledge, KnowledgeView, PlayerKnowledge, VisibleWage,
+    passes_wage_filter, player_knowledge, KnowledgeView, PlayerKnowledge, VisibleExpectedWage,
+    VisibleWage,
 };
 use ofm_core::state::Career;
 use ofm_core::transfers::TransferBidFinancialProjection;
@@ -176,16 +178,14 @@ fn suggested_fee_the_club_may_see(
     }
 }
 
-/// The preview with its wage-derived figures only when the club may see the exact wage; the
-/// difference between the wage bill before and after, and the board's verdict on it, are the
-/// player's wage by another name.
+/// The preview as the agent reads it. Every figure the player's ask moves is already a range in the
+/// projection when the club does not know him; `wage` is what the club may see of the wage he has now.
 fn bid_preview_of(
     player_name: String,
     fee: u64,
     p: &TransferBidFinancialProjection,
     wage: &VisibleWage,
 ) -> BidPreview {
-    let exact = matches!(wage, VisibleWage::Exact { .. });
     BidPreview {
         player_name,
         fee,
@@ -194,12 +194,17 @@ fn bid_preview_of(
         finance_before: p.finance_before,
         finance_after: p.finance_after,
         current_weekly_wage_spend: p.current_weekly_wage_spend,
-        projected_weekly_wage_spend: exact.then_some(p.projected_weekly_wage_spend),
+        projected_weekly_wage_spend: p.projected_weekly_wage_spend,
+        projected_weekly_wage_spend_to: p.projected_weekly_wage_spend_to,
         weekly_wage_budget: p.weekly_wage_budget,
-        projected_wage_budget_usage_pct: exact.then_some(p.projected_wage_budget_usage_pct),
+        projected_wage_budget_usage_pct: p.projected_wage_budget_usage_pct,
+        projected_wage_budget_usage_pct_to: p.projected_wage_budget_usage_pct_to,
         exceeds_transfer_budget: p.exceeds_transfer_budget,
         exceeds_finance: p.exceeds_finance,
-        blocked_by_wage_policy: exact.then_some(p.blocked_by_wage_policy),
+        blocked_by_wage_policy: p.blocked_by_wage_policy,
+        may_be_blocked_by_wage_policy: p.may_be_blocked_by_wage_policy,
+        expected_weekly_wage: p.incoming_player_weekly_wage,
+        expected_weekly_wage_to: p.incoming_player_weekly_wage_to,
         incoming_weekly_wage: wage.value(),
         incoming_wage_is_approximate: matches!(wage, VisibleWage::Approximate { .. }),
     }
@@ -385,10 +390,24 @@ pub fn transfer_free_agent_preview(
         &player_id,
         weekly_wage,
     )?;
-    let p = &response.projection;
-
-    Ok(FreeAgentPreview {
+    let game = require_game(&ctx.state_manager)?;
+    let expected = ofm_core::contracts::free_agent_expected_wage(&game, &player_id)?;
+    Ok(free_agent_preview_of(
         weekly_wage,
+        expected,
+        &response.projection,
+    ))
+}
+
+fn free_agent_preview_of(
+    weekly_wage: u32,
+    expected: VisibleExpectedWage,
+    p: &RenewalFinancialProjection,
+) -> FreeAgentPreview {
+    FreeAgentPreview {
+        weekly_wage,
+        expected_weekly_wage: expected.from,
+        expected_weekly_wage_to: expected.to,
         current_weekly_wage_spend: p.current_weekly_wage_spend,
         projected_weekly_wage_spend: p.projected_weekly_wage_spend,
         annual_wage_budget: p.annual_wage_budget,
@@ -397,7 +416,7 @@ pub fn transfer_free_agent_preview(
         projected_cash_runway_weeks: p.projected_cash_runway_weeks,
         currently_over_budget: p.currently_over_budget,
         policy_allows: p.policy_allows,
-    })
+    }
 }
 
 // ─── info_player_stats ──────────────────────────────────────────────────────
@@ -590,8 +609,9 @@ mod market_tests {
 
 #[cfg(test)]
 mod bid_answer_tests {
-    use super::{bid_preview_of, suggested_fee_the_club_may_see};
-    use ofm_core::player_knowledge::{PlayerKnowledge, VisibleWage};
+    use super::{bid_preview_of, free_agent_preview_of, suggested_fee_the_club_may_see};
+    use ofm_core::contracts::RenewalFinancialProjection;
+    use ofm_core::player_knowledge::{PlayerKnowledge, VisibleExpectedWage, VisibleWage};
     use ofm_core::transfers::TransferBidFinancialProjection;
 
     fn projection() -> TransferBidFinancialProjection {
@@ -605,12 +625,16 @@ mod bid_answer_tests {
             annual_wage_budget: 3_500_000,
             current_weekly_wage_spend: 50_000,
             projected_weekly_wage_spend: 57_692,
+            projected_weekly_wage_spend_to: None,
             weekly_wage_budget: 67_307,
             incoming_player_weekly_wage: 7_692,
+            incoming_player_weekly_wage_to: None,
             projected_wage_budget_usage_pct: 86,
+            projected_wage_budget_usage_pct_to: None,
             exceeds_transfer_budget: false,
             exceeds_finance: false,
             blocked_by_wage_policy: true,
+            may_be_blocked_by_wage_policy: false,
             pending_registration_date: None,
         }
     }
@@ -648,38 +672,66 @@ mod bid_answer_tests {
         );
     }
 
-    /// Given a hidden wage (an unknown player, or a rival the club only knows)
-    /// When the bid preview is built
-    /// Then nothing in it gives the wage away: no projected wage bill, usage or policy verdict,
-    ///      and no wage of his own; the fee-side figures are untouched.
+    /// Given a stranger who would ask between 7,692 and 11,500, so the board allows the foot of the
+    ///       range and refuses its top
+    /// When the agent previews a bid for him
+    /// Then his ask, the bill after and its share of the budget are the projection's ranges, the
+    ///      refusal is only possible, and his hidden current wage stays hidden
     #[test]
-    fn a_hidden_wage_leaves_the_preview_without_any_wage_derived_figure() {
+    fn a_strangers_preview_carries_the_ranges_of_the_projection() {
+        let projection = TransferBidFinancialProjection {
+            projected_weekly_wage_spend_to: Some(61_500),
+            incoming_player_weekly_wage_to: Some(11_500),
+            projected_wage_budget_usage_pct_to: Some(91),
+            blocked_by_wage_policy: false,
+            may_be_blocked_by_wage_policy: true,
+            ..projection()
+        };
+
         let preview = bid_preview_of(
             "P".to_string(),
             1_000_000,
-            &projection(),
+            &projection,
             &VisibleWage::Hidden,
         );
 
-        assert_eq!(preview.projected_weekly_wage_spend, None);
-        assert_eq!(preview.projected_wage_budget_usage_pct, None);
-        assert_eq!(preview.blocked_by_wage_policy, None);
         assert_eq!(
             (
-                preview.incoming_weekly_wage,
-                preview.incoming_wage_is_approximate
+                preview.expected_weekly_wage,
+                preview.expected_weekly_wage_to
             ),
-            (None, false)
+            (7_692, Some(11_500))
         );
+        assert_eq!(
+            (
+                preview.projected_weekly_wage_spend,
+                preview.projected_weekly_wage_spend_to
+            ),
+            (57_692, Some(61_500))
+        );
+        assert_eq!(
+            (
+                preview.projected_wage_budget_usage_pct,
+                preview.projected_wage_budget_usage_pct_to
+            ),
+            (86, Some(91))
+        );
+        assert_eq!(
+            (
+                preview.blocked_by_wage_policy,
+                preview.may_be_blocked_by_wage_policy
+            ),
+            (false, true)
+        );
+        assert_eq!(preview.incoming_weekly_wage, None);
         assert_eq!(preview.transfer_budget_after, 4_000_000);
-        assert_eq!(preview.current_weekly_wage_spend, 50_000);
     }
 
-    /// Given a wage a scout reported on (rounded)
-    /// When the bid preview is built
-    /// Then the rounded wage is shown and flagged, and the exact derived figures still are not.
+    /// Given a player with a scout's report, whose current wage the club hears rounded
+    /// When the agent previews a bid for him
+    /// Then that wage is shown and flagged as rounded, apart from what he would ask
     #[test]
-    fn a_scouted_wage_shows_as_the_rounded_figure_only() {
+    fn a_scouted_players_current_wage_is_shown_rounded_beside_his_ask() {
         let wage = VisibleWage::Approximate { weekly: 7_700 };
 
         let preview = bid_preview_of("P".to_string(), 1_000_000, &projection(), &wage);
@@ -691,28 +743,76 @@ mod bid_answer_tests {
             ),
             (Some(7_700), true)
         );
-        assert_eq!(preview.projected_weekly_wage_spend, None);
-        assert_eq!(preview.blocked_by_wage_policy, None);
-    }
-
-    /// Given a wage the club may see exactly
-    /// When the bid preview is built
-    /// Then the projected bill, usage and policy verdict are the projection's own.
-    #[test]
-    fn an_exact_wage_keeps_every_figure() {
-        let wage = VisibleWage::Exact { weekly: 7_692 };
-
-        let preview = bid_preview_of("P".to_string(), 1_000_000, &projection(), &wage);
-
-        assert_eq!(preview.projected_weekly_wage_spend, Some(57_692));
-        assert_eq!(preview.projected_wage_budget_usage_pct, Some(86));
-        assert_eq!(preview.blocked_by_wage_policy, Some(true));
         assert_eq!(
             (
-                preview.incoming_weekly_wage,
-                preview.incoming_wage_is_approximate
+                preview.expected_weekly_wage,
+                preview.expected_weekly_wage_to
             ),
-            (Some(7_692), false)
+            (7_692, None)
         );
+    }
+
+    /// Given a player the club knows, whose ask the board would refuse
+    /// When the agent previews a bid for him
+    /// Then every figure is the projection's exact one and the refusal is certain
+    #[test]
+    fn a_known_players_preview_keeps_the_exact_figures() {
+        let preview = bid_preview_of(
+            "P".to_string(),
+            1_000_000,
+            &projection(),
+            &VisibleWage::Hidden,
+        );
+
+        assert_eq!(
+            (
+                preview.projected_weekly_wage_spend,
+                preview.projected_weekly_wage_spend_to
+            ),
+            (57_692, None)
+        );
+        assert_eq!(
+            (
+                preview.projected_wage_budget_usage_pct,
+                preview.projected_wage_budget_usage_pct_to
+            ),
+            (86, None)
+        );
+        assert!(preview.blocked_by_wage_policy);
+    }
+
+    /// Given a free agent who would ask between 5,500 and 8,000
+    /// When the agent previews an offer of 6,750
+    /// Then the preview gives the range beside the offer
+    #[test]
+    fn a_free_agents_preview_gives_the_range_he_would_ask_in() {
+        let projection = RenewalFinancialProjection {
+            current_annual_wage_bill: 10_000,
+            projected_annual_wage_bill: 16_750,
+            annual_wage_budget: 50_000,
+            annual_soft_cap: 55_000,
+            current_weekly_wage_spend: 10_000,
+            projected_weekly_wage_spend: 16_750,
+            current_cash_runway_weeks: None,
+            projected_cash_runway_weeks: None,
+            currently_over_budget: false,
+            policy_allows: true,
+        };
+        let expected = VisibleExpectedWage {
+            from: 5_500,
+            to: Some(8_000),
+        };
+
+        let preview = free_agent_preview_of(6_750, expected, &projection);
+
+        assert_eq!(preview.weekly_wage, 6_750);
+        assert_eq!(
+            (
+                preview.expected_weekly_wage,
+                preview.expected_weekly_wage_to
+            ),
+            (5_500, Some(8_000))
+        );
+        assert_eq!(preview.projected_weekly_wage_spend, 16_750);
     }
 }

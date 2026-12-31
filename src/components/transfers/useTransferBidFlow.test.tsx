@@ -252,7 +252,9 @@ function HookHarness({
   );
 }
 
-function previewAnswer(overrides: { blocked_by_wage_policy?: boolean } = {}) {
+function previewAnswer(
+  overrides: { blocked_by_wage_policy?: boolean; may_be_blocked_by_wage_policy?: boolean } = {},
+) {
   return {
     projection: {
       transfer_budget_before: 2000000,
@@ -314,6 +316,25 @@ describe("useTransferBidFlow", (): void => {
 
     await open(true);
     expect(screen.getByLabelText("submit-disabled")).toHaveTextContent("true");
+  });
+
+  /**
+   * Given a stranger whose wage the board would refuse only at the top of the range
+   * When the bid is previewed
+   * Then submitting stays enabled: only the bid itself tells whether the board refuses
+   */
+  it("lets the manager submit a bid the board might refuse", async (): Promise<void> => {
+    const target = createPlayer();
+    mockedPreviewTransferBidFinancialImpact.mockResolvedValue(
+      previewAnswer({ may_be_blocked_by_wage_policy: true }),
+    );
+
+    render(<HookHarness gameState={createGameState([target])} target={target} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+
+    await waitFor((): void => {
+      expect(screen.getByLabelText("submit-disabled")).toHaveTextContent("false");
+    });
   });
 
   /**
