@@ -8,6 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::closing::country_key;
 use super::{
     club_league_table, is_season_complete, rollover_division, season_tables, staff_market,
 };
@@ -34,8 +35,8 @@ pub enum RunAt {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct WorldYear {
-    /// The country whose season end ran the yearly work last, empty for a league of no country.
-    /// `None` when it ran on its anniversary.
+    /// The country whose season end ran the yearly work last, or the league's id for a league of no
+    /// country. `None` when it ran on its anniversary.
     pub decided_by: Option<String>,
     /// The season the yearly work last ran under. No two runs share one.
     pub season: Option<u32>,
@@ -47,8 +48,8 @@ pub struct WorldYear {
     pub last_rollover_season: Option<u32>,
     /// The season of the season end before that one.
     pub rollover_before_season: Option<u32>,
-    /// The day twelve months are counted from until the first run (ISO date). `None` in a save from
-    /// before it was kept: the career's first day.
+    /// The day twelve months are counted from until the first run (ISO date). `None` for the career's
+    /// first day, as in most saves from before it was kept.
     pub counts_from: Option<String>,
     /// Whether the record has been started. Without it, every season end runs the yearly work.
     pub known: bool,
@@ -65,15 +66,11 @@ pub fn last_rollover_on(game: &Game) -> Option<&str> {
     }
 }
 
-/// The country whose season end is the user's, empty for a league of no country.
+/// The country whose season end is the user's, or the league's id for a league of no country.
 pub(super) fn deciding_country(game: &Game) -> Option<String> {
     let tables = season_tables(game);
     let table = tables.first().copied().or_else(|| rollover_division(game));
-    table.map(country_of)
-}
-
-fn country_of(table: &League) -> String {
-    table.country_id.clone().unwrap_or_default()
+    table.map(|table| country_key(table).to_string())
 }
 
 /// Starts the record of a career that opens now.
@@ -233,7 +230,7 @@ fn last_league_day(game: &Game, counts: impl Fn(&FixtureStatus) -> bool) -> Opti
     game.competitions_in_play()
         .iter()
         .filter(|table| crate::world::ladder::is_ladder_table(table))
-        .filter(|table| country_of(table) == country)
+        .filter(|table| country_key(table) == country)
         .flat_map(|table| &table.fixtures)
         .filter(|fixture| fixture.counts_for_league_standings() && counts(&fixture.status))
         .filter_map(|fixture| Day::parse_lenient(&fixture.date))
@@ -308,6 +305,15 @@ fn rows_of_the_last_rollover(game: &Game) -> Option<EarlierRows> {
     })
 }
 
+/// The day an older save's first run counts from, when it is not the career's first day. No first
+/// season lasts two years, so a clock that began longer ago is that of the career its world was
+/// exported from (see [`open_world_year`]).
+fn first_year_in_an_exported_world(game: &Game) -> Option<Day> {
+    let first_day = first_day(game);
+    let counts_from = latest_return_of(first_day, game.clock.today())?;
+    (counts_from.days_since(first_day) >= 2 * DAYS_IN_A_YEAR).then_some(counts_from)
+}
+
 /// Works the record out for a save from before it was kept, from what the save does hold. The same
 /// save always gives the same record, so nothing has to be written back for it.
 ///
@@ -325,11 +331,15 @@ pub fn backfill_world_year(game: &mut Game) {
     let club = club_held_before(game, last_run.as_deref());
     let decided_by = club
         .and_then(|club| club_league_table(game, club))
-        .map(country_of)
+        .map(|table| country_key(table).to_string())
         .or_else(|| deciding_country(game));
     let season = last_run
         .as_deref()
         .and_then(|day| club.and_then(|club| season_finished_by(game, club, day)));
+    let counts_from = match last_run {
+        Some(_) => None,
+        None => first_year_in_an_exported_world(game).map(Day::to_iso),
+    };
     let last_rows = last_run.as_deref().and_then(|_| newest_career_row(game));
     game.world_year = WorldYear {
         decided_by,
@@ -338,7 +348,7 @@ pub fn backfill_world_year(game: &mut Game) {
         last_rollover_season: last_rows.map(|row| row.season),
         rollover_before_season: None,
         last_rollover_on: last_run,
-        counts_from: None,
+        counts_from,
         known: true,
     };
 }
@@ -779,6 +789,44 @@ mod tests {
         assert_eq!(attributes(&game), before);
         assert_eq!(game.last_season_rollover_on, None);
         assert_eq!(expected_yearly_run(&game), Some(day(2032, 7, 1)));
+    }
+
+    /// Given a save from before the record, of a career opened in a world exported on 20 November
+    ///       2031 from one begun on 1 July 2026, and a manager who has moved to Brazil since
+    /// When it is loaded and the day ends
+    /// Then nobody ages, and the yearly work is expected on 1 July 2032.
+    #[test]
+    fn a_move_in_an_older_save_of_an_exported_world_ages_nobody_at_once() {
+        let mut game = a_manager_who_moved_to_brazil(day(2032, 12, 1));
+        game.last_season_rollover_on = None;
+        game.world_year = WorldYear::default();
+        game.clock.start_date = day(2026, 7, 1).noon().into();
+        on(&mut game, day(2031, 11, 20));
+        backfill_world_year(&mut game);
+        game.world_year.decided_by = Some("ENG".into());
+        let before = attributes(&game);
+
+        turn_on_the_anniversary(&mut game);
+
+        assert_eq!(attributes(&game), before);
+        assert_eq!(expected_yearly_run(&game), Some(day(2032, 7, 1)));
+    }
+
+    /// Given two leagues of no country, and a manager who moved from one to the other
+    /// When the new one ends ten months after the last yearly run
+    /// Then the run is not due: they are not one country.
+    #[test]
+    fn a_move_between_leagues_of_no_country_is_a_move() {
+        let mut game = a_manager_who_moved_to_brazil(day(2028, 2, 22));
+        for league in &mut game.competitions {
+            league.country_id = None;
+        }
+        move_to(&mut game, "eng");
+        game.world_year.decided_by = deciding_country(&game);
+        move_to(&mut game, "user");
+        on(&mut game, day(2028, 2, 23));
+
+        assert_eq!(season_due_at_rollover(&game, 2027), None);
     }
 
     /// Given a manager who has moved to a league that ends ten months after the last run, and one

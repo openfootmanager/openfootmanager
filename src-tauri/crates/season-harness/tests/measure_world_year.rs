@@ -172,6 +172,7 @@ fn the_worlds_yearly_work_at_each_rollover() {
         game.clock.current_date.date_naive(),
         managers_club(&game)
     );
+    let opened_on = game.clock.current_date.date_naive();
     let mut printing = Printing {
         log: WorldYearLog::default(),
         printed_runs: 0,
@@ -193,6 +194,12 @@ fn the_worlds_yearly_work_at_each_rollover() {
         assert!(
             apart.iter().all(|days| (335..=395).contains(days)),
             "days between yearly runs: {apart:?}"
+        );
+        let last_run = runs.last().map_or(opened_on, |run| run.on);
+        let waiting = (game.clock.current_date.date_naive() - last_run).num_days();
+        assert!(
+            waiting <= 395,
+            "no yearly run in the last {waiting} days, since {last_run}"
         );
     }
 }

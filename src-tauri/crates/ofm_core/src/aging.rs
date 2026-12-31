@@ -32,6 +32,8 @@ fn has_expired_contract(player: &Player, current_date: NaiveDate) -> bool {
 /// What a retirement is judged on besides age, contract and club: the year's matches.
 struct YearsFigures {
     appearances: u32,
+    /// The appearances `avg_rating` is the average of.
+    rated: u32,
     avg_rating: f32,
 }
 
@@ -39,38 +41,35 @@ impl YearsFigures {
     /// This season's figures, with the `earlier` rows of the same year when a season end has
     /// cleared the figures since.
     fn of(player: &Player, earlier: Option<&EarlierRows>) -> Self {
-        let this_season = Self {
-            appearances: player.stats.appearances,
-            avg_rating: player.stats.avg_rating,
-        };
+        let this_season = Self::part(player.stats.appearances, player.stats.avg_rating);
         let rows = earlier.into_iter().flat_map(|earlier| {
             player
                 .career
                 .iter()
                 .filter(|row| earlier.include(row))
-                .map(|row| Self {
-                    appearances: row.appearances,
-                    avg_rating: row.average_rating.unwrap_or_default(),
-                })
+                .map(|row| Self::part(row.appearances, row.average_rating.unwrap_or_default()))
         });
         rows.fold(this_season, Self::and)
     }
 
+    fn part(appearances: u32, avg_rating: f32) -> Self {
+        let is_rated = crate::match_rating::is_rated(avg_rating);
+        Self {
+            appearances,
+            rated: if is_rated { appearances } else { 0 },
+            avg_rating,
+        }
+    }
+
     /// Two parts of a year together: a part without a rating leaves the other's as it is.
     fn and(self, other: Self) -> Self {
-        let rated = [&self, &other]
-            .into_iter()
-            .filter(|part| crate::match_rating::is_rated(part.avg_rating));
-        let (points, matches) = rated.fold((0.0, 0), |(points, matches), part| {
-            (
-                points + part.avg_rating * part.appearances as f32,
-                matches + part.appearances,
-            )
-        });
+        let rated = self.rated + other.rated;
+        let points = self.avg_rating * self.rated as f32 + other.avg_rating * other.rated as f32;
         Self {
             appearances: self.appearances + other.appearances,
-            avg_rating: if matches > 0 {
-                points / matches as f32
+            rated,
+            avg_rating: if rated > 0 {
+                points / rated as f32
             } else {
                 0.0
             },
@@ -682,6 +681,29 @@ mod tests {
         );
 
         assert_eq!(year.appearances, 33);
+        assert!((year.avg_rating - 7.0).abs() < 0.001, "{}", year.avg_rating);
+    }
+
+    /// Given a veteran with 20 matches nobody rated, and two spells of 10 rated 8.0 and 6.0
+    /// When the year's figures are read
+    /// Then he has 40, rated 7.0: the unrated matches weigh on neither side.
+    #[test]
+    fn matches_nobody_rated_do_not_weigh_in_the_years_rating() {
+        let mut veteran = contracted_veteran("two-spells");
+        veteran.stats.appearances = 20;
+        veteran.stats.avg_rating = 0.0;
+        veteran.career = vec![
+            career_row(2026, "2026-05-15", 10, Some(8.0)),
+            career_row(2026, "2026-05-15", 10, Some(6.0)),
+        ];
+        let game = game_since(veteran, "2026-05-15");
+
+        let year = YearsFigures::of(
+            &game.players[0],
+            crate::end_of_season::rows_since_the_last_run(&game).as_ref(),
+        );
+
+        assert_eq!(year.appearances, 40);
         assert!((year.avg_rating - 7.0).abs() < 0.001, "{}", year.avg_rating);
     }
 

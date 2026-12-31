@@ -42,7 +42,7 @@ pub(crate) fn close_finished_countries(game: &mut Game) {
 }
 
 /// What a country is told apart by. A league of no country stands alone.
-fn country_key(table: &League) -> &str {
+pub(super) fn country_key(table: &League) -> &str {
     table.country_id.as_deref().unwrap_or(&table.id)
 }
 
@@ -74,7 +74,9 @@ impl Countries {
             .iter()
             .filter(|table| is_ladder_table(table))
             .filter(|table| under_way.get(country_key(table)) == Some(&table.season))
-            .filter(|table| season_has_started(table) || (is_half(table) && follows(table)))
+            // A division yet to kick off is waited for too, but not the closing one of two
+            // overlapping halves.
+            .filter(|table| season_has_started(table) || !is_half(table) || follows(table))
             .filter(|table| has_a_fixture_still_to_come(table, &today))
             .map(|table| country_key(table).to_string())
             .collect();
@@ -413,6 +415,24 @@ mod tests {
             assert_eq!(clubs("eng-1"), ["a", "b", "c", "e"]);
             assert_eq!(clubs("eng-2"), ["d", "f", "g", "h"]);
         }
+    }
+
+    /// Given a country whose second division kicks off a week after its first has ended
+    /// When the days of both last matches end
+    /// Then nothing is renewed on the first, and the clubs change divisions on the second.
+    #[test]
+    fn a_division_that_has_ended_waits_for_one_that_has_not_kicked_off() {
+        let mut game = england_after_a_rollover_abroad();
+        let last = Day::from_ymd(2028, 4, 18).unwrap();
+        game.competitions[1] = division("eng-2", "ENG", 1, SECOND, last);
+
+        end_the_day(&mut game, march(7));
+        assert_eq!(seasons(&game), [2027, 2027]);
+
+        end_the_day(&mut game, last);
+        assert_eq!(seasons(&game), [2028, 2028]);
+        let first = &table(&game, "eng-1").participant_ids;
+        assert!(first.contains(&"e".to_string()) && !first.contains(&"d".to_string()));
     }
 
     /// Given a country with one division ended and one in play
