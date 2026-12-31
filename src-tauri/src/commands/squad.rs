@@ -568,7 +568,7 @@ pub fn set_player_squad_role_internal(
     let target_role = parse_by_name(squad_role, "be.error.invalidSquadRole")?;
     mutate_active_game_for(state, career, |game| {
         let team_id = user_team_id(game)?;
-        let current_date = game.clock.current_date.date_naive();
+        let current_date = game.clock.today();
 
         let player_index = game
             .players
