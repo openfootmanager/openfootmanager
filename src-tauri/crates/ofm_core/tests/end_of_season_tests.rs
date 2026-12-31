@@ -1453,6 +1453,28 @@ mod between_jobs {
         assert!(!game.season_context.season_complete);
     }
 
+    /// Given no job history and Brazil halfway through its season when England's ends,
+    /// when the manager starts the next season and Brazil then finishes,
+    /// then England still sets the calendar and the world does not roll over a second time.
+    #[test]
+    fn a_league_abroad_cannot_end_the_world_season_a_second_time() {
+        let mut game = never_employed();
+        move_second_division_to_brazil(&mut game);
+        advance_to_next_season(&mut game).unwrap();
+        assert_eq!(season_tables(&game)[0].id, "eng-1");
+
+        let brazil = game
+            .competitions
+            .iter_mut()
+            .find(|competition| competition.id == "br-1")
+            .unwrap();
+        brazil.fixtures[1] = make_completed_fixture("return", "team4", "team3", 1, 0);
+
+        assert_eq!(season_tables(&game)[0].id, "eng-1");
+        assert!(!is_season_complete(&game));
+        assert!(advance_to_next_season(&mut game).is_err());
+    }
+
     /// Given a sacked manager whose former club left the league, when the first league
     /// finishes with another country still playing, then he can end the season too.
     #[test]

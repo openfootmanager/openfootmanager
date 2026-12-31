@@ -124,21 +124,14 @@ fn has_league_season(league: &League, today: &str) -> bool {
                 .any(|fixture| fixture.counts_for_league_standings()))
 }
 
-/// Without a followed division the rollover takes the first domestic season under way.
-/// Until any league kicks off, its upcoming matches still belong in the count.
+/// Without a followed division the rollover takes the first domestic league in the list. It must
+/// stay the same one from year to year: taking whichever is under way would move to a league
+/// abroad once this one is renewed, and roll the whole world over again when that one ends.
 fn world_season_table(game: &Game) -> Option<&League> {
     let today = game.clock.current_date.format("%Y-%m-%d").to_string();
-    let mut upcoming = None;
-    for table in game.competitions_in_play() {
-        if !crate::world::ladder::is_ladder_table(table) || !has_league_season(table, &today) {
-            continue;
-        }
-        if season_has_started(table) {
-            return Some(table);
-        }
-        upcoming.get_or_insert(table);
-    }
-    upcoming
+    game.competitions_in_play().iter().find(|table| {
+        crate::world::ladder::is_ladder_table(table) && has_league_season(table, &today)
+    })
 }
 
 /// Both halves of a split season count, even when the screens still show the opening half.

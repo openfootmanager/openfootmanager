@@ -331,11 +331,11 @@ Taking a new job changes the calendar at once. The club must finish its full lea
 schedule, including both halves of a split season. The match count covers those tables.
 
 If the current club plays in no league, the first domestic league in the competition
-list that has started and has league matches sets the season. The same rule applies
-if a manager has never had a club or the last club has no usable league. Empty
-schedules, friendlies, World Cup qualifying and unplayed fixtures from past dates
-cannot hold it open. Before any league starts, the count shows the first upcoming
-league and the season stays open.
+list that has league matches sets the season, whether or not it has started. The same
+rule applies if a manager has never had a club or the last club has no usable league.
+It stays the same league from year to year, so leagues abroad that end at another time
+of the year never end the season a second time. Empty schedules, friendlies, World Cup
+qualifying and unplayed fixtures from past dates cannot hold it open.
 In a world with only cups there is no league season to advance.
 
 Even at zero matches left, the season waits for other divisions in the same country
