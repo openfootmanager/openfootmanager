@@ -209,6 +209,10 @@ mod tests {
         assert_eq!(career_seasons(&game, "player-1"), vec![2029, 2030, 2031]);
     }
 
+    /// Given a player who is 16 as the season of 2031 starts, with no career on record, and arrives
+    ///       with statistics of 38 matches and 999 goals
+    /// When that season is generated
+    /// Then it isn't in his career and none of its awards is his
     #[test]
     fn underage_imported_stats_cannot_win_first_backfilled_season_awards() {
         let mut game = make_game();
@@ -216,15 +220,6 @@ mod tests {
         player.date_of_birth = "2015-03-15".to_string(); // 16 at the 2031 season start.
         player.stats.appearances = 38;
         player.stats.goals = 999;
-        player.career.push(CareerEntry {
-            season: 2031,
-            team_id: player.team_id.clone().expect("club"),
-            team_name: "Club 1".to_string(),
-            appearances: 38,
-            goals: 999,
-            assists: 0,
-            ..Default::default()
-        });
 
         generate_past_world_history(&mut game, 2032, 1);
 
@@ -234,16 +229,13 @@ mod tests {
             .iter()
             .find(|awards| awards.season == 2031)
             .expect("first backfilled season awards");
-        assert_ne!(
-            first_season_awards
-                .golden_boot
-                .as_ref()
-                .expect("winner")
-                .player_id,
-            "player-1"
-        );
-        assert_eq!(career_seasons(&game, "player-1"), vec![2031]);
-        assert_eq!(game.players[0].career[0].goals, 999);
+        for winner in [
+            &first_season_awards.golden_boot,
+            &first_season_awards.most_appearances,
+        ] {
+            assert_ne!(winner.as_ref().expect("a winner").player_id, "player-1");
+        }
+        assert_eq!(career_seasons(&game, "player-1"), Vec::<u32>::new());
     }
 
     /// Given a player who arrives with a career, one season of it among those to come
