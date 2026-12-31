@@ -7,31 +7,27 @@ mod rivalries;
 mod tables;
 
 use crate::game::Game;
+use crate::stable_hash::stable_hash;
 use careers::{reset_player_stats, upsert_player_career};
 use domain::date::Day;
 use domain::league::{League, StandingEntry};
 use managers::{prepare_seeded_managers, upsert_manager_history};
 use rivalries::update_historical_rivalries;
-use std::collections::hash_map::DefaultHasher;
-use std::hash::{Hash, Hasher};
 use tables::{historical_league_ids, simulate_past_tables, upsert_team_history};
 
 const DEFAULT_HISTORY_LEAGUE_ID: &str = "history-league";
 
 const DEFAULT_HISTORY_LEAGUE_NAME: &str = "Historical League";
 
-fn deterministic_value(parts: impl Hash) -> u64 {
-    let mut hasher = DefaultHasher::new();
-    parts.hash(&mut hasher);
-    hasher.finish()
-}
-
-fn deterministic_u32(parts: impl Hash, modulo: u32) -> u32 {
+/// A number below `modulo` picked from what `key` names: the same on every run and every toolchain,
+/// so a world's past is too.
+fn deterministic_u32(key: &str, modulo: u32) -> u32 {
     if modulo == 0 {
-        0
-    } else {
-        (deterministic_value(parts) % modulo as u64) as u32
+        return 0;
     }
+    // The upper half: the low bits of the hash follow the low bits of the key's letters, so a draw
+    // of two values would alternate from season to season.
+    ((stable_hash(key.as_bytes(), 0) >> 32) % u64::from(modulo)) as u32
 }
 
 fn season_start_string(season: u32) -> String {
@@ -300,10 +296,10 @@ mod tests {
                 .iter()
                 .map(|team| serde_json::to_value(&team.history).unwrap())
                 .collect::<Vec<_>>(),
-            "playerCareerCounts": game
+            "playerCareers": game
                 .players
                 .iter()
-                .map(|player| player.career.len())
+                .map(|player| serde_json::to_value(&player.career).unwrap())
                 .collect::<Vec<_>>(),
             "managerHistory": game
                 .managers

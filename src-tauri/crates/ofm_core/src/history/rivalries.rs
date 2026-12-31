@@ -22,7 +22,7 @@ pub(super) fn update_historical_rivalries(
         let intensity = existing
             .map(|rivalry| rivalry.intensity)
             .unwrap_or(55)
-            .max(55 + deterministic_u32((team_a, team_b, season, "rivalry"), 36) as u8);
+            .max(55 + deterministic_u32(&format!("{team_a}/{team_b}/{season}/rivalry"), 36) as u8);
         game.world_history.upsert_rivalry(
             team_a.clone(),
             team_b.clone(),
@@ -125,6 +125,21 @@ mod tests {
             rivalry(&game, "team-1", "team-2").started_season,
             Some(2025)
         );
+    }
+
+    /// Given team-1 and team-2 first and second in 2025, in 2026 and in 2031, from a clean slate each
+    ///       time
+    /// When their rivalry is recorded
+    /// Then its intensities are the ones written here: a new toolchain does not change a world's past
+    #[test]
+    fn a_new_rivalrys_intensity_is_pinned_to_its_number() {
+        let intensities = [2025, 2026, 2031].map(|season| {
+            let mut game = make_game();
+            super::update_historical_rivalries(&mut game, season, &top_two("team-1", "team-2"));
+            rivalry(&game, "team-1", "team-2").intensity
+        });
+
+        assert_eq!(intensities, [82, 73, 89]);
     }
 
     /// Given the same two clubs first and second in each of twenty seasons, from a clean slate

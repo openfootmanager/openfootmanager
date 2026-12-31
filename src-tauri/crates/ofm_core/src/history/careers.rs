@@ -9,7 +9,10 @@ fn synthesize_player_season(
     matches_played: u32,
     season: u32,
 ) -> PlayerSeasonStats {
-    let missed_matches = deterministic_u32((&player.id, season, "missed"), 8);
+    let draw = |what: &str, modulo: u32| {
+        deterministic_u32(&format!("{}/{season}/{what}", player.id), modulo)
+    };
+    let missed_matches = draw("missed", 8);
     let appearances = matches_played.saturating_sub(missed_matches).max(8);
     let minutes_played = appearances.saturating_mul(90);
     let group_position = player.position.to_group_position();
@@ -17,8 +20,7 @@ fn synthesize_player_season(
     let (goals, assists, clean_sheets, shots, passes_completed, tackles_won, interceptions) =
         match group_position {
             Position::Goalkeeper => {
-                let clean_sheets =
-                    appearances / 3 + deterministic_u32((&player.id, season, "clean_sheets"), 4);
+                let clean_sheets = appearances / 3 + draw("clean_sheets", 4);
                 (
                     0,
                     0,
@@ -30,11 +32,10 @@ fn synthesize_player_season(
                 )
             }
             Position::Defender => {
-                let clean_sheets =
-                    appearances / 4 + deterministic_u32((&player.id, season, "clean_sheets"), 3);
+                let clean_sheets = appearances / 4 + draw("clean_sheets", 3);
                 (
-                    appearances / 12 + deterministic_u32((&player.id, season, "goals"), 3),
-                    appearances / 10 + deterministic_u32((&player.id, season, "assists"), 3),
+                    appearances / 12 + draw("goals", 3),
+                    appearances / 10 + draw("assists", 3),
                     clean_sheets,
                     appearances.saturating_mul(1),
                     appearances.saturating_mul(26),
@@ -43,8 +44,8 @@ fn synthesize_player_season(
                 )
             }
             Position::Midfielder => (
-                appearances / 6 + deterministic_u32((&player.id, season, "goals"), 5),
-                appearances / 5 + deterministic_u32((&player.id, season, "assists"), 4),
+                appearances / 6 + draw("goals", 5),
+                appearances / 5 + draw("assists", 4),
                 0,
                 appearances.saturating_mul(2),
                 appearances.saturating_mul(32),
@@ -52,8 +53,8 @@ fn synthesize_player_season(
                 appearances.saturating_mul(2),
             ),
             Position::Forward => (
-                appearances / 3 + deterministic_u32((&player.id, season, "goals"), 8),
-                appearances / 7 + deterministic_u32((&player.id, season, "assists"), 3),
+                appearances / 3 + draw("goals", 8),
+                appearances / 7 + draw("assists", 3),
                 0,
                 appearances.saturating_mul(3),
                 appearances.saturating_mul(18),
@@ -65,15 +66,15 @@ fn synthesize_player_season(
 
     let shots_on_target = shots.saturating_sub(shots / 3);
     let passes_attempted = passes_completed.saturating_add(appearances.saturating_mul(4));
-    let fouls_committed = deterministic_u32((&player.id, season, "fouls"), appearances.max(1));
+    let fouls_committed = draw("fouls", appearances.max(1));
 
     PlayerSeasonStats {
         appearances,
         goals,
         assists,
         clean_sheets,
-        yellow_cards: deterministic_u32((&player.id, season, "yellow"), 5),
-        red_cards: deterministic_u32((&player.id, season, "red"), 2),
+        yellow_cards: draw("yellow", 5),
+        red_cards: draw("red", 2),
         // Historical counts are synthesized, but no match ratings were recorded.
         avg_rating: 0.0,
         rated_appearances: 0,
@@ -258,6 +259,18 @@ mod tests {
 
         assert_eq!(career_seasons(&game, "player-1"), vec![2022, 2023]);
         assert_eq!(career_seasons(&game, "player-2"), vec![2023]);
+    }
+
+    /// Given a striker of a club that played 38 matches in 2031
+    /// When his season is generated
+    /// Then his numbers are the ones written here: a new toolchain does not change a world's past
+    #[test]
+    fn a_generated_player_season_is_pinned_to_its_numbers() {
+        let player = make_player("team-1", 0, Position::Striker, 80);
+
+        let stats = super::synthesize_player_season(&player, 38, 2031);
+
+        assert_eq!((stats.appearances, stats.goals, stats.assists), (32, 12, 4));
     }
 
     /// Given generated history for every position group, when stats are synthesized,
