@@ -490,6 +490,10 @@ impl LiveMatchState {
             .iter()
             .map(|player| self.is_on_the_pitch(side, &player.id))
             .collect();
+        let stand_in = self
+            .goalkeeper_in_goal(side)
+            .filter(|player| player.position != Position::Goalkeeper)
+            .map(|player| player.id.clone());
         let team = self.team_ref(side);
         let old_formation = team.formation.clone();
         let changing_shape = old_formation != formation;
@@ -529,10 +533,18 @@ impl LiveMatchState {
         rebalance_lines(
             &mut team.players,
             &on_the_pitch,
+            stand_in.as_deref(),
             [num_def, num_mid, num_fwd],
         );
-        team.players
-            .sort_by_key(|player| line_rank(player.position));
+        // The first player on the pitch is the one in goal when there is no keeper, so a stand-in
+        // from another line sorts with the defenders.
+        team.players.sort_by_key(|player| {
+            if stand_in.as_ref() == Some(&player.id) {
+                line_rank(Position::Defender)
+            } else {
+                line_rank(player.position)
+            }
+        });
     }
 }
 
@@ -564,8 +576,14 @@ fn suitability(player: &PlayerData, line: Position) -> u16 {
 /// move again, so the defender who steps into midfield is not then pushed up front.
 ///
 /// Only players `on_the_pitch` (indexed as `players`) count or move: a player sent off leaves
-/// his line one short, and stays where he was.
-fn rebalance_lines(players: &mut [PlayerData], on_the_pitch: &[bool], wanted: [usize; 3]) {
+/// his line one short, and stays where he was. An outfielder standing in goal counts in his line
+/// but never moves, or a change of shape would put someone else in goal.
+fn rebalance_lines(
+    players: &mut [PlayerData],
+    on_the_pitch: &[bool],
+    stand_in: Option<&str>,
+    wanted: [usize; 3],
+) {
     let mut moved: Vec<usize> = Vec::new();
     // Each move closes one place of the gap between two lines, so ten outfielders need at most
     // twenty; the bound only guards against a shape this loop cannot reach.
@@ -593,7 +611,9 @@ fn rebalance_lines(players: &mut [PlayerData], on_the_pitch: &[bool], wanted: [u
             .iter()
             .enumerate()
             .filter(|&(index, player)| {
-                on_the_pitch.get(index) == Some(&true) && player.position == from
+                on_the_pitch.get(index) == Some(&true)
+                    && player.position == from
+                    && stand_in != Some(player.id.as_str())
             })
             .rev()
             .max_by_key(|(index, player)| (!moved.contains(index), suitability(player, to)))

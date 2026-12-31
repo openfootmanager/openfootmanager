@@ -849,7 +849,7 @@ mod tests {
         assert!(world.managers.is_empty());
         assert!(world.league.is_none());
         assert!(world.news.is_empty());
-        assert!(world.stats.player_matches.is_empty());
+        assert!(world.stats.player_matches().next().is_none());
         assert_eq!(
             world.metadata.kind,
             crate::generator::WorldDataKind::RosterBaseline

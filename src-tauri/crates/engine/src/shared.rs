@@ -1,9 +1,10 @@
 use rand::{Rng, RngExt};
 
+use crate::event::{EventType, MatchEvent};
 use crate::types::{
     BreakSpeed, CounterPressDuration, DefensiveLine, DefensiveShape, MarkingStyle, MatchConfig,
     PlayStyle, PlayerData, PlayerRole, Position, PressingIntensity, Side, TacticsBuildUpStyle,
-    TacticsConfig, TacticsPitchWidth, Tempo,
+    TacticsConfig, TacticsPitchWidth, Tempo, Zone,
 };
 
 // ---------------------------------------------------------------------------
@@ -14,6 +15,7 @@ use crate::types::{
 #[allow(dead_code)]
 pub(crate) struct PlayerSnap {
     pub id: String,
+    is_stand_in: bool,
     pub pace: u8,
     pub stamina: u8,
     pub strength: u8,
@@ -53,6 +55,7 @@ impl PlayerSnap {
     pub fn nobody() -> Self {
         Self {
             id: String::new(),
+            is_stand_in: false,
             pace: 0,
             stamina: 0,
             strength: 0,
@@ -83,6 +86,7 @@ impl PlayerSnap {
     pub fn from(p: &PlayerData) -> Self {
         Self {
             id: p.id.clone(),
+            is_stand_in: false,
             pace: p.pace,
             stamina: p.stamina,
             strength: p.strength,
@@ -115,6 +119,7 @@ impl PlayerSnap {
     /// forward is left), he keeps his own attributes but plays out of position.
     pub(crate) fn playing_in(p: &PlayerData, line: Position) -> Self {
         Self {
+            is_stand_in: line == Position::Goalkeeper && p.position != line,
             familiarity: p.familiarity_in(line),
             ..Self::from(p)
         }
@@ -122,6 +127,28 @@ impl PlayerSnap {
 
     pub fn has_trait(&self, name: &str) -> bool {
         self.traits.iter().any(|t| t == name)
+    }
+}
+
+/// Only a stand-in needs naming on a save. Keeping the usual event unchanged
+/// lets a seeded match with both keepers replay with the same log.
+pub(crate) fn saved_shot(
+    minute: u8,
+    attacking_side: Side,
+    shooter: &PlayerSnap,
+    keeper: &PlayerSnap,
+) -> MatchEvent {
+    let event = MatchEvent::new(
+        minute,
+        EventType::ShotSaved,
+        attacking_side,
+        Zone::attacking_box(attacking_side),
+    )
+    .with_player(&shooter.id);
+    if keeper.is_stand_in {
+        event.with_secondary(&keeper.id)
+    } else {
+        event
     }
 }
 
@@ -165,8 +192,8 @@ pub(crate) fn snap_from_squad<R: Rng>(
         .map(|player| PlayerSnap::playing_in(player, preferred))
 }
 
-/// One of the players on the pitch at random: of the `preferred` line, or of any with none there.
-/// `excluded` is left out as if he were off too. `None` when nobody is left.
+/// An empty outfield line can borrow anyone. In goal only the stand-in can cover.
+/// `excluded` keeps a shooter from assisting himself or a stand-in from taking a penalty.
 fn draw_available<'a, R: Rng>(
     players: &'a [PlayerData],
     sent_off: &std::collections::HashSet<String>,
@@ -183,10 +210,14 @@ fn draw_available<'a, R: Rng>(
         .filter(|player| player.position == preferred)
         .copied()
         .collect();
-    let pool = if in_line.is_empty() {
-        available
-    } else {
+    // Even a pool of one consumes a draw. Keep it so the next roll in a seeded
+    // match stays the same for shots and penalties in both engines.
+    let pool = if !in_line.is_empty() {
         in_line
+    } else if preferred == Position::Goalkeeper {
+        vec![goalkeeper_in_goal(players, sent_off)?]
+    } else {
+        available
     };
     if pool.is_empty() {
         return None;
@@ -204,6 +235,39 @@ pub(crate) fn goalkeeper_in_goal<'a>(
         .clone()
         .find(|player| player.position == Position::Goalkeeper)
         .or_else(|| on_pitch.next())
+}
+
+/// A stand-in still has his outfield position on the teamsheet. Leave him out
+/// both when finding the first available line and when drawing from it.
+pub(crate) fn pick_penalty_taker<R: Rng>(
+    players: &[PlayerData],
+    sent_off: &std::collections::HashSet<String>,
+    lines: &[Position],
+    rng: &mut R,
+) -> PlayerSnap {
+    let stand_in = goalkeeper_in_goal(players, sent_off)
+        .filter(|player| player.position != Position::Goalkeeper);
+    let excluded = stand_in.map(|player| player.id.as_str());
+    let preferred = lines.iter().copied().find(|line| {
+        players.iter().any(|player| {
+            player.position == *line
+                && !sent_off.contains(&player.id)
+                && Some(player.id.as_str()) != excluded
+        })
+    });
+    // The instant engine asks for a forward even with none left, so the
+    // draw then falls back to the whole side as it did before.
+    draw_available(
+        players,
+        sent_off,
+        preferred.unwrap_or(Position::Forward),
+        excluded,
+        rng,
+    )
+    .or(stand_in)
+    .or_else(|| players.first())
+    .map(PlayerSnap::from)
+    .unwrap_or_else(PlayerSnap::nobody)
 }
 
 /// How often a player of each outfield line takes a shot, against a forward's 1.0. Penalties and
@@ -1044,6 +1108,29 @@ mod emergency_keeper_tests {
             aerial: 70,
             traits: vec![],
             role: PlayerRole::Standard,
+        }
+    }
+
+    /// Given a keeper and his first stand-in both sent off,
+    /// when the next shots come in, then the next player left stays in goal.
+    #[test]
+    fn the_next_player_takes_over_after_the_stand_in_sees_red() {
+        let players = [
+            player("keeper", Position::Goalkeeper),
+            player("first", Position::Defender),
+            player("next", Position::Midfielder),
+            player("last", Position::Forward),
+        ];
+        let mut off = HashSet::from(["keeper".to_string()]);
+        let mut rng = StdRng::seed_from_u64(1773);
+        for expected in ["first", "next"] {
+            for _ in 0..16 {
+                let keeper =
+                    snap_from_squad(&players, &off, Position::Goalkeeper, &mut rng).unwrap();
+                assert_eq!(keeper.id, expected);
+                assert_eq!(keeper.familiarity, 0.5);
+            }
+            off.insert(expected.to_string());
         }
     }
 

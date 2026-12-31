@@ -531,7 +531,7 @@ mod tests {
             "League",
             2026,
             &["away".into(), "user".into()],
-            at(2027, 5, 22),
+            at(2027, 5, 22).into(),
         );
         league.name_key = Some("league".into());
         for fixture in &mut league.fixtures {

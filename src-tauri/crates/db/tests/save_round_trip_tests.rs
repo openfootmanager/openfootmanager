@@ -691,7 +691,11 @@ fn a_career_played_twice_saves_its_match_rows_in_the_same_order() {
         for _ in 0..60 {
             turn::process_day_with_capture(&mut game, &mut |day| stats.append(day));
         }
-        saved_and_loaded(&game, &stats).1.player_matches
+        saved_and_loaded(&game, &stats)
+            .1
+            .player_matches()
+            .map(|r| r.into_owned())
+            .collect::<Vec<_>>()
     };
 
     let first = saved_rows();
@@ -798,7 +802,7 @@ fn rolled_over() -> &'static RolledOver {
             "the season posted to the cash journal"
         );
         assert!(
-            !stats.player_matches.is_empty(),
+            stats.player_matches().next().is_some(),
             "the season recorded player stats"
         );
         let (calendar_game, repairs) = settled_as_a_load_settles_it(&game);
