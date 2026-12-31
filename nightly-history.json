@@ -1,7 +1,544 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-24T10:48:46.171Z",
+  "updatedAt": "2026-12-31T14:58:52.246Z",
   "builds": [
+    {
+      "schemaVersion": 1,
+      "product": "Openfoot Manager",
+      "repository": "openfootmanager/openfootmanager",
+      "tag": "nightly-20261231-6632ed5",
+      "version": "0.3.0-nightly.20261231+6632ed5",
+      "commit": "6632ed5da4737e9594199c4b611a3001d00c3c9b",
+      "prerelease": true,
+      "publishedAt": "2026-12-31T14:58:23Z",
+      "releaseName": "Openfoot Manager Nightly 0.3.0-nightly.20261231+6632ed5",
+      "releaseUrl": "https://github.com/openfootmanager/openfootmanager/releases/tag/nightly-20261231-6632ed5",
+      "assets": [
+        {
+          "id": 978523940,
+          "name": "Openfoot.Manager.Nightly_0.3.0-nightly.875_aarch64.AppImage",
+          "label": "Openfoot Manager Nightly_0.3.0-nightly.875_aarch64.AppImage",
+          "size": 91732488,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261231-6632ed5/Openfoot.Manager.Nightly_0.3.0-nightly.875_aarch64.AppImage",
+          "sha256": "9bd2625208b969ef8c5518003819a0021aa356839272876c9b10d4facc94310c",
+          "platform": "linux",
+          "arch": "arm64",
+          "kind": "portable",
+          "extension": ".appimage"
+        },
+        {
+          "id": 978523529,
+          "name": "Openfoot.Manager.Nightly_0.3.0-nightly.875_arm64.deb",
+          "label": "Openfoot Manager Nightly_0.3.0-nightly.875_arm64.deb",
+          "size": 16473336,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261231-6632ed5/Openfoot.Manager.Nightly_0.3.0-nightly.875_arm64.deb",
+          "sha256": "581a1cf411c1123f55d2c50bef76e77aa63c15192f69e10b7f194b62c80c267e",
+          "platform": "linux",
+          "arch": "arm64",
+          "kind": "package",
+          "extension": ".deb"
+        },
+        {
+          "id": 978523720,
+          "name": "Openfoot.Manager.Nightly-0.3.0-nightly.875-1.aarch64.rpm",
+          "label": "Openfoot Manager Nightly-0.3.0-nightly.875-1.aarch64.rpm",
+          "size": 16477251,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261231-6632ed5/Openfoot.Manager.Nightly-0.3.0-nightly.875-1.aarch64.rpm",
+          "sha256": "d2bc9982f58487f6d6049d8af3ef24d063994b4ad37e0f673ba317a17f6428c2",
+          "platform": "linux",
+          "arch": "arm64",
+          "kind": "package",
+          "extension": ".rpm"
+        },
+        {
+          "id": 978535004,
+          "name": "Openfoot.Manager.Nightly_0.3.0-nightly.875_amd64.AppImage",
+          "label": "Openfoot Manager Nightly_0.3.0-nightly.875_amd64.AppImage",
+          "size": 94398968,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261231-6632ed5/Openfoot.Manager.Nightly_0.3.0-nightly.875_amd64.AppImage",
+          "sha256": "d96017a3077e83bf6509d5c4640ad23a34f9b0e764899549502d82827ba8caa5",
+          "platform": "linux",
+          "arch": "x64",
+          "kind": "portable",
+          "extension": ".appimage"
+        },
+        {
+          "id": 978534516,
+          "name": "Openfoot.Manager.Nightly_0.3.0-nightly.875_amd64.deb",
+          "label": "Openfoot Manager Nightly_0.3.0-nightly.875_amd64.deb",
+          "size": 17177396,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261231-6632ed5/Openfoot.Manager.Nightly_0.3.0-nightly.875_amd64.deb",
+          "sha256": "565e2031ea6e24ad00a6f29b0a50e91ba8e4a12d81b8088d872a3bbdf13a69ea",
+          "platform": "linux",
+          "arch": "x64",
+          "kind": "package",
+          "extension": ".deb"
+        },
+        {
+          "id": 978534773,
+          "name": "Openfoot.Manager.Nightly-0.3.0-nightly.875-1.x86_64.rpm",
+          "label": "Openfoot Manager Nightly-0.3.0-nightly.875-1.x86_64.rpm",
+          "size": 17177820,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261231-6632ed5/Openfoot.Manager.Nightly-0.3.0-nightly.875-1.x86_64.rpm",
+          "sha256": "d07e7e02a27ba88f090084bf11382c0672baa9270553a2eb24bc92fc2279894b",
+          "platform": "linux",
+          "arch": "x64",
+          "kind": "package",
+          "extension": ".rpm"
+        },
+        {
+          "id": 978605338,
+          "name": "Openfoot.Manager.Nightly_0.3.0-nightly.875_aarch64.dmg",
+          "label": "Openfoot Manager Nightly_0.3.0-nightly.875_aarch64.dmg",
+          "size": 15109001,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261231-6632ed5/Openfoot.Manager.Nightly_0.3.0-nightly.875_aarch64.dmg",
+          "sha256": "4524c650b7d4c3e25c96a645f93195e5a10aa7436d3588d50fc81719ffed0f91",
+          "platform": "macos",
+          "arch": "arm64",
+          "kind": "installer",
+          "extension": ".dmg"
+        },
+        {
+          "id": 978630995,
+          "name": "Openfoot.Manager.Nightly_0.3.0-nightly.875_x64.dmg",
+          "label": "Openfoot Manager Nightly_0.3.0-nightly.875_x64.dmg",
+          "size": 16518577,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261231-6632ed5/Openfoot.Manager.Nightly_0.3.0-nightly.875_x64.dmg",
+          "sha256": "9b65066c96e84ec1adfa7ee6494c79e572ea75c3b05747b450a0f8a0006d200d",
+          "platform": "macos",
+          "arch": "x64",
+          "kind": "installer",
+          "extension": ".dmg"
+        },
+        {
+          "id": 978565517,
+          "name": "Openfoot.Manager.Nightly_0.3.0-nightly.875_x64-setup.exe",
+          "label": "Openfoot Manager Nightly_0.3.0-nightly.875_x64-setup.exe",
+          "size": 12078009,
+          "contentType": "application/zip",
+          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261231-6632ed5/Openfoot.Manager.Nightly_0.3.0-nightly.875_x64-setup.exe",
+          "sha256": "6371d6e47def259c274aa7521a91b94dd786df13378557adcb2a5f51b9134022",
+          "platform": "windows",
+          "arch": "x64",
+          "kind": "installer",
+          "extension": ".exe"
+        }
+      ],
+      "previousTag": "nightly-20261224-5ad9039",
+      "compareUrl": "https://github.com/openfootmanager/openfootmanager/compare/nightly-20261224-5ad9039...nightly-20261231-6632ed5",
+      "checksumsUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261231-6632ed5/nightly-checksums.txt",
+      "commitCount": 892,
+      "commits": [
+        {
+          "sha": "aca8d946c",
+          "subject": "fix(saves): keep a deleted career out when this build refuses its copies"
+        },
+        {
+          "sha": "70d8b1693",
+          "subject": "test(calendar): the newest season tests pass a Day"
+        },
+        {
+          "sha": "c8f659e2d",
+          "subject": "fix(saves): always keep the record of a deleted career"
+        },
+        {
+          "sha": "545f3e9c6",
+          "subject": "fix(ci): check for missing machines when a nightly finishes"
+        },
+        {
+          "sha": "d36ca092c",
+          "subject": "fix(ci): retry a failed nightly only when builds got no machine"
+        },
+        {
+          "sha": "ce96f0ab6",
+          "subject": "fix(release): use one UTC date for the nightly tag and build notes"
+        },
+        {
+          "sha": "794d2573e",
+          "subject": "fix(release): build each Mac target on its own architecture"
+        },
+        {
+          "sha": "34178b8cc",
+          "subject": "fix(saves): keep a deletion made while the backup cannot be compared"
+        },
+        {
+          "sha": "dce3c118d",
+          "subject": "fix(saves): skip only an unchanged backup of a deleted career (#1617)"
+        },
+        {
+          "sha": "a6bf2bc90",
+          "subject": "fix(dashboard): only a real change stops Save & Quit (#1792)"
+        },
+        {
+          "sha": "c6f496b7a",
+          "subject": "fix(saves): keep a deleted career out of the list when its backup was locked (#1617)"
+        },
+        {
+          "sha": "fdf6d8a71",
+          "subject": "test(inbox): Enter and Space open a message once (#1793)"
+        },
+        {
+          "sha": "55016dccc",
+          "subject": "fix(ui): tell focus from choice on the pre-match pitch and show it on charts in contrast themes"
+        },
+        {
+          "sha": "41fca649b",
+          "subject": "fix(match): keep booking marks visible on substitution rows and tokens"
+        },
+        {
+          "sha": "93554c32f",
+          "subject": "fix(ui): keep table headings aligned and preserve flag artwork in contrast themes"
+        },
+        {
+          "sha": "47a48bde3",
+          "subject": "fix(scouting): identify both judging scores and show their values in contrast themes"
+        },
+        {
+          "sha": "e83a49144",
+          "subject": "fix(ui): mark setup choices, editor records and career seasons in contrast themes"
+        },
+        {
+          "sha": "00667f4d0",
+          "subject": "fix(match): keep match, tactics and training choices visible in contrast themes"
+        },
+        {
+          "sha": "c5e8110e5",
+          "subject": "fix(dashboard): focus the current manager card when opening the drawer"
+        },
+        {
+          "sha": "b080e61a4",
+          "subject": "fix(ui): show current pages, filters and open messages in contrast themes"
+        },
+        {
+          "sha": "680b7a38e",
+          "subject": "test(transfers): the bid flow's fixtures have a file of their own"
+        },
+        {
+          "sha": "a465524f0",
+          "subject": "test(players): the descending value sort would show a leaked value"
+        },
+        {
+          "sha": "7ca1c204d",
+          "subject": "fix(mcp): a bid preview from an older server reads its nulls as unknown"
+        },
+        {
+          "sha": "43f3f625d",
+          "subject": "refactor(contracts): one read previews an offer to a free agent"
+        },
+        {
+          "sha": "04b41b1ee",
+          "subject": "refactor(players): the value filter is private to the crate"
+        },
+        {
+          "sha": "cc8faf1a4",
+          "subject": "fix(players): a least value above the greatest lists nobody"
+        },
+        {
+          "sha": "08fdd8664",
+          "subject": "fix(inbox): a prospect signed from the open report shows his exact value"
+        },
+        {
+          "sha": "b9276371b",
+          "subject": "fix(dashboard): head the load error with what happened"
+        },
+        {
+          "sha": "9ad863e8c",
+          "subject": "fix(season): keep one league as the world's calendar from year to year"
+        },
+        {
+          "sha": "a67f55a5e",
+          "subject": "fix(saves): log when the kept file checks can't be read (#1617)"
+        },
+        {
+          "sha": "9c87496a7",
+          "subject": "fix(dashboard): keep squad fitness with its club and career"
+        },
+        {
+          "sha": "a32db0be6",
+          "subject": "fix(dashboard): show the active manager’s display name after a career switch"
+        },
+        {
+          "sha": "ef2280262",
+          "subject": "fix(ui): outline chosen table rows and hide idle edges in contrast themes"
+        },
+        {
+          "sha": "ca82814bb",
+          "subject": "test(engine): the stand-in keeps his line when the side changes shape (#1773)"
+        },
+        {
+          "sha": "b125881d5",
+          "subject": "fix(saves): compare copies again after a save format change, and forget old read results (#1617)"
+        },
+        {
+          "sha": "5125febb2",
+          "subject": "fix(dashboard): keep writing load, save and close failures to the log"
+        },
+        {
+          "sha": "65e92b030",
+          "subject": "fix(dashboard): ignore superseded career loads, retries and refreshes"
+        },
+        {
+          "sha": "923b5be86",
+          "subject": "fix(engine): a change of formation keeps the same player in goal (#1773)"
+        },
+        {
+          "sha": "7cc3533f1",
+          "subject": "fix(dashboard): keep changes made during either save unsaved and prevent quitting"
+        },
+        {
+          "sha": "bd74edcff",
+          "subject": "fix(dashboard): cancel the Saved timer on the next save and unmount"
+        },
+        {
+          "sha": "22c78d63c",
+          "subject": "fix(dashboard): keep finance alerts with their career and club"
+        },
+        {
+          "sha": "5bee6f915",
+          "subject": "fix(dashboard): restore the unsaved changes prompt when closing fails"
+        },
+        {
+          "sha": "377d6b4d3",
+          "subject": "fix(dashboard): offer retry and a full exit when the first career read fails"
+        },
+        {
+          "sha": "4d8a86c6b",
+          "subject": "test(calendar): pin saved fixture spelling and both draw keys"
+        },
+        {
+          "sha": "fa9b96315",
+          "subject": "refactor(calendar): share the first day that can cause a clash"
+        },
+        {
+          "sha": "8c0481d48",
+          "subject": "docs(stats): say what order and which duplicates the match history keeps"
+        },
+        {
+          "sha": "4d72d9ee5",
+          "subject": "refactor(world): keep career and preseason openings as UTC moments"
+        },
+        {
+          "sha": "8ed4ec0b5",
+          "subject": "refactor(matchday): use the calendar day for due and overdue fixtures"
+        },
+        {
+          "sha": "7aac45e15",
+          "subject": "refactor(calendar): share rest and search dates across club and national fixtures"
+        },
+        {
+          "sha": "1fa225582",
+          "subject": "refactor(world-cup): use game dates for draws and international windows"
+        },
+        {
+          "sha": "724ed5990",
+          "subject": "refactor(calendar): preserve the start time when renewing an edition"
+        },
+        {
+          "sha": "884ec2e0a",
+          "subject": "refactor(calendar): plan competition openers and club starts with game dates"
+        },
+        {
+          "sha": "debeb4de7",
+          "subject": "refactor(schedule): keep draw times in ids and place matches by day"
+        },
+        {
+          "sha": "9ad0e2274",
+          "subject": "refactor(domain): support fixed day shifts and parsed draw times"
+        },
+        {
+          "sha": "d36402a3e",
+          "subject": "refactor(season): read the retired players from their archive alone (#1377)"
+        },
+        {
+          "sha": "557ac0367",
+          "subject": "docs(season): explain when a manager between jobs can advance"
+        },
+        {
+          "sha": "1df85e865",
+          "subject": "fix(season): use one playable league when no club sets the calendar"
+        },
+        {
+          "sha": "27b9c83f3",
+          "subject": "fix(season): follow the last club while the manager is out of work"
+        },
+        {
+          "sha": "b64a9e6d4",
+          "subject": "fix(saves): replace linked indexes at the target and keep Unix group access safe (#1617, item 17)"
+        },
+        {
+          "sha": "23b01dfcf",
+          "subject": "fix(menu): distinguish unfinished save comparisons from failed reads (#1617, item 14)"
+        },
+        {
+          "sha": "11862434e",
+          "subject": "fix(saves): recover careers missing from an older index (#1617, item 11)"
+        },
+        {
+          "sha": "29e611871",
+          "subject": "fix(ui): outline the switch and the checkbox in contrast themes on keyboard focus only"
+        },
+        {
+          "sha": "41c02b277",
+          "subject": "docs(match): a match neither side can play goes down as 0-0 (#806)"
+        },
+        {
+          "sha": "4482147c3",
+          "subject": "fix(match): say that a match neither side can play goes down as 0-0 (#806)"
+        },
+        {
+          "sha": "4a017ed3a",
+          "subject": "test(players): one backend test for each value and wage range scenario (#1539)"
+        },
+        {
+          "sha": "b22e3e88c",
+          "subject": "test(contracts): one frontend test for each wage range scenario (#1539)"
+        },
+        {
+          "sha": "5c95eff17",
+          "subject": "fix(mcp): preview a free agent from one read of the game (#1539)"
+        },
+        {
+          "sha": "7ba17139e",
+          "subject": "refactor(contracts): generate the types of the visible value and wage (#1539)"
+        },
+        {
+          "sha": "a7e8f9c57",
+          "subject": "test(transfers): preview a stranger's bid on top of a wage bill (#1539)"
+        },
+        {
+          "sha": "e633f2240",
+          "subject": "fix(mcp): read a preview that does not name the expected wage (#1539)"
+        },
+        {
+          "sha": "1560f3f93",
+          "subject": "test(saves): show why both locks still let a save pass the delete check (#1617, item 6)"
+        },
+        {
+          "sha": "725ffd836",
+          "subject": "test(match): report each forfeit scenario on its own (#806)"
+        },
+        {
+          "sha": "011e1dfd9",
+          "subject": "test(ui): catch lingering highlights after keyboard navigation"
+        },
+        {
+          "sha": "766482e6a",
+          "subject": "fix(ui): distinguish paused speeds from running speeds in forced colours"
+        },
+        {
+          "sha": "c3b035be8",
+          "subject": "fix(ui): highlight only the active list option in forced colours"
+        },
+        {
+          "sha": "77c009115",
+          "subject": "fix(ui): keep progress and pitch condition fills inside bordered tracks in forced colours"
+        },
+        {
+          "sha": "27392f300",
+          "subject": "fix(ui): distinguish selected segments and tab underlines in forced colours"
+        },
+        {
+          "sha": "bb7a2b320",
+          "subject": "fix(inbox): show a youth prospect's value as a range (#1539)"
+        },
+        {
+          "sha": "1ebd97918",
+          "subject": "feat(transfers): preview a bid for a stranger with wage ranges (#1539)"
+        },
+        {
+          "sha": "46a808f54",
+          "subject": "feat(contracts): show the wage a stranger would ask as a range (#1539)"
+        },
+        {
+          "sha": "682792107",
+          "subject": "test(players): a stranger is listed while his range reaches the bound (#1539)"
+        },
+        {
+          "sha": "72b117068",
+          "subject": "docs: say when a player's value is a range (#1539)"
+        },
+        {
+          "sha": "d7a6d8394",
+          "subject": "test(players): pin the value range on the ladder, the wire and MCP (#1539)"
+        },
+        {
+          "sha": "33a793685",
+          "subject": "fix(transfers): open a bid for a stranger at the middle of his range (#1539)"
+        },
+        {
+          "sha": "9230bc195",
+          "subject": "fix(teams): show an unknown squad's value as a range (#1539)"
+        },
+        {
+          "sha": "cea506877",
+          "subject": "fix(players): show a range for the value of a player the club does not know (#1539)"
+        },
+        {
+          "sha": "62c14502a",
+          "subject": "fix(players): show no range over the old rows when a page fails to load"
+        },
+        {
+          "sha": "88ef3765a",
+          "subject": "refactor(dashboard): separate the loading screen and live notices"
+        },
+        {
+          "sha": "8af413f6b",
+          "subject": "refactor(dashboard): share board and season answers between Home and alerts"
+        },
+        {
+          "sha": "18313a287",
+          "subject": "refactor(dashboard): derive the daily match and wire the advance controls"
+        },
+        {
+          "sha": "83a6652aa",
+          "subject": "refactor(dashboard): group profile links, drawer focus, job loss and titles"
+        },
+        {
+          "sha": "0ac6be426",
+          "subject": "refactor(dashboard): group manual save, window close and exit actions"
+        },
+        {
+          "sha": "9842490bc",
+          "subject": "refactor(dashboard): preserve the order of onboarding visits and portrait prewarm"
+        },
+        {
+          "sha": "21f2bb407",
+          "subject": "refactor(dashboard): keep the finance request and club check together"
+        },
+        {
+          "sha": "3be6e5866",
+          "subject": "refactor(dashboard): isolate active career loading and refresh"
+        },
+        {
+          "sha": "ba5d58417",
+          "subject": "test(dashboard): cover job loss, club searches and match mode selection"
+        },
+        {
+          "sha": "71d68014f",
+          "subject": "test(dashboard): pin per-save visits and portrait queue lifetime"
+        },
+        {
+          "sha": "f02959360",
+          "subject": "test(dashboard): distinguish late finance replies from current warnings"
+        },
+        {
+          "sha": "64f4dfc04",
+          "subject": "test(dashboard): cover save feedback and unsaved changes through the window controls"
+        },
+        {
+          "sha": "2fffe17d5",
+          "subject": "test(dashboard): pin career loading, refresh and mount request order"
+        }
+      ]
+    },
     {
       "schemaVersion": 1,
       "product": "Openfoot Manager",
@@ -8588,204 +9125,6 @@
         {
           "sha": "70533bfea",
           "subject": "feat(tactics): the player table replaces the list, grouped Starting eleven, Substitutes and Reserves"
-        }
-      ]
-    },
-    {
-      "schemaVersion": 1,
-      "product": "Openfoot Manager",
-      "repository": "openfootmanager/openfootmanager",
-      "tag": "nightly-20261111-ad5c50e",
-      "version": "0.3.0-nightly.20261111+ad5c50e",
-      "commit": "ad5c50e482112102d5a495f1160045fdea8b5258",
-      "prerelease": true,
-      "publishedAt": "2026-11-11T19:57:53Z",
-      "releaseName": "Openfoot Manager Nightly 0.3.0-nightly.20261111+ad5c50e",
-      "releaseUrl": "https://github.com/openfootmanager/openfootmanager/releases/tag/nightly-20261111-ad5c50e",
-      "assets": [
-        {
-          "id": 736754759,
-          "name": "Openfoot.Manager_0.3.0_aarch64.AppImage",
-          "label": "Openfoot Manager_0.3.0_aarch64.AppImage",
-          "size": 89774600,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261111-ad5c50e/Openfoot.Manager_0.3.0_aarch64.AppImage",
-          "sha256": "2d18c215b86386329e20c1c82d92318737be924726ae0bf0f3180fcfd1bbff96",
-          "platform": "linux",
-          "arch": "arm64",
-          "kind": "portable",
-          "extension": ".appimage"
-        },
-        {
-          "id": 736754626,
-          "name": "Openfoot.Manager_0.3.0_arm64.deb",
-          "label": "Openfoot Manager_0.3.0_arm64.deb",
-          "size": 14306572,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261111-ad5c50e/Openfoot.Manager_0.3.0_arm64.deb",
-          "sha256": "c5b316e7d01b7a7dff8055ae2e106d06d10a48aaf172b71bff1ceb4647815e39",
-          "platform": "linux",
-          "arch": "arm64",
-          "kind": "package",
-          "extension": ".deb"
-        },
-        {
-          "id": 736754686,
-          "name": "Openfoot.Manager-0.3.0-1.aarch64.rpm",
-          "label": "Openfoot Manager-0.3.0-1.aarch64.rpm",
-          "size": 14307382,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261111-ad5c50e/Openfoot.Manager-0.3.0-1.aarch64.rpm",
-          "sha256": "822cf532ccbcc37c5f63d0ba40c817ee6a09a3fdecf6dedccc70b207b58cd3fb",
-          "platform": "linux",
-          "arch": "arm64",
-          "kind": "package",
-          "extension": ".rpm"
-        },
-        {
-          "id": 736753801,
-          "name": "Openfoot.Manager_0.3.0_amd64.AppImage",
-          "label": "Openfoot Manager_0.3.0_amd64.AppImage",
-          "size": 92342776,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261111-ad5c50e/Openfoot.Manager_0.3.0_amd64.AppImage",
-          "sha256": "c4d2b7db24025c940ac27d0645e0733b5f3a77bfb88bea3d2970a078fd9b9e8e",
-          "platform": "linux",
-          "arch": "x64",
-          "kind": "portable",
-          "extension": ".appimage"
-        },
-        {
-          "id": 736753481,
-          "name": "Openfoot.Manager_0.3.0_amd64.deb",
-          "label": "Openfoot Manager_0.3.0_amd64.deb",
-          "size": 14924906,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261111-ad5c50e/Openfoot.Manager_0.3.0_amd64.deb",
-          "sha256": "b152ecb2c3b458d155476ff276ab678723e3a2d0844187a51197ceac6ca3c193",
-          "platform": "linux",
-          "arch": "x64",
-          "kind": "package",
-          "extension": ".deb"
-        },
-        {
-          "id": 736753546,
-          "name": "Openfoot.Manager-0.3.0-1.x86_64.rpm",
-          "label": "Openfoot Manager-0.3.0-1.x86_64.rpm",
-          "size": 14928746,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261111-ad5c50e/Openfoot.Manager-0.3.0-1.x86_64.rpm",
-          "sha256": "ca3bd3e4fcdc21d7dda0cdd6b4a9c1b71499dade1d2d0d651e6f946ef2e07436",
-          "platform": "linux",
-          "arch": "x64",
-          "kind": "package",
-          "extension": ".rpm"
-        },
-        {
-          "id": 736778839,
-          "name": "Openfoot.Manager_0.3.0_aarch64.dmg",
-          "label": "Openfoot Manager_0.3.0_aarch64.dmg",
-          "size": 13138781,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261111-ad5c50e/Openfoot.Manager_0.3.0_aarch64.dmg",
-          "sha256": "cff20d5b923d173e2076ccda3f2944cbb177018b0c0b2f1581e26158e40ad917",
-          "platform": "macos",
-          "arch": "arm64",
-          "kind": "installer",
-          "extension": ".dmg"
-        },
-        {
-          "id": 736747639,
-          "name": "Openfoot.Manager_0.3.0_x64.dmg",
-          "label": "Openfoot Manager_0.3.0_x64.dmg",
-          "size": 14352009,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261111-ad5c50e/Openfoot.Manager_0.3.0_x64.dmg",
-          "sha256": "c5472ba499d1f4771c3a9821014bf0e758a0033f0fcb165e4b90f7f779998b4c",
-          "platform": "macos",
-          "arch": "x64",
-          "kind": "installer",
-          "extension": ".dmg"
-        },
-        {
-          "id": 736760158,
-          "name": "Openfoot.Manager_0.3.0_x64_en-US.msi",
-          "label": "Openfoot Manager_0.3.0_x64_en-US.msi",
-          "size": 14000128,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261111-ad5c50e/Openfoot.Manager_0.3.0_x64_en-US.msi",
-          "sha256": "f24e4b6a1ed08f43f464566eeed5f9d19139d1218e443aa2851d2cb829eba5d0",
-          "platform": "windows",
-          "arch": "x64",
-          "kind": "installer",
-          "extension": ".msi"
-        },
-        {
-          "id": 736760218,
-          "name": "Openfoot.Manager_0.3.0_x64-setup.exe",
-          "label": "Openfoot Manager_0.3.0_x64-setup.exe",
-          "size": 10540072,
-          "contentType": "application/zip",
-          "downloadUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261111-ad5c50e/Openfoot.Manager_0.3.0_x64-setup.exe",
-          "sha256": "95f500e3b21efde47758e329bb1066d5fdd57b98f4fd1423eb622fa3a3d3786e",
-          "platform": "windows",
-          "arch": "x64",
-          "kind": "installer",
-          "extension": ".exe"
-        }
-      ],
-      "previousTag": "nightly-20261111-659d768",
-      "compareUrl": "https://github.com/openfootmanager/openfootmanager/compare/nightly-20261111-659d768...nightly-20261111-ad5c50e",
-      "checksumsUrl": "https://github.com/openfootmanager/openfootmanager/releases/download/nightly-20261111-ad5c50e/nightly-checksums.txt",
-      "commitCount": 12,
-      "commits": [
-        {
-          "sha": "6e4799a16",
-          "subject": "test(dev): each rejected takers request is reported on its own"
-        },
-        {
-          "sha": "e2e60b996",
-          "subject": "fix(finances): answering one sponsor offer clears only its own refusal"
-        },
-        {
-          "sha": "97acd75b4",
-          "subject": "fix(finances): the sponsors card's props include the answer's pending state and error"
-        },
-        {
-          "sha": "560faa173",
-          "subject": "fix(dev): the harness answers a takers request only for exactly the club's eleven"
-        },
-        {
-          "sha": "4e83355da",
-          "subject": "fix(inbox): a choice resolved with an option it does not offer is refused and stays pending"
-        },
-        {
-          "sha": "5e5a1cbac",
-          "subject": "feat(dev): the page harness opens the Tactics tab"
-        },
-        {
-          "sha": "e6cc9349f",
-          "subject": "fix(inbox): a choice resolved without an option is refused and stays pending; a refused sponsor answer's reason sits beside its own offer"
-        },
-        {
-          "sha": "c7000309e",
-          "subject": "fix(finances): a sponsor answer in flight holds its buttons whatever else the tab starts"
-        },
-        {
-          "sha": "fe1cf9027",
-          "subject": "fix(inbox): a not-yet-visible message answers exactly like one that is not in the inbox"
-        },
-        {
-          "sha": "a15912178",
-          "subject": "fix(inbox): a message or action that is not there is refused before any handler runs; both sponsor answers wait while one is sent"
-        },
-        {
-          "sha": "c43ba98e6",
-          "subject": "fix(finances): a sponsor offer the backend refuses shows why, translated"
-        },
-        {
-          "sha": "307ed5f78",
-          "subject": "fix(inbox): an action answers once; a second answer is refused and applies nothing"
         }
       ]
     }
