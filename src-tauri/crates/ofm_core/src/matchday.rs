@@ -144,10 +144,10 @@ where
         game.league = Some(competition);
     }
 
+    let league_round_context = user_league_round_context(game);
     let played = match live_match_manager::play_unwatched_fixture(game, fixture_index) {
         Ok(played) => played,
         Err(error) => {
-            let league_round_context = user_league_round_context(game);
             if finish_forfeited_matchday_with_capture(
                 game,
                 competition_index,
@@ -167,7 +167,6 @@ where
         report,
         home_team_id,
         away_team_id,
-        league_round_context,
         expected_points,
     } = played;
 

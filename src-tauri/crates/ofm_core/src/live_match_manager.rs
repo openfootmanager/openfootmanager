@@ -1174,9 +1174,6 @@ pub struct UnwatchedFixture {
     pub report: MatchReport,
     pub home_team_id: String,
     pub away_team_id: String,
-    /// The user's league round as it stood before this fixture was played, for
-    /// the round digest — see [`crate::matchday::user_league_round_context`].
-    pub league_round_context: Option<crate::matchday::LeagueRoundContext>,
     /// What each side was expected to take, frozen at kick-off (#1509).
     pub expected_points: Option<domain::league::ExpectedPoints>,
 }
@@ -1218,7 +1215,6 @@ pub(crate) fn play_unwatched_fixture_with(
         allows_extra_time,
         lookups,
     )?;
-    let league_round_context = session.league_round_context.clone();
     session.run_to_completion();
 
     Ok(UnwatchedFixture {
@@ -1226,7 +1222,6 @@ pub(crate) fn play_unwatched_fixture_with(
         away_team_id: session.away_team_id.clone(),
         expected_points: session.expected_points.clone(),
         report: session.match_state.into_report(),
-        league_round_context,
     })
 }
 
