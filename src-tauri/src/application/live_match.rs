@@ -263,6 +263,25 @@ fn ensure_fixture_due_today(fixture: &Fixture, today: &str) -> Result<(), String
     Ok(())
 }
 
+fn ensure_fixture_for_start(game: &Game, today: &str, copies: &[&Fixture]) -> Result<(), String> {
+    for fixture in copies {
+        ensure_fixture_due_today(fixture, today)?;
+    }
+    let Some(club) = game.manager.team_id.as_deref() else {
+        return Ok(());
+    };
+    // Continue decides whether there is a match to protect. Any of the club's matches
+    // is a valid choice, even if Continue would pick a different one first.
+    if copies
+        .iter()
+        .any(|fixture| fixture.home_team_id != club && fixture.away_team_id != club)
+        && game.user_has_scheduled_match_on(today)
+    {
+        return Err("be.error.liveMatch.notYourMatch".to_string());
+    }
+    Ok(())
+}
+
 fn resolve_fixture_for_start(
     game: &mut Game,
     requested_index: usize,
@@ -286,7 +305,7 @@ fn resolve_fixture_for_start(
                     .iter()
                     .position(|fixture| fixture.id == fixture_id)
                     .ok_or("be.error.liveMatch.fixtureNotFound")?;
-                ensure_fixture_due_today(&competition.fixtures[fixture_index], today)?;
+                ensure_fixture_for_start(game, today, &[&competition.fixtures[fixture_index]])?;
                 game.league = Some(competition.clone());
                 return Ok((fixture_index, true));
             } else if game.competitions.is_empty() {
@@ -320,13 +339,13 @@ fn resolve_fixture_for_start(
         if current_fixture.id != fixture.id {
             return Err("be.error.liveMatch.fixtureNotFound".to_string());
         }
-        ensure_fixture_due_today(current_fixture, today)?;
+        // The competition is authoritative, but kick-off reads the possibly stale mirror.
+        ensure_fixture_for_start(game, today, &[current_fixture, fixture])?;
     } else if !game.competitions.is_empty() {
         return Err("be.error.liveMatch.fixtureNotFound".to_string());
+    } else {
+        ensure_fixture_for_start(game, today, &[fixture])?;
     }
-
-    // Kick-off reads the mirror, which may be stale or the only copy in an old save.
-    ensure_fixture_due_today(fixture, today)?;
     Ok((fixture_index, false))
 }
 

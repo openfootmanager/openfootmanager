@@ -1,4 +1,3 @@
-import { getUserCompetition } from "../../lib/fixtures";
 import { useState, useEffect } from "react";
 import type { GameStateData, NewsArticle } from "../../store/gameStore";
 import {
@@ -99,6 +98,31 @@ function seasonFromArticle(article: NewsArticle): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+function visibleNews(
+  gameState: Pick<GameStateData, "news" | "teams" | "clock">,
+  feed: NewsFeed | null,
+) {
+  // Use slice data when available; fall back to gameState while loading. The
+  // fallback is unfiltered, so drop future-dated articles (e.g. a World Cup
+  // kickoff dated at kickoff) the way the backend feed already does.
+  const rawArticles = (feed?.articles ?? gameState.news ?? []).filter((a) =>
+    isNewsArticleVisible(a.date, gameState.clock?.current_date),
+  );
+  const fallbackTeamNames: Record<string, string> = Object.fromEntries(
+    (gameState.teams ?? []).map((t) => [t.id, t.name]),
+  );
+  const teamNames: Record<string, string> = feed?.team_names ?? fallbackTeamNames;
+  const sortedNews = rawArticles
+    .map(resolveNewsArticle)
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const categories = Array.from(new Set(sortedNews.map((n) => n.category)));
+  const newsTeamIds = Array.from(new Set(sortedNews.flatMap((n) => n.team_ids || [])));
+  const teamsInNews = newsTeamIds
+    .map((id) => ({ id, name: teamNames[id] ?? id }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return { sortedNews, teamNames, categories, teamsInNews };
+}
+
 export default function NewsTab({ gameState, onSelectTeam }: NewsTabProps) {
   const { t } = useTranslation();
   const [filterCategory, setFilterCategory] = useState<string | null>(null);
@@ -121,28 +145,7 @@ export default function NewsTab({ gameState, onSelectTeam }: NewsTabProps) {
     };
   }, [currentDate]);
 
-  // Use slice data when available; fall back to gameState while loading. The
-  // fallback is unfiltered, so drop future-dated articles (e.g. a World Cup
-  // kickoff dated at kickoff) the way the backend feed already does.
-  const rawArticles = (feed?.articles ?? gameState.news ?? []).filter((a) =>
-    isNewsArticleVisible(a.date, currentDate),
-  );
-  const fallbackTeamNames: Record<string, string> = Object.fromEntries(
-    (gameState.teams ?? []).map((t) => [t.id, t.name]),
-  );
-  const teamNames: Record<string, string> = feed?.team_names ?? fallbackTeamNames;
-  const followedLeague = getUserCompetition(gameState);
-  const leagueName = feed?.league_name ?? followedLeague?.name ?? "";
-
-  const news = rawArticles.map(resolveNewsArticle);
-  const sortedNews = [...news].sort((a, b) => b.date.localeCompare(a.date));
-  const categories = Array.from(new Set(sortedNews.map((n) => n.category)));
-
-  // Collect teams that appear in news for the team filter
-  const newsTeamIds = Array.from(new Set(sortedNews.flatMap((n) => n.team_ids || [])));
-  const teamsInNews = newsTeamIds
-    .map((id) => ({ id, name: teamNames[id] ?? id }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const { sortedNews, teamNames, categories, teamsInNews } = visibleNews(gameState, feed);
 
   let filtered = sortedNews;
   if (filterCategory) filtered = filtered.filter((n) => n.category === filterCategory);
@@ -174,8 +177,7 @@ export default function NewsTab({ gameState, onSelectTeam }: NewsTabProps) {
       return (
         <AwardsCeremonyScreen
           season={seasonFromArticle(selectedArticle)}
-          leagueName={leagueName}
-          competitionId={feed?.league_name != null ? feed.competition_id : followedLeague?.id}
+          leagueName={selectedArticle.i18n_params?.competition ?? ""}
           gameState={gameState}
           article={selectedArticle}
           onBack={() => setSelectedId(null)}

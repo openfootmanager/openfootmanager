@@ -1207,6 +1207,50 @@ mod tests {
         assert_next_weeks_match_is_refused(Some("league1".into()), Some("fix1".into()));
     }
 
+    fn assert_another_clubs_match_is_refused(competition: Option<String>, fixture: Option<String>) {
+        use crate::commands::game_json::active_game_json;
+
+        let mut game = game_before_a_match(Some("team1"));
+        let mut other = game.competitions[0].fixtures[0].clone();
+        other.id = "fix2".into();
+        other.home_team_id = "team3".into();
+        other.away_team_id = "team4".into();
+        game.competitions[0].fixtures.push(other);
+        game.sync_legacy_league();
+        let app = McpTestApp::with_game(game);
+        let state = &app.ctx.state_manager;
+        let before = active_game_json(state);
+        let stats = app.stats();
+        // With IDs the index points at my own match, so only the IDs can cause the refusal.
+        let index = if fixture.is_some() { 0 } else { 1 };
+        let result = match_start(
+            Arc::clone(&app.ctx),
+            index,
+            "spectator".into(),
+            None,
+            competition,
+            fixture,
+        );
+        let error = result.expect_err("another club's fixture must be refused");
+        assert_eq!(error, "be.error.liveMatch.notYourMatch");
+        assert_eq!(active_game_json(state), before);
+        assert_eq!(app.stats(), stats);
+        assert!(state.with_live_match(|_| ()).is_none());
+        assert_eq!(app.changes_announced(), 0);
+    }
+
+    /// Given my club's match today, when the agent picks another club's index, then nothing starts or changes.
+    #[test]
+    fn an_agent_cannot_start_another_clubs_match_by_index() {
+        assert_another_clubs_match_is_refused(None, None);
+    }
+
+    /// Given my club's match today, when the agent names another club's IDs, then nothing starts or changes.
+    #[test]
+    fn an_agent_cannot_start_another_clubs_match_by_id() {
+        assert_another_clubs_match_is_refused(Some("league1".into()), Some("fix2".into()));
+    }
+
     /// Given an open match that turns out not to be today's, when the agent finishes it,
     /// then the result is refused, the match is closed and the screens are told once.
     #[test]

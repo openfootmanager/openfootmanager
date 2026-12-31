@@ -256,9 +256,6 @@
     "viewAll": "Ver Tudo",
     "noMessages": "Sem mensagens recentes.",
     "unreadMessages": "{{count}} mensagem(ns) por ler",
-    "playerMomentum": "Momento dos Jogadores",
-    "inForm": "Em Forma",
-    "lowMorale": "Moral Baixa",
     "winningStreak": "Sequência de vitórias!",
     "losingStreak": "Sequência de derrotas",
     "unbeatenRun": "Sequência invicta",
@@ -681,9 +678,9 @@
     },
     "moods": {
       "excellent": "Excelente",
-      "good": "Bom",
-      "mixed": "Misto",
-      "poor": "Mau"
+      "good": "Boa",
+      "mixed": "Mista",
+      "poor": "Má"
     },
     "injuries": {
       "minorMuscleStrain": "Distensão muscular ligeira",
@@ -1031,7 +1028,6 @@
     "responsibilities": "Responsabilidades",
     "noSpecialRoles": "Sem funções especiais",
     "moraleLevels": {
-      "superb": "Excelente",
       "veryGood": "Muito boa",
       "good": "Boa",
       "okay": "Razoável",
@@ -1052,17 +1048,18 @@
     "squadFitness": "Forma Física do Plantel",
     "playerFitness": "Forma Física dos Jogadores",
     "avgCondition": "Condição Média",
-    "avgMorale": "Moral Médio",
+    "avgMorale": "Média do moral",
     "train": "Treino",
     "rest": "Descanso",
     "todayIs": "Hoje é <strong>{{day}}</strong> — {{type}}.",
     "aTrainingDay": "dia de treino",
     "aRestDay": "dia de descanso",
-    "currentlyTraining": "A treinar: <strong>{{attrs}}</strong> com intensidade <strong>{{intensity}}</strong>.",
+    "currentlyTraining": "Plano da equipa: <strong>{{attrs}}</strong> com intensidade <strong>{{intensity}}</strong>.",
     "goalkeepersLabel": "Guarda-redes",
-    "recoveryNote": "Os jogadores vão focar-se no descanso e recuperação em todos os dias.",
+    "recoveryNote": "As sessões de recuperação melhoram a condição sem causar desgaste.",
     "effectiveFocus": "Foco",
-    "trainingAppliedNote": "O treino é aplicado nos dias programados quando avanças o tempo. Dias de descanso proporcionam recuperação total.",
+    "reserveSessions": "Com intensidade Média ou Alta, quem fica fora do onze provável e tem mais de 85% de condição pode treinar com intensidade Alta, até na véspera de um jogo. Evolui mais depressa, mas cansa-se mais. Com Baixa, todos treinam de forma ligeira.",
+    "trainingAppliedNote": "Quando avanças no tempo, a equipa segue o plano, exceto nos dias de jogo. Os dias de descanso ajudam a recuperar a condição.",
     "criticalCondition": "{{count}} jogador(es) em condição crítica (<25%)",
     "exhaustedPlayers": "{{count}} jogador(es) exausto(s) (<40%)",
     "staffAlert": "Alerta do Staff",
@@ -1104,7 +1101,7 @@
       },
       "Recovery": {
         "label": "Recuperação",
-        "desc": "Dia de descanso — recuperação máxima"
+        "desc": "Recuperar a condição sem melhorar os atributos"
       }
     },
     "intensities": {
@@ -3046,7 +3043,7 @@
       "unknownTacticsValue": "Definição tática desconhecida",
       "competitionNotFound": "Competição não encontrada",
       "liveMatch": {
-        "inProgress": "Está um jogo em curso. Termina-o antes de guardar, avançar no tempo ou iniciar outro jogo.",
+        "inProgress": "Termina primeiro o jogo em curso.",
         "noLeague": "Não há dados da liga disponíveis para este jogo.",
         "fixtureNotFound": "Não foi possível encontrar o jogo selecionado.",
         "fixtureNotScheduled": "Este jogo já não está agendado e não pode ser disputado.",
@@ -3058,6 +3055,7 @@
         "noSubstitutionsForShootout": "Não há substituições depois do prolongamento: o desempate por penáltis é feito pelos jogadores em campo no apito final.",
         "shootoutOrderNotNow": "A ordem dos marcadores só pode ser definida depois do prolongamento, antes do primeiro penálti.",
         "shootoutOrderNotYourSide": "Só podes definir a ordem dos marcadores da tua equipa.",
+        "notYourMatch": "O teu clube disputa outro jogo hoje.",
         "notYourSide": "Só podes dar ordens à tua própria equipa.",
         "shootoutOrderNotEligible": "A ordem dos marcadores tem de incluir uma única vez cada um dos teus jogadores disponíveis.",
         "playerNotOnPitch": "O jogador não está em campo",
@@ -3152,6 +3150,7 @@
         "tooFewParticipants": "São necessários pelo menos dois participantes.",
         "unknownTeam": "Equipa desconhecida \"{{team}}\".",
         "duplicateTeam": "A equipa \"{{team}}\" aparece mais de uma vez.",
+        "overlappingFeeders": "O clube «{{team}}» está inscrito em «{{first}}» e em «{{second}}». As ligas que enviam clubes para a mesma divisão têm de ter exatamente os mesmos clubes ou nenhum clube em comum.",
         "selectorMissingCountry": "Este seletor precisa de um país.",
         "selectorCountTooSmall": "Este seletor precisa de uma contagem de pelo menos 2.",
         "selectorMissingRegion": "Este seletor precisa de uma região.",
@@ -3689,8 +3688,8 @@
         "body2": "O clube organizou uma iniciativa de caridade em parceria com uma fundação local.\n\n{{team}} continua a construir laços fortes com a comunidade. A direção está satisfeita com a imagem positiva."
       },
       "moodReport": {
-        "subject": "Relatório do balneário — Humor: {{mood}}",
-        "body": "Aqui está o seu relatório semanal do balneário:\n\n• Humor geral: {{mood}} (moral médio: {{avgMorale}})\n• Jogadores com moral alto (80+): {{highCount}}\n• Jogadores com moral baixo (<40): {{lowCount}}\n• Plantel total: {{total}}"
+        "subject": "Relatório do balneário — Avaliação do moral: {{mood}}",
+        "body": "Aqui está o seu relatório semanal do balneário:\n\n• Avaliação geral do moral: {{mood}} (média do moral: {{avgMorale}})\n• Jogadores com moral alto: {{highCount}}\n• Jogadores com moral baixo: {{lowCount}}\n• Plantel total: {{total}}"
       },
       "boardConfidence": {
         "subject": "Reunião da direção — Resultados sob escrutínio",
@@ -4180,6 +4179,7 @@
     "warning": {
       "package": {
         "countryWithoutRegion": "Este pacote define o país \"{{name}}\" ({{code}}) fora da lista de países do jogo e não o coloca em nenhuma confederação, pelo que os seus clubes ficam na Europa. Atribua-lhe uma confederação.",
+        "blockedReturn": "O clube «{{team}}» joga em «{{competition}}» e em «{{target}}». Se o clube tiver de regressar de «{{target}}», nenhum clube subirá ou descerá entre estas ligas nessa época.",
         "blankTeamField": "O campo «{{field}}» do clube «{{id}}» está vazio.",
         "nonStandardTeamColor": "Use o formato #RRGGBB em «{{field}}» do clube «{{id}}» para que o seletor apresente a cor.",
         "ratingOutsideRange": "A classificação «{{field}}» de «{{id}}» está fora do intervalo recomendado de {{min}} a {{max}}.",

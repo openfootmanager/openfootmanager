@@ -10,6 +10,8 @@ import {
   CardHeader,
   Checkbox,
   ConditionMeter,
+  MoraleValue,
+  MoraleBar,
   CountryFlag,
   FormDots,
   FormResultMark,
@@ -303,6 +305,25 @@ function ControlsSection() {
   );
 }
 
+function MoraleExamples() {
+  return (
+    <section aria-label="Morale" className="max-w-md">
+      <h3 className="mb-2 font-heading text-body font-bold">Morale</h3>
+      <ul className="grid gap-2">
+        {[15, 35, 50, 72, 90].map((value) => (
+          <li
+            key={value}
+            className="@container/morale grid grid-cols-2 items-center gap-2 text-body"
+          >
+            <MoraleValue value={value} showWord />
+            <MoraleBar value={value} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function DisplaySection() {
   return (
     <Section title="Display">
@@ -370,6 +391,7 @@ function DisplaySection() {
         ))}
         <ConditionMeter value={50} status={null} />
       </div>
+      <MoraleExamples />
       <Row>
         <FormDots results={["W", "D", "W", "W", "L"]} />
         <FormDots results={["L", "L", "D"]} />
@@ -480,7 +502,7 @@ function CardsSection() {
               status={<ProgressBar value={80} tone="good" showLabel label="Condition" />}
               facts={[
                 { label: "Value", value: "€2.5M" },
-                { label: "Morale", value: "75" },
+                { label: "Morale", value: <MoraleValue value={75} hasVisibleLabel /> },
               ]}
               onOpen={() => undefined}
             />
@@ -533,7 +555,13 @@ const TABLE_COLUMNS: DataTableColumn<TableFixture>[] = [
   { key: "name", header: "Name", cell: (row) => row.name, primary: true, sortable: true },
   { key: "age", header: "Age", cell: (row) => row.age, numeric: true, sortable: true },
   // Folds into the row's details in a table narrower than 48rem.
-  { key: "morale", header: "Morale", cell: (row) => row.morale, numeric: true, drawer: true },
+  {
+    key: "morale",
+    header: "Morale",
+    cell: (row) => <MoraleValue value={row.morale} />,
+    numeric: true,
+    drawer: true,
+  },
 ];
 
 /** The panel a page puts its table in: DataTable draws none of its own. */

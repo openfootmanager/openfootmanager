@@ -141,6 +141,8 @@ club colours outside `#RRGGBB`, and player overall or player and staff attribute
 outside 1–99. These warnings do not prevent packing. Missing required fields,
 invalid potential and out-of-range reputation remain errors.
 
+The `blockedReturn` warning names a club registered in both a feeder and its domestic target. The package can load. If the final standings would send that club back to any feeder in the group, no club goes up or down between these leagues that season.
+
 The game ignores unrecognized fields. They produce warnings and the package still loads, validates and packs. Each warning names the file, the field, how many entries carry it and, for a likely typo, the suggested spelling. A dot separates nested fields. A literal dot in a key appears as `\.`.
 
 In a bulk file, `fieldOutsideItems` reports an ignored key beside `items` separately, without counting it as an entry. Move a misplaced field into the entry it belongs to. A names file can still supply top-level `pools` alongside `items`.
@@ -273,6 +275,7 @@ ofm-cli info my-league.ofm
 | `invalidSeasonMonth` | `seasonStartMonth` is not in range 1–12 |
 | `invalidSeasonDay` | `seasonStartDay` is not in range 1–31 |
 | `berthRequiresLeague` | Berth rule type requires a league-format competition |
+| `overlappingFeeders` | Leagues sending clubs to the same domestic division must have exactly the same clubs or no club in common. The error names a shared club and both leagues. |
 | `berthRequiresCup` | Berth rule type requires a cup-format competition |
 | `berthInvalidRange` | Berth `from`/`to` values are invalid |
 | `unsupportedVersion` | `formatVersion` is higher than this build supports |

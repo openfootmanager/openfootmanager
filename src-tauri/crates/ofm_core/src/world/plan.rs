@@ -766,6 +766,50 @@ mod tests {
         );
     }
 
+    /// Given the generated Argentine and Colombian halves and their continental cup,
+    /// when the full definitions are validated, then neither shared roster is a conflict.
+    #[test]
+    fn generated_split_seasons_pass_the_competition_rules() {
+        use crate::generator::{
+            CompetitionDefinitionFile, WorldData, validate_definitions_for_world,
+        };
+        let teams = ["AR", "CO", "ENG"]
+            .into_iter()
+            .flat_map(|country| {
+                (1..=4).map(move |i| nation_team(&format!("{country}-{i}"), country, 900 - i))
+            })
+            .collect();
+        let start = start_date_for_year(2033).unwrap();
+        let game = Game::new(
+            GameClock::new(start),
+            manager_for("AR-1"),
+            teams,
+            vec![],
+            vec![],
+            vec![],
+        );
+        let file = CompetitionDefinitionFile {
+            format_version: 1,
+            competitions: build_foundation_competition_plan(&game, start, 4)
+                .into_iter()
+                .map(|(definition, _)| definition)
+                .collect(),
+        };
+        assert_eq!(
+            file.competitions
+                .iter()
+                .filter(|c| c.r#type == CompetitionType::League)
+                .count(),
+            5
+        );
+        let world = WorldData {
+            teams: game.teams,
+            ..Default::default()
+        };
+        let errors = validate_definitions_for_world(&file, &world);
+        assert!(errors.is_empty(), "{errors:?}");
+    }
+
     /// Given a split-season country with two tiers, when both calendar halves are planned, then
     /// each half keeps its phase in the stored name and uses the localized key for its tier.
     #[test]

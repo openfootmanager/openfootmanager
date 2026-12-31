@@ -1,4 +1,5 @@
 import { Gauge } from "lucide-react";
+import { useId } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { TrainingFocus } from "../../store/generated/TrainingFocus";
@@ -83,6 +84,9 @@ export default function TrainingSettingsPanel({
   intensityColors,
 }: TrainingSettingsPanelProps) {
   const { t } = useTranslation();
+  const reserveNoteId = useId();
+  // Recovery costs no condition and trains nothing, whatever the intensity.
+  const reservesTrainHarder = currentFocus !== "Recovery";
   const activeFocusAttrs = focusAttributes[currentFocus]?.outfield ?? [];
   const activeGoalkeeperAttrs = goalkeeperOnlyAttributes(focusAttributes[currentFocus]);
   const attributeNames = (attributes: readonly string[]) =>
@@ -172,13 +176,16 @@ export default function TrainingSettingsPanel({
             ))}
           </div>
 
-          <div className="mt-5 pt-4 border-t border-gray-100 dark:border-navy-700">
-            <div className="flex items-center gap-2 mb-3">
-              <Gauge className="w-4 h-4 text-gray-500 dark:text-gray-400" />
-              <span className="text-xs font-heading font-bold uppercase tracking-widest text-gray-600 dark:text-gray-400">
+          <fieldset
+            className="mt-5 min-w-0"
+            aria-describedby={reservesTrainHarder ? reserveNoteId : undefined}
+          >
+            <legend className="flex w-full items-center gap-2 mb-3 pt-4 border-t border-line">
+              <Gauge aria-hidden="true" className="w-4 h-4 text-fg-muted" />
+              <span className="text-caption font-heading font-bold uppercase tracking-label text-fg-muted">
                 {t("training.intensity")}
               </span>
-            </div>
+            </legend>
             <div className="flex gap-3">
               {intensityIds.map((intensityId) => (
                 <button
@@ -204,9 +211,14 @@ export default function TrainingSettingsPanel({
                 </button>
               ))}
             </div>
-          </div>
+            {reservesTrainHarder && (
+              <p id={reserveNoteId} className="mt-2 text-caption text-fg-muted">
+                {t("training.reserveSessions")}
+              </p>
+            )}
+          </fieldset>
 
-          <p className="text-xs text-gray-400 dark:text-gray-500 mt-4">
+          <p className="mt-4 text-caption text-fg-muted">
             {t("training.trainingAppliedNote")}
             {activeFocusAttrs.length > 0 && (
               <>

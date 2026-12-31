@@ -1,3 +1,4 @@
+import type { MoraleStatus } from "../../store/generated/MoraleStatus";
 import { describe, expect, it, beforeEach } from "vitest";
 import i18n, { i18nReady } from "../../i18n";
 
@@ -469,7 +470,41 @@ describe("HomeTab.helpers", (): void => {
     expect(result.map((article) => article.id)).toEqual(["standings-news", "roundup-news"]);
   });
 
-  it("builds roster overview metrics, unavailable players, and momentum groups", (): void => {
+  /** Given an unfamiliar scale, when Home selects names, then only the supplied flags count. */
+  it("takes high and low from the table and respects injury", () => {
+    const bands: MoraleStatus[] = [];
+    bands[50] = { label_key: "a", tone: "top", low: false, high: true };
+    bands[51] = { label_key: "b", tone: "bad", low: true, high: false };
+    bands[40] = { label_key: "c", tone: "fair", low: false, high: false };
+    const injury = { name: "Knock", days_remaining: 2 };
+    const roster = [
+      createPlayer({ id: "high", morale: 50 }),
+      createPlayer({ id: "hurt", morale: 50, injury }),
+      createPlayer({ id: "low", morale: 51, injury }),
+      createPlayer({ id: "middle", morale: 40 }),
+    ];
+    const result = getHomeRosterOverview(roster, bands);
+    expect(result.hotPlayers.map((p) => p.id)).toEqual(["high"]);
+    expect(result.coldPlayers.map((p) => p.id)).toEqual(["low"]);
+  });
+
+  /** Given several names per group, when Home has limited room, then it keeps the three extremes in order. */
+  it("caps and sorts both shortlists", () => {
+    const scores = [90, 89, 92, 91, 20, 22, 23, 21];
+    const bands: MoraleStatus[] = [];
+    scores.forEach((score, i) => {
+      bands[score] = { label_key: "a", tone: "fair", low: i >= 4, high: i < 4 };
+    });
+    const result = getHomeRosterOverview(
+      scores.map((morale) => createPlayer({ morale })),
+      bands,
+    );
+    expect(result.hotPlayers.map((p) => p.morale)).toEqual([92, 91, 90]);
+    expect(result.coldPlayers.map((p) => p.morale)).toEqual([20, 21, 22]);
+  });
+
+  /** Given unavailable players, when the table is loading, then availability remains and no levels are guessed. */
+  it("shows injuries while morale loads", (): void => {
     const roster = [
       createPlayer({
         id: "player-hot",
@@ -498,11 +533,11 @@ describe("HomeTab.helpers", (): void => {
       }),
     ];
 
-    const result = getHomeRosterOverview(roster);
+    const result = getHomeRosterOverview(roster, []);
 
     expect(result.unavailablePlayers.map((player) => player.id)).toEqual(["player-injured"]);
-    expect(result.hotPlayers.map((player) => player.id)).toEqual(["player-hot"]);
-    expect(result.coldPlayers.map((player) => player.id)).toEqual(["player-cold"]);
+    expect(result.hotPlayers).toEqual([]);
+    expect(result.coldPlayers).toEqual([]);
   });
 
   it("returns the latest completed results for the managed team", (): void => {
