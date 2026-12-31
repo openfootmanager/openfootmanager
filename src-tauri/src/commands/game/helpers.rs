@@ -145,8 +145,8 @@ mod tests {
 
         let result = require_active_stats_state(&state).unwrap();
 
-        assert_eq!(result.team_matches.len(), stats.team_matches.len());
-        assert_eq!(result.player_matches.len(), stats.player_matches.len());
+        assert_eq!(result.team_matches().len(), stats.team_matches().len());
+        assert_eq!(result.player_matches().len(), stats.player_matches().len());
     }
 
     #[test]

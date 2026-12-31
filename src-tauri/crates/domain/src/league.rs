@@ -246,7 +246,7 @@ pub struct TransferRumour {
     pub team_name: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash, Default, TS)]
 pub enum FixtureCompetition {
     #[default]
     League,

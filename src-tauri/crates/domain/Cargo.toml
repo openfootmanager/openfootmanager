@@ -5,6 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+indexmap = "2.14"
 serde = { version = "1.0.228", features = ["derive"] }
 chrono = { version = "0.4.44", default-features = false, features = ["serde", "std"] }
 # Pinned exactly: `src-tauri/tests/wire_types.rs` byte-compares what it generates with the

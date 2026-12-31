@@ -703,8 +703,13 @@ mod tests {
         let mut game = make_bootstrap_test_game();
         game.manager.first_name = "Robin".to_string();
         game.manager.hire("team2".to_string());
-        let mut robins_stats = sample_stats_state();
-        robins_stats.player_matches[0].goals = 3;
+        let stats = sample_stats_state();
+        let mut player = stats.player_matches().next().unwrap().into_owned();
+        player.goals = 3;
+        let robins_stats = domain::stats::StatsState::from_records(
+            vec![player],
+            stats.team_matches().map(|r| r.into_owned()).collect(),
+        );
         let save_id = app
             .ctx
             .save_manager_state

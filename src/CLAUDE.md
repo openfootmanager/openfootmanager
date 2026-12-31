@@ -104,6 +104,7 @@ Otherwise keep it next to its feature.
   drop the ring, and `outline-hidden` keeps an outline there. Inside a box that clips (a scrolling
   list, a table, a menu) use `INSET_FOCUS_RING` from `components/ui/focusRing.ts`. Removing an outline without replacing
   it is a bug.
+- In contrast themes, a control's state must not depend on background colour alone.
 - Semantic elements. A clickable `div` is not a button; a `<button>` is.
 - Every icon-only control gets an accessible name — `aria-label` with a **translated** string.
   (`aria-label` is in the `audit-i18n` attribute allowlist precisely because it is user-facing.)

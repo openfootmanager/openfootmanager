@@ -3,6 +3,7 @@ import { type KeyboardEvent, type ReactNode, useEffect, useRef } from "react";
 import { rovingTarget } from "./roving";
 import { SEGMENTED } from "./segmented";
 import { INSET_FOCUS_RING } from "./focusRing";
+import { CONTRAST_FOCUS, CONTRAST_IDLE } from "./contrast";
 
 export interface TabItem {
   id: string;
@@ -43,8 +44,9 @@ const panelDomId = (prefix: string, id: string) => `${prefix}-panel-${id}`;
 const LOOKS = {
   underline: {
     list: "relative flex min-w-0 max-w-full items-stretch gap-1 self-stretch overflow-x-auto",
-    tab: `flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-3 font-heading text-body font-bold uppercase tracking-label transition-colors ${INSET_FOCUS_RING}`,
-    selected: "border-selected text-selected",
+    // Preserve the transparent idle border and keep keyboard focus clear of the underline.
+    tab: `flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-3 font-heading text-body font-bold uppercase tracking-label transition-colors ${INSET_FOCUS_RING} ${CONTRAST_IDLE} ${CONTRAST_FOCUS} forced-colors:focus-visible:-outline-offset-4!`,
+    selected: "border-selected text-selected forced-colors:border-b-[Highlight]",
     idle: "border-transparent text-fg-muted hover:text-fg",
   },
   segmented: {

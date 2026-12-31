@@ -1,5 +1,6 @@
 import type { RatedTone } from "../../store/types";
 import { TONE_FILL, TONE_TRACK } from "./ratedTone";
+import { CONTRAST_FILL, CONTRAST_TRACK } from "./contrast";
 
 interface ProgressBarProps {
   value: number; // 0-100
@@ -55,7 +56,7 @@ export function ProgressBar({
   return (
     <div className={`flex items-center gap-2 ${className}`}>
       <div
-        className={`flex-1 ${tone ? TONE_TRACK : "bg-line"} rounded-full ${heights[size]} overflow-hidden`}
+        className={`flex-1 ${tone ? TONE_TRACK : "bg-line"} rounded-full ${heights[size]} overflow-hidden ${CONTRAST_TRACK}`}
         {...(label
           ? {
               role: "progressbar",
@@ -67,7 +68,7 @@ export function ProgressBar({
           : {})}
       >
         <div
-          className={`${tone ? TONE_FILL[tone] : barColors[resolvedVariant]} ${heights[size]} rounded-full transition-all duration-500 motion-reduce:transition-none`}
+          className={`${tone ? TONE_FILL[tone] : barColors[resolvedVariant]} ${heights[size]} rounded-full transition-all duration-500 motion-reduce:transition-none ${CONTRAST_FILL}`}
           style={{ width: `${clamped}%` }}
         />
       </div>
