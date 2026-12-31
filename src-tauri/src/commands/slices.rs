@@ -137,7 +137,8 @@ pub fn get_match_report_internal(
     state
         .get_game(|game| {
             career.check(game)?;
-            query_match_report(game, competition_id, fixture_id)
+            let named = query_match_report(game, competition_id, fixture_id)?;
+            Ok(named.map(|named| named.report))
         })
         .unwrap_or_else(|| Err(NO_ACTIVE_GAME.to_string()))
 }
