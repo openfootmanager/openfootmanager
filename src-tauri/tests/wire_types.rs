@@ -58,6 +58,8 @@ fn visit_wire_roots(visitor: &mut impl TypeVisitor) {
     // `get_managers_page` returns the first and takes the second; nothing in `Game` reaches them.
     visitor.visit::<ofm_core::slices::managers::ManagersPage>();
     visitor.visit::<ofm_core::slices::managers::ManagersStatus>();
+    // `get_match_report` returns it; nothing in `Game` reaches it.
+    visitor.visit::<ofm_core::slices::schedule::NamedMatchReport>();
     // `get_custom_tactic_differences` returns it; nothing in `Game` reaches it.
     visitor.visit::<ofm_core::custom_tactics::TacticDifferences>();
     // `channel_save_copy_offer` and `channel_save_copy_plan` return it, and

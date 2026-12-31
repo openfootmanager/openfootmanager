@@ -2481,6 +2481,8 @@
     "otherMatchesUnavailable": "Other match context unavailable for this fixture yet.",
     "viewDetails": "View details",
     "matchDetails": "Match Details",
+    "reportLoadFailed": "Could not load the match report.",
+    "noReport": "No details were kept for this match.",
     "scorers": "Scorers",
     "noGoals": "No goals scored.",
     "matchComplete": "Match complete.",

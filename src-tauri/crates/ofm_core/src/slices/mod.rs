@@ -2,6 +2,7 @@ pub mod competitions;
 pub mod inbox;
 pub mod managers;
 pub mod news;
+pub mod player_names;
 pub mod players;
 pub mod schedule;
 pub mod scouted_report;

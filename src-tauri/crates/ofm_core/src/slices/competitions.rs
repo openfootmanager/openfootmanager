@@ -1,4 +1,5 @@
 use crate::game::Game;
+use crate::slices::player_names::{PlayerNameEntry, retired_names};
 use domain::league::CompetitionState;
 use domain::world_history::WorldCupChampionRecord;
 use serde::{Deserialize, Serialize};
@@ -6,15 +7,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct CompetitionsQuery {}
-
-/// Minimal player name info needed to display top-scorer rows.
-#[derive(Debug, Serialize)]
-pub struct PlayerNameEntry {
-    pub match_name: String,
-    pub full_name: String,
-    pub team_id: Option<String>,
-    pub team_name: Option<String>,
-}
 
 #[derive(Debug, Serialize)]
 pub struct CompetitionsView {
@@ -127,22 +119,9 @@ fn scorer_names(game: &Game, team_map: &BTreeMap<&str, &str>) -> BTreeMap<String
             )
         });
     // A scorer who has since retired into the archive still scored that goal.
-    let retired = game
-        .retired_players
-        .iter()
-        .filter(|p| scorer_ids.contains(p.id.as_str()))
-        .map(|p| {
-            (
-                p.id.clone(),
-                PlayerNameEntry {
-                    match_name: p.match_name.clone(),
-                    full_name: p.full_name.clone(),
-                    team_id: None,
-                    team_name: None,
-                },
-            )
-        });
-    retired.chain(on_roster).collect()
+    let mut names = retired_names(game, &scorer_ids);
+    names.extend(on_roster);
+    names
 }
 
 #[cfg(test)]

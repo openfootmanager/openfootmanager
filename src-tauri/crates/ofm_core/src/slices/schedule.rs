@@ -1,8 +1,10 @@
 use crate::game::Game;
 use crate::national_team::INTERNATIONAL_FRIENDLY_COMPETITION_ID;
+use crate::slices::player_names::{PlayerNameEntry, retired_names};
 use domain::league::{CompactMatchReport, Fixture, FixtureCompetition, FixtureStatus};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use ts_rs::TS;
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct ScheduleQuery {
@@ -64,6 +66,15 @@ pub struct ScheduleSlice {
     pub next_user_match_date: Option<String>,
 }
 
+/// A match's report, with the names of the players in it who have retired since, by player id. The
+/// season's end retires players while other leagues still play, and then the game a screen holds has
+/// nobody by that id.
+#[derive(Debug, PartialEq, Serialize, TS)]
+pub struct NamedMatchReport {
+    pub report: CompactMatchReport,
+    pub retired_player_names: BTreeMap<String, PlayerNameEntry>,
+}
+
 /// The report of one match, by the competition it belongs to and its own id. The game a screen holds
 /// carries only the user's own matches' reports (`crate::wire`), so another match's is read here.
 /// `Ok(None)` is a match with none: not played yet, or its score never came from a played match.
@@ -71,12 +82,26 @@ pub fn query_match_report(
     game: &Game,
     competition_id: &str,
     fixture_id: &str,
-) -> Result<Option<CompactMatchReport>, String> {
+) -> Result<Option<NamedMatchReport>, String> {
     let fixture = fixture_in(game, competition_id, fixture_id)?;
-    Ok(fixture
+    let report = fixture
         .result
         .as_ref()
-        .and_then(|result| result.report.clone()))
+        .and_then(|result| result.report.as_ref());
+    Ok(report.map(|report| NamedMatchReport {
+        report: report.clone(),
+        retired_player_names: retired_names(game, &player_ids_in(report)),
+    }))
+}
+
+fn player_ids_in(report: &CompactMatchReport) -> BTreeSet<&str> {
+    report
+        .events
+        .iter()
+        .flat_map(|event| [&event.player_id, &event.secondary_player_id])
+        .flatten()
+        .map(String::as_str)
+        .collect()
 }
 
 /// National friendlies are in no competition of the game: each is kept by its home side.
@@ -274,7 +299,11 @@ fn project_fixture(fixture: &Fixture, team_name: &BTreeMap<&str, &str>) -> Fixtu
 mod tests {
     use super::*;
     use crate::game::Game;
-    use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League, MatchResult};
+    use domain::league::{
+        CompactMatchEvent, Fixture, FixtureCompetition, FixtureStatus, League, MatchResult,
+    };
+    use domain::player::{Player, Position};
+    use domain::retired_player::RetiredPlayer;
 
     fn make_fixture(
         id: &str,
@@ -786,9 +815,103 @@ mod tests {
 
         let report_of = |fixture_id| query_match_report(&game, "league-1", fixture_id);
 
-        assert_eq!(report_of("f1"), Ok(Some(report)));
+        assert_eq!(
+            report_of("f1"),
+            Ok(Some(NamedMatchReport {
+                report,
+                retired_player_names: BTreeMap::new(),
+            }))
+        );
         assert_eq!(report_of("f2"), Ok(None));
         assert_eq!(report_of("f3"), Ok(None));
+    }
+
+    fn player(id: &str, name: &str) -> Player {
+        Player::new(
+            id.to_string(),
+            format!("{name} (match)"),
+            name.to_string(),
+            "1988-01-01".to_string(),
+            "England".to_string(),
+            Position::Midfielder,
+            crate::test_support::uniform_attributes(60),
+        )
+    }
+
+    /// A match "f1" in which "scorer" scored from a pass of "assister" and "booked" was booked.
+    fn game_with_a_goal_and_a_booking() -> Game {
+        let event =
+            |event_type: &str, player_id: &str, secondary: Option<&str>| CompactMatchEvent {
+                minute: 14,
+                event_type: event_type.to_string(),
+                side: "Home".to_string(),
+                player_id: Some(player_id.to_string()),
+                secondary_player_id: secondary.map(str::to_string),
+            };
+        let mut played = make_completed_fixture("f1", 1, "2026-08-15", "a", "b", 1, 0);
+        played.result.as_mut().unwrap().report = Some(CompactMatchReport {
+            events: vec![
+                event("Goal", "scorer", Some("assister")),
+                event("YellowCard", "booked", None),
+            ],
+            ..Default::default()
+        });
+        make_game(vec![played], "2026-08-15", "user-team")
+    }
+
+    fn retire(game: &mut Game, id: &str, name: &str) {
+        game.retired_players.push(RetiredPlayer::from_player(
+            &player(id, name),
+            "2026-08-15",
+            2026,
+        ));
+    }
+
+    /// The full names that come with the report of "f1", by player id.
+    fn retired_names_with_the_report(game: &Game) -> Vec<(String, String)> {
+        query_match_report(game, "league-1", "f1")
+            .unwrap()
+            .expect("the match has a report")
+            .retired_player_names
+            .into_iter()
+            .map(|(id, name)| (id, name.full_name))
+            .collect()
+    }
+
+    /// Given a match whose scorer, assister and booked player have all retired since, and a retired
+    ///       player who was not in it
+    /// When its report is asked for
+    /// Then the three come with it by name, and the fourth does not
+    #[test]
+    fn a_report_comes_with_the_names_of_its_retired_players() {
+        let mut game = game_with_a_goal_and_a_booking();
+        retire(&mut game, "scorer", "Sam Scorer");
+        retire(&mut game, "assister", "Ada Assister");
+        retire(&mut game, "booked", "Bo Booked");
+        retire(&mut game, "elsewhere", "Eli Elsewhere");
+
+        let expected = [
+            ("assister", "Ada Assister"),
+            ("booked", "Bo Booked"),
+            ("scorer", "Sam Scorer"),
+        ]
+        .map(|(id, name)| (id.to_string(), name.to_string()));
+        assert_eq!(retired_names_with_the_report(&game), expected);
+    }
+
+    /// Given a match whose scorer has retired since and whose assister still plays
+    /// When its report is asked for
+    /// Then only the scorer's name comes with it: the screens have the assister's
+    #[test]
+    fn a_report_does_not_name_a_player_still_in_the_game() {
+        let mut game = game_with_a_goal_and_a_booking();
+        retire(&mut game, "scorer", "Sam Scorer");
+        game.players.push(player("assister", "Ada Assister"));
+
+        assert_eq!(
+            retired_names_with_the_report(&game),
+            [("scorer".to_string(), "Sam Scorer".to_string())]
+        );
     }
 
     /// Given a career with one competition
