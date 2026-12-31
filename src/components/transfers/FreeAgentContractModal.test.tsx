@@ -3,10 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import { formatExactMoney, formatWeeklyWage } from "../../lib/helpers";
 import type { PlayerData, TeamData } from "../../store/gameStore";
-import type {
-  FreeAgentContractProjection,
-  VisibleExpectedWage,
-} from "../../services/freeAgentService";
+import type { FreeAgentContractProjection } from "../../services/freeAgentService";
+import type { VisibleExpectedWage } from "../../store/generated/VisibleExpectedWage";
 import FreeAgentContractModal from "./FreeAgentContractModal";
 
 vi.mock("react-i18next", () => ({

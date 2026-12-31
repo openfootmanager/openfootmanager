@@ -1,4 +1,5 @@
-import { getYouthProspectValues, type VisibleValue } from "../services/scoutingService";
+import { getYouthProspectValues } from "../services/scoutingService";
+import type { VisibleValue } from "../store/generated/VisibleValue";
 import { useYouthReportAnswer } from "./useYouthReportAnswer";
 
 /**

@@ -1,10 +1,8 @@
 import { useTranslation } from "react-i18next";
 
 import type { GamePlayerData, TeamData } from "../../store/gameStore";
-import type {
-  FreeAgentContractProjection,
-  VisibleExpectedWage,
-} from "../../services/freeAgentService";
+import type { FreeAgentContractProjection } from "../../services/freeAgentService";
+import type { VisibleExpectedWage } from "../../store/generated/VisibleExpectedWage";
 import type { NegotiationFeedbackPanelData } from "../NegotiationFeedbackPanel";
 import NegotiationFeedbackPanel from "../NegotiationFeedbackPanel";
 import { Dialog } from "../ui";

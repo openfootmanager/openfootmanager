@@ -8,6 +8,7 @@ use domain::league::{Fixture, League};
 use domain::player::{Player, PlayerMovementEntry, PlayerMovementKind};
 use domain::staff::StaffRole;
 use serde::Serialize;
+use ts_rs::TS;
 
 use crate::game::{Game, ScoutedPlayer};
 use crate::player_rating::natural_rating_from;
@@ -243,7 +244,7 @@ impl VisibleWage {
 /// The market value the club may see. A value is worked out from the rating and the age
 /// (`contracts::worth`), and the age is public, so an exact value tells a rating the club does not
 /// know.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 pub struct VisibleValue {
     /// His value, or the foot of the range it falls in.
     pub from: u64,
@@ -308,7 +309,7 @@ fn value_range(value: u64) -> (u64, u64) {
 /// The weekly wage a player would ask of the manager's club, as far as the club can tell. Like his
 /// value it is worked out from his rating and his age, so the exact figure is for a club that may
 /// see his exact value, and any other is told a range (`contracts::visible_expected_wage`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 pub struct VisibleExpectedWage {
     /// What he would ask, or the foot of the range it falls in.
     pub from: u32,

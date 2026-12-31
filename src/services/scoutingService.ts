@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 
 import type { GameStateData, ScoutedPlayerView } from "../store/gameStore";
 import type { PotentialOpinion } from "../store/generated/PotentialOpinion";
+import type { VisibleValue } from "../store/generated/VisibleValue";
 import { invokeForCareer } from "./careerInvoke";
 
 export interface StartYouthScoutingInput {
@@ -48,15 +49,6 @@ export async function getYouthProspectOpinions(
   messageId: string,
 ): Promise<Record<string, PotentialOpinion>> {
   return invoke<Record<string, PotentialOpinion>>("get_youth_prospect_opinions", { messageId });
-}
-
-/**
- * A market value as the club may see it (`ofm_core::player_knowledge::VisibleValue`): the figure, or
- * a range with its top in `to`.
- */
-export interface VisibleValue {
-  from: number;
-  to: number | null;
 }
 
 /** The value of each prospect in a youth scouting report as the club may see it, by prospect id. */

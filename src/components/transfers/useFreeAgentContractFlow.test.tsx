@@ -4,11 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { GameStateData, PlayerData, TeamData } from "../../store/gameStore";
 import {
-  type FreeAgentOpeningOffer,
   getFreeAgentOpeningOffer,
   offerFreeAgentContract,
   previewFreeAgentContractImpact,
 } from "../../services/freeAgentService";
+import type { FreeAgentOpeningOfferCommandResponse } from "../../store/generated/FreeAgentOpeningOfferCommandResponse";
 import { resolveBackendError } from "../../utils/backendI18n";
 import { useSettingsStore } from "../../store/settingsStore";
 import { useFreeAgentContractFlow } from "./useFreeAgentContractFlow";
@@ -47,7 +47,7 @@ function speak(currency: "EUR" | "GBP"): void {
 afterEach(() => speak("EUR"));
 
 /** The backend's answer for a player it knows to ask exactly the wage talks open at. */
-function opensAt(weeklyWage: number, contractYears: number): FreeAgentOpeningOffer {
+function opensAt(weeklyWage: number, contractYears: number): FreeAgentOpeningOfferCommandResponse {
   return {
     weekly_wage: weeklyWage,
     contract_years: contractYears,
@@ -536,7 +536,7 @@ describe("useFreeAgentContractFlow", () => {
   it("keeps a wage typed before the opening offer arrives", async () => {
     const target = createPlayer();
     const gameState = createGameState([target]);
-    let answer: (offer: FreeAgentOpeningOffer) => void = () => {};
+    let answer: (offer: FreeAgentOpeningOfferCommandResponse) => void = () => {};
     mockedGetFreeAgentOpeningOffer.mockImplementation(
       () =>
         new Promise((resolve) => {
@@ -587,7 +587,7 @@ describe("useFreeAgentContractFlow", () => {
     const first = createPlayer({ id: "first" });
     const second = createPlayer({ id: "second" });
     const gameState = createGameState([first, second]);
-    type Answer = (offer: FreeAgentOpeningOffer) => void;
+    type Answer = (offer: FreeAgentOpeningOfferCommandResponse) => void;
     const answers = new Map<string, Answer>();
     mockedGetFreeAgentOpeningOffer.mockImplementation(
       (playerId) =>

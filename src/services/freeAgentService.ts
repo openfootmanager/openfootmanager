@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 
 import type { NegotiationFeedbackPanelData } from "../components/NegotiationFeedbackPanel";
 import type { GameStateData } from "../store/gameStore";
+import type { FreeAgentOpeningOfferCommandResponse } from "../store/generated/FreeAgentOpeningOfferCommandResponse";
 import { invokeForCareer } from "./careerInvoke";
 
 export interface FreeAgentContractProjection {
@@ -26,22 +27,6 @@ export interface FreeAgentContractResponseData {
   is_terminal: boolean;
   cooled_off?: boolean;
   feedback?: NegotiationFeedbackPanelData | null;
-}
-
-/**
- * What a player would ask a week, as far as the club can tell
- * (`ofm_core::player_knowledge::VisibleExpectedWage`): the figure, or a range with its top in `to`.
- */
-export interface VisibleExpectedWage {
-  from: number;
-  to: number | null;
-}
-
-/** The terms the backend opens free-agent talks with, and the wage they were chosen from. */
-export interface FreeAgentOpeningOffer {
-  weekly_wage: number;
-  contract_years: number;
-  expected_wage: VisibleExpectedWage;
 }
 
 export interface FreeAgentContractProjectionResponseData {
@@ -70,6 +55,8 @@ export async function previewFreeAgentContractImpact(
   });
 }
 
-export async function getFreeAgentOpeningOffer(playerId: string): Promise<FreeAgentOpeningOffer> {
-  return invoke<FreeAgentOpeningOffer>("get_free_agent_opening_offer", { playerId });
+export async function getFreeAgentOpeningOffer(
+  playerId: string,
+): Promise<FreeAgentOpeningOfferCommandResponse> {
+  return invoke<FreeAgentOpeningOfferCommandResponse>("get_free_agent_opening_offer", { playerId });
 }

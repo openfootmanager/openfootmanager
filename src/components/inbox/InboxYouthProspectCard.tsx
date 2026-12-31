@@ -5,9 +5,9 @@ import { calcAge, formatDateFull, formatMarketValue, formatWeeklyWage } from "..
 import { countryName } from "../../lib/countries";
 import { visibleTraits } from "../../lib/playerKnowledge";
 import { naturalPositionOf } from "../../lib/positions";
-import type { VisibleValue } from "../../services/scoutingService";
 import type { GamePlayerData, MessageData } from "../../store/gameStore";
 import type { PotentialOpinion } from "../../store/generated/PotentialOpinion";
+import type { VisibleValue } from "../../store/generated/VisibleValue";
 import PlayerPositionBadge from "../PlayerPositionBadge";
 import PlayerProfilePotentialOpinion from "../playerProfile/PlayerProfilePotentialOpinion";
 import { TraitList } from "../TraitBadge";

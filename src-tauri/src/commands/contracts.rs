@@ -20,7 +20,7 @@ use crate::commands::util::mutate_active_game_for;
 
 /// What the contract form for a free agent opens on: the first offer's terms, and what he would ask
 /// as far as the club can tell.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, ts_rs::TS)]
 pub struct FreeAgentOpeningOfferCommandResponse {
     pub weekly_wage: u32,
     pub contract_years: u32,

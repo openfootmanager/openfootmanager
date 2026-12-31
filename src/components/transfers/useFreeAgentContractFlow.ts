@@ -12,9 +12,9 @@ import {
   previewFreeAgentContractImpact,
   type FreeAgentContractProjection,
   type FreeAgentContractResponseData,
-  type FreeAgentOpeningOffer,
-  type VisibleExpectedWage,
 } from "../../services/freeAgentService";
+import type { FreeAgentOpeningOfferCommandResponse } from "../../store/generated/FreeAgentOpeningOfferCommandResponse";
+import type { VisibleExpectedWage } from "../../store/generated/VisibleExpectedWage";
 import { resolveBackendError } from "../../utils/backendI18n";
 import {
   baseAmountForInput,
@@ -133,7 +133,7 @@ export function useFreeAgentContractFlow({
     };
   }, [freeAgentTarget, offeredBaseWage]);
 
-  const applyOpeningOffer = (offer: FreeAgentOpeningOffer): void => {
+  const applyOpeningOffer = (offer: FreeAgentOpeningOfferCommandResponse): void => {
     // Only a field still empty takes the offer: the manager may have typed while it loaded.
     const prefill = prefillMoney(offer.weekly_wage, formatWholeMoneyInput);
     setContractWage((typed) => typed || prefill.text);
