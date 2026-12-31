@@ -28,8 +28,13 @@ pub fn remember_authored_values(game: &mut Game) {
                 worth_at_start: 0,
             });
         }
-        let worth = opening_worth(player, today);
-        note_starting_worth(player, worth);
+        if player
+            .authored_value
+            .is_some_and(|authored| authored.worth_at_start == 0)
+        {
+            let worth = opening_worth(player, today);
+            note_starting_worth(player, worth);
+        }
     }
 }
 
@@ -63,8 +68,9 @@ pub fn refresh_market_values(game: &mut Game) {
         if player.retired || player.ovr == 0 {
             continue;
         }
-        note_starting_worth(player, worth_on(player, today));
-        player.market_value = market_value_on(player, today);
+        let worth = worth_on(player, today);
+        note_starting_worth(player, worth);
+        player.market_value = value_at_worth(player.authored_value, worth);
     }
 }
 
@@ -77,9 +83,9 @@ pub(crate) fn refresh_market_values_on_update_day(game: &mut Game) {
     }
 }
 
-fn market_value_on(player: &Player, on: Day) -> u64 {
-    let worth = worth_on(player, on);
-    let Some(authored) = player.authored_value else {
+/// The value of a player worth `worth` now: that, or his author's price moved in proportion to it.
+fn value_at_worth(authored: Option<AuthoredValue>, worth: u64) -> u64 {
+    let Some(authored) = authored else {
         return worth;
     };
     let in_proportion =
