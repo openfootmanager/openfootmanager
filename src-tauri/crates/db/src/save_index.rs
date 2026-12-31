@@ -462,20 +462,16 @@ pub fn load_index(index_path: &Path) -> Result<Option<SaveIndex>, String> {
     Ok(Some(index))
 }
 
-/// Write save index to a JSON file atomically: the JSON goes to a temporary file in the same
-/// folder and is renamed over the index, so a reader never sees a partially written file (#1617).
+/// Rename beside the destination so readers of either the link or its target see a whole index.
 pub fn write_index(index_path: &Path, index: &SaveIndex) -> Result<(), String> {
     let data = serde_json::to_string_pretty(index).map_err(|_| save_index_write_error())?;
-    let parent = index_path
+    let target = index_destination(index_path)?;
+    let parent = target
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
     fs::create_dir_all(parent).map_err(|_| save_index_write_error())?;
-    let name = index_path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or("save_index.json");
-    let temporary = parent.join(format!(".{name}.{}.tmp", uuid::Uuid::new_v4()));
+    let temporary = parent.join(format!(".save_index.json.{}.tmp", uuid::Uuid::new_v4()));
     let mut options = fs::OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
@@ -483,33 +479,101 @@ pub fn write_index(index_path: &Path, index: &SaveIndex) -> Result<(), String> {
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
     }
-    let written = options.open(&temporary).and_then(|mut file| {
-        #[cfg(unix)]
-        preserve_existing_permissions(&temporary, index_path)?;
-        file.write_all(data.as_bytes())?;
-        file.sync_all()?;
-        drop(file);
-        fs::rename(&temporary, index_path)
-    });
-    if written.is_err() {
-        let _ = fs::remove_file(&temporary);
-        return Err(save_index_write_error());
+    // A failed exclusive open gives us no file of our own to clean up.
+    let file = options
+        .open(&temporary)
+        .map_err(|_| save_index_write_error())?;
+    if let Err(error) = publish_index(file, &temporary, &target, data.as_bytes()) {
+        log::warn!("[save_index] cannot publish {target:?} ({error})");
+        return failed_index_write(&temporary, |message| log::warn!("{message}"));
     }
     Ok(())
 }
 
-/// Keep an existing index file's mode when a fresh temporary file replaces it. A new index is
-/// created 0600 above; an existing index keeps its own permissions, such as a restricted 0600
-/// or an intentionally group-writable mode (#1617).
-#[cfg(unix)]
-fn preserve_existing_permissions(staging: &Path, index_path: &Path) -> std::io::Result<()> {
-    let Ok(metadata) = fs::metadata(index_path) else {
-        return Ok(());
-    };
-    if metadata.is_file() {
-        fs::set_permissions(staging, metadata.permissions())?;
+fn publish_index(
+    mut file: fs::File,
+    temporary: &Path,
+    target: &Path,
+    data: &[u8],
+) -> std::io::Result<()> {
+    file.write_all(data)?;
+    #[cfg(unix)]
+    preserve_existing_permissions(&file, target)?;
+    file.sync_all()?;
+    drop(file);
+    fs::rename(temporary, target)
+}
+
+/// Resolve the final component ourselves because a missing target is a valid first write.
+/// Relative links start in the folder of the link, including at the next hop.
+fn index_destination(index_path: &Path) -> Result<PathBuf, String> {
+    let mut path = index_path.to_owned();
+    for depth in 0..=40 {
+        match fs::symlink_metadata(&path) {
+            Ok(meta) if meta.is_symlink() => {
+                let link = fs::read_link(&path).map_err(|_| save_index_write_error())?;
+                path = path.parent().ok_or_else(save_index_write_error)?.join(link);
+            }
+            Ok(meta) => {
+                // A link may have been redirected since the index was read. Never
+                // replace a career or any other unrelated file through that link.
+                if depth > 0 && (!meta.is_file() || load_index(&path).ok().flatten().is_none()) {
+                    return Err(save_index_write_error());
+                }
+                return Ok(path);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(path),
+            Err(_) => return Err(save_index_write_error()),
+        }
     }
-    Ok(())
+    Err(save_index_write_error())
+}
+
+fn failed_index_write(temporary: &Path, warn: impl FnOnce(String)) -> Result<(), String> {
+    if let Err(error) = fs::remove_file(temporary)
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        warn(format!(
+            "[save_index] cannot remove {temporary:?} after a failed write ({error})"
+        ));
+    }
+    Err(save_index_write_error())
+}
+
+#[cfg(unix)]
+fn preserve_existing_permissions(staging: &fs::File, index_path: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::{MetadataExt, fchown};
+
+    let previous = match fs::symlink_metadata(index_path) {
+        Ok(metadata) if metadata.is_file() => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+        Ok(_) => return Err(std::io::ErrorKind::InvalidInput.into()),
+    };
+    apply_index_mode(staging, previous.mode(), previous.gid(), |group| {
+        fchown(staging, None, Some(group))
+    })
+}
+
+#[cfg(unix)]
+fn apply_index_mode(
+    staging: &fs::File,
+    mode: u32,
+    group: u32,
+    change_group: impl FnOnce(u32) -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+    let mut access = mode & 0o777;
+    if staging.metadata()?.gid() != group
+        && let Err(error) = change_group(group)
+    {
+        // A member of the old group might now get the permissions for everyone else.
+        // Keep only the owner's original rights when the group cannot be retained.
+        log::warn!("[save_index] cannot keep group {group} ({error}), restricting access");
+        access &= 0o700;
+    }
+    staging.set_permissions(fs::Permissions::from_mode(access))
 }
 
 // A copy or delete can already hold the import lock. The index lock is always the inner
@@ -1704,6 +1768,152 @@ mod tests {
         assert_eq!(old.saves[0].id, "save-1");
         let fresh = load_index(&index_path).unwrap().unwrap();
         assert!(fresh.saves.is_empty());
+    }
+
+    /// Given a chain of relative links to an index in another folder, when it is
+    /// written, then both links remain and an open reader keeps the previous bytes.
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_index_is_replaced_atomically_at_its_target() {
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().unwrap();
+        let index = dir.path().join("save_index.json");
+        let folder = dir.path().join("shared");
+        fs::create_dir(&folder).unwrap();
+        let target = folder.join("careers.json");
+        let old = index_of(vec![career("one", "2001-01-01T00:00:00Z")], &[]);
+        write_index(&target, &old).unwrap();
+        let reader = fs::File::open(&target).unwrap();
+        symlink("careers.json", folder.join("current")).unwrap();
+        symlink("shared/current", &index).unwrap();
+
+        write_index(&index, &SaveIndex::new()).unwrap();
+
+        assert_eq!(fs::read_link(&index).unwrap(), Path::new("shared/current"));
+        assert!(folder.join("current").is_symlink());
+        assert_eq!(load_index(&target).unwrap(), Some(SaveIndex::new()));
+        assert_eq!(
+            serde_json::from_reader::<_, SaveIndex>(reader).unwrap(),
+            old
+        );
+        assert_eq!(fs::read_dir(folder).unwrap().count(), 2);
+    }
+
+    /// Given an index link whose target is missing, when writing the first index,
+    /// then the target is created and the link stays in place.
+    #[cfg(unix)]
+    #[test]
+    fn a_dangling_index_link_keeps_its_destination() {
+        let dir = tempfile::tempdir().unwrap();
+        let index = dir.path().join("save_index.json");
+        let target = dir.path().join("elsewhere/list.json");
+        std::os::unix::fs::symlink(&target, &index).unwrap();
+        let expected = index_of(Vec::new(), &["busy.db"]);
+
+        write_index(&index, &expected).unwrap();
+
+        assert_eq!(fs::read_link(&index).unwrap(), target);
+        assert_eq!(load_index(&target).unwrap(), Some(expected));
+    }
+
+    /// Given a link to a real career instead of an index, when a write is attempted,
+    /// then neither the link nor the career is replaced.
+    #[cfg(unix)]
+    #[test]
+    fn a_link_cannot_turn_a_career_into_an_index() {
+        let (dir, career) = crate::v020_saves::v020_saves();
+        let index = dir.path().join("save_index.json");
+        fs::remove_file(&index).unwrap();
+        std::os::unix::fs::symlink(&career, &index).unwrap();
+        let before = fs::read(&career).unwrap();
+
+        assert_eq!(
+            write_index(&index, &SaveIndex::new()).unwrap_err(),
+            "be.error.saveIndex.writeFailed"
+        );
+
+        assert_eq!(fs::read_link(index).unwrap(), career);
+        assert!(fs::read(career).unwrap() == before);
+    }
+
+    /// Given a loop of links, when replacing the index, then the write fails without breaking it.
+    #[cfg(unix)]
+    #[test]
+    fn an_index_link_loop_is_left_intact() {
+        let dir = tempfile::tempdir().unwrap();
+        let index = dir.path().join("save_index.json");
+        std::os::unix::fs::symlink("save_index.json", &index).unwrap();
+
+        assert!(write_index(&index, &SaveIndex::new()).is_err());
+
+        assert_eq!(fs::read_link(index).unwrap(), Path::new("save_index.json"));
+    }
+
+    /// Given a group-writable index, when staging starts in another group,
+    /// then its original group is requested before granting group access.
+    #[cfg(unix)]
+    #[test]
+    fn a_replacement_requests_the_original_group() {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("index.tmp");
+        let staging = fs::File::create(&path).unwrap();
+        staging
+            .set_permissions(fs::Permissions::from_mode(0o600))
+            .unwrap();
+        let group = staging.metadata().unwrap().gid();
+        let mut requested = None;
+
+        apply_index_mode(&staging, 0o660, group.wrapping_add(1), |gid| {
+            assert_eq!(fs::metadata(&path).unwrap().mode() & 0o777, 0o600);
+            requested = Some(gid);
+            Ok(())
+        })
+        .unwrap();
+
+        assert_eq!(requested, Some(group.wrapping_add(1)));
+        assert_eq!(
+            fs::metadata(path).unwrap().permissions().mode() & 0o777,
+            0o660
+        );
+    }
+
+    /// Given a restricted owner mode and a shared index, when changing group is denied,
+    /// then the new group gets no access and the owner gets no new rights.
+    #[cfg(unix)]
+    #[test]
+    fn a_denied_group_change_never_widens_access() {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("index.tmp");
+        let staging = fs::File::create(&path).unwrap();
+        let other = staging.metadata().unwrap().gid().wrapping_add(1);
+
+        apply_index_mode(&staging, 0o464, other, |_| {
+            Err(std::io::ErrorKind::PermissionDenied.into())
+        })
+        .unwrap();
+
+        assert_eq!(
+            fs::metadata(path).unwrap().permissions().mode() & 0o777,
+            0o400
+        );
+    }
+
+    /// Given a failed write with a directory at the temporary name, when cleanup
+    /// fails too, then the warning identifies the leftover and the write still fails.
+    #[test]
+    fn failed_cleanup_reports_the_temporary_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let temporary = dir.path().join("blocked.tmp");
+        fs::create_dir(&temporary).unwrap();
+        let mut warning = String::new();
+
+        let result = failed_index_write(&temporary, |message| warning = message);
+
+        assert_eq!(result.unwrap_err(), "be.error.saveIndex.writeFailed");
+        assert!(warning.contains("blocked.tmp"), "{warning}");
+        assert!(temporary.is_dir());
     }
 
     /// Given an index with a group-writable mode that differs from the temporary file's

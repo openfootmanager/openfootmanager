@@ -603,8 +603,15 @@ is skipped on the IPC payload because it only grows.
   The lock file stays in place so all writers open the same file. When both locks are needed,
   the import lock comes first. Ordinary saves take only the index lock. After 150 ms of contention,
   or when locking is unavailable, the writer logs a warning and still applies its change to a fresh
-  read. Writers can race in that fallback. The JSON write remains in place, so an unlocked reader
-  can still see a partial file (#1633).
+  read. Writers can race in that fallback.
+- **Atomic replacement** (#1617, item 17). Write and sync a private temporary file beside
+  the index and rename it over the index. If the index is a symbolic link, follow the chain
+  and replace its target in the target's folder. A missing target can be created. A loop or
+  an existing target that cannot be read as an index stops the write. A failure to remove
+  the temporary file is logged with its path.
+  On Unix a new index starts with mode `0600`. For a replacement, keep the old group with
+  `std::os::unix::fs::fchown` before restoring the access bits. If the system refuses the
+  group, keep only the old owner bits. The index lock stays beside the original index name.
 - **On save**, the database commit and checksum precede the index update. Saving the listed
   file keeps its copy origin. If another window deleted the career, a completed full save can
   list the file it just wrote again. A metadata or stats update cannot recreate a missing entry.
