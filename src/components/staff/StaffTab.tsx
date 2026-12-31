@@ -341,7 +341,7 @@ export default function StaffTab({ gameState, onGameUpdate, onNavigate }: StaffT
                             </span>
                           )}
                           {staff.role === "Scout" ? (
-                            <span className="text-[10px] bg-primary-50 dark:bg-primary-500/10 text-primary-600 dark:text-primary-400 px-1.5 py-0.5 rounded font-heading uppercase tracking-wider">
+                            <span className="text-[10px] bg-primary-50 dark:bg-primary-500/10 text-fg-muted px-1.5 py-0.5 rounded font-heading uppercase tracking-wider">
                               {scoutingLoadLabel}
                             </span>
                           ) : null}

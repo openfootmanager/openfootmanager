@@ -42,7 +42,7 @@ const CAT_COLORS: Record<string, string> = {
   TransferRumour: "text-purple-500",
   TransferRoundup: "text-fuchsia-500",
   InjuryNews: "text-red-500",
-  SeasonPreview: "text-emerald-500",
+  SeasonPreview: "text-fg",
   Editorial: "text-gray-500",
   ManagerialChange: "text-orange-500",
 };
@@ -360,7 +360,7 @@ function HeroArticle({
           </span>
         </div>
 
-        <h2 className="text-xl font-heading font-bold text-gray-900 dark:text-white leading-tight mb-3 group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors">
+        <h2 className="text-xl font-heading font-bold text-gray-900 dark:text-white leading-tight mb-3 group-hover:text-selected transition-colors">
           {article.headline}
         </h2>
 
@@ -453,7 +453,7 @@ function ArticleCard({
           </span>
         </div>
 
-        <h3 className="text-sm font-heading font-bold text-gray-900 dark:text-white leading-snug mb-2 group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors">
+        <h3 className="text-sm font-heading font-bold text-gray-900 dark:text-white leading-snug mb-2 group-hover:text-selected transition-colors">
           {article.headline}
         </h3>
 

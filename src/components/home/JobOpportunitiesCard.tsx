@@ -168,7 +168,7 @@ export default function JobOpportunitiesCard({
             role={feedback.type === "error" ? "alert" : "status"}
             className={`mb-3 rounded-lg px-3 py-2 text-sm font-medium ${
               feedback.type === "success"
-                ? "bg-green-50 text-green-700 dark:bg-green-950/30 dark:text-green-400"
+                ? "bg-positive-tint text-positive"
                 : "bg-red-50 text-red-700 dark:bg-red-950/30 dark:text-red-400"
             }`}
           >

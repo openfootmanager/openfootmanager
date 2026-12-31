@@ -107,9 +107,7 @@ export default function HomeLeaguePositionCard({
                   <span aria-hidden="true">{t("common.won")}</span>
                   <span className="sr-only">{t("common.wonFull")}</span>
                 </p>
-                <p className="text-sm font-heading font-bold text-green-500">
-                  {myStandingData.won}
-                </p>
+                <p className="text-sm font-heading font-bold text-positive">{myStandingData.won}</p>
               </div>
               <div>
                 <p className="text-xs text-gray-400 dark:text-gray-500 font-heading uppercase">
@@ -132,7 +130,7 @@ export default function HomeLeaguePositionCard({
               <div className="flex flex-col items-center gap-1.5 mt-1">
                 <FormDots results={teamForm} />
                 {winStreak && (
-                  <span className="text-[10px] font-heading font-bold text-green-500 uppercase tracking-wider">
+                  <span className="text-[10px] font-heading font-bold text-positive uppercase tracking-wider">
                     {t("home.winningStreak")}
                   </span>
                 )}

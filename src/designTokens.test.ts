@@ -166,9 +166,10 @@ function tintedContrast(mode: Mode, classes: string, surface: string, hovered: b
       .find((name) => name.startsWith(prefix) && theme.has(`--color-${name.slice(prefix.length)}`))
       ?.slice(prefix.length);
   const text = (hovered && colour("hover:text-")) || colour("text-");
-  const tint = utilities.find((name) =>
-    name.startsWith(hovered ? "hover:bg-primary-500/" : "bg-primary-500/"),
-  );
+  const tintFor = (prefix: string) =>
+    utilities.find((name) => name.startsWith(`${prefix}bg-primary-500/`));
+  const tint =
+    (hovered && tintFor("hover:")) || (mode.endsWith("dark") && tintFor("dark:")) || tintFor("");
   if (!text || !tint) throw new Error(`Missing colour or tint on ${classes}`);
   const fill = rendered(mode, "--color-primary-500");
   fill[3] = Number(tint.split("/")[1]) / 100;
@@ -180,6 +181,12 @@ function tintedContrast(mode: Mode, classes: string, surface: string, hovered: b
 
 describe.each(MODES)("tinted controls in %s", (mode) => {
   const isDark = mode.endsWith("dark");
+  /** Given the read state, when Home mutes the sender initial, then it remains readable. */
+  it("keeps a read sender initial readable", () => {
+    const base = rendered(mode, isDark ? "--color-navy-600" : "--color-page");
+    expect(contrast(rendered(mode, "--color-fg-muted"), base)).toBeGreaterThanOrEqual(4.5);
+  });
+
   // Both scoreboards fade to gray-200 at the edges in light mode.
   const edge = isDark ? rendered(mode, "--color-navy-800") : parseColour("#e5e7eb");
 
@@ -208,6 +215,14 @@ describe.each(MODES)("tinted controls in %s", (mode) => {
 
   /** Given a tinted control, when its background is composited, then every expected part reaches 4.5 to 1. */
   it.each([
+    ["an unread sender initial", "home/HomeRecentMessagesCard", 1, "panel", false],
+    [
+      "an unread sender initial on a hovered row",
+      "home/HomeRecentMessagesCard",
+      1,
+      isDark ? "navy-600" : "sunken",
+      false,
+    ],
     ["selected match tactics", "match/MatchSidebar", 2, "panel", false],
     ["the current set piece taker", "match/SetPieceSelector", 1, "panel", false],
     ["the scout action on a card", "scouting/ScoutingPlayerCards", 1, "card-band", false],
