@@ -381,10 +381,25 @@ function outlinesSwitchedOff(path: string, source: string): string[] {
   return [...code.matchAll(CLASS_STRING)].flatMap((match) => {
     const classes = match[2] ?? match[3] ?? "";
     // Without a focus state, outline-hidden draws its contrast-theme outline all the time.
-    if (!/(?<![\w-])outline-none\b|(?<![\w:-])outline-hidden\b/.test(classes)) return [];
+    const hiddenAtRest = /(?<!focus[\w-]*:(?:[\w-]+:)*)(?<![\w-])outline-hidden\b/;
+    if (!/(?<![\w-])outline-none\b/.test(classes) && !hiddenAtRest.test(classes)) return [];
     return [`${path}:${code.slice(0, match.index).split("\n").length}: ${classes}`];
   });
 }
+
+/** Given one class string, when its outline is hidden, then only a focus state may hide it. */
+it.each([
+  ["outline-none", 1],
+  ["focus:outline-none", 1],
+  ["outline-hidden", 1],
+  ["md:outline-hidden", 1],
+  ["focus:outline-hidden", 0],
+  ["focus-visible:outline-hidden", 0],
+  ["peer-focus:outline-hidden", 0],
+  ["md:focus:outline-hidden", 0],
+])("judges the outline of %s", (classes, faults) => {
+  expect(outlinesSwitchedOff("Fixture.tsx", `<a className="${classes}" />`)).toHaveLength(faults);
+});
 
 /**
  * Given all screens, when a control hides the browser's outline, then it keeps the one that only
