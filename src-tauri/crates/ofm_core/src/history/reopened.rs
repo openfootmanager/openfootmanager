@@ -52,10 +52,11 @@ pub(crate) fn forget_seasons_still_open(game: &mut Game) {
     });
 }
 
-/// Whether the generator wrote this season: it records the minutes and not the rating at the end,
-/// where a played season has both and a package's neither.
+/// Whether the generator wrote this season: it records 90 minutes for every match and not the rating
+/// at the end. A played season has that rating, a package's row has no minutes, and one an author
+/// wrote in a world file hardly has every match played to the end.
 fn is_generated(entry: &CareerEntry) -> bool {
-    entry.minutes.is_some() && entry.ovr.is_none()
+    entry.minutes == Some(entry.appearances.saturating_mul(90)) && entry.ovr.is_none()
 }
 
 #[cfg(test)]
@@ -134,6 +135,27 @@ mod tests {
             season: 2031,
             team_id: "team-1".to_string(),
             appearances: 20,
+            ..Default::default()
+        }];
+        game.players[0].career = authored.clone();
+
+        forget_seasons_still_open(&mut game);
+
+        assert_eq!(game.players[0].career, authored);
+    }
+
+    /// Given the same world, and a player of the first league whose season of 2031 a world file gives
+    ///       20 matches and 1650 minutes, and no rating
+    /// When the open seasons are forgotten
+    /// Then he keeps it
+    #[test]
+    fn an_authored_player_season_with_minutes_is_kept() {
+        let mut game = first_league_back_in_2031();
+        let authored = vec![CareerEntry {
+            season: 2031,
+            team_id: "team-1".to_string(),
+            appearances: 20,
+            minutes: Some(1650),
             ..Default::default()
         }];
         game.players[0].career = authored.clone();
