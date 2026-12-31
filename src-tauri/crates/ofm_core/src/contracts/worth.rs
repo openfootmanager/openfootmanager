@@ -2,8 +2,9 @@
 //!
 //! One source for the number. The world generator prices every player it makes with it, and a
 //! renewal asks for the wage that worth implies, so a player's pay follows his ability and not
-//! the wage he happens to have. A player's stored `market_value` is the worth he was generated
-//! with and nothing updates it, which is why this takes the rating and age themselves.
+//! the wage he happens to have. A player's stored `market_value` is brought up to it three times
+//! a year (`market_value::refresh_market_values`) and can carry an author's price, which is why
+//! this takes the rating and age themselves.
 
 use super::consts::{MARKET_VALUE_TO_WAGE_RATIO, MINIMUM_DEFAULT_WAGE};
 use chrono::NaiveDate;

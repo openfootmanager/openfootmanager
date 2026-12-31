@@ -27,6 +27,7 @@ use std::sync::OnceLock;
 use chrono::{TimeZone, Utc};
 use db::save_manager::SaveManager;
 use domain::manager::Manager;
+use domain::player::AuthoredValue;
 use domain::season::TransferWindowStatus;
 use domain::stats::StatsState;
 use ofm_core::career::{CareerScope, begin_career};
@@ -617,6 +618,11 @@ fn a_career_after_a_fee_transfer_between_two_ai_clubs_loads_back_unchanged() {
             player.transfer_listed = true;
             player.morale = 40;
             player.market_value = 1_200_000;
+            // As an author's price, or the update of the values on 1 July would replace it.
+            player.authored_value = Some(AuthoredValue {
+                value: 1_200_000,
+                worth_at_start: 0,
+            });
         }
     }
     let mut transfer = None;

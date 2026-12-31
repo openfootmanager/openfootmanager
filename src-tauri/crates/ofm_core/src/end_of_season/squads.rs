@@ -8,6 +8,8 @@ pub(super) fn renew_squads_and_budgets(
 ) {
     crate::transfers::fold_settled_spend_into_unrenewed_limits(game, renewed_envelope_clubs);
     apply_season_end_squad_turnover(game, game.clock.current_date.date_naive(), season);
+    // After the turnover, so a value is from the rating and the age he starts the next season with.
+    crate::contracts::refresh_market_values(game);
     // After the turnover, so the squad each club's budget is set from is the one it starts the next
     // season with.
     crate::ai_wage_budget::restamp_ai_wage_budgets(game);
@@ -35,8 +37,11 @@ pub fn apply_season_end_squad_turnover(game: &mut Game, date: chrono::NaiveDate,
 
 #[cfg(test)]
 mod tests {
-    use super::apply_season_end_squad_turnover;
+    use super::{apply_season_end_squad_turnover, renew_squads_and_budgets};
     use crate::end_of_season::tests::{at, calendar_game};
+    use crate::game::Game;
+    use crate::test_support::{club_in_442, natural_eleven, rated_player};
+    use domain::player::Position;
     use domain::staff::{Staff, StaffAttributes, StaffRole};
 
     /// Given a coach of 80 at a club and the season's end on 30 June 2030
@@ -149,5 +154,61 @@ mod tests {
             game.last_season_rollover_journal_len,
             Some(game.cash_journal.len() as u32)
         );
+    }
+
+    /// The end of the season on 30 May 2027 for clubs "ai" and "borrower", every player stored at a
+    /// value of 1: an eleven at "ai", one of them lent to "borrower", and a free agent.
+    fn a_season_ended_with_stale_values() -> Game {
+        let mut game = calendar_game(at(2027, 5, 30));
+        game.teams = vec![club_in_442("ai"), club_in_442("borrower")];
+        for team in &mut game.teams {
+            team.wage_budget = 1_000_000;
+        }
+        game.players = natural_eleven("ai-p", "ai", 65);
+        let lent = game.players.last_mut().unwrap();
+        lent.id = "lent".into();
+        lent.team_id = Some("borrower".into());
+        lent.active_loan = Some(domain::player::ActiveLoan {
+            parent_team_id: "ai".into(),
+            loan_team_id: "borrower".into(),
+            start_date: "2027-02-01".into(),
+            end_date: "2027-06-30".into(),
+            wage_contribution_pct: 40,
+            buy_option_fee: None,
+            loan_start_minutes: 0,
+            loan_start_appearances: 0,
+            development_reported_minutes: 0,
+            development_reported_appearances: 0,
+        });
+        let mut free = rated_player("free", "", Position::Striker, 65);
+        free.team_id = None;
+        game.players.push(free);
+        for player in &mut game.players {
+            player.market_value = 1;
+        }
+        renew_squads_and_budgets(&mut game, 2026, &Default::default());
+        game
+    }
+
+    fn values_off_the_formula(game: &Game) -> Vec<(&str, u64)> {
+        let today = game.clock.current_date.date_naive();
+        game.players
+            .iter()
+            .filter(|player| player.market_value != crate::contracts::worth_on(player, today))
+            .map(|player| (player.id.as_str(), player.market_value))
+            .collect()
+    }
+
+    /// Given a season that ends with every player stored at a value of 1: at his own club, on loan
+    ///       or without a club
+    /// When the squads are renewed
+    /// Then each is valued at what he is worth that day, by the rating and the age he goes on with,
+    ///      and so are the recruits who joined the academies the same day
+    #[test]
+    fn the_season_end_values_every_player_at_what_he_is_worth() {
+        let game = a_season_ended_with_stale_values();
+
+        assert!(game.players.len() > 12, "the academies took their recruits");
+        assert_eq!(values_off_the_formula(&game), vec![]);
     }
 }
