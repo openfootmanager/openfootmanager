@@ -423,15 +423,16 @@ describe("HomeTab.helpers", (): void => {
       teams: [createTeam(), createTeam({ id: "team-2", name: "Beta FC", short_name: "BET" })],
       competitions: [
         {
-          id: "world-cup-2026",
-          name: "2026 World Cup",
-          name_key: "tournaments.competitions.worldCup",
+          id: "champions-cup",
+          name: "Continental Champions Cup",
+          name_key: "tournaments.competitions.continentalChampionsCup",
+          kind: "ContinentalClub",
           season: 2026,
           participant_ids: ["team-1", "team-2"],
           fixtures: [
             createFixture({
-              competition_id: "world-cup-2026",
-              competition: "InternationalNation",
+              competition_id: "champions-cup",
+              competition: "ContinentalClub",
             }),
           ],
           standings: [],
@@ -441,7 +442,7 @@ describe("HomeTab.helpers", (): void => {
 
     const result = getNextOpponentWidgetData(gameState, i18n.getFixedT("pt-BR"));
 
-    expect(result?.competitionName).toBe("Copa do Mundo 2026");
+    expect(result?.competitionName).toBe("Copa Continental de Campeões");
   });
 
   it("returns the latest league digest articles in reverse chronological order", (): void => {
