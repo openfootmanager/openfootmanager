@@ -13,7 +13,10 @@ fn synthesize_player_season(
         deterministic_u32(&format!("{}/{season}/{what}", player.id), modulo)
     };
     let missed_matches = draw("missed", 8);
-    let appearances = matches_played.saturating_sub(missed_matches).max(8);
+    let appearances = matches_played
+        .saturating_sub(missed_matches)
+        .max(8)
+        .min(matches_played);
     let minutes_played = appearances.saturating_mul(90);
     let group_position = player.position.to_group_position();
 
@@ -297,6 +300,20 @@ mod tests {
         let stats = super::synthesize_player_season(&player, 38, 2031);
 
         assert_eq!((stats.appearances, stats.goals, stats.assists), (32, 12, 4));
+    }
+
+    /// Given a club whose league has only six matches in a season
+    /// When its players' past season is generated
+    /// Then none of them played more than those six
+    #[test]
+    fn nobody_plays_more_matches_than_his_club() {
+        for index in 0..4 {
+            let player = make_player("team-1", index, Position::CentralMidfielder, 70);
+
+            let stats = super::synthesize_player_season(&player, 6, 2031);
+
+            assert_eq!(stats.appearances, 6, "{}", player.id);
+        }
     }
 
     /// Given generated history for every position group, when stats are synthesized,
