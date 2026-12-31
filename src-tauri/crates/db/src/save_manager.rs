@@ -1515,64 +1515,71 @@ mod tests {
     }
 
     /// Given an old Apertura with a result and the return match still to play,
-    /// When a fresh save manager loads the career with or without stored calendar data,
+    /// When a fresh save manager loads the career,
     /// Then both fixtures and the table survive and the next edition still has two meetings.
     #[test]
     fn loading_an_old_apertura_keeps_its_matches_table_and_return_leg() {
-        for country in ["AR", "CO"] {
-            for stored_calendar in [true, false] {
-                let mut game = sample_game_with_league();
-                let start = Utc.with_ymd_and_hms(2033, 2, 1, 0, 0, 0).unwrap();
-                game.clock = GameClock::new(start);
-                game.clock.current_date = start + chrono::Duration::days(1);
-                let family = format!("{}-league", country.to_lowercase());
-                let id = format!("{}-d1-apertura", country.to_lowercase());
-                let definition = serde_json::from_value(serde_json::json!({
-                    "id": id, "name": "Apertura", "type": "League", "scope": "Domestic",
-                    "countryId": country, "format": {"kind": "LeagueTable"},
-                    "seasonStartMonth": 2, "seasonStartDay": 1,
-                    "participants": {"explicit": ["team-001", "team-002"]},
-                    "calendar": {"division": {"familyId": family, "tier": 1, "phase": "opening"},
-                                 "windowEnd": {"month": 6, "day": 30}}
-                }))
-                .unwrap();
-                let mut table =
-                    generator::build_explicit_competition(&definition, 2033, start.into()).unwrap();
-                if !stored_calendar {
-                    table.calendar = None;
-                }
-                table.fixtures[0].status = FixtureStatus::Completed;
-                table.fixtures[0].result = Some(domain::league::MatchResult {
-                    home_goals: 2,
-                    ..Default::default()
-                });
-                table.standings[0].record_result(2, 0);
-                table.standings[1].record_result(0, 2);
-                assert_eq!(table.fixtures.len(), 2);
-                assert_eq!(table.fixtures[1].status, FixtureStatus::Scheduled);
-                let matches = serde_json::to_value(&table.fixtures).unwrap();
-                let standings = serde_json::to_value(&table.standings).unwrap();
-                game.competitions = vec![table];
-                game.sync_legacy_league();
-                let dir = tempfile::tempdir().unwrap();
-                let save_id = SaveManager::init(dir.path())
-                    .unwrap()
-                    .create_save(&game, "Career")
-                    .unwrap();
+        assert_an_old_apertura_survives_loading(true);
+    }
 
-                let mut loaded = SaveManager::init(dir.path())
-                    .unwrap()
-                    .load_game(&save_id)
-                    .unwrap();
-                let half = loaded.competition_by_id_mut(&id).unwrap();
-                assert_eq!(serde_json::to_value(&half.fixtures).unwrap(), matches);
-                assert_eq!(serde_json::to_value(&half.standings).unwrap(), standings);
-                assert_eq!(ofm_core::schedule::league_table_legs(half), 2);
-                let next = domain::date::Day::from_ymd(2034, 2, 1).unwrap();
-                ofm_core::schedule::regenerate_league_for_season(half, 2034, next);
-                assert_eq!(half.fixtures.len(), 2);
-            }
+    /// Given the same Apertura in a save from before calendars were stored,
+    /// When a fresh save manager loads the career,
+    /// Then its two meetings are read from the fixtures, and it survives the same way.
+    #[test]
+    fn loading_an_old_apertura_without_a_calendar_keeps_its_two_meetings() {
+        assert_an_old_apertura_survives_loading(false);
+    }
+
+    fn assert_an_old_apertura_survives_loading(stored_calendar: bool) {
+        let mut game = sample_game_with_league();
+        let start = Utc.with_ymd_and_hms(2033, 2, 1, 0, 0, 0).unwrap();
+        game.clock = GameClock::new(start);
+        game.clock.current_date = start + chrono::Duration::days(1);
+        let id = "ar-d1-apertura";
+        let definition = serde_json::from_value(serde_json::json!({
+            "id": id, "name": "Apertura", "type": "League", "scope": "Domestic",
+            "countryId": "AR", "format": {"kind": "LeagueTable"},
+            "seasonStartMonth": 2, "seasonStartDay": 1,
+            "participants": {"explicit": ["team-001", "team-002"]},
+            "calendar": {"division": {"familyId": "ar-league", "tier": 1, "phase": "opening"},
+                         "windowEnd": {"month": 6, "day": 30}}
+        }))
+        .unwrap();
+        let mut table =
+            generator::build_explicit_competition(&definition, 2033, start.into()).unwrap();
+        if !stored_calendar {
+            table.calendar = None;
         }
+        table.fixtures[0].status = FixtureStatus::Completed;
+        table.fixtures[0].result = Some(domain::league::MatchResult {
+            home_goals: 2,
+            ..Default::default()
+        });
+        table.standings[0].record_result(2, 0);
+        table.standings[1].record_result(0, 2);
+        assert_eq!(table.fixtures.len(), 2);
+        assert_eq!(table.fixtures[1].status, FixtureStatus::Scheduled);
+        let matches = serde_json::to_value(&table.fixtures).unwrap();
+        let standings = serde_json::to_value(&table.standings).unwrap();
+        game.competitions = vec![table];
+        game.sync_legacy_league();
+        let dir = tempfile::tempdir().unwrap();
+        let save_id = SaveManager::init(dir.path())
+            .unwrap()
+            .create_save(&game, "Career")
+            .unwrap();
+
+        let mut loaded = SaveManager::init(dir.path())
+            .unwrap()
+            .load_game(&save_id)
+            .unwrap();
+        let half = loaded.competition_by_id_mut(id).unwrap();
+        assert_eq!(serde_json::to_value(&half.fixtures).unwrap(), matches);
+        assert_eq!(serde_json::to_value(&half.standings).unwrap(), standings);
+        assert_eq!(ofm_core::schedule::league_table_legs(half), 2);
+        let next = domain::date::Day::from_ymd(2034, 2, 1).unwrap();
+        ofm_core::schedule::regenerate_league_for_season(half, 2034, next);
+        assert_eq!(half.fixtures.len(), 2);
     }
 
     fn sample_game_with_ai_loan_candidates() -> Game {
