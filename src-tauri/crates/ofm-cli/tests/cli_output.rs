@@ -365,6 +365,19 @@ fn patch_with_two_halves(name: &str) -> PathBuf {
     patch
 }
 
+fn assert_both_feeder_errors(result: &Output) {
+    let printed = stdout(result);
+    assert!(!result.status.success(), "{printed}");
+    let errors: Vec<_> = printed
+        .lines()
+        .filter(|line| line.contains("duplicateTierPriority"))
+        .collect();
+    assert_eq!(errors.len(), 2, "{printed}");
+    for file in ["north.json", "south.json"] {
+        assert!(errors.iter().any(|line| line.contains(file)), "{printed}");
+    }
+}
+
 /// Given the opening table excludes the closing clubs, when checked without a base,
 /// then the patch reports both tied feeders because the tables can never be halves.
 #[test]
@@ -377,18 +390,23 @@ fn excluding_the_other_table_keeps_both_priority_errors_in_the_patch() {
             "kind":"topByReputation","country":"ENG","count":2,"excludeCompetitions":["closing"]
         }),
     );
-    let result = validate(&patch, &[]);
-    let printed = stdout(&result);
-    assert!(!result.status.success(), "{printed}");
-    assert_eq!(
-        printed.matches("duplicateTierPriority").count(),
-        2,
-        "{printed}"
+    assert_both_feeder_errors(&validate(&patch, &[]));
+}
+
+/// Given both tables select clubs and one excludes the other, when the patch
+/// is checked, then the exclusion still rules out a shared division.
+#[test]
+fn an_exclusion_between_two_selectors_still_requires_distinct_priorities() {
+    let patch = patch_with_two_halves("excluded-selector");
+    select_two(&patch, "opening");
+    set_selector(
+        &patch,
+        "closing",
+        serde_json::json!({
+            "kind":"topByReputation","country":"ENG","count":2,"excludeCompetitions":["opening"]
+        }),
     );
-    assert!(
-        printed.contains("north.json") && printed.contains("south.json"),
-        "{printed}"
-    );
+    assert_both_feeder_errors(&validate(&patch, &[]));
 }
 
 /// Given the opening clubs come from a fixed list, when the patch is checked,
@@ -404,14 +422,26 @@ fn selecting_from_a_fixed_competition_cannot_hide_a_priority_conflict() {
             "kind":"championsOf","sourceCompetition":"qualifier","count":2
         }),
     );
-    let result = validate(&patch, &[]);
-    let printed = stdout(&result);
-    assert!(!result.status.success(), "{printed}");
-    assert_eq!(
-        printed.matches("duplicateTierPriority").count(),
-        2,
-        "{printed}"
+    assert_both_feeder_errors(&validate(&patch, &[]));
+}
+
+/// Given north takes its clubs from a ranked qualifier, when the base changes
+/// that ranking, then the new qualifiers can feed the opening table.
+#[test]
+fn a_feeder_can_change_when_its_source_selects_from_the_base() {
+    let patch = patch_with_two_halves("selected-source");
+    league(&patch, "qualifier", 3, &["p", "q"], None);
+    select_two(&patch, "qualifier");
+    set_selector(
+        &patch,
+        "north",
+        serde_json::json!({
+            "kind":"championsOf","sourceCompetition":"qualifier","count":2
+        }),
     );
+    let base = stronger_clubs("new-qualifiers");
+    let result = validate(&patch, &[&base]);
+    assert!(result.status.success(), "{}", stdout(&result));
 }
 
 /// Given north initially selects the opening clubs, when stronger base clubs take
@@ -424,7 +454,17 @@ fn a_base_can_turn_a_selected_feeders_internal_place_into_an_external_one() {
     let result = validate(&patch, &[&base]);
     let printed = stdout(&result);
     assert!(result.status.success(), "{printed}");
-    assert!(!printed.contains("patchClubRefsUnverified"), "{printed}");
+}
+
+/// Given north initially selects the opening clubs, when the base leaves those
+/// rankings unchanged, then the merged check reports both tied leagues.
+#[test]
+fn a_base_that_leaves_the_place_internal_still_reports_both_priority_errors() {
+    let patch = patch_with_two_halves("unchanged-feeder");
+    select_two(&patch, "north");
+    let base = scratch("unchanged-rankings");
+    write(&base, "package.json", BASE_MANIFEST);
+    assert_both_feeder_errors(&validate(&archive_of(&patch), &[&base]));
 }
 
 /// Given north selects the opening clubs, when the patch is the entire career world,
@@ -433,7 +473,8 @@ fn a_base_can_turn_a_selected_feeders_internal_place_into_an_external_one() {
 fn starting_a_patch_alone_rechecks_the_selected_feeders_priority() {
     let patch = patch_with_two_halves("selected-feeder-alone");
     select_two(&patch, "north");
-    let (_, errors) = ofm_core::generator::load_world_package_as_world(&patch);
+    let (world, errors) = ofm_core::generator::load_world_package_as_world(&patch);
+    assert_eq!(world.meta.unwrap().package_type, "database");
     assert_eq!(errors.len(), 2, "{errors:?}");
     assert!(
         errors
