@@ -1,3 +1,4 @@
+use domain::date::Day;
 use log::info;
 use serde::Serialize;
 use std::sync::Arc;
@@ -56,10 +57,7 @@ pub fn advance_time_internal(state: &StateManager, career: Career) -> Result<Gam
     // released to avoid holding two state locks at once.
     let mut captures = Vec::new();
     let advanced = state.update_game_for(career, |game| {
-        info!(
-            "[cmd] advance_time: date={}",
-            game.clock.current_date.format("%Y-%m-%d")
-        );
+        info!("[cmd] advance_time: date={}", game.clock.today().to_iso());
         ofm_core::turn::process_day_with_capture(game, &mut |capture| {
             captures.push(capture);
         });
@@ -145,7 +143,7 @@ pub fn check_blocking_actions(
     let blockers = stopping_blockers(&game);
     info!(
         "[cmd] check_blocking_actions: date={}, blocker_count={}",
-        game.clock.current_date.format("%Y-%m-%d"),
+        game.clock.today().to_iso(),
         blockers.len()
     );
     Ok(serde_json::json!(blockers))
@@ -172,30 +170,29 @@ pub async fn skip_to_match_day<R: tauri::Runtime>(
     .await
 }
 
+// Both skips need the first day for the recap and a club at entry to detect a later sacking.
+fn skip_start(state: &StateManager) -> Result<(String, Day), String> {
+    let (team, day) = state
+        .get_game(|game| (game.manager.team_id.clone(), game.clock.today()))
+        .ok_or("be.error.noActiveGameSession")?;
+    Ok((team.ok_or("be.error.noTeamAssigned")?, day))
+}
+
 pub fn skip_to_match_day_internal(
     state: &StateManager,
     career: Career,
 ) -> Result<AdvanceResponse, String> {
     let _operation = crate::application::live_session::idle_operation(state)?;
-    // Require employment at entry so a later missing team means a sacking.
-    // The starting date bounds the skip recap.
-    let (user_team_id, start_date) = state
-        .get_game(|g| {
-            (
-                g.manager.team_id.clone(),
-                g.clock.current_date.format("%Y-%m-%d").to_string(),
-            )
-        })
-        .ok_or("be.error.noActiveGameSession")?;
-    let user_team_id = user_team_id.ok_or("be.error.noTeamAssigned")?;
+    let (user_team_id, start_date) = skip_start(state)?;
     info!(
         "[cmd] skip_to_match_day: start_date={}, user_team_id={}",
-        start_date, user_team_id
+        start_date.to_iso(),
+        user_team_id
     );
 
     let mut days_skipped = 0;
     for day in 0..60 {
-        match skip_match_day_step(state, career, &start_date, day)? {
+        match skip_match_day_step(state, career, start_date, day)? {
             MatchDaySkipStep::MatchDay => break,
             MatchDaySkipStep::Terminal(response) => return Ok(*response),
             MatchDaySkipStep::Advanced => days_skipped = day + 1,
@@ -208,14 +205,14 @@ pub fn skip_to_match_day_internal(
     info!(
         "[cmd] skip_to_match_day: arrived_after_days={}, final_date={}",
         days_skipped,
-        game.clock.current_date.format("%Y-%m-%d")
+        game.clock.today().to_iso()
     );
     let outcome = AdvanceOutcome {
         action: "arrived",
         reached_match_day: Some(arrived_on_the_match_day(&game)),
-        date: Some(game.clock.current_date.format("%Y-%m-%d").to_string()),
+        date: Some(game.clock.today().to_iso()),
         days_skipped: Some(days_skipped),
-        results: collect_advance_results(&game, &start_date),
+        results: collect_advance_results(&game, &start_date.to_iso()),
         ..Default::default()
     };
     Ok(AdvanceResponse { outcome, game })
@@ -231,7 +228,7 @@ enum MatchDaySkipStep {
 fn skip_match_day_step(
     state: &StateManager,
     career: Career,
-    start_date: &str,
+    start_date: Day,
     days_skipped: u32,
 ) -> Result<MatchDaySkipStep, String> {
     let blocked = |game: &Game, days_skipped| {
@@ -242,7 +239,7 @@ fn skip_match_day_step(
         info!(
             "[cmd] skip_to_match_day: blocked_after_days={}, date={}, blocker_count={}",
             days_skipped,
-            game.clock.current_date.format("%Y-%m-%d"),
+            game.clock.today().to_iso(),
             blockers.len()
         );
         Some(MatchDaySkipStep::Terminal(Box::new(AdvanceResponse::of(
@@ -251,14 +248,14 @@ fn skip_match_day_step(
                 action: "blocked",
                 blockers: Some(blockers),
                 days_skipped: Some(days_skipped),
-                results: collect_advance_results(game, start_date),
+                results: collect_advance_results(game, &start_date.to_iso()),
                 ..Default::default()
             },
         ))))
     };
     let mut captures = Vec::new();
     let step = state.update_game_for(career, |game| {
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         if game.user_has_scheduled_match_on(&today) {
             info!("[cmd] skip_to_match_day: found match_day={today}, days_skipped={days_skipped}");
             return MatchDaySkipStep::MatchDay;
@@ -284,7 +281,7 @@ fn skip_match_day_step(
                 AdvanceOutcome {
                     action: "fired",
                     days_skipped: Some(advanced),
-                    results: collect_advance_results(game, start_date),
+                    results: collect_advance_results(game, &start_date.to_iso()),
                     ..Default::default()
                 },
             )));
@@ -301,7 +298,7 @@ fn skip_match_day_step(
 /// from the game the skip ends on, under its idle operation, never from the loop's own flag: the
 /// 60th day can be the match day, and the loop stops on the limit before it checks it.
 fn arrived_on_the_match_day(game: &Game) -> bool {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     game.user_has_scheduled_match_on(&today)
 }
 
@@ -324,7 +321,7 @@ pub fn advance_one_day_internal(
     // stale clone written back afterwards.
     let mut captures = Vec::new();
     let response = state.update_game_for(career, |game| {
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         info!("[cmd] advance_one_day: date={}", today);
 
         if game.user_has_scheduled_match_on(&today) {
@@ -384,7 +381,7 @@ pub fn advance_one_day_internal(
         info!(
             "[cmd] advance_one_day: advanced from={} to={}",
             today,
-            game.clock.current_date.format("%Y-%m-%d")
+            game.clock.today().to_iso()
         );
         AdvanceResponse::of(
             game,
@@ -437,12 +434,12 @@ fn messages_needing_attention(game: &Game) -> std::collections::HashSet<(String,
 fn continue_reached_attention_event(
     transfer_status: &domain::season::TransferWindowStatus,
     opens_on: Option<&str>,
-    today: &str,
+    today: Day,
     attention_before: &std::collections::HashSet<(String, bool)>,
     attention_after: &std::collections::HashSet<(String, bool)>,
 ) -> bool {
     *transfer_status == domain::season::TransferWindowStatus::DeadlineDay
-        || opens_on == Some(today)
+        || opens_on.is_some_and(|opening| opening == today.to_iso())
         || attention_after.iter().any(|(id, read)| {
             !attention_before.contains(&(id.clone(), *read))
                 && (!read || !attention_before.contains(&(id.clone(), false)))
@@ -470,17 +467,7 @@ pub fn advance_to_next_event_internal(
 ) -> Result<AdvanceResponse, String> {
     let _operation = crate::application::live_session::idle_operation(state)?;
     info!("[cmd] advance_to_next_event");
-    // Require an employed manager at entry so a later `team_id.is_none()` in the
-    // loop is a genuine firing transition.
-    let (user_team_id, start_date) = state
-        .get_game(|g| {
-            (
-                g.manager.team_id.clone(),
-                g.clock.current_date.format("%Y-%m-%d").to_string(),
-            )
-        })
-        .ok_or("be.error.noActiveGameSession")?;
-    let _user_team_id = user_team_id.ok_or("be.error.noTeamAssigned")?;
+    let (_, start_date) = skip_start(state)?;
 
     // Per-day atomic steps under the game lock — see skip_to_match_day for why.
     enum Step {
@@ -502,7 +489,7 @@ pub fn advance_to_next_event_internal(
 
         let mut captures = Vec::new();
         let step = state.update_game_for(career, |game| {
-            let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+            let today = game.clock.today().to_iso();
 
             // Stop *on* the user's match day so it can be played interactively
             // rather than auto-simulated — detected across the user's competitions.
@@ -522,7 +509,7 @@ pub fn advance_to_next_event_internal(
                     AdvanceOutcome {
                         action: "fired",
                         days_skipped: Some(days_skipped + 1),
-                        results: collect_advance_results(game, &start_date),
+                        results: collect_advance_results(game, &start_date.to_iso()),
                         ..Default::default()
                     },
                 )));
@@ -536,17 +523,16 @@ pub fn advance_to_next_event_internal(
                         action: "blocked",
                         blockers: Some(blockers),
                         days_skipped: Some(days_skipped + 1),
-                        results: collect_advance_results(game, &start_date),
+                        results: collect_advance_results(game, &start_date.to_iso()),
                         ..Default::default()
                     },
                 )));
             }
 
-            let new_today = game.clock.current_date.format("%Y-%m-%d").to_string();
             if continue_reached_attention_event(
                 &game.season_context.transfer_window.status,
                 game.season_context.transfer_window.opens_on.as_deref(),
-                &new_today,
+                game.clock.today(),
                 &attention_before,
                 &messages_needing_attention(game),
             ) {
@@ -570,18 +556,26 @@ pub fn advance_to_next_event_internal(
         }
     }
 
+    event_skip_recap(state, start_date, days_skipped)
+}
+
+fn event_skip_recap(
+    state: &StateManager,
+    start_date: Day,
+    days_skipped: u32,
+) -> Result<AdvanceResponse, String> {
     let game = state
         .get_game(|g| g.clone())
         .ok_or("be.error.noActiveGameSession")?;
     info!(
         "[cmd] advance_to_next_event: stopped_after_days={}, final_date={}",
         days_skipped,
-        game.clock.current_date.format("%Y-%m-%d")
+        game.clock.today().to_iso()
     );
     let outcome = AdvanceOutcome {
         action: "arrived",
         days_skipped: Some(days_skipped),
-        results: collect_advance_results(&game, &start_date),
+        results: collect_advance_results(&game, &start_date.to_iso()),
         ..Default::default()
     };
     Ok(AdvanceResponse { outcome, game })
@@ -591,7 +585,7 @@ pub fn advance_to_next_event_internal(
 mod tests {
     use super::{advance_time_with_mode_internal, continue_reached_attention_event};
     use crate::application::time_blockers::compute_blocking_actions;
-    use chrono::{TimeZone, Utc};
+    use domain::date::{Day, Moment};
     use domain::league::{Fixture, FixtureCompetition, FixtureStatus};
     use domain::manager::Manager;
     use domain::message::{InboxMessage, MessagePriority};
@@ -606,6 +600,18 @@ mod tests {
     use ofm_core::game::Game;
     use ofm_core::state::StateManager;
     use serde_json::Value;
+
+    /// Given a window with an unpadded opening date, when Continue checks the day, then the text differs.
+    #[test]
+    fn an_unpadded_opening_does_not_stop_continue() {
+        assert!(!continue_reached_attention_event(
+            &TransferWindowStatus::Open,
+            Some("2026-7-1"),
+            Day::from_ymd(2026, 7, 1).unwrap(),
+            &Default::default(),
+            &Default::default(),
+        ));
+    }
 
     /// Given a simulation worker that panics, when it is joined, then the error is a translation key.
     #[test]
@@ -668,7 +674,7 @@ mod tests {
     }
 
     fn make_game(roster_size: usize) -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2025, 6, 15, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2025, 6, 15).unwrap().noon());
         let mut manager = Manager::new(
             "mgr1".to_string(),
             "Alex".to_string(),
@@ -719,7 +725,7 @@ mod tests {
 
     fn make_game_with_matchday() -> Game {
         let mut game = make_game(22);
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         let mut opponent_team = Team::new(
             "team2".to_string(),
             "Rival FC".to_string(),
@@ -775,7 +781,7 @@ mod tests {
     /// (the source of truth for `user_has_scheduled_match_on`).
     fn make_game_with_competition_matchday() -> Game {
         let mut game = make_game(22);
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         let mut opponent_team = Team::new(
             "team2".to_string(),
             "Rival FC".to_string(),
@@ -828,7 +834,7 @@ mod tests {
     #[test]
     fn user_match_day_is_detected_from_competitions_not_legacy_league() {
         let mut game = make_game(2);
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         // The user's fixture lives in a competition; the legacy mirror is empty,
         // so the old game.league check would have missed this match day and the
         // skip/continue loops would have auto-simulated the user's match.
@@ -887,7 +893,7 @@ mod tests {
         assert!(continue_reached_attention_event(
             &TransferWindowStatus::Closed,
             None,
-            "2025-06-16",
+            Day::from_ymd(2025, 6, 16).unwrap(),
             &before,
             &super::messages_needing_attention(&game),
         ));
@@ -904,7 +910,7 @@ mod tests {
         assert!(!continue_reached_attention_event(
             &TransferWindowStatus::Closed,
             None,
-            "2025-06-16",
+            Day::from_ymd(2025, 6, 16).unwrap(),
             &before,
             &super::messages_needing_attention(&game),
         ));
@@ -916,7 +922,7 @@ mod tests {
     fn continue_stops_for_new_urgent_mail_when_old_attention_mail_is_archived() {
         let mut game = make_game(22);
         game.seed = 1;
-        game.clock = GameClock::new(Utc.with_ymd_and_hms(2025, 10, 1, 12, 0, 0).unwrap());
+        game.clock = GameClock::at(Day::from_ymd(2025, 10, 1).unwrap().noon());
         for player in game.players.iter_mut().skip(11) {
             player.condition = 1;
         }
@@ -973,7 +979,7 @@ mod tests {
         assert!(continue_reached_attention_event(
             &TransferWindowStatus::DeadlineDay,
             None,
-            "2026-08-31",
+            Day::from_ymd(2026, 8, 31).unwrap(),
             &Default::default(),
             &Default::default(),
         ));
@@ -981,7 +987,7 @@ mod tests {
         assert!(continue_reached_attention_event(
             &TransferWindowStatus::Open,
             Some("2026-07-01"),
-            "2026-07-01",
+            Day::from_ymd(2026, 7, 1).unwrap(),
             &Default::default(),
             &Default::default(),
         ));
@@ -989,7 +995,7 @@ mod tests {
         assert!(continue_reached_attention_event(
             &TransferWindowStatus::Closed,
             None,
-            "2026-07-05",
+            Day::from_ymd(2026, 7, 5).unwrap(),
             &[("old".to_string(), false)].into_iter().collect(),
             &[("old".to_string(), false), ("new".to_string(), false)]
                 .into_iter()
@@ -999,7 +1005,7 @@ mod tests {
         assert!(!continue_reached_attention_event(
             &TransferWindowStatus::Open,
             Some("2026-07-01"),
-            "2026-07-10",
+            Day::from_ymd(2026, 7, 10).unwrap(),
             &[("old".to_string(), false)].into_iter().collect(),
             &[("old".to_string(), false)].into_iter().collect(),
         ));
@@ -1016,7 +1022,7 @@ mod tests {
         continue_reached_attention_event(
             &TransferWindowStatus::Closed,
             None,
-            "2025-06-16",
+            Day::from_ymd(2025, 6, 16).unwrap(),
             &before,
             &super::messages_needing_attention(&game),
         )
@@ -1051,12 +1057,7 @@ mod tests {
             super::advance_time_internal(&state, ofm_core::state::Career::Active).unwrap();
         let stats = state.get_stats_state(|current| current.clone()).unwrap();
 
-        assert_eq!(
-            advanced.clock.current_date.date_naive(),
-            Utc.with_ymd_and_hms(2025, 6, 16, 12, 0, 0)
-                .unwrap()
-                .date_naive()
-        );
+        assert_eq!(advanced.clock.today(), Day::from_ymd(2025, 6, 16).unwrap());
         assert!(
             stats.player_matches().next().is_some(),
             "expected player match history to be recorded"
@@ -1075,7 +1076,7 @@ mod tests {
     fn the_continue_command_for_a_replaced_career_is_refused_and_the_date_stays() {
         use crate::commands::wrapper_testkit::WrapperApp;
         let app = WrapperApp::new(make_game(11), false);
-        let date = |app: &WrapperApp| app.state().get_game(|g| g.clock.current_date).unwrap();
+        let date = |app: &WrapperApp| app.state().get_game(|g| g.clock.now()).unwrap();
         let before = date(&app);
 
         let refused = tauri::async_runtime::block_on(super::advance_one_day(
@@ -1091,7 +1092,7 @@ mod tests {
 
     /// The saved career's date after the screen's Continue goes through `command` on a saved
     /// career that opens on Sunday 15 June 2025, with Auto-Save at its default (on).
-    fn saved_date_after_a_continue(command: &str) -> chrono::NaiveDate {
+    fn saved_date_after_a_continue(command: &str) -> Day {
         use crate::commands::wrapper_testkit::WrapperApp;
         let app = WrapperApp::new(make_game(11), true);
         let outcome = match command {
@@ -1112,7 +1113,7 @@ mod tests {
             .map(|_| ()),
         };
         assert_eq!(outcome, Ok(()), "{command}");
-        app.saved_game().clock.current_date.date_naive()
+        app.saved_game().clock.today()
     }
 
     /// Given a saved career on a Sunday with Auto-Save on
@@ -1122,7 +1123,7 @@ mod tests {
     fn the_day_by_day_continue_saves_the_week_it_crosses() {
         assert_eq!(
             saved_date_after_a_continue("advance_one_day"),
-            chrono::NaiveDate::from_ymd_opt(2025, 6, 16).unwrap()
+            Day::from_ymd(2025, 6, 16).unwrap()
         );
     }
 
@@ -1133,7 +1134,7 @@ mod tests {
     fn the_mode_continue_saves_the_week_it_crosses() {
         assert_eq!(
             saved_date_after_a_continue("advance_time_with_mode"),
-            chrono::NaiveDate::from_ymd_opt(2025, 6, 16).unwrap()
+            Day::from_ymd(2025, 6, 16).unwrap()
         );
     }
 
@@ -1165,10 +1166,8 @@ mod tests {
             "be.error.autoSave.failed"
         );
         assert_eq!(
-            app.state()
-                .get_game(|game| game.clock.current_date.date_naive())
-                .unwrap(),
-            chrono::NaiveDate::from_ymd_opt(2025, 6, 16).unwrap()
+            app.state().get_game(|game| game.clock.today()).unwrap(),
+            Day::from_ymd(2025, 6, 16).unwrap()
         );
     }
 
@@ -1179,7 +1178,7 @@ mod tests {
     fn the_skip_to_match_day_saves_the_week_it_crosses() {
         use crate::commands::wrapper_testkit::WrapperApp;
         let (state, sunday) = state_with_a_cup_tie_in(1);
-        let monday = sunday + chrono::Duration::days(1);
+        let monday = sunday.add_days(1);
         let app = WrapperApp::new(state.get_game(Clone::clone).unwrap(), true);
 
         let outcome = tauri::async_runtime::block_on(super::skip_to_match_day(
@@ -1192,7 +1191,7 @@ mod tests {
 
         assert_eq!(outcome.outcome.action, "arrived");
         assert_eq!(outcome.outcome.days_skipped, Some(1));
-        assert_eq!(app.saved_game().clock.current_date, monday);
+        assert_eq!(app.saved_game().clock.now(), monday);
     }
 
     /// Given a healthy team with no fixtures
@@ -1202,14 +1201,14 @@ mod tests {
     fn the_skip_caps_at_sixty_days_without_a_match() {
         let mut game = make_game(30);
         game.teams[0].starting_xi_ids.clear();
-        let end = game.clock.current_date + chrono::Duration::days(60);
+        let end = game.clock.now().add_days(60);
         let state = StateManager::new();
         state.set_game(game);
         let outcome =
             super::skip_to_match_day_internal(&state, ofm_core::state::Career::Active).unwrap();
         assert_eq!(outcome.outcome.days_skipped, Some(60));
         assert_eq!(outcome.outcome.reached_match_day, Some(false));
-        assert_eq!(state.get_game(|game| game.clock.current_date), Some(end));
+        assert_eq!(state.get_game(|game| game.clock.now()), Some(end));
     }
 
     /// Given a game with nobody injured, and one where two starters are injured
@@ -1272,19 +1271,19 @@ mod tests {
 
         let mut game = make_game(11);
         game.players[10].stage_contract_end(Some("2025-08-01".into()));
-        let start = game.clock.current_date;
-        let start_date = start.format("%Y-%m-%d").to_string();
+        let start = game.clock.now();
+        let start_date = start.day();
         let state = StateManager::new();
         state.set_game(game);
         let career = Career::Active;
         assert!(matches!(
-            super::skip_match_day_step(&state, career, &start_date, 0).unwrap(),
+            super::skip_match_day_step(&state, career, start_date, 0).unwrap(),
             super::MatchDaySkipStep::Advanced
         ));
         crate::commands::contracts::set_contract_exit_intent_internal(&state, career, "p11", None)
             .unwrap();
         let super::MatchDaySkipStep::Terminal(result) =
-            super::skip_match_day_step(&state, career, &start_date, 1).unwrap()
+            super::skip_match_day_step(&state, career, start_date, 1).unwrap()
         else {
             panic!("the skip should stop on the contract blocker");
         };
@@ -1297,8 +1296,8 @@ mod tests {
         )
         .is_some());
         assert_eq!(
-            state.get_game(|game| game.clock.current_date),
-            Some(start + chrono::Duration::days(1))
+            state.get_game(|game| game.clock.now()),
+            Some(start.add_days(1))
         );
     }
 
@@ -1417,7 +1416,7 @@ mod tests {
         let refused = advance_gate(&injured()).expect_err("an injured XI stops time");
         let state = StateManager::new();
         let before = injured();
-        let date = before.clock.current_date;
+        let date = before.clock.now();
         state.set_game(before);
         let skipped = skip_to_match_day_in(&state).expect("the skip answers");
 
@@ -1436,7 +1435,7 @@ mod tests {
             }
             other => panic!("expected the skip to be blocked, got {other:?}"),
         }
-        assert_eq!(state.get_game(|g| g.clock.current_date), Some(date));
+        assert_eq!(state.get_game(|g| g.clock.now()), Some(date));
     }
 
     /// A match day of the user's club with two of its starters injured, which stops time with a
@@ -1483,15 +1482,12 @@ mod tests {
         use crate::mcp_server::tools_impl::testkit::McpTestApp;
         use crate::mcp_server::tools_impl::time::time_advance;
         let app = McpTestApp::with_game(match_day_with_injured_starters());
-        let match_day = app.game().clock.current_date;
+        let match_day = app.game().clock.now();
 
         time_advance(app.ctx.clone(), true).expect("the agent asked to continue");
 
         let game = app.game();
-        assert_eq!(
-            game.clock.current_date,
-            match_day + chrono::Duration::days(1)
-        );
+        assert_eq!(game.clock.now(), match_day.add_days(1));
         assert_eq!(
             game.league.unwrap().fixtures[0].status,
             FixtureStatus::Completed
@@ -1511,7 +1507,7 @@ mod tests {
         let mut game = make_game_with_matchday();
         game.players
             .retain(|player| player.team_id.as_deref() != Some("team1"));
-        let match_day = game.clock.current_date;
+        let match_day = game.clock.now();
         let app = McpTestApp::with_game(game);
 
         let day = time_advance(app.ctx.clone(), true).expect("the day goes on");
@@ -1519,10 +1515,7 @@ mod tests {
         let your_match = day.your_match.expect("the agent's match of the day");
         assert_eq!((your_match.your_goals, your_match.their_goals), (0, 3));
         let game = app.game();
-        assert_eq!(
-            game.clock.current_date,
-            match_day + chrono::Duration::days(1)
-        );
+        assert_eq!(game.clock.now(), match_day.add_days(1));
         assert!(game
             .messages
             .iter()
@@ -1539,7 +1532,7 @@ mod tests {
         use crate::mcp_server::tools_impl::testkit::McpTestApp;
         use crate::mcp_server::tools_impl::time::time_advance;
         let app = McpTestApp::with_game(match_day_with_injured_starters());
-        let match_day = app.game().clock.current_date;
+        let match_day = app.game().clock.now();
         advance_time_with_mode_internal(
             &app.ctx.state_manager,
             ofm_core::state::Career::Active,
@@ -1550,7 +1543,7 @@ mod tests {
         let refused = time_advance(app.ctx.clone(), true);
 
         assert_eq!(refused, Err("be.error.liveMatch.inProgress".to_string()));
-        assert_eq!(app.game().clock.current_date, match_day);
+        assert_eq!(app.game().clock.now(), match_day);
         assert_eq!(app.changes_announced(), 0);
     }
 
@@ -1571,11 +1564,8 @@ mod tests {
         let skip_in_world = |seed: u64| {
             let mut game = make_game_with_matchday();
             game.seed = seed;
-            let start = game.clock.current_date;
-            let far = (start + chrono::Duration::days(30))
-                .format("%Y-%m-%d")
-                .to_string();
-            game.league.as_mut().unwrap().fixtures[0].date = far;
+            let start = game.clock.now();
+            move_league_match_thirty_days_ahead(&mut game);
             assert!(
                 stopping_blockers(&game).is_empty(),
                 "the game should start clean"
@@ -1583,7 +1573,9 @@ mod tests {
             let state = StateManager::new();
             state.set_game(game);
             let outcome = skip_to_match_day_in(&state).expect("the skip answers");
-            let moved = state.get_game(|g| g.clock.current_date - start).unwrap();
+            let moved = state
+                .get_game(|g| g.clock.now().whole_days_since(start))
+                .unwrap();
             (outcome, moved)
         };
         let (outcome, moved) = (0..50)
@@ -1605,17 +1597,18 @@ mod tests {
             blockers.iter().all(|b| b.severity != "info"),
             "{blockers:?}"
         );
-        assert_eq!(moved.num_days(), i64::from(days_advanced));
+        assert_eq!(moved, i64::from(days_advanced));
+    }
+
+    fn move_league_match_thirty_days_ahead(game: &mut Game) {
+        game.league.as_mut().unwrap().fixtures[0].date = game.clock.today().add_days(30).to_iso();
     }
 
     /// A manager on a warning whose board stands at 5, and his next match thirty days away: the
     /// board sacks him on the first day.
     fn make_game_about_to_sack_the_manager() -> Game {
         let mut game = make_game_with_matchday();
-        let far = (game.clock.current_date + chrono::Duration::days(30))
-            .format("%Y-%m-%d")
-            .to_string();
-        game.league.as_mut().unwrap().fixtures[0].date = far;
+        move_league_match_thirty_days_ahead(&mut game);
         game.manager.satisfaction = 5;
         game.manager.warning_stage = 1;
         game
@@ -1713,14 +1706,10 @@ mod tests {
 
     /// A game whose user's club has a cup tie `cup_in_days` from today, in `game.competitions` only
     /// (the `game.league` mirror never holds a cup), and its next league match twenty days away.
-    fn state_with_a_cup_tie_in(cup_in_days: i64) -> (StateManager, chrono::DateTime<chrono::Utc>) {
+    fn state_with_a_cup_tie_in(cup_in_days: i64) -> (StateManager, Moment) {
         let mut game = make_game_with_matchday();
-        let start = game.clock.current_date;
-        let date_in = |days: i64| {
-            (start + chrono::Duration::days(days))
-                .format("%Y-%m-%d")
-                .to_string()
-        };
+        let start = game.clock.now();
+        let date_in = |days: i64| start.day().add_days(days).to_iso();
         let mut league = game.league.clone().expect("the game has a league");
         league.fixtures[0].date = date_in(20);
         let mut cup = league.clone();
@@ -1738,14 +1727,9 @@ mod tests {
 
     /// The game's date and the cup tie's status.
     #[cfg(feature = "mcp")]
-    fn clock_and_cup_tie(state: &StateManager) -> (chrono::DateTime<chrono::Utc>, FixtureStatus) {
+    fn clock_and_cup_tie(state: &StateManager) -> (Moment, FixtureStatus) {
         state
-            .get_game(|g| {
-                (
-                    g.clock.current_date,
-                    g.competitions[1].fixtures[0].status.clone(),
-                )
-            })
+            .get_game(|g| (g.clock.now(), g.competitions[1].fixtures[0].status.clone()))
             .expect("a game")
     }
 
@@ -1773,7 +1757,7 @@ mod tests {
     #[test]
     fn a_skip_ending_on_the_users_match_day_arrived_on_it_whichever_day_it_is() {
         let mut game = make_game_with_matchday();
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         game.league.as_mut().unwrap().fixtures[0].date = today;
         game.competitions = vec![game.league.clone().unwrap()];
         assert!(super::arrived_on_the_match_day(&game));
@@ -1792,7 +1776,7 @@ mod tests {
         use crate::mcp_server::tools_impl::time::skip_to_match_day_in;
         use mcp_results::time::SkipToMatchDay;
         let (state, start) = state_with_a_cup_tie_in(1);
-        let tomorrow = start + chrono::Duration::days(1);
+        let tomorrow = start.add_days(1);
 
         let outcome = skip_to_match_day_in(&state).expect("the skip answers");
 
@@ -1800,7 +1784,7 @@ mod tests {
             outcome,
             SkipToMatchDay::Skipped {
                 days_advanced: 1,
-                target_date: tomorrow.format("%Y-%m-%d").to_string(),
+                target_date: tomorrow.day().to_iso(),
             }
         );
         assert_eq!(
@@ -1819,7 +1803,7 @@ mod tests {
         let state = StateManager::new();
         let mut career_b = make_game_with_matchday();
         career_b.career_token = 2;
-        let started = career_b.clock.current_date;
+        let started = career_b.clock.now();
         state.set_game(career_b);
         state.set_stats_state(StatsState::default());
         let stale = Career::Token(1);
@@ -1834,15 +1818,12 @@ mod tests {
         refused(super::advance_one_day_internal(&state, stale).map(|_| ()));
         refused(super::advance_to_next_event_internal(&state, stale).map(|_| ()));
 
-        assert_eq!(
-            state.get_game(|game| game.clock.current_date),
-            Some(started)
-        );
+        assert_eq!(state.get_game(|game| game.clock.now()), Some(started));
         let stats = state.get_stats_state(|current| current.clone()).unwrap();
         assert!(stats.player_matches().next().is_none() && stats.team_matches().next().is_none());
         assert!(state.take_live_match().is_none());
         let advanced = super::advance_time_internal(&state, Career::Token(2)).unwrap();
-        assert!(advanced.clock.current_date > started);
+        assert!(advanced.clock.now() > started);
     }
 
     #[test]
@@ -2252,7 +2233,7 @@ mod tests {
     }
 
     fn make_round_summary_game() -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2025, 6, 15, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2025, 6, 15).unwrap().noon());
         let mut manager = Manager::new(
             "mgr1".to_string(),
             "Alex".to_string(),
@@ -2473,14 +2454,14 @@ mod tests {
     fn an_unknown_match_mode_cannot_advance_the_day() {
         let state = StateManager::new();
         let game = make_round_summary_game();
-        let today = game.clock.current_date;
+        let today = game.clock.now();
         state.set_game(game);
 
         let result =
             advance_time_with_mode_internal(&state, ofm_core::state::Career::Active, "liv");
 
         assert_eq!(result.err().as_deref(), Some("be.error.unknownMatchMode"));
-        assert_eq!(state.get_game(|game| game.clock.current_date), Some(today));
+        assert_eq!(state.get_game(|game| game.clock.now()), Some(today));
         assert_eq!(state.get_game(|game| game.revision), Some(0));
         assert!(state.with_live_match(|_| ()).is_none());
     }
@@ -2490,7 +2471,7 @@ mod tests {
     fn instant_remains_a_valid_way_to_advance_the_day() {
         let state = StateManager::new();
         let game = make_round_summary_game();
-        let today = game.clock.current_date;
+        let today = game.clock.now();
         state.set_game(game);
 
         let response =
@@ -2498,7 +2479,7 @@ mod tests {
                 .unwrap();
 
         assert_eq!(response.action, "advanced");
-        assert!(state.get_game(|game| game.clock.current_date).unwrap() > today);
+        assert!(state.get_game(|game| game.clock.now()).unwrap() > today);
         assert!(state.with_live_match(|_| ()).is_none());
     }
 
@@ -2545,7 +2526,7 @@ mod tests {
         let mut game = make_game_with_competition_matchday();
         game.players
             .retain(|player| player.team_id.as_deref() != Some("team2"));
-        let match_day = game.clock.current_date;
+        let match_day = game.clock.now();
         let state = StateManager::new();
         state.set_game(game);
 
@@ -2557,10 +2538,7 @@ mod tests {
                 .expect("the day goes on");
 
         let game = played.game.expect("a day that is over hands back the game");
-        assert_eq!(
-            game.clock.current_date,
-            match_day + chrono::Duration::days(1)
-        );
+        assert_eq!(game.clock.now(), match_day.add_days(1));
         let result = game.competitions[0].fixtures[0].result.as_ref();
         assert_eq!(
             result.map(|result| (result.home_goals, result.away_goals)),
@@ -2586,9 +2564,7 @@ mod tests {
         // Clock must not have advanced — the match should be played interactively.
         // The response's game is a reader's copy, which does not read back as a game: the date is
         // read from the live game, which is where the day moved (or did not).
-        let game_date = state
-            .get_game(|game| game.clock.current_date.date_naive().to_string())
-            .unwrap();
+        let game_date = state.get_game(|game| game.clock.today().to_iso()).unwrap();
         assert!(
             result["game"]["clock"]["current_date"]
                 .as_str()
@@ -2649,9 +2625,7 @@ mod tests {
         // Game clock should now be 2025-06-16.
         // The response's game is a reader's copy, which does not read back as a game: the date is
         // read from the live game, which is where the day moved (or did not).
-        let game_date = state
-            .get_game(|game| game.clock.current_date.date_naive().to_string())
-            .unwrap();
+        let game_date = state.get_game(|game| game.clock.today().to_iso()).unwrap();
         assert!(
             result["game"]["clock"]["current_date"]
                 .as_str()
@@ -2681,9 +2655,7 @@ mod tests {
         );
         // The response's game is a reader's copy, which does not read back as a game: the date is
         // read from the live game, which is where the day moved (or did not).
-        let game_date = state
-            .get_game(|game| game.clock.current_date.date_naive().to_string())
-            .unwrap();
+        let game_date = state.get_game(|game| game.clock.today().to_iso()).unwrap();
         assert!(
             result["game"]["clock"]["current_date"]
                 .as_str()
