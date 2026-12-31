@@ -646,6 +646,33 @@ mod tests {
         assert_eq!(priced(serde_json::json!({})), None);
     }
 
+    /// Given a package player of 36 rated 70, priced at 3,840,000: what the formula gives someone of
+    ///       24 to 28 rated 80, so his price alone does not show that an author set it
+    /// When the career opens, and his values are updated with nothing about him changed
+    /// Then the price is still his author's, not the 980,000 the formula gives him
+    #[test]
+    fn a_written_value_the_formula_could_give_is_still_the_authors() {
+        let player = generate_from_json(
+            striker_json(serde_json::json!({ "value": 3_840_000 })),
+            2026,
+        );
+        assert_eq!(
+            player.authored_value,
+            Some(domain::player::AuthoredValue {
+                value: 3_840_000,
+                worth_at_start: 0,
+            })
+        );
+        let mut game = crate::test_support::game_with_user_at_user(vec![], vec![player]);
+        let today = game.clock.today();
+        crate::player_rating::refresh_player_derived(&mut game.players[0], today);
+
+        crate::contracts::remember_authored_values(&mut game);
+        crate::contracts::refresh_market_values(&mut game);
+
+        assert_eq!(game.players[0].market_value, 3_840_000);
+    }
+
     /// Omit the wage and it is sized from the value the player actually ends up
     /// with, not from a value the author replaced.
     #[test]
