@@ -313,7 +313,7 @@ impl SaveIndex {
                 continue;
             };
             let listed = &entry.db_filename;
-            let Some((winner, listed_stamp, true)) = copies.get(listed) else {
+            let Some((winner, listed_stamp, winner_loads)) = copies.get(listed) else {
                 continue;
             };
             if listed != name && winner.id == copy.id {
@@ -321,7 +321,9 @@ impl SaveIndex {
                     id: copy.id.clone(),
                     listed: listed.clone(),
                     listed_stamp: *listed_stamp,
-                    schema: MIGRATION_COUNT,
+                    // Zero is no build's schema: beside a file this build refuses, compare again
+                    // at every listing, and still know whose copy this is if the player deletes it.
+                    schema: if *winner_loads { MIGRATION_COUNT } else { 0 },
                     save_format: CURRENT_SAVE_FORMAT_VERSION,
                 };
                 self.checked_files.insert(name.clone(), (*stamp, verdict));
@@ -1516,6 +1518,27 @@ mod tests {
 
         assert_eq!(written.saves, vec![played]);
         assert!(written.checked_files.is_empty());
+    }
+
+    /// Given another window that deleted a career while this one listed its unchanged backup
+    /// When this window keeps the writes made since it read the index
+    /// Then the backup leaves the list and is not named as unread
+    #[test]
+    fn a_deletion_meanwhile_takes_an_unchanged_backup_out_of_the_list() {
+        let (dir, read, mut now) = a_deletion_the_backup_does_not_match();
+        let stamp = file_stamp(&dir.path().join("backup.db")).unwrap();
+        now.checked_files.get_mut("backup.db").unwrap().0 = stamp;
+        let backup = SaveEntry {
+            db_filename: "backup.db".to_string(),
+            ..career("alpha", "1")
+        };
+        let mut written = index_of(vec![backup], &["backup.db"]);
+
+        keep_writes_made_since(&read, &now, &mut written, dir.path(), &HashMap::new());
+
+        assert!(written.saves.is_empty());
+        assert!(written.unread_files.is_empty());
+        assert_eq!(written.checked_files, now.checked_files);
     }
 
     /// Given an index that names a save file it could not read

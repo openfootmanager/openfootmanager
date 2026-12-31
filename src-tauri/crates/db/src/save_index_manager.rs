@@ -1115,6 +1115,39 @@ mod tests {
         assert_eq!(index_on_disk(dir.path()).saves.len(), 1);
     }
 
+    /// Given two copies the build identifies but refuses to load, when the player deletes the
+    /// career, then the copy left on disk stays out of the list and is not checked again.
+    #[test]
+    fn deleting_a_career_this_build_refuses_does_not_restore_its_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let career = a_career_and_no_index(dir.path());
+        rusqlite::Connection::open(&career)
+            .unwrap()
+            .execute("UPDATE game_meta SET save_format_version = 99999", [])
+            .unwrap();
+        std::fs::copy(&career, dir.path().join("backup.db")).unwrap();
+        assert_eq!(checks_on_listing(dir.path()), 2);
+        let listed = index_on_disk(dir.path()).saves.remove(0);
+
+        assert!(
+            SaveManager::init(dir.path())
+                .unwrap()
+                .delete_save(&listed.id)
+                .unwrap()
+        );
+
+        assert_eq!(checks_on_listing(dir.path()), 0);
+        assert!(index_on_disk(dir.path()).saves.is_empty());
+        assert!(!dir.path().join(&listed.db_filename).exists());
+        assert_eq!(
+            [&career, &dir.path().join("backup.db")]
+                .iter()
+                .filter(|file| file.exists())
+                .count(),
+            1
+        );
+    }
+
     /// Given a backup this build can list but refuses to load, when the playable
     /// winner disappears, then the menu names the remaining file even if it is older.
     #[test]
