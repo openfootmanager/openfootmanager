@@ -4189,6 +4189,7 @@
       "package": {
         "countryWithoutRegion": "Dieses Paket definiert das Land „{{name}}“ ({{code}}) außerhalb der Länderliste des Spiels und ordnet es keinem Verband zu, daher werden seine Vereine unter Europa geführt. Weise ihm einen Verband zu.",
         "blockedReturn": "Der Verein „{{team}}“ spielt in „{{competition}}“ und „{{target}}“. Müsste der Verein aus „{{target}}“ zurückkehren, steigt in dieser Saison kein Verein zwischen diesen Ligen auf oder ab.",
+        "sharedClub": "Der Verein „{{team}}“ spielt in „{{other}}“ und „{{competition}}“. Diese Ligen vergeben Plätze in unterschiedlichen Spielklassen. Qualifiziert sich der Verein über beide Ligen, nimmt er den Platz in der höheren Spielklasse an und bleibt in der anderen Liga gemeldet.",
         "blankTeamField": "Beim Verein „{{id}}“ ist das Feld „{{field}}“ leer.",
         "nonStandardTeamColor": "Verwende für „{{field}}“ des Vereins „{{id}}“ das Format #RRGGBB, damit die Farbauswahl die Farbe anzeigen kann.",
         "ratingOutsideRange": "Der Wert „{{field}}“ für „{{id}}“ liegt außerhalb des empfohlenen Bereichs von {{min}} bis {{max}}.",

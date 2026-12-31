@@ -1334,13 +1334,10 @@ mod tests {
         ]
     }
 
-    /// Given two feeder lists sharing one club, when the editor, CLI and career load the package,
-    /// then all three locate the conflict and name the club and both feeders.
-    #[test]
-    fn every_package_reader_names_the_club_and_both_overlapping_feeders() {
+    fn shared_club_project(south_target: &str) -> tempfile::TempDir {
         let workspace = tempfile::tempdir().unwrap();
         let dir = workspace.path();
-        let teams = ["p", "q", "x", "a", "b"].map(|id| {
+        let teams = ["p", "q", "x", "a", "b", "c", "d"].map(|id| {
             serde_json::json!({
                 "id":id, "name":id, "city":"City", "country":"ENG",
                 "colors":{"primary":"#000000","secondary":"#ffffff"}
@@ -1354,22 +1351,37 @@ mod tests {
             .to_string(),
         )
         .unwrap();
-        for (id, clubs) in [
-            ("top", ["p", "q"]),
-            ("north", ["x", "a"]),
-            ("south", ["b", "x"]),
-        ] {
+        let mut leagues = vec![
+            ("top", ["p", "q"], None),
+            ("north", ["x", "a"], Some("top")),
+            ("south", ["b", "x"], Some(south_target)),
+        ];
+        if south_target != "top" {
+            leagues.push((south_target, ["c", "d"], None));
+        }
+        for (id, clubs, target) in leagues {
+            let priority = u32::from(id == "south" && south_target != "top");
             let mut league = serde_json::json!({
                 "schema":"competition","id":id,"name":id,"type":"League","scope":"Domestic",
+                "priority":priority,
                 "countryId":"ENG","format":{"kind":"LeagueTable"},"participants":{"explicit":clubs}
             });
-            if id != "top" {
+            if let Some(target) = target {
                 league["berths"] = serde_json::json!([{
-                    "target":"top","rule":{"kind":"positionRange","from":1,"to":1}
+                    "target":target,"rule":{"kind":"positionRange","from":1,"to":1}
                 }]);
             }
             std::fs::write(dir.join(format!("{id}.json")), league.to_string()).unwrap();
         }
+        workspace
+    }
+
+    /// Given two feeder lists sharing one club, when the editor, CLI and career load the package,
+    /// then all three locate the conflict and name the club and both feeders.
+    #[test]
+    fn every_package_reader_names_the_club_and_both_overlapping_feeders() {
+        let workspace = shared_club_project("top");
+        let dir = workspace.path();
         let [editor, cli, game] = editor_cli_and_game_findings(dir);
         assert_eq!(editor, cli);
         assert_eq!(editor, game);
@@ -1381,6 +1393,30 @@ mod tests {
         for value in ["north", "south", "x"] {
             assert!(editor[0].contains(&format!("\"{value}\"")), "{editor:?}");
         }
+    }
+
+    /// Given a shared club with two destinations, when the editor checks the package,
+    /// then it names the club and both feeders and the game still accepts the package.
+    #[test]
+    fn the_editor_warns_about_a_double_registration_without_blocking_the_career() {
+        let workspace = shared_club_project("other");
+        let dir = workspace.path();
+        let path = dir.to_string_lossy().into_owned();
+        let editor = validate_package_project(path.clone()).unwrap();
+        assert!(editor.issues.is_empty());
+        assert!(crate::commands::game::validate_world_package(path)
+            .unwrap()
+            .is_empty());
+        let warnings: Vec<_> = editor
+            .warnings
+            .iter()
+            .filter(|issue| issue.code == "be.warning.package.sharedClub")
+            .collect();
+        assert_eq!(warnings.len(), 1);
+        assert_eq!(warnings[0].file, "south.json");
+        assert_eq!(warnings[0].params["team"], "x");
+        assert_eq!(warnings[0].params["competition"], "south");
+        assert_eq!(warnings[0].params["other"], "north");
     }
 
     /// Given a patch package naming a club only its base can define, opened and validated alone

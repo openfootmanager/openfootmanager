@@ -4189,6 +4189,7 @@
       "package": {
         "countryWithoutRegion": "Este pacote define o país \"{{name}}\" ({{code}}) fora da lista de países do jogo e não o coloca em nenhuma confederação, então seus clubes ficam em Europa. Dê a ele uma confederação.",
         "blockedReturn": "O clube “{{team}}” joga em “{{competition}}” e em “{{target}}”. Se o clube tiver que voltar de “{{target}}”, nenhum clube subirá ou cairá entre essas ligas nessa temporada.",
+        "sharedClub": "O clube “{{team}}” joga em “{{other}}” e em “{{competition}}”, que dão vagas em divisões diferentes. Se conseguir a classificação pelas duas ligas, ficará com a vaga na divisão mais alta e continuará inscrito na outra liga.",
         "blankTeamField": "O campo \"{{field}}\" do clube \"{{id}}\" está vazio.",
         "nonStandardTeamColor": "Use o formato #RRGGBB em \"{{field}}\" do clube \"{{id}}\" para que o seletor exiba a cor.",
         "ratingOutsideRange": "A nota \"{{field}}\" de \"{{id}}\" está fora do intervalo recomendado de {{min}} a {{max}}.",

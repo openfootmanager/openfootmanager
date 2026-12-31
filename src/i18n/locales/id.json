@@ -4189,6 +4189,7 @@
       "package": {
         "countryWithoutRegion": "Paket ini mendefinisikan negara \"{{name}}\" ({{code}}) di luar daftar negara permainan dan tidak menempatkannya di konfederasi mana pun, sehingga klubnya dikelompokkan di Eropa. Berikan konfederasi untuknya.",
         "blockedReturn": "Klub “{{team}}” bermain di “{{competition}}” dan “{{target}}”. Jika klub ini harus kembali dari “{{target}}”, tidak ada klub yang akan naik atau turun di antara liga-liga ini pada musim itu.",
+        "sharedClub": "Klub “{{team}}” bermain di “{{other}}” dan “{{competition}}”. Kedua liga ini menawarkan tempat di divisi yang berbeda. Jika lolos lewat kedua liga, klub akan mengambil tempat di divisi yang lebih tinggi dan tetap terdaftar di liga lainnya.",
         "blankTeamField": "Kolom \"{{field}}\" untuk klub \"{{id}}\" kosong.",
         "nonStandardTeamColor": "Gunakan format #RRGGBB pada \"{{field}}\" klub \"{{id}}\" agar pemilih warna dapat menampilkan warnanya.",
         "ratingOutsideRange": "Nilai \"{{field}}\" untuk \"{{id}}\" berada di luar rentang yang disarankan, yaitu {{min}}–{{max}}.",

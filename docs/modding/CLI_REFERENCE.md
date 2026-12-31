@@ -136,12 +136,16 @@ Validate a package directory or a `.ofm` archive. Reports all errors with file l
 
 A **patch** package (`packageType: "patch"`) names clubs that its base database defines, so alone it cannot be told apart from a package with a typo: its club references are not errors, and validation prints a warning that they were not checked. Give it its base to check them as the game does when it starts a career on the stack: `ofm-cli validate my-patch --base my-league` (repeat `--base` for several; each is a directory or a `.ofm`). A club that no package in the stack defines is then reported as `unknownTeam`, the same finding the game gives.
 
+When two leagues share a priority and send clubs to different halves of one division, the patch can list the clubs in either order. If a selector needs the base to identify the halves, use `validate --base` to check the tie. The merged club lists also decide which warnings you see.
+
 The editor and `validate` also warn about blank club names, cities or countries,
 club colours outside `#RRGGBB`, and player overall or player and staff attributes
 outside 1–99. These warnings do not prevent packing. Missing required fields,
 invalid potential and out-of-range reputation remain errors.
 
 The `blockedReturn` warning names a club registered in both a feeder and its domestic target. The package can load. If the final standings would send that club back to any feeder in the group, no club goes up or down between these leagues that season.
+
+The `sharedClub` warning names a club and two leagues that offer it places in different divisions. If it qualifies through both, it takes the higher offer and stays registered in the other league. The editor and CLI both accept the package.
 
 The game ignores unrecognized fields. They produce warnings and the package still loads, validates and packs. Each warning names the file, the field, how many entries carry it and, for a likely typo, the suggested spelling. A dot separates nested fields. A literal dot in a key appears as `\.`.
 
