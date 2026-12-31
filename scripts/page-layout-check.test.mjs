@@ -6,7 +6,15 @@ import {
   HARNESS_PROFILES,
   HARNESS_WORLD_LIBRARIES as WORLD_LIBRARIES,
 } from "../src/dev/pageHarness/harnessPage";
-import { CASES, judge, loadFaces, nodeProblem, REQUIRED_FACES } from "./page-layout-check.mjs";
+import { readStyleGuideOptions } from "../src/dev/styleGuide/styleGuideOptions";
+import {
+  CASES,
+  caseUrl,
+  judge,
+  loadFaces,
+  nodeProblem,
+  REQUIRED_FACES,
+} from "./page-layout-check.mjs";
 
 describe("the Node check", () => {
   /** Given a Node without the built-in WebSocket (before 22), then the check says why it can't run. */
@@ -378,13 +386,20 @@ describe("page layout check", () => {
   /**
    * Given the squad list with every attribute chosen as a column
    * When the cases are listed
-   * Then its table has to fit at the minimum window at the small and extra-large scales too.
+   * Then its table has to fit at the minimum window at every scale.
    */
   it("judges the squad table with every attribute column", () => {
     const squad = CASES.filter((c) => c.page === "squad" && c.columns === "all");
     expect(squad.every((c) => c.tablesFit)).toBe(true);
-    const minimum = squad.filter((c) => c.width === 960).map((c) => c.scale);
-    expect(minimum.sort()).toEqual(["normal", "small", "xlarge"]);
+    const minimum = squad.filter((c) => c.width === 960 && c.height === 640).map((c) => c.scale);
+    expect(minimum.sort()).toEqual(["large", "normal", "small", "xlarge"]);
+  });
+
+  /** Given all columns, when the harness reads the case URL, then it selects every attribute. */
+  it("passes the column choice through the layout check URL", () => {
+    const squad = CASES.find((testCase) => testCase.page === "squad" && testCase.columns === "all");
+    const url = new URL(caseUrl("http://localhost:1420", squad));
+    expect(readStyleGuideOptions(url.search).squadColumns).toHaveLength(19);
   });
 
   /**
