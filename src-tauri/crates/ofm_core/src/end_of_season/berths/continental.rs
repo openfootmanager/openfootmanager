@@ -8,7 +8,7 @@
 //! exercise it through the public re-exports rather than against its internals.
 
 use super::division_order;
-use crate::end_of_season::is_league_season_ended;
+use crate::end_of_season::{is_league_season_ended, season_has_started};
 use crate::game::Game;
 use domain::league::{Berth, BerthRule, CompetitionScope, CompetitionType, League, StandingEntry};
 
@@ -27,11 +27,17 @@ enum Results {
 
 impl Results {
     fn final_table(self, game: &Game, league: &League) -> Vec<StandingEntry> {
+        let last_finished = || {
+            crate::edition_archive::latest_edition(&game.edition_archive, &league.id)
+                .map(|edition| edition.standings.clone())
+        };
         match self {
+            // The day loop has settled it already, and the live table is the next season's.
+            Self::SeasonEnding if !season_has_started(league) => {
+                last_finished().unwrap_or_else(|| league.sorted_standings())
+            }
             Self::LastFinished if !is_league_season_ended(league) => {
-                crate::edition_archive::latest_edition(&game.edition_archive, &league.id)
-                    .map(|edition| edition.standings.clone())
-                    .unwrap_or_default()
+                last_finished().unwrap_or_default()
             }
             Self::SeasonEnding | Self::LastFinished => league.sorted_standings(),
         }
@@ -204,7 +210,8 @@ pub(crate) fn cup_champion(game: &Game, cup: &League) -> Option<String> {
     })
 }
 
-/// The season of the first division of the cup's country: the edition being settled.
+/// The season of the first division of the cup's country: the edition being settled. Once that
+/// division has been renewed and has yet to kick off, it is the one it last finished.
 fn top_division_season(game: &Game, cup: &League) -> Option<u32> {
     let country = cup.country_id.as_deref()?;
     division_order(&game.competitions)
@@ -215,7 +222,13 @@ fn top_division_season(game: &Game, cup: &League) -> Option<u32> {
                 && competition.scope == CompetitionScope::Domestic
                 && competition.country_id.as_deref() == Some(country)
         })
-        .map(|competition| competition.season)
+        .map(|division| {
+            if season_has_started(division) {
+                return division.season;
+            }
+            crate::edition_archive::latest_edition(&game.edition_archive, &division.id)
+                .map_or(division.season, |edition| edition.season)
+        })
 }
 
 /// The authored range is one-based and inclusive on both qualification routes.
