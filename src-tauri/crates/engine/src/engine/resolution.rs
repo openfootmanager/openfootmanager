@@ -3,7 +3,7 @@ use rand::{Rng, RngExt};
 use crate::event::{EventType, MatchEvent};
 use crate::shared::{
     PlayStylePhase, PlayerSnap, TraitContext, home_mod, pick_assister, pick_shooter,
-    play_style_modifier, role_modifier, tactics_buildup_mod, tactics_cross_probability,
+    play_style_modifier, role_modifier, saved_shot, tactics_buildup_mod, tactics_cross_probability,
     tactics_defensive_conversion_mod, tactics_foul_modifier, tactics_pressing_press,
     tactics_shape_modifier, tactics_tempo_progression, tactics_width_versus_shape, trait_bonus,
 };
@@ -273,11 +273,16 @@ fn resolve_attacking_third<R: Rng>(
     }
 }
 
-fn resolve_shot<R: Rng>(ctx: &mut MatchContext, minute: u8, att_side: Side, rng: &mut R) {
+fn box_foul_stops_shot<R: Rng>(
+    ctx: &mut MatchContext,
+    minute: u8,
+    att_side: Side,
+    rng: &mut R,
+) -> bool {
     let def_side = att_side.opposite();
     let zone = Zone::attacking_box(att_side);
 
-    // Box foul rate fixed at 3.6% per shot — independent of foul_probability (which tunes outfield fouls)
+    // The outfield foul setting does not apply in the box.
     if rng.random_range(0.0..1.0f64) < 0.036 {
         let fouler = snap_player(ctx, def_side, Position::Defender, rng);
         let fouled = snap_player(ctx, att_side, Position::Forward, rng);
@@ -297,12 +302,20 @@ fn resolve_shot<R: Rng>(ctx: &mut MatchContext, minute: u8, att_side: Side, rng:
             fouls::maybe_card(ctx, minute, def_side, &fouler.id, zone, rng);
             ctx.ball_zone = Zone::Midfield;
             ctx.possession = def_side;
-            return;
+            return true;
         }
         fouls::maybe_card(ctx, minute, def_side, &fouler.id, zone, rng);
-        // Foul but no penalty: advantage played, shot continues
     }
+    false
+}
 
+fn resolve_shot<R: Rng>(ctx: &mut MatchContext, minute: u8, att_side: Side, rng: &mut R) {
+    let def_side = att_side.opposite();
+    let zone = Zone::attacking_box(att_side);
+
+    if box_foul_stops_shot(ctx, minute, att_side, rng) {
+        return;
+    }
     let squad = &ctx.team(att_side).players;
     let shooter = pick_shooter(squad, &ctx.sent_off, rng).unwrap_or_else(PlayerSnap::nobody);
     let assister = pick_assister(squad, &ctx.sent_off, &shooter.id, rng);
@@ -369,9 +382,7 @@ fn resolve_shot<R: Rng>(ctx: &mut MatchContext, minute: u8, att_side: Side, rng:
         ctx.possession = def_side;
         ctx.ball_zone = Zone::Midfield;
     } else {
-        ctx.emit(
-            MatchEvent::new(minute, EventType::ShotSaved, att_side, zone).with_player(&shooter.id),
-        );
+        ctx.emit(saved_shot(minute, att_side, &shooter, &goalkeeper));
         // 40% of saves → corner (keeper parries wide), 60% → goal kick (keeper catches)
         if rng.random_range(0.0..1.0f64) < 0.40 {
             ctx.emit(MatchEvent::new(minute, EventType::Corner, att_side, zone));
@@ -525,5 +536,49 @@ mod press_tests {
         let standard = press(&home, &plain, Side::Away);
 
         assert!(same(with_one_off / standard, 1.0375));
+    }
+}
+
+#[cfg(test)]
+mod stand_in_tests {
+    use crate::engine::simulate_with_rng;
+    use crate::event::EventType;
+    use crate::test_support::{full_side, keeper_match_config, player};
+    use crate::types::{Position, Side};
+    use rand::SeedableRng;
+    use rand::rngs::Xoshiro256PlusPlus;
+
+    /// Given an eleven without a keeper, when both teams shoot in an instant match,
+    /// then the first defender gets every save and all the minutes in goal while others shoot.
+    #[test]
+    fn one_stand_in_gets_every_instant_save_and_takes_no_shots() {
+        let mut home = full_side("h");
+        home.players[0] = player("stand_in", Position::Defender);
+        for teammate in &mut home.players[1..] {
+            teammate.handling = 1;
+            teammate.reflexes = 1;
+        }
+        let report = simulate_with_rng(
+            &home,
+            &full_side("a"),
+            &keeper_match_config(),
+            &mut Xoshiro256PlusPlus::seed_from_u64(2),
+        );
+        let saves: Vec<_> = report
+            .events
+            .iter()
+            .filter(|event| event.side == Side::Away && event.event_type == EventType::ShotSaved)
+            .collect();
+        // Only the stand-in can match the keeper in the original seed 2 match.
+        assert_eq!(report.away_goals, 3);
+        assert_eq!(saves.len(), 10);
+        for save in saves {
+            assert_eq!(save.secondary_player_id.as_deref(), Some("stand_in"));
+            assert!(save.player_id.as_deref().unwrap().starts_with("a_"));
+        }
+        let stand_in = &report.player_stats["stand_in"];
+        assert_eq!(stand_in.minutes_in_goal, Some(report.total_minutes));
+        assert!(report.home_stats.shots > 0);
+        assert_eq!(stand_in.shots, 0);
     }
 }

@@ -219,9 +219,7 @@ impl LiveMatchState {
                 .any(|player| player.id == player_id)
     }
 
-    /// The goalkeeper this side still has on the pitch: one who has not been
-    /// sent off. The one answer to "is anybody in goal", for choosing who
-    /// faces a shot, for putting a keeper on, and for the AI deciding it must.
+    /// A stand-in still leaves the side needing a substitute keeper.
     pub(crate) fn keeper_on_the_pitch(&self, side: Side) -> Option<&PlayerData> {
         self.team_ref(side)
             .players
