@@ -3,6 +3,7 @@
 //
 // It is its own component and leaves `FormationPitch` alone: the pre-match screen keeps that one.
 // It reads the slot layout from it, so the two draw a formation the same way.
+import { CONTRAST_CHOSEN, CONTRAST_IDLE } from "../../ui/contrast";
 import { Activity } from "lucide-react";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -137,7 +138,9 @@ export function SubsPitch({
                 </span>
               ) : null}
             </span>
-            <span className="max-w-14 truncate rounded-xs bg-chrome px-1 text-caption font-bold text-chrome-fg">
+            <span
+              className={`max-w-14 truncate rounded-xs bg-chrome px-1 text-caption font-bold text-chrome-fg ${player.id === selectedId ? CONTRAST_CHOSEN : CONTRAST_IDLE}`}
+            >
               {player.name}
             </span>
           </button>

@@ -29,7 +29,10 @@ export const CONTRAST_ROW =
 // background too, including when a dark-theme hover rule or a badge supplies its own.
 export function choiceContrast(chosen: boolean) {
   const state = chosen
-    ? `${CONTRAST_CHOSEN} forced-colors:hover:bg-[Highlight]! forced-colors:active:bg-[Highlight]! forced-colors:disabled:underline`
+    ? `${CONTRAST_CHOSEN} forced-colors:hover:bg-[Highlight]! forced-colors:active:bg-[Highlight]! forced-colors:disabled:underline forced-colors:disabled:**:underline`
     : `${CONTRAST_IDLE} forced-colors:hover:bg-[ButtonFace]! forced-colors:hover:text-[ButtonText]!`;
   return `${state} ${CONTRAST_FOCUS} forced-colors:border-current! forced-colors:**:bg-inherit! forced-colors:**:[box-shadow:none]! forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-2 forced-colors:focus-visible:-outline-offset-3! forced-colors:disabled:bg-[ButtonFace]! forced-colors:disabled:text-[GrayText]! forced-colors:disabled:opacity-100`;
 }
+
+// A row that is itself a button needs its outline free for keyboard focus.
+export const CONTRAST_ROW_EDGE = "forced-colors:border-l-4 forced-colors:border-l-[Highlight]";
