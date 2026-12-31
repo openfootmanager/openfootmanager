@@ -4,7 +4,7 @@
 // accessible name that says everything the row shows (who, where, how fit, how rated, any card or
 // knock), the grid only lines the cells up. Each table is one tab stop and the arrows move between
 // its rows. Every figure's band and tone is the backend's; nothing here compares a number.
-import { CONTRAST_ROW_EDGE } from "../../ui/contrast";
+import { CONTRAST_BOOKING, CONTRAST_ROW_EDGE } from "../../ui/contrast";
 import { Activity, LogOut } from "lucide-react";
 import { useMemo, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -107,7 +107,10 @@ function Flags({ booked, knockMinute }: { booked: boolean; knockMinute: number |
   return (
     <>
       {booked ? (
-        <span aria-hidden="true" className="h-3.5 w-2.5 shrink-0 rounded-xs bg-warning-solid" />
+        <span
+          aria-hidden="true"
+          className={`h-3.5 w-2.5 shrink-0 rounded-xs bg-warning-solid ${CONTRAST_BOOKING}`}
+        />
       ) : null}
       {knockMinute === undefined ? null : (
         <Activity aria-hidden="true" className="size-3.5 shrink-0 text-warning" />

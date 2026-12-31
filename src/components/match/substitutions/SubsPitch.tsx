@@ -3,7 +3,7 @@
 //
 // It is its own component and leaves `FormationPitch` alone: the pre-match screen keeps that one.
 // It reads the slot layout from it, so the two draw a formation the same way.
-import { CONTRAST_CHOSEN, CONTRAST_IDLE } from "../../ui/contrast";
+import { CONTRAST_BOOKING, CONTRAST_CHOSEN, CONTRAST_IDLE } from "../../ui/contrast";
 import { Activity } from "lucide-react";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -119,7 +119,7 @@ export function SubsPitch({
               {booked ? (
                 <span
                   aria-hidden="true"
-                  className="absolute -right-1.5 -top-1.5 h-3.5 w-2.5 rounded-xs bg-warning-solid"
+                  className={`absolute -right-1.5 -top-1.5 h-3.5 w-2.5 rounded-xs bg-warning-solid ${CONTRAST_BOOKING}`}
                 />
               ) : null}
               {knockMinute === undefined ? null : (

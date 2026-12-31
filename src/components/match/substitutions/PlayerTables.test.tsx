@@ -473,3 +473,11 @@ it("marks staged substitutes even without the wide badge", () => {
     "forced-colors:border-l-4",
   );
 });
+
+/** Given a booked starter, when selected, then his card stays visible beside the row marker. */
+it("keeps a visible card on the chosen starter", () => {
+  xiTable({ selectedId: "d3", yellows: { d3: 1 } });
+  const row = screen.getByRole("button", { name: /Booked.*YellowCard/, pressed: true });
+  expect(row).toHaveClass("forced-colors:border-l-4");
+  expect(row.children[2].lastElementChild).toHaveClass("forced-colors:bg-[CanvasText]");
+});

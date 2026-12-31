@@ -38,6 +38,10 @@ export function choiceContrast(chosen: boolean) {
   return `${state} ${CONTRAST_FOCUS} forced-colors:border-current! forced-colors:**:bg-inherit! forced-colors:**:[box-shadow:none]! forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-2 forced-colors:focus-visible:-outline-offset-3! forced-colors:disabled:bg-[ButtonFace]! forced-colors:disabled:text-[GrayText]! forced-colors:disabled:opacity-100`;
 }
 
+// The booking is a background-only rectangle. Keep its shape even against a token border.
+export const CONTRAST_BOOKING =
+  "forced-colors:forced-color-adjust-none forced-colors:bg-[CanvasText] forced-colors:border forced-colors:border-[Canvas]";
+
 // A row that is itself a button needs its outline free for keyboard focus.
 export const CONTRAST_ROW_EDGE = "forced-colors:border-l-4 forced-colors:border-l-[Highlight]";
 
