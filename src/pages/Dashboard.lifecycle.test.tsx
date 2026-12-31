@@ -8,6 +8,7 @@ import { resetTacticsLineupCache } from "../hooks/useTacticsLineupProjection";
 import i18n, { i18nReady } from "../i18n";
 import { useGameStore } from "../store/gameStore";
 import { useSettingsStore } from "../store/settingsStore";
+import { createSquadFitness } from "../test-utils/factories";
 import Dashboard from "./Dashboard";
 import * as portraits from "../services/portraitService";
 import {
@@ -570,6 +571,25 @@ it("waits for Save and Exit before clearing the career", async () => {
   await act(async () => exit.resolve());
   expect(useGameStore.getState().hasActiveGame).toBe(false);
   expect(navigate).toHaveBeenCalledWith("/");
+});
+
+/** Given a fitness warning, when another career opens at the same club, then only its count shows. */
+it("drops the old career's fitness warning while the new squad is being checked", async () => {
+  const warning = (count: number) => i18n.t("dashboard.alerts.exhausted", { count });
+  answers.get_squad_fitness = () => createSquadFitness({ critical_count: 3, exhausted_count: 3 });
+  await openDashboard();
+  expect(button(warning(3))).toBeVisible();
+
+  const next = pending<ReturnType<typeof createSquadFitness>>();
+  answers.get_squad_fitness = () => next.promise;
+  game = { ...game, career_token: 18 };
+  await refresh();
+  expect(screen.queryByRole("button", { name: warning(3) })).toBeNull();
+
+  await act(async () =>
+    next.resolve(createSquadFitness({ critical_count: 4, exhausted_count: 4 })),
+  );
+  expect(button(warning(4))).toBeVisible();
 });
 
 function criticalFinances() {
