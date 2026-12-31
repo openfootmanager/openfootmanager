@@ -11,8 +11,7 @@ use ofm_core::game::Game;
 use ofm_core::generator;
 use ofm_core::player_identity;
 use ofm_core::player_rating::{
-    effective_rating_for_assignment, formation_row_lengths, reconcile_wonderkid_trait,
-    refresh_player_derived, team_slots,
+    effective_rating_for_assignment, formation_row_lengths, reconcile_wonderkid_trait, team_slots,
 };
 
 use crate::game_database::{GameDatabase, has_older_tables};
@@ -333,13 +332,8 @@ pub(crate) fn backfill_derived_player_facts(game: &mut Game, save_id: &str) -> b
     // Backfill OVR/potential for players from older saves that don't have them yet.
     // Ages are reckoned on the game clock's date.
     let today = game.clock.today();
-    let backfill_count = game.players.iter().filter(|p| p.ovr == 0).count();
+    let backfill_count = player_identity::rate_unrated_players(game);
     if backfill_count > 0 {
-        for player in game.players.iter_mut() {
-            if player.ovr == 0 {
-                refresh_player_derived(player, today);
-            }
-        }
         info!(
             "[save_manager] backfilled OVR/potential for {} players in save {}",
             backfill_count, save_id

@@ -18,7 +18,7 @@ use crate::contracts::{
     remember_authored_values,
 };
 use crate::game::Game;
-use crate::player_identity::upgrade_game_player_identities;
+use crate::player_identity::{rate_unrated_players, upgrade_game_player_identities};
 use crate::turn::missed_days::{Mode, Progress};
 use crate::world::{
     ensure_multi_competition_foundations, rebuild_competitions_for_management_date,
@@ -147,8 +147,8 @@ pub struct CareerScope {
 ///    that already holds results its players have lived those days, so only the matches are played;
 /// 6. the player takes the club ([`take_charge_of_club`]);
 /// 7. player positions are made granular, so they are right now rather than after
-///    the first save and reload, and an author's prices are then noted against what
-///    the players are worth ([`remember_authored_values`]);
+///    the first save and reload, players without a rating get theirs, and an author's prices are
+///    then noted against what the players are worth ([`settle_opening_values`]);
 /// 8. the world's yearly work is set to follow the club's country
 ///    ([`crate::end_of_season::WorldYear`]).
 ///
@@ -202,11 +202,7 @@ pub fn begin_career_with_progress(
         "the career start moved the clock back after contracts were dated"
     );
 
-    upgrade_game_player_identities(game);
-    // After the positions are settled: they can change a rating, and with it a worth.
-    remember_authored_values(game);
-    // A world prices its players by their year of birth, and a career mostly opens on 1 July.
-    refresh_market_values_on_update_day(game);
+    settle_opening_values(game);
     // The career's opening is the board's: a game put together from a world without the world
     // build's last steps (the season harness's) has no forecast or mandate yet, and an edition
     // already under way would otherwise never get one. After a world build this issues only the
@@ -226,12 +222,21 @@ pub fn resume_career(game: &mut Game, stats_state: StatsState) -> StatsState {
     pay_gates_from_the_opening(game);
     crate::ai_hiring::seed_ai_managers(game);
     let stats_state = play_missed_days(game, stats_state, Mode::MatchesOnly, &mut |_| {});
-    remember_authored_values(game);
-    refresh_market_values_on_update_day(game);
+    settle_opening_values(game);
     crate::season_context::refresh_game_context(game);
     crate::transfers::seed_opening_ai_loan_market(game);
     crate::end_of_season::open_world_year(game);
     stats_state
+}
+
+/// Settles what the players are worth as the career opens. Positions come first, then the ratings a
+/// world file left out: a position decides a rating, and a rating a worth.
+fn settle_opening_values(game: &mut Game) {
+    upgrade_game_player_identities(game);
+    rate_unrated_players(game);
+    remember_authored_values(game);
+    // A world prices its players by their year of birth, and a career mostly opens on 1 July.
+    refresh_market_values_on_update_day(game);
 }
 
 /// The manager takes the club, and the club becomes the player's blank slate.

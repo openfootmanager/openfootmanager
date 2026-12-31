@@ -597,6 +597,48 @@ fn a_career_that_goes_on_on_an_update_day_does_so_with_new_values() {
     assert_eq!(player.market_value, worth);
 }
 
+/// The world of 1 July, its first player left without a rating or a value, as a world file may.
+fn world_with_an_unrated_player() -> Game {
+    let mut game = world_awaiting_a_manager();
+    game.players[0].ovr = 0;
+    game.players[0].market_value = 0;
+    game
+}
+
+/// Given a world file of 1 July that gives a player neither a rating nor a value
+/// When a career begins in it
+/// Then he is rated, and valued at what he is worth: nobody can have him for nothing
+#[test]
+fn a_player_without_a_rating_is_valued_as_a_career_begins() {
+    let mut game = world_with_an_unrated_player();
+    let id = game.players[0].id.clone();
+
+    begin(&mut game, "eng-a").expect("the career begins");
+
+    let player = game.players.iter().find(|player| player.id == id).unwrap();
+    assert!(player.market_value > 0);
+    let worth = crate::contracts::worth_on(player, game.clock.today());
+    assert_eq!(player.market_value, worth);
+}
+
+/// Given an exported world of 1 July that gives a player neither a rating nor a value
+/// When the career goes on in it
+/// Then he is rated, and valued at what he is worth
+#[test]
+fn a_player_without_a_rating_is_valued_as_a_career_goes_on() {
+    let mut game = world_with_an_unrated_player();
+    game.manager.hire(game.teams[0].id.clone());
+    game.teams[0].manager_id = Some(game.manager.id.clone());
+    let id = game.players[0].id.clone();
+
+    resume_career(&mut game, StatsState::default());
+
+    let player = game.players.iter().find(|player| player.id == id).unwrap();
+    assert!(player.market_value > 0);
+    let worth = crate::contracts::worth_on(player, game.clock.today());
+    assert_eq!(player.market_value, worth);
+}
+
 // ── Scenario: an author's prices ────────────────────────────────────────────
 
 /// Given a player an author priced, 24 on the day the world was built and still 23 on the day the
@@ -668,4 +710,37 @@ fn the_worlds_year_follows_the_country_an_exported_career_goes_on_in() {
     resume_career(&mut game, StatsState::default());
 
     assert_eq!(game.world_year, opened);
+}
+
+/// Given an exported world with a fast defender an author priced, stored without a rating or an
+///       exact position
+/// When the career goes on in it
+/// Then he is a full-back, and his price is measured from what a full-back of his is worth: the
+///      first reload, which would settle both, must not move it
+#[test]
+fn an_authors_price_is_measured_from_the_position_a_defender_really_plays() {
+    let mut game = world_awaiting_a_manager();
+    game.manager.hire(game.teams[0].id.clone());
+    game.teams[0].manager_id = Some(game.manager.id.clone());
+    let defender = &mut game.players[0];
+    defender.position = Position::Defender;
+    defender.natural_position = Position::Defender;
+    defender.attributes.pace = 90;
+    defender.attributes.stamina = 90;
+    defender.ovr = 0;
+    defender.market_value = 9_000_000;
+    let id = defender.id.clone();
+
+    resume_career(&mut game, StatsState::default());
+
+    let today = game.clock.today();
+    let player = game.players.iter_mut().find(|p| p.id == id).unwrap();
+    assert!(!player.natural_position.is_legacy_bucket());
+    crate::player_rating::refresh_player_derived(player, today);
+    assert_eq!(
+        player
+            .authored_value
+            .map(|authored| authored.worth_at_start),
+        Some(crate::contracts::worth_on(player, today))
+    );
 }
