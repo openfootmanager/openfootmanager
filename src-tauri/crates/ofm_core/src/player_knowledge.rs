@@ -328,7 +328,7 @@ impl VisibleExpectedWage {
 /// Whether a visible value can satisfy a min/max bound. A range passes when a value inside it
 /// could, so a filter tells no more than the range does. Nobody is worth at least `min` and at most a
 /// smaller `max`, so such bounds pass nobody.
-pub fn passes_value_filter(value: VisibleValue, min: Option<u64>, max: Option<u64>) -> bool {
+pub(crate) fn passes_value_filter(value: VisibleValue, min: Option<u64>, max: Option<u64>) -> bool {
     if min.zip(max).is_some_and(|(min, max)| min > max) {
         return false;
     }
