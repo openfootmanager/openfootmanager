@@ -467,6 +467,8 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     player_statistics::reset_for_new_season(game, &closing);
     if let Some(yearly_season) = yearly_season {
         staff_market::renew_candidates(game, yearly_season);
+    } else {
+        world_year::pass_on_to_the_anniversary(game, &closing);
     }
 
     board::review_user_manager(game, &report);

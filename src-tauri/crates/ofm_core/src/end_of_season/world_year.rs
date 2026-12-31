@@ -6,6 +6,8 @@
 //! the yearly work (`Game::last_season_rollover_on`) and the day of the last season end
 //! ([`WorldYear::last_rollover_on`]) are kept apart.
 
+use std::collections::HashSet;
+
 use serde::{Deserialize, Serialize};
 
 use super::closing::country_key;
@@ -36,7 +38,8 @@ pub enum RunAt {
 #[serde(default)]
 pub struct WorldYear {
     /// The country whose season end ran the yearly work last, or the league's id for a league of no
-    /// country. `None` when it ran on its anniversary.
+    /// country. `None` when it ran on its anniversary, or when that country's season has ended
+    /// without it since: the next run is then left to the anniversary.
     pub decided_by: Option<String>,
     /// The season the yearly work last ran under. No two runs share one.
     pub season: Option<u32>,
@@ -182,6 +185,21 @@ fn first_year_began_on(game: &Game) -> Day {
 
 fn first_day(game: &Game) -> Day {
     game.clock.start_date.date_naive().into()
+}
+
+/// Leaves the next run to its anniversary once the country that decided the last one has had its
+/// season end without it. A manager who goes home after that finds a new season there, and its end
+/// would come a year too late.
+pub(super) fn pass_on_to_the_anniversary(game: &mut Game, closing: &HashSet<String>) {
+    let ended_without_it = game
+        .competitions_in_play()
+        .iter()
+        .filter(|table| closing.contains(&table.id))
+        .filter(|table| crate::world::ladder::is_ladder_table(table))
+        .any(|table| game.world_year.decided_by.as_deref() == Some(country_key(table)));
+    if ended_without_it {
+        game.world_year.decided_by = None;
+    }
 }
 
 fn anniversary(game: &Game) -> Option<Day> {
@@ -703,6 +721,51 @@ mod tests {
         on(&mut game, day(2028, 4, 20));
 
         assert_eq!(season_due_at_rollover(&game, 2027), None);
+    }
+
+    /// Given a manager in Brazil when England's season ends the day before the anniversary
+    /// When he is back in England the next day
+    /// Then the year turns that day: England's next season end would be a year too late.
+    #[test]
+    fn coming_home_after_the_old_league_was_renewed_misses_no_year() {
+        let mut game = a_manager_who_moved_to_brazil(day(2028, 12, 1));
+        // In play at the last season end, in Brazil.
+        game.world_year.last_rollover_on = Some("2028-02-23".into());
+        game.competitions[0].fixtures[0].date = "2028-02-20".into();
+        play_out(&mut game.competitions[0]);
+        let before = attributes(&game);
+        on(&mut game, day(2028, 4, 17));
+        crate::end_of_season::close_finished_countries(&mut game);
+        assert_eq!(game.competitions[0].season, 2028);
+
+        move_to(&mut game, "eng");
+        on(&mut game, day(2028, 4, 18));
+        turn_on_the_anniversary(&mut game);
+
+        assert_eq!(game.last_season_rollover_on.as_deref(), Some("2028-04-18"));
+        assert_ne!(attributes(&game), before);
+    }
+
+    /// Given England, which decided the last run, renewed at a season end in Brazil that is not due
+    /// When the manager is back in England before the anniversary
+    /// Then the year turns on the anniversary all the same.
+    #[test]
+    fn coming_home_after_a_season_end_abroad_renewed_the_old_league_misses_no_year() {
+        let mut game = a_manager_who_moved_to_brazil(day(2028, 2, 22));
+        game.competitions[0] = league("ENG", 2027, ["eng", "eng-rival"], day(2028, 2, 20));
+        for league in &mut game.competitions {
+            play_out(league);
+        }
+        on(&mut game, day(2028, 2, 23));
+        process_end_of_season(&mut game);
+        assert_eq!(game.competitions[0].season, 2028);
+        assert_eq!(game.last_season_rollover_on.as_deref(), Some("2027-04-18"));
+
+        move_to(&mut game, "eng");
+        on(&mut game, day(2028, 4, 18));
+        turn_on_the_anniversary(&mut game);
+
+        assert_eq!(game.last_season_rollover_on.as_deref(), Some("2028-04-18"));
     }
 
     /// Given the year turned under 2027 on its anniversary, and a season labelled 2027 that ends
