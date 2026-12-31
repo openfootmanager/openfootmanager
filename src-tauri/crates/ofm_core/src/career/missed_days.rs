@@ -1,6 +1,8 @@
 //! The matches a career opens too late for: a league that runs on the calendar year is half played
 //! on 1 July, and a career can open in the middle of any season (#807).
 
+use std::collections::HashSet;
+
 use domain::date::Day;
 use domain::stats::StatsState;
 
@@ -23,6 +25,7 @@ pub(super) fn play_missed_days(
     let Some(first_day) = first_missed_day(game, opening) else {
         return stats_state;
     };
+    let already_postponed = postponed_matches(game);
     settle_calendar_from(game, first_day);
     // A side is picked by its players' own positions, as on any day of a career.
     crate::player_identity::upgrade_game_player_identities(game);
@@ -33,14 +36,7 @@ pub(super) fn play_missed_days(
         &mut |captured: StatsState| stats_state.append(captured),
         on_progress,
     );
-    // A cup round drawn on the way moves league matches, and the daily sweep takes their dates for
-    // shown ones. Nobody has seen this career's calendar yet.
-    for competition in &mut game.competitions {
-        for fixture in &mut competition.fixtures {
-            fixture.postponement = None;
-        }
-    }
-    game.sync_legacy_league();
+    unmark_postponed_except(game, &already_postponed);
     // Issued when these editions had not kicked off. One that is over by now keeps none.
     crate::board_expectations::reissue_open_forecasts(game);
     stats_state
@@ -71,6 +67,35 @@ fn settle_calendar_from(game: &mut Game, first_day: Day) {
     game.sync_legacy_league();
 }
 
+/// The competition and the id of every match shown as postponed.
+fn postponed_matches(game: &Game) -> HashSet<(String, String)> {
+    game.competitions
+        .iter()
+        .flat_map(|competition| {
+            competition
+                .fixtures
+                .iter()
+                .filter(|fixture| fixture.postponement.is_some())
+                .map(move |fixture| (competition.id.clone(), fixture.id.clone()))
+        })
+        .collect()
+}
+
+/// A cup round drawn during the missed days moves league matches, and the daily sweep takes their
+/// dates for shown ones. The player has not seen this career's calendar yet, so only the matches in
+/// `already_postponed`, moved in the career the world was exported from, stay marked.
+fn unmark_postponed_except(game: &mut Game, already_postponed: &HashSet<(String, String)>) {
+    for competition in &mut game.competitions {
+        for fixture in &mut competition.fixtures {
+            let id = (competition.id.clone(), fixture.id.clone());
+            if !already_postponed.contains(&id) {
+                fixture.postponement = None;
+            }
+        }
+    }
+    game.sync_legacy_league();
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::{CareerScope, begin_career_with_progress, resume_career};
@@ -87,6 +112,7 @@ mod tests {
     use domain::date::{Day, Moment};
     use domain::league::{
         CompetitionScope, CompetitionType, Fixture, FixtureStatus, League, MatchResult,
+        Postponement, RescheduleReason,
     };
     use domain::player::{Injury, Position};
     use domain::stats::StatsState;
@@ -437,6 +463,31 @@ mod tests {
         assert_eq!((hurt_in(&world), hurt_in(&resumed)), (Some(40), Some(40)));
         assert_eq!(begun_rows.team_matches().len(), 2 * 2);
         assert_eq!(resumed_rows.team_matches().len(), 2 * 2);
+    }
+
+    /// Given a match of 5 September that was moved, and shown as postponed, before the world was exported
+    /// When a career begins on 1 September and plays its missed matches
+    /// Then that match still says when it was first due, and no other is shown as postponed
+    #[test]
+    fn a_match_postponed_before_the_career_stays_marked() {
+        let mut game = world(three_leagues());
+        let moved = Postponement {
+            original_date: "2026-08-30".to_string(),
+            reason: RescheduleReason::CupTie,
+        };
+        let fixtures = &mut game.competitions[0].fixtures;
+        let last_round = fixtures.iter_mut().find(|f| f.date == "2026-09-05");
+        last_round.unwrap().postponement = Some(moved.clone());
+
+        begin_at(&mut game, "x");
+
+        let marks: Vec<&Postponement> = game
+            .competitions
+            .iter()
+            .flat_map(|competition| &competition.fixtures)
+            .filter_map(|fixture| fixture.postponement.as_ref())
+            .collect();
+        assert_eq!(marks, [&moved]);
     }
 
     /// Given a world whose only league begins after the career opens
