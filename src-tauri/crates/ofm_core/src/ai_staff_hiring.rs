@@ -124,7 +124,7 @@ fn may_sign(game: &Game, club: &str, candidate: &Staff) -> bool {
 mod tests {
     use super::*;
     use crate::clock::GameClock;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::manager::Manager;
     use domain::staff::{Staff, StaffAttributes, StaffRole};
     use domain::team::Team;
@@ -186,7 +186,7 @@ mod tests {
     /// "low" (100). Of three clubs one is in the top tenth (it can sign S) and two in the top two
     /// in five (A), so "low" can sign tier B and below only.
     fn game_of(staff: Vec<Staff>) -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2030, 10, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2030, 10, 1).unwrap().noon().into());
         let mut manager = Manager::new(
             "mgr".to_string(),
             "Una".to_string(),
@@ -515,12 +515,11 @@ mod tests {
         let mut game = game_of(staff);
         let own_day = crate::ai_tactics::review_weekday("low");
         for _ in 0..7 {
-            let weekday =
-                chrono::Datelike::weekday(&game.clock.current_date).num_days_from_monday();
+            let weekday = game.clock.today().weekday_from_monday();
             if weekday == own_day {
                 break;
             }
-            game.clock.current_date += chrono::Duration::days(1);
+            game.clock.advance_days(1);
         }
 
         crate::turn::process_day(&mut game);

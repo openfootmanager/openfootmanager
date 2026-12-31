@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use chrono::{Datelike, Duration, NaiveDate};
+use domain::date::Day;
 use domain::finance::CashKind;
 use serde::Serialize;
 
@@ -27,7 +27,7 @@ pub struct WeeklyCashFlow {
 /// The club's latest [`CASH_FLOW_WEEKS`] weeks of movement, oldest first, from the journal. The
 /// opening balance is left out: it is where the money started, not a movement of it.
 pub fn weekly_cash_flow(game: &Game, club_id: &str) -> Vec<WeeklyCashFlow> {
-    let mut weeks: BTreeMap<NaiveDate, (i64, i64)> = BTreeMap::new();
+    let mut weeks: BTreeMap<Day, (i64, i64)> = BTreeMap::new();
     for post in game
         .cash_journal
         .iter()
@@ -35,10 +35,10 @@ pub fn weekly_cash_flow(game: &Game, club_id: &str) -> Vec<WeeklyCashFlow> {
     {
         // Journal dates are written from the game clock as `YYYY-MM-DD`; one that isn't can't be
         // placed in a week, and leaving it out is all the chart can do with it.
-        let Ok(date) = NaiveDate::parse_from_str(&post.date, "%Y-%m-%d") else {
+        let Some(date) = Day::parse_lenient(&post.date) else {
             continue;
         };
-        let monday = date - Duration::days(i64::from(date.weekday().num_days_from_monday()));
+        let monday = date.add_days(-i64::from(date.weekday_from_monday()));
         let (income, expenses) = weeks.entry(monday).or_default();
         if post.amount >= 0 {
             *income = income.saturating_add(post.amount);
@@ -51,7 +51,7 @@ pub fn weekly_cash_flow(game: &Game, club_id: &str) -> Vec<WeeklyCashFlow> {
         .into_iter()
         .skip(skip)
         .map(|(monday, (income, expenses))| WeeklyCashFlow {
-            week_start: monday.format("%Y-%m-%d").to_string(),
+            week_start: monday.to_iso(),
             income,
             expenses,
         })
@@ -63,7 +63,6 @@ mod tests {
     use super::*;
     use crate::clock::GameClock;
     use crate::finances::journal::{PostRequest, post_all};
-    use chrono::{TimeZone, Utc};
     use domain::manager::Manager;
     use domain::team::Team;
 
@@ -84,7 +83,7 @@ mod tests {
     /// A game on Monday 16 February 2026, managing "alpha", with "bravo" as another club, and
     /// one player at "alpha" on a wage.
     fn game() -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 2, 16, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 2, 16).unwrap().noon().into());
         let mut manager = Manager::new(
             "mgr".to_string(),
             "Alex".to_string(),
@@ -114,11 +113,11 @@ mod tests {
         )
     }
 
-    fn day(d: u32) -> NaiveDate {
-        NaiveDate::from_ymd_opt(2026, 2, d).unwrap()
+    fn day(d: u32) -> Day {
+        Day::from_ymd(2026, 2, d).unwrap()
     }
 
-    fn post(game: &mut Game, club: &str, amount: i64, kind: CashKind, date: NaiveDate) {
+    fn post(game: &mut Game, club: &str, amount: i64, kind: CashKind, date: Day) {
         post_all(game, &[PostRequest::new(club, amount, kind, date)]).expect("posted");
     }
 
@@ -196,14 +195,14 @@ mod tests {
     #[test]
     fn only_the_latest_twelve_weeks_are_kept() {
         let mut game = game();
-        let first = NaiveDate::from_ymd_opt(2025, 11, 10).unwrap();
+        let first = Day::from_ymd(2025, 11, 10).unwrap();
         for week in 0..15 {
             post(
                 &mut game,
                 "alpha",
                 -1_000,
                 CashKind::PlayerWages,
-                first + Duration::weeks(week),
+                first.checked_add_weeks(week).unwrap(),
             );
         }
 
@@ -212,11 +211,11 @@ mod tests {
         assert_eq!(flow.len(), CASH_FLOW_WEEKS);
         assert_eq!(
             flow[0].week_start,
-            (first + Duration::weeks(3)).format("%Y-%m-%d").to_string()
+            first.checked_add_weeks(3).unwrap().to_iso()
         );
         assert_eq!(
             flow.last().map(|week| week.week_start.clone()),
-            Some((first + Duration::weeks(14)).format("%Y-%m-%d").to_string())
+            Some(first.checked_add_weeks(14).unwrap().to_iso())
         );
     }
 
@@ -265,7 +264,7 @@ mod tests {
                 "alpha",
                 amount,
                 CashKind::Matchday,
-                date.parse().unwrap(),
+                Day::parse_lenient(date).unwrap(),
             );
         }
         let weeks = weekly_cash_flow(&game, "alpha");

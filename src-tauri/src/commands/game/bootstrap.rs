@@ -7,6 +7,8 @@ use db::save_manager::SaveManager;
 use domain::stats::StatsState;
 #[cfg(feature = "mcp")]
 use ofm_core::career::{begin_career, resume_career, CareerScope};
+#[cfg(feature = "mcp")]
+use ofm_core::career_stage::{career_stage, CareerStage};
 use ofm_core::game::Game;
 
 // Only `start_career_for_mcp` needs these, and it is behind the feature.
@@ -76,7 +78,7 @@ pub(crate) fn create_new_save(
 }
 
 #[cfg(feature = "mcp")]
-pub const AUTO_START_NEEDS_CLUB_ERROR: &str = "--mcp-auto-start requires a team_id when the world's manager has no team. Format: \"world.json,team_id\" or \"random,team_id\" for a generated world (the same --mcp-seed gives the same team ids)";
+pub const AUTO_START_NEEDS_CLUB_ERROR: &str = "--mcp-auto-start requires a team_id when the world's manager has never had a team. Format: \"world.json,team_id\" or \"random,team_id\" for a generated world (the same --mcp-seed gives the same team ids)";
 
 /// What an MCP client may choose when it creates a career. Everything is optional,
 /// and the defaults are the app's: this year, joining at the start of the season.
@@ -112,8 +114,10 @@ pub struct McpCareerStarted {
 /// Creates a manager and a world for an MCP client.
 ///
 /// With a club (named, or already the world's manager's) the career begins and is
-/// saved, and the save id comes back. Without one the game is installed clubless,
-/// as the app's first step leaves it, and `game_select_team` finishes the job.
+/// saved, and the save id comes back. So does one whose manager has had a club and is
+/// out of work: they find the next by applying, and no later step would save it. A
+/// manager who has never had one is installed clubless, as the app's first step leaves
+/// them, and `game_select_team` finishes the job.
 #[cfg(feature = "mcp")]
 pub fn start_career_for_mcp(
     state_manager: &StateManager,
@@ -159,10 +163,15 @@ pub fn start_career_for_mcp(
         game.manager.team_id,
     );
 
-    // A manager the world already placed at a club is resuming a career, so the
-    // clock stays where the world put it. Otherwise a club is being chosen, which
-    // is `begin_career`'s job, and it dates contracts itself after placing the clock.
-    let stats_state = if game.manager.team_id.is_some() {
+    // A manager who already has a career in this world is resuming it, so the clock
+    // stays where the world put it. Otherwise a club is being chosen, which is
+    // `begin_career`'s job, and it dates contracts itself after placing the clock.
+    let resumes = match career_stage(&game) {
+        CareerStage::Employed => true,
+        CareerStage::Unemployed => request.team_id.is_none(),
+        CareerStage::AwaitingClub => false,
+    };
+    let stats_state = if resumes {
         resume_career(&mut game, current_stats_state)
     } else if let Some(team_id) = request.team_id {
         begin_career(

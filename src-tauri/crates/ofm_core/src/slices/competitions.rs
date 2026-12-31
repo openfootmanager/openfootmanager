@@ -148,7 +148,7 @@ fn scorer_names(game: &Game, team_map: &BTreeMap<&str, &str>) -> BTreeMap<String
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::{Fixture, FixtureStatus, GoalEvent, League, MatchResult};
     use domain::manager::Manager;
     use domain::player::{Player, PlayerAttributes, Position};
@@ -198,7 +198,7 @@ mod tests {
             "1980-01-01".into(),
             "England".into(),
         );
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2040, 6, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2040, 6, 1).unwrap().noon().into());
         Game::new(clock, manager, vec![], players, vec![], vec![])
     }
 

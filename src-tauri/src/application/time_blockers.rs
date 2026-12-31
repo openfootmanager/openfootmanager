@@ -274,7 +274,7 @@ fn key_contract_risk_blocker(
         .take(3)
         .filter(|player| {
             !has_let_expire_intent(player)
-                && contract_warning_stage(player.contract_end(), current_date).is_some()
+                && contract_warning_stage(player.contract_end(), current_date.into()).is_some()
         })
         .map(|player| player.match_name.as_str())
         .collect();
@@ -303,7 +303,7 @@ fn contract_wage_risk_blocker(
         .copied()
         .filter(|player| {
             !has_let_expire_intent(player)
-                && contract_warning_stage(player.contract_end(), current_date).is_some()
+                && contract_warning_stage(player.contract_end(), current_date.into()).is_some()
         })
         .map(|player| player.wage())
         .sum();

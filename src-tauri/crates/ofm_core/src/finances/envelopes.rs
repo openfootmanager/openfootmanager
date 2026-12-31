@@ -145,7 +145,7 @@ mod tests {
     use super::*;
     use crate::clock::GameClock;
     use crate::finances::{CashKind, post};
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::manager::Manager;
     use domain::player::{Player, PlayerAttributes, Position, TransferOffer, TransferOfferStatus};
     use domain::team::Team;
@@ -175,7 +175,7 @@ mod tests {
     }
 
     fn make_game() -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon().into());
         let mut manager = Manager::new(
             "mgr".to_string(),
             "A".to_string(),
@@ -293,7 +293,7 @@ mod tests {
     fn reallocation_rejects_a_cut_that_would_uncover_settled_spend_and_a_reservation() {
         let mut game = make_game();
         game.teams[0].transfer_budget = 1_000_000;
-        let today = game.clock.current_date.date_naive();
+        let today = game.clock.today();
         post(
             &mut game,
             "buyer",
@@ -342,7 +342,7 @@ mod tests {
     fn club_with_sale_proceeds() -> Game {
         let mut game = make_game();
         game.teams[0].transfer_budget = -87_500;
-        let today = game.clock.current_date.date_naive();
+        let today = game.clock.today();
         post(&mut game, "buyer", 200_000, CashKind::TransferFeeIn, today).unwrap();
         game
     }

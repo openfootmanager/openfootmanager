@@ -31,7 +31,7 @@ pub fn article_is_visible(date: &str, today: &str) -> bool {
 
 pub fn query_news_feed(game: &Game, _query: &NewsFeedQuery) -> NewsFeed {
     // Only surface news that has already happened.
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let articles: Vec<NewsArticle> = game
         .news
         .iter()
@@ -71,9 +71,10 @@ mod tests {
     use domain::news::NewsCategory;
 
     fn game_on(date: &str) -> Game {
-        let start: chrono::DateTime<chrono::Utc> =
-            format!("{date}T00:00:00Z").parse().expect("valid date");
-        let clock = crate::clock::GameClock::new(start);
+        let start = domain::date::Day::parse_lenient(date)
+            .expect("valid date")
+            .midnight();
+        let clock = crate::clock::GameClock::new(start.into());
         let manager = Manager::new(
             "mgr".to_string(),
             "Alex".to_string(),

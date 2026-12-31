@@ -23,7 +23,7 @@ fn prospects(game: &Game, season: u32, group: &str, include: fn(&Player) -> bool
     let mut new = 0;
     let mut developing = 0;
     for player in &players {
-        match loan_outlook(on, &player.date_of_birth, player.ovr) {
+        match loan_outlook(on.into(), &player.date_of_birth, player.ovr) {
             LoanOutlook::Prospect => new += 1,
             LoanOutlook::Developing => developing += 1,
             LoanOutlook::Established => {}

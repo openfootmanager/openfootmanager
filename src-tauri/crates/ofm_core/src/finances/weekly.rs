@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use chrono::NaiveDate;
+use domain::date::Day;
 use domain::finance::CashKind;
 
 use super::league_position::league_positions;
@@ -58,7 +58,7 @@ fn add_weekly_wage(map: &mut HashMap<String, i64>, team_id: &str, amount: i64) {
 /// what its sponsor pays, the league-position bonus judged on the club's own table.
 pub(super) fn weekly_posts_by_club(
     game: &Game,
-    post_date: NaiveDate,
+    post_date: Day,
     commercial_by_club: &HashMap<String, i64>,
 ) -> Vec<(String, Vec<PostRequest>)> {
     let (player_wages_by_team, staff_wages_by_team) = weekly_wages_by_team(game);

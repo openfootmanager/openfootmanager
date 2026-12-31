@@ -206,7 +206,7 @@ pub fn begin_career_with_progress(
     Ok(stats_state)
 }
 
-/// Opens an exported world for the manager who already has a club in it.
+/// Opens an exported world for the manager who already has a career in it, at a club or out of work.
 ///
 /// No club is chosen, so [`begin_career`] has no part in it: the clock stays where the world put it,
 /// and its players are as of that day, so only the matches left unplayed before it are played.

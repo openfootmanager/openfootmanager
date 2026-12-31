@@ -443,13 +443,13 @@ mod tests {
 
     fn game_with_remaining(remaining: i64, posts: Vec<CashPost>) -> Game {
         use crate::clock::GameClock;
-        use chrono::{TimeZone, Utc};
+        use domain::date::Day;
         use domain::finance::CashJournal;
         use domain::manager::Manager;
 
         let team = club(5_000_000, remaining);
         let mut game = Game::new(
-            GameClock::new(Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap()),
+            GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon().into()),
             Manager::new(
                 "mgr".into(),
                 "Test".into(),

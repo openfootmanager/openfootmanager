@@ -155,7 +155,7 @@ fn a_loan_refusal_by_the_previous_owner_is_not_remembered_by_the_new_one() {
     third.name = "Third Town".to_string();
     game.teams.push(third);
     give_every_club_squad_depth(&mut game);
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let player = game
         .players
         .iter_mut()
@@ -204,7 +204,7 @@ fn a_loan_refusal_from_an_earlier_spell_at_the_same_club_is_not_remembered() {
 
     for (days, from, to) in [(1, "team-2", "team-3"), (1, "team-3", "team-2")] {
         game.clock.advance_days(days);
-        let on = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let on = game.clock.today().to_iso();
         game.players
             .iter_mut()
             .find(|player| player.id == "player-loan-returned")
@@ -320,7 +320,7 @@ fn accepted_loan_offer_moves_player_until_return_date() {
             .is_empty()
     );
 
-    game.clock.current_date = Utc.with_ymd_and_hms(2027, 1, 2, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2027, 1, 2).unwrap().noon().into();
     process_loan_returns(&mut game);
 
     let returned_player = game
@@ -356,7 +356,7 @@ fn accepted_closed_window_loan_is_registered_when_the_window_opens() {
         5_000_000,
         2_000_000,
     );
-    game.clock.current_date = Utc.with_ymd_and_hms(2026, 12, 20, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2026, 12, 20).unwrap().noon().into();
     game.season_context.transfer_window.status = TransferWindowStatus::Closed;
     game.season_context.transfer_window.opens_on = Some("2027-01-01".to_string());
 
@@ -384,7 +384,7 @@ fn accepted_closed_window_loan_is_registered_when_the_window_opens() {
         "scheduled agreement should not be reported as a completed loan yet"
     );
 
-    game.clock.current_date = Utc.with_ymd_and_hms(2027, 1, 1, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2027, 1, 1).unwrap().noon().into();
     game.season_context.transfer_window.status = TransferWindowStatus::Open;
     process_pending_loan_registrations(&mut game);
 
@@ -461,7 +461,7 @@ fn accepted_closed_window_loan_blocks_permanent_bid_before_registration() {
     make_loan_offer(&mut game, "player-scheduled-lock", "2027-06-30", 100, None)
         .expect("closed-window loan should schedule registration");
 
-    game.clock.current_date = Utc.with_ymd_and_hms(2027, 1, 1, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2027, 1, 1).unwrap().noon().into();
     game.season_context.transfer_window.status = TransferWindowStatus::Open;
 
     let error = make_transfer_bid(&mut game, "player-scheduled-lock", 1_000_000)
@@ -496,7 +496,7 @@ fn accepted_post_window_loan_is_scheduled_for_the_next_window() {
         5_000_000,
         2_000_000,
     );
-    game.clock.current_date = Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2026, 9, 15).unwrap().noon().into();
     game.season_context.transfer_window.status = TransferWindowStatus::Closed;
     game.season_context.transfer_window.opens_on = Some("2027-07-02".to_string());
     game.season_context.transfer_window.closes_on = Some("2027-08-31".to_string());
@@ -542,7 +542,7 @@ fn register_scheduled_incoming_loan(borrower_wage_budget: i64) -> Game {
 
     let mut game = make_game_with_player(player, vec![], 5_000_000, 2_000_000);
     game.teams[1].wage_budget = 2_000_000;
-    game.clock.current_date = Utc.with_ymd_and_hms(2026, 12, 20, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2026, 12, 20).unwrap().noon().into();
     game.season_context.transfer_window.status = TransferWindowStatus::Closed;
     game.season_context.transfer_window.opens_on = Some("2027-01-01".to_string());
 
@@ -554,7 +554,7 @@ fn register_scheduled_incoming_loan(borrower_wage_budget: i64) -> Game {
     );
 
     game.teams[1].wage_budget = borrower_wage_budget;
-    game.clock.current_date = Utc.with_ymd_and_hms(2027, 1, 1, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2027, 1, 1).unwrap().noon().into();
     game.season_context.transfer_window.status = TransferWindowStatus::Open;
     process_pending_loan_registrations(&mut game);
     game
@@ -791,7 +791,7 @@ fn loan_buy_option_can_be_exercised_from_active_user_loan() {
     // done, not the parent club's 2019 contract carried across.
     assert_eq!(
         player.contract_start().map(str::to_string),
-        Some(game.clock.current_date.format("%Y-%m-%d").to_string()),
+        Some(game.clock.today().to_iso()),
         "a loan-to-buy starts a new contract on the day of the purchase"
     );
     assert!(player.movement_history.iter().any(|entry| {
@@ -856,7 +856,7 @@ fn loan_development_report_is_generated_for_parent_club() {
 
     let mut game = make_game_with_player(player, vec![], 5_000_000, 2_000_000);
     game.teams[1].reputation = 700;
-    game.clock.current_date = Utc.with_ymd_and_hms(2026, 8, 31, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2026, 8, 31).unwrap().noon().into();
 
     process_loan_development_reports(&mut game);
 
@@ -903,7 +903,7 @@ fn loan_development_only_counts_minutes_since_last_report() {
 
     let mut game = make_game_with_player(player, vec![], 5_000_000, 2_000_000);
     game.teams[1].reputation = 700;
-    game.clock.current_date = Utc.with_ymd_and_hms(2026, 8, 31, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2026, 8, 31).unwrap().noon().into();
 
     process_loan_development_reports(&mut game);
 
@@ -941,7 +941,7 @@ fn loan_development_only_counts_minutes_since_last_report() {
         .unwrap();
     player.stats.minutes_played = 1_080;
     player.stats.appearances = 10;
-    game.clock.current_date = Utc.with_ymd_and_hms(2026, 9, 30, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2026, 9, 30).unwrap().noon().into();
 
     process_loan_development_reports(&mut game);
 
@@ -959,7 +959,7 @@ fn loan_development_only_counts_minutes_since_last_report() {
         Some(1_080)
     );
 
-    game.clock.current_date = Utc.with_ymd_and_hms(2027, 1, 2, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2027, 1, 2).unwrap().noon().into();
     process_loan_returns(&mut game);
 
     let player = game
@@ -997,7 +997,7 @@ fn ai_loan_club_can_exercise_buy_option_when_loan_expires() {
     game.teams[1].finance = 6_000_000;
     game.teams[1].transfer_budget = 3_000_000;
     attach_transfer_log_league(&mut game);
-    game.clock.current_date = Utc.with_ymd_and_hms(2027, 1, 2, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2027, 1, 2).unwrap().noon().into();
 
     process_loan_returns(&mut game);
 
@@ -1076,7 +1076,7 @@ fn ai_loan_club_cannot_exercise_buy_option_when_window_is_closed() {
     game.teams[1].finance = 6_000_000;
     game.teams[1].transfer_budget = 3_000_000;
     attach_transfer_log_league(&mut game);
-    game.clock.current_date = Utc.with_ymd_and_hms(2027, 1, 2, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2027, 1, 2).unwrap().noon().into();
 
     process_loan_returns(&mut game);
 
@@ -1143,7 +1143,7 @@ fn ai_loan_club_does_not_exercise_buy_option_from_pre_loan_minutes() {
     game.teams[1].finance = 6_000_000;
     game.teams[1].transfer_budget = 3_000_000;
     attach_transfer_log_league(&mut game);
-    game.clock.current_date = Utc.with_ymd_and_hms(2027, 1, 2, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2027, 1, 2).unwrap().noon().into();
 
     process_loan_returns(&mut game);
 
@@ -1642,11 +1642,11 @@ fn an_expired_loan_offer_records_the_date_it_closed() {
     let mut game = make_loan_pileup_game("player-user-loan-closed-on", 2);
 
     generate_incoming_transfer_offers(&mut game);
-    let arrival = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let arrival = game.clock.today().to_iso();
 
     game.clock.advance_days(20);
     generate_incoming_transfer_offers(&mut game);
-    let expiry_day = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let expiry_day = game.clock.today().to_iso();
 
     let expired = find_player(&game, "player-user-loan-closed-on")
         .loan_offers
@@ -1675,7 +1675,7 @@ fn rejecting_a_loan_offer_preserves_the_arrival_date() {
 
     let mut game = make_game_with_player(player, vec![], 5_000_000, 2_000_000);
     game.clock.advance_days(6);
-    let rejected_on = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let rejected_on = game.clock.today().to_iso();
 
     respond_to_loan_offer(
         &mut game,
@@ -1720,7 +1720,7 @@ fn a_buy_option_sale_credits_the_parent_club_the_same_as_a_permanent_sale() {
     game.teams[1].finance = 6_000_000;
     game.teams[1].transfer_budget = 3_000_000;
     attach_transfer_log_league(&mut game);
-    game.clock.current_date = Utc.with_ymd_and_hms(2027, 1, 2, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2027, 1, 2).unwrap().noon().into();
 
     let parent_before = game.teams.iter().find(|team| team.id == "team-1").unwrap();
     let finance_before = parent_before.finance;
@@ -1808,7 +1808,7 @@ fn a_loan_out_and_back_writes_movements_but_no_contract() {
         None,
     )
     .expect("a strong loan offer is agreed");
-    game.clock.current_date = Utc.with_ymd_and_hms(2027, 1, 2, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2027, 1, 2).unwrap().noon().into();
     process_loan_returns(&mut game);
 
     let player = game
@@ -1858,7 +1858,7 @@ fn a_loan_to_buy_creates_a_new_contract_with_the_buyers_terms() {
         .contract
         .as_ref()
         .expect("buying the player makes a contract with the buyer");
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     assert_eq!(record.source, ContractSource::Transfer);
     assert_eq!(record.start.as_deref(), Some(today.as_str()));
     assert_eq!(
@@ -2083,7 +2083,7 @@ fn a_loan_development_report_comes_every_thirty_days_and_never_on_the_first_day(
     game.teams[1].reputation = 700;
 
     for day in [1, 16, 31] {
-        game.clock.current_date = Utc.with_ymd_and_hms(2026, 8, day, 12, 0, 0).unwrap();
+        game.clock.current_date = Day::from_ymd(2026, 8, day).unwrap().noon().into();
         process_loan_development_reports(&mut game);
     }
 
