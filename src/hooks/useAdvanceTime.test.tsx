@@ -57,7 +57,7 @@ function HookHarness(props: {
       </button>
       <div data-testid="show-match-confirm">{String(showMatchConfirm)}</div>
       <div data-testid="blocker-count">{blockerModal?.blockers.length ?? 0}</div>
-      <div data-testid="digest-days">{digestEntries.length}</div>
+      <output aria-label="Digest days">{digestEntries.length}</output>
       <div data-testid="digest-stop">{digestStopReason?.kind ?? "none"}</div>
     </div>
   );
@@ -147,7 +147,7 @@ describe("useAdvanceTime", (): void => {
     fireEvent.click(screen.getByRole("button", { name: "Confirm Match" }));
 
     await waitFor((): void => {
-      expect(screen.getByTestId("digest-days")).toHaveTextContent("1");
+      expect(screen.getByRole("status", { name: "Digest days" })).toHaveTextContent("1");
     });
     expect(navigateMock).not.toHaveBeenCalled();
   });

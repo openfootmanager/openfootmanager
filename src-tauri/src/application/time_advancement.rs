@@ -607,64 +607,103 @@ mod tests {
             .expect("a game")
     }
 
-    /// Advances the user's match day in `mode`, once with nobody at their club and once with nobody
-    /// at the opponent. Each time the match is forfeited, the user is told once, the next day comes,
-    /// and the answer is that of a day already advanced, with no match left open.
-    fn assert_forfeited_when_advanced(mode: &str) {
-        for (short, score, subject_key) in [
-            ("eng-00", (0, 3), "be.msg.matchForfeited.subject.us"),
-            ("eng-01", (3, 0), "be.msg.matchForfeited.subject.opponent"),
-        ] {
-            let state = state_on_a_match_day_with_nobody_at(short);
+    /// Advances the user's match day in `mode` with nobody at the `short` club. The match is forfeited
+    /// with that score, the user is told once, the next day comes, and the answer is that of a day
+    /// already advanced, with no match left open.
+    fn assert_forfeited_when_advanced(mode: &str, short: &str, score: (u8, u8), subject_key: &str) {
+        let state = state_on_a_match_day_with_nobody_at(short);
 
-            let response = advance_time_with_mode(&state, ofm_core::state::Career::Active, mode)
-                .expect("the day goes on");
+        let response = advance_time_with_mode(&state, ofm_core::state::Career::Active, mode)
+            .expect("the day goes on");
 
-            assert_eq!(response.action, "advanced", "{short} is short");
-            assert!(response.game.is_some() && response.snapshot.is_none());
-            assert!(state.with_live_match(|_| ()).is_none());
-            assert_eq!(
-                after_the_day(&state),
-                (
-                    "2036-05-02".to_string(),
-                    Some(score),
-                    vec![subject_key.to_string()]
-                ),
-                "{short} is short"
-            );
-        }
+        assert_eq!(response.action, "advanced");
+        assert!(response.game.is_some() && response.snapshot.is_none());
+        assert!(state.with_live_match(|_| ()).is_none());
+        assert_eq!(
+            after_the_day(&state),
+            (
+                "2036-05-02".to_string(),
+                Some(score),
+                vec![subject_key.to_string()]
+            )
+        );
     }
 
-    /// **Given** the user's match today and a side with nobody to field,
+    fn assert_lost_when_the_users_club_has_nobody(mode: &str) {
+        assert_forfeited_when_advanced(mode, "eng-00", (0, 3), "be.msg.matchForfeited.subject.us");
+    }
+
+    fn assert_won_when_the_opponent_has_nobody(mode: &str) {
+        assert_forfeited_when_advanced(
+            mode,
+            "eng-01",
+            (3, 0),
+            "be.msg.matchForfeited.subject.opponent",
+        );
+    }
+
+    /// **Given** the user's match today and nobody at their club,
     /// **when** the day is advanced to play it live,
-    /// **then** the match is forfeited and the next day comes.
+    /// **then** the match is lost 3-0 and the next day comes.
     #[test]
-    fn a_live_match_a_side_has_nobody_for_is_forfeited() {
-        assert_forfeited_when_advanced("live");
+    fn a_live_match_the_users_club_has_nobody_for_is_lost() {
+        assert_lost_when_the_users_club_has_nobody("live");
     }
 
-    /// **Given** the user's match today and a side with nobody to field,
+    /// **Given** the user's match today and nobody at the opponent,
+    /// **when** the day is advanced to play it live,
+    /// **then** the match is won 3-0 and the next day comes.
+    #[test]
+    fn a_live_match_the_opponent_has_nobody_for_is_won() {
+        assert_won_when_the_opponent_has_nobody("live");
+    }
+
+    /// **Given** the user's match today and nobody at their club,
     /// **when** the day is advanced to watch it,
-    /// **then** the match is forfeited and the next day comes.
+    /// **then** the match is lost 3-0 and the next day comes.
     #[test]
-    fn a_watched_match_a_side_has_nobody_for_is_forfeited() {
-        assert_forfeited_when_advanced("spectator");
+    fn a_watched_match_the_users_club_has_nobody_for_is_lost() {
+        assert_lost_when_the_users_club_has_nobody("spectator");
     }
 
-    /// **Given** the user's match today and a side with nobody to field,
+    /// **Given** the user's match today and nobody at the opponent,
+    /// **when** the day is advanced to watch it,
+    /// **then** the match is won 3-0 and the next day comes.
+    #[test]
+    fn a_watched_match_the_opponent_has_nobody_for_is_won() {
+        assert_won_when_the_opponent_has_nobody("spectator");
+    }
+
+    /// **Given** the user's match today and nobody at their club,
     /// **when** the day is advanced to delegate it,
-    /// **then** the match is forfeited and the next day comes.
+    /// **then** the match is lost 3-0 and the next day comes.
     #[test]
-    fn a_delegated_match_a_side_has_nobody_for_is_forfeited() {
-        assert_forfeited_when_advanced("delegate");
+    fn a_delegated_match_the_users_club_has_nobody_for_is_lost() {
+        assert_lost_when_the_users_club_has_nobody("delegate");
     }
 
-    /// **Given** the user's match today and a side with nobody to field,
-    /// **when** the day is advanced to have it played instantly,
-    /// **then** the match is forfeited and the next day comes.
+    /// **Given** the user's match today and nobody at the opponent,
+    /// **when** the day is advanced to delegate it,
+    /// **then** the match is won 3-0 and the next day comes.
     #[test]
-    fn an_instant_match_a_side_has_nobody_for_is_forfeited() {
-        assert_forfeited_when_advanced("instant");
+    fn a_delegated_match_the_opponent_has_nobody_for_is_won() {
+        assert_won_when_the_opponent_has_nobody("delegate");
+    }
+
+    /// **Given** the user's match today and nobody at their club,
+    /// **when** the day is advanced to have it played instantly,
+    /// **then** the match is lost 3-0 and the next day comes.
+    #[test]
+    fn an_instant_match_the_users_club_has_nobody_for_is_lost() {
+        assert_lost_when_the_users_club_has_nobody("instant");
+    }
+
+    /// **Given** the user's match today and nobody at the opponent,
+    /// **when** the day is advanced to have it played instantly,
+    /// **then** the match is won 3-0 and the next day comes.
+    #[test]
+    fn an_instant_match_the_opponent_has_nobody_for_is_won() {
+        assert_won_when_the_opponent_has_nobody("instant");
     }
 
     /// **Given** another competition staged in the legacy slot,

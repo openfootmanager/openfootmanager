@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { formatWinRate } from "../../lib/winRate";
 import { storedTeamLabel } from "../../lib/team";
 import type { SeasonAwardEntryData, SeasonManagerAwardEntryData } from "../../store/gameStore";
 import ContextMenu from "../ContextMenu";
@@ -19,9 +20,9 @@ function entryName(entry: AwardEntry): string {
   return "player_name" in entry ? entry.player_name : entry.manager_name;
 }
 
-/** Manager awards are ranked on win rate; player awards on their raw tally. */
-function entryValue(entry: AwardEntry): number {
-  return "win_rate" in entry ? entry.win_rate : entry.value;
+function entryValue(entry: AwardEntry, decimal: boolean | undefined): string {
+  if ("win_rate" in entry) return formatWinRate(entry.win_rate, decimal ? "decimal" : "whole");
+  return decimal ? entry.value.toFixed(2) : String(Math.round(entry.value));
 }
 
 interface TournamentsAwardCardProps {
@@ -86,6 +87,8 @@ export default function TournamentsAwardCard({
               <ContextMenu items={buildAwardMenuItems(entry)} key={entryId(entry)}>
                 <div
                   className="flex items-center px-4 py-2.5 gap-3"
+                  role="group"
+                  aria-label={entryName(entry)}
                   data-testid={`tournaments-award-entry-${entryId(entry)}`}
                 >
                   <span
@@ -118,7 +121,7 @@ export default function TournamentsAwardCard({
                         : "text-sm text-gray-600 dark:text-gray-400"
                     }`}
                   >
-                    {decimal ? entryValue(entry).toFixed(2) : `${Math.round(entryValue(entry))}`}
+                    {entryValue(entry, decimal)}
                   </span>
                   <span className="text-[10px] text-gray-400 dark:text-gray-500 w-12">{unit}</span>
                 </div>

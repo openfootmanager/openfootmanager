@@ -2548,10 +2548,7 @@ mod tests {
 
         let stopped = super::advance_one_day_internal(&state, ofm_core::state::Career::Active)
             .expect("advance_one_day result");
-        assert_eq!(
-            stopped.get("action").and_then(Value::as_str),
-            Some("match_day")
-        );
+        assert_eq!(stopped.outcome.action, "match_day");
         let played =
             advance_time_with_mode_internal(&state, ofm_core::state::Career::Active, "live")
                 .expect("the day goes on");

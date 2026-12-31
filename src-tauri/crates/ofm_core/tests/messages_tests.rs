@@ -550,18 +550,37 @@ fn forfeited_at_home(home_goals: u8, away_goals: u8) -> domain::message::InboxMe
     )
 }
 
-/// Given a match of the player's club awarded to the opponent, to the club, or to neither
-/// When the message is written
-/// Then the subject and the body say who had nobody to field
-#[test]
-fn a_forfeit_message_says_which_side_was_short() {
-    for (score, short) in [((0, 3), "us"), ((3, 0), "opponent"), ((0, 0), "neither")] {
-        let message = forfeited_at_home(score.0, score.1);
+/// The subject and the body of the message about that score name the `short` side.
+fn assert_says_who_was_short(home_goals: u8, away_goals: u8, short: &str) {
+    let message = forfeited_at_home(home_goals, away_goals);
 
-        let keys = (message.subject_key, message.body_key);
-        let expected = |part: &str| Some(format!("be.msg.matchForfeited.{part}.{short}"));
-        assert_eq!(keys, (expected("subject"), expected("body")));
-    }
+    let keys = (message.subject_key, message.body_key);
+    let expected = |part: &str| Some(format!("be.msg.matchForfeited.{part}.{short}"));
+    assert_eq!(keys, (expected("subject"), expected("body")));
+}
+
+/// Given a match of the player's club awarded to the opponent
+/// When the message is written
+/// Then the subject and the body say the club had nobody to field
+#[test]
+fn a_forfeit_message_says_the_players_club_was_short() {
+    assert_says_who_was_short(0, 3, "us");
+}
+
+/// Given a match awarded to the player's club
+/// When the message is written
+/// Then the subject and the body say the opponent had nobody to field
+#[test]
+fn a_forfeit_message_says_the_opponent_was_short() {
+    assert_says_who_was_short(3, 0, "opponent");
+}
+
+/// Given a match of the player's club awarded to neither side
+/// When the message is written
+/// Then the subject and the body say neither side could play
+#[test]
+fn a_forfeit_message_says_neither_side_could_play() {
+    assert_says_who_was_short(0, 0, "neither");
 }
 
 /// Given a match the player's club was awarded
