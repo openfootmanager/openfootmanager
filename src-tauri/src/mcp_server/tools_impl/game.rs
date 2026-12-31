@@ -36,7 +36,7 @@ pub fn game_list_saves(ctx: Arc<McpContext>) -> Result<SaveList, String> {
 
 // ─── game_save ──────────────────────────────────────────────────────────────
 
-pub fn game_save(ctx: Arc<McpContext>) -> Result<GameSaved, String> {
+pub fn game_save<R: tauri::Runtime>(ctx: Arc<McpContext<R>>) -> Result<GameSaved, String> {
     crate::application::live_session::ensure_idle(&ctx.state_manager)?;
     let save_id = ctx
         .state_manager
@@ -426,23 +426,26 @@ mod tests {
         assert_eq!(app.changes_announced(), 1);
     }
 
-    /// Given a world file whose own manager is "Grace Hopper" of Scotland
-    /// When an agent starts a career from it and names nobody
-    /// Then the reply names the manager the career has, not the default "Agent Manager"
-    #[test]
-    fn the_reply_names_the_world_files_own_manager() {
+    /// Starts a career, naming nobody, from the file of a generated world that comes with a manager.
+    /// `past` gives that manager a history at the world's first club, whose id it gets.
+    fn open_a_world_with_its_manager(
+        app: &McpTestApp,
+        past: impl FnOnce(&mut domain::manager::Manager, &str),
+    ) -> GameCreated {
         let mut world = ofm_core::generator::generate_world_data_seeded_with(
             7,
             &ofm_core::generator::WorldGenConfig::compact(),
             &ofm_core::generator::DefinitionSources::embedded_only(),
         );
-        world.managers.push(domain::manager::Manager::new(
+        let mut manager = domain::manager::Manager::new(
             "mgr_user".to_string(),
             "Grace".to_string(),
             "Hopper".to_string(),
             "1980-01-01".to_string(),
             "Scotland".to_string(),
-        ));
+        );
+        past(&mut manager, &world.teams[0].id);
+        world.managers.push(manager);
         let dir = tempfile::tempdir().expect("a directory");
         let world_file = dir.path().join("world.json");
         std::fs::write(
@@ -450,9 +453,8 @@ mod tests {
             ofm_core::generator::export_world_to_json(&world).expect("a world file"),
         )
         .expect("written");
-        let app = McpTestApp::new(StateManager::new());
 
-        let created = game_new(
+        game_new(
             Arc::clone(&app.ctx),
             crate::commands::game::McpNewCareer {
                 world_source: world_file.to_str(),
@@ -463,7 +465,17 @@ mod tests {
                 options: Default::default(),
             },
         )
-        .expect("a career");
+        .expect("a career")
+    }
+
+    /// Given a world file whose own manager is "Grace Hopper" of Scotland
+    /// When an agent starts a career from it and names nobody
+    /// Then the reply names the manager the career has, not the default "Agent Manager"
+    #[test]
+    fn the_reply_names_the_world_files_own_manager() {
+        let app = McpTestApp::new(StateManager::new());
+
+        let created = open_a_world_with_its_manager(&app, |_, _| {});
 
         let manager = app.game().manager;
         assert_eq!(manager.last_name, "Hopper");
@@ -472,6 +484,29 @@ mod tests {
             (manager.first_name, manager.last_name)
         );
         assert_eq!(created.nationality, manager.nationality);
+    }
+
+    /// Given a world file whose own manager has left a club and has no other
+    /// When an agent starts a career from it
+    /// Then the career is saved without a club, a club cannot be chosen, and the game can be saved.
+    #[test]
+    fn a_world_with_an_unemployed_manager_opens_with_a_save() {
+        let app = McpTestApp::new(StateManager::new());
+
+        let created = open_a_world_with_its_manager(&app, |manager, club| {
+            manager.hire(club.to_string());
+            manager.ensure_open_career_entry(club, "Their old club", "2025-07-01");
+            manager.fire("2026-06-01");
+        });
+
+        let save_id = created.save_id.expect("a save");
+        let saved = app.saved_game(&save_id);
+        assert_eq!(saved.manager.team_id, None);
+        assert_eq!(saved.manager.career_history.len(), 1);
+        let club = app.game().teams[0].id.clone();
+        assert_job_advice(game_select_team(Arc::clone(&app.ctx), club));
+        let kept = game_save(Arc::clone(&app.ctx)).expect("the career can be saved");
+        assert_eq!(kept.save_id, save_id);
     }
 
     /// Given a first or last name of 31 characters

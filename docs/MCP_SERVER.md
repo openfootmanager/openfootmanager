@@ -246,7 +246,7 @@ Most of these are **disabled in competition mode** — agents use `--mcp-auto-st
 
 | Tool | Description |
 |------|-------------|
-| `game_new` | Create a manager and load a world from `world_source` or generate a compact one with an optional `seed`, `start_year` and `start_phase` (`seasonStart` or `midSeason`). Set `team_id` to start and save at a club. Omit it to choose a new manager's first club later with `game_select_team`. |
+| `game_new` | Create a manager and load a world from `world_source` or generate a compact one with an optional `seed`, `start_year` and `start_phase` (`seasonStart` or `midSeason`). Set `team_id` to start and save at a club. Omit it to choose a new manager's first club later with `game_select_team`. If the world's own manager has had a club and is out of work, the career is saved at once and the next club comes through `jobs_apply`. |
 | `game_select_team` | Choose the first club of a career and save the game. Finish any open match with `match_finish` first. After a sacking or resignation, you need a job offer or a successful application, even for a vacant club. Use `jobs_available` to find openings and `jobs_apply` to apply. |
 | `game_load_save` | Load an existing save |
 | `game_save` | Persist the current game |

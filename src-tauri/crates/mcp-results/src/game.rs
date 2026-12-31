@@ -59,7 +59,7 @@ pub struct GameCreated {
     pub manager_first_name: String,
     pub manager_last_name: String,
     pub nationality: String,
-    /// `None` when the manager has no club.
+    /// `None` until the manager has chosen a first club.
     pub save_id: Option<String>,
 }
 
