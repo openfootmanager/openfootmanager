@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import RoundDigestScreen from "./RoundDigestScreen";
 import type { GameStateData } from "../../store/gameStore";
-import { defaultTeamTraining } from "../../test-utils/factories";
+import { createPlayer, defaultTeamTraining } from "../../test-utils/factories";
 import type { MatchSnapshot, RoundSummary } from "./types";
 import { emptyTeamStats } from "../../test-utils/teamStats";
 
@@ -815,6 +815,35 @@ describe("RoundDigestScreen", () => {
     expect(screen.queryByText("match.viewDetails")).not.toBeInTheDocument();
     expect(screen.queryByText(/match\.possession/)).not.toBeInTheDocument();
     warned.mockRestore();
+  });
+
+  /** Given a goal with an assist, when the digest opens it, then the card and details agree. */
+  it("shows the card's scorers and the report's events and figures without a second read", async () => {
+    const game = makeGameState();
+    game.players = [
+      createPlayer({ id: "p9", match_name: "J. Cruz" }),
+      createPlayer({ id: "p8", match_name: "A. Costa" }),
+    ];
+    const result = game.league?.fixtures[0].result;
+    if (!result) throw new Error("Missing round result");
+    result.home_scorers = [{ player_id: "p9", minute: 12 }];
+    mockedInvoke.mockResolvedValue({
+      ...report,
+      events: [{ ...report.events[0], secondary_player_id: "p8" }],
+    });
+    render(<RoundDigestScreen {...defaultProps} gameState={game} />);
+
+    const open = await screen.findByRole("button", { name: "match.viewDetails" });
+    expect(screen.getByText("J. Cruz 12'")).toBeInTheDocument();
+    fireEvent.click(open);
+
+    const dialog = screen.getByRole("dialog", { name: "match.matchDetails" });
+    expect(dialog).toHaveTextContent("Gamma FC 3 – 0 Beta FC");
+    expect(dialog).toHaveTextContent("J. Cruz (assist: A. Costa)");
+    expect(dialog).toHaveTextContent("GAM");
+    expect(dialog).toHaveTextContent("match.possession: 60% – 40%");
+    expect(dialog).toHaveTextContent("J. Cruz 12'");
+    expect(mockedInvoke).toHaveBeenCalledTimes(1);
   });
 
   it("opens and closes the other-match details modal", async () => {
