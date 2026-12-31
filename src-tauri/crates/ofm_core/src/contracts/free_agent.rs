@@ -32,12 +32,8 @@ pub fn free_agent_expected_wage(
     Ok(visible_expected_wage(game, player, team))
 }
 
-/// The terms the manager's first offer to a free agent starts from: the wage he expects from the
-/// manager's club, or the middle of the range the club can tell it falls in, for the years a player
-/// his age expects. Never under the wage that would insult him, which is a share of what he expects
-/// (the maintainer's ruling, 29 Oct 2026): the ranges are narrow enough for their middle to stay
-/// above it. The manager may still offer less and take the risk. The screen asks for these rather
-/// than working out a wage or a length of its own.
+/// The offer opens at the visible request or the middle of its range. A player who improved
+/// since the report can ask for more when the manager sends it.
 pub fn free_agent_opening_offer(game: &Game, player_id: &str) -> Result<RenewalOffer, String> {
     let player = free_agent(game, player_id)?;
     let today = game.clock.today();
@@ -316,4 +312,39 @@ pub(crate) fn sign_free_agent(
     player.morale = (i16::from(player.morale) + 6).clamp(0, 100) as u8;
     player.morale_core.manager_trust = player.morale_core.manager_trust.max(55);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::{
+        club_in_442, game_with_user_at_user, rated_player, uniform_attributes,
+    };
+    use domain::player::Position;
+
+    /// Given a free agent rated 74 when scouted and 76 today, when the manager sends the opener,
+    /// then the player counters the reported request with his own.
+    #[test]
+    fn an_improved_free_agent_counters_the_opening_offer_at_his_own_rating() {
+        let mut club = club_in_442("user");
+        club.reputation = 50;
+        let mut target = rated_player("target", "former", Position::Striker, 76);
+        target.team_id = None;
+        target.date_of_birth = "2000-01-01".into();
+        let mut game = game_with_user_at_user(vec![club], vec![target]);
+        game.scouted_players.push(crate::game::ScoutedPlayer {
+            player_id: "target".into(),
+            scouted_on: "2026-08-01".into(),
+            attributes: uniform_attributes(74),
+            potential: None,
+            scout_name: None,
+        });
+
+        let offer = free_agent_opening_offer(&game, "target").unwrap();
+        assert_eq!(offer.weekly_wage, 17_000);
+        let reply = offer_free_agent_contract(&mut game, "target", offer).unwrap();
+
+        assert_eq!(reply.decision, RenewalDecision::CounterOffer);
+        assert_eq!(reply.suggested_wage, Some(18_000));
+    }
 }

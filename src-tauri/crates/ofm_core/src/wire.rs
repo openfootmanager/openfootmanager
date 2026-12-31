@@ -55,9 +55,7 @@ use serde::ser::{SerializeSeq, Serializer};
 use ts_rs::{Config, TS, TypeVisitor};
 
 use crate::game::Game;
-use crate::player_knowledge::{
-    KnowledgeView, PlayerKnowledge, VisibleValue, VisibleWage, knows_rating,
-};
+use crate::player_knowledge::{KnowledgeView, VisibleValue, VisibleWage, knows_rating};
 
 /// Who a game's JSON is being written for.
 #[derive(Clone)]
@@ -383,7 +381,7 @@ pub(crate) fn players_for_reader<S: Serializer>(
     };
     let mut seq = serializer.serialize_seq(Some(players.len()))?;
     for player in players {
-        seq.serialize_element(&ReaderPlayer::of(player, &view.knowledge(player)))?;
+        seq.serialize_element(&ReaderPlayer::of(player, &view))?;
     }
     seq.end()
 }
@@ -533,11 +531,14 @@ pub struct ReaderPlayer {
 }
 
 impl ReaderPlayer {
-    /// `player` as the club that knows him as `knowledge` may receive him.
-    fn of(player: &Player, knowledge: &PlayerKnowledge) -> Self {
-        let value = VisibleValue::of(knowledge, player.market_value);
-        let wage = VisibleWage::for_knowledge(knowledge, player);
-        Self::project(player.clone(), knows_rating(knowledge), value, wage)
+    fn of(player: &Player, view: &KnowledgeView) -> Self {
+        let seen = view.of_player(player);
+        Self::project(
+            player.clone(),
+            knows_rating(&seen.knowledge),
+            seen.value,
+            seen.wage,
+        )
     }
 
     /// Retirement makes his final ability public. No club holds his contract any more.
@@ -1048,6 +1049,24 @@ mod tests {
         );
     }
 
+    /// Given a report of 74 and a player now rated 76, when January prices reach the bid form,
+    /// then the opening value is the single figure for 74 and the game keeps the price for 76.
+    #[test]
+    fn the_bid_form_receives_the_reported_value_after_the_january_update() {
+        let mut game = world();
+        game.clock = GameClock::new(Utc.with_ymd_and_hms(2027, 1, 1, 12, 0, 0).unwrap());
+        game.scouted_players[0].attributes = uniform_attributes(74);
+        game.players[2].attributes = uniform_attributes(76);
+        game.players[2].ovr = 76;
+        crate::contracts::refresh_market_values_on_update_day(&mut game);
+
+        let read = serde_json::to_value(&game).unwrap();
+
+        assert_eq!(read["players"][2]["market_value"], 4_107_000);
+        assert!(read["players"][2]["market_value_to"].is_null());
+        assert_eq!(game.players[2].market_value, 4_332_000);
+    }
+
     /// Given a stranger worth 2,380,517
     /// When the game is serialized for a reader
     /// Then his value is a range: it is computed from the rating, so the figure would tell it
@@ -1329,8 +1348,15 @@ mod tests {
     fn a_division_rival_is_seen_and_a_stranger_is_not() {
         let rival = player("rival", Some("rival"), 82);
 
-        let known = ReaderPlayer::of(&rival, &PlayerKnowledge::Known);
-        let stranger = ReaderPlayer::of(&rival, &PlayerKnowledge::Unknown);
+        let mut game = world();
+        let stranger = ReaderPlayer::of(&rival, &KnowledgeView::of(&game));
+        game.competitions.push(League::new(
+            "league".into(),
+            "league".into(),
+            2026,
+            &["mine".into(), "rival".into()],
+        ));
+        let known = ReaderPlayer::of(&rival, &KnowledgeView::of(&game));
 
         assert_eq!(known.ovr, Some(rival.ovr));
         assert!(known.attributes.is_some());
@@ -1345,7 +1371,8 @@ mod tests {
     fn a_reader_player_writes_every_field_a_player_does() {
         let own = player("own", Some("mine"), 88);
 
-        let reader = serde_json::to_value(ReaderPlayer::of(&own, &PlayerKnowledge::Own)).unwrap();
+        let reader =
+            serde_json::to_value(ReaderPlayer::of(&own, &KnowledgeView::of(&world()))).unwrap();
         let truth = serde_json::to_value(without_potential(own)).unwrap();
 
         assert_eq!(reader, truth);

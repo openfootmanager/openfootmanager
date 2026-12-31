@@ -5,11 +5,12 @@ use std::collections::{HashMap, HashSet};
 
 use domain::date::Day;
 use domain::league::{Fixture, League};
-use domain::player::{Player, PlayerMovementEntry, PlayerMovementKind};
+use domain::player::{Player, PlayerAttributes, PlayerMovementEntry, PlayerMovementKind};
 use domain::staff::StaffRole;
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::contracts::{value_at_worth, worth_at_rating, worth_on};
 use crate::game::{Game, ScoutedPlayer};
 use crate::player_rating::natural_rating_from;
 use crate::potential_opinion::{OpinionSource, PotentialOpinion, SeenPlayer, judged_range};
@@ -43,6 +44,7 @@ pub fn player_knowledge(game: &Game, player: &Player) -> PlayerKnowledge {
 /// It owns what it read, so it outlives the borrow of the game it was made from: the game's JSON
 /// keeps one for the length of a serialization (`crate::wire`).
 pub struct KnowledgeView {
+    today: Day,
     club: Option<String>,
     known_clubs: HashSet<String>,
     opponents_today: HashSet<String>,
@@ -60,6 +62,7 @@ pub fn knows_rating(knowledge: &PlayerKnowledge) -> bool {
 struct ReportSeen {
     scouted_on: String,
     current: bool,
+    attributes: PlayerAttributes,
 }
 
 impl KnowledgeView {
@@ -67,6 +70,7 @@ impl KnowledgeView {
         let club = game.manager.team_id.as_deref();
         let owned = |clubs: HashSet<&str>| clubs.into_iter().map(str::to_string).collect();
         Self {
+            today: game.clock.today(),
             club: club.map(str::to_string),
             known_clubs: club
                 .map_or_else(HashSet::new, |club| owned(clubs_in_division_of(game, club))),
@@ -80,6 +84,7 @@ impl KnowledgeView {
     /// for when nobody said who is reading (`crate::wire`), so a missed path hides, never leaks.
     pub(crate) fn of_nobody() -> Self {
         Self {
+            today: Day::MIN,
             club: None,
             known_clubs: HashSet::new(),
             opponents_today: HashSet::new(),
@@ -199,6 +204,7 @@ fn reports_by_player(game: &Game) -> HashMap<String, ReportSeen> {
             .or_insert_with(|| ReportSeen {
                 scouted_on: report.scouted_on.clone(),
                 current: !is_out_of_date(report, last_rollover),
+                attributes: report.attributes.clone(),
             });
     }
     reports
@@ -260,17 +266,7 @@ impl VisibleValue {
         }
     }
 
-    /// `value` as a club with `knowledge` of the player may see it: exact when it knows his rating
-    /// or holds a report that still describes him, a range otherwise.
-    pub fn of(knowledge: &PlayerKnowledge, value: u64) -> Self {
-        let exact = match knowledge {
-            PlayerKnowledge::Own | PlayerKnowledge::Known => true,
-            PlayerKnowledge::Scouted { current, .. } => *current,
-            PlayerKnowledge::Unknown => false,
-        };
-        if exact {
-            return Self::exact(value);
-        }
+    pub(crate) fn range(value: u64) -> Self {
         let (from, to) = value_range(value);
         Self { from, to: Some(to) }
     }
@@ -350,12 +346,46 @@ pub struct PlayerVisibility {
 }
 
 impl KnowledgeView {
+    /// The price can include an author's premium. The wage request always starts from worth alone.
+    pub(crate) fn visible_worth(&self, player: &Player) -> VisibleValue {
+        self.visible_figure(
+            player,
+            &self.knowledge(player),
+            worth_on(player, self.today),
+            std::convert::identity,
+        )
+    }
+
+    /// Only a change in rating calls for a new figure. Repricing an unchanged player would
+    /// discard the price kept between market updates.
+    fn visible_figure(
+        &self,
+        player: &Player,
+        knowledge: &PlayerKnowledge,
+        actual: u64,
+        at_worth: impl FnOnce(u64) -> u64,
+    ) -> VisibleValue {
+        if knows_rating(knowledge) {
+            return VisibleValue::exact(actual);
+        }
+        let Some(report) = self.reports.get(&player.id).filter(|report| report.current) else {
+            return VisibleValue::range(actual);
+        };
+        let rating = natural_rating_from(player, &report.attributes);
+        if rating == player.ovr {
+            return VisibleValue::exact(actual);
+        }
+        VisibleValue::exact(at_worth(worth_at_rating(player, self.today, rating)))
+    }
+
     pub fn of_player(&self, player: &Player) -> PlayerVisibility {
         let knowledge = self.knowledge(player);
         PlayerVisibility {
             ovr: knows_rating(&knowledge).then_some(player.ovr),
             wage: VisibleWage::for_knowledge(&knowledge, player),
-            value: VisibleValue::of(&knowledge, player.market_value),
+            value: self.visible_figure(player, &knowledge, player.market_value, |worth| {
+                value_at_worth(player.authored_value, worth)
+            }),
             condition: self.condition_for(&knowledge, player),
             knowledge,
         }
@@ -1227,10 +1257,180 @@ mod tests {
         );
     }
 
+    fn reported_at_74(now: u8) -> Game {
+        let mut target = rated("target", Some("faraway"), now, 15_843);
+        target.attributes = uniform_attributes(now);
+        target.morale = 75;
+        let mut game = world(Some(MY_CLUB), vec![target]);
+        let mut club = crate::test_support::club_in_442(MY_CLUB);
+        club.reputation = 50;
+        game.teams.push(club);
+        scouted(&mut game, "target", "2026-09-01");
+        game.scouted_players[0].attributes = uniform_attributes(74);
+        game
+    }
+
+    fn shown_figures(game: &Game) -> (VisibleValue, VisibleExpectedWage) {
+        let player = &game.players[0];
+        (
+            visibility_of(game, &player.id).value,
+            crate::contracts::visible_expected_wage(game, player, &game.teams[0]),
+        )
+    }
+
+    fn exact_figures(value: u64, weekly: u32) -> (VisibleValue, VisibleExpectedWage) {
+        (
+            VisibleValue::exact(value),
+            VisibleExpectedWage {
+                from: weekly,
+                to: None,
+            },
+        )
+    }
+
+    /// Given a scout saw a midfielder at 74, when training takes him to 76,
+    /// then the request still comes from his 74 at his natural position.
+    #[test]
+    fn training_does_not_raise_the_wage_request_in_a_current_report() {
+        let mut game = reported_at_74(76);
+        game.players[0].natural_position = Position::CentralMidfielder;
+        game.players[0].position = Position::Forward;
+        game.scouted_players[0].attributes.shooting = 20;
+
+        assert_eq!(
+            shown_figures(&game).1,
+            VisibleExpectedWage {
+                from: 17_000,
+                to: None
+            }
+        );
+    }
+
+    /// Given a report of 74, when the January update prices him at 76,
+    /// then the manager still sees the value at 74.
+    #[test]
+    fn the_january_update_keeps_the_reported_rating_in_the_value_shown() {
+        let mut game = reported_at_74(76);
+        game.clock = GameClock::at(Day::from_ymd(2027, 1, 1).unwrap().noon());
+
+        crate::contracts::refresh_market_values_on_update_day(&mut game);
+
+        assert_eq!(game.players[0].market_value, 3_465_600);
+        assert_eq!(shown_figures(&game).0, VisibleValue::exact(3_285_600));
+    }
+
+    /// Given a stored price from an earlier update, when his rating still matches the report,
+    /// then the manager sees that price and his exact request.
+    #[test]
+    fn an_unchanged_rating_keeps_the_stored_value_and_exact_request() {
+        let game = reported_at_74(74);
+
+        assert_eq!(shown_figures(&game), exact_figures(2_380_517, 17_000));
+    }
+
+    /// Given a player priced at 76 since a report of 74, when a scout sees him again,
+    /// then both figures follow the new report.
+    #[test]
+    fn a_new_report_updates_both_figures() {
+        let mut game = reported_at_74(76);
+        crate::contracts::refresh_market_values(&mut game);
+        assert_eq!(shown_figures(&game), exact_figures(3_285_600, 17_000));
+
+        game.scouted_players[0].scouted_on = game.clock.today().to_iso();
+        game.scouted_players[0].attributes = game.players[0].attributes.clone();
+
+        assert_eq!(shown_figures(&game), exact_figures(3_465_600, 18_000));
+    }
+
+    /// Given an old rating of 74, when a player rated 76 joins our club or a division rival,
+    /// then the stored value and his own request take precedence over the report.
+    #[test]
+    fn our_players_and_division_rivals_show_their_own_figures() {
+        for club in [MY_CLUB, "rival"] {
+            let mut game = reported_at_74(76);
+            game.players[0].team_id = Some(club.into());
+
+            assert_eq!(shown_figures(&game), exact_figures(2_380_517, 18_000));
+        }
+    }
+
+    /// Given an author priced him at twice his starting worth, when he improves,
+    /// then the report doubles his value but the request still follows his worth.
+    #[test]
+    fn an_authors_price_scales_only_the_reported_value() {
+        let mut game = reported_at_74(76);
+        game.players[0].authored_value = Some(domain::player::AuthoredValue {
+            value: 6_000_000,
+            worth_at_start: 3_000_000,
+        });
+        crate::contracts::refresh_market_values(&mut game);
+
+        assert_eq!(shown_figures(&game), exact_figures(6_571_200, 17_000));
+    }
+
+    /// Given an author priced him at zero, when his rating changes,
+    /// then his price stays zero and he still asks for a wage.
+    #[test]
+    fn an_authors_zero_price_stays_zero_in_a_report() {
+        let mut game = reported_at_74(76);
+        game.players[0].authored_value = Some(domain::player::AuthoredValue {
+            value: 0,
+            worth_at_start: 3_000_000,
+        });
+        crate::contracts::refresh_market_values(&mut game);
+
+        assert_eq!(shown_figures(&game), exact_figures(0, 17_000));
+    }
+
+    /// Given a report of 74, when he falls to 72 and prices are updated,
+    /// then neither figure tells the manager about the fall.
+    #[test]
+    fn a_fall_in_rating_leaves_both_figures_at_the_reported_rating() {
+        let mut game = reported_at_74(72);
+        crate::contracts::refresh_market_values(&mut game);
+
+        assert_eq!(shown_figures(&game), exact_figures(3_285_600, 17_000));
+    }
+
+    /// Given he was 23 when scouted, when he turns 24 and is unhappy at a small club's approach,
+    /// then both figures use his new age and the request includes both premiums.
+    #[test]
+    fn the_report_uses_todays_age_morale_and_club_standing() {
+        let mut game = reported_at_74(76);
+        game.players[0].date_of_birth = "2002-09-10".into();
+        game.players[0].morale = 40;
+        game.teams[0].reputation = 39;
+
+        assert_eq!(shown_figures(&game), exact_figures(3_285_600, 20_000));
+    }
+
+    /// Given a player rated 76, when his report expires or he has none,
+    /// then the price and request each show their own range.
+    #[test]
+    fn a_stale_report_and_no_report_give_the_same_ranges() {
+        let mut game = reported_at_74(76);
+        game.players[0].date_of_birth = "1998-01-01".into();
+        game.last_season_rollover_on = Some("2026-09-02".into());
+        let ranges = (
+            VisibleValue {
+                from: 2_000_000,
+                to: Some(3_000_000),
+            },
+            VisibleExpectedWage {
+                from: 15_000,
+                to: Some(25_000),
+            },
+        );
+
+        assert_eq!(shown_figures(&game), ranges);
+        game.scouted_players.clear();
+        assert_eq!(shown_figures(&game), ranges);
+    }
+
     /// The ranges a club that does not know the players reads for their `values`.
     fn strangers_ranges<const N: usize>(values: [u64; N]) -> [(u64, Option<u64>); N] {
         values.map(|value| {
-            let shown = VisibleValue::of(&PlayerKnowledge::Unknown, value);
+            let shown = VisibleValue::range(value);
             (shown.from, shown.to)
         })
     }
@@ -1284,7 +1484,7 @@ mod tests {
     #[test]
     fn a_strangers_value_of_zero_has_no_width() {
         assert_eq!(
-            VisibleValue::of(&PlayerKnowledge::Unknown, 0),
+            VisibleValue::range(0),
             VisibleValue {
                 from: 0,
                 to: Some(0)
