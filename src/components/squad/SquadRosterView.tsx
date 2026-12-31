@@ -12,12 +12,9 @@ import { Card } from "../ui";
 import type { PlayerAttribute } from "../../lib/playerAttributes";
 import { useTranslation } from "react-i18next";
 import type { ContextMenuItem } from "../ContextMenu";
-import { clearContractExitIntent, setContractExitIntent } from "../../services/contractService";
-import { setStartingXi } from "../../services/squadService";
-import { resolveBackendError } from "../../utils/backendI18n";
 import { useSquadMatches } from "./useSquadMatches";
 import { useSquadRosterLineup } from "./SquadRosterView.lineup";
-import { squadRowMenuItems } from "./SquadRosterView.menu";
+import { useSquadPlayerActions } from "./SquadRosterView.menu";
 import {
   DEFAULT_SQUAD_LIST_SORT_STATE,
   nextSquadSort,
@@ -75,7 +72,7 @@ export default function SquadRosterView({
   onSortStateChange,
   filterControl,
 }: SquadRosterViewProps) {
-  const { t, i18n } = useTranslation();
+  const { i18n } = useTranslation();
   const [view, setView] = useListView();
   const [attributeColumns, setAttributeColumns] = useSquadColumns();
   const filters = useSquadRosterFilters(filterControl);
@@ -83,11 +80,9 @@ export default function SquadRosterView({
   const [localSortState, setLocalSortState] = useState<SquadListSortState>(
     DEFAULT_SQUAD_LIST_SORT_STATE,
   );
-  const [contractActionPlayerId, setContractActionPlayerId] = useState<string | null>(null);
-  const [contractActionError, setContractActionError] = useState<string | null>(null);
 
   const lineup = useSquadRosterLineup(gameState, team, players, squadAnswered);
-  const { roster, startingXiIds, isStarter, canGradeLineup, canChangeLineup } = lineup;
+  const { roster, startingXiIds, isStarter, canGradeLineup } = lineup;
   const riskLevelOf = useContractRiskLevels(roster, clockDate);
   const heldSortState = sortState ?? localSortState;
   const activeSortState = useMemo(
@@ -134,67 +129,12 @@ export default function SquadRosterView({
     i18n.language,
   );
 
-  // Every roster action that succeeds clears the last one's error: it no longer stands.
-  const completeMutation = (game: GameStateData) => {
-    setContractActionError(null);
-    onMutationComplete?.(game);
-  };
-
-  const persistStartingXi = async (playerIds: string[]): Promise<void> => {
-    // Nothing is saved from a lineup worked out before the table and the familiarity have loaded
-    // or from a squad the backend has not answered for this revision (its eligibility is the
-    // last one's).
-    if (!canChangeLineup) return;
-    const updated = await setStartingXi(playerIds);
-    completeMutation(updated);
-  };
-
-  const updateContractExitIntent = async (
-    playerId: string,
-    shouldLetExpire: boolean,
-  ): Promise<void> => {
-    setContractActionPlayerId(playerId);
-    setContractActionError(null);
-
-    try {
-      const result = shouldLetExpire
-        ? await setContractExitIntent(playerId, "manager_squad_action")
-        : await clearContractExitIntent(playerId);
-      completeMutation(result.game);
-    } catch (error) {
-      setContractActionError(resolveBackendError(error));
-    } finally {
-      setContractActionPlayerId(null);
-    }
-  };
-
-  const updateSquadPlanning = async (
-    playerId: string,
-    action: "promote" | "demote",
-  ): Promise<void> => {
-    const nextXiIds = lineup.planLineupChange(playerId, action);
-    if (!nextXiIds) return;
-
-    try {
-      await persistStartingXi(nextXiIds);
-    } catch (error) {
-      setContractActionError(resolveBackendError(error));
-    }
-  };
-
-  const menuContextFor = (player: PlayerData) => ({
-    t,
-    inStartingXi: isStarter(player),
-    canBench: lineup.benchHasCover,
-    contractRisk: riskLevelOf(player.id),
-    contractActionPending: contractActionPlayerId === player.id,
+  const { menuItemsFor, actionError } = useSquadPlayerActions(
+    lineup,
+    riskLevelOf,
     onSelectPlayer,
-    onMutationComplete: completeMutation,
-    lineupReady: canChangeLineup,
-    updateSquadPlanning,
-    updateContractExitIntent,
-    onActionError: (error: unknown) => setContractActionError(resolveBackendError(error)),
-  });
+    onMutationComplete,
+  );
 
   const list: SquadRosterListProps = {
     players: filteredRoster,
@@ -202,7 +142,7 @@ export default function SquadRosterView({
     isStarter,
     deployedPositionOf: lineup.deployedPositionOf,
     riskLevelOf,
-    menuItemsFor: (player) => squadRowMenuItems(player, menuContextFor(player)),
+    menuItemsFor,
     onSelectPlayer,
     attributes: attributeColumns,
     sortKey,
@@ -241,12 +181,12 @@ export default function SquadRosterView({
         )}
       </Card>
 
-      {contractActionError ? (
+      {actionError ? (
         <div
           role="alert"
           className="rounded-lg border border-danger bg-danger-tint px-4 py-3 text-body text-danger"
         >
-          {contractActionError}
+          {actionError}
         </div>
       ) : null}
     </div>
