@@ -332,7 +332,8 @@ the venues, giving each club 19 home matches in 38 league games.
 Rounds normally start a week apart. If the Apertura needs more room for a large
 division or a June World Cup, the draw shortens the gap between rounds. The
 calendar then moves games to avoid cup ties and international dates. A late
-rollover can still delay the next edition.
+rollover can still delay the next edition. The two halves close together, when
+the Clausura ends (see [The season's end](#the-seasons-end)).
 
 The calendar stores the meeting count in `league_legs`. Completion and renewal
 read it through `schedule::league_table_legs`. Board forecasts and targets use
@@ -381,9 +382,9 @@ qualifying and unplayed fixtures from past dates cannot hold it open.
 In a world with only cups there is no league season to advance.
 
 Even at zero matches left, the season waits for other divisions in the same country
-as the league that sets the calendar. Only divisions that have started and still have
-matches to play today or later can delay the end. That lets promotion and relegation
-happen together. Leagues still playing abroad keep their fixtures and standings.
+as the league that sets the calendar, one that has yet to kick off included. Only divisions
+that still have matches to play today or later can delay the end. That lets promotion and
+relegation happen together. Leagues still playing abroad keep their fixtures and standings.
 
 When the season ends, **Continue** is disabled and Home offers **Start Next Season**.
 With no followed division, the manager can still advance but sees no league table,
@@ -593,7 +594,7 @@ Club cash is an append-only journal (`post` / `post_all`). `Team.finance` is a c
 |-------|-------------|
 | `finance` | Cached cash balance (can be negative). Cash moves only through the journal. |
 | `wage_budget` | Cap on committed weekly wages (player + staff, loan-split): a club's bill may reach 110% of it and no further, and a club already past that may keep or lower the bill it has but not raise it, the same for the player's club and every AI club, except that a deal the club needs to keep its squad at the floor in a position group may take the bill past the cap (the squad-floor waiver: `contract_wage_policy::verdict_for_bills` allows it after the cap check fails, and it is the only way past the cap). An AI club's budget is set again at each season's end, after the squad turnover, by the rule world generation used (its bill over 93-95% usage by reputation) from what its active players are worth at their ratings and ages and its staff's wages (`ai_wage_budget`; a loaned player is split between borrower and parent as the bill splits him). The player's club's budget is not restamped from its squad: the finance lever sets it. At every season's end every club's budget also follows what the club earns (`wage_budget_income`): it is the lower of its ceiling (an AI club's squad figure above; the player's own budget, so income never raises it) and the higher of 85% of the club's weekly income over the last 52 weeks and 90% of the budget it had, so income trims a budget by at most a tenth a season (an AI club whose squad is worth less than that falls to the squad figure). When the player's budget falls, the board sends one message with the old budget, the new one and what income supports. |
-| `transfer_budget` | Board season limit for transfer fees. Settlement does not change this scalar. Available room is the limit minus reserved pending-registration fees minus net settled `TransferFeeOut`/`TransferFeeIn` this season (from journal index `last_season_rollover_journal_len`, falling back to dates after `last_season_rollover_on` without a cursor). Sale proceeds raise available room through negative net spend. End of season sets a new limit at 15% of cash for clubs in finished leagues. Wage permission is not refilled at season end. Clubs whose league is still playing keep their available room by folding settled spend into the stored limit before the season cutoff advances. A fee posted on the rollover calendar day after that cutoff still counts toward the new season. |
+| `transfer_budget` | Board season limit for transfer fees. Settlement does not change this scalar. Available room is the limit minus reserved pending-registration fees minus net settled `TransferFeeOut`/`TransferFeeIn` this season (from journal index `last_season_rollover_journal_len`, falling back to dates after the last season's end, `end_of_season::last_rollover_on`, without a cursor). Sale proceeds raise available room through negative net spend. End of season sets a new limit at 15% of cash for clubs in finished leagues. Wage permission is not refilled at season end. Clubs whose league is still playing keep their available room by folding settled spend into the stored limit before the season cutoff advances. A fee posted on the rollover calendar day after that cutoff still counts toward the new season. |
 | `season_income` / `season_expenses` | Gross in/out caches maintained from journal posts |
 
 Stored `Player.wage` / `Staff.wage` are weekly euros. Monday deducts those amounts (loanees split by `wage_contribution_pct`). Hiring staff commits the wage against the board's 110% policy and posts nothing; payday is the cash event.
@@ -606,7 +607,7 @@ Gate income is paid for each completed home fixture in any competition. Sponsors
 
 Every club, the player's included, is also paid a **standing commercial income** every Monday (`ofm_core::finances::commercial`, one `CashKind::CommercialIncome` post per club per week): sponsorship and merchandise/membership, each a floor plus a share that grows with the club's reputation, and broadcast money by division (the first division is paid most, from the second down less; a club in no listed division is paid the lowest). The division is the club's rung on its country's league ladder (`end_of_season::ladder_tiers`, the ranking prize money uses), so it holds in every save. A reputation-500 club in a top flight is paid about 77,000 a week, one of 200 in a fourth division about 40,000. A sponsor deal the player signs from an offer or a pitch is a separate source, paid on top as a sponsorship; the standing income is not changed by it. The finance snapshot's weekly recurring income counts the standing income, so runway and the board's pressure see it.
 
-A club's wage budget follows what it earns. Once for each league season a club finishes, at the rollover that follows it, the budget is `min(ceiling, max(85% of its weekly income over the last 52 weeks, 90% of the budget it had))`: the ceiling is what an AI club's squad is worth, and for the player's club the budget it has, so income only trims the player's budget and never raises it, and income trims a budget by at most a tenth a season (an AI club whose squad is worth less than that falls to the squad figure). Income is the gate, prize money, sponsor deals, marketing campaigns (net) and other income over the window, plus the standing commercial income at the rule's value for each week; a game under half a season old has none to follow. A club with no league season finished since its last budget keeps it, so a change of job cannot trim one season twice; the two halves of a split season share a year and set one budget between them. A save made before this rule records the day it was first loaded, and no budget is trimmed until its journal holds a year from that day. Renewals and asks are unchanged: the board's 110% cap on a budget that follows income is what stops a club renewing at wages it cannot pay. The player's club is trimmed by the same rule, and the board writes to say so.
+A club's wage budget follows what it earns. Once for each league season a club finishes, when its league is settled for the next one, the budget is `min(ceiling, max(85% of its weekly income over the last 52 weeks, 90% of the budget it had))`: the ceiling is what an AI club's squad is worth, and for the player's club the budget it has, so income only trims the player's budget and never raises it, and income trims a budget by at most a tenth a season (an AI club whose squad is worth less than that falls to the squad figure). Income is the gate, prize money, sponsor deals, marketing campaigns (net) and other income over the window, plus the standing commercial income at the rule's value for each week; a game under half a season old has none to follow. A club with no league season finished since its last budget keeps it, so a change of job cannot trim one season twice; the two halves of a split season share a year and set one budget between them. A save made before this rule records the day it was first loaded, and no budget is trimmed until its journal holds a year from that day. Renewals and asks are unchanged: the board's 110% cap on a budget that follows income is what stops a club renewing at wages it cannot pay. The player's club is trimmed by the same rule, and the board writes to say so.
 
 A club's stadium capacity follows its reputation (`ofm_core::stadium_capacity`): 10,000 seats at reputation 0 rising in a straight line to 80,000 at 1000, within 10% either way (so two clubs of one reputation differ), quoted to the hundred. A club of reputation 500 has about 45,000 seats, one of 200 about 24,000, one of 900 about 73,000. The same function sizes the grounds of a new world as it is built and, once, those of a save made before the rule (save format 10): **every club in an older save is resized, the player's club included**, so a ground an older save drew at random becomes the size its reputation gives. Nothing already paid is changed; the gate paid from then on uses the new size. A club keeps its ground when it changes division or its reputation moves.
 
@@ -634,8 +635,8 @@ A player's market value is what he is worth from his rating and his age
 0.8 up to 32 and 0.4 after that. It is stored on the player and updated on three occasions
 (`contracts::refresh_market_values`):
 
-- at each season's end, after players have aged, developed and retired and the academies have taken
-  their recruits;
+- once a year, after players have aged, developed and retired and the academies have taken their
+  recruits (see [The season's end](#the-seasons-end));
 - as 1 January and 1 July begin, whether the day before was simulated or ended with a live match, so
   nobody can bid or use a loan's buy option at the old value on those days. A career that opens on
   one of them is valued as it opens. The missed matches played before a career opens update nothing.
@@ -725,28 +726,74 @@ when the club would be below the floor without the player. That rule is shared b
 renewals and free-agent signings, the assistant's delegated renewals, AI renewals and planning, and
 the top-up; the manager is told when it applied.
 
+## The season's end
+
+The end-of-season screen comes when every division of the manager's country has finished. The two
+things that follow from it keep their own dates (`ofm_core::end_of_season`).
+
+**The world's yearly work** (`world_year::run_the_worlds_year`) happens to every club and player at
+once: a year of growth, the retirements, staff retiring and being hired, every AI club's squad
+rebuilt, the youth intake and new market values. For a manager who stays in one country it is part
+of each season's end, however long the season was. A manager who moves gets the next season's end at
+another time of year, so the work keeps its old date instead: it runs in the day loop twelve months
+after the last run, even in the middle of the new country's season. If the new country's season ends
+within 30 days of that day, the work moves to that season's end and stays there. So a move makes no
+player develop twice in a year or skip one. `Game::world_year` records which country decided the
+last run; `expected_yearly_run` gives the day the next one is expected. Once that country's season
+has ended without the work, because the manager was abroad, the next run stays on its anniversary,
+also for a manager who goes home before it.
+
+**A league is renewed when its country has finished** (`closing`). At the manager's season end that
+is every country whose divisions have all ended. A country still playing is left alone, all its
+divisions together, and closes in the day loop on the day of its last match: awards, prize money,
+the clubs' budgets, promotion and relegation and the next fixtures. A country whose season starts
+and ends between two of the manager's season ends waits for the second while the manager stays in
+the country that decided the last yearly run, so nothing changes in a career that never moves. Once
+the manager has moved, such a country closes on the day of its last match too if waiting would make
+its next season start late: England, left in March for a Brazilian season that ends in December,
+still starts in August. Two countries that exchange clubs do so only when both close on one day;
+otherwise both keep the clubs they have. In careers begun before the halves of a split season
+stopped overlapping, each half closes by itself. A club gets its yearly board and budget settlement
+when its own league closes, and not again at a season end that comes before the next one kicks off.
+
+The continental cup takes its clubs from the final tables of several countries. It is renewed at the
+manager's season end when all of them have finished. Otherwise it waits until four weeks before it
+opens and takes the last season each country finished. A country already renewed counts by the
+season it finished, not by its empty new table. When several cups share berths and are drawn on
+different days, a club keeps the place it was drawn into first and is left out of the later draws.
+
 ## Player development and retirement
 
-Each rollover records career ratings and potential before applying one year of development.
+The yearly work applies one year of development. When it comes with a season's end, that first
+records career ratings and potential.
 The player's age, position and individual curve still determine his development. Scout reports
-from before that rollover [stop giving a single value and wage request](#what-a-current-scout-report-shows).
+from before that day [stop giving a single value and wage request](#what-a-current-scout-report-shows).
 
-A player whose league is still running keeps playing. Retirement is reviewed at the rollover
-that renews his finished league, which can be months after the last fixture. In a split
-season both halves of the oldest started year must finish. This also covers older
-saves where the next Apertura has already started by then.
+A player whose league is still running keeps playing. His retirement is reviewed on the day that
+league closes. In a split season both halves of the oldest started year must finish. This also
+covers older saves where the next Apertura has already started by then.
 Loans follow the borrowing club. Free agents and players outside a league keep the usual review.
+A player picked for a World Cup that is on the calendar and not over yet is not reviewed before it
+is. The finals a season's end puts on the calendar itself are drawn after its reviews, from the
+players who are left.
 
-A review can wait only one rollover. If a move, a change of manager's club or a delayed schedule
-leaves the player in another unfinished season, the next rollover reviews him anyway. The save
+A review is judged on this season's matches and those of every season's end since the last yearly
+run. In a career that never moves that is one season. A season's row in a player's career is not
+split by date, so it is not always exactly a year: when the last run came on its anniversary, in the
+middle of a season, the matches of that season from before it count in the next review too, or none
+of that season's do if two season ends have come since.
+
+A review can wait only for one yearly run. If a move, a change of manager's club or a delayed
+schedule leaves the player in another unfinished season, the next run reviews him anyway. The save
 keeps that obligation with his season stints. Contracts still expire on their own dates.
-AI clubs rebuild after retirements and before youth intake. The user gets a warning if their
-club falls below the squad minimum.
+AI clubs rebuild after the yearly retirements and before youth intake, and those that lose a player to
+a review held when a league closes rebuild that day. The user gets a warning if their club falls below
+the squad minimum.
 
 ## Youth Intake
 
-Every club, the player's included, takes new youngsters into its academy at each season's end
-(`ofm_core::youth_intake`). Without it a world only loses players: retirements outrun graduations,
+Every club, the player's included, takes new youngsters into its academy once a year, as part of the
+yearly work (`ofm_core::youth_intake`). Without it a world only loses players: retirements outrun graduations,
 the academies the generator seeds are empty within a few seasons, and the free-agent pool drains
 after them.
 
@@ -759,10 +806,10 @@ cost can be attached to it later. No money moves today.
 
 `apply_youth_intake` then takes each club's intake (`take_youth_intake`, one club at a time). The
 youngsters are drawn at 15–17 (a birth late in the year makes some 14 by the 1 July count) from
-the save's own seed (`Game::rng_for("youth-intake/<club>", date)`), so a replayed season end takes
+the save's own seed (`Game::rng_for("youth-intake/<club>", date)`), so a replayed yearly run takes
 in the same youngsters and two careers from one package do not. Each joins on a contract that
 starts that day, recorded in his history as a signing from no club, with a free shirt number. It
-runs last in the season end's squad turnover, after aging, retirements and every AI club's rebuild,
+runs after every other change to the squads, after aging, retirements and every AI club's rebuild,
 so the rebuild cannot promote a youngster on the day he joins.
 
 **The board decides what a recruit is paid**, by the one wage rule every contract a club offers goes

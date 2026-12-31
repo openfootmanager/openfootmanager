@@ -392,6 +392,56 @@ fn a_cup_with_no_archived_edition_and_no_winner_sends_nobody() {
     assert!(!berth_qualified_entrants(&with_berth, europe).contains(&"es-f".to_string()));
 }
 
+/// Given a country whose league and cup have both been settled and renewed for a season that has
+///       not kicked off
+/// When a season end abroad works out the continental field
+/// Then it is that of the finished season: the top four of its final table and its cup winner.
+#[test]
+fn a_country_already_renewed_sends_the_clubs_of_the_season_it_finished() {
+    for berth in [false, true] {
+        let mut game = europe_game_with_a_renewed_cup(berth);
+        let final_table = ["es-b", "es-c", "es-d", "es-e", "es-a", "es-f"];
+        let league = &mut game.competitions[0];
+        if berth {
+            league.berths = vec![Berth {
+                target: "europe-cup".to_string(),
+                rule: BerthRule::PositionRange { from: 1, to: 4 },
+                fallback_to: None,
+            }];
+        }
+        game.edition_archive
+            .push(domain::edition_archive::CompletedEdition {
+                competition_id: "es-1".to_string(),
+                season: league.season,
+                completed_on: "2026-05-15".to_string(),
+                champion_id: "es-b".to_string(),
+                participant_ids: league.participant_ids.clone(),
+                standings: first_division("es-1", "ES", "europe", &final_table).standings,
+                groups: vec![],
+                knockout_rounds: vec![],
+                fixtures: vec![],
+            });
+        league.season += 1;
+        for row in &mut league.standings {
+            *row = StandingEntry::new(row.team_id.clone());
+        }
+        let europe = &game.competitions[2];
+
+        let mut field = if berth {
+            berth_qualified_entrants(&game, europe)
+        } else {
+            continental_qualified_entrants(&game, europe)
+        };
+
+        field.sort();
+        assert_eq!(
+            field,
+            ["es-b", "es-c", "es-d", "es-e", "es-f"],
+            "berth {berth}"
+        );
+    }
+}
+
 /// Multi-tier qualification: a club lands in only its most prestigious target,
 /// so a cup winner who'd otherwise be a Europa club via league position is
 /// promoted to the Champions Cup and dropped from Europa.
