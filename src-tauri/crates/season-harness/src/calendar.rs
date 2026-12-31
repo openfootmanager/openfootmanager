@@ -59,10 +59,13 @@ pub fn reloaded(game: &Game) -> Game {
     loaded.cash_journal = game.cash_journal.clone();
     loaded.last_season_rollover_journal_len = game.last_season_rollover_journal_len;
     loaded.world_year = game.world_year.clone();
-    // The save keeps stints, including an outstanding retirement review, outside player JSON.
+    // The save keeps these outside player JSON: his stints, with an outstanding retirement review,
+    // whether he is protected from leaving, and the day he waits from.
     for (player, original) in loaded.players.iter_mut().zip(&game.players) {
         assert_eq!(player.id, original.id);
         player.season_stints.clone_from(&original.season_stints);
+        player.protected_from_leaving = original.protected_from_leaving;
+        player.free_since.clone_from(&original.free_since);
     }
     loaded
 }

@@ -256,6 +256,8 @@ fn repair_legacy_roster_and_managers(game: &mut Game) -> bool {
     if ofm_core::retirees::archive_legacy_retirees(game) > 0 {
         needs_resave = true;
     }
+    // Before the squads are repaired, which signs free agents.
+    needs_resave |= ofm_core::without_a_club::note_who_is_free(game);
     // Before any path below that appoints a manager, so the managers already in post are
     // adopted with their real start dates and not the day of this load.
     if ofm_core::board_state::adopt(game) {
@@ -4313,6 +4315,128 @@ mod tests {
         assert_eq!(loaded.board, game.board);
     }
 
+    /// Takes a save's file back to the version before `migration`, wherever that sits now: a later
+    /// one must not make a test claim a layout its file does not have. Every table and column added
+    /// since is dropped, and every table removed since is put back empty.
+    fn take_back_to_before(save: &rusqlite::Connection, migration: &str) {
+        let version = crate::migrations::MIGRATIONS
+            .iter()
+            .position(|(name, _)| *name == migration)
+            .expect("the migration is registered");
+        let before = crate::migrations::expected_layout(version).unwrap();
+        let latest =
+            crate::migrations::expected_layout(crate::migrations::MIGRATION_COUNT).unwrap();
+        for (table, columns) in &latest {
+            let Some(kept) = before.get(table) else {
+                save.execute(&format!(r#"DROP TABLE "{table}""#), [])
+                    .unwrap();
+                continue;
+            };
+            for column in columns {
+                if !kept.contains(column) {
+                    save.execute(
+                        &format!(r#"ALTER TABLE "{table}" DROP COLUMN "{column}""#),
+                        [],
+                    )
+                    .unwrap();
+                }
+            }
+        }
+        let mut reference = rusqlite::Connection::open_in_memory().unwrap();
+        crate::migrations::all_migrations()
+            .to_version(&mut reference, version)
+            .unwrap();
+        for table in before.keys().filter(|table| !latest.contains_key(*table)) {
+            let sql: String = reference
+                .query_row(
+                    "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?1",
+                    [table],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            save.execute(&sql, []).unwrap();
+        }
+        assert_eq!(crate::migrations::layout_of(save).unwrap(), before);
+        save.pragma_update(None, "user_version", version as i64)
+            .unwrap();
+    }
+
+    /// A pre-SQLite `saves.db` in `folder` holding `game`, as a legacy save held one.
+    fn write_pre_sqlite_save(folder: &std::path::Path, game: &Game) {
+        let conn = rusqlite::Connection::open(folder.join("saves.db")).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE saves (
+                id              TEXT PRIMARY KEY,
+                name            TEXT NOT NULL,
+                manager_name    TEXT NOT NULL,
+                game_data       TEXT NOT NULL,
+                created_at      TEXT NOT NULL DEFAULT (datetime('now')),
+                last_played_at  TEXT NOT NULL DEFAULT (datetime('now'))
+            );",
+        )
+        .unwrap();
+        let json = ofm_core::wire::truthful_value(game).unwrap().to_string();
+        conn.execute(
+            "INSERT INTO saves (id, name, manager_name, game_data) VALUES ('old', 'Old', 'M', ?1)",
+            [json],
+        )
+        .unwrap();
+    }
+
+    /// Given a v074 save and a save from before SQLite, their players unmarked, one without a club
+    /// When each is loaded, and the academies then take in recruits
+    /// Then every player of the save is marked, the free agent waits from the day of loading, and
+    ///      no recruit is marked
+    #[test]
+    fn everyone_in_an_older_save_is_marked() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves = dir.path().join("saves");
+        let mut game = sample_game_with_side_specific_starting_xi(false);
+        let mut agent = make_lineup_player("free", Position::Striker, Footedness::Right);
+        agent.team_id = None;
+        game.players.push(agent);
+        let from_v074 = SaveManager::init(&saves)
+            .unwrap()
+            .create_save(&game, "Before the marks")
+            .unwrap();
+        {
+            let old = rusqlite::Connection::open(saves.join(format!("{from_v074}.db"))).unwrap();
+            take_back_to_before(&old, "v075_player_leaving.sql");
+        }
+        write_pre_sqlite_save(dir.path(), &game);
+        let mut manager = SaveManager::init(&saves).unwrap();
+        let migrated =
+            crate::legacy_migration::migrate_legacy_saves(dir.path(), &mut manager).unwrap();
+        let [
+            crate::legacy_migration::LegacyMigrationResult::Success {
+                new_id: pre_sqlite, ..
+            },
+        ] = migrated.as_slice()
+        else {
+            panic!("the save from before SQLite was not migrated: {migrated:?}");
+        };
+
+        for id in [&from_v074, pre_sqlite] {
+            let mut loaded = manager.load_game(id).unwrap();
+            let known: Vec<String> = loaded.players.iter().map(|p| p.id.clone()).collect();
+            assert_eq!(known.len(), game.players.len());
+            assert!(loaded.players.iter().all(|p| p.protected_from_leaving));
+            let free = loaded.players.iter().find(|p| p.id == "free").unwrap();
+            assert_eq!(free.without_a_club_since(), Some("2026-07-01"));
+
+            let today = loaded.clock.current_date.date_naive();
+            ofm_core::youth_intake::apply_youth_intake(&mut loaded, today, 2026);
+
+            let recruits: Vec<_> = loaded
+                .players
+                .iter()
+                .filter(|p| !known.contains(&p.id))
+                .collect();
+            assert!(!recruits.is_empty());
+            assert!(recruits.iter().all(|p| !p.protected_from_leaving));
+        }
+    }
+
     /// Given a save written by the build before the board existed: its game_meta has no
     /// board_json column and the database is at the previous migration, and its user is in
     /// charge of a club since 1 July 2026
@@ -4343,50 +4467,7 @@ mod tests {
         SaveManager::init(&saves).unwrap().load_game(&id).unwrap();
         {
             let old = rusqlite::Connection::open(saves.join(format!("{id}.db"))).unwrap();
-            // The version before the board migration, wherever it sits now: a migration added
-            // after it (the competition logo) must not make this fixture claim a layout it does
-            // not have. Every table and column such a migration adds is dropped, and every table it
-            // removes is put back empty, so the file's tables match the version it is given.
-            let version_before_the_board = crate::migrations::MIGRATIONS
-                .iter()
-                .position(|(name, _)| *name == "v069_board_state.sql")
-                .expect("the board migration is registered");
-            let before = crate::migrations::expected_layout(version_before_the_board).unwrap();
-            let latest =
-                crate::migrations::expected_layout(crate::migrations::MIGRATION_COUNT).unwrap();
-            for (table, columns) in &latest {
-                let Some(kept) = before.get(table) else {
-                    old.execute(&format!(r#"DROP TABLE "{table}""#), [])
-                        .unwrap();
-                    continue;
-                };
-                for column in columns {
-                    if !kept.contains(column) {
-                        old.execute(
-                            &format!(r#"ALTER TABLE "{table}" DROP COLUMN "{column}""#),
-                            [],
-                        )
-                        .unwrap();
-                    }
-                }
-            }
-            let mut reference = rusqlite::Connection::open_in_memory().unwrap();
-            crate::migrations::all_migrations()
-                .to_version(&mut reference, version_before_the_board)
-                .unwrap();
-            for table in before.keys().filter(|table| !latest.contains_key(*table)) {
-                let sql: String = reference
-                    .query_row(
-                        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?1",
-                        [table],
-                        |row| row.get(0),
-                    )
-                    .unwrap();
-                old.execute(&sql, []).unwrap();
-            }
-            assert_eq!(crate::migrations::layout_of(&old).unwrap(), before);
-            old.pragma_update(None, "user_version", version_before_the_board as i64)
-                .unwrap();
+            take_back_to_before(&old, "v069_board_state.sql");
         }
 
         let loaded = SaveManager::init(&saves).unwrap().load_game(&id).unwrap();

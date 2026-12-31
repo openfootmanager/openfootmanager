@@ -77,8 +77,9 @@ pub fn upsert_player(conn: &Connection, p: &Player) -> Result<(), String> {
           transfer_listed, loan_listed, transfer_offers, alternate_positions,
           natural_position, training_focus, morale_core, footedness, weak_foot, fitness, squad_role,
           ovr, potential, media_json, jersey_number, loan_offers, active_loan, movement_history,
-          contract_start, league_stats_by_competition, season_stints, authored_value)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36, ?37, ?38, ?39, ?40, ?41, ?42)
+          contract_start, league_stats_by_competition, season_stints, authored_value,
+          protected_from_leaving, free_since)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36, ?37, ?38, ?39, ?40, ?41, ?42, ?43, ?44)
          ON CONFLICT(id) DO UPDATE SET
            match_name = excluded.match_name,
            full_name = excluded.full_name,
@@ -120,7 +121,9 @@ pub fn upsert_player(conn: &Connection, p: &Player) -> Result<(), String> {
            movement_history = excluded.movement_history,
            league_stats_by_competition = excluded.league_stats_by_competition,
            season_stints = excluded.season_stints,
-           authored_value = excluded.authored_value",
+           authored_value = excluded.authored_value,
+           protected_from_leaving = excluded.protected_from_leaving,
+           free_since = excluded.free_since",
     )
     .map_err(write_failed)?
     .execute(params![
@@ -166,6 +169,8 @@ pub fn upsert_player(conn: &Connection, p: &Player) -> Result<(), String> {
             league_stats_by_competition_json,
             season_stints_json,
             authored_value_json,
+            p.protected_from_leaving as i32,
+            p.free_since,
         ])
     .map_err(write_failed)?;
     Ok(())
@@ -292,7 +297,8 @@ pub fn load_all_players(conn: &Connection) -> Result<Vec<Player>, String> {
                     COALESCE(loan_offers, '[]'), active_loan,
                     COALESCE(movement_history, '[]'),
                     contract_start, COALESCE(league_stats_by_competition, '{}'),
-                    COALESCE(season_stints, '{}'), authored_value
+                    COALESCE(season_stints, '{}'), authored_value,
+                    protected_from_leaving, free_since
              FROM players",
         )
         .map_err(|_| GAME_PERSISTENCE_LOAD_ERROR.to_string())?;
@@ -321,7 +327,8 @@ pub fn load_players_by_team(conn: &Connection, team_id: &str) -> Result<Vec<Play
                     COALESCE(loan_offers, '[]'), active_loan,
                     COALESCE(movement_history, '[]'),
                     contract_start, COALESCE(league_stats_by_competition, '{}'),
-                    COALESCE(season_stints, '{}'), authored_value
+                    COALESCE(season_stints, '{}'), authored_value,
+                    protected_from_leaving, free_since
              FROM players WHERE team_id = ?1",
         )
         .map_err(|_| GAME_PERSISTENCE_LOAD_ERROR.to_string())?;
@@ -351,6 +358,7 @@ fn row_to_player(conn: &Connection, row: &rusqlite::Row) -> rusqlite::Result<Pla
     let league_stats_by_competition_json: String = row.get(39)?;
     let season_stints_json: String = row.get(40)?;
     let authored_value_json: Option<String> = row.get(41)?;
+    let protected_from_leaving: i32 = row.get(42)?;
     let stats: domain::player::PlayerSeasonStats =
         json_column::read(conn, cell("stats"), &stats_json);
     let career_json: String = row.get(19)?;
@@ -464,6 +472,8 @@ fn row_to_player(conn: &Connection, row: &rusqlite::Row) -> rusqlite::Result<Pla
         ),
         career: json_column::read(conn, cell("career"), &career_json),
         season_stints: json_column::read(conn, cell("season_stints"), &season_stints_json),
+        protected_from_leaving: protected_from_leaving != 0,
+        free_since: row.get(43)?,
         // The contract columns are read only as a legacy input: they describe a contract
         // for a save from before the ledger, and are ignored once the entries hold one.
         movement_history: domain::contract_ledger::MovementLedger::restore(
@@ -1389,6 +1399,68 @@ mod tests {
             stored.season_stints,
             domain::career_stints::SeasonStints::default()
         );
+    }
+
+    /// Given a marked player and an unmarked one, both saved
+    /// When the players table is read, and one of them is saved again the other way round
+    /// Then each row says who is marked, and so do both queries that load players
+    #[test]
+    fn the_mark_survives_a_save() {
+        let db = test_db();
+        let mut authored = sample_player("p-authored", Some("team-a"));
+        authored.protected_from_leaving = true;
+        let mut generated = sample_player("p-generated", Some("team-a"));
+        generated.protected_from_leaving = false;
+        let marks = |conn: &Connection| {
+            let rows: Vec<(String, i64)> = conn
+                .prepare("SELECT id, protected_from_leaving FROM players ORDER BY id")
+                .unwrap()
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+                .unwrap()
+                .map(Result::unwrap)
+                .collect();
+            for loaded in [
+                load_all_players(conn).unwrap(),
+                load_players_by_team(conn, "team-a").unwrap(),
+            ] {
+                for (id, mark) in &rows {
+                    let player = loaded.iter().find(|player| player.id == *id).unwrap();
+                    assert_eq!(player.protected_from_leaving, *mark == 1, "{id}");
+                }
+            }
+            rows.into_iter().map(|(_, mark)| mark).collect::<Vec<_>>()
+        };
+
+        upsert_players(db.conn(), &[&authored, &generated]).unwrap();
+        assert_eq!(marks(db.conn()), [1, 0]);
+
+        authored.protected_from_leaving = false;
+        upsert_player(db.conn(), &authored).unwrap();
+        assert_eq!(marks(db.conn()), [0, 0]);
+    }
+
+    /// Given a free agent who never had a club, waiting since 1 July 2026
+    /// When he is saved, and saved again with the day taken away
+    /// Then the row holds the day, and then none
+    #[test]
+    fn the_day_a_free_agent_waits_from_survives_sqlite() {
+        let db = test_db();
+        let mut agent = sample_player("p-free", None);
+        agent.free_since = Some("2026-07-01".to_string());
+        let stored = |conn: &Connection| -> Option<String> {
+            let row: Option<String> = conn
+                .query_row("SELECT free_since FROM players", [], |row| row.get(0))
+                .unwrap();
+            assert_eq!(load_all_players(conn).unwrap()[0].free_since, row);
+            row
+        };
+
+        upsert_player(db.conn(), &agent).unwrap();
+        assert_eq!(stored(db.conn()).as_deref(), Some("2026-07-01"));
+
+        agent.free_since = None;
+        upsert_player(db.conn(), &agent).unwrap();
+        assert_eq!(stored(db.conn()), None);
     }
 
     /// The authored value the players table holds for `id`, read from the row by both queries that

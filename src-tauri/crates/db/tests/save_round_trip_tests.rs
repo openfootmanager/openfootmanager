@@ -297,8 +297,8 @@ fn settled_as_a_load_settles_it(game: &Game) -> (Game, LoadRepairs) {
 }
 
 /// Everything the save keeps, as one value for each part: the game (its `#[serde(skip)]` fields
-/// are not in its JSON), the private archives and season stints, and the stats.
-fn parts(game: &Game, stats: &StatsState) -> [(&'static str, Value); 8] {
+/// are not in its JSON), the private archives and player fields, and the stats.
+fn parts(game: &Game, stats: &StatsState) -> [(&'static str, Value); 9] {
     [
         // The truthful form: the game's own JSON is a reader's copy with every potential at 0,
         // so a potential lost on reload would compare 0 with 0 and pass.
@@ -329,6 +329,16 @@ fn parts(game: &Game, stats: &StatsState) -> [(&'static str, Value); 8] {
                 game.players
                     .iter()
                     .map(|p| (&p.id, &p.season_stints))
+                    .collect::<std::collections::BTreeMap<_, _>>(),
+            )
+            .unwrap(),
+        ),
+        (
+            "leaving",
+            serde_json::to_value(
+                game.players
+                    .iter()
+                    .map(|p| (&p.id, (p.protected_from_leaving, &p.free_since)))
                     .collect::<std::collections::BTreeMap<_, _>>(),
             )
             .unwrap(),

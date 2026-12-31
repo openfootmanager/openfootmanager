@@ -19,7 +19,7 @@ pub const MIGRATION_COUNT: usize = MIGRATIONS.len();
 /// **Lowering this is almost always wrong.** A save written by a release with N migrations
 /// reports `user_version = N` and expects every column those migrations added; a build with
 /// fewer can neither open it nor recreate it.
-const EXPECTED_MIGRATION_COUNT: usize = 74;
+const EXPECTED_MIGRATION_COUNT: usize = 75;
 
 // Compile-time rather than a test: adding or removing a migration should fail the build, not
 // merely turn a suite red.
@@ -242,6 +242,12 @@ pub(crate) const MIGRATIONS: &[(&str, &str)] = &[
     (
         "v074_world_year.sql",
         include_str!("sql/v074_world_year.sql"),
+    ),
+    // V75: Who may never leave the game for being unwanted, and how long a player who never had a
+    // club has been without one (#1813)
+    (
+        "v075_player_leaving.sql",
+        include_str!("sql/v075_player_leaving.sql"),
     ),
 ];
 
@@ -923,6 +929,44 @@ mod tests {
         }
     }
 
+    /// Given a v074 save with a player in it
+    /// When the save is migrated to v075 twice
+    /// Then he is marked by the column alone, with no day he waits from
+    #[test]
+    fn player_leaving_v075_marks_everyone_in_a_v074_save() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        Migrations::new(
+            MIGRATIONS
+                .iter()
+                .take(74)
+                .map(|(_, sql)| M::up(sql))
+                .collect(),
+        )
+        .to_latest(&mut conn)
+        .unwrap();
+        conn.execute(
+            "INSERT INTO players (id, match_name, full_name, date_of_birth, nationality, position, attributes) VALUES ('p', 'P', 'P', '2000-01-01', 'GB', 'Striker', '{}')",
+            [],
+        )
+        .unwrap();
+        assert!(
+            conn.prepare("SELECT protected_from_leaving FROM players")
+                .is_err()
+        );
+
+        for _ in 0..2 {
+            all_migrations().to_latest(&mut conn).unwrap();
+            let row: (i64, Option<String>) = conn
+                .query_row(
+                    "SELECT protected_from_leaving, free_since FROM players",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .expect("v075 must add the columns to a real v074 save");
+            assert_eq!(row, (1, None));
+        }
+    }
+
     /// Given a v073 save with a career row
     /// When the save is migrated to v074 twice
     /// Then its yearly record is empty, to be worked out on load, and the rest of the row is kept
@@ -1401,6 +1445,7 @@ mod tests {
     ("v072_rollover_journal_len.sql", 0xb151b056dacfe23d),
     ("v073_player_authored_value.sql", 0x22a50489161e5e75),
     ("v074_world_year.sql", 0x058a7e547e6c3052),
+    ("v075_player_leaving.sql", 0xa72ca4adeef6804e),
     ];
 
     /// Given the migrations already shipped

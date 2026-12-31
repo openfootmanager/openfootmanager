@@ -529,19 +529,17 @@ fn draw_world_cup_groups(
 /// Top up thin national pools with generated free agents and (re)build the
 /// national-team squads for every nation in the field.
 fn prepare_national_squads(game: &mut Game, field: &[String]) {
-    let current_year = game.clock.today().year() as u32;
+    let today = game.clock.today();
+    let current_year = today.year() as u32;
     let pools = national_pools(game);
     let mut rng = game.rng_today("national-pool");
     for code in field {
         let have = pools.get(code).map(|ovrs| ovrs.len()).unwrap_or(0);
         for slot in have..TOPPED_UP_POOL {
-            game.players
-                .push(crate::generator::generate_national_team_player(
-                    code,
-                    slot,
-                    current_year,
-                    &mut rng,
-                ));
+            let mut agent =
+                crate::generator::generate_national_team_player(code, slot, current_year, &mut rng);
+            agent.note_without_a_club(&today.to_iso());
+            game.players.push(agent);
         }
     }
 

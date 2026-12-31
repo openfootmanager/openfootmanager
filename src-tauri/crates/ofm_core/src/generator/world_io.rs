@@ -246,6 +246,13 @@ fn has_world_shape(value: &serde_json::Value) -> bool {
     })
 }
 
+/// A world file does not say which of its players an author made, so all of them are taken for one.
+fn protect_everyone(players: &mut [domain::player::Player]) {
+    for player in players {
+        player.protected_from_leaving = true;
+    }
+}
+
 /// Parse a JSON string into a `WorldData`.
 pub fn load_world_from_json(json: &str) -> Result<WorldData, String> {
     let mut value: serde_json::Value =
@@ -255,8 +262,9 @@ pub fn load_world_from_json(json: &str) -> Result<WorldData, String> {
     }
     crate::league_stats_compat::upgrade_world_json(&mut value)
         .map_err(|_| WORLD_PARSE_FAILED_ERROR.to_string())?;
-    let world: WorldData =
+    let mut world: WorldData =
         serde_json::from_value(value).map_err(|_| WORLD_PARSE_FAILED_ERROR.to_string())?;
+    protect_everyone(&mut world.players);
     let world = normalize_world(world);
     validate_embedded_definitions(&world, super::ReputationBasis::Stored)?;
     Ok(world)
@@ -344,8 +352,9 @@ fn load_world_from_manifest_path(
         read_json_file(&manifest_shard_path(path, &manifest.shards.competitions))?;
     crate::league_stats_compat::upgrade_players_json(&mut players, &competitions)
         .map_err(|_| WORLD_PARSE_FAILED_ERROR.to_string())?;
-    let players =
+    let mut players: Vec<domain::player::Player> =
         serde_json::from_value(players).map_err(|_| WORLD_PARSE_FAILED_ERROR.to_string())?;
+    protect_everyone(&mut players);
     let national_teams =
         read_json_file(&manifest_shard_path(path, &manifest.shards.national_teams))?;
     let news = read_json_file(&manifest_shard_path(path, &manifest.shards.news))?;
@@ -1109,6 +1118,72 @@ mod tests {
         let result = load_world_from_path(&dir.path().join("nothing-here.json"));
 
         assert_eq!(result.unwrap_err(), WORLD_READ_FILE_FAILED_ERROR);
+    }
+
+    /// Given a world whose first player is marked, and has waited for a club since July
+    /// When the world is exported, as one JSON and as shards, and its game is sent to the screens
+    /// Then no copy names either fact
+    #[test]
+    fn the_mark_reaches_no_export_and_no_screen() {
+        let mut player = crate::test_support::rated_player(
+            "authored",
+            "user",
+            domain::player::Position::Forward,
+            66,
+        );
+        player.protected_from_leaving = true;
+        player.free_since = Some("2026-07-01".to_string());
+        let game = crate::test_support::game_with_user_at_user(
+            vec![crate::test_support::club_in_442("user")],
+            vec![player.clone()],
+        );
+        let world = WorldData {
+            players: vec![player],
+            ..Default::default()
+        };
+        let dir = TempWorldDir::new();
+        let manifest = dir.path().join("world.json");
+        export_world_package(&world, &manifest).expect("the world is written");
+        let shard = fs::read_to_string(dir.path().join("world.shards/players.json"))
+            .expect("the players are there");
+        assert!(shard.contains("authored"));
+
+        for written in [
+            export_world_to_json(&world).expect("the world is written"),
+            shard,
+            serde_json::to_string(&game).expect("the game is sent"),
+        ] {
+            assert!(!written.contains("protected_from_leaving"));
+            assert!(!written.contains("free_since"));
+        }
+    }
+
+    /// Given a world exported as one JSON and as shards, its players unmarked
+    /// When each is loaded, as a career does that starts from a world file
+    /// Then every player is marked: the file cannot say which of them an author made
+    #[test]
+    fn everyone_in_a_world_file_is_marked() {
+        let world = WorldData {
+            players: vec![crate::test_support::rated_player(
+                "someone",
+                "user",
+                domain::player::Position::Forward,
+                66,
+            )],
+            ..Default::default()
+        };
+        let dir = TempWorldDir::new();
+        let manifest = dir.path().join("world.json");
+        export_world_package(&world, &manifest).expect("the world is written");
+        let json = export_world_to_json(&world).expect("the world is written");
+
+        for loaded in [
+            load_world_from_json(&json).expect("the JSON loads"),
+            load_world_from_path(&manifest).expect("the shards load"),
+        ] {
+            assert_eq!(loaded.players.len(), 1);
+            assert!(loaded.players[0].protected_from_leaving);
+        }
     }
 
     fn world_with_archives() -> WorldData {

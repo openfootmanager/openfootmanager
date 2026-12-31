@@ -90,6 +90,10 @@ fn align_clock_to_club_season(game: &mut Game, team_id: &str) {
         game.clock.start_date = actual_start.into();
         rebuild_competitions_for_management_date(game, actual_start.into());
         game.national_teams.clear();
+        // Noted on the date the world was built on, which is after the one the career opens on.
+        for player in &mut game.players {
+            player.free_since = None;
+        }
         ensure_multi_competition_foundations(game);
         // Stints opened on the date the world was built on would start after the career opens.
         crate::board_state::reconcile_open_stints(game);
@@ -180,6 +184,7 @@ pub fn begin_career_with_progress(
     date_opening_contracts(game, Some(team_id));
     let opening = game.clock.current_date;
     pay_gates_from_the_opening(game);
+    crate::without_a_club::note_who_is_free(game);
 
     let (regions, competitions) =
         resolve_simulation_scope(game, team_id, scope.regions, scope.competitions)?;
@@ -220,6 +225,7 @@ pub fn begin_career_with_progress(
 pub fn resume_career(game: &mut Game, stats_state: StatsState) -> StatsState {
     date_opening_contracts(game, None);
     pay_gates_from_the_opening(game);
+    crate::without_a_club::note_who_is_free(game);
     crate::ai_hiring::seed_ai_managers(game);
     let stats_state = play_missed_days(game, stats_state, Mode::MatchesOnly, &mut |_| {});
     settle_opening_values(game);
