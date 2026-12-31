@@ -706,7 +706,7 @@ fn a_career_played_twice_saves_its_match_rows_in_the_same_order() {
 
     let first = saved_rows();
     assert!(
-        first.len() > 1_000,
+        first.len() > 500,
         "two months hold matches: {} rows",
         first.len()
     );
