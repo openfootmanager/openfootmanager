@@ -152,30 +152,15 @@ pub fn clear_old_messages_internal(
 ) -> Result<Vec<InboxMessage>, String> {
     log::debug!("[cmd] clear_old_messages");
     state.update_game_for(career, |game| {
-        let current_date = game.clock.current_date.format("%Y-%m-%d").to_string();
-        // Keep only: unread messages, messages with unresolved actions, and messages from recent 14 days
+        let today = game.clock.today();
         game.messages.retain(|m| {
-            if !m.read {
+            if !m.read || m.actions.iter().any(|a| !a.resolved) {
                 return true;
             }
-            if m.actions.iter().any(|a| !a.resolved) {
-                return true;
-            }
-            // Keep recent messages (within 14 days).
-            //
-            // Compare on the day prefix: message dates come in two shapes, a
-            // bare `YYYY-MM-DD` and an RFC3339 timestamp. `parse_from_str`
-            // with "%Y-%m-%d" errors on the trailing time, so parsing the
-            // whole string sent every timestamped message — match reports,
-            // pre-match previews, fitness warnings, the weekly digest — to
-            // the `false` branch and purged it however recent it was.
+            // Timestamped mail ages from its written day, even if the UTC day differs.
             let message_day = ofm_core::slices::news::article_day(&m.date);
-            if let Ok(msg_date) = chrono::NaiveDate::parse_from_str(message_day, "%Y-%m-%d") {
-                if let Ok(cur_date) = chrono::NaiveDate::parse_from_str(&current_date, "%Y-%m-%d") {
-                    return (cur_date - msg_date).num_days() <= 14;
-                }
-            }
-            false
+            domain::date::Day::parse_lenient(message_day)
+                .is_some_and(|sent| today.days_since(sent) <= 14)
         });
         ofm_core::wire::messages_for_readers(&game.messages)
     })
@@ -205,7 +190,7 @@ fn validate_reply(
     option_id: Option<&str>,
 ) -> Result<(), String> {
     // A guessed ID must give the same answer for future mail as for missing mail.
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let action = game
         .messages
         .iter()
@@ -332,7 +317,7 @@ pub(crate) mod tests {
         get_archived_messages_internal, mark_all_messages_read_internal,
         mark_message_read_internal, resolve_message_action_internal,
     };
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::manager::Manager;
     use domain::message::{ActionOption, ActionType, InboxMessage, MessageAction};
     use domain::player::{Player, PlayerAttributes, Position};
@@ -416,7 +401,7 @@ pub(crate) mod tests {
     }
 
     fn make_game() -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 8, 20, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2026, 8, 20).unwrap().noon());
         let mut manager = Manager::new(
             "manager-1".to_string(),
             "Test".to_string(),
@@ -525,6 +510,61 @@ pub(crate) mod tests {
             !action.resolved,
             "an action on a message the player cannot see must not resolve"
         );
+    }
+
+    /// Given read mail on either side of the cutoff, when cleared, then day fourteen still counts.
+    #[test]
+    fn clearing_mail_keeps_an_unpadded_day_exactly_two_weeks_ago() {
+        let state = StateManager::new();
+        let mut game = make_game();
+        game.messages = vec![
+            read_message("expired", "2026-8-5"),
+            read_message("edge", "2026-8-6"),
+        ];
+        state.set_game(game);
+
+        clear_old_messages_internal(&state, Career::Active).unwrap();
+        let saved = state.get_game(|game| game.messages.clone()).unwrap();
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0].date, "2026-8-6");
+    }
+
+    /// Given mail just after midnight on the cutoff day, when cleared, then the written date counts.
+    #[test]
+    fn clearing_mail_uses_the_written_day_even_when_utc_is_a_day_earlier() {
+        let state = StateManager::new();
+        let mut game = make_game();
+        let date = "2026-08-06T00:15:00+02:00";
+        game.messages = vec![read_message("edge", date)];
+        state.set_game(game);
+
+        let kept = clear_old_messages_internal(&state, Career::Active).unwrap();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].date, date);
+    }
+
+    /// Given read mail dated ahead of the clock, when cleared, then it is kept.
+    #[test]
+    fn clearing_mail_keeps_future_messages() {
+        let state = StateManager::new();
+        let mut game = make_game();
+        game.messages = vec![read_message("future", "2026-10-21")];
+        state.set_game(game);
+        let kept = clear_old_messages_internal(&state, Career::Active).unwrap();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].id, "future");
+    }
+
+    /// Given resolved mail with an impossible day, when cleared, then it has no recent date.
+    #[test]
+    fn clearing_mail_discards_a_read_message_with_an_impossible_date() {
+        let state = StateManager::new();
+        let mut game = make_game();
+        game.messages = vec![read_message("bad", "2026-08-32")];
+        state.set_game(game);
+        assert!(clear_old_messages_internal(&state, Career::Active)
+            .unwrap()
+            .is_empty());
     }
 
     #[test]
