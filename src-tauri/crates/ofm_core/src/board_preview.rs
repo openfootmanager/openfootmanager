@@ -61,6 +61,22 @@ pub fn job_board_preview(mut copy: Game, team_id: &str) -> Option<BoardPreview> 
     Some(preview)
 }
 
+/// Empties the news and the match events of `copy`, the bulk of a late season, which no preview
+/// reads: for a caller that asks about several clubs and hands each preview a copy of its own. A
+/// report stays where it is without its events, since the board tells by it how a score came about.
+pub fn drop_what_no_preview_reads(copy: &mut Game) {
+    copy.news = Vec::new();
+    let reports = copy
+        .competitions
+        .iter_mut()
+        .chain(&mut copy.league)
+        .flat_map(|competition| &mut competition.fixtures)
+        .filter_map(|fixture| fixture.result.as_mut()?.report.as_mut());
+    for report in reports {
+        report.events = Vec::new();
+    }
+}
+
 /// What the board of `team_id` would ask if the user began the career there. `None` once the career
 /// has begun, for a club that does not exist, when its board would set no mandate, or when the
 /// matches the career missed could still change it: a cup round among them moves a league match, or
@@ -105,8 +121,12 @@ mod tests {
     use crate::world::test_fixtures::{nation_team, unemployed_manager};
     use crate::world::{ensure_multi_competition_foundations, start_date_for_year};
     use chrono::{TimeZone, Utc};
-    use domain::league::{CompetitionScope, CompetitionType, FixtureStatus, MatchResult};
+    use domain::league::{
+        CompactMatchEvent, CompactMatchReport, CompetitionScope, CompetitionType, FixtureStatus,
+        MatchResult,
+    };
     use domain::message::{ActionType, InboxMessage, MessageAction, MessageContext};
+    use domain::news::{NewsArticle, NewsCategory};
     use domain::player::Position;
     use domain::stats::StatsState;
 
@@ -296,6 +316,55 @@ mod tests {
         );
         accept_the_offer(&mut game);
         assert_the_board_asks_what_it_showed(&preview, &game);
+    }
+
+    /// Given a season under way with match reports and news, and an offer from "b"
+    /// When its preview is read from a copy without what no preview reads
+    /// Then the copy has no news and no match events, but every report, and the preview is the same
+    #[test]
+    fn a_copy_without_news_and_match_events_gives_the_same_preview() {
+        let mut game = offered_the_job_at_b();
+        play_until(&mut game, 2026, 10, 20);
+        for result in game.competitions[0]
+            .fixtures
+            .iter_mut()
+            .filter_map(|fixture| fixture.result.as_mut())
+        {
+            result.report = Some(CompactMatchReport {
+                events: vec![CompactMatchEvent {
+                    minute: 10,
+                    event_type: "Goal".into(),
+                    side: "Home".into(),
+                    player_id: None,
+                    secondary_player_id: None,
+                }],
+                ..CompactMatchReport::default()
+            });
+        }
+        game.news.push(NewsArticle::new(
+            "news".into(),
+            String::new(),
+            String::new(),
+            String::new(),
+            "2026-10-01".into(),
+            NewsCategory::LeagueRoundup,
+        ));
+        let mut light = game.clone();
+
+        drop_what_no_preview_reads(&mut light);
+
+        assert!(light.news.is_empty());
+        let mut reports = light.competitions[0]
+            .fixtures
+            .iter()
+            .filter_map(|fixture| fixture.result.as_ref())
+            .map(|result| result.report.as_ref())
+            .peekable();
+        assert!(reports.peek().is_some());
+        assert!(reports.all(|report| report.is_some_and(|report| report.events.is_empty())));
+        let preview = job_board_preview(light, "b");
+        assert!(preview.is_some());
+        assert_eq!(preview, job_board_preview(game, "b"));
     }
 
     /// Given a manager out of work with an offer from "b"

@@ -317,8 +317,10 @@ pub fn jobs_available(ctx: Arc<McpContext>) -> Result<AvailableJobs, String> {
 }
 
 fn available_jobs_for_state(state: &StateManager) -> Result<AvailableJobs, String> {
-    let game = require_game(state)?;
-    let jobs = ofm_core::job_offers::get_available_jobs(&game)
+    let mut game = require_game(state)?;
+    let openings = ofm_core::job_offers::get_available_jobs(&game);
+    ofm_core::board_preview::drop_what_no_preview_reads(&mut game);
+    let jobs = openings
         .into_iter()
         .map(|job| JobOpening {
             board_preview: job_board_preview(&game, &job.team_id),

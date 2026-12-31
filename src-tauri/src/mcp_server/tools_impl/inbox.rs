@@ -36,8 +36,9 @@ fn inbox_for_state(
     category: Option<&str>,
     unread_only: Option<bool>,
 ) -> Result<InboxMessages, String> {
-    let game = require_game(state)?;
+    let mut game = require_game(state)?;
     let mut inbox = inbox_messages_result(&game, category, unread_only);
+    ofm_core::board_preview::drop_what_no_preview_reads(&mut game);
     add_board_previews(&game, &mut inbox);
     Ok(inbox)
 }
