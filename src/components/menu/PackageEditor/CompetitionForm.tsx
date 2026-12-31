@@ -299,7 +299,7 @@ export function CompetitionForm({
                   onClick={() => switchMode(mode)}
                   className={`flex-1 py-1.5 rounded-lg text-xs font-heading font-bold uppercase tracking-wider transition-all border ${
                     participantMode === mode
-                      ? "bg-primary-500 text-white border-primary-500"
+                      ? "bg-selected-fill text-on-brand border-selected-fill"
                       : "bg-white dark:bg-navy-700 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-navy-600"
                   }`}
                 >

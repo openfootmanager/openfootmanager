@@ -61,7 +61,7 @@ function historyDepthOptionLabel(
 
 function StepIndicator({ current }: { current: 2 | 3 }) {
   const active =
-    "flex items-center justify-center w-6 h-6 rounded-full bg-primary-500 text-white text-xs font-bold";
+    "flex items-center justify-center w-6 h-6 rounded-full bg-selected-fill text-on-brand text-xs font-bold";
   const done =
     "flex items-center justify-center w-6 h-6 rounded-full bg-positive-tint text-positive text-xs font-bold";
   const future =
