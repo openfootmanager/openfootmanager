@@ -929,7 +929,7 @@ mod tests {
     }
 
     /// Given a later domestic final, when the leagues end and then the final is played,
-    /// then settlement waits for the final, even across a rollover.
+    /// then settlement waits for the final, and so would a season end abroad in between.
     #[test]
     fn a_country_waits_for_its_cup_final() {
         let mut game = england_after_a_rollover_abroad();

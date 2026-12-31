@@ -953,9 +953,9 @@ mod tests {
     }
 
     /// Given veterans in Brazil with 3 matches before the yearly run that put their review off, and
-    ///       4 or 7 after it
+    ///       6 or 7 after it
     /// When Brazil's season ends without the yearly work and the review is held
-    /// Then more retire on 7 matches in all than on 10: the 4 of the season that ends count once.
+    /// Then more retire on 9 matches in all than on 10: the 6 of the season that ends count once.
     #[test]
     fn a_put_off_review_counts_the_season_that_ends_once() {
         let retirees = |before: u32, since: u32| {
@@ -980,15 +980,15 @@ mod tests {
             retired_veterans(&game)
         };
 
-        let (on_seven, on_ten) = (retirees(3, 4), retirees(3, 7));
+        let (on_nine, on_ten) = (retirees(3, 6), retirees(3, 7));
 
-        assert!(on_seven > on_ten, "{on_seven} on 7, {on_ten} on 10");
+        assert!(on_nine > on_ten, "{on_nine} on 9, {on_ten} on 10");
     }
 
     /// Given a season end in Brazil that did not run the yearly work, a manager back in England, and
-    ///       veterans there with 3 matches before that season end and 4 or 7 after it
+    ///       veterans there with 3 matches before that season end and 6 or 7 after it
     /// When England's season ends and runs the yearly work
-    /// Then more retire on 7 matches in all than on 10: the 4 of the season that ends count once.
+    /// Then more retire on 9 matches in all than on 10: the 6 of the season that ends count once.
     #[test]
     fn a_yearly_run_after_another_season_end_counts_the_season_that_ends_once() {
         let retirees = |before: u32, since: u32| {
@@ -1010,9 +1010,9 @@ mod tests {
             retired_veterans(&game)
         };
 
-        let (on_seven, on_ten) = (retirees(3, 4), retirees(3, 7));
+        let (on_nine, on_ten) = (retirees(3, 6), retirees(3, 7));
 
-        assert!(on_seven > on_ten, "{on_seven} on 7, {on_ten} on 10");
+        assert!(on_nine > on_ten, "{on_nine} on 9, {on_ten} on 10");
     }
 
     /// Given two leagues of no country, and a manager who moved from one to the other
