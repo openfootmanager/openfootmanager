@@ -549,10 +549,17 @@ mod tests {
             serde_json::to_value(&settled).unwrap()
         );
         assert!(league.standings.iter().all(|entry| entry.played == 1));
+        let sides: Vec<_> = repaired
+            .stats
+            .team_matches()
+            .map(|row| (row.fixture_id, row.team_id))
+            .collect();
+        assert_eq!(sides, [("missed", "club3"), ("missed", "club4")]);
+        assert!(repaired.stats.player_matches().len() >= 22);
         assert!(
             repaired
                 .stats
-                .team_matches()
+                .player_matches()
                 .all(|row| row.fixture_id == "missed")
         );
         assert!(league.fixtures[1].result.is_some());
@@ -665,6 +672,32 @@ mod tests {
         let settled = dates(&game);
         assert!(settled[1].days_since(settled[0]).abs() >= crate::calendar_booking::MIN_GAP_DAYS);
         assert_eq!(game.messages.len(), 1);
+    }
+
+    /// Given a save on 11 December with a cup's semi-final missed on the 10th, and the other one won on
+    ///       the 2nd but written as `2030-12-2` and reading as `Scheduled`
+    /// When it is repaired
+    /// Then the final is a week after the 10th and still to be played
+    #[test]
+    fn a_final_is_dated_from_the_later_semi_final_however_the_other_is_written() {
+        let clubs = ["home", "away", "club3", "club4"];
+        let mut game = game_between("2030-12-11", &clubs);
+        let mut cup = cup_between(&clubs.map(String::from), "2030-12-10");
+        cup.rules.knockout_round_gap_days = 7;
+        cup.fixtures[0].date = "2030-12-2".to_string();
+        cup.fixtures[0].result = Some(MatchResult {
+            home_goals: 1,
+            ..MatchResult::default()
+        });
+        game.competitions = vec![cup];
+
+        assert_eq!(super::repair_stranded_fixtures(&mut game).count, 2);
+
+        let cup = &game.competitions[0];
+        assert_eq!(cup.fixtures.len(), 3);
+        let the_final = &cup.fixtures[2];
+        assert_eq!(the_final.date, "2030-12-17");
+        assert_eq!(the_final.status, FixtureStatus::Scheduled);
     }
 
     /// Given a save with a league match missed on 1 December and a cup's semi-finals on the 4th, whose
