@@ -19,7 +19,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::game::Game;
 
-use domain::league::{FixtureStatus, StandingEntry};
+use domain::league::FixtureStatus;
 use domain::manager::Manager;
 use domain::player::{Player, Position as DomainPosition};
 use domain::team::{MatchRoles, PlayerRole as DomainPlayerRole};
@@ -152,14 +152,10 @@ pub struct LiveMatchSession {
     /// Id of the competition (league or cup) this fixture belongs to; the
     /// finish path uses it to apply the report to the right competition.
     pub competition_id: String,
-    /// The matchday and table of the competition *being played* — a cup, if the user is in a cup
-    /// tie. Kept for callers that describe the tie itself.
-    pub round_matchday: u32,
-    pub round_previous_standings: Vec<StandingEntry>,
     /// The matchday and table of the user's own league, as they stood before any of today's
     /// fixtures were played, for the round digest.
     ///
-    /// Two separate things, because they are two separate competitions on a cup day. The digest
+    /// Not the round of the competition being played, which on a cup day is another one. The digest
     /// describes the user's league round, so it needs that league's baseline — and it has to be
     /// captured here, at session creation, because the GUI simulates the rest of the round
     /// immediately afterwards. Reading the table at finish time instead reports every delta as
@@ -1149,8 +1145,6 @@ fn create_live_match_with(
         fixture_index,
         fixture_id: fixture.id.clone(),
         competition_id: league.id.clone(),
-        round_matchday: fixture.matchday,
-        round_previous_standings: league.standings.clone(),
         league_round_context: crate::matchday::user_league_round_context(game),
         home_team_id,
         away_team_id,
