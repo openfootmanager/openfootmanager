@@ -360,7 +360,7 @@ function CalendarView({
                 userTeamId={userTeamId}
                 groupRefs={groupRefs}
                 competitionName={competitionName}
-                dimmed
+                isPast
                 onSelectTeam={onSelectTeam}
                 buildTeamMenuItem={buildTeamMenuItem}
                 t={t}
@@ -449,7 +449,7 @@ function MatchdayGroupCard({
   userTeamId,
   groupRefs,
   competitionName,
-  dimmed = false,
+  isPast = false,
   onSelectTeam,
   buildTeamMenuItem,
   t,
@@ -458,7 +458,7 @@ function MatchdayGroupCard({
   userTeamId: string | null;
   groupRefs: React.MutableRefObject<Map<string, HTMLDivElement>>;
   competitionName: string;
-  dimmed?: boolean;
+  isPast?: boolean;
   onSelectTeam: (id: string) => void;
   buildTeamMenuItem: (label: string, teamId: string) => ContextMenuItem;
   t: ReturnType<typeof useTranslation>["t"];
@@ -473,7 +473,7 @@ function MatchdayGroupCard({
 
   return (
     <div ref={setRef} data-group-key={group.key}>
-      <Card className={dimmed ? "opacity-70" : undefined}>
+      <Card>
         <div className="rounded-t-xl border-b border-gray-100 bg-gray-50 px-5 py-3 dark:border-navy-600 dark:bg-navy-800">
           <div className="flex items-center gap-2">
             {group.is_next_user_match && (
@@ -486,7 +486,7 @@ function MatchdayGroupCard({
             </h4>
           </div>
         </div>
-        <CardBody className="p-0">
+        <CardBody className={isPast ? "rounded-b-xl bg-sunken p-0" : "p-0"}>
           <div className="divide-y divide-gray-100 dark:divide-navy-600">
             {group.fixtures.map((fixture) => {
               const isUserMatch =
