@@ -117,6 +117,13 @@ describe("TournamentsAwardCard", () => {
     expect(screen.getByText("8.60")).toBeInTheDocument();
   });
 
+  /** Given an unplayed winner, when the table opens, then neither points nor zero replace the rate. */
+  it("shows a dash for an unplayed manager in the award table", () => {
+    renderCard({ entries: [managerEntry({ win_rate: null })], unit: "win rate" });
+
+    expect(screen.getByRole("group", { name: "Bea Boss" })).toHaveTextContent("\u2014");
+  });
+
   it("reads a manager entry's win rate rather than its value", () => {
     renderCard({ entries: [managerEntry()], unit: "win rate" });
 
