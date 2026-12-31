@@ -160,7 +160,7 @@ mod tests {
     use crate::clock::GameClock;
     use crate::game::ScoutedPlayer;
     use crate::test_support::uniform_attributes;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::League;
     use domain::manager::Manager;
     use domain::team::Team;
@@ -209,7 +209,7 @@ mod tests {
             "GB".to_string(),
         );
         manager.team_id = Some(MY_CLUB.to_string());
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon());
         let mut game = Game::new(clock, manager, teams, players, vec![], vec![]);
         let division = |id: &str, clubs: &[&str]| {
             let clubs: Vec<String> = clubs.iter().map(|club| club.to_string()).collect();
