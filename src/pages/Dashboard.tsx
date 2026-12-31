@@ -1,7 +1,7 @@
 import { useSquadFitness } from "../hooks/useSquadFitness";
 import { prefetchFamiliarity, useFamiliarityRevision } from "../hooks/useFamiliarity";
 import { useClubLineup } from "../hooks/useTacticsLineupProjection";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
 import { useNavigate } from "react-router-dom";
 import { resolveBackendError } from "../utils/backendI18n";
@@ -10,7 +10,7 @@ import { useActiveCareer } from "../components/dashboard/useActiveCareer";
 import { dashboardAdvanceControls } from "../components/dashboard/dashboardAdvanceControls";
 import { type GameStateData, useGameStore } from "../store/gameStore";
 import type { BoardWarning } from "../store/generated/BoardWarning";
-import { Spinner } from "../components/ui";
+import { Button, Card, CardBody, Spinner } from "../components/ui";
 import DashboardHeader from "../components/dashboard/DashboardHeader";
 import DashboardOverlays from "../components/dashboard/DashboardOverlays";
 import FiredModal from "../components/dashboard/FiredModal";
@@ -76,6 +76,40 @@ function DashboardLoading({ label }: { label: string }) {
         </span>
       </div>
     </div>
+  );
+}
+
+function DashboardLoadError({
+  error,
+  onRetry,
+  onExit,
+}: {
+  error: unknown;
+  onRetry: () => void;
+  onExit: () => void;
+}) {
+  const { t } = useTranslation();
+  const alert = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    alert.current?.focus();
+  }, []);
+
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-page p-6">
+      <Card className="w-full max-w-lg">
+        <CardBody>
+          <p ref={alert} role="alert" tabIndex={-1} className="wrap-anywhere text-body text-danger">
+            {resolveBackendError(error) || t("errors.title")}
+          </p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <Button onClick={onRetry}>{t("errorBoundary.retry")}</Button>
+            <Button variant="outline" onClick={onExit}>
+              {t("worldEditor.home.backToMenu")}
+            </Button>
+          </div>
+        </CardBody>
+      </Card>
+    </main>
   );
 }
 
@@ -153,7 +187,7 @@ export default function Dashboard({
   const board = useDashboardBoard(gameState);
   const currentFinanceVerdict = useDashboardFinance(gameState);
 
-  const activeSaveId = useActiveCareer(hasActiveGame, setGameState, clearGame, navigate);
+  const career = useActiveCareer(hasActiveGame, setGameState, clearGame, navigate);
 
   const isUnemployed = gameState?.manager.team_id === null;
   const match = todayMatch(gameState, t);
@@ -161,7 +195,7 @@ export default function Dashboard({
   useMatchDayLog(gameState, match, settings.default_match_mode);
 
   const { activeTab } = profileNavigation;
-  const visitedOnboardingTabs = useDashboardPageVisits(gameState, activeSaveId, activeTab);
+  const visitedOnboardingTabs = useDashboardPageVisits(gameState, career.activeSaveId, activeTab);
   useClubTabRedirect(isUnemployed, activeTab, setProfileNavigation);
 
   const advance = useAdvanceTime(
@@ -196,6 +230,20 @@ export default function Dashboard({
   );
 
   if (!gameState) {
+    const { isExitingToMenu, handleExitToMenu } = careerActions.confirmations;
+    if (isExitingToMenu) return <DashboardLoading label={t("exitConfirm.savingMessage")} />;
+    if (career.loadFailure) {
+      return (
+        <DashboardLoadError
+          error={saveError ?? career.loadFailure.reason}
+          onRetry={() => {
+            setSaveError(null);
+            void career.retry();
+          }}
+          onExit={handleExitToMenu}
+        />
+      );
+    }
     return <DashboardLoading label={t("dashboard.loading")} />;
   }
 

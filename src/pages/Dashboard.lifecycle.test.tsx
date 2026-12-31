@@ -145,12 +145,74 @@ it("returns to the menu without asking for an inactive game", async () => {
   expect(useGameStore.getState().gameState).toBeNull();
 });
 
+async function openUnreadableCareer() {
+  useGameStore.setState({ gameState: null, sessionState: null, isDirty: false });
+  answers.get_active_game = () => Promise.reject("be.error.noActiveGameSession");
+  await openDashboard();
+}
+
+/** Given no snapshot, when the first read fails, then focus lands on the translated alert. */
+it("announces the first load failure and offers both ways out", async () => {
+  await openUnreadableCareer();
+  const alert = screen.getByRole("alert");
+  expect(alert).toHaveTextContent("No active game session");
+  expect(alert).toHaveFocus();
+  expect(button("Try again")).toBeEnabled();
+  expect(button("Back to main menu")).toBeEnabled();
+  expect(navigate).not.toHaveBeenCalled();
+});
+
+/** Given a failed load, when the retry fails differently, then its reason replaces the first. */
+it("shows the new error after a failed retry", async () => {
+  await openUnreadableCareer();
+  answers.get_active_game = () => Promise.reject(new Error("storage offline"));
+  fireEvent.click(button("Try again"));
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("storage offline");
+  expect(alert).not.toHaveTextContent("No active game session");
+  expect(alert).toHaveFocus();
+});
+
+/** Given a failed load, when the retry succeeds, then the dashboard replaces the alert. */
+it("opens the career on retry", async () => {
+  await openUnreadableCareer();
+  answers.get_active_game = () => game;
+  fireEvent.click(button("Try again"));
+  expect(await screen.findByRole("heading", { name: "Home" })).toBeVisible();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+/** Given a failed load, when leaving, then the backend closes the game before the menu opens. */
+it("closes the unreadable career before returning to the menu", async () => {
+  const exit = pending<void>();
+  answers.exit_to_menu = () => exit.promise;
+  await openUnreadableCareer();
+  fireEvent.click(button("Back to main menu"));
+  expect(invoke).toHaveBeenCalledWith("exit_to_menu");
+  expect(navigate).not.toHaveBeenCalled();
+  expect(useGameStore.getState().hasActiveGame).toBe(true);
+  await act(async () => exit.resolve());
+  expect(useGameStore.getState().hasActiveGame).toBe(false);
+  expect(useGameStore.getState().managerName).toBeNull();
+  expect(navigate).toHaveBeenCalledWith("/");
+});
+
+/** Given an unreadable career, when exit fails, then the reason and recovery actions remain. */
+it("keeps the recovery screen open if the career cannot close", async () => {
+  answers.exit_to_menu = () => Promise.reject(new Error("disk full"));
+  await openUnreadableCareer();
+  fireEvent.click(button("Back to main menu"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("disk full");
+  expect(button("Back to main menu")).toBeEnabled();
+  expect(button("Try again")).toBeEnabled();
+  expect(useGameStore.getState().hasActiveGame).toBe(true);
+  expect(navigate).not.toHaveBeenCalled();
+});
+
 /** Given a failed initial request, when a refresh succeeds, then the career can still load. */
 it("recovers from a failed first load on the next game change", async () => {
-  useGameStore.setState({ gameState: null, sessionState: null });
-  answers.get_active_game = () => Promise.reject(new Error("unavailable"));
-  await openDashboard();
-  expect(screen.getByRole("status")).toHaveTextContent(i18n.t("dashboard.loading"));
+  await openUnreadableCareer();
+  expect(screen.getByRole("alert")).toHaveTextContent("No active game session");
   expect(navigate).not.toHaveBeenCalled();
   answers.get_active_game = () => game;
   await refresh();

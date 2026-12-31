@@ -14,6 +14,7 @@ export function useActiveCareer(
   navigate: NavigateFunction,
 ) {
   const [activeSaveId, setActiveSaveId] = useState<string | null>(null);
+  const [loadFailure, setLoadFailure] = useState<{ reason: unknown } | null>(null);
   const loadActiveGameState = useCallback(async () => {
     const [stateResult, saveIdResult] = await Promise.allSettled([
       getActiveGame(),
@@ -25,6 +26,7 @@ export function useActiveCareer(
     }
 
     const activeState = stateResult.value;
+    setLoadFailure(null);
     applyExtraTranslations(activeState.extra_translations);
     setGameState(activeState);
 
@@ -40,22 +42,23 @@ export function useActiveCareer(
     }
   }, [setGameState, navigate]);
 
+  const retry = useCallback(async () => {
+    setLoadFailure(null);
+    try {
+      await loadActiveGameState();
+    } catch (reason) {
+      setLoadFailure({ reason });
+    }
+  }, [loadActiveGameState]);
+
   useEffect(() => {
     if (!hasActiveGame) {
       navigate("/");
       return;
     }
 
-    const fetchState = async () => {
-      try {
-        await loadActiveGameState();
-      } catch (err) {
-        console.error("Failed to fetch game state:", err);
-      }
-    };
-
-    fetchState();
-  }, [hasActiveGame, loadActiveGameState, navigate]);
+    void retry();
+  }, [hasActiveGame, retry, navigate]);
 
   // A change outside this window can replace the career or leave no game at all.
   useEffect(() => {
@@ -72,5 +75,5 @@ export function useActiveCareer(
     };
   }, [loadActiveGameState, clearGame, navigate]);
 
-  return activeSaveId;
+  return { activeSaveId, loadFailure, retry };
 }
