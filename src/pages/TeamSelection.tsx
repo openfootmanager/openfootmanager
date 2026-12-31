@@ -92,7 +92,8 @@ export default function TeamSelection() {
             aria-haspopup="dialog"
             // The dialog locks the chosen club's own competitions and regions, which the backend names
             // with the club's facts: it waits for them rather than show the club as having none.
-            disabled={selectedTeam !== null && selectedClubFacts === undefined}
+            // And a career that is starting has sent the scope it begins with.
+            disabled={isConfirming || (selectedTeam !== null && selectedClubFacts === undefined)}
             onClick={() => setScopeOpen(true)}
             icon={<SlidersHorizontal aria-hidden="true" />}
           >
@@ -116,30 +117,33 @@ export default function TeamSelection() {
       {missedDays ? <MissedDaysBar progress={missedDays} /> : null}
 
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-3.5 px-5 pb-4 pt-4 lg:grid-cols-[14.5rem_minmax(0,1fr)_20rem]">
-        <CountryLeagueRail
-          countryCodes={allCountryCodes}
-          selectedCountryCode={selectedCountryCode}
-          onSelectCountry={handleSelectCountry}
-          leagues={leagueGroups.map((group) => ({
-            id: group.id,
-            name: group.name,
-            clubCount: group.teams.length,
-          }))}
-          activeLeagueId={activeLeagueId}
-          onSelectLeague={setSelectedLeagueId}
-        />
+        {/* The club is chosen once the career is starting: another pick would change nothing. */}
+        <div className="contents" inert={isConfirming}>
+          <CountryLeagueRail
+            countryCodes={allCountryCodes}
+            selectedCountryCode={selectedCountryCode}
+            onSelectCountry={handleSelectCountry}
+            leagues={leagueGroups.map((group) => ({
+              id: group.id,
+              name: group.name,
+              clubCount: group.teams.length,
+            }))}
+            activeLeagueId={activeLeagueId}
+            onSelectLeague={setSelectedLeagueId}
+          />
 
-        <ClubsTable
-          leagueName={activeLeague?.name ?? ""}
-          clubs={visibleClubs}
-          clubCount={activeLeague?.teams.length ?? 0}
-          search={clubSearch}
-          onSearchChange={setClubSearch}
-          selectedTeamId={selectedTeam?.id ?? null}
-          onSelectTeam={setSelectedTeamId}
-          getTeamAvgOvr={getTeamAvgOvr}
-          getClubFacts={getClubFacts}
-        />
+          <ClubsTable
+            leagueName={activeLeague?.name ?? ""}
+            clubs={visibleClubs}
+            clubCount={activeLeague?.teams.length ?? 0}
+            search={clubSearch}
+            onSearchChange={setClubSearch}
+            selectedTeamId={selectedTeam?.id ?? null}
+            onSelectTeam={setSelectedTeamId}
+            getTeamAvgOvr={getTeamAvgOvr}
+            getClubFacts={getClubFacts}
+          />
+        </div>
 
         <aside
           aria-label={t("teamSelect.card.label")}

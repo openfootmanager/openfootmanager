@@ -163,7 +163,9 @@ async function startCareer() {
       ? await new Promise<never>((_resolve, reject) => {
           refuse = reject;
         })
-      : undefined,
+      : command === "get_team_selection_ratings"
+        ? { clubs: [CLUB_FACTS] }
+        : undefined,
   );
   renderPage();
   fireEvent.click(screen.getByRole("button", { name: "Alpha FC" }));
@@ -343,6 +345,30 @@ describe("TeamSelection", () => {
     ).toHaveAttribute("aria-valuenow", "25");
     expect(screen.getByText("teamSelect.missedMatches.days 12/48")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "teamSelect.back" })).toBeDisabled();
+  });
+
+  /**
+   * Given a club chosen and its facts loaded, so its simulation settings can be opened
+   * When its career is starting, and then fails
+   * Then the leagues, the clubs and the simulation settings cannot be used while it starts, since
+   *      the request is already sent, and can be again afterwards.
+   */
+  it("holds the choice of club and simulation while the career starts", async () => {
+    const backend = await startCareer();
+    await screen.findByText(/^Ground · /);
+    const simulation = screen.getByRole("button", { name: "teamSelect.simulation" });
+    const choices = [
+      screen.getByRole("navigation", { name: "teamSelect.rail.label" }),
+      screen.getByRole("table", { name: "teamSelect.table.label" }),
+    ];
+
+    for (const choice of choices) expect(choice.closest("[inert]")).not.toBeNull();
+    expect(simulation).toBeDisabled();
+
+    await backend.refuse("be.error.liveMatch.inProgress");
+
+    await waitFor(() => expect(simulation).toBeEnabled());
+    for (const choice of choices) expect(choice.closest("[inert]")).toBeNull();
   });
 
   /**
