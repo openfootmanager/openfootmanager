@@ -32,6 +32,36 @@ function Harness({ onCommit }: { onCommit: (value: string) => void }) {
 const trigger = () => screen.getByRole("combobox", { name: "Formation" });
 
 describe("Select keyboard model", () => {
+  /** Given the current formation, when the list opens, then its tick shares the highlight ink. */
+  it("highlights the current formation and its tick on opening", () => {
+    render(<Harness onCommit={vi.fn()} />);
+    fireEvent.keyDown(trigger(), { key: "Enter" });
+    const current = screen.getByRole("option", { name: "4-4-2" });
+    expect(current.querySelector("svg")).toHaveClass("lucide-check");
+    expect(current).toHaveClass(
+      "forced-colors:bg-[Highlight]",
+      "forced-colors:text-[HighlightText]",
+      "forced-colors:**:text-inherit!",
+    );
+  });
+
+  /** Given a pointer over a formation, when arrows move away, then only the new row is active. */
+  it("keeps one highlight when the keyboard moves away from the pointer", () => {
+    render(<Harness onCommit={vi.fn()} />);
+    fireEvent.keyDown(trigger(), { key: "Enter" });
+    const hovered = screen.getByRole("option", { name: "4-3-3" });
+    fireEvent.mouseEnter(hovered);
+    fireEvent.keyDown(trigger(), { key: "ArrowDown" });
+    const active = screen.getByRole("option", { name: "3-5-2" });
+    expect(trigger()).toHaveAttribute("aria-activedescendant", active.id);
+    expect(active).toHaveClass("forced-colors:bg-[Highlight]");
+    expect(hovered).toHaveClass("forced-colors:hover:bg-[ButtonFace]");
+    expect(hovered).not.toHaveClass("forced-colors:bg-[Highlight]");
+    const current = screen.getByRole("option", { name: "4-4-2" });
+    expect(current).toHaveClass("forced-colors:bg-[ButtonFace]");
+    expect(current.querySelector("svg")).toHaveClass("lucide-check");
+  });
+
   /**
    * Given a closed Select on 4-4-2
    * When the user presses ArrowDown twice then Enter

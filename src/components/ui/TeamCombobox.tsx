@@ -4,6 +4,7 @@ import { Check, ChevronDown } from "lucide-react";
 import type { TeamColorsDef } from "../menu/PackageEditor/types";
 import { useListboxKeys } from "./useListboxKeys";
 import { VirtualListbox, listboxOptionId } from "./VirtualListbox";
+import { listboxOptionContrast } from "./contrast";
 
 type TeamOption = {
   id: string;
@@ -160,7 +161,7 @@ export function TeamCombobox({ label, value, options, onChange, placeholder }: T
               isSelected={(row) => value === row.id}
               onPick={(row) => select(row.id)}
               optionClassName={({ active: isActive, selected: isSelected }) =>
-                `flex items-center justify-between px-3 text-body transition-colors ${isSelected ? "bg-selected-tint text-selected" : "text-fg hover:bg-hover"} ${isActive ? "ring-2 ring-inset ring-focus" : ""}`
+                `flex items-center justify-between px-3 text-body transition-colors ${isSelected ? "bg-selected-tint text-selected" : "text-fg hover:bg-hover"} ${isActive ? "ring-2 ring-inset ring-focus" : ""} ${listboxOptionContrast(isActive)}`
               }
               renderOption={(row) => (
                 <>

@@ -37,6 +37,24 @@ function activeOption() {
 }
 
 describe("TeamCombobox", () => {
+  /** Given the first club is selected, when arrows move on, then the tick stays and the fill moves. */
+  it("moves the contrast highlight independently of the current club tick", () => {
+    renderCombobox(teamOptions(3), "t0");
+    fireEvent.mouseDown(screen.getByRole("button", { name: /^Club/ }));
+    fireEvent.keyDown(search(), { key: "ArrowDown" });
+    const current = screen.getByRole("option", { name: "Team 0" });
+    expect(current).toHaveClass("forced-colors:bg-[Highlight]", "forced-colors:**:text-inherit!");
+    fireEvent.keyDown(search(), { key: "ArrowDown" });
+    const next = screen.getByRole("option", { name: "Team 1" });
+    expect(search()).toHaveAttribute("aria-activedescendant", next.id);
+    expect(next).toHaveClass("forced-colors:bg-[Highlight]", "forced-colors:text-[HighlightText]");
+    expect(current).toHaveClass(
+      "forced-colors:hover:bg-[ButtonFace]",
+      "forced-colors:text-[ButtonText]",
+    );
+    expect(current.querySelector("svg")).toHaveClass("lucide-check");
+  });
+
   /**
    * Given a team selected
    * When the no-team option is active and Enter is pressed

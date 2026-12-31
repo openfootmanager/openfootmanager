@@ -9,6 +9,13 @@ export const CONTRAST_IDLE = `${OPTION} forced-colors:bg-[ButtonFace] forced-col
 // Keep the outline on the same surface as the label so its ink works on either fill.
 export const CONTRAST_FOCUS = "forced-colors:focus-visible:outline-current";
 
+// The pointer can remain on another row after an arrow key moves the active descendant.
+export function listboxOptionContrast(active: boolean) {
+  return active
+    ? `${CONTRAST_CHOSEN} forced-colors:hover:bg-[Highlight]`
+    : `${CONTRAST_IDLE} forced-colors:disabled:text-[GrayText] forced-colors:disabled:opacity-100`;
+}
+
 // A border stays inside the fixed track height. The fill takes the remaining content height.
 export const CONTRAST_TRACK =
   "forced-colors:forced-color-adjust-none forced-colors:border forced-colors:border-[ButtonText] forced-colors:bg-[ButtonFace] forced-colors:ring-0";
