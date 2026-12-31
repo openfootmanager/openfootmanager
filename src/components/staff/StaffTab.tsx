@@ -175,7 +175,7 @@ export default function StaffTab({ gameState, onGameUpdate, onNavigate }: StaffT
             onClick={() => setView("mystaff")}
             className={`px-4 py-2 rounded-lg font-heading font-bold text-sm uppercase tracking-wider transition-all flex items-center gap-1.5 ${
               view === "mystaff"
-                ? "bg-primary-500 text-white shadow-md shadow-primary-500/20"
+                ? "bg-selected-fill text-on-brand shadow-md shadow-primary-500/20"
                 : "bg-white dark:bg-navy-800 text-gray-500 dark:text-gray-400 border border-gray-200 dark:border-navy-600"
             }`}
           >
@@ -186,7 +186,7 @@ export default function StaffTab({ gameState, onGameUpdate, onNavigate }: StaffT
             onClick={() => setView("available")}
             className={`px-4 py-2 rounded-lg font-heading font-bold text-sm uppercase tracking-wider transition-all flex items-center gap-1.5 ${
               view === "available"
-                ? "bg-primary-500 text-white shadow-md shadow-primary-500/20"
+                ? "bg-selected-fill text-on-brand shadow-md shadow-primary-500/20"
                 : "bg-white dark:bg-navy-800 text-gray-500 dark:text-gray-400 border border-gray-200 dark:border-navy-600"
             }`}
           >
@@ -213,7 +213,7 @@ export default function StaffTab({ gameState, onGameUpdate, onNavigate }: StaffT
             onClick={() => setRoleFilter(null)}
             className={`px-3 py-1.5 rounded-lg text-xs font-heading font-bold uppercase tracking-wider transition-all ${
               !roleFilter
-                ? "bg-primary-500 text-white shadow-sm"
+                ? "bg-selected-fill text-on-brand shadow-sm"
                 : "bg-white dark:bg-navy-800 text-gray-500 dark:text-gray-400 border border-gray-200 dark:border-navy-600"
             }`}
           >
@@ -226,7 +226,7 @@ export default function StaffTab({ gameState, onGameUpdate, onNavigate }: StaffT
               onClick={() => setRoleFilter(roleFilter === r ? null : r)}
               className={`px-3 py-1.5 rounded-lg text-xs font-heading font-bold uppercase tracking-wider transition-all flex items-center gap-1 ${
                 roleFilter === r
-                  ? "bg-primary-500 text-white shadow-sm"
+                  ? "bg-selected-fill text-on-brand shadow-sm"
                   : "bg-white dark:bg-navy-800 text-gray-500 dark:text-gray-400 border border-gray-200 dark:border-navy-600"
               }`}
             >

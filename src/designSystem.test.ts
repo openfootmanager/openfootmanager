@@ -291,6 +291,21 @@ function report(check: (path: string, source: string) => string[]): string[] {
   );
 }
 
+/** Given each filter group, when a filter is active, then it uses the tested on-brand pair. */
+it.each([
+  ["inbox/inboxHelpers", 1],
+  ["news/NewsTab", 2],
+  ["staff/StaffTab", 4],
+  ["schedule/ScheduleTab", 1],
+] as const)("uses the readable selected fill for filters in %s", (file, count) => {
+  const source = SOURCES[`./components/${file}.tsx`];
+  const choices = [...source.matchAll(/"([^"\n]+)"/g)]
+    .map((match) => match[1].split(/\s+/))
+    .filter((classes) => classes.includes("bg-selected-fill"));
+  expect(choices).toHaveLength(count);
+  for (const classes of choices) expect(classes).toContain("text-on-brand");
+});
+
 /** These colours reach only icons beside words. Home's schedule colour also paints the word. */
 function paleGreenText(path: string, source: string): string[] {
   if (!source.includes("text-primary-500")) return [];

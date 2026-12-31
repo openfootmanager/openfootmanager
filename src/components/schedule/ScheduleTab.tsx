@@ -273,7 +273,7 @@ function ViewButton({
       onClick={onClick}
       className={`rounded-lg px-4 py-2 font-heading text-sm font-bold uppercase tracking-wider transition-all ${
         active
-          ? "bg-primary-500 text-white shadow-md shadow-primary-500/20"
+          ? "bg-selected-fill text-on-brand shadow-md shadow-primary-500/20"
           : "border border-gray-200 bg-white text-gray-500 hover:text-gray-700 dark:border-navy-600 dark:bg-navy-800 dark:text-gray-400 dark:hover:text-gray-200"
       }`}
     >
