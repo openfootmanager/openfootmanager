@@ -30,8 +30,8 @@ const STABLE_ANSWER_FILE: &str = "nightly-save-copy.json";
 /// Locked for the whole of an answer, so two windows of one build never import at once.
 const NIGHTLY_LOCK_FILE: &str = "stable-save-copy.lock";
 const STABLE_LOCK_FILE: &str = "nightly-save-copy.lock";
-/// Another nightly window is answering the offer right now.
-const BUSY_ERROR: &str = "be.error.saveCopy.busy";
+/// Another window is changing this build's saves.
+pub(super) const BUSY_ERROR: &str = "be.error.saveCopy.busy";
 /// The player's answer could not be written to the answer file.
 const ANSWER_NOT_RECORDED_ERROR: &str = "be.error.saveCopy.answerNotRecorded";
 

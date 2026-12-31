@@ -299,7 +299,15 @@ fn clear_all_saves_internal(
 ) -> Result<ClearSavesReport, String> {
     // As in saving::exit_to_menu, take the lifecycle lock after the save manager.
     // A replacement career cannot become active partway through the deletes.
-    let _import_lock = super::channel_save_copy::lock_import(folders)?;
+    // As with index writes, a disk without file locks still supports clearing.
+    let _import_lock = match db::save_index_manager::try_lock_import(&folders.lock_file()) {
+        Ok(Some(lock)) => Some(lock),
+        Ok(None) => return Err(super::channel_save_copy::BUSY_ERROR.to_string()),
+        Err(error) => {
+            log::warn!("[saves] cannot lock the folder ({error}), clearing without a lock");
+            None
+        }
+    };
     let _operation = crate::application::live_session::operation();
     saves.reread_index()?;
     Ok(clear_listed_saves(state, saves))
@@ -413,6 +421,52 @@ mod clear_saves_tests {
         assert!(path.is_file());
         drop(lock);
         clear_all_saves_internal(&menu, &mut saves, &folders).unwrap();
+        assert!(!path.exists());
+    }
+
+    /// Given a lock file that cannot be opened, when the player clears,
+    /// then clearing still works on that disk.
+    #[test]
+    fn clearing_still_works_when_the_folder_lock_cannot_be_opened() {
+        let mut open = OpenCareer::new();
+        let folders = DataFolders::under(open.dir.path(), ReleaseChannel::Stable);
+        fs::create_dir_all(folders.lock_file()).unwrap();
+        let path = open.saves.save_db_path(&open.id).unwrap();
+
+        let report =
+            clear_all_saves_internal(&StateManager::new(), &mut open.saves, &folders).unwrap();
+
+        assert_eq!(report, ClearSavesReport::default());
+        assert!(!path.exists());
+    }
+
+    /// Given an exit holding the operation lock, when clearing starts during the exit,
+    /// then it waits and reads which career is open only after the exit finishes.
+    #[test]
+    fn clearing_waits_for_the_current_operation_before_choosing_what_to_keep() {
+        let mut open = OpenCareer::new();
+        let path = open.saves.save_db_path(&open.id).unwrap();
+        let operation = crate::application::live_session::operation();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let state = &open.state;
+        let saves = &mut open.saves;
+
+        std::thread::scope(|scope| {
+            let worker = scope.spawn(move || {
+                crate::application::live_session::GATE_ATTEMPT
+                    .with(|hook| *hook.borrow_mut() = Some(sender));
+                clear(state, saves)
+            });
+            let attempted = receiver.recv_timeout(std::time::Duration::from_secs(2));
+            let waiting = !worker.is_finished() && path.is_file();
+            state.clear_game();
+            state.clear_save_id();
+            drop(operation);
+
+            attempted.expect("clear reached the operation lock");
+            assert!(waiting);
+            assert_eq!(worker.join().unwrap().unwrap(), ClearSavesReport::default());
+        });
         assert!(!path.exists());
     }
 
