@@ -262,7 +262,7 @@ export function renderMessageBodyLine(line: string, index: number): JSX.Element 
     return (
       <p key={index} className={`${baseClassName} text-gray-700 dark:text-gray-300`}>
         <span className="flex items-start gap-2">
-          <span className="text-primary-500 mt-0.5">•</span>
+          <span className="text-fg-muted mt-0.5">•</span>
           <span>{line.replace("•", "").trim()}</span>
         </span>
       </p>

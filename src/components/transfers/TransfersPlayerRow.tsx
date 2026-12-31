@@ -158,7 +158,7 @@ export function PlayerRowDetails({
               e.stopPropagation();
               onSelectTeam(player.team_id!);
             }}
-            className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 dark:focus-visible:ring-primary-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-navy-800 motion-reduce:transition-none text-sm text-gray-600 dark:text-gray-400 hover:text-primary-500 hover:underline transition-colors"
+            className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 dark:focus-visible:ring-primary-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-navy-800 motion-reduce:transition-none text-sm text-fg-muted hover:text-selected hover:underline transition-colors"
           >
             {getTeamName(gameState.teams, player.team_id, t)}
           </button>

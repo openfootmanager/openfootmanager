@@ -117,7 +117,7 @@ export default function InboxYouthProspectCard({
 
         {signedToAcademy ? (
           <div className="flex flex-wrap items-center gap-2">
-            <div className="text-xs font-heading font-bold uppercase tracking-wider text-primary-500">
+            <div className="text-xs font-heading font-bold uppercase tracking-wider text-positive">
               {t("inbox.youthProspectSigned")}
             </div>
             <Button
@@ -130,7 +130,7 @@ export default function InboxYouthProspectCard({
             </Button>
           </div>
         ) : action?.resolved ? (
-          <div className="mt-3 text-xs font-heading font-bold uppercase tracking-wider text-primary-500">
+          <div className="mt-3 text-xs font-heading font-bold uppercase tracking-wider text-fg-muted">
             {t("inbox.responded")}
           </div>
         ) : chooseOptionActionId && options.length > 0 ? (
