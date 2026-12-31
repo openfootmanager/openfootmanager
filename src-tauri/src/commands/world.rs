@@ -1,4 +1,4 @@
-use chrono::Datelike;
+use domain::date::Moment;
 use log::{info, warn};
 use std::sync::Arc;
 use tauri::Manager as TauriManager;
@@ -69,11 +69,11 @@ pub fn export_world_database_internal(
             world_id: format!(
                 "world-export-{}-{}",
                 game.manager.id,
-                game.clock.current_date.timestamp()
+                game.clock.now().unix_seconds()
             ),
             kind: ofm_core::generator::WorldDataKind::HistoricalSnapshot,
-            base_year: Some(game.clock.start_date.year()),
-            snapshot_date: Some(game.clock.current_date.to_rfc3339()),
+            base_year: Some(Moment::from(game.clock.start_date).day().year()),
+            snapshot_date: Some(game.clock.now().to_rfc3339_offset()),
         },
         extra_translations: game.extra_translations.clone(),
         build_notices: Vec::new(),
@@ -93,7 +93,7 @@ fn write_database_json_to_dir(db_dir: &std::path::Path, json: &str) -> Result<St
 
     let filename = format!(
         "imported_{}.json",
-        chrono::Utc::now().format("%Y%m%d_%H%M%S")
+        Moment::from(std::time::SystemTime::now()).file_stamp_seconds()
     );
     let path = db_dir.join(filename);
     std::fs::write(&path, normalized_json)
@@ -640,7 +640,7 @@ mod tests {
         check_game_min_version, export_world_database_internal, validate_package_id,
         write_database_json_to_dir, EXPORTED_WORLD_NAME_KEY,
     };
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::League;
     use domain::manager::Manager;
     use domain::news::{NewsArticle, NewsCategory};
@@ -706,7 +706,7 @@ mod tests {
     }
 
     fn make_game() -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2026, 7, 1).unwrap().midnight());
         let mut manager = Manager::new(
             "mgr-1".to_string(),
             "Ada".to_string(),
