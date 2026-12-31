@@ -23,6 +23,11 @@
     "loadGameFailed": "Couldn't load the save: {{error}}",
     "loadSavesFailed": "Couldn't list your saves: {{error}}",
     "unreadSaves": "These save files couldn't be read just now, so they aren't in this list. Nothing was changed. Close any other program using them, or free some disk space, then open this list again. Files: {{files}}",
+    "uncheckedSaves": {
+      "one": "{{total}} save file couldn't be fully checked. Open this list again to retry the comparison. {{files}}",
+      "few": "{{total}} save files couldn't be fully checked. Open this list again to retry the comparison. {{files}}",
+      "other": "{{total}} save files couldn't be fully checked. Open this list again to retry the comparison. {{files}}"
+    },
     "invalidWorldDb": "Invalid world database file: {{error}}",
     "failedStartGame": "Failed to start game: {{error}}",
     "openDiscord": "Open Discord community",
@@ -153,6 +158,7 @@
     "saveGame": "Save game",
     "saving": "Saving...",
     "saved": "Saved!",
+    "changedDuringSave": "The game changed while saving. Save again to keep the latest changes.",
     "collapseSidebar": "Collapse sidebar",
     "expandSidebar": "Expand sidebar",
     "alerts": {
@@ -1485,6 +1491,7 @@
     "makeBid": "Make Transfer Bid",
     "makeLoanOffer": "Make Loan Offer",
     "offerContract": "Offer Contract",
+    "expectedWage": "Expected wage: {{wage}}",
     "makeOffer": "Make Offer",
     "dealType": "Deal type",
     "dealChooserHint": "Choose how to approach this player. Only available routes can be started.",
@@ -1515,6 +1522,7 @@
     "bidImpactOverTransferBudget": "This bid exceeds your transfer budget",
     "bidImpactOverBalance": "This bid would push the club into debt",
     "bidImpactOverWagePolicy": "The board would refuse his wage: it breaks the club's wage policy",
+    "bidImpactMayBreakWagePolicy": "The board would refuse his wage at the top of that range: it breaks the club's wage policy",
     "bidAccepted": "Bid accepted! Player signed.",
     "bidCountered": "They came back with revised terms.",
     "bidRejected": "Bid rejected — offer too low.",

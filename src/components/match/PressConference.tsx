@@ -1,3 +1,4 @@
+import { choiceContrast } from "../ui/contrast";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -276,9 +277,10 @@ export default function PressConference({
                   <button
                     type="button"
                     key={r.id}
+                    aria-pressed={isSelected}
                     onClick={() => handleAnswer(r.id)}
                     disabled={hasAnswered}
-                    className={`p-4 rounded-xl text-left transition-all ${
+                    className={`${choiceContrast(isSelected)} p-4 rounded-xl text-left transition-all ${
                       isSelected
                         ? "bg-primary-500/20 ring-2 ring-primary-500/50"
                         : hasAnswered

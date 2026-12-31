@@ -475,12 +475,9 @@ mod tests {
         round_trips(market);
     }
 
-    /// Given a bid preview whose wage-derived figures the club may not see
-    /// When it is rendered
-    /// Then they show as "?", the rounded wage with a "~", and it survives a round trip.
-    #[test]
-    fn a_preview_without_the_wage_renders_question_marks() {
-        let preview = transfers::BidPreview {
+    /// A bid for a stranger who would ask between 6,000 and 9,000, at a club that spends 50,000.
+    fn strangers_bid_preview() -> transfers::BidPreview {
+        transfers::BidPreview {
             player_name: "P".to_string(),
             fee: 1_000_000,
             transfer_budget_before: 5,
@@ -488,23 +485,158 @@ mod tests {
             finance_before: 9,
             finance_after: 8,
             current_weekly_wage_spend: 50_000,
-            projected_weekly_wage_spend: None,
-            weekly_wage_budget: 67_307,
-            projected_wage_budget_usage_pct: None,
+            projected_weekly_wage_spend: Some(56_000),
+            projected_weekly_wage_spend_to: Some(59_000),
+            weekly_wage_budget: 70_000,
+            projected_wage_budget_usage_pct: Some(80),
+            projected_wage_budget_usage_pct_to: Some(84),
             exceeds_transfer_budget: false,
             exceeds_finance: false,
-            blocked_by_wage_policy: None,
+            blocked_by_wage_policy: Some(false),
+            may_be_blocked_by_wage_policy: true,
+            expected_weekly_wage: 6_000,
+            expected_weekly_wage_to: Some(9_000),
             incoming_weekly_wage: Some(7_700),
             incoming_wage_is_approximate: true,
+        }
+    }
+
+    /// Given a bid preview for a player the club does not know
+    /// When it is rendered
+    /// Then what he would ask and the figures it moves are ranges, the board's refusal is only
+    ///      possible, and his current wage keeps its "~".
+    #[test]
+    fn a_strangers_bid_preview_renders_ranges() {
+        let preview = strangers_bid_preview();
+
+        let text = preview.to_string();
+
+        for row in [
+            "| Weekly Wage Bill After | 56000–59000 |",
+            "| Projected Wage Usage | 80–84% |",
+            "| Blocked By Wage Policy | Only at the top of his expected wage |",
+            "| Expected Weekly Wage | 6000–9000 |",
+            "| Current Weekly Wage | ~7700 |",
+        ] {
+            assert!(text.contains(row), "{row} in {text}");
+        }
+    }
+
+    /// Given a bid preview for a player the club does not know
+    /// When it is sent and read back
+    /// Then nothing in it is lost.
+    #[test]
+    fn a_strangers_bid_preview_survives_a_round_trip() {
+        round_trips(strangers_bid_preview());
+    }
+
+    /// Given a bid preview for a player the club knows, whose current wage it may not see
+    /// When it is rendered
+    /// Then what he would ask is one figure and his current wage a "?".
+    #[test]
+    fn a_known_players_bid_preview_renders_one_figure() {
+        let preview = transfers::BidPreview {
+            projected_weekly_wage_spend_to: None,
+            projected_wage_budget_usage_pct_to: None,
+            expected_weekly_wage_to: None,
+            may_be_blocked_by_wage_policy: false,
+            incoming_weekly_wage: None,
+            incoming_wage_is_approximate: false,
+            ..strangers_bid_preview()
         };
 
         let text = preview.to_string();
 
-        assert!(text.contains("| Weekly Wage Bill After | ? |"), "{text}");
-        assert!(text.contains("| Projected Wage Usage | ? |"), "{text}");
-        assert!(text.contains("| Blocked By Wage Policy | ? |"), "{text}");
-        assert!(text.contains("| His Weekly Wage | ~7700 |"), "{text}");
-        round_trips(preview);
+        for row in [
+            "| Weekly Wage Bill After | 56000 |",
+            "| Projected Wage Usage | 80% |",
+            "| Expected Weekly Wage | 6000 |",
+            "| Current Weekly Wage | ? |",
+        ] {
+            assert!(text.contains(row), "{row} in {text}");
+        }
+    }
+
+    /// The answer a server from before the ranges sent about a player whose wage was hidden: null
+    /// for every figure that would have told it, and none of today's newer fields.
+    fn older_bid_preview_of_a_hidden_wage() -> transfers::BidPreview {
+        serde_json::from_value(json!({
+            "player_name": "P",
+            "fee": 1_000_000,
+            "transfer_budget_before": 5,
+            "transfer_budget_after": 4,
+            "finance_before": 9,
+            "finance_after": 8,
+            "current_weekly_wage_spend": 50_000,
+            "projected_weekly_wage_spend": null,
+            "weekly_wage_budget": 70_000,
+            "projected_wage_budget_usage_pct": null,
+            "exceeds_transfer_budget": false,
+            "exceeds_finance": false,
+            "blocked_by_wage_policy": null,
+            "incoming_weekly_wage": null,
+            "incoming_wage_is_approximate": false,
+        }))
+        .expect("an older answer still reads")
+    }
+
+    /// Given a bid preview from before the answer named the wage he would ask
+    /// When it is read
+    /// Then it still reads, with that wage as 0
+    #[test]
+    fn a_bid_preview_without_the_expected_wage_still_reads() {
+        assert_eq!(older_bid_preview_of_a_hidden_wage().expected_weekly_wage, 0);
+    }
+
+    /// Given a bid preview from an older server, for a player whose wage was hidden
+    /// When it is read
+    /// Then the bill after, its share of the budget and the board's refusal are unknown, not 0 or
+    ///      "no"
+    #[test]
+    fn an_older_bid_preview_of_a_hidden_wage_reads_as_unknown() {
+        let read = older_bid_preview_of_a_hidden_wage();
+
+        assert_eq!(read.projected_weekly_wage_spend, None);
+        assert_eq!(read.projected_wage_budget_usage_pct, None);
+        assert_eq!(read.blocked_by_wage_policy, None);
+    }
+
+    /// Given a bid preview from an older server, for a player whose wage was hidden
+    /// When it is rendered
+    /// Then each figure it does not give is a "?"
+    #[test]
+    fn an_older_bid_preview_of_a_hidden_wage_renders_question_marks() {
+        let text = older_bid_preview_of_a_hidden_wage().to_string();
+
+        for row in [
+            "| Weekly Wage Bill After | ? |",
+            "| Projected Wage Usage | ? |",
+            "| Blocked By Wage Policy | ? |",
+        ] {
+            assert!(text.contains(row), "{row} in {text}");
+        }
+    }
+
+    /// Given a free agent preview from before the answer named the wage he would ask
+    /// When it is read
+    /// Then it still reads, with that wage as 0
+    #[test]
+    fn a_free_agent_preview_without_the_expected_wage_still_reads() {
+        let answer = json!({
+            "weekly_wage": 6_750,
+            "current_weekly_wage_spend": 50_000,
+            "projected_weekly_wage_spend": 56_750,
+            "annual_wage_budget": 70_000,
+            "annual_soft_cap": 77_000,
+            "current_cash_runway_weeks": null,
+            "projected_cash_runway_weeks": null,
+            "currently_over_budget": false,
+            "policy_allows": true,
+        });
+
+        let read: transfers::FreeAgentPreview = serde_json::from_value(answer).unwrap();
+
+        assert_eq!(read.expected_weekly_wage, 0);
     }
 
     /// Given no blockers, and then a live match with one real blocker

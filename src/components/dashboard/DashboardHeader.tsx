@@ -93,7 +93,7 @@ function renderContinueButtonContent(
   hasMatchToday: boolean,
   isAdvancing: boolean,
   seasonComplete: boolean,
-  matchModeMeta: DashboardMatchModeMeta,
+  matchModeMeta: DashboardMatchModeMeta | null,
 ): ReactNode {
   if (seasonComplete) {
     return <span>{t("endOfSeason.seasonComplete")}</span>;
@@ -101,6 +101,10 @@ function renderContinueButtonContent(
 
   if (isAdvancing) {
     return <span>{t("dashboard.simulating")}</span>;
+  }
+
+  if (!matchModeMeta) {
+    return <span>{t("dashboard.continue")}</span>;
   }
 
   return (
@@ -186,6 +190,24 @@ export default function DashboardHeader({
     onSkipToMatchDay();
   }
 
+  const continueButton = (
+    <button
+      type="button"
+      onClick={handleContinueClick}
+      disabled={isAdvancing || seasonComplete}
+      className={`${FORWARD_ACTION} ${isUnemployed ? "rounded-lg px-4" : "rounded-l-lg pl-4 pr-3"} disabled:cursor-wait disabled:opacity-70`}
+    >
+      {renderContinueButtonContent(
+        t,
+        hasMatchToday,
+        isAdvancing,
+        seasonComplete,
+        isUnemployed ? null : currentModeMeta,
+      )}
+      <ChevronRight className={`h-4 w-4 ${isAdvancing ? "animate-pulse" : ""}`} />
+    </button>
+  );
+
   return (
     <header className="@container/header z-10 flex items-center gap-3 border-b border-line bg-panel px-6 py-3">
       <div className="flex min-w-0 items-center gap-3">
@@ -253,33 +275,11 @@ export default function DashboardHeader({
           {getSaveButtonLabel(t, saveFlash, isSaving)}
         </button>
         {isUnemployed ? (
-          <button
-            type="button"
-            onClick={handleContinueClick}
-            disabled={isAdvancing}
-            className={`${FORWARD_ACTION} rounded-lg px-4 disabled:cursor-wait disabled:opacity-70`}
-          >
-            <span>{isAdvancing ? t("dashboard.simulating") : t("dashboard.continue")}</span>
-            <ChevronRight className={`h-4 w-4 ${isAdvancing ? "animate-pulse" : ""}`} />
-          </button>
+          continueButton
         ) : (
           <div className="relative">
             <div className="flex">
-              <button
-                type="button"
-                onClick={handleContinueClick}
-                disabled={isAdvancing || seasonComplete}
-                className={`${FORWARD_ACTION} rounded-l-lg pl-4 pr-3 disabled:cursor-wait disabled:opacity-70`}
-              >
-                {renderContinueButtonContent(
-                  t,
-                  hasMatchToday,
-                  isAdvancing,
-                  seasonComplete,
-                  currentModeMeta,
-                )}
-                <ChevronRight className={`h-4 w-4 ${isAdvancing ? "animate-pulse" : ""}`} />
-              </button>
+              {continueButton}
               <button
                 type="button"
                 onClick={handleContinueMenuToggleClick}
@@ -301,6 +301,7 @@ export default function DashboardHeader({
                     <button
                       type="button"
                       key={mode}
+                      aria-pressed={isActive}
                       onClick={() => onSelectMatchMode(mode)}
                       className={`flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-hover ${MENU_FOCUS} ${
                         isActive ? "bg-hover" : ""

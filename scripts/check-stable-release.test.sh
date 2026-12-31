@@ -24,7 +24,20 @@ function checkRelease(httpStatus, body, exitCode, options = {}) {
     symlinkSync(process.execPath, join(directory, "node"));
     symlinkSync("/bin/bash", join(directory, "bash"));
     symlinkSync("/usr/bin/dirname", join(directory, "dirname"));
-    symlinkSync("/usr/bin/date", join(directory, "date"));
+    if (options.midnight) {
+      writeFileSync(join(directory, "date"), `#!/bin/bash
+[[ "$1" == "-u" ]] || exit 1
+if [[ -f "$GITHUB_OUTPUT.clock" ]]; then day=2027-01-01; else day=2026-12-31; fi
+: > "$GITHUB_OUTPUT.clock"
+case "$2" in
+  +%F) echo "$day" ;;
+  +%Y%m%d) echo "\${day//-/}" ;;
+  *) exit 1 ;;
+esac
+`, { mode: 0o755 });
+    } else {
+      symlinkSync("/usr/bin/date", join(directory, "date"));
+    }
     if (options.gitError) {
       writeFileSync(join(directory, "git"), "#!/nonexistent/ofm-fixture-shell\n");
       chmodSync(join(directory, "git"), 0o755);
@@ -174,6 +187,15 @@ test("a newline override cannot inject a stable tag into nightly metadata output
   assert.match(result.stderr, /Invalid release tag/);
   assert.equal(result.args, "");
   assert.equal(result.output, "");
+});
+
+// Given a retry at midnight, when the UTC day changes during preparation, then all dates agree.
+test("the nightly tag and build date use the same UTC day as the release notes", () => {
+  const result = checkRelease(404, '{"message":"Not Found"}', 1, { metadata: true, midnight: true });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.output, /^tag=nightly-20261231-abc1234$/m);
+  assert.match(result.output, /^build_date=20261231$/m);
+  assert.match(result.output, /Built: 2026-12-31 \(UTC\)/);
 });
 
 // Given a valid exact override, when preparation checks it, then the same value reaches action and finalization.

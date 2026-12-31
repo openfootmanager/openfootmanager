@@ -7,7 +7,6 @@ import { changeAppLanguage, type SupportedLanguageCode } from "../../i18n";
 import { STYLE_GUIDE_THEME_KEY, type StyleGuideOptions } from "../styleGuide/styleGuideOptions";
 import { boardHandlers } from "./boardCases";
 import { fixtureHandlers } from "./fixtureAnswers";
-import { gameState } from "./fixture.generated";
 import { createHarnessIpc } from "./harnessIpc";
 import { elementsPastEdge } from "./layoutProbe";
 import type { HarnessBoard, HarnessPage, HarnessProfile } from "./harnessPage";
@@ -46,16 +45,11 @@ export async function mountPageHarness(
     pastEdge: () => elementsPastEdge(root),
   };
 
-  const manager = gameState.manager;
   const reactRoot = ReactDOM.createRoot(root);
   reactRoot.render(
     <React.StrictMode>
       <ThemeProvider storageKey={STYLE_GUIDE_THEME_KEY}>
-        <PageHarness
-          page={page}
-          profile={profile}
-          managerName={`${manager.first_name} ${manager.last_name}`}
-        />
+        <PageHarness page={page} profile={profile} />
       </ThemeProvider>
     </React.StrictMode>,
   );

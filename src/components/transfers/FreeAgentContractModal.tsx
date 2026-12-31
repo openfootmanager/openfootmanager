@@ -2,10 +2,16 @@ import { useTranslation } from "react-i18next";
 
 import type { GamePlayerData, TeamData } from "../../store/gameStore";
 import type { FreeAgentContractProjection } from "../../services/freeAgentService";
+import type { VisibleExpectedWage } from "../../store/generated/VisibleExpectedWage";
 import type { NegotiationFeedbackPanelData } from "../NegotiationFeedbackPanel";
 import NegotiationFeedbackPanel from "../NegotiationFeedbackPanel";
 import { Dialog } from "../ui";
-import { formatExactMoney, getTeamName } from "../../lib/helpers";
+import {
+  formatExactMoney,
+  formatMarketValue,
+  formatWeeklyWageOrRange,
+  getTeamName,
+} from "../../lib/helpers";
 import { runwayLabel } from "../../lib/finance";
 import { naturalPositionOf } from "../../lib/positions";
 import PlayerPositionBadge from "../PlayerPositionBadge";
@@ -17,6 +23,8 @@ export interface FreeAgentContractFormProps {
   teams: TeamData[];
   wage: string;
   onWageChange: (value: string) => void;
+  /** What he would ask as far as the club can tell; null until the backend answers. */
+  expectedWage: VisibleExpectedWage | null;
   contractLength: string;
   onContractLengthChange: (value: string) => void;
   projection: FreeAgentContractProjection | null;
@@ -37,6 +45,7 @@ export function FreeAgentContractForm({
   teams,
   wage,
   onWageChange,
+  expectedWage,
   contractLength,
   onContractLengthChange,
   projection,
@@ -70,7 +79,11 @@ export function FreeAgentContractForm({
             <p className="text-xs text-gray-400">
               {getTeamName(teams, player.team_id, t)} •{" "}
               {t("transfers.playerValue", {
-                value: formatExactMoney(player.market_value),
+                value: formatMarketValue(
+                  player.market_value,
+                  player.market_value_to,
+                  formatExactMoney,
+                ),
               })}
             </p>
           </div>
@@ -90,8 +103,16 @@ export function FreeAgentContractForm({
         step="1000"
         value={wage}
         onChange={(event) => onWageChange(event.target.value)}
-        className="w-full px-3 py-2 rounded-lg bg-gray-50 dark:bg-navy-700 border border-gray-200 dark:border-navy-600 text-sm text-gray-800 dark:text-gray-200 mb-3 focus:outline-hidden focus:ring-2 focus:ring-primary-500/50"
+        aria-describedby={expectedWage ? "free-agent-expected-wage" : undefined}
+        className="w-full px-3 py-2 rounded-lg bg-gray-50 dark:bg-navy-700 border border-gray-200 dark:border-navy-600 text-sm text-gray-800 dark:text-gray-200 mb-1 focus:outline-hidden focus:ring-2 focus:ring-primary-500/50"
       />
+      <p id="free-agent-expected-wage" className="text-caption text-fg-muted mb-3">
+        {expectedWage
+          ? t("transfers.expectedWage", {
+              wage: formatWeeklyWageOrRange(expectedWage.from, expectedWage.to),
+            })
+          : null}
+      </p>
 
       <label
         htmlFor="free-agent-years"

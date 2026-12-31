@@ -283,6 +283,7 @@ export function DatePicker({ value, onChange, error, labelledBy }: DatePickerPro
               */}
               <button
                 type="button"
+                aria-pressed={month === ""}
                 onClick={() => {
                   setMonth("");
                   setMonthOpen(false);
@@ -298,6 +299,7 @@ export function DatePicker({ value, onChange, error, labelledBy }: DatePickerPro
                 <button
                   key={m.value}
                   type="button"
+                  aria-pressed={month === m.value || month === m.value.padStart(2, "0")}
                   onClick={() => {
                     const nextMonth = m.value.padStart(2, "0");
                     setMonth(nextMonth);

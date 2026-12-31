@@ -1,3 +1,4 @@
+import { choiceContrast } from "../../ui/contrast";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import { POSITIONS, WIRE_MAX, parseOptionalWhole } from "./helpers";
@@ -78,7 +79,7 @@ export function PlayerStatusFields({ editing, updateField }: PlayerStatusFieldsP
                 type="button"
                 aria-pressed={pressed}
                 onClick={() => toggle(position)}
-                className={`${chipClass} ${pressed ? chipOnClass : chipOffClass}`}
+                className={`${choiceContrast(pressed)} ${chipClass} ${pressed ? chipOnClass : chipOffClass}`}
               >
                 {t(`common.positions.${position}`)}
               </button>

@@ -1,3 +1,4 @@
+import { choiceContrast } from "../ui/contrast";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, Spinner } from "../ui";
@@ -246,7 +247,7 @@ export default function GenerationStep({
                   role="radio"
                   aria-checked={selected}
                   onClick={() => onChangeHistoryDepthYears(value)}
-                  className={`rounded-xl border px-3 py-3 text-left transition-all ${
+                  className={`${choiceContrast(selected)} rounded-xl border px-3 py-3 text-left transition-all ${
                     selected
                       ? "border-primary-500 bg-primary-50 text-selected ring-1 ring-primary-400/30 dark:border-primary-500 dark:bg-primary-500/10"
                       : "border-gray-200 bg-gray-50 text-gray-700 hover:border-gray-300 dark:border-navy-600 dark:bg-navy-800 dark:text-gray-200 dark:hover:border-navy-500"

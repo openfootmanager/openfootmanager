@@ -23,6 +23,11 @@
     "loadGameFailed": "Nepodařilo se načíst hru: {{error}}",
     "loadSavesFailed": "Nepodařilo se zobrazit uložené hry: {{error}}",
     "unreadSaves": "Tyto soubory uložených her se teď nepodařilo přečíst, proto v tomto seznamu nejsou. Nic nebylo změněno. Zavřete ostatní programy, které je používají, nebo uvolněte místo na disku a pak tento seznam otevřete znovu. Soubory: {{files}}",
+    "uncheckedSaves": {
+      "one": "{{total}} soubor uložené hry se nepodařilo úplně zkontrolovat. Pro další pokus o porovnání znovu otevřete tento seznam. {{files}}",
+      "few": "{{total}} soubory uložených her se nepodařilo úplně zkontrolovat. Pro další pokus o porovnání znovu otevřete tento seznam. {{files}}",
+      "other": "{{total}} souborů uložených her se nepodařilo úplně zkontrolovat. Pro další pokus o porovnání znovu otevřete tento seznam. {{files}}"
+    },
     "invalidWorldDb": "Neplatný soubor databáze světa: {{error}}",
     "failedStartGame": "Nepodařilo se spustit hru: {{error}}",
     "openDiscord": "Otevřít Discord",
@@ -153,6 +158,7 @@
     "saveGame": "Uložit hru",
     "saving": "Ukládání...",
     "saved": "Uloženo!",
+    "changedDuringSave": "Během ukládání se hra změnila. Uložte ji znovu, aby se zachovaly i poslední změny.",
     "collapseSidebar": "Sbalit boční panel",
     "expandSidebar": "Rozbalit boční panel",
     "alerts": {
@@ -1485,6 +1491,7 @@
     "makeBid": "Podat nabídku na přestup",
     "makeLoanOffer": "Podat nabídku na hostování",
     "offerContract": "Nabídnout smlouvu",
+    "expectedWage": "Očekávaný plat: {{wage}}",
     "makeOffer": "Podat nabídku",
     "dealType": "Typ transakce",
     "dealChooserHint": "Zvolte způsob, jakým chcete hráče oslovit. Zahájit lze pouze dostupné možnosti.",
@@ -1515,6 +1522,7 @@
     "bidImpactOverTransferBudget": "Tato nabídka přesahuje váš přestupový rozpočet",
     "bidImpactOverBalance": "Tato nabídka by uvrhla klub do dluhů",
     "bidImpactOverWagePolicy": "Vedení by jeho plat odmítlo: porušuje mzdovou politiku klubu",
+    "bidImpactMayBreakWagePolicy": "Na horní hranici tohoto rozpětí by vedení jeho plat odmítlo: porušuje mzdovou politiku klubu",
     "bidAccepted": "Nabídka přijata! Hráč podepsal smlouvu.",
     "bidCountered": "Vrátili se s upravenými podmínkami.",
     "bidRejected": "Nabídka odmítnuta — částka je příliš nízká.",
