@@ -217,11 +217,13 @@ describe("overlapping saves", () => {
   function holdSaves(initial = useSettingsStore.getState().settings) {
     let disk = initial;
     let answerLoad: () => void;
+    let failLoad: () => void;
     const saves: { succeed: () => void; fail: () => void }[] = [];
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === "get_settings") {
         const settings = disk;
-        return new Promise((resolve) => {
+        return new Promise((resolve, reject) => {
+          failLoad = () => reject(new Error("unreadable"));
           answerLoad = () =>
             resolve({
               settings,
@@ -243,7 +245,7 @@ describe("overlapping saves", () => {
         });
       });
     });
-    return { saves, read: () => disk, answerLoad: () => answerLoad() };
+    return { saves, read: () => disk, answerLoad: () => answerLoad(), failLoad: () => failLoad() };
   }
 
   /**
@@ -388,6 +390,29 @@ describe("overlapping saves", () => {
     await saving;
 
     expect(useSettingsStore.getState().settings.language).toBe("de");
+  });
+
+  /**
+   * Given German and pounds are saved, and a change to French is still being written
+   * When a reload fails and then the save fails too
+   * Then German and pounds stand, on screen and on disk.
+   */
+  it("keeps the saved settings when a reload and a save both fail", async () => {
+    const saved = { ...DEFAULT_SETTINGS, language: "de", currency: "GBP" } as const;
+    useSettingsStore.setState({ settings: saved, currency: SUPPORTED_CURRENCIES[1] });
+    const { saves, read, failLoad } = holdSaves(saved);
+    const saving = useSettingsStore.getState().updateSettings({ language: "fr" });
+    const loading = useSettingsStore.getState().loadSettings();
+
+    failLoad();
+    await loading;
+    expect(useSettingsStore.getState().settings).toEqual({ ...saved, language: "fr" });
+    saves[0].fail();
+    await saving;
+
+    expect(useSettingsStore.getState().settings).toEqual(saved);
+    expect(useSettingsStore.getState().currency).toEqual(SUPPORTED_CURRENCIES[1]);
+    expect(read()).toEqual(saved);
   });
 
   /**

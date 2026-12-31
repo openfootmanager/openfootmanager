@@ -136,7 +136,7 @@ let activeChanges: Partial<AppSettings> | null = null;
 let pendingChanges: Partial<AppSettings> = {};
 let waiting: Array<() => void> = [];
 
-function loadedSettings(settings: Partial<AppSettings> = {}) {
+function loadedSettings(settings: Partial<AppSettings>) {
   lastSaved = mergeWithDefaultSettings({ ...settings, ...changedDuringLoad });
   return { ...lastSaved, ...activeChanges, ...pendingChanges };
 }
@@ -198,12 +198,8 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
           loaded: true,
         });
       } catch {
-        set({
-          settings: loadedSettings(),
-          currency: DEFAULT_CURRENCY,
-          supportedCurrencies: indexSupportedCurrencies(),
-          loaded: true,
-        });
+        // Nothing was read, so what the store holds stands: the defaults on a first load.
+        set({ loaded: true });
       }
     })();
     // Assigned before the load can settle, and cleared from a handler attached after, so a load
