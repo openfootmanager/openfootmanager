@@ -20,9 +20,9 @@ pub const YOUTH_ACADEMY_MAX_AGE: i32 = 21;
 /// for a date that cannot be read.
 pub fn young_enough_for_youth_academy(
     date_of_birth: &str,
-    today: chrono::NaiveDate,
+    today: domain::date::Day,
 ) -> Option<bool> {
-    domain::age::age_on(today, date_of_birth).map(|age| age <= YOUTH_ACADEMY_MAX_AGE)
+    domain::age::age_on(today.into(), date_of_birth).map(|age| age <= YOUTH_ACADEMY_MAX_AGE)
 }
 
 /// Decide which jersey number `player` should wear at `team`.
@@ -68,7 +68,7 @@ pub(crate) fn jersey_among(
 mod tests {
     use super::*;
     use crate::clock::GameClock;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::manager::Manager;
     use domain::player::{Player, PlayerAttributes, Position};
     use domain::team::Team;
@@ -125,7 +125,7 @@ mod tests {
     }
 
     fn make_game(players: Vec<Player>) -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2026, 8, 1).unwrap().noon());
         let manager = Manager::new(
             "m-1".to_string(),
             "Test".to_string(),

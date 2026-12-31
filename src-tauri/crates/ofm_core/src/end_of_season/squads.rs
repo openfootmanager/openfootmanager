@@ -1,4 +1,5 @@
 use crate::game::Game;
+use domain::date::Day;
 use std::collections::HashSet;
 
 pub(super) fn renew_squads_and_budgets(
@@ -7,7 +8,7 @@ pub(super) fn renew_squads_and_budgets(
     renewed_envelope_clubs: &HashSet<String>,
 ) {
     crate::transfers::fold_settled_spend_into_unrenewed_limits(game, renewed_envelope_clubs);
-    apply_season_end_squad_turnover(game, game.clock.current_date.date_naive(), season);
+    apply_season_end_squad_turnover(game, game.clock.today(), season);
     // After the turnover, so a value is from the rating and the age he starts the next season with.
     crate::contracts::refresh_market_values(game);
     // After the turnover, so the squad each club's budget is set from is the one it starts the next
@@ -22,13 +23,13 @@ pub(super) fn renew_squads_and_budgets(
 /// here too. Several players can leave one club at once, so every AI club
 /// rebuilds immediately. Youth intake comes last so a club cannot promote
 /// a fifteen-year-old on the day he joins based on his rating alone.
-pub fn apply_season_end_squad_turnover(game: &mut Game, date: chrono::NaiveDate, season: u32) {
-    crate::aging::apply_seasonal_aging(game, date, season);
-    crate::staff_retirement::apply_staff_retirement(game, date.into());
+pub fn apply_season_end_squad_turnover(game: &mut Game, date: Day, season: u32) {
+    crate::aging::apply_seasonal_aging(game, date.into(), season);
+    crate::staff_retirement::apply_staff_retirement(game, date);
     crate::ai_staff_hiring::hire_for_every_ai_club(game);
-    game.last_season_rollover_on = Some(date.format("%Y-%m-%d").to_string());
+    game.last_season_rollover_on = Some(date.to_iso());
     crate::ai_contracts::plan_every_ai_squad(game);
-    crate::youth_intake::apply_youth_intake(game, date, season);
+    crate::youth_intake::apply_youth_intake(game, date.into(), season);
     // After every EOS journal post: later settlements, including on this calendar
     // day, belong to the new season. Date-only comparison cannot split the day.
     game.last_season_rollover_journal_len =
@@ -37,7 +38,7 @@ pub fn apply_season_end_squad_turnover(game: &mut Game, date: chrono::NaiveDate,
 
 #[cfg(test)]
 mod tests {
-    use super::{apply_season_end_squad_turnover, renew_squads_and_budgets};
+    use super::{Day, apply_season_end_squad_turnover, renew_squads_and_budgets};
     use crate::end_of_season::tests::{at, calendar_game};
     use crate::game::Game;
     use crate::test_support::{club_in_442, natural_eleven, rated_player};
@@ -75,11 +76,7 @@ mod tests {
         coach.team_id = Some("ai".into());
         game.staff.push(coach);
 
-        apply_season_end_squad_turnover(
-            &mut game,
-            chrono::NaiveDate::from_ymd_opt(2030, 6, 30).unwrap(),
-            2030,
-        );
+        apply_season_end_squad_turnover(&mut game, Day::from_ymd(2030, 6, 30).unwrap(), 2030);
 
         assert!(game.staff.iter().all(|staff| staff.id != "old-coach"));
     }
@@ -123,11 +120,7 @@ mod tests {
         game.staff.push(coach("old", "1950-01-01", Some("ai")));
         game.staff.push(coach("young", "1990-01-01", None));
 
-        apply_season_end_squad_turnover(
-            &mut game,
-            chrono::NaiveDate::from_ymd_opt(2030, 6, 30).unwrap(),
-            2030,
-        );
+        apply_season_end_squad_turnover(&mut game, Day::from_ymd(2030, 6, 30).unwrap(), 2030);
 
         assert!(game.staff.iter().all(|staff| staff.id != "old"));
         let young = game.staff.iter().find(|staff| staff.id == "young").unwrap();
@@ -143,11 +136,7 @@ mod tests {
         let mut game = calendar_game(at(2027, 5, 30));
         game.last_season_rollover_on = Some("2026-05-28".to_string());
 
-        apply_season_end_squad_turnover(
-            &mut game,
-            chrono::NaiveDate::from_ymd_opt(2027, 5, 30).unwrap(),
-            2026,
-        );
+        apply_season_end_squad_turnover(&mut game, Day::from_ymd(2027, 5, 30).unwrap(), 2026);
 
         assert_eq!(game.last_season_rollover_on.as_deref(), Some("2027-05-30"));
         assert_eq!(

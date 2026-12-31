@@ -393,9 +393,9 @@ type GeneratedWorld = (
     Vec<domain::staff::Staff>,
 );
 
-fn start_date() -> chrono::DateTime<chrono::Utc> {
-    use chrono::{TimeZone, Utc};
-    Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap()
+fn start_date() -> domain::date::Moment {
+    use domain::date::Day;
+    Day::from_ymd(2026, 8, 1).unwrap().noon()
 }
 
 fn nobodys_manager() -> domain::manager::Manager {
@@ -415,7 +415,7 @@ fn nobodys_manager() -> domain::manager::Manager {
 fn whole_world(world: &GeneratedWorld) -> Game {
     use ofm_core::clock::GameClock;
     Game::new(
-        GameClock::new(start_date()),
+        GameClock::at(start_date()),
         nobodys_manager(),
         world.0.clone(),
         world.1.clone(),
@@ -474,9 +474,10 @@ fn one_league(world: &GeneratedWorld) -> Game {
             .collect();
         order.extend(rotated);
 
-        let date = (start + chrono::Duration::days(FIRST_MATCHDAY_OFFSET + 7 * i64::from(week)))
-            .format("%Y-%m-%d")
-            .to_string();
+        let date = start
+            .day()
+            .add_days(FIRST_MATCHDAY_OFFSET + 7 * i64::from(week))
+            .to_iso();
         for i in 0..CLUBS / 2 {
             fixtures.push(Fixture {
                 postponement: None,
@@ -503,7 +504,7 @@ fn one_league(world: &GeneratedWorld) -> Game {
     };
 
     let mut game = Game::new(
-        GameClock::new(start),
+        GameClock::at(start),
         nobodys_manager(),
         teams,
         players,

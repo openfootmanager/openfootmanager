@@ -139,7 +139,7 @@ fn team_name<'a>(teams: &'a [Team], team_id: &str) -> &'a str {
 mod tests {
     use super::*;
     use crate::clock::GameClock;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::edition_archive::CompletedEdition;
     use domain::league::{CompetitionFormat, StandingEntry};
 
@@ -187,7 +187,7 @@ mod tests {
     /// The user manages "mine"; "rival" and "third" play with him in "division-one", and their
     /// managers are "rival-boss" and "third-boss". "cup" is a knockout competition.
     fn world() -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2027, 5, 30, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2027, 5, 30).unwrap().noon());
         let clubs = ["mine", "rival", "third"];
         let teams: Vec<Team> = clubs
             .iter()

@@ -22,7 +22,7 @@ pub fn announce_set_aside_data(game: &mut Game, kept_cells: usize) {
         return;
     }
     let id = format!("saved_data_set_aside_{kept_cells}");
-    let date = game.clock.current_date.to_rfc3339();
+    let date = game.clock.now().to_rfc3339_offset();
     inbox::emit_once(game, &id, || set_aside_message(&id, &date));
 }
 
@@ -52,7 +52,7 @@ fn set_aside_message(id: &str, date: &str) -> InboxMessage {
 mod tests {
     use super::*;
     use crate::clock::GameClock;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::manager::Manager;
 
     fn game() -> Game {
@@ -63,7 +63,7 @@ mod tests {
             "1980-01-01".into(),
             "ENG".into(),
         );
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2033, 3, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2033, 3, 1).unwrap().noon());
         Game::new(clock, manager, vec![], vec![], vec![], vec![])
     }
 

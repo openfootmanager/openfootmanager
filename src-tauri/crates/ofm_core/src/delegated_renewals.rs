@@ -7,7 +7,7 @@ use crate::contracts::{
     worth_on,
 };
 use crate::game::Game;
-use chrono::NaiveDate;
+use domain::date::Day;
 use domain::message::{
     DelegatedRenewalCaseData as DelegatedRenewalCaseMessageData, DelegatedRenewalReportData,
     InboxMessage, MessageCategory, MessageContext, MessagePriority,
@@ -41,8 +41,8 @@ pub fn delegate_renewals(
                 && staff.role == StaffRole::AssistantManager
         })
         .ok_or(ERR_NO_ASSISTANT_MANAGER_ASSIGNED.to_string())?;
-    let current_date = game.clock.current_date.date_naive();
-    let today = current_date.format("%Y-%m-%d").to_string();
+    let current_date = game.clock.today();
+    let today = current_date.to_iso();
     let max_years = options.max_contract_years.max(1);
     let selected_ids = options
         .player_ids
@@ -71,7 +71,7 @@ pub fn delegate_renewals(
                 return None;
             }
 
-            if contract_warning_stage(player.contract_end(), current_date.into()).is_some() {
+            if contract_warning_stage(player.contract_end(), current_date).is_some() {
                 return Some(index);
             }
 
@@ -87,8 +87,8 @@ pub fn delegate_renewals(
 
     for player_index in candidate_indices {
         let player = &game.players[player_index];
-        let expected_wage = renewal_ask(player, &team, current_date.into());
-        let expected_years = expected_renewal_years(player, current_date.into());
+        let expected_wage = renewal_ask(player, &team, current_date);
+        let expected_years = expected_renewal_years(player, current_date);
         let max_wage = round_up_to_nearest_thousand(
             player
                 .wage()
@@ -115,7 +115,7 @@ pub fn delegate_renewals(
             continue;
         }
 
-        if has_active_manager_block(player, current_date.into()) {
+        if has_active_manager_block(player, current_date) {
             report.failure_count += 1;
             case.note = String::new();
             case.note_key = Some("be.msg.delegatedRenewals.notes.managerBlocked".to_string());
@@ -189,7 +189,7 @@ pub fn delegate_renewals(
                 &team,
                 agreed_wage,
                 agreed_years,
-                current_date.into(),
+                current_date,
                 crate::contracts::RenewalAgreedBy::Assistant,
             )?;
             let player = &game.players[player_index];
@@ -272,12 +272,12 @@ pub fn delegate_renewals(
 /// Distinguish a term limit that cannot extend the contract from other limits.
 fn delegated_limit_note(
     player: &Player,
-    current_date: NaiveDate,
+    current_date: Day,
     max_years: u32,
     expected_wage: u32,
     expected_years: u32,
 ) -> (&'static str, HashMap<String, String>) {
-    if let Some(minimum) = minimum_renewal_years(current_date.into(), player.contract_end())
+    if let Some(minimum) = minimum_renewal_years(current_date, player.contract_end())
         && max_years < minimum
     {
         return (
@@ -297,12 +297,12 @@ fn delegated_limit_note(
 fn assistant_delegation_score(
     assistant: &domain::staff::Staff,
     player: &Player,
-    current_date: NaiveDate,
+    current_date: Day,
 ) -> i32 {
     let assistant_quality = crate::staff_rating::assistant_quality(assistant);
     let trust_bonus = i32::from(player.morale_core.manager_trust) / 3;
     let morale_bonus = i32::from(player.morale) / 2;
-    let urgency_bonus = match contract_warning_stage(player.contract_end(), current_date.into()) {
+    let urgency_bonus = match contract_warning_stage(player.contract_end(), current_date) {
         Some(ContractWarningStage::FinalWeeks) => 18,
         Some(ContractWarningStage::ThreeMonths) => 14,
         Some(ContractWarningStage::SixMonths) => 10,
@@ -451,11 +451,8 @@ mod tests {
         player.ovr = 40;
         player.stage_contract_end(Some("2026-10-15".to_string()));
 
-        let score = assistant_delegation_score(
-            &assistant,
-            &player,
-            NaiveDate::from_ymd_opt(2026, 8, 1).unwrap(),
-        );
+        let score =
+            assistant_delegation_score(&assistant, &player, Day::from_ymd(2026, 8, 1).unwrap());
 
         assert_eq!(score, 136);
     }
