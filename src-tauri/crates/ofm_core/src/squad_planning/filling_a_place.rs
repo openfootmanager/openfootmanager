@@ -1,38 +1,100 @@
-//! Who takes an open place in a club's senior squad: one of its own youngsters, or a free agent.
+//! Who takes an open place in a club's senior squad: one of its own youngsters, a free agent, or, at
+//! a lower club, a youngster another club is about to let go.
 
 use domain::date::Day;
 use domain::player::{Player, Position, SquadRole};
 use domain::team::Team;
 
+use super::is_a_lower_club;
 use super::signing_terms::{wage_for_the_floor, wage_to_join};
 use crate::contract_wage_policy::ClubWageFacts;
+use crate::contracts::ContractReleaseReason;
 use crate::game::Game;
+use crate::leaving_the_game::{has_outgrown_the_academy, moves_up_by_himself};
+use crate::squad_floor::Shortage;
+
+/// A computer club promotes nobody younger, unless it would otherwise be under the squad floor.
+const YOUNGEST_FOR_A_PLACE: i32 = 16;
 
 /// How one player came into a club's senior squad.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum BroughtIn {
     Promoted(String),
-    Signed(String),
+    /// `from` is the club he left to sign, for a youngster in his last academy season.
+    Signed {
+        id: String,
+        from: Option<String>,
+    },
 }
 
 /// Bring one senior of `group` into `team`'s squad from where the rules allow,
 /// or `None` when nowhere has anyone.
 ///
-/// The club's own academy comes first: promotion costs no new wages, and the
-/// player is already the club's. Then the free-agent market, best first, the
-/// first one who joins for what the club may pay ([`wage_to_join`]). When
-/// nobody does, a club below the floor pays the best what he asks
-/// ([`wage_for_the_floor`]). The shared source for the emergency top-up and an
-/// AI club's ordinary squad planning.
+/// A computer club compares its best youngster with the best man who joins for
+/// what it may pay ([`wage_to_join`]), and gives the place to the youngster
+/// unless the other is better now and no less promising. When neither is there,
+/// a club below the floor promotes a youngster who is too young, and then pays
+/// the best man there is what he asks ([`wage_for_the_floor`]).
+///
+/// The user's club comes here only in an emergency. Who is worth a place is its
+/// manager's call, so its own academy comes first, whatever the ages. The shared
+/// source for the emergency top-up and an AI club's ordinary squad planning.
 pub(crate) fn bring_in_one(game: &mut Game, team: &Team, group: &Position) -> Option<BroughtIn> {
-    if let Some(index) = best_academy_player(game, &team.id, group) {
-        game.players[index].squad_role = SquadRole::Senior;
-        return Some(BroughtIn::Promoted(game.players[index].id.clone()));
+    let is_users_club = is_users_club(game, team);
+    let youngest = if is_users_club {
+        0
+    } else {
+        YOUNGEST_FOR_A_PLACE
+    };
+    let candidates = who_can_be_signed(game, team, group);
+    if let Some(youngster) = best_academy_player(game, &team.id, group, youngest)
+        && (is_users_club || !someone_better_joins(game, team, youngster, &candidates))
+    {
+        return Some(promote(game, youngster));
     }
+    if let Some(signed) = sign_the_first_at(game, team, &candidates, wage_to_join) {
+        return Some(signed);
+    }
+    if is_below_the_floor(game, &team.id, group)
+        && let Some(youngster) = best_academy_player(game, &team.id, group, 0)
+    {
+        return Some(promote(game, youngster));
+    }
+    sign_the_first_at(game, team, &candidates, wage_for_the_floor)
+}
 
-    let candidates = free_agents_best_first(game, group);
-    sign_the_first_at(game, team, &candidates, wage_to_join)
-        .or_else(|| sign_the_first_at(game, team, &candidates, wage_for_the_floor))
+fn is_users_club(game: &Game, team: &Team) -> bool {
+    game.manager.team_id.as_deref() == Some(team.id.as_str())
+}
+
+fn is_below_the_floor(game: &Game, team_id: &str, group: &Position) -> bool {
+    crate::squad_floor::squad_shortfall(game, team_id)
+        .iter()
+        .any(|(shortage, _)| match shortage {
+            Shortage::Group(short_of) => short_of == group,
+            Shortage::Seniors => true,
+        })
+}
+
+fn promote(game: &mut Game, index: usize) -> BroughtIn {
+    let player = &mut game.players[index];
+    player.squad_role = SquadRole::Senior;
+    BroughtIn::Promoted(player.id.clone())
+}
+
+/// Whether the first of `candidates` to join takes the place from `youngster`: he is rated higher,
+/// and the youngster has no more potential than he has.
+fn someone_better_joins(game: &Game, team: &Team, youngster: usize, candidates: &[usize]) -> bool {
+    let today = game.clock.today();
+    let club = ClubWageFacts::of(game, &team.id);
+    let youngster = &game.players[youngster];
+    candidates
+        .iter()
+        .map(|&index| &game.players[index])
+        .find(|candidate| wage_to_join(&club, team, candidate, today).is_some())
+        .is_some_and(|candidate| {
+            candidate.ovr > youngster.ovr && candidate.potential >= youngster.potential
+        })
 }
 
 /// Signs the first of `candidates` who has a wage under `terms`, for that wage.
@@ -58,31 +120,59 @@ fn sign_the_first_at(
     None
 }
 
-fn sign(game: &mut Game, team: &Team, index: usize, wage: u32) -> Option<BroughtIn> {
+/// Signs `game.players[index]` as a senior. A youngster still at another club leaves it for nothing
+/// first.
+pub(super) fn sign(game: &mut Game, team: &Team, index: usize, wage: u32) -> Option<BroughtIn> {
     let today = game.clock.today();
-    let is_users_club = game.manager.team_id.as_deref() == Some(team.id.as_str());
-    let years = crate::contracts::squad_signing_years(&game.players[index], today, is_users_club)?;
-    if let Err(error) = crate::contracts::sign_free_agent(game, index, team, wage, years, today) {
+    let years = crate::contracts::squad_signing_years(
+        &game.players[index],
+        today,
+        is_users_club(game, team),
+    )?;
+    let from = game.players[index].team_id.clone();
+    if from.is_some() {
+        crate::contracts::release_player_contract(
+            game,
+            index,
+            ContractReleaseReason::ManagerTermination { severance_cost: 0 },
+        );
+    }
+    let signed = crate::contracts::sign_free_agent(game, index, team, wage, years, today);
+    let player = &mut game.players[index];
+    if let Err(error) = signed {
         log::error!(
             "[squad_planning] could not sign {} for {}: {error}",
-            game.players[index].id,
+            player.id,
             team.id
         );
         return None;
     }
-    Some(BroughtIn::Signed(game.players[index].id.clone()))
+    player.squad_role = SquadRole::Senior;
+    Some(BroughtIn::Signed {
+        id: player.id.clone(),
+        from,
+    })
 }
 
-/// The club's academy player of this group it would promote first: the best
-/// rated, then the oldest, then the lowest id, so the answer does not depend
+/// The club's academy player of this group it would promote first, of those at least `youngest`
+/// years old: the best rated, then the oldest, then the lowest id, so the answer does not depend
 /// on the order players are stored in.
-fn best_academy_player(game: &Game, team_id: &str, group: &Position) -> Option<usize> {
+fn best_academy_player(
+    game: &Game,
+    team_id: &str,
+    group: &Position,
+    youngest: i32,
+) -> Option<usize> {
+    let today = game.clock.current_date.date_naive();
     game.players
         .iter()
         .enumerate()
         .filter(|(_, player)| player.team_id.as_deref() == Some(team_id))
         .filter(|(_, player)| player.squad_role == SquadRole::Youth)
         .filter(|(_, player)| player.position.to_group_position() == *group)
+        .filter(|(_, player)| {
+            domain::age::age_on_or_unknown(today, &player.date_of_birth) >= youngest
+        })
         .max_by(|(_, left), (_, right)| {
             left.ovr
                 .cmp(&right.ovr)
@@ -92,17 +182,21 @@ fn best_academy_player(game: &Game, team_id: &str, group: &Position) -> Option<u
         .map(|(index, _)| index)
 }
 
-/// Free agents of this group in the order a club would try to sign them: not
-/// retired, fit before injured, then the highest rating, then the lowest id.
-fn free_agents_best_first(game: &Game, group: &Position) -> Vec<usize> {
+/// The players of this group `team` could sign, in the order it would try to: fit before injured,
+/// then the highest rating, then the lowest id.
+fn who_can_be_signed(game: &Game, team: &Team, group: &Position) -> Vec<usize> {
+    let let_go_soon = is_a_lower_club(game, team).then(|| LastAcademySeason::of(game, team, group));
     let mut candidates: Vec<usize> = game
         .players
         .iter()
         .enumerate()
-        // Retiring archives a player at once, so none should be here; the filter keeps this
-        // list honest if one ever is (the same check free-agent signing makes).
-        .filter(|(_, player)| player.team_id.is_none() && !player.retired)
         .filter(|(_, player)| player.position.to_group_position() == *group)
+        .filter(|(_, player)| {
+            is_a_free_agent(player)
+                || let_go_soon
+                    .as_ref()
+                    .is_some_and(|rule| rule.lets_the_club_take(player))
+        })
         .map(|(index, _)| index)
         .collect();
     candidates.sort_by(|left, right| {
@@ -115,4 +209,292 @@ fn free_agents_best_first(game: &Game, group: &Position) -> Vec<usize> {
             .then_with(|| left.id.cmp(&right.id))
     });
     candidates
+}
+
+/// Retiring archives a player at once, so no free agent should be retired; the check keeps the
+/// answer honest if one ever is (the same check free-agent signing makes).
+pub(super) fn is_a_free_agent(player: &Player) -> bool {
+    player.team_id.is_none() && !player.retired
+}
+
+/// Which youngsters of other computer clubs a lower club may take for a place in one group: those
+/// who would leave the game when the world next turns a year older, and who are better than the
+/// weakest senior it has there.
+struct LastAcademySeason<'a> {
+    users_club: Option<&'a str>,
+    club: &'a str,
+    ends_on: Day,
+    weakest_senior: Option<u8>,
+}
+
+impl<'a> LastAcademySeason<'a> {
+    fn of(game: &'a Game, team: &'a Team, group: &Position) -> Self {
+        let today = game.clock.today();
+        Self {
+            users_club: game.manager.team_id.as_deref(),
+            club: &team.id,
+            // Past, between the season's last match and its end.
+            ends_on: crate::end_of_season::expected_yearly_run(game)
+                .map_or(today, |day| day.max(today)),
+            weakest_senior: weakest_senior(game, &team.id, group),
+        }
+    }
+
+    fn lets_the_club_take(&self, player: &Player) -> bool {
+        let Some(his_club) = player.team_id.as_deref() else {
+            return false;
+        };
+        his_club != self.club
+            && Some(his_club) != self.users_club
+            && player.active_loan.is_none()
+            && has_outgrown_the_academy(player, self.ends_on.into())
+            && !moves_up_by_himself(player)
+            && is_better_than(player, self.weakest_senior)
+            && !crate::transfers::player_has_pending_registration(player)
+    }
+}
+
+/// Whether `player` would improve a group whose worst senior is rated `weakest`: anyone does where
+/// there is none.
+pub(super) fn is_better_than(player: &Player, weakest: Option<u8>) -> bool {
+    weakest.is_none_or(|rating| player.ovr > rating)
+}
+
+/// The rating of the club's worst senior in this group.
+pub(super) fn weakest_senior(game: &Game, team_id: &str, group: &Position) -> Option<u8> {
+    game.players
+        .iter()
+        .filter(|player| player.team_id.as_deref() == Some(team_id))
+        .filter(|player| player.squad_role == SquadRole::Senior)
+        .filter(|player| player.position.to_group_position() == *group)
+        .map(|player| player.ovr)
+        .min()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::squad_planning::test_fixtures::{
+        academy, add_club_of_reputation, found, free_agent, review_day, waiting_for, world,
+    };
+    use crate::squad_planning::{apply_ai_squad_planning, plan_every_ai_squad};
+
+    /// "ai", with `keepers` senior keepers of the three it plans for and the two of the floor.
+    fn club_with_keepers(keepers: usize) -> Game {
+        let mut game = world();
+        for missing in keepers..3 {
+            let id = format!("ai_Goalkeeper{missing}");
+            game.players.retain(|p| p.id != id);
+        }
+        game
+    }
+
+    fn young_keeper(ratings: (u8, u8), age: i32) -> Player {
+        academy("youngster", "ai", Position::Goalkeeper, ratings, age)
+    }
+
+    /// A free keeper of 72 with a potential of 72, last seen in an academy.
+    fn free_keeper() -> Player {
+        let mut keeper = free_agent("free_keeper", Position::Goalkeeper, 72);
+        keeper.potential = 72;
+        keeper.squad_role = SquadRole::Youth;
+        waiting_for(0, keeper)
+    }
+
+    /// Given a gap in goal, a youngster rated 60 with a potential of 70 and a free keeper of 72 the
+    ///       club can pay
+    /// When the club fills the gap
+    /// Then the free keeper is signed as a senior, and the youngster stays in the academy
+    #[test]
+    fn the_better_free_agent_takes_the_place() {
+        let mut game = club_with_keepers(2);
+        game.players.push(young_keeper((60, 70), 18));
+        game.players.push(free_keeper());
+
+        apply_ai_squad_planning(&mut game, review_day());
+
+        let signed = found(&game, "free_keeper");
+        assert_eq!(signed.team_id.as_deref(), Some("ai"));
+        assert_eq!(signed.squad_role, SquadRole::Senior);
+        assert_eq!(found(&game, "youngster").squad_role, SquadRole::Youth);
+    }
+
+    /// Given the same gap and free keeper, and a youngster with a potential of 80, or one already
+    ///       rated 72
+    /// When the club fills the gap
+    /// Then the youngster is promoted
+    #[test]
+    fn the_youngster_with_more_potential_keeps_it() {
+        for ratings in [(60, 80), (72, 72)] {
+            let mut game = club_with_keepers(2);
+            game.players.push(young_keeper(ratings, 18));
+            game.players.push(free_keeper());
+
+            apply_ai_squad_planning(&mut game, review_day());
+
+            let role = found(&game, "youngster").squad_role;
+            assert_eq!(role, SquadRole::Senior, "{ratings:?}");
+            assert_eq!(found(&game, "free_keeper").team_id, None, "{ratings:?}");
+        }
+    }
+
+    /// Given the same youngster and a better free keeper the club may not pay
+    /// When the club fills the gap
+    /// Then the youngster is promoted: he is compared with a man who can come
+    #[test]
+    fn a_free_agent_the_club_can_not_pay_takes_no_place() {
+        let mut game = club_with_keepers(2);
+        game.players.push(young_keeper((60, 70), 18));
+        game.players.push(free_keeper());
+        game.teams[1].wage_budget = 1_000;
+
+        apply_ai_squad_planning(&mut game, review_day());
+
+        assert_eq!(found(&game, "youngster").squad_role, SquadRole::Senior);
+        assert_eq!(found(&game, "free_keeper").team_id, None);
+    }
+
+    /// Given a gap above the squad floor, a youngster of 15, or of 16, and nobody else
+    /// When the club plans
+    /// Then the gap stays open at 15, and is his at 16
+    #[test]
+    fn nobody_under_16_is_promoted() {
+        for (age, role) in [(15, SquadRole::Youth), (16, SquadRole::Senior)] {
+            let mut game = club_with_keepers(2);
+            game.players.push(young_keeper((60, 80), age));
+
+            apply_ai_squad_planning(&mut game, review_day());
+
+            assert_eq!(found(&game, "youngster").squad_role, role, "{age}");
+        }
+    }
+
+    /// Given a club under the squad floor in goal, with a youngster of 15 and nobody else
+    /// When its squad is repaired
+    /// Then he is promoted
+    #[test]
+    fn a_club_short_of_its_floor_may_promote_a_15_year_old() {
+        let mut game = club_with_keepers(1);
+        game.players.push(young_keeper((60, 80), 15));
+
+        crate::squad_floor::restore_minimum_squad(&mut game, "ai");
+
+        assert_eq!(found(&game, "youngster").squad_role, SquadRole::Senior);
+    }
+
+    /// Given the same club and youngster, and a free keeper it can sign
+    /// When its squad is repaired
+    /// Then the free keeper comes, and the 15-year-old stays where he is
+    #[test]
+    fn a_15_year_old_is_promoted_only_when_nobody_else_comes() {
+        let mut game = club_with_keepers(1);
+        game.players.push(young_keeper((60, 80), 15));
+        game.players.push(free_keeper());
+
+        crate::squad_floor::restore_minimum_squad(&mut game, "ai");
+
+        assert_eq!(found(&game, "youngster").squad_role, SquadRole::Youth);
+        assert_eq!(found(&game, "free_keeper").team_id.as_deref(), Some("ai"));
+    }
+
+    /// "ai", the smaller of two computer clubs, with a gap in goal, and the other's youngster: a
+    /// keeper rated 66 with a potential of 70, who is 21 on the day the world next turns a year
+    /// older, 3 August 2027. "ai"'s weakest keeper is rated 60.
+    fn lower_club_with_a_gap() -> Game {
+        let mut game = club_with_keepers(2);
+        add_club_of_reputation(&mut game, "big", 900);
+        let mut youngster = academy("released", "big", Position::Goalkeeper, (66, 70), 20);
+        youngster.date_of_birth = "2006-08-03".to_string();
+        game.players.push(youngster);
+        game
+    }
+
+    /// Given a lower club with a gap in goal and another computer club's youngster in his last academy
+    ///       season, better than its weakest keeper
+    /// When it fills the gap
+    /// Then he joins it as a senior, and no money changes hands
+    #[test]
+    fn a_lower_club_takes_a_youngster_in_his_last_academy_season() {
+        let mut game = lower_club_with_a_gap();
+        let money = |game: &Game| game.teams.iter().map(|t| t.finance).collect::<Vec<_>>();
+        let before = money(&game);
+
+        apply_ai_squad_planning(&mut game, review_day());
+
+        let signed = found(&game, "released");
+        assert_eq!(signed.team_id.as_deref(), Some("ai"));
+        assert_eq!(signed.squad_role, SquadRole::Senior);
+        assert_eq!(money(&game), before);
+    }
+
+    /// Given the same lower club, and the same man but the user's, A tier in potential, marked, bought
+    ///       once, no better than its weakest keeper, 20 until the day after, or a senior
+    /// When it fills the gap
+    /// Then he stays where he is
+    #[test]
+    fn a_lower_club_takes_no_other_youngster() {
+        fn bought() -> domain::player::PlayerMovementEntry {
+            domain::player::PlayerMovementEntry::new(
+                "2025-07-01".to_string(),
+                domain::player::PlayerMovementKind::PermanentTransfer,
+            )
+        }
+        type Change = fn(&mut Player);
+        let cases: [(&str, Change); 7] = [
+            ("the user's", |p| p.team_id = Some("user".to_string())),
+            ("A tier", |p| p.potential = 77),
+            ("marked", |p| p.protected_from_leaving = true),
+            ("bought", |p| p.record_movement(bought()).unwrap()),
+            ("no better", |p| p.ovr = 60),
+            ("20 until the day after", |p| {
+                p.date_of_birth = "2006-08-04".to_string();
+            }),
+            ("a senior", |p| p.squad_role = SquadRole::Senior),
+        ];
+        for (case, change) in cases {
+            let mut game = lower_club_with_a_gap();
+            let youngster = game.players.iter_mut().find(|p| p.id == "released");
+            change(youngster.unwrap());
+            let club = found(&game, "released").team_id.clone();
+
+            apply_ai_squad_planning(&mut game, review_day());
+
+            assert_eq!(found(&game, "released").team_id, club, "{case}");
+        }
+    }
+
+    /// Given the same gap and youngster at a club that is not among the lowest third
+    /// When it fills the gap
+    /// Then he stays where he is
+    #[test]
+    fn a_higher_club_takes_nobodys_youngster() {
+        let mut game = lower_club_with_a_gap();
+        game.teams[1].reputation = 901;
+
+        apply_ai_squad_planning(&mut game, review_day());
+
+        assert_eq!(found(&game, "released").team_id.as_deref(), Some("big"));
+    }
+
+    /// Given the same clubs, the bigger one with a gap in goal of its own
+    /// When every club plans on each of twenty days, now one first and now the other
+    /// Then he fills the gap of whichever plans first, and the other plans without him
+    #[test]
+    fn the_club_he_leaves_plans_without_him() {
+        let mut game = lower_club_with_a_gap();
+        game.players.retain(|p| p.id != "big_Goalkeeper2");
+        let clubs: Vec<_> = (0..20)
+            .map(|days| {
+                let mut day = game.clone();
+                day.clock.advance_days(days);
+                plan_every_ai_squad(&mut day);
+                let youngster = found(&day, "released");
+                assert_eq!(youngster.squad_role, SquadRole::Senior);
+                youngster.team_id.clone().unwrap()
+            })
+            .collect();
+
+        assert!(clubs.contains(&"ai".to_string()), "{clubs:?}");
+        assert!(clubs.contains(&"big".to_string()), "{clubs:?}");
+    }
 }

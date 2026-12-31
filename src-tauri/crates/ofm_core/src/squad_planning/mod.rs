@@ -7,6 +7,9 @@ mod filling_a_place;
 mod signing_terms;
 #[cfg(test)]
 pub(crate) mod test_fixtures;
+mod weekly_search;
+
+use std::collections::HashMap;
 
 use chrono::NaiveDate;
 use domain::team::Team;
@@ -16,6 +19,7 @@ use crate::game::Game;
 use crate::squad_floor::{MIN_PLAYERS_PER_GROUP, groups_thinnest_first};
 
 pub(crate) use filling_a_place::{BroughtIn, bring_in_one};
+pub(crate) use weekly_search::look_for_free_agents;
 
 /// What an AI club's ordinary squad planning keeps above the floor: one more
 /// than the minimum in each group, and this many seniors in all. Three over
@@ -32,8 +36,8 @@ pub(crate) const PLANNING_TARGET_SENIORS: usize = 18;
 /// Ordinary management, so the squad floor's emergency top-up has nothing to
 /// do: a club graduates academy players who have outgrown the academy, then
 /// keeps one senior above the minimum in each position group and
-/// [`PLANNING_TARGET_SENIORS`] in all — promoting from its academy first, then
-/// signing free agents the board lets it pay ([`bring_in_one`], the same source
+/// [`PLANNING_TARGET_SENIORS`] in all, each place going to its best youngster
+/// or to a man it can sign ([`bring_in_one`], the same source
 /// the emergency uses). Runs after the day's departures so it sees the squad the
 /// club actually has.
 pub(crate) fn apply_ai_squad_planning(game: &mut Game, weekday_num: u32) {
@@ -54,8 +58,8 @@ pub(crate) fn plan_every_ai_squad(game: &mut Game) {
 fn plan_squads(game: &mut Game, clubs: Vec<String>, stream: &str) {
     let clubs = crate::ai_tactics::in_turn(game, clubs, stream);
     let current_date = game.clock.current_date.date_naive();
-    // Where each club's players are, found once. A signing changes one club's list and is
-    // recounted where it happens; nothing else here moves a player between clubs.
+    // Where each club's players are, found once. A signing changes the list of the club he joins
+    // and of the one he leaves, and both are found again where it happens.
     let mut positions = crate::match_day_eligibility::positions_by_club(&game.players);
     for team_id in &clubs {
         let Some(team) = game.teams.iter().find(|team| &team.id == team_id).cloned() else {
@@ -64,8 +68,26 @@ fn plan_squads(game: &mut Game, clubs: Vec<String>, stream: &str) {
         let club = positions.entry(team_id.clone()).or_default();
         crate::match_day_eligibility::debug_assert_group_is_current(&game.players, team_id, club);
         graduate_overage_academy_players(game, club, current_date);
-        plan_squad_depth(game, &team, club);
+        plan_squad_depth(game, &team, &mut positions);
     }
+}
+
+/// Whether `team` is among the third of the AI's clubs with the lowest reputation, equal ones in the
+/// order of their ids: the clubs the good players without a club, and the youngsters others let go,
+/// are a step up for.
+fn is_a_lower_club(game: &Game, team: &Team) -> bool {
+    let users_club = game.manager.team_id.as_deref();
+    if users_club == Some(team.id.as_str()) {
+        return false;
+    }
+    let (mut clubs, mut below) = (0, 0);
+    for other in &game.teams {
+        if Some(other.id.as_str()) != users_club {
+            clubs += 1;
+            below += usize::from((other.reputation, &other.id) < (team.reputation, &team.id));
+        }
+    }
+    below * 3 < clubs
 }
 
 /// An academy player past the academy's age limit joins the senior squad. `club` is where the
@@ -90,24 +112,48 @@ fn graduate_overage_academy_players(game: &mut Game, club: &[usize], current_dat
 /// contract he may walk. Generated contracts share an end date, so several can
 /// leave a group on the same day — planning replaces them before they go, not
 /// after.
-fn plan_squad_depth(game: &mut Game, team: &Team, club: &mut Vec<usize>) {
+///
+/// `positions` is where each club's players stand in `game.players`.
+fn plan_squad_depth(game: &mut Game, team: &Team, positions: &mut HashMap<String, Vec<usize>>) {
     for (group, floor) in MIN_PLAYERS_PER_GROUP {
-        while seniors_in(game, club, Some(&group)) < floor + PLANNING_MARGIN_PER_GROUP {
-            if bring_in_one(game, team, &group).is_none() {
+        while seniors_in(game, players_of(positions, team), Some(&group))
+            < floor + PLANNING_MARGIN_PER_GROUP
+        {
+            let Some(brought) = bring_in_one(game, team, &group) else {
                 break;
-            }
-            *club = crate::match_day_eligibility::club_positions(&game.players, &team.id);
+            };
+            find_again(positions, game, team, brought);
         }
     }
-    while seniors_in(game, club, None) < PLANNING_TARGET_SENIORS {
-        let groups = groups_thinnest_first(game, &team.id);
-        let brought_one = groups
+    while seniors_in(game, players_of(positions, team), None) < PLANNING_TARGET_SENIORS {
+        let brought = groups_thinnest_first(game, &team.id)
             .iter()
-            .any(|group| bring_in_one(game, team, group).is_some());
-        if !brought_one {
+            .find_map(|group| bring_in_one(game, team, group));
+        let Some(brought) = brought else {
             break;
-        }
-        *club = crate::match_day_eligibility::club_positions(&game.players, &team.id);
+        };
+        find_again(positions, game, team, brought);
+    }
+}
+
+fn players_of<'a>(positions: &'a HashMap<String, Vec<usize>>, team: &Team) -> &'a [usize] {
+    positions.get(&team.id).map_or(&[][..], Vec::as_slice)
+}
+
+/// Finds again where the players stand of the clubs that change when `team` brings someone in.
+fn find_again(
+    positions: &mut HashMap<String, Vec<usize>>,
+    game: &Game,
+    team: &Team,
+    brought: BroughtIn,
+) {
+    let left_behind = match brought {
+        BroughtIn::Signed { from, .. } => from,
+        BroughtIn::Promoted(_) => None,
+    };
+    for club in left_behind.into_iter().chain([team.id.clone()]) {
+        let found = crate::match_day_eligibility::club_positions(&game.players, &club);
+        positions.insert(club, found);
     }
 }
 
@@ -131,7 +177,7 @@ fn seniors_in(game: &Game, club: &[usize], group: Option<&domain::player::Positi
 mod tests {
     use super::test_fixtures::{
         DAILY, WEEKLY, assert_each_club_signs_him_some_day, assert_list_order_changes_no_signing,
-        assert_replaying_repeats_the_signings, contract_end, free_agent, player, review_day,
+        assert_replaying_repeats_the_signings, contract_end, free_agent, review_day,
         signings_on_20_days, today, two_clubs_with_keepers, waiting_for, world,
     };
     use super::*;
@@ -141,9 +187,7 @@ mod tests {
     use domain::player::{Player, Position};
 
     fn academy(id: &str, team_id: &str, position: Position, age: i32) -> Player {
-        let mut youngster = player(id, team_id, position, 55, age, 1_000);
-        youngster.squad_role = domain::player::SquadRole::Youth;
-        youngster
+        super::test_fixtures::academy(id, team_id, position, (55, 55), age)
     }
 
     fn role(game: &Game, id: &str) -> domain::player::SquadRole {
@@ -182,8 +226,6 @@ mod tests {
         game.players.retain(|p| p.id != "ai_Goalkeeper2");
         game.players
             .push(academy("young_keeper", "ai", Position::Goalkeeper, 18));
-        game.players
-            .push(free_agent("free_keeper", Position::Goalkeeper, 80));
 
         apply_ai_squad_planning(&mut game, review_day());
 
@@ -191,7 +233,6 @@ mod tests {
             role(&game, "young_keeper"),
             domain::player::SquadRole::Senior
         );
-        assert_eq!(club_of(&game, "free_keeper"), None, "youth comes first");
     }
 
     /// Given an AI club with exactly two senior keepers, no academy keeper, and

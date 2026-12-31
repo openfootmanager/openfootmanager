@@ -12,9 +12,9 @@ use crate::without_a_club::days_without_a_club;
 /// anyone is paid. A club within its budget still pays him what he asks.
 const DAYS_TO_THE_MINIMUM_WAGE: i64 = 365;
 
-/// The wage `player` joins `team` for, or None when he and the board cannot both agree to one. A
-/// club over its wage budget signs only for the least anyone is paid.
-pub(super) fn wage_to_join(
+/// The wage `player` takes from `team`, before the board is asked, or None when the club may not
+/// offer him enough: over its wage budget it signs only for the least anyone is paid.
+pub(super) fn wage_he_takes(
     club: &ClubWageFacts,
     team: &Team,
     player: &Player,
@@ -22,14 +22,21 @@ pub(super) fn wage_to_join(
 ) -> Option<u32> {
     let least = MINIMUM_DEFAULT_WAGE as u32;
     let ask = expected_wage(player, team, today);
-    let wage = if !club.over_budget(team) || ask <= least {
-        ask
-    } else if days_without_a_club(player, today) >= DAYS_TO_THE_MINIMUM_WAGE {
-        least
-    } else {
-        return None;
-    };
-    club.verdict(team, player, wage).permits().then_some(wage)
+    if !club.over_budget(team) || ask <= least {
+        return Some(ask);
+    }
+    (days_without_a_club(player, today) >= DAYS_TO_THE_MINIMUM_WAGE).then_some(least)
+}
+
+/// The wage `player` joins `team` for, or None when he and the board cannot both agree to one.
+pub(super) fn wage_to_join(
+    club: &ClubWageFacts,
+    team: &Team,
+    player: &Player,
+    today: Day,
+) -> Option<u32> {
+    wage_he_takes(club, team, player, today)
+        .filter(|&wage| club.verdict(team, player, wage).permits())
 }
 
 /// What a club that would be below the squad floor without `player` pays him: what he asks, however
@@ -48,8 +55,8 @@ pub(super) fn wage_for_the_floor(
 mod tests {
     use crate::game::Game;
     use crate::squad_planning::apply_ai_squad_planning;
-    use crate::squad_planning::test_fixtures::{free_agent, review_day, waiting_for, world};
-    use domain::player::{Player, Position};
+    use crate::squad_planning::test_fixtures::{found, free_agent, review_day, waiting_for, world};
+    use domain::player::Position;
 
     /// "ai" with `keepers` senior keepers and a bill of 104% of its wage budget, well under the 110%
     /// the board stops at, and one keeper of 74 who has just lost his club.
@@ -66,10 +73,6 @@ mod tests {
         let keeper = free_agent("asks_much", Position::Goalkeeper, 74);
         game.players.push(waiting_for(0, keeper));
         game
-    }
-
-    fn found<'a>(game: &'a Game, id: &str) -> &'a Player {
-        game.players.iter().find(|p| p.id == id).unwrap()
     }
 
     /// Given a club at 104% of its wage budget with a gap in goal, a free keeper of 74 asking for far

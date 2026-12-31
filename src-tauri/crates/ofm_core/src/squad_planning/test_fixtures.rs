@@ -2,7 +2,7 @@
 
 use chrono::{Duration, NaiveDate, TimeZone, Utc};
 use domain::manager::Manager;
-use domain::player::{Player, Position};
+use domain::player::{Player, Position, SquadRole};
 use domain::team::Team;
 
 use crate::clock::GameClock;
@@ -50,6 +50,20 @@ pub(crate) fn free_agent(id: &str, position: Position, ovr: u8) -> Player {
     agent.stage_contract_end(None);
     agent.stage_wage(0);
     agent
+}
+
+/// An academy player with these ratings: his own and his potential.
+pub(crate) fn academy(
+    id: &str,
+    team_id: &str,
+    position: Position,
+    (ovr, potential): (u8, u8),
+    age: i32,
+) -> Player {
+    let mut youngster = player(id, team_id, position, ovr, age, 1_000);
+    youngster.squad_role = SquadRole::Youth;
+    youngster.potential = potential;
+    youngster
 }
 
 /// `agent`, who lost his club `days` before today.
@@ -141,6 +155,18 @@ pub(crate) fn add_club_reviewing_with_ai(game: &mut Game) -> String {
     id
 }
 
+/// An AI club of nineteen, with this reputation: "ai" and the user's club have 500.
+pub(crate) fn add_club_of_reputation(game: &mut Game, id: &str, reputation: u32) {
+    let mut club = team(id);
+    club.reputation = reputation;
+    game.teams.push(club);
+    game.players.extend(squad(id));
+}
+
+pub(crate) fn found<'a>(game: &'a Game, id: &str) -> &'a Player {
+    game.players.iter().find(|p| p.id == id).unwrap()
+}
+
 /// "ai" and a second club that reviews on the same day, each with only `keepers` senior keepers, and
 /// one free keeper both can afford.
 pub(crate) fn two_clubs_with_keepers(keepers: usize) -> Game {
@@ -209,7 +235,8 @@ pub(crate) fn assert_each_club_signs_him_some_day(
     step: fn(&mut Game),
 ) {
     let signings = signings_on_20_days(game, days_apart, step);
-    for club in &game.teams[1..] {
+    // The user's club comes first, then the two of `two_clubs_with_keepers`.
+    for club in &game.teams[1..3] {
         assert!(signings.contains(&club.id), "{} never", club.id);
     }
 }

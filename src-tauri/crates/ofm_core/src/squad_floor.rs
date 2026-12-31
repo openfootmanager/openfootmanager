@@ -8,9 +8,9 @@
 //! and an AI club's ordinary squad planning keeps it clear of it.
 //!
 //! When a club is short anyway, it is filled only from players who exist: its
-//! own academy first, then the free-agent market. The game never creates a
-//! player, or money, for a club. When neither source has anyone, the gap is
-//! reported, not papered over.
+//! own academy and the free-agent market, and for a lower club the youngsters
+//! others are about to let go. The game never creates a player, or money, for a
+//! club. When no source has anyone, the gap is reported, not papered over.
 
 use crate::game::Game;
 use crate::squad_planning::{BroughtIn, bring_in_one};
@@ -733,8 +733,8 @@ pub struct SquadFloorTopUp {
 /// Bring a club back to the floor from the players who exist, and say what was
 /// done. A club at the floor is left alone.
 ///
-/// Each missing player is looked for in the club's own academy first, and then
-/// on the free-agent market ([`bring_in_one`]). Nobody is created: when no
+/// Each missing player is looked for in the club's own academy and on the
+/// free-agent market ([`bring_in_one`]). Nobody is created: when no
 /// source has anyone, the gap is returned in [`TopUp::unfilled`] for the
 /// caller to report. Every top-up that found the club short is added to
 /// [`Game::squad_floor_top_ups`].
@@ -760,7 +760,7 @@ pub(crate) fn restore_minimum_squad(game: &mut Game, team_id: &str) -> TopUp {
                 .find_map(|group| bring_in_one(game, &team, group));
             match brought {
                 Some(BroughtIn::Promoted(id)) => top_up.promoted.push(id),
-                Some(BroughtIn::Signed(id)) => top_up.signed.push(id),
+                Some(BroughtIn::Signed { id, .. }) => top_up.signed.push(id),
                 None => {
                     top_up.unfilled.push((shortage.clone(), missing - filled));
                     break;
@@ -1365,11 +1365,12 @@ mod tests {
 
     // --- The emergency top-up ----------------------------------------------------
 
-    /// Given a club one keeper short with an academy keeper and a free-agent
-    /// keeper, the academy keeper is promoted and the free agent left alone.
+    /// Given the user's club one keeper short with an academy keeper and a better
+    /// free-agent keeper, the academy keeper is promoted and the free agent left alone:
+    /// which of them is worth more to the club is the manager's call.
     #[test]
-    fn a_short_club_promotes_its_own_youth_first() {
-        let mut game = club_with([1, 5, 5, 4]);
+    fn the_users_short_club_promotes_its_own_youth_first() {
+        let mut game = users_club_with([1, 5, 5, 4]);
         game.players
             .push(academy_player("academy_keeper", Position::Goalkeeper));
         game.players

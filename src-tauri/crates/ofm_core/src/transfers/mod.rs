@@ -55,6 +55,7 @@ use registration::*;
 pub use registration::{Listing, toggle_listing};
 pub(crate) use registration::{
     has_pending_transfer_registration, player_has_active_or_pending_loan,
+    player_has_pending_registration,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
