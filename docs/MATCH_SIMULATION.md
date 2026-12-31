@@ -69,11 +69,15 @@ Each simulated minute follows this sequence:
 | Own defense (buildup) | `resolve_buildup` | Defenders pass | Ball → Midfield | Interception, possession flips |
 | Midfield | `resolve_midfield` | Midfielder vs Midfielder | Ball → Attacking third | Tackle/Interception, may trigger foul |
 | Attacking third | `resolve_attacking_third` | Forward vs Defender | Ball → Attacking box | Tackle/Clearance, possible corner (25%), may trigger foul |
-| Attacking box | `resolve_shot` | Forward shoots vs GK | Goal or save | Shot off/blocked/saved, ball resets to midfield |
+| Attacking box | `resolve_shot` | Shooter (any outfield line) vs GK | Goal or save | Shot off/blocked/saved, ball resets to midfield |
 
 ### Shot Resolution
 
-When the ball reaches the attacking box, a shot is taken:
+When the ball reaches the attacking box, a shot is taken. This is every shot but a penalty: the finish of a corner or of a free kick near the box goes through here too, so defenders and midfielders can score from those.
+
+The shooter is any outfield player on the pitch, weighted by the line he plays in: 1.0 for a forward, 0.25 for a midfielder, 0.09 for a defender (`SHOT_WEIGHT_*` in `shared.rs`, which gives their source and what they assume). An outfielder who has gone in goal is left out. The striker of a 4-5-1 of equals so scores about 38% of its goals, and `engine/tests/goal_share_tests.rs` pins the shares.
+
+The assister is a midfielder on the pitch other than the shooter, or any other teammate when there is none. A shooter left alone on the pitch has no assist.
 
 1. **Accuracy check** — base accuracy (configurable, default 24.5%) plus `(shooter_rating - 50) / 200`, from the shooter's `shooting + composure + decisions`. Clamped to 15%–85%.
    - **Miss**: 40% chance the shot is blocked, 60% chance off target.

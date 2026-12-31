@@ -118,27 +118,36 @@ fn game_between_two_ai_clubs() -> Game {
     game
 }
 
-/// Given a match between two AI-managed clubs with tired legs on both benches' doorsteps,
-/// When it is played to the end a minute at a time, as a watched match is,
+/// Given matches between two AI-managed clubs with tired legs on both benches' doorsteps,
+/// When each is played to the end a minute at a time, as a watched match is,
 /// Then every substitution the managers made appears in some minute's results, so the live feed
 /// built from those results shows the AI's changes as well as the user's.
 #[test]
 fn every_substitution_an_ai_manager_makes_reaches_the_minute_results() {
-    let game = game_between_two_ai_clubs();
-    let mut session =
-        live_match_manager::create_live_match(&game, 0, MatchMode::Spectator, false).unwrap();
+    let mut game = game_between_two_ai_clubs();
+    let mut made_in_all = 0;
+    // Several matches, because in about one in four neither manager makes a change.
+    for seed in 0..10 {
+        game.seed = seed;
+        let mut session =
+            live_match_manager::create_live_match(&game, 0, MatchMode::Spectator, false).unwrap();
 
-    let mut reported = 0;
-    while !session.is_finished() {
-        reported += session
-            .step()
-            .events
-            .iter()
-            .filter(|event| event.event_type == EventType::Substitution)
-            .count();
+        let mut reported = 0;
+        while !session.is_finished() {
+            reported += session
+                .step()
+                .events
+                .iter()
+                .filter(|event| event.event_type == EventType::Substitution)
+                .count();
+        }
+
+        let made = session.snapshot().substitutions.len();
+        assert_eq!(reported, made, "seed {seed}");
+        made_in_all += made;
     }
-
-    let made = session.snapshot().substitutions.len();
-    assert!(made > 0, "the fixture must make the managers substitute");
-    assert_eq!(reported, made);
+    assert!(
+        made_in_all > 0,
+        "the fixture must make the managers substitute"
+    );
 }

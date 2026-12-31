@@ -338,7 +338,7 @@ export default function RoundDigestScreen({
             <button
               type="button"
               onClick={onPressConference}
-              className="flex items-center gap-2 px-5 py-2 bg-linear-to-r from-primary-500 to-primary-600 hover:from-primary-600 hover:to-primary-700 rounded-lg font-heading font-bold uppercase tracking-wider text-sm text-white shadow-md shadow-primary-500/20 transition-all"
+              className="flex items-center gap-2 px-5 py-2 bg-primary-700 hover:bg-primary-800 rounded-lg font-heading font-bold uppercase tracking-wider text-sm text-on-brand shadow-md shadow-primary-700/20 transition-all"
             >
               {t("match.pressConference")}
               <ChevronRight className="w-4 h-4" />

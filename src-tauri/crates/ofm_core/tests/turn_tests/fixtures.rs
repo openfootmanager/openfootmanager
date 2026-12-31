@@ -30,6 +30,31 @@ pub(crate) fn default_attrs() -> PlayerAttributes {
     }
 }
 
+/// A player as good as `value` at everything.
+pub(crate) fn attributes_all(value: u8) -> PlayerAttributes {
+    PlayerAttributes {
+        pace: value,
+        stamina: value,
+        strength: value,
+        agility: value,
+        passing: value,
+        shooting: value,
+        tackling: value,
+        dribbling: value,
+        defending: value,
+        positioning: value,
+        vision: value,
+        decisions: value,
+        composure: value,
+        aggression: value,
+        teamwork: value,
+        leadership: value,
+        handling: value,
+        reflexes: value,
+        aerial: value,
+    }
+}
+
 pub(crate) fn gk_attrs() -> PlayerAttributes {
     PlayerAttributes {
         pace: 40,

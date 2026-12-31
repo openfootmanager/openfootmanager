@@ -356,6 +356,26 @@ it("keeps raw greens and pale indigo off light theme text across src", () => {
   expect(failures).toEqual([]);
 });
 
+// One class string only. This misses joined fragments and icons inside a coloured parent.
+function whiteOnPaleGreen(path: string, source: string): string[] {
+  const code = withoutComments(source);
+  const fill = /(?<![\w-])(?:bg|from|via|to)-primary-[56]00(?:\/100)?(?![\w/-])/;
+  const ink = /(?<![\w-])(?:text|fill|stroke)-(?:white|on-brand)\b/;
+  return [...code.matchAll(CLASS_STRING)].flatMap((match) => {
+    const classes = match[2] ?? match[3] ?? "";
+    if (!fill.test(classes) || !ink.test(classes)) return [];
+    return [`${path}:${code.slice(0, match.index).split("\n").length}: ${classes}`];
+  });
+}
+
+/** Given all screens, when a fill carries white ink, then no stop uses pale green. */
+it("keeps white text and icons off pale green across src", () => {
+  const failures = Object.entries(SOURCES).flatMap(([path, source]) =>
+    whiteOnPaleGreen(path, source),
+  );
+  expect(failures).toEqual([]);
+});
+
 const ROLE_TEXT =
   /^(?:fg(?:-muted|-subtle)?|match-home|match-away|on-brand|chrome-fg(?:-muted)?|selected|positive|warning|danger|info|tone-(?:top|good|fair|low|bad))$/;
 
@@ -494,6 +514,26 @@ describe("design system rules in finished folders", () => {
 
 /** Each check is proved against a fixture that breaks it and one that keeps it. */
 describe("the rule checks themselves", () => {
+  /** Given white ink on pale green, when checked, then the file and line are reported. */
+  it.each([
+    "bg-primary-500 text-white",
+    "text-on-brand hover:bg-primary-600",
+    "dark:from-primary-500 to-primary-800 dark:fill-white",
+    "stroke-on-brand\nhover:via-primary-600/100",
+  ])("reports white ink on pale green in %s", (classes) => {
+    expect(whiteOnPaleGreen("card.tsx", `\nconst colour = \`${classes}\`;`)).toEqual([
+      `card.tsx:2: ${classes}`,
+    ]);
+  });
+
+  /** Given a tint or shadow, when checked, then it is not a full-strength fill. */
+  it.each(["bg-primary-500/10 text-white", "bg-primary-700 text-on-brand shadow-primary-500"])(
+    "allows %s",
+    (classes) => {
+      expect(whiteOnPaleGreen("card.tsx", `className="${classes}"`)).toEqual([]);
+    },
+  );
+
   /** Given a role and a dark override, when they apply in the same state, then the override is reported. */
   it.each([
     ["text-fg-muted dark:text-primary-500", "dark:text-primary-500"],
