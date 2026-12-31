@@ -22,8 +22,9 @@
 //! set, if one is, and otherwise for the manager's club. The setting lives in a thread-local for
 //! the length of one synchronous `serialize` call, behind a guard that restores the reader before
 //! it, so a nested or unwinding call leaves nothing behind. The club's copy writes each player as
-//! a [`ReaderPlayer`]: his rating and attributes only when the club knows him, his current
-//! and recorded wages only when [`VisibleWage`] gives an exact figure. Game's players
+//! a [`ReaderPlayer`]: his rating and attributes only when the club knows him, his value as
+//! [`VisibleValue`] gives it, his current and recorded wages only when [`VisibleWage`] gives an exact
+//! figure. Game's players
 //! written with no reader set (the derived serializer called directly) are written for no club at
 //! all, so everyone is unknown: never as the truth, and never with a rival's rating.
 //! A raw `Player` serializes as he is, so new reader paths must project him too.
@@ -54,7 +55,9 @@ use serde::ser::{SerializeSeq, Serializer};
 use ts_rs::{Config, TS, TypeVisitor};
 
 use crate::game::Game;
-use crate::player_knowledge::{KnowledgeView, PlayerKnowledge, VisibleWage, knows_rating};
+use crate::player_knowledge::{
+    KnowledgeView, PlayerKnowledge, VisibleValue, VisibleWage, knows_rating,
+};
 
 /// Who a game's JSON is being written for.
 #[derive(Clone)]
@@ -473,8 +476,8 @@ impl ReaderMovement {
 
 /// A player as a reader receives him in the game's JSON: every field of [`Player`], his rating and
 /// attributes only when the club knows them (`player_knowledge::knows_rating`: its own player, or
-/// one in its division), his wages only when it knows them exactly (`VisibleWage`), and his potential
-/// as 0 ([`without_potential`]).
+/// one in its division), his value as a range when it does not know him (`VisibleValue`), his wages
+/// only when it knows them exactly (`VisibleWage`), and his potential as 0 ([`without_potential`]).
 #[derive(Debug, Clone, Serialize, TS)]
 pub struct ReaderPlayer {
     pub id: String,
@@ -504,6 +507,9 @@ pub struct ReaderPlayer {
     pub ovr: Option<u8>,
     pub potential: u8,
     pub market_value: u64,
+    /// The top of the range when the club does not know him; none when `market_value` is exact.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub market_value_to: Option<u64>,
     pub stats: PlayerSeasonStats,
     /// This season's league matches, keyed by the competition where they were played.
     /// Transfers preserve the entries; each division ranks only its own matches.
@@ -527,16 +533,23 @@ pub struct ReaderPlayer {
 impl ReaderPlayer {
     /// `player` as the club that knows him as `knowledge` may receive him.
     fn of(player: &Player, knowledge: &PlayerKnowledge) -> Self {
+        let value = VisibleValue::of(knowledge, player.market_value);
         let wage = VisibleWage::for_knowledge(knowledge, player);
-        Self::project(player.clone(), knows_rating(knowledge), wage)
+        Self::project(player.clone(), knows_rating(knowledge), value, wage)
     }
 
     /// Retirement makes his final ability public. No club holds his contract any more.
     pub fn archived(player: Player) -> Self {
-        Self::project(player, true, VisibleWage::Hidden)
+        let value = VisibleValue::exact(player.market_value);
+        Self::project(player, true, value, VisibleWage::Hidden)
     }
 
-    fn project(player: Player, knows: bool, visible_wage: VisibleWage) -> Self {
+    fn project(
+        player: Player,
+        knows: bool,
+        value: VisibleValue,
+        visible_wage: VisibleWage,
+    ) -> Self {
         // A scout's estimate comes only from the wage request, never the movement ledger.
         let wage = match visible_wage {
             VisibleWage::Exact { weekly } => Some(weekly),
@@ -571,7 +584,7 @@ impl ReaderPlayer {
             traits,
             ovr,
             potential,
-            market_value,
+            market_value: _,
             stats,
             league_stats_by_competition,
             career,
@@ -612,7 +625,8 @@ impl ReaderPlayer {
             traits,
             ovr: knows.then_some(ovr),
             potential,
-            market_value,
+            market_value: value.from,
+            market_value_to: value.to,
             stats,
             league_stats_by_competition,
             career: career_as_the_club_may_see_it(career, knows),
@@ -988,6 +1002,85 @@ mod tests {
         assert_eq!(loaded.players[1].movement_history, original);
     }
 
+    /// What a reader receives of the value of `id`, and the top of its range, in a world where every
+    /// player is worth 2,380,517.
+    fn value_read_of(id: &str) -> (serde_json::Value, serde_json::Value) {
+        let mut game = world();
+        for player in &mut game.players {
+            player.market_value = 2_380_517;
+        }
+        let read = serde_json::to_value(&game).unwrap();
+        let player = read["players"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|player| player["id"] == id)
+            .expect("the player is in the world");
+        (
+            player["market_value"].clone(),
+            player["market_value_to"].clone(),
+        )
+    }
+
+    /// Given the club's own player, worth 2,380,517
+    /// When the game is serialized for a reader
+    /// Then he keeps the figure, with no top
+    #[test]
+    fn a_reader_receives_his_own_players_exact_value() {
+        assert_eq!(
+            value_read_of("own"),
+            (2_380_517.into(), serde_json::Value::Null)
+        );
+    }
+
+    /// Given a player the club's scout just reported on, worth 2,380,517
+    /// When the game is serialized for a reader
+    /// Then he keeps the figure, with no top
+    #[test]
+    fn a_reader_receives_a_scouted_players_exact_value() {
+        assert_eq!(
+            value_read_of("far"),
+            (2_380_517.into(), serde_json::Value::Null)
+        );
+    }
+
+    /// Given a stranger worth 2,380,517
+    /// When the game is serialized for a reader
+    /// Then his value is a range: it is computed from the rating, so the figure would tell it
+    #[test]
+    fn a_reader_never_receives_a_strangers_exact_value() {
+        assert_eq!(value_read_of("rival"), (2_000_000.into(), 3_000_000.into()));
+    }
+
+    /// Given a report written before the last season rollover
+    /// When the game is serialized for a reader
+    /// Then the player's value is a range again
+    #[test]
+    fn an_out_of_date_report_gives_the_reader_a_range() {
+        let mut game = world();
+        game.players[2].market_value = 2_380_517;
+        game.last_season_rollover_on = Some("2026-09-10".to_string());
+
+        let value = serde_json::to_value(&game).unwrap();
+
+        assert_eq!(value["players"][2]["market_value"], 2_000_000);
+        assert_eq!(value["players"][2]["market_value_to"], 3_000_000);
+    }
+
+    /// Given a retired player of another club
+    /// When his archived profile is read
+    /// Then his last value is exact, like the rating shown beside it
+    #[test]
+    fn a_retirees_last_value_is_exact() {
+        let mut retiree = player("retiree", None, 82);
+        retiree.market_value = 2_380_517;
+
+        let archived = ReaderPlayer::archived(retiree);
+
+        assert_eq!(archived.market_value, 2_380_517);
+        assert_eq!(archived.market_value_to, None);
+    }
+
     /// Given a world whose players, scouted player and youth prospect all have a true potential
     /// When the game is serialized for a reader
     /// Then no potential in it is a number but 0: not the club's own player's, a rival's, a
@@ -1355,6 +1448,11 @@ mod tests {
             redacted["players"][index]["ovr"] = player.ovr.into();
             redacted["players"][index]["attributes"] =
                 serde_json::to_value(&player.attributes).unwrap();
+            redacted["players"][index]["market_value"] = player.market_value.into();
+            redacted["players"][index]
+                .as_object_mut()
+                .unwrap()
+                .remove("market_value_to");
         }
         redacted["messages"][0]["context"]["youth_prospects"][0]["potential"] = 91.into();
         let true_tags = serde_json::json!(["Wonderkid"]);

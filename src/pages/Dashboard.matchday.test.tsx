@@ -44,7 +44,6 @@ vi.mock("@tauri-apps/api/event", () => ({
 vi.mock("../store/gameStore", () => {
   const getState = () => ({
     hasActiveGame: true,
-    managerName: "Jane Doe",
     gameState,
     isDirty: false,
     ...actions,

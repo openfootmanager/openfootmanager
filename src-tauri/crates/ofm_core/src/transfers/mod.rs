@@ -87,17 +87,32 @@ pub struct TransferBidFinancialProjection {
     /// Weekly wage figures (stored wages are already weekly), so the UI can
     /// show the same before → after breakdown the renewal projection uses
     /// instead of a lone usage %.
+    ///
+    /// The wage the player would ask is a range when the club does not know him
+    /// (`contracts::visible_expected_wage`). The figures it moves (the bill after the bid, its share
+    /// of the budget) are then ranges too, or they would give it away: each is the foot of its range
+    /// and the `_to` beside it the top, which is none when the figure is exact.
     pub current_weekly_wage_spend: i64,
     pub projected_weekly_wage_spend: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub projected_weekly_wage_spend_to: Option<i64>,
     pub weekly_wage_budget: i64,
     pub incoming_player_weekly_wage: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub incoming_player_weekly_wage_to: Option<i64>,
     pub projected_wage_budget_usage_pct: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub projected_wage_budget_usage_pct_to: Option<i64>,
     pub exceeds_transfer_budget: bool,
     pub exceeds_finance: bool,
     /// The board would refuse the player's standard wage at this club: the verdict the bid itself
-    /// is held to, so the preview and the refusal cannot disagree.
+    /// is held to, so the preview and the refusal cannot disagree. Of a range, the board would refuse
+    /// even its foot.
     #[serde(default)]
     pub blocked_by_wage_policy: bool,
+    /// The board would allow the foot of the range and refuse its top, so only the bid itself tells.
+    #[serde(default)]
+    pub may_be_blocked_by_wage_policy: bool,
     /// Set when the window is closed and this bid would land as
     /// PendingRegistration: the date the debit will actually fire. `None` when
     /// the window is open and the debit fires immediately on acceptance.

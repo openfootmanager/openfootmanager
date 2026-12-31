@@ -125,12 +125,11 @@ interface GameStore {
    * one career compares this before it shows its answer in the next.
    */
   careerEpoch: number;
-  managerName: string | null;
   gameState: GameStateData | null;
   sessionState: SessionState | null;
   isDirty: boolean;
   showFiredModal: boolean;
-  setGameActive: (active: boolean, managerName?: string) => void;
+  setGameActive: (active: boolean) => void;
   setGameState: (state: GameStateData) => void;
   setMessages: (messages: MessageData[]) => void;
   markClean: () => void;
@@ -141,15 +140,13 @@ interface GameStore {
 export const useGameStore = create<GameStore>((set, get) => ({
   hasActiveGame: false,
   careerEpoch: 0,
-  managerName: null,
   gameState: null,
   sessionState: null,
   isDirty: false,
   showFiredModal: false,
-  setGameActive: (active, managerName) =>
+  setGameActive: (active) =>
     set((state) => ({
       hasActiveGame: active,
-      managerName: managerName || null,
       careerEpoch: active ? state.careerEpoch + 1 : state.careerEpoch,
     })),
   setGameState: (state) => {
@@ -186,7 +183,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set((state) => ({
       careerEpoch: state.careerEpoch + 1,
       hasActiveGame: false,
-      managerName: null,
       gameState: null,
       sessionState: null,
       isDirty: false,

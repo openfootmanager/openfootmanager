@@ -111,7 +111,7 @@ fn finance_figures(snapshot: &ofm_core::finances::TeamFinanceSnapshot) -> Financ
 /// Return the full game state as JSON, for agents that want the raw structured data.
 /// It is not available in competition mode (`McpMode::disabled_tools`): the dump holds every
 /// club's players and finances, and competition agents follow the same knowledge rule as players.
-/// Sandbox uses the same player knowledge and wage projection as the screens.
+/// Sandbox uses the same player knowledge, value and wage projection as the screens.
 pub fn info_game_state(ctx: Arc<McpContext>) -> Result<GameState, String> {
     reader_game_state(&ctx.state_manager)
 }
@@ -267,6 +267,40 @@ mod potential_boundary_tests {
             full["players"][0]["movement_history"][0]["contract"]["weekly_wage"],
             14_321
         );
+    }
+
+    /// Given a player worth 2,380,517 whom the club has not scouted
+    /// When an agent asks for the game state
+    /// Then it holds the range he falls in and nowhere his exact value
+    #[test]
+    fn the_agents_game_state_gives_a_strangers_value_as_a_range() {
+        let state = state_with_a_stranger_worth(2_380_517);
+
+        let reader = reader_game_state(&state).unwrap().game;
+
+        assert_eq!(reader["players"][0]["market_value"], 2_000_000);
+        assert_eq!(reader["players"][0]["market_value_to"], 3_000_000);
+        assert!(!reader.to_string().contains("2380517"));
+    }
+
+    /// Given a player worth 2,380,517 whom the club has not scouted
+    /// When the developers' dump is taken
+    /// Then it holds the value itself
+    #[test]
+    fn the_developers_dump_keeps_a_strangers_exact_value() {
+        let state = state_with_a_stranger_worth(2_380_517);
+
+        let full = full_game_state(&state).unwrap().game;
+
+        assert_eq!(full["players"][0]["market_value"], 2_380_517);
+    }
+
+    fn state_with_a_stranger_worth(value: u64) -> StateManager {
+        let state = state_with_potentials();
+        state
+            .update_game(|game| game.players[0].market_value = value)
+            .unwrap();
+        state
     }
 
     /// Given a player of potential 88 and a youth prospect of 91

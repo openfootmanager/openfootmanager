@@ -1,3 +1,4 @@
+import { choiceContrast } from "../ui/contrast";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { GameStateData } from "../../store/gameStore";
@@ -248,8 +249,9 @@ export default function HalfTimeBreak({
                         <button
                           type="button"
                           key={opt.id}
+                          aria-pressed={selectedTalk === opt.id}
                           onClick={() => setSelectedTalk(opt.id)}
-                          className={`flex items-center gap-3 p-3 rounded-lg text-left transition-all ${
+                          className={`${choiceContrast(selectedTalk === opt.id)} flex items-center gap-3 p-3 rounded-lg text-left transition-all ${
                             selectedTalk === opt.id
                               ? "bg-primary-500/20 ring-2 ring-primary-500/50"
                               : "bg-gray-100 hover:bg-gray-200 dark:bg-navy-700/50 dark:hover:bg-navy-700"
@@ -353,8 +355,9 @@ export default function HalfTimeBreak({
                       <button
                         type="button"
                         key={f}
+                        aria-pressed={userTeam.formation === f}
                         onClick={() => shape.changeFormation(f)}
-                        className={`py-2 rounded-lg text-xs font-heading font-bold transition-all ${
+                        className={`${choiceContrast(userTeam.formation === f)} py-2 rounded-lg text-xs font-heading font-bold transition-all ${
                           userTeam.formation === f
                             ? "bg-primary-500/20 text-selected ring-1 ring-primary-500/50"
                             : "bg-gray-100 text-gray-600 hover:text-gray-900 dark:bg-navy-700 dark:text-gray-400 dark:hover:text-gray-300"
@@ -376,8 +379,9 @@ export default function HalfTimeBreak({
                       <button
                         type="button"
                         key={style}
+                        aria-pressed={userTeam.play_style === style}
                         onClick={() => shape.changePlayStyle(style)}
-                        className={`flex items-center gap-1.5 py-2 px-3 rounded-lg text-xs font-heading font-bold transition-all ${
+                        className={`${choiceContrast(userTeam.play_style === style)} flex items-center gap-1.5 py-2 px-3 rounded-lg text-xs font-heading font-bold transition-all ${
                           userTeam.play_style === style
                             ? "bg-primary-500/20 text-selected ring-1 ring-primary-500/50"
                             : "bg-gray-100 text-gray-600 hover:text-gray-900 dark:bg-navy-700 dark:text-gray-400 dark:hover:text-gray-300"

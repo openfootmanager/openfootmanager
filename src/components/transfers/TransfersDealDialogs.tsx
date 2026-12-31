@@ -60,6 +60,7 @@ type ActiveDealWorkspaceProps = {
     | "handleMakeLoanOffer"
     | "freeAgentTarget"
     | "setContractWage"
+    | "contractExpectedWage"
     | "contractLength"
     | "setContractLength"
     | "contractProjection"
@@ -128,6 +129,7 @@ type FreeAgentDealDialogProps = {
     | "gameState"
     | "contractWage"
     | "setContractWage"
+    | "contractExpectedWage"
     | "offeredBaseWage"
     | "contractLength"
     | "setContractLength"
@@ -260,6 +262,7 @@ export function ActiveDealWorkspace({ state }: ActiveDealWorkspaceProps) {
     handleMakeLoanOffer,
     freeAgentTarget,
     setContractWage,
+    contractExpectedWage,
     contractLength,
     setContractLength,
     contractProjection,
@@ -356,6 +359,7 @@ export function ActiveDealWorkspace({ state }: ActiveDealWorkspaceProps) {
                 teams={gameState.teams}
                 wage={contractWage}
                 onWageChange={setContractWage}
+                expectedWage={contractExpectedWage}
                 contractLength={contractLength}
                 onContractLengthChange={setContractLength}
                 projection={contractProjection}
@@ -491,6 +495,7 @@ export function FreeAgentDealDialog({ state }: FreeAgentDealDialogProps) {
     gameState,
     contractWage,
     setContractWage,
+    contractExpectedWage,
     contractLength,
     setContractLength,
     contractProjection,
@@ -511,6 +516,7 @@ export function FreeAgentDealDialog({ state }: FreeAgentDealDialogProps) {
         teams={gameState.teams}
         wage={contractWage}
         onWageChange={setContractWage}
+        expectedWage={contractExpectedWage}
         contractLength={contractLength}
         onContractLengthChange={setContractLength}
         projection={contractProjection}

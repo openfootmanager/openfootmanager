@@ -23,6 +23,11 @@
     "loadGameFailed": "Impossibile caricare il salvataggio: {{error}}",
     "loadSavesFailed": "Impossibile elencare i tuoi salvataggi: {{error}}",
     "unreadSaves": "Al momento non è stato possibile leggere questi file di salvataggio, quindi non sono in questo elenco. Nulla è stato modificato. Chiudi qualsiasi altro programma che li stia usando, o libera spazio su disco, poi riapri questo elenco. File: {{files}}",
+    "uncheckedSaves": {
+      "one": "Non è stato possibile verificare del tutto {{total}} file di salvataggio. Riapri questo elenco per ripetere il confronto. {{files}}",
+      "few": "Non è stato possibile verificare del tutto {{total}} file di salvataggio. Riapri questo elenco per ripetere il confronto. {{files}}",
+      "other": "Non è stato possibile verificare del tutto {{total}} file di salvataggio. Riapri questo elenco per ripetere il confronto. {{files}}"
+    },
     "invalidWorldDb": "File di database del mondo non valido: {{error}}",
     "failedStartGame": "Impossibile avviare il gioco: {{error}}",
     "openDiscord": "Apri la comunità Discord",
@@ -153,6 +158,7 @@
     "saveGame": "Salva partita",
     "saving": "Salvataggio...",
     "saved": "Salvato!",
+    "changedDuringSave": "La partita è cambiata durante il salvataggio. Salva di nuovo per conservare le ultime modifiche.",
     "collapseSidebar": "Comprimi barra laterale",
     "expandSidebar": "Espandi barra laterale",
     "alerts": {
@@ -1504,6 +1510,7 @@
     "makeBid": "Fai un'offerta",
     "makeLoanOffer": "Fai un'offerta di prestito",
     "offerContract": "Offri contratto",
+    "expectedWage": "Stipendio atteso: {{wage}}",
     "makeOffer": "Fai offerta",
     "dealType": "Tipo di operazione",
     "dealChooserHint": "Scegli come approcciare questo giocatore. Si possono avviare solo le opzioni disponibili.",
@@ -1534,6 +1541,7 @@
     "bidImpactOverTransferBudget": "Questa offerta supera il tuo budget trasferimenti",
     "bidImpactOverBalance": "Questa offerta manderebbe il club in rosso",
     "bidImpactOverWagePolicy": "Il consiglio rifiuterebbe il suo stipendio: supera la politica salariale del club",
+    "bidImpactMayBreakWagePolicy": "Il consiglio rifiuterebbe il suo stipendio al limite superiore di questa fascia: supera la politica salariale del club",
     "bidAccepted": "Offerta accettata! Giocatore ingaggiato.",
     "bidCountered": "Sono tornati con nuove condizioni.",
     "bidRejected": "Offerta respinta — cifra troppo bassa.",

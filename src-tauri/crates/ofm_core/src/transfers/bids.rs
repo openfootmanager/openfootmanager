@@ -437,23 +437,12 @@ pub fn project_transfer_bid_financial_impact(
         .find(|team| team.id == user_team_id)
         .ok_or_else(|| "be.error.managedTeamNotFound".to_string())?;
 
-    // Even if the contract end cannot be represented, the buyer can estimate his ask.
-    // Using the seller's current wage here would also reveal it through the projected bill.
-    let standard_terms = buyers_standard_terms(game, player, &team.id, 0).ok();
-    let incoming_wage = i64::from(standard_terms.as_ref().map_or_else(
-        || crate::contracts::expected_wage(player, team, game.clock.today()),
-        |(_, wage, _)| *wage,
-    ));
-    let blocked_by_wage_policy = standard_terms.as_ref().is_some_and(|(buyer, wage, _)| {
-        !purchase_wage_policy_verdict(game, buyer, player, *wage).permits()
-    });
+    // What he would ask of the buyer, never the seller's wage: the projected bill would reveal that.
+    let asked = crate::contracts::visible_expected_wage(game, player, team);
     let annual_wage_bill_before = calc_wages(game, &team.id);
-    let annual_wage_bill_after = annual_wage_bill_before + incoming_wage;
-    let projected_wage_budget_usage_pct = if team.wage_budget > 0 {
-        ((annual_wage_bill_after as f64 / team.wage_budget as f64) * 100.0).round() as i64
-    } else {
-        0
-    };
+    let impact_at = |wage| wage_impact(game, team, player, annual_wage_bill_before, wage);
+    let impact = impact_at(asked.from);
+    let impact_at_top = asked.to.map(impact_at);
 
     let transfer_budget_before = available_transfer_budget(game, team);
     let transfer_budget_after =
@@ -478,19 +467,52 @@ pub fn project_transfer_bid_financial_impact(
         finance_before: team.finance,
         finance_after,
         annual_wage_bill_before,
-        annual_wage_bill_after,
+        annual_wage_bill_after: impact.bill_after,
         annual_wage_budget: team.wage_budget,
         current_weekly_wage_spend: annual_wage_bill_before,
-        projected_weekly_wage_spend: annual_wage_bill_after,
+        projected_weekly_wage_spend: impact.bill_after,
+        projected_weekly_wage_spend_to: impact_at_top.as_ref().map(|top| top.bill_after),
         weekly_wage_budget: team.wage_budget,
-        incoming_player_weekly_wage: incoming_wage,
-        projected_wage_budget_usage_pct,
+        incoming_player_weekly_wage: i64::from(asked.from),
+        incoming_player_weekly_wage_to: asked.to.map(i64::from),
+        projected_wage_budget_usage_pct: impact.budget_usage_pct,
+        projected_wage_budget_usage_pct_to: impact_at_top.as_ref().map(|top| top.budget_usage_pct),
         exceeds_transfer_budget: transfer_budget_after < 0,
         exceeds_finance: finance_after < 0,
-        blocked_by_wage_policy,
+        blocked_by_wage_policy: impact.refused_by_board,
+        may_be_blocked_by_wage_policy: !impact.refused_by_board
+            && impact_at_top.is_some_and(|top| top.refused_by_board),
         pending_registration_date,
     })
 }
+
+/// What paying a bought player one wage would do to the buyer.
+struct WageImpact {
+    bill_after: i64,
+    budget_usage_pct: i64,
+    refused_by_board: bool,
+}
+
+fn wage_impact(
+    game: &Game,
+    buyer: &Team,
+    player: &Player,
+    bill_before: i64,
+    wage: u32,
+) -> WageImpact {
+    let bill_after = bill_before + i64::from(wage);
+    let budget_usage_pct = if buyer.wage_budget > 0 {
+        ((bill_after as f64 / buyer.wage_budget as f64) * 100.0).round() as i64
+    } else {
+        0
+    };
+    WageImpact {
+        bill_after,
+        budget_usage_pct,
+        refused_by_board: !purchase_wage_policy_verdict(game, buyer, player, wage).permits(),
+    }
+}
+
 /// Submit a transfer bid from user's team for a player.
 /// The AI evaluates the bid and can accept, reject, or counter based on club context.
 pub fn make_transfer_bid(

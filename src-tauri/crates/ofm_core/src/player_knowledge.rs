@@ -1,5 +1,5 @@
 //! What the manager's club knows about a player: the one rule every screen that shows a player's
-//! rating, potential, condition or wage reads, so none of them decides it for itself.
+//! rating, potential, condition, value or wage reads, so none of them decides it for itself.
 
 use std::collections::{HashMap, HashSet};
 
@@ -8,6 +8,7 @@ use domain::league::{Fixture, League};
 use domain::player::{Player, PlayerMovementEntry, PlayerMovementKind};
 use domain::staff::StaffRole;
 use serde::Serialize;
+use ts_rs::TS;
 
 use crate::game::{Game, ScoutedPlayer};
 use crate::player_rating::natural_rating_from;
@@ -240,8 +241,103 @@ impl VisibleWage {
     }
 }
 
-/// What a list row may show about a player: the club's knowledge of him, and his rating, wage and
-/// condition as that knowledge allows.
+/// The market value the club may see. A value is worked out from the rating and the age
+/// (`contracts::worth`), and the age is public, so an exact value tells a rating the club does not
+/// know.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+pub struct VisibleValue {
+    /// His value, or the foot of the range it falls in.
+    pub from: u64,
+    /// The top of that range; none when `from` is his exact value.
+    pub to: Option<u64>,
+}
+
+impl VisibleValue {
+    pub(crate) fn exact(value: u64) -> Self {
+        Self {
+            from: value,
+            to: None,
+        }
+    }
+
+    /// `value` as a club with `knowledge` of the player may see it: exact when it knows his rating
+    /// or holds a report that still describes him, a range otherwise.
+    pub fn of(knowledge: &PlayerKnowledge, value: u64) -> Self {
+        let exact = match knowledge {
+            PlayerKnowledge::Own | PlayerKnowledge::Known => true,
+            PlayerKnowledge::Scouted { current, .. } => *current,
+            PlayerKnowledge::Unknown => false,
+        };
+        if exact {
+            return Self::exact(value);
+        }
+        let (from, to) = value_range(value);
+        Self { from, to: Some(to) }
+    }
+
+    fn top(self) -> u64 {
+        self.to.unwrap_or(self.from)
+    }
+}
+
+/// A squad's value as the club may see it: exact when every player's is, a range otherwise.
+impl std::iter::Sum for VisibleValue {
+    fn sum<I: Iterator<Item = Self>>(values: I) -> Self {
+        values.fold(Self::exact(0), |total, value| Self {
+            from: total.from + value.from,
+            to: (total.to.is_some() || value.to.is_some()).then(|| total.top() + value.top()),
+        })
+    }
+}
+
+/// The range a value the club does not know is shown in: from the step at or under it to the next,
+/// the steps being 1, 1.5, 2, 3, 5 and 7 times a power of ten.
+fn value_range(value: u64) -> (u64, u64) {
+    const TENTHS: [u64; 7] = [10, 15, 20, 30, 50, 70, 100];
+    if value == 0 {
+        return (0, 0);
+    }
+    let mut scale = 1;
+    while value / scale >= 10 {
+        scale *= 10;
+    }
+    let tenths = value.saturating_mul(10) / scale;
+    let step = TENTHS.iter().rposition(|step| *step <= tenths).unwrap_or(0);
+    (TENTHS[step] * scale / 10, TENTHS[step + 1] * scale / 10)
+}
+
+/// The weekly wage a player would ask of the manager's club, as far as the club can tell. Like his
+/// value it is worked out from his rating and his age, so the exact figure is for a club that may
+/// see his exact value, and any other is told a range (`contracts::visible_expected_wage`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+pub struct VisibleExpectedWage {
+    /// What he would ask, or the foot of the range it falls in.
+    pub from: u32,
+    /// The top of that range; none when `from` is exactly what he would ask.
+    pub to: Option<u32>,
+}
+
+impl VisibleExpectedWage {
+    /// The wage an offer to him opens at: what he would ask, or the middle of the range.
+    pub fn middle(self) -> u32 {
+        self.to
+            .map_or(self.from, |to| self.from + (to - self.from) / 2)
+    }
+}
+
+/// Whether a visible value can satisfy a min/max bound. A range passes when a value inside it
+/// could, so a filter tells no more than the range does. Nobody is worth at least `min` and at most a
+/// smaller `max`, so such bounds pass nobody.
+pub(crate) fn passes_value_filter(value: VisibleValue, min: Option<u64>, max: Option<u64>) -> bool {
+    if min.zip(max).is_some_and(|(min, max)| min > max) {
+        return false;
+    }
+    let reaches = |min| value.from >= min || value.to.is_some_and(|to| to > min);
+    min.is_none_or(reaches) && max.is_none_or(|max| value.from <= max)
+}
+
+/// What a list row may show about a player: the club's knowledge of him, and his rating, wage,
+/// value and condition as that knowledge allows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PlayerVisibility {
     pub knowledge: PlayerKnowledge,
@@ -249,6 +345,7 @@ pub struct PlayerVisibility {
     /// until a scout's estimate exists.
     pub ovr: Option<u8>,
     pub wage: VisibleWage,
+    pub value: VisibleValue,
     pub condition: Option<u8>,
 }
 
@@ -258,6 +355,7 @@ impl KnowledgeView {
         PlayerVisibility {
             ovr: knows_rating(&knowledge).then_some(player.ovr),
             wage: VisibleWage::for_knowledge(&knowledge, player),
+            value: VisibleValue::of(&knowledge, player.market_value),
             condition: self.condition_for(&knowledge, player),
             knowledge,
         }
@@ -493,6 +591,21 @@ pub fn youth_prospect_opinions(game: &Game, message_id: &str) -> HashMap<String,
             let report = crate::scouting::prospect_report(prospect, opinion);
             report_opinion(game, prospect, &report).map(|opinion| (prospect.id.clone(), opinion))
         })
+        .collect()
+}
+
+/// The value of each prospect in the youth scouting report `message_id`, by prospect id, as the club
+/// may see it: a range until he joins, because the report never tells his rating. Empty for a
+/// message that is not a youth report.
+pub fn youth_prospect_values(game: &Game, message_id: &str) -> HashMap<String, VisibleValue> {
+    let view = KnowledgeView::of(game);
+    game.messages
+        .iter()
+        .find(|message| message.id == message_id)
+        .and_then(|message| message.context.youth_prospects.as_ref())
+        .into_iter()
+        .flatten()
+        .map(|prospect| (prospect.id.clone(), view.of_player(prospect).value))
         .collect()
 }
 
@@ -1056,6 +1169,7 @@ mod tests {
     fn rated(id: &str, team_id: Option<&str>, ovr: u8, weekly: u32) -> Player {
         let mut player = tired(paid(player(id, team_id), weekly), 64);
         player.ovr = ovr;
+        player.market_value = 2_380_517;
         player
     }
 
@@ -1077,6 +1191,10 @@ mod tests {
                 knowledge: PlayerKnowledge::Own,
                 ovr: Some(74),
                 wage: VisibleWage::Exact { weekly: 15_843 },
+                value: VisibleValue {
+                    from: 2_380_517,
+                    to: None,
+                },
                 condition: Some(64),
             }
         );
@@ -1095,9 +1213,170 @@ mod tests {
                 knowledge: PlayerKnowledge::Known,
                 ovr: Some(74),
                 wage: VisibleWage::Hidden,
+                value: VisibleValue {
+                    from: 2_380_517,
+                    to: None,
+                },
                 condition: None,
             }
         );
+    }
+
+    /// The ranges a club that does not know the players reads for their `values`.
+    fn strangers_ranges<const N: usize>(values: [u64; N]) -> [(u64, Option<u64>); N] {
+        values.map(|value| {
+            let shown = VisibleValue::of(&PlayerKnowledge::Unknown, value);
+            (shown.from, shown.to)
+        })
+    }
+
+    /// Given values exactly on a step of the ladder
+    /// When a club that does not know the players reads them
+    /// Then each opens the range above it
+    #[test]
+    fn a_value_on_a_step_opens_the_range_above_it() {
+        assert_eq!(
+            strangers_ranges([700, 1_000_000, 1_500_000, 3_000_000, 100_000_000]),
+            [
+                (700, Some(1_000)),
+                (1_000_000, Some(1_500_000)),
+                (1_500_000, Some(2_000_000)),
+                (3_000_000, Some(5_000_000)),
+                (100_000_000, Some(150_000_000)),
+            ]
+        );
+    }
+
+    /// Given values one short of a step of the ladder
+    /// When a club that does not know the players reads them
+    /// Then each closes the range below that step
+    #[test]
+    fn a_value_just_under_a_step_stays_in_the_range_below_it() {
+        assert_eq!(
+            strangers_ranges([699_999, 999_999, 2_999_999]),
+            [
+                (500_000, Some(700_000)),
+                (700_000, Some(1_000_000)),
+                (2_000_000, Some(3_000_000)),
+            ]
+        );
+    }
+
+    /// Given a value of 7,350,750, between two steps of the ladder
+    /// When a club that does not know the player reads it
+    /// Then it is the two steps around it, 7,000,000 and 10,000,000
+    #[test]
+    fn a_value_between_two_steps_is_the_range_they_make() {
+        assert_eq!(
+            strangers_ranges([7_350_750]),
+            [(7_000_000, Some(10_000_000))]
+        );
+    }
+
+    /// Given a player whose value is 0
+    /// When a club that does not know him reads it
+    /// Then both ends are 0
+    #[test]
+    fn a_strangers_value_of_zero_has_no_width() {
+        assert_eq!(
+            VisibleValue::of(&PlayerKnowledge::Unknown, 0),
+            VisibleValue {
+                from: 0,
+                to: Some(0)
+            }
+        );
+    }
+
+    /// Given a player who asks exactly 6,500
+    /// When the wage an offer to him opens at is asked
+    /// Then it is the 6,500
+    #[test]
+    fn an_offer_opens_at_the_wage_the_club_knows_he_asks() {
+        let expected = VisibleExpectedWage {
+            from: 6_500,
+            to: None,
+        };
+
+        assert_eq!(expected.middle(), 6_500);
+    }
+
+    /// Given a player who asks somewhere between 5,500 and 8,000
+    /// When the wage an offer to him opens at is asked
+    /// Then it is 6,750, half way up the range
+    #[test]
+    fn an_offer_opens_at_the_middle_of_an_expected_range() {
+        let expected = VisibleExpectedWage {
+            from: 5_500,
+            to: Some(8_000),
+        };
+
+        assert_eq!(expected.middle(), 6_750);
+    }
+
+    /// Given a player the club values between 2,000,000 and 3,000,000
+    /// When the list asks for a least value of 2,800,000 and a greatest of 2,200,000
+    /// Then he does not pass, though his range reaches each bound on its own
+    #[test]
+    fn bounds_the_wrong_way_round_pass_no_range() {
+        let range = VisibleValue {
+            from: 2_000_000,
+            to: Some(3_000_000),
+        };
+
+        assert!(!passes_value_filter(
+            range,
+            Some(2_800_000),
+            Some(2_200_000)
+        ));
+    }
+
+    /// A youth report naming `prospects`, in a world where the manager runs his club.
+    fn world_with_a_youth_report(prospects: Vec<Player>) -> Game {
+        let mut game = world(Some(MY_CLUB), vec![]);
+        let mut report = domain::message::InboxMessage::new(
+            "youth-scout-1".to_string(),
+            String::new(),
+            String::new(),
+            "Ann Scout".to_string(),
+            "2026-09-01".to_string(),
+        );
+        report.context.youth_prospects = Some(prospects);
+        game.messages.push(report);
+        game
+    }
+
+    /// Given a youth report on a prospect worth 2,380,517 who has no club
+    /// When the values of its prospects are asked
+    /// Then his is the range 2,000,000 to 3,000,000: the report never tells his rating
+    #[test]
+    fn a_youth_report_values_its_prospects_as_ranges() {
+        let mut prospect = player("prospect", None);
+        prospect.market_value = 2_380_517;
+        let game = world_with_a_youth_report(vec![prospect]);
+
+        let values = youth_prospect_values(&game, "youth-scout-1");
+
+        assert_eq!(
+            values["prospect"],
+            VisibleValue {
+                from: 2_000_000,
+                to: Some(3_000_000)
+            }
+        );
+    }
+
+    /// Given a youth report on a prospect worth 2,380,517 who has since joined the club's academy
+    /// When the values of its prospects are asked
+    /// Then his is exact: he is the club's own player
+    #[test]
+    fn a_prospect_who_joined_the_club_has_an_exact_value() {
+        let mut prospect = player("prospect", Some(MY_CLUB));
+        prospect.market_value = 2_380_517;
+        let game = world_with_a_youth_report(vec![prospect]);
+
+        let values = youth_prospect_values(&game, "youth-scout-1");
+
+        assert_eq!(values["prospect"], VisibleValue::exact(2_380_517));
     }
 
     /// Given a player in another division whom a scout reported on
@@ -1129,6 +1408,10 @@ mod tests {
                 knowledge: PlayerKnowledge::Unknown,
                 ovr: None,
                 wage: VisibleWage::Hidden,
+                value: VisibleValue {
+                    from: 2_000_000,
+                    to: Some(3_000_000),
+                },
                 condition: None,
             }
         );

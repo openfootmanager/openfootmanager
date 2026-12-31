@@ -1,3 +1,4 @@
+import { CONTRAST_ROW_EDGE } from "../../ui/contrast";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Spinner } from "../../ui/Spinner";
@@ -203,6 +204,8 @@ interface EntityRowProps {
   deleteLabel: string;
   duplicateLabel?: string;
   isSelected?: boolean;
+  /** The virtual list item already announces the current record. */
+  inVirtualList?: boolean;
   onClick?: () => void;
 }
 
@@ -346,15 +349,19 @@ export function EntityRow({
   deleteLabel,
   duplicateLabel,
   isSelected,
+  inVirtualList,
   onClick,
 }: EntityRowProps) {
   const [confirming, setConfirming] = useState(false);
 
   return (
     <div
+      role="group"
+      aria-label={title}
+      aria-current={(!inVirtualList && isSelected) || undefined}
       className={`group relative flex items-center gap-3 p-3 rounded-xl border transition-colors ${
         isSelected
-          ? "border-primary-400 dark:border-primary-500 bg-primary-50 dark:bg-primary-500/10"
+          ? `border-primary-400 dark:border-primary-500 bg-primary-50 dark:bg-primary-500/10 ${CONTRAST_ROW_EDGE}`
           : "border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 hover:border-gray-300 dark:hover:border-navy-500"
       } ${onClick ? "cursor-pointer" : ""}`}
       onClick={confirming ? undefined : onClick}

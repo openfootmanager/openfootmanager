@@ -11,7 +11,7 @@ import {
   ExportCsvButton,
 } from "./shared";
 import type { TeamDef } from "./types";
-import { entityRowKey } from "./helpers";
+import { entityRowKey, repeatedIds } from "./helpers";
 import { teamDisplayName } from "./entityList.helpers";
 
 interface TeamsTabProps {
@@ -62,6 +62,7 @@ export function TeamsTab({
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
 
+  const repeated = useMemo(() => repeatedIds(teams), [teams]);
   const rows = useMemo(() => teams.map((team, i) => ({ team, i })), [teams]);
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -110,7 +111,7 @@ export function TeamsTab({
     >
       <EntityRowList
         rows={filtered}
-        itemKey={({ team }) => entityRowKey(team)}
+        itemKey={({ team }) => entityRowKey(team, repeated)}
         label={t("worldEditor.sectionTeams")}
         selectedIndex={selectedIndex}
         resetKey={query}
@@ -126,6 +127,7 @@ export function TeamsTab({
             duplicateLabel={t("worldEditor.duplicateEntity")}
             editLabel={t("worldEditor.editTeam")}
             deleteLabel={t("worldEditor.deleteTeam")}
+            inVirtualList
             isSelected={selectedIndex === i}
             onClick={onSelect ? () => onSelect(i) : undefined}
           />

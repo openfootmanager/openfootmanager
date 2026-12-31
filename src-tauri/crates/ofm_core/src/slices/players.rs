@@ -2,6 +2,7 @@ use super::search_text::{contains_folded, fold_needle};
 use crate::game::Game;
 use crate::player_knowledge::{
     KnowledgeView, PlayerVisibility, VisibleWage, compare_visible_ovr, passes_ovr_filter,
+    passes_value_filter,
 };
 use crate::tactics_lineup::tactics_lineup;
 use crate::transfers::{
@@ -123,6 +124,8 @@ pub struct PlayerSummary {
     pub team_id: Option<String>,
     pub team_name: Option<String>,
     pub market_value: u64,
+    /// The top of the range when the club does not know him; none when `market_value` is exact.
+    pub market_value_to: Option<u64>,
     /// His rating when the club knows it (its own player, a division rival); none otherwise.
     pub ovr: Option<u8>,
     pub transfer_listed: bool,
@@ -208,6 +211,7 @@ pub fn query_page(game: &Game, query: &PlayersPageQuery) -> PlayersPage {
         .filter(|player| matches_all_but_status(player, query, needle.as_deref(), &context, &teams))
         .map(|player| (player, view.of_player(player)))
         .filter(|(_, seen)| passes_ovr_filter(seen.ovr, query.ovr_min, query.ovr_max))
+        .filter(|(player, seen)| matches_value(player, seen, query, &context))
         .collect();
     let status_counts = StatusCounts::of(&candidates);
     let mut matches: Vec<Row> = candidates
@@ -367,9 +371,21 @@ fn preferred_positions(player: &Player, scope: PlayerScope) -> Vec<&Position> {
     }
 }
 
+/// The value filters, on the value the club may see, never on the true one.
+fn matches_value(
+    player: &Player,
+    seen: &PlayerVisibility,
+    query: &PlayersPageQuery,
+    context: &ListContext,
+) -> bool {
+    passes_value_filter(seen.value, query.value_min, query.value_max)
+        && (!query.in_budget || within_budget(player, seen, context))
+}
+
 /// A free agent costs no fee and a loan-only player is not bought, so neither is held to the
-/// user's club's means. Without a user club there is nothing to afford against.
-fn within_budget(player: &Player, context: &ListContext) -> bool {
+/// user's club's means. Without a user club there is nothing to afford against. A stranger is held
+/// to the foot of his range: he is shown while he may be affordable.
+fn within_budget(player: &Player, seen: &PlayerVisibility, context: &ListContext) -> bool {
     let Some(team) = context.user_team else {
         return true;
     };
@@ -378,7 +394,7 @@ fn within_budget(player: &Player, context: &ListContext) -> bool {
         || loan_only
         || can_afford_fee(
             team,
-            player.market_value,
+            seen.value.from,
             context.committed_transfer_fees,
             context.settled_transfer_spend,
         )
@@ -410,16 +426,6 @@ fn matches_all_but_status(
     if query.age_min.is_some_and(|min| age < min) || query.age_max.is_some_and(|max| age > max) {
         return false;
     }
-    if query.value_min.is_some_and(|min| player.market_value < min)
-        || query.value_max.is_some_and(|max| player.market_value > max)
-    {
-        return false;
-    }
-
-    if query.in_budget && !within_budget(player, context) {
-        return false;
-    }
-
     if let Some(filter_pos) = &query.position
         && !matches_position(
             position,
@@ -466,19 +472,21 @@ fn matches_search(player: &Player, needle: &str, teams: &TeamLookup) -> bool {
 }
 
 fn sort_matches(matches: &mut [Row], query: &PlayersPageQuery, teams: &TeamLookup, today: Day) {
+    let directed = |ascending: Ordering| {
+        if query.sort_asc {
+            ascending
+        } else {
+            ascending.reverse()
+        }
+    };
     matches.sort_by(|(a, a_seen), (b, b_seen)| {
         let primary = match query.sort_key {
             // The rating the club may see, in the list's direction, an unknown one after every
             // known one either way (maintainer, 29 Oct).
             PlayerSortKey::Ovr => compare_visible_ovr(a_seen.ovr, b_seen.ovr, query.sort_asc),
-            key => {
-                let ascending = compare_by_key(a, b, key, teams, today);
-                if query.sort_asc {
-                    ascending
-                } else {
-                    ascending.reverse()
-                }
-            }
+            // The value the club may see: two strangers in one range are not ordered by it.
+            PlayerSortKey::Value => directed(a_seen.value.from.cmp(&b_seen.value.from)),
+            key => directed(compare_by_key(a, b, key, teams, today)),
         };
         // Ties keep one order whichever way the list runs, so a page boundary never reshuffles.
         primary
@@ -487,8 +495,8 @@ fn sort_matches(matches: &mut [Row], query: &PlayersPageQuery, teams: &TeamLooku
     });
 }
 
-/// The ascending order of two players by a public key. The rating is not public, so its order is
-/// `compare_visible_ovr`'s, on what the club may see.
+/// The ascending order of two players by a public key. The rating and the value are not public, so
+/// `sort_matches` orders those on what the club may see.
 fn compare_by_key(
     a: &Player,
     b: &Player,
@@ -506,8 +514,7 @@ fn compare_by_key(
         PlayerSortKey::Age => age_on_or_unknown(today.into(), &a.date_of_birth)
             .cmp(&age_on_or_unknown(today.into(), &b.date_of_birth))
             .then_with(|| b.date_of_birth.cmp(&a.date_of_birth)),
-        PlayerSortKey::Ovr => Ordering::Equal,
-        PlayerSortKey::Value => a.market_value.cmp(&b.market_value),
+        PlayerSortKey::Ovr | PlayerSortKey::Value => Ordering::Equal,
         PlayerSortKey::Team => team_name_for(a, teams).cmp(team_name_for(b, teams)),
     }
 }
@@ -535,7 +542,8 @@ fn project_summary(
         natural_position: player.natural_position.clone(),
         team_id: player.team_id.clone(),
         team_name,
-        market_value: player.market_value,
+        market_value: seen.value.from,
+        market_value_to: seen.value.to,
         ovr: seen.ovr,
         transfer_listed: player.transfer_listed,
         loan_listed: player.loan_listed,

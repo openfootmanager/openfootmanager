@@ -1,3 +1,4 @@
+import { CONTRAST_INDICATOR, CONTRAST_MARK } from "../ui/contrast";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Trash2 } from "lucide-react";
@@ -38,6 +39,7 @@ export default function ManagerProfileList({
           >
             <button
               type="button"
+              aria-pressed={isSelected}
               onClick={() => {
                 setConfirmDeleteId(null);
                 onSelect(profile);
@@ -55,9 +57,9 @@ export default function ManagerProfileList({
                 </span>
               </div>
               <div
-                className={`w-4 h-4 rounded-full bg-selected-fill flex items-center justify-center shrink-0 ${isSelected ? "visible" : "invisible"}`}
+                className={`${CONTRAST_INDICATOR} w-4 h-4 rounded-full bg-selected-fill flex items-center justify-center shrink-0 ${isSelected ? "visible" : "invisible"}`}
               >
-                <div className="w-1.5 h-1.5 rounded-full bg-on-brand" />
+                <div className={`w-1.5 h-1.5 rounded-full bg-on-brand ${CONTRAST_MARK}`} />
               </div>
             </button>
 

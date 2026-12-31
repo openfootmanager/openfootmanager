@@ -26,6 +26,7 @@ vi.mock("react-i18next", () => ({
       if (key === "dashboard.saveGame") return "Save game";
       if (key === "common.save") return "Save";
       if (key === "dashboard.continue") return "Continue";
+      if (key === "endOfSeason.seasonComplete") return "Season Complete";
       if (key === "dashboard.matchModeMenu") return "Choose match mode";
       if (key === "common.back") return "Back";
       if (key === "squad.viewProfile") return "View profile";
@@ -305,6 +306,40 @@ function renderHeader(overrides: Partial<React.ComponentProps<typeof DashboardHe
     />,
   );
 }
+
+describe("DashboardHeader between jobs", () => {
+  /**
+   * Given a manager without a club
+   * When the season ends
+   * Then Continue is disabled and no match day shortcut is available.
+   */
+  it("stops a manager between jobs from continuing past season end", () => {
+    const onContinue = vi.fn();
+    renderHeader({ isUnemployed: true, seasonComplete: true, showContinueMenu: true, onContinue });
+
+    const button = screen.getByRole("button", { name: "Season Complete" });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(onContinue).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Choose match mode" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /continueMenu\.skipToMatchDay/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  /**
+   * Given a manager without a club during the season
+   * When the manager clicks Continue
+   * Then the header requests the next day.
+   */
+  it("lets a manager between jobs continue during the season", () => {
+    const onContinue = vi.fn();
+    renderHeader({ isUnemployed: true, onContinue });
+
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(onContinue).toHaveBeenCalledOnce();
+  });
+});
 
 describe("DashboardHeader search", () => {
   /**

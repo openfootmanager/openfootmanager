@@ -134,3 +134,22 @@ describe("PackageBuildStep close control", () => {
     );
   });
 });
+
+/** Given two databases, when one is active, then only its square carries a contrast mark. */
+it("marks the active package without recolouring the package details", () => {
+  const other = { ...namePack, id: "other", name: "Other clubs" };
+  render(
+    <PackageBuildStep
+      {...baseProps}
+      installedPackages={[other, namePack]}
+      activePackageIds={[namePack.id]}
+    />,
+  );
+  const selected = screen.getByRole("button", { name: /Brazilian Name Pools/, pressed: true });
+  const idle = screen.getByRole("button", { name: /Other clubs/, pressed: false });
+  expect(selected.firstElementChild).toHaveClass("forced-colors:bg-[Highlight]");
+  expect(idle.firstElementChild).not.toHaveClass("forced-colors:bg-[Highlight]");
+  expect(selected.firstElementChild?.firstElementChild).toHaveClass(
+    "forced-colors:bg-[HighlightText]",
+  );
+});

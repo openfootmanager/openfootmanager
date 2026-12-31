@@ -3,6 +3,7 @@ import { formatDate } from "../../lib/helpers";
 import { saveDisplayName } from "../../utils/backendI18n";
 import { AlertTriangle, Play, Clock, Trash2, X } from "lucide-react";
 import { Spinner } from "../ui";
+import { SaveFileNotices } from "./SaveFileNotices";
 import { KeptCopiesNotice } from "./KeptCopiesNotice";
 import { useKeptCopies } from "./useKeptCopies";
 
@@ -21,6 +22,7 @@ interface SavesListProps {
   saves: SaveEntry[];
   /** Save files the listing could not read just now, named rather than left out (#1640). */
   unreadFiles?: string[];
+  uncomparedFiles?: string[];
   isLoading: boolean;
   loadingSaveId?: string | null;
   confirmDeleteId: string | null;
@@ -33,6 +35,7 @@ interface SavesListProps {
 export default function SavesList({
   saves,
   unreadFiles = [],
+  uncomparedFiles = [],
   isLoading,
   loadingSaveId,
   confirmDeleteId,
@@ -42,6 +45,7 @@ export default function SavesList({
   onClose,
 }: SavesListProps) {
   const { t, i18n } = useTranslation();
+  const hasNotices = unreadFiles.length > 0 || uncomparedFiles.length > 0;
 
   return (
     <div className="flex flex-col gap-4">
@@ -66,12 +70,12 @@ export default function SavesList({
         <div role="status" className="sr-only">
           {loadingSaveId ? t("common.loading") : ""}
         </div>
-        {!isLoading && unreadFiles.length > 0 && (
+        {!isLoading && hasNotices && (
           <div className="flex items-start gap-3 rounded-lg border border-line bg-warning-tint px-4 py-3">
             <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-warning" aria-hidden="true" />
-            <p className="min-w-0 text-body text-warning wrap-anywhere">
-              {t("menu.unreadSaves", { files: unreadFiles.join(", ") })}
-            </p>
+            <div className="min-w-0 space-y-2 text-body text-warning">
+              <SaveFileNotices unread={unreadFiles} uncompared={uncomparedFiles} />
+            </div>
           </div>
         )}
         {isLoading ? (
@@ -81,7 +85,7 @@ export default function SavesList({
               {t("menu.loadingSaves")}
             </span>
           </div>
-        ) : saves.length === 0 && unreadFiles.length === 0 ? (
+        ) : saves.length === 0 && !hasNotices ? (
           <div className="text-gray-500 dark:text-gray-400 text-center py-8">
             {t("menu.noSaves")}
           </div>

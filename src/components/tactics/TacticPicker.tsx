@@ -1,3 +1,4 @@
+import { choiceContrast } from "../ui/contrast";
 import { Search } from "lucide-react";
 import {
   useEffect,
@@ -234,7 +235,7 @@ function TacticPickerGroup({
             aria-selected={entry.id === activeId}
             onClick={() => onPick(entry.id)}
             // Inset ring: the list scrolls inside a box that would clip an offset ring.
-            className={`w-full rounded-lg border px-3 py-2 text-left transition-colors ${INSET_FOCUS_RING} ${
+            className={`${choiceContrast(entry.id === activeId)} w-full rounded-lg border px-3 py-2 text-left transition-colors ${INSET_FOCUS_RING} ${
               entry.id === activeId
                 ? "border-selected bg-selected-tint"
                 : "border-transparent bg-sunken hover:border-line hover:bg-hover"

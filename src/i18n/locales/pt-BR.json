@@ -23,6 +23,11 @@
     "loadGameFailed": "Não foi possível carregar o save: {{error}}",
     "loadSavesFailed": "Não foi possível listar seus saves: {{error}}",
     "unreadSaves": "Não foi possível ler estes arquivos de save agora, então eles não aparecem nesta lista. Nada foi alterado. Feche qualquer outro programa que os esteja usando, ou libere espaço em disco, e abra esta lista de novo. Arquivos: {{files}}",
+    "uncheckedSaves": {
+      "one": "Não foi possível verificar por completo {{total}} arquivo de save. Abra esta lista de novo para repetir a comparação. {{files}}",
+      "few": "Não foi possível verificar por completo {{total}} arquivos de save. Abra esta lista de novo para repetir a comparação. {{files}}",
+      "other": "Não foi possível verificar por completo {{total}} arquivos de save. Abra esta lista de novo para repetir a comparação. {{files}}"
+    },
     "invalidWorldDb": "Arquivo de banco de dados de mundo inválido: {{error}}",
     "failedStartGame": "Falha ao iniciar o jogo: {{error}}",
     "openDiscord": "Abrir comunidade Discord",
@@ -153,6 +158,7 @@
     "saveGame": "Salvar jogo",
     "saving": "Salvando...",
     "saved": "Salvo!",
+    "changedDuringSave": "O jogo mudou enquanto estava sendo salvo. Salve de novo para manter as últimas alterações.",
     "collapseSidebar": "Recolher barra lateral",
     "expandSidebar": "Expandir barra lateral",
     "alerts": {
@@ -1485,6 +1491,7 @@
     "makeBid": "Fazer Proposta",
     "makeLoanOffer": "Fazer Proposta de Empréstimo",
     "offerContract": "Oferecer contrato",
+    "expectedWage": "Salário esperado: {{wage}}",
     "makeOffer": "Fazer proposta",
     "dealType": "Tipo de negócio",
     "dealChooserHint": "Escolha como abordar este jogador. Só é possível iniciar opções disponíveis.",
@@ -1515,6 +1522,7 @@
     "bidImpactOverTransferBudget": "Esta proposta excede seu orçamento de transferências",
     "bidImpactOverBalance": "Esta proposta colocaria o clube em dívida",
     "bidImpactOverWagePolicy": "A diretoria recusaria o salário dele: ultrapassa a política salarial do clube",
+    "bidImpactMayBreakWagePolicy": "A diretoria recusaria o salário dele no topo dessa faixa: ultrapassa a política salarial do clube",
     "bidAccepted": "Proposta aceita!",
     "bidCountered": "Eles voltaram com condições revisadas.",
     "bidRejected": "Proposta rejeitada.",

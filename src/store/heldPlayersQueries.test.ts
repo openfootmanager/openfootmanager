@@ -20,7 +20,7 @@ describe("the player lists' held queries", () => {
   beforeEach(() => {
     const game = useGameStore.getState();
     game.clearGame();
-    game.setGameActive(true, "Jane Doe");
+    game.setGameActive(true);
     game.setGameState(career(1));
     holdPlayersQuery("players", RICCI);
   });
@@ -42,7 +42,7 @@ describe("the player lists' held queries", () => {
    */
   it.each([
     ["the career is closed", () => useGameStore.getState().clearGame()],
-    ["a save is loaded", () => useGameStore.getState().setGameActive(true, "John Doe")],
+    ["a save is loaded", () => useGameStore.getState().setGameActive(true)],
     ["another career arrives", () => useGameStore.getState().setGameState(career(2))],
   ])("are dropped when %s", (_, change) => {
     change();
