@@ -608,9 +608,11 @@ mod tests {
             CompetitionScope::Domestic,
         );
         let key = "2026-07-01T15:30:00.123+00:00";
+        let id = crate::seed::derived_id(&["knockout", "Cup", "2026", key, "a", "b"]);
+        assert_eq!(cup.id, id);
         assert_eq!(
             cup.fixtures[0].id,
-            crate::seed::derived_id(&["tie", &cup.id, "2026", key, "1", "a", "b"])
+            crate::seed::derived_id(&["tie", &id, "2026", key, "1", "a", "b"])
         );
         assert_eq!(cup.fixtures[0].date, "2026-07-01");
     }

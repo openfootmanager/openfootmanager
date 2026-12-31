@@ -621,6 +621,16 @@ fn a_search_past_the_cap_fails_loudly_instead_of_hanging() {
     assert!(matches!(error, ReconcileError::SearchCapExceeded { .. }));
 }
 
+/// Given an unpadded date without a clash, when the calendar settles, then the saved text stays intact.
+#[test]
+fn an_unchanged_fixture_keeps_its_unpadded_date() {
+    let mut fixture = fx("league", "l1", march(8), "a", "c", Kind::League);
+    fixture.date = "2033-3-8".into();
+    let mut world = vec![competition("league", 1, vec![fixture])];
+    assert!(run(&mut world).moves.is_empty());
+    assert_eq!(world[0].fixtures[0].date, "2033-3-8");
+}
+
 /// Given a fixture with an unreadable date, when reconciled, then it fails instead of guessing.
 #[test]
 fn an_unreadable_date_is_an_error_not_a_guess() {

@@ -1459,6 +1459,14 @@ mod tests {
         Game::new(clock, manager, vec![], vec![], vec![], vec![])
     }
 
+    fn first_knockout_start(cup: &League) -> Moment {
+        let last_group = cup.fixtures.iter().map(|f| f.date.as_str()).max().unwrap();
+        Day::parse_lenient(last_group)
+            .unwrap()
+            .midnight()
+            .add_days(i64::from(cup.rules.knockout_round_gap_days))
+    }
+
     /// Given a World Cup group stage, when its first knockout round is drawn at the normal gap,
     /// then the projected final day is unchanged for each supported finals format.
     #[test]
@@ -1474,11 +1482,7 @@ mod tests {
             let before = finals_period(cup).expect("the finals have dates");
             let participants = crate::group_stage::knockout_qualifiers(cup);
             assert!(participants.len() >= 2);
-            let last_group = cup.fixtures.iter().map(|f| f.date.as_str()).max().unwrap();
-            let next = Day::parse_lenient(last_group)
-                .unwrap()
-                .midnight()
-                .add_days(i64::from(cup.rules.knockout_round_gap_days));
+            let next = first_knockout_start(cup);
             crate::schedule::seed_knockout_round(
                 cup,
                 &participants,
@@ -1506,11 +1510,7 @@ mod tests {
             .find(|c| is_world_cup_competition(c))
             .unwrap();
         let entrants = crate::group_stage::knockout_qualifiers(cup);
-        let last_group = cup.fixtures.iter().map(|f| f.date.as_str()).max().unwrap();
-        let first_round = Day::parse_lenient(last_group)
-            .unwrap()
-            .midnight()
-            .add_days(i64::from(cup.rules.knockout_round_gap_days));
+        let first_round = first_knockout_start(cup);
         crate::schedule::seed_knockout_round(
             cup,
             &entrants,
