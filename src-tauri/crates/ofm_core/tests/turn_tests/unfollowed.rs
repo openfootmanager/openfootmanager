@@ -1,7 +1,6 @@
 //! A match in a competition the player does not follow is played like any other (#806). It is only
 //! kept out of the news.
 
-use chrono::Duration;
 use domain::league::{Fixture, FixtureStatus, MatchResult, UnplayedReason};
 use ofm_core::game::Game;
 use ofm_core::{matchday, turn};
@@ -167,9 +166,7 @@ const DAYS_COMPARED: i64 = 8;
 /// each fixture five days later.
 fn game_with_two_match_days_in_two_leagues() -> Game {
     let mut game = game_before_the_users_match();
-    let later = (game.clock.current_date + Duration::days(5))
-        .format("%Y-%m-%d")
-        .to_string();
+    let later = game.clock.today().add_days(5).to_iso();
     for competition in &mut game.competitions {
         let returns: Vec<Fixture> = competition
             .fixtures
@@ -198,7 +195,7 @@ fn played_following(followed: &[&str]) -> (Game, Vec<Value>) {
     let mut rows = Vec::new();
     let mut live_days = 0;
     for _ in 0..DAYS_COMPARED {
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         let mut keep = |stats: domain::stats::StatsState| {
             rows.push(serde_json::to_value(stats).expect("the rows are written"));
         };

@@ -23,7 +23,7 @@ use super::fixtures::{make_game_with_match, make_squad, make_team};
 /// about "the user's match was played" passes either way.
 pub(super) fn game_before_the_users_match() -> Game {
     let mut game = make_game_with_match();
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
 
     let mut user_league = game.league.clone().expect("the helper builds a league");
     user_league.participant_ids = vec![
@@ -119,18 +119,13 @@ fn playing_the_users_matchday_leaves_nothing_due_today_unplayed() {
     // and every other competition's in one assertion, so a competition type added later is caught
     // without a new test.
     let mut game = game_before_the_users_match();
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today();
 
     matchday::play_user_matchday_with_capture(&mut game, Some(0), 0, &mut |_| {})
         .expect("the user's matchday is played");
 
     // The shared rule, not a restatement of it: nothing dated today or earlier is left Scheduled.
-    let unplayed = matchday::stranded_fixtures(
-        &game,
-        chrono::NaiveDate::parse_from_str(&today, "%Y-%m-%d")
-            .unwrap()
-            .into(),
-    );
+    let unplayed = matchday::stranded_fixtures(&game, today);
 
     assert!(
         unplayed.is_empty(),

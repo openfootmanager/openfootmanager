@@ -54,7 +54,7 @@ pub fn query_squad(game: &Game, team_id: &str) -> Result<Vec<SquadPlayer>, Strin
             // A copy for the screens: never the potential (`crate::wire`).
             player: crate::wire::without_potential(p.clone()),
             match_day_eligible: eligible.contains(p.id.as_str()),
-            youth_age_eligible: young_enough_for_youth_academy(&p.date_of_birth, today.into())
+            youth_age_eligible: young_enough_for_youth_academy(&p.date_of_birth, today)
                 .unwrap_or(false),
             condition_status: condition_status(p.condition),
         })

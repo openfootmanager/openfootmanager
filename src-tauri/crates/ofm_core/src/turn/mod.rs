@@ -4,6 +4,7 @@ mod cup_round_summary;
 mod forfeit;
 mod match_injuries;
 pub(crate) mod matchday_lookups;
+pub mod missed_days;
 mod news;
 mod post_match;
 mod round_summary;
@@ -15,7 +16,7 @@ use crate::live_match_manager;
 use crate::player_events;
 use crate::random_events;
 use crate::scouting;
-use crate::training;
+use crate::training::{self, TrainingScope};
 use crate::transfers;
 use chrono::Datelike;
 use domain::league::FixtureStatus;
@@ -35,10 +36,14 @@ pub use round_summary::{
 };
 pub use squad::domain_to_engine_play_style;
 
-/// Progress injury recovery by one day for all currently injured players.
+/// Progress injury recovery by one day for the injured players of the clubs in `scope`.
 /// Players with 1 day remaining are cleared (fully recovered).
-fn progress_injury_recovery(game: &mut Game) {
-    for player in game.players.iter_mut() {
+fn progress_injury_recovery(game: &mut Game, scope: TrainingScope<'_>) {
+    for player in game
+        .players
+        .iter_mut()
+        .filter(|player| scope.covers(player.team_id.as_deref()))
+    {
         if let Some(mut injury) = player.injury.take()
             && injury.days_remaining > 1
         {
@@ -77,6 +82,18 @@ fn competition_indices_due_today(game: &Game, today: &str) -> Vec<usize> {
         vec![0]
     } else {
         Vec::new()
+    }
+}
+
+/// Plays every club match scheduled `today`.
+fn play_club_matches_due<F>(game: &mut Game, today: &str, on_capture: &mut F)
+where
+    F: FnMut(StatsState),
+{
+    let due = competition_indices_due_today(game, today);
+    if !due.is_empty() {
+        info!("[turn] {}: matchday in {} competition(s)", today, due.len());
+        play_competitions_due(game, &due, today, on_capture);
     }
 }
 
@@ -151,14 +168,21 @@ fn simulate_competition_day_with_capture<F>(
 /// recovered — the eighteen clubs with nothing on included.
 fn run_training_ground(game: &mut Game) {
     let weekday_num = game.clock.current_date.weekday().num_days_from_monday();
-    let squads = crate::ai_training::plan_training(game, weekday_num);
-    training::process_training_with_squads(game, weekday_num, squads);
+    train_clubs(game, TrainingScope::WHOLE_WORLD);
     training::check_squad_fitness_warnings(game);
     // Not a session, and deliberately not skipped for the clubs playing today:
     // a league plays whole rounds on one date, so a club whose review day landed
     // on its matchday would never review at all. It runs after the day's matches,
     // so their results are part of the form it reads.
     crate::ai_tactics::apply_ai_tactical_reviews(game, weekday_num);
+}
+
+/// The day's session, or rest, at the clubs of `scope` with no match today: the computer's clubs
+/// choose their settings for it, then every one of them trains.
+fn train_clubs(game: &mut Game, scope: TrainingScope<'_>) {
+    let weekday_num = game.clock.current_date.weekday().num_days_from_monday();
+    let squads = crate::ai_training::plan_training(game, weekday_num, scope);
+    training::process_training_with_squads(game, weekday_num, squads);
 }
 
 /// Everything both endings of a day do, in the order they both did it.
@@ -178,7 +202,7 @@ fn process_day_common(game: &mut Game, today: &str) {
     // Weekly financial processing (wages, matchday income, warnings)
     crate::finances::process_weekly_finances(game);
     // After the day's matches, so a Monday's results are in before the week fades.
-    crate::morale::settle_morale_weekly(game);
+    crate::morale::settle_morale_weekly(game, TrainingScope::WHOLE_WORLD);
 
     // The board's forecasts and the mandates set from them, then the user's objectives, which
     // read the mandate. No dice.
@@ -193,7 +217,7 @@ fn process_day_common(game: &mut Game, today: &str) {
 
     // Player conversations, random events, and scouting
     player_events::check_player_events(game);
-    progress_injury_recovery(game);
+    progress_injury_recovery(game, TrainingScope::WHOLE_WORLD);
     random_events::check_random_events(game);
     // After the day's recovery, so an injury picked up today keeps all of its days.
     training::roll_training_injuries(game);
@@ -252,11 +276,7 @@ where
         crate::national_team::settle_for_replay(game, day.into());
     }
     calendar_sweep::prepare_calendar(game, today, &shown_fixtures);
-    let due = competition_indices_due_today(game, today);
-    if !due.is_empty() {
-        info!("[turn] {}: matchday in {} competition(s)", today, due.len());
-        play_competitions_due(game, &due, today, on_capture);
-    }
+    play_club_matches_due(game, today, on_capture);
 
     // National-team football: window friendlies and every national tournament.
     // Both self-filter by date, so they are no-ops on other days.
@@ -588,6 +608,46 @@ mod tests {
             .collect();
         forecast_clubs.sort_unstable();
         assert_eq!(forecast_clubs, clubs);
+    }
+
+    /// Given an injured player at each of two clubs and one without a club
+    /// When a day's recovery is for the first club alone, and then for the whole world
+    /// Then only the first club's player gains the first day, and all three gain the second
+    #[test]
+    fn a_day_of_recovery_is_for_the_clubs_in_scope() {
+        use crate::test_support::{club_in_442, game_with_user_at_user, rated_player};
+        use crate::training::TrainingScope;
+        let mut players: Vec<Player> = ["a", "b", "nobody"]
+            .iter()
+            .map(|club| rated_player(club, club, Position::Midfielder, 65))
+            .collect();
+        players[2].team_id = None;
+        for player in &mut players {
+            player.injury = Some(domain::player::Injury {
+                name: "common.injuries.calfStrain".into(),
+                days_remaining: 10,
+            });
+        }
+        let mut game = game_with_user_at_user(vec![club_in_442("a"), club_in_442("b")], players);
+        let days_left = |game: &Game| -> Vec<Option<u32>> {
+            game.players
+                .iter()
+                .map(|player| player.injury.as_ref().map(|injury| injury.days_remaining))
+                .collect()
+        };
+        let first_club = std::collections::HashSet::from(["a".to_string()]);
+
+        super::progress_injury_recovery(
+            &mut game,
+            TrainingScope {
+                clubs: Some(&first_club),
+                raises_attributes: false,
+            },
+        );
+        assert_eq!(days_left(&game), [Some(9), Some(10), Some(10)]);
+
+        super::progress_injury_recovery(&mut game, TrainingScope::WHOLE_WORLD);
+        assert_eq!(days_left(&game), [Some(8), Some(9), Some(9)]);
     }
 
     fn make_team() -> Team {

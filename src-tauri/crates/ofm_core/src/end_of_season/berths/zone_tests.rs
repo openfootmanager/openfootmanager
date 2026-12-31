@@ -6,7 +6,7 @@ use super::test_support::*;
 use crate::end_of_season::regenerate_competitions_for_new_season;
 use crate::game::Game;
 use crate::slices::competitions::{CompetitionsQuery, query_competitions};
-use chrono::{TimeZone, Utc};
+use domain::date::Day;
 use domain::league::{BerthRule, CompetitionFormat, CompetitionScope, CompetitionType, League};
 use serde_json::{Value, json};
 
@@ -43,8 +43,8 @@ fn renew(game: &mut Game) {
 }
 
 fn renew_in_year(game: &mut Game, year: i32) {
-    game.clock.current_date = Utc.with_ymd_and_hms(year, 5, 20, 12, 0, 0).unwrap();
-    let anchor = Utc.with_ymd_and_hms(year, 8, 1, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(year, 5, 20).unwrap().noon().into();
+    let anchor = Day::from_ymd(year, 8, 1).unwrap().noon();
     regenerate_competitions_for_new_season(game, year as u32, anchor);
 }
 

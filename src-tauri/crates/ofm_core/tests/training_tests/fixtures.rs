@@ -81,8 +81,8 @@ pub(crate) fn make_staff(
 }
 
 pub(crate) fn make_game() -> Game {
-    let date = Utc.with_ymd_and_hms(2025, 6, 16, 12, 0, 0).unwrap(); // Monday
-    let clock = GameClock::new(date);
+    let date = Day::from_ymd(2025, 6, 16).unwrap().noon(); // Monday
+    let clock = GameClock::at(date);
     let mut manager = Manager::new(
         "mgr1".to_string(),
         "Test".to_string(),
@@ -131,13 +131,15 @@ pub(crate) fn add_mirror_ai_team(game: &mut Game) {
         .push(make_staff("physio2", "team2", StaffRole::Physio, 30, 80));
 }
 
+pub(super) fn fixture_date_in(game: &Game, days: i64) -> String {
+    game.clock.today().add_days(days).to_iso()
+}
+
 /// Give the user's club a single fixture `days` from the clock's current date.
 pub(crate) fn schedule_user_fixture_in(game: &mut Game, days: i64) {
     use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League, StandingEntry};
 
-    let date = (game.clock.current_date + chrono::Duration::days(days))
-        .format("%Y-%m-%d")
-        .to_string();
+    let date = fixture_date_in(game, days);
     game.league = Some(League {
         id: "league1".to_string(),
         name: "Test League".to_string(),

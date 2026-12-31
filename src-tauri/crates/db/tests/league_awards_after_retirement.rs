@@ -1,5 +1,5 @@
-use chrono::{TimeZone, Utc};
 use db::save_manager::SaveManager;
+use domain::date::Day;
 use domain::{
     league::{Fixture, FixtureStatus, League, MatchResult, UnplayedReason},
     manager::Manager,
@@ -83,7 +83,7 @@ fn scorer(id: &str, team_id: &str, born: &str, goals: u32) -> Player {
 
 /// A career at the end of the English season, with a match of the Brazilian one still to play.
 fn spring_career() -> Game {
-    let clock = GameClock::new(Utc.with_ymd_and_hms(2031, 5, 1, 12, 0, 0).unwrap());
+    let clock = GameClock::at(Day::from_ymd(2031, 5, 1).unwrap().noon());
     let mut manager = Manager::new(
         "manager".into(),
         "A".into(),
@@ -259,7 +259,7 @@ fn top_scorer_after_two_loads_settled_a_match_each(matchday: u32) -> Option<Stri
 
     let mut in_autumn = saved_and_loaded(&game);
     assert_eq!(missed_matches_of_the_brazilian_league(&in_autumn), 1);
-    in_autumn.clock.current_date = Utc.with_ymd_and_hms(2031, 9, 1, 12, 0, 0).unwrap();
+    in_autumn.clock.current_date = Day::from_ymd(2031, 9, 1).unwrap().noon().into();
     let mut reloaded = saved_and_loaded(&in_autumn);
     assert_eq!(missed_matches_of_the_brazilian_league(&reloaded), 2);
 
@@ -402,7 +402,7 @@ fn career_ready_to_roll() -> Game {
         true,
     ));
     game.last_season_rollover_on = Some("2030-05-01".into());
-    game.clock.start_date = Utc.with_ymd_and_hms(2030, 4, 1, 12, 0, 0).unwrap();
+    game.clock.start_date = Day::from_ymd(2030, 4, 1).unwrap().noon().into();
     game.sync_legacy_league();
     game
 }
@@ -463,7 +463,7 @@ fn a_retirement_deferral_survives_a_mid_season_save() {
         f.status = FixtureStatus::Completed;
         f.result = Some(MatchResult::default());
     }
-    loaded.clock.current_date = Utc.with_ymd_and_hms(2032, 5, 1, 12, 0, 0).unwrap();
+    loaded.clock.current_date = Day::from_ymd(2032, 5, 1).unwrap().noon().into();
     ofm_core::end_of_season::advance_to_next_season(&mut loaded).unwrap();
     let retired = loaded
         .retired_players

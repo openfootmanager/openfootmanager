@@ -1,4 +1,4 @@
-use chrono::{Months, NaiveDate};
+use domain::date::Day;
 use domain::world_history::DepartedContender;
 use std::collections::HashSet;
 
@@ -38,11 +38,10 @@ fn forget_departed_contenders(game: &mut Game) {
         .filter(|competition| !is_regenerated_at_rollover(competition))
         .map(|competition| (competition.id.clone(), competition.season))
         .collect();
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
     let left_within_a_year = |contender: &DepartedContender| {
-        NaiveDate::parse_from_str(&contender.left_on, "%Y-%m-%d")
-            .ok()
-            .and_then(|left_on| left_on.checked_add_months(Months::new(12)))
+        Day::parse_lenient(&contender.left_on)
+            .and_then(|left_on| left_on.checked_add_months(12))
             .is_some_and(|expiry| today < expiry)
     };
     game.world_history.departed_contenders.retain(|contender| {

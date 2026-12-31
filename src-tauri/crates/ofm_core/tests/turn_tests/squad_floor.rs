@@ -119,9 +119,7 @@ fn weekly_planning_covers_a_loss_in_the_middle_of_a_season() {
     ] {
         game.players.push(make_player(id, id, "team2", position));
     }
-    let loan_end = (game.clock.current_date + chrono::Duration::days(20))
-        .format("%Y-%m-%d")
-        .to_string();
+    let loan_end = game.clock.today().add_days(20).to_iso();
     let loanee = game.players.iter_mut().find(|p| p.id == "t1_def0").unwrap();
     loanee.team_id = Some("team2".to_string());
     loanee.active_loan = Some(domain::player::ActiveLoan {
@@ -188,7 +186,7 @@ fn the_users_delegated_match_kicks_off_with_a_keeper_signed() {
 #[test]
 fn after_contracts_expire_an_ai_club_is_topped_up_and_the_players_club_is_warned() {
     let mut game = make_game_without_match_today();
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     for player in game.players.iter_mut() {
         player.stage_contract_end(Some(today.clone()));
     }

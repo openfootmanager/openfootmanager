@@ -6,7 +6,7 @@
 use db::save_manager::SaveManager;
 use domain::stats::StatsState;
 #[cfg(feature = "mcp")]
-use ofm_core::career::{begin_career, date_opening_contracts, CareerScope};
+use ofm_core::career::{begin_career, resume_career, CareerScope};
 #[cfg(feature = "mcp")]
 use ofm_core::career_stage::{career_stage, CareerStage};
 use ofm_core::game::Game;
@@ -172,11 +172,7 @@ pub fn start_career_for_mcp(
         CareerStage::AwaitingClub => false,
     };
     let stats_state = if resumes {
-        date_opening_contracts(&mut game, None);
-        ofm_core::ai_hiring::seed_ai_managers(&mut game);
-        ofm_core::season_context::refresh_game_context(&mut game);
-        ofm_core::transfers::seed_opening_ai_loan_market(&mut game);
-        current_stats_state
+        resume_career(&mut game, current_stats_state)
     } else if let Some(team_id) = request.team_id {
         begin_career(
             &mut game,
@@ -401,12 +397,16 @@ mod tests {
 #[cfg(all(test, feature = "mcp"))]
 mod mcp_career_tests {
     use super::*;
+    use crate::commands::game::testkit::{
+        assert_every_match_was_played_and_saved, at_noon, league_of_two_matches,
+        make_historical_snapshot_world, statistics_in_save,
+    };
     use ofm_core::career::{start_phase_for_game, StartPhase};
 
     struct Sandbox {
         state: StateManager,
         saves: crate::SaveManagerState,
-        _dir: tempfile::TempDir,
+        dir: tempfile::TempDir,
     }
 
     fn sandbox() -> Sandbox {
@@ -417,7 +417,7 @@ mod mcp_career_tests {
         Sandbox {
             state: StateManager::new(),
             saves,
-            _dir: dir,
+            dir,
         }
     }
 
@@ -670,6 +670,39 @@ mod mcp_career_tests {
 
         assert_eq!(manager.first_name, "Grace");
         assert_eq!(manager.nationality, "Scotland");
+    }
+
+    /// Given a snapshot of 20 November whose manager has a club, and whose league's two matches of
+    ///       earlier that month were never played
+    /// When a client auto-starts from it, which chooses no club
+    /// Then both matches were played, and their statistics are in the save's file
+    #[test]
+    fn a_resumed_snapshot_plays_the_matches_it_left_unplayed() {
+        let sandbox = sandbox();
+        let mut world = make_historical_snapshot_world();
+        world.league = Some(league_of_two_matches(at_noon(2031, 11, 1)));
+        let mut manager = world_with_a_snapshot_manager().managers.remove(0);
+        manager.hire("team2".to_string());
+        world.teams[1].manager_id = Some(manager.id.clone());
+        world.managers.push(manager);
+        let world_file = sandbox.dir.path().join("snapshot-world.json");
+        std::fs::write(&world_file, serde_json::to_string(&world).unwrap()).unwrap();
+
+        let started = start_career_for_mcp(
+            &sandbox.state,
+            &sandbox.saves,
+            &McpNewCareer {
+                world_source: world_file.to_str(),
+                ..named(None, None, None)
+            },
+        )
+        .unwrap();
+
+        let game = sandbox.state.get_game(Clone::clone).unwrap();
+        assert_eq!(game.manager.team_id.as_deref(), Some("team2"));
+        let save_id = started.save_id.expect("the career is saved");
+        let saved = statistics_in_save(sandbox.dir.path(), &save_id);
+        assert_every_match_was_played_and_saved(&game, &saved);
     }
 
     #[test]

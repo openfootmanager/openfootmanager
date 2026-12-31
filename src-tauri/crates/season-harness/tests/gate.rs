@@ -265,16 +265,19 @@ fn a_season_that_will_not_finish_stops_the_run_and_names_what_is_unfinished() {
     }
 }
 
-/// Counts the club matches that were played with the engine, just before the rollover replaces them.
+/// Counts the club matches the run played with the engine, just before the rollover replaces them.
+/// The matches from before the career are left out: they were played as it began, before the run.
 #[derive(Default)]
 struct PlayedMatches(usize);
 
 impl SeasonObserver for PlayedMatches {
     fn on_before_rollover(&mut self, game: &Game, _season: u32) {
+        let opening = game.clock.start_date.format("%Y-%m-%d").to_string();
         self.0 += game
             .competitions
             .iter()
             .flat_map(|competition| &competition.fixtures)
+            .filter(|fixture| fixture.date >= opening)
             .filter(|fixture| {
                 fixture
                     .result

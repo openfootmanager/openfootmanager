@@ -5,7 +5,7 @@ mod rates;
 #[path = "random_events_tests/targets.rs"]
 mod targets;
 
-use chrono::{TimeZone, Utc};
+use domain::date::Day;
 use domain::league::{
     CompetitionType, Fixture, FixtureCompetition, FixtureStatus, League, MatchResult, StandingEntry,
 };
@@ -78,7 +78,7 @@ fn make_team(id: &str, name: &str) -> Team {
 }
 
 fn make_game() -> Game {
-    let clock = GameClock::new(Utc.with_ymd_and_hms(2025, 6, 15, 12, 0, 0).unwrap());
+    let clock = GameClock::at(Day::from_ymd(2025, 6, 15).unwrap().noon());
     let mut manager = Manager::new(
         "mgr1".to_string(),
         "Test".to_string(),
@@ -98,7 +98,7 @@ fn make_game() -> Game {
 
 fn make_game_with_league() -> Game {
     let mut game = make_game();
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     game.league = Some(League {
         id: "league1".to_string(),
         name: "Test League".to_string(),
@@ -124,9 +124,7 @@ fn make_game_with_league() -> Game {
 
 /// The game's date `days` from now, as fixtures store it.
 fn date_in(game: &Game, days: i64) -> String {
-    (game.clock.current_date.date_naive() + chrono::Duration::days(days))
-        .format("%Y-%m-%d")
-        .to_string()
+    game.clock.today().add_days(days).to_iso()
 }
 
 /// A league holding these fixtures and nothing else.
@@ -363,7 +361,7 @@ fn check_random_events_media_story_affects_morale() {
 #[test]
 fn check_random_events_board_confidence_triggers_on_losses() {
     let mut game = make_game();
-    let _today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let _today = game.clock.today().to_iso();
     // Set up 3 consecutive losses
     game.league = Some(League {
         id: "league1".to_string(),
@@ -499,7 +497,7 @@ fn lost(
 #[test]
 fn board_confidence_counts_losses_in_competitions_when_the_mirror_is_a_cup() {
     let mut game = make_game();
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let mut league = League::new(
         "league1".to_string(),
         "Test League".to_string(),
@@ -629,9 +627,7 @@ fn check_random_events_board_confidence_no_trigger_without_losses() {
 fn check_random_events_international_callup_with_upcoming_match() {
     let mut game = make_game();
     // Set up a match 3 days from now
-    let future_date = (game.clock.current_date + chrono::Duration::days(3))
-        .format("%Y-%m-%d")
-        .to_string();
+    let future_date = date_in(&game, 3);
     game.league = Some(League {
         id: "league1".to_string(),
         name: "Test League".to_string(),
@@ -664,10 +660,8 @@ fn check_random_events_international_callup_with_upcoming_match() {
         check_random_events(&mut game);
         game.clock.advance_days(1);
         // Reset league fixture to always be upcoming
+        let future = date_in(&game, 3);
         if let Some(league) = &mut game.league {
-            let future = (game.clock.current_date + chrono::Duration::days(3))
-                .format("%Y-%m-%d")
-                .to_string();
             league.fixtures[0].date = future;
         }
     }
@@ -747,10 +741,7 @@ fn check_random_events_rival_interest_structure() {
 
 #[test]
 fn expiring_contract_players_draw_more_rival_interest() {
-    let current_date = Utc
-        .with_ymd_and_hms(2025, 6, 15, 12, 0, 0)
-        .unwrap()
-        .date_naive();
+    let current_date = Day::from_ymd(2025, 6, 15).unwrap();
 
     let mut expiring_player = make_player("expiring", "Expiring Star", "team1");
     expiring_player.stage_contract_end(Some("2025-08-01".to_string()));
@@ -1529,7 +1520,7 @@ fn unfit_players_get_more_training_injuries() {
     // We run many simulated days and compare injury message counts.
 
     fn run_days_and_count_injury_msgs(fitness: u8) -> usize {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2025, 1, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2025, 1, 1).unwrap().noon());
         let mut manager = Manager::new(
             "mgr1".to_string(),
             "Test".to_string(),

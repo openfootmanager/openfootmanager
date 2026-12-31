@@ -1,0 +1,212 @@
+//! A new career opens on a world whose earlier matches were played (#807): whatever the club and
+//! the day, every club match dated before the opening has its report.
+
+use std::collections::HashMap;
+
+use domain::league::{CompetitionType, Fixture, FixtureStatus, League};
+use ofm_core::career::StartPhase;
+use ofm_core::end_of_season::is_league_complete;
+use ofm_core::game::Game;
+use ofm_core::player_identity::upgrade_game_player_identities;
+use ofm_core::season_awards::compute_division_season_awards;
+use season_harness::fingerprint::{fingerprint, first_difference};
+use season_harness::invariants::{CLUB_RESTS_BETWEEN_MATCHES, Invariants};
+use season_harness::worlds::WorldSpec;
+
+/// England's leagues begin in August, and Argentina's, which it splits in two, in February and July.
+const ENGLAND_AND_ARGENTINA: &[&str] = &["ENG", "AR"];
+const ENGLAND_AND_BRAZIL: &[&str] = &["ENG", "BR"];
+
+fn club_competitions(game: &Game) -> impl Iterator<Item = &League> {
+    game.competitions
+        .iter()
+        .filter(|competition| competition.kind != CompetitionType::InternationalNation)
+}
+
+fn opening_day(game: &Game) -> String {
+    game.clock.current_date.format("%Y-%m-%d").to_string()
+}
+
+fn matches_before_the_opening(game: &Game) -> Vec<(&League, &Fixture)> {
+    let opening = opening_day(game);
+    club_competitions(game)
+        .flat_map(|competition| {
+            competition
+                .fixtures
+                .iter()
+                .map(move |fixture| (competition, fixture))
+        })
+        .filter(|(_, fixture)| fixture.date < opening)
+        .collect()
+}
+
+/// Every club match of `game` from before its opening day was played, at least one was, and no
+/// club played two of them without its rest between.
+fn assert_the_past_was_played(game: &Game) {
+    let missed = matches_before_the_opening(game);
+    assert!(!missed.is_empty(), "the career missed no match");
+    for (competition, fixture) in missed {
+        assert_eq!(
+            fixture.status,
+            FixtureStatus::Completed,
+            "{} on {}",
+            competition.id,
+            fixture.date
+        );
+        assert!(
+            fixture
+                .result
+                .as_ref()
+                .is_some_and(|result| result.report.is_some()),
+            "{} on {} has no report",
+            competition.id,
+            fixture.date
+        );
+    }
+    let invariants = Invariants::new(game);
+    assert!(
+        invariants
+            .violations()
+            .iter()
+            .all(|violation| violation.rule != CLUB_RESTS_BETWEEN_MATCHES),
+        "{}",
+        invariants.report()
+    );
+}
+
+/// Given a world with Argentina's season under way on 1 July
+/// When a career begins at an English club, which follows none of Argentina's own competitions
+/// Then Argentina's matches from before that day were played
+#[test]
+fn a_career_plays_the_past_of_a_summer_league_it_does_not_follow() {
+    let game = WorldSpec {
+        nations: ENGLAND_AND_ARGENTINA,
+        ..WorldSpec::gate(1)
+    }
+    .build()
+    .expect("the career begins");
+
+    assert_eq!(opening_day(&game), "2033-07-01");
+    assert_the_past_was_played(&game);
+    assert!(
+        matches_before_the_opening(&game)
+            .iter()
+            .any(|(competition, _)| !game.active_competition_ids.contains(&competition.id)),
+        "a competition the career does not follow was under way"
+    );
+}
+
+/// Given a world with England's season under way in December
+/// When a career begins at a Brazilian club, which sets the clock back to 15 December
+/// Then England's matches from before that day were played
+#[test]
+fn a_brazilian_career_plays_the_autumn_it_missed() {
+    let game = WorldSpec {
+        nations: ENGLAND_AND_BRAZIL,
+        user_nation: "BR",
+        ..WorldSpec::gate(1)
+    }
+    .build()
+    .expect("the career begins");
+
+    assert_eq!(opening_day(&game), "2032-12-15");
+    assert_the_past_was_played(&game);
+}
+
+/// Given a career that opens 120 days into the season, at a club whose league began in August
+/// When it begins
+/// Then every match from before that day was played, the club's own too
+#[test]
+fn a_mid_season_career_plays_every_match_up_to_the_day_it_opens() {
+    let game = WorldSpec {
+        nations: ENGLAND_AND_ARGENTINA,
+        start_phase: StartPhase::MidSeason,
+        ..WorldSpec::gate(1)
+    }
+    .build()
+    .expect("the career begins");
+
+    assert_eq!(opening_day(&game), "2033-10-29");
+    assert_the_past_was_played(&game);
+    let club = game.manager.team_id.as_deref().expect("a club");
+    let own_matches = matches_before_the_opening(&game)
+        .iter()
+        .filter(|(_, fixture)| fixture.home_team_id == club || fixture.away_team_id == club)
+        .count();
+    assert!(own_matches > 10, "{own_matches} matches of the club's own");
+}
+
+/// Given a career that opens after four months of matches and training
+/// When it begins
+/// Then every player has the rating any new career gives him, missed matches or none: the one at
+///      his natural position
+#[test]
+fn the_missed_months_change_no_players_rating() {
+    let spec = WorldSpec {
+        nations: ENGLAND_AND_ARGENTINA,
+        start_phase: StartPhase::MidSeason,
+        ..WorldSpec::gate(1)
+    };
+    let (mut built, _) = spec.build_before_the_career().expect("the world builds");
+    upgrade_game_player_identities(&mut built);
+
+    let opened = spec.build().expect("the career begins");
+
+    let ratings: HashMap<&str, u8> = opened
+        .players
+        .iter()
+        .map(|player| (player.id.as_str(), player.ovr))
+        .collect();
+    let changed: Vec<_> = built
+        .players
+        .iter()
+        .filter(|player| ratings.get(player.id.as_str()) != Some(&player.ovr))
+        .map(|player| (&player.id, player.ovr, ratings.get(player.id.as_str())))
+        .take(5)
+        .collect();
+    assert!(changed.is_empty(), "e.g. {changed:?}");
+}
+
+/// Given Argentina's opening tournament, over before a career begins on 29 October
+/// When its awards are worked out
+/// Then it has a top scorer, as a league that was played does
+#[test]
+fn a_league_that_ended_before_the_career_gives_its_awards() {
+    let game = WorldSpec {
+        nations: ENGLAND_AND_ARGENTINA,
+        start_phase: StartPhase::MidSeason,
+        ..WorldSpec::gate(1)
+    }
+    .build()
+    .expect("the career begins");
+    let ended = club_competitions(&game)
+        .find(|competition| competition.id == "ar-d1-apertura")
+        .expect("Argentina's opening tournament");
+    assert!(is_league_complete(ended));
+
+    let awards = compute_division_season_awards(&game, ended);
+
+    assert!(!awards.golden_boot.is_empty());
+}
+
+/// Given the same seed and the same club chosen
+/// When a career that missed matches begins twice
+/// Then the two worlds are the same
+#[test]
+fn the_same_seed_and_club_open_the_same_world() {
+    let open = || {
+        let game = WorldSpec {
+            nations: ENGLAND_AND_ARGENTINA,
+            user_nation: "AR",
+            start_phase: StartPhase::MidSeason,
+            ..WorldSpec::gate(1)
+        }
+        .build()
+        .expect("the career begins");
+        fingerprint(&game)
+    };
+
+    let (first, second) = (open(), open());
+
+    assert!(first == second, "{}", first_difference(&first, &second));
+}

@@ -8,7 +8,7 @@ pub use responses::{RandomEventResponseEffect, apply_event_response};
 use crate::contracts::{ContractWarningStage, contract_warning_stage};
 use crate::game::Game;
 use crate::morale::apply_morale_change;
-use chrono::{Datelike, NaiveDate};
+use domain::date::Day;
 use domain::message::*;
 use rand::RngExt;
 use std::collections::HashMap;
@@ -64,7 +64,7 @@ fn action(id: &str, label: &str, label_key: &str, action_type: ActionType) -> Me
 /// Generate random daily events. Called from process_day().
 /// Events have low probability each day so they don't spam the player.
 pub fn check_random_events(game: &mut Game) {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let user_team_id = match game.manager.team_id.clone() {
         Some(id) => id,
         None => return,
@@ -186,7 +186,7 @@ pub fn check_random_events(game: &mut Game) {
 
     // --- 6. Dressing room mood report (once per week, deterministic on Monday) ---
     {
-        let is_monday = game.clock.current_date.weekday() == chrono::Weekday::Mon;
+        let is_monday = game.clock.today().weekday_from_monday() == 0;
         let msg_id = format!("mood_report_{}", today);
         if !existing_ids.contains(&msg_id) && is_monday {
             let team_players: Vec<&domain::player::Player> = game
@@ -267,7 +267,7 @@ pub fn check_random_events(game: &mut Game) {
     {
         let msg_id = format!("rival_interest_{}", today);
         if !existing_ids.contains(&msg_id) && rng.random_range(0..50) == 0 {
-            let current_date = game.clock.current_date.date_naive();
+            let current_date = game.clock.today();
             let eligible: Vec<&domain::player::Player> = game
                 .players
                 .iter()
@@ -291,11 +291,8 @@ pub fn check_random_events(game: &mut Game) {
     crate::inbox::emit_all(game, new_messages);
 }
 
-pub fn rival_interest_weight(
-    player: &domain::player::Player,
-    current_date: chrono::NaiveDate,
-) -> u32 {
-    let contract_weight = match contract_warning_stage(player.contract_end(), current_date.into()) {
+pub fn rival_interest_weight(player: &domain::player::Player, current_date: Day) -> u32 {
+    let contract_weight = match contract_warning_stage(player.contract_end(), current_date) {
         Some(ContractWarningStage::FinalWeeks) => 16,
         Some(ContractWarningStage::ThreeMonths) => 12,
         Some(ContractWarningStage::SixMonths) => 8,
@@ -316,7 +313,7 @@ pub fn rival_interest_weight(
 
 fn choose_rival_interest_target<'a, R: rand::Rng + ?Sized>(
     eligible: &[&'a domain::player::Player],
-    current_date: chrono::NaiveDate,
+    current_date: Day,
     rng: &mut R,
 ) -> Option<&'a domain::player::Player> {
     let total_weight: u32 = eligible
@@ -349,15 +346,15 @@ fn user_has_a_match_in_the_callup_window(game: &Game) -> bool {
     let Some(team_id) = game.manager.team_id.as_deref() else {
         return false;
     };
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
     game.competitions_in_play()
         .iter()
         .flat_map(|competition| competition.fixtures.iter())
         .any(|fixture| {
             fixture.status == domain::league::FixtureStatus::Scheduled
                 && (fixture.home_team_id == team_id || fixture.away_team_id == team_id)
-                && NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d")
-                    .is_ok_and(|date| (1..=CALLUP_WINDOW_DAYS).contains(&(date - today).num_days()))
+                && Day::parse_lenient(&fixture.date)
+                    .is_some_and(|date| (1..=CALLUP_WINDOW_DAYS).contains(&date.days_since(today)))
         })
 }
 
@@ -442,8 +439,8 @@ mod tests {
         player
     }
 
-    fn mid_june() -> chrono::NaiveDate {
-        chrono::NaiveDate::from_ymd_opt(2025, 6, 15).unwrap()
+    fn mid_june() -> Day {
+        Day::from_ymd(2025, 6, 15).unwrap()
     }
 
     /// Given a squad of one eligible player
@@ -485,10 +482,7 @@ mod tests {
     }
 
     fn hired_game() -> crate::game::Game {
-        use chrono::TimeZone;
-        let clock = crate::clock::GameClock::new(
-            chrono::Utc.with_ymd_and_hms(2025, 6, 15, 12, 0, 0).unwrap(),
-        );
+        let clock = crate::clock::GameClock::at(Day::from_ymd(2025, 6, 15).unwrap().noon());
         let mut manager = domain::manager::Manager::new(
             "mgr1".to_string(),
             "Test".to_string(),

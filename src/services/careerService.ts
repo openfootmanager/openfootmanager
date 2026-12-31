@@ -1,4 +1,7 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
+
+import type { MissedDaysProgress } from "../store/generated/MissedDaysProgress";
+import type { GameStateData } from "../store/types";
 
 /** The backend's verdict on where the active career stands; the frontend only routes on it. */
 export type CareerStage = "awaitingClub" | "unemployed" | "employed";
@@ -31,4 +34,28 @@ export function validateManagerDob(
   startPhase: string,
 ): Promise<string | null> {
   return invoke<string | null>("validate_manager_dob", { dob, startYear, startPhase });
+}
+
+/** The club a career begins at, and what the player follows besides that club's own football. */
+export interface ClubChoice {
+  teamId: string;
+  activeRegionIds: string[];
+  activeCompetitionIds: string[];
+}
+
+/**
+ * Begins the career at the chosen club. `onMissedDay` hears of each day the career opened too late
+ * for, as the backend plays its matches; a career that missed none never calls it, and nothing
+ * calls it once this has settled.
+ */
+export async function selectTeam(
+  choice: ClubChoice,
+  onMissedDay: (progress: MissedDaysProgress) => void,
+): Promise<GameStateData> {
+  const onProgress = new Channel<MissedDaysProgress>(onMissedDay);
+  try {
+    return await invoke<GameStateData>("select_team", { ...choice, onProgress });
+  } finally {
+    onProgress.onmessage = () => {};
+  }
 }

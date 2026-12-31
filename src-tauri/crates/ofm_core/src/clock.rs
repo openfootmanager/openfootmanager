@@ -1,16 +1,20 @@
-use chrono::{DateTime, Utc};
-use domain::date::{Day, Moment};
+use domain::date::{Day, LegacyMoment, Moment};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct GameClock {
-    pub current_date: DateTime<Utc>,
-    pub start_date: DateTime<Utc>,
+    pub current_date: LegacyMoment,
+    pub start_date: LegacyMoment,
 }
 
 impl GameClock {
-    pub fn new(start_date: DateTime<Utc>) -> Self {
+    pub fn new(start_date: LegacyMoment) -> Self {
+        Self::at(start_date.into())
+    }
+
+    pub fn at(start: Moment) -> Self {
+        let start_date = start.into();
         Self {
             current_date: start_date,
             start_date,
@@ -39,6 +43,16 @@ mod tests {
     use super::GameClock;
     use domain::date::{Day, Moment};
 
+    /// Given a fractional opening time, when the clock starts, then both saved fields keep the instant.
+    #[test]
+    fn both_clock_fields_start_at_the_same_moment() {
+        let opening = "2026-12-31T23:59:59.125Z";
+        let clock = GameClock::at(opening.parse().unwrap());
+        let saved = serde_json::to_value(clock).unwrap();
+        assert_eq!(saved["current_date"], opening);
+        assert_eq!(saved["start_date"], opening);
+    }
+
     /// Given a clock moved back a day, when both accessors are read, then they agree on the current UTC day.
     #[test]
     fn the_clock_reads_the_current_day_and_instant_after_rewinding() {
@@ -54,7 +68,7 @@ mod tests {
     #[test]
     fn advancing_out_of_range_panics() {
         for (start, days) in [(Day::MAX, 1), (Day::MIN, -1), (Day::MIN, i64::MAX)] {
-            let mut clock = GameClock::new(start.midnight().into());
+            let mut clock = GameClock::at(start.midnight());
             assert!(std::panic::catch_unwind(move || clock.advance_days(days)).is_err());
         }
     }

@@ -1,4 +1,4 @@
-use chrono::{TimeZone, Utc};
+use domain::date::Day;
 use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League, StandingEntry};
 use domain::manager::Manager;
 use domain::player::{Player, PlayerAttributes, Position};
@@ -75,7 +75,7 @@ fn club(id: &str) -> Team {
 
 /// A fixture between two clubs nobody in the game manages, so both dugouts are AI.
 fn game_between_two_ai_clubs() -> Game {
-    let date = Utc.with_ymd_and_hms(2025, 6, 15, 12, 0, 0).unwrap();
+    let date = Day::from_ymd(2025, 6, 15).unwrap().noon();
     let manager = Manager::new(
         "mgr".to_string(),
         "Probe".to_string(),
@@ -107,7 +107,7 @@ fn game_between_two_ai_clubs() -> Game {
         ..Default::default()
     };
     let mut game = Game::new(
-        GameClock::new(date),
+        GameClock::at(date),
         manager,
         vec![club("alpha"), club("bravo")],
         players,

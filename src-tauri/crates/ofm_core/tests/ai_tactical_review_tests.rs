@@ -6,7 +6,7 @@
 //! and a squad since rebuilt by transfers still wears the jobs its first eleven
 //! earned. Both are the same gap: nothing revisits the decision.
 
-use chrono::{TimeZone, Utc};
+use domain::date::Day;
 use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League, StandingEntry};
 use domain::manager::Manager;
 use domain::player::{Player, PlayerAttributes, Position};
@@ -101,7 +101,7 @@ fn make_squad(team_id: &str) -> Vec<Player> {
 /// A world in the shape a pre-slice-6 save loads in: every club neutral, every
 /// role map empty.
 fn make_world_frozen_as_it_was_generated() -> Game {
-    let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 8, 3, 12, 0, 0).unwrap());
+    let clock = GameClock::at(Day::from_ymd(2026, 8, 3).unwrap().noon());
     let mut manager = Manager::new(
         "mgr".to_string(),
         "Test".to_string(),
@@ -145,9 +145,7 @@ fn make_world_frozen_as_it_was_generated() -> Game {
         .collect();
     // Three rounds a week apart, so the world plays football while the month runs.
     for round in 0..3u32 {
-        let date = (clock.current_date + chrono::Duration::days(7 * (round as i64 + 1)))
-            .format("%Y-%m-%d")
-            .to_string();
+        let date = clock.today().add_days(7 * (round as i64 + 1)).to_iso();
         for pair in 0..3usize {
             league.fixtures.push(Fixture {
                 postponement: None,

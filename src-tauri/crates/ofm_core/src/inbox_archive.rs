@@ -8,12 +8,12 @@
 //!
 //! The sent-ledger (`Game::emitted_events`) is untouched, so archiving cannot make an event fire again.
 
-use chrono::{Datelike, Duration, NaiveDate};
+use domain::date::Day;
 use domain::message::InboxMessage;
 use serde::{Deserialize, Serialize};
 
 use crate::game::Game;
-use crate::slices::news::article_day;
+use crate::inbox::sent_day;
 
 /// A read message older than this many days is archived.
 pub const ARCHIVE_AFTER_DAYS: i64 = 180;
@@ -52,7 +52,7 @@ pub struct ArchivedMessagesPage {
 /// A message whose date cannot be read stays where it is: guessing its age risks hiding mail. So
 /// does one with an action still to answer, however old: the player has not finished with it.
 pub fn archive_old_mail(game: &mut Game) -> usize {
-    let cutoff = game.clock.current_date.date_naive() - Duration::days(ARCHIVE_AFTER_DAYS);
+    let cutoff = game.clock.today().add_days(-ARCHIVE_AFTER_DAYS);
     let (old, live): (Vec<_>, Vec<_>) =
         std::mem::take(&mut game.messages)
             .into_iter()
@@ -70,13 +70,13 @@ pub fn archive_old_mail(game: &mut Game) -> usize {
 /// The monthly and season-end moment to run [`archive_old_mail`]: bounding the live inbox
 /// to about half a year without touching it every day.
 pub fn archive_on_the_first_of_the_month(game: &mut Game) {
-    if game.clock.current_date.day() == 1 {
+    if game.clock.today().day() == 1 {
         archive_old_mail(game);
     }
 }
 
-fn is_before(date: &str, cutoff: NaiveDate) -> bool {
-    NaiveDate::parse_from_str(article_day(date), "%Y-%m-%d").is_ok_and(|day| day < cutoff)
+fn is_before(date: &str, cutoff: Day) -> bool {
+    sent_day(date).is_some_and(|day| day < cutoff)
 }
 
 /// A page of the archive, newest first, starting after `before`.
@@ -120,11 +120,10 @@ pub fn page(game: &Game, before: Option<&ArchiveCursor>, limit: usize) -> Archiv
 mod tests {
     use super::*;
     use crate::clock::GameClock;
-    use chrono::{TimeZone, Utc};
     use domain::manager::Manager;
 
     fn game_on(year: i32, month: u32, day: u32) -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(year, month, day, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(year, month, day).unwrap().noon());
         let manager = Manager::new(
             "m".into(),
             "A".into(),

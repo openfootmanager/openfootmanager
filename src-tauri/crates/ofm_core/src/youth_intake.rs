@@ -554,7 +554,11 @@ mod tests {
     fn a_recruit_is_not_promoted_on_the_day_he_joins() {
         let before = world([0, 0, 0, 0], [0, 0, 0, 0]);
         let mut after = before.clone();
-        crate::end_of_season::apply_season_end_squad_turnover(&mut after, season_end(), SEASON);
+        crate::end_of_season::apply_season_end_squad_turnover(
+            &mut after,
+            season_end().into(),
+            SEASON,
+        );
 
         let recruits = newcomers(&before, &after, "rival");
         assert_eq!(recruits.len(), MAX_INTAKE);

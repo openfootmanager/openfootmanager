@@ -568,7 +568,7 @@ pub fn set_player_squad_role_internal(
     let target_role = parse_by_name(squad_role, "be.error.invalidSquadRole")?;
     mutate_active_game_for(state, career, |game| {
         let team_id = user_team_id(game)?;
-        let current_date = game.clock.current_date.date_naive();
+        let current_date = game.clock.today();
 
         let player_index = game
             .players
@@ -971,7 +971,7 @@ mod tests {
         set_player_training_focus_internal, set_starting_xi_internal, set_tactics_phase_internal,
         TacticsPhasePatch,
     };
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::manager::Manager;
     use domain::player::{Player, PlayerAttributes, Position, SquadRole};
     use domain::team::Team;
@@ -1045,7 +1045,7 @@ mod tests {
     }
 
     fn make_game(player: Player) -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2026, 8, 1).unwrap().noon());
         let mut manager = Manager::new(
             "manager-1".to_string(),
             "Test".to_string(),
@@ -2108,7 +2108,7 @@ mod tests {
     #[test]
     fn set_player_training_focus_internal_rejects_players_from_other_teams() {
         let state = StateManager::new();
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2026, 8, 1).unwrap().noon());
         let mut manager = Manager::new(
             "manager-1".to_string(),
             "Test".to_string(),

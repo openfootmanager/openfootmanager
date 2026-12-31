@@ -6,7 +6,10 @@ import type { GameStateData, LeagueData } from "../store/gameStore";
 import { createPlayer, createTeam } from "../test-utils/factories";
 import { useTeamSelection } from "./useTeamSelection";
 
-vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/core", async () => {
+  const { FakeChannel } = await import("../test-utils/tauriChannel");
+  return { invoke: vi.fn(), Channel: FakeChannel };
+});
 vi.mock("../services/portraitService", () => ({
   prewarmManagerSquadPortraits: vi.fn(),
 }));
@@ -203,6 +206,7 @@ describe("useTeamSelection simulation scope", () => {
       teamId: "team-1",
       activeRegionIds: ["asia", "europe", "south_america"],
       activeCompetitionIds: ["epl", "intl", "asia_cup"],
+      onProgress: expect.anything(),
     });
   });
 
@@ -224,6 +228,7 @@ describe("useTeamSelection simulation scope", () => {
       teamId: "team-1",
       activeRegionIds: ["europe", "south_america"],
       activeCompetitionIds: ["epl", "intl"],
+      onProgress: expect.anything(),
     });
   });
 });
@@ -484,6 +489,7 @@ describe("useTeamSelection: Manage does not wait for the club's facts", () => {
       teamId: "team-1",
       activeRegionIds: ["asia", "europe", "south_america"],
       activeCompetitionIds: ["epl", "intl", "asia_cup"],
+      onProgress: expect.anything(),
     });
   });
 });

@@ -85,6 +85,32 @@ pub(crate) fn natural_eleven(
         .collect()
 }
 
+/// Fifteen seniors for `club_id`, the squad floor's number in each group, with room to grow: a
+/// natural eleven rated 65 named `{club_id}-xi0..10`, and a spare per group rated 60 named
+/// `{club_id}-spare0..3`.
+pub(crate) fn squad_of_fifteen(club_id: &str) -> Vec<domain::player::Player> {
+    use domain::player::Position;
+    let spares = [
+        Position::Goalkeeper,
+        Position::Defender,
+        Position::Midfielder,
+        Position::Forward,
+    ];
+    let mut squad = natural_eleven(&format!("{club_id}-xi"), club_id, 65);
+    for (index, position) in spares.into_iter().enumerate() {
+        squad.push(rated_player(
+            &format!("{club_id}-spare{index}"),
+            club_id,
+            position,
+            60,
+        ));
+    }
+    for player in &mut squad {
+        player.potential = 95;
+    }
+    squad
+}
+
 /// A game on 1 Sep 2026 whose user manages club "user"; every other club is the AI's.
 pub(crate) fn game_with_user_at_user(
     teams: Vec<domain::team::Team>,

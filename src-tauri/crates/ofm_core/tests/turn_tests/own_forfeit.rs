@@ -108,13 +108,13 @@ fn delegated(mut game: Game) -> (Game, matchday::UserMatchdayOutcome) {
 /// message, and the next day comes.
 fn assert_forfeited_when_delegated(short: &[&str], score: (u8, u8), subject_key: &str) {
     let before = match_day_with_nobody_at(short);
-    let tomorrow = before.clock.current_date + chrono::Duration::days(1);
+    let tomorrow = before.clock.now().add_days(1);
 
     let (game, outcome) = delegated(before);
 
     assert!(outcome.report.is_none(), "nothing was played");
     assert_own_match_forfeited(&game, score, subject_key);
-    assert_eq!(game.clock.current_date, tomorrow);
+    assert_eq!(game.clock.now(), tomorrow);
 }
 
 /// Given the player's match today, and nobody left at their club

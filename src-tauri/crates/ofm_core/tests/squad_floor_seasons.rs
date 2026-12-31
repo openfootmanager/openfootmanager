@@ -159,7 +159,7 @@ fn play_seasons_watching(
         }
         let today = game.clock.current_date.date_naive();
         let before: HashSet<String> = game.players.iter().map(|p| p.id.clone()).collect();
-        ofm_core::end_of_season::apply_season_end_squad_turnover(game, today, 2026 + year);
+        ofm_core::end_of_season::apply_season_end_squad_turnover(game, today.into(), 2026 + year);
         for club in ai_clubs(game) {
             assert!(
                 squad_shortfall(game, &club).is_empty(),
@@ -344,7 +344,7 @@ fn a_world_with_no_free_agents_and_no_academies_still_finishes_every_day() {
         })
         .sum();
     let today = game.clock.current_date.date_naive();
-    ofm_core::end_of_season::apply_season_end_squad_turnover(&mut game, today, 2026);
+    ofm_core::end_of_season::apply_season_end_squad_turnover(&mut game, today.into(), 2026);
     for _ in 0..30 {
         turn::process_day(&mut game);
     }

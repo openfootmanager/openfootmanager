@@ -12,7 +12,7 @@
 //! exact values. See the scenario-test notes in the PR for the path to full
 //! determinism.
 
-use chrono::{TimeZone, Utc};
+use domain::date::Day;
 use domain::manager::Manager;
 use ofm_core::clock::GameClock;
 use ofm_core::game::Game;
@@ -40,8 +40,8 @@ fn make_scenario_game(seed: u64) -> Game {
         &DefinitionSources::embedded_only(),
     );
 
-    let start = Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap();
-    let clock = GameClock::new(start);
+    let start = Day::from_ymd(2026, 7, 1).unwrap().midnight();
+    let clock = GameClock::at(start);
 
     let first_team = world
         .teams
@@ -68,7 +68,7 @@ fn make_scenario_game(seed: u64) -> Game {
         vec![],
     );
 
-    game.available_staff_market_last_activity_date = Some(start.format("%Y-%m-%d").to_string());
+    game.available_staff_market_last_activity_date = Some(start.day().to_iso());
 
     repair_opening_youth_academies(&mut game);
 
@@ -76,7 +76,7 @@ fn make_scenario_game(seed: u64) -> Game {
         "Scenario League",
         2026,
         &team_ids,
-        start.into(),
+        start,
     ));
 
     ofm_core::season_context::refresh_game_context(&mut game);
