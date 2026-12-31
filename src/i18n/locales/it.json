@@ -20,6 +20,7 @@
     "noResults": "Nessun risultato",
     "importedDescription": "Database del mondo importato",
     "importedPackageDescription": "Pacchetto mondo importato",
+    "playingMissedMatches": "Si giocano le partite mancanti di questo salvataggio",
     "loadGameFailed": "Impossibile caricare il salvataggio: {{error}}",
     "loadSavesFailed": "Impossibile elencare i tuoi salvataggi: {{error}}",
     "unreadSaves": "Al momento non è stato possibile leggere questi file di salvataggio, quindi non sono in questo elenco. Nulla è stato modificato. Chiudi qualsiasi altro programma che li stia usando, o libera spazio su disco, poi riapri questo elenco. File: {{files}}",
@@ -378,8 +379,7 @@
     "subtitle": "Seleziona la squadra che vuoi allenare",
     "confirming": "Conferma in corso...",
     "missedMatches": {
-      "label": "Si giocano le partite precedenti al tuo arrivo",
-      "days": "Giorno {{played}} di {{total}}"
+      "label": "Si giocano le partite precedenti al tuo arrivo"
     },
     "manage": "Allena {{name}}",
     "steps": {
@@ -768,7 +768,8 @@
     "sortAscending": "Crescente",
     "lineupLoading": "La rosa è ancora in caricamento, quindi le modifiche alla formazione non sono ancora disponibili.",
     "nationalityShort": "Naz.",
-    "ageShort": "Età"
+    "ageShort": "Età",
+    "dayOfTotal": "Giorno {{played}} di {{total}}"
   },
   "teamSelection": {
     "title": "Scegli il tuo club",

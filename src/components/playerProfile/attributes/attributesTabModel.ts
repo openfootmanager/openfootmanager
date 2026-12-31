@@ -1,13 +1,12 @@
 import {
-  ATTRIBUTE_META,
+  attributeGroup,
   type AttributeGroupKey,
-  GROUP_LABEL_KEY,
-  type PlayerAttributeKey,
-} from "../PlayerProfile.attributes";
+  type PlayerAttribute,
+} from "../../../lib/playerAttributes";
 import type { PlayerData } from "../../../store/gameStore";
 
 export interface AttributeRow {
-  key: PlayerAttributeKey;
+  key: PlayerAttribute;
   name: string;
   value: number;
 }
@@ -30,14 +29,13 @@ export function attributeColumns(
 ): AttributeColumn[] {
   const order = isGoalkeeper ? GOALKEEPER_COLUMNS : OUTFIELD_COLUMNS;
   return order.map((group) => {
-    const attrs = (Object.entries(ATTRIBUTE_META) as [PlayerAttributeKey, AttributeGroupKey][])
-      .filter(([, attributeGroup]) => attributeGroup === group)
-      .map(([key]) => ({
-        key,
-        name: translate(`common.attributes.${key}`),
-        value: attributes[key],
-      }));
+    const { labelKey, attrs: keys } = attributeGroup(group);
+    const attrs = keys.map((key) => ({
+      key,
+      name: translate(`common.attributes.${key}`),
+      value: attributes[key],
+    }));
     const mean = attrs.reduce((sum, attr) => sum + attr.value, 0) / Math.max(1, attrs.length);
-    return { label: translate(GROUP_LABEL_KEY[group]), attrs, average: Math.round(mean) };
+    return { label: translate(labelKey), attrs, average: Math.round(mean) };
   });
 }

@@ -1,6 +1,6 @@
-import { routeForActiveCareer } from "../services/careerService";
+import { loadGame, routeForActiveCareer } from "../services/careerService";
 import { useManagerDobError } from "../hooks/useManagerDobError";
-import { Suspense, lazy, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -24,6 +24,7 @@ import { DISCORD_INVITE_URL, GITHUB_REPO_URL } from "../lib/communityLinks";
 import { ReportBugModal } from "../components/diagnostics/ReportBugModal";
 import { EMPTY_DRAFT, type ReportDraft } from "../components/diagnostics/ReportBugModal.helpers";
 import { pendingSaveFiles } from "../services/sessionService";
+import type { ShowMissedDays } from "../components/MissedDaysBar";
 import { SaveFileNotices } from "../components/menu/SaveFileNotices";
 import { StartupPrompts } from "../components/menu/StartupPrompts";
 import { showError } from "../lib/errorDialog";
@@ -199,6 +200,18 @@ export default function MainMenu() {
   const [isLoadingSaves, setIsLoadingSaves] = useState(false);
   const latestListing = useRef(0);
   const [loadingSaveId, setLoadingSaveId] = useState<string | null>(null);
+  const missedDaysBar = useRef<ShowMissedDays>(null);
+  const missedDays = useRef<Parameters<ShowMissedDays>[0]>(null);
+  const showMissedDays: ShowMissedDays = (progress) => {
+    missedDays.current = progress;
+    missedDaysBar.current?.(progress);
+  };
+  // Closing the list takes the bar away while the save goes on loading. The one that comes back with
+  // it is told at once how far the days have got.
+  const connectMissedDaysBar = useCallback((bar: ShowMissedDays | null) => {
+    missedDaysBar.current = bar;
+    bar?.(missedDays.current);
+  }, []);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [isStarting, setIsStarting] = useState(false);
   // What the bug report opens with, or null while it is closed: empty from the menu button,
@@ -468,6 +481,11 @@ export default function MainMenu() {
   };
 
   const handleOpenLoadMenu = async () => {
+    // A save is being loaded from the list, and a new listing would wait until it is.
+    if (loadingSaveId) {
+      setMenuState("load");
+      return;
+    }
     // Only the listing the player is waiting on changes the menu: one they closed and opened
     // again starts another, and the first must not close the list or overwrite it (#1640).
     const listing = ++latestListing.current;
@@ -507,7 +525,8 @@ export default function MainMenu() {
   const handleLoadGame = async (saveId: string) => {
     setLoadingSaveId(saveId);
     try {
-      await invoke<string>("load_game", { saveId });
+      await loadGame(saveId, showMissedDays);
+      showMissedDays(null);
       const activeGame = await invoke<GameStateData>("get_active_game");
       try {
         await prewarmManagerSquadPortraits(activeGame);
@@ -519,6 +538,7 @@ export default function MainMenu() {
       navigate(await routeForActiveCareer());
     } catch (error) {
       console.error("Failed to load game:", error);
+      showMissedDays(null);
       setLoadingSaveId(null);
       await showError(
         t("errors.title"),
@@ -823,6 +843,7 @@ export default function MainMenu() {
             <Suspense fallback={<MenuPanelFallback />}>
               <SavesList
                 loadingSaveId={loadingSaveId}
+                showMissedDays={connectMissedDaysBar}
                 saves={saves}
                 unreadFiles={pending.unread}
                 uncomparedFiles={pending.uncompared}

@@ -20,6 +20,7 @@
     "noResults": "Tidak ada hasil",
     "importedDescription": "Database dunia yang diimpor",
     "importedPackageDescription": "Paket dunia yang diimpor",
+    "playingMissedMatches": "Memainkan pertandingan yang terlewat di simpanan ini",
     "loadGameFailed": "Tidak dapat memuat simpanan: {{error}}",
     "loadSavesFailed": "Tidak dapat menampilkan daftar simpanan: {{error}}",
     "unreadSaves": "File simpanan ini tidak dapat dibaca saat ini, jadi file ini tidak ada di daftar ini. Tidak ada yang diubah. Tutup program lain yang sedang memakainya, atau kosongkan ruang disk, lalu buka daftar ini lagi. File: {{files}}",
@@ -359,8 +360,7 @@
     "subtitle": "Pilih tim yang ingin dikelola",
     "confirming": "Mengonfirmasi...",
     "missedMatches": {
-      "label": "Memainkan pertandingan sebelum kamu datang",
-      "days": "Hari {{played}} dari {{total}}"
+      "label": "Memainkan pertandingan sebelum kamu datang"
     },
     "manage": "Kelola {{name}}",
     "steps": {
@@ -749,7 +749,8 @@
     "sortAscending": "Naik",
     "lineupLoading": "Skuad masih dimuat, jadi perubahan susunan pemain belum tersedia.",
     "nationalityShort": "WN",
-    "ageShort": "Umur"
+    "ageShort": "Umur",
+    "dayOfTotal": "Hari {{played}} dari {{total}}"
   },
   "teamSelection": {
     "title": "Pilih Klub",
