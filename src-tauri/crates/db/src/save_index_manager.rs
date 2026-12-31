@@ -793,6 +793,46 @@ mod tests {
         assert!(index_on_disk(dir.path()).saves.is_empty());
     }
 
+    /// Given the same race while the backup cannot be read, when the backup recovers,
+    /// then the deleted career stays out of the menu.
+    #[test]
+    fn a_retry_cannot_undo_a_deletion_while_the_backup_is_unreadable() {
+        let (dir, backup) = unread_known_backup();
+        let mut retry = SaveIndexManager::init(dir.path()).unwrap();
+        retry
+            .update_on_disk(|index| {
+                delete_the_career(dir.path());
+                index.unread_files.push("gone.db".into());
+                true
+            })
+            .unwrap();
+        unblock_reading(&backup);
+
+        assert_eq!(checks_on_listing(dir.path()), 0);
+        assert!(index_on_disk(dir.path()).saves.is_empty());
+    }
+
+    /// Given the same race, when the player goes on playing the backup before it recovers,
+    /// then the new play is listed.
+    #[test]
+    fn a_deletion_during_a_retry_never_hides_new_play_in_an_unreadable_backup() {
+        let (dir, backup) = unread_known_backup();
+        let mut retry = SaveIndexManager::init(dir.path()).unwrap();
+        retry
+            .update_on_disk(|index| {
+                delete_the_career(dir.path());
+                index.unread_files.push("gone.db".into());
+                true
+            })
+            .unwrap();
+        unblock_reading(&backup);
+        played_at(&backup, "2099-01-01T00:00:00Z");
+
+        checks_on_listing(dir.path());
+
+        assert_eq!(index_on_disk(dir.path()).saves[0].db_filename, "backup.db");
+    }
+
     /// Given a previously compared pair, when another career replaces the listed file,
     /// then each career appears under its own name and ID.
     #[test]

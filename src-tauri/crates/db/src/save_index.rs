@@ -993,13 +993,23 @@ pub(crate) fn keep_writes_made_since(
     // A delete can finish while discovery is checking a backup. Respect it only
     // for those exact bytes, never for progress saved since the comparison.
     for (name, check) in &now.checked_files {
-        if let (stamp, Verdict::DeletedCopy) = check
-            && read.checked_files.get(name) != Some(check)
-            && file_in(saves_dir, name).as_deref().and_then(file_stamp) == Some(*stamp)
-        {
-            written.saves.retain(|entry| entry.db_filename != *name);
-            written.unread_files.retain(|unread| unread != name);
-            written.checked_files.insert(name.clone(), check.clone());
+        let (deleted, Verdict::DeletedCopy) = check else {
+            continue;
+        };
+        if read.checked_files.get(name) == Some(check) {
+            continue;
+        }
+        match file_in(saves_dir, name).as_deref().and_then(file_stamp) {
+            Some(stamp) if stamp == *deleted => {
+                written.saves.retain(|entry| entry.db_filename != *name);
+                written.unread_files.retain(|unread| unread != name);
+                written.checked_files.insert(name.clone(), check.clone());
+            }
+            Some(_) => {}
+            // Not comparable just now: a later listing decides, by the stamp kept here.
+            None => {
+                written.checked_files.insert(name.clone(), check.clone());
+            }
         }
     }
     // Discovery can add names that neither copy of the index knew about.
