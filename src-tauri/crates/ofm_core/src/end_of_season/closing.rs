@@ -3,10 +3,12 @@
 //! The rollover comes with the season of the manager's country. A country whose own season is
 //! still being played on that day is left alone, all its divisions together, so clubs can go up
 //! and down between them. The day loop settles and renews it on the day its last match is played
-//! (#1802). A country whose season ended before the rollover waits for it.
+//! (#1802). A country whose season started and ended between two rollovers waits for the second,
+//! unless the manager has moved and the wait would make its next season start late.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
+use domain::date::Day;
 use domain::league::League;
 
 use super::{
@@ -31,9 +33,10 @@ pub fn closing_at_rollover(game: &Game) -> HashSet<String> {
         .collect()
 }
 
-/// Settles and renews each country that was still playing at the last rollover and has now played
-/// its last match. Called at the end of each day, after the boards have reviewed the day's
-/// finished seasons. The country that decides the season is left to the end-of-season screen.
+/// Settles and renews each country that has played its last match and cannot wait for the next
+/// rollover (`closing_after_the_day`). Called at the end of each day, after the boards have
+/// reviewed the day's finished seasons. The country that decides the season is left to the
+/// end-of-season screen.
 pub(crate) fn close_finished_countries(game: &mut Game) {
     let closing = closing_after_the_day(game);
     if !closing.is_empty() {
@@ -115,15 +118,12 @@ impl Countries {
     }
 }
 
+/// The finished tables the day renews: those of a country that was still playing at the last
+/// rollover, and those of one whose next season would start late if it waited for the next.
 fn closing_after_the_day(game: &Game) -> HashSet<String> {
-    let Some(rollover) = game
-        .world_year
-        .known
-        .then(|| last_rollover_on(game))
-        .flatten()
-    else {
+    if !game.world_year.known {
         return HashSet::new();
-    };
+    }
     let deciding: HashSet<&str> = season_tables(game).into_iter().map(country_key).collect();
     let ended: Vec<&League> = game
         .competitions_in_play()
@@ -131,18 +131,19 @@ fn closing_after_the_day(game: &Game) -> HashSet<String> {
         .filter(|table| is_ladder_table(table) && is_league_season_ended(table))
         .filter(|table| !deciding.contains(country_key(table)))
         .collect();
-    let held_over = |table: &League| {
-        table.fixtures.iter().any(|fixture| {
-            fixture.counts_for_league_standings() && fixture.date.as_str() <= rollover
-        })
+    let rollover = last_rollover_on(game);
+    let after_the_next = first_opener_after_the_next_rollover(game);
+    let cannot_wait = |table: &League| {
+        rollover.is_some_and(|rollover| was_in_play_on(table, rollover))
+            || after_the_next.is_some_and(|earliest| next_opener(game, table) < earliest)
     };
-    if !ended.iter().any(|table| held_over(table)) {
+    if !ended.iter().any(|table| cannot_wait(table)) {
         return HashSet::new();
     }
     let countries = Countries::of(game);
-    let held_countries: HashSet<&str> = ended
+    let closing_countries: HashSet<&str> = ended
         .iter()
-        .filter(|table| held_over(table))
+        .filter(|table| cannot_wait(table))
         .map(|table| country_key(table))
         .collect();
     ended
@@ -150,13 +151,37 @@ fn closing_after_the_day(game: &Game) -> HashSet<String> {
         .filter(|table| !countries.keep_waiting(table))
         .filter(|table| {
             if countries.overlapping_halves.contains(&table.id) {
-                held_over(table)
+                cannot_wait(table)
             } else {
-                held_countries.contains(country_key(table))
+                closing_countries.contains(country_key(table))
             }
         })
         .map(|table| table.id.clone())
         .collect()
+}
+
+fn was_in_play_on(table: &League, rollover: &str) -> bool {
+    table
+        .fixtures
+        .iter()
+        .any(|fixture| fixture.counts_for_league_standings() && fixture.date.as_str() <= rollover)
+}
+
+/// The first day a league renewed at the next rollover could start on, for a manager who has moved.
+/// `None` for one who stays: every country keeps the dates it has always had in his career.
+fn first_opener_after_the_next_rollover(game: &Game) -> Option<Day> {
+    if world_year::country_still_decides(game) {
+        return None;
+    }
+    let season_end = world_year::last_league_day(game, |_| true)?;
+    season_end.checked_add_days(season_calendar::BREAK_DAYS)
+}
+
+fn next_opener(game: &Game, table: &League) -> Day {
+    let today = game.clock.today().midnight();
+    season_calendar::next_edition(table, &game.clock, today)
+        .start
+        .day()
 }
 
 /// The rollover's own steps, for the clubs of the `closing` leagues only.
@@ -278,7 +303,6 @@ mod tests {
         club_in_442, game_with_user_at_user, natural_eleven, rated_player, squad_of_fifteen,
     };
     use domain::competition_calendar::CalendarMetadata;
-    use domain::date::Day;
     use domain::finance::CashKind;
     use domain::league::{FixtureStatus, MatchResult};
     use domain::player::{Position, SquadRole};
@@ -376,6 +400,19 @@ mod tests {
         ["eng-1", "eng-2"].map(|id| table(game, id).season)
     }
 
+    fn assert_england_opens_in_august(game: &Game) {
+        assert_eq!(seasons(game), [2028, 2028]);
+        for id in ["eng-1", "eng-2"] {
+            let first_match = table(game, id)
+                .fixtures
+                .iter()
+                .filter(|fixture| fixture.counts_for_league_standings())
+                .map(|fixture| fixture.date.as_str())
+                .min();
+            assert!(first_match >= Some("2028-08-01") && first_match < Some("2028-09-01"));
+        }
+    }
+
     fn team<'a>(game: &'a Game, id: &str) -> &'a domain::team::Team {
         game.teams.iter().find(|team| team.id == id).unwrap()
     }
@@ -389,16 +426,7 @@ mod tests {
 
         end_the_day(&mut game, march(14));
 
-        assert_eq!(seasons(&game), [2028, 2028]);
-        for id in ["eng-1", "eng-2"] {
-            let first_match = table(&game, id)
-                .fixtures
-                .iter()
-                .filter(|fixture| fixture.counts_for_league_standings())
-                .map(|fixture| fixture.date.as_str())
-                .min();
-            assert!(first_match >= Some("2028-08-01") && first_match < Some("2028-09-01"));
-        }
+        assert_england_opens_in_august(&game);
         assert_eq!(game.edition_archive.len(), 2);
         let prizes: Vec<i64> = game
             .cash_journal
@@ -538,9 +566,92 @@ mod tests {
         assert!(finishing.contains("user"));
     }
 
+    /// The manager has moved from England to Brazil, whose season ends on 5 December. England's ends
+    /// in March and opens again in August.
+    fn england_ending_long_before_brazil(last_rollover_on: Option<&str>) -> Game {
+        let mut game = england_after_a_rollover_abroad();
+        let brazil_ends = Day::from_ymd(2028, 12, 5).unwrap();
+        let mut brazil = division("bra", "BR", 0, ["user", "rival", "x", "y"], brazil_ends);
+        brazil.season = 2028;
+        game.competitions[2] = brazil;
+        game.world_year.last_rollover_on = last_rollover_on.map(str::to_string);
+        game
+    }
+
+    /// Given a manager who moved to Brazil in the last weeks of England's season, which began after
+    ///       the last season end
+    /// When England's last match is played
+    /// Then England is renewed that day and starts in August: Brazil's season end is in December.
+    #[test]
+    fn a_country_left_before_its_last_match_does_not_miss_its_next_start() {
+        let mut game = england_ending_long_before_brazil(Some("2028-01-31"));
+
+        end_the_day(&mut game, march(14));
+
+        assert_england_opens_in_august(&game);
+    }
+
+    /// Given a manager who moved to Brazil in a career's first season
+    /// When England's last match is played, with no season end behind it
+    /// Then England is renewed that day and starts in August.
+    #[test]
+    fn a_country_left_in_the_first_season_does_not_miss_its_next_start() {
+        let mut game = england_ending_long_before_brazil(None);
+
+        end_the_day(&mut game, march(14));
+
+        assert_england_opens_in_august(&game);
+    }
+
+    /// Given a manager who moved from England to a Brazilian club and was sacked there
+    /// When England's last match is played
+    /// Then England is renewed that day: the league he follows still ends in December.
+    #[test]
+    fn a_country_does_not_miss_its_next_start_while_the_manager_is_out_of_work() {
+        let mut game = england_ending_long_before_brazil(Some("2028-01-31"));
+        game.manager.career_history = vec![domain::manager::ManagerCareerEntry::open(
+            "user".into(),
+            "user".into(),
+            "2028-03-01".into(),
+        )];
+        game.manager.fire("2028-03-10");
+
+        end_the_day(&mut game, march(14));
+
+        assert_england_opens_in_august(&game);
+    }
+
+    /// Given England, whose season ends in March, and Brazil or Argentina, whose season has ended
+    ///       and opens again before that
+    /// When the day of its last match ends, for a manager who has always been in England and for
+    ///      one who has come from there
+    /// Then it waits for England's season end in the first career, as it always has, and is renewed
+    ///      in the second.
+    #[test]
+    fn a_career_that_never_moves_renews_every_country_at_its_season_end() {
+        let clubs = ["user", "rival", "x", "y"];
+        for (country, last, opens) in [("BR", (12, 5), (1, 28)), ("AR", (11, 4), (2, 1))] {
+            let last = Day::from_ymd(2027, last.0, last.1).unwrap();
+            for (decided_by, season) in [("ENG", 2027), (country, 2028)] {
+                let mut game = england_after_a_rollover_abroad();
+                let mut abroad = division("abroad", country, 0, clubs, last);
+                (abroad.season_start_month, abroad.season_start_day) = opens;
+                game.competitions[2] = abroad;
+                game.teams.extend(["x", "y"].map(club_in_442));
+                game.manager.team_id = Some("a".into());
+                game.world_year.last_rollover_on = None;
+                game.world_year.decided_by = Some(decided_by.into());
+
+                end_the_day(&mut game, last);
+
+                assert_eq!(table(&game, "abroad").season, season, "{country}");
+            }
+        }
+    }
+
     /// Given England, whose season began the day after the last season end, and France, in play then
-    /// When both have played their last match
-    /// Then France is renewed, and England waits for the next season end, as it always has.
+    /// When both have played their last match, two weeks before the next season end
+    /// Then France is renewed, and England waits: it opens in August either way.
     #[test]
     fn a_league_that_ended_before_the_rollover_waits_for_it() {
         let mut game = england_after_a_rollover_abroad();

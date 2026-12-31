@@ -732,7 +732,12 @@ also for a manager who goes home before it.
 is every country whose divisions have all ended. A country still playing is left alone, all its
 divisions together, and closes in the day loop on the day of its last match: awards, prize money,
 the clubs' budgets, promotion and relegation and the next fixtures. A country whose season starts
-and ends between two of the manager's season ends waits for the second. In careers begun before the
+and ends between two of the manager's season ends waits for the second while the manager stays in
+the country that decided the last yearly run, so nothing changes in a career that never moves. Once
+the manager has moved, such a country closes on the day of its last match too if waiting would make
+its next season start late: England, left in March for a Brazilian season that ends in December,
+still starts in August. Two countries that exchange clubs do so only when both close on one day;
+otherwise both keep the clubs they have. In careers begun before the
 halves of a split season stopped overlapping, each half closes by itself. A club gets its yearly
 board and budget settlement when its own league closes, and not again at a season end that comes
 before the next one kicks off.

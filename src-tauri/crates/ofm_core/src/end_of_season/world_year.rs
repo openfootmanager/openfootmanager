@@ -161,7 +161,7 @@ pub(super) fn season_due_at_rollover(game: &Game, finished_season: u32) -> Optio
 }
 
 /// Whether the user's season end is still that of the country that decided the last run.
-fn country_still_decides(game: &Game) -> bool {
+pub(super) fn country_still_decides(game: &Game) -> bool {
     let decided_by = &game.world_year.decided_by;
     decided_by.is_some() && *decided_by == deciding_country(game)
 }
@@ -242,7 +242,8 @@ fn last_match_to_come(game: &Game) -> Option<Day> {
     last_league_day(game, |status| *status == FixtureStatus::Scheduled)
 }
 
-fn last_league_day(game: &Game, counts: impl Fn(&FixtureStatus) -> bool) -> Option<Day> {
+/// The day of the last match of the deciding country's leagues, among those whose status `counts`.
+pub(super) fn last_league_day(game: &Game, counts: impl Fn(&FixtureStatus) -> bool) -> Option<Day> {
     let country = deciding_country(game)?;
     game.competitions_in_play()
         .iter()
