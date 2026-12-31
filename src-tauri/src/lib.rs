@@ -142,82 +142,38 @@ pub fn run() {
 
             app.manage(Arc::new(SaveManagerState(Mutex::new(save_manager))));
 
-            // --- MCP server startup (feature-flagged) ---
             #[cfg(feature = "mcp")]
-            match mcp_server::config::parse_mcp_config_from_args() {
-                Ok(Some(mcp_config)) => {
+            start_from_config(
+                mcp_server::config::parse_mcp_config_from_args(),
+                |mcp_config| {
                     use tauri::Emitter;
-                    use tauri::Manager as TauriManager;
 
-                    let sm: Arc<StateManager> = app.state::<Arc<StateManager>>().inner().clone();
-                    let save_mgr: Arc<SaveManagerState> =
-                        app.state::<Arc<SaveManagerState>>().inner().clone();
+                    let state = app.state::<Arc<StateManager>>().inner().clone();
+                    let saves = app.state::<Arc<SaveManagerState>>().inner().clone();
                     let app_handle = app.handle().clone();
 
-                    // --mcp-auto-start: bootstrap game
-                    if let Some(ref auto_start) = mcp_config.auto_start {
-                        log::info!(
-                            "[mcp] Auto-starting: world={}, team={:?}",
-                            auto_start.world_path,
-                            auto_start.team_id
-                        );
-
-                        match crate::commands::game::start_career_for_mcp(
-                            &sm,
-                            &save_mgr,
-                            &crate::commands::game::McpNewCareer {
-                                world_source: Some(&auto_start.world_path),
-                                team_id: auto_start.team_id.as_deref(),
-                                manager_first_name: mcp_config.manager_name.as_deref(),
-                                manager_last_name: mcp_config.manager_last_name.as_deref(),
-                                manager_nationality: mcp_config.manager_nationality.as_deref(),
-                                options: auto_start.options.clone(),
-                            },
-                        )
-                        .and_then(|career| {
-                            career.save_id.ok_or_else(|| {
-                                crate::commands::game::AUTO_START_NEEDS_CLUB_ERROR.to_string()
-                            })
-                        }) {
-                            Ok(save_id) => {
-                                log::info!("[mcp] Bootstrap complete, save_id={}", save_id);
-                                // Notify GUI that a game is now active
-                                let _ = app_handle.emit("game-state-changed", ());
-                            }
-                            Err(e) => {
-                                log::error!("[mcp] Bootstrap failed: {}", e);
-                                return Err(Box::new(std::io::Error::other(format!(
-                                    "MCP auto-start failed: {}",
-                                    e
-                                )))
-                                    as Box<dyn std::error::Error + Send + Sync>);
-                            }
-                        }
+                    if let Some(request) = auto_start_request(&mcp_config) {
+                        let started =
+                            commands::game::start_career_for_mcp(&state, &saves, &request);
+                        let save_id = auto_start_save_id(started.map(|career| career.save_id))?;
+                        log::info!("[mcp] Bootstrap complete, save_id={}", save_id);
+                        // The career is already saved, so a missed window event must not stop the server.
+                        let _ = app_handle.emit("game-state-changed", ());
                     }
 
-                    // Spawn MCP server on the tokio runtime
                     let mcp_port = mcp_config.port;
                     tauri::async_runtime::spawn(async move {
                         if let Err(e) =
-                            mcp_server::start_mcp_server(mcp_config, sm, save_mgr, app_handle).await
+                            mcp_server::start_mcp_server(mcp_config, state, saves, app_handle).await
                         {
                             log::error!("[mcp] MCP server failed: {}", e);
                         }
                     });
 
                     log::info!("[mcp] Starting MCP server on port {}", mcp_port);
-                }
-                Ok(None) => {
-                    // No --mcp-port, MCP server not requested
-                }
-                Err(e) => {
-                    log::error!("[mcp-config] {}", e);
-                    return Err(
-                        Box::new(std::io::Error::new(std::io::ErrorKind::InvalidInput, e))
-                            as Box<dyn std::error::Error + Send + Sync>,
-                    );
-                }
-            }
+                    Ok(())
+                },
+            )?;
 
             // Last, deliberately: everything above can abort startup for reasons that have
             // nothing to do with rendering — an unreadable save directory, a failed migration, a
@@ -479,6 +435,51 @@ fn migration_counts(results: &[LegacyMigrationResult]) -> (usize, usize) {
     (success, failed)
 }
 
+#[cfg(feature = "mcp")]
+fn start_from_config(
+    parsed: Result<Option<mcp_server::McpConfig>, String>,
+    start: impl FnOnce(mcp_server::McpConfig) -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    match parsed {
+        Ok(Some(config)) => start(config),
+        Ok(None) => Ok(()),
+        Err(e) => {
+            log::error!("[mcp-config] {}", e);
+            Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, e))
+        }
+    }
+}
+
+#[cfg(feature = "mcp")]
+fn auto_start_request(config: &mcp_server::McpConfig) -> Option<commands::game::McpNewCareer<'_>> {
+    let auto_start = config.auto_start.as_ref()?;
+    log::info!(
+        "[mcp] Auto-starting: world={}, team={:?}",
+        auto_start.world_path,
+        auto_start.team_id
+    );
+    Some(commands::game::McpNewCareer {
+        world_source: Some(&auto_start.world_path),
+        team_id: auto_start.team_id.as_deref(),
+        manager_first_name: config.manager_name.as_deref(),
+        manager_last_name: config.manager_last_name.as_deref(),
+        manager_nationality: config.manager_nationality.as_deref(),
+        options: auto_start.options.clone(),
+    })
+}
+
+#[cfg(feature = "mcp")]
+fn auto_start_save_id(started: Result<Option<String>, String>) -> std::io::Result<String> {
+    started
+        .and_then(|save_id| {
+            save_id.ok_or_else(|| commands::game::AUTO_START_NEEDS_CLUB_ERROR.to_string())
+        })
+        .map_err(|e| {
+            log::error!("[mcp] Bootstrap failed: {}", e);
+            std::io::Error::other(format!("MCP auto-start failed: {}", e))
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -591,5 +592,129 @@ mod tests {
     #[test]
     fn an_empty_migration_has_no_successes_or_failures() {
         assert_eq!(migration_counts(&[]), (0, 0));
+    }
+}
+
+#[cfg(all(test, feature = "mcp"))]
+mod mcp_startup_tests {
+    use super::{auto_start_request, auto_start_save_id, start_from_config};
+    use crate::commands::game::AUTO_START_NEEDS_CLUB_ERROR;
+    use crate::mcp_server::config::parse_mcp_config_from_iter;
+    use std::io::ErrorKind;
+
+    /// Given no port, when setup checks the arguments, then it skips the server and continues.
+    #[test]
+    fn setup_skips_the_server_without_a_port() {
+        let parsed = parse_mcp_config_from_iter(["--no-gui"]);
+
+        start_from_config(parsed, |_| panic!("unexpected server start")).unwrap();
+    }
+
+    /// Given a port alone, when setup starts the server, then it uses that port without a career.
+    #[test]
+    fn a_port_alone_starts_the_server_without_a_career() {
+        let parsed = parse_mcp_config_from_iter(["--mcp-port", "4321"]);
+        let mut port = None;
+
+        start_from_config(parsed, |config| {
+            port = Some(config.port);
+            assert!(auto_start_request(&config).is_none());
+            Ok(())
+        })
+        .unwrap();
+
+        assert_eq!(port, Some(4321));
+    }
+
+    /// Given an unknown mode, when setup checks the arguments, then it stops with the parser's
+    /// message and never starts the server.
+    #[test]
+    fn invalid_server_arguments_stop_setup_with_the_parser_message() {
+        let parsed = parse_mcp_config_from_iter(["--mcp-port", "4321", "--mcp-mode", "other"]);
+
+        let error = start_from_config(parsed, |_| panic!("unexpected server start")).unwrap_err();
+
+        assert_eq!(error.kind(), ErrorKind::InvalidInput);
+        assert_eq!(
+            error.to_string(),
+            "Invalid --mcp-mode 'other' (expected 'sandbox' or 'competition')"
+        );
+    }
+
+    /// Given a world, club, manager and season, when auto-start builds the request,
+    /// then it passes every choice to career creation.
+    #[test]
+    fn auto_start_keeps_the_world_club_manager_and_season_choices() {
+        let config = parse_mcp_config_from_iter([
+            "--mcp-port",
+            "4321",
+            "--mcp-auto-start",
+            "cup.json,club_7",
+            "--manager-name",
+            "Jo",
+            "--manager-last-name",
+            "Lima",
+            "--manager-nationality",
+            "Brazil",
+            "--mcp-seed",
+            "791",
+            "--mcp-start-year",
+            "2031",
+            "--mcp-start-phase",
+            "midSeason",
+        ])
+        .unwrap()
+        .unwrap();
+
+        let request = auto_start_request(&config).unwrap();
+
+        assert_eq!(request.world_source, Some("cup.json"));
+        assert_eq!(request.team_id, Some("club_7"));
+        assert_eq!(request.manager_first_name, Some("Jo"));
+        assert_eq!(request.manager_last_name, Some("Lima"));
+        assert_eq!(request.manager_nationality, Some("Brazil"));
+        assert_eq!(request.options.seed, Some(791));
+        assert_eq!(request.options.start_year, Some(2031));
+        assert_eq!(request.options.start_phase.as_deref(), Some("midSeason"));
+    }
+
+    /// Given a saved career, when auto-start finishes, then it reports that save's id.
+    #[test]
+    fn auto_start_returns_the_created_save_id() {
+        assert_eq!(
+            auto_start_save_id(Ok(Some("save-7".into()))).unwrap(),
+            "save-7"
+        );
+    }
+
+    /// Given a career with no save, when auto-start finishes, then setup stops with the club hint.
+    #[test]
+    fn auto_start_requires_a_saved_career() {
+        let error = auto_start_save_id(Ok(None)).unwrap_err();
+
+        assert_eq!(error.kind(), ErrorKind::Other);
+        assert_eq!(
+            error.to_string(),
+            format!("MCP auto-start failed: {AUTO_START_NEEDS_CLUB_ERROR}")
+        );
+    }
+
+    /// Given a requested server, when career creation fails, then setup stops with the cause.
+    #[test]
+    fn a_failed_auto_start_stops_setup_with_the_original_cause() {
+        let parsed =
+            parse_mcp_config_from_iter(["--mcp-port", "4321", "--mcp-auto-start", "cup.json"]);
+
+        let error = start_from_config(parsed, |_| {
+            auto_start_save_id(Err("world unavailable".into()))?;
+            Ok(())
+        })
+        .unwrap_err();
+
+        assert_eq!(error.kind(), ErrorKind::Other);
+        assert_eq!(
+            error.to_string(),
+            "MCP auto-start failed: world unavailable"
+        );
     }
 }
