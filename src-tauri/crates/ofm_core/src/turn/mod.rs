@@ -1,6 +1,7 @@
 mod calendar_sweep;
 pub(crate) mod cup_renewal;
 mod cup_round_summary;
+mod forfeit;
 mod match_injuries;
 pub(crate) mod matchday_lookups;
 mod news;
@@ -752,7 +753,7 @@ mod tests {
 
     /// Given a fixture that cannot be played live and no competition in the
     /// legacy slot to settle it in, when the match is simulated, then the day
-    /// goes on: the fallback that exists so a day always finishes does not
+    /// goes on: the forfeit that exists so a day always finishes does not
     /// itself panic.
     #[test]
     fn a_fixture_with_no_competition_to_settle_it_in_does_not_stop_the_day() {
@@ -863,45 +864,9 @@ fn simulate_single_match_with_capture<F>(
             lookups.as_deref(),
             on_capture,
         ),
-        // A side nobody could field, after the kick-off gate found no academy
-        // player and no free agent: the world has run out of players, which
-        // ordinary squad management exists to prevent. The day still finishes —
-        // the fixture is settled by scoreline rather than left scheduled in the
-        // past. No board judges it: a side the kick-off could not field has fewer
-        // than eleven, so no Club OVR to set an expectation from (#1509).
         Err(error) => {
-            log::error!(
-                "[turn] fixture {idx} could not be played live ({error}); settled by scoreline"
-            );
-            // The day's sweep puts the competition in the legacy slot before it
-            // gets here. Were it ever missing there would be no fixture to
-            // settle either, so the day goes on without it rather than
-            // panicking on the one path that exists so a day always finishes.
-            let sides = game
-                .league
-                .as_ref()
-                .and_then(|league| league.fixtures.get(idx))
-                .map(|fixture| (fixture.home_team_id.clone(), fixture.away_team_id.clone()))
-                .unwrap_or_default();
-            let clubs = format!("{}/{}", sides.0, sides.1);
-            let mut fallback_rng = game.rng_today(&format!("match/{clubs}"));
-            let strengths =
-                crate::catchup::club_strengths(game, [sides.0.as_str(), sides.1.as_str()]);
-            let Some(league) = game.league.as_mut() else {
-                log::error!(
-                    "[turn] fixture {idx} has no competition in the legacy slot to settle it in"
-                );
-                return;
-            };
-            // No expectation, so no board moves: see above.
-            let _ = crate::catchup::resolve_fixture_with_strengths(
-                league,
-                idx,
-                |team_id| crate::catchup::strength_in(&strengths, team_id),
-                domain::league::UnplayedReason::NoSideToField,
-                None,
-                &mut fallback_rng,
-            );
+            log::error!("[turn] fixture {idx} could not be played ({error})");
+            forfeit::settle_by_forfeit(game, idx);
         }
     }
 }

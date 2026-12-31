@@ -292,18 +292,81 @@ fn following_changes_the_news_and_nothing_of_the_football() {
     }
 }
 
-/// Given a match today for a club with no players left, and no free agent to sign
-/// When the day is processed
-/// Then the match has a score, no report, and the reason
-#[test]
-fn a_match_a_side_cannot_be_fielded_for_says_why_it_was_not_played() {
-    let mut game = game_with_an_unfollowed_match_today();
-    game.players
-        .retain(|player| player.team_id.as_deref() != Some("team3"));
-
+/// `game`'s day played with nobody left at `without_players` and no free agent to sign.
+fn day_with_nobody_at(without_players: &[&str], mut game: Game) -> Game {
+    game.players.retain(|player| {
+        player
+            .team_id
+            .as_deref()
+            .is_none_or(|club| !without_players.contains(&club))
+    });
     turn::process_day(&mut game);
+    game
+}
 
-    let result = unfollowed_result(&game);
+fn assert_forfeited(game: &Game, score: (u8, u8)) {
+    let result = unfollowed_result(game);
+    assert_eq!((result.home_goals, result.away_goals), score);
     assert!(result.report.is_none());
     assert_eq!(result.unplayed, Some(UnplayedReason::NoSideToField));
+}
+
+/// The club's points and goal difference in the second league's table.
+fn unfollowed_row(game: &Game, club: &str) -> (u32, i32) {
+    game.competitions
+        .iter()
+        .find(|competition| competition.id == "league2")
+        .and_then(|league| league.standings.iter().find(|row| row.team_id == club))
+        .map(|row| (row.points, row.goal_difference()))
+        .expect("the club's row in the table")
+}
+
+/// Given a match today whose home side has nobody left
+/// When the day is processed
+/// Then the away side is given a 3-0 win, in the table too, and the result says why
+#[test]
+fn a_home_side_with_nobody_to_field_forfeits() {
+    let game = day_with_nobody_at(&["team3"], game_with_an_unfollowed_match_today());
+
+    assert_forfeited(&game, (0, 3));
+    assert_eq!(unfollowed_row(&game, "team3"), (0, -3));
+    assert_eq!(unfollowed_row(&game, "team4"), (3, 3));
+}
+
+/// Given a match today whose away side has nobody left
+/// When the day is processed
+/// Then the home side is given a 3-0 win, in the table too
+#[test]
+fn an_away_side_with_nobody_to_field_forfeits() {
+    let game = day_with_nobody_at(&["team4"], game_with_an_unfollowed_match_today());
+
+    assert_forfeited(&game, (3, 0));
+    assert_eq!(unfollowed_row(&game, "team3"), (3, 3));
+    assert_eq!(unfollowed_row(&game, "team4"), (0, -3));
+}
+
+/// Given a match today neither side has anybody left for
+/// When the day is processed
+/// Then it is a goalless draw, and the day still finishes
+#[test]
+fn a_match_neither_side_can_play_is_a_goalless_draw() {
+    let game = day_with_nobody_at(&["team3", "team4"], game_with_an_unfollowed_match_today());
+
+    assert_forfeited(&game, (0, 0));
+    assert_eq!(unfollowed_row(&game, "team3"), (1, 0));
+    assert_eq!(unfollowed_row(&game, "team4"), (1, 0));
+}
+
+/// Given a match a side has nobody for, in a league the player follows
+/// When the day is processed
+/// Then the round-up and the table carry it, and there is no match report of a match not played
+#[test]
+fn a_followed_leagues_forfeit_makes_the_round_up_and_no_match_report() {
+    let mut game = game_with_an_unfollowed_match_today();
+    game.active_competition_ids.push("league2".to_string());
+
+    let game = day_with_nobody_at(&["team3"], game);
+
+    assert!(has_article(&game, ROUNDUP) && has_article(&game, STANDINGS));
+    assert!(!has_article(&game, REPORT));
 }

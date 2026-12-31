@@ -45,9 +45,10 @@ On match days, `simulate_matchday()`:
    touchlines: `live_match_manager::play_unwatched_fixture` kicks off through the squad floor's
    gate, builds both sides with `turn::squad::build_team_with_bench` (an eleven and a bench, fit
    players first), and each manager makes substitutions and tactical changes as the match goes.
-   Knockout ties play extra time and, if still level, a penalty shootout. A side nobody can field
-   at all is settled by scoreline instead, and logged. The player's own fixture, when delegated,
-   goes through the same function.
+   Knockout ties play extra time and, if still level, a penalty shootout. A side with nobody at all
+   forfeits 3-0 (`turn/forfeit.rs`), and it is logged. The player's own fixture, when delegated,
+   goes through the same function, except that a match in which either side has nobody is refused
+   (`be.error.liveMatch.emptySquad`) and the day does not move on.
 3. Takes the finished match's `MatchReport`
 4. Updates fixture status to `Completed` with the `MatchResult`
 5. Updates `StandingEntry` for both teams (points: 3/1/0 for win/draw/loss)
