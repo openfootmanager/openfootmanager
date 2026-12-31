@@ -271,8 +271,8 @@ fn write_bundle_inner(
 }
 
 /// A default file name for the save dialog: dated, so a second report does not overwrite the first.
-pub fn suggested_file_name(now: chrono::DateTime<chrono::Utc>) -> String {
-    format!("ofm-report-{}.zip", now.format("%Y%m%d-%H%M"))
+pub fn suggested_file_name(now: domain::date::Moment) -> String {
+    format!("ofm-report-{}.zip", now.file_stamp_minutes())
 }
 
 #[cfg(test)]
@@ -806,13 +806,17 @@ mod tests {
         assert_eq!(summary.log_files, ["app.log"]);
     }
 
+    /// Given reports one minute apart, when exported, then the suggested names differ.
     #[test]
     fn suggested_name_is_dated_so_reports_do_not_overwrite_each_other() {
-        let at = chrono::DateTime::from_timestamp(1_757_000_000, 0).expect("a valid instant");
+        let at = "2025-09-04T15:33:20Z".parse().expect("a valid instant");
 
         let name = suggested_file_name(at);
 
         assert_eq!(name, "ofm-report-20250904-1533.zip");
-        assert_ne!(name, suggested_file_name(at + chrono::Duration::minutes(1)));
+        assert_ne!(
+            name,
+            suggested_file_name("2025-09-04T15:34:20Z".parse().unwrap())
+        );
     }
 }

@@ -1,4 +1,4 @@
-use chrono::Datelike;
+use domain::date::Moment;
 use log::{info, warn};
 use std::sync::Arc;
 use tauri::Manager as TauriManager;
@@ -41,6 +41,7 @@ pub fn export_world_database_internal(
         managers.push(game.manager.clone());
     }
 
+    let snapshot_time = game.clock.now();
     let world = ofm_core::generator::WorldData {
         name: EXPORTED_WORLD_NAME_KEY.to_string(),
         description: backend_text_with_param(
@@ -69,11 +70,11 @@ pub fn export_world_database_internal(
             world_id: format!(
                 "world-export-{}-{}",
                 game.manager.id,
-                game.clock.current_date.timestamp()
+                snapshot_time.unix_seconds()
             ),
             kind: ofm_core::generator::WorldDataKind::HistoricalSnapshot,
-            base_year: Some(game.clock.start_date.year()),
-            snapshot_date: Some(game.clock.current_date.to_rfc3339()),
+            base_year: Some(Moment::from(game.clock.start_date).day().year()),
+            snapshot_date: Some(snapshot_time.to_rfc3339_offset()),
         },
         extra_translations: game.extra_translations.clone(),
         build_notices: Vec::new(),
@@ -93,7 +94,7 @@ fn write_database_json_to_dir(db_dir: &std::path::Path, json: &str) -> Result<St
 
     let filename = format!(
         "imported_{}.json",
-        chrono::Utc::now().format("%Y%m%d_%H%M%S")
+        Moment::from(std::time::SystemTime::now()).file_stamp_seconds()
     );
     let path = db_dir.join(filename);
     std::fs::write(&path, normalized_json)
@@ -640,7 +641,7 @@ mod tests {
         check_game_min_version, export_world_database_internal, validate_package_id,
         write_database_json_to_dir, EXPORTED_WORLD_NAME_KEY,
     };
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::League;
     use domain::manager::Manager;
     use domain::news::{NewsArticle, NewsCategory};
@@ -706,7 +707,7 @@ mod tests {
     }
 
     fn make_game() -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2026, 7, 1).unwrap().midnight());
         let mut manager = Manager::new(
             "mgr-1".to_string(),
             "Ada".to_string(),
@@ -741,6 +742,27 @@ mod tests {
         player.birth_country = None;
 
         Game::new(clock, manager, vec![team], vec![player], vec![], vec![])
+    }
+
+    /// Given a career that crossed New Year, when exported, then the opening year and snapshot time stay distinct.
+    #[test]
+    fn a_world_export_keeps_the_opening_year_and_the_exact_snapshot_time() {
+        let dir = TempCommandDir::new();
+        let path = dir.path().join("world.json");
+        let state = StateManager::new();
+        let mut game = make_game();
+        let at = domain::date::Moment::parse_rfc3339("2027-01-01T00:00:00.125Z").unwrap();
+        game.clock.current_date = at.into();
+        state.set_game(game);
+
+        export_world_database_internal(&state, &path).unwrap();
+        let world = load_world_from_path(&path).unwrap();
+        assert_eq!(world.metadata.world_id, "world-export-mgr-1-1798761600");
+        assert_eq!(world.metadata.base_year, Some(2026));
+        assert_eq!(
+            world.metadata.snapshot_date.as_deref(),
+            Some("2027-01-01T00:00:00.125+00:00")
+        );
     }
 
     #[test]

@@ -52,12 +52,12 @@ pub struct ReputationReport {
 /// A club is counted once in the by-tier rows, in the highest division it plays in; the S and
 /// A shares are fractions of every senior S or A in the world.
 pub fn reputation_report(game: &Game) -> ReputationReport {
-    let on = game.clock.current_date.date_naive();
+    let on = game.clock.today();
     let seniors: Vec<&Player> = game
         .players
         .iter()
         .filter(|player| {
-            !player.retired && age_on_or_unknown(on, &player.date_of_birth) >= SENIOR_MIN_AGE
+            !player.retired && age_on_or_unknown(on.into(), &player.date_of_birth) >= SENIOR_MIN_AGE
         })
         .collect();
     let mut by_club: HashMap<&str, Vec<&Player>> = HashMap::new();
@@ -248,7 +248,7 @@ impl SeasonObserver for ReputationLog {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::manager::Manager;
     use domain::player::{Player, PlayerAttributes, Position};
     use domain::team::Team;
@@ -309,7 +309,7 @@ mod tests {
 
     /// Ten clubs "c0".."c9", reputation 100 + 10 * index, with the given players.
     fn world(players: Vec<Player>) -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 7, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2026, 7, 1).unwrap().noon());
         let manager = Manager::new(
             "m".to_string(),
             "M".to_string(),
@@ -595,7 +595,7 @@ mod tests {
     /// Given no teams at all, when the world is reported, then nothing divides by zero.
     #[test]
     fn a_world_without_clubs_reports_zeros() {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 7, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2026, 7, 1).unwrap().noon());
         let manager = Manager::new(
             "m".to_string(),
             "M".to_string(),

@@ -35,6 +35,10 @@ impl Day {
         self.0.to_string()
     }
 
+    pub fn to_english_padded(self) -> String {
+        self.0.format("%d %B %Y").to_string()
+    }
+
     pub fn year(self) -> i32 {
         self.0.year()
     }
@@ -155,6 +159,18 @@ impl Moment {
         self.0.with_year(year).map(Self)
     }
 
+    pub fn file_stamp_minutes(self) -> String {
+        self.0.format("%Y%m%d-%H%M").to_string()
+    }
+
+    pub fn file_stamp_seconds(self) -> String {
+        self.0.format("%Y%m%d_%H%M%S").to_string()
+    }
+
+    pub fn file_stamp_millis(self) -> String {
+        self.0.format("%Y%m%dT%H%M%S%.3fZ").to_string()
+    }
+
     pub fn unix_seconds(self) -> i64 {
         self.0.timestamp()
     }
@@ -211,6 +227,38 @@ impl From<Moment> for DateTime<Utc> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Given a single digit day and a short year, when printed in a summary, then both keep their zeros.
+    #[test]
+    fn english_summary_dates_pad_the_day_and_year() {
+        assert_eq!(day("0007-09-01").to_english_padded(), "01 September 0007");
+        assert_eq!(day("2024-02-29").to_english_padded(), "29 February 2024");
+    }
+
+    /// Given a time just before UTC midnight, when naming a report, then seconds are dropped.
+    #[test]
+    fn a_report_name_keeps_the_utc_minute() {
+        let at = Moment::parse_rfc3339("2024-03-01T00:05:59.999+01:00").unwrap();
+        assert_eq!(at.file_stamp_minutes(), "20240229-2305");
+    }
+
+    /// Given a time before the epoch, when naming an import, then seconds keep their padding.
+    #[test]
+    fn an_import_name_keeps_the_utc_second() {
+        let at = Moment::parse_rfc3339("1969-01-02T03:04:05.999Z").unwrap();
+        assert_eq!(at.file_stamp_seconds(), "19690102_030405");
+    }
+
+    /// Given a fraction of a second, when setting aside history, then milliseconds are truncated.
+    #[test]
+    fn a_history_name_keeps_three_fraction_digits() {
+        let at = Moment::parse_rfc3339("2024-02-29T23:59:59.009999999Z").unwrap();
+        assert_eq!(at.file_stamp_millis(), "20240229T235959.009Z");
+        assert_eq!(
+            Day::UNIX_EPOCH.midnight().file_stamp_millis(),
+            "19700101T000000.000Z"
+        );
+    }
 
     fn day(text: &str) -> Day {
         Day::parse_strict(text).unwrap()

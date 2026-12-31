@@ -226,14 +226,14 @@ pub fn mark_legacy_tactics_imported(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::manager::Manager;
     use ofm_core::clock::GameClock;
     use ofm_core::game::Game;
 
     fn state_with_game() -> StateManager {
         let state = StateManager::new();
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2031, 7, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2031, 7, 1).unwrap().noon());
         let manager = Manager::new(
             "m".into(),
             "A".into(),
@@ -344,7 +344,7 @@ mod tests {
                 "1980-01-01".into(),
                 "England".into(),
             );
-            let clock = GameClock::new(Utc.with_ymd_and_hms(2031, 7, 1, 12, 0, 0).unwrap());
+            let clock = GameClock::at(Day::from_ymd(2031, 7, 1).unwrap().noon());
             Game::new(clock, manager, vec![], vec![], vec![], vec![])
         };
         let token_a = install_career(&state, game_of("Alice"), StatsState::default(), None);
@@ -478,7 +478,7 @@ mod tests {
             "England".into(),
         );
         manager.hire("club".into());
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2031, 7, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2031, 7, 1).unwrap().noon());
         let state = StateManager::new();
         state.set_game(Game::new(
             clock,

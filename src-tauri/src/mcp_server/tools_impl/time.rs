@@ -78,7 +78,7 @@ pub fn time_advance<R: tauri::Runtime>(
     let day = DayAdvanced {
         date: game.map_or_else(
             || "Unknown".to_string(),
-            |game| game.clock.current_date.format("%d %B %Y").to_string(),
+            |game| game.clock.today().to_english_padded(),
         ),
         your_match: round_summary
             .zip(user_team_id)
@@ -308,7 +308,7 @@ mod tests {
         auto_save_if_due, skip_moved_the_game, skip_outcome, standings_update, AdvanceOutcome,
     };
     use crate::commands::wrapper_testkit::WrapperApp;
-    use chrono::TimeZone;
+    use domain::date::Day;
     use domain::league::{League, StandingEntry};
     use domain::manager::Manager;
     use mcp_results::time::SkipToMatchDay;
@@ -341,7 +341,7 @@ mod tests {
             "England".to_string(),
         );
         manager.hire("tidy".to_string());
-        let clock = GameClock::new(chrono::Utc.with_ymd_and_hms(2030, 9, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2030, 9, 1).unwrap().noon());
         let mut game = Game::new(clock, manager, vec![], vec![], vec![], vec![]);
         let mut league = League::new(
             "league".to_string(),
@@ -371,7 +371,7 @@ mod tests {
             "England".to_string(),
         );
         manager.hire("tidy".to_string());
-        let clock = GameClock::new(chrono::Utc.with_ymd_and_hms(2030, 9, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2030, 9, 1).unwrap().noon());
         let mut game = Game::new(clock, manager, vec![], vec![], vec![], vec![]);
         let mut league = League::new(
             "league".to_string(),
@@ -405,7 +405,7 @@ mod tests {
             "1980-01-01".to_string(),
             "England".to_string(),
         );
-        let clock = GameClock::new(chrono::Utc.with_ymd_and_hms(2030, 9, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2030, 9, 1).unwrap().noon());
         Game::new(clock, manager, vec![], vec![], vec![], vec![])
     }
 

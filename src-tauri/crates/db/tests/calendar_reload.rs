@@ -1,5 +1,5 @@
-use chrono::{TimeZone, Utc};
 use db::save_manager::SaveManager;
+use domain::date::Day;
 use domain::{manager::Manager, stats::StatsState};
 use ofm_core::{
     career::{CareerScope, begin_career},
@@ -19,7 +19,7 @@ fn career() -> (Game, StatsState) {
         &WorldGenConfig::compact(),
         &DefinitionSources::embedded_only(),
     );
-    let start = Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap();
+    let start = Day::from_ymd(2026, 7, 1).unwrap().midnight();
     let club = ofm_core::world::strongest_club(&world.teams, "ENG")
         .or_else(|| world.teams.first().map(|team| team.id.as_str()))
         .expect("the world has a club")
@@ -33,7 +33,7 @@ fn career() -> (Game, StatsState) {
     );
     manager.hire(club.clone());
     let mut game = Game::new(
-        GameClock::new(start),
+        GameClock::at(start),
         manager,
         world.teams,
         world.players,
@@ -41,7 +41,7 @@ fn career() -> (Game, StatsState) {
         vec![],
     );
     game.seed = SEED;
-    game.available_staff_market_last_activity_date = Some(start.format("%Y-%m-%d").to_string());
+    game.available_staff_market_last_activity_date = Some(start.day().to_iso());
     repair_opening_youth_academies(&mut game);
     let stats = begin_career(
         &mut game,
