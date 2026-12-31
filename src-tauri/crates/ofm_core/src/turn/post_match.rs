@@ -468,10 +468,7 @@ fn build_stats_state_capture(
         },
     ];
 
-    StatsState {
-        player_matches,
-        team_matches,
-    }
+    StatsState::from_records(player_matches, team_matches)
 }
 
 // ---------------------------------------------------------------------------

@@ -1539,8 +1539,8 @@ mod tests {
     }
 
     fn sample_stats_state() -> StatsState {
-        StatsState {
-            player_matches: vec![PlayerMatchStatsRecord {
+        StatsState::from_records(
+            vec![PlayerMatchStatsRecord {
                 fixture_id: "fix-current".to_string(),
                 season: 2027,
                 matchday: 1,
@@ -1567,7 +1567,7 @@ mod tests {
                 red_cards: 0,
                 rating: 7.8,
             }],
-            team_matches: vec![TeamMatchStatsRecord {
+            vec![TeamMatchStatsRecord {
                 fixture_id: "fix-current".to_string(),
                 season: 2027,
                 matchday: 1,
@@ -1590,7 +1590,7 @@ mod tests {
                 yellow_cards: 2,
                 red_cards: 0,
             }],
-        }
+        )
     }
 
     fn make_lineup_player(id: &str, position: Position, footedness: Footedness) -> Player {

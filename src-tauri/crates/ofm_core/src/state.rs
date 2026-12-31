@@ -681,9 +681,9 @@ mod tests {
     }
 
     fn a_match_between(home: &str, away: &str) -> StatsState {
-        StatsState {
-            player_matches: vec![],
-            team_matches: vec![TeamMatchStatsRecord {
+        StatsState::from_records(
+            vec![],
+            vec![TeamMatchStatsRecord {
                 fixture_id: format!("{home}-{away}"),
                 season: 1,
                 matchday: 1,
@@ -706,7 +706,7 @@ mod tests {
                 yellow_cards: 1,
                 red_cards: 0,
             }],
-        }
+        )
     }
 
     fn fixtures_of(stats: &StatsState) -> Vec<&str> {

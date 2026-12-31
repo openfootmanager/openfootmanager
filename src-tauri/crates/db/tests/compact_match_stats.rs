@@ -193,10 +193,7 @@ fn spelled_out_rows(path: &Path) -> StatsState {
         .unwrap()
         .collect::<Result<_, _>>()
         .unwrap();
-    StatsState {
-        player_matches,
-        team_matches,
-    }
+    StatsState::from_records(player_matches, team_matches)
 }
 
 /// A player's record with a different value in every number.
@@ -269,8 +266,8 @@ fn history_with_oddities() -> StatsState {
     rescheduled.away_goals = 0;
     let mut friendly = player_record("friendly", "striker", "home", "away");
     friendly.competition = FixtureCompetition::Friendly;
-    StatsState {
-        player_matches: vec![
+    StatsState::from_records(
+        vec![
             player_record("cup-final", "striker", "home", "away"),
             player_record("cup-final", "keeper", "away", "home"),
             // Disagrees with the two above about the day and the score of the same fixture.
@@ -281,14 +278,14 @@ fn history_with_oddities() -> StatsState {
             friendly,
             player_record("a-first-by-name", "striker", "home", "away"),
         ],
-        team_matches: vec![
+        vec![
             team_record("cup-final", "away", "home", [2, 3]),
             team_record("cup-final", "home", "away", [3, 2]),
             team_record("cup-final", "elsewhere", "home", [4, 1]),
             // A match no player has a record of.
             team_record("walkover", "home", "away", [3, 0]),
         ],
-    }
+    )
 }
 
 fn assert_same(found: &StatsState, expected: &StatsState) {
@@ -301,19 +298,19 @@ fn long_history(matches: usize) -> StatsState {
     let mut history = StatsState::default();
     for number in 0..matches {
         let fixture = format!("fixture-with-an-id-as-long-as-a-real-one-{number:06}");
-        history.append(StatsState {
-            player_matches: (0..22)
+        history.append(StatsState::from_records(
+            (0..22)
                 .map(|player| {
                     let (team, opponent) = [("home", "away"), ("away", "home")][player / 11];
                     let player = format!("player-with-an-id-as-long-as-a-real-one-{player:02}");
                     player_record(&fixture, &player, team, opponent)
                 })
                 .collect(),
-            team_matches: vec![
+            vec![
                 team_record(&fixture, "home", "away", [3, 2]),
                 team_record(&fixture, "away", "home", [2, 3]),
             ],
-        });
+        ));
     }
     history
 }

@@ -468,10 +468,10 @@ fn read_history(conn: &Connection, once_numbered: impl FnOnce()) -> rusqlite::Re
     let read = conn.unchecked_transaction()?;
     let numbered = Numbered::load(&read)?;
     once_numbered();
-    let history = StatsState {
-        player_matches: load_players(&read, &numbered)?,
-        team_matches: load_teams(&read, &numbered)?,
-    };
+    let history = StatsState::from_records(
+        load_players(&read, &numbered)?,
+        load_teams(&read, &numbered)?,
+    );
     read.commit()?;
     Ok(history)
 }
@@ -488,8 +488,8 @@ mod tests {
     }
 
     fn sample_stats_state() -> StatsState {
-        StatsState {
-            player_matches: vec![PlayerMatchStatsRecord {
+        StatsState::from_records(
+            vec![PlayerMatchStatsRecord {
                 fixture_id: "fixture-001".to_string(),
                 season: 2025,
                 matchday: 1,
@@ -516,7 +516,7 @@ mod tests {
                 red_cards: 0,
                 rating: 7.4,
             }],
-            team_matches: vec![TeamMatchStatsRecord {
+            vec![TeamMatchStatsRecord {
                 fixture_id: "fixture-001".to_string(),
                 season: 2025,
                 matchday: 1,
@@ -539,7 +539,7 @@ mod tests {
                 yellow_cards: 1,
                 red_cards: 0,
             }],
-        }
+        )
     }
 
     #[test]
@@ -582,12 +582,12 @@ mod tests {
 
     /// One played match: 22 players and the two teams, the same in every match.
     fn a_match(fixture: &str) -> StatsState {
-        StatsState {
-            player_matches: (0..22)
+        StatsState::from_records(
+            (0..22)
                 .map(|n| player_row(fixture, &format!("p{n}")))
                 .collect(),
-            team_matches: vec![team_row(fixture, "team-001"), away_row(fixture)],
-        }
+            vec![team_row(fixture, "team-001"), away_row(fixture)],
+        )
     }
 
     fn history_of(matches: usize) -> StatsState {

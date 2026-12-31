@@ -4328,9 +4328,9 @@ mod live_session_tests {
     #[test]
     fn loading_another_career_during_a_match_allows_saving() {
         let state = state_at_minute_thirty();
-        let old_stats = domain::stats::StatsState {
-            player_matches: vec![],
-            team_matches: vec![domain::stats::TeamMatchStatsRecord {
+        let old_stats = domain::stats::StatsState::from_records(
+            vec![],
+            vec![domain::stats::TeamMatchStatsRecord {
                 fixture_id: "previous-a".to_string(),
                 season: 2025,
                 matchday: 0,
@@ -4353,7 +4353,7 @@ mod live_session_tests {
                 yellow_cards: 1,
                 red_cards: 0,
             }],
-        };
+        );
         let mut other_stats = old_stats.clone();
         other_stats.team_matches[0].fixture_id = "previous-b".to_string();
         other_stats.team_matches[0].goals_for = 4;
