@@ -326,8 +326,12 @@ impl VisibleExpectedWage {
 }
 
 /// Whether a visible value can satisfy a min/max bound. A range passes when a value inside it
-/// could, so a filter tells no more than the range does.
+/// could, so a filter tells no more than the range does. Nobody is worth at least `min` and at most a
+/// smaller `max`, so such bounds pass nobody.
 pub fn passes_value_filter(value: VisibleValue, min: Option<u64>, max: Option<u64>) -> bool {
+    if min.zip(max).is_some_and(|(min, max)| min > max) {
+        return false;
+    }
     let reaches = |min| value.from >= min || value.to.is_some_and(|to| to > min);
     min.is_none_or(reaches) && max.is_none_or(|max| value.from <= max)
 }
@@ -1308,6 +1312,23 @@ mod tests {
         };
 
         assert_eq!(expected.middle(), 6_750);
+    }
+
+    /// Given a player the club values between 2,000,000 and 3,000,000
+    /// When the list asks for a least value of 2,800,000 and a greatest of 2,200,000
+    /// Then he does not pass, though his range reaches each bound on its own
+    #[test]
+    fn bounds_the_wrong_way_round_pass_no_range() {
+        let range = VisibleValue {
+            from: 2_000_000,
+            to: Some(3_000_000),
+        };
+
+        assert!(!passes_value_filter(
+            range,
+            Some(2_800_000),
+            Some(2_200_000)
+        ));
     }
 
     /// A youth report naming `prospects`, in a world where the manager runs his club.
