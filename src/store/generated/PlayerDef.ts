@@ -55,7 +55,9 @@ contractLength?: number | null,
  */
 wage?: number | null, 
 /**
- * Market value, in the game's money. Sized from ability and age when omitted.
+ * Market value, in the game's money, on the day the career opens. From then on it moves in
+ * proportion to what the player's rating and age make him worth. Sized from ability and age
+ * when omitted.
  */
 value?: number | null, 
 /**

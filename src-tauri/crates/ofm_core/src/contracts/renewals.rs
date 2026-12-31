@@ -514,9 +514,10 @@ pub(crate) fn build_renewal_feedback(
     } else {
         0
     };
-    let value_pressure = if player.market_value >= 2_000_000 {
+    let worth = worth_on(player, current_date);
+    let value_pressure = if worth >= 2_000_000 {
         12
-    } else if player.market_value >= 750_000 {
+    } else if worth >= 750_000 {
         6
     } else {
         0

@@ -98,11 +98,6 @@ pub(crate) fn visible_expected_wage(
     }
 }
 
-fn worth_on(player: &Player, date: NaiveDate) -> u64 {
-    let age = domain::age::age_on_or_unknown(date, &player.date_of_birth);
-    player_worth(u32::from(player.ovr), age)
-}
-
 /// What `player` would ask if he were worth `worth`. A higher worth never asks less, so what he does
 /// ask always lies between the asks at two worths around his own.
 fn wage_asked_at_worth(worth: u64, player: &Player, team: &Team, current_date: NaiveDate) -> u32 {
@@ -147,14 +142,13 @@ pub(crate) fn renewal_ask(player: &Player, team: &Team, current_date: NaiveDate)
     expected_wage(player, team, current_date).max(least_a_player_asks_to_stay(player.wage()))
 }
 
-pub(crate) fn reference_player_wage(player: &Player) -> u32 {
+/// The wage talks are measured against: his own, or the one his worth implies when he has none.
+pub(crate) fn reference_player_wage(player: &Player, current_date: NaiveDate) -> u32 {
     if player.wage() > 0 {
         return player.wage();
     }
 
-    let derived_wage = (player.market_value / MARKET_VALUE_TO_WAGE_RATIO).max(MINIMUM_DEFAULT_WAGE);
-
-    round_up_to_nearest_thousand(derived_wage.min(u32::MAX as u64) as u32)
+    round_up_to_nearest_thousand(weekly_wage_for_worth(worth_on(player, current_date)))
 }
 
 pub(crate) fn expected_contract_years(player: &Player, current_date: NaiveDate) -> u32 {

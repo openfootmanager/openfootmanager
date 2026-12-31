@@ -775,7 +775,7 @@ fn free_agent_offer_returns_counter_when_terms_are_close_but_short() {
         &mut game,
         "free-agent-1",
         RenewalOffer {
-            weekly_wage: 3_000,
+            weekly_wage: 3_500,
             contract_years: 2,
         },
     )
@@ -1023,7 +1023,7 @@ fn a_range_does_not_change_what_the_free_agent_wants() {
 }
 
 /// A free agent whose demands stack: young, rated 58 (worth 2,018,400), unhappy, out of contract,
-/// and approached by a small club. His reference wage is 10,000; what he expects there is 12,000
+/// and approached by a small club. His reference wage is 11,000; what he expects there is 12,000
 /// (10,092, +5% for his age, +10% for his morale, +5% for the club: 12,238), so anything under
 /// 7,800 (65% of that) insults him.
 fn demanding_free_agent_game() -> Game {
@@ -1039,7 +1039,7 @@ fn demanding_free_agent_game() -> Game {
 ///       7,800 (the maintainer's ruling, 29 Oct 2026: the opener is what he expects, never under
 ///       the insult floor)
 /// When the manager, whose scout has a current report on him, opens contract talks with him
-/// Then the opening offer is the 12,000 he expects, not his 10,000 reference wage
+/// Then the opening offer is the 12,000 he expects, not his 11,000 reference wage
 #[test]
 fn a_free_agents_opening_offer_is_never_below_the_wage_that_would_insult_him() {
     let mut game = demanding_free_agent_game();
@@ -2492,13 +2492,14 @@ fn a_renewal_the_board_will_not_fund_is_stalled_by_the_wage_policy() {
     );
 }
 
-/// Given an assistant rated 20 throughout, so player-1 scores him 87 (20 + 16 + 37 + 14)
+/// Given an assistant rated 42 throughout, so player-1, worth 2,693,400, scores him 87
+///       (42 + 16 + 37 + 14 - 22)
 /// When the manager delegates player-1's renewal
 /// Then the player would rather talk to the manager: the case stalls and talks stay open
 #[test]
 fn a_player_the_assistant_scores_between_72_and_94_is_left_for_the_manager() {
     let mut game = make_game();
-    game.staff.push(assistant_rated(20));
+    game.staff.push(assistant_rated(42));
 
     let report = delegate(&mut game, only_player_1(), 35).expect("a report");
 
@@ -2523,7 +2524,7 @@ fn a_player_the_assistant_scores_between_72_and_94_is_left_for_the_manager() {
 }
 
 /// Given an assistant rated 10 throughout, and player-1 with no trust in the manager and morale
-///       20, so he scores the assistant 34
+///       20, so he scores the assistant 12
 /// When the manager delegates his renewal
 /// Then the player refuses: the case fails over the relationship, counted once
 #[test]

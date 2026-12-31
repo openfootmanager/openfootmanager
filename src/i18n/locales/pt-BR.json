@@ -4591,6 +4591,7 @@
     "playerContractLength": "Duração do contrato (anos)",
     "playerContractLengthHelp": "Alternativa à data de fim. Conta a partir da data de início, se houver; senão, a partir do ano em que a carreira começa, para o jogador nunca já estar sem contrato. Informe uma data de fim ou uma duração, não as duas.",
     "playerWageHelp": "Por semana. Se ficar em branco, é calculado a partir do valor do jogador.",
+    "playerValueHelp": "O valor do jogador no dia em que a carreira começa. Depois, ele sobe e desce em proporção conforme mudam a capacidade e a idade do jogador. Se ficar em branco, é calculado a partir da capacidade e da idade.",
     "playerStatusSection": "Situação",
     "playerAlternatePositions": "Posições alternativas",
     "playerAlternatePositionsHelp": "Outras posições que ele pode jogar. Só com uma posição específica como Striker: um grupo geral como Forward as calcula a partir dos atributos.",

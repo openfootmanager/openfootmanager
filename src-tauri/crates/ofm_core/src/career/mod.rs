@@ -10,7 +10,7 @@ mod tests;
 
 use domain::stats::StatsState;
 
-use crate::contracts::{club_season_anchors, record_opening_contracts};
+use crate::contracts::{club_season_anchors, record_opening_contracts, remember_authored_values};
 use crate::game::Game;
 use crate::player_identity::upgrade_game_player_identities;
 use crate::world::{
@@ -111,7 +111,8 @@ pub struct CareerScope {
 /// 4. what the career follows is resolved for the club and what was asked for;
 /// 5. the manager takes the club ([`take_charge_of_club`]);
 /// 6. player positions are made granular, so they are right now rather than after
-///    the first save and reload.
+///    the first save and reload, and an author's prices are then noted against what
+///    the players are worth ([`remember_authored_values`]).
 ///
 /// `game` is changed in place; on an error after step 1 it may be partly changed,
 /// so callers pass a copy and keep the original until this returns `Ok`.
@@ -144,6 +145,8 @@ pub fn begin_career(
     );
 
     upgrade_game_player_identities(game);
+    // After the positions are settled: they can change a rating, and with it a worth.
+    remember_authored_values(game);
     // The career's opening is the board's: a game put together from a world without the world
     // build's last steps (the season harness's) has no forecast or mandate yet, and an edition
     // already under way would otherwise never get one. After a world build this issues nothing.

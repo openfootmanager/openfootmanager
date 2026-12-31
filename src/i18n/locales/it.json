@@ -4591,6 +4591,7 @@
     "playerContractLength": "Durata del contratto (anni)",
     "playerContractLengthHelp": "Un'alternativa alla data di fine. Conteggiata dalla data di inizio, se c'è; altrimenti dall'anno in cui inizia la carriera, così il giocatore non è mai già svincolato. Indica una data di fine o una durata, non entrambe.",
     "playerWageHelp": "A settimana. Se lasciato vuoto, viene calcolato dal valore del giocatore.",
+    "playerValueHelp": "Il valore del giocatore il giorno in cui inizia la carriera. In seguito sale e scende in proporzione, al cambiare della sua abilità e della sua età. Se lasciato vuoto, viene calcolato da abilità ed età.",
     "playerStatusSection": "Stato",
     "playerAlternatePositions": "Ruoli alternativi",
     "playerAlternatePositionsHelp": "Altri ruoli che il giocatore può ricoprire. Solo con un ruolo specifico come Striker: un gruppo generale come Forward li ricava dagli attributi.",

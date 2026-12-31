@@ -4591,6 +4591,7 @@
     "playerContractLength": "合同年限（年）",
     "playerContractLengthHelp": "结束日期的替代方式。若有开始日期则从开始日期起算，否则从生涯开始的年份起算，因此球员不会一开始就合同到期。结束日期和年限只填一项。",
     "playerWageHelp": "每周。留空则根据球员身价推算。",
+    "playerValueHelp": "生涯开始当天的球员身价。此后，身价会随球员能力和年龄的变化按比例涨跌。留空则根据能力和年龄推算。",
     "playerStatusSection": "状态",
     "playerAlternatePositions": "备选位置",
     "playerAlternatePositionsHelp": "该球员还能踢的其他位置。仅适用于 Striker 这类具体位置：Forward 这类大类位置会根据属性自动推算。",

@@ -4591,6 +4591,7 @@
     "playerContractLength": "Lama kontrak (tahun)",
     "playerContractLengthHelp": "Alternatif untuk tanggal berakhir. Dihitung dari tanggal mulai bila ada, jika tidak dari tahun karier dimulai, sehingga pemain tidak langsung habis kontrak. Isi tanggal berakhir atau lama kontrak, jangan keduanya.",
     "playerWageHelp": "Per minggu. Bila dikosongkan, dihitung dari nilai pemain.",
+    "playerValueHelp": "Nilai pemain pada hari karier dimulai. Setelah itu nilainya naik dan turun secara proporsional seiring perubahan kemampuan dan umurnya. Bila dikosongkan, dihitung dari kemampuan dan umurnya.",
     "playerStatusSection": "Keadaan pemain",
     "playerAlternatePositions": "Posisi alternatif",
     "playerAlternatePositionsHelp": "Posisi lain yang bisa dimainkan pemain ini. Hanya untuk posisi spesifik seperti Striker: kelompok umum seperti Forward menurunkannya dari atribut.",

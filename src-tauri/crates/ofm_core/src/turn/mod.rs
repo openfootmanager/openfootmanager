@@ -169,6 +169,8 @@ fn run_training_ground(game: &mut Game) {
 /// everything it skipped was skipped permanently. Sharing the tail means a step can no longer be in
 /// one ending and not the other.
 fn process_day_common(game: &mut Game, today: &str) {
+    // Before anything below that reads a value: the clubs' offers above all.
+    crate::contracts::refresh_market_values_on_update_day(game);
     // AI clubs decide on their running-down contracts first, so a renewal made
     // on the day a contract ends lands before the expiry that would release him.
     let weekday_num = game.clock.current_date.weekday().num_days_from_monday();
@@ -588,6 +590,77 @@ mod tests {
             .collect();
         forecast_clubs.sort_unstable();
         assert_eq!(forecast_clubs, clubs);
+    }
+
+    /// A player at the user's club, stored at a value of 1, after `finish` ends the day on `date`;
+    /// and what he is worth that day.
+    fn value_and_worth_after(date: chrono::NaiveDate, finish: impl Fn(&mut Game)) -> (u64, u64) {
+        use crate::test_support::{club_in_442, game_with_user_at_user, rated_player};
+        let mut player = rated_player("p", "user", Position::Striker, 80);
+        player.market_value = 1;
+        let mut game = game_with_user_at_user(vec![club_in_442("user")], vec![player]);
+        game.clock.current_date = date.and_hms_opt(12, 0, 0).unwrap().and_utc();
+
+        finish(&mut game);
+
+        let player = game.players.iter().find(|player| player.id == "p").unwrap();
+        (
+            player.market_value,
+            crate::contracts::worth_on(player, date),
+        )
+    }
+
+    fn day(year: i32, month: u32, day: u32) -> chrono::NaiveDate {
+        chrono::NaiveDate::from_ymd_opt(year, month, day).unwrap()
+    }
+
+    /// Given a player stored at a value of 1 on 1 July
+    /// When the day is simulated
+    /// Then he is valued at what he is worth
+    #[test]
+    fn values_are_updated_on_1_july() {
+        let (value, worth) = value_and_worth_after(day(2026, 7, 1), super::process_day);
+
+        assert_eq!(value, worth);
+    }
+
+    /// Given a player stored at a value of 1 on 1 January
+    /// When the day is simulated
+    /// Then he is valued at what he is worth
+    #[test]
+    fn values_are_updated_on_1_january() {
+        let (value, worth) = value_and_worth_after(day(2027, 1, 1), super::process_day);
+
+        assert_eq!(value, worth);
+    }
+
+    /// Given a player stored at a value of 1 on 1 January
+    /// When the day ends with the user's live match instead of being simulated
+    /// Then he is valued at what he is worth all the same
+    #[test]
+    fn values_are_updated_on_a_day_that_ends_with_a_live_match() {
+        let (value, worth) = value_and_worth_after(day(2027, 1, 1), finish_live_match_day);
+
+        assert_eq!(value, worth);
+    }
+
+    /// Given a player stored at a value of 1 on the days beside each update day and on the first of
+    ///       another month
+    /// When each day is simulated
+    /// Then his value is left alone: he is valued on 1 January and 1 July, not as he trains
+    #[test]
+    fn values_are_left_alone_on_any_other_day() {
+        let others = [
+            day(2026, 6, 30),
+            day(2026, 7, 2),
+            day(2026, 8, 1),
+            day(2026, 12, 31),
+            day(2027, 1, 2),
+        ];
+
+        let values = others.map(|date| value_and_worth_after(date, super::process_day).0);
+
+        assert_eq!(values, [1; 5]);
     }
 
     fn make_team() -> Team {

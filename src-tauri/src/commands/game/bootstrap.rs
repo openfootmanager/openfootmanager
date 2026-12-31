@@ -164,6 +164,7 @@ pub fn start_career_for_mcp(
     // is `begin_career`'s job, and it dates contracts itself after placing the clock.
     let stats_state = if game.manager.team_id.is_some() {
         date_opening_contracts(&mut game, None);
+        ofm_core::contracts::remember_authored_values(&mut game);
         ofm_core::ai_hiring::seed_ai_managers(&mut game);
         ofm_core::season_context::refresh_game_context(&mut game);
         ofm_core::transfers::seed_opening_ai_loan_market(&mut game);

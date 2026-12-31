@@ -595,8 +595,9 @@ pub fn youth_prospect_opinions(game: &Game, message_id: &str) -> HashMap<String,
 }
 
 /// The value of each prospect in the youth scouting report `message_id`, by prospect id, as the club
-/// may see it: a range until he joins, because the report never tells his rating. Empty for a
-/// message that is not a youth report.
+/// may see it: a range until he joins, because the report never tells his rating. The message keeps
+/// the prospect as he was found, so one who joined is valued as he is now. Empty for a message that
+/// is not a youth report.
 pub fn youth_prospect_values(game: &Game, message_id: &str) -> HashMap<String, VisibleValue> {
     let view = KnowledgeView::of(game);
     game.messages
@@ -605,7 +606,11 @@ pub fn youth_prospect_values(game: &Game, message_id: &str) -> HashMap<String, V
         .and_then(|message| message.context.youth_prospects.as_ref())
         .into_iter()
         .flatten()
-        .map(|prospect| (prospect.id.clone(), view.of_player(prospect).value))
+        .map(|prospect| {
+            let now = game.players.iter().find(|player| player.id == prospect.id);
+            let value = view.of_player(now.unwrap_or(prospect)).value;
+            (prospect.id.clone(), value)
+        })
         .collect()
 }
 
@@ -1378,6 +1383,23 @@ mod tests {
         let values = youth_prospect_values(&game, "youth-scout-1");
 
         assert_eq!(values["prospect"], VisibleValue::exact(2_380_517));
+    }
+
+    /// Given a prospect found when he was worth 2,380,517, who joined the academy and is now valued
+    ///       at 3,100,000
+    /// When the values of the old report's prospects are asked
+    /// Then his is the 3,100,000 his own page shows
+    #[test]
+    fn a_prospect_who_joined_the_club_is_valued_as_he_is_now() {
+        let mut prospect = player("prospect", Some(MY_CLUB));
+        prospect.market_value = 2_380_517;
+        let mut game = world_with_a_youth_report(vec![prospect.clone()]);
+        prospect.market_value = 3_100_000;
+        game.players.push(prospect);
+
+        let values = youth_prospect_values(&game, "youth-scout-1");
+
+        assert_eq!(values["prospect"], VisibleValue::exact(3_100_000));
     }
 
     /// Given a player in another division whom a scout reported on

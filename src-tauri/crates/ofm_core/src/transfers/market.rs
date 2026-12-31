@@ -545,6 +545,7 @@ pub fn generate_incoming_transfer_offers(game: &mut Game) {
 mod tests {
     use super::{Game, evaluate_transfer_market, market_buyer_ids};
     use crate::transfers::tests::{bargain, full_squad, make_game, make_team};
+    use crate::turn::{finish_live_match_day, process_day};
 
     fn competing_clubs() -> Game {
         let mut game = make_game();
@@ -692,5 +693,43 @@ mod tests {
             game.clock.advance_days(1);
         }
         assert_eq!(bidders.len(), 2);
+    }
+
+    /// The fees bid for the user's top scorer on 1 January 2026, a day `finish` ends, when he is
+    /// stored at 600,000; and what he is worth that day.
+    fn bids_and_worth_on_new_years_day(finish: fn(&mut Game)) -> (Vec<u64>, u64) {
+        let mut game = make_game();
+        let today = chrono::NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
+        game.clock.current_date = today.and_hms_opt(12, 0, 0).unwrap().and_utc();
+        game.players[0].ovr = 50;
+
+        finish(&mut game);
+
+        let player = &game.players[0];
+        assert_eq!(player.id, "player-award");
+        (
+            player.transfer_offers.iter().map(|bid| bid.fee).collect(),
+            crate::contracts::worth_on(player, today),
+        )
+    }
+
+    /// Given 1 January, and the user's top scorer stored at less than half of what he is worth
+    /// When the day is simulated and a club bids for him
+    /// Then it bids what he is worth: the values are updated before the day's offers
+    #[test]
+    fn a_bid_on_an_update_day_is_made_on_the_new_value() {
+        let (bids, worth) = bids_and_worth_on_new_years_day(process_day);
+
+        assert_eq!(bids, vec![worth]);
+    }
+
+    /// Given the same 1 January
+    /// When the day ends with the user's live match and a club bids for him
+    /// Then it bids what he is worth then too
+    #[test]
+    fn a_bid_after_a_live_match_on_an_update_day_is_made_on_the_new_value() {
+        let (bids, worth) = bids_and_worth_on_new_years_day(finish_live_match_day);
+
+        assert_eq!(bids, vec![worth]);
     }
 }
