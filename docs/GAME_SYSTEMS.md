@@ -851,6 +851,10 @@ had his last season there. He becomes a senior at his club, the player's include
 potential is 77 or more, or if another club paid a fee for him. Every other one leaves the game, after the
 computer clubs have planned their squads and had their last chance to promote him.
 
+An academy season ends with the yearly work, not with a league. After a manager's move abroad that is
+the anniversary, so a season's end that does not run the work lets nobody go, and nobody is judged
+twice in a year.
+
 The player's own youngsters leave only with notice. 90 days before the academy season ends a letter
 comes about each who will be 21 (`ofm_core::last_academy_season`), and he goes only if it has been sent.
 A manager who takes a club with fewer than 30 days left gets no letter, and the youngster stays another
@@ -861,7 +865,12 @@ tells nothing about anyone's potential. After the yearly work a second letter na
 70 to 76 after 965. That is two and three whole seasons, counted in days so that a manager's move to
 another country costs nobody a season. One who is 77 or more by rating or potential never retires for
 waiting. Nobody goes who would leave his nation with fewer than 18 players: the longest waiting go first
-until it has 18.
+until it has 18. A free agent of 33 or more has the review of his age first, like everyone, and that one
+heeds neither his waiting time nor his nation. If it leaves him in the game he still goes once he has
+waited too long.
+
+Neither kind goes while picked for a World Cup that is on the calendar and not over yet. The next yearly
+work decides.
 
 A player a package author made is marked when the career starts (`Player::protected_from_leaving`), and
 so is everyone in a career that started from a world file or before this rule. The marked ones never leave
