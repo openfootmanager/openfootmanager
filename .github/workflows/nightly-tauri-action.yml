@@ -177,9 +177,11 @@ jobs:
       matrix:
         include:
           - platform: "macos-latest"
-            args: "--target aarch64-apple-darwin"
-          - platform: "macos-latest"
-            args: "--target x86_64-apple-darwin"
+            target: aarch64-apple-darwin
+          # macos-latest would put both builds in the same Arm queue.
+          # Intel macOS 15 is deprecated in August 2027 and retires on 29 November 2027 (actions/runner-images#15456).
+          - platform: "macos-15-intel"
+            target: x86_64-apple-darwin
           - platform: "ubuntu-22.04"
             args: ""
           - platform: "ubuntu-22.04-arm"
@@ -213,7 +215,7 @@ jobs:
       - name: install Rust 1.95.0
         uses: dtolnay/rust-toolchain@1.95.0
         with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+          targets: ${{ matrix.target }}
 
       - name: Rust cache
         uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
@@ -315,7 +317,7 @@ jobs:
           # The path is relative to the repository root, where tauri-action runs `tauri build`.
           # The second overlay, written by "Plan the updater signing", comes last so it wins: this
           # run's version and, when signed, the updater files (#583).
-          args: ${{ matrix.args }} --config src-tauri/tauri.nightly.conf.json --config src-tauri/tauri.release.conf.json
+          args: ${{ matrix.target && format('--target {0}', matrix.target) || matrix.args }} --config src-tauri/tauri.nightly.conf.json --config src-tauri/tauri.release.conf.json
           # Each leg would download latest.json, merge its platform in and upload it again, and
           # legs finishing together drop each other's (v1.0.0 src/upload-version-json.ts).
           # finalize-nightly builds the feed once, from the signatures every leg uploaded.

@@ -522,15 +522,62 @@ fn every_nightly_leg_builds_this_runs_version() {
     );
 }
 
-/// The `args` of the matrix entry for `platform`.
-fn matrix_args<'a>(workflow: &'a Value, job: &str, platform: &str) -> &'a str {
+fn matrix_entry<'a>(workflow: &'a Value, job: &str, platform: &str) -> &'a Value {
     workflow["jobs"][job]["strategy"]["matrix"]["include"]
         .as_sequence()
         .expect("a matrix include list")
         .iter()
         .find(|entry| text(&entry["platform"]) == platform)
-        .map(|entry| text(&entry["args"]))
         .unwrap_or_else(|| panic!("{job} has a {platform} leg"))
+}
+
+fn matrix_args<'a>(workflow: &'a Value, job: &str, platform: &str) -> &'a str {
+    text(&matrix_entry(workflow, job, platform)["args"])
+}
+
+fn assert_native_mac_builds(file: &str, job: &str) {
+    let workflow = parsed(file);
+    assert_eq!(
+        text(&workflow["jobs"][job]["runs-on"]),
+        "${{ matrix.platform }}"
+    );
+    for (platform, target) in [
+        ("macos-15-intel", "x86_64-apple-darwin"),
+        ("macos-latest", "aarch64-apple-darwin"),
+    ] {
+        assert_eq!(
+            text(&matrix_entry(&workflow, job, platform)["target"]),
+            target,
+            "{file}"
+        );
+    }
+    let steps = job_steps(&workflow, job);
+    let rust = position(steps, "installs Rust", |step| {
+        text(&step["uses"]).starts_with("dtolnay/rust-toolchain@")
+    });
+    assert_eq!(
+        text(&steps[rust]["with"]["targets"]),
+        "${{ matrix.target }}"
+    );
+    let args = text(&steps[tauri_action(steps)]["with"]["args"]);
+    assert!(
+        args.starts_with(
+            "${{ matrix.target && format('--target {0}', matrix.target) || matrix.args }} "
+        ),
+        "{file}: {args}"
+    );
+}
+
+/// Given a nightly, when the Mac builds start, then each machine builds its own Rust target.
+#[test]
+fn the_nightly_builds_for_intel_on_an_intel_mac() {
+    assert_native_mac_builds(NIGHTLY, "publish-tauri-nightly");
+}
+
+/// Given a stable release, when the Mac builds start, then each machine builds its own Rust target.
+#[test]
+fn the_stable_release_builds_for_intel_on_an_intel_mac() {
+    assert_native_mac_builds(STABLE, "publish-tauri");
 }
 
 /// Given a nightly's pre-release version, which the MSI bundler refuses (tauri-bundler
