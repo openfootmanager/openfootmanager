@@ -1,4 +1,4 @@
-use chrono::{Datelike, Duration, Months, NaiveDate};
+use chrono::{DateTime, Datelike, Duration, Months, NaiveDate, NaiveTime, SecondsFormat, Utc};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -89,6 +89,57 @@ impl Day {
     pub fn previous_day(self) -> Option<Self> {
         self.0.pred_opt().map(Self)
     }
+
+    pub fn midnight(self) -> Moment {
+        Moment(self.0.and_time(NaiveTime::MIN).and_utc())
+    }
+
+    pub fn noon(self) -> Moment {
+        Moment(self.midnight().0 + Duration::hours(12))
+    }
+}
+
+#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Moment(DateTime<Utc>);
+
+impl Moment {
+    /// Wall time for saves and reports. The game clock can be years away.
+    pub fn now() -> Self {
+        Self(Utc::now())
+    }
+
+    pub fn parse_rfc3339(text: &str) -> Option<Self> {
+        let value = DateTime::parse_from_rfc3339(text).ok()?;
+        Some(Self(value.with_timezone(&Utc)))
+    }
+
+    /// Save metadata, news and mail use +00:00. Some lookups compare the exact text.
+    pub fn to_rfc3339_offset(self) -> String {
+        self.0.to_rfc3339()
+    }
+
+    /// Clock JSON uses Z.
+    pub fn to_rfc3339_z(self) -> String {
+        self.0.to_rfc3339_opts(SecondsFormat::AutoSi, true)
+    }
+
+    pub fn day(self) -> Day {
+        Day(self.0.date_naive())
+    }
+
+    pub fn unix_seconds(self) -> i64 {
+        self.0.timestamp()
+    }
+
+    /// Panics on overflow, as advancing the game clock always has.
+    pub fn add_days(self, days: i64) -> Self {
+        Self(self.0 + Duration::days(days))
+    }
+
+    pub fn whole_days_since(self, other: Self) -> i64 {
+        (self.0 - other.0).num_days()
+    }
 }
 
 // Step 5 removes these conversions once all callers use the game types.
@@ -101,6 +152,18 @@ impl From<NaiveDate> for Day {
 impl From<Day> for NaiveDate {
     fn from(day: Day) -> Self {
         day.0
+    }
+}
+
+impl From<DateTime<Utc>> for Moment {
+    fn from(moment: DateTime<Utc>) -> Self {
+        Self(moment)
+    }
+}
+
+impl From<Moment> for DateTime<Utc> {
+    fn from(moment: Moment) -> Self {
+        moment.0
     }
 }
 
@@ -238,5 +301,72 @@ mod tests {
         assert_eq!(Day::MIN.checked_add_days(i64::MIN), None);
         assert_eq!(Day::MAX.checked_add_weeks(i64::MAX), None);
         assert_eq!(Day::MIN.checked_add_months(i32::MIN), None);
+    }
+
+    /// Given a day before the epoch, when turned into UTC moments, then noon follows midnight on that day.
+    #[test]
+    fn midnight_and_noon_fall_on_the_requested_utc_day() {
+        let date = day("1969-12-31");
+        let midnight = date.midnight();
+        let noon = date.noon();
+        assert!(midnight < noon);
+        assert_eq!(midnight.to_rfc3339_z(), "1969-12-31T00:00:00Z");
+        assert_eq!(noon.to_rfc3339_z(), "1969-12-31T12:00:00Z");
+        assert_eq!(noon.day(), date);
+        assert_eq!(noon.unix_seconds(), -43_200);
+    }
+
+    /// Given either stored suffix, when a moment is read and written, then each writer keeps its spelling and precision.
+    #[test]
+    fn both_utc_spellings_round_trip_with_fractional_seconds() {
+        for fraction in ["", ".001", ".123400", ".000000001"] {
+            let base = format!("2024-02-29T23:59:59{fraction}");
+            let offset = format!("{base}+00:00");
+            let z = format!("{base}Z");
+            for text in [&offset, &z] {
+                let value = Moment::parse_rfc3339(text).unwrap();
+                assert_eq!(value.to_rfc3339_offset(), offset);
+                assert_eq!(value.to_rfc3339_z(), z);
+                let json = format!(r#""{text}""#);
+                assert_eq!(serde_json::from_str::<Moment>(&json).unwrap(), value);
+                assert_eq!(serde_json::to_string(&value).unwrap(), format!(r#""{z}""#));
+                assert_eq!(Moment::from(DateTime::<Utc>::from(value)), value);
+            }
+        }
+    }
+
+    /// Given an offset across midnight, when advancing and rewinding, then the UTC time of day stays fixed.
+    #[test]
+    fn moving_by_days_preserves_the_utc_time() {
+        let start = Moment::parse_rfc3339("1970-01-01T00:30:00.125+01:00").unwrap();
+        assert_eq!(start.day(), day("1969-12-31"));
+        let end = start.add_days(2);
+        assert_eq!(end.to_rfc3339_z(), "1970-01-02T23:30:00.125Z");
+        assert_eq!(end.add_days(-2), start);
+        let epoch = day("1970-01-01").midnight();
+        assert_eq!(end.whole_days_since(epoch), 1);
+        assert_eq!(epoch.whole_days_since(end), -1);
+    }
+
+    /// Given incomplete or impossible timestamps, when read, then none names a moment.
+    #[test]
+    fn a_moment_needs_a_real_date_time_and_offset() {
+        for text in [
+            "bad",
+            "2024-01-01",
+            "2024-01-01T12:00:00",
+            "2025-02-29T12:00:00Z",
+        ] {
+            assert_eq!(Moment::parse_rfc3339(text), None, "{text}");
+        }
+    }
+
+    /// Given the system clock, when sampled, then the moment falls between the surrounding readings.
+    #[test]
+    fn now_reads_the_wall_clock() {
+        let before = Utc::now();
+        let sample = DateTime::<Utc>::from(Moment::now());
+        let after = Utc::now();
+        assert!((before..=after).contains(&sample));
     }
 }
