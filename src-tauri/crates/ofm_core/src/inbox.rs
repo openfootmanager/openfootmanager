@@ -13,6 +13,7 @@
 //! which the player cannot touch and which is persisted with the save.
 
 use crate::game::Game;
+use domain::date::Day;
 use domain::message::InboxMessage;
 
 /// Send `build()` to the inbox unless `key` has already been sent, and return
@@ -83,14 +84,7 @@ pub fn emit_all(game: &mut Game, messages: Vec<InboxMessage>) -> usize {
 pub fn recurrence_season(game: &Game) -> u32 {
     game.user_competition()
         .map(|competition| competition.season)
-        .unwrap_or_else(|| {
-            game.clock
-                .current_date
-                .format("%Y")
-                .to_string()
-                .parse()
-                .unwrap_or(0)
-        })
+        .unwrap_or_else(|| u32::try_from(game.clock.today().year()).unwrap_or(0))
 }
 
 /// Whether `key` has already been announced.
@@ -149,6 +143,10 @@ fn adopt_the_inbox(game: &mut Game) {
     let upgraded: Vec<String> = mail().filter_map(upgraded_legacy_key).collect();
     game.emitted_events.extend(ids);
     game.emitted_events.extend(upgraded);
+}
+
+pub(crate) fn sent_day(date: &str) -> Option<Day> {
+    Day::parse_lenient(crate::slices::news::article_day(date))
 }
 
 /// Whether `segment` is shaped like a `YYYY-MM-DD` day.
@@ -210,14 +208,8 @@ fn upgraded_legacy_key(message: &InboxMessage) -> Option<String> {
     }
 
     let days: i64 = message.i18n_params.get("days")?.parse().ok()?;
-    let sent_on = chrono::NaiveDate::parse_from_str(
-        crate::slices::news::article_day(&message.date),
-        "%Y-%m-%d",
-    )
-    .ok()?;
-    let contract_end = (sent_on + chrono::Duration::days(days))
-        .format("%Y-%m-%d")
-        .to_string();
+    let sent_on = sent_day(&message.date)?;
+    let contract_end = sent_on.add_days(days).to_iso();
     Some(format!(
         "contract_concern_{player_id}_{contract_end}_{stage}"
     ))
@@ -230,11 +222,9 @@ mod tests {
     use domain::world_history::WorldCupChampionRecord;
 
     fn game() -> Game {
-        let start = chrono::DateTime::parse_from_rfc3339("2026-06-01T00:00:00Z")
-            .unwrap()
-            .with_timezone(&chrono::Utc);
+        let start = Day::from_ymd(2026, 6, 1).unwrap().midnight();
         Game::new(
-            GameClock::new(start),
+            GameClock::at(start),
             domain::manager::Manager::new(
                 "mgr".to_string(),
                 "Test".to_string(),
@@ -257,6 +247,27 @@ mod tests {
             String::new(),
             "2026-06-01".to_string(),
         )
+    }
+
+    /// Given an unpadded date in old mail, when rebuilding its key, then leap day counts and the end is padded.
+    #[test]
+    fn a_legacy_warning_counts_leap_day_from_an_unpadded_date() {
+        let mut warning = message("contract_concern_p_1_final");
+        warning.date = "2024-2-28".into();
+        warning.i18n_params.insert("days".into(), "2".into());
+        assert_eq!(
+            upgraded_legacy_key(&warning).as_deref(),
+            Some("contract_concern_p_1_2024-03-01_final")
+        );
+    }
+
+    /// Given a warning with an impossible day, when rebuilding its key, then it has no replacement.
+    #[test]
+    fn a_bad_warning_date_does_not_invent_a_contract_end() {
+        let mut warning = message("contract_concern_p_final");
+        warning.date = "2025-02-29".into();
+        warning.i18n_params.insert("days".into(), "1".into());
+        assert_eq!(upgraded_legacy_key(&warning), None);
     }
 
     #[test]

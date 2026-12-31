@@ -1,5 +1,4 @@
 use crate::game::Game;
-use chrono::Datelike;
 use domain::manager::{Manager, ManagerCareerEntry};
 use domain::staff::{Staff, StaffRole};
 
@@ -87,7 +86,7 @@ fn manager_id_in_use(game: &Game, id: &str) -> bool {
 /// Invent a manager for a club that has none, leaving its staff untouched.
 fn create_generated_manager(game: &Game, team_id: &str) -> Option<Manager> {
     let team = game.teams.iter().find(|team| team.id == team_id)?;
-    let opening_year = game.clock.current_date.year().max(0) as u32;
+    let opening_year = game.clock.today().year().max(0) as u32;
 
     // The generator mints a v4 UUID, which no seed controls — and a manager id
     // reaches `season_awards`, so leaving it random made `generate_past_world_history`
@@ -109,7 +108,7 @@ fn create_generated_manager(game: &Game, team_id: &str) -> Option<Manager> {
     manager.career_history.push(ManagerCareerEntry::open(
         team.id.clone(),
         team.name.clone(),
-        game.clock.current_date.format("%Y-%m-%d").to_string(),
+        game.clock.today().to_iso(),
     ));
     Some(manager)
 }
@@ -145,7 +144,7 @@ fn create_seeded_manager(
     manager.career_history.push(ManagerCareerEntry::open(
         team.id.clone(),
         team.name.clone(),
-        game.clock.current_date.format("%Y-%m-%d").to_string(),
+        game.clock.today().to_iso(),
     ));
     Some(manager)
 }
@@ -207,7 +206,7 @@ pub fn seed_ai_managers(game: &mut Game) {
         }
         crate::job_offers::expire_outstanding_job_offers_for_team(game, &team_id);
         let manager_id = manager.id.clone();
-        let started_on = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let started_on = game.clock.today().to_iso();
         game.managers.push(manager);
         crate::board_state::open_stint(game, &manager_id, &team_id, &started_on);
     }
@@ -264,7 +263,7 @@ pub fn process_vacant_ai_clubs(game: &mut Game) {
             .find(|team| team.id == team_id)
             .map(|team| team.name.clone())
             .unwrap_or_else(|| team_id.clone());
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
 
         if let Some(team) = game.teams.iter_mut().find(|team| team.id == team_id) {
             team.manager_id = Some(manager.id.clone());
@@ -292,7 +291,7 @@ mod tests {
     use super::{process_vacant_ai_clubs, seed_ai_managers};
     use crate::clock::GameClock;
     use crate::game::Game;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::manager::Manager;
     use domain::message::{ActionType, InboxMessage, MessageAction, MessageContext};
     use domain::staff::{Staff, StaffAttributes, StaffRole};
@@ -346,7 +345,7 @@ mod tests {
     /// `AI_MANAGER_REPLACEMENT_DELAY_DAYS`, and it counts the current day itself —
     /// so priming the count is what makes a single call actually appoint someone.
     fn vacate_club(game: &mut Game, team_id: &str) {
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         assert!(
             crate::firing::fire_ai_manager_for_team(game, team_id, &today),
             "the fixture's club had no manager to sack"
@@ -358,7 +357,7 @@ mod tests {
     }
 
     fn make_game() -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 7, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2026, 7, 1).unwrap().noon());
         let mut manager = Manager::new(
             "mgr1".to_string(),
             "Alex".to_string(),
@@ -1014,7 +1013,7 @@ mod tests {
             .map(|m| m.id.clone())
             .unwrap();
 
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         assert!(crate::firing::fire_ai_manager_for_team(
             &mut game, "team2", &today
         ));
