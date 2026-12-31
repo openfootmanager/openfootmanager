@@ -2337,6 +2337,63 @@ mod tests {
         assert_eq!(statistics_in_the_file(&db, "fix-current"), (1, 1));
     }
 
+    /// Given a save with the statistics of one match and another match stranded, whose file refuses new
+    ///       statistics of a club
+    /// When it is loaded, and loaded again once the file takes them
+    /// Then the first load fails and keeps nothing of the repair, the match still to be played and the
+    ///      old statistics alone, and the second plays it and writes its statistics once
+    #[test]
+    fn a_repair_whose_statistics_are_not_written_is_not_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sm = SaveManager::init(dir.path()).unwrap();
+        let save_id = sm
+            .create_save_with_stats(
+                &career_with_a_stranded_match(),
+                &sample_stats_state(),
+                "Stranded Career",
+            )
+            .unwrap();
+        let path = dir.path().join(format!("{save_id}.db"));
+        let run_in_the_file = |sql: &str| {
+            let db = GameDatabase::open(&path).unwrap();
+            db.conn().execute_batch(sql).unwrap();
+        };
+        run_in_the_file(
+            "CREATE TRIGGER refused BEFORE INSERT ON match_stat_teams
+             BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+        );
+
+        assert_eq!(
+            sm.load_career(&save_id).err().as_deref(),
+            Some("be.error.gamePersistence.writeFailed")
+        );
+
+        {
+            let db = GameDatabase::open_save(&path).unwrap();
+            let from_disk = GamePersistenceReader::read_game(&db).unwrap();
+            let stranded = from_disk
+                .competitions
+                .iter()
+                .flat_map(|competition| &competition.fixtures)
+                .find(|fixture| fixture.id == "stranded-1")
+                .expect("the stranded match");
+            assert_eq!(stranded.status, FixtureStatus::Scheduled);
+            assert!(stranded.result.is_none());
+            assert_eq!(statistics_in_the_file(&db, "stranded-1"), (0, 0));
+            assert_eq!(statistics_in_the_file(&db, "fix-current"), (1, 1));
+        }
+
+        run_in_the_file("DROP TRIGGER refused;");
+        let (loaded, _) = sm.load_career(&save_id).unwrap();
+
+        assert!(stranded_result(&loaded).report.is_some());
+        let db = GameDatabase::open_save(&path).unwrap();
+        let (players, clubs) = statistics_in_the_file(&db, "stranded-1");
+        assert!(players >= 22, "{players} players");
+        assert_eq!(clubs, 2);
+        assert_eq!(statistics_in_the_file(&db, "fix-current"), (1, 1));
+    }
+
     /// Given a save whose stranded match a load has played
     /// When it is loaded again
     /// Then the match ends as it did, its statistics are in the file once, and the save was not
