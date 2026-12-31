@@ -919,7 +919,14 @@ mod tests {
                 player
             },
         ];
+        let clubs: Vec<String> = teams.iter().map(|team| team.id.clone()).collect();
         let mut game = Game::new(clock, manager, teams, players, staff, vec![]);
+        game.competitions = vec![domain::league::League::new(
+            "league".to_string(),
+            "League".to_string(),
+            2032,
+            &clubs,
+        )];
 
         ofm_core::history::generate_past_world_history(
             &mut game,

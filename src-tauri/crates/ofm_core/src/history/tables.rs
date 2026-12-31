@@ -1,77 +1,87 @@
 use crate::game::Game;
+use crate::schedule::league_table_legs;
 use crate::seed::{rng_for_seed, standard_normal};
-use domain::league::{CompetitionScope, CompetitionType, StandingEntry};
+use crate::slices::teams::league_member_ids;
+use crate::world::ladder::is_ladder_table;
+use domain::league::{League, StandingEntry};
 use domain::team::TeamSeasonRecord;
 use rand::{Rng, RngExt};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-/// The key of the group of clubs that play in no domestic league.
-const RESIDUAL_GROUP_KEY: &str = "residual";
-
-/// The clubs of one domestic league, under the id its stream of randomness is keyed on.
-struct LeagueGroup {
-    key: String,
-    team_ids: Vec<String>,
+/// One league's table for one past season, best club first.
+pub(super) struct PastTable {
+    /// The competition a club's record of the season names.
+    pub(super) competition_id: String,
+    pub(super) standings: Vec<StandingEntry>,
 }
 
-/// Partition the world's teams into the leagues they actually play in, so a
-/// historical season reflects a real ~20-team league rather than treating all
-/// 440 clubs as one mega-league (which produced ~878-match seasons). Falls back
-/// to a single all-teams group for legacy single-competition worlds. A club is in one group
-/// only: a second competition over the same clubs (an Apertura and its Clausura) is not a second
-/// table, because a club has one record per season.
-fn historical_league_groups(game: &Game) -> Vec<LeagueGroup> {
-    let valid: std::collections::HashSet<&str> =
-        game.teams.iter().map(|team| team.id.as_str()).collect();
-    let mut groups: Vec<LeagueGroup> = Vec::new();
-    let mut covered: std::collections::HashSet<String> = std::collections::HashSet::new();
+/// The clubs of one domestic league, and how they meet.
+struct LeagueGroup {
+    /// The id its stream of randomness is keyed on.
+    key: String,
+    /// The competition its tables are filed under.
+    competition_id: String,
+    team_ids: Vec<String>,
+    /// How many times two clubs meet in a season.
+    legs: u8,
+}
 
-    for competition in &game.competitions {
-        if competition.kind != CompetitionType::League
-            || competition.scope != CompetitionScope::Domestic
-        {
+/// The leagues of the world's pyramids (`is_ladder_table`), the ones a career season files a club's
+/// record under. A club in none of them has no past table: a place in one would be in no league.
+///
+/// A club is in one group only. A second league over the same clubs (a Clausura after its Apertura)
+/// is not a second table, because a club has one record per season: like a career's, it is that of
+/// the half the year ends on.
+fn historical_league_groups(game: &Game) -> Vec<LeagueGroup> {
+    let clubs: HashSet<&str> = game.teams.iter().map(|team| team.id.as_str()).collect();
+    let mut placed: HashSet<&str> = HashSet::new();
+    let mut groups: Vec<LeagueGroup> = Vec::new();
+    // The league each group is filed under, in step with `groups`.
+    let mut filed_under: Vec<&League> = Vec::new();
+
+    for league in game.competitions.iter().filter(|c| is_ladder_table(c)) {
+        let roster = roster_of(league);
+        let half = filed_under
+            .iter()
+            .position(|other| roster_of(other) == roster);
+        if let Some(index) = half {
+            if last_match_day(league) > last_match_day(filed_under[index]) {
+                groups[index].competition_id = league.id.clone();
+                groups[index].legs = league_table_legs(league);
+                filed_under[index] = league;
+            }
             continue;
         }
-        let candidate_ids: Vec<&String> = if competition.participant_ids.is_empty() {
-            competition
-                .standings
-                .iter()
-                .map(|entry| &entry.team_id)
-                .collect()
-        } else {
-            competition.participant_ids.iter().collect()
-        };
-        let members: Vec<String> = candidate_ids
+        let members: Vec<&str> = league_member_ids(league)
             .into_iter()
-            .filter(|id| valid.contains(id.as_str()) && !covered.contains(*id))
-            .cloned()
+            .filter(|id| clubs.contains(id) && !placed.contains(id))
             .collect();
-        if members.len() >= 2 {
-            for id in &members {
-                covered.insert(id.clone());
-            }
-            groups.push(LeagueGroup {
-                key: competition.id.clone(),
-                team_ids: members,
-            });
+        if members.len() < 2 {
+            continue;
         }
-    }
-
-    // Teams not assigned to a domestic league still get a history entry.
-    let residual: Vec<String> = game
-        .teams
-        .iter()
-        .map(|team| team.id.clone())
-        .filter(|id| !covered.contains(id))
-        .collect();
-    if !residual.is_empty() {
+        placed.extend(&members);
         groups.push(LeagueGroup {
-            key: RESIDUAL_GROUP_KEY.to_string(),
-            team_ids: residual,
+            key: league.id.clone(),
+            competition_id: league.id.clone(),
+            team_ids: members.into_iter().map(str::to_string).collect(),
+            legs: league_table_legs(league),
         });
+        filed_under.push(league);
     }
 
     groups
+}
+
+fn roster_of(league: &League) -> HashSet<&str> {
+    league_member_ids(league).into_iter().collect()
+}
+
+fn last_match_day(league: &League) -> Option<&str> {
+    league
+        .fixtures
+        .iter()
+        .map(|fixture| fixture.date.as_str())
+        .max()
 }
 
 // The one parameter set the past is tuned with, against real leagues: over twelve to twenty
@@ -131,27 +141,54 @@ fn strengths_of(reputations: &[f64], form: &[f64]) -> Vec<f64> {
         .collect()
 }
 
-/// Plays every fixture of a double round robin among clubs of these `strengths` and returns
-/// the table, best first.
-fn play_season(team_ids: &[String], strengths: &[f64], rng: &mut impl Rng) -> Vec<StandingEntry> {
+/// Plays every fixture of a season in which clubs of these `strengths` meet `legs` times, and
+/// returns the table, best first. Each pair of legs is played home and away; in an odd one every
+/// club is at home for about half its matches.
+fn play_season(
+    team_ids: &[String],
+    strengths: &[f64],
+    legs: u8,
+    rng: &mut impl Rng,
+) -> Vec<StandingEntry> {
     let mut table: Vec<StandingEntry> = team_ids
         .iter()
         .map(|id| StandingEntry::new(id.clone()))
         .collect();
-    for home in 0..table.len() {
-        for away in 0..table.len() {
-            if home == away {
-                continue;
+    let clubs = table.len();
+    for _ in 0..legs / 2 {
+        for home in 0..clubs {
+            for away in (0..clubs).filter(|away| *away != home) {
+                play_match(&mut table, strengths, (home, away), rng);
             }
-            let edge = strengths[home] - strengths[away];
-            let home_goals = poisson(rng, HOME_GOALS * (edge / 2.0).exp());
-            let away_goals = poisson(rng, AWAY_GOALS * (-edge / 2.0).exp());
-            record_result(&mut table[home], home_goals, away_goals);
-            record_result(&mut table[away], away_goals, home_goals);
+        }
+    }
+    if legs % 2 == 1 {
+        for one in 0..clubs {
+            for other in one + 1..clubs {
+                let pairing = if (one + other).is_multiple_of(2) {
+                    (one, other)
+                } else {
+                    (other, one)
+                };
+                play_match(&mut table, strengths, pairing, rng);
+            }
         }
     }
     order_table(&mut table);
     table
+}
+
+fn play_match(
+    table: &mut [StandingEntry],
+    strengths: &[f64],
+    (home, away): (usize, usize),
+    rng: &mut impl Rng,
+) {
+    let edge = strengths[home] - strengths[away];
+    let home_goals = poisson(rng, HOME_GOALS * (edge / 2.0).exp());
+    let away_goals = poisson(rng, AWAY_GOALS * (-edge / 2.0).exp());
+    record_result(&mut table[home], home_goals, away_goals);
+    record_result(&mut table[away], away_goals, home_goals);
 }
 
 /// Best first: points, then goal difference, then goals scored, then the club's id so the order
@@ -202,21 +239,6 @@ fn advance_form(form: &mut [f64], form_sd: f64, rng: &mut impl Rng) {
     }
 }
 
-/// The competition id of each historical league group, in the order its tables are simulated:
-/// blank for the residual group, which is no competition.
-pub(super) fn historical_league_ids(game: &Game) -> Vec<String> {
-    historical_league_groups(game)
-        .into_iter()
-        .map(|group| {
-            if group.key == RESIDUAL_GROUP_KEY {
-                String::new()
-            } else {
-                group.key
-            }
-        })
-        .collect()
-}
-
 /// The tables of one league over `seasons` seasons, oldest first. Its clubs' form carries from
 /// one season to the next, and the draws come from a stream of the world's seed and the league
 /// alone: the same world has the same past, another world another.
@@ -247,79 +269,57 @@ fn simulate_league_with_form(
         .map(|_| {
             advance_form(&mut form, form_sd, &mut rng);
             let strengths = strengths_of(reputations, &form);
-            play_season(&group.team_ids, &strengths, &mut rng)
+            play_season(&group.team_ids, &strengths, group.legs, &mut rng)
         })
         .collect()
 }
 
-/// Every league's table for each of the `seasons` seasons from `first_season`: one entry per
-/// season, oldest first, holding one table per league, best club first.
-pub(super) fn simulate_past_tables(game: &Game, seasons: usize) -> Vec<Vec<Vec<StandingEntry>>> {
+/// Every league's table for each of the `seasons` seasons before the career: one entry per season,
+/// oldest first, holding one table per league.
+pub(super) fn simulate_past_tables(game: &Game, seasons: usize) -> Vec<Vec<PastTable>> {
     let reputation_of: HashMap<&str, f64> = game
         .teams
         .iter()
         .map(|team| (team.id.as_str(), f64::from(team.reputation)))
         .collect();
-    let per_league: Vec<Vec<Vec<StandingEntry>>> = historical_league_groups(game)
-        .iter()
-        .map(|group| {
-            let reputations: Vec<f64> = group
-                .team_ids
-                .iter()
-                .map(|id| reputation_of.get(id.as_str()).copied().unwrap_or(0.0))
-                .collect();
-            simulate_league_past(game.seed, group, &reputations, seasons)
-        })
-        .collect();
-    (0..seasons)
-        .map(|season| {
-            per_league
-                .iter()
-                .map(|league| league[season].clone())
-                .collect()
-        })
-        .collect()
+    let mut past: Vec<Vec<PastTable>> = (0..seasons).map(|_| Vec::new()).collect();
+    for group in historical_league_groups(game) {
+        let reputations: Vec<f64> = group
+            .team_ids
+            .iter()
+            .map(|id| reputation_of.get(id.as_str()).copied().unwrap_or(0.0))
+            .collect();
+        let tables = simulate_league_past(game.seed, &group, &reputations, seasons);
+        for (season, standings) in past.iter_mut().zip(tables) {
+            season.push(PastTable {
+                competition_id: group.competition_id.clone(),
+                standings,
+            });
+        }
+    }
+    past
 }
 
 /// Each club's place in its own league's table and its row, for the season whose tables these are.
-pub(super) fn positions_by_team(
-    tables: &[Vec<StandingEntry>],
-) -> HashMap<&str, (u32, &StandingEntry)> {
+pub(super) fn positions_by_team(tables: &[PastTable]) -> HashMap<&str, (u32, &StandingEntry)> {
     tables
+        .iter()
+        .flat_map(|table| (1..).zip(&table.standings))
+        .map(|(position, standing)| (standing.team_id.as_str(), (position, standing)))
+        .collect()
+}
+
+pub(super) fn upsert_team_history(game: &mut Game, season: u32, tables: &[PastTable]) {
+    let competition_of: HashMap<&str, &str> = tables
         .iter()
         .flat_map(|table| {
-            table.iter().enumerate().map(|(index, standing)| {
-                (standing.team_id.as_str(), ((index + 1) as u32, standing))
-            })
-        })
-        .collect()
-}
-
-/// The competition each club's table belongs to; blank for the residual table of clubs in no
-/// domestic league, which is no competition's.
-fn competitions_by_team<'a>(
-    tables: &'a [Vec<StandingEntry>],
-    league_ids: &'a [String],
-) -> HashMap<&'a str, &'a str> {
-    tables
-        .iter()
-        .zip(league_ids)
-        .flat_map(|(table, id)| {
             table
+                .standings
                 .iter()
-                .map(move |standing| (standing.team_id.as_str(), id.as_str()))
+                .map(move |standing| (standing.team_id.as_str(), table.competition_id.as_str()))
         })
-        .collect()
-}
-
-pub(super) fn upsert_team_history(
-    game: &mut Game,
-    season: u32,
-    tables: &[Vec<StandingEntry>],
-    league_ids: &[String],
-) {
+        .collect();
     let standings_by_team = positions_by_team(tables);
-    let competition_of = competitions_by_team(tables, league_ids);
 
     for team in game.teams.iter_mut() {
         let Some((league_position, standing)) = standings_by_team.get(team.id.as_str()) else {
@@ -327,7 +327,7 @@ pub(super) fn upsert_team_history(
         };
 
         team.history.retain(|record| record.season != season);
-        let record = TeamSeasonRecord {
+        team.history.push(TeamSeasonRecord {
             season,
             league_position: *league_position,
             played: standing.played,
@@ -340,18 +340,8 @@ pub(super) fn upsert_team_history(
                 .get(team.id.as_str())
                 .map(|id| id.to_string())
                 .unwrap_or_default(),
-        };
-
-        if team
-            .history
-            .last()
-            .is_none_or(|existing| existing.season < season)
-        {
-            team.history.push(record);
-        } else {
-            team.history.push(record);
-            team.history.sort_by_key(|left| left.season);
-        }
+        });
+        team.history.sort_by_key(|record| record.season);
     }
 }
 
@@ -391,7 +381,10 @@ mod tests {
         game.competitions = vec![division("league-a", 0..6), division("league-b", 6..12)];
 
         let tables = super::simulate_past_tables(&game, 1);
-        let standings: Vec<_> = tables[0].iter().flatten().collect();
+        let standings: Vec<_> = tables[0]
+            .iter()
+            .flat_map(|table| &table.standings)
+            .collect();
 
         assert_eq!(standings.len(), 12);
         // A 6-team double round robin is (6-1)*2 = 10 matches — not the
@@ -413,6 +406,7 @@ mod tests {
     fn generated_past_records_name_their_league() {
         let mut game = make_game();
         let ids: Vec<String> = game.teams.iter().map(|team| team.id.clone()).collect();
+        game.competitions.clear();
         for (league_id, clubs) in [("div-a", &ids[..2]), ("div-b", &ids[2..])] {
             game.competitions.push(League::new(
                 league_id.to_string(),
@@ -441,7 +435,9 @@ mod tests {
     fn league_of(count: usize) -> (super::LeagueGroup, Vec<f64>) {
         let group = super::LeagueGroup {
             key: "league".to_string(),
+            competition_id: "league".to_string(),
             team_ids: (0..count).map(|index| format!("club-{index:02}")).collect(),
+            legs: 2,
         };
         // What a generated division looks like: reputation falling in even steps down the table.
         let reputations = (0..count)
@@ -653,7 +649,7 @@ mod tests {
         let mut strong_goals = 0u32;
         let mut weak_goals = 0u32;
         for _ in 0..seasons {
-            let table = super::play_season(&ids, &[0.5, -0.5], &mut rng);
+            let table = super::play_season(&ids, &[0.5, -0.5], 2, &mut rng);
             strong_goals += table
                 .iter()
                 .find(|row| row.team_id == "strong")
@@ -786,6 +782,80 @@ mod tests {
             .into_iter()
             .map(|group| (group.key, group.team_ids))
             .collect()
+    }
+
+    /// Given a league of three clubs, and a fourth club in no league
+    /// When three past seasons are generated
+    /// Then the three have a record for each, and the fourth has none: a place in no league's table
+    ///      would count as a title when it came first
+    #[test]
+    fn a_club_in_no_league_has_no_past_table() {
+        let mut game = make_game();
+        game.competitions = vec![domestic_league("league", &["team-1", "team-2", "team-3"])];
+
+        generate_past_world_history(&mut game, 2032, 3);
+
+        let seasons: Vec<usize> = game.teams.iter().map(|team| team.history.len()).collect();
+        assert_eq!(seasons, vec![3, 3, 3, 0]);
+    }
+
+    /// One half of a split season over the four clubs of `make_game`, each pair meeting once, its
+    /// last match on `last_day`.
+    fn half_season(id: &str, last_day: &str) -> League {
+        let mut half = domestic_league(id, &["team-1", "team-2", "team-3", "team-4"]);
+        half.fixtures.push(domain::league::Fixture {
+            date: last_day.to_string(),
+            ..Default::default()
+        });
+        half.calendar = Some(domain::competition_calendar::CalendarMetadata {
+            league_legs: Some(1),
+            ..Default::default()
+        });
+        half
+    }
+
+    /// Given an Apertura that ends in June and a Clausura that ends in December, over the same clubs
+    ///       and each a single round robin, listed in either order
+    /// When a past season is generated
+    /// Then each club has one record, of three matches, filed under the Clausura: the half the year
+    ///      ends on, as in a career
+    #[test]
+    fn a_split_season_is_filed_under_the_half_the_year_ends_on() {
+        let apertura = || half_season("apertura", "2032-06-20");
+        let clausura = || half_season("clausura", "2032-12-20");
+        for halves in [vec![apertura(), clausura()], vec![clausura(), apertura()]] {
+            let mut game = make_game();
+            game.competitions = halves;
+
+            generate_past_world_history(&mut game, 2032, 1);
+
+            for team in &game.teams {
+                let records: Vec<(&str, u32)> = team
+                    .history
+                    .iter()
+                    .map(|record| (record.competition_id.as_str(), record.played))
+                    .collect();
+                assert_eq!(records, vec![("clausura", 3)], "{}", team.id);
+            }
+        }
+    }
+
+    /// Given five clubs that meet once, then three times
+    /// When a season is played
+    /// Then every club plays the others that many times
+    #[test]
+    fn clubs_meet_as_often_as_their_league_has_legs() {
+        use rand::SeedableRng;
+        let mut rng = rand_chacha::ChaCha12Rng::seed_from_u64(7);
+        let ids: Vec<String> = (0..5).map(|index| format!("club-{index}")).collect();
+        for legs in [1, 3] {
+            let table = super::play_season(&ids, &[0.0; 5], legs, &mut rng);
+
+            assert!(
+                table.iter().all(|row| row.played == 4 * u32::from(legs)),
+                "{legs} legs"
+            );
+        }
     }
 
     /// Given a domestic cup over every club, listed before the league they play in

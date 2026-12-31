@@ -13,7 +13,7 @@ use domain::date::Day;
 use domain::league::{League, StandingEntry};
 use managers::{prepare_seeded_managers, upsert_manager_history};
 use rivalries::update_historical_rivalries;
-use tables::{historical_league_ids, simulate_past_tables, upsert_team_history};
+use tables::{simulate_past_tables, upsert_team_history};
 
 const DEFAULT_HISTORY_LEAGUE_ID: &str = "history-league";
 
@@ -50,11 +50,17 @@ pub fn generate_past_world_history(game: &mut Game, start_year: i32, history_dep
     let original_league = game.league.clone();
 
     let past = simulate_past_tables(game, (start_year - first_season) as usize);
-    let league_ids = historical_league_ids(game);
     for (season_year, tables) in (first_season..start_year).zip(&past) {
         let season = season_year as u32;
-        let standings: Vec<StandingEntry> = tables.iter().flatten().cloned().collect();
-        upsert_team_history(game, season, tables, &league_ids);
+        // A world of clubs in no league has no season to remember.
+        if tables.is_empty() {
+            continue;
+        }
+        let standings: Vec<StandingEntry> = tables
+            .iter()
+            .flat_map(|table| table.standings.iter().cloned())
+            .collect();
+        upsert_team_history(game, season, tables);
         upsert_manager_history(game, tables, season);
         upsert_player_career(game, season, &standings);
 
@@ -90,6 +96,7 @@ mod tests {
     use crate::{clock::GameClock, game::Game};
     use domain::date::Day;
     use domain::{
+        league::League,
         manager::{Manager, ManagerCareerEntry},
         player::{CareerEntry, Player, PlayerAttributes, Position},
         staff::{Staff, StaffAttributes, StaffRole},
@@ -201,6 +208,7 @@ mod tests {
         player
     }
 
+    /// Four clubs in one league, with no manager but the user's.
     pub(super) fn make_game() -> Game {
         let clock = GameClock::at(Day::from_ymd(2032, 7, 1).unwrap().midnight());
         let manager = Manager::new(
@@ -238,7 +246,15 @@ mod tests {
             ));
         }
 
-        Game::new(clock, manager, teams, players, staff, vec![])
+        let clubs: Vec<String> = teams.iter().map(|team| team.id.clone()).collect();
+        let mut game = Game::new(clock, manager, teams, players, staff, vec![]);
+        game.competitions = vec![League::new(
+            "league".to_string(),
+            "League".to_string(),
+            2032,
+            &clubs,
+        )];
+        game
     }
 
     fn seed_later_history_entries(game: &mut Game) {

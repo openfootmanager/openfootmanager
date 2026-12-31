@@ -1,7 +1,6 @@
 use super::season_start_string;
-use super::tables::positions_by_team;
+use super::tables::{PastTable, positions_by_team};
 use crate::game::Game;
-use domain::league::StandingEntry;
 use domain::manager::ManagerCareerEntry;
 use std::collections::HashMap;
 
@@ -54,7 +53,7 @@ pub(super) fn prepare_seeded_managers(game: &mut Game, first_season: u32) {
 /// one routine every season reaches a manager's record by (`manager_records::credit_league_season`),
 /// so a generated past and a played season count alike. Every employed manager has an open spell
 /// at his club by now (`prepare_seeded_managers`), so the season lands on it.
-pub(super) fn upsert_manager_history(game: &mut Game, tables: &[Vec<StandingEntry>], season: u32) {
+pub(super) fn upsert_manager_history(game: &mut Game, tables: &[PastTable], season: u32) {
     let standings_by_team = positions_by_team(tables);
     let team_names: HashMap<&str, &str> = game
         .teams
@@ -173,6 +172,13 @@ mod tests {
         row
     }
 
+    fn table_of(standings: Vec<domain::league::StandingEntry>) -> super::PastTable {
+        super::PastTable {
+            competition_id: "league".to_string(),
+            standings,
+        }
+    }
+
     fn manager<'a>(game: &'a Game, id: &str) -> &'a Manager {
         game.managers
             .iter()
@@ -213,7 +219,7 @@ mod tests {
         }
         let before = totals(&game);
 
-        super::upsert_manager_history(&mut game, &[vec![row("team-1", 5, 2, 3)]], 2031);
+        super::upsert_manager_history(&mut game, &[table_of(vec![row("team-1", 5, 2, 3)])], 2031);
 
         let after = totals(&game);
         assert_eq!(
@@ -242,7 +248,7 @@ mod tests {
             ],
         );
 
-        super::upsert_manager_history(&mut game, &[vec![row("team-1", 5, 2, 3)]], 2031);
+        super::upsert_manager_history(&mut game, &[table_of(vec![row("team-1", 5, 2, 3)])], 2031);
 
         let manager = manager(&game, &id);
         let earlier = &manager.career_history[0];
@@ -273,7 +279,7 @@ mod tests {
             vec![row("team-1", 6, 0, 0), row("team-2", 3, 0, 3)],
             vec![row("team-2", 6, 0, 0), row("team-1", 3, 0, 3)],
         ] {
-            super::upsert_manager_history(&mut game, &[table], 2031);
+            super::upsert_manager_history(&mut game, &[table_of(table)], 2031);
         }
 
         let manager = manager(&game, &id);
