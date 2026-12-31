@@ -1,8 +1,9 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { NavigateFunction } from "react-router-dom";
 
 import { exitToMenu, saveGame } from "../../services/sessionService";
+import { useGameStore } from "../../store/gameStore";
 
 export function useCareerActions(
   isDirty: boolean,
@@ -15,22 +16,6 @@ export function useCareerActions(
   const [saveFlash, setSaveFlash] = useState(false);
   const [showExitConfirm, setShowExitConfirm] = useState(false);
   const [isExitingToMenu, setIsExitingToMenu] = useState(false);
-
-  const handleSave = useCallback(async () => {
-    setIsSaving(true);
-    setSaveError(null);
-    setSaveFlash(false);
-    try {
-      await saveGame();
-      markClean();
-      setSaveFlash(true);
-    } catch (err) {
-      console.error("Failed to save:", err);
-      setSaveError(err);
-    } finally {
-      setIsSaving(false);
-    }
-  }, [markClean]);
 
   const [showCloseConfirm, setShowCloseConfirm] = useState(false);
   const isClosingRef = useRef(false);
@@ -54,19 +39,35 @@ export function useCareerActions(
     return () => clearTimeout(timer);
   }, [saveFlash]);
 
-  const handleCloseQuit = async (save: boolean) => {
-    setShowCloseConfirm(false);
+  async function saveCareer(afterSave: "stay" | "quit") {
+    setIsSaving(true);
     setSaveError(null);
-    if (save) {
-      try {
-        await saveGame();
-        markClean();
-      } catch (err) {
-        console.error("Auto-save on close failed:", err);
-        setSaveError(err);
+    setSaveFlash(false);
+    try {
+      // Inbox edits replace the snapshot without changing its career token or revision.
+      const snapshot = useGameStore.getState().gameState;
+      await saveGame();
+      if (useGameStore.getState().gameState !== snapshot) {
+        setSaveError("dashboard.changedDuringSave");
         return;
       }
+      markClean();
+      if (afterSave === "quit") await destroyWindow();
+      else setSaveFlash(true);
+    } catch (err) {
+      setSaveError(err);
+    } finally {
+      setIsSaving(false);
     }
+  }
+
+  const handleCloseQuit = (save: boolean) => {
+    setShowCloseConfirm(false);
+    setSaveError(null);
+    return save ? saveCareer("quit") : destroyWindow();
+  };
+
+  async function destroyWindow() {
     isClosingRef.current = true;
     try {
       await getCurrentWindow().destroy();
@@ -74,7 +75,7 @@ export function useCareerActions(
       isClosingRef.current = false;
       setSaveError(err);
     }
-  };
+  }
 
   const handleExitToMenu = async () => {
     if (isExitingToMenu) {
@@ -102,7 +103,7 @@ export function useCareerActions(
   }
 
   return {
-    saveButton: { isSaving, saveFlash, onSave: handleSave },
+    saveButton: { isSaving, saveFlash, onSave: () => saveCareer("stay") },
     onExitClick,
     confirmations: {
       handleExitToMenu,

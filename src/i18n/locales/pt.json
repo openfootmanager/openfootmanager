@@ -153,6 +153,7 @@
     "saveGame": "Guardar jogo",
     "saving": "A guardar...",
     "saved": "Guardado!",
+    "changedDuringSave": "O jogo mudou enquanto estava a ser guardado. Guarda novamente para manter as últimas alterações.",
     "collapseSidebar": "Recolher barra lateral",
     "expandSidebar": "Expandir barra lateral",
     "alerts": {

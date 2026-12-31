@@ -328,6 +328,56 @@ it("cancels the Saved timer on unmount", async () => {
   expect(vi.getTimerCount()).toBe(0);
 });
 
+/** Given a manual save, when the inbox changes at the same revision, then closing still asks. */
+it("keeps an inbox change made during a manual save unsaved", async () => {
+  const save = pending<void>();
+  answers.save_game = () => save.promise;
+  await openDashboard();
+  fireEvent.click(button(i18n.t("common.save")));
+  expect(button(i18n.t("dashboard.saving"))).toBeDisabled();
+  act(() => {
+    useGameStore.getState().setMessages([
+      {
+        id: "offer",
+        subject: "Offer",
+        body: "Offer accepted",
+        sender: "Director",
+        sender_role: "Director",
+        date: "2026-07-10",
+        read: true,
+        category: "Transfer",
+        priority: "Normal",
+        actions: [],
+        context: { team_id: "team-1", player_id: null, fixture_id: null, match_result: null },
+      },
+    ]);
+  });
+  await act(async () => save.resolve());
+  expect(useGameStore.getState().isDirty).toBe(true);
+  expect(button(i18n.t("common.save"))).toBeEnabled();
+  expect(screen.getByRole("alert")).toHaveTextContent("Save again");
+  expect(await requestClose()).toHaveBeenCalledOnce();
+  expect(screen.getByRole("dialog", { name: i18n.t("closeConfirm.title") })).toBeVisible();
+});
+
+/** Given Save and Quit, when a newer game arrives, then the window stays open for another save. */
+it("stops Save and Quit if the game changes during the save", async () => {
+  const save = pending<void>();
+  answers.save_game = () => save.promise;
+  await openDashboard();
+  expect(await requestClose()).toHaveBeenCalledOnce();
+  fireEvent.click(button(i18n.t("closeConfirm.saveQuit")));
+  expect(invoke).toHaveBeenCalledWith("save_game", { careerToken: 17 });
+  game = { ...game, revision: 1 };
+  await refresh();
+  await act(async () => save.resolve());
+  expect(destroy).not.toHaveBeenCalled();
+  expect(useGameStore.getState().isDirty).toBe(true);
+  expect(screen.getByRole("alert")).toHaveTextContent("Save again");
+  expect(await requestClose()).toHaveBeenCalledOnce();
+  expect(button(i18n.t("closeConfirm.saveQuit"))).toBeVisible();
+});
+
 /** Given a disk error, when Save fails, then the reason stays visible and closing still asks. */
 it("keeps a failed manual save dirty and asks before closing", async () => {
   answers.save_game = () => Promise.reject(new Error("disk unavailable"));

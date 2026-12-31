@@ -153,6 +153,7 @@
     "saveGame": "Salva partita",
     "saving": "Salvataggio...",
     "saved": "Salvato!",
+    "changedDuringSave": "La partita è cambiata durante il salvataggio. Salva di nuovo per conservare le ultime modifiche.",
     "collapseSidebar": "Comprimi barra laterale",
     "expandSidebar": "Espandi barra laterale",
     "alerts": {

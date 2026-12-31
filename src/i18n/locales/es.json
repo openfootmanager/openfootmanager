@@ -153,6 +153,7 @@
     "saveGame": "Guardar partida",
     "saving": "Guardando...",
     "saved": "¡Guardado!",
+    "changedDuringSave": "La partida cambió mientras se guardaba. Vuelve a guardarla para conservar los últimos cambios.",
     "collapseSidebar": "Contraer barra lateral",
     "expandSidebar": "Expandir barra lateral",
     "alerts": {

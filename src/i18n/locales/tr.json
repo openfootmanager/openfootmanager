@@ -153,6 +153,7 @@
     "saveGame": "Oyunu kaydet",
     "saving": "Kaydediliyor...",
     "saved": "Kaydedildi!",
+    "changedDuringSave": "Kayıt sırasında oyun değişti. Son değişiklikleri kaybetmemek için tekrar kaydedin.",
     "collapseSidebar": "Yan menüyü daralt",
     "expandSidebar": "Yan menüyü genişlet",
     "alerts": {
