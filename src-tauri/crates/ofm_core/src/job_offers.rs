@@ -73,6 +73,24 @@ pub fn is_job_offer_id(message_id: &str) -> bool {
     message_id.starts_with("job_offer_")
 }
 
+/// Whether `message` is a job offer the manager has still to answer.
+pub fn is_open_job_offer(message: &InboxMessage) -> bool {
+    is_job_offer_id(&message.id) && message.actions.iter().any(|action| !action.resolved)
+}
+
+/// Whether the job at `team_id` is open to the manager today: its club has made an offer that is
+/// still to be answered, or would consider an application. An offer stands whatever the club's
+/// reputation; whether the club still has the vacancy is the appointment's own check.
+pub(crate) fn job_is_open_to_the_manager(game: &Game, team_id: &str) -> bool {
+    let today = game.clock.today().to_iso();
+    let offered = game.messages.iter().any(|message| {
+        is_open_job_offer(message)
+            && message.context.team_id.as_deref() == Some(team_id)
+            && crate::slices::inbox::message_is_visible(&message.date, &today)
+    });
+    offered || application_refusal(game, team_id).is_none()
+}
+
 pub(crate) fn expire_outstanding_job_offers_for_team(game: &mut Game, team_id: &str) {
     let team_name = game
         .teams
@@ -429,37 +447,44 @@ pub fn get_available_jobs(game: &Game) -> Vec<JobOpportunity> {
     jobs
 }
 
+/// Why an application to `team_id` is refused before anyone considers it, or `None` when only
+/// chance decides it.
+fn application_refusal(game: &Game, team_id: &str) -> Option<JobApplicationResult> {
+    if game.manager.team_id.as_deref() == Some(team_id) {
+        return Some(JobApplicationResult::SameTeam);
+    }
+    let Some(team) = game
+        .teams
+        .iter()
+        .find(|team| team.id == team_id && team.manager_id.is_none())
+    else {
+        return Some(JobApplicationResult::InvalidTeam);
+    };
+    let current_team = game
+        .manager
+        .team_id
+        .as_deref()
+        .and_then(|id| game.teams.iter().find(|team| team.id == id));
+    current_team
+        .is_some_and(|current| !is_better_club(current.reputation, team.reputation))
+        .then_some(JobApplicationResult::NotBetterClub)
+}
+
 /// Active application by the manager for a specific team's job. Works for both
 /// unemployed managers (any team within the rep gap) and employed managers
 /// (only "better" clubs per `is_better_club`, hire path goes through
 /// `switch_manager_team`).
 pub fn apply_for_job(game: &mut Game, team_id: &str) -> JobApplicationResult {
-    if game.manager.team_id.as_deref() == Some(team_id) {
-        return JobApplicationResult::SameTeam;
+    if let Some(refusal) = application_refusal(game, team_id) {
+        return refusal;
     }
-
-    let team = match game.teams.iter().find(|t| t.id == team_id) {
-        Some(t) if t.manager_id.is_none() => t,
-        None => return JobApplicationResult::InvalidTeam,
-        Some(_) => return JobApplicationResult::InvalidTeam,
+    let Some(team) = game.teams.iter().find(|team| team.id == team_id) else {
+        return JobApplicationResult::InvalidTeam;
     };
 
     let team_rep = team.reputation;
     let mgr_rep = game.manager.reputation;
     let team_name = team.name.clone();
-
-    let current_team = game.manager.team_id.as_ref().and_then(|id| {
-        game.teams
-            .iter()
-            .find(|t| &t.id == id)
-            .map(|t| (t.id.clone(), t.reputation))
-    });
-
-    if let Some((_, cur_rep)) = &current_team
-        && !is_better_club(*cur_rep, team_rep)
-    {
-        return JobApplicationResult::NotBetterClub;
-    }
 
     let gap = team_rep.saturating_sub(mgr_rep);
 

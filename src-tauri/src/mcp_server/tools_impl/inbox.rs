@@ -46,15 +46,16 @@ fn inbox_for_state(
 /// screen shows it above the reply. Worked out once for a club that wrote more than once.
 fn add_board_previews(game: &Game, inbox: &mut InboxMessages) {
     let mut by_club: HashMap<&str, Option<BoardPreview>> = HashMap::new();
-    let open_offers = inbox.messages.iter_mut().filter(|message| {
-        ofm_core::job_offers::is_job_offer_id(&message.id)
-            && message.actions.iter().any(|action| !action.resolved)
-    });
-    for offer in open_offers {
+    let offers = inbox
+        .messages
+        .iter_mut()
+        .filter(|message| ofm_core::job_offers::is_job_offer_id(&message.id));
+    for offer in offers {
         let club = game
             .messages
             .iter()
             .find(|message| message.id == offer.id)
+            .filter(|message| ofm_core::job_offers::is_open_job_offer(message))
             .and_then(|message| message.context.team_id.as_deref());
         let Some(club) = club else {
             continue;

@@ -37,8 +37,12 @@ pub struct BoardPreview {
 
 /// What the board of `team_id` would ask if the user took the job there today, by accepting its
 /// offer or by applying. `None` when the job cannot be taken (no such club, one with a manager, the
-/// user's own), or its board would set no mandate.
+/// user's own, or one that made no offer and would turn an application down unread), or its board
+/// would set no mandate.
 pub fn job_board_preview(mut copy: Game, team_id: &str) -> Option<BoardPreview> {
+    if !crate::job_offers::job_is_open_to_the_manager(&copy, team_id) {
+        return None;
+    }
     let today = copy.clock.current_date.format("%Y-%m-%d").to_string();
     crate::job_offers::appoint_manager(&mut copy, team_id, &today).ok()?;
     asked_of_the_user(&copy)
@@ -93,7 +97,8 @@ mod tests {
 
     const OFFER: &str = "job_offer_b_2026-09-01";
 
-    /// The user at club "user", which plays in no league, on 1 September 2026. Clubs "a" to "f"
+    /// The user at club "user", which plays in no league, on 1 September 2026. It is smaller than
+    /// every other, so any of them would consider the user's application. Clubs "a" to "f"
     /// have no manager and a rated squad each, and their boards have set their mandates for a
     /// league that starts on 12 September; "b" has offered the user its job. "unrated" plays in
     /// that league too, with no players.
@@ -115,6 +120,7 @@ mod tests {
             .flat_map(|(club, rating)| natural_eleven(&format!("{club}-p"), club, *rating))
             .collect();
         let mut game = game_with_user_at_user(teams, players);
+        game.teams[0].reputation = 400;
         let ids: Vec<String> = ["a", "b", "c", "d", "e", "f", "unrated"]
             .map(String::from)
             .to_vec();
@@ -291,6 +297,55 @@ mod tests {
         for club in ["a", "user", "nowhere"] {
             assert_eq!(job_board_preview(game.clone(), club), None, "{club}");
         }
+    }
+
+    /// That game with the user's own club bigger than any other, so none would consider the user's
+    /// application.
+    fn at_a_bigger_club() -> Game {
+        let mut game = offered_the_job_at_b();
+        game.teams[0].reputation = 900;
+        game
+    }
+
+    /// Given a user at a bigger club than "b", which has made no offer
+    /// When the user reads what its board would ask
+    /// Then there is nothing to show: "b" would turn the application down unread
+    #[test]
+    fn a_smaller_club_that_made_no_offer_shows_nothing() {
+        let mut game = at_a_bigger_club();
+        game.messages.clear();
+
+        assert_eq!(job_board_preview(game, "b"), None);
+    }
+
+    /// Given a user at a bigger club than "b", with an offer from "b" still to be answered
+    /// When the user reads what its board would ask
+    /// Then it is shown: the offer can be accepted
+    #[test]
+    fn a_smaller_club_with_an_open_offer_shows_what_its_board_would_ask() {
+        assert!(job_board_preview(at_a_bigger_club(), "b").is_some());
+    }
+
+    /// Given a user at a bigger club than "b", who has declined its offer
+    /// When the user reads what its board would ask
+    /// Then there is nothing to show
+    #[test]
+    fn a_smaller_club_whose_offer_was_declined_shows_nothing() {
+        let mut game = at_a_bigger_club();
+        apply_job_offer_response(&mut game, OFFER, "respond", "decline");
+
+        assert_eq!(job_board_preview(game, "b"), None);
+    }
+
+    /// Given a user at a smaller club than "b", which has made no offer
+    /// When the user reads what its board would ask
+    /// Then it is shown: "b" would consider the application
+    #[test]
+    fn a_bigger_club_without_an_offer_shows_what_its_board_would_ask() {
+        let mut game = offered_the_job_at_b();
+        game.messages.clear();
+
+        assert!(job_board_preview(game, "b").is_some());
     }
 
     /// A world built on 1 July 2032 whose boards have set their mandates, with no career begun: an
