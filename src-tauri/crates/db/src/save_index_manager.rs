@@ -128,6 +128,8 @@ impl SaveIndexManager {
     /// A listing can find files an older build forgot when it wrote the index.
     /// Ordinary saves never scan for these or wait for the import lock.
     pub fn retry_unread(&mut self) -> Result<(), String> {
+        // What an earlier listing could read says nothing of this one.
+        self.uncompared.clear();
         // A comparison depends on an entry another window may have removed.
         if !self.index_needs_rebuild
             && self.index.has_other_copies()
@@ -173,24 +175,20 @@ impl SaveIndexManager {
         let (saves_dir, scratch) = (self.saves_dir.clone(), self.scratch);
         // Trying them again is optional: while the index stays loaded, its careers are listed even
         // when the retry cannot take the lock or write (#1640).
-        let mut uncompared = None;
+        let mut uncompared = Vec::new();
         let result = self.update_with_checks(|index, loadable| {
             let added = index.queue_unlisted(&saves_dir, names);
             let changed = check_unread_files_again(index, &saves_dir, scratch, loadable);
             // A pending file with a loadability verdict was read. Only the comparison failed.
-            uncompared = Some(
-                index
-                    .unread_files
-                    .iter()
-                    .filter(|name| loadable.contains_key(*name))
-                    .cloned()
-                    .collect(),
-            );
+            uncompared = index
+                .unread_files
+                .iter()
+                .filter(|name| loadable.contains_key(*name))
+                .cloned()
+                .collect();
             changed || added
         });
-        if let Some(files) = uncompared {
-            self.uncompared = files;
-        }
+        self.uncompared = uncompared;
         match result {
             Ok(IndexUpdate::Busy) => log::info!(
                 "[save_index] a copy from the other build holds the saves; unread saves are tried \
@@ -974,6 +972,26 @@ mod tests {
         std::fs::write(index, serde_json::to_vec(&disk).unwrap()).unwrap();
         assert_eq!(checks_on_listing(dir.path()), 1);
         assert_eq!(checks_on_listing(dir.path()), 0);
+    }
+
+    /// Given a comparison made by a build with another save format but the same schema,
+    /// when this build lists the unchanged files, then it compares them once for itself.
+    #[test]
+    fn a_save_format_change_reopens_the_comparison() {
+        let supported = crate::repositories::meta_repo::CURRENT_SAVE_FORMAT_VERSION;
+        for other_build in [supported - 1, supported + 1] {
+            let (dir, _career) = career_with_backup();
+            assert_eq!(checks_on_listing(dir.path()), 2);
+            let index = dir.path().join("save_index.json");
+            let mut disk: serde_json::Value =
+                serde_json::from_slice(&std::fs::read(&index).unwrap()).unwrap();
+            let format = &mut disk["checked_files"]["backup.db"][1]["OtherCopy"]["save_format"];
+            assert_eq!(*format, serde_json::json!(supported));
+            *format = serde_json::json!(other_build);
+            std::fs::write(index, serde_json::to_vec(&disk).unwrap()).unwrap();
+            assert_eq!(checks_on_listing(dir.path()), 2, "format {other_build}");
+            assert_eq!(checks_on_listing(dir.path()), 0, "format {other_build}");
+        }
     }
 
     /// Given a listed career now beyond this build's schema, when it has a playable
@@ -1879,6 +1897,28 @@ mod tests {
         assert_eq!(
             index_on_disk(dir.path()).saves[0].db_filename,
             "alpha-copy.db"
+        );
+    }
+
+    /// Given a copy read but not compared, when a copy from the other build holds the saves at
+    /// the next listing, then the file is unread again: this listing could not read it.
+    #[test]
+    fn a_busy_listing_forgets_what_the_last_one_could_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = unread_alpha_copy(dir.path());
+        block_reading(&dir.path().join("alpha.db"));
+        manager.retry_unread().unwrap();
+        assert_eq!(manager.uncompared_files(), ["alpha-copy.db"]);
+        let lock = dir.path().join("import.lock");
+        manager.guard_writes_with(lock.clone());
+        let _held = try_lock_import(&lock).unwrap().unwrap();
+
+        manager.retry_unread().unwrap();
+
+        assert!(manager.uncompared_files().is_empty());
+        assert_eq!(
+            manager.unread_files(),
+            ["alpha-copy.db", "charlie.db", "delta.db"]
         );
     }
 

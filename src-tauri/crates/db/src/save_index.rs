@@ -11,7 +11,7 @@ use ofm_core::game::Game;
 use crate::game_database::GameDatabase;
 use crate::game_persistence::GamePersistenceReader;
 use crate::migrations::MIGRATION_COUNT;
-use crate::repositories::meta_repo;
+use crate::repositories::meta_repo::{self, CURRENT_SAVE_FORMAT_VERSION};
 
 /// A single entry in the save index, representing one save session.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -93,6 +93,9 @@ pub(crate) enum Verdict {
         listed_stamp: FileStamp,
         #[serde(default)]
         schema: usize,
+        // Which copy loads can change with the format alone.
+        #[serde(default)]
+        save_format: u32,
     },
     // The player deleted the listed career. Leave their own unchanged backups alone.
     DeletedCopy,
@@ -174,8 +177,10 @@ impl SaveIndex {
                 listed,
                 listed_stamp,
                 schema,
+                save_format,
             } => {
                 *schema == MIGRATION_COUNT
+                    && *save_format == CURRENT_SAVE_FORMAT_VERSION
                     && self
                         .find(id)
                         .is_some_and(|entry| entry.db_filename == *listed)
@@ -295,6 +300,7 @@ impl SaveIndex {
                     listed: listed.clone(),
                     listed_stamp: *listed_stamp,
                     schema: MIGRATION_COUNT,
+                    save_format: CURRENT_SAVE_FORMAT_VERSION,
                 };
                 self.checked_files.insert(name.clone(), (*stamp, verdict));
             }
