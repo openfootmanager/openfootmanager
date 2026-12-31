@@ -335,7 +335,8 @@ where
 /// Makes the loan reports due on the day that has just arrived and ends the loans whose last day it
 /// is, so every screen and match of the day has the player at his own club, and a report counts
 /// only the football before today. After the season context, which says whether the window is open
-/// for a buy option. Loading a career calls it too, for a save from before loans ended on arrival.
+/// for a buy option. Loading a career calls it too, for a save from before loans ended on arrival,
+/// and so does opening one, for a loan the world file still has running.
 /// Calling it again the same day changes nothing.
 pub fn settle_the_new_days_loans(game: &mut Game) {
     transfers::process_loan_development_reports(game);

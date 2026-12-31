@@ -20,6 +20,7 @@ use crate::contracts::{
 use crate::game::Game;
 use crate::player_identity::{rate_unrated_players, upgrade_game_player_identities};
 use crate::turn::missed_days::{Mode, Progress};
+use crate::turn::settle_the_new_days_loans;
 use crate::world::{
     ensure_multi_competition_foundations, rebuild_competitions_for_management_date,
     resolve_simulation_scope, team_season_anchor,
@@ -148,7 +149,10 @@ pub struct CareerScope {
 /// 6. the player takes the club ([`take_charge_of_club`]);
 /// 7. player positions are made granular, so they are right now rather than after
 ///    the first save and reload, players without a rating get theirs, and an author's prices are
-///    then noted against what the players are worth ([`settle_opening_values`]).
+///    then noted against what the players are worth ([`settle_opening_values`]);
+/// 8. the loans that end on the opening day end, and the loan reports due on it are made
+///    ([`settle_the_new_days_loans`]): no day has arrived to do it. After the ratings, which a buy
+///    option and the player's eleven go by, and before the board looks at the squad.
 ///
 /// `game` is changed in place; on an error after step 1 it may be partly changed,
 /// so callers pass a copy and keep the original until this returns `Ok`.
@@ -235,6 +239,7 @@ fn begin_career_spending_missed_days(
     );
 
     settle_opening_values(game);
+    settle_the_new_days_loans(game);
     // The career's opening is the board's: a game put together from a world without the world
     // build's last steps (the season harness's) has no forecast or mandate yet, and an edition
     // already under way would otherwise never get one. After a world build this issues only the
@@ -255,6 +260,7 @@ pub fn resume_career(game: &mut Game, stats_state: StatsState) -> StatsState {
     let stats_state = play_missed_days(game, stats_state, Mode::MatchesOnly, &mut |_| {});
     settle_opening_values(game);
     crate::season_context::refresh_game_context(game);
+    settle_the_new_days_loans(game);
     crate::transfers::seed_opening_ai_loan_market(game);
     stats_state
 }

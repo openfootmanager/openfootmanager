@@ -1248,24 +1248,26 @@ pub fn process_loan_development_reports(game: &mut Game) {
         record_loan_development_report(game, &player_id, false);
     }
 }
-/// Ends every loan that is due. The user's saved eleven keeps its slots: one held by a borrowed
-/// player who leaves goes to the player the match-day side fields there.
-pub fn process_loan_returns(game: &mut Game) {
+/// The players whose loan ends today or should have ended before.
+fn players_with_a_loan_due(game: &Game) -> Vec<String> {
     let current_date = game.clock.today();
-    let returning_player_ids: Vec<String> = game
-        .players
+    game.players
         .iter()
         .filter_map(|player| {
             let loan = player.active_loan.as_ref()?;
             let end_date = Day::parse_lenient(&loan.end_date)?;
-
-            if end_date <= current_date {
-                Some(player.id.clone())
-            } else {
-                None
-            }
+            (end_date <= current_date).then(|| player.id.clone())
         })
-        .collect();
+        .collect()
+}
+
+/// Ends every loan that is due. The user's saved eleven keeps its slots: one held by a borrowed
+/// player who leaves goes to the player the match-day side fields there.
+pub fn process_loan_returns(game: &mut Game) {
+    let returning_player_ids = players_with_a_loan_due(game);
+    if returning_player_ids.is_empty() {
+        return;
+    }
 
     let users_eleven = game
         .teams
