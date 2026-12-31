@@ -6,9 +6,8 @@ use ofm_core::generator::scaffold::{
 };
 use ofm_core::generator::{
     entity_template, export_directory_to_ofm, is_valid_package_id, load_world_package,
-    load_world_package_from_ofm, new_package_meta, package_warnings,
-    read_package_manifest_from_ofm, scaffold_package, slugify, stack_check, stack_checked_warnings,
-    EntityKind as CoreEntityKind,
+    load_world_package_from_ofm, new_package_meta, read_package_manifest_from_ofm,
+    scaffold_package, slugify, stack_check, EntityKind as CoreEntityKind,
 };
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -680,16 +679,9 @@ fn cmd_validate(path: &Path, bases: &[PathBuf]) -> i32 {
     let ofm_core::generator::StackCheck {
         package: pkg,
         errors,
-        merged,
+        warnings,
+        ..
     } = stack_check(path, bases);
-
-    // Once the merge ran the references were checked, so "not checked here" would be false. When it
-    // did not (no base, or one that could not be read), they were not.
-    let warnings = if merged {
-        stack_checked_warnings(&pkg)
-    } else {
-        package_warnings(&pkg)
-    };
     let code = if errors.is_empty() {
         println!(
             "{} Valid — {} teams, {} players, {} competitions, {} countries, {} confederations",
@@ -932,6 +924,7 @@ fn cmd_info(file: &Path) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ofm_core::generator::package_warnings;
     use ofm_core::generator::schema_field_paths;
     use std::collections::BTreeSet;
 

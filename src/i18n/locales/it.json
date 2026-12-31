@@ -11,6 +11,8 @@
     "noSaves": "Nessun salvataggio trovato.",
     "loadingSaves": "Caricamento salvataggi...",
     "deleteConfirm": "Eliminare <strong>{{name}}</strong>?",
+    "deleteKeptToo": "Vengono eliminate anche le sue copie conservate prima di un aggiornamento ({{size}}).",
+    "deleteKeptTooUnknown": "Se ne esistono copie conservate prima di un aggiornamento, vengono eliminate anche quelle.",
     "delete": "Elimina",
     "cancel": "Annulla",
     "manager": "Allenatore: {{name}}",
@@ -256,9 +258,6 @@
     "viewAll": "Vedi tutto",
     "noMessages": "Nessun messaggio recente.",
     "unreadMessages": "{{count}} messaggio/i non letto/i",
-    "playerMomentum": "Momento giocatori",
-    "inForm": "In forma",
-    "lowMorale": "Morale basso",
     "winningStreak": "Serie di vittorie!",
     "losingStreak": "Serie negativa",
     "unbeatenRun": "Serie positiva",
@@ -380,23 +379,23 @@
       "done": "completato"
     },
     "back": "Torna alla generazione del mondo",
-    "simulation": "Simulazione",
+    "simulation": "Cosa segui",
     "manageNone": "Allena",
     "scope": {
-      "title": "Cosa simula il mondo",
-      "subtitle": "Scegli quali regioni e competizioni il gioco simula per intero. Più ce ne sono, più ogni giorno richiede tempo.",
+      "title": "Cosa segui",
+      "subtitle": "Scegli quali regioni e competizioni segui. Tutte le partite del mondo si giocano comunque; vedi calendari, classifiche e notizie di quelle che segui.",
       "sectionStart": "1 · Da dove parti",
-      "sectionRegions": "2 · Regioni simulate",
+      "sectionRegions": "2 · Regioni che segui",
       "sectionCompetitions": "3 · Competizioni",
       "regionMeta": "{{countries}} · {{clubs}} club",
-      "simulate": "Simula {{name}}",
+      "simulate": "Segui {{name}}",
       "needs": "Richiede {{regions}}",
       "add": "Aggiungi {{regions}}",
       "groupCount": "{{on}} di {{total}}",
-      "groupSimulated": "{{on}} di {{total}} simulate",
+      "groupSimulated": "{{on}} di {{total}} seguite",
       "needOne": "Attiva almeno una competizione.",
-      "summary": "{{regions}} regioni · {{competitions}} competizioni simulate",
-      "clubs": "{{clubs}} club nelle regioni simulate",
+      "summary": "Regioni: {{regions}} · Competizioni seguite: {{competitions}}",
+      "clubs": "{{clubs}} club nelle regioni che segui",
       "apply": "Applica"
     },
     "rail": {
@@ -454,7 +453,6 @@
     "competitions": "Competizioni",
     "keyPlayers": "Giocatori chiave",
     "activeCompetitions": "Competizioni attive",
-    "clubCompetitionsAlwaysSimulated": "Le competizioni del tuo club vengono sempre simulate, anche se disattivi altre regioni o tornei.",
     "selectClubPrompt": "Seleziona un club per vedere rosa e competizioni.",
     "playersCount": "{{count}} giocatori",
     "regionLabels": {
@@ -1051,7 +1049,6 @@
     "responsibilities": "Responsabilità",
     "noSpecialRoles": "Nessun ruolo speciale",
     "moraleLevels": {
-      "superb": "Superbo",
       "veryGood": "Molto buono",
       "good": "Buono",
       "okay": "Discreto",
@@ -1078,11 +1075,12 @@
     "todayIs": "Oggi è <strong>{{day}}</strong> — {{type}}.",
     "aTrainingDay": "un giorno di allenamento",
     "aRestDay": "un giorno di riposo",
-    "currentlyTraining": "Attualmente in allenamento: <strong>{{attrs}}</strong> con intensità <strong>{{intensity}}</strong>.",
+    "currentlyTraining": "Piano della squadra: <strong>{{attrs}}</strong> a intensità <strong>{{intensity}}</strong>.",
     "goalkeepersLabel": "Portieri",
-    "recoveryNote": "I giocatori si concentreranno su riposo e recupero della condizione in tutti i giorni.",
+    "recoveryNote": "Le sedute di recupero migliorano la condizione senza affaticare i giocatori.",
     "effectiveFocus": "Focus",
-    "trainingAppliedNote": "L'allenamento viene applicato nei giorni previsti quando avanzi il tempo. I giorni di riposo garantiscono recupero completo.",
+    "reserveSessions": "Con intensità Media o Alta, chi è fuori dall’undici previsto e ha più dell’85% di condizione può allenarsi a intensità Alta, anche alla vigilia di una partita. Cresce più in fretta ma si stanca di più. Con Bassa, le sedute sono leggere per tutti.",
+    "trainingAppliedNote": "Quando avanzi nel tempo, la squadra segue il programma tranne nei giorni di partita. I giorni di riposo favoriscono il recupero.",
     "criticalCondition": "{{count}} giocatore/i in condizioni critiche (<25%)",
     "exhaustedPlayers": "{{count}} giocatore/i esausto/i (<40%)",
     "staffAlert": "Allerta staff",
@@ -1124,7 +1122,7 @@
       },
       "Recovery": {
         "label": "Recupero",
-        "desc": "Giorno di riposo — recupero massimo"
+        "desc": "Recupera la condizione senza migliorare gli attributi"
       }
     },
     "intensities": {
@@ -2183,10 +2181,18 @@
     "export": "Esporta",
     "exportedTo": "Esportato in: {{path}}",
     "clearSaves": "Cancella tutti i salvataggi",
-    "clearSavesDesc": "Elimina definitivamente tutte le partite salvate",
-    "clearSavesDuringCareerDesc": "Elimina definitivamente tutte le partite salvate tranne la carriera in corso",
+    "clearSavesDesc": "Elimina definitivamente tutte le partite salvate, con le loro copie conservate prima di un aggiornamento",
+    "clearSavesDuringCareerDesc": "Elimina definitivamente tutte le partite salvate tranne la carriera in corso, con le loro copie conservate prima di un aggiornamento",
     "clear": "Cancella",
     "savesCleared": "Salvataggi cancellati!",
+    "clearFailedNames": "Impossibile eliminare {{names}}.",
+    "clearedListOutdated": "I salvataggi sono stati eliminati. Potrebbero comparire in «{{loadGame}}» finché non elimini di nuovo tutti i salvataggi.",
+    "deletedStillListed": "I salvataggi eliminati potrebbero comparire in «{{loadGame}}» finché non elimini di nuovo tutti i salvataggi.",
+    "unreadFilesLeft": {
+      "one": "Al momento non è stato possibile leggere {{files}} file di salvataggio. È ancora nella cartella dei salvataggi. Apri «{{loadGame}}» per riprovare.",
+      "few": "Al momento non è stato possibile leggere {{files}} file di salvataggio. Sono ancora nella cartella dei salvataggi. Apri «{{loadGame}}» per riprovare.",
+      "other": "Al momento non è stato possibile leggere {{files}} file di salvataggio. Sono ancora nella cartella dei salvataggi. Apri «{{loadGame}}» per riprovare."
+    },
     "about": "Informazioni",
     "matchModes": {
       "live": "Vai in campo",
@@ -3047,10 +3053,11 @@
       "unknownTacticsValue": "Impostazione tattica sconosciuta",
       "competitionNotFound": "Competizione non trovata",
       "liveMatch": {
-        "inProgress": "È in corso una partita. Terminala prima di salvare, far avanzare il tempo o iniziarne un’altra.",
+        "inProgress": "Termina prima la partita in corso.",
         "noLeague": "Non ci sono dati di campionato disponibili per questa partita.",
         "fixtureNotFound": "Impossibile trovare la partita selezionata.",
         "fixtureNotScheduled": "Questa partita non è più in programma e non può essere giocata.",
+        "fixtureNotToday": "Questa partita non è in programma oggi.",
         "emptySquad": "Una delle squadre non ha giocatori disponibili, quindi la partita non può essere giocata.",
         "maxSubstitutionsReached": "Raggiunto il numero massimo di sostituzioni",
         "preMatchSwapTooLate": "Gli scambi pre-partita sono consentiti solo prima del calcio d'inizio",
@@ -3058,6 +3065,7 @@
         "noSubstitutionsForShootout": "Nessuna sostituzione dopo i tempi supplementari: i rigori li calciano i giocatori in campo al fischio finale.",
         "shootoutOrderNotNow": "L'ordine dei rigoristi si può decidere solo dopo i supplementari, prima del primo tiro.",
         "shootoutOrderNotYourSide": "Puoi decidere solo l'ordine dei rigoristi della tua squadra.",
+        "notYourMatch": "Oggi il tuo club gioca un’altra partita.",
         "notYourSide": "Puoi dare ordini solo alla tua squadra.",
         "shootoutOrderNotEligible": "L'ordine dei rigoristi deve includere una sola volta ciascuno dei tuoi giocatori disponibili.",
         "playerNotOnPitch": "Il giocatore non è in campo",
@@ -3152,6 +3160,7 @@
         "tooFewParticipants": "Sono richiesti almeno due partecipanti.",
         "unknownTeam": "Squadra sconosciuta \"{{team}}\".",
         "duplicateTeam": "La squadra \"{{team}}\" è elencata più di una volta.",
+        "overlappingFeeders": "Il club «{{team}}» è iscritto sia a «{{first}}» che a «{{second}}». I campionati che mandano club nella stessa divisione devono avere esattamente gli stessi club o nessun club in comune.",
         "selectorMissingCountry": "Questo selettore richiede un paese.",
         "selectorCountTooSmall": "Questo selettore richiede un numero di almeno 2.",
         "selectorMissingRegion": "Questo selettore richiede una regione.",
@@ -3170,6 +3179,12 @@
         "incompatibleVersion": "Questo salvataggio è stato creato con una versione più recente del gioco (salvataggio v{{saveVersion}}; questa versione supporta fino alla v{{supported}}). Aggiorna il gioco per caricarlo.",
         "incompatibleLayout": "I dati di questo salvataggio non corrispondono alla versione dichiarata, quindi non può essere caricato in sicurezza. Il file non è stato modificato.",
         "diskFull": "Non c'è abbastanza spazio su disco per aggiornare questo salvataggio a questa versione del gioco. Il salvataggio non è stato modificato. Libera spazio e caricalo di nuovo.",
+        "diskFullCopyKept": "Non c'è abbastanza spazio su disco per aggiornare questo salvataggio a questa versione del gioco. Il salvataggio non è stato modificato e ne è stata conservata una copia. Libera spazio e caricalo di nuovo.",
+        "upgradeFailedCopyKept": "Non è stato possibile aggiornare questo salvataggio a questa versione del gioco. Il salvataggio non è stato modificato e ne è stata conservata una copia. Puoi continuare a giocarlo nella versione che l'ha creato.",
+        "notLoadedAfterUpgrade": "Non è stato possibile caricare questo salvataggio durante l'aggiornamento a questa versione del gioco. Ne è stata conservata una copia di prima dell'aggiornamento. Se il disco è quasi pieno, libera spazio e caricalo di nuovo.",
+        "noRoomForCopy": "Non c'è abbastanza spazio su disco per conservare una copia di questo salvataggio prima di aggiornarlo a questa versione del gioco, quindi non è stato né aggiornato né modificato. Libera circa {{megabytes}} MB e caricalo di nuovo.",
+        "copyNotKept": "Non è stato possibile fare una copia di questo salvataggio prima di aggiornarlo a questa versione del gioco, quindi non è stato né aggiornato né modificato. Controlla che il gioco possa scrivere nella cartella dei salvataggi e che il disco funzioni, poi caricalo di nuovo.",
+        "inUse": "Un'altra finestra o un altro programma sta usando questo salvataggio, quindi non è stato aggiornato a questa versione del gioco. Chiudi l'altro e caricalo di nuovo.",
         "missingData": "A questo salvataggio mancano dati necessari e non può essere caricato.",
         "invalidWorld": "I dati del mondo o della mod di questo salvataggio non sono validi e non possono essere caricati.",
         "unknown": "Impossibile caricare questo salvataggio a causa di un errore imprevisto."
@@ -3199,7 +3214,7 @@
         "unreadable": "Questo file non è un salvataggio che il gioco possa leggere.",
         "developmentBuild": "La struttura di questo salvataggio non corrisponde a nessuna versione che questa conosca, quindi potrebbe provenire da una versione di sviluppo o essere danneggiato. Non può essere copiato in sicurezza ed è stato lasciato dov'è.",
         "legacyFormat": "Questo salvataggio usa un vecchio formato pre-release che questa versione non sa leggere, quindi non può essere copiato. È stato lasciato dov'è.",
-        "busy": "Un'altra finestra di questa versione sta già copiando queste carriere. Lascia che finisca lì.",
+        "busy": "Un’altra finestra sta usando questi salvataggi. Riprova tra poco.",
         "answerNotRecorded": "Non è stato possibile salvare la tua risposta. Riprova."
       },
       "saveManagerUnavailable": "I dati di salvataggio non sono temporaneamente disponibili.",
@@ -3690,7 +3705,7 @@
       },
       "moodReport": {
         "subject": "Rapporto spogliatoio — Umore: {{mood}}",
-        "body": "Ecco il tuo rapporto settimanale sullo spogliatoio:\n\n• Umore generale: {{mood}} (morale medio: {{avgMorale}})\n• Giocatori di ottimo umore (80+): {{highCount}}\n• Giocatori con morale basso (<40): {{lowCount}}\n• Totale rosa: {{total}}"
+        "body": "Ecco il tuo rapporto settimanale sullo spogliatoio:\n\n• Umore generale: {{mood}} (morale medio: {{avgMorale}})\n• Giocatori di ottimo umore: {{highCount}}\n• Giocatori con morale basso: {{lowCount}}\n• Totale rosa: {{total}}"
       },
       "boardConfidence": {
         "subject": "Riunione con la dirigenza — risultati sotto esame",
@@ -4180,6 +4195,8 @@
     "warning": {
       "package": {
         "countryWithoutRegion": "Questo pacchetto definisce il paese \"{{name}}\" ({{code}}) fuori dall'elenco dei paesi del gioco e non lo colloca in nessuna confederazione, quindi i suoi club sono archiviati in Europa. Assegnagli una confederazione.",
+        "blockedReturn": "Il club «{{team}}» gioca sia in «{{competition}}» sia in «{{target}}». Se questo club deve tornare da «{{target}}», nessun club sarà promosso o retrocesso tra questi campionati in quella stagione.",
+        "sharedClub": "Il club «{{team}}» gioca in «{{other}}» e in «{{competition}}», che assegnano posti in divisioni diverse. Se si qualifica tramite entrambi i campionati, accetterà il posto nella divisione superiore e resterà iscritto all’altro campionato.",
         "blankTeamField": "Il campo «{{field}}» del club «{{id}}» è vuoto.",
         "nonStandardTeamColor": "Usa il formato #RRGGBB per «{{field}}» del club «{{id}}» affinché il selettore mostri il colore.",
         "ratingOutsideRange": "La valutazione «{{field}}» di «{{id}}» è fuori dall’intervallo consigliato da {{min}} a {{max}}.",
@@ -4958,7 +4975,7 @@
     "roleComingOff": "Esce, quindi il suo ruolo non può cambiare",
     "roleOnComingOn": "Ruolo quando entra: {{role}}",
     "otherLine": "Altro reparto",
-    "moraleColumn": "Umore",
-    "moraleValue": "Umore {{value}}"
+    "moraleColumn": "Morale",
+    "moraleValue": "Morale {{value}}"
   }
 }

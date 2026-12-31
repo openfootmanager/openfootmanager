@@ -539,6 +539,133 @@ mod tests {
         game
     }
 
+    #[cfg(feature = "mcp")]
+    mod fixture_list {
+        use super::{
+            game_with_only_a_cup_tie_for_my_club_today, make_game_with_round, FixtureStatus,
+        };
+        use crate::mcp_server::tools_impl::{
+            info::info_fixtures, live_match::match_start, testkit::McpTestApp,
+        };
+        use ofm_core::game::Game;
+        use serde_json::json;
+        use std::sync::Arc;
+
+        fn competition_app(game: Game) -> McpTestApp {
+            let app = McpTestApp::in_competition_mode(game);
+            let hidden = app.ctx.config.hidden_tools();
+            assert!(hidden.iter().any(|name| name == "info_game_state"));
+            assert!(!hidden
+                .iter()
+                .any(|name| name == "info_fixtures" || name == "match_start"));
+            app
+        }
+
+        fn start_from_list(app: &McpTestApp, date: &str) -> Result<(), String> {
+            let answer = serde_json::to_value(info_fixtures(Arc::clone(&app.ctx))?).unwrap();
+            let row = answer["upcoming"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["date"] == date)
+                .expect("a match on the requested date");
+            let competition = row["competition_id"]
+                .as_str()
+                .expect("listed competition_id");
+            let fixture = row["fixture_id"].as_str().expect("listed fixture_id");
+            // The router passes zero when both IDs are supplied without an index.
+            match_start(
+                Arc::clone(&app.ctx),
+                0,
+                "live".into(),
+                None,
+                Some(competition.into()),
+                Some(fixture.into()),
+            )?;
+            Ok(())
+        }
+
+        /// Given another match at index zero, when I use the listed IDs, then my league match opens.
+        #[test]
+        fn the_list_starts_my_league_match() {
+            let mut game = make_game_with_round();
+            game.competitions[0].fixtures.swap(0, 1);
+            game.sync_legacy_league();
+            let app = McpTestApp::with_game(game);
+
+            start_from_list(&app, "2025-06-15").unwrap();
+
+            let session = app.ctx.state_manager.take_live_match().expect("open match");
+            assert_eq!(session.competition_id, "league1");
+            assert_eq!(session.fixture_id, "fix1");
+        }
+
+        /// Given a cup tie today in competition mode, when I use its listed IDs, then the tie opens.
+        #[test]
+        fn the_list_starts_my_cup_tie_in_competition_mode() {
+            let mut game = game_with_only_a_cup_tie_for_my_club_today();
+            // The fixture's own competition tag can be empty even when its owner has an ID.
+            game.competitions[1].fixtures[0].competition_id.clear();
+            let app = competition_app(game);
+
+            start_from_list(&app, "2025-06-15").unwrap();
+
+            let session = app.ctx.state_manager.take_live_match().expect("open tie");
+            assert_eq!(session.competition_id, "cup1");
+            assert_eq!(session.fixture_id, "cupfix1");
+        }
+
+        /// Given other clubs playing in competition mode, when I list fixtures, then only my
+        /// scheduled match gains the two IDs and the result keeps its old fields.
+        #[test]
+        fn competition_mode_adds_only_the_two_ids_to_my_upcoming_match() {
+            let mut game = make_game_with_round();
+            let fixtures = &mut game.competitions[0].fixtures;
+            let mut played = fixtures[0].clone();
+            played.id = "previous".into();
+            played.date = "2025-06-08".into();
+            played.status = FixtureStatus::Completed;
+            played.result = Some(Default::default());
+            fixtures.push(played);
+            let app = competition_app(game);
+
+            let list = info_fixtures(Arc::clone(&app.ctx)).unwrap();
+
+            assert_eq!(
+                serde_json::to_value(&list).unwrap(),
+                json!({
+                    "upcoming": [{
+                        "date": "2025-06-15", "competition": "Test League",
+                        "score": null, "matchup": "Home FC vs Away FC", "matchday": 1,
+                        "competition_id": "league1", "fixture_id": "fix1"
+                    }],
+                    "recent": [{
+                        "date": "2025-06-08", "competition": "Test League",
+                        "score": "0 - 0", "matchup": "Home FC vs Away FC", "matchday": 1
+                    }]
+                })
+            );
+            let table = list.to_string();
+            assert!(
+                table.contains("`competition_id=league1` `fixture_id=fix1`"),
+                "{table}"
+            );
+            assert!(!table.contains("previous"), "{table}");
+        }
+
+        /// Given next week's league match, when I use its listed IDs today, then it stays closed.
+        #[test]
+        fn the_list_cannot_start_next_weeks_match_early() {
+            let app = competition_app(game_with_only_a_cup_tie_for_my_club_today());
+
+            let error = start_from_list(&app, "2025-06-22").unwrap_err();
+
+            assert_eq!(error, "be.error.liveMatch.fixtureNotToday");
+            assert!(app.ctx.state_manager.take_live_match().is_none());
+            assert_eq!(app.changes_announced(), 0);
+        }
+    }
+
     /// The user's 4-4-2 for the waiting-match tests: team1's squad made natural players of the
     /// formation's own positions, saved in slot order (slot 6 is "t1_mid1", a centre midfielder),
     /// its match waiting at kick-off in the state, as the screen holds it.
@@ -1995,6 +2122,227 @@ mod tests {
         }
     }
 
+    /// Given a cup tie next week and a league game today, when the desktop requests the tie,
+    /// then the league stays in place and no player is signed or match started.
+    #[test]
+    fn the_desktop_refuses_next_weeks_cup_tie_before_kick_off() {
+        use crate::commands::{game_json::active_game_json, wrapper_testkit::WrapperApp};
+
+        let mut game = make_game_with_round();
+        game.competitions.push(make_knockout_cup("2025-06-22"));
+        game.players[0].team_id = None;
+        let app = WrapperApp::new(game, false);
+        let before = active_game_json(&app.state());
+
+        let result = super::start_live_match(
+            app.state(),
+            0,
+            "live".into(),
+            false,
+            Some("cup1".into()),
+            Some("cupfix1".into()),
+            app.token,
+        );
+        assert_eq!(result.unwrap_err(), "be.error.liveMatch.fixtureNotToday");
+        assert_eq!(active_game_json(&app.state()), before);
+        assert_eq!(
+            app.state().get_game(|game| game.day_start.is_none()),
+            Some(true)
+        );
+        assert!(app.state().with_live_match(|_| ()).is_none());
+    }
+
+    /// Given a league copy and its competition disagree on the date, when starting by index,
+    /// then neither a stale copy nor a rescheduled fixture can start the match on the wrong day.
+    #[test]
+    fn an_index_start_requires_today_in_both_copies_of_the_fixture() {
+        use crate::commands::game_json::active_game_json;
+
+        for stale_mirror in [false, true] {
+            let mut game = make_game_with_round();
+            let league = if stale_mirror {
+                game.league.as_mut().unwrap()
+            } else {
+                &mut game.competitions[0]
+            };
+            league.fixtures[0].date = "2025-06-14".into();
+            let state = StateManager::new();
+            state.set_game(game);
+            let before = active_game_json(&state);
+            let result = super::start_live_match_internal(
+                &state,
+                ofm_core::state::Career::Active,
+                0,
+                "instant",
+                false,
+                None,
+                None,
+            );
+            assert_eq!(result.unwrap_err(), "be.error.liveMatch.fixtureNotToday");
+            assert_eq!(active_game_json(&state), before);
+            assert!(state.with_live_match(|_| ()).is_none());
+        }
+    }
+
+    fn assert_other_match_refused(mut game: Game, index: usize, fixture_id: Option<&str>) {
+        use crate::commands::game_json::active_game_json;
+
+        game.seed = 1747;
+        let state = StateManager::new();
+        state.set_game(game);
+        // Includes the clock and the seed from which match RNGs are derived, but not day_start.
+        let before = active_game_json(&state);
+        let result = super::start_live_match_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            index,
+            "spectator",
+            false,
+            fixture_id.map(|_| "league1"),
+            fixture_id,
+        );
+        assert_eq!(result.unwrap_err(), "be.error.liveMatch.notYourMatch");
+        assert_eq!(active_game_json(&state), before);
+        assert_eq!(state.get_game(|game| game.day_start.is_none()), Some(true));
+        assert!(state.get_stats_state(|_| ()).is_none());
+        assert!(state.with_live_match(|_| ()).is_none());
+    }
+
+    /// Given my league match today, when I pick the other index, then the round stays unplayed.
+    #[test]
+    fn another_clubs_match_is_refused_by_index() {
+        assert_other_match_refused(make_game_with_round(), 1, None);
+    }
+
+    /// Given my match at index zero, when the IDs name another match, then even the old mirror stays.
+    #[test]
+    fn another_clubs_match_is_refused_by_id() {
+        let mut game = make_game_with_round();
+        game.league.as_mut().unwrap().name = "Old league name".into();
+        assert_other_match_refused(game, 0, Some("fix2"));
+    }
+
+    /// Given a legacy save with only a league, when I pick another match, then mine stays unplayed.
+    #[test]
+    fn a_mirror_only_save_still_protects_my_clubs_match() {
+        let mut game = make_game_with_round();
+        game.competitions.clear();
+        assert_other_match_refused(game, 1, None);
+    }
+
+    /// Given stale teams under the same ID, when I start by index, then both copies must include my club.
+    #[test]
+    fn an_index_cannot_pass_off_another_clubs_match_as_mine() {
+        for stale_index in [0, 1] {
+            let mut game = make_game_with_round();
+            let mirror = game.league.as_mut().unwrap();
+            mirror.fixtures.swap(0, 1);
+            mirror.fixtures[0].id = "fix1".into();
+            mirror.fixtures[1].id = "fix2".into();
+            assert_other_match_refused(game, stale_index, None);
+        }
+    }
+
+    fn assert_own_match_starts_after_a_wrong_choice(by_id: bool) {
+        let mut game = make_game_with_round();
+        game.manager.hire("team2".into());
+        let state = StateManager::new();
+        state.set_game(game);
+        // With IDs the raw index deliberately points at the other match.
+        let start = |index: usize, id: &str| {
+            super::start_live_match_internal(
+                &state,
+                ofm_core::state::Career::Active,
+                if by_id { 1 - index } else { index },
+                "live",
+                false,
+                by_id.then_some("league1"),
+                by_id.then_some(id),
+            )
+        };
+        start(1, "fix2").expect_err("the wrong choice must leave our match available");
+        start(0, "fix1").expect("start our away match");
+        let session = state.take_live_match().unwrap();
+        assert_eq!(session.fixture_id, "fix1");
+        assert_eq!(session.user_side, Some(engine::Side::Away));
+        let fixtures = state
+            .get_game(|game| game.competitions[0].fixtures.clone())
+            .unwrap();
+        assert_eq!(fixtures[0].status, FixtureStatus::Scheduled);
+        assert!(fixtures[0].result.is_none());
+        assert_eq!(fixtures[1].status, FixtureStatus::Completed);
+        assert!(fixtures[1].result.is_some());
+    }
+
+    /// Given a wrong index, when I retry with my own, then only the rest of the round is simulated.
+    #[test]
+    fn my_own_match_starts_by_index_after_a_wrong_choice() {
+        assert_own_match_starts_after_a_wrong_choice(false);
+    }
+
+    /// Given a wrong fixture ID, when I name my own match, then only the other match is simulated.
+    #[test]
+    fn my_own_match_starts_by_id_after_a_wrong_choice() {
+        assert_own_match_starts_after_a_wrong_choice(true);
+    }
+
+    fn game_with_only_a_cup_tie_for_my_club_today() -> Game {
+        let mut game = make_game_with_round();
+        game.competitions[0].fixtures[0].date = "2025-06-22".into();
+        game.sync_legacy_league();
+        let mut cup = make_knockout_cup("2025-06-15");
+        cup.fixtures[0].away_team_id = "team2".into();
+        game.competitions.push(cup);
+        game
+    }
+
+    /// Given my cup tie today, when I pick a league index, then neither competition changes.
+    #[test]
+    fn a_cup_tie_protects_my_match_from_a_league_start_by_index() {
+        assert_other_match_refused(game_with_only_a_cup_tie_for_my_club_today(), 1, None);
+    }
+
+    /// Given my cup tie today, when I name a league fixture, then neither competition changes.
+    #[test]
+    fn a_cup_tie_protects_my_match_from_a_league_start_by_id() {
+        assert_other_match_refused(
+            game_with_only_a_cup_tie_for_my_club_today(),
+            0,
+            Some("fix2"),
+        );
+    }
+
+    /// Given a career that follows only the league, and my cup tie today
+    /// When I pick a league match between two other clubs
+    /// Then I am sent to my own and nothing changes: following a competition decides whose matches
+    ///      make the news, not whether my club's match is mine to play.
+    #[test]
+    fn a_cup_tie_i_do_not_follow_still_protects_my_match() {
+        let mut game = game_with_only_a_cup_tie_for_my_club_today();
+        game.active_competition_ids = vec!["league1".into()];
+        assert_other_match_refused(game, 1, None);
+    }
+
+    /// Given no club, when I name a league fixture, then I can still watch it.
+    #[test]
+    fn a_manager_without_a_club_can_still_watch_a_match() {
+        let mut game = make_game_with_round();
+        game.manager.team_id = None;
+        let state = StateManager::new();
+        state.set_game(game);
+        super::start_live_match_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            0,
+            "spectator",
+            false,
+            Some("league1"),
+            Some("fix2"),
+        )
+        .expect("watch a match without a club");
+        assert_eq!(state.take_live_match().unwrap().fixture_id, "fix2");
+    }
+
     /// Given a league or knockout fixture and any supported match mode,
     /// when it starts with a contradictory caller flag, then fixture rules decide eligibility.
     #[test]
@@ -2069,6 +2417,285 @@ mod tests {
                 .as_deref(),
             Some("cupfix1")
         );
+    }
+
+    fn watching_a_league_match_without_a_club() -> StateManager {
+        let mut game = game_with_only_a_cup_tie_for_my_club_today();
+        game.manager.team_id = None;
+        game.sync_user_manager_record();
+        game.teams[0].reputation = game.manager.reputation;
+        game.seed = 42; // The club would hire the manager today or tomorrow.
+        game.career_token = 2;
+        let state = StateManager::new();
+        state.set_game(game);
+        super::start_live_match_internal(
+            &state,
+            ofm_core::state::Career::Token(2),
+            1,
+            "spectator",
+            false,
+            Some("league1"),
+            Some("fix2"),
+        )
+        .expect("watch the league match");
+        state
+    }
+
+    fn assert_job_refused_without_changes(state: &StateManager, attempt: impl FnOnce() -> String) {
+        // Even the revision must stay put. Entering the write would raise it.
+        let game = || {
+            state
+                .get_game(ofm_core::wire::truthful_value)
+                .unwrap()
+                .unwrap()
+        };
+        let open_match = || {
+            state
+                .with_live_match(|session| {
+                    (
+                        session.competition_id.clone(),
+                        session.fixture_id.clone(),
+                        session.mode,
+                        session.user_side,
+                        session.rng.clone(),
+                        serde_json::to_value(session.snapshot()).unwrap(),
+                    )
+                })
+                .expect("the match is still open")
+        };
+        let before = game();
+        let watched = open_match();
+        assert_eq!(before["manager"]["team_id"], serde_json::Value::Null);
+
+        assert_eq!(attempt(), "be.error.liveMatch.inProgress");
+        assert_eq!(game(), before);
+        assert_eq!(open_match(), watched);
+    }
+
+    /// Given I have no club and am watching a league match
+    /// When I apply to a club with a cup tie today
+    /// Then I must finish first and both the career and the open match stay unchanged.
+    #[test]
+    fn applying_during_a_match_leaves_the_game_and_match_unchanged() {
+        let state = watching_a_league_match_without_a_club();
+        assert_job_refused_without_changes(&state, || {
+            crate::commands::jobs::apply_for_job_internal(
+                &state,
+                ofm_core::state::Career::Token(2),
+                "team1",
+            )
+            .unwrap_err()
+        });
+    }
+
+    /// Given I had to finish watching a match before I could apply
+    /// When I finish the match and apply for the same job through jobs_apply
+    /// Then the club hires me and the screens hear about the hire once.
+    #[cfg(feature = "mcp")]
+    #[test]
+    fn jobs_apply_can_hire_me_for_the_same_job_after_match_finish() {
+        use crate::mcp_server::tools_impl::{
+            live_match::match_finish, season::jobs_apply, testkit::McpTestApp,
+        };
+        use mcp_results::season::JobApplicationOutcome;
+
+        let app = McpTestApp::new(watching_a_league_match_without_a_club());
+        let apply = || jobs_apply(app.ctx.clone(), "team1".into());
+        assert_eq!(apply().unwrap_err(), "be.error.liveMatch.inProgress");
+        assert_eq!(app.changes_announced(), 0);
+
+        match_finish(app.ctx.clone()).expect("finish the watched match");
+        let changes = app.changes_announced();
+        let applied = apply().expect("apply again after the match");
+
+        assert_eq!(applied.outcome, JobApplicationOutcome::Hired);
+        assert_eq!(app.game().manager.team_id.as_deref(), Some("team1"));
+        assert_eq!(app.changes_announced(), changes + 1);
+    }
+
+    /// Given I am watching a match without a club
+    /// When I choose a team through the tool
+    /// Then the match stays open and no career is installed or saved.
+    #[cfg(feature = "mcp")]
+    #[test]
+    fn choosing_a_club_during_a_match_keeps_it_open_and_writes_no_save() {
+        use crate::mcp_server::tools_impl::{game::game_select_team, testkit::McpTestApp};
+
+        let app = McpTestApp::new(watching_a_league_match_without_a_club());
+        assert_job_refused_without_changes(&app.ctx.state_manager, || {
+            game_select_team(app.ctx.clone(), "team1".into()).unwrap_err()
+        });
+        assert_eq!(app.changes_announced(), 0);
+        let saves = app.ctx.save_manager_state.0.lock().expect("save manager");
+        assert!(saves.saves_on_disk().expect("read saves").is_empty());
+    }
+
+    /// Given a club choice refused during a match
+    /// When I finish the match and choose the same club
+    /// Then the tool installs and saves my choice.
+    #[cfg(feature = "mcp")]
+    #[test]
+    fn game_select_team_saves_my_club_after_match_finish() {
+        use crate::mcp_server::tools_impl::{
+            game::game_select_team, live_match::match_finish, testkit::McpTestApp,
+        };
+
+        let app = McpTestApp::new(watching_a_league_match_without_a_club());
+        let choose = || game_select_team(app.ctx.clone(), "team1".into());
+        assert_eq!(choose().unwrap_err(), "be.error.liveMatch.inProgress");
+        match_finish(app.ctx.clone()).expect("finish the watched match");
+
+        let chosen = choose().expect("choose the club");
+        assert_eq!(app.game().manager.team_id.as_deref(), Some("team1"));
+        let saved = app.saved_game(&chosen.save_id);
+        assert_eq!(saved.manager.team_id.as_deref(), Some("team1"));
+    }
+
+    const JOB_OFFER: &str = "job_offer_team1_2025-06-15";
+    const JOB_ACTION: &str = "respond_team1";
+
+    fn watching_with_a_job_offer() -> StateManager {
+        let state = watching_a_league_match_without_a_club();
+        state
+            .update_game(|game| {
+                // Only the cup club is within reach. Ask it to send a real offer.
+                for team in &mut game.teams[1..] {
+                    team.reputation = 950;
+                }
+                game.days_since_last_job_offer = Some(10);
+                ofm_core::job_offers::check_job_offers(game);
+                let offer = game.messages.iter().find(|m| m.id == JOB_OFFER).unwrap();
+                assert!(!offer.actions[0].resolved);
+            })
+            .unwrap();
+        state
+    }
+
+    fn answer_job_offer(state: &StateManager, answer: &str) -> Result<serde_json::Value, String> {
+        crate::commands::messages::resolve_message_action_internal(
+            state,
+            ofm_core::state::Career::Token(2),
+            JOB_OFFER,
+            JOB_ACTION,
+            Some(answer),
+        )
+    }
+
+    /// Given an unanswered job offer while I watch a league match
+    /// When I accept it from the inbox
+    /// Then the refusal leaves the offer, game and open match unchanged.
+    #[test]
+    fn accepting_a_job_during_a_match_leaves_the_offer_and_match_unchanged() {
+        let state = watching_with_a_job_offer();
+        assert_job_refused_without_changes(&state, || {
+            answer_job_offer(&state, "accept").unwrap_err()
+        });
+    }
+
+    /// Given the inbox tool refused a job while a match was open
+    /// When I finish the match and accept the same offer
+    /// Then I take charge of the club and only the successful reply announces a change.
+    #[cfg(feature = "mcp")]
+    #[test]
+    fn the_inbox_tool_can_accept_the_same_offer_after_match_finish() {
+        use crate::mcp_server::tools_impl::{
+            inbox::inbox_resolve_action, live_match::match_finish, testkit::McpTestApp,
+        };
+
+        let app = McpTestApp::new(watching_with_a_job_offer());
+        let accept = || {
+            inbox_resolve_action(
+                app.ctx.clone(),
+                JOB_OFFER.into(),
+                JOB_ACTION.into(),
+                Some("accept".into()),
+            )
+        };
+        assert_eq!(accept().unwrap_err(), "be.error.liveMatch.inProgress");
+        assert_eq!(app.changes_announced(), 0);
+
+        match_finish(app.ctx.clone()).expect("finish the watched match");
+        let changes = app.changes_announced();
+        accept().expect("the same offer is still open");
+
+        let game = app.game();
+        assert_eq!(game.manager.team_id.as_deref(), Some("team1"));
+        let offer = game.messages.iter().find(|m| m.id == JOB_OFFER).unwrap();
+        assert!(offer.actions[0].resolved);
+        assert_eq!(app.changes_announced(), changes + 1);
+    }
+
+    /// Given a job offer and an open match
+    /// When I decline the offer
+    /// Then the offer is answered and I keep watching without a club.
+    #[test]
+    fn declining_a_job_offer_still_works_during_a_match() {
+        let state = watching_with_a_job_offer();
+
+        let reply = answer_job_offer(&state, "decline").unwrap();
+
+        assert_eq!(reply["effect_i18n_key"], "be.msg.jobOffer.effects.declined");
+        state
+            .get_game(|game| {
+                assert!(game.manager.team_id.is_none());
+                let offer = game.messages.iter().find(|m| m.id == JOB_OFFER).unwrap();
+                assert!(offer.actions[0].resolved);
+            })
+            .unwrap();
+        assert_eq!(state.take_live_match().unwrap().fixture_id, "fix2");
+    }
+
+    /// Given a job offer dated tomorrow and a match today
+    /// When I try to accept it early
+    /// Then the match refusal cannot reveal a hidden offer.
+    #[test]
+    fn a_future_job_offer_stays_hidden_during_a_match() {
+        let state = watching_with_a_job_offer();
+        state
+            .update_game(|game| {
+                let offer = game
+                    .messages
+                    .iter_mut()
+                    .find(|m| m.id == JOB_OFFER)
+                    .unwrap();
+                offer.date = "2025-06-16".into();
+            })
+            .unwrap();
+
+        let refused = answer_job_offer(&state, "accept");
+
+        assert_eq!(refused.unwrap_err(), "be.error.actionNotFound");
+    }
+
+    /// Given a sponsor offer with the same accept option as a job
+    /// When I accept it during a match
+    /// Then my club signs the deal.
+    #[test]
+    fn a_sponsor_offer_can_still_be_accepted_during_a_match() {
+        let state = waiting_match_of_a_natural_442();
+        let mut offer = crate::commands::messages::tests::choice_message(
+            "sponsor_2025-06-15",
+            &["accept", "decline"],
+        );
+        offer.date = "2025-06-15".into();
+        offer.i18n_params.insert("sponsor".into(), "Acme".into());
+        state.update_game(|game| game.messages.push(offer)).unwrap();
+
+        crate::commands::messages::resolve_message_action_internal(
+            &state,
+            ofm_core::state::Career::Active,
+            "sponsor_2025-06-15",
+            "action-sponsor_2025-06-15",
+            Some("accept"),
+        )
+        .expect("sign the sponsor deal");
+
+        state
+            .get_game(|game| {
+                let deal = game.teams[0].sponsorship.as_ref().unwrap();
+                assert_eq!(deal.sponsor_name, "Acme");
+            })
+            .unwrap();
     }
 
     // Regression: MCP match_start called start_live_match directly, which
@@ -2294,6 +2921,35 @@ mod tests {
         let session = state.take_live_match().expect("active cup session");
         assert_eq!(session.competition_id, "cup1");
         assert_eq!(session.fixture_id, "cupfix1");
+    }
+
+    /// Given an older session for next week's cup tie, when it is finished,
+    /// then the session is released without a result and today's league match can still start.
+    #[test]
+    fn finishing_an_old_wrong_day_session_leaves_todays_match_available() {
+        use crate::commands::game_json::active_game_json;
+        use ofm_core::state::Career;
+
+        let mut game = make_game_with_round();
+        let cup = make_knockout_cup("2025-06-22");
+        game.competitions.push(cup.clone());
+        let domestic = game.league.replace(cup);
+        let session =
+            live_match_manager::create_live_match(&game, 0, MatchMode::Live, true).unwrap();
+        game.league = domestic;
+        let state = StateManager::new();
+        state.set_game(game);
+        state.set_live_match(session);
+        let before = active_game_json(&state);
+
+        let error = finish_live_match_internal(&state, Career::Active).unwrap_err();
+        assert_eq!(error, "be.error.liveMatch.fixtureNotToday");
+        assert_eq!(active_game_json(&state), before);
+        assert_eq!(state.get_game(|game| game.day_start.is_none()), Some(true));
+        assert!(state.get_stats_state(|_| ()).is_none());
+        assert!(state.with_live_match(|_| ()).is_none());
+        super::start_live_match_internal(&state, Career::Active, 0, "live", false, None, None)
+            .expect("today's league match is still available");
     }
 
     #[test]

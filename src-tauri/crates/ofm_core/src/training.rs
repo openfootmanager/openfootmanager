@@ -1,6 +1,7 @@
 mod fitness_warnings;
 mod focus_attributes;
 mod injuries;
+mod reserves;
 pub use fitness_warnings::{
     ConditionStatus, FitnessStatus, SquadFitness, check_squad_fitness_warnings, condition_bands,
     condition_status, fitness_status, squad_fitness,
@@ -16,6 +17,7 @@ use rand::Rng;
 use focus_attributes::focus_gains;
 pub use focus_attributes::{TrainingFocusAttributes, training_focus_attributes};
 pub use injuries::roll_training_injuries;
+pub(crate) use reserves::TrainingSquads;
 
 /// Computed coaching quality for a team's staff.
 pub struct TeamCoachingBonus {
@@ -117,8 +119,7 @@ const FATIGUE_GUARD_CONDITION: u8 = 40;
 
 /// A club within this many days of its next fixture trains at reduced load.
 ///
-/// No squad does a full session two days before a game; the days before a match
-/// are a taper, not a decision the manager re-litigates each week. Keeping this
+/// The starting eleven taper even when the reserves can train hard. Keeping this
 /// as a property of training rather than of the AI's planner is what stops the
 /// two sides of the game running on different physics.
 const MATCH_TAPER_DAYS: i64 = 2;
@@ -158,10 +159,7 @@ fn downgrade_intensity(intensity: &TrainingIntensity) -> TrainingIntensity {
 /// very day they were emptied.
 ///
 /// Every competition counts, whether or not the player follows it: one calendar rule for every club
-/// (#869), ahead of the dormant tier's removal (every match will be played for real). Today a dormant
-/// match is still settled by scoreline and costs no condition, so closing the ground for it is
-/// the rule, not a recovery model. The taper before a match ([`tapering_teams`]) reads every
-/// competition the same way.
+/// (#869). The taper before a match ([`tapering_teams`]) reads every competition the same way.
 pub(crate) fn teams_playing_on(game: &Game, date: &str) -> std::collections::HashSet<String> {
     game.competitions_in_play()
         .iter()
@@ -221,6 +219,7 @@ fn tapering_teams(game: &Game) -> std::collections::HashMap<String, Taper> {
 
 /// Per-team data collected before mutating players.
 struct TeamTrainingPlan {
+    starters: std::collections::HashSet<String>,
     default_focus: TrainingFocus,
     intensity: TrainingIntensity,
     schedule: TrainingSchedule,
@@ -246,21 +245,28 @@ struct TeamTrainingPlan {
 ///
 /// `weekday_num` is 0=Mon .. 6=Sun (chrono Weekday::num_days_from_monday()).
 pub fn process_training(game: &mut Game, weekday_num: u32) {
+    let squads = TrainingSquads::new(game, weekday_num);
+    process_training_with_squads(game, weekday_num, squads);
+}
+
+pub(crate) fn process_training_with_squads(
+    game: &mut Game,
+    weekday_num: u32,
+    mut squads: TrainingSquads,
+) {
     // Ages are reckoned on the game's own date.
     let current_date = game.clock.current_date.date_naive();
 
     // Index each team's plan by id so players are visited once (O(teams + players))
     // instead of rescanning every player for every team (O(teams * players)).
     let tapering = tapering_teams(game);
-    let playing_today = teams_playing_on(
-        game,
-        &game.clock.current_date.format("%Y-%m-%d").to_string(),
-    );
     let plans: std::collections::HashMap<String, TeamTrainingPlan> = game
         .teams
         .iter()
-        .filter(|t| !playing_today.contains(&t.id))
-        .map(|t| {
+        .filter_map(|t| {
+            if squads.playing_today.contains(&t.id) {
+                return None;
+            }
             let bonus = compute_coaching_bonus(game, &t.id, &t.training_focus);
             let medical_facility_mult =
                 1.0 + f64::from(t.facilities.medical.saturating_sub(1)) * 0.1;
@@ -270,9 +276,10 @@ pub fn process_training(game: &mut Game, weekday_num: u32) {
                     group_overrides.insert(pid.clone(), group.focus.clone());
                 }
             }
-            (
+            Some((
                 t.id.clone(),
                 TeamTrainingPlan {
+                    starters: squads.take_starters(&t.id),
                     default_focus: t.training_focus.clone(),
                     intensity: t.training_intensity.clone(),
                     schedule: t.training_schedule.clone(),
@@ -281,7 +288,7 @@ pub fn process_training(game: &mut Game, weekday_num: u32) {
                     group_overrides,
                     taper: tapering.get(&t.id).copied(),
                 },
-            )
+            ))
         })
         .collect();
 
@@ -320,6 +327,7 @@ fn player_training_session(
     // the manager's standing setting. The setting itself is untouched — the club's
     // stored plan is the manager's, and a taper is not a change of plan.
     let intensity = match plan.taper {
+        _ if is_training_day && reserves::trains_at_high(player, plan) => TrainingIntensity::High,
         Some(Taper::Congested) if is_training_day => TrainingIntensity::Low,
         Some(Taper::NearMatch) if is_training_day => downgrade_intensity(&plan.intensity),
         _ => plan.intensity.clone(),
@@ -664,6 +672,7 @@ mod tests {
 
     fn plan(focus: TrainingFocus) -> TeamTrainingPlan {
         TeamTrainingPlan {
+            starters: ["keeper".to_string()].into(),
             default_focus: focus,
             intensity: TrainingIntensity::Medium,
             schedule: TrainingSchedule::Balanced,
@@ -1127,6 +1136,45 @@ mod tests {
         player.fitness = 60;
         player.attributes.stamina = 100;
         player
+    }
+
+    /// Given a senior and a called-up youth, when their average is 60.5, then Training shows 61.
+    #[test]
+    fn training_rounds_up_with_called_up_youth() {
+        let mut game = training_game("team1");
+        game.players[0].morale = 60;
+        let mut youth = player_at("y", "team1", "2029-06-30");
+        youth.squad_role = domain::player::SquadRole::Youth;
+        youth.morale = 61;
+        game.players.push(youth);
+        assert_eq!(squad_fitness(&game, "team1").average_morale, Some(61));
+    }
+
+    /// Given a full squad, when Training averages morale, then an injured senior counts and uncalled youth do not.
+    #[test]
+    fn training_keeps_injured_seniors_and_leaves_out_the_academy() {
+        let mut game = training_game("team1");
+        for i in 1..=19 {
+            game.players
+                .push(player_at(&format!("p{i}"), "team1", "2029-06-30"));
+        }
+        for player in &mut game.players {
+            player.morale = 0;
+        }
+        injured(&mut game.players[18]);
+        game.players[18].morale = 95;
+        game.players[19].squad_role = domain::player::SquadRole::Youth;
+        game.players[19].morale = 100;
+        assert_eq!(squad_fitness(&game, "team1").average_morale, Some(5));
+    }
+
+    /// Given no players at the club, when Training opens, then it has no average.
+    #[test]
+    fn empty_training_squad_has_no_morale() {
+        assert_eq!(
+            squad_fitness(&training_game("team2"), "team1").average_morale,
+            None
+        );
     }
 
     fn injured(player: &mut Player) {

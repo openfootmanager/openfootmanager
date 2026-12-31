@@ -11,6 +11,8 @@
     "noSaves": "未找到存档。",
     "loadingSaves": "正在加载存档...",
     "deleteConfirm": "删除 <strong>{{name}}</strong>？",
+    "deleteKeptToo": "更新前为它保留的副本也会一并删除（{{size}}）。",
+    "deleteKeptTooUnknown": "如果有更新前为它保留的副本，也会一并删除。",
     "delete": "删除",
     "cancel": "取消",
     "manager": "经理：{{name}}",
@@ -256,9 +258,6 @@
     "viewAll": "查看全部",
     "noMessages": "暂无近期消息。",
     "unreadMessages": "{{count}} 条未读消息",
-    "playerMomentum": "球员势头",
-    "inForm": "状态火热",
-    "lowMorale": "士气低落",
     "winningStreak": "连胜中！",
     "losingStreak": "连败中",
     "unbeatenRun": "不败纪录",
@@ -361,23 +360,23 @@
       "done": "已完成"
     },
     "back": "返回世界生成",
-    "simulation": "模拟",
+    "simulation": "关注",
     "manageNone": "管理",
     "scope": {
-      "title": "世界模拟的内容",
-      "subtitle": "选择游戏完整模拟哪些地区和赛事。越多，每天的推进就越慢。",
+      "title": "你关注的内容",
+      "subtitle": "选择你要关注的地区和赛事。无论是否关注，全世界的比赛都会照常进行；你会看到所关注赛事的赛程、积分榜和新闻。",
       "sectionStart": "1 · 起始位置",
-      "sectionRegions": "2 · 模拟的地区",
+      "sectionRegions": "2 · 关注的地区",
       "sectionCompetitions": "3 · 赛事",
       "regionMeta": "{{countries}} · {{clubs}} 家俱乐部",
-      "simulate": "模拟{{name}}",
+      "simulate": "关注{{name}}",
       "needs": "需要{{regions}}",
       "add": "添加{{regions}}",
       "groupCount": "{{on}} / {{total}}",
-      "groupSimulated": "已模拟 {{on}} / {{total}}",
+      "groupSimulated": "已关注 {{on}} / {{total}}",
       "needOne": "请至少开启一项赛事。",
-      "summary": "模拟 {{regions}} 个地区 · {{competitions}} 项赛事",
-      "clubs": "模拟地区内共有 {{clubs}} 家俱乐部",
+      "summary": "地区：{{regions}} · 关注的赛事：{{competitions}}",
+      "clubs": "关注的地区内共有 {{clubs}} 家俱乐部",
       "apply": "应用"
     },
     "rail": {
@@ -435,7 +434,6 @@
     "competitions": "赛事",
     "keyPlayers": "关键球员",
     "activeCompetitions": "激活赛事",
-    "clubCompetitionsAlwaysSimulated": "你的俱乐部所参加的赛事始终会被模拟，即使你关闭了其他地区或赛事。",
     "selectClubPrompt": "选择一家俱乐部以查看它的阵容和参赛赛事。",
     "playersCount": "{{count}} 名球员",
     "regionLabels": {
@@ -1032,7 +1030,6 @@
     "responsibilities": "职责",
     "noSpecialRoles": "没有特殊角色",
     "moraleLevels": {
-      "superb": "极佳",
       "veryGood": "很好",
       "good": "良好",
       "okay": "一般",
@@ -1059,11 +1056,12 @@
     "todayIs": "今天是 <strong>{{day}}</strong> — {{type}}。",
     "aTrainingDay": "训练日",
     "aRestDay": "休息日",
-    "currentlyTraining": "当前训练内容:<strong>{{attrs}}</strong>,强度 <strong>{{intensity}}</strong>。",
+    "currentlyTraining": "球队计划：<strong>{{attrs}}</strong>，训练强度为<strong>{{intensity}}</strong>。",
     "goalkeepersLabel": "门将",
-    "recoveryNote": "球员每天都将专注于休息与状态恢复。",
+    "recoveryNote": "恢复训练能改善状态，不会额外消耗体力。",
     "effectiveFocus": "重点",
-    "trainingAppliedNote": "训练会在你推进日期时的训练日生效。休息日可完全恢复。",
+    "reserveSessions": "选择中或高强度时，预计不会首发且状态超过 85% 的球员可以参加高强度训练，比赛前一天也不例外。他们进步更快，但也更容易疲劳。选择低强度时，全队都轻量训练。",
+    "trainingAppliedNote": "推进时间时，球队按计划训练，比赛日除外。休息日有助于球员恢复状态。",
     "criticalCondition": "{{count}} 名球员状态极差(<25%)",
     "exhaustedPlayers": "{{count}} 名球员已精疲力竭(<40%)",
     "staffAlert": "教练组警报",
@@ -1105,7 +1103,7 @@
       },
       "Recovery": {
         "label": "恢复",
-        "desc": "休息日 — 最大化恢复"
+        "desc": "恢复状态，不提升属性"
       }
     },
     "intensities": {
@@ -2164,10 +2162,18 @@
     "export": "导出",
     "exportedTo": "已导出至：{{path}}",
     "clearSaves": "清除所有存档",
-    "clearSavesDesc": "永久删除所有已保存的游戏",
-    "clearSavesDuringCareerDesc": "永久删除当前生涯以外的所有存档",
+    "clearSavesDesc": "永久删除所有已保存的游戏，以及更新前为它们保留的副本",
+    "clearSavesDuringCareerDesc": "永久删除当前生涯以外的所有存档，以及更新前为它们保留的副本",
     "clear": "清除",
     "savesCleared": "存档已清除！",
+    "clearFailedNames": "无法删除{{names}}。",
+    "clearedListOutdated": "存档已删除。再次清空存档前，这些存档可能仍会出现在“{{loadGame}}”列表中。",
+    "deletedStillListed": "再次清空存档前，已删除的存档可能仍会出现在“{{loadGame}}”列表中。",
+    "unreadFilesLeft": {
+      "one": "有 {{files}} 个存档文件暂时无法读取，仍在存档文件夹中。打开“{{loadGame}}”重试。",
+      "few": "有 {{files}} 个存档文件暂时无法读取，仍在存档文件夹中。打开“{{loadGame}}”重试。",
+      "other": "有 {{files}} 个存档文件暂时无法读取，仍在存档文件夹中。打开“{{loadGame}}”重试。"
+    },
     "about": "关于",
     "matchModes": {
       "live": "亲临赛场",
@@ -3047,10 +3053,11 @@
       "unknownTacticsValue": "未知的战术设置",
       "competitionNotFound": "未找到赛事",
       "liveMatch": {
-        "inProgress": "比赛正在进行。请先结束比赛，再保存、推进时间或开始另一场比赛。",
+        "inProgress": "请先结束比赛。",
         "noLeague": "该比赛暂无联赛数据。",
         "fixtureNotFound": "未找到所选比赛。",
         "fixtureNotScheduled": "这场比赛已不在赛程中，无法进行。",
+        "fixtureNotToday": "这场比赛不在今天的赛程中。",
         "emptySquad": "其中一支球队没有可用球员，因此无法进行比赛。",
         "maxSubstitutionsReached": "已达到最大换人次数",
         "preMatchSwapTooLate": "赛前对调只能在开球前进行",
@@ -3058,6 +3065,7 @@
         "noSubstitutionsForShootout": "加时赛结束后不能再换人：点球大战由终场哨响时在场上的球员主罚。",
         "shootoutOrderNotNow": "只能在加时赛结束后、第一轮点球之前设定罚球顺序。",
         "shootoutOrderNotYourSide": "你只能设定本队的罚球顺序。",
+        "notYourMatch": "你的俱乐部今天参加的是另一场比赛。",
         "notYourSide": "你只能向本队下达指令。",
         "shootoutOrderNotEligible": "罚球顺序必须包含你每一名可以罚球的球员，且每人仅出现一次。",
         "playerNotOnPitch": "球员不在场上",
@@ -3152,6 +3160,7 @@
         "tooFewParticipants": "至少需要两个参赛者。",
         "unknownTeam": "未知球队“{{team}}”。",
         "duplicateTeam": "球队“{{team}}”被重复列出。",
+        "overlappingFeeders": "俱乐部“{{team}}”同时参加了“{{first}}”和“{{second}}”。若两个联赛的俱乐部可转入同一联赛，两个联赛的参赛俱乐部名单必须完全相同，或者没有任何共同的俱乐部。",
         "selectorMissingCountry": "该选择器需要一个国家。",
         "selectorCountTooSmall": "该选择器的数量至少为 2。",
         "selectorMissingRegion": "该选择器需要一个地区。",
@@ -3170,6 +3179,12 @@
         "incompatibleVersion": "该存档由更新版本的游戏创建（存档 v{{saveVersion}}；当前版本最高支持 v{{supported}}）。请更新游戏后再加载。",
         "incompatibleLayout": "该存档的数据与其声明的版本不符，无法安全加载。文件未被改动。",
         "diskFull": "磁盘空间不足，无法将该存档更新到当前游戏版本。存档未被改动。请释放一些空间后重新加载。",
+        "diskFullCopyKept": "磁盘空间不足，无法将该存档更新到当前游戏版本。存档未被改动，并已保留一份副本。请释放一些空间后重新加载。",
+        "upgradeFailedCopyKept": "无法将该存档更新到当前游戏版本。存档未被改动，并已保留一份副本。你可以在创建它的版本中继续游玩。",
+        "notLoadedAfterUpgrade": "该存档在更新到当前游戏版本时无法加载。更新前的副本已保留。如果磁盘空间快满了，请释放一些空间后重新加载。",
+        "noRoomForCopy": "磁盘空间不足，无法在将该存档更新到当前游戏版本之前保留一份副本，因此存档未被更新，也未被改动。请释放约 {{megabytes}} MB 空间后重新加载。",
+        "copyNotKept": "无法在将该存档更新到当前游戏版本之前制作副本，因此存档未被更新，也未被改动。请检查游戏能否写入存档文件夹以及磁盘是否正常，然后重新加载。",
+        "inUse": "另一个窗口或程序正在使用该存档，因此未将其更新到当前游戏版本。请关闭另一个窗口或程序后重新加载。",
         "missingData": "该存档缺少必要数据，无法加载。",
         "invalidWorld": "该存档的世界或模组数据无效，无法加载。",
         "unknown": "由于发生意外错误，无法加载该存档。"
@@ -3199,7 +3214,7 @@
         "unreadable": "这个文件不是游戏能读取的存档。",
         "developmentBuild": "这个存档的结构与本版本已知的任何版本都不匹配，可能来自开发版本，也可能已损坏。无法安全复制，已保留在原处。",
         "legacyFormat": "这个存档采用本版本无法读取的旧预发布格式，因此无法复制，已保留在原处。",
-        "busy": "此版本的另一个窗口正在复制这些生涯，请让它在那里完成。",
+        "busy": "另一个窗口正在使用这些存档。请稍后重试。",
         "answerNotRecorded": "无法保存你的回答，请重试。"
       },
       "saveManagerUnavailable": "存档数据暂时不可用。",
@@ -3690,7 +3705,7 @@
       },
       "moodReport": {
         "subject": "更衣室报告——氛围:{{mood}}",
-        "body": "以下是本周的更衣室报告:\n\n• 整体氛围:{{mood}}(平均士气:{{avgMorale}})\n• 士气高涨的球员(80分以上):{{highCount}}\n• 士气低迷的球员(40分以下):{{lowCount}}\n• 阵容总人数:{{total}}"
+        "body": "以下是本周的更衣室报告:\n\n• 整体氛围:{{mood}}(平均士气:{{avgMorale}})\n• 士气高涨的球员:{{highCount}}\n• 士气低迷的球员:{{lowCount}}\n• 阵容总人数:{{total}}"
       },
       "boardConfidence": {
         "subject": "董事会会议——战绩受审视",
@@ -4180,6 +4195,8 @@
     "warning": {
       "package": {
         "countryWithoutRegion": "该包定义了不在游戏国家列表中的国家“{{name}}”（{{code}}），且未将其归入任何联合会，因此其俱乐部会被归入欧洲。请为其指定一个联合会。",
+        "blockedReturn": "俱乐部“{{team}}”同时参加了“{{competition}}”和“{{target}}”。如果该俱乐部应从“{{target}}”返回，该赛季这些联赛之间就不会有任何俱乐部升降级。",
+        "sharedClub": "俱乐部“{{team}}”同时参加“{{other}}”和“{{competition}}”，这两项联赛提供通往不同联赛的名额。如果该俱乐部通过两项联赛都获得了资格，它将选择级别较高的联赛，并保留在另一项联赛的注册资格。",
         "blankTeamField": "俱乐部“{{id}}”的“{{field}}”字段为空。",
         "nonStandardTeamColor": "请为俱乐部“{{id}}”的“{{field}}”使用 #RRGGBB 格式，以便颜色选择器显示该颜色。",
         "ratingOutsideRange": "“{{id}}”的“{{field}}”评分超出了建议范围 {{min}}–{{max}}。",

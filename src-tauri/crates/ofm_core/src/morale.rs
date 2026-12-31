@@ -101,6 +101,37 @@ fn one_step_to_neutral(player: &Player) -> u8 {
     apply_morale_change(player.morale, step)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
+pub struct MoraleStatus {
+    pub label_key: &'static str,
+    pub tone: crate::rated_tone::RatedTone,
+    pub low: bool,
+    pub high: bool,
+}
+
+// Display only. Contract talks, events and the match engine have their own rules.
+pub(crate) fn morale_status(score: u8) -> MoraleStatus {
+    use crate::rated_tone::RatedTone;
+    let (label_key, tone, low, high) = match score {
+        0..=29 => ("tactics.moraleLevels.veryPoor", RatedTone::Bad, true, false),
+        30..=39 => ("tactics.moraleLevels.poor", RatedTone::Low, true, false),
+        40..=60 => ("tactics.moraleLevels.okay", RatedTone::Fair, false, false),
+        61..=79 => ("tactics.moraleLevels.good", RatedTone::Good, false, false),
+        _ => ("tactics.moraleLevels.veryGood", RatedTone::Top, false, true),
+    };
+    MoraleStatus {
+        label_key,
+        tone,
+        low,
+        high,
+    }
+}
+
+/// Indexed by the score shown to the manager.
+pub fn morale_bands() -> Vec<MoraleStatus> {
+    (0..=100).map(morale_status).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -302,6 +333,36 @@ mod tests {
         );
 
         assert_eq!(morale_after_settling(game), [90]);
+    }
+
+    /// Given every possible morale, when indexed by score, then each entry has its approved word, tone and groups.
+    #[test]
+    fn every_score_has_one_approved_description() {
+        use crate::rated_tone::RatedTone::*;
+        let bands = morale_bands();
+        assert_eq!(bands.len(), 101);
+        for (range, key, tone, low, high) in [
+            (
+                0usize..=29,
+                "tactics.moraleLevels.veryPoor",
+                Bad,
+                true,
+                false,
+            ),
+            (30..=39, "tactics.moraleLevels.poor", Low, true, false),
+            (40..=60, "tactics.moraleLevels.okay", Fair, false, false),
+            (61..=79, "tactics.moraleLevels.good", Good, false, false),
+            (80..=100, "tactics.moraleLevels.veryGood", Top, false, true),
+        ] {
+            for score in range {
+                let entry = bands[score];
+                assert_eq!(
+                    (entry.label_key, entry.tone, entry.low, entry.high),
+                    (key, tone, low, high),
+                    "morale {score}"
+                );
+            }
+        }
     }
 
     /// Given a player at 50

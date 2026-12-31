@@ -94,6 +94,13 @@ export async function changeAppLanguage(locale: string): Promise<string> {
   return resolvedLanguage;
 }
 
+// init emits the first languageChanged before either entry point renders.
+i18n.on("languageChanged", (language) => {
+  if (typeof document !== "undefined") {
+    document.documentElement.lang = i18n.resolvedLanguage ?? language;
+  }
+});
+
 export const i18nReady = i18n
   .use(resourcesToBackend(localeBackendLoader))
   .use(initReactI18next)

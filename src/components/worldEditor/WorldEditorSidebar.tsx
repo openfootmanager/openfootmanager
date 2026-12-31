@@ -120,7 +120,7 @@ export function WorldEditorSidebar({
   const itemClass = (active: boolean) =>
     `flex items-center gap-2 w-full px-3 py-2 rounded-lg text-sm transition-colors text-left ${
       active
-        ? "bg-primary-100 dark:bg-primary-500/15 text-primary-700 dark:text-primary-300 font-semibold"
+        ? "bg-primary-100 dark:bg-primary-500/15 text-selected font-semibold"
         : "text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-navy-700 hover:text-gray-900 dark:hover:text-white"
     }`;
 
@@ -145,7 +145,7 @@ export function WorldEditorSidebar({
                   <span
                     className={`text-xs rounded-full px-1.5 py-0.5 min-w-[20px] text-center leading-none ${
                       selectedSection === item.key && !showingIssues
-                        ? "bg-primary-200 dark:bg-primary-500/30 text-primary-700 dark:text-primary-300"
+                        ? "bg-selected-fill text-on-brand"
                         : "bg-gray-200 dark:bg-navy-600 text-gray-500 dark:text-gray-400"
                     }`}
                   >

@@ -9,7 +9,7 @@ import {
   Landmark,
   Newspaper,
   ScanSearch,
-  Smile,
+  MessageCircle,
   Stethoscope,
   TableProperties,
   TrendingUp,
@@ -46,7 +46,7 @@ export const UNREAD_FILTER = "__unread";
 
 const FILTER_BUTTON_BASE_CLASS =
   "px-3 py-1.5 rounded-lg text-xs font-heading font-bold uppercase tracking-wider transition-all";
-const FILTER_BUTTON_ACTIVE_CLASS = "bg-primary-500 text-white shadow-sm";
+const FILTER_BUTTON_ACTIVE_CLASS = "bg-selected-fill text-on-brand shadow-sm";
 const FILTER_BUTTON_INACTIVE_CLASS =
   "bg-white dark:bg-navy-800 text-gray-500 dark:text-gray-400 border border-gray-200 dark:border-navy-600 hover:text-gray-700 dark:hover:text-gray-200";
 
@@ -80,7 +80,7 @@ const CATEGORY_ICONS: Record<string, ReactNode> = {
   MatchResult: <TableProperties className="w-4 h-4" />,
   Transfer: <TrendingUp className="w-4 h-4" />,
   BoardDirective: <Landmark className="w-4 h-4" />,
-  PlayerMorale: <Smile className="w-4 h-4" />,
+  PlayerMorale: <MessageCircle aria-hidden="true" className="w-4 h-4" />,
   Injury: <Stethoscope className="w-4 h-4" />,
   Training: <Dumbbell className="w-4 h-4" />,
   Finance: <DollarSign className="w-4 h-4" />,
@@ -98,7 +98,7 @@ const CATEGORY_COLORS: Record<string, string> = {
   MatchResult: "text-accent-600",
   Transfer: "text-purple-500",
   BoardDirective: "text-red-500",
-  PlayerMorale: "text-yellow-500",
+  PlayerMorale: "text-fg-muted",
   Injury: "text-red-400",
   Training: "text-green-500",
   Finance: "text-emerald-500",
@@ -262,7 +262,7 @@ export function renderMessageBodyLine(line: string, index: number): JSX.Element 
     return (
       <p key={index} className={`${baseClassName} text-gray-700 dark:text-gray-300`}>
         <span className="flex items-start gap-2">
-          <span className="text-primary-500 mt-0.5">•</span>
+          <span className="text-fg-muted mt-0.5">•</span>
           <span>{line.replace("•", "").trim()}</span>
         </span>
       </p>

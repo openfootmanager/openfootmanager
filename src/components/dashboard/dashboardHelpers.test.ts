@@ -257,6 +257,33 @@ describe("dashboardHelpers", (): void => {
     expect(getTodayMatchFixture(gameState)).toEqual(fixture);
   });
 
+  /**
+   * Given a career that follows only a cup the club is not in, and a league match of the club today
+   * When today's match is asked for
+   * Then it is the league match: following decides the news, not whose match it is.
+   */
+  it("finds today's fixture in a competition the career does not follow", (): void => {
+    const base = createGameState();
+    const fixture = {
+      id: "unfollowed-match",
+      date: "2025-01-10",
+      home_team_id: "team-2",
+      away_team_id: "team-1",
+      status: "Scheduled",
+    };
+    const gameState = createGameState({
+      clock: { ...base.clock, current_date: "2025-01-10T12:00:00Z" },
+      competitions: [
+        { id: "followed-cup", fixtures: [], standings: [] },
+        { id: "league-1", fixtures: [fixture], standings: [] },
+      ],
+      active_competition_ids: ["followed-cup"],
+      league: null,
+    } as unknown as Partial<GameStateData>);
+
+    expect(getTodayMatchFixture(gameState)?.id).toBe("unfollowed-match");
+  });
+
   it("returns null when no fixture matches today", (): void => {
     const gameState = createGameState();
 
@@ -766,6 +793,23 @@ describe("clubCompetitionLabel", () => {
   it("uses the translated display name of the backend's competition", () => {
     const gameState = {
       competitions: [
+        { id: "league-1", name: "Raw", name_key: "league.template", country_id: "BR" },
+      ],
+    } as unknown as GameStateData;
+
+    expect(clubCompetitionLabel(gameState, standing, translate)).toBe("BR First Division");
+  });
+
+  /**
+   * Given a career that does not follow the league its club plays in
+   * When the sidebar label is built
+   * Then it is still the translated name, not the backend's raw one.
+   */
+  it("translates the name of a league the career does not follow", () => {
+    const gameState = {
+      active_competition_ids: ["cup-1"],
+      competitions: [
+        { id: "cup-1", name: "First Cup" },
         { id: "league-1", name: "Raw", name_key: "league.template", country_id: "BR" },
       ],
     } as unknown as GameStateData;

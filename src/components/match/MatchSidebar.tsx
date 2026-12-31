@@ -127,7 +127,7 @@ export function MatchSidebar({
                     type="button"
                     key={f}
                     onClick={() => onFormationChange(f)}
-                    className={`px-2 py-1 rounded text-xs font-heading transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ${cur === f ? "bg-primary-500/20 text-primary-500 dark:text-primary-400 ring-1 ring-primary-500/50" : "bg-gray-100 text-gray-600 hover:text-gray-900 dark:bg-navy-700 dark:text-gray-400 dark:hover:text-gray-300"}`}
+                    className={`px-2 py-1 rounded text-xs font-heading transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ${cur === f ? "bg-primary-500/20 text-selected ring-1 ring-primary-500/50" : "bg-gray-100 text-gray-600 hover:text-gray-900 dark:bg-navy-700 dark:text-gray-400 dark:hover:text-gray-300"}`}
                   >
                     {f}
                   </button>
@@ -157,7 +157,7 @@ export function MatchSidebar({
                     type="button"
                     key={s.id}
                     onClick={() => onPlayStyleChange(s.id)}
-                    className={`flex items-center gap-1 px-2 py-1 rounded text-xs font-heading transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ${cur === s.id ? "bg-primary-500/20 text-primary-500 dark:text-primary-400 ring-1 ring-primary-500/50" : "bg-gray-100 text-gray-600 hover:text-gray-900 dark:bg-navy-700 dark:text-gray-400 dark:hover:text-gray-300"}`}
+                    className={`flex items-center gap-1 px-2 py-1 rounded text-xs font-heading transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ${cur === s.id ? "bg-primary-500/20 text-selected ring-1 ring-primary-500/50" : "bg-gray-100 text-gray-600 hover:text-gray-900 dark:bg-navy-700 dark:text-gray-400 dark:hover:text-gray-300"}`}
                   >
                     {s.icon}
                     {t(`common.playStyles.${s.id}`, s.id)}

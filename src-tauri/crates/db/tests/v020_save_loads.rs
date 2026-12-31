@@ -245,6 +245,40 @@ fn a_v020_career_loads_as_it_was_saved() {
     assert_the_career_v020_saved(&game);
 }
 
+/// Given the real v0.2.0 club budget, when the save upgrades and is saved again,
+/// then both the season limit and available room match the original database.
+#[test]
+fn the_v020_transfer_budget_survives_upgrade_and_reload() {
+    let saves = copied_saves();
+    let original: i64 = rusqlite::Connection::open(saves.path().join(format!("{SAVE_ID}.db")))
+        .unwrap()
+        .query_row(
+            "SELECT transfer_budget FROM teams WHERE id = ?1",
+            [CLUB_ID],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert!(original > 0);
+    let check = |game: &Game| {
+        let club = game.teams.iter().find(|team| team.id == CLUB_ID).unwrap();
+        assert_eq!(club.transfer_budget, original);
+        assert_eq!(
+            ofm_core::transfers::available_transfer_budget(game, club),
+            original
+        );
+    };
+
+    let mut manager = SaveManager::init(saves.path()).unwrap();
+    let (game, stats) = manager.load_career(SAVE_ID).unwrap();
+    check(&game);
+    manager
+        .save_game_with_stats(&game, &stats, SAVE_ID)
+        .unwrap();
+    drop(manager);
+
+    check(&load_as_the_game_does(saves.path()));
+}
+
 /// Given the v0.2.0 career, loaded and saved again by this build
 /// When a fresh SaveManager reads it back
 /// Then nothing v0.2.0 wrote is lost, and the file is now at this build's schema.

@@ -38,15 +38,14 @@ pub const AUTHORED_ONLY_PACKAGE: &str = concat!(
 /// Argentina's split season, all berthing into one continental cup.
 pub const GATE_NATIONS: &[&str] = &["ENG", "PT", "AR"];
 
-/// Which competitions the game plays in full. The game's default follows the player's own
-/// competitions and settles the rest of the world by scoreline (the dormant tier).
+/// Which competitions the career follows. Every club match is played either way; the ones followed
+/// also make the news.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Scope {
     /// What a new career gets: the player's competitions and the regions they need.
     #[default]
     Followed,
-    /// No scope at all, which the game reads as "everything is active": every club fixture is
-    /// played by the match engine, and every club is simulated in full each day.
+    /// No scope at all, which the game reads as "everything is followed".
     Everything,
 }
 

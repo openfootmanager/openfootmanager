@@ -268,7 +268,7 @@ export function LoanOfferForm({
 
       {result ? (
         <div
-          className={`text-xs font-heading font-bold uppercase tracking-wider mb-3 ${result === "accepted" ? "text-green-500" : result === "counter_offer" ? "text-amber-500" : "text-red-600 dark:text-red-300"}`}
+          className={`text-xs font-heading font-bold uppercase tracking-wider mb-3 ${result === "accepted" ? "text-positive" : result === "counter_offer" ? "text-amber-500" : "text-red-600 dark:text-red-300"}`}
         >
           {result === "accepted"
             ? (acceptedMessage ?? t(acceptedLabelKey))

@@ -215,11 +215,11 @@ fn the_player_takes_charge_of_the_chosen_club_and_of_no_other() {
 
 /// Given clubs in two countries,
 /// When the player chooses an English one and asks for nothing in particular,
-/// Then England is simulated in full and Brazil's own domestic competitions are not.
+/// Then England is followed and Brazil's own domestic competitions are not.
 ///
 /// Brazil's *region* is on all the same: the continental cup both countries
 /// qualify for requires it, and `resolve_simulation_scope` switches on whatever a
-/// competition in scope requires. What stays dormant is what only Brazil plays in.
+/// competition in scope requires. What stays out is what only Brazil plays in.
 #[test]
 fn the_simulation_scope_follows_the_chosen_club() {
     let mut game = world_awaiting_a_manager();
@@ -235,7 +235,7 @@ fn the_simulation_scope_follows_the_chosen_club() {
     for id in brazilian {
         assert!(
             !game.active_competition_ids.contains(&id),
-            "{id} should not be simulated in full"
+            "{id} should not be followed"
         );
     }
     let english = competitions_only_of(&game, "eng-");
@@ -243,7 +243,7 @@ fn the_simulation_scope_follows_the_chosen_club() {
     for id in english {
         assert!(
             game.active_competition_ids.contains(&id),
-            "{id} should be simulated in full"
+            "{id} should be followed"
         );
     }
 }

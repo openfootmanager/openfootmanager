@@ -11,6 +11,8 @@
     "noSaves": "Aucune sauvegarde trouvée.",
     "loadingSaves": "Chargement des sauvegardes...",
     "deleteConfirm": "Supprimer <strong>{{name}}</strong> ?",
+    "deleteKeptToo": "Ses copies gardées avant une mise à jour sont supprimées aussi ({{size}}).",
+    "deleteKeptTooUnknown": "S'il en existe des copies gardées avant une mise à jour, elles sont supprimées aussi.",
     "delete": "Supprimer",
     "cancel": "Annuler",
     "manager": "Entraîneur : {{name}}",
@@ -256,9 +258,6 @@
     "viewAll": "Voir Tout",
     "noMessages": "Aucun message récent.",
     "unreadMessages": "{{count}} message(s) non lu(s)",
-    "playerMomentum": "Dynamique des Joueurs",
-    "inForm": "En Forme",
-    "lowMorale": "Moral Bas",
     "winningStreak": "Série de victoires !",
     "losingStreak": "Série de défaites",
     "unbeatenRun": "Série d'invincibilité",
@@ -361,23 +360,23 @@
       "done": "terminé"
     },
     "back": "Retour à la génération du monde",
-    "simulation": "Simulation",
+    "simulation": "Suivi",
     "manageNone": "Entraîner",
     "scope": {
-      "title": "Ce que le monde simule",
-      "subtitle": "Choisissez les régions et les compétitions que le jeu simule en entier. Plus il y en a, plus chaque journée est longue.",
+      "title": "Ce que vous suivez",
+      "subtitle": "Choisissez les régions et les compétitions que vous suivez. Tous les matchs du monde se jouent de toute façon ; vous voyez les calendriers, les classements et l'actualité de celles que vous suivez.",
       "sectionStart": "1 · Où vous commencez",
-      "sectionRegions": "2 · Régions simulées",
+      "sectionRegions": "2 · Régions suivies",
       "sectionCompetitions": "3 · Compétitions",
       "regionMeta": "{{countries}} · {{clubs}} clubs",
-      "simulate": "Simuler {{name}}",
+      "simulate": "Suivre {{name}}",
       "needs": "Nécessite {{regions}}",
       "add": "Ajouter {{regions}}",
       "groupCount": "{{on}} sur {{total}}",
-      "groupSimulated": "{{on}} sur {{total}} simulées",
+      "groupSimulated": "{{on}} sur {{total}} suivies",
       "needOne": "Activez au moins une compétition.",
-      "summary": "{{regions}} régions · {{competitions}} compétitions simulées",
-      "clubs": "{{clubs}} clubs dans les régions simulées",
+      "summary": "Régions : {{regions}} · Compétitions suivies : {{competitions}}",
+      "clubs": "{{clubs}} clubs dans les régions suivies",
       "apply": "Appliquer"
     },
     "rail": {
@@ -435,7 +434,6 @@
     "competitions": "Compétitions",
     "keyPlayers": "Joueurs clés",
     "activeCompetitions": "Compétitions actives",
-    "clubCompetitionsAlwaysSimulated": "Les compétitions de votre club sont toujours simulées, même si vous désactivez d'autres régions ou tournois.",
     "selectClubPrompt": "Sélectionnez un club pour examiner son effectif et ses compétitions.",
     "playersCount": "{{count}} joueurs",
     "regionLabels": {
@@ -1032,7 +1030,6 @@
     "responsibilities": "Responsabilités",
     "noSpecialRoles": "Aucun rôle spécial",
     "moraleLevels": {
-      "superb": "Superbe",
       "veryGood": "Très bon",
       "good": "Bon",
       "okay": "Correct",
@@ -1059,11 +1056,12 @@
     "todayIs": "Aujourd'hui c'est <strong>{{day}}</strong> — {{type}}.",
     "aTrainingDay": "jour d'entraînement",
     "aRestDay": "jour de repos",
-    "currentlyTraining": "Entraînement actuel : <strong>{{attrs}}</strong> à intensité <strong>{{intensity}}</strong>.",
+    "currentlyTraining": "Programme de l’équipe : <strong>{{attrs}}</strong>, intensité <strong>{{intensity}}</strong>.",
     "goalkeepersLabel": "Gardiens",
-    "recoveryNote": "Les joueurs se concentreront sur le repos et la récupération tous les jours.",
+    "recoveryNote": "Les séances de récupération améliorent la condition sans fatiguer les joueurs.",
     "effectiveFocus": "Focus",
-    "trainingAppliedNote": "L'entraînement est appliqué les jours programmés quand vous avancez le temps. Les jours de repos offrent une récupération totale.",
+    "reserveSessions": "En intensité Moyenne ou Haute, les joueurs hors du onze probable à plus de 85 % de condition peuvent s’entraîner à intensité Haute, même la veille d’un match. Ils progressent plus vite mais se fatiguent davantage. En Basse, la séance reste légère pour tous.",
+    "trainingAppliedNote": "Quand vous avancez dans le temps, l’équipe suit le programme sauf les jours de match. Les jours de repos favorisent la récupération.",
     "criticalCondition": "{{count}} joueur(s) en condition critique (<25%)",
     "exhaustedPlayers": "{{count}} joueur(s) épuisé(s) (<40%)",
     "staffAlert": "Alerte du Staff",
@@ -1105,7 +1103,7 @@
       },
       "Recovery": {
         "label": "Récupération",
-        "desc": "Jour de repos — récupération maximale"
+        "desc": "Retrouver la forme sans améliorer les attributs"
       }
     },
     "intensities": {
@@ -2164,10 +2162,18 @@
     "export": "Exporter",
     "exportedTo": "Exporté vers : {{path}}",
     "clearSaves": "Supprimer Toutes les Sauvegardes",
-    "clearSavesDesc": "Supprimer définitivement toutes les parties sauvegardées",
-    "clearSavesDuringCareerDesc": "Supprimer définitivement toutes les parties sauvegardées sauf la carrière en cours",
+    "clearSavesDesc": "Supprimer définitivement toutes les parties sauvegardées, avec leurs copies gardées avant une mise à jour",
+    "clearSavesDuringCareerDesc": "Supprimer définitivement toutes les parties sauvegardées sauf la carrière en cours, avec leurs copies gardées avant une mise à jour",
     "clear": "Supprimer",
     "savesCleared": "Sauvegardes supprimées !",
+    "clearFailedNames": "Impossible de supprimer {{names}}.",
+    "clearedListOutdated": "Les sauvegardes ont été supprimées. Elles peuvent encore figurer dans « {{loadGame}} » jusqu’à la prochaine suppression de toutes les sauvegardes.",
+    "deletedStillListed": "Les sauvegardes supprimées peuvent figurer dans « {{loadGame}} » jusqu’à la prochaine suppression de toutes les sauvegardes.",
+    "unreadFilesLeft": {
+      "one": "{{files}} fichier de sauvegarde n’a pas pu être lu pour le moment et reste dans le dossier des sauvegardes. Ouvrez « {{loadGame}} » pour réessayer.",
+      "few": "{{files}} fichiers de sauvegarde n’ont pas pu être lus pour le moment et restent dans le dossier des sauvegardes. Ouvrez « {{loadGame}} » pour réessayer.",
+      "other": "{{files}} fichiers de sauvegarde n’ont pas pu être lus pour le moment et restent dans le dossier des sauvegardes. Ouvrez « {{loadGame}} » pour réessayer."
+    },
     "about": "À propos",
     "matchModes": {
       "live": "Aller sur le Terrain",
@@ -3047,10 +3053,11 @@
       "unknownTacticsValue": "Réglage tactique inconnu",
       "competitionNotFound": "Compétition introuvable",
       "liveMatch": {
-        "inProgress": "Un match est en cours. Terminez-le avant de sauvegarder, d’avancer dans le temps ou de commencer un autre match.",
+        "inProgress": "Terminez d’abord le match.",
         "noLeague": "Aucune donnée de ligue n'est disponible pour ce match.",
         "fixtureNotFound": "Le match sélectionné est introuvable.",
         "fixtureNotScheduled": "Ce match n’est plus programmé et ne peut pas être joué.",
+        "fixtureNotToday": "Ce match n’est pas prévu aujourd’hui.",
         "emptySquad": "L'une des équipes n'a aucun joueur disponible, le match ne peut donc pas se jouer.",
         "maxSubstitutionsReached": "Nombre maximal de remplacements atteint",
         "preMatchSwapTooLate": "Les permutations d'avant-match ne sont autorisées qu'avant le coup d'envoi",
@@ -3058,6 +3065,7 @@
         "noSubstitutionsForShootout": "Plus aucun remplacement après la prolongation : la séance de tirs au but est disputée par les joueurs présents sur le terrain au coup de sifflet final.",
         "shootoutOrderNotNow": "L'ordre des tireurs ne peut être fixé qu'après la prolongation, avant le premier tir.",
         "shootoutOrderNotYourSide": "Vous ne pouvez fixer que l'ordre des tireurs de votre équipe.",
+        "notYourMatch": "Votre club dispute un autre match aujourd’hui.",
         "notYourSide": "Vous ne pouvez donner des consignes qu'à votre propre équipe.",
         "shootoutOrderNotEligible": "L'ordre des tireurs doit comprendre une seule fois chacun de vos joueurs autorisés à tirer.",
         "playerNotOnPitch": "Le joueur n'est pas sur le terrain",
@@ -3152,6 +3160,7 @@
         "tooFewParticipants": "Au moins deux participants sont requis.",
         "unknownTeam": "Équipe inconnue \"{{team}}\".",
         "duplicateTeam": "L'équipe \"{{team}}\" figure plus d'une fois.",
+        "overlappingFeeders": "Le club « {{team}} » figure à la fois dans « {{first}} » et « {{second}} ». Les championnats qui envoient des clubs dans une même division doivent réunir exactement les mêmes clubs ou n’avoir aucun club en commun.",
         "selectorMissingCountry": "Ce sélecteur nécessite un pays.",
         "selectorCountTooSmall": "Ce sélecteur nécessite un nombre d'au moins 2.",
         "selectorMissingRegion": "Ce sélecteur nécessite une région.",
@@ -3170,6 +3179,12 @@
         "incompatibleVersion": "Cette sauvegarde a été créée avec une version plus récente du jeu (sauvegarde v{{saveVersion}} ; cette version prend en charge jusqu'à la v{{supported}}). Mettez le jeu à jour pour la charger.",
         "incompatibleLayout": "Les données de cette sauvegarde ne correspondent pas à la version qu'elle indique ; elle ne peut pas être chargée en toute sécurité. Le fichier n'a pas été modifié.",
         "diskFull": "L'espace disque est insuffisant pour mettre à jour cette sauvegarde vers cette version du jeu. La sauvegarde n'a pas été modifiée. Libérez de l'espace et chargez-la à nouveau.",
+        "diskFullCopyKept": "L'espace disque est insuffisant pour mettre à jour cette sauvegarde vers cette version du jeu. La sauvegarde n'a pas été modifiée et une copie en a été gardée. Libérez de l'espace et chargez-la à nouveau.",
+        "upgradeFailedCopyKept": "Impossible de mettre à jour cette sauvegarde vers cette version du jeu. La sauvegarde n'a pas été modifiée et une copie en a été gardée. Vous pouvez continuer à y jouer dans la version qui l'a créée.",
+        "notLoadedAfterUpgrade": "Cette sauvegarde n'a pas pu être chargée lors de sa mise à jour vers cette version du jeu. Une copie d'avant la mise à jour en a été gardée. Si le disque est presque plein, libérez de l'espace et chargez-la à nouveau.",
+        "noRoomForCopy": "L'espace disque est insuffisant pour garder une copie de cette sauvegarde avant de la mettre à jour vers cette version du jeu ; elle n'a donc été ni mise à jour ni modifiée. Libérez environ {{megabytes}} Mo et chargez-la à nouveau.",
+        "copyNotKept": "Impossible de faire une copie de cette sauvegarde avant de la mettre à jour vers cette version du jeu ; elle n'a donc été ni mise à jour ni modifiée. Vérifiez que le jeu peut écrire dans son dossier de sauvegardes et que le disque fonctionne, puis chargez-la à nouveau.",
+        "inUse": "Une autre fenêtre ou un autre programme utilise cette sauvegarde ; elle n'a donc pas été mise à jour vers cette version du jeu. Fermez l'autre et chargez-la à nouveau.",
         "missingData": "Il manque des données requises à cette sauvegarde, elle ne peut pas être chargée.",
         "invalidWorld": "Les données de monde ou de mod de cette sauvegarde sont invalides et ne peuvent pas être chargées.",
         "unknown": "Impossible de charger cette sauvegarde en raison d'une erreur inattendue."
@@ -3199,7 +3214,7 @@
         "unreadable": "Ce fichier n'est pas une sauvegarde que le jeu peut lire.",
         "developmentBuild": "La structure de cette sauvegarde ne correspond à aucune version que celle-ci connaît : elle provient peut-être d'une version de développement ou est endommagée. Elle ne peut pas être copiée sans risque et a été laissée en place.",
         "legacyFormat": "Cette sauvegarde utilise un ancien format de préversion que cette version ne sait pas lire : elle ne peut donc pas être copiée. Elle a été laissée en place.",
-        "busy": "Une autre fenêtre de cette version copie déjà ces carrières. Laissez-la terminer.",
+        "busy": "Une autre fenêtre utilise ces sauvegardes. Réessayez dans un instant.",
         "answerNotRecorded": "Votre réponse n'a pas pu être enregistrée. Réessayez."
       },
       "saveManagerUnavailable": "Les données de sauvegarde sont temporairement indisponibles.",
@@ -3689,8 +3704,8 @@
         "body2": "Le club a organisé une initiative caritative en partenariat avec une fondation locale.\n\n{{team}} continue de tisser des liens forts avec la communauté. Le conseil d'administration est satisfait de l'image positive."
       },
       "moodReport": {
-        "subject": "Rapport du vestiaire — Ambiance : {{mood}}",
-        "body": "Voici votre rapport hebdomadaire du vestiaire :\n\n• Ambiance générale : {{mood}} (moral moyen : {{avgMorale}})\n• Joueurs de bonne humeur (80+) : {{highCount}}\n• Joueurs avec faible moral (<40) : {{lowCount}}\n• Effectif total : {{total}}"
+        "subject": "Rapport du vestiaire — Moral : {{mood}}",
+        "body": "Voici votre rapport hebdomadaire du vestiaire :\n\n• Moral général : {{mood}} (moral moyen : {{avgMorale}})\n• Joueurs de bonne humeur : {{highCount}}\n• Joueurs avec faible moral : {{lowCount}}\n• Effectif total : {{total}}"
       },
       "boardConfidence": {
         "subject": "Réunion du conseil — Résultats sous surveillance",
@@ -4180,6 +4195,8 @@
     "warning": {
       "package": {
         "countryWithoutRegion": "Ce paquet définit le pays « {{name}} » ({{code}}) en dehors de la liste des pays du jeu et ne le place dans aucune confédération ; ses clubs sont donc classés en Europe. Donnez-lui une confédération.",
+        "blockedReturn": "Le club « {{team}} » joue dans « {{competition}} » et « {{target}} ». Si ce club doit revenir de « {{target}} », aucun club ne montera ni ne descendra entre ces championnats cette saison-là.",
+        "sharedClub": "Le club « {{team}} » joue dans « {{other}} » et « {{competition}} ». Ces championnats offrent des places dans des divisions différentes. Si le club se qualifie par les deux voies, il prendra la place en division supérieure et restera inscrit dans l’autre championnat.",
         "blankTeamField": "Le champ « {{field}} » du club « {{id}} » est vide.",
         "nonStandardTeamColor": "Utilisez le format #RRGGBB pour « {{field}} » du club « {{id}} » afin que le sélecteur affiche la couleur.",
         "ratingOutsideRange": "La note « {{field}} » de « {{id}} » est en dehors de la plage recommandée de {{min}} à {{max}}.",

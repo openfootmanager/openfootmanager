@@ -11,6 +11,8 @@
     "noSaves": "Kayıtlı oyun bulunamadı.",
     "loadingSaves": "Kayıtlar yükleniyor...",
     "deleteConfirm": "<strong>{{name}}</strong> silinsin mi?",
+    "deleteKeptToo": "Güncellemeden önce saklanan kopyaları da silinir ({{size}}).",
+    "deleteKeptTooUnknown": "Varsa, güncellemeden önce saklanan kopyaları da silinir.",
     "delete": "Sil",
     "cancel": "İptal",
     "manager": "Menajer: {{name}}",
@@ -256,9 +258,6 @@
     "viewAll": "Tümünü Gör",
     "noMessages": "Son mesaj yok.",
     "unreadMessages": "{{count}} okunmamış mesaj",
-    "playerMomentum": "Oyuncu Formu",
-    "inForm": "Formda",
-    "lowMorale": "Düşük moral",
     "winningStreak": "Galibiyet serisi",
     "losingStreak": "Mağlubiyet serisi",
     "unbeatenRun": "Yenilmezlik serisi",
@@ -361,23 +360,23 @@
       "done": "tamamlandı"
     },
     "back": "Dünya oluşturmaya dön",
-    "simulation": "Simülasyon",
+    "simulation": "Takip",
     "manageNone": "Yönet",
     "scope": {
-      "title": "Dünyanın simüle ettikleri",
-      "subtitle": "Oyunun hangi bölgeleri ve organizasyonları tam olarak simüle edeceğini seçin. Ne kadar çoksa her gün o kadar uzun sürer.",
+      "title": "Takip ettikleriniz",
+      "subtitle": "Hangi bölgeleri ve turnuvaları takip edeceğinizi seçin. Dünyadaki bütün maçlar her durumda oynanır; takip ettiklerinizin fikstürünü, puan durumunu ve haberlerini görürsünüz.",
       "sectionStart": "1 · Nereden başlıyorsunuz",
-      "sectionRegions": "2 · Simüle edilen bölgeler",
+      "sectionRegions": "2 · Takip edilen bölgeler",
       "sectionCompetitions": "3 · Turnuvalar",
       "regionMeta": "{{countries}} · {{clubs}} kulüp",
-      "simulate": "{{name}} simüle edilsin",
+      "simulate": "{{name}} takip edilsin",
       "needs": "{{regions}} gerekli",
       "add": "{{regions}} ekle",
       "groupCount": "{{on}} / {{total}}",
-      "groupSimulated": "{{total}} içinden {{on}} simüle ediliyor",
+      "groupSimulated": "{{total}} içinden {{on}} takip ediliyor",
       "needOne": "En az bir turnuvayı açın.",
-      "summary": "{{regions}} bölge · {{competitions}} turnuva simüle ediliyor",
-      "clubs": "Simüle edilen bölgelerde {{clubs}} kulüp",
+      "summary": "Bölge: {{regions}} · Takip edilen turnuva: {{competitions}}",
+      "clubs": "Takip edilen bölgelerde {{clubs}} kulüp",
       "apply": "Uygula"
     },
     "rail": {
@@ -435,7 +434,6 @@
     "competitions": "Turnuvalar",
     "keyPlayers": "Kilit Oyuncular",
     "activeCompetitions": "Aktif Turnuvalar",
-    "clubCompetitionsAlwaysSimulated": "Diğer bölgeleri veya turnuvaları kapatsanız bile kulübünüzün turnuvaları her zaman simüle edilir.",
     "selectClubPrompt": "Kadrosunu ve turnuvalarını incelemek için bir kulüp seçin.",
     "playersCount": "{{count}} oyuncu",
     "regionLabels": {
@@ -1027,7 +1025,6 @@
     "naturalFit": "Doğal mevki",
     "adaptedFit": "Orada oynayabilir",
     "moraleLevels": {
-      "superb": "Muhteşem",
       "veryGood": "Çok İyi",
       "good": "İyi",
       "okay": "İdare Eder",
@@ -1059,11 +1056,12 @@
     "todayIs": "Bugün <strong>{{day}}</strong> — {{type}}.",
     "aTrainingDay": "antrenman günü",
     "aRestDay": "dinlenme günü",
-    "currentlyTraining": "Şu an <strong>{{attrs}}</strong> üzerinde <strong>{{intensity}}</strong> yoğunlukta çalışılıyor.",
+    "currentlyTraining": "Takım planı: <strong>{{attrs}}</strong>, yoğunluk <strong>{{intensity}}</strong>.",
     "goalkeepersLabel": "Kaleciler",
-    "recoveryNote": "Oyuncular tüm günlerde dinlenme ve kondisyon toparlanmasına odaklanacak.",
+    "recoveryNote": "Toparlanma çalışmaları oyuncuları yormadan kondisyonlarını artırır.",
     "effectiveFocus": "Odak",
-    "trainingAppliedNote": "Antrenman, zaman ilerletildiğinde planlı antrenman günlerinde uygulanır. Dinlenme günleri tam toparlanma sağlar.",
+    "reserveSessions": "Orta veya Yüksek yoğunlukta, muhtemel ilk 11 dışında kalan ve kondisyonu %85’in üzerinde olan oyuncular maçtan bir gün önce bile Yüksek yoğunlukta çalışabilir. Daha hızlı gelişir ama daha çok yorulurlar. Düşük yoğunlukta herkes hafif çalışır.",
+    "trainingAppliedNote": "Zamanı ilerlettiğinizde takım maç günleri dışında programa uyar. Dinlenme günleri oyuncuların toparlanmasına yardımcı olur.",
     "criticalCondition": "{{count}} oyuncu kritik durumda (<25%)",
     "exhaustedPlayers": "{{count}} oyuncu bitkin (<40%)",
     "staffAlert": "Personel Uyarısı",
@@ -1105,7 +1103,7 @@
       },
       "Recovery": {
         "label": "Toparlanma",
-        "desc": "Dinlenme günü — maksimum yenilenme"
+        "desc": "Özellikler gelişmeden kondisyon toparlanır"
       }
     },
     "intensities": {
@@ -2164,10 +2162,18 @@
     "export": "Dışa Aktar",
     "exportedTo": "Şuraya aktarıldı: {{path}}",
     "clearSaves": "Tüm Kayıtları Sil",
-    "clearSavesDesc": "Tüm kayıtlı oyunları kalıcı olarak sil",
-    "clearSavesDuringCareerDesc": "Açık olan kariyer hariç tüm kayıtlı oyunları kalıcı olarak sil",
+    "clearSavesDesc": "Tüm kayıtlı oyunları, güncellemeden önce saklanan kopyalarıyla birlikte kalıcı olarak sil",
+    "clearSavesDuringCareerDesc": "Açık olan kariyer hariç tüm kayıtlı oyunları, güncellemeden önce saklanan kopyalarıyla birlikte kalıcı olarak sil",
     "clear": "Temizle",
     "savesCleared": "Kayıtlar silindi!",
+    "clearFailedNames": "{{names}} silinemedi.",
+    "clearedListOutdated": "Kayıtlar silindi. Tüm kayıtları tekrar silene kadar “{{loadGame}}” listesinde görünebilirler.",
+    "deletedStillListed": "Silinen kayıtlar, tüm kayıtları tekrar silene kadar “{{loadGame}}” listesinde görünebilir.",
+    "unreadFilesLeft": {
+      "one": "Şu anda {{files}} kayıt dosyası okunamadı. Hâlâ kayıt klasöründe. Tekrar denemek için “{{loadGame}}” ekranını aç.",
+      "few": "Şu anda {{files}} kayıt dosyası okunamadı. Hâlâ kayıt klasöründeler. Tekrar denemek için “{{loadGame}}” ekranını aç.",
+      "other": "Şu anda {{files}} kayıt dosyası okunamadı. Hâlâ kayıt klasöründeler. Tekrar denemek için “{{loadGame}}” ekranını aç."
+    },
     "about": "Hakkında",
     "matchModes": {
       "live": "Sahaya Çık",
@@ -3082,10 +3088,11 @@
       "unknownTacticsValue": "Bilinmeyen taktik ayarı",
       "competitionNotFound": "Turnuva bulunamadı",
       "liveMatch": {
-        "inProgress": "Bir maç devam ediyor. Kaydetmeden, zamanı ilerletmeden veya başka bir maç başlatmadan önce bu maçı bitirin.",
+        "inProgress": "Önce maçı bitirin.",
         "noLeague": "Bu maç için lig verisi mevcut değil.",
         "fixtureNotFound": "Seçilen maç bulunamadı.",
         "fixtureNotScheduled": "Bu maç artık fikstürde yer almıyor ve oynanamaz.",
+        "fixtureNotToday": "Bu maç bugün oynanacak maçlar arasında değil.",
         "emptySquad": "Takımlardan birinin uygun oyuncusu yok, bu yüzden maç oynanamaz.",
         "maxSubstitutionsReached": "Maksimum oyuncu değişikliği sayısına ulaşıldı",
         "preMatchSwapTooLate": "Maç öncesi değişikliklere yalnızca başlama vuruşundan önce izin verilir",
@@ -3093,6 +3100,7 @@
         "noSubstitutionsForShootout": "Uzatmalar bittikten sonra oyuncu değişikliği yapılamaz: penaltı atışlarını son düdükte sahada olan oyuncular kullanır.",
         "shootoutOrderNotNow": "Penaltı sırası yalnızca uzatmalardan sonra, ilk atıştan önce belirlenebilir.",
         "shootoutOrderNotYourSide": "Yalnızca kendi takımınızın penaltı sırasını belirleyebilirsiniz.",
+        "notYourMatch": "Kulübünüz bugün başka bir maçta oynuyor.",
         "notYourSide": "Yalnızca kendi takımınıza talimat verebilirsiniz.",
         "shootoutOrderNotEligible": "Penaltı sırası, atış yapabilecek her oyuncunuzu tam bir kez içermelidir.",
         "playerNotOnPitch": "Oyuncu sahada değil",
@@ -3195,6 +3203,7 @@
         "tooFewParticipants": "En az iki katılımcı gereklidir.",
         "unknownTeam": "Bilinmeyen takım \"{{team}}\".",
         "duplicateTeam": "\"{{team}}\" takımı birden fazla kez listelenmiş.",
+        "overlappingFeeders": "“{{team}}” kulübü hem “{{first}}” hem de “{{second}}” liginde kayıtlı. Aynı lige kulüp gönderen liglerin kulüp listeleri tamamen aynı olmalı ya da hiçbir ortak kulüp içermemelidir.",
         "selectorMissingCountry": "Bu seçici bir ülke gerektiriyor.",
         "selectorCountTooSmall": "Bu seçici en az 2'lik bir sayı gerektiriyor.",
         "selectorMissingRegion": "Bu seçici bir bölge gerektiriyor.",
@@ -3213,6 +3222,12 @@
         "incompatibleVersion": "Bu kayıt, oyunun daha yeni bir sürümüyle oluşturulmuş (kayıt v{{saveVersion}}; bu sürüm en fazla v{{supported}} destekler). Yüklemek için oyunu güncelleyin.",
         "incompatibleLayout": "Bu kaydın verileri belirttiği sürümle uyuşmuyor, bu yüzden güvenle yüklenemiyor. Dosyada hiçbir değişiklik yapılmadı.",
         "diskFull": "Bu kaydı oyunun bu sürümüne güncellemek için yeterli disk alanı yok. Kayıt değiştirilmedi. Yer açıp yeniden yükleyin.",
+        "diskFullCopyKept": "Bu kaydı oyunun bu sürümüne güncellemek için yeterli disk alanı yok. Kayıt değiştirilmedi ve bir kopyası saklandı. Yer açıp yeniden yükleyin.",
+        "upgradeFailedCopyKept": "Bu kayıt oyunun bu sürümüne güncellenemedi. Kayıt değiştirilmedi ve bir kopyası saklandı. Onu oluşturan sürümde oynamaya devam edebilirsiniz.",
+        "notLoadedAfterUpgrade": "Bu kayıt, oyunun bu sürümüne güncellenirken yüklenemedi. Güncellemeden önceki bir kopyası saklandı. Disk neredeyse doluysa yer açıp yeniden yükleyin.",
+        "noRoomForCopy": "Bu kaydı oyunun bu sürümüne güncellemeden önce bir kopyasını saklamak için yeterli disk alanı yok, bu yüzden kayıt güncellenmedi ve değiştirilmedi. Yaklaşık {{megabytes}} MB yer açıp yeniden yükleyin.",
+        "copyNotKept": "Bu kaydı oyunun bu sürümüne güncellemeden önce bir kopyası oluşturulamadı, bu yüzden kayıt güncellenmedi ve değiştirilmedi. Oyunun kayıt klasörüne yazabildiğini ve diskin çalıştığını kontrol edip yeniden yükleyin.",
+        "inUse": "Bu kaydı başka bir pencere veya program kullanıyor, bu yüzden oyunun bu sürümüne güncellenmedi. Diğerini kapatıp yeniden yükleyin.",
         "missingData": "Bu kayıtta gerekli veriler eksik ve yüklenemiyor.",
         "invalidWorld": "Bu kaydın dünya veya mod verileri geçersiz ve yüklenemiyor.",
         "unknown": "Bu kayıt beklenmeyen bir hata nedeniyle yüklenemedi."
@@ -3242,7 +3257,7 @@
         "unreadable": "Bu dosya oyunun okuyabildiği bir kayıt değil.",
         "developmentBuild": "Bu kaydın yapısı bu sürümün bildiği hiçbir sürümle eşleşmiyor; bir geliştirme sürümünden gelmiş ya da bozulmuş olabilir. Güvenle kopyalanamadığı için yerinde bırakıldı.",
         "legacyFormat": "Bu kayıt, bu sürümün okuyamadığı eski bir ön sürüm biçimini kullanıyor, bu yüzden kopyalanamıyor. Yerinde bırakıldı.",
-        "busy": "Bu sürümün başka bir penceresi bu kariyerleri zaten kopyalıyor. Orada bitmesini bekle.",
+        "busy": "Bu kayıtlar başka bir pencerede kullanılıyor. Biraz sonra tekrar dene.",
         "answerNotRecorded": "Yanıtın kaydedilemedi. Yeniden dene."
       },
       "finance": {
@@ -3690,7 +3705,7 @@
       },
       "moodReport": {
         "subject": "Soyunma Odası Raporu — Hava: {{mood}}",
-        "body": "İşte haftalık soyunma odası raporunuz:\n\n• Genel hava: {{mood}} (ort. moral: {{avgMorale}})\n• Morali yüksek oyuncular (80+): {{highCount}}\n• Morali düşük oyuncular (<40): {{lowCount}}\n• Toplam kadro: {{total}}"
+        "body": "İşte haftalık soyunma odası raporunuz:\n\n• Genel hava: {{mood}} (ort. moral: {{avgMorale}})\n• Morali yüksek oyuncular: {{highCount}}\n• Morali düşük oyuncular: {{lowCount}}\n• Toplam kadro: {{total}}"
       },
       "boardConfidence": {
         "subject": "Yönetim Toplantısı — Sonuçlar Mercek Altında",
@@ -4180,6 +4195,8 @@
     "warning": {
       "package": {
         "countryWithoutRegion": "Bu paket, oyunun ülke listesinde olmayan \"{{name}}\" ({{code}}) ülkesini tanımlıyor ve hiçbir konfederasyona yerleştirmiyor; bu yüzden kulüpleri Avrupa altında toplanıyor. Ona bir konfederasyon verin.",
+        "blockedReturn": "“{{team}}” kulübü hem “{{competition}}” hem de “{{target}}” liginde oynuyor. Bu kulübün “{{target}}” liginden geri dönmesi gerekirse o sezon bu ligler arasında hiçbir kulüp üst lige yükselemeyecek veya alt lige düşmeyecek.",
+        "sharedClub": "“{{team}}” kulübü “{{other}}” ve “{{competition}}” liglerinde oynuyor. Bu ligler farklı liglere katılma hakkı veriyor. Kulüp her ikisinden de katılma hakkı kazanırsa daha üst ligdeki yeri alır ve diğer ligdeki kaydı devam eder.",
         "blankTeamField": "“{{id}}” kulübünün “{{field}}” alanı boş.",
         "nonStandardTeamColor": "Renk seçicinin rengi gösterebilmesi için “{{id}}” kulübünün “{{field}}” alanında #RRGGBB biçimini kullanın.",
         "ratingOutsideRange": "“{{id}}” için “{{field}}” puanı önerilen {{min}}–{{max}} aralığının dışında.",

@@ -898,6 +898,7 @@ mod tests {
                     home_penalties: None,
                     away_penalties: None,
                     expected_points: None,
+                    unplayed: None,
                 });
             }
         }

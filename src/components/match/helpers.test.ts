@@ -353,7 +353,7 @@ describe("getEventDisplay", () => {
       player_id: "p1",
       secondary_player_id: null,
     });
-    expect(display.color).toBe("text-green-700 dark:text-green-400");
+    expect(display.color).toBe("text-positive");
     expect(display.important).toBe(false);
   });
 

@@ -360,6 +360,12 @@ pub struct WorldPackage {
 }
 
 impl WorldPackage {
+    pub(super) fn is_patch(&self) -> bool {
+        self.meta
+            .as_ref()
+            .is_some_and(|meta| meta.package_type == "patch")
+    }
+
     /// The file the manifest came from, falling back to the conventional name.
     ///
     /// The fallback covers packages assembled in memory with no file behind
@@ -1318,11 +1324,7 @@ pub fn validate_references(package: &WorldPackage) -> Vec<PackageError> {
     // database's clubs, and names them in career histories, without defining them. Alone it cannot
     // know them, so its club references are left to the merged stack, which is validated as a
     // whole (`merge_world_packages`), as its competition and region defaults are below (#1198).
-    let is_patch = package
-        .meta
-        .as_ref()
-        .map(|m| m.package_type == "patch")
-        .unwrap_or(false);
+    let is_patch = package.is_patch();
     let known_team = |id: &str| is_patch || team_ids.contains(id);
 
     for (index, country) in package.countries.iter().enumerate() {
@@ -1467,10 +1469,11 @@ pub fn validate_references(package: &WorldPackage) -> Vec<PackageError> {
     // Invalid entities cannot form a useful validation world.
     if errors.is_empty() {
         errors.extend(
-            validate_competition_references(package)
+            competition_findings(package)
+                .0
                 .into_iter()
                 // A patch's competitions name its base's clubs as its players do (`known_team`);
-                // the merged stack checks them. Every other competition rule still applies here.
+                // the merged stack checks them and any priorities that depend on them.
                 .filter(|error| !(is_patch && error.code == COMPETITION_UNKNOWN_TEAM)),
         );
     }
@@ -1543,9 +1546,11 @@ pub fn preview_participant_count(
 
 /// Validate the package's constructed world with the same competition rules as
 /// the game loader. Preserve source locations when surfacing definition errors.
-pub(super) fn validate_competition_references(package: &WorldPackage) -> Vec<PackageError> {
+pub(super) fn competition_findings(
+    package: &WorldPackage,
+) -> (Vec<PackageError>, Vec<PackageError>) {
     if package.competitions.is_empty() {
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     }
 
     // Reuse the production resolver's input for country and regional membership. Clubs are ranked by their
@@ -1558,64 +1563,76 @@ pub(super) fn validate_competition_references(package: &WorldPackage) -> Vec<Pac
         competitions: package.competitions.clone(),
     };
 
-    super::validate_definitions_for_field(
+    let (errors, warnings) = super::competition_def::definition_findings(
         &file,
         &field,
         super::ReputationBasis::Authored(&authored),
+        package.is_patch(),
+    );
+    (
+        locate_findings(package, errors),
+        locate_findings(package, warnings),
     )
-    .into_iter()
-    .map(|error| {
-        let mut params = error.params;
-        // Located by occurrence, which is what `source_at` is keyed on and
-        // what every other error path in this file uses. An error the
-        // validator raises about the package as a whole carries no
-        // occurrence and stays unlocated, which is honest: it is not about
-        // one entity.
-        let file = error
-            .competition_index
-            .map(|index| package.source_at("competition", index))
-            .unwrap_or_default();
-        if !error.competition_id.is_empty() {
-            params.push(("competition".to_string(), error.competition_id));
-        }
-        (
-            error.competition_index,
-            PackageError {
-                code: error.code,
-                file,
-                params,
+}
+
+fn locate_findings(
+    package: &WorldPackage,
+    findings: Vec<super::DefinitionError>,
+) -> Vec<PackageError> {
+    findings
+        .into_iter()
+        .map(|error| {
+            let mut params = error.params;
+            // Located by occurrence, which is what `source_at` is keyed on and
+            // what every other error path in this file uses. An error the
+            // validator raises about the package as a whole carries no
+            // occurrence and stays unlocated, which is honest: it is not about
+            // one entity.
+            let file = error
+                .competition_index
+                .map(|index| package.source_at("competition", index))
+                .unwrap_or_default();
+            if !error.competition_id.is_empty() {
+                params.push(("competition".to_string(), error.competition_id));
+            }
+            (
+                error.competition_index,
+                PackageError {
+                    code: error.code,
+                    file,
+                    params,
+                },
+            )
+        })
+        // One competition can raise the same problem from more than one field —
+        // an unknown country reaches the validator once as `countryId` and again
+        // as the participant selector's `country`, and the author sees the
+        // identical line twice with nothing to tell them apart. Collapse exact
+        // duplicates; two competitions with the same bad country still report
+        // separately, because the `competition` param differs.
+        //
+        // Keyed on the occurrence, so one competition raising the same problem
+        // from two fields — an unknown country reaches the validator once as
+        // `countryId` and again as the participant selector's `country` —
+        // collapses to one line, while two competitions each raising it stay
+        // two. Keying on the id instead cannot separate those two cases: a
+        // blank or repeated id makes distinct competitions indistinguishable,
+        // and every scheme built on it either hides a broken competition or
+        // prints one problem twice.
+        //
+        // Kept on a seen-set rather than scanning the output for each error: a
+        // package is untrusted input, and one with many broken competitions
+        // would make a linear scan quadratic in the size of its own mistakes.
+        .fold(
+            (Vec::new(), HashSet::new()),
+            |(mut unique, mut seen), (index, error)| {
+                if seen.insert((index, error.code.clone(), error.params.clone())) {
+                    unique.push(error);
+                }
+                (unique, seen)
             },
         )
-    })
-    // One competition can raise the same problem from more than one field —
-    // an unknown country reaches the validator once as `countryId` and again
-    // as the participant selector's `country`, and the author sees the
-    // identical line twice with nothing to tell them apart. Collapse exact
-    // duplicates; two competitions with the same bad country still report
-    // separately, because the `competition` param differs.
-    //
-    // Keyed on the occurrence, so one competition raising the same problem
-    // from two fields — an unknown country reaches the validator once as
-    // `countryId` and again as the participant selector's `country` —
-    // collapses to one line, while two competitions each raising it stay
-    // two. Keying on the id instead cannot separate those two cases: a
-    // blank or repeated id makes distinct competitions indistinguishable,
-    // and every scheme built on it either hides a broken competition or
-    // prints one problem twice.
-    //
-    // Kept on a seen-set rather than scanning the output for each error: a
-    // package is untrusted input, and one with many broken competitions
-    // would make a linear scan quadratic in the size of its own mistakes.
-    .fold(
-        (Vec::new(), HashSet::new()),
-        |(mut unique, mut seen), (index, error)| {
-            if seen.insert((index, error.code.clone(), error.params.clone())) {
-                unique.push(error);
-            }
-            (unique, seen)
-        },
-    )
-    .0
+        .0
 }
 
 // ---------------------------------------------------------------------------

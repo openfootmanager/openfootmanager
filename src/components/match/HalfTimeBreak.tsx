@@ -16,7 +16,7 @@ import { ShapeFailure } from "./ShapeFailure";
 import { useShapeChanges } from "./useShapeChanges";
 import { useJerseyNumbers } from "./useJerseyNumbers";
 import { LiveSubstitutionsDialog } from "./substitutions/LiveSubstitutionsDialog";
-import { Badge, TeamLogo, ThemeToggle } from "../ui";
+import { MoraleValue, MoraleBar, Badge, TeamLogo, ThemeToggle } from "../ui";
 import { Play, RefreshCw, Shield, Zap, Target, Crosshair, Flag, MessageCircle } from "lucide-react";
 import { useTeamTalk } from "./useTeamTalk";
 
@@ -159,7 +159,7 @@ export default function HalfTimeBreak({
           {/* Possession bar */}
           <div className="max-w-md mx-auto mt-3">
             <div className="flex items-center gap-2 text-xs">
-              <span className="font-heading font-bold text-primary-400 w-12 text-right">
+              <span className="font-heading font-bold text-match-home w-12 text-right">
                 {snapshot.home_possession_pct.toFixed(0)}%
               </span>
               <div className="flex-1 h-1.5 bg-gray-300 dark:bg-navy-700 rounded-full overflow-hidden flex transition-colors duration-300">
@@ -172,7 +172,7 @@ export default function HalfTimeBreak({
                   style={{ width: `${snapshot.away_possession_pct}%` }}
                 />
               </div>
-              <span className="font-heading font-bold text-indigo-400 w-12">
+              <span className="font-heading font-bold text-match-away w-12">
                 {snapshot.away_possession_pct.toFixed(0)}%
               </span>
             </div>
@@ -260,7 +260,7 @@ export default function HalfTimeBreak({
                             <p
                               className={`text-sm font-heading font-bold ${
                                 selectedTalk === opt.id
-                                  ? "text-primary-400"
+                                  ? "text-selected"
                                   : "text-gray-800 dark:text-gray-200"
                               }`}
                             >
@@ -278,7 +278,7 @@ export default function HalfTimeBreak({
                         type="button"
                         onClick={handleDeliverTalk}
                         disabled={talkPending}
-                        className="w-full mt-3 py-2.5 bg-primary-500/20 hover:bg-primary-500/30 text-primary-400 rounded-lg font-heading font-bold text-sm uppercase tracking-wider transition-colors disabled:opacity-50"
+                        className="w-full mt-3 py-2.5 bg-primary-500/20 hover:bg-primary-500/30 text-selected hover:text-fg rounded-lg font-heading font-bold text-sm uppercase tracking-wider transition-colors disabled:cursor-wait disabled:text-fg-muted disabled:bg-sunken"
                       >
                         {t("match.deliverTeamTalk")}
                       </button>
@@ -293,7 +293,7 @@ export default function HalfTimeBreak({
                   <div className="flex flex-col gap-2">
                     <div className="flex items-center gap-2 mb-1">
                       {getTalkIcon(selectedTalk || "")}
-                      <p className="text-sm font-heading font-bold text-primary-400">
+                      <p className="text-sm font-heading font-bold text-selected">
                         {teamTalkOptions.find((o) => o.id === selectedTalk)?.label}
                       </p>
                       <Badge variant="success" size="sm">
@@ -305,26 +305,21 @@ export default function HalfTimeBreak({
                         {talkResults.map((r) => (
                           <div
                             key={r.player_id}
-                            className="flex items-center gap-2 px-2 py-1 text-xs"
+                            className="@container/morale flex items-center gap-2 px-2 py-1 text-xs"
                           >
                             <span className="text-gray-500 dark:text-gray-400 flex-1 truncate">
                               {r.player_name}
                             </span>
                             <span
-                              className={`font-heading font-bold tabular-nums ${r.delta > 0 ? "text-green-400" : r.delta < 0 ? "text-red-400" : "text-gray-500 dark:text-gray-400"}`}
+                              className={`font-heading font-bold tabular-nums ${r.delta > 0 ? "text-positive" : r.delta < 0 ? "text-red-400" : "text-gray-500 dark:text-gray-400"}`}
                             >
                               {r.delta > 0 ? "+" : ""}
                               {r.delta}
                             </span>
-                            <div className="w-12 h-1.5 bg-gray-300 dark:bg-navy-600 rounded-full overflow-hidden transition-colors duration-300">
-                              <div
-                                className={`h-full rounded-full ${r.new_morale >= 70 ? "bg-green-500" : r.new_morale >= 40 ? "bg-yellow-500" : "bg-red-500"}`}
-                                style={{ width: `${r.new_morale}%` }}
-                              />
+                            <div className="w-6 @[17rem]/morale:w-12">
+                              <MoraleBar value={r.new_morale} />
                             </div>
-                            <span className="text-gray-500 dark:text-gray-400 tabular-nums w-6 text-right">
-                              {r.new_morale}
-                            </span>
+                            <MoraleValue value={r.new_morale} showWord />
                           </div>
                         ))}
                       </div>
@@ -361,7 +356,7 @@ export default function HalfTimeBreak({
                         onClick={() => shape.changeFormation(f)}
                         className={`py-2 rounded-lg text-xs font-heading font-bold transition-all ${
                           userTeam.formation === f
-                            ? "bg-primary-500/20 text-primary-400 ring-1 ring-primary-500/50"
+                            ? "bg-primary-500/20 text-selected ring-1 ring-primary-500/50"
                             : "bg-gray-100 text-gray-600 hover:text-gray-900 dark:bg-navy-700 dark:text-gray-400 dark:hover:text-gray-300"
                         }`}
                       >
@@ -384,7 +379,7 @@ export default function HalfTimeBreak({
                         onClick={() => shape.changePlayStyle(style)}
                         className={`flex items-center gap-1.5 py-2 px-3 rounded-lg text-xs font-heading font-bold transition-all ${
                           userTeam.play_style === style
-                            ? "bg-primary-500/20 text-primary-400 ring-1 ring-primary-500/50"
+                            ? "bg-primary-500/20 text-selected ring-1 ring-primary-500/50"
                             : "bg-gray-100 text-gray-600 hover:text-gray-900 dark:bg-navy-700 dark:text-gray-400 dark:hover:text-gray-300"
                         }`}
                       >

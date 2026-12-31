@@ -11,6 +11,8 @@
     "noSaves": "Nenhum jogo guardado encontrado.",
     "loadingSaves": "A carregar jogos...",
     "deleteConfirm": "Eliminar <strong>{{name}}</strong>?",
+    "deleteKeptToo": "As suas cópias guardadas antes de uma atualização também são eliminadas ({{size}}).",
+    "deleteKeptTooUnknown": "Se houver cópias guardadas antes de uma atualização, também são eliminadas.",
     "delete": "Eliminar",
     "cancel": "Cancelar",
     "manager": "Treinador: {{name}}",
@@ -256,9 +258,6 @@
     "viewAll": "Ver Tudo",
     "noMessages": "Sem mensagens recentes.",
     "unreadMessages": "{{count}} mensagem(ns) por ler",
-    "playerMomentum": "Momento dos Jogadores",
-    "inForm": "Em Forma",
-    "lowMorale": "Moral Baixa",
     "winningStreak": "Sequência de vitórias!",
     "losingStreak": "Sequência de derrotas",
     "unbeatenRun": "Sequência invicta",
@@ -361,23 +360,23 @@
       "done": "concluído"
     },
     "back": "Voltar à geração do mundo",
-    "simulation": "Simulação",
+    "simulation": "Acompanhamento",
     "manageNone": "Treinar",
     "scope": {
-      "title": "O que o mundo simula",
-      "subtitle": "Escolhe que regiões e competições o jogo simula por completo. Quantas mais houver, mais demora cada dia.",
+      "title": "O que acompanhas",
+      "subtitle": "Escolhe que regiões e competições acompanhas. Todos os jogos do mundo são disputados de qualquer forma; vês os calendários, as classificações e as notícias das que acompanhas.",
       "sectionStart": "1 · Onde começas",
-      "sectionRegions": "2 · Regiões simuladas",
+      "sectionRegions": "2 · Regiões que acompanhas",
       "sectionCompetitions": "3 · Competições",
       "regionMeta": "{{countries}} · {{clubs}} clubes",
-      "simulate": "Simular {{name}}",
+      "simulate": "Acompanhar {{name}}",
       "needs": "Precisa de {{regions}}",
       "add": "Adicionar {{regions}}",
       "groupCount": "{{on}} de {{total}}",
-      "groupSimulated": "{{on}} de {{total}} simuladas",
+      "groupSimulated": "{{on}} de {{total}} acompanhadas",
       "needOne": "Ativa pelo menos uma competição.",
-      "summary": "{{regions}} regiões · {{competitions}} competições simuladas",
-      "clubs": "{{clubs}} clubes nas regiões simuladas",
+      "summary": "Regiões: {{regions}} · Competições acompanhadas: {{competitions}}",
+      "clubs": "{{clubs}} clubes nas regiões que acompanhas",
       "apply": "Aplicar"
     },
     "rail": {
@@ -435,7 +434,6 @@
     "competitions": "Competições",
     "keyPlayers": "Jogadores-chave",
     "activeCompetitions": "Competições ativas",
-    "clubCompetitionsAlwaysSimulated": "As competições do teu clube são sempre simuladas, mesmo que desatives outras regiões ou torneios.",
     "selectClubPrompt": "Seleciona um clube para veres o plantel e as competições.",
     "playersCount": "{{count}} jogadores",
     "regionLabels": {
@@ -682,9 +680,9 @@
     },
     "moods": {
       "excellent": "Excelente",
-      "good": "Bom",
-      "mixed": "Misto",
-      "poor": "Mau"
+      "good": "Boa",
+      "mixed": "Mista",
+      "poor": "Má"
     },
     "injuries": {
       "minorMuscleStrain": "Distensão muscular ligeira",
@@ -1032,7 +1030,6 @@
     "responsibilities": "Responsabilidades",
     "noSpecialRoles": "Sem funções especiais",
     "moraleLevels": {
-      "superb": "Excelente",
       "veryGood": "Muito boa",
       "good": "Boa",
       "okay": "Razoável",
@@ -1053,17 +1050,18 @@
     "squadFitness": "Forma Física do Plantel",
     "playerFitness": "Forma Física dos Jogadores",
     "avgCondition": "Condição Média",
-    "avgMorale": "Moral Médio",
+    "avgMorale": "Média do moral",
     "train": "Treino",
     "rest": "Descanso",
     "todayIs": "Hoje é <strong>{{day}}</strong> — {{type}}.",
     "aTrainingDay": "dia de treino",
     "aRestDay": "dia de descanso",
-    "currentlyTraining": "A treinar: <strong>{{attrs}}</strong> com intensidade <strong>{{intensity}}</strong>.",
+    "currentlyTraining": "Plano da equipa: <strong>{{attrs}}</strong> com intensidade <strong>{{intensity}}</strong>.",
     "goalkeepersLabel": "Guarda-redes",
-    "recoveryNote": "Os jogadores vão focar-se no descanso e recuperação em todos os dias.",
+    "recoveryNote": "As sessões de recuperação melhoram a condição sem causar desgaste.",
     "effectiveFocus": "Foco",
-    "trainingAppliedNote": "O treino é aplicado nos dias programados quando avanças o tempo. Dias de descanso proporcionam recuperação total.",
+    "reserveSessions": "Com intensidade Média ou Alta, quem fica fora do onze provável e tem mais de 85% de condição pode treinar com intensidade Alta, até na véspera de um jogo. Evolui mais depressa, mas cansa-se mais. Com Baixa, todos treinam de forma ligeira.",
+    "trainingAppliedNote": "Quando avanças no tempo, a equipa segue o plano, exceto nos dias de jogo. Os dias de descanso ajudam a recuperar a condição.",
     "criticalCondition": "{{count}} jogador(es) em condição crítica (<25%)",
     "exhaustedPlayers": "{{count}} jogador(es) exausto(s) (<40%)",
     "staffAlert": "Alerta do Staff",
@@ -1105,7 +1103,7 @@
       },
       "Recovery": {
         "label": "Recuperação",
-        "desc": "Dia de descanso — recuperação máxima"
+        "desc": "Recuperar a condição sem melhorar os atributos"
       }
     },
     "intensities": {
@@ -2164,10 +2162,18 @@
     "export": "Exportar",
     "exportedTo": "Exportado para: {{path}}",
     "clearSaves": "Apagar Todos os Saves",
-    "clearSavesDesc": "Eliminar permanentemente todos os jogos guardados",
-    "clearSavesDuringCareerDesc": "Eliminar permanentemente todos os jogos guardados exceto a carreira em curso",
+    "clearSavesDesc": "Eliminar permanentemente todos os jogos guardados, com as suas cópias guardadas antes de uma atualização",
+    "clearSavesDuringCareerDesc": "Eliminar permanentemente todos os jogos guardados, com as suas cópias guardadas antes de uma atualização, exceto a carreira em curso",
     "clear": "Apagar",
     "savesCleared": "Saves apagados!",
+    "clearFailedNames": "Não foi possível eliminar {{names}}.",
+    "clearedListOutdated": "As gravações foram eliminadas. Podem continuar a aparecer em «{{loadGame}}» até voltares a eliminar todas as gravações.",
+    "deletedStillListed": "As gravações eliminadas podem aparecer em «{{loadGame}}» até voltares a eliminar todas as gravações.",
+    "unreadFilesLeft": {
+      "one": "Não foi possível ler {{files}} ficheiro de gravação neste momento. Continua na pasta das gravações. Abre «{{loadGame}}» para tentar de novo.",
+      "few": "Não foi possível ler {{files}} ficheiros de gravação neste momento. Continuam na pasta das gravações. Abre «{{loadGame}}» para tentar de novo.",
+      "other": "Não foi possível ler {{files}} ficheiros de gravação neste momento. Continuam na pasta das gravações. Abre «{{loadGame}}» para tentar de novo."
+    },
     "about": "Sobre",
     "matchModes": {
       "live": "Ir para o Campo",
@@ -3047,10 +3053,11 @@
       "unknownTacticsValue": "Definição tática desconhecida",
       "competitionNotFound": "Competição não encontrada",
       "liveMatch": {
-        "inProgress": "Está um jogo em curso. Termina-o antes de guardar, avançar no tempo ou iniciar outro jogo.",
+        "inProgress": "Termina primeiro o jogo em curso.",
         "noLeague": "Não há dados da liga disponíveis para este jogo.",
         "fixtureNotFound": "Não foi possível encontrar o jogo selecionado.",
         "fixtureNotScheduled": "Este jogo já não está agendado e não pode ser disputado.",
+        "fixtureNotToday": "Este jogo não está marcado para hoje.",
         "emptySquad": "Uma das equipas não tem jogadores disponíveis, por isso o jogo não pode ser disputado.",
         "maxSubstitutionsReached": "Foi atingido o limite máximo de substituições",
         "preMatchSwapTooLate": "As trocas pré-jogo só são permitidas antes do pontapé de saída",
@@ -3058,6 +3065,7 @@
         "noSubstitutionsForShootout": "Não há substituições depois do prolongamento: o desempate por penáltis é feito pelos jogadores em campo no apito final.",
         "shootoutOrderNotNow": "A ordem dos marcadores só pode ser definida depois do prolongamento, antes do primeiro penálti.",
         "shootoutOrderNotYourSide": "Só podes definir a ordem dos marcadores da tua equipa.",
+        "notYourMatch": "O teu clube disputa outro jogo hoje.",
         "notYourSide": "Só podes dar ordens à tua própria equipa.",
         "shootoutOrderNotEligible": "A ordem dos marcadores tem de incluir uma única vez cada um dos teus jogadores disponíveis.",
         "playerNotOnPitch": "O jogador não está em campo",
@@ -3152,6 +3160,7 @@
         "tooFewParticipants": "São necessários pelo menos dois participantes.",
         "unknownTeam": "Equipa desconhecida \"{{team}}\".",
         "duplicateTeam": "A equipa \"{{team}}\" aparece mais de uma vez.",
+        "overlappingFeeders": "O clube «{{team}}» está inscrito em «{{first}}» e em «{{second}}». As ligas que enviam clubes para a mesma divisão têm de ter exatamente os mesmos clubes ou nenhum clube em comum.",
         "selectorMissingCountry": "Este seletor precisa de um país.",
         "selectorCountTooSmall": "Este seletor precisa de uma contagem de pelo menos 2.",
         "selectorMissingRegion": "Este seletor precisa de uma região.",
@@ -3170,6 +3179,12 @@
         "incompatibleVersion": "Esta gravação foi criada por uma versão mais recente do jogo (gravação v{{saveVersion}}; esta versão suporta até à v{{supported}}). Atualize o jogo para a carregar.",
         "incompatibleLayout": "Os dados desta gravação não correspondem à versão que ela indica, pelo que não pode ser carregada em segurança. O ficheiro não foi alterado.",
         "diskFull": "Não há espaço suficiente em disco para atualizar esta gravação para esta versão do jogo. A gravação não foi alterada. Liberte espaço e carregue-a novamente.",
+        "diskFullCopyKept": "Não há espaço suficiente em disco para atualizar esta gravação para esta versão do jogo. A gravação não foi alterada e foi guardada uma cópia dela. Liberte espaço e carregue-a novamente.",
+        "upgradeFailedCopyKept": "Não foi possível atualizar esta gravação para esta versão do jogo. A gravação não foi alterada e foi guardada uma cópia dela. Pode continuar a jogá-la na versão que a criou.",
+        "notLoadedAfterUpgrade": "Não foi possível carregar esta gravação ao atualizá-la para esta versão do jogo. Foi guardada uma cópia de antes da atualização. Se o disco estiver quase cheio, liberte espaço e carregue-a novamente.",
+        "noRoomForCopy": "Não há espaço suficiente em disco para guardar uma cópia desta gravação antes de a atualizar para esta versão do jogo, por isso não foi atualizada nem alterada. Liberte cerca de {{megabytes}} MB e carregue-a novamente.",
+        "copyNotKept": "Não foi possível fazer uma cópia desta gravação antes de a atualizar para esta versão do jogo, por isso não foi atualizada nem alterada. Verifique se o jogo consegue escrever na sua pasta de gravações e se o disco funciona, e carregue-a novamente.",
+        "inUse": "Outra janela ou programa está a usar esta gravação, por isso não foi atualizada para esta versão do jogo. Feche o outro e carregue-a novamente.",
         "missingData": "Faltam dados necessários a esta gravação e não pode ser carregada.",
         "invalidWorld": "Os dados de mundo ou de mod desta gravação são inválidos e não podem ser carregados.",
         "unknown": "Não foi possível carregar esta gravação devido a um erro inesperado."
@@ -3199,7 +3214,7 @@
         "unreadable": "Este ficheiro não é um jogo guardado que o jogo consiga ler.",
         "developmentBuild": "A estrutura deste jogo guardado não corresponde a nenhuma versão que esta conheça, por isso pode vir de uma versão de desenvolvimento ou estar danificado. Não pode ser copiado em segurança, por isso ficou onde está.",
         "legacyFormat": "Este jogo guardado usa um formato antigo de pré-lançamento que esta versão não consegue ler, por isso não pode ser copiado. Ficou onde está.",
-        "busy": "Outra janela desta versão já está a copiar estas carreiras. Deixa-a terminar.",
+        "busy": "Outra janela está a usar estas gravações. Tenta novamente daqui a pouco.",
         "answerNotRecorded": "Não foi possível guardar a tua resposta. Tenta novamente."
       },
       "saveManagerUnavailable": "Os dados de gravação estão temporariamente indisponíveis.",
@@ -3689,8 +3704,8 @@
         "body2": "O clube organizou uma iniciativa de caridade em parceria com uma fundação local.\n\n{{team}} continua a construir laços fortes com a comunidade. A direção está satisfeita com a imagem positiva."
       },
       "moodReport": {
-        "subject": "Relatório do balneário — Humor: {{mood}}",
-        "body": "Aqui está o seu relatório semanal do balneário:\n\n• Humor geral: {{mood}} (moral médio: {{avgMorale}})\n• Jogadores com moral alto (80+): {{highCount}}\n• Jogadores com moral baixo (<40): {{lowCount}}\n• Plantel total: {{total}}"
+        "subject": "Relatório do balneário — Avaliação do moral: {{mood}}",
+        "body": "Aqui está o seu relatório semanal do balneário:\n\n• Avaliação geral do moral: {{mood}} (média do moral: {{avgMorale}})\n• Jogadores com moral alto: {{highCount}}\n• Jogadores com moral baixo: {{lowCount}}\n• Plantel total: {{total}}"
       },
       "boardConfidence": {
         "subject": "Reunião da direção — Resultados sob escrutínio",
@@ -4180,6 +4195,8 @@
     "warning": {
       "package": {
         "countryWithoutRegion": "Este pacote define o país \"{{name}}\" ({{code}}) fora da lista de países do jogo e não o coloca em nenhuma confederação, pelo que os seus clubes ficam na Europa. Atribua-lhe uma confederação.",
+        "blockedReturn": "O clube «{{team}}» joga em «{{competition}}» e em «{{target}}». Se o clube tiver de regressar de «{{target}}», nenhum clube subirá ou descerá entre estas ligas nessa época.",
+        "sharedClub": "O clube «{{team}}» disputa «{{other}}» e «{{competition}}», que dão acesso a divisões diferentes. Se se apurar por ambas as vias, ocupará a vaga na divisão superior e continuará inscrito na outra liga.",
         "blankTeamField": "O campo «{{field}}» do clube «{{id}}» está vazio.",
         "nonStandardTeamColor": "Use o formato #RRGGBB em «{{field}}» do clube «{{id}}» para que o seletor apresente a cor.",
         "ratingOutsideRange": "A classificação «{{field}}» de «{{id}}» está fora do intervalo recomendado de {{min}} a {{max}}.",

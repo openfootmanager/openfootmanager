@@ -59,13 +59,14 @@ fn visit_wire_roots(visitor: &mut impl TypeVisitor) {
     // `careers_played_on_there` and `delete_career_played_on_there` return these (#583, E2-2).
     visitor.visit::<openfootmanager_lib::CareersPlayedOnThere>();
     visitor.visit::<openfootmanager_lib::DeleteHereOutcome>();
-    // `clear_all_saves` returns the open career if its save was kept.
-    visitor.visit::<openfootmanager_lib::KeptCareer>();
+    // `clear_all_saves` includes the open career, failed names and unread count.
+    visitor.visit::<openfootmanager_lib::ClearSavesReport>();
     // `check_for_update` returns it (#583, slice D).
     visitor.visit::<openfootmanager_lib::UpdateOffer>();
     // `crash_notice` returns it (#569).
     visitor.visit::<openfootmanager_lib::CrashNotice>();
-    // `get_live_player_status` returns it; nothing in `Game` reaches it.
+    // `get_morale_bands` and `get_live_player_status` return display data outside `Game`.
+    visitor.visit::<ofm_core::morale::MoraleStatus>();
     visitor.visit::<ofm_core::live_player_status::LiveClubStatus>();
     // `channel_switch_plan` returns it (#583, slice E1).
     visitor.visit::<openfootmanager_lib::ChannelSwitchPlan>();

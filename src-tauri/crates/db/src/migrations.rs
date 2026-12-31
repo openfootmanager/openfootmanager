@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
 use rusqlite::Transaction;
-use rusqlite_migration::{HookResult, M, Migrations};
+use rusqlite_migration::{HookError, HookResult, M, MigrationHook, Migrations};
 
 /// Number of migrations defined.
 pub const MIGRATION_COUNT: usize = MIGRATIONS.len();
@@ -19,7 +19,7 @@ pub const MIGRATION_COUNT: usize = MIGRATIONS.len();
 /// **Lowering this is almost always wrong.** A save written by a release with N migrations
 /// reports `user_version = N` and expects every column those migrations added; a build with
 /// fewer can neither open it nor recreate it.
-const EXPECTED_MIGRATION_COUNT: usize = 71;
+const EXPECTED_MIGRATION_COUNT: usize = 72;
 
 // Compile-time rather than a test: adding or removing a migration should fail the build, not
 // merely turn a suite red.
@@ -228,6 +228,11 @@ pub(crate) const MIGRATIONS: &[(&str, &str)] = &[
         "v071_compact_match_stats.sql",
         include_str!("sql/v071_compact_match_stats.sql"),
     ),
+    // V72: Journal length at season end, so same-day post-rollover settlements count
+    (
+        "v072_rollover_journal_len.sql",
+        include_str!("sql/v072_rollover_journal_len.sql"),
+    ),
 ];
 
 /// All migrations for a per-save game database.
@@ -335,20 +340,35 @@ pub(crate) fn first_layout_difference(
 }
 
 pub fn all_migrations() -> Migrations<'static> {
+    migrations_ending_with(finish_upgrade)
+}
+
+/// [`all_migrations`], undone when another connection has written to the save since this one read
+/// `data_version`: the copy kept of it would lack that write (#1704).
+pub(crate) fn all_migrations_unless_written_since(data_version: i64) -> Migrations<'static> {
+    migrations_ending_with(move |upgrade: &Transaction| {
+        if data_version_of(upgrade)? != data_version {
+            return Err(HookError::Hook(WRITTEN_SINCE_ITS_COPY.to_string()));
+        }
+        finish_upgrade(upgrade)
+    })
+}
+
+pub(crate) const WRITTEN_SINCE_ITS_COPY: &str = "written since its copy was made";
+
+/// SQLite's own count of the writes other connections have made, as this one sees them.
+pub(crate) fn data_version_of(conn: &rusqlite::Connection) -> rusqlite::Result<i64> {
+    conn.pragma_query_value(None, "data_version", |row| row.get(0))
+}
+
+fn migrations_ending_with(last_step: impl MigrationHook + 'static) -> Migrations<'static> {
     let last = MIGRATIONS.len() - 1;
-    Migrations::new(
-        MIGRATIONS
-            .iter()
-            .enumerate()
-            .map(|(index, (_, sql))| {
-                if index == last {
-                    M::up_with_hook(sql, finish_upgrade)
-                } else {
-                    M::up(sql)
-                }
-            })
-            .collect(),
-    )
+    let mut migrations: Vec<M<'static>> = MIGRATIONS[..last]
+        .iter()
+        .map(|(_, sql)| M::up(sql))
+        .collect();
+    migrations.push(M::up_with_hook(MIGRATIONS[last].1, last_step));
+    Migrations::new(migrations)
 }
 
 /// The part of an upgrade that SQL alone cannot do. It runs in the migrations' own transaction, so
@@ -820,6 +840,44 @@ mod tests {
         }
     }
 
+    /// Given a v071 save with a career row
+    /// When the save is migrated to v072 twice
+    /// Then the journal cursor is absent and the existing row is preserved.
+    #[test]
+    fn rollover_journal_len_v072_upgrades_a_v071_save_with_no_cursor_yet() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        Migrations::new(
+            MIGRATIONS
+                .iter()
+                .take(71)
+                .map(|(_, sql)| M::up(sql))
+                .collect(),
+        )
+        .to_latest(&mut conn)
+        .unwrap();
+        conn.execute(
+            "INSERT INTO game_meta (save_id, save_name, manager_id, start_date, game_date) VALUES ('save', 'Old career', 'manager', '2033-02-01', '2033-06-30')",
+            [],
+        )
+        .unwrap();
+        assert!(
+            conn.prepare("SELECT last_season_rollover_journal_len FROM game_meta")
+                .is_err()
+        );
+
+        for _ in 0..2 {
+            all_migrations().to_latest(&mut conn).unwrap();
+            let row: (String, Option<u32>) = conn
+                .query_row(
+                    "SELECT save_name, last_season_rollover_journal_len FROM game_meta",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .expect("v072 must add the column to a real v071 save");
+            assert_eq!(row, ("Old career".to_string(), None));
+        }
+    }
+
     /// Given a real v060 save, written before the season rollover date was kept
     /// When it is migrated, twice
     /// Then its game_meta row reads "no rollover recorded" (NULL), so no scout report in it is
@@ -1250,6 +1308,7 @@ mod tests {
     ("v069_board_state.sql", 0x8264e88debde2f44),
     ("v070_competition_logo.sql", 0x0415cf215e125feb),
     ("v071_compact_match_stats.sql", 0x4d933651025c1b14),
+    ("v072_rollover_journal_len.sql", 0xb151b056dacfe23d),
     ];
 
     /// Given the migrations already shipped

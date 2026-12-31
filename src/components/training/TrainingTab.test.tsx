@@ -25,6 +25,10 @@ vi.mock("@tauri-apps/api/core", () => ({
   invoke: (...args: unknown[]) => invokeMock(...args),
 }));
 
+vi.mock("../../hooks/useMoraleBands", () => ({
+  useMoraleBands: () => ({ 88: { label_key: "tactics.moraleLevels.poor", tone: "low" } }),
+}));
+
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
   useTranslation: () => ({
@@ -606,6 +610,42 @@ describe("TrainingTab", () => {
     expect(within(fresh).getByText("Fresh")).toHaveClass("text-tone-good");
     const freshBar = within(fresh).getByRole("progressbar", { name: "common.condition" });
     expect(freshBar.firstElementChild).toHaveClass("bg-tone-good-solid");
+  });
+
+  /**
+   * Given a player with a name too long for one line
+   * When Training lists the players
+   * Then the name may wrap and the bar sits outside its line, so nothing cuts the name off.
+   */
+  it("gives a long player name its own line and never cuts it off", async () => {
+    const state = createGameState(true);
+    const longName = "Bartholomew Featherstonehaugh-Montgomery";
+    state.players = [createPlayer({ id: "p-long", match_name: longName, condition: 80 })];
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === "get_squad_fitness") return createSquadFitness();
+      return command === "get_squad" ? state.players : state;
+    });
+
+    render(<TrainingTab gameState={state} />);
+
+    const row = await screen.findByRole("listitem", { name: new RegExp(longName) });
+    const name = within(row).getByText(new RegExp(longName));
+    const bar = within(row).getByRole("progressbar", { name: "common.condition" });
+    expect(name).not.toHaveClass("truncate");
+    expect(name.parentElement).not.toContainElement(bar);
+  });
+
+  /** Given a different roster mean, when Training opens, then it grades the average supplied by the club. */
+  it("uses the supplied first-team morale and tone", async () => {
+    const state = createGameState(true);
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === "get_squad_fitness") return createSquadFitness({ average_morale: 88 });
+      return command === "get_squad" ? state.players : state;
+    });
+    render(<TrainingTab gameState={state} />);
+    expect(await screen.findByTitle("88% · Poor")).toHaveClass("text-tone-low");
+    expect(screen.getByText("Poor").closest('[class~="@container/morale"]')).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "88% · Poor" })).toBeInTheDocument();
   });
 
   /**

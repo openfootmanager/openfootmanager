@@ -31,69 +31,6 @@ pub struct AdvanceTimeWithModeResponse {
     pub auto_save_error: Option<String>,
 }
 
-/// Where the user's fixture due today is: which competition to swap into the legacy slot, and the
-/// fixture's index within it.
-///
-/// The competition is an `Option` because for a save written before `competitions` existed there is
-/// no competition to name — the fixture is reachable only through the legacy `game.league` mirror,
-/// and the answer is "leave the mirror alone". That used to be encoded as an index one past the end
-/// of `competitions`, which read as an out-of-range bug at every call site and stopped anyone
-/// guarding against a genuinely bad index.
-fn scheduled_user_fixture_index(game: &Game, today: &str) -> Option<(Option<usize>, usize)> {
-    let user_team_id = game.manager.team_id.as_ref()?;
-    for (competition_index, competition) in game.competitions.iter().enumerate() {
-        if !game.active_competition_ids.is_empty()
-            && !game.active_competition_ids.contains(&competition.id)
-        {
-            continue;
-        }
-        if let Some(fixture_index) =
-            competition
-                .fixtures
-                .iter()
-                .enumerate()
-                .find_map(|(index, fixture)| {
-                    if fixture.date == today
-                        && fixture.status == domain::league::FixtureStatus::Scheduled
-                        && (fixture.home_team_id == *user_team_id
-                            || fixture.away_team_id == *user_team_id)
-                    {
-                        Some(index)
-                    } else {
-                        None
-                    }
-                })
-        {
-            return Some((Some(competition_index), fixture_index));
-        }
-    }
-    // Fall back to the legacy `game.league` mirror, for saves written before
-    // competitions existed. When the mirror *is* one of the competitions, name
-    // it — not competition zero: the caller replaces `game.league` with whatever
-    // it finds there, so a hardcoded zero handed the user a stranger's fixture.
-    // When it is not, there is nothing to name, and `None` says so: the mirror
-    // already holds the fixture and must be left as it is.
-    let league = game.league.as_ref()?;
-    let mirror_index = game
-        .competitions
-        .iter()
-        .position(|competition| competition.id == league.id);
-    league
-        .fixtures
-        .iter()
-        .enumerate()
-        .find_map(|(index, fixture)| {
-            if fixture.date == today
-                && fixture.status == domain::league::FixtureStatus::Scheduled
-                && (fixture.home_team_id == *user_team_id || fixture.away_team_id == *user_team_id)
-            {
-                Some((mirror_index, index))
-            } else {
-                None
-            }
-        })
-}
-
 pub fn advance_time_with_mode(
     state: &StateManager,
     career: Career,
@@ -143,7 +80,7 @@ fn advance_day_in_mode(
     // Before anything is played, so a round drawn by today's results is known to be new.
     ofm_core::turn::begin_day(game);
     let round_context = ofm_core::matchday::user_league_round_context(game);
-    let user_fixture = scheduled_user_fixture_index(game, &today);
+    let user_fixture = game.scheduled_user_fixture_on(&today);
     info!(
         "[cmd] advance_time_with_mode: date={}, user_team_id={:?}, user_fixture={:?}",
         today, game.manager.team_id, user_fixture
@@ -323,7 +260,7 @@ fn advanced_day_response(
 
 #[cfg(test)]
 mod tests {
-    use super::{advance_time_with_mode, scheduled_user_fixture_index};
+    use super::advance_time_with_mode;
     use chrono::{TimeZone, Utc};
     use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League};
     use domain::manager::Manager;
@@ -371,52 +308,57 @@ mod tests {
         game
     }
 
-    /// The caller replaces `game.league` with whatever competition the returned
-    /// index names, and builds the live match from it. The legacy fallback used
-    /// to answer zero regardless, so a player whose fixture was only reachable
-    /// through the mirror was handed the first competition in the list — in a
-    /// generated world an Argentine league, for an English manager.
+    /// Given a mirror that still shows a postponed match today,
+    /// when the day looks for the user's match,
+    /// then there is none, because the competition has the new date.
     #[test]
-    fn the_mirror_fallback_names_the_mirrors_own_competition_not_the_first() {
-        let foreign = league("ar-d1-apertura", vec![]);
-        let ours = league(
-            "eng-d2",
+    fn a_stale_mirror_does_not_bring_a_postponed_match_back() {
+        let mirror = league(
+            "eng-d1",
             vec![scheduled("f1", "2036-05-01", "eng-00", "eng-01")],
         );
-        // Out of scope, so the scan above the fallback skips it and the mirror
-        // is what answers.
-        let mut game = game_with(vec![foreign, ours.clone()], Some(ours));
-        game.active_competition_ids = vec!["ar-d1-apertura".to_string()];
+        let mut current = mirror.clone();
+        current.fixtures[0].date = "2036-05-08".to_string();
+        let game = game_with(vec![current], Some(mirror));
 
-        let (competition_index, fixture_index) =
-            scheduled_user_fixture_index(&game, "2036-05-01").expect("the user plays today");
-
-        assert_eq!(fixture_index, 0);
-        let competition_index = competition_index.expect("the mirror is one of the competitions");
+        assert_eq!(game.scheduled_user_fixture_on("2036-05-01"), None);
         assert_eq!(
-            game.competitions[competition_index].id, "eng-d2",
-            "the index must name the mirror's competition, not competitions[0]"
+            game.scheduled_user_fixture_on("2036-05-08"),
+            Some((Some(0), 0))
         );
     }
 
-    /// A save written before competitions existed has only the mirror, so there is no competition
-    /// to name and the answer is `None` — which leaves `game.league` alone, correct, because the
-    /// mirror already holds the fixture.
+    /// Given a package club with the id of a national side, which plays today,
+    /// when the day is advanced to be watched,
+    /// then the national side's match is played like any other and the next day comes: no club
+    ///      match can be started from it.
     #[test]
-    fn a_mirror_that_is_not_a_competition_names_no_competition() {
-        let ours = league(
-            "legacy-league",
-            vec![scheduled("f1", "2036-05-01", "eng-00", "eng-01")],
+    fn a_national_teams_match_does_not_hold_up_a_club_with_its_id() {
+        let mut nations = league(
+            "nations",
+            vec![Fixture {
+                competition: FixtureCompetition::InternationalNation,
+                ..scheduled("international", "2036-05-01", "eng-00", "nt-ar")
+            }],
         );
-        let game = game_with(Vec::new(), Some(ours));
+        nations.kind = domain::league::CompetitionType::InternationalNation;
+        let state = StateManager::new();
+        state.set_game(game_with(vec![nations], None));
 
-        let (competition_index, _) =
-            scheduled_user_fixture_index(&game, "2036-05-01").expect("the user plays today");
+        let response = advance_time_with_mode(&state, ofm_core::state::Career::Active, "live")
+            .expect("the day goes on");
 
-        assert_eq!(
-            competition_index, None,
-            "nothing to replace the mirror with, so the mirror stands"
-        );
+        assert_eq!(response.action, "advanced");
+        let (today, status) = state
+            .get_game(|game| {
+                (
+                    game.clock.current_date.date_naive().to_string(),
+                    game.competitions[0].fixtures[0].status.clone(),
+                )
+            })
+            .expect("a game");
+        assert_eq!(today, "2036-05-02");
+        assert_eq!(status, FixtureStatus::Completed);
     }
 
     fn cup_tie(id: &str, date: &str) -> Fixture {

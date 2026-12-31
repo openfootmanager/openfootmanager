@@ -10,6 +10,6 @@ export type LivePlayerStatus = {
  */
 condition: ConditionStatus, 
 /**
- * His morale, 0 to 100. The number only: its band waits for the ruling on morale bands.
+ * His morale, 0 to 100, for lookup in the shared morale table.
  */
 morale: number, };

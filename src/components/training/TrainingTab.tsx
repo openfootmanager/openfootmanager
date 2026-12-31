@@ -26,7 +26,7 @@ import { isFirstTeamSquadPlayer } from "../../lib/playerSquad";
 import { useFetchedSquad } from "../../hooks/useFetchedSquad";
 import { useTrainingFocusAttributes } from "../../hooks/useTrainingFocusAttributes";
 import { setTraining, setTrainingSchedule } from "../../services/trainingService";
-import { Card, CardBody, CardHeader, ProgressBar, TONE_TEXT } from "../ui";
+import { MoraleValue, MoraleBar, Card, CardBody, CardHeader, ProgressBar, TONE_TEXT } from "../ui";
 import { useTrainingSave } from "./useTrainingSave";
 import TrainingGroupsCard from "./TrainingGroupsCard";
 import TrainingSettingsPanel from "./TrainingSettingsPanel";
@@ -121,10 +121,7 @@ export default function TrainingTab({ gameState, onGameUpdate }: TrainingTabProp
   const avgCondition =
     fitness?.average_condition != null ? Math.round(fitness.average_condition) : null;
   const averageTone = fitness?.average_status?.tone;
-  const avgMorale =
-    roster.length > 0
-      ? Math.round(roster.reduce((sum, player) => sum + player.morale, 0) / roster.length)
-      : 0;
+  const avgMorale = fitness?.average_morale;
   const exhaustedCount = fitness?.exhausted_count ?? 0;
   const criticalCount = fitness?.critical_count ?? 0;
 
@@ -264,15 +261,13 @@ export default function TrainingTab({ gameState, onGameUpdate }: TrainingTabProp
                 />
               </div>
               <div>
-                <div className="flex justify-between text-sm mb-1">
+                <div className="@container/morale flex flex-wrap justify-between gap-x-1 text-sm mb-1">
                   <span className="text-gray-600 dark:text-gray-400">
                     {t("training.avgMorale")}
                   </span>
-                  <span className="font-heading font-bold text-gray-800 dark:text-gray-100">
-                    {avgMorale}%
-                  </span>
+                  <MoraleValue value={avgMorale} suffix="%" showWord hasVisibleLabel />
                 </div>
-                <ProgressBar value={avgMorale} variant="auto" size="md" />
+                <MoraleBar value={avgMorale} size="md" />
               </div>
               {exhaustedCount > 0 || criticalCount > 0 ? (
                 <div className="mt-1 pt-2 border-t border-gray-100 dark:border-navy-700">
@@ -296,7 +291,7 @@ export default function TrainingTab({ gameState, onGameUpdate }: TrainingTabProp
 
         <Card>
           <CardHeader>{t("training.playerFitness")}</CardHeader>
-          <CardBody className="p-0 max-h-64 overflow-y-auto">
+          <CardBody className="p-0 max-h-96 overflow-y-auto">
             <ul className="divide-y divide-gray-100 dark:divide-navy-600">
               {[...roster]
                 .sort((left, right) => left.condition - right.condition)
@@ -309,20 +304,24 @@ export default function TrainingTab({ gameState, onGameUpdate }: TrainingTabProp
                     <li
                       key={player.id}
                       aria-labelledby={nameId}
-                      className="flex items-center px-4 py-2 gap-3"
+                      className="flex flex-col gap-1 px-4 py-2"
                     >
-                      <span
-                        id={nameId}
-                        className="text-sm font-medium flex-1 truncate text-gray-800 dark:text-gray-200"
-                      >
-                        {player.match_name}
-                        {player.jersey_number != null ? ` (#${player.jersey_number})` : ""}
-                      </span>
-                      {status ? (
-                        <span className={`text-caption font-semibold ${TONE_TEXT[status.tone]}`}>
-                          {resolveBackendText(status.label_key, "")}
+                      <div className="flex items-baseline justify-between gap-3">
+                        <span
+                          id={nameId}
+                          className="min-w-0 break-words text-sm font-medium text-fg"
+                        >
+                          {player.match_name}
+                          {player.jersey_number != null ? ` (#${player.jersey_number})` : ""}
                         </span>
-                      ) : null}
+                        {status ? (
+                          <span
+                            className={`shrink-0 text-caption font-semibold ${TONE_TEXT[status.tone]}`}
+                          >
+                            {resolveBackendText(status.label_key, "")}
+                          </span>
+                        ) : null}
+                      </div>
                       <ProgressBar
                         value={player.condition}
                         variant={status ? undefined : "muted"}
@@ -330,7 +329,6 @@ export default function TrainingTab({ gameState, onGameUpdate }: TrainingTabProp
                         size="sm"
                         showLabel
                         label={t("common.condition")}
-                        className="w-24"
                       />
                     </li>
                   );

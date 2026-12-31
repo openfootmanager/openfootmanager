@@ -23,7 +23,7 @@ pub use commands::channel_save_delete::{CareersPlayedOnThere, DeleteHereOutcome}
 pub use commands::finances::EnvelopeReallocationCommandResponse;
 pub use commands::jobs::JobApplicationResponse;
 pub use commands::package_editor::PackageProjectData;
-pub use commands::settings::KeptCareer;
+pub use commands::settings::{ClearSavesReport, KeptCareer};
 pub use commands::world_library::{WorldLibraryRow, WorldsLibrary};
 use commands::*;
 pub use crash::CrashNotice;
@@ -269,6 +269,7 @@ pub fn run() {
             select_team,
             get_saves,
             get_unread_save_files,
+            get_bytes_kept_from_before_upgrades,
             load_game,
             get_active_game,
             get_career_stage,
@@ -339,6 +340,7 @@ pub fn run() {
             get_training_focus_attributes,
             get_rating_tiers,
             get_condition_bands,
+            get_morale_bands,
             set_training_groups,
             set_player_training_focus,
             set_player_squad_role,
