@@ -453,6 +453,14 @@ pub fn advance_knockout_competition_round(cup: &mut League) {
     });
 }
 
+/// Whether `cup` has drawn its last round: one tie with no bye beside it, whose winner is the
+/// champion ([`advance_knockout_competition_round`] draws another round for two or more).
+pub(crate) fn has_drawn_its_final(cup: &League) -> bool {
+    cup.knockout_rounds
+        .last()
+        .is_some_and(|round| round.fixture_ids.len() == 1 && round.bye_team_ids.is_empty())
+}
+
 /// Shared knockout-round completion core: once the first incomplete round is
 /// fully played, mark it complete and seed the next round with the seeding
 /// order `next_round_order` chooses from the round's winners and byes —

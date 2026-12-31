@@ -1,3 +1,4 @@
+pub mod board_preview;
 pub mod channel_save_copy;
 pub mod channel_save_delete;
 pub mod club;
@@ -32,6 +33,7 @@ pub mod util;
 pub mod world;
 pub mod world_library;
 
+pub use board_preview::*;
 pub use club::*;
 pub use contracts::*;
 pub use custom_tactics::*;

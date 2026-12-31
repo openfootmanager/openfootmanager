@@ -15,6 +15,7 @@ import {
 } from "../../services/inboxService";
 import { resolveBackendText, resolveMessage } from "../../utils/backendI18n";
 import { resolveTranslatedErrorMessage } from "../../utils/errorMessage";
+import { isMessageVisible } from "../../utils/newsVisibility";
 import { gameKnowledgeRevision } from "../../lib/playerKnowledge";
 import ArchivedMessages from "./ArchivedMessages";
 import InboxDeleteConfirmModal from "./InboxDeleteConfirmModal";
@@ -33,6 +34,17 @@ import {
 
 const EMPTY_MESSAGES: MessageData[] = [];
 
+/** The inbox as the backend gave it, and the game it was asked for (`mailRevisionOf`). */
+interface FetchedMail {
+  revision: string;
+  messages: MessageData[];
+}
+
+/** Moves with the day, and with every newer game: another career, or a change from outside the inbox. */
+function mailRevisionOf(gameState: GameStateData | null, clockDate: string | null): string {
+  return JSON.stringify([gameState?.career_token ?? 0, gameState?.revision ?? 0, clockDate]);
+}
+
 interface InboxTabProps {
   gameState: GameStateData | null;
   onGameUpdate: (g: GameStateData) => void;
@@ -40,35 +52,71 @@ interface InboxTabProps {
   onNavigate?: (tab: string, context?: { messageId?: string }) => void;
 }
 
-export default function InboxTab({
+export default function InboxTab(props: InboxTabProps): JSX.Element {
+  const careerEpoch = useGameStore((state) => state.careerEpoch);
+  // Another career opened while this screen stayed mounted: start again. An offer's id is made of
+  // its club and date, so a deletion waiting for its yes in the old career could name mail of the new.
+  return <InboxOfCareer key={careerEpoch} {...props} />;
+}
+
+function InboxOfCareer({
   gameState,
   onGameUpdate,
   initialMessageId,
   onNavigate,
 }: InboxTabProps): JSX.Element {
   const { i18n } = useTranslation();
-  const { sessionState } = useGameStore();
-  const [fetchedMessages, setFetchedMessages] = useState<MessageData[] | null>(null);
+  const { careerEpoch, sessionState } = useGameStore();
+  const [fetchedMail, setFetchedMail] = useState<FetchedMail | null>(null);
 
   // Prefer live sessionState clock; fall back to prop snapshot while sessionState loads.
   const clockDate = sessionState?.clock.current_date ?? gameState?.clock.current_date ?? null;
   const currentTeamId = sessionState?.manager?.team_id ?? gameState?.manager?.team_id ?? null;
   const currentTeamName = sessionState?.team?.name ?? null;
   const knowledgeRevision = gameState ? gameKnowledgeRevision(gameState) : "no-game";
+  const mailRevision = mailRevisionOf(gameState, clockDate);
+  const mailRevisionRef = useRef(mailRevision);
+  const inboxSeqRef = useRef(0);
 
   useEffect(() => {
+    mailRevisionRef.current = mailRevision;
     let cancelled = false;
+    const askedAt = inboxSeqRef.current;
     fetchMessages()
-      .then((msgs) => {
-        if (!cancelled && Array.isArray(msgs)) setFetchedMessages(msgs);
+      .then((messages) => {
+        // A read or a deletion made since then has already shown a newer inbox.
+        if (cancelled || askedAt !== inboxSeqRef.current || !Array.isArray(messages)) return;
+        setFetchedMail({ revision: mailRevision, messages });
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [clockDate]);
+  }, [mailRevision]);
 
-  const messages = fetchedMessages ?? gameState?.messages ?? EMPTY_MESSAGES;
+  // An answer that comes back once the game has moved on is dropped: that game's own mail is asked for.
+  const showMail = (updated: MessageData[]) => {
+    if (mailRevisionRef.current === mailRevision) {
+      setFetchedMail({ revision: mailRevision, messages: updated });
+    }
+  };
+
+  // The same for the game the whole app shows, which outlives this screen.
+  const keepMail = (updated: MessageData[]) => {
+    showMail(updated);
+    const store = useGameStore.getState();
+    const sameGame = (store.gameState?.revision ?? 0) === (gameState?.revision ?? 0);
+    if (store.careerEpoch === careerEpoch && sameGame) store.setMessages(updated);
+  };
+
+  // Mail fetched for an older game is not shown beside a newer one: an offer the game no longer
+  // holds open must not keep its answers. The game's own copy stands in until the mail is back.
+  const messages = useMemo(() => {
+    if (fetchedMail?.revision === mailRevision) return fetchedMail.messages;
+    return (gameState?.messages ?? EMPTY_MESSAGES).filter((message) =>
+      isMessageVisible(message.date, clockDate),
+    );
+  }, [fetchedMail, mailRevision, gameState?.messages, clockDate]);
   const allMessages = useMemo(() => messages.map(resolveMessage), [messages]);
   const [selectedMessageId, setSelectedMessageId] = useState<string | null>(
     initialMessageId ?? null,
@@ -84,7 +132,6 @@ export default function InboxTab({
   // so while one answer is on its way the response buttons are disabled.
   const [isResolvingAction, setIsResolvingAction] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const inboxSeqRef = useRef(0);
 
   const categoryCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -146,8 +193,7 @@ export default function InboxTab({
       try {
         const updated = await markMessageRead(messageId);
         if (seq !== inboxSeqRef.current) return;
-        setFetchedMessages(updated);
-        useGameStore.getState().setMessages(updated);
+        keepMail(updated);
       } catch {}
     }
   }
@@ -174,7 +220,7 @@ export default function InboxTab({
     try {
       const result = await resolveMessageAction(messageId, actionId, optionId);
 
-      setFetchedMessages(result.game.messages);
+      showMail(result.game.messages);
       onGameUpdate(result.game);
 
       if (result.effect || result.effect_i18n_key) {
@@ -202,8 +248,7 @@ export default function InboxTab({
     try {
       const updated = await markAllMessagesRead();
       if (seq !== inboxSeqRef.current) return;
-      setFetchedMessages(updated);
-      useGameStore.getState().setMessages(updated);
+      keepMail(updated);
     } catch {}
   }
 
@@ -212,8 +257,7 @@ export default function InboxTab({
     try {
       const updated = await clearOldMessages();
       if (seq !== inboxSeqRef.current) return;
-      setFetchedMessages(updated);
-      useGameStore.getState().setMessages(updated);
+      keepMail(updated);
       setSelectedMessageId(null);
     } catch {}
   }
@@ -240,8 +284,7 @@ export default function InboxTab({
       }
 
       if (seq !== inboxSeqRef.current) return;
-      setFetchedMessages(updatedMessages);
-      useGameStore.getState().setMessages(updatedMessages);
+      keepMail(updatedMessages);
       setSelectedMessageIds((currentIds) =>
         currentIds.filter((messageId) => !deletedMessageIds.includes(messageId)),
       );
@@ -391,7 +434,9 @@ export default function InboxTab({
         onToggleCategory={handleToggleCategory}
       />
 
-      <div className="flex-1 flex gap-0 rounded-xl overflow-hidden border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-800 min-h-0">
+      {/* The archive below grows with each page of old mail: past this height the page scrolls,
+          rather than the open message shrinking to nothing. */}
+      <div className="flex-1 flex gap-0 rounded-xl overflow-hidden border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-800 min-h-72">
         <InboxMessageListPane
           bulkSelectionEnabled={bulkSelectionEnabled}
           filteredMessages={filteredMessages}
@@ -418,6 +463,8 @@ export default function InboxTab({
             currentTeamName={currentTeamName}
             language={i18n.language}
             knowledgeRevision={knowledgeRevision}
+            gameRevision={gameState?.revision ?? 0}
+            competitions={gameState?.competitions}
             selectedMessage={selectedMessage}
             isActionInFlight={isResolvingAction}
             actionError={actionError}

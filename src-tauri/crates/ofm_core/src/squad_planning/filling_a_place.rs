@@ -60,6 +60,12 @@ pub(crate) fn bring_in_one(game: &mut Game, team: &Team, group: &Position) -> Op
     None
 }
 
+/// Whether [`bring_in_one`] would find a player of `group` to try, whatever the board says of his wage.
+pub(crate) fn has_someone_to_bring_in(game: &Game, team_id: &str, group: &Position) -> bool {
+    best_academy_player(game, team_id, group).is_some()
+        || !free_agents_best_first(game, group).is_empty()
+}
+
 /// The club's academy player of this group it would promote first: the best
 /// rated, then the oldest, then the lowest id, so the answer does not depend
 /// on the order players are stored in.

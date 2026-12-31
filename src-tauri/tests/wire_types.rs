@@ -52,6 +52,9 @@ fn visit_wire_roots(visitor: &mut impl TypeVisitor) {
     visitor.visit::<ofm_core::manager_standing::ManagerStanding>();
     // `get_board_expectation` returns it; nothing in `Game` reaches it.
     visitor.visit::<ofm_core::board_view::BoardExpectationView>();
+    // `get_job_board_preview` and `get_career_start_board_preview` return it; nothing in `Game`
+    // reaches it.
+    visitor.visit::<ofm_core::board_preview::BoardPreview>();
     // `get_managers_page` returns the first and takes the second; nothing in `Game` reaches them.
     visitor.visit::<ofm_core::slices::managers::ManagersPage>();
     visitor.visit::<ofm_core::slices::managers::ManagersStatus>();

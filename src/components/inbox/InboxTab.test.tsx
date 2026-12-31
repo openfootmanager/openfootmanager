@@ -65,6 +65,12 @@ vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
 }));
 
+// What a job offer's board would ask is the message pane's own test; here it would take the answers
+// queued for the commands the tab itself sends.
+vi.mock("../../services/boardService", () => ({
+  getJobBoardPreview: async () => null,
+}));
+
 vi.mock("react-i18next", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react-i18next")>();
   const mockI18n = {
