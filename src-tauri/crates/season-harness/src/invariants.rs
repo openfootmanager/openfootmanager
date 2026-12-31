@@ -25,8 +25,7 @@ use domain::league::{
 };
 use domain::player::PlayerSeasonStats;
 use ofm_core::end_of_season::{
-    EndOfSeasonSummary, closing_at_rollover, has_full_schedule, is_regenerated_at_rollover,
-    season_tables,
+    EndOfSeasonSummary, closing_after_the_day, closing_at_rollover, has_full_schedule,
 };
 use ofm_core::game::Game;
 use ofm_core::nations::is_split_season_country;
@@ -336,16 +335,13 @@ fn world_not_emptied(game: &Game) -> Vec<String> {
 /// Given a foreign country eligible for settlement, when the day ends, then
 /// its old tables must be gone. A final or a linked country can still hold them.
 fn held_countries_are_renewed(game: &Game) -> Vec<String> {
-    let deciding: BTreeSet<&str> = season_tables(game)
-        .into_iter()
-        .filter_map(|table| table.country_id.as_deref())
-        .collect();
-    let eligible = std::cell::LazyCell::new(|| closing_at_rollover(game));
+    let eligible = closing_after_the_day(game);
+    if eligible.is_empty() {
+        return Vec::new();
+    }
     domestic_tables_by_country(game)
         .into_iter()
-        .filter(|(country, _)| !deciding.contains(country))
-        .filter(|(_, tables)| tables.iter().all(|table| is_regenerated_at_rollover(table)))
-        .filter(|(_, tables)| tables.iter().all(|table| eligible.contains(&table.id)))
+        .filter(|(_, tables)| tables.iter().any(|table| eligible.contains(&table.id)))
         .map(|(country, _)| format!("{country}'s leagues have ended and are not renewed"))
         .collect()
 }
@@ -795,6 +791,7 @@ mod tests {
 
     use super::*;
     use crate::worlds::WorldSpec;
+    use ofm_core::end_of_season::is_regenerated_at_rollover;
 
     fn world() -> Game {
         static WORLD: OnceLock<Game> = OnceLock::new();
@@ -843,6 +840,29 @@ mod tests {
         let mut game = world();
         game.teams.clear();
         assert!(mentions(&world_not_emptied(&game), "no teams remain"));
+    }
+
+    /// Given Portugal feeds England, when both have finished and England
+    /// waits for the manager's screen, then Portugal may wait too.
+    #[test]
+    fn a_country_waiting_to_exchange_with_the_manager_is_not_overdue() {
+        let mut game = world();
+        for competition in &mut game.competitions {
+            for fixture in &mut competition.fixtures {
+                fixture.status = FixtureStatus::Completed;
+            }
+        }
+        game.competitions
+            .retain(|c| matches!(c.country_id.as_deref(), Some("PT" | "ENG")));
+        assert!(mentions(&held_countries_are_renewed(&game), "PT's leagues"));
+        competition(&mut game, "pt-d1")
+            .berths
+            .push(domain::league::Berth {
+                target: "eng-d1".into(),
+                rule: domain::league::BerthRule::PositionRange { from: 1, to: 1 },
+                fallback_to: None,
+            });
+        assert!(held_countries_are_renewed(&game).is_empty());
     }
 
     /// Given Portugal's leagues finished before any rollover, when its cup final is

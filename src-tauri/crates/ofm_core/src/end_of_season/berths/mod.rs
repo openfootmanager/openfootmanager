@@ -47,15 +47,17 @@ pub(super) fn wait_for_exchange_partners(tables: &[League], waiting: &mut HashSe
         .filter(|table| crate::world::ladder::is_ladder_table(table))
         .map(|table| (table.id.as_str(), country_key(table)))
         .collect();
+    let divisions =
+        std::cell::LazyCell::new(|| crate::world::ladder::league_divisions(tables.iter()));
     let mut links = Vec::new();
     for source in tables {
         let Some(&from) = leagues.get(source.id.as_str()) else {
             continue;
         };
         for berth in &source.berths {
-            if matches!(berth.rule, domain::league::BerthRule::PositionRange { .. })
-                && let Some(&to) = leagues.get(berth.target.as_str())
+            if let Some(&to) = leagues.get(berth.target.as_str())
                 && from != to
+                && domestic::eligible(source, berth, &divisions)
             {
                 links.push((from, to));
             }
@@ -145,3 +147,25 @@ pub(crate) use continental::{feeders, field_from_last_finished};
 
 #[cfg(test)]
 mod zone_tests;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Given two countryless tables with the same clubs, when one points to
+    /// the other, then that internal berth does not link separate countries.
+    #[test]
+    fn a_berth_within_one_division_is_not_an_exchange() {
+        let clubs = [("a", 4), ("b", 1)];
+        let mut first = test_support::division("first", 0, "", &clubs);
+        let mut last = test_support::division("last", 1, "", &clubs);
+        first.country_id = None;
+        last.country_id = None;
+        first
+            .berths
+            .push(test_support::position_berth("last", 1, 1));
+        let mut waiting = HashSet::from([String::from("last")]);
+        wait_for_exchange_partners(&[first, last], &mut waiting);
+        assert!(!waiting.contains("first"));
+    }
+}

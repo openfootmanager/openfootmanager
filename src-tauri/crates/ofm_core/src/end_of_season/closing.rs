@@ -126,7 +126,8 @@ impl Countries {
     }
 }
 
-fn closing_after_the_day(game: &Game) -> HashSet<String> {
+/// The leagues due to close today, excluding any held for the manager's screen.
+pub fn closing_after_the_day(game: &Game) -> HashSet<String> {
     if !game.world_year.known {
         return HashSet::new();
     }
