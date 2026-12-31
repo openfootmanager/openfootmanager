@@ -34,15 +34,15 @@ fn finalize_brazil_state_competition(competition: &mut League) {
 pub(crate) fn build_foundation_competitions(game: &Game, division_size: usize) -> Vec<League> {
     let game_start = game.clock.start_date;
     let season = preseason_league_year(&game.clock);
-    build_foundation_competition_plan(game, game_start, division_size)
+    build_foundation_competition_plan(game, game_start.date_naive().into(), division_size)
         .iter()
         .filter_map(|(def, start)| {
             let mut competition =
-                crate::generator::build_explicit_competition(def, season, *start)?;
+                crate::generator::build_explicit_competition(def, season, start.midnight())?;
             // FM-style: if this competition's season already began before the game
             // anchor date, simulate the missing matchdays so the player joins a
             // living in-progress season rather than a blank table.
-            if *start <= game_start {
+            if *start <= game_start.date_naive().into() {
                 let mut rng = game.rng_for(
                     &format!("catchup/foundations/{}", competition.id),
                     &game_start.format("%Y-%m-%d").to_string(),
@@ -70,6 +70,7 @@ pub fn rebuild_competitions_for_management_date(game: &mut Game, management_date
     // Found before the competitions are borrowed to be rebuilt.
     let strengths =
         crate::catchup::club_strengths(game, game.teams.iter().map(|team| team.id.as_str()));
+    let management_day = management_date.date_naive().into();
     let seed = game.seed;
     for competition in &mut game.competitions {
         // International tournaments (the World Cup and its qualifying) own a fixed
@@ -82,7 +83,7 @@ pub fn rebuild_competitions_for_management_date(game: &mut Game, management_date
             continue;
         }
         let (start, is_mid_season) = crate::generator::start_date_at_game_open(
-            management_date,
+            management_day,
             competition.season_start_month,
             competition.season_start_day,
         );
@@ -94,9 +95,11 @@ pub fn rebuild_competitions_for_management_date(game: &mut Game, management_date
             CompetitionFormat::GroupAndKnockout => {
                 crate::group_stage::regenerate_for_season(competition, season, start)
             }
-            CompetitionFormat::Knockout => {
-                crate::schedule::regenerate_knockout_for_season(competition, season, start)
-            }
+            CompetitionFormat::Knockout => crate::schedule::regenerate_knockout_for_season(
+                competition,
+                season,
+                start.midnight(),
+            ),
         }
         if is_mid_season {
             let mut rng = crate::seed::rng_for_seed(
@@ -120,16 +123,19 @@ pub fn rebuild_competitions_for_management_date(game: &mut Game, management_date
         .collect();
     let season = preseason_league_year(&game.clock);
     let mut missing_states: Vec<(League, DateTime<Utc>)> =
-        build_foundation_competition_plan(game, management_date, TOP_DIVISION_SIZE)
+        build_foundation_competition_plan(game, management_day, TOP_DIVISION_SIZE)
             .into_iter()
             .filter(|(definition, _)| {
                 definition.id.starts_with("br-state-") && !existing.contains(&definition.id)
             })
             .filter_map(|(definition, start)| {
-                let mut competition =
-                    crate::generator::build_explicit_competition(&definition, season, start)?;
+                let mut competition = crate::generator::build_explicit_competition(
+                    &definition,
+                    season,
+                    start.midnight(),
+                )?;
                 finalize_brazil_state_competition(&mut competition);
-                Some((competition, start))
+                Some((competition, start.midnight().into()))
             })
             .collect();
     for (competition, start) in &mut missing_states {
@@ -218,20 +224,18 @@ fn ensure_international_windows(game: &mut Game, retained: &std::collections::Ha
     let opens_in_world_cup_summer =
         crate::world_cup::is_world_cup_summer(now.year()) && (6..=8).contains(&now.month());
     if opens_in_world_cup_summer
-        && crate::world_cup::schedule_world_cup_if_due(game, now + Duration::days(2))
+        && crate::world_cup::schedule_world_cup_if_due(game, (now + Duration::days(2)).into())
     {
-        crate::national_team::settle_tournaments(game, now.date_naive());
-        crate::national_team::settle_friendlies(game, now.date_naive());
-        let blackout = crate::national_team::international_blackout_around(
-            game,
-            game.clock.current_date.date_naive(),
-        );
+        crate::national_team::settle_tournaments(game, game.clock.today());
+        crate::national_team::settle_friendlies(game, game.clock.today());
+        let blackout =
+            crate::national_team::international_blackout_around(game, game.clock.today());
         settle_club_calendar(game, &blackout, retained);
         return;
     }
 
-    let window_dates =
-        crate::national_team::international_window_dates(preseason_season_start(&game.clock));
+    let opening_day = preseason_season_start(&game.clock).day();
+    let window_dates = crate::national_team::international_window_dates(opening_day);
     if window_dates.is_empty() {
         return;
     }
@@ -244,10 +248,8 @@ fn ensure_international_windows(game: &mut Game, retained: &std::collections::Ha
         .competitions
         .iter()
         .any(crate::world_cup::is_world_cup_qualifying);
-    let leads_into_world_cup =
-        crate::world_cup::season_leads_into_world_cup(preseason_season_start(&game.clock));
-    let starts_qualifying =
-        crate::world_cup::season_starts_world_cup_qualifying(preseason_season_start(&game.clock));
+    let leads_into_world_cup = crate::world_cup::season_leads_into_world_cup(opening_day);
+    let starts_qualifying = crate::world_cup::season_starts_world_cup_qualifying(opening_day);
     if needs_fixtures && !qualifying_running {
         // A career starting two seasons before a World Cup opens with the full
         // home-and-away qualifying campaign; one starting the season before
@@ -256,21 +258,19 @@ fn ensure_international_windows(game: &mut Game, retained: &std::collections::Ha
         if starts_qualifying {
             crate::world_cup::schedule_world_cup_qualifying(
                 game,
-                preseason_season_start(&game.clock).year() + 2,
+                opening_day.year() + 2,
                 &window_dates,
             );
         } else if leads_into_world_cup {
             crate::world_cup::schedule_world_cup_qualifying(
                 game,
-                preseason_season_start(&game.clock).year() + 1,
+                opening_day.year() + 1,
                 &window_dates,
             );
         } else {
             // Keyed by the year the windows belong to, as the rollover's are.
-            let mut friendlies_rng = game.rng_for(
-                "national-team-friendlies",
-                &preseason_season_start(&game.clock).year().to_string(),
-            );
+            let mut friendlies_rng =
+                game.rng_for("national-team-friendlies", &opening_day.year().to_string());
             crate::national_team::schedule_national_team_friendlies(
                 &mut game.national_teams,
                 &window_dates,
@@ -279,15 +279,12 @@ fn ensure_international_windows(game: &mut Game, retained: &std::collections::Ha
         }
     }
 
-    crate::national_team::settle_tournaments(game, now.date_naive());
-    crate::national_team::settle_friendlies(game, now.date_naive());
+    crate::national_team::settle_tournaments(game, game.clock.today());
+    crate::national_team::settle_friendlies(game, game.clock.today());
 
     // Qualifying spreads each window's matches across a multi-day block, so club
     // fixtures must keep clear of the whole span rather than just the openers.
-    let blackout = crate::national_team::international_blackout_around(
-        game,
-        game.clock.current_date.date_naive(),
-    );
+    let blackout = crate::national_team::international_blackout_around(game, game.clock.today());
     place_club_calendar(game, &blackout, retained);
 }
 
@@ -299,23 +296,23 @@ fn ensure_international_windows(game: &mut Game, retained: &std::collections::Ha
 /// everything else were never shown.
 pub(crate) fn place_club_calendar(
     game: &mut Game,
-    blackout: &std::collections::BTreeSet<chrono::NaiveDate>,
+    blackout: &std::collections::BTreeSet<domain::date::Day>,
     retained: &std::collections::HashSet<String>,
 ) {
-    crate::schedule::append_preseason_friendlies(&mut game.competitions, game.clock.current_date);
+    crate::schedule::append_preseason_friendlies(&mut game.competitions, game.clock.today());
     settle_club_calendar(game, blackout, retained);
 }
 
 /// Settles every club clash and window overlap once, without adding any friendlies.
 pub(crate) fn settle_club_calendar(
     game: &mut Game,
-    blackout: &std::collections::BTreeSet<chrono::NaiveDate>,
+    blackout: &std::collections::BTreeSet<domain::date::Day>,
     retained: &std::collections::HashSet<String>,
 ) {
     let shown = crate::calendar_reconcile::settle_calendar(
         &mut game.competitions,
         blackout,
-        game.clock.current_date.date_naive(),
+        game.clock.today(),
         |planned| retained.contains(&planned.competition_id),
     );
     let event = format!(
@@ -650,7 +647,7 @@ mod tests {
         }
         teams.push(nation_team("and-0", "AND", 100));
 
-        let clock = GameClock::new(start_date_for_year(2032).unwrap());
+        let clock = GameClock::new(start_date_for_year(2032).unwrap().into());
         let manager = domain::manager::Manager::new(
             "mgr".to_string(),
             "A".to_string(),
@@ -825,7 +822,10 @@ mod tests {
         let anchor =
             super::team_season_anchor(&game, "jp-1").expect("a non-August league re-anchors");
         // The first competitive fixture (Feb 7) minus the 30-day pre-season buffer.
-        assert_eq!(anchor, Utc.with_ymd_and_hms(2026, 1, 8, 0, 0, 0).unwrap());
+        assert_eq!(
+            anchor,
+            Utc.with_ymd_and_hms(2026, 1, 8, 0, 0, 0).unwrap().into()
+        );
     }
 
     #[test]
@@ -869,10 +869,7 @@ mod tests {
             vec![],
         );
         game.competitions = build_foundation_competitions(&game, TOP_DIVISION_SIZE);
-        crate::schedule::append_preseason_friendlies(
-            &mut game.competitions,
-            game.clock.current_date,
-        );
+        crate::schedule::append_preseason_friendlies(&mut game.competitions, game.clock.today());
 
         let serie_a = game
             .competitions
@@ -954,7 +951,7 @@ mod tests {
             "Authored Brazil Championship",
             2026,
             &["br-a".to_string(), "br-b".to_string()],
-            Utc.with_ymd_and_hms(2026, 1, 28, 0, 0, 0).unwrap(),
+            Utc.with_ymd_and_hms(2026, 1, 28, 0, 0, 0).unwrap().into(),
         );
         authored.id = "authored-brasileirao".to_string();
         authored.country_id = Some("BR".to_string());
@@ -1121,7 +1118,11 @@ mod tests {
         let teams: Vec<_> = (0..12)
             .map(|index| nation_team(&format!("eng-{index:02}"), "ENG", 1000 - index))
             .collect();
-        let clock = GameClock::new(start_date_for_year(2032).expect("a valid start year"));
+        let clock = GameClock::new(
+            start_date_for_year(2032)
+                .expect("a valid start year")
+                .into(),
+        );
         let mut game = Game::new(clock, manager_for("eng-00"), teams, vec![], vec![], vec![]);
 
         ensure_multi_competition_foundations_with(&mut game, 6);
@@ -1173,7 +1174,7 @@ mod tests {
         for (club, mut rows) in by_club {
             rows.sort();
             for pair in rows.windows(2) {
-                if crate::calendar_booking::too_close(pair[0].0, pair[1].0) {
+                if crate::calendar_booking::too_close(pair[0].0.into(), pair[1].0.into()) {
                     clashes.push(format!("{club}: {} and {}", pair[0].1, pair[1].1));
                 }
             }
@@ -1189,7 +1190,11 @@ mod tests {
         let teams: Vec<_> = (0..20)
             .map(|index| nation_team(&format!("eng-{index:02}"), "ENG", 1000 - index))
             .collect();
-        let clock = GameClock::new(start_date_for_year(2032).expect("a valid start year"));
+        let clock = GameClock::new(
+            start_date_for_year(2032)
+                .expect("a valid start year")
+                .into(),
+        );
         let mut game = Game::new(clock, manager_for("eng-00"), teams, vec![], vec![], vec![]);
 
         ensure_multi_competition_foundations(&mut game);
@@ -1264,7 +1269,7 @@ mod tests {
         let mut game = Game::new(clock, manager_for("a"), vec![], vec![], vec![], vec![]);
         let teams: Vec<String> = ["a", "b", "c", "d"].map(String::from).to_vec();
         let start = Utc.with_ymd_and_hms(2033, 8, 1, 0, 0, 0).unwrap();
-        let mut league = crate::schedule::generate_league("League", 2033, &teams, start);
+        let mut league = crate::schedule::generate_league("League", 2033, &teams, start.into());
         // 9 September is the first window's opener; the 11th is inside its five-day span.
         league.fixtures[0].date = "2033-09-11".to_string();
         let moved_id = league.fixtures[0].id.clone();
@@ -1293,7 +1298,10 @@ mod tests {
         let teams: Vec<String> = (0..8).map(|i| format!("e-{i}")).collect();
         let start = Utc.with_ymd_and_hms(2035, 9, 9, 0, 0, 0).unwrap();
         game.competitions.push(crate::schedule::generate_league(
-            "Europe", 2035, &teams, start,
+            "Europe",
+            2035,
+            &teams,
+            start.into(),
         ));
         let ids = |game: &Game| -> std::collections::BTreeSet<String> {
             game.competitions
@@ -1305,10 +1313,8 @@ mod tests {
         };
         let before = ids(&game);
         assert!(!before.is_empty());
-        let blackout = crate::national_team::international_blackout_around(
-            &game,
-            game.clock.current_date.date_naive(),
-        );
+        let blackout =
+            crate::national_team::international_blackout_around(&game, game.clock.today());
         place_club_calendar(&mut game, &blackout, &Default::default());
         assert_eq!(
             ids(&game),
@@ -1326,14 +1332,14 @@ mod tests {
         let mut game = Game::new(clock, manager_for("e-0"), vec![], vec![], vec![], vec![]);
         let teams: Vec<String> = (0..8).map(|i| format!("e-{i}")).collect();
         let start = Utc.with_ymd_and_hms(2035, 8, 1, 0, 0, 0).unwrap();
-        let mut division = crate::schedule::generate_league("Europe", 2035, &teams, start);
+        let mut division = crate::schedule::generate_league("Europe", 2035, &teams, start.into());
         division.region_id = Some("europe".into());
         division.scope = CompetitionScope::Domestic;
         game.competitions = vec![division];
         let blackout =
-            std::collections::BTreeSet::from([
-                chrono::NaiveDate::from_ymd_opt(2035, 7, 18).unwrap()
-            ]);
+            std::collections::BTreeSet::from([chrono::NaiveDate::from_ymd_opt(2035, 7, 18)
+                .unwrap()
+                .into()]);
 
         place_club_calendar(&mut game, &blackout, &Default::default());
 
@@ -1353,7 +1359,11 @@ mod tests {
         let teams: Vec<_> = (0..12)
             .map(|index| nation_team(&format!("eng-{index:02}"), "ENG", 1000 - index))
             .collect();
-        let clock = GameClock::new(start_date_for_year(2032).expect("a valid start year"));
+        let clock = GameClock::new(
+            start_date_for_year(2032)
+                .expect("a valid start year")
+                .into(),
+        );
         let mut game = Game::new(clock, manager_for("eng-00"), teams, vec![], vec![], vec![]);
 
         ensure_multi_competition_foundations(&mut game);
@@ -1377,7 +1387,11 @@ mod tests {
         let teams: Vec<_> = (0..18)
             .map(|index| nation_team(&format!("eng-{index:02}"), "ENG", 1000 - index))
             .collect();
-        let clock = GameClock::new(start_date_for_year(2032).expect("a valid start year"));
+        let clock = GameClock::new(
+            start_date_for_year(2032)
+                .expect("a valid start year")
+                .into(),
+        );
         let mut game = Game::new(clock, manager_for("eng-00"), teams, vec![], vec![], vec![]);
 
         ensure_multi_competition_foundations_with(&mut game, 6);

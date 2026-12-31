@@ -2366,13 +2366,13 @@ fn a_completed_transfer_reaches_the_competition_log() {
         "Other Division",
         2026,
         &["team-3".to_string(), "team-4".to_string()],
-        game.clock.current_date,
+        game.clock.now(),
     ));
     game.competitions.push(ofm_core::schedule::generate_league(
         "Their Division",
         2026,
         &["team-1".to_string(), "team-2".to_string()],
-        game.clock.current_date,
+        game.clock.now(),
     ));
 
     respond_to_offer(&mut game, "player-logged-transfer", "offer-logged", true)
@@ -2426,13 +2426,13 @@ fn a_sale_to_another_division_still_reaches_the_users_own_log() {
         "Buyer Division",
         2026,
         &["team-2".to_string(), "team-4".to_string()],
-        game.clock.current_date,
+        game.clock.now(),
     ));
     game.competitions.push(ofm_core::schedule::generate_league(
         "User Division",
         2026,
         &["team-1".to_string(), "team-3".to_string()],
-        game.clock.current_date,
+        game.clock.now(),
     ));
 
     respond_to_offer(&mut game, "player-sold-abroad", "offer-sold-abroad", true)
@@ -2493,7 +2493,7 @@ fn a_sale_is_filed_under_the_league_the_mirror_shows_not_the_cup() {
         "Domestic Cup",
         2026,
         &["team-1".to_string(), "team-2".to_string()],
-        game.clock.current_date,
+        game.clock.now(),
     );
     cup.kind = CompetitionType::Cup;
     game.competitions.push(cup);
@@ -2501,7 +2501,7 @@ fn a_sale_is_filed_under_the_league_the_mirror_shows_not_the_cup() {
         "User Division",
         2026,
         &["team-1".to_string(), "team-3".to_string()],
-        game.clock.current_date,
+        game.clock.now(),
     ));
 
     respond_to_offer(
@@ -2551,13 +2551,13 @@ fn a_transfer_between_clubs_outside_every_competition_is_still_kept() {
         "Far Division",
         2026,
         &["team-3".to_string(), "team-4".to_string()],
-        game.clock.current_date,
+        game.clock.now(),
     ));
     game.competitions.push(ofm_core::schedule::generate_league(
         "Far Cup Group",
         2026,
         &["team-3".to_string(), "team-4".to_string()],
-        game.clock.current_date,
+        game.clock.now(),
     ));
     game.sync_legacy_league();
 

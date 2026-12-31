@@ -132,7 +132,7 @@ impl WorldSpec {
         let opening_year = u32::try_from(self.start_year).map_err(|error| error.to_string())?;
         let world =
             build_world_from_package_seeded(self.seed, &merged, Some(opening_year), &sources)?;
-        let clock = GameClock::new(start_date_for_year(self.start_year)?);
+        let clock = GameClock::new(start_date_for_year(self.start_year)?.into());
         let history = PastHistory {
             start_year: self.start_year,
             depth_years: 0,
@@ -168,7 +168,7 @@ impl WorldSpec {
 
         let start = start_date_for_year(self.start_year)?;
         let mut game = Game::new(
-            GameClock::new(start),
+            GameClock::new(start.into()),
             harness_manager(),
             world.teams,
             world.players,
@@ -176,7 +176,7 @@ impl WorldSpec {
             vec![],
         );
         game.seed = game_seed;
-        game.available_staff_market_last_activity_date = Some(start.format("%Y-%m-%d").to_string());
+        game.available_staff_market_last_activity_date = Some(start.day().to_iso());
         repair_opening_youth_academies(&mut game);
 
         self.begin_career_in(&mut game, StatsState::default())?;

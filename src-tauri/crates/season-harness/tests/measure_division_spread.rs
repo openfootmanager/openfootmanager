@@ -26,7 +26,6 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use chrono::Duration;
 use domain::league::{FixtureCompetition, FixtureStatus, League};
 use ofm_core::club_rating::{Availability, club_ovr};
 use ofm_core::end_of_season::{EndOfSeasonSummary, is_league_complete};
@@ -237,7 +236,9 @@ fn how_far_apart_a_divisions_clubs_stay() {
 /// A league of four clubs that kicked off on 1 August 2033, every match played.
 fn finished_league() -> League {
     let clubs: Vec<String> = (0..4).map(|club| format!("club-{club}")).collect();
-    let start = start_date_for_year(2033).expect("a valid start year") + Duration::days(31);
+    let start = start_date_for_year(2033)
+        .expect("a valid start year")
+        .add_days(31);
     let mut league = generate_league("League", 2033, &clubs, start);
     for fixture in &mut league.fixtures {
         fixture.status = FixtureStatus::Completed;

@@ -63,7 +63,7 @@ fn build_career() -> Result<Game, String> {
     config.opening_year = u32::try_from(OPENING_YEAR).ok();
     let world = generate_world_data_seeded_with(SEED, &config, &sources);
 
-    let clock = GameClock::new(start_date_for_year(OPENING_YEAR)?);
+    let clock = GameClock::new(start_date_for_year(OPENING_YEAR)?.into());
     let manager = Manager::new(
         "page-harness-manager".to_string(),
         "Alex".to_string(),

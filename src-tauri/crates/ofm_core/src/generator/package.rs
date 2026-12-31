@@ -3739,7 +3739,8 @@ mod tests {
             .expect("the package's definitions are embedded");
         use chrono::TimeZone;
         let start = chrono::Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap();
-        let competitions = crate::generator::resolve_definitions(&definitions, &world, 2026, start);
+        let competitions =
+            crate::generator::resolve_definitions(&definitions, &world, 2026, start.into());
         let competition = competitions
             .iter()
             .find(|competition| competition.id == "eng-cup")
@@ -6073,7 +6074,7 @@ colors:
                     &world,
                     crate::generator::ReputationBasis::Authored(&authored),
                     2031,
-                    start,
+                    start.date_naive().into(),
                 );
                 let mut fields: Vec<(String, Vec<String>)> = leagues
                     .iter()
@@ -6164,7 +6165,7 @@ colors:
                     loaded.competition_definitions.as_ref().unwrap(),
                     &loaded,
                     2031,
-                    start
+                    start.into()
                 )
                 .is_empty()
             );

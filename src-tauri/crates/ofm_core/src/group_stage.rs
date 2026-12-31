@@ -1,7 +1,7 @@
 //! Group-and-knockout competitions: a Champions-League-style group stage whose
 //! top finishers seed the knockout bracket.
 
-use chrono::{DateTime, Duration, Utc};
+use domain::date::{Day, Moment};
 use domain::league::{
     CompetitionFormat, CompetitionRules, CompetitionScope, CompetitionType, FixtureCompetition,
     FixtureStatus, GroupState, League, StandingEntry,
@@ -112,7 +112,7 @@ pub fn generate_group_knockout_cup(
     name: &str,
     season: u32,
     team_ids: &[String],
-    start_date: DateTime<Utc>,
+    start_date: Moment,
     kind: CompetitionType,
     scope: CompetitionScope,
 ) -> League {
@@ -134,13 +134,13 @@ pub fn generate_group_knockout_cup_with(
     name: &str,
     season: u32,
     team_ids: &[String],
-    start_date: DateTime<Utc>,
+    start_date: Moment,
     kind: CompetitionType,
     scope: CompetitionScope,
     config: &GroupStageConfig,
 ) -> League {
     let season_key = season.to_string();
-    let start_key = start_date.to_rfc3339();
+    let start_key = start_date.to_rfc3339_offset();
     let mut id_parts = vec!["group-cup", name, &season_key, &start_key];
     id_parts.extend(team_ids.iter().map(String::as_str));
     let competition_id = crate::seed::derived_id(&id_parts);
@@ -155,7 +155,7 @@ pub fn generate_group_knockout_cup_with(
         season,
         team_ids,
         &groups,
-        start_date,
+        start_date.day(),
         kind,
         scope,
         config,
@@ -169,14 +169,14 @@ pub fn generate_group_knockout_cup_with_groups(
     name: &str,
     season: u32,
     groups: &[Vec<String>],
-    start_date: DateTime<Utc>,
+    start_date: Moment,
     kind: CompetitionType,
     scope: CompetitionScope,
     config: &GroupStageConfig,
 ) -> League {
     let team_ids: Vec<String> = groups.iter().flatten().cloned().collect();
     let season_key = season.to_string();
-    let start_key = start_date.to_rfc3339();
+    let start_key = start_date.to_rfc3339_offset();
     let group_sizes: Vec<String> = groups.iter().map(|group| group.len().to_string()).collect();
     let mut id_parts = vec!["group-cup-with-groups", name, &season_key, &start_key];
     // Length-prefixed entrants preserve ids containing separators; group sizes also
@@ -192,7 +192,7 @@ pub fn generate_group_knockout_cup_with_groups(
         season,
         &team_ids,
         groups,
-        start_date,
+        start_date.day(),
         kind,
         scope,
         config,
@@ -206,7 +206,7 @@ fn build_group_cup(
     season: u32,
     team_ids: &[String],
     groups: &[Vec<String>],
-    start_date: DateTime<Utc>,
+    start_date: Day,
     kind: CompetitionType,
     scope: CompetitionScope,
     config: &GroupStageConfig,
@@ -344,12 +344,8 @@ fn maybe_seed_knockout_from_groups(league: &mut League) {
         .map(|fixture| fixture.date.as_str())
         .max()
         .unwrap_or("2026-01-01");
-    let knockout_start = chrono::NaiveDate::parse_from_str(last_group_date, "%Y-%m-%d")
-        .ok()
-        .and_then(|date| date.and_hms_opt(0, 0, 0))
-        .map(|naive| DateTime::<Utc>::from_naive_utc_and_offset(naive, Utc))
-        .unwrap_or_else(Utc::now)
-        + Duration::days(league.rules.knockout_round_gap_days as i64);
+    let knockout_start =
+        crate::schedule::next_round_start(last_group_date, league.rules.knockout_round_gap_days);
 
     crate::schedule::seed_knockout_round(
         league,
@@ -631,7 +627,7 @@ fn arrange_halves(ties: Vec<Tie>, group_of: &impl Fn(&str) -> Option<usize>) -> 
 
 /// Reset a group-and-knockout competition for a new season in place: fresh
 /// snake-seeded groups from `participant_ids`, no fixtures played, no bracket.
-pub fn regenerate_for_season(league: &mut League, season: u32, start_date: DateTime<Utc>) {
+pub fn regenerate_for_season(league: &mut League, season: u32, start_date: Day) {
     league.season = season;
     crate::calendar_identity::record_regenerated_calendar(league, start_date);
     league.fixtures.clear();
@@ -657,15 +653,15 @@ pub fn regenerate_for_season(league: &mut League, season: u32, start_date: DateT
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone;
+
     use domain::league::MatchResult;
 
     fn clubs(count: usize) -> Vec<String> {
         (0..count).map(|i| format!("club-{i}")).collect()
     }
 
-    fn start() -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 9, 15, 0, 0, 0).unwrap()
+    fn start() -> Moment {
+        Day::from_ymd(2026, 9, 15).unwrap().midnight()
     }
 
     fn make_cup(entrants: usize) -> League {
@@ -899,7 +895,7 @@ mod tests {
             saved_rules["group_size"] = serde_json::json!(size);
             cup.rules = serde_json::from_value(saved_rules).unwrap();
 
-            regenerate_for_season(&mut cup, 2032, start());
+            regenerate_for_season(&mut cup, 2032, start().day());
 
             assert_eq!(cup.groups.len(), 4, "saved group size {size}");
             assert!(cup.groups.iter().all(|group| group.team_ids.len() == 2));
@@ -1321,7 +1317,7 @@ mod tests {
         }
         assert!(!cup.knockout_rounds.is_empty());
 
-        regenerate_for_season(&mut cup, 2027, start());
+        regenerate_for_season(&mut cup, 2027, start().day());
 
         assert_eq!(cup.season, 2027);
         assert!(cup.knockout_rounds.is_empty());
@@ -1356,7 +1352,7 @@ mod tests {
             CompetitionScope::Regional,
             &config,
         );
-        regenerate_for_season(&mut cup, 2027, start());
+        regenerate_for_season(&mut cup, 2027, start().day());
         assert_eq!(cup.rules.group_stage_legs, 1);
         assert_eq!(cup.rules.group_matchday_gap_days, 7);
         assert_eq!(cup.fixtures.len(), 12);

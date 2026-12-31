@@ -265,7 +265,7 @@ mod tests {
             "Test League",
             2026,
             &["a".to_string(), "b".to_string()],
-            start,
+            start.into(),
         );
         game.board.mandates.push(SeasonMandate {
             club_id: "a".into(),
@@ -470,7 +470,7 @@ mod tests {
             "Test League",
             2026,
             &["a".to_string(), "b".to_string(), "c".to_string()],
-            start,
+            start.into(),
         );
         let mut of_a: Vec<usize> = (0..league.fixtures.len())
             .filter(|&index| {

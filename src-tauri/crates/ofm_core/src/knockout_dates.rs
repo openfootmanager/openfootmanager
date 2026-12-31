@@ -1,33 +1,34 @@
 //! The one rule for when a knockout round is played.
 
 use crate::calendar_booking::too_close;
-use chrono::{Days, NaiveDate};
+use domain::date::Day;
 use std::collections::BTreeSet;
 
 /// How far past its earliest date a round is searched for: bounded only so that a defect
 /// cannot hang a load; by the rulings it must never be reached.
-pub const SEARCH_CAP_DAYS: u64 = 730;
+pub const SEARCH_CAP_DAYS: i64 = 730;
+
+pub(crate) fn candidate_days(first: Day) -> impl Iterator<Item = Day> {
+    (0..=SEARCH_CAP_DAYS).map_while(move |offset| first.checked_add_days(offset))
+}
 
 /// The first date a knockout round may be played: no earlier than the cup's own grid date and
 /// the previous round's actual last match plus the round gap, not on a blackout date and not
 /// within the rest window of `other_cup_dates`: the dates other cups play the clubs of this
 /// round, which is for the caller to choose — unrelated cups must not be in it.
 pub fn knockout_round_date(
-    grid_date: NaiveDate,
-    previous_round_last: Option<NaiveDate>,
+    grid_date: Day,
+    previous_round_last: Option<Day>,
     round_gap_days: u32,
-    blackout: &BTreeSet<NaiveDate>,
-    other_cup_dates: &BTreeSet<NaiveDate>,
-) -> Option<NaiveDate> {
-    let after_previous = previous_round_last
-        .and_then(|last| last.checked_add_days(Days::new(u64::from(round_gap_days))));
+    blackout: &BTreeSet<Day>,
+    other_cup_dates: &BTreeSet<Day>,
+) -> Option<Day> {
+    let after_previous =
+        previous_round_last.and_then(|last| last.checked_add_days(i64::from(round_gap_days)));
     let earliest = after_previous.map_or(grid_date, |date| date.max(grid_date));
-    (0..=SEARCH_CAP_DAYS)
-        .filter_map(|offset| earliest.checked_add_days(Days::new(offset)))
-        .find(|date| {
-            !blackout.contains(date)
-                && !other_cup_dates.iter().any(|other| too_close(*date, *other))
-        })
+    candidate_days(earliest).find(|date| {
+        !blackout.contains(date) && !other_cup_dates.iter().any(|other| too_close(*date, *other))
+    })
 }
 
 /// A published tie waits for its actual feeders, including feeders moved after it was drawn.
@@ -35,10 +36,10 @@ pub fn knockout_round_date(
 pub(crate) fn fixture_not_before(
     competition: &domain::league::League,
     fixture_id: &str,
-    authored: NaiveDate,
-    first_day: NaiveDate,
-    mut settled_date: impl FnMut(&str) -> Option<NaiveDate>,
-) -> NaiveDate {
+    authored: Day,
+    first_day: Day,
+    mut settled_date: impl FnMut(&str) -> Option<Day>,
+) -> Day {
     let first = authored.max(first_day);
     let Some(round) = competition
         .knockout_rounds
@@ -54,9 +55,9 @@ pub(crate) fn fixture_not_before(
         .flat_map(|previous| &previous.fixture_ids)
         .filter_map(|id| settled_date(id))
         .max();
-    let wait = u64::from(competition.rules.knockout_round_gap_days.max(1));
+    let wait = i64::from(competition.rules.knockout_round_gap_days.max(1));
     last_feeder
-        .and_then(|last| last.checked_add_days(Days::new(wait)))
+        .and_then(|last| last.checked_add_days(wait))
         .map_or(first, |date| date.max(first))
 }
 
@@ -64,11 +65,24 @@ pub(crate) fn fixture_not_before(
 mod tests {
     use super::*;
 
-    fn day(y: i32, m: u32, d: u32) -> NaiveDate {
-        NaiveDate::from_ymd_opt(y, m, d).unwrap()
+    /// Given the last day, when searching for a fixture slot, then the search stops without wrapping.
+    #[test]
+    fn a_search_includes_the_last_representable_day() {
+        assert_eq!(candidate_days(Day::MAX).collect::<Vec<_>>(), vec![Day::MAX]);
     }
 
-    fn none() -> BTreeSet<NaiveDate> {
+    /// Given the normal search range, when no date overflows, then both ends are candidates.
+    #[test]
+    fn a_search_includes_the_day_at_the_cap() {
+        let start = day(2033, 1, 1);
+        assert_eq!(candidate_days(start).last(), Some(day(2035, 1, 1)));
+    }
+
+    fn day(y: i32, m: u32, d: u32) -> Day {
+        Day::from_ymd(y, m, d).unwrap()
+    }
+
+    fn none() -> BTreeSet<Day> {
         BTreeSet::new()
     }
 
@@ -119,7 +133,7 @@ mod tests {
     #[test]
     fn a_blocked_calendar_returns_none_instead_of_hanging() {
         let blackout: BTreeSet<_> = (0..=SEARCH_CAP_DAYS)
-            .map(|d| day(2033, 1, 1) + Days::new(d))
+            .map(|d| day(2033, 1, 1).add_days(d))
             .collect();
         assert_eq!(
             knockout_round_date(day(2033, 1, 1), None, 0, &blackout, &none()),
