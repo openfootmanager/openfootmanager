@@ -18,11 +18,12 @@ use crate::stable_hash::stable_hash;
 use careers::{reset_player_stats, upsert_player_career};
 use domain::date::Day;
 use domain::league::{League, StandingEntry};
+use domain::manager::Manager;
 use domain::world_history::WorldRivalry;
 use managers::answers_for_past_season;
 use rivalries::update_historical_rivalries;
 use std::collections::HashSet;
-use tables::{PastTable, simulate_past_tables, upsert_team_history};
+use tables::{simulate_past_tables, upsert_team_history};
 
 const DEFAULT_HISTORY_LEAGUE_ID: &str = "history-league";
 
@@ -81,7 +82,7 @@ pub fn generate_past_world_history(game: &mut Game, start_year: i32, history_dep
     let past = simulate_past_tables(game, (start_year - first_season) as usize);
     for (season_year, mut tables) in (first_season..start_year).zip(past) {
         let season = season_year as u32;
-        tables.retain(|table| !has_a_record_of(game, table, season));
+        tables.retain(|table| !has_a_record_of(game, &table.standings, season));
         if tables.is_empty() {
             continue;
         }
@@ -153,20 +154,16 @@ impl AuthoredPast {
     }
 }
 
-/// Whether a club of `table` already has a record of `season`. An invented table around one real
-/// row would not add up, so its whole league keeps to what it has.
-fn has_a_record_of(game: &Game, table: &PastTable, season: u32) -> bool {
+/// Whether a club of the table `standings` already has a record of `season`. An invented table
+/// around one real row would not add up, so its whole league keeps to what it has.
+fn has_a_record_of(game: &Game, standings: &[StandingEntry], season: u32) -> bool {
     game.teams.iter().any(|team| {
         team.history.iter().any(|record| record.season == season)
-            && table
-                .standings
-                .iter()
-                .any(|standing| standing.team_id == team.id)
+            && standings.iter().any(|standing| standing.team_id == team.id)
     })
 }
 
-/// The awards of the `season` whose tables make up `standings`, held in `game.league`. No manager is
-/// named when the winning club's was not there yet, or has a record that does not hold the season.
+/// The awards of the `season` whose tables make up `standings`, held in `game.league`.
 fn past_season_awards(game: &mut Game, standings: &[StandingEntry], season: u32) -> SeasonAwards {
     let clubs: HashSet<&str> = standings
         .iter()
@@ -186,18 +183,25 @@ fn past_season_awards(game: &mut Game, standings: &[StandingEntry], season: u32)
         .cloned()
         .collect();
     let mut awards = compute_season_awards(game);
+    game.managers = everyone;
+    name_no_manager_who_was_not_there(&mut awards, game, season);
+    awards
+}
+
+/// Leaves `season` without a manager of the season when the winning club's is the user, was not there
+/// yet, or has a record that does not hold the season. Nobody else is named in his place.
+fn name_no_manager_who_was_not_there(awards: &mut SeasonAwards, game: &Game, season: u32) {
+    let seated = &game.world_history.managers_seated_by_the_world;
+    let was_not_there = |manager: &Manager| {
+        manager.id == game.manager_id || !answers_for_past_season(manager, season, seated)
+    };
     let winner = awards
         .manager_of_season
         .first()
-        .and_then(|entry| everyone.iter().find(|one| one.id == entry.manager_id));
-    let seated = &game.world_history.managers_seated_by_the_world;
-    if winner.is_some_and(|winner| {
-        winner.id == game.manager_id || !answers_for_past_season(winner, season, seated)
-    }) {
+        .and_then(|entry| game.managers.iter().find(|one| one.id == entry.manager_id));
+    if winner.is_some_and(was_not_there) {
         awards.manager_of_season.clear();
     }
-    game.managers = everyone;
-    awards
 }
 
 #[cfg(test)]

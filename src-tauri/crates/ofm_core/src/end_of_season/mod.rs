@@ -2,7 +2,7 @@ mod board;
 mod career_history;
 mod closing;
 mod club_league;
-mod club_records;
+pub(crate) mod club_records;
 mod competitions;
 mod league_awards;
 mod player_statistics;

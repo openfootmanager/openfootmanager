@@ -64,17 +64,8 @@ pub(super) fn record_results_and_pay_prizes(
                 user_prize_posted = true;
             }
             if let Some(team) = game.teams.iter_mut().find(|t| t.id == team_id) {
-                team.history.push(TeamSeasonRecord {
-                    season,
-                    league_position: position,
-                    played: standing.played,
-                    won: standing.won,
-                    drawn: standing.drawn,
-                    lost: standing.lost,
-                    goals_for: standing.goals_for,
-                    goals_against: standing.goals_against,
-                    competition_id: competition_id.clone(),
-                });
+                team.history
+                    .push(season_record(standing, position, season, &competition_id));
                 team.form.clear();
 
                 if prize_posted {
@@ -101,6 +92,26 @@ pub(super) fn record_results_and_pay_prizes(
         user_division_tier,
         user_prize_posted,
         renewed_envelope_clubs,
+    }
+}
+
+/// What a club keeps of the season it ended in `league_position` of the league `competition_id`.
+pub(crate) fn season_record(
+    standing: &StandingEntry,
+    league_position: u32,
+    season: u32,
+    competition_id: &str,
+) -> TeamSeasonRecord {
+    TeamSeasonRecord {
+        season,
+        league_position,
+        played: standing.played,
+        won: standing.won,
+        drawn: standing.drawn,
+        lost: standing.lost,
+        goals_for: standing.goals_for,
+        goals_against: standing.goals_against,
+        competition_id: competition_id.to_string(),
     }
 }
 

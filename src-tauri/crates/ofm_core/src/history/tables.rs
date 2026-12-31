@@ -1,10 +1,10 @@
+use crate::end_of_season::club_records::season_record;
 use crate::game::Game;
 use crate::schedule::league_table_legs;
 use crate::seed::{rng_for_seed, standard_normal};
 use crate::slices::teams::league_member_ids;
 use crate::world::ladder::is_ladder_table;
 use domain::league::{League, StandingEntry};
-use domain::team::TeamSeasonRecord;
 use rand::{Rng, RngExt};
 use std::collections::{HashMap, HashSet};
 
@@ -342,20 +342,16 @@ pub(super) fn upsert_team_history(game: &mut Game, season: u32, tables: &[PastTa
             continue;
         };
 
-        team.history.push(TeamSeasonRecord {
+        let competition_id = competition_of
+            .get(team.id.as_str())
+            .copied()
+            .unwrap_or_default();
+        team.history.push(season_record(
+            standing,
+            *league_position,
             season,
-            league_position: *league_position,
-            played: standing.played,
-            won: standing.won,
-            drawn: standing.drawn,
-            lost: standing.lost,
-            goals_for: standing.goals_for,
-            goals_against: standing.goals_against,
-            competition_id: competition_of
-                .get(team.id.as_str())
-                .map(|id| id.to_string())
-                .unwrap_or_default(),
-        });
+            competition_id,
+        ));
         team.history.sort_by_key(|record| record.season);
     }
 }
