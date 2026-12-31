@@ -580,7 +580,10 @@ is skipped on the IPC payload because it only grows.
   what the player is worth on the save's date (`ofm_core::contracts::refresh_market_values`). A
   value the formula cannot give is taken for an author's: it is kept, and `authored_value` is
   filled in with it and with what the player is worth that day, so later updates move it in
-  proportion. A value of 0 is not taken for an author's. The resave writes the result, and a format
+  proportion. A value it can give is replaced even if an author wrote it, because such a save does
+  not say who did. A value of 0 is not taken for an author's. Converting a career from the old
+  single-file `saves.db` runs the same step, since it writes the new save in the current format. The
+  resave writes the result, and a format
   12 save is not updated by loading it. Nothing is stored differently, so the format number exists
   only to run that step once: migration V73 already keeps an older build from opening the save.
 

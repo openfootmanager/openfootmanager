@@ -33,10 +33,11 @@ process_day(game)
 │   ├── Pick likely starters and set computer clubs' plans
 │   ├── Run sessions or rest for clubs without a fixture today
 │   └── check_squad_fitness_warnings(game)
-├── On 1 January and 1 July, update every player's market value
 ├── generate_incoming_transfer_offers(game)
 ├── generate_pre_match_messages(game)
-└── clock.advance_days(1)
+└── enter_next_day(game)
+    ├── clock.advance_days(1)
+    └── If the new day is 1 January or 1 July, update every player's market value
 ```
 
 ### Match Day Processing
@@ -611,13 +612,22 @@ A player's market value is what he is worth from his rating and his age
 
 - at each season's end, after players have aged, developed and retired and the academies have taken
   their recruits;
-- on 1 January and on 1 July, whether the day is simulated or ends with a live match, before that
-  day's transfer offers.
+- as 1 January and 1 July begin, whether the day before was simulated or ended with a live match, so
+  nobody can bid or use a loan's buy option at the old value on those days. A career that opens on
+  one of them is valued as it opens. The missed matches played before a career opens update nothing.
 
-Between them it does not move, whatever training does to the rating. A value a package or world file
-wrote keeps its proportion: the game notes what the player was worth when the career opened
-(`Player.authored_value`) and moves the author's price by as much as his worth has moved. Offers
-already made keep their fee.
+Between them it does not move, whatever training does to the rating. Offers already made keep their
+fee.
+
+An author's price keeps its proportion: the game notes what the player was worth when the career
+opened (`Player.authored_value`) and moves the price by as much as his worth has moved. How it knows
+that a price is an author's depends on where the player came from:
+
+- A `value` written in a package always is, 0 included: he stays at 0.
+- A world file exported from a career carries the note, with the worth it was first measured from.
+- Any other world file, and a save from before values followed the player, does not say who set a
+  value. One the formula cannot give at any rating and age is taken for an author's. One it can give
+  is taken for the game's own, even if an author wrote it, and so is 0: the next update replaces it.
 
 What a player asks for, the talks about it and the clubs' wage budgets are worked from his rating and
 age on the day, never from the stored value, so an update changes none of them.
