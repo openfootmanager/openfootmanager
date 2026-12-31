@@ -61,8 +61,8 @@ pub(crate) fn issue_missing_mandates(game: &mut Game) {
 }
 
 /// As [`issue_missing_mandates`], at the world's opening: when a world is built, and when a career
-/// opening rebuilds its editions. An edition under way then was caught up by the world's opening,
-/// not played under anyone the board judges (a calendar-year league in a world built on 1 July),
+/// opening rebuilds its editions or plays the matches it missed. An edition under way then was not
+/// played under anyone the board judges (a calendar-year league in a career that opens on 1 July),
 /// so its clubs get their mandates as well: every club of the world has one from the first day,
 /// and a manager who takes over one of them gets the matches left.
 pub(crate) fn issue_opening_mandates(game: &mut Game) {

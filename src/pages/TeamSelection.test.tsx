@@ -1,17 +1,27 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { showError } from "../lib/errorDialog";
 import type { GameStateData, LeagueData } from "../store/gameStore";
 import { useGameStore } from "../store/gameStore";
+import type { MissedDaysProgress } from "../store/generated/MissedDaysProgress";
 import { createPlayer, createTeam } from "../test-utils/factories";
+import type { FakeChannel } from "../test-utils/tauriChannel";
+import { i18nReady } from "../i18n";
 import { ThemeProvider } from "../context/ThemeContext";
 import TeamSelection from "./TeamSelection";
 
-vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/core", async () => {
+  const { FakeChannel } = await import("../test-utils/tauriChannel");
+  return { invoke: vi.fn(), Channel: FakeChannel };
+});
+vi.mock("../lib/errorDialog", () => ({ showError: vi.fn() }));
+
+const navigate = vi.hoisted(() => vi.fn());
 
 vi.mock("react-router-dom", () => ({
-  useNavigate: () => vi.fn(),
+  useNavigate: () => navigate,
 }));
 
 vi.mock("../hooks/useRatingTiers", async () => {
@@ -34,7 +44,13 @@ vi.mock("../store/gameStore", () => ({ useGameStore: vi.fn() }));
 // memoised on it (the derived regions) a new value on every render.
 const translate = vi.hoisted(
   () => (key: string, params?: Record<string, string | number>) =>
-    params?.defaultValue !== undefined ? String(params.defaultValue) : key,
+    params?.defaultValue !== undefined
+      ? String(params.defaultValue)
+      : key === "teamSelect.missedMatches.days"
+        ? `${key} ${params?.played}/${params?.total}`
+        : key === "teamSelect.failedToSelectTeam"
+          ? `${key} ${params?.error}`
+          : key,
 );
 const i18nState = vi.hoisted(() => ({ language: "en" }));
 
@@ -126,9 +142,54 @@ function renderPage() {
   );
 }
 
+/** What the screen sent with `select_team`. */
+interface CareerRequest {
+  teamId: string;
+  onProgress: FakeChannel<MissedDaysProgress>;
+}
+
+function careerRequest(): CareerRequest {
+  const call = vi.mocked(invoke).mock.calls.find(([command]) => command === "select_team");
+  if (!call) throw new Error("no career was asked for");
+  return call[1] as unknown as CareerRequest;
+}
+
+/**
+ * Chooses Alpha FC and presses the header's Manage, with a backend that has not answered. The test
+ * plays the backend: `playDays` reports missed days, `open` answers with the career's game and
+ * `refuse` fails the request.
+ */
+async function startCareer() {
+  let open: (game: GameStateData) => void = () => {};
+  let refuse: (error: string) => void = () => {};
+  vi.mocked(invoke).mockImplementation(async (command) =>
+    command === "select_team"
+      ? await new Promise<GameStateData>((resolve, reject) => {
+          open = resolve;
+          refuse = reject;
+        })
+      : command === "get_team_selection_ratings"
+        ? { clubs: [CLUB_FACTS] }
+        : undefined,
+  );
+  renderPage();
+  fireEvent.click(screen.getByRole("button", { name: "Alpha FC" }));
+  fireEvent.click(within(pageHeader()).getByRole("button", { name: "teamSelect.manage" }));
+  await waitFor(() =>
+    expect(screen.getAllByRole("button", { name: "teamSelect.confirming" })).toHaveLength(2),
+  );
+  const { onProgress } = careerRequest();
+  return {
+    playDays: (progress: MissedDaysProgress) => act(() => onProgress.onmessage(progress)),
+    open: (game: GameStateData) => act(async () => open(game)),
+    refuse: (error: string) => act(async () => refuse(error)),
+  };
+}
+
 describe("TeamSelection", () => {
   beforeEach(() => {
     vi.mocked(invoke).mockReset();
+    navigate.mockReset();
     vi.mocked(useGameStore).mockReturnValue({
       gameState: buildGameState(),
       setGameState: vi.fn(),
@@ -224,9 +285,10 @@ describe("TeamSelection", () => {
       await waitFor(() =>
         expect(vi.mocked(invoke).mock.calls.filter(([c]) => c === "select_team")).toHaveLength(1),
       );
-      const request = vi.mocked(invoke).mock.calls.find(([c]) => c === "select_team");
+      const request = careerRequest();
       cleanup();
-      return request;
+      // Each request has a channel of its own for its progress: the career is the rest.
+      return { ...request, onProgress: undefined };
     };
 
     const fromHeader = await requestsFrom(() =>
@@ -241,7 +303,7 @@ describe("TeamSelection", () => {
       ),
     );
 
-    expect(fromHeader?.[1]).toMatchObject({ teamId: "team-1" });
+    expect(fromHeader).toMatchObject({ teamId: "team-1" });
     expect(fromCard).toEqual(fromHeader);
   });
 
@@ -272,6 +334,111 @@ describe("TeamSelection", () => {
       fireEvent.click(button);
     }
     expect(vi.mocked(invoke).mock.calls.filter(([c]) => c === "select_team")).toHaveLength(1);
+  });
+
+  /**
+   * Given a career that opened too late for 48 days of matches
+   * When the backend says 12 of them are played
+   * Then a progress bar named for those matches stands at a quarter, the days are in words beside
+   *      it, and Back waits: leaving would not stop the career.
+   */
+  it("shows how many of the missed days are played while the career starts", async () => {
+    const backend = await startCareer();
+
+    backend.playDays({ days_played: 12, days: 48 });
+
+    expect(
+      screen.getByRole("progressbar", { name: "teamSelect.missedMatches.label" }),
+    ).toHaveAttribute("aria-valuenow", "25");
+    expect(screen.getByText("teamSelect.missedMatches.days 12/48")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "teamSelect.back" })).toBeDisabled();
+  });
+
+  /**
+   * Given a club chosen and its facts loaded, so its simulation settings can be opened
+   * When its career is starting, and then fails
+   * Then the leagues, the clubs and the simulation settings cannot be used while it starts, since
+   *      the request is already sent, and can be again afterwards.
+   */
+  it("holds the choice of club and simulation while the career starts", async () => {
+    const backend = await startCareer();
+    await screen.findByText(/^Ground · /);
+    const simulation = screen.getByRole("button", { name: "teamSelect.simulation" });
+    const choices = [
+      screen.getByRole("navigation", { name: "teamSelect.rail.label" }),
+      screen.getByRole("table", { name: "teamSelect.table.label" }),
+    ];
+
+    for (const choice of choices) expect(choice.closest("[inert]")).not.toBeNull();
+    expect(simulation).toBeDisabled();
+
+    await backend.refuse("be.error.liveMatch.inProgress");
+
+    await waitFor(() => expect(simulation).toBeEnabled());
+    for (const choice of choices) expect(choice.closest("[inert]")).toBeNull();
+  });
+
+  /**
+   * Given a career that missed no match, so the backend reports no day
+   * When it is starting
+   * Then there is no progress bar.
+   */
+  it("shows no progress bar when the career missed no match", async () => {
+    await startCareer();
+
+    expect(screen.queryByRole("progressbar")).toBeNull();
+  });
+
+  /**
+   * Given a career starting, with the last of its missed days played
+   * When the backend answers with the game it made
+   * Then that game is installed, made active and opened on the dashboard, once each, and none of it
+   *      before the answer.
+   */
+  it("opens the career on the dashboard once its missed matches are played", async () => {
+    const setGameState = vi.fn();
+    const setGameActive = vi.fn();
+    vi.mocked(useGameStore).mockReturnValue({
+      gameState: buildGameState(),
+      setGameState,
+      setGameActive,
+    } as unknown as ReturnType<typeof useGameStore>);
+    const begun = { ...buildGameState(), career_token: 7 };
+    const backend = await startCareer();
+
+    backend.playDays({ days_played: 48, days: 48 });
+    expect([setGameState, setGameActive, navigate].flatMap((spy) => spy.mock.calls)).toEqual([]);
+
+    await backend.open(begun);
+
+    await waitFor(() => expect(navigate).toHaveBeenCalled());
+    expect(navigate.mock.calls).toEqual([["/dashboard"]]);
+    expect(setGameState.mock.calls).toEqual([[begun]]);
+    expect(setGameActive.mock.calls).toEqual([[true]]);
+  });
+
+  /**
+   * Given a career starting, with some of its missed days played
+   * When the backend fails it
+   * Then the player is told why in words, with the save the error names, the bar is gone, and
+   *      Manage and Back can be pressed again.
+   */
+  it("leaves the screen usable when the career fails to start", async () => {
+    await i18nReady;
+    const backend = await startCareer();
+    backend.playDays({ days_played: 12, days: 48 });
+
+    await backend.refuse("be.error.saveNotFound?saveId=career-42");
+
+    await waitFor(() =>
+      expect(within(pageHeader()).getByRole("button", { name: "teamSelect.manage" })).toBeEnabled(),
+    );
+    expect(showError).toHaveBeenCalledWith(
+      "errors.title",
+      "teamSelect.failedToSelectTeam Save 'career-42' not found.",
+    );
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(screen.getByRole("button", { name: "teamSelect.back" })).toBeEnabled();
   });
 
   /**

@@ -14,6 +14,7 @@
 //! taper and the exception for fresh reserves after that decision.
 
 use crate::game::Game;
+use crate::training::{TrainingScope, TrainingSquads};
 use domain::player::Player;
 use domain::team::{PlayStyle, Team, TrainingFocus, TrainingIntensity};
 
@@ -152,12 +153,16 @@ pub(crate) fn likely_starters_condition(eleven: &[&Player]) -> f64 {
 
 /// Apply the computer clubs' settings without running a session.
 pub fn apply_ai_training_policies(game: &mut Game, weekday_num: u32) {
-    plan_training(game, weekday_num);
+    plan_training(game, weekday_num, TrainingScope::WHOLE_WORLD);
 }
 
 /// Keep the same eleven for the session that set the club's intensity.
-pub(crate) fn plan_training(game: &mut Game, weekday_num: u32) -> crate::training::TrainingSquads {
-    let squads = crate::training::TrainingSquads::new(game, weekday_num);
+pub(crate) fn plan_training<'a>(
+    game: &mut Game,
+    weekday_num: u32,
+    scope: TrainingScope<'a>,
+) -> TrainingSquads<'a> {
+    let squads = TrainingSquads::new(game, weekday_num, scope);
     for team in &mut game.teams {
         if game.manager.team_id.as_ref() == Some(&team.id) {
             continue;

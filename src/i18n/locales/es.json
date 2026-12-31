@@ -356,6 +356,10 @@
     "title": "Elige Tu Club",
     "subtitle": "Selecciona el equipo que quieres dirigir",
     "confirming": "Confirmando...",
+    "missedMatches": {
+      "label": "Jugando los partidos anteriores a tu llegada",
+      "days": "Día {{played}} de {{total}}"
+    },
     "manage": "Dirigir {{name}}",
     "steps": {
       "label": "Pasos de la nueva carrera",

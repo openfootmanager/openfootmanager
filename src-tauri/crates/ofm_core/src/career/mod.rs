@@ -5,20 +5,28 @@
 //! once, and the callers are thin adapters over it.
 
 mod bootstrap;
+mod missed_days;
 #[cfg(test)]
 mod tests;
 
+use domain::league::FixtureStatus;
 use domain::stats::StatsState;
 
+use crate::catchup::is_national_team_competition;
 use crate::contracts::{club_season_anchors, record_opening_contracts};
 use crate::game::Game;
 use crate::player_identity::upgrade_game_player_identities;
+use crate::turn::missed_days::{Mode, Progress};
 use crate::world::{
     ensure_multi_competition_foundations, rebuild_competitions_for_management_date,
     resolve_simulation_scope, team_season_anchor,
 };
 
 use bootstrap::takeover_club;
+use missed_days::play_missed_days;
+
+/// How long after the season's start a [`StartPhase::MidSeason`] career opens.
+pub const MID_SEASON_DAYS: i64 = 120;
 
 /// Where in its season a career opens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,12 +60,26 @@ pub fn start_phase_for_game(game: &Game) -> StartPhase {
     }
 }
 
+/// Whether a club match has already been played in this world, as in one exported from a career.
+/// The worlds the game builds, and those of a package, hold only a calendar.
+fn holds_results(game: &Game) -> bool {
+    game.competitions_in_play()
+        .iter()
+        .filter(|competition| !is_national_team_competition(competition))
+        .flat_map(|competition| &competition.fixtures)
+        .any(|fixture| fixture.status == FixtureStatus::Completed)
+}
+
 /// When the player picks `SeasonStart` for a southern-hemisphere (or other
 /// non-August-start) club, align the game clock to that club's actual season-start
 /// date and rebuild competitions from that anchor, so the player arrives at the
 /// beginning of their season, not in July.
+///
+/// A world that holds results stays on its own date: going back would play its matches again, and
+/// count them twice in the statistics it came with.
 fn align_clock_to_club_season(game: &mut Game, team_id: &str) {
-    if start_phase_for_game(game) == StartPhase::SeasonStart
+    if !holds_results(game)
+        && start_phase_for_game(game) == StartPhase::SeasonStart
         && let Some(actual_start) = team_season_anchor(game, team_id)
         && actual_start < game.clock.now()
     {
@@ -80,12 +102,20 @@ fn align_clock_to_club_season(game: &mut Game, team_id: &str) {
 /// the clock's year and reading it after the clock has moved lands a year early;
 /// the clock is then moved; and starts are stamped last, against the date the career
 /// really opens on, so none can land after it.
-pub fn date_opening_contracts(game: &mut Game, align_clock_to: Option<&str>) {
+fn date_opening_contracts(game: &mut Game, align_clock_to: Option<&str>) {
     let club_anchors = club_season_anchors(game);
     if let Some(team_id) = align_clock_to {
         align_clock_to_club_season(game, team_id);
     }
     record_opening_contracts(game, &club_anchors);
+}
+
+/// The first payday pays the home matches of the week behind it, which can reach back before the day
+/// the career opens. No money moves for those: a club's cash is what it has on the opening day.
+fn pay_gates_from_the_opening(game: &mut Game) {
+    if game.gate_settled_from.is_none() {
+        game.gate_settled_from = Some(game.clock.today().to_iso());
+    }
 }
 
 /// What the player asked to follow, on top of the chosen club's own
@@ -109,8 +139,11 @@ pub struct CareerScope {
 ///    ([`date_opening_contracts`] — it reads each club's season anchor *before* the
 ///    clock moves, which is the reason this ordering is written once);
 /// 4. what the career follows is resolved for the club and what was asked for;
-/// 5. the manager takes the club ([`take_charge_of_club`]);
-/// 6. player positions are made granular, so they are right now rather than after
+/// 5. a vacant club that never had a manager gets one, and the club matches dated before the
+///    opening are played ([`play_missed_days`]), the chosen club's by its own manager. In a world
+///    that already holds results its players have lived those days, so only the matches are played;
+/// 6. the player takes the club ([`take_charge_of_club`]);
+/// 7. player positions are made granular, so they are right now rather than after
 ///    the first save and reload.
 ///
 /// `game` is changed in place; on an error after step 1 it may be partly changed,
@@ -121,6 +154,18 @@ pub fn begin_career(
     scope: CareerScope,
     stats_state: StatsState,
 ) -> Result<StatsState, String> {
+    begin_career_with_progress(game, team_id, scope, stats_state, &mut |_| {})
+}
+
+/// [`begin_career`], telling `on_progress` of each missed day as it is played. It is never told
+/// anything when the career missed no match.
+pub fn begin_career_with_progress(
+    game: &mut Game,
+    team_id: &str,
+    scope: CareerScope,
+    stats_state: StatsState,
+    on_progress: &mut impl FnMut(Progress),
+) -> Result<StatsState, String> {
     if !game.teams.iter().any(|team| team.id == team_id) {
         return Err("be.error.teamNotFound".to_string());
     }
@@ -128,12 +173,20 @@ pub fn begin_career(
     ensure_multi_competition_foundations(game);
     date_opening_contracts(game, Some(team_id));
     let opening = game.clock.current_date;
+    pay_gates_from_the_opening(game);
 
     let (regions, competitions) =
         resolve_simulation_scope(game, team_id, scope.regions, scope.competitions)?;
     game.active_region_ids = regions;
     game.active_competition_ids = competitions;
 
+    crate::ai_hiring::seed_ai_managers(game);
+    let mode = if holds_results(game) {
+        Mode::MatchesOnly
+    } else {
+        Mode::CareerStart
+    };
+    let stats_state = play_missed_days(game, stats_state, mode, on_progress);
     let stats_state = take_charge_of_club(game, team_id, stats_state)?;
 
     // Contract starts were stamped against `opening`. The clock may move on from
@@ -146,10 +199,25 @@ pub fn begin_career(
     upgrade_game_player_identities(game);
     // The career's opening is the board's: a game put together from a world without the world
     // build's last steps (the season harness's) has no forecast or mandate yet, and an edition
-    // already under way would otherwise never get one. After a world build this issues nothing.
+    // already under way would otherwise never get one. After a world build this issues only the
+    // player's contract for the matches left of such an edition.
     crate::board_expectations::issue_missing_forecasts(game);
     crate::board_expectations::issue_opening_mandates(game);
     Ok(stats_state)
+}
+
+/// Opens an exported world for the manager who already has a career in it, at a club or out of work.
+///
+/// No club is chosen, so [`begin_career`] has no part in it: the clock stays where the world put it,
+/// and its players are as of that day, so only the matches left unplayed before it are played.
+pub fn resume_career(game: &mut Game, stats_state: StatsState) -> StatsState {
+    date_opening_contracts(game, None);
+    pay_gates_from_the_opening(game);
+    crate::ai_hiring::seed_ai_managers(game);
+    let stats_state = play_missed_days(game, stats_state, Mode::MatchesOnly, &mut |_| {});
+    crate::season_context::refresh_game_context(game);
+    crate::transfers::seed_opening_ai_loan_market(game);
+    stats_state
 }
 
 /// The manager takes the club, and the club becomes the player's blank slate.

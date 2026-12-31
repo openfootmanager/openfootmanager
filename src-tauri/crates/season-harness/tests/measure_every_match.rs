@@ -117,11 +117,9 @@ struct SeasonTimer {
     last: Option<Instant>,
     club_fixtures: usize,
     with_report: usize,
-    /// Settled by scoreline during the career: none is, since every match is played (#806).
-    without_report_during_career: usize,
-    /// Dated before the career began: the world builder's catch-up, which the same way settles
-    /// by scoreline.
-    without_report_before_career: usize,
+    /// Settled without a match: none is, since every match is played, those from before the career
+    /// too (#806, #807).
+    without_report: usize,
     national_fixtures: usize,
 }
 
@@ -155,7 +153,6 @@ impl SeasonObserver for SeasonTimer {
     }
 
     fn on_before_rollover(&mut self, game: &Game, _season: u32) {
-        let began = game.clock.start_date.format("%Y-%m-%d").to_string();
         for competition in &game.competitions {
             let completed = competition
                 .fixtures
@@ -171,10 +168,10 @@ impl SeasonObserver for SeasonTimer {
                     .result
                     .as_ref()
                     .is_some_and(|result| result.report.is_some());
-                match (has_report, fixture.date.as_str() < began.as_str()) {
-                    (true, _) => self.with_report += 1,
-                    (false, true) => self.without_report_before_career += 1,
-                    (false, false) => self.without_report_during_career += 1,
+                if has_report {
+                    self.with_report += 1;
+                } else {
+                    self.without_report += 1;
                 }
             }
         }
@@ -206,12 +203,11 @@ fn report(label: &str, timer: &SeasonTimer, total: Duration) {
         .max_by_key(|day| day.took)
         .expect("a season has days");
     eprintln!(
-        "P1 {label}: season in {total:.1?} over {} days; club fixtures {} ({} with a match report, {} settled by scoreline during the career, {} before it by the world builder's catch-up); national-team fixtures {}",
+        "P1 {label}: season in {total:.1?} over {} days; club fixtures {} ({} with a match report, {} without one); national-team fixtures {}",
         timer.days.len(),
         timer.club_fixtures,
         timer.with_report,
-        timer.without_report_during_career,
-        timer.without_report_before_career,
+        timer.without_report,
         timer.national_fixtures
     );
     eprintln!(
