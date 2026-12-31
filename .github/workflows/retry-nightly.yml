@@ -1,0 +1,28 @@
+name: retry-nightly
+
+on:
+  workflow_run:
+    workflows: [publish-nightly]
+    types: [completed]
+
+jobs:
+  retry:
+    if: github.repository == 'openfootmanager/openfootmanager' && github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      # For workflow_run, github.sha is the default branch commit. A manual nightly can use another branch.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Retry only if builds could not get a machine
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NIGHTLY_RUN_ID: ${{ github.event.workflow_run.id }}
+          NIGHTLY_RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: node .github/scripts/retry-nightly.mjs

@@ -233,7 +233,7 @@ omits `managerWinRate` in that case. A played season without a win still has a r
 | `get_league_season_awards` | career_token, competition_id, season | `HistoricalSeasonAwardsRecord` or null | The award winners recorded for one league's finished season, by the league's own season number. Every league's are kept when its season rolls over (`end_of_season::league_awards`); null when none are recorded |
 | `save_game` | career_token | — | Persist current game |
 | `load_game` | save_id | — | Load a saved game |
-| `get_unread_save_files` | — | `string[]` | The save files the last listing (`get_saves`) could not read just now, by file name, for the Load Game menu to name beside the careers it lists (#1640) |
+| `get_unread_save_files` | only_uncompared? | `string[]` | All pending file names from the last listing, or only those read but still awaiting comparison when requested (#1617) |
 | `get_bytes_kept_from_before_upgrades` | save_id | `number` or null | How many bytes are kept of a career from before it was upgraded, or null when nothing is, or an error when nobody can tell. A delete takes those copies too, and its confirmation says so (#1704) |
 | `exit_to_menu` | — | — | Save and clear active game |
 
@@ -809,9 +809,11 @@ permission for the webview, so the frontend cannot start a check; checks run fro
 - **Versions.** A nightly is built as `<base>-nightly.<run>` (`0.3.0-nightly.412`), the nightly
   workflow's run number, so each run ranks above the one before and below the stable release of
   that base. That version is what the updater compares; the in-app label is still the build
-  identity above. Renaming `nightly-tauri-action.yml` restarts the run count, and the feed would
-  then refuse every nightly until it passed the old one. Windows nightlies build NSIS only: the
-  MSI bundler refuses a pre-release version. Stable releases keep both.
+  identity above. A [full retry](../CONTRIBUTING.md#release-workflows) keeps the run number
+  and commit. If it starts on a new UTC day, the default tag and display date change while
+  the updater version stays the same. Renaming `nightly-tauri-action.yml` restarts the run count,
+  and the feed would then refuse every nightly until it passed the old one. Windows nightlies
+  build NSIS only because the MSI bundler refuses a pre-release version. Stable releases keep both.
 - **After a stable release, bump develop.** A nightly ranks below the stable release of its own
   base, so a base that is not above the newest stable release would make every later nightly
   rank below older code, and offer its players a "switch to stable" that moves them back to it.

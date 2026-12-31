@@ -324,14 +324,19 @@ pub async fn get_saves(
     sm.load_saves()
 }
 
-/// The save files the last listing could not read just now, by file name, for the Load Game menu
-/// to name beside the careers it lists (#1640). Read after `get_saves`, which tries them again.
+/// By default keep returning every pending name. The menu can also ask which were read
+/// but could not be compared with the listed copy.
 #[tauri::command]
 pub async fn get_unread_save_files(
     sm_state: State<'_, Arc<SaveManagerState>>,
+    only_uncompared: Option<bool>,
 ) -> Result<Vec<String>, String> {
     let sm = map_save_manager_lock_error(sm_state.0.lock())?;
-    Ok(sm.unread_save_files())
+    Ok(if only_uncompared == Some(true) {
+        sm.uncompared_save_files()
+    } else {
+        sm.unread_save_files()
+    })
 }
 
 /// How many bytes are kept of a career from before it was upgraded, or null when nothing is: what a
