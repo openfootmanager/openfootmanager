@@ -155,7 +155,7 @@ export default function ScoutingPlayerSearchCard({
           trailing={<ViewSwitch value={view} onChange={setView} />}
         />
 
-        {searchFailure && <PlayerListAlert {...searchFailure} />}
+        {searchFailure && <PlayerListAlert {...searchFailure} surface="panel" />}
         {scoutError && <PlayerListAlert message={scoutError} />}
 
         {view === "cards" ? (

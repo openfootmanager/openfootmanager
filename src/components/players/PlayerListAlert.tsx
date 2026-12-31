@@ -5,9 +5,10 @@ interface PlayerListAlertProps {
   message: string;
   /** Only the search can be repeated here. A scout or listing needs its own action. */
   onRetry?: () => void;
+  surface?: "page" | "panel";
 }
 
-export default function PlayerListAlert({ message, onRetry }: PlayerListAlertProps) {
+export default function PlayerListAlert({ message, onRetry, surface }: PlayerListAlertProps) {
   const { t } = useTranslation();
   return (
     <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -18,7 +19,7 @@ export default function PlayerListAlert({ message, onRetry }: PlayerListAlertPro
         {message}
       </p>
       {onRetry && (
-        <RetryButton onRetry={onRetry} description={message}>
+        <RetryButton onRetry={onRetry} description={message} tone={surface}>
           {t("common.retry")}
         </RetryButton>
       )}

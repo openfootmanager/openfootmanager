@@ -1,11 +1,11 @@
 import { type ReactNode, useId } from "react";
-import { CHROME_FOCUS_RING, PAGE_FOCUS_RING } from "./ui/focusRing";
+import { CHROME_FOCUS_RING, PAGE_FOCUS_RING, PANEL_FOCUS_RING } from "./ui/focusRing";
 
-/** The surface a retry sits on: a page-coloured card, or the hero's always-dark chrome. */
-type RetryTone = "page" | "chrome";
+type RetryTone = "page" | "panel" | "chrome";
 
 const TONE_CLASSES: Record<RetryTone, string> = {
   page: `text-fg hover:text-fg-muted ${PAGE_FOCUS_RING}`,
+  panel: `text-fg hover:text-fg-muted ${PANEL_FOCUS_RING}`,
   chrome: `text-chrome-fg hover:text-chrome-fg-muted ${CHROME_FOCUS_RING}`,
 };
 

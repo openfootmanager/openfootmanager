@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 import { i18nReady } from "../../i18n";
@@ -96,6 +96,23 @@ it("retries page three with the kept filters and sort", async () => {
   expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
 });
 
+/** Given a failed search inside the card, when Retry receives focus, then its ring matches the panel. */
+it("gives the scouting retry a panel focus ring and the failure as its description", async () => {
+  fetchPage.mockRejectedValueOnce(new Error("Search unavailable"));
+  render(<ScoutingTab gameState={game} onGameUpdate={vi.fn()} />);
+  const button = await screen.findByRole("button", {
+    name: "Retry",
+    description: "Search unavailable",
+  });
+  button.focus();
+  expect(button).toHaveFocus();
+  expect(button).toHaveClass(
+    "focus:outline-hidden",
+    "focus-visible:ring-focus",
+    "focus-visible:ring-offset-panel",
+  );
+});
+
 /** Given 45 results, when paging through them, then the range ends at the actual last player. */
 it("shows the first, middle and partial last ranges", async () => {
   fetchPage.mockImplementation(async (query) => page(query.page, 45));
@@ -125,7 +142,7 @@ it("retries a refused age filter without showing the previous results", async ()
   expect(fetchPage).toHaveBeenLastCalledWith(expect.objectContaining({ age_min: 35, page: 1 }));
   expect(screen.queryByRole("button", { name: "John Smith" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Next page" })).toBeNull();
-  expect(screen.queryByText(/Showing .* of 45/)).toBeNull();
+  expect(screen.queryByRole("status", { name: "Find Players to Scout" })).toBeNull();
   expect(screen.queryByText(empty)).toBeNull();
 
   fireEvent.click(retry());
@@ -156,9 +173,13 @@ it.each(["search", "assignment"])(
       .mockResolvedValueOnce(page(1, 1))
       .mockRejectedValueOnce(new Error("Search unavailable"))
       .mockResolvedValueOnce(page(1, 1));
+    let finishAssignment!: () => void;
+    const assignment = new Promise<typeof game>((resolve) => {
+      finishAssignment = () => resolve(game);
+    });
     vi.mocked(sendScout)
       .mockRejectedValueOnce(new Error("Scout unavailable"))
-      .mockResolvedValueOnce(game);
+      .mockReturnValueOnce(assignment);
     const onGameUpdate = vi.fn();
     const { rerender } = render(<ScoutingTab gameState={game} onGameUpdate={onGameUpdate} />);
     await screen.findByRole("button", { name: "Scout" });
@@ -171,20 +192,24 @@ it.each(["search", "assignment"])(
       expect.arrayContaining(["Search unavailable", "Scout unavailable"]),
     );
     expect(onGameUpdate).not.toHaveBeenCalled();
-    if (first === "assignment") {
-      fireEvent.click(screen.getByRole("button", { name: "Scout" }));
-      await waitFor(() => expect(onGameUpdate).toHaveBeenCalledWith(game));
-      expect(screen.getByRole("alert")).toHaveTextContent("Search unavailable");
-      expect(retry()).toBeEnabled();
-      return;
+    if (first === "search") {
+      fireEvent.click(retry());
+      await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Scout unavailable"));
+      expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
     }
 
-    fireEvent.click(retry());
-    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Scout unavailable"));
-    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
-
     fireEvent.click(screen.getByRole("button", { name: "Scout" }));
-    await waitFor(() => expect(onGameUpdate).toHaveBeenCalledWith(game));
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getAllByRole("alert")).toHaveLength(first === "assignment" ? 2 : 1);
+    await act(async () => {
+      finishAssignment();
+      await assignment;
+    });
+    expect(onGameUpdate).toHaveBeenCalledWith(game);
+    if (first === "assignment") {
+      expect(screen.getByRole("alert")).toHaveTextContent("Search unavailable");
+      expect(retry()).toBeEnabled();
+    } else {
+      expect(screen.queryByRole("alert")).toBeNull();
+    }
   },
 );
