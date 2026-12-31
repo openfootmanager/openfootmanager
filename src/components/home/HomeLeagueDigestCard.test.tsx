@@ -44,7 +44,9 @@ describe("HomeLeagueDigestCard", () => {
     await user.tab();
     const link = screen.getByRole("button", { name: "News" });
     expect(link).toHaveFocus();
+    // Forced colours suppress the ring's shadow. Tailwind keeps an outline in that mode.
     expect(link).toHaveClass(
+      "focus:outline-hidden",
       "focus-visible:ring-2",
       "focus-visible:ring-focus",
       "focus-visible:ring-offset-panel",
