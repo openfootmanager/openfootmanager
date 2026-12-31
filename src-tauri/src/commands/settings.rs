@@ -689,6 +689,29 @@ mod clear_saves_tests {
         );
     }
 
+    /// Given two unread files and a stale name, when clearing, then both real files are counted.
+    #[test]
+    fn clearing_counts_each_unread_file_still_in_the_folder() {
+        let mut open = OpenCareer::new();
+        let game = make_bootstrap_test_game();
+        let [first, second, gone] = ["First", "Second", "Gone"].map(|name| {
+            let id = open.saves.create_save(&game, name).unwrap();
+            let path = open.saves.save_db_path(&id).unwrap();
+            fs::write(path.with_extension("db-wal"), b"busy").unwrap();
+            path
+        });
+        fs::remove_file(open.dir.path().join("save_index.json")).unwrap();
+        open.saves.reread_index().unwrap();
+        assert_eq!(open.saves.unread_save_files().len(), 3);
+        fs::remove_file(gone).unwrap();
+
+        let report = clear(&open.state, &mut open.saves).unwrap();
+
+        assert_eq!(report.unread_count, 2);
+        assert!(first.is_file() && second.is_file());
+        assert_eq!(report.kept.unwrap().save_id, open.id);
+    }
+
     /// Given a stale unread name, when its file is gone, then the count excludes it.
     #[test]
     fn an_unread_file_no_longer_in_the_folder_is_not_counted() {

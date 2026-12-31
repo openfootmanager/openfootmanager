@@ -566,6 +566,26 @@ mod tests {
         assert_eq!(index_on_disk(dir.path()).saves, [newer]);
     }
 
+    /// Given a copy replacing a missing file, when another window saves first,
+    /// then the copy cannot replace the newer index entry.
+    #[test]
+    fn a_copy_replacing_a_missing_file_keeps_a_concurrent_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut writer = SaveIndexManager::init(dir.path()).unwrap();
+        writer.record_new_save(sample_entry()).unwrap();
+        let mut copying = SaveIndexManager::init(dir.path()).unwrap();
+        let mut newer = sample_entry();
+        newer.last_played_at = "2026-02-15T10:00:00Z".into();
+        newer.checksum = "new play".into();
+        writer.update_save(newer.clone()).unwrap();
+        let mut imported = sample_entry();
+        imported.copied_from_played_at = "2026-01-20T18:00:00Z".into();
+
+        assert!(copying.record_if_absent(imported, true).unwrap());
+
+        assert_eq!(index_on_disk(dir.path()).saves, [newer]);
+    }
+
     /// Given a delete that already removed the file, when another window saves it again
     /// before removal reaches the index, then the newly written file stays listed.
     #[test]
