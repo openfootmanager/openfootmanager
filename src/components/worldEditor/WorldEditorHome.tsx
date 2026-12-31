@@ -16,7 +16,7 @@ type HomeView = "home" | "new-form";
 const fieldLabel =
   "block text-caption font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1";
 const fieldInput =
-  "w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 text-gray-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-primary-500";
+  "w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 text-gray-900 dark:text-white text-sm focus:outline-hidden focus:ring-2 focus:ring-primary-500";
 
 function WorldIdField({
   id,
@@ -206,7 +206,7 @@ export function WorldEditorHome({
                 type="button"
                 onClick={handleCreate}
                 disabled={isBusy || !canCreate}
-                className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-primary-500 to-primary-600 hover:from-primary-600 hover:to-primary-700 text-white rounded-xl font-heading font-bold uppercase tracking-wide text-sm transition-all disabled:opacity-60 disabled:cursor-not-allowed"
+                className="flex items-center gap-2 px-5 py-2.5 bg-primary-700 hover:bg-primary-800 text-on-brand rounded-xl font-heading font-bold uppercase tracking-wide text-sm transition-all disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 {isBusy ? (
                   <Spinner decorative className="w-4 h-4 border-2 border-current" />

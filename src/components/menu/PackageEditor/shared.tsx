@@ -217,7 +217,7 @@ export const FOCUS_PANEL =
 
 /** A row's icon button: 24px at least, in px because the smallest interface scale shrinks a rem. */
 const ROW_ACTION =
-  "inline-flex min-h-[24px] min-w-[24px] flex-shrink-0 items-center justify-center rounded-md p-1 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
+  "inline-flex min-h-[24px] min-w-[24px] flex-shrink-0 items-center justify-center rounded-md p-1 transition-colors motion-reduce:transition-none focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-focus";
 
 interface EntityRowActionsProps
   extends Pick<
@@ -435,7 +435,7 @@ export function EntityFormShell({
         type="button"
         onClick={onSave}
         disabled={isBusy || saveDisabled}
-        className="w-full py-3 bg-gradient-to-r from-primary-500 to-primary-600 hover:from-primary-600 hover:to-primary-700 text-white rounded-xl font-heading font-bold uppercase tracking-wide transition-all disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+        className="w-full py-3 bg-primary-700 hover:bg-primary-800 text-on-brand rounded-xl font-heading font-bold uppercase tracking-wide transition-all disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
       >
         {isBusy ? (
           <Spinner decorative className="w-4 h-4 border-2 border-current" />

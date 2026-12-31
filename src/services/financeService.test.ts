@@ -38,13 +38,15 @@ describe("financeService", () => {
     );
   });
 
-  it("calls get_finance_snapshot", async () => {
+  /** Given a bill with staff, when the response is mapped, then the player subtotal stays separate. */
+  it("reads the player subtotal from the finance snapshot", async () => {
     mockedInvoke.mockResolvedValueOnce({
       snapshot: {
         committed_transfer_fees: 0,
         available_transfer_budget: 0,
         annual_wage_bill: 1,
-        weekly_wage_spend: 1,
+        weekly_wage_spend: 351,
+        weekly_player_wages: 51,
         weekly_wage_budget: 1,
         weekly_recurring_income: 1,
         weekly_sponsor_income: 1,
@@ -62,7 +64,9 @@ describe("financeService", () => {
       previews: null,
     });
 
-    await getFinanceSnapshot("team-1");
+    const { snapshot } = await getFinanceSnapshot("team-1");
+    expect(snapshot.weeklyPlayerWages).toBe(51);
+    expect(snapshot.weeklyWageSpend).toBe(351);
     expect(mockedInvoke).toHaveBeenCalledWith("get_finance_snapshot", { teamId: "team-1" });
   });
 });

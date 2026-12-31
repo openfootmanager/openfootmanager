@@ -27,11 +27,21 @@
 //! written with no reader set (the derived serializer called directly) are written for no club at
 //! all, so everyone is unknown: never as the truth, and never with a rival's rating.
 //! A raw `Player` serializes as he is, so new reader paths must project him too.
+//!
+//! **Match reports.** Every match in the world is played, so a season holds some 9,000 reports, a
+//! third of the game's JSON, and a screen reads one only when it shows that match. A reader's copy
+//! keeps the reports of his own club's matches; another match's is asked for on its own
+//! (`slices::schedule::query_match_report`).
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use domain::competition_calendar::CalendarMetadata;
 use domain::contract_ledger::{ContractSource, ReleaseReason};
+use domain::league::{
+    Berth, CompetitionRules, CompetitionScope, CompetitionType, CompletedTransfer, Fixture,
+    GroupState, KnockoutRoundState, League, MatchResult, StandingEntry, TransferRumour,
+};
 use domain::message::InboxMessage;
 use domain::player::{
     ActiveLoan, CareerEntry, Footedness, Injury, LoanOffer, Player, PlayerAttributes, PlayerMedia,
@@ -41,7 +51,7 @@ use domain::player::{
 use domain::team::TrainingFocus;
 use serde::Serialize;
 use serde::ser::{SerializeSeq, Serializer};
-use ts_rs::TS;
+use ts_rs::{Config, TS, TypeVisitor};
 
 use crate::game::Game;
 use crate::player_knowledge::{KnowledgeView, PlayerKnowledge, VisibleWage, knows_rating};
@@ -95,6 +105,16 @@ fn writes_the_truth() -> bool {
     matches!(current_reader(), Some(Reader::Truthful))
 }
 
+/// What the reader's club knows, or `None` in the truthful scope. When nobody said who is reading
+/// it is the view of no club, so everything a club would have to know is left out.
+fn readers_view() -> Option<Rc<KnowledgeView>> {
+    match current_reader() {
+        Some(Reader::Truthful) => None,
+        Some(Reader::Club(view)) => Some(view),
+        None => Some(Rc::new(KnowledgeView::of_nobody())),
+    }
+}
+
 /// `Game`'s serializer (`impl Serialize for Game`): the game written for the reader already set,
 /// or else for the manager's club, through the derived serializer.
 pub(crate) fn serialize_game<S: Serializer>(game: &Game, serializer: S) -> Result<S::Ok, S::Error> {
@@ -106,29 +126,226 @@ pub(crate) fn serialize_game<S: Serializer>(game: &Game, serializer: S) -> Resul
     Game::serialize(game, serializer)
 }
 
-// Competition fields are borrowed so adding the projection never copies fixture histories.
+/// A competition as a reader receives it: every field of [`League`], its fixtures without other
+/// clubs' match reports (`ReaderFixtures`). Borrowed, so no copy of a season's fixtures is made.
+#[derive(Serialize)]
+struct ReaderLeague<'a> {
+    id: &'a str,
+    name: &'a str,
+    kind: &'a CompetitionType,
+    scope: &'a CompetitionScope,
+    season: u32,
+    region_id: Option<&'a str>,
+    country_id: Option<&'a str>,
+    required_region_ids: &'a [String],
+    participant_ids: &'a [String],
+    rules: &'a CompetitionRules,
+    fixtures: ReaderFixtures<'a>,
+    standings: &'a [StandingEntry],
+    groups: &'a [GroupState],
+    knockout_rounds: &'a [KnockoutRoundState],
+    transfer_log: &'a [CompletedTransfer],
+    transfer_rumours: &'a [TransferRumour],
+    priority: u32,
+    berths: &'a [Berth],
+    season_start_month: u8,
+    season_start_day: u8,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name_key: Option<&'a str>,
+    calendar: Option<&'a CalendarMetadata>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    logo: Option<&'a str>,
+}
+
+impl<'a> ReaderLeague<'a> {
+    fn of(league: &'a League, view: &'a KnowledgeView) -> Self {
+        // Every field by name, so one added to `League` does not compile here until it is written.
+        let League {
+            id,
+            name,
+            kind,
+            scope,
+            season,
+            region_id,
+            country_id,
+            required_region_ids,
+            participant_ids,
+            rules,
+            // `ReaderFixtures` reads them from the league.
+            fixtures: _,
+            standings,
+            groups,
+            knockout_rounds,
+            transfer_log,
+            transfer_rumours,
+            priority,
+            berths,
+            season_start_month,
+            season_start_day,
+            name_key,
+            calendar,
+            logo,
+        } = league;
+        Self {
+            id,
+            name,
+            kind,
+            scope,
+            season: *season,
+            region_id: region_id.as_deref(),
+            country_id: country_id.as_deref(),
+            required_region_ids,
+            participant_ids,
+            rules,
+            fixtures: ReaderFixtures {
+                competition: league,
+                view,
+            },
+            standings,
+            groups,
+            knockout_rounds,
+            transfer_log,
+            transfer_rumours,
+            priority: *priority,
+            berths,
+            season_start_month: *season_start_month,
+            season_start_day: *season_start_day,
+            name_key: name_key.as_deref(),
+            calendar: calendar.as_ref(),
+            logo: logo.as_deref(),
+        }
+    }
+}
+
+/// `League`'s own TypeScript, since the JSON has `League`'s keys and types: a report left out is the
+/// `null` that `MatchResult::report` already allows. Written by hand because a type that borrows
+/// another's shape with `#[ts(as)]` cannot be flattened into `ReaderCompetition`.
+impl TS for ReaderLeague<'_> {
+    type WithoutGenerics = League;
+    type OptionInnerType = Self;
+
+    fn name(config: &Config) -> String {
+        League::name(config)
+    }
+
+    fn inline(config: &Config) -> String {
+        League::inline(config)
+    }
+
+    fn inline_flattened(config: &Config) -> String {
+        League::inline_flattened(config)
+    }
+
+    fn visit_dependencies(visitor: &mut impl TypeVisitor)
+    where
+        Self: 'static,
+    {
+        League::visit_dependencies(visitor);
+    }
+}
+
+/// A competition's fixtures for a reader: the report of a match his club did not play reads `null`.
+struct ReaderFixtures<'a> {
+    competition: &'a League,
+    view: &'a KnowledgeView,
+}
+
+impl Serialize for ReaderFixtures<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let fixtures = &self.competition.fixtures;
+        let mut seq = serializer.serialize_seq(Some(fixtures.len()))?;
+        for fixture in fixtures {
+            match &fixture.result {
+                Some(result)
+                    if result.report.is_some()
+                        && !self.view.is_in_match(self.competition, fixture) =>
+                {
+                    seq.serialize_element(&without_report(fixture, result))?;
+                }
+                _ => seq.serialize_element(fixture)?,
+            }
+        }
+        seq.end()
+    }
+}
+
+/// `fixture`, whose result is `result`, without its report. The report is never copied.
+fn without_report(fixture: &Fixture, result: &MatchResult) -> Fixture {
+    let MatchResult {
+        home_goals,
+        away_goals,
+        home_scorers,
+        away_scorers,
+        report: _,
+        home_penalties,
+        away_penalties,
+        expected_points,
+        unplayed,
+    } = result;
+    Fixture {
+        id: fixture.id.clone(),
+        competition_id: fixture.competition_id.clone(),
+        matchday: fixture.matchday,
+        date: fixture.date.clone(),
+        home_team_id: fixture.home_team_id.clone(),
+        away_team_id: fixture.away_team_id.clone(),
+        competition: fixture.competition.clone(),
+        status: fixture.status.clone(),
+        result: Some(MatchResult {
+            home_goals: *home_goals,
+            away_goals: *away_goals,
+            home_scorers: home_scorers.clone(),
+            away_scorers: away_scorers.clone(),
+            report: None,
+            home_penalties: *home_penalties,
+            away_penalties: *away_penalties,
+            expected_points: expected_points.clone(),
+            unplayed: *unplayed,
+        }),
+        postponement: fixture.postponement.clone(),
+    }
+}
+
 #[derive(Serialize, TS)]
 pub(crate) struct ReaderCompetition<'a> {
     #[serde(flatten)]
-    league: &'a domain::league::League,
+    league: ReaderLeague<'a>,
     zones: crate::promotion::TableZones,
 }
 
 pub(crate) fn competitions_for_reader<S: Serializer>(
-    competitions: &[domain::league::League],
+    competitions: &[League],
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
-    if writes_the_truth() {
+    let Some(view) = readers_view() else {
         return competitions.serialize(serializer);
-    }
+    };
     let mut seq = serializer.serialize_seq(Some(competitions.len()))?;
     for (league, zones) in competitions
         .iter()
         .zip(crate::end_of_season::table_zones(competitions))
     {
-        seq.serialize_element(&ReaderCompetition { league, zones })?;
+        seq.serialize_element(&ReaderCompetition {
+            league: ReaderLeague::of(league, &view),
+            zones,
+        })?;
     }
     seq.end()
+}
+
+/// `Game.league`, the legacy mirror of the user's competition, for a reader: a copy of what
+/// `competitions` holds, so it leaves out the same reports.
+pub(crate) fn league_for_reader<S: Serializer>(
+    league: &Option<League>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    let Some(view) = readers_view() else {
+        return league.serialize(serializer);
+    };
+    league
+        .as_ref()
+        .map(|league| ReaderLeague::of(league, &view))
+        .serialize(serializer)
 }
 
 /// What a reader never receives of a player: his potential, and the Wonderkid tag the game reads off
@@ -156,11 +373,8 @@ pub(crate) fn players_for_reader<S: Serializer>(
     players: &[Player],
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
-    let view = match current_reader() {
-        Some(Reader::Truthful) => return players.serialize(serializer),
-        Some(Reader::Club(view)) => view,
-        // Nobody said who is reading: the view of no club, so everyone is unknown.
-        None => Rc::new(KnowledgeView::of_nobody()),
+    let Some(view) = readers_view() else {
+        return players.serialize(serializer);
     };
     let mut seq = serializer.serialize_seq(Some(players.len()))?;
     for player in players {
@@ -509,6 +723,7 @@ mod tests {
     use crate::test_support::uniform_attributes;
     use chrono::{TimeZone, Utc};
     use domain::contract_ledger::ContractRecord;
+    use domain::league::FixtureCompetition;
     use domain::manager::Manager;
     use domain::message::MessageContext;
     use domain::player::Position;
@@ -629,7 +844,7 @@ mod tests {
     #[test]
     fn a_known_rivals_contracts_keep_everything_but_pay() {
         let mut game = world();
-        game.competitions.push(domain::league::League::new(
+        game.competitions.push(League::new(
             "league".into(),
             "league".into(),
             2026,
@@ -1153,5 +1368,151 @@ mod tests {
         )
         .unwrap();
         assert_eq!(redacted, truthful);
+    }
+
+    fn played(id: &str, home: &str, away: &str) -> Fixture {
+        Fixture {
+            id: id.to_string(),
+            competition_id: "league".to_string(),
+            matchday: 3,
+            date: "2026-09-12".to_string(),
+            home_team_id: home.to_string(),
+            away_team_id: away.to_string(),
+            status: domain::league::FixtureStatus::Completed,
+            result: Some(MatchResult {
+                home_goals: 1,
+                home_scorers: vec![domain::league::GoalEvent {
+                    player_id: "own".to_string(),
+                    minute: 61,
+                }],
+                report: Some(domain::league::CompactMatchReport {
+                    total_minutes: 94,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
+
+    /// The world with a league in which the user's club and two others have each played, the legacy
+    /// mirror included.
+    fn world_with_played_matches() -> Game {
+        let mut game = world();
+        let clubs = ["mine", "rival", "faraway"].map(str::to_string);
+        let mut league = League::new("league".into(), "League".into(), 2026, &clubs);
+        league.fixtures = vec![
+            played("own-match", "rival", "mine"),
+            played("others-match", "rival", "faraway"),
+        ];
+        league.name_key = Some("competitions.league".to_string());
+        game.league = Some(league.clone());
+        game.competitions = vec![league];
+        game
+    }
+
+    /// The report each of a league's fixtures carries in the JSON.
+    fn reports_in(league: &serde_json::Value) -> Vec<&serde_json::Value> {
+        let fixtures = league["fixtures"].as_array().unwrap();
+        fixtures.iter().map(|f| &f["result"]["report"]).collect()
+    }
+
+    /// Given a match of the user's club and one between two others, both with a report
+    /// When the game is sent
+    /// Then only his club's match carries its report, in the competitions and in the legacy mirror,
+    ///      and the other match keeps its score and scorers
+    #[test]
+    fn a_reader_receives_only_his_own_clubs_match_reports() {
+        let value = serde_json::to_value(world_with_played_matches()).unwrap();
+
+        for league in [&value["competitions"][0], &value["league"]] {
+            let reports = reports_in(league);
+            assert_eq!(reports[0]["total_minutes"], 94);
+            assert_eq!(reports[1], &serde_json::Value::Null);
+            let others = &league["fixtures"][1]["result"];
+            assert_eq!(others["home_goals"], 1);
+            assert_eq!(others["home_scorers"][0]["minute"], 61);
+        }
+    }
+
+    /// Given a package club with the id of a national side, which has played for its nation, and the
+    ///       club's own league match, both with a report
+    /// When the game is sent
+    /// Then only the league match carries its report: a national side's match is never a club's,
+    ///      whether the competition or the fixture says so
+    #[test]
+    fn a_national_side_with_the_clubs_id_keeps_its_report_out() {
+        for (kind, played_in) in [
+            (
+                CompetitionType::InternationalNation,
+                FixtureCompetition::Cup,
+            ),
+            (
+                CompetitionType::Cup,
+                FixtureCompetition::InternationalNation,
+            ),
+        ] {
+            let mut game = world_with_played_matches();
+            let mut nations = League::new("nations".into(), "Nations".into(), 2026, &[]);
+            nations.kind = kind;
+            let mut match_of_nations = played("nations-match", "mine", "faraway");
+            match_of_nations.competition = played_in;
+            nations.fixtures = vec![match_of_nations];
+            game.competitions.push(nations);
+
+            let value = serde_json::to_value(game).unwrap();
+
+            let league = &value["competitions"][0];
+            assert_eq!(reports_in(league)[0]["total_minutes"], 94);
+            let nations = &value["competitions"][1];
+            assert_eq!(reports_in(nations), [&serde_json::Value::Null]);
+        }
+    }
+
+    /// Given a manager without a club
+    /// When the game is sent
+    /// Then no match carries a report
+    #[test]
+    fn a_manager_without_a_club_receives_no_match_report() {
+        let mut game = world_with_played_matches();
+        game.manager.team_id = None;
+
+        let value = serde_json::to_value(game).unwrap();
+
+        for league in [&value["competitions"][0], &value["league"]] {
+            assert_eq!(reports_in(league), [&serde_json::Value::Null; 2]);
+        }
+    }
+
+    /// Given the same world
+    /// When it is written as the truthful form and read back
+    /// Then every match has its report
+    #[test]
+    fn the_truthful_form_keeps_every_match_report() {
+        let back: Game =
+            serde_json::from_value(truthful_value(&world_with_played_matches()).unwrap()).unwrap();
+
+        for league in [&back.competitions[0], back.league.as_ref().unwrap()] {
+            let with_report = |f: &&Fixture| f.result.as_ref().is_some_and(|r| r.report.is_some());
+            assert_eq!(league.fixtures.iter().filter(with_report).count(), 2);
+        }
+    }
+
+    /// Given a league whose matches carry no report
+    /// When it is written for a reader and as it is
+    /// Then the two are the same JSON: the reader's form is `League`'s, report apart, which is what
+    ///      its TypeScript says
+    #[test]
+    fn a_readers_league_has_every_key_of_the_league() {
+        let mut game = world_with_played_matches();
+        let league = game.league.as_mut().unwrap();
+        for fixture in &mut league.fixtures {
+            fixture.result.as_mut().unwrap().report = None;
+        }
+
+        let value = serde_json::to_value(&game).unwrap();
+
+        let as_it_is = serde_json::to_value(game.league.as_ref().unwrap()).unwrap();
+        assert_eq!(value["league"], as_it_is);
     }
 }

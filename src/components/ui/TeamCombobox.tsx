@@ -107,7 +107,7 @@ export function TeamCombobox({ label, value, options, onChange, placeholder }: T
               else setIsOpen(true);
             }
           }}
-          className="w-full rounded-lg border border-line bg-panel px-3 py-2 text-body text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page min-h-[38px]"
+          className="w-full rounded-lg border border-line bg-panel px-3 py-2 text-body text-left transition focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page min-h-[38px]"
         >
           <span className={selected ? "text-fg" : "text-fg-subtle"}>
             {selected?.label ?? placeholder ?? "—"}
@@ -139,7 +139,7 @@ export function TeamCombobox({ label, value, options, onChange, placeholder }: T
                   setActive(0);
                 }}
                 onKeyDown={onKeyDown}
-                className="w-full rounded-md border border-line bg-sunken px-3 py-1.5 text-body text-fg outline-none placeholder:text-fg-subtle focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
+                className="w-full rounded-md border border-line bg-sunken px-3 py-1.5 text-body text-fg focus:outline-hidden placeholder:text-fg-subtle focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
               />
             </div>
             {rows.length === 0 && (

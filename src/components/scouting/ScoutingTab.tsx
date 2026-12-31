@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { GameStateData, GamePlayerData } from "../../store/gameStore";
 import type { PlayersPageQuery } from "../../services/playersService";
-import { usePlayersPage } from "../../hooks/usePlayersPage";
+import { useHeldPlayersPage } from "../../hooks/useHeldPlayersPage";
 import { getErrorMessage, resolveTranslatedErrorMessage } from "../../utils/errorMessage";
 import { Card, CardBody } from "../ui";
 import { Eye, ScanSearch } from "lucide-react";
@@ -54,6 +54,11 @@ const SCOUTABLE_QUERY: PlayersPageQuery = {
   page_size: SCOUTING_PAGE_SIZE,
 };
 
+/** Whether two queries ask for the same players in the same order, on whichever page. */
+function isSameSearch(one: PlayersPageQuery, other: PlayersPageQuery): boolean {
+  return JSON.stringify({ ...one, page: 1 }) === JSON.stringify({ ...other, page: 1 });
+}
+
 export default function ScoutingTab({
   gameState,
   onGameUpdate,
@@ -62,7 +67,7 @@ export default function ScoutingTab({
 }: ScoutingTabProps) {
   const { t } = useTranslation();
   const [sending, setSending] = useState<string | null>(null);
-  const [playerSearchError, setPlayerSearchError] = useState<string | null>(null);
+  const [scoutError, setScoutError] = useState<string | null>(null);
   const [startingYouthSearch, setStartingYouthSearch] = useState(false);
   const [selectedYouthScoutId, setSelectedYouthScoutId] = useState("");
   const [youthRegion, setYouthRegion] = useState("Domestic");
@@ -73,8 +78,10 @@ export default function ScoutingTab({
     query: scoutableQuery,
     patchQuery: patchScoutableQuery,
     slice: scoutableSlice,
+    answeredQuery: scoutableAnsweredQuery,
+    error: scoutableError,
     refetch: refetchScoutable,
-  } = usePlayersPage(SCOUTABLE_QUERY);
+  } = useHeldPlayersPage("scouting", SCOUTABLE_QUERY);
   // Sending a scout, a hire or a day passing changes who can be scouted: ask again whenever the
   // game the screen shows is a new one (not on first render, which has just asked).
   const shownGame = useRef(gameState);
@@ -147,30 +154,33 @@ export default function ScoutingTab({
     () => new Map(gameState.players.map((player) => [player.id, player])),
     [gameState.players],
   );
-  const scoutablePlayers = (scoutableSlice?.items ?? [])
+  // After a failed request the hook still holds the answer to an earlier query. Its rows are not in
+  // the order the headers now name, nor on the page the counter says, so they are not shown.
+  const searchFailed = scoutableError !== null && scoutableAnsweredQuery !== scoutableQuery;
+  const shownSlice = searchFailed ? null : scoutableSlice;
+  const scoutablePlayers = (shownSlice?.items ?? [])
     .map((summary) => playersById.get(summary.id))
     .filter((player): player is GamePlayerData => player !== undefined);
-  const totalScoutable = scoutableSlice?.total ?? 0;
+  // A page that failed belongs to the search already counted, so the pager stays to leave it by.
+  const onlyPageFailed =
+    scoutableAnsweredQuery !== null && isSameSearch(scoutableAnsweredQuery, scoutableQuery);
+  const totalScoutable = (onlyPageFailed ? scoutableSlice : shownSlice)?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(totalScoutable / SCOUTING_PAGE_SIZE));
   const safePage = Math.min(scoutableQuery.page, totalPages) - 1;
 
   const alreadyScoutingIds = buildAlreadyScoutingIds(assignments);
 
   const handleSendScout = async (playerId: string) => {
-    if (availableScouts.length === 0) {
-      setPlayerSearchError(null);
-      return;
-    }
+    if (availableScouts.length === 0) return;
     const scout = availableScouts[0];
-    setPlayerSearchError(null);
     setSending(playerId);
     try {
       const updated = await sendScout(scout.id, playerId);
-      setPlayerSearchError(null);
+      setScoutError(null);
       onGameUpdate(updated);
     } catch (err) {
       console.error("Failed to send scout:", err);
-      setPlayerSearchError(resolveTranslatedErrorMessage(getErrorMessage(err)));
+      setScoutError(resolveTranslatedErrorMessage(getErrorMessage(err)));
     } finally {
       setSending(null);
     }
@@ -306,7 +316,11 @@ export default function ScoutingTab({
           players={scoutablePlayers}
           teams={gameState.teams}
           query={scoutableQuery}
-          errorMessage={playerSearchError}
+          searchFailure={
+            scoutableError ? { message: scoutableError, onRetry: refetchScoutable } : null
+          }
+          scoutError={scoutError}
+          hasAnswer={scoutableAnsweredQuery === scoutableQuery}
           alreadyScoutingIds={alreadyScoutingIds}
           availableScoutCount={availableScouts.length}
           sendingPlayerId={sending}

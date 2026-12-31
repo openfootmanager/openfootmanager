@@ -41,7 +41,7 @@ export default function GroupNameInput({ name, onRename }: GroupNameInputProps) 
           void commit();
         }
       }}
-      className="w-20 border-none bg-transparent font-heading text-caption font-bold uppercase tracking-wider text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
+      className="w-20 border-none bg-transparent font-heading text-caption font-bold uppercase tracking-wider text-fg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
     />
   );
 }

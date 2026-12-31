@@ -683,7 +683,7 @@ export default function MainMenu() {
               <button
                 type="button"
                 onClick={() => setMenuState("create")}
-                className="group flex items-center justify-between w-full p-4 bg-gradient-to-r from-primary-500 to-primary-600 hover:from-primary-600 hover:to-primary-700 text-white rounded-xl transition-all duration-300 shadow-md hover:shadow-lg hover:shadow-primary-500/20"
+                className="group flex items-center justify-between w-full p-4 bg-primary-700 hover:bg-primary-800 text-on-brand rounded-xl transition-all duration-300 shadow-md hover:shadow-lg hover:shadow-primary-800/20"
               >
                 <div className="flex items-center gap-3">
                   <PlusCircle className="w-6 h-6" />
@@ -691,7 +691,7 @@ export default function MainMenu() {
                     {t("menu.newGame")}
                   </span>
                 </div>
-                <ChevronRight className="w-5 h-5 opacity-70 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
+                <ChevronRight className="w-5 h-5 group-hover:translate-x-0.5 transition-all" />
               </button>
 
               <button
@@ -878,7 +878,7 @@ export default function MainMenu() {
           aria-label={t("menu.reportBug")}
           title={t("menu.reportBug")}
           onClick={() => setReportDraft(EMPTY_DRAFT)}
-          className="p-1.5 rounded-lg text-fg-muted hover:text-selected hover:bg-gray-100 dark:hover:bg-navy-700 transition-colors focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 dark:focus:ring-offset-navy-900"
+          className="p-1.5 rounded-lg text-fg-muted hover:text-selected hover:bg-gray-100 dark:hover:bg-navy-700 transition-colors focus:outline-hidden focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 dark:focus:ring-offset-navy-900"
         >
           <Bug className="w-5 h-5" />
         </button>

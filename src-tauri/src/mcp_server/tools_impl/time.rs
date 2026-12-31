@@ -6,6 +6,7 @@ use mcp_results::time::{
 };
 
 use crate::application::time_blockers::stopping_blockers;
+use crate::commands::time::AdvanceOutcome;
 use crate::mcp_server::context::McpContext;
 use crate::mcp_server::tools_impl::helpers::require_game;
 use crate::SaveManagerState;
@@ -239,7 +240,7 @@ pub(crate) fn skip_to_match_day_in(state: &StateManager) -> Result<SkipToMatchDa
 
     let response =
         crate::commands::time::skip_to_match_day_internal(state, ofm_core::state::Career::Active)?;
-    Ok(skip_outcome(&response))
+    Ok(skip_outcome(&response.outcome))
 }
 
 /// The screen's skip `response`, as the agent's result. Read from the response alone, never from
@@ -247,27 +248,19 @@ pub(crate) fn skip_to_match_day_in(state: &StateManager) -> Result<SkipToMatchDa
 /// change the date or the blockers. A sacking and blockers as the skip reported them; otherwise it
 /// arrived, on a match day (none passed: match day today; some: skipped) or out of days, the skip's
 /// 60-day limit, with none found (aborted).
-fn skip_outcome(response: &serde_json::Value) -> SkipToMatchDay {
-    let days_advanced = response["days_skipped"]
-        .as_u64()
-        .and_then(|days| u32::try_from(days).ok())
-        .unwrap_or_default();
-    match response["action"].as_str() {
-        Some("fired") => SkipToMatchDay::Fired { days_advanced },
-        Some("blocked") => SkipToMatchDay::Blocked {
+fn skip_outcome(response: &AdvanceOutcome) -> SkipToMatchDay {
+    let days_advanced = response.days_skipped.unwrap_or_default();
+    match response.action {
+        "fired" => SkipToMatchDay::Fired { days_advanced },
+        "blocked" => SkipToMatchDay::Blocked {
             days_advanced,
-            blockers: response["blockers"]
-                .as_array()
-                .map(|blockers| blockers.iter().map(blocker_of).collect())
-                .unwrap_or_default(),
+            blockers: response.blockers.iter().flatten().map(blocker_of).collect(),
         },
-        _ if response["reached_match_day"].as_bool() != Some(true) => {
-            SkipToMatchDay::Aborted { days_advanced }
-        }
+        _ if response.reached_match_day != Some(true) => SkipToMatchDay::Aborted { days_advanced },
         _ if days_advanced == 0 => SkipToMatchDay::MatchDayToday {},
         _ => SkipToMatchDay::Skipped {
             days_advanced,
-            target_date: response["date"].as_str().unwrap_or_default().to_string(),
+            target_date: response.date.clone().unwrap_or_default(),
         },
     }
 }
@@ -311,7 +304,9 @@ fn blocker_of(blocker: &serde_json::Value) -> Blocker {
 
 #[cfg(test)]
 mod tests {
-    use super::{auto_save_if_due, skip_moved_the_game, skip_outcome, standings_update};
+    use super::{
+        auto_save_if_due, skip_moved_the_game, skip_outcome, standings_update, AdvanceOutcome,
+    };
     use crate::commands::wrapper_testkit::WrapperApp;
     use chrono::TimeZone;
     use domain::league::{League, StandingEntry};
@@ -482,12 +477,13 @@ mod tests {
     /// Then it is aborted after 60 days: the skip ran out of days
     #[test]
     fn a_skip_that_ran_out_of_days_is_reported_as_aborted() {
-        let response = serde_json::json!({
-            "action": "arrived",
-            "reached_match_day": false,
-            "date": "2030-10-31",
-            "days_skipped": 60,
-        });
+        let response = AdvanceOutcome {
+            action: "arrived",
+            reached_match_day: Some(false),
+            date: Some("2030-10-31".to_string()),
+            days_skipped: Some(60),
+            ..Default::default()
+        };
 
         assert_eq!(
             skip_outcome(&response),
@@ -500,7 +496,11 @@ mod tests {
     /// Then it is fired after 4 days, not aborted or skipped
     #[test]
     fn a_skip_that_ended_in_a_sacking_is_reported_as_fired() {
-        let response = serde_json::json!({ "action": "fired", "days_skipped": 4 });
+        let response = AdvanceOutcome {
+            action: "fired",
+            days_skipped: Some(4),
+            ..Default::default()
+        };
 
         assert_eq!(
             skip_outcome(&response),
@@ -514,12 +514,13 @@ mod tests {
     /// Then it is skipped 3 days to 2030-09-04: the day the skip stopped on, as it reported it
     #[test]
     fn a_skip_that_reached_its_match_day_reports_the_day_it_stopped_on() {
-        let response = serde_json::json!({
-            "action": "arrived",
-            "reached_match_day": true,
-            "date": "2030-09-04",
-            "days_skipped": 3,
-        });
+        let response = AdvanceOutcome {
+            action: "arrived",
+            reached_match_day: Some(true),
+            date: Some("2030-09-04".to_string()),
+            days_skipped: Some(3),
+            ..Default::default()
+        };
 
         assert_eq!(
             skip_outcome(&response),
@@ -536,16 +537,17 @@ mod tests {
     ///      by the time the result is read
     #[test]
     fn a_blocked_skip_reports_the_blockers_the_skip_found() {
-        let response = serde_json::json!({
-            "action": "blocked",
-            "days_skipped": 2,
-            "blockers": [{
+        let response = AdvanceOutcome {
+            action: "blocked",
+            days_skipped: Some(2),
+            blockers: Some(vec![serde_json::json!({
                 "id": "injured_xi",
                 "severity": "warn",
                 "tab": "Squad",
                 "text_params": { "count": "1" },
-            }],
-        });
+            })]),
+            ..Default::default()
+        };
 
         let SkipToMatchDay::Blocked {
             days_advanced,

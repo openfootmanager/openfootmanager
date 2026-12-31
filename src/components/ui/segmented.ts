@@ -11,7 +11,7 @@ export const SEGMENTED = {
   scroll: "inline-flex overflow-x-auto",
   /** The full width, wrapping onto another row rather than hiding an option off the end. */
   wrap: "flex w-full flex-wrap",
-  item: "flex items-center gap-2 whitespace-nowrap rounded-md font-heading text-caption font-bold uppercase tracking-label transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-1 focus-visible:ring-offset-sunken",
+  item: "flex items-center gap-2 whitespace-nowrap rounded-md font-heading text-caption font-bold uppercase tracking-label transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-1 focus-visible:ring-offset-sunken",
   /** One line of label, the height of a compact control. */
   inline: "h-7 px-3",
   /** An icon over its label, a comfortable target (52px). */

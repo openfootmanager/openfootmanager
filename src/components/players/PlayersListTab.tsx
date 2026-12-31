@@ -2,15 +2,17 @@ import { Filter } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { useListView } from "../../hooks/useListView";
-import { usePlayersPage } from "../../hooks/usePlayersPage";
+import { useHeldPlayersPage } from "../../hooks/useHeldPlayersPage";
 import type { PlayerSortKey } from "../../services/playersService";
 import type { GameStateData, PlayerSelectionOptions } from "../../store/gameStore";
 import { Select, ViewSwitch } from "../ui";
+import PlayerListAlert from "./PlayerListAlert";
 import PlayerListFilters from "./PlayerListFilters";
 import PlayersCardsView from "./PlayersCardsView";
 import PlayersDealModals from "./PlayersDealModals";
 import PlayersTableView from "./PlayersTableView";
 import { PLAYERS_OPENING_QUERY } from "./playersOpeningQuery";
+import { sortAfterHeaderPress } from "./playerSortOptions";
 import { usePlayersListActions } from "./usePlayersListActions";
 
 interface PlayersListTabProps {
@@ -38,7 +40,7 @@ export default function PlayersListTab({
     slice,
     error: fetchError,
     refetch: refetchSlice,
-  } = usePlayersPage(PLAYERS_OPENING_QUERY);
+  } = useHeldPlayersPage("players", PLAYERS_OPENING_QUERY);
   const { contextItemsFor, scoutError, listingError, bidFlow, contractFlow } =
     usePlayersListActions({
       gameState,
@@ -48,13 +50,7 @@ export default function PlayersListTab({
       refetchSlice,
     });
 
-  const handleSort = (key: PlayerSortKey) => {
-    if (query.sort_key === key) {
-      patchQuery({ sort_asc: !query.sort_asc });
-    } else {
-      patchQuery({ sort_key: key, sort_asc: key === "name" });
-    }
-  };
+  const handleSort = (key: PlayerSortKey) => patchQuery(sortAfterHeaderPress(query, key));
 
   const items = slice?.items ?? [];
   const total = slice?.total ?? 0;
@@ -99,16 +95,18 @@ export default function PlayersListTab({
         }
       />
 
-      <p className="mb-3 font-heading text-caption font-medium text-fg-subtle">
-        <Filter className="w-3.5 h-3.5 inline mr-1 -mt-0.5" />
-        {t("players.nPlayersFound", { count: total })}
-      </p>
+      {slice && !fetchError && (
+        <p className="mb-3 font-heading text-caption font-medium text-fg-subtle">
+          <Filter className="w-3.5 h-3.5 inline mr-1 -mt-0.5" />
+          {t("players.nPlayersFound", { count: total })}
+        </p>
+      )}
 
-      {fetchError ? <ListAlert message={fetchError} /> : null}
+      {fetchError ? <PlayerListAlert message={fetchError} onRetry={refetchSlice} /> : null}
 
-      {scoutError ? <ListAlert message={scoutError} /> : null}
+      {scoutError ? <PlayerListAlert message={scoutError} /> : null}
 
-      {listingError ? <ListAlert message={listingError} /> : null}
+      {listingError ? <PlayerListAlert message={listingError} /> : null}
 
       {view === "cards" ? (
         <PlayersCardsView
@@ -121,17 +119,5 @@ export default function PlayersListTab({
       )}
       <PlayersDealModals teams={gameState.teams} bidFlow={bidFlow} contractFlow={contractFlow} />
     </div>
-  );
-}
-
-/** A failure above the list: a sentence on the danger tint, so it is read as a warning in both themes. */
-function ListAlert({ message }: { message: string }) {
-  return (
-    <p
-      role="alert"
-      className="mb-3 rounded-lg border border-line bg-danger-tint px-4 py-2 text-body font-medium text-danger"
-    >
-      {message}
-    </p>
   );
 }

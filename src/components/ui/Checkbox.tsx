@@ -59,7 +59,7 @@ export function Checkbox({
         className="peer sr-only"
       />
       <div
-        className={`h-4 w-4 rounded border-2 flex items-center justify-center transition-colors peer-checked:bg-selected-fill peer-checked:border-selected-fill peer-focus-visible:ring-2 peer-focus-visible:ring-focus peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-page peer-focus:outline-none ${
+        className={`h-4 w-4 rounded border-2 flex items-center justify-center transition-colors peer-checked:bg-selected-fill peer-checked:border-selected-fill peer-focus-visible:ring-2 peer-focus-visible:ring-focus peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-page peer-focus:outline-hidden ${
           indeterminate ? "bg-selected-fill border-selected-fill" : "border-line-strong bg-panel"
         }`}
         aria-hidden="true"

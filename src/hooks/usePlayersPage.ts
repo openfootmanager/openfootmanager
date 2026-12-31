@@ -16,15 +16,26 @@ import { getErrorMessage, resolveTranslatedErrorMessage } from "../utils/errorMe
  * `revision` names the state of the game the page is asked about (see `knowledgeRevision`): the
  * hook asks again when it moves, and `answeredRevision` says which one the page it holds answers,
  * so a screen can refuse an answer about another club or career while the next is on its way.
+ *
+ * `onQueryChange` is told the query on screen, for an owner that hands it back as `initialQuery`
+ * when the list is opened again.
  */
-export function usePlayersPage(initialQuery: PlayersPageQuery, revision = "") {
+export function usePlayersPage(
+  initialQuery: PlayersPageQuery,
+  revision = "",
+  onQueryChange?: (query: PlayersPageQuery) => void,
+) {
   const [query, setQuery] = useState<PlayersPageQuery>(initialQuery);
   const [answer, setAnswer] = useState<{
     query: PlayersPageQuery;
     revision: string;
     page: PlayersPage;
   } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // Transfers switches between lists in place. A failed market request is no error on Offers.
+  const [failure, setFailure] = useState<{
+    scope: PlayersPageQuery["scope"];
+    message: string;
+  } | null>(null);
   const [refetchKey, setRefetchKey] = useState(0);
 
   const patchQuery = useCallback((patch: Partial<PlayersPageQuery>) => {
@@ -34,17 +45,24 @@ export function usePlayersPage(initialQuery: PlayersPageQuery, revision = "") {
   const refetch = useCallback(() => setRefetchKey((key) => key + 1), []);
 
   useEffect(() => {
+    onQueryChange?.(query);
+  }, [query, onQueryChange]);
+
+  useEffect(() => {
     let cancelled = false;
     fetchPlayersPage(query)
       .then((result) => {
         if (cancelled) return;
         // The revision the request was made under, not the one current when it lands.
         setAnswer({ query, revision, page: result });
-        setError(null);
+        setFailure(null);
       })
-      .catch((failure) => {
+      .catch((error) => {
         if (cancelled) return;
-        setError(resolveTranslatedErrorMessage(getErrorMessage(failure)));
+        setFailure({
+          scope: query.scope,
+          message: resolveTranslatedErrorMessage(getErrorMessage(error)),
+        });
       });
     return () => {
       cancelled = true;
@@ -70,7 +88,7 @@ export function usePlayersPage(initialQuery: PlayersPageQuery, revision = "") {
     slice: answer?.page ?? null,
     answeredQuery: answer?.query ?? null,
     answeredRevision: answer?.revision ?? null,
-    error,
+    error: failure?.scope === query.scope ? failure.message : null,
     refetch,
   };
 }

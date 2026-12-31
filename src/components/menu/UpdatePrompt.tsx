@@ -125,7 +125,7 @@ function UpdateDialog({ offer, onClose }: { offer: UpdateOffer; onClose: () => v
           id={titleId}
           ref={headingRef}
           tabIndex={-1}
-          className="font-heading text-title font-bold uppercase tracking-label text-fg focus:outline-none"
+          className="font-heading text-title font-bold uppercase tracking-label text-fg focus:outline-hidden"
         >
           {title}
         </h2>
@@ -206,7 +206,7 @@ function ReleaseNotes({ notes, titleId }: { notes: string; titleId: string }) {
       aria-labelledby={`${titleId} ${headingId}`}
       // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling area must be reachable to be scrolled by keyboard.
       tabIndex={0}
-      className="mt-4 min-h-0 flex-1 overflow-y-auto rounded-lg bg-sunken p-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
+      className="mt-4 min-h-0 flex-1 overflow-y-auto rounded-lg bg-sunken p-3 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
     >
       <h3 id={headingId} className="text-caption font-semibold text-fg-muted">
         {t("updatePrompt.notesHeading")}

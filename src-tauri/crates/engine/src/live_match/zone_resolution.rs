@@ -2,10 +2,10 @@ use rand::{Rng, RngExt};
 
 use crate::event::{EventDetail, EventType, MatchEvent};
 use crate::shared::{
-    PlayStylePhase, PlayerSnap, TraitContext, play_style_modifier, role_modifier,
-    tactics_buildup_mod, tactics_cross_probability, tactics_defensive_conversion_mod,
-    tactics_foul_modifier, tactics_shape_modifier, tactics_tempo_progression,
-    tactics_width_versus_shape, trait_bonus,
+    PlayStylePhase, PlayerSnap, TraitContext, pick_assister, pick_shooter, play_style_modifier,
+    role_modifier, tactics_buildup_mod, tactics_cross_probability,
+    tactics_defensive_conversion_mod, tactics_foul_modifier, tactics_shape_modifier,
+    tactics_tempo_progression, tactics_width_versus_shape, trait_bonus,
 };
 use crate::types::{Position, Side, Zone};
 
@@ -331,8 +331,9 @@ impl LiveMatchState {
             // Foul but no penalty: advantage played, shot continues
         }
 
-        let shooter = self.snap_player(att_side, Position::Forward, rng);
-        let assister = self.snap_player(att_side, Position::Midfielder, rng);
+        let squad = &self.team_ref(att_side).players;
+        let shooter = pick_shooter(squad, &self.sent_off, rng).unwrap_or_else(PlayerSnap::nobody);
+        let assister = pick_assister(squad, &self.sent_off, &shooter.id, rng);
         let goalkeeper = self.snap_player(def_side, Position::Goalkeeper, rng);
 
         let shoot_raw =
@@ -384,10 +385,12 @@ impl LiveMatchState {
 
         if rng.random_range(0.0..1.0f64) < conversion {
             let context = self.goal_context(att_side);
-            let evt = MatchEvent::new(minute, EventType::Goal, att_side, zone)
+            let mut evt = MatchEvent::new(minute, EventType::Goal, att_side, zone)
                 .with_player(&shooter.id)
-                .with_secondary(&assister.id)
                 .with_detail(EventDetail::Goal { context });
+            if let Some(assister) = &assister {
+                evt = evt.with_secondary(assister);
+            }
             self.events.push(evt.clone());
             events.push(evt);
             self.add_goal(att_side);
