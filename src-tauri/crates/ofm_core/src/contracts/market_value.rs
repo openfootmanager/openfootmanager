@@ -67,7 +67,7 @@ pub(crate) fn refresh_market_values_on_update_day(game: &mut Game) {
 }
 
 /// The value of a player worth `worth` now: that, or his author's price moved in proportion to it.
-fn value_at_worth(authored: Option<AuthoredValue>, worth: u64) -> u64 {
+pub(crate) fn value_at_worth(authored: Option<AuthoredValue>, worth: u64) -> u64 {
     let Some(authored) = authored else {
         return worth;
     };
