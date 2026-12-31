@@ -30,6 +30,9 @@ cures the same crash **and keeps hardware acceleration**.
 Two independent runs, shown as `run 1 / run 2`. Frame budget on this display is 16 ms (~63 Hz),
 so 17 ms is a clean 60 fps and 224 ms is about 4.5 fps.
 
+**WebKitGTK 2.54.2 fixed the startup crash itself**, so on Wayland the app no longer sets anything
+from that version on. See [the WebKitGTK fix](#the-webkitgtk-fix).
+
 ---
 
 ## Test machine
@@ -106,6 +109,32 @@ is therefore **not exhaustive**; it is enough to pick a default.
 
 ---
 
+## The WebKitGTK fix
+
+Everything above was measured on WebKitGTK 2.52.5. WebKit has since fixed the Error 71 crash
+([bug 324551](https://bugs.webkit.org/show_bug.cgi?id=324551),
+[WebKit#75772](https://github.com/WebKit/WebKit/pull/75772)): on NVIDIA under Wayland it now creates
+its GL context before the first frame. Its author reports 27 good starts out of 27 with the change
+and 0 out of 9 without it, on a hybrid laptop under KWin. **2.54.2 is the first release that has
+it**; 2.54.1 and the 2.52 series up to 2.52.5 don't.
+
+Leaving explicit sync off is not free there either. One person with an NVIDIA card reports heavy
+flicker with `__NV_DISABLE_EXPLICIT_SYNC=1` on 2.54.0
+([bug 280210](https://bugs.webkit.org/show_bug.cgi?id=280210)).
+
+What the fix does not cover:
+
+- **X11.** A blank window on NVIDIA under X11 is a different bug
+  ([bug 303811](https://bugs.webkit.org/show_bug.cgi?id=303811)), still open in December 2026.
+- **The AppImage.** It brings its own WebKitGTK from the Ubuntu 22.04 machine that builds it,
+  2.50.4 in December 2026, however new the player's own is. The `.deb` and the `.rpm` use the
+  player's.
+
+We have not measured the app itself on 2.54.2 or later yet. Until someone has, the fallback below
+is what protects a machine the fix doesn't help.
+
+---
+
 ## What the app does now
 
 `src-tauri/src/platform/linux_graphics.rs`, before the webview is built. Profiles are selected
@@ -113,7 +142,7 @@ with the `OFM_GPU_PROFILE` environment variable:
 
 | `OFM_GPU_PROFILE` | Behaviour |
 |---|---|
-| `auto` *(default)* | Detects the GPUs. On NVIDIA, sets `__NV_DISABLE_EXPLICIT_SYNC=1` and leaves the DMABuf renderer **enabled**. On AMD/Intel-only machines, sets **nothing**. |
+| `auto` *(default)* | Detects the GPUs, the session and the WebKitGTK version. On NVIDIA, sets `__NV_DISABLE_EXPLICIT_SYNC=1` and leaves the DMABuf renderer **enabled**, except on Wayland with WebKitGTK 2.54.2 or later, where it sets **nothing**. On AMD/Intel-only machines, sets **nothing**. |
 | `safe` | The old behaviour: `WEBKIT_DISABLE_DMABUF_RENDERER=1`. Slow, but starts on hardware where nothing else does. |
 | `off` | Sets nothing at all. The measurement baseline. |
 
@@ -126,10 +155,13 @@ Rules the module keeps:
   and Intel included, was pushed onto CPU compositing.
 - **The decision is logged at `Info`**, so a bug report arrives with the answer already in it.
 
-Because `auto` now keeps the DMABuf renderer on, a machine where `__NV_DISABLE_EXPLICIT_SYNC=1`
-is *not* enough would fail to start. The app therefore records a sentinel before creating the
-window and clears it once the UI is alive; a launch that finds a stale sentinel falls back to
-`safe` on its own. The sentinel is written once the single-instance check has accepted the launch
+Because `auto` keeps the DMABuf renderer on, it can pick a setting that does not start on some
+machine. The app therefore records a failed start before creating the window and takes it back once
+the UI is alive. After two failed starts in a row, `auto` moves on to the next setting: from nothing
+to `__NV_DISABLE_EXPLICIT_SYNC=1` where it had left that out, and in the end to what `safe` does. It
+stays on the first setting that starts until the game is updated, or until the machine gets another
+list of settings to try, as when it moves from Wayland to X11. The record is written once the
+single-instance check has accepted the launch
 (a second launch exits there and records nothing), and still before the window exists.
 
 That fallback only sees the **app** process dying. If only WebKit's web process dies, the window
@@ -212,9 +244,9 @@ The UI will be noticeably less smooth, but it will start. Please open an issue w
 beginning `Linux graphics:` — that tells us exactly what was detected.
 
 **The UI is sluggish — animations stutter, menus feel heavy.**
-You are probably on the conservative path. The game moves itself there after two launches in a
-row that fail to start, and it stays there until it has reason to think something changed — so if
-those two failures were a fluke (you closed the game quickly twice, or an unrelated crash), it can
+You are probably on the conservative path. The game moves itself there when the faster settings
+each fail to start twice in a row, and it stays there until it has reason to think something changed — so if
+those failures were a fluke (you closed the game quickly twice, or an unrelated crash), it can
 be stuck for no good reason.
 
 To send it back to the fast path right now, delete the file that records those failures:
