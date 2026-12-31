@@ -168,8 +168,9 @@ function tintedContrast(mode: Mode, classes: string, surface: string, hovered: b
   const text = (hovered && colour("hover:text-")) || colour("text-");
   const tintFor = (prefix: string) =>
     utilities.find((name) => name.startsWith(`${prefix}bg-primary-500/`));
-  const tint =
-    (hovered && tintFor("hover:")) || (mode.endsWith("dark") && tintFor("dark:")) || tintFor("");
+  const tint = hovered
+    ? tintFor("hover:")
+    : (mode.endsWith("dark") && tintFor("dark:")) || tintFor("");
   if (!text || !tint) throw new Error(`Missing colour or tint on ${classes}`);
   const fill = rendered(mode, "--color-primary-500");
   fill[3] = Number(tint.split("/")[1]) / 100;
@@ -192,6 +193,36 @@ describe.each(MODES)("tinted controls in %s", (mode) => {
     wash[3] = isDark ? night : day;
     const surface = over(wash, rendered(mode, "--color-panel"));
     expect(contrast(rendered(mode, `--color-${role}`), surface)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  /** Given a chip on a tinted panel, when the theme changes, then its text still clears the fill. */
+  it.each([
+    ["editor selection", "selected", 0.15],
+    ["name", "fg", 0.2],
+    ["win", "positive", 0.2],
+  ] as const)("keeps the %s chip readable", (_, role, opacity) => {
+    const tint = rendered(mode, isDark ? "--color-primary-500" : "--color-primary-100");
+    if (isDark) tint[3] = opacity;
+    const base = over(tint, rendered(mode, "--color-panel"));
+    expect(contrast(rendered(mode, `--color-${role}`), base)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  /** Given a brand badge, when it sits on a card, then its label clears the tinted fill. */
+  it("keeps the primary badge readable", () => {
+    const fill = rendered(mode, isDark ? "--color-primary-900" : "--color-primary-100");
+    if (isDark) fill[3] = 0.4;
+    const badge = over(fill, rendered(mode, "--color-panel"));
+    expect(contrast(rendered(mode, "--color-selected"), badge)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  /** Given any kit, when the starter is selected, then even the darkest or lightest wash works. */
+  it("keeps the starter number readable on a tinted selection", () => {
+    const selected = rendered(mode, "--color-primary-500");
+    selected[3] = 0.2;
+    const row = over(selected, rendered(mode, isDark ? "--color-navy-800" : "--color-panel"));
+    const channel = isDark ? 255 : 0;
+    const badge = over([channel, channel, channel, 0x30 / 255], row);
+    expect(contrast(rendered(mode, "--color-fg"), badge)).toBeGreaterThanOrEqual(4.5);
   });
 
   /** Given a scout report, when its badge has a rating, then the number reads on the inset. */
@@ -242,6 +273,9 @@ describe.each(MODES)("tinted controls in %s", (mode) => {
       isDark ? "navy-600" : "sunken",
       false,
     ],
+    ["world history and package labels", "menu/WorldSelect", 2, row, false],
+    ["the settings actions", "../pages/Settings", 2, isDark ? "sunken" : "panel", false],
+    ["the hovered settings actions", "../pages/Settings", 2, isDark ? "sunken" : "panel", true],
     ["a transfer action", "transfers/TransfersPlayerRow", 1, "panel", false],
     ["a hovered transfer action", "transfers/TransfersPlayerRow", 1, row, true],
     ["a loan buy option", "transfers/TransfersPlayerOffers", 1, "panel", false],

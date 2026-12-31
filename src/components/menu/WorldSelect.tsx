@@ -63,7 +63,7 @@ function StepIndicator({ current }: { current: 2 | 3 }) {
   const active =
     "flex items-center justify-center w-6 h-6 rounded-full bg-primary-500 text-white text-xs font-bold";
   const done =
-    "flex items-center justify-center w-6 h-6 rounded-full bg-primary-500/30 text-primary-400 text-xs font-bold";
+    "flex items-center justify-center w-6 h-6 rounded-full bg-positive-tint text-positive text-xs font-bold";
   const future =
     "flex items-center justify-center w-6 h-6 rounded-full bg-gray-200 dark:bg-navy-600 text-gray-400 dark:text-gray-500 text-xs font-bold";
   const filledLine = "h-0.5 flex-1 bg-primary-500";
@@ -159,7 +159,7 @@ export default function GenerationStep({
           <span className="font-heading font-bold uppercase tracking-wide text-gray-900 dark:text-white">
             {startYear}
           </span>
-          <span className="rounded-full bg-primary-500/10 px-2 py-0.5 text-[10px] font-heading font-bold uppercase tracking-[0.18em] text-primary-600 dark:text-primary-300">
+          <span className="rounded-full bg-primary-500/10 px-2 py-0.5 text-[10px] font-heading font-bold uppercase tracking-[0.18em] text-fg-muted">
             {hasActiveDatabases
               ? t("worldSelect.historyMode.reference")
               : t("worldSelect.historyMode.generated")}
@@ -202,7 +202,7 @@ export default function GenerationStep({
             {dbPackages.map((p) => (
               <span
                 key={p.id}
-                className="inline-flex items-center gap-1 text-[10px] font-heading uppercase tracking-wider rounded-full bg-primary-500/10 px-2 py-0.5 text-primary-600 dark:text-primary-300"
+                className="inline-flex items-center gap-1 text-[10px] font-heading uppercase tracking-wider rounded-full bg-primary-500/10 px-2 py-0.5 text-selected"
               >
                 <Package className="w-2.5 h-2.5" />
                 {p.name || p.id}
@@ -248,7 +248,7 @@ export default function GenerationStep({
                   onClick={() => onChangeHistoryDepthYears(value)}
                   className={`rounded-xl border px-3 py-3 text-left transition-all ${
                     selected
-                      ? "border-primary-500 bg-primary-50 text-primary-700 ring-1 ring-primary-400/30 dark:border-primary-500 dark:bg-primary-500/10 dark:text-primary-300"
+                      ? "border-primary-500 bg-primary-50 text-selected ring-1 ring-primary-400/30 dark:border-primary-500 dark:bg-primary-500/10"
                       : "border-gray-200 bg-gray-50 text-gray-700 hover:border-gray-300 dark:border-navy-600 dark:bg-navy-800 dark:text-gray-200 dark:hover:border-navy-500"
                   }`}
                 >
@@ -256,7 +256,7 @@ export default function GenerationStep({
                     {historyDepthOptionLabel(t, value)}
                   </span>
                   {value === 12 && (
-                    <span className="block text-[10px] font-heading font-bold uppercase tracking-[0.2em] text-primary-600 dark:text-primary-300 mt-0.5">
+                    <span className="block text-[10px] font-heading font-bold uppercase tracking-[0.2em] text-fg-muted mt-0.5">
                       {t("worldSelect.historyDepth.recommended")}
                     </span>
                   )}

@@ -46,7 +46,7 @@ export function ReferenceCode({ code, size = "md" }: ReferenceCodeProps) {
         <Copy className="w-4 h-4" aria-hidden="true" />
       </button>
       {/* Always rendered, so the announcement is a change to a live region that already exists. */}
-      <span role="status" className="text-xs text-primary-700 dark:text-primary-400">
+      <span role="status" className="text-xs text-positive">
         {copied ? t("reportBug.codeCopied") : ""}
       </span>
     </span>
