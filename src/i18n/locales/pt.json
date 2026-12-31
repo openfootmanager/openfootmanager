@@ -2168,10 +2168,12 @@
     "clear": "Apagar",
     "savesCleared": "Saves apagados!",
     "clearFailedNames": "Não foi possível eliminar {{names}}.",
+    "clearedListOutdated": "As gravações foram eliminadas. Podem continuar a aparecer em «{{loadGame}}» até voltares a eliminar todas as gravações.",
+    "deletedStillListed": "As gravações eliminadas podem aparecer em «{{loadGame}}» até voltares a eliminar todas as gravações.",
     "unreadFilesLeft": {
-      "one": "Ficou na pasta {{files}} ficheiro que não foi possível ler.",
-      "few": "Ficaram na pasta {{files}} ficheiros que não foi possível ler.",
-      "other": "Ficaram na pasta {{files}} ficheiros que não foi possível ler."
+      "one": "Não foi possível ler {{files}} ficheiro de gravação neste momento. Continua na pasta das gravações. Abre «{{loadGame}}» para tentar de novo.",
+      "few": "Não foi possível ler {{files}} ficheiros de gravação neste momento. Continuam na pasta das gravações. Abre «{{loadGame}}» para tentar de novo.",
+      "other": "Não foi possível ler {{files}} ficheiros de gravação neste momento. Continuam na pasta das gravações. Abre «{{loadGame}}» para tentar de novo."
     },
     "about": "Sobre",
     "matchModes": {

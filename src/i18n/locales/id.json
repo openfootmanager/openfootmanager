@@ -2168,10 +2168,12 @@
     "clear": "Hapus",
     "savesCleared": "Simpanan dihapus!",
     "clearFailedNames": "Gagal menghapus {{names}}.",
+    "clearedListOutdated": "Semua simpanan sudah dihapus. Simpanan itu mungkin masih muncul di {{loadGame}} sampai kamu menghapus semua simpanan lagi.",
+    "deletedStillListed": "Simpanan yang dihapus mungkin masih muncul di {{loadGame}} sampai kamu menghapus semua simpanan lagi.",
     "unreadFilesLeft": {
-      "one": "Masih ada {{files}} berkas yang tidak bisa dibaca di folder ini.",
-      "few": "Masih ada {{files}} berkas yang tidak bisa dibaca di folder ini.",
-      "other": "Masih ada {{files}} berkas yang tidak bisa dibaca di folder ini."
+      "one": "{{files}} file simpanan belum bisa dibaca dan masih ada di folder penyimpanan. Buka {{loadGame}} untuk mencoba lagi.",
+      "few": "{{files}} file simpanan belum bisa dibaca dan masih ada di folder penyimpanan. Buka {{loadGame}} untuk mencoba lagi.",
+      "other": "{{files}} file simpanan belum bisa dibaca dan masih ada di folder penyimpanan. Buka {{loadGame}} untuk mencoba lagi."
     },
     "about": "Tentang",
     "matchModes": {

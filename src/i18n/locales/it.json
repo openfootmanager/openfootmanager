@@ -2187,10 +2187,12 @@
     "clear": "Cancella",
     "savesCleared": "Salvataggi cancellati!",
     "clearFailedNames": "Impossibile eliminare {{names}}.",
+    "clearedListOutdated": "I salvataggi sono stati eliminati. Potrebbero comparire in «{{loadGame}}» finché non elimini di nuovo tutti i salvataggi.",
+    "deletedStillListed": "I salvataggi eliminati potrebbero comparire in «{{loadGame}}» finché non elimini di nuovo tutti i salvataggi.",
     "unreadFilesLeft": {
-      "one": "Nella cartella è rimasto {{files}} file illeggibile.",
-      "few": "Nella cartella sono rimasti {{files}} file illeggibili.",
-      "other": "Nella cartella sono rimasti {{files}} file illeggibili."
+      "one": "Al momento non è stato possibile leggere {{files}} file di salvataggio. È ancora nella cartella dei salvataggi. Apri «{{loadGame}}» per riprovare.",
+      "few": "Al momento non è stato possibile leggere {{files}} file di salvataggio. Sono ancora nella cartella dei salvataggi. Apri «{{loadGame}}» per riprovare.",
+      "other": "Al momento non è stato possibile leggere {{files}} file di salvataggio. Sono ancora nella cartella dei salvataggi. Apri «{{loadGame}}» per riprovare."
     },
     "about": "Informazioni",
     "matchModes": {

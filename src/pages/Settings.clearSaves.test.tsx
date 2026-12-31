@@ -88,13 +88,26 @@ describe("Clear All Saves", () => {
 
   /** Given unread files, when clearing finishes, then the count uses the player's language and number form. */
   it.each([
-    ["en", 1, "1 unreadable file is still in the folder."],
-    ["en", 2, "2 unreadable files are still in the folder."],
-    ["cs", 3, "Ve složce zůstaly 3 nečitelné soubory."],
-    ["cs", 5, "Ve složce zůstalo 5 nečitelných souborů."],
-    ["ru", 21, "В папке остался 21 нечитаемый файл."],
-    ["ru", 22, "В папке осталось 22 нечитаемых файла."],
-    ["ru", 11, "В папке осталось 11 нечитаемых файлов."],
+    [
+      "en",
+      1,
+      "1 save file couldn't be read and is still in the saves folder. Open Load Game to try again.",
+    ],
+    [
+      "en",
+      2,
+      "2 save files couldn't be read and are still in the saves folder. Open Load Game to try again.",
+    ],
+    ["cs", 3, "Ve složce uložených her zůstaly 3 soubory, které se teď nepodařilo přečíst."],
+    ["cs", 5, "Ve složce uložených her zůstalo 5 souborů, které se teď nepodařilo přečíst."],
+    ["ru", 21, "В папке сохранений остался 21 файл, который сейчас не удалось прочитать."],
+    ["ru", 22, "В папке сохранений осталось 22 файла, которые сейчас не удалось прочитать."],
+    ["ru", 11, "В папке сохранений осталось 11 файлов, которые сейчас не удалось прочитать."],
+    [
+      "id",
+      1,
+      "1 file simpanan belum bisa dibaca dan masih ada di folder penyimpanan. Buka Muat Permainan untuk mencoba lagi.",
+    ],
   ] as const)("reports unread files in %s for %i", async (language, count, message) => {
     await i18n.changeLanguage(language);
     invoke.mockResolvedValue({ ...cleared, unread_count: count });
@@ -102,11 +115,13 @@ describe("Clear All Saves", () => {
     fireEvent.click(screen.getByRole("button", { name: i18n.t("settings.clear") }));
     fireEvent.click(screen.getByRole("button", { name: i18n.t("common.confirm") }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(message);
+    expect(alert).toHaveTextContent(i18n.t("menu.loadGame"));
     expect(screen.getByRole("status")).toBeEmptyDOMElement();
   });
 
-  /** Given a deleted file, when only its index update failed, then the player sees the index error alone. */
+  /** Given a deleted file, when only its index update failed, then the player knows how to remove stale listings. */
   it("reports a late index failure without saying the file stayed", async () => {
     invoke.mockResolvedValue({ ...cleared, index_update_failed: true });
     render(<ClearSavesSetting />);
@@ -114,7 +129,7 @@ describe("Clear All Saves", () => {
     confirmClear();
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      /^Failed to update the save index\.$/,
+      "The saves were deleted. Load Game may still list them until you clear again.",
     );
     expect(screen.getByRole("status")).toBeEmptyDOMElement();
   });
@@ -134,8 +149,13 @@ describe("Clear All Saves", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Couldn't delete Treble.");
-    expect(alert).toHaveTextContent("1 unreadable file is still in the folder.");
-    expect(alert).toHaveTextContent("Failed to update the save index.");
+    expect(alert).toHaveTextContent(
+      "1 save file couldn't be read and is still in the saves folder.",
+    );
+    expect(alert).toHaveTextContent(
+      "Deleted saves may still appear in Load Game until you clear again.",
+    );
+    expect(alert).not.toHaveTextContent("The saves were deleted.");
     expect(alert).toHaveTextContent("League is open, so it stays.");
     expect(screen.getByRole("status")).toBeEmptyDOMElement();
     expect(screen.queryByText("Saves cleared!")).toBeNull();

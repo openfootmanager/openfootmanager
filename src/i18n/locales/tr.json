@@ -2168,10 +2168,12 @@
     "clear": "Temizle",
     "savesCleared": "Kayıtlar silindi!",
     "clearFailedNames": "{{names}} silinemedi.",
+    "clearedListOutdated": "Kayıtlar silindi. Tüm kayıtları tekrar silene kadar “{{loadGame}}” listesinde görünebilirler.",
+    "deletedStillListed": "Silinen kayıtlar, tüm kayıtları tekrar silene kadar “{{loadGame}}” listesinde görünebilir.",
     "unreadFilesLeft": {
-      "one": "Klasörde hâlâ okunamayan {{files}} dosya var.",
-      "few": "Klasörde hâlâ okunamayan {{files}} dosya var.",
-      "other": "Klasörde hâlâ okunamayan {{files}} dosya var."
+      "one": "Şu anda {{files}} kayıt dosyası okunamadı. Hâlâ kayıt klasöründe. Tekrar denemek için “{{loadGame}}” ekranını aç.",
+      "few": "Şu anda {{files}} kayıt dosyası okunamadı. Hâlâ kayıt klasöründeler. Tekrar denemek için “{{loadGame}}” ekranını aç.",
+      "other": "Şu anda {{files}} kayıt dosyası okunamadı. Hâlâ kayıt klasöründeler. Tekrar denemek için “{{loadGame}}” ekranını aç."
     },
     "about": "Hakkında",
     "matchModes": {

@@ -2168,10 +2168,12 @@
     "clear": "Supprimer",
     "savesCleared": "Sauvegardes supprimées !",
     "clearFailedNames": "Impossible de supprimer {{names}}.",
+    "clearedListOutdated": "Les sauvegardes ont été supprimées. Elles peuvent encore figurer dans « {{loadGame}} » jusqu’à la prochaine suppression de toutes les sauvegardes.",
+    "deletedStillListed": "Les sauvegardes supprimées peuvent figurer dans « {{loadGame}} » jusqu’à la prochaine suppression de toutes les sauvegardes.",
     "unreadFilesLeft": {
-      "one": "Il reste {{files}} fichier illisible dans le dossier.",
-      "few": "Il reste {{files}} fichiers illisibles dans le dossier.",
-      "other": "Il reste {{files}} fichiers illisibles dans le dossier."
+      "one": "{{files}} fichier de sauvegarde n’a pas pu être lu pour le moment et reste dans le dossier des sauvegardes. Ouvrez « {{loadGame}} » pour réessayer.",
+      "few": "{{files}} fichiers de sauvegarde n’ont pas pu être lus pour le moment et restent dans le dossier des sauvegardes. Ouvrez « {{loadGame}} » pour réessayer.",
+      "other": "{{files}} fichiers de sauvegarde n’ont pas pu être lus pour le moment et restent dans le dossier des sauvegardes. Ouvrez « {{loadGame}} » pour réessayer."
     },
     "about": "À propos",
     "matchModes": {

@@ -2168,10 +2168,12 @@
     "clear": "清除",
     "savesCleared": "存档已清除！",
     "clearFailedNames": "无法删除{{names}}。",
+    "clearedListOutdated": "存档已删除。再次清空存档前，这些存档可能仍会出现在“{{loadGame}}”列表中。",
+    "deletedStillListed": "再次清空存档前，已删除的存档可能仍会出现在“{{loadGame}}”列表中。",
     "unreadFilesLeft": {
-      "one": "文件夹中仍有 {{files}} 个无法读取的文件。",
-      "few": "文件夹中仍有 {{files}} 个无法读取的文件。",
-      "other": "文件夹中仍有 {{files}} 个无法读取的文件。"
+      "one": "有 {{files}} 个存档文件暂时无法读取，仍在存档文件夹中。打开“{{loadGame}}”重试。",
+      "few": "有 {{files}} 个存档文件暂时无法读取，仍在存档文件夹中。打开“{{loadGame}}”重试。",
+      "other": "有 {{files}} 个存档文件暂时无法读取，仍在存档文件夹中。打开“{{loadGame}}”重试。"
     },
     "about": "关于",
     "matchModes": {

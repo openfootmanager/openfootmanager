@@ -2168,10 +2168,12 @@
     "clear": "Clear",
     "savesCleared": "Saves cleared!",
     "clearFailedNames": "Couldn't delete {{names}}.",
+    "clearedListOutdated": "The saves were deleted. {{loadGame}} may still list them until you clear again.",
+    "deletedStillListed": "Deleted saves may still appear in {{loadGame}} until you clear again.",
     "unreadFilesLeft": {
-      "one": "{{files}} unreadable file is still in the folder.",
-      "few": "{{files}} unreadable files are still in the folder.",
-      "other": "{{files}} unreadable files are still in the folder."
+      "one": "{{files}} save file couldn't be read and is still in the saves folder. Open {{loadGame}} to try again.",
+      "few": "{{files}} save files couldn't be read and are still in the saves folder. Open {{loadGame}} to try again.",
+      "other": "{{files}} save files couldn't be read and are still in the saves folder. Open {{loadGame}} to try again."
     },
     "about": "About",
     "matchModes": {

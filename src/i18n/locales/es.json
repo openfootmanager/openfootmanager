@@ -2168,10 +2168,12 @@
     "clear": "Borrar",
     "savesCleared": "¡Guardados borrados!",
     "clearFailedNames": "No se pudo eliminar {{names}}.",
+    "clearedListOutdated": "Se eliminaron las partidas. Pueden seguir apareciendo en «{{loadGame}}» hasta que vuelvas a eliminar todas las partidas.",
+    "deletedStillListed": "Las partidas eliminadas pueden aparecer en «{{loadGame}}» hasta que vuelvas a eliminar todas las partidas.",
     "unreadFilesLeft": {
-      "one": "Queda {{files}} archivo ilegible en la carpeta.",
-      "few": "Quedan {{files}} archivos ilegibles en la carpeta.",
-      "other": "Quedan {{files}} archivos ilegibles en la carpeta."
+      "one": "No se ha podido leer {{files}} archivo de guardado por ahora. Sigue en la carpeta de partidas guardadas. Abre «{{loadGame}}» para volver a intentarlo.",
+      "few": "No se han podido leer {{files}} archivos de guardado por ahora. Siguen en la carpeta de partidas guardadas. Abre «{{loadGame}}» para volver a intentarlo.",
+      "other": "No se han podido leer {{files}} archivos de guardado por ahora. Siguen en la carpeta de partidas guardadas. Abre «{{loadGame}}» para volver a intentarlo."
     },
     "about": "Acerca de",
     "matchModes": {

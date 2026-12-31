@@ -22,6 +22,9 @@ function ClearWarnings({ report, kept }: { report: ClearSavesReport; kept: strin
   const { t, i18n } = useTranslation();
   const { failed_names, unread_count, index_update_failed } = report;
 
+  const loadGame = t("menu.loadGame");
+  const onlyIndexFailed = !kept && failed_names.length === 0 && unread_count === 0;
+
   // As in the contract sheet, use plain keys until #467. For whole files,
   // Czech and Russian need a separate form for "few".
   const form = new Intl.PluralRules(i18n.language).select(unread_count);
@@ -37,10 +40,17 @@ function ClearWarnings({ report, kept }: { report: ClearSavesReport; kept: strin
         <p>
           {t(`settings.unreadFilesLeft.${key}`, {
             files: unread_count.toLocaleString(i18n.language),
+            loadGame,
           })}
         </p>
       )}
-      {index_update_failed && <p>{t("be.error.saveIndex.writeFailed")}</p>}
+      {index_update_failed && (
+        <p>
+          {onlyIndexFailed
+            ? t("settings.clearedListOutdated", { loadGame })
+            : t("settings.deletedStillListed", { loadGame })}
+        </p>
+      )}
       {kept && <p className="text-fg">{kept}</p>}
     </div>
   );

@@ -2168,10 +2168,12 @@
     "clear": "Apagar",
     "savesCleared": "Saves apagados!",
     "clearFailedNames": "Não foi possível excluir {{names}}.",
+    "clearedListOutdated": "Os saves foram excluídos. Eles ainda podem aparecer em “{{loadGame}}” até você excluir todos os saves de novo.",
+    "deletedStillListed": "Os saves excluídos podem aparecer em “{{loadGame}}” até você excluir todos os saves de novo.",
     "unreadFilesLeft": {
-      "one": "Ainda há {{files}} arquivo que não pôde ser lido na pasta.",
-      "few": "Ainda há {{files}} arquivos que não puderam ser lidos na pasta.",
-      "other": "Ainda há {{files}} arquivos que não puderam ser lidos na pasta."
+      "one": "Não foi possível ler {{files}} arquivo de save agora. Ele continua na pasta de saves. Abra “{{loadGame}}” para tentar de novo.",
+      "few": "Não foi possível ler {{files}} arquivos de save agora. Eles continuam na pasta de saves. Abra “{{loadGame}}” para tentar de novo.",
+      "other": "Não foi possível ler {{files}} arquivos de save agora. Eles continuam na pasta de saves. Abra “{{loadGame}}” para tentar de novo."
     },
     "about": "Sobre",
     "matchModes": {

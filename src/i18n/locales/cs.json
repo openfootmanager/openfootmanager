@@ -2168,10 +2168,12 @@
     "clear": "Smazat",
     "savesCleared": "Uložené hry byly smazány!",
     "clearFailedNames": "Nelze smazat {{names}}.",
+    "clearedListOutdated": "Uložené hry byly smazány. V nabídce „{{loadGame}}“ se mohou zobrazovat, dokud znovu nesmažete všechny uložené hry.",
+    "deletedStillListed": "Smazané hry se mohou zobrazovat v nabídce „{{loadGame}}“, dokud znovu nesmažete všechny uložené hry.",
     "unreadFilesLeft": {
-      "one": "Ve složce zůstal {{files}} nečitelný soubor.",
-      "few": "Ve složce zůstaly {{files}} nečitelné soubory.",
-      "other": "Ve složce zůstalo {{files}} nečitelných souborů."
+      "one": "Ve složce uložených her zůstal {{files}} soubor, který se teď nepodařilo přečíst. Pro další pokus otevřete „{{loadGame}}“.",
+      "few": "Ve složce uložených her zůstaly {{files}} soubory, které se teď nepodařilo přečíst. Pro další pokus otevřete „{{loadGame}}“.",
+      "other": "Ve složce uložených her zůstalo {{files}} souborů, které se teď nepodařilo přečíst. Pro další pokus otevřete „{{loadGame}}“."
     },
     "about": "O hře",
     "matchModes": {

@@ -85,8 +85,10 @@ only throwaway copies and call nothing.
 the career open in this window and its copies. It leaves unread files for Load Game to try again
 and reports how many remain. A failed delete leaves that career and its copies in place and the
 player sees its name. If only the index update fails, the file and its copies are gone and the
-player sees the index error. Clearing again can remove the stale entry. Another window can still
-bring a career back with a full save. Settings reads both versions' offers again after each clear.
+player can clear again to remove the stale entry from Load Game. Another window can still
+bring a career back with a full save. Settings lists the names still present and reads both
+versions' offers again after each clear. A busy import lock stops a clear. On a disk without
+file locks, clearing logs a warning and continues.
 
 **To go back to the version that made a career:**
 

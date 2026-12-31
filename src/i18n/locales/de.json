@@ -2168,10 +2168,12 @@
     "clear": "Löschen",
     "savesCleared": "Speicherstände gelöscht!",
     "clearFailedNames": "Das Löschen von {{names}} ist fehlgeschlagen.",
+    "clearedListOutdated": "Die Spielstände wurden gelöscht. Unter „{{loadGame}}“ können sie noch erscheinen, bis du erneut alle Spielstände löschst.",
+    "deletedStillListed": "Gelöschte Spielstände können unter „{{loadGame}}“ erscheinen, bis du erneut alle Spielstände löschst.",
     "unreadFilesLeft": {
-      "one": "Im Ordner ist noch {{files}} unlesbare Datei.",
-      "few": "Im Ordner sind noch {{files}} unlesbare Dateien.",
-      "other": "Im Ordner sind noch {{files}} unlesbare Dateien."
+      "one": "{{files}} Speicherdatei konnte gerade nicht gelesen werden und liegt noch im Speicherordner. Öffne „{{loadGame}}“ für einen neuen Versuch.",
+      "few": "{{files}} Speicherdateien konnten gerade nicht gelesen werden und liegen noch im Speicherordner. Öffne „{{loadGame}}“ für einen neuen Versuch.",
+      "other": "{{files}} Speicherdateien konnten gerade nicht gelesen werden und liegen noch im Speicherordner. Öffne „{{loadGame}}“ für einen neuen Versuch."
     },
     "about": "Über",
     "matchModes": {
