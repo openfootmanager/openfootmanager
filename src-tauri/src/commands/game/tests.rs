@@ -801,6 +801,7 @@ fn select_team_hands_the_screen_the_installed_careers_token() {
         "team1",
         super::CareerScope::default(),
         |_| Ok(()),
+        |_| {},
     )
     .unwrap();
 

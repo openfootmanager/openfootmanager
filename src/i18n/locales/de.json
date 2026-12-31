@@ -356,6 +356,10 @@
     "title": "Wähle Deinen Verein",
     "subtitle": "Wähle das Team, das du trainieren möchtest",
     "confirming": "Bestätige...",
+    "missedMatches": {
+      "label": "Die Spiele vor deinem Amtsantritt werden ausgetragen",
+      "days": "Tag {{played}} von {{total}}"
+    },
     "manage": "{{name}} trainieren",
     "steps": {
       "label": "Schritte der neuen Karriere",

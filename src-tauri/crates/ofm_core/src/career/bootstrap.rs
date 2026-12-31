@@ -20,8 +20,6 @@ pub(super) fn takeover_club(
         .ok_or("be.error.teamNotFound".to_string())?;
     let team_name = team.name.clone();
 
-    crate::ai_hiring::seed_ai_managers(game);
-
     let takeover_date = game.clock.current_date.format("%Y-%m-%d").to_string();
     let incumbent_manager_id = game
         .teams
