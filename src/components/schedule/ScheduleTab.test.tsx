@@ -950,4 +950,28 @@ describe("ScheduleTab", () => {
     );
     expect(screen.queryByRole("button", score)).toBeNull();
   });
+
+  /** Given the fixture list stays open, when matchday passes, then vs becomes a report button. */
+  it("offers the new result when the day advances on the schedule", async () => {
+    const game = makeGameState(true);
+    const group = completedGroup("league-1");
+    group.date = "2026-08-10";
+    group.fixtures[0].date = group.date;
+    const upcoming = { ...group.fixtures[0], status: "Scheduled", result: null };
+    mockedInvoke.mockResolvedValue(
+      makeSlice({ today: group.date, upcoming_groups: [{ ...group, fixtures: [upcoming] }] }),
+    );
+    const page = render(<ScheduleTab gameState={game} onSelectTeam={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Fixtures" }));
+    expect(await screen.findByText("common.vs")).toBeInTheDocument();
+    mockedInvoke.mockResolvedValue(makeSlice({ upcoming_groups: [], past_groups: [group] }));
+
+    const clock = { ...game.clock, current_date: "2026-08-11T00:00:00Z" };
+    page.rerender(<ScheduleTab gameState={{ ...game, clock }} onSelectTeam={vi.fn()} />);
+
+    expect(
+      await screen.findByRole("button", { name: /Alpha FC 1 - 0 Beta FC/ }),
+    ).toBeInTheDocument();
+    expect(mockedInvoke.mock.calls.some(([cmd]) => cmd === "get_match_report")).toBe(false);
+  });
 });

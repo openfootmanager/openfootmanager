@@ -42,7 +42,7 @@ const PAST_PAGE_SIZE = 4;
 
 type View = "calendar" | "fixtures" | "standings" | "international";
 
-function useSchedule(competitionId: string | undefined, careerToken: number) {
+function useSchedule(competitionId: string | undefined, careerToken: number, date: string) {
   const { i18n } = useTranslation();
   const [read, setRead] = useState<{ token: number; slice: ScheduleSlice } | null>(null);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -63,7 +63,7 @@ function useSchedule(competitionId: string | undefined, careerToken: number) {
     return () => {
       cancelled = true;
     };
-  }, [competitionId, careerToken, i18n.language]);
+  }, [competitionId, careerToken, date, i18n.language]);
 
   const slice =
     read?.token === careerToken && read.slice?.competition_id === competitionId ? read.slice : null;
@@ -99,7 +99,11 @@ export default function ScheduleTab({ gameState, onSelectTeam }: ScheduleTabProp
     choices[0] ??
     null;
   const careerToken = gameState.career_token ?? 0;
-  const { slice, fetchError } = useSchedule(selectedCompetition?.id, careerToken);
+  const { slice, fetchError } = useSchedule(
+    selectedCompetition?.id,
+    careerToken,
+    gameState.clock.current_date,
+  );
   const sliceCompetition = choices.find((c) => c.id === slice?.competition_id);
   const sliceCompetitionName = sliceCompetition
     ? competitionDisplayName(sliceCompetition, t)
