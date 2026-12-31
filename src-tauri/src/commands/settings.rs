@@ -315,25 +315,41 @@ pub(super) fn clear_all_saves_internal(
 
 fn clear_listed_saves(state: &StateManager, saves: &mut SaveManager) -> ClearSavesReport {
     let open_id = state.get_save_id();
+    let (remaining, index_error) = delete_other_saves(state, saves, open_id.as_deref());
+    clear_report(saves, remaining, open_id.as_deref(), index_error)
+}
+
+fn delete_other_saves(
+    state: &StateManager,
+    saves: &mut SaveManager,
+    open_id: Option<&str>,
+) -> (Vec<db::save_index::SaveEntry>, bool) {
     // A delete refreshes the index. Take one list without retrying unread files,
     // which would silently add any recovered careers to this clear.
-    let listed = saves.list_saves().to_vec();
+    let mut remaining = saves.list_saves().to_vec();
     let mut index_update_failed = false;
-    for save in &listed {
-        if open_id.as_ref() == Some(&save.id) {
-            continue;
+    remaining.retain(|save| {
+        if open_id == Some(save.id.as_str()) {
+            return true;
         }
-        if let Err(error) = delete_save_internal(state, saves, &save.id) {
-            log::warn!("[saves] could not finish deleting {}: {error}", save.id);
-            index_update_failed |= error == db::save_index_manager::SAVE_INDEX_WRITE_ERROR;
+        // A full save can bring a deleted career back before the report.
+        // An index write error also comes after the file was removed.
+        match delete_save_internal(state, saves, &save.id) {
+            Ok(deleted) => !deleted,
+            Err(error) => {
+                log::warn!("[saves] could not finish deleting {}: {error}", save.id);
+                let index_error = error == db::save_index_manager::SAVE_INDEX_WRITE_ERROR;
+                index_update_failed |= index_error;
+                !index_error
+            }
         }
-    }
-    clear_report(saves, listed, open_id.as_deref(), index_update_failed)
+    });
+    (remaining, index_update_failed)
 }
 
 fn clear_report(
     saves: &SaveManager,
-    listed: Vec<db::save_index::SaveEntry>,
+    remaining: Vec<db::save_index::SaveEntry>,
     open_id: Option<&str>,
     index_update_failed: bool,
 ) -> ClearSavesReport {
@@ -345,9 +361,8 @@ fn clear_report(
         ),
         ..Default::default()
     };
-    // A failed index write can leave an entry with no file. A full save in
-    // another window can put a file back even after a successful delete.
-    for save in listed {
+    // A failed delete can still be followed by removal in another window.
+    for save in remaining {
         if open_id == Some(save.id.as_str()) {
             if saves
                 .save_db_path(&save.id)
@@ -855,23 +870,51 @@ mod clear_saves_tests {
     }
 
     /// Given a successful delete, when another window saves again before the report,
-    /// then the player sees the career that came back.
+    /// then the new save stays on disk without a false deletion failure.
     #[test]
-    fn the_clear_report_names_a_save_recreated_before_the_clear_finished() {
+    fn a_save_recreated_after_deletion_is_not_reported_as_a_failure() {
         let mut other = OpenCareer::new();
         let mut here = SaveManager::init(other.dir.path()).unwrap();
-        let targets = here.list_saves().to_vec();
-        assert!(here.delete_save(&other.id).unwrap());
+        let (remaining, index_error) =
+            super::delete_other_saves(&StateManager::new(), &mut here, None);
         assert!(here.list_saves().is_empty());
         saving::persist_active_game(&other.state, &mut other.saves, other.career).unwrap();
 
-        let report = super::clear_report(&here, targets, None, false);
+        let report = super::clear_report(&here, remaining, None, index_error);
 
-        assert_eq!(report.failed_names, ["Treble"]);
-        assert!(!report.index_update_failed);
+        assert_eq!(report, ClearSavesReport::default());
+        assert!(other.saves.save_db_path(&other.id).unwrap().is_file());
         assert_eq!(
             SaveManager::init(other.dir.path()).unwrap().list_saves()[0].id,
             other.id
+        );
+    }
+
+    /// Given a delete that removed the file but failed to write the index,
+    /// when another window saves again before the report, then only the index warning stays.
+    #[test]
+    fn a_save_recreated_after_an_index_error_is_not_a_failed_delete() {
+        let mut other = OpenCareer::new();
+        let mut here = SaveManager::init(other.dir.path()).unwrap();
+        let file = here.save_db_path(&other.id).unwrap();
+        let index = other.dir.path().join("save_index.json");
+        let old = fs::read(&index).unwrap();
+        fs::write(&index, b"broken").unwrap();
+        let (remaining, index_error) =
+            super::delete_other_saves(&StateManager::new(), &mut here, None);
+        assert!(!file.exists());
+        fs::write(index, old).unwrap();
+        saving::persist_active_game(&other.state, &mut other.saves, other.career).unwrap();
+
+        let report = super::clear_report(&here, remaining, None, index_error);
+
+        assert!(file.is_file());
+        assert_eq!(
+            report,
+            ClearSavesReport {
+                index_update_failed: true,
+                ..Default::default()
+            }
         );
     }
 
