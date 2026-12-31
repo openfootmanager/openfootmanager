@@ -1,7 +1,7 @@
 //! Turning loaded world data into a playable `Game`: the authored competition definitions
 //! resolved, the squad floor restored. Competitions get their calendar and nothing more: the matches
 //! of a season already under way are played when the career begins
-//! ([`play_missed_days`](crate::career::play_missed_days)).
+//! ([`begin_career`](crate::career::begin_career)).
 //!
 //! The Tauri layer and the season harness both build their games here, so a world a player starts
 //! and a world a test plays are assembled by the same code.

@@ -6,7 +6,7 @@
 //! day does (money, contracts, the market, the boards, the staff, events, national teams) belongs
 //! to the career, which has not begun.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ops::Range;
 
 use chrono::{DateTime, NaiveDate, Utc};
@@ -15,6 +15,7 @@ use domain::date::Day;
 use domain::league::Fixture;
 use domain::message::InboxMessage;
 use domain::news::NewsArticle;
+use domain::player::{Injury, Player, PlayerMoraleCore};
 use domain::stats::StatsState;
 use serde::Serialize;
 use ts_rs::TS;
@@ -34,16 +35,32 @@ pub struct Progress {
     pub days: usize,
 }
 
+/// Whether the players have lived the missed days already.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Mode {
+    /// They are as they were before the first of them: their clubs train, rest and get hurt between
+    /// the matches.
+    CareerStart,
+    /// They are as they are on the opening day, as in a world exported from a career: the matches
+    /// are played and counted, and leave nobody more tired, hurt or upset than he came.
+    MatchesOnly,
+}
+
 /// Plays every club match still scheduled on one of `days`, the last of which is the day before
-/// `days.end`, and gives the clubs of those competitions the days between. The clock ends where it
-/// was, and nothing is played when no match was missed.
+/// `days.end`. `mode` says what the clubs of those competitions do around them. The clock ends
+/// where it was, and nothing is played when no match was missed.
 ///
 /// `on_capture` receives the statistics of each match, and `on_progress` is told after each day.
 ///
 /// The usual kick-off gate applies, so a club below the squad floor calls up its academy or signs
 /// a free agent.
-pub fn play<C, P>(game: &mut Game, days: Range<Day>, on_capture: &mut C, on_progress: &mut P)
-where
+pub(crate) fn play<C, P>(
+    game: &mut Game,
+    days: Range<Day>,
+    mode: Mode,
+    on_capture: &mut C,
+    on_progress: &mut P,
+) where
     C: FnMut(StatsState),
     P: FnMut(Progress),
 {
@@ -54,11 +71,19 @@ where
     let dates: Vec<Day> = std::iter::successors(Some(days.start), |date| date.next_day())
         .take_while(|date| *date < days.end)
         .collect();
+    let as_they_came = match mode {
+        Mode::CareerStart => None,
+        Mode::MatchesOnly => Some(AsTheyCame::of(game)),
+    };
     let set_aside = SetAside::take(game);
     let time_of_day = set_aside.now.time();
     for (index, date) in dates.iter().enumerate() {
         game.clock.current_date = NaiveDate::from(*date).and_time(time_of_day).and_utc();
-        play_day(game, &clubs, on_capture);
+        play_matches(game, on_capture);
+        match &as_they_came {
+            Some(as_they_came) => as_they_came.put_back(game),
+            None => live_the_day(game, &clubs),
+        }
         on_progress(Progress {
             days_played: index + 1,
             days: dates.len(),
@@ -69,22 +94,27 @@ where
     crate::season_context::refresh_game_context(game);
 }
 
-/// One missed day, its steps in the order an ordinary day takes them.
-fn play_day<C>(game: &mut Game, clubs: &HashSet<String>, on_capture: &mut C)
+/// The club matches of a missed day.
+fn play_matches<C>(game: &mut Game, on_capture: &mut C)
 where
     C: FnMut(StatsState),
 {
+    let today = game.clock.today().to_iso();
+    let shown_fixtures = calendar_sweep::shown_bracket_fixtures(game);
+    super::play_club_matches_due(game, &today, on_capture);
+    // A cup round drawn today may fall on a league match of the same club.
+    calendar_sweep::reconcile_calendar(game, &today, &shown_fixtures);
+}
+
+/// What a missed day does to the players of `clubs` after its matches, in the order an ordinary day
+/// takes the steps.
+fn live_the_day(game: &mut Game, clubs: &HashSet<String>) {
     let scope = TrainingScope {
         clubs: Some(clubs),
         // A player's rating describes him on the day the career opens, so training before that day
         // never raises it.
         raises_attributes: false,
     };
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
-    let shown_fixtures = calendar_sweep::shown_bracket_fixtures(game);
-    super::play_club_matches_due(game, &today, on_capture);
-    // A cup round drawn today may fall on a league match of the same club.
-    calendar_sweep::reconcile_calendar(game, &today, &shown_fixtures);
     super::train_clubs(game, scope);
     crate::morale::settle_morale_weekly(game, scope);
     super::progress_injury_recovery(game, scope);
@@ -113,6 +143,63 @@ fn clubs_with_a_missed_match(game: &Game, days: &Range<Day>) -> HashSet<String> 
         })
         .cloned()
         .collect()
+}
+
+/// What a match does to its players, and to the form of its clubs, as it was before the missed days.
+struct AsTheyCame {
+    players: HashMap<String, Shape>,
+    form: HashMap<String, Vec<String>>,
+}
+
+struct Shape {
+    condition: u8,
+    fitness: u8,
+    morale: u8,
+    morale_core: PlayerMoraleCore,
+    injury: Option<Injury>,
+}
+
+impl AsTheyCame {
+    fn of(game: &Game) -> Self {
+        let shape = |player: &Player| Shape {
+            condition: player.condition,
+            fitness: player.fitness,
+            morale: player.morale,
+            morale_core: player.morale_core.clone(),
+            injury: player.injury.clone(),
+        };
+        Self {
+            players: game
+                .players
+                .iter()
+                .map(|player| (player.id.clone(), shape(player)))
+                .collect(),
+            form: game
+                .teams
+                .iter()
+                .map(|team| (team.id.clone(), team.form.clone()))
+                .collect(),
+        }
+    }
+
+    fn put_back(&self, game: &mut Game) {
+        for player in &mut game.players {
+            // An academy player called up for a match was in no club's squad before it.
+            let Some(shape) = self.players.get(&player.id) else {
+                continue;
+            };
+            player.condition = shape.condition;
+            player.fitness = shape.fitness;
+            player.morale = shape.morale;
+            player.morale_core = shape.morale_core.clone();
+            player.injury = shape.injury.clone();
+        }
+        for team in &mut game.teams {
+            if let Some(form) = self.form.get(&team.id) {
+                team.form.clone_from(form);
+            }
+        }
+    }
 }
 
 /// What a match writes that the missed days must leave alone, kept out of its reach while they are
@@ -150,7 +237,7 @@ impl SetAside {
 
 #[cfg(test)]
 mod tests {
-    use super::{Progress, play};
+    use super::{Mode, Progress, play};
     use crate::game::Game;
     use crate::test_support::{
         club_in_442, game_with_user_at_user, rated_player, squad_of_fifteen, uniform_attributes,
@@ -161,7 +248,7 @@ mod tests {
     };
     use domain::message::InboxMessage;
     use domain::news::{NewsArticle, NewsCategory};
-    use domain::player::{Injury, Player, Position};
+    use domain::player::{Injury, Player, PlayerPromise, PlayerPromiseKind, Position};
     use domain::stats::StatsState;
     use std::ops::Range;
 
@@ -210,11 +297,16 @@ mod tests {
     }
 
     fn play_missed_days(game: &mut Game) -> (StatsState, Vec<Progress>) {
+        play_missed_days_in(game, Mode::CareerStart)
+    }
+
+    fn play_missed_days_in(game: &mut Game, mode: Mode) -> (StatsState, Vec<Progress>) {
         let mut rows = StatsState::default();
         let mut progress = Vec::new();
         play(
             game,
             missed_days(),
+            mode,
             &mut |captured: StatsState| rows.append(captured),
             &mut |step| progress.push(step),
         );
@@ -315,6 +407,7 @@ mod tests {
             play(
                 &mut game,
                 date("2026-08-01")..date(end),
+                Mode::CareerStart,
                 &mut |_| {},
                 &mut |_| {},
             );
@@ -356,6 +449,7 @@ mod tests {
         play(
             &mut game,
             date("2026-08-01")..date("2026-08-02"),
+            Mode::CareerStart,
             &mut |_| {},
             &mut |_| {},
         );
@@ -455,6 +549,53 @@ mod tests {
         play_missed_days(&mut game);
 
         assert!(ratings(&game) == before, "a rating changed");
+    }
+
+    /// Given clubs whose players are as they are on the opening day, one of them tired and forty days
+    ///       from playing, one promised a match, and a club with a form of its own
+    /// When only the missed matches are played
+    /// Then all ten are counted for the players who played them, and every player's condition,
+    ///      fitness, morale, promise and injury, and every club's form, are what they were
+    #[test]
+    fn matches_alone_leave_the_players_as_they_came() {
+        let mut game = world();
+        let tired = game
+            .players
+            .iter_mut()
+            .find(|p| p.id == "b-spare3")
+            .unwrap();
+        tired.condition = 10;
+        tired.injury = Some(Injury {
+            name: "common.injuries.hamstringTear".into(),
+            days_remaining: 40,
+        });
+        let promised = game.players.iter_mut().find(|p| p.id == "a-xi5").unwrap();
+        promised.morale_core.pending_promise = Some(PlayerPromise {
+            kind: PlayerPromiseKind::PlayingTime,
+            matches_remaining: 2,
+        });
+        let club = game.teams.iter_mut().find(|team| team.id == "b").unwrap();
+        club.form = vec!["W".to_string(), "L".to_string()];
+        let shape = |game: &Game| {
+            let players: Vec<_> = game
+                .players
+                .iter()
+                .map(|p| {
+                    let injury = p.injury.as_ref().map(|injury| injury.days_remaining);
+                    let core = p.morale_core.clone();
+                    (p.id.clone(), p.condition, p.fitness, p.morale, core, injury)
+                })
+                .collect();
+            let form: Vec<_> = game.teams.iter().map(|team| team.form.clone()).collect();
+            (players, form)
+        };
+        let before = shape(&game);
+
+        let (rows, _) = play_missed_days_in(&mut game, Mode::MatchesOnly);
+
+        assert!(shape(&game) == before, "a player or a club's form changed");
+        assert_eq!(rows.team_matches().len(), 10 * 2);
+        assert!(player(&game, "a-xi0").stats.appearances >= 5);
     }
 
     /// Given a manager at one of the clubs under way, with a message, an article and one event
@@ -663,6 +804,7 @@ mod tests {
         play(
             &mut game,
             date("2026-07-01")..date("2026-08-01"),
+            Mode::CareerStart,
             &mut |_| {},
             &mut |_| days_lived += 1,
         );

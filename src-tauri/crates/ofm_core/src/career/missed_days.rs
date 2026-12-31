@@ -7,15 +7,16 @@ use domain::stats::StatsState;
 use crate::catchup::is_national_team_competition;
 use crate::game::Game;
 use crate::matchday::is_stranded;
-use crate::turn::missed_days::{self, Progress};
+use crate::turn::missed_days::{self, Mode, Progress};
 
 /// Plays every club match dated before the day the career opens, and adds their statistics to
 /// `stats_state`. A career that missed none is left as it was, and `on_progress` is never called.
 ///
 /// Call it with the clock on the opening day and every club under its manager.
-pub fn play_missed_days(
+pub(super) fn play_missed_days(
     game: &mut Game,
     mut stats_state: StatsState,
+    mode: Mode,
     on_progress: &mut impl FnMut(Progress),
 ) -> StatsState {
     let opening = Day::from(game.clock.current_date.date_naive());
@@ -28,6 +29,7 @@ pub fn play_missed_days(
     missed_days::play(
         game,
         first_day..opening,
+        mode,
         &mut |captured: StatsState| stats_state.append(captured),
         on_progress,
     );
@@ -71,21 +73,22 @@ fn settle_calendar_from(game: &mut Game, first_day: Day) {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{CareerScope, begin_career_with_progress, play_missed_days};
+    use super::super::{CareerScope, begin_career_with_progress, resume_career};
+    use super::play_missed_days;
     use crate::calendar_booking::too_close;
     use crate::clock::GameClock;
     use crate::game::Game;
     use crate::group_stage::{GroupStageConfig, generate_group_knockout_cup_with};
     use crate::matchday::stranded_fixtures;
     use crate::test_support::{club_in_442, rated_player, squad_of_fifteen};
-    use crate::turn::missed_days::Progress;
+    use crate::turn::missed_days::{Mode, Progress};
     use crate::world::test_fixtures::unemployed_manager;
     use domain::board::MandateKind;
     use domain::date::{Day, Moment};
     use domain::league::{
         CompetitionScope, CompetitionType, Fixture, FixtureStatus, League, MatchResult,
     };
-    use domain::player::Position;
+    use domain::player::{Injury, Position};
     use domain::stats::StatsState;
 
     /// The clubs of a league with five of its six rounds dated before the career opens.
@@ -407,6 +410,35 @@ mod tests {
         assert_eq!(rows.team_matches().len(), 2 * 2);
     }
 
+    /// Given a world exported on 1 July, with matches of April to play and a player hurt who is forty
+    ///       days from playing on that day
+    /// When a career begins at another club, and when the world's own manager takes it up again
+    /// Then he is still forty days from playing: only the matches were missed, not the days
+    #[test]
+    fn a_world_that_holds_results_plays_its_missed_matches_and_not_the_days() {
+        let hurt_in = |game: &Game| {
+            let hurt = game.players.iter().find(|p| p.id == "b-spare3").unwrap();
+            hurt.injury.as_ref().map(|injury| injury.days_remaining)
+        };
+        let mut world = snapshot();
+        let hurt = world.players.iter_mut().find(|p| p.id == "b-spare3");
+        hurt.unwrap().injury = Some(Injury {
+            name: "common.injuries.hamstringTear".into(),
+            days_remaining: 40,
+        });
+        let mut resumed = world.clone();
+        resumed.manager.hire("c".to_string());
+        let club = resumed.teams.iter_mut().find(|team| team.id == "c");
+        club.unwrap().manager_id = Some(resumed.manager.id.clone());
+
+        let (begun_rows, _) = begin_at(&mut world, "a");
+        let resumed_rows = resume_career(&mut resumed, StatsState::default());
+
+        assert_eq!((hurt_in(&world), hurt_in(&resumed)), (Some(40), Some(40)));
+        assert_eq!(begun_rows.team_matches().len(), 2 * 2);
+        assert_eq!(resumed_rows.team_matches().len(), 2 * 2);
+    }
+
     /// Given a world whose only league begins after the career opens
     /// When its missed days are played
     /// Then the game is as it was, no statistics are added, and no day is counted
@@ -416,7 +448,12 @@ mod tests {
         let before = crate::wire::truthful_value(&game).unwrap();
         let mut days = 0;
 
-        let rows = play_missed_days(&mut game, StatsState::default(), &mut |_| days += 1);
+        let rows = play_missed_days(
+            &mut game,
+            StatsState::default(),
+            Mode::CareerStart,
+            &mut |_| days += 1,
+        );
 
         assert!(crate::wire::truthful_value(&game).unwrap() == before);
         assert!(rows.team_matches().len() == 0 && rows.player_matches().len() == 0);

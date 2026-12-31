@@ -2,7 +2,7 @@
 //!
 //! Loading a save repairs its missed matches this way ([`repair_stranded_fixtures`]). A new career
 //! does not: it plays the matches dated before its opening day
-//! ([`play_missed_days`](crate::career::play_missed_days)).
+//! ([`begin_career`](crate::career::begin_career)).
 
 use crate::board_judgement::BoardSteps;
 use crate::game::Game;

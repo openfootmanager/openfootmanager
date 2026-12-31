@@ -16,14 +16,14 @@ use crate::catchup::is_national_team_competition;
 use crate::contracts::{club_season_anchors, record_opening_contracts};
 use crate::game::Game;
 use crate::player_identity::upgrade_game_player_identities;
-use crate::turn::missed_days::Progress;
+use crate::turn::missed_days::{Mode, Progress};
 use crate::world::{
     ensure_multi_competition_foundations, rebuild_competitions_for_management_date,
     resolve_simulation_scope, team_season_anchor,
 };
 
 use bootstrap::takeover_club;
-pub use missed_days::play_missed_days;
+use missed_days::play_missed_days;
 
 /// How long after the season's start a [`StartPhase::MidSeason`] career opens.
 pub const MID_SEASON_DAYS: i64 = 120;
@@ -102,7 +102,7 @@ fn align_clock_to_club_season(game: &mut Game, team_id: &str) {
 /// the clock's year and reading it after the clock has moved lands a year early;
 /// the clock is then moved; and starts are stamped last, against the date the career
 /// really opens on, so none can land after it.
-pub fn date_opening_contracts(game: &mut Game, align_clock_to: Option<&str>) {
+fn date_opening_contracts(game: &mut Game, align_clock_to: Option<&str>) {
     let club_anchors = club_season_anchors(game);
     if let Some(team_id) = align_clock_to {
         align_clock_to_club_season(game, team_id);
@@ -171,7 +171,12 @@ pub fn begin_career_with_progress(
     game.active_competition_ids = competitions;
 
     crate::ai_hiring::seed_ai_managers(game);
-    let stats_state = play_missed_days(game, stats_state, on_progress);
+    let mode = if holds_results(game) {
+        Mode::MatchesOnly
+    } else {
+        Mode::CareerStart
+    };
+    let stats_state = play_missed_days(game, stats_state, mode, on_progress);
     let stats_state = take_charge_of_club(game, team_id, stats_state)?;
 
     // Contract starts were stamped against `opening`. The clock may move on from
@@ -189,6 +194,19 @@ pub fn begin_career_with_progress(
     crate::board_expectations::issue_missing_forecasts(game);
     crate::board_expectations::issue_opening_mandates(game);
     Ok(stats_state)
+}
+
+/// Opens an exported world for the manager who already has a club in it.
+///
+/// No club is chosen, so [`begin_career`] has no part in it: the clock stays where the world put it,
+/// and its players are as of that day, so only the matches left unplayed before it are played.
+pub fn resume_career(game: &mut Game, stats_state: StatsState) -> StatsState {
+    date_opening_contracts(game, None);
+    crate::ai_hiring::seed_ai_managers(game);
+    let stats_state = play_missed_days(game, stats_state, Mode::MatchesOnly, &mut |_| {});
+    crate::season_context::refresh_game_context(game);
+    crate::transfers::seed_opening_ai_loan_market(game);
+    stats_state
 }
 
 /// The manager takes the club, and the club becomes the player's blank slate.

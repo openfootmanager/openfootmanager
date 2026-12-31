@@ -328,12 +328,14 @@ The authored legs are stored in the league's calendar (`league_legs`). The seaso
 
 ### Matches From Before the Career
 
-A world is built with every competition's calendar and no result, so a season that began before the opening day (a league that runs on the calendar year, a mid-season start) has matches to play. They are played as the career begins (`ofm_core::career::play_missed_days`), before the player takes the club:
+A world is built with every competition's calendar and no result, so a season that began before the opening day (a league that runs on the calendar year, a mid-season start) has matches to play. They are played as the career begins (`ofm_core::career::begin_career`), before the player takes the club:
 
 - Every club match dated before the opening day is played by the match engine, in every competition, followed or not. The chosen club plays its own under its own manager.
 - The clubs in those competitions train, tire and get hurt between their matches. Training gives no attribute points, so every player opens at the rating he was built with. Money, contracts, the market, the boards, the inbox and the news wait for the career.
 - Calendar clashes are settled from the first missed day, and no match that moves is marked as postponed.
 - Forecasts and board mandates are issued again afterwards. A competition already over gets none, and a manager who takes a club in mid-season answers only for the matches left.
+
+A world exported from a career already holds results, and its players are as of the day it was exported. It opens on that day, and only the matches it left unplayed are played: nobody trains, recovers, tires or gets hurt a second time.
 
 National-team matches are not part of it.
 

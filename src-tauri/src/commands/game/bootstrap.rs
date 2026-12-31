@@ -6,7 +6,7 @@
 use db::save_manager::SaveManager;
 use domain::stats::StatsState;
 #[cfg(feature = "mcp")]
-use ofm_core::career::{begin_career, date_opening_contracts, play_missed_days, CareerScope};
+use ofm_core::career::{begin_career, resume_career, CareerScope};
 use ofm_core::game::Game;
 
 // Only `start_career_for_mcp` needs these, and it is behind the feature.
@@ -163,7 +163,7 @@ pub fn start_career_for_mcp(
     // clock stays where the world put it. Otherwise a club is being chosen, which
     // is `begin_career`'s job, and it dates contracts itself after placing the clock.
     let stats_state = if game.manager.team_id.is_some() {
-        resume_snapshot_career(&mut game, current_stats_state)
+        resume_career(&mut game, current_stats_state)
     } else if let Some(team_id) = request.team_id {
         begin_career(
             &mut game,
@@ -195,18 +195,6 @@ pub fn start_career_for_mcp(
         manager: identity,
         save_id: Some(save_id),
     })
-}
-
-/// Opens the world of a manager who already has a club in it. No club is chosen, so `begin_career`
-/// has no part in it, and the matches the snapshot left unplayed before its own date are played here.
-#[cfg(feature = "mcp")]
-fn resume_snapshot_career(game: &mut Game, stats_state: StatsState) -> StatsState {
-    date_opening_contracts(game, None);
-    ofm_core::ai_hiring::seed_ai_managers(game);
-    let stats_state = play_missed_days(game, stats_state, &mut |_| {});
-    ofm_core::season_context::refresh_game_context(game);
-    ofm_core::transfers::seed_opening_ai_loan_market(game);
-    stats_state
 }
 
 #[cfg(feature = "mcp")]
