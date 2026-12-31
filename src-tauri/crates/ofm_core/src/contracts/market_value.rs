@@ -7,7 +7,7 @@
 
 use super::worth::{player_worth, worth_on};
 use crate::game::Game;
-use crate::generator::package::MAX_AUTHORED_VALUE;
+use crate::generator::package::{MAX_AUTHORED_VALUE, RATING_MAX};
 use domain::date::Day;
 use domain::player::{AuthoredValue, Player};
 use std::collections::HashSet;
@@ -75,9 +75,10 @@ fn market_value_on(player: &Player, on: Day) -> u64 {
     u64::try_from(in_proportion).map_or(MAX_AUTHORED_VALUE, |value| value.min(MAX_AUTHORED_VALUE))
 }
 
-/// Every figure the formula can give, 0 included.
+/// Every figure the formula can give a player, and the 0 of a player who was given no value. A
+/// rating never passes [`RATING_MAX`], so a figure only a higher one would give is an author's.
 fn every_worth() -> HashSet<u64> {
-    (0..=100)
+    (0..=u32::from(RATING_MAX))
         .flat_map(|rating| (0..=60).map(move |age| player_worth(rating, age)))
         .collect()
 }
@@ -184,6 +185,36 @@ mod tests {
                 worth_at_start: 3_840_000,
             })
         );
+    }
+
+    /// Given a world file whose player is valued at 7,500,000, what the formula would give a rating
+    ///       of 100, which nobody has
+    /// When the career opens
+    /// Then that is taken for an author's price
+    #[test]
+    fn a_value_only_an_impossible_rating_would_give_is_an_authors_price() {
+        let mut player = free_agent("2000-01-01", 80);
+        player.market_value = 7_500_000;
+
+        assert_eq!(
+            remembered(player),
+            Some(AuthoredValue {
+                value: 7_500_000,
+                worth_at_start: 3_840_000,
+            })
+        );
+    }
+
+    /// Given a world file whose player is valued at 7,350,750, the most the formula gives: a
+    ///       rating of 99 at 23
+    /// When the career opens
+    /// Then nothing is noted
+    #[test]
+    fn the_highest_value_the_formula_gives_is_no_authors_price() {
+        let mut player = free_agent("2000-01-01", 80);
+        player.market_value = 7_350_750;
+
+        assert_eq!(remembered(player), None);
     }
 
     /// Given a world file that gives a player no value

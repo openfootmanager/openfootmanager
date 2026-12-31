@@ -6159,6 +6159,21 @@ mod tests {
         );
     }
 
+    /// Given a format-11 save whose player is valued at 7,500,000, just above the 7,350,750 that is
+    ///       the most the formula gives
+    /// When it is loaded
+    /// Then that is kept as his author's price
+    #[test]
+    fn an_old_saves_price_just_above_the_formulas_highest_is_kept_on_load() {
+        let player = player_on_disk_after_a_load(7_500_000, 11);
+
+        assert_eq!(player.market_value, 7_500_000);
+        assert_eq!(
+            player.authored_value.map(|authored| authored.value),
+            Some(7_500_000)
+        );
+    }
+
     /// Given a format-11 save whose player has no value
     /// When it is loaded
     /// Then he is valued at what he is worth, not kept at nothing as if an author had said so
