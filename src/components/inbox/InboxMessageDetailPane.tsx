@@ -149,7 +149,7 @@ export default function InboxMessageDetailPane({
             <ArrowLeft className="w-3.5 h-3.5" /> {t("inbox.backToInbox")}
           </button>
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="flex min-w-[min(100%,14rem)] flex-1 items-start gap-3">
+            <div className="flex min-w-0 flex-1 basis-56 items-start gap-3">
               <div
                 className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${getCategoryColor(selectedMessage.category)} bg-primary-500/10 dark:bg-primary-500/20`}
               >

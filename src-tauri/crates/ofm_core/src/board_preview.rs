@@ -382,16 +382,23 @@ mod tests {
         assert_the_board_asks_what_it_showed(&preview, &game);
     }
 
-    /// Given a club without a league, and one its board could not rate
-    /// When the user reads what each board would ask
+    /// Given a club without a league
+    /// When the user reads what its board would ask
     /// Then there is nothing to show
     #[test]
-    fn a_club_without_a_league_or_a_mandate_shows_nothing() {
+    fn a_club_without_a_league_shows_nothing() {
         let mut game = offered_the_job_at_b();
         game.teams.push(club_in_442("no-league"));
 
-        assert_eq!(job_board_preview(game.clone(), "no-league"), None);
-        assert_eq!(job_board_preview(game, "unrated"), None);
+        assert_eq!(job_board_preview(game, "no-league"), None);
+    }
+
+    /// Given a club its board could not rate
+    /// When the user reads what that board would ask
+    /// Then there is nothing to show
+    #[test]
+    fn a_club_without_a_mandate_shows_nothing() {
+        assert_eq!(job_board_preview(offered_the_job_at_b(), "unrated"), None);
     }
 
     /// Given "b", whose league has played its last match
@@ -417,17 +424,31 @@ mod tests {
         assert_eq!(job_board_preview(game, "b"), None);
     }
 
-    /// Given a club that has a manager, the user's own, and one that does not exist
-    /// When the user reads what each board would ask
-    /// Then there is nothing to show: none of those jobs can be taken
+    /// Given a club that has a manager
+    /// When the user reads what its board would ask
+    /// Then there is nothing to show: that job cannot be taken
     #[test]
-    fn a_job_that_cannot_be_taken_shows_nothing() {
+    fn a_club_that_has_a_manager_shows_nothing() {
         let mut game = offered_the_job_at_b();
         game.teams[1].manager_id = Some("someone-else".into());
 
-        for club in ["a", "user", "nowhere"] {
-            assert_eq!(job_board_preview(game.clone(), club), None, "{club}");
-        }
+        assert_eq!(job_board_preview(game, "a"), None);
+    }
+
+    /// Given a user in charge of a club
+    /// When the user reads what that club's board would ask of a new manager
+    /// Then there is nothing to show: the user has that job
+    #[test]
+    fn the_users_own_club_shows_nothing() {
+        assert_eq!(job_board_preview(offered_the_job_at_b(), "user"), None);
+    }
+
+    /// Given no club called "nowhere"
+    /// When the user reads what its board would ask
+    /// Then there is nothing to show
+    #[test]
+    fn a_job_at_an_unknown_club_shows_nothing() {
+        assert_eq!(job_board_preview(offered_the_job_at_b(), "nowhere"), None);
     }
 
     /// That game with the user's own club bigger than any other, so none would consider the user's
@@ -793,16 +814,33 @@ mod tests {
         assert_the_board_asks_what_the_start_showed(&preview, &game);
     }
 
-    /// Given a club without a league, one that does not exist, and a career already begun
-    /// When the player reads what the board would ask at the start of a career
+    /// Given a world awaiting a manager, with a club without a league
+    /// When the player reads what its board would ask at the start of a career
     /// Then there is nothing to show
     #[test]
-    fn a_career_start_that_cannot_be_promised_shows_nothing() {
+    fn a_start_at_a_club_without_a_league_shows_nothing() {
         let mut game = world_awaiting_a_manager();
         game.teams.push(nation_team("no-league", "ENG", 400));
 
-        assert_eq!(career_start_board_preview(game.clone(), "no-league"), None);
-        assert_eq!(career_start_board_preview(game, "nowhere"), None);
+        assert_eq!(career_start_board_preview(game, "no-league"), None);
+    }
+
+    /// Given a world awaiting a manager, with no club called "nowhere"
+    /// When the player reads what its board would ask at the start of a career
+    /// Then there is nothing to show
+    #[test]
+    fn a_start_at_an_unknown_club_shows_nothing() {
+        assert_eq!(
+            career_start_board_preview(world_awaiting_a_manager(), "nowhere"),
+            None
+        );
+    }
+
+    /// Given a career already begun
+    /// When the player reads what a board would ask at the start of a career
+    /// Then there is nothing to show
+    #[test]
+    fn a_career_already_begun_shows_no_career_start() {
         assert_eq!(
             career_start_board_preview(offered_the_job_at_b(), "b"),
             None
