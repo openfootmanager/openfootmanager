@@ -30,7 +30,7 @@ export default function DashboardCloseConfirmModal({
         <button
           type="button"
           onClick={onSaveAndQuit}
-          className="w-full rounded-lg bg-primary-500 px-4 py-2.5 text-sm font-heading font-bold uppercase tracking-wider text-white transition-colors hover:bg-primary-600"
+          className="w-full rounded-lg bg-primary-700 px-4 py-2.5 text-sm font-heading font-bold uppercase tracking-wider text-on-brand transition-colors hover:bg-primary-800"
         >
           {t("closeConfirm.saveQuit")}
         </button>
