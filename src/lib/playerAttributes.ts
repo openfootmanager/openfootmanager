@@ -9,7 +9,7 @@ export const ATTRIBUTE_GROUPS: {
 }[] = [
   {
     labelKey: "common.attrGroups.physical",
-    attrs: ["pace", "stamina", "strength", "agility"],
+    attrs: ["pace", "stamina", "strength", "agility", "aerial"],
   },
   {
     labelKey: "common.attrGroups.technical",
@@ -29,7 +29,7 @@ export const ATTRIBUTE_GROUPS: {
   },
   {
     labelKey: "common.attrGroups.goalkeeper",
-    attrs: ["handling", "reflexes", "aerial"],
+    attrs: ["handling", "reflexes"],
   },
 ];
 
@@ -43,8 +43,9 @@ export function knownAttributes(names: readonly string[]): PlayerAttribute[] {
 const SHORT_NAME_LETTERS = 3;
 
 /**
- * An attribute's name cut for a narrow column header: its first three letters, or as many as tell
- * it from the other attributes, and from the headers beside it (`taken`), in the language on screen.
+ * An attribute's name cut for a narrow column header: its first three letters. Where another
+ * attribute, or a header beside it (`taken`), starts with the same ones, its last word is cut
+ * instead ("Gioco aereo", beside "Gioco di squadra"), and then as many letters as tell them apart.
  */
 export function shortAttributeName(
   attribute: PlayerAttribute,
@@ -52,12 +53,17 @@ export function shortAttributeName(
   taken: readonly string[] = [],
 ): string {
   const nameOf = (one: PlayerAttribute) => t(`common.attributes.${one}`);
+  const lastWordOf = (name: string) => name.slice(name.lastIndexOf(" ") + 1);
   const name = nameOf(attribute);
-  const others = [...ATTRIBUTES.filter((other) => other !== attribute).map(nameOf), ...taken];
+  const others = [...ATTRIBUTES.filter((other) => other !== attribute).map(nameOf), ...taken]
+    .flatMap((other) => [other, lastWordOf(other)])
+    .map((other) => other.toLowerCase());
+  const isFree = (short: string) => !others.some((other) => other.startsWith(short.toLowerCase()));
+
   const letters = Array.from(name);
-  for (let length = SHORT_NAME_LETTERS; length < letters.length; length += 1) {
-    const short = letters.slice(0, length).join("");
-    if (!others.some((other) => other.startsWith(short))) return short;
-  }
-  return name;
+  const first = letters.slice(0, SHORT_NAME_LETTERS).join("");
+  const [initial = "", ...rest] = Array.from(lastWordOf(name)).slice(0, SHORT_NAME_LETTERS);
+  const last = initial.toUpperCase() + rest.join("");
+  const longer = letters.map((_, index) => letters.slice(0, index + 1).join(""));
+  return [first, last, ...longer.slice(SHORT_NAME_LETTERS)].find((short) => isFree(short)) ?? name;
 }

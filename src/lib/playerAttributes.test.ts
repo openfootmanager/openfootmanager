@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import de from "../i18n/locales/de.json";
+import id from "../i18n/locales/id.json";
 import it_ from "../i18n/locales/it.json";
-import { ATTRIBUTE_GROUPS, knownAttributes, shortAttributeName } from "./playerAttributes";
+import {
+  ATTRIBUTE_GROUPS,
+  knownAttributes,
+  type PlayerAttribute,
+  shortAttributeName,
+} from "./playerAttributes";
 
 describe("knownAttributes", () => {
   /**
@@ -18,6 +23,19 @@ describe("knownAttributes", () => {
   });
 });
 
+describe("ATTRIBUTE_GROUPS", () => {
+  /**
+   * Given heading, which strikers and centre backs need as keepers do
+   * When the attributes are grouped
+   * Then it is with the physical ones, as on a player's profile, and not a keeper's alone.
+   */
+  it("has aerial ability among the physical attributes", () => {
+    const groupOf = (attribute: PlayerAttribute) =>
+      ATTRIBUTE_GROUPS.find(({ attrs }) => attrs.includes(attribute))?.labelKey;
+    expect(groupOf("aerial")).toBe("common.attrGroups.physical");
+  });
+});
+
 describe("shortAttributeName", () => {
   const italian = (key: string) =>
     it_.common.attributes[key.split(".")[2] as keyof typeof it_.common.attributes];
@@ -28,13 +46,25 @@ describe("shortAttributeName", () => {
   });
 
   /**
-   * Given Italian, where two attributes start with "Gioco"
+   * Given Italian, where "Gioco di squadra" and "Gioco aereo" start with the same word
+   * When they are cut
+   * Then each is named by its last word, which tells them apart.
+   */
+  it("cuts names that start with the same word to their last one", () => {
+    expect(shortAttributeName("teamwork", italian)).toBe("Squ");
+    expect(shortAttributeName("aerial", italian)).toBe("Aer");
+  });
+
+  /**
+   * Given Indonesian, where "Keputusan" and "Kepemimpinan" are single words that start alike
    * When they are cut
    * Then each keeps the letters that tell it from the other.
    */
-  it("keeps as many letters as tell two alike names apart", () => {
-    expect(shortAttributeName("teamwork", italian)).toBe("Gioco d");
-    expect(shortAttributeName("aerial", italian)).toBe("Gioco a");
+  it("keeps as many letters as tell two alike words apart", () => {
+    const indonesian = (key: string) =>
+      id.common.attributes[key.split(".")[2] as keyof typeof id.common.attributes];
+    expect(shortAttributeName("decisions", indonesian)).toBe("Kepu");
+    expect(shortAttributeName("leadership", indonesian)).toBe("Kepe");
   });
 
   /** Given a Position column headed "Pos.", then Positioning is not cut to the same letters. */
@@ -44,9 +74,16 @@ describe("shortAttributeName", () => {
 
   /** Given any language, then no two attributes are cut to the same letters. */
   it("gives every attribute a header of its own", () => {
-    const german = (key: string) =>
-      de.common.attributes[key.split(".")[2] as keyof typeof de.common.attributes];
     const all = ATTRIBUTE_GROUPS.flatMap(({ attrs }) => attrs);
-    expect(new Set(all.map((one) => shortAttributeName(one, german))).size).toBe(all.length);
+    const locales = import.meta.glob<{ common: { attributes: Record<string, string> } }>(
+      "../i18n/locales/*.json",
+      { eager: true },
+    );
+    expect(Object.keys(locales).length).toBeGreaterThan(1);
+    for (const { common } of Object.values(locales)) {
+      const name = (key: string) => common.attributes[key.split(".")[2]];
+      const short = all.map((one) => shortAttributeName(one, name).toLowerCase());
+      expect(new Set(short).size).toBe(all.length);
+    }
   });
 });
