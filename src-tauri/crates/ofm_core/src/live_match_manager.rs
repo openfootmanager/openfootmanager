@@ -1709,4 +1709,130 @@ mod tests {
 
         assert_eq!(play(), play());
     }
+
+    mod prepared_at_kick_off {
+        use std::collections::HashMap;
+
+        use super::super::{LiveMatchSession, MatchMode, kick_off_live_match};
+        use crate::game::Game;
+        use crate::player_rating::formation_slots;
+        use crate::test_support::{
+            club_in_442, game_with_user_at_user, rated_player, squad_of_fifteen,
+        };
+        use crate::turn::squad::line_familiarity;
+        use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League};
+        use domain::player::Position;
+        use engine::{MatchCommand, Side};
+
+        /// The entry of `line_familiarity` the midfield reads.
+        const MIDFIELD: usize = 2;
+
+        const CAN_PLAY: f64 = 1.0 - 0.10 / 3.0;
+        const OUT_OF_POSITION: f64 = 0.90;
+
+        /// Round 3 of the user's league, its natural 4-4-2 at home to "away" today. On its bench is a
+        /// right-back who can also play right midfield.
+        fn the_users_league_match() -> Game {
+            let mut user = club_in_442("user");
+            user.starting_xi_ids = (0..11).map(|slot| format!("user-xi{slot}")).collect();
+            let mut full_back = rated_player("user-full-back", "user", Position::RightBack, 60);
+            full_back.alternate_positions = vec![Position::RightMidfielder];
+            let mut players = squad_of_fifteen("user");
+            players.push(full_back);
+            players.extend(squad_of_fifteen("away"));
+            let mut game = game_with_user_at_user(vec![user, club_in_442("away")], players);
+            let mut league = League::new(
+                "league".to_string(),
+                "League".to_string(),
+                2026,
+                &["user".to_string(), "away".to_string()],
+            );
+            league.fixtures = vec![Fixture {
+                id: "match".to_string(),
+                competition_id: "league".to_string(),
+                matchday: 3,
+                date: game.clock.today().to_iso(),
+                home_team_id: "user".to_string(),
+                away_team_id: "away".to_string(),
+                competition: FixtureCompetition::League,
+                status: FixtureStatus::Scheduled,
+                ..Fixture::default()
+            }];
+            game.competitions = vec![league.clone()];
+            game.league = Some(league);
+            game
+        }
+
+        fn waiting_at_kick_off(game: &mut Game) -> LiveMatchSession {
+            kick_off_live_match(game, 0, MatchMode::Live, false).expect("the match kicks off")
+        }
+
+        /// What each of the user's players in the match plays at in each line.
+        fn familiarity(session: &LiveMatchSession) -> HashMap<String, [f64; 4]> {
+            let starters = session.match_state.team(Side::Home).players.iter();
+            starters
+                .chain(session.match_state.bench(Side::Home).iter())
+                .map(|player| (player.id.clone(), player.line_familiarity))
+                .collect()
+        }
+
+        /// Given a match waiting at kick-off, and a right-back on the bench who can play right midfield
+        /// When the manager swaps him in for a central midfielder
+        /// Then he plays midfield out of position, and no longer at the right midfielder's figure he
+        ///      had on the bench
+        #[test]
+        fn a_swap_before_kick_off_still_fits_the_newcomer_to_his_slot() {
+            let mut game = the_users_league_match();
+            let mut session = waiting_at_kick_off(&mut game);
+            let on_the_bench = familiarity(&session)["user-full-back"][MIDFIELD];
+            assert!((on_the_bench - CAN_PLAY).abs() < 1e-12, "{on_the_bench}");
+
+            session
+                .apply_command(MatchCommand::PreMatchSwap {
+                    side: Side::Home,
+                    player_off_id: "user-xi6".to_string(),
+                    player_on_id: "user-full-back".to_string(),
+                })
+                .expect("the swap is valid");
+
+            let in_the_slot = familiarity(&session)["user-full-back"][MIDFIELD];
+            assert!(
+                (in_the_slot - OUT_OF_POSITION).abs() < 1e-12,
+                "{in_the_slot}"
+            );
+        }
+
+        /// Given a match waiting at kick-off in a 4-4-2
+        /// When the manager changes it to a 3-5-2
+        /// Then every starter plays at the figure of the slot he now stands in
+        #[test]
+        fn a_change_of_shape_before_kick_off_still_moves_every_starters_familiarity() {
+            let mut game = the_users_league_match();
+            let mut session = waiting_at_kick_off(&mut game);
+            let before = familiarity(&session);
+
+            session
+                .apply_command(MatchCommand::ChangeFormation {
+                    side: Side::Home,
+                    formation: "3-5-2".to_string(),
+                })
+                .expect("the shape is valid");
+
+            assert_ne!(familiarity(&session), before, "somebody changed slot");
+            let starters = &session.match_state.team(Side::Home).players;
+            for (starter, slot) in starters.iter().zip(formation_slots("3-5-2")) {
+                let player = game
+                    .players
+                    .iter()
+                    .find(|player| player.id == starter.id)
+                    .expect("the starter is at the club");
+                assert_eq!(
+                    starter.line_familiarity,
+                    line_familiarity(player, Some(&slot)),
+                    "{} at {slot:?}",
+                    starter.id
+                );
+            }
+        }
+    }
 }
