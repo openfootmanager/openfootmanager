@@ -47,6 +47,17 @@ interface InboxMessageDetailPaneProps {
   onScoutPlayerClick: (playerId: string) => void;
 }
 
+/**
+ * What the prospects' values are asked again on. Signing one makes him the club's own player, whose
+ * value is exact, and moves nothing in the game's knowledge revision.
+ */
+function prospectValuesRevision(knowledgeRevision: string, message: MessageData | null): string {
+  const signedIds = (message?.context?.youth_prospects ?? [])
+    .filter((prospect) => prospect.team_id != null)
+    .map((prospect) => prospect.id);
+  return JSON.stringify([knowledgeRevision, signedIds]);
+}
+
 export default function InboxMessageDetailPane({
   effectFeedback,
   currentTeamId,
@@ -75,7 +86,10 @@ export default function InboxMessageDetailPane({
   const hasYouthProspects = Boolean(selectedMessage?.context?.youth_prospects?.length);
   const youthReportId = hasYouthProspects && selectedMessage ? selectedMessage.id : null;
   const prospectOpinions = useYouthProspectOpinions(youthReportId, knowledgeRevision);
-  const prospectValues = useYouthProspectValues(youthReportId, knowledgeRevision);
+  const prospectValues = useYouthProspectValues(
+    youthReportId,
+    prospectValuesRevision(knowledgeRevision, selectedMessage),
+  );
   const linkedPlayerId = selectedMessage?.context?.player_id ?? null;
 
   const handleOptionClick = (messageId: string, actionId: string, optionId: string) => {
