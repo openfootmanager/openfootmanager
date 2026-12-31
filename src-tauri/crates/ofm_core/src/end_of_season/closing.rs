@@ -468,6 +468,24 @@ mod tests {
         assert!(closing.contains("eng-1") && closing.contains("eng-2"));
     }
 
+    /// Given a manager whose division has ended, and a second division that has not kicked off and
+    ///       whose matches carry no readable date
+    /// When the season is asked for
+    /// Then it is over: no day can ever play those matches.
+    #[test]
+    fn the_managers_season_does_not_wait_for_a_match_without_a_readable_date() {
+        let mut game = england_after_a_rollover_abroad();
+        game.manager.team_id = Some("a".into());
+        play_until(&mut game.competitions[0], march(7));
+        for fixture in &mut game.competitions[1].fixtures {
+            fixture.date = "to be decided".into();
+        }
+        game.clock.current_date = march(8).noon().into();
+
+        assert!(is_season_complete(&game));
+        assert!(closing_at_rollover(&game).contains("eng-1"));
+    }
+
     /// Given a country with one division ended and one in play
     /// When a season ends abroad
     /// Then neither is settled then: they wait for each other.

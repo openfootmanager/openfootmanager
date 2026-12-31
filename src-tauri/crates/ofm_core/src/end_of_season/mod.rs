@@ -225,12 +225,14 @@ pub fn is_season_complete(game: &Game) -> bool {
 /// never report its season ended. Such a tier is stale rather than playing, and
 /// waiting on it would mean the season could never complete at all: the
 /// rollover would refuse forever and the end-of-season screen would never
-/// appear — the very failure the country-wide wait exists to prevent.
+/// appear — the very failure the country-wide wait exists to prevent. The same
+/// goes for a date that is not one, which no day ever matches.
 fn has_a_fixture_still_to_come(competition: &League, today: &str) -> bool {
     competition.fixtures.iter().any(|fixture| {
         fixture.counts_for_league_standings()
             && fixture.status == FixtureStatus::Scheduled
             && fixture.date.as_str() >= today
+            && domain::date::Day::parse_strict(&fixture.date).is_some()
     })
 }
 
