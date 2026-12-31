@@ -1544,6 +1544,8 @@ mod tests {
                 });
                 table.standings[0].record_result(2, 0);
                 table.standings[1].record_result(0, 2);
+                assert_eq!(table.fixtures.len(), 2);
+                assert_eq!(table.fixtures[1].status, FixtureStatus::Scheduled);
                 let matches = serde_json::to_value(&table.fixtures).unwrap();
                 let standings = serde_json::to_value(&table.standings).unwrap();
                 game.competitions = vec![table];
@@ -1558,7 +1560,7 @@ mod tests {
                     .unwrap()
                     .load_game(&save_id)
                     .unwrap();
-                let half = loaded.competitions.iter_mut().find(|c| c.id == id).unwrap();
+                let half = loaded.competition_by_id_mut(&id).unwrap();
                 assert_eq!(serde_json::to_value(&half.fixtures).unwrap(), matches);
                 assert_eq!(serde_json::to_value(&half.standings).unwrap(), standings);
                 assert_eq!(ofm_core::schedule::league_table_legs(half), 2);

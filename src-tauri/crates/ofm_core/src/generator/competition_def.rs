@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use domain::league::{
-    CompetitionFormat, CompetitionScope, CompetitionType, FixtureCompetition, League, StandingEntry,
+    CompetitionFormat, CompetitionScope, CompetitionType, FixtureCompetition, League,
 };
 use domain::team::Team;
 
@@ -1320,20 +1320,9 @@ fn build_competition(
     if team_ids.len() < 2 {
         return None;
     }
-    let fixture_competition = fixture_competition_for(&def.r#type);
-
     let mut competition = match def.format.kind {
         CompetitionFormat::LeagueTable => {
-            let mut league = League::new(def.id.clone(), def.name.clone(), season, team_ids);
-            league.fixtures = crate::schedule::build_round_robin_fixtures_with(
-                &def.id,
-                team_ids,
-                season_start,
-                fixture_competition,
-                def.format.league_table_legs(),
-                crate::schedule::LEAGUE_MATCHDAY_GAP_DAYS.into(),
-            );
-            league
+            League::new(def.id.clone(), def.name.clone(), season, team_ids)
         }
         CompetitionFormat::Knockout => {
             let mut cup = League::new(def.id.clone(), def.name.clone(), season, team_ids);
@@ -1343,7 +1332,7 @@ fn build_competition(
                 &mut cup,
                 team_ids,
                 season_start,
-                fixture_competition,
+                fixture_competition_for(&def.r#type),
             );
             cup
         }
@@ -1376,12 +1365,12 @@ fn build_competition(
     competition.name_key = def.name_key.clone();
     competition.logo = def.logo.clone();
     crate::calendar_identity::attach_definition_calendar(&mut competition, def, season_start);
-    // Rebuild standings to match the resolved participants for table formats.
     if def.format.kind == CompetitionFormat::LeagueTable {
-        competition.standings = team_ids
-            .iter()
-            .map(|id| StandingEntry::new(id.clone()))
-            .collect();
+        crate::schedule::schedule_table(
+            &mut competition,
+            season_start,
+            fixture_competition_for(&def.r#type),
+        );
     }
     Some(competition)
 }
