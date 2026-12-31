@@ -405,7 +405,7 @@ pub fn transfer_free_agent_preview(
 #[cfg(test)]
 mod market_tests {
     use super::market_in;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::League;
     use domain::manager::Manager;
     use domain::player::{ActiveLoan, Player, PlayerAttributes, Position};
@@ -490,7 +490,7 @@ mod market_tests {
             player("stranger", Some("faraway"), 90, 20_000),
             player("free", None, 55, 3_000),
         ];
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon());
         let mut game = Game::new(clock, manager, vec![], players, vec![], vec![]);
         let division = |id: &str, clubs: &[&str]| {
             let clubs: Vec<String> = clubs.iter().map(|club| club.to_string()).collect();
