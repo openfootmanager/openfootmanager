@@ -9,7 +9,12 @@ import i18n, { i18nReady } from "../i18n";
 import { useGameStore } from "../store/gameStore";
 import { useSettingsStore } from "../store/settingsStore";
 import Dashboard from "./Dashboard";
-import { createBackendFinanceSnapshot, createGameState } from "./Dashboard.testFixtures";
+import * as portraits from "../services/portraitService";
+import {
+  createBackendFinanceSnapshot,
+  createGameState,
+  installRecordingStorage,
+} from "./Dashboard.testFixtures";
 
 const navigate = vi.fn();
 const invoke = vi.fn();
@@ -317,4 +322,71 @@ it("drops the previous verdict when a finance refresh fails", async () => {
   answers.get_finance_snapshot = () => Promise.reject(new Error("offline"));
   await refresh();
   expect(screen.queryByRole("button", crisis)).toBeNull();
+});
+
+/** Given two saves for the same manager, when each reopens, then only its own visits return. */
+it("remembers onboarding pages separately for each save", async () => {
+  const storage = installRecordingStorage();
+  const visited = () => screen.getByRole("status", { name: "Visited pages" });
+  try {
+    const first = await openDashboard();
+    fireEvent.click(button("Squad"));
+    fireEvent.click(button("Inbox"));
+    expect(visited().textContent).toBe("Squad");
+    first.unmount();
+
+    answers.get_active_save_id = () => "second";
+    const second = await openDashboard();
+    expect(visited()).toBeEmptyDOMElement();
+    fireEvent.click(button("Staff"));
+    expect(visited().textContent).toBe("Staff");
+    second.unmount();
+
+    answers.get_active_save_id = () => "first";
+    await openDashboard();
+    expect(visited().textContent).toBe("Squad");
+  } finally {
+    storage.restore();
+  }
+});
+
+/** Given a saved Staff visit, when a career loads on Squad, then it adds Squad to that save. */
+it("loads past visits before recording the opening tab", async () => {
+  const storage = installRecordingStorage();
+  try {
+    const key = "ofm-onboarding-visited-tabs:save:first";
+    window.localStorage.setItem(key, '["Staff"]');
+    await openDashboard("Squad");
+    expect(window.localStorage.getItem(key)).toBe('["Staff","Squad"]');
+  } finally {
+    storage.restore();
+  }
+});
+
+/** Given a background player, when his identity changes, then the old queue stops before the new one. */
+it("prewarms portraits once per key and cancels on replacement and unmount", async () => {
+  const cancelFirst = vi.fn();
+  const cancelSecond = vi.fn();
+  const queue = vi
+    .spyOn(portraits, "queueBackgroundPortraitPrewarm")
+    .mockReturnValueOnce(cancelFirst)
+    .mockReturnValue(cancelSecond);
+  const opponent = { ...game.players[0], id: "opponent", team_id: "team-2" };
+  game = { ...game, players: [...game.players, opponent] };
+  useGameStore.getState().setGameState(game);
+  const page = await openDashboard();
+  expect(queue).toHaveBeenCalledWith(game);
+  game = { ...game };
+  await refresh();
+  expect(queue).toHaveBeenCalledOnce();
+  expect(cancelFirst).not.toHaveBeenCalled();
+
+  game = { ...game, players: [game.players[0], { ...opponent, id: "replacement" }] };
+  await refresh();
+  expect(cancelFirst).toHaveBeenCalledOnce();
+  expect(queue).toHaveBeenCalledTimes(2);
+  expect(queue).toHaveBeenLastCalledWith(game);
+  expect(cancelFirst.mock.invocationCallOrder[0]).toBeLessThan(queue.mock.invocationCallOrder[1]);
+  page.unmount();
+  expect(cancelSecond).toHaveBeenCalledOnce();
 });
