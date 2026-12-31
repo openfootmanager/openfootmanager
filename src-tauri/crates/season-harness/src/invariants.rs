@@ -687,11 +687,8 @@ fn managers_by_record(game: &Game) -> impl Iterator<Item = &domain::manager::Man
 }
 
 /// Given a league table the rollover regenerated,
-/// When it does not start from nothing, or does not hold a full double round robin,
+/// When it carries results forward or lacks the fixtures its calendar calls for,
 /// Then that is reported.
-///
-/// A league table the rollover regenerated starts from nothing and holds a full
-/// double round robin.
 fn regenerated_tables_are_fresh(before: &Before, after: &Game) -> Vec<String> {
     let mut faults = Vec::new();
     for table in after
@@ -722,10 +719,7 @@ fn regenerated_tables_are_fresh(before: &Before, after: &Game) -> Vec<String> {
             ));
         }
         if !has_full_schedule(table) {
-            faults.push(format!(
-                "{} has no full double round robin scheduled",
-                table.id
-            ));
+            faults.push(format!("{} has an incomplete league schedule", table.id));
         }
     }
     faults
@@ -1386,19 +1380,30 @@ mod tests {
         }
     }
 
+    /// Given a fresh annual table or a fresh Clausura,
+    /// When one league fixture is missing,
+    /// Then the harness reports the incomplete schedule for that table.
     #[test]
     fn a_regenerated_table_missing_part_of_its_schedule_is_noticed() {
         let game = world();
         let was = before(&game);
-        let mut after = game.clone();
-        let table = competition(&mut after, "eng-d1");
-        table.season += 1;
-        table.fixtures.pop();
-        let faults = regenerated_tables_are_fresh(&was, &after);
-        assert!(
-            mentions(&faults, "no full double round robin"),
-            "{faults:?}"
-        );
+        for id in ["eng-d1", "ar-d1-clausura"] {
+            let mut after = game.clone();
+            competition(&mut after, id).season += 1;
+            assert!(regenerated_tables_are_fresh(&was, &after).is_empty());
+            let table = competition(&mut after, id);
+            let index = table
+                .fixtures
+                .iter()
+                .position(|fixture| fixture.counts_for_league_standings())
+                .unwrap();
+            table.fixtures.remove(index);
+            let faults = regenerated_tables_are_fresh(&was, &after);
+            assert!(
+                mentions(&faults, &format!("{id} has an incomplete league schedule")),
+                "{faults:?}"
+            );
+        }
     }
 
     #[test]
