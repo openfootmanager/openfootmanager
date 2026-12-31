@@ -21,6 +21,10 @@ export const CONTRAST_TRACK =
   "forced-colors:forced-color-adjust-none forced-colors:border forced-colors:border-[ButtonText] forced-colors:bg-[ButtonFace] forced-colors:ring-0";
 export const CONTRAST_FILL = "forced-colors:h-full forced-colors:bg-[Highlight]";
 
+// A forced SVG fill would reduce each flag to the same solid rectangle.
+export const CONTRAST_FLAG =
+  "forced-colors:forced-color-adjust-none forced-colors:[box-shadow:none]!";
+
 // Keep the browser's palette for badges, flags and meters inside a chosen row.
 export const CONTRAST_ROW =
   "forced-colors:outline-2 forced-colors:outline-solid forced-colors:outline-[Highlight] forced-colors:-outline-offset-2";

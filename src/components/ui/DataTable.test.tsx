@@ -457,7 +457,10 @@ it("marks the chosen row without forcing colours on its contents", () => {
   expect(starter).toHaveClass("forced-colors:outline-2", "forced-colors:-outline-offset-2");
   expect(starter).not.toHaveClass("forced-colors:forced-color-adjust-none");
   expect(reserve).not.toHaveClass("forced-colors:outline-2");
-  expect(screen.getByRole("cell", { name: /Navarro/ })).toHaveClass("forced-colors:border-l-0");
+  expect(screen.getByRole("cell", { name: /Navarro/ })).toHaveClass(
+    "forced-colors:border-l-0",
+    "forced-colors:first:pl-[calc(var(--spacing)*3.5+3px)]",
+  );
   expect(screen.getByRole("columnheader", { name: "Name" })).toHaveClass(
     "forced-colors:first:border-l-0",
   );

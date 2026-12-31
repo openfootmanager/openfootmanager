@@ -95,8 +95,10 @@ const UNFOLDED_ONLY = "@3xl:hidden";
 
 /** Every first cell has the accent's width, transparent unless accented, so names line up. */
 const ACCENT_EDGE = "border-l-3";
+// Move the missing edge into padding so that every column still lines up.
+const IDLE_PADDING = "forced-colors:first:pl-[calc(var(--spacing)*3.5+3px)]";
 const ACCENT: Record<RowAccent | "none", string> = {
-  none: "border-l-transparent forced-colors:border-l-0",
+  none: `border-l-transparent forced-colors:border-l-0 ${IDLE_PADDING}`,
   // A row the user has chosen (a starter in the XI): the selected role, never "positive", which
   // is a good outcome. Text-strength, 5.5:1 on a panel, so the 3px edge reads.
   selected: "border-l-selected",
@@ -166,7 +168,7 @@ function SortableHeader({
       numeric={column.numeric}
       direction={direction}
       onSort={() => onSortChange(column.key)}
-      className={`h-8 px-2 ${first ? "pl-3.5" : ""}`}
+      className={`h-8 px-2 ${first ? `pl-3.5 ${IDLE_PADDING}` : ""}`}
     />
   );
 }
@@ -258,7 +260,7 @@ export function DataTable<Row>({
                   }
                   className={`h-8 whitespace-nowrap border-b border-line-strong bg-panel text-caption first:border-l-3 first:border-l-transparent forced-colors:first:border-l-0 ${
                     scrollsItself ? "sticky top-0 z-10" : ""
-                  } ${sortableHere ? "" : "px-2 first:pl-3.5"} ${
+                  } ${sortableHere ? "" : `px-2 first:pl-3.5 ${IDLE_PADDING}`} ${
                     column.numeric ? "text-right" : "text-left"
                   } ${direction ? "font-semibold text-fg" : "font-medium text-fg-subtle"} ${
                     column.drawer ? FOLDED : ""
