@@ -788,6 +788,8 @@ mod stand_in_tests {
             let players = &state.away.players;
             let in_defence = players.iter().filter(|p| p.position == Position::Defender);
             assert_eq!(in_defence.count(), defenders, "{formation}");
+            let stand_in = players.iter().find(|p| p.id == "a_def0").unwrap();
+            assert_eq!(stand_in.position, Position::Defender, "{formation}");
             for save in saves_against(&mut state) {
                 assert_eq!(
                     save.secondary_player_id.as_deref(),
