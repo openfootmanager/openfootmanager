@@ -1,7 +1,24 @@
+import type { PlayerNameEntry } from "../services/competitionsService";
+import type { NamedMatchReport } from "../services/scheduleService";
 import type { CompactMatchReportData } from "../store/types";
 
-export function matchReport(scorer = "player-1"): CompactMatchReportData {
-  return {
+/** A match's report as the backend answers it, beside its retired players' names. */
+export function namedReport(
+  report: CompactMatchReportData,
+  retired: Record<string, PlayerNameEntry> = {},
+): NamedMatchReport {
+  return { report, retired_player_names: retired };
+}
+
+export function retiredName(match_name: string): PlayerNameEntry {
+  return { match_name, full_name: match_name, team_id: null, team_name: null };
+}
+
+export function matchReport(
+  scorer = "player-1",
+  retired: Record<string, PlayerNameEntry> = {},
+): NamedMatchReport {
+  const report: CompactMatchReportData = {
     total_minutes: 94,
     events: [
       {
@@ -31,4 +48,5 @@ export function matchReport(scorer = "player-1"): CompactMatchReportData {
       red_cards: 0,
     },
   };
+  return namedReport(report, retired);
 }

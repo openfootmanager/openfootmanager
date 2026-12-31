@@ -3,9 +3,10 @@
 use crate::game::Game;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
+use ts_rs::TS;
 
 /// The names and club of a player whom a view mentions only by id. A retired player has no club.
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, PartialEq, Eq, Serialize, TS)]
 pub struct PlayerNameEntry {
     pub match_name: String,
     pub full_name: String,

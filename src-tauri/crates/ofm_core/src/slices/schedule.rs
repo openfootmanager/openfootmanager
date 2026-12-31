@@ -4,6 +4,7 @@ use crate::slices::player_names::{PlayerNameEntry, retired_names};
 use domain::league::{CompactMatchReport, Fixture, FixtureCompetition, FixtureStatus};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
+use ts_rs::TS;
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct ScheduleQuery {
@@ -68,7 +69,7 @@ pub struct ScheduleSlice {
 /// A match's report, with the names of the players in it who have retired since, by player id. The
 /// season's end retires players while other leagues still play, and then the game a screen holds has
 /// nobody by that id.
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Debug, PartialEq, Serialize, TS)]
 pub struct NamedMatchReport {
     pub report: CompactMatchReport,
     pub retired_player_names: BTreeMap<String, PlayerNameEntry>,

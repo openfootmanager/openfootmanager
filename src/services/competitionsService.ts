@@ -1,12 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { PlayerNameEntry } from "../store/generated/PlayerNameEntry";
 import type { LeagueData, SeasonAwardsData, WorldCupChampionData } from "../store/types";
 
-export interface PlayerNameEntry {
-  match_name: string;
-  full_name: string;
-  team_id: string | null;
-  team_name: string | null;
-}
+export type { PlayerNameEntry };
 
 export interface CompetitionsView {
   competitions: LeagueData[];

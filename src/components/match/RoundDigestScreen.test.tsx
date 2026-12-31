@@ -4,8 +4,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import RoundDigestScreen from "./RoundDigestScreen";
 import type { GameStateData } from "../../store/gameStore";
+import type { CompactMatchReportData } from "../../store/types";
 import { createPlayer, defaultTeamTraining } from "../../test-utils/factories";
 import type { MatchSnapshot, RoundSummary } from "./types";
+import { namedReport } from "../../test-utils/matchReport";
 import { emptyTeamStats } from "../../test-utils/teamStats";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -631,7 +633,7 @@ describe("RoundDigestScreen", () => {
   });
 
   /** The report of the round's other match: the store holds that match without it. */
-  const report = {
+  const report: CompactMatchReportData = {
     total_minutes: 90,
     events: [
       { minute: 12, event_type: "Goal", side: "Home", player_id: "p9", secondary_player_id: null },
@@ -664,7 +666,7 @@ describe("RoundDigestScreen", () => {
    *      card shows its statistics.
    */
   it("shows the statistics of the round's other match", async () => {
-    mockedInvoke.mockResolvedValue(report);
+    mockedInvoke.mockResolvedValue(namedReport(report));
 
     render(<RoundDigestScreen {...defaultProps} />);
 
@@ -684,7 +686,7 @@ describe("RoundDigestScreen", () => {
     const base = makeGameState();
     const own = { ...defaultProps.currentFixture, id: "tie-own", competition: "Cup" as const };
     const other = playedBeside(own, "tie-other");
-    mockedInvoke.mockResolvedValue(report);
+    mockedInvoke.mockResolvedValue(namedReport(report));
 
     render(
       <RoundDigestScreen
@@ -721,8 +723,8 @@ describe("RoundDigestScreen", () => {
     const sharesTheLeagueMatchsId = playedBeside(own, "fix2");
     mockedInvoke.mockImplementation(async (_command, args) =>
       (args as { competitionId: string }).competitionId === "league1"
-        ? report
-        : { ...report, home_stats: { ...report.home_stats, shots: 30 } },
+        ? namedReport(report)
+        : namedReport({ ...report, home_stats: { ...report.home_stats, shots: 30 } }),
     );
 
     render(
@@ -759,7 +761,7 @@ describe("RoundDigestScreen", () => {
     const base = makeGameState();
     const own = { ...defaultProps.currentFixture, id: "tie-own", competition: "Cup" as const };
     const other = playedBeside(own, "tie-other");
-    mockedInvoke.mockResolvedValue(report);
+    mockedInvoke.mockResolvedValue(namedReport(report));
 
     render(
       <RoundDigestScreen
@@ -828,10 +830,9 @@ describe("RoundDigestScreen", () => {
     const result = game.league?.fixtures[0].result;
     if (!result) throw new Error("Missing round result");
     result.home_scorers = [{ player_id: "p9", minute: 12 }];
-    mockedInvoke.mockResolvedValue({
-      ...report,
-      events: [{ ...report.events[0], secondary_player_id: "p8" }],
-    });
+    mockedInvoke.mockResolvedValue(
+      namedReport({ ...report, events: [{ ...report.events[0], secondary_player_id: "p8" }] }),
+    );
     render(<RoundDigestScreen {...defaultProps} gameState={game} />);
 
     const open = await screen.findByRole("button", { name: "match.viewDetails" });
@@ -848,7 +849,7 @@ describe("RoundDigestScreen", () => {
   });
 
   it("opens and closes the other-match details modal", async () => {
-    mockedInvoke.mockResolvedValue(report);
+    mockedInvoke.mockResolvedValue(namedReport(report));
     render(<RoundDigestScreen {...defaultProps} />);
 
     fireEvent.click(await screen.findByText("match.viewDetails"));
@@ -868,7 +869,7 @@ describe("RoundDigestScreen", () => {
    * Then it closes and focus returns to the button that opened it.
    */
   it("closes the other-match details on Escape and gives focus back", async () => {
-    mockedInvoke.mockResolvedValue(report);
+    mockedInvoke.mockResolvedValue(namedReport(report));
     render(<RoundDigestScreen {...defaultProps} />);
     const opener = await screen.findByText("match.viewDetails");
     opener.focus();

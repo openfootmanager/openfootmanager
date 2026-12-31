@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeAll, expect, it, vi } from "vitest";
 import { changeAppLanguage, i18nReady } from "../../i18n";
 import { createPlayer } from "../../test-utils/factories";
-import { matchReport } from "../../test-utils/matchReport";
+import { matchReport, namedReport } from "../../test-utils/matchReport";
 import MatchDetailsDialog from "./MatchDetailsDialog";
 
 beforeAll(async () => {
@@ -36,7 +36,12 @@ it("shows a quiet match with its score and statistics", () => {
       match={match}
       teams={[]}
       players={[]}
-      report={{ total_minutes: 90, events: [], home_stats: stats, away_stats: stats }}
+      report={namedReport({
+        total_minutes: 90,
+        events: [],
+        home_stats: stats,
+        away_stats: stats,
+      })}
       onClose={close}
     />,
   );
@@ -64,7 +69,7 @@ it("labels unknown scorers and substitutes without showing their ids", () => {
       match={{ ...match, result: { home_goals: 1, away_goals: 0 } }}
       teams={[]}
       players={[]}
-      report={{
+      report={namedReport({
         total_minutes: 91,
         home_stats: stats,
         away_stats: stats,
@@ -72,7 +77,7 @@ it("labels unknown scorers and substitutes without showing their ids", () => {
           goal,
           { ...goal, event_type: "Substitution", player_id: null, secondary_player_id: "old" },
         ],
-      }}
+      })}
       onClose={vi.fn()}
     />,
   );

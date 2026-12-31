@@ -11,7 +11,7 @@ import {
   createSeasonContext,
   createTeam as makeTeam,
 } from "../../test-utils/factories";
-import { matchReport } from "../../test-utils/matchReport";
+import { matchReport, retiredName } from "../../test-utils/matchReport";
 import { tableOrderCases } from "../../test-utils/tableOrder";
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -907,6 +907,21 @@ describe("ScheduleTab", () => {
     ]);
     fireEvent.keyDown(dialog, { key: "Escape" });
     expect(score).toHaveFocus();
+  });
+
+  /** Given a scorer who has retired and left the game's players, when his match's report opens,
+   * then the report names him. */
+  it("names a retired scorer in the opened report", async () => {
+    const game = makeGameState(true);
+    const slice = makeSlice({ upcoming_groups: [], past_groups: [completedGroup("league-1")] });
+    const report = matchReport("gone", { gone: retiredName("C. Alves") });
+    mockedInvoke.mockImplementation(async (cmd) => (cmd === "get_schedule" ? slice : report));
+    render(<ScheduleTab gameState={game} onSelectTeam={vi.fn()} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /Alpha FC 1 - 0 Beta FC/ }));
+
+    expect(await screen.findByRole("heading", { name: "match.scorers" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toHaveTextContent("C. Alves 14'");
   });
 
   /** Given a past result in Calendar, when details open from its menu, then the score owns focus on close. */

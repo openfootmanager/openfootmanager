@@ -1,7 +1,6 @@
 import { useRef } from "react";
-import type { PlayerNameEntry } from "../../services/competitionsService";
 import { useTranslation } from "react-i18next";
-import type { FixtureResult } from "../../services/scheduleService";
+import type { FixtureResult, NamedMatchReport } from "../../services/scheduleService";
 import type {
   CompactMatchEventData,
   CompactMatchReportData,
@@ -24,8 +23,7 @@ export interface MatchDetailsProps {
   match: MatchScore;
   teams: GameStateData["teams"];
   players: GameStateData["players"];
-  scorerNames?: Record<string, PlayerNameEntry>;
-  report: CompactMatchReportData | null | "loading" | "failed";
+  report: NamedMatchReport | null | "loading" | "failed";
   onRetry?: () => void;
   scorers?: string;
   onClose: () => void;
@@ -35,10 +33,10 @@ export function matchPlayerName(
   players: GameStateData["players"],
   id: string | null,
   unknown: string,
-  scorerNames?: Record<string, PlayerNameEntry>,
+  retiredNames?: NamedMatchReport["retired_player_names"],
 ) {
   if (!id) return unknown;
-  const player = players.find((candidate) => candidate.id === id) ?? scorerNames?.[id];
+  const player = players.find((candidate) => candidate.id === id) ?? retiredNames?.[id];
   return player?.match_name?.trim() || player?.full_name?.trim() || unknown;
 }
 
@@ -46,7 +44,6 @@ export default function MatchDetailsDialog({
   match,
   teams,
   players,
-  scorerNames,
   report,
   scorers,
   onClose,
@@ -97,8 +94,8 @@ export default function MatchDetailsDialog({
           match={match}
           teams={teams}
           players={players}
-          scorerNames={scorerNames}
-          report={report}
+          report={report.report}
+          retiredNames={report.retired_player_names}
           scorers={scorers}
         />
       )}
@@ -110,11 +107,12 @@ function ReportContent({
   match,
   teams,
   players,
-  scorerNames,
   report,
+  retiredNames,
   scorers,
-}: Pick<MatchDetailsProps, "match" | "teams" | "players" | "scorers" | "scorerNames"> & {
+}: Pick<MatchDetailsProps, "match" | "teams" | "players" | "scorers"> & {
   report: CompactMatchReportData;
+  retiredNames: NamedMatchReport["retired_player_names"];
 }) {
   const { t } = useTranslation();
   const { homeName, awayName, homeId, awayId } = match;
@@ -122,7 +120,7 @@ function ReportContent({
     short_name: teams.find((team) => team.id === id)?.short_name || name.slice(0, 3).toUpperCase(),
   });
   const playerName = (id: string | null) =>
-    matchPlayerName(players, id, t("common.unknown"), scorerNames);
+    matchPlayerName(players, id, t("common.unknown"), retiredNames);
 
   const eventText = (event: CompactMatchEventData) => {
     const primary = playerName(event.player_id);

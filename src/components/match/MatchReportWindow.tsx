@@ -8,7 +8,7 @@ interface PlayedMatch extends MatchScore {
   fixtureId: string;
 }
 
-interface ReportListProps extends Pick<MatchDetailsProps, "teams" | "players" | "scorerNames"> {
+interface ReportListProps extends Pick<MatchDetailsProps, "teams" | "players"> {
   careerToken: number;
   competitionId: string;
   children: ReactNode;

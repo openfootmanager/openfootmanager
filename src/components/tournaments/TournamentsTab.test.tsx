@@ -2,10 +2,11 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { assert, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { NamedMatchReport } from "../../services/scheduleService";
 import type { FixtureData, GameStateData } from "../../store/gameStore";
 import TournamentsTab from "./TournamentsTab";
 import { createPlayer, createSeasonContext, createTeam } from "../../test-utils/factories";
-import { matchReport } from "../../test-utils/matchReport";
+import { matchReport, retiredName } from "../../test-utils/matchReport";
 import { tableOrderCases } from "../../test-utils/tableOrder";
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -920,29 +921,41 @@ it("opens the cup report from the bracket menu", async () => {
   expect(await screen.findByRole("dialog", details)).toHaveTextContent("Alpha FC 1 – 1 Beta FC");
 });
 
-/** Given a retired scorer, when the report opens, then his name comes from the competition. */
-it("keeps a scorer from the archive in the events", async () => {
-  const game = createGameState();
-  game.players = [];
-  assert(game.league);
-  const view = {
-    manager_team_id: "team-1",
-    competitions: [game.league],
-    team_names: { "team-1": "Atlas", "team-2": "Rovers" },
-    player_names: {
-      "player-1": {
-        match_name: "C. Alves",
-        full_name: "Carlos Alves",
-        team_id: null,
-        team_name: null,
-      },
-    },
-  };
-  vi.mocked(invoke).mockImplementation(async (cmd) =>
-    cmd === "get_match_report" ? matchReport() : view,
-  );
-  openFixtures(game);
-  fireEvent.click(await screen.findByRole("button", { name: /Atlas 1 - 0 Rovers/ }));
+/** Opens the league's finished match when the backend answers `report` for it. */
+async function openReport(report: NamedMatchReport) {
+  vi.mocked(invoke).mockImplementation(async (cmd) => (cmd === "get_match_report" ? report : null));
+  openFixtures();
+  fireEvent.click(screen.getByRole("button", score));
   expect(await screen.findByRole("heading", { name: "match.matchEvents" })).toBeInTheDocument();
-  expect(screen.getByRole("dialog", details)).toHaveTextContent("C. Alves 14'");
+  return screen.getByRole("dialog", details);
+}
+
+/** Given a scorer who has retired, when his match's report opens, then the report names him. */
+it("keeps a scorer from the archive in the events", async () => {
+  const dialog = await openReport(matchReport("gone", { gone: retiredName("C. Alves") }));
+
+  expect(dialog).toHaveTextContent("C. Alves 14'");
+});
+
+/** Given a retired player who only assisted, when the report opens, then the goal names him. */
+it("names a retired player who only assisted", async () => {
+  const dialog = await openReport(matchReport("player-1", { provider: retiredName("B. Rosa") }));
+
+  expect(dialog).toHaveTextContent("J. Smith (assist: B. Rosa)");
+});
+
+/** Given a retired player who was only booked, when the report opens, then the card names him. */
+it("names a retired player who was only booked", async () => {
+  const answer = matchReport("player-1", { booked: retiredName("D. Pires") });
+  answer.report.events.push({
+    minute: 70,
+    event_type: "YellowCard",
+    side: "Away",
+    player_id: "booked",
+    secondary_player_id: null,
+  });
+
+  const dialog = await openReport(answer);
+
+  expect(dialog).toHaveTextContent("D. Pires");
 });

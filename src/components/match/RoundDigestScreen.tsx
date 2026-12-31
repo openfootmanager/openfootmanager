@@ -541,7 +541,7 @@ function MatchCards({
           {entries.map((entry) => {
             const scorerSummary = formatScorers(entry.fixture);
             const key = matchKey(entry.match);
-            const report = reports[key];
+            const report = reports[key]?.report;
             const statSummary = report && formatOtherMatchStats(report);
             return (
               <div
