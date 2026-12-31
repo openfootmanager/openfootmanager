@@ -183,12 +183,6 @@ pub fn hire_manager(game: &mut Game, team_id: &str, date: &str) -> Result<String
     // this tenure on another board's season, so every appointment replaces them (#1511).
     crate::board_objectives::reassign_objectives(game);
 
-    info!(
-        "[job_offers] Manager {} hired at {} (satisfaction reset to 50)",
-        game.manager.full_name(),
-        team_name
-    );
-
     Ok(team_name)
 }
 
@@ -243,12 +237,6 @@ pub fn switch_manager_team(
     game.manager.fire(date);
     let manager_id = game.manager.id.clone();
     crate::board_state::close_stint(game, &manager_id, &previous_team_id, date);
-
-    info!(
-        "[job_offers] Manager {} resigning from {} to take new role",
-        game.manager.full_name(),
-        previous_team_name
-    );
 
     hire_manager(game, new_team_id, date)
 }
@@ -577,7 +565,14 @@ pub fn apply_job_offer_response(
             }
             let today = game.clock.current_date.format("%Y-%m-%d").to_string();
             match appoint_manager(game, &team_id, &today) {
-                Ok(name) => Some(response_effect("be.msg.jobOffer.effects.accepted", &name)),
+                Ok(name) => {
+                    info!(
+                        "[job_offers] Offer accepted: {} at {}",
+                        game.manager.full_name(),
+                        name
+                    );
+                    Some(response_effect("be.msg.jobOffer.effects.accepted", &name))
+                }
                 Err(e) if e.contains(VACANCY_SUBSTRING) => Some(response_effect(
                     "be.msg.jobOffer.effects.unavailable",
                     &team_name,
