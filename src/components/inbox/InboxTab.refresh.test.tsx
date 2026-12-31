@@ -83,6 +83,22 @@ async function answerMail(request: number, messages: MessageData[]): Promise<voi
   await act(async () => mailAnswers[request](messages));
 }
 
+describe("the inbox above its archive", () => {
+  /**
+   * Given an inbox with an open message
+   * When it is drawn
+   * Then the list and the message keep a height of their own, whatever the archive below them takes
+   */
+  it("keeps the open message's height when the archive grows", async () => {
+    const { container } = render(inbox(gameAt(1, [jobOffer(false)])));
+    await answerMail(0, [jobOffer(false)]);
+
+    const row = screen.getByTestId(`inbox-row-${OFFER_ID}`);
+    const panes = [...container.querySelectorAll(".flex-1")].find((pane) => pane.contains(row));
+    expect(panes).toHaveClass("min-h-72");
+  });
+});
+
 describe("an inbox whose game changes from outside", () => {
   /**
    * Given an open job offer with what its board would ask

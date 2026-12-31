@@ -423,7 +423,9 @@ export default function InboxTab({
         onToggleCategory={handleToggleCategory}
       />
 
-      <div className="flex-1 flex gap-0 rounded-xl overflow-hidden border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-800 min-h-0">
+      {/* The archive below grows with each page of old mail: past this height the page scrolls,
+          rather than the open message shrinking to nothing. */}
+      <div className="flex-1 flex gap-0 rounded-xl overflow-hidden border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-800 min-h-72">
         <InboxMessageListPane
           bulkSelectionEnabled={bulkSelectionEnabled}
           filteredMessages={filteredMessages}
