@@ -809,9 +809,11 @@ permission for the webview, so the frontend cannot start a check; checks run fro
 - **Versions.** A nightly is built as `<base>-nightly.<run>` (`0.3.0-nightly.412`), the nightly
   workflow's run number, so each run ranks above the one before and below the stable release of
   that base. That version is what the updater compares; the in-app label is still the build
-  identity above. Renaming `nightly-tauri-action.yml` restarts the run count, and the feed would
-  then refuse every nightly until it passed the old one. Windows nightlies build NSIS only: the
-  MSI bundler refuses a pre-release version. Stable releases keep both.
+  identity above. A [full retry](../CONTRIBUTING.md#release-workflows) keeps the run number
+  and commit. If it starts on a new UTC day, the default tag and display date change while
+  the updater version stays the same. Renaming `nightly-tauri-action.yml` restarts the run count,
+  and the feed would then refuse every nightly until it passed the old one. Windows nightlies
+  build NSIS only because the MSI bundler refuses a pre-release version. Stable releases keep both.
 - **After a stable release, bump develop.** A nightly ranks below the stable release of its own
   base, so a base that is not above the newest stable release would make every later nightly
   rank below older code, and offer its players a "switch to stable" that moves them back to it.

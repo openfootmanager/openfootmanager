@@ -640,3 +640,104 @@ fn the_stable_feed_is_on_the_release_before_it_is_published() {
 
     assert!(feed < publish);
 }
+
+const RETRY: &str = "retry-nightly.yml";
+
+/// Given the two release workflows, when a run completes, then only the nightly triggers a retry.
+#[test]
+fn only_a_completed_nightly_can_trigger_the_retry() {
+    let workflow = parsed(RETRY);
+    let trigger: Value = serde_yaml::from_str(
+        "workflow_run:
+           workflows: [publish-nightly]
+           types: [completed]",
+    )
+    .expect("a workflow trigger");
+    assert_eq!(workflow["on"], trigger);
+    assert_eq!(text(&parsed(NIGHTLY)["name"]), "publish-nightly");
+    assert_ne!(text(&parsed(STABLE)["name"]), "publish-nightly");
+}
+
+/// Given the retry script matches the job id followed by matrix values, when GitHub names
+/// the builds, then a custom name cannot hide them from the script.
+#[test]
+fn nightly_builds_keep_the_name_the_retry_looks_for() {
+    let workflow = parsed(NIGHTLY);
+    let build = &workflow["jobs"]["publish-tauri-nightly"];
+    assert!(build["strategy"]["matrix"]["include"].is_sequence());
+    assert!(build.get("name").is_none());
+}
+
+/// Given a fork, when a nightly fails, then the job with write access cannot run there.
+#[test]
+fn only_the_main_repository_can_retry_a_nightly() {
+    let workflow = parsed(RETRY);
+    let jobs = workflow["jobs"].as_mapping().expect("retry jobs");
+    assert_eq!(jobs.len(), 1);
+    assert_eq!(
+        text(&workflow["jobs"]["retry"]["if"]),
+        "github.repository == 'openfootmanager/openfootmanager' && github.event.workflow_run.conclusion == 'failure'"
+    );
+}
+
+/// Given the retry job, when it waits for a machine, then time and token access are limited.
+#[test]
+fn the_retry_can_only_read_contents_and_manage_actions() {
+    let workflow = parsed(RETRY);
+    let job = &workflow["jobs"]["retry"];
+    let permissions: Value =
+        serde_yaml::from_str("contents: read\nactions: write").expect("permissions");
+    assert_eq!(job["permissions"], permissions);
+    assert_eq!(job["timeout-minutes"].as_u64(), Some(15));
+}
+
+/// Given a manual nightly on another branch, when the retry runs, then only the default
+/// branch supplies code and the run id and attempt reach that code through the environment.
+#[test]
+fn the_retry_runs_only_the_default_branch_script() {
+    let workflow = parsed(RETRY);
+    let steps = job_steps(&workflow, "retry");
+    assert_eq!(steps.len(), 2);
+    let checkout = &steps[0];
+    let pin = text(&checkout["uses"])
+        .strip_prefix("actions/checkout@")
+        .expect("checkout");
+    assert!(pin.len() == 40 && pin.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    let inputs = &checkout["with"];
+    assert!(inputs.get("repository").is_none());
+    assert_eq!(text(&inputs["ref"]), "${{ github.sha }}");
+    assert_eq!(inputs["persist-credentials"].as_bool(), Some(false));
+
+    let command = &steps[1];
+    assert_eq!(
+        text(&command["run"]),
+        "node .github/scripts/retry-nightly.mjs"
+    );
+    let env = &command["env"];
+    assert_eq!(text(&env["GH_TOKEN"]), "${{ secrets.GITHUB_TOKEN }}");
+    assert_eq!(
+        text(&env["NIGHTLY_RUN_ID"]),
+        "${{ github.event.workflow_run.id }}"
+    );
+    assert_eq!(
+        text(&env["NIGHTLY_RUN_ATTEMPT"]),
+        "${{ github.event.workflow_run.run_attempt }}"
+    );
+}
+
+/// Given a stable release, when a build fails, then the workflow has no automatic retry.
+#[test]
+fn the_stable_workflow_never_retries_itself() {
+    let workflow = parsed(STABLE);
+    assert!(workflow["on"].get("workflow_run").is_none());
+    for job in workflow["jobs"].as_mapping().expect("stable jobs").values() {
+        assert_ne!(text(&job["permissions"]["actions"]), "write");
+    }
+    let mut jobs = Vec::new();
+    collect_text(&workflow["jobs"], &mut jobs);
+    for value in jobs {
+        for retry in ["retry-nightly", "gh run rerun", "/rerun"] {
+            assert!(!value.contains(retry), "{value}");
+        }
+    }
+}
