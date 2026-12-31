@@ -26,7 +26,7 @@ use domain::league::{
 use domain::player::PlayerSeasonStats;
 use ofm_core::end_of_season::{
     EndOfSeasonSummary, closing_at_rollover, has_full_schedule, is_regenerated_at_rollover,
-    last_rollover_on, season_tables,
+    season_tables,
 };
 use ofm_core::game::Game;
 use ofm_core::nations::is_split_season_country;
@@ -333,29 +333,19 @@ fn world_not_emptied(game: &Game) -> Vec<String> {
     faults
 }
 
-/// Given a country that was playing at the last season end,
-/// When its leagues have all ended and the day has not renewed them,
-/// Then that is reported: such a country used to stand idle until the next season end (#1802).
-///
-/// The country whose season is the manager's is renewed by the end-of-season screen.
+/// Given a foreign country eligible for settlement, when the day ends, then
+/// its old tables must be gone. A final or a linked country can still hold them.
 fn held_countries_are_renewed(game: &Game) -> Vec<String> {
-    let Some(rollover) = last_rollover_on(game) else {
-        return Vec::new();
-    };
     let deciding: BTreeSet<&str> = season_tables(game)
         .into_iter()
         .filter_map(|table| table.country_id.as_deref())
         .collect();
-    let was_playing = |table: &League| {
-        table.fixtures.iter().any(|fixture| {
-            fixture.counts_for_league_standings() && fixture.date.as_str() <= rollover
-        })
-    };
+    let eligible = std::cell::LazyCell::new(|| closing_at_rollover(game));
     domestic_tables_by_country(game)
         .into_iter()
         .filter(|(country, _)| !deciding.contains(country))
         .filter(|(_, tables)| tables.iter().all(|table| is_regenerated_at_rollover(table)))
-        .filter(|(_, tables)| tables.iter().any(|table| was_playing(table)))
+        .filter(|(_, tables)| tables.iter().all(|table| eligible.contains(&table.id)))
         .map(|(country, _)| format!("{country}'s leagues have ended and are not renewed"))
         .collect()
 }
@@ -855,10 +845,8 @@ mod tests {
         assert!(mentions(&world_not_emptied(&game), "no teams remain"));
     }
 
-    /// Given Portugal's season played to its end, and still in the calendar
-    /// When the last season end fell on its first league match, and on the day before
-    /// Then only the first is reported: a season that began later waits for the next season end. Nor
-    ///      is a league that has started its next season.
+    /// Given Portugal's leagues finished before any rollover, when its cup final is
+    /// still to play and then over, then only the second day reports a missed renewal.
     #[test]
     fn a_country_left_standing_after_its_season_is_noticed() {
         let mut game = world();
@@ -866,29 +854,35 @@ mod tests {
         for fixture in &mut league.fixtures {
             fixture.status = FixtureStatus::Completed;
         }
-        // The preseason friendlies are in the same list, and come first.
-        let league_matches = league
+        let mut final_tie = league.fixtures[0].clone();
+        final_tie.competition = FixtureCompetition::Cup;
+        final_tie.status = FixtureStatus::Scheduled;
+        final_tie.date = game.clock.today().add_days(1).to_iso();
+        for cup in game
+            .competitions
+            .iter_mut()
+            .filter(|c| c.country_id.as_deref() == Some("PT") && c.kind == CompetitionType::Cup)
+        {
+            for fixture in &mut cup.fixtures {
+                fixture.status = FixtureStatus::Completed;
+            }
+        }
+        competition(&mut game, "pt-d1").fixtures.push(final_tie);
+        assert!(held_countries_are_renewed(&game).is_empty());
+
+        competition(&mut game, "pt-d1")
             .fixtures
-            .iter()
-            .filter(|fixture| fixture.counts_for_league_standings());
-        let first_match = league_matches
-            .filter_map(|fixture| domain::date::Day::parse_strict(&fixture.date))
-            .min()
-            .expect("a league match");
-
-        game.world_year.last_rollover_on = Some(first_match.add_days(-1).to_iso());
-        assert_eq!(held_countries_are_renewed(&game), Vec::<String>::new());
-
-        game.world_year.last_rollover_on = Some(first_match.to_iso());
+            .last_mut()
+            .unwrap()
+            .status = FixtureStatus::Completed;
         assert!(mentions(
             &held_countries_are_renewed(&game),
             "PT's leagues have ended and are not renewed"
         ));
-
         for fixture in &mut competition(&mut game, "pt-d1").fixtures {
             fixture.status = FixtureStatus::Scheduled;
         }
-        assert_eq!(held_countries_are_renewed(&game), Vec::<String>::new());
+        assert!(held_countries_are_renewed(&game).is_empty());
     }
 
     #[test]

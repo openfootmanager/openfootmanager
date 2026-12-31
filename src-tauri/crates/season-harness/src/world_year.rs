@@ -1,10 +1,7 @@
 //! What each rollover does to the whole world, and what it finds unfinished (#1802).
 //!
-//! The rollover follows the season of the manager's country but does a year's work for everyone:
-//! every player develops and every club takes a youth intake. Two rollovers less than a year apart
-//! do that work twice. A league still in play at one rollover is not renewed until the next, and
-//! stands idle once it has ended. This log counts both, and lists each day the yearly work was done:
-//! at a rollover, or on its anniversary for a manager who has moved.
+//! Track repeated development, missed openers and the day of each yearly run.
+//! A move can put that run on its anniversary between two season ends.
 //!
 //! Measurement only.
 
@@ -290,13 +287,12 @@ fn days_past_the_anniversary(last: NaiveDate, on: NaiveDate) -> i64 {
 }
 
 /// The countries whose leagues have all ended and whose next opening day had gone by before
-/// `today`. None while the manager is in the country that decided the last yearly run, as in a
-/// career that never moves: there every country waits for the manager's season end.
+/// `today`. Only the country the manager follows waits for the screen.
 fn countries_past_their_opener(game: &Game, today: Day) -> Vec<String> {
     let deciding = season_tables(game)
         .first()
         .and_then(|table| table.country_id.as_deref());
-    if deciding.is_none() || deciding == game.world_year.decided_by.as_deref() {
+    if deciding.is_none() {
         return Vec::new();
     }
     domestic_tables_by_country(game)
@@ -742,10 +738,9 @@ mod tests {
     /// Given a manager in England on 18 April, Brazil's league, which ended in November and opens in
     ///       January, and Portugal's, which ended in March and opens in August
     /// When the last yearly run was decided by Brazil, and when it was decided by England
-    /// Then only Brazil has missed its start in the first career, and none in the second, where
-    ///      every country waits for England's season end.
+    /// Then Brazil alone has missed its start in both careers.
     #[test]
-    fn a_country_idle_past_its_opening_day_is_found_after_a_move() {
+    fn a_country_idle_past_its_opening_day_is_found_even_when_the_manager_stays() {
         let mut brazil = table("bra", "BR", &["2026-04-01", "2026-11-30"]);
         (brazil.season_start_month, brazil.season_start_day) = (1, 28);
         let mut game = game_with(
@@ -767,7 +762,10 @@ mod tests {
             missed_after_a_run_in("BR"),
             ["BR ended on 2026-11-30 and did not open on 2027-01-28"]
         );
-        assert!(missed_after_a_run_in("ENG").is_empty());
+        assert_eq!(
+            missed_after_a_run_in("ENG"),
+            ["BR ended on 2026-11-30 and did not open on 2027-01-28"]
+        );
     }
 
     /// Given two players
