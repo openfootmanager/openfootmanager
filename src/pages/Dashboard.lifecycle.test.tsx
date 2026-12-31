@@ -359,6 +359,36 @@ function criticalFinances() {
 
 const crisis = { name: /^Finances critical/ };
 
+/** Given a crisis, when another career takes over the same club, then it starts without that alert. */
+it("hides the old career's finance warning while the same club awaits its verdict", async () => {
+  answers.get_finance_snapshot = criticalFinances;
+  await openDashboard();
+  expect(screen.getByRole("button", crisis)).toBeVisible();
+
+  const next = pending<ReturnType<typeof criticalFinances>>();
+  answers.get_finance_snapshot = () => next.promise;
+  game = { ...game, career_token: 18 };
+  await refresh();
+  expect(useGameStore.getState().gameState?.career_token).toBe(18);
+  expect(screen.queryByRole("button", crisis)).toBeNull();
+  await act(async () => next.resolve(criticalFinances()));
+  expect(screen.getByRole("button", crisis)).toBeVisible();
+});
+
+/** Given a crisis, when the same career refreshes, then the warning stays until the new verdict. */
+it("keeps the finance warning during an ordinary refresh", async () => {
+  answers.get_finance_snapshot = criticalFinances;
+  await openDashboard();
+  expect(screen.getByRole("button", crisis)).toBeVisible();
+  const next = pending<{ snapshot: ReturnType<typeof createBackendFinanceSnapshot> }>();
+  answers.get_finance_snapshot = () => next.promise;
+  game = { ...game, revision: 1 };
+  await refresh();
+  expect(screen.getByRole("button", crisis)).toBeVisible();
+  await act(async () => next.resolve({ snapshot: createBackendFinanceSnapshot() }));
+  expect(screen.queryByRole("button", crisis)).toBeNull();
+});
+
 /**
  * Given an outstanding verdict, when the page closes and opens, then only the new request counts.
  * Activity tears down effects but keeps state, so React cannot hide a late write by discarding it.
