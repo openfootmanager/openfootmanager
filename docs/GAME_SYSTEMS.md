@@ -750,6 +750,23 @@ feeders have finished. Otherwise it draws four weeks before opening. When a feed
 restarted, its last finished table and cup winner still decide places. A club drawn into
 one cup keeps that place when another cup sharing its berths draws later.
 
+### World Cup
+
+The draw uses the year the next league season opens. A December finish in Brazil
+can therefore draw the following June's World Cup. A manager out of work follows
+the same league as on the season screen. The first match is on 1 June or two days
+after the draw, whichever comes later.
+
+A move can skip both Brazil's December screen and England's spring screen. In that
+case the old country's season end or the yearly run can draw the coming summer's
+finals. The yearly work keeps its own date. A tournament already on the calendar
+keeps its draw. After the final, the champion's record prevents a second draw.
+
+Before the draw, the game plays any remaining qualifiers and playoffs to decide
+the field. A career without a qualifying campaign uses squad strength and regional
+places. Club fixtures move clear of the whole tournament, including
+the knockout rounds that have yet to be drawn.
+
 ## Player development and retirement
 
 The yearly work applies one year of development. When it comes with a season's end, that first
