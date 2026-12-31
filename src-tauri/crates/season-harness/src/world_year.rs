@@ -68,7 +68,9 @@ pub struct YearlyRun {
     pub on: NaiveDate,
     pub days_since_last: Option<i64>,
     pub at_a_rollover: bool,
-    pub work: YearlyWork,
+    /// `None` when nobody looked at the world the evening before, as less than a year after the
+    /// last run. What it did is then missing from the early counts of later runs too.
+    pub work: Option<YearlyWork>,
 }
 
 /// The yearly work seen between two looks at the world. On a day of its own the day's training is
@@ -114,10 +116,14 @@ impl fmt::Display for YearlyRun {
         let since = self
             .days_since_last
             .map_or("-".to_string(), |days| days.to_string());
+        let work = self
+            .work
+            .as_ref()
+            .map_or("work=unknown".to_string(), |work| work.to_string());
         write!(
             f,
-            "on={} days_since_last={since} at_a_rollover={} {}",
-            self.on, self.at_a_rollover, self.work
+            "on={} days_since_last={since} at_a_rollover={} {work}",
+            self.on, self.at_a_rollover
         )
     }
 }
@@ -379,12 +385,16 @@ impl WorldYearLog {
         }
     }
 
+    /// The game's record of the last run, when it is not the last one noted.
+    fn run_to_note(&self, game: &Game) -> Option<NaiveDate> {
+        let noted = self.yearly_runs.last().map(|run| run.on);
+        last_run(game).filter(|on| noted != Some(*on))
+    }
+
     /// Notes a run if the game's record of the last one has moved on.
-    fn note_yearly_run(&mut self, game: &Game, at_a_rollover: bool, work: YearlyWork) {
-        let previous = self.yearly_runs.last().map(|run| run.on);
-        if let Some(on) = last_run(game)
-            && previous != Some(on)
-        {
+    fn note_yearly_run(&mut self, game: &Game, at_a_rollover: bool, work: Option<YearlyWork>) {
+        if let Some(on) = self.run_to_note(game) {
+            let previous = self.yearly_runs.last().map(|run| run.on);
             self.yearly_runs.push(YearlyRun {
                 on,
                 days_since_last: previous.map(|previous| (on - previous).num_days()),
@@ -394,18 +404,16 @@ impl WorldYearLog {
         }
     }
 
-    /// Tells a run on a day of its own from the players of the evening before.
+    /// Notes a run on a day of its own, with what it did when the players of the evening before are
+    /// known.
     fn watch_for_an_anniversary(&mut self, game: &Game) {
-        let last = last_run(game);
-        if let Some(before) = self.before_the_day.take()
-            && let Some(on) = last
-            && self.yearly_runs.last().map(|run| run.on) != Some(on)
-        {
-            let work = self.work_since(&before, game, on);
+        let before = self.before_the_day.take();
+        if let Some(on) = self.run_to_note(game) {
+            let work = before.map(|before| self.work_since(&before, game, on));
             self.note_yearly_run(game, false, work);
         }
         // The clock is on the next day by now, so this is how far apart a run then would be.
-        let since = last.unwrap_or_else(|| game.clock.start_date.date_naive());
+        let since = last_run(game).unwrap_or_else(|| game.clock.start_date.date_naive());
         let next = game.clock.current_date.date_naive();
         if (next - since).num_days() >= YEAR_DAYS {
             self.before_the_day = Some(players_now(game));
@@ -500,7 +508,7 @@ impl SeasonObserver for WorldYearLog {
         let today = game.clock.current_date.date_naive();
         let work = self.work_since(&before.players, game, today);
         self.before_the_day = None;
-        self.note_yearly_run(game, true, work.clone());
+        self.note_yearly_run(game, true, Some(work.clone()));
         let days_since_last = self
             .rollovers
             .last()
@@ -665,7 +673,49 @@ mod tests {
         };
         assert!(first.at_a_rollover && !second.at_a_rollover);
         assert_eq!(second.days_since_last, Some(365));
-        assert_eq!((second.work.developed, second.work.developed_early), (1, 0));
+        let work = second.work.as_ref().expect("the evening before was seen");
+        assert_eq!((work.developed, work.developed_early), (1, 0));
+    }
+
+    /// Given a rollover that did the yearly work on 18 April 2027
+    /// When the work is done again on 18 February 2028, a day of its own, and at a rollover on
+    ///      18 April 2028
+    /// Then all three runs are logged, the one in between with its work unknown, and neither
+    ///      stretch between them passes for a year.
+    #[test]
+    fn a_yearly_run_ten_months_after_another_is_found_when_a_rollover_follows_it() {
+        let date = |day: &str| -> NaiveDate { day.parse().expect("a date") };
+        let mut game = game_with(vec![], vec![]);
+        let mut log = WorldYearLog::default();
+        roll_over(&mut log, &mut game, |game| {
+            game.last_season_rollover_on = Some(TODAY.to_string());
+        });
+        // The evening before: the clock already shows the day the work is done on.
+        game.clock.advance_days(306);
+        assert_eq!(game.clock.today().to_iso(), "2028-02-18");
+        log.on_day_end(&game, 2, 306);
+
+        game.last_season_rollover_on = Some("2028-02-18".to_string());
+        game.clock.advance_days(1);
+        log.on_day_end(&game, 2, 307);
+        game.clock.advance_days(59);
+        roll_over(&mut log, &mut game, |game| {
+            game.last_season_rollover_on = Some("2028-04-18".to_string());
+        });
+
+        let known: Vec<bool> = log
+            .yearly_runs
+            .iter()
+            .map(|run| run.work.is_some())
+            .collect();
+        assert_eq!(known, [true, false, true]);
+        assert_eq!(
+            log.years_not_turned_once(date("2026-07-01"), date("2028-06-01")),
+            [
+                "from 2027-04-18 to 2028-02-18, -60 days past the anniversary",
+                "from 2028-02-18 to 2028-04-18, -306 days past the anniversary",
+            ]
+        );
     }
 
     /// A log of yearly runs on each of `days`.
@@ -678,7 +728,7 @@ mod tests {
                     on: date(day),
                     days_since_last: None,
                     at_a_rollover: true,
-                    work: YearlyWork::default(),
+                    work: None,
                 })
                 .collect(),
             ..WorldYearLog::default()
