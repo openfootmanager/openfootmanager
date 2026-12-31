@@ -67,6 +67,7 @@ pub(crate) mod tests {
     use crate::commands::game_json::active_game_json;
     use crate::commands::messages::tests::choice_message;
     use crate::commands::slices::get_board_expectation_internal;
+    use domain::board::BoardState;
     use domain::manager::Manager;
     use domain::stats::StatsState;
     use ofm_core::board_view::BoardExpectationView;
@@ -137,6 +138,13 @@ pub(crate) mod tests {
         game
     }
 
+    /// The board's own state, which the game's JSON leaves out, and how many writes the game has had.
+    fn board_and_revision(state: &StateManager) -> (BoardState, u64) {
+        state
+            .get_game(|game| (game.board.clone(), game.revision))
+            .expect("a game is loaded")
+    }
+
     fn state_of(game: Game) -> StateManager {
         let state = StateManager::new();
         state.set_game(game);
@@ -171,12 +179,14 @@ pub(crate) mod tests {
         let game = offered_a_job(game, &club);
         let (read, unread) = (state_of(game.clone()), state_of(game));
         let before = active_game_json(&read);
+        let board_before = board_and_revision(&read);
 
         let preview = get_job_board_preview_internal(&read, &club)
             .expect("a game is loaded")
             .expect("the club has a mandate");
 
         assert_eq!(active_game_json(&read), before);
+        assert_eq!(board_and_revision(&read), board_before);
         accept(&read, &club);
         accept(&unread, &club);
         assert_eq!(asked_now(&read), preview.expectation);
@@ -192,6 +202,7 @@ pub(crate) mod tests {
         let state = state_of(world_before_a_career());
         let club = state.get_game(|game| game.teams[0].id.clone()).unwrap();
         let before = active_game_json(&state);
+        let board_before = board_and_revision(&state);
 
         let preview = get_career_start_board_preview_internal(&state, &club)
             .expect("a game is loaded")
@@ -202,6 +213,7 @@ pub(crate) mod tests {
             Ok(Some(preview.clone()))
         );
         assert_eq!(active_game_json(&state), before);
+        assert_eq!(board_and_revision(&state), board_before);
         let saves = tempfile::tempdir().unwrap();
         let mut save_manager = db::save_manager::SaveManager::init(saves.path()).unwrap();
         crate::commands::game::select_team_internal(
