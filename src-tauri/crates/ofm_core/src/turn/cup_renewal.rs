@@ -355,10 +355,11 @@ mod tests {
         continental
     }
 
-    /// Two continental cups drawn on 4 and 23 August, `first` before the other. The top two of
-    /// England's finished table, eng-6 and eng-5, and its cup winner go to the Champions Cup, and
-    /// eng-4 and eng-3 to the Europa Cup. The cup is won by eng-4 between the two draws.
-    fn two_cups_drawn_around_a_cup_final(first: &str) -> Game {
+    /// Two continental cups, of which `first` was drawn on 4 August and the other opens on 20
+    /// September. The top two of England's finished table, eng-6 and eng-5, and its cup winner go to
+    /// the Champions Cup, and eng-4 and eng-3 to the Europa Cup. The cup was won by eng-4 on 12
+    /// August.
+    fn one_cup_drawn_before_a_cup_final(first: &str) -> Game {
         let opens = |id: &str| if id == first { 1 } else { 20 };
         let berth = |target: &str, rule: BerthRule| Berth {
             target: target.into(),
@@ -396,6 +397,12 @@ mod tests {
                 knockout_rounds: vec![],
                 fixtures: vec![],
             });
+        game
+    }
+
+    /// The same with the other cup drawn too, on 23 August.
+    fn two_cups_drawn_around_a_cup_final(first: &str) -> Game {
+        let mut game = one_cup_drawn_before_a_cup_final(first);
         assert_eq!(renew_finished_cups(&mut game, "2034-08-23"), 1);
         game
     }
@@ -436,6 +443,30 @@ mod tests {
     #[test]
     fn a_club_drawn_into_one_continental_cup_is_not_drawn_into_another() {
         let game = two_cups_drawn_around_a_cup_final("europa");
+
+        assert_eq!(sorted_field(&game, "europa"), ["eng-3", "eng-4"]);
+        assert_eq!(sorted_field(&game, "champions"), ["eng-5", "eng-6"]);
+    }
+
+    /// Given a club that wins its national cup after it is drawn into a Europa Cup of two clubs, and
+    ///       the Europa Cup's only match played on 1 September
+    /// When the Champions Cup of that season is drawn on 4 October
+    /// Then the club is not in it: it has played its continental season.
+    #[test]
+    fn a_club_is_not_drawn_into_a_second_continental_cup_when_its_first_is_over() {
+        let mut game = one_cup_drawn_before_a_cup_final("europa");
+        for cup in &mut game.competitions {
+            match cup.id.as_str() {
+                "champions" => (cup.season_start_month, cup.season_start_day) = (11, 1),
+                "europa" => cup.fixtures[0].status = FixtureStatus::Completed,
+                _ => {}
+            }
+        }
+        assert!(is_cup_edition_finished(
+            game.competition_by_id("europa").unwrap()
+        ));
+
+        assert_eq!(renew_finished_cups(&mut game, "2034-10-04"), 1);
 
         assert_eq!(sorted_field(&game, "europa"), ["eng-3", "eng-4"]);
         assert_eq!(sorted_field(&game, "champions"), ["eng-5", "eng-6"]);

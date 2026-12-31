@@ -19,8 +19,8 @@ use domain::league::{
 const CONTINENTAL_LEAGUE_SLOTS: usize = 4;
 
 /// Which tables and brackets award the places.
-#[derive(Debug, Clone, Copy)]
-enum Results {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Results {
     /// The live ones: a season end has just finished them.
     SeasonEnding,
     /// Each competition's last finished ones, on a day when some are in the middle of a season.
@@ -174,7 +174,7 @@ fn inferred_field(game: &Game, competition: &League, results: Results) -> Vec<St
         }
     }
 
-    seed_cap_and_fill(game, competition, qualified, seen)
+    seed_cap_and_fill(game, competition, qualified, seen, results)
 }
 
 /// Whether any competition awards a berth into `target_id` — i.e. continental
@@ -287,7 +287,7 @@ pub fn berth_qualified_entrants(game: &Game, target: &League) -> Vec<String> {
             }
         }
     }
-    seed_cap_and_fill(game, target, qualified, seen)
+    seed_cap_and_fill(game, target, qualified, seen, Results::SeasonEnding)
 }
 
 pub(super) struct BerthFieldOptions<'a, S, E> {
@@ -296,7 +296,7 @@ pub(super) struct BerthFieldOptions<'a, S, E> {
     /// Which of a source's berths award places on this path.
     pub(super) berth_eligible: E,
     /// Seed by reputation, cap to the field size, and top up a thin field.
-    pub(super) fill_from: Option<&'a Game>,
+    pub(super) fill_from: Option<(&'a Game, Results)>,
     /// Whether a berth's `fallbackTo` also offers the club a place. Continental
     /// qualification cascades this way; domestic promotion does not, because a
     /// club that misses its target simply stays in its own league.
@@ -379,8 +379,9 @@ where
     let mut fields = HashMap::new();
     for target in &targets {
         let qualified = raw.remove(&target.id).unwrap_or_default();
-        let field = if let Some(game) = options.fill_from {
-            seed_cap_and_fill(game, target, qualified, best.keys().cloned().collect())
+        let field = if let Some((game, results)) = options.fill_from {
+            let seen = best.keys().cloned().collect();
+            seed_cap_and_fill(game, target, qualified, seen, results)
         } else {
             qualified
         };
@@ -410,7 +411,7 @@ pub fn resolve_continental_fields(game: &Game) -> std::collections::HashMap<Stri
 /// The next field of `cup` from the berths into it, or `None` when it has none.
 fn berth_field(game: &Game, cup: &League, results: Results) -> Option<Vec<String>> {
     let takes_clubs = |target: &League| {
-        target.scope == CompetitionScope::Continental && !is_drawn_ahead_of(target, cup)
+        target.scope == CompetitionScope::Continental && !is_drawn_ahead_of(target, cup, results)
     };
     resolve_berth_fields(
         &game.competitions,
@@ -418,7 +419,7 @@ fn berth_field(game: &Game, cup: &League, results: Results) -> Option<Vec<String
         BerthFieldOptions {
             scope_match: takes_clubs,
             berth_eligible: |_: &League, _: &Berth| true,
-            fill_from: Some(game),
+            fill_from: Some((game, results)),
             follow_fallback: true,
         },
         |_, source, rule| evaluate_berth_rule(game, source, rule, results),
@@ -427,25 +428,34 @@ fn berth_field(game: &Game, cup: &League, results: Results) -> Option<Vec<String
 }
 
 /// Whether `other` has already been drawn for the season `cup` is about to be drawn for. The day
-/// loop draws each cup four weeks before it opens, so two that share berths can be drawn apart.
-fn is_drawn_ahead_of(other: &League, cup: &League) -> bool {
-    other.season > cup.season
-        && other
+/// loop draws each cup four weeks before it opens, so two that share berths can be drawn apart, and
+/// the first can be over by then. A season end draws every finished cup again, and one that opens in
+/// January carries a later season than one that opened in August: there only a cup still being
+/// played is ahead.
+fn is_drawn_ahead_of(other: &League, cup: &League, results: Results) -> bool {
+    let is_over = || {
+        other
             .fixtures
             .iter()
-            .any(|fixture| fixture.status == FixtureStatus::Scheduled)
+            .all(|fixture| fixture.status != FixtureStatus::Scheduled)
+    };
+    other.season > cup.season && (results == Results::LastFinished || !is_over())
 }
 
 /// The clubs that already have a place in another continental cup drawn from the same berths. They
 /// keep it: a result since then does not move them, or they would be in two.
-fn clubs_drawn_ahead_of<'a>(game: &'a Game, cup: &League) -> std::collections::HashSet<&'a str> {
+fn clubs_drawn_ahead_of<'a>(
+    game: &'a Game,
+    cup: &League,
+    results: Results,
+) -> std::collections::HashSet<&'a str> {
     if !competition_has_incoming_berths(game, &cup.id) {
         return std::collections::HashSet::new();
     }
     game.competitions
         .iter()
         .filter(|other| other.scope == CompetitionScope::Continental)
-        .filter(|other| is_drawn_ahead_of(other, cup))
+        .filter(|other| is_drawn_ahead_of(other, cup, results))
         .filter(|other| competition_has_incoming_berths(game, &other.id))
         .flat_map(|other| &other.participant_ids)
         .map(String::as_str)
@@ -459,10 +469,11 @@ fn seed_cap_and_fill(
     competition: &League,
     mut qualified: Vec<String>,
     seen: std::collections::HashSet<String>,
+    results: Results,
 ) -> Vec<String> {
     let field_size = competition.participant_ids.len().max(4);
     let feeder_regions = feeder_regions(game, competition);
-    let drawn_elsewhere = clubs_drawn_ahead_of(game, competition);
+    let drawn_elsewhere = clubs_drawn_ahead_of(game, competition, results);
     qualified.retain(|club| !drawn_elsewhere.contains(club.as_str()));
 
     let reputation = |id: &str| {
