@@ -322,13 +322,22 @@ fn rows_of_the_last_rollover(game: &Game) -> Option<EarlierRows> {
     })
 }
 
-/// The day an older save's first run counts from, when it is not the career's first day. No first
-/// season lasts two years, so a clock that began longer ago is that of the career its world was
-/// exported from (see [`open_world_year`]).
+/// The day an older save's first run counts from, when it is not the career's first day: its clock
+/// is then that of the career its world was exported from (see [`open_world_year`]). A career pays
+/// its gates from the day it opened, which tells the two apart. A save without that day is told by
+/// its age: no first season lasts two years.
 fn first_year_in_an_exported_world(game: &Game) -> Option<Day> {
     let first_day = first_day(game);
-    let counts_from = latest_return_of(first_day, game.clock.today())?;
-    (counts_from.days_since(first_day) >= 2 * DAYS_IN_A_YEAR).then_some(counts_from)
+    let opened_on = game
+        .gate_settled_from
+        .as_deref()
+        .and_then(Day::parse_lenient);
+    let counts_from = latest_return_of(first_day, opened_on.unwrap_or(game.clock.today()))?;
+    let is_exported = match opened_on {
+        Some(_) => counts_from > first_day,
+        None => counts_from.days_since(first_day) >= 2 * DAYS_IN_A_YEAR,
+    };
+    is_exported.then_some(counts_from)
 }
 
 /// Works the record out for a save from before it was kept, from what the save does hold. The same
@@ -374,11 +383,15 @@ pub fn backfill_world_year(game: &mut Game) {
 fn club_held_before<'a>(game: &'a Game, day: Option<&str>) -> Option<&'a str> {
     let spells = &game.manager.career_history;
     let first = || spells.iter().min_by(|a, b| a.start_date.cmp(&b.start_date));
-    // A club taken on the day itself was taken after the season ended.
+    // A club taken on the day itself was taken after the season ended, unless that season end has
+    // already given the spell its league finish.
     let held = day.and_then(|day| {
         spells
             .iter()
-            .filter(|spell| spell.start_date.as_str() < day)
+            .filter(|spell| {
+                let began_on = spell.start_date.as_str();
+                began_on < day || (began_on == day && spell.best_league_position.is_some())
+            })
             .max_by(|a, b| a.start_date.cmp(&b.start_date))
     });
     held.or_else(first)

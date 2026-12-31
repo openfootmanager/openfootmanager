@@ -218,6 +218,44 @@ fn an_old_save_made_after_a_move_knows_the_country_it_came_from() {
     assert_eq!(year.season, Some(2026));
 }
 
+/// Given an old save whose manager moved to Brazil on the day of the last season end
+/// When it is loaded
+/// Then Brazil decided it when the new club was given a finish that day, as only a season end after
+///      the move does, and England when it was not.
+#[test]
+fn an_old_save_with_a_move_on_the_season_ends_day_knows_which_came_first() {
+    for (finish_at_the_new_club, decided_by) in [(Some(3), "BR"), (None, "ENG")] {
+        let mut game = career(BRAZILIAN_CLUB);
+        end_the_english_season(&mut game);
+        let [english, brazilian] = game.manager.career_history.as_mut_slice() else {
+            panic!("two spells");
+        };
+        english.end_date = Some("2027-04-18".into());
+        brazilian.start_date = "2027-04-18".into();
+        brazilian.best_league_position = finish_at_the_new_club;
+
+        let year = loaded_from_an_old_save(&game).world_year;
+
+        assert_eq!(year.decided_by.as_deref(), Some(decided_by));
+    }
+}
+
+/// Given an old save in its first season, 17 months after the clock's first day
+/// When it is loaded, opened on that day, or a year later in a world exported from another career
+/// Then only the second counts its first twelve months from the last 1 July before it opened.
+#[test]
+fn an_old_save_of_a_world_exported_in_its_second_year_counts_from_its_own_opening() {
+    for (opened_on, counts_from) in [("2026-07-01", None), ("2027-11-20", Some("2027-07-01"))] {
+        let mut game = career(BRAZILIAN_CLUB);
+        game.gate_settled_from = Some(opened_on.into());
+        game.clock.current_date = Utc.with_ymd_and_hms(2027, 12, 1, 12, 0, 0).unwrap();
+
+        let year = loaded_from_an_old_save(&game).world_year;
+
+        assert_eq!(year.counts_from.as_deref(), counts_from, "{opened_on}");
+    }
+}
+
 /// Given an old save in which the Brazilian season end has already run the yearly work again
 /// When it is loaded
 /// Then it goes on from that run, and the rows it wrote are told apart by the day they began.
