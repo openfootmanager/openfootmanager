@@ -1,5 +1,8 @@
-use crate::generator::definitions::{NamePool, NamesDefinition};
+use std::collections::HashSet;
+
+use crate::generator::definitions::{NamePool, NamesDefinition, default_names_definition};
 use crate::nations;
+use domain::player::Player;
 use rand::{Rng, RngExt};
 
 /// Pick a nationality: 60% the club's own country, 40% from the wider draw.
@@ -72,24 +75,55 @@ pub(in crate::generator) fn pick_name_from_def(
     names_def: &NamesDefinition,
     rng: &mut impl Rng,
 ) -> (String, String) {
-    let candidate_codes = match nationality {
-        "ENG" | "SCO" | "WAL" | "NIR" => vec![nationality, "GB"],
-        _ => vec![nationality],
-    };
-
-    for candidate in candidate_codes {
-        if let Some(pool) = names_def.pools.get(candidate)
-            && pool.is_usable()
-        {
-            let first = pool.first_names[rng.random_range(0..pool.first_names.len())].clone();
-            let last = pool.last_names[rng.random_range(0..pool.last_names.len())].clone();
-            return (first, last);
-        }
-    }
-
-    match fallback_pool(nationality, names_def, rng) {
+    let british = matches!(nationality, "ENG" | "SCO" | "WAL" | "NIR").then_some("GB");
+    let own = [Some(nationality), british, lender(nationality)]
+        .into_iter()
+        .flatten()
+        .filter_map(|code| names_def.pools.get(code))
+        .find(|pool| pool.is_usable());
+    match own.or_else(|| fallback_pool(nationality, names_def, rng)) {
         Some(pool) => draw_name(pool, rng),
         None => ("Player".to_string(), "Unknown".to_string()),
+    }
+}
+
+/// How often a man is given another name because a team-mate has his surname. Not without end: in
+/// Korea one in five is called Kim, and a small pool may have nothing else to give.
+const RENAMES: usize = 12;
+
+/// Gives a generated player another name while somebody in `surnames` has his, then adds his to them.
+/// Never to be called on a player an author has named.
+pub(in crate::generator) fn tell_apart(
+    player: &mut Player,
+    surnames: &mut HashSet<String>,
+    names_def: &NamesDefinition,
+    rng: &mut impl Rng,
+) {
+    for _ in 0..RENAMES {
+        if !surnames.contains(&player.match_name) {
+            break;
+        }
+        let (first, last) = pick_name_from_def(&player.nationality, names_def, rng);
+        player.full_name = format!("{first} {last}");
+        player.match_name = last;
+    }
+    surnames.insert(player.match_name.clone());
+}
+
+/// [`tell_apart`] for youngsters a career brings to a club: from its players, and from each other.
+pub(crate) fn tell_apart_from_team_mates<'a>(
+    youngsters: impl Iterator<Item = &'a mut Player>,
+    team_id: &str,
+    players: &[Player],
+    rng: &mut impl Rng,
+) {
+    let mut surnames = players
+        .iter()
+        .filter(|player| player.team_id.as_deref() == Some(team_id))
+        .map(|player| player.match_name.clone())
+        .collect();
+    for youngster in youngsters {
+        tell_apart(youngster, &mut surnames, default_names_definition(), rng);
     }
 }
 
@@ -100,8 +134,54 @@ fn draw_name(pool: &NamePool, rng: &mut impl Rng) -> (String, String) {
     (first, last)
 }
 
-/// The pool to borrow from when a nationality has none of its own — the common
-/// case, since only 17 pools ship against ~210 selectable nations.
+/// The nation whose names a nation without a pool of its own uses: the nearest by language, or by
+/// the names its players bear. Some are only the least wrong of the pools there are (an Indian with
+/// an English name), and a package that ships the pool itself is not affected.
+fn lender(nationality: &str) -> Option<&'static str> {
+    Some(match nationality {
+        "AT" | "CH" | "LI" | "LU" => "DE",
+        "BA" | "SI" => "HR",
+        "ME" | "MK" => "RS",
+        "BY" | "BG" | "GE" | "AM" | "KZ" | "UZ" | "TJ" | "KG" | "TM" => "RU",
+        "AL" | "XK" | "AZ" => "TR",
+        "SK" => "CZ",
+        "FI" | "EE" => "SE",
+        "IS" | "FO" => "NO",
+        "LT" | "LV" => "PL",
+        "MD" => "RO",
+        "CY" => "GR",
+        "MT" | "SM" => "IT",
+        "AD" | "GI" | "PH" => "ES",
+        "IL" | "CA" | "GU" => "US",
+        "PY" => "AR",
+        "BO" => "PE",
+        "GT" | "HN" | "SV" | "NI" => "MX",
+        "CR" | "PA" => "CO",
+        "CU" | "DO" | "PR" => "VE",
+        "HT" | "MG" | "MU" | "SC" | "NC" | "PF" => "FR",
+        "JM" | "TT" | "BB" | "AG" | "GD" | "KN" | "LC" | "VC" | "DM" | "BS" | "BM" | "KY"
+        | "MS" | "VG" | "VI" | "TC" | "AI" | "BZ" | "GY" | "AU" | "NZ" | "PG" | "FJ" | "SB"
+        | "CK" | "AS" | "WS" | "TO" | "VU" | "IN" | "NP" | "LK" | "BT" => "ENG",
+        "CW" | "AW" | "SR" => "NL",
+        "DZ" | "TN" | "LY" => "MA",
+        "SD" | "ET" | "ER" | "DJ" | "SO" | "KM" | "IQ" | "JO" | "LB" | "PS" | "SY" | "PK"
+        | "BD" | "MV" => "EG",
+        "MR" | "GM" | "GN" | "ML" => "SN",
+        "BF" | "BJ" | "TG" | "NE" => "CI",
+        "GA" | "CG" | "CD" | "CF" | "TD" | "GQ" | "RW" | "BI" => "CM",
+        "AO" | "CV" | "GW" | "MZ" | "ST" | "TL" => "PT",
+        "SL" | "LR" | "KE" | "UG" | "TZ" | "ZM" | "ZW" | "MW" | "BW" | "LS" | "SZ" | "NA"
+        | "ZA" | "SS" => "GH",
+        "QA" | "AE" | "BH" | "KW" | "OM" | "YE" | "ID" | "MY" | "BN" => "SA",
+        "AF" => "IR",
+        "TW" | "HK" | "MO" | "SG" | "VN" | "TH" | "LA" | "KH" | "MM" | "MN" => "CN",
+        "KP" => "KR",
+        _ => return None,
+    })
+}
+
+/// The pool to borrow from when neither a nationality nor its [`lender`] has one, as in a package
+/// or an override with pools of its own.
 ///
 /// Prefers a pool from the same confederation, then any usable pool. This used to
 /// take `pools.keys().min()`, the lexicographically smallest key, which for the
@@ -372,6 +452,7 @@ pub(super) fn authored_match_name(
 mod tests {
     use super::super::fixtures::generate_from_json;
     use super::*;
+    use crate::seed::rng_from_u64;
 
     fn authored_names(value: serde_json::Value) -> (String, String) {
         let mut def = serde_json::json!({
@@ -721,5 +802,146 @@ mod tests {
             nationality_distribution(),
             "and must agree with the memoised pool"
         );
+    }
+
+    /// Given every nation a player can come from
+    /// When his name pool is looked for among the ones the game ships
+    /// Then it is his nation's own or that of the nation it borrows from, never a random one.
+    #[test]
+    fn every_nation_has_names_of_its_own_or_a_nation_to_borrow_them_from() {
+        let pools = &default_names_definition().pools;
+        for nation in nations::all_nations() {
+            let lender = lender(nation.code).unwrap_or(nation.code);
+            assert!(pools.contains_key(lender), "{}: {lender}", nation.name);
+        }
+    }
+
+    /// Given the names the game ships
+    /// When three hundred Italians are named
+    /// Then they are hardly ever called the same, and Rossi comes up more than a rare surname.
+    #[test]
+    fn common_names_come_up_more_often_and_few_are_repeated_in_full() {
+        let names = default_names_definition();
+        let mut rng = rng_from_u64(7);
+        let drawn: Vec<_> = (0..300)
+            .map(|_| pick_name_from_def("IT", names, &mut rng))
+            .collect();
+        let different: HashSet<_> = drawn.iter().collect();
+        assert!(different.len() > 280, "{} different", different.len());
+
+        let surnames = &names.pools["IT"].last_names;
+        let times = |name: &str| surnames.iter().filter(|one| *one == name).count();
+        assert!(times("Rossi") > 3 * times("Maldini"));
+        assert!(times("Maldini") > 0);
+    }
+
+    /// Given a club with a Ricci among its players, and another club with a Rossi
+    /// When three youngsters called Ricci join the first
+    /// Then every one of them is given a surname nobody in the club has.
+    #[test]
+    fn youngsters_do_not_share_a_surname_with_their_team_mates() {
+        let mut rng = rng_from_u64(11);
+        let mut man = |team: &str, surname: &str| {
+            let mut player =
+                crate::generator::generate_national_team_player("IT", 5, 2026, &mut rng);
+            player.team_id = Some(team.into());
+            player.match_name = surname.into();
+            player
+        };
+        let players = [man("bari", "Ricci"), man("parma", "Rossi")];
+        let mut youngsters = [(); 3].map(|_| man("bari", "Ricci"));
+        tell_apart_from_team_mates(
+            youngsters.iter_mut(),
+            "bari",
+            &players,
+            &mut rng_from_u64(1),
+        );
+        let mut surnames: HashSet<&str> = youngsters.iter().map(|one| &*one.match_name).collect();
+        assert_eq!(surnames.len(), 3);
+        assert!(surnames.insert("Ricci"));
+    }
+
+    /// Given a new world
+    /// When every club has its players
+    /// Then in none of them two men share a surname.
+    #[test]
+    fn a_new_world_has_no_club_with_a_surname_twice() {
+        let (_, players, _) = crate::generator::generate_world_with_rng(
+            rng_from_u64(597),
+            &crate::generator::WorldGenConfig::compact(),
+            &crate::generator::DefinitionSources::embedded_only(),
+        );
+        let mut seen = HashSet::new();
+        let twice: Vec<_> = players
+            .iter()
+            .filter(|player| player.team_id.is_some())
+            .filter(|player| !seen.insert((&player.team_id, &player.match_name)))
+            .map(|player| &player.full_name)
+            .collect();
+        assert!(seen.len() > 300);
+        assert!(twice.is_empty(), "{twice:?}");
+    }
+
+    /// Given a pool of three surnames and a squad of four
+    /// When they are told apart
+    /// Then the first three have one each, and the fourth keeps a name although it is taken.
+    #[test]
+    fn a_surname_is_repeated_only_when_there_is_no_other_left() {
+        let pool = NamePool {
+            first_names: vec!["Marco".into()],
+            last_names: vec!["Ricci".into(), "Rossi".into(), "Bianchi".into()],
+        };
+        let names = NamesDefinition {
+            version: 1,
+            description: String::new(),
+            pools: [("IT".to_string(), pool)].into(),
+        };
+        let mut rng = rng_from_u64(3);
+        let mut surnames = HashSet::new();
+        let squad: Vec<Player> = (0..4)
+            .map(|_| {
+                let mut player =
+                    crate::generator::generate_national_team_player("IT", 5, 2026, &mut rng);
+                player.match_name = "Ricci".into();
+                tell_apart(&mut player, &mut surnames, &names, &mut rng);
+                player
+            })
+            .collect();
+        assert_eq!(surnames.len(), 3);
+        for player in &squad[1..3] {
+            assert_eq!(player.full_name, format!("Marco {}", player.match_name));
+        }
+    }
+
+    /// Given a player's own names file with two surnames in all, far fewer than a squad
+    /// When a world is created with it
+    /// Then every club still has its whole squad, named from those two and repeating them.
+    #[test]
+    fn a_world_named_from_two_surnames_is_still_a_whole_world() {
+        let dir = std::env::temp_dir().join(format!("ofm-two-surnames-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("default_names.json"),
+            r#"{"pools":{"IT":{"first_names":["Marco"],"last_names":["Ricci","Rossi"]}}}"#,
+        )
+        .unwrap();
+        let config = crate::generator::WorldGenConfig::compact();
+
+        let (teams, players, _) = crate::generator::generate_world_with_rng(
+            rng_from_u64(597),
+            &config,
+            &crate::generator::DefinitionSources::searching([dir.clone()]),
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+
+        assert!(!teams.is_empty());
+        for team in &teams {
+            let squad = players
+                .iter()
+                .filter(|player| player.team_id.as_ref() == Some(&team.id));
+            assert_eq!(squad.count(), crate::generator::GENERATED_CLUB_PLAYERS);
+        }
+        let surnames: HashSet<&str> = players.iter().map(|one| &*one.match_name).collect();
+        assert_eq!(surnames, HashSet::from(["Ricci", "Rossi"]));
     }
 }

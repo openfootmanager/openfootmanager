@@ -23,6 +23,7 @@ pub use competition_def::*;
 pub use definitions::*;
 pub use file_format::{load_definition_file, parse_definition_str};
 pub use generation::ability::ReputationScale;
+pub(crate) use generation::names::tell_apart_from_team_mates;
 pub use package::{
     ConfederationDef, ConflictSeverity, CountryDef, MAX_ARCHIVE_BYTES, PackageError, PackageInfo,
     PackageLock, PlayerCareerEntryDef, PlayerDef, RESERVED_PACKAGE_ID, StackConflict, StaffDef,
@@ -316,7 +317,7 @@ pub fn generate_national_team_player(
         &nationality,
         opening_year,
         PlayerRoll::for_national_pool(),
-        &names_def,
+        names_def,
         rng,
     );
     let mut agent = as_free_agent(player);
@@ -392,7 +393,7 @@ pub(crate) fn team_local_nationality(team: &Team) -> &str {
     }
 }
 
-fn create_staff_generator_context() -> (definitions::NamesDefinition, Vec<String>) {
+fn create_staff_generator_context() -> (&'static definitions::NamesDefinition, Vec<String>) {
     let names_def = default_names_definition();
     (
         names_def,
@@ -424,7 +425,7 @@ fn generate_missing_team_staff(
                 role.clone(),
                 &nationality,
                 opening_year,
-                &names_def,
+                names_def,
                 rng,
                 team.reputation,
             ));
@@ -454,7 +455,7 @@ pub(crate) fn generated_manager_for(
     manager_id: &str,
     opening_year: u32,
 ) -> domain::manager::Manager {
-    static CONTEXT: std::sync::OnceLock<(definitions::NamesDefinition, Vec<String>)> =
+    static CONTEXT: std::sync::OnceLock<(&'static definitions::NamesDefinition, Vec<String>)> =
         std::sync::OnceLock::new();
     let (names_def, country_codes) = CONTEXT.get_or_init(create_staff_generator_context);
 
@@ -623,7 +624,7 @@ pub fn replenish_manager_market(game: &mut crate::game::Game) {
             };
             let mgr = generation::staff::generate_random_unemployed_manager(
                 &nationality,
-                &names_def,
+                names_def,
                 market_year,
                 &mut rng,
             );
@@ -837,6 +838,7 @@ fn build_club_with_identity(
     let team_id = team.id.clone();
 
     let mut team_players = Vec::with_capacity(GENERATED_CLUB_PLAYERS);
+    let mut surnames = HashSet::new();
     for slot in 0..SQUAD_SLOTS {
         let nationality = pick_nationality_from_def(&tdef.country, country_codes, rng);
         let mut player = generate_random_player_from_def(
@@ -848,6 +850,7 @@ fn build_club_with_identity(
             names_def,
             rng,
         );
+        generation::names::tell_apart(&mut player, &mut surnames, names_def, rng);
         if rng.random_range(0..100) < 12 {
             player.transfer_listed = true;
         } else if rng.random_range(0..100) < 8 {
@@ -886,6 +889,7 @@ fn build_club_with_identity(
         names_def,
         rng,
     );
+    generation::names::tell_apart(&mut academy_keeper, &mut surnames, names_def, rng);
     academy_keeper.squad_role = domain::player::SquadRole::Youth;
     academy_keeper.jersey_number = crate::roster::jersey_among(
         team_players
@@ -2013,7 +2017,7 @@ mod tests {
             &ClubStandards::undivided(&reputation_scale_of(std::slice::from_ref(&tdef))),
             country_codes,
             opening_year,
-            &names_def,
+            names_def,
             &mut rng,
         );
         players
@@ -2036,7 +2040,7 @@ mod tests {
             },
             generation::names::nationality_distribution(),
             TEST_OPENING_YEAR,
-            &default_names_definition(),
+            default_names_definition(),
             &mut StdRng::seed_from_u64(42),
         );
         players
@@ -2198,7 +2202,7 @@ mod tests {
             &ClubStandards::undivided(&reputations),
             country_codes,
             TEST_OPENING_YEAR,
-            &names_def,
+            names_def,
             &mut generated_rng,
         );
         let generated_forwards: Vec<u8> = generated
@@ -2491,7 +2495,7 @@ mod tests {
                 &ClubStandards::undivided(&reputation_scale_of(std::slice::from_ref(&tdef))),
                 country_codes,
                 opening_year,
-                &names_def,
+                names_def,
                 &mut rng,
             );
 
@@ -2916,74 +2920,41 @@ mod tests {
         let mut rng = crate::seed::rng_from_u64(597);
         let names_def = default_names_definition();
         // Known nationality (ISO alpha-2)
-        let (first, last) = pick_name_from_def("ES", &names_def, &mut rng);
+        let (first, last) = pick_name_from_def("ES", names_def, &mut rng);
         assert!(!first.is_empty());
         assert!(!last.is_empty());
         // Football identity falls back to GB pool if a dedicated pool does not exist yet.
-        let (eng_first, eng_last) = pick_name_from_def("ENG", &names_def, &mut rng);
+        let (eng_first, eng_last) = pick_name_from_def("ENG", names_def, &mut rng);
         assert!(!eng_first.is_empty());
         assert!(!eng_last.is_empty());
         // Unknown code falls back to any pool
-        let (first2, last2) = pick_name_from_def("ZZ", &names_def, &mut rng);
+        let (first2, last2) = pick_name_from_def("ZZ", names_def, &mut rng);
         assert!(!first2.is_empty());
         assert!(!last2.is_empty());
     }
 
-    /// The fallback used to take `pools.keys().min()` — the lexicographically
-    /// smallest key, which with the shipped pools is always `AR`. Every one of the
-    /// ~190 nationalities without a pool of its own was therefore given Argentine
-    /// names, deterministically.
-    #[test]
-    fn an_unpooled_nationality_is_not_pinned_to_one_pool() {
-        let names_def = default_names_definition();
-        // Only the AR-exclusive names, because half of AR's first names also
-        // appear in European pools (Federico, Lucas, Sergio …). Asserting "no
-        // Argentine name at all" would fail on those shared entries and prove
-        // nothing about which pool was chosen.
-        let others: std::collections::HashSet<&String> = names_def
-            .pools
-            .iter()
-            .filter(|(code, _)| *code != "AR")
-            .flat_map(|(_, pool)| pool.first_names.iter())
-            .collect();
-        let ar_only: std::collections::HashSet<&String> = names_def.pools["AR"]
-            .first_names
-            .iter()
-            .filter(|name| !others.contains(*name))
-            .collect();
-        assert!(!ar_only.is_empty(), "the AR pool must have exclusive names");
-        let mut rng = StdRng::seed_from_u64(5);
-
-        let drawn: Vec<String> = (0..64)
-            .map(|_| pick_name_from_def("PL", &names_def, &mut rng).0)
-            .collect();
-
-        assert!(
-            !drawn.iter().any(|name| ar_only.contains(name)),
-            "a Polish player drew an Argentine-only name: {drawn:?}"
-        );
-    }
-
-    /// The region preference has to be shown working on a nationality whose region
-    /// is *not* `europe`: `region_for_code` answers `europe` for anything it does
-    /// not recognise, so a European test case cannot tell a successful lookup
-    /// apart from everything falling to the default. Uruguay is South American and
-    /// unpooled, and `AR`/`BR` are the only South American pools shipped.
+    /// The region preference has to be shown working on a nationality whose region is *not*
+    /// `europe`: `region_for_code` answers `europe` for anything it does not recognise, so a
+    /// European test case cannot tell a successful lookup apart from everything falling to the
+    /// default.
     #[test]
     fn the_name_fallback_resolves_a_non_default_region() {
-        let names_def = default_names_definition();
-        let south_american: std::collections::HashSet<&String> = ["AR", "BR"]
-            .iter()
-            .flat_map(|code| names_def.pools[*code].first_names.iter())
-            .collect();
+        let pool = |first: &str| definitions::NamePool {
+            first_names: vec![first.to_string()],
+            last_names: vec!["Silva".to_string()],
+        };
+        let names_def = definitions::NamesDefinition {
+            version: 1,
+            description: String::new(),
+            pools: [("AR", "Ezequiel"), ("BR", "Joao"), ("SE", "Erik")]
+                .map(|(code, first)| (code.to_string(), pool(first)))
+                .into(),
+        };
         let mut rng = StdRng::seed_from_u64(17);
 
         for _ in 0..64 {
             let (first, _) = pick_name_from_def("UY", &names_def, &mut rng);
-            assert!(
-                south_american.contains(&first),
-                "Uruguay should borrow from a South American pool, drew {first}"
-            );
+            assert_ne!(first, "Erik", "Uruguay should borrow from South America");
         }
     }
 

@@ -378,7 +378,7 @@ mod fixtures {
             &player_def_from_json(value),
             "club-id",
             opening_year,
-            &names_def,
+            names_def,
             rng,
         )
     }
@@ -417,7 +417,7 @@ mod tests {
                 ..PlayerRoll::default()
             };
             let player =
-                generate_random_player_from_def("club", slot, "ENG", 2026, roll, &names, &mut rng);
+                generate_random_player_from_def("club", slot, "ENG", 2026, roll, names, &mut rng);
 
             assert_eq!(
                 birth_year_of(&player.date_of_birth),
@@ -987,14 +987,14 @@ mod date_tests {
             &package.players[0],
             "club",
             2026,
-            &names,
+            names,
             &mut rng_from_u64(7),
         );
         let coach = generate_staff_from_authored_def(
             &package.staff[0],
             Some("club"),
             2026,
-            &names,
+            names,
             &mut rng_from_u64(7),
             UNATTACHED_STAFF_REPUTATION,
         );
@@ -1042,7 +1042,7 @@ mod date_tests {
             &package.players[0],
             "club",
             2035,
-            &default_names_definition(),
+            default_names_definition(),
             &mut rng_from_u64(7),
         )
     }

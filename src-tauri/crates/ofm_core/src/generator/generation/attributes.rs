@@ -279,7 +279,7 @@ mod tests {
         (0..100u64)
             .map(|seed| {
                 let mut rng = rand::rngs::StdRng::seed_from_u64(seed);
-                generate_player_from_def(&def, "club-id", 2026, &names_def, &mut rng).ovr
+                generate_player_from_def(&def, "club-id", 2026, names_def, &mut rng).ovr
             })
             .collect()
     }

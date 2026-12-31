@@ -523,7 +523,7 @@ fn complete_youth_scouting_assignment(
     let current_year = game.clock.today().year() as u32;
     let mut rng = game.rng_today(&format!("youth-scouting/{}", assignment.id));
     let reputations = crate::generator::ReputationScale::of_clubs(&game.teams);
-    let prospects = generate_youth_recruitment_candidates(
+    let mut prospects = generate_youth_recruitment_candidates(
         &team,
         &reputations,
         assignment.region,
@@ -535,6 +535,12 @@ fn complete_youth_scouting_assignment(
     if prospects.is_empty() {
         return;
     }
+    crate::generator::tell_apart_from_team_mates(
+        prospects.iter_mut(),
+        &team.id,
+        &game.players,
+        &mut rng,
+    );
 
     let scout_name = format!("{} {}", scout.first_name, scout.last_name);
     let mut report = build_youth_recruitment_report(

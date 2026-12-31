@@ -12,7 +12,11 @@ const OPENING_YEAR: u32 = 2026;
 ///
 /// Recorded again after #869, which changed the ages and the lift every club opens with. With both
 /// put back the generator still gives the value recorded before, 14_845_190_545_798_478_922.
-const ONE_DIVISION_NATIONS: u64 = 2_104_923_493_688_498_485;
+///
+/// Recorded again with the larger name pools, which move every draw after a name. With the old pools,
+/// and no second name or lending nation, the value is still the one recorded after #869,
+/// 2_104_923_493_688_498_485.
+const ONE_DIVISION_NATIONS: u64 = 2_921_377_178_487_423_315;
 
 /// FNV-1a, whose answer does not depend on the toolchain.
 fn fnv1a(bytes: &[u8]) -> u64 {

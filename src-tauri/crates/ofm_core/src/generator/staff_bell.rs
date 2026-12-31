@@ -164,7 +164,7 @@ mod tests {
                     role.clone(),
                     "ENG",
                     2026,
-                    &names_def,
+                    names_def,
                     &mut rng,
                     500,
                 )

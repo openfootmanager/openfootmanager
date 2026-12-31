@@ -24,7 +24,11 @@ const SEED: u64 = 20_260_820;
 /// Recorded again after #869, which draws the ages of a new world from a table and lifts the clubs'
 /// players to pay for it. With even ages, the old lift and no difference for grown players the
 /// generator still gives the value recorded before, 1_812_905_030_515_560_469.
-const SEEDED_FIELDS: u64 = 5_969_404_423_490_976_011;
+///
+/// Recorded again with the larger name pools, which move every draw after a name. With the old pools,
+/// and no second name or lending nation, the value is still the one recorded after #869,
+/// 5_969_404_423_490_976_011.
+const SEEDED_FIELDS: u64 = 6_402_200_992_530_928_253;
 
 /// The year the pinned world opens in. A world opens in the real calendar year unless told, so
 /// ages and contract dates would move the digest every 1 January.

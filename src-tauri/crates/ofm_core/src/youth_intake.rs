@@ -162,7 +162,8 @@ fn draw_recruits(game: &Game, team_index: usize, plan: &IntakePlan, date: Day) -
     );
     let team = &game.teams[team_index];
     let reputations = crate::generator::ReputationScale::of_clubs(&game.teams);
-    plan.groups
+    let mut drawn: Vec<Drawn> = plan
+        .groups
         .iter()
         .filter_map(|group| {
             let mut recruit = crate::generator::generate_youth_intake_recruit(
@@ -188,7 +189,14 @@ fn draw_recruits(game: &Game, team_index: usize, plan: &IntakePlan, date: Day) -
                 end,
             })
         })
-        .collect()
+        .collect();
+    crate::generator::tell_apart_from_team_mates(
+        drawn.iter_mut().map(|one| &mut one.recruit),
+        &team.id,
+        &game.players,
+        &mut rng,
+    );
+    drawn
 }
 
 /// A recruit is generated to be [`INTAKE_AGE`] in the year he joins. One whose birthday is still to

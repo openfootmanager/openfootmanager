@@ -590,7 +590,7 @@ mod tests {
                     "ENG",
                     2026,
                     PlayerRoll::unscaled(None),
-                    &names_def,
+                    names_def,
                     &mut rng,
                 );
                 let birth_year: i32 = player.date_of_birth[..4].parse().unwrap();
@@ -824,7 +824,7 @@ mod tests {
                             &ClubStandards::undivided(&ReputationScale::new(500.0, 150.0)),
                         )
                     },
-                    &names_def,
+                    names_def,
                     &mut rng,
                 )
             })
@@ -906,7 +906,7 @@ mod tests {
                         "ENG",
                         2026,
                         PlayerRoll::unscaled(Some(28)),
-                        &names_def,
+                        names_def,
                         &mut rng,
                     )
                     .potential,
@@ -946,7 +946,7 @@ mod tests {
                         "ENG",
                         2026,
                         roll,
-                        &names_def,
+                        names_def,
                         &mut rng,
                     )
                     .potential,
