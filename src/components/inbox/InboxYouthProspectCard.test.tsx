@@ -5,6 +5,7 @@ import { createInstance } from "i18next";
 import { describe, expect, it, vi } from "vitest";
 
 import en from "../../i18n/locales/en.json";
+import { formatVal } from "../../lib/helpers";
 import type { PotentialOpinion } from "../../store/generated/PotentialOpinion";
 import { createPlayer } from "../../test-utils/factories";
 import InboxYouthProspectCard from "./InboxYouthProspectCard";
@@ -22,8 +23,8 @@ vi.mock("react-i18next", async (importOriginal) => ({
   useTranslation: () => ({ t, i18n: translations }),
 }));
 
-// Rated 63, truly potential 91, on 2K a week and worth 350K: the true numbers no report shows,
-// and the terms the club would sign him on.
+// Rated 63, truly potential 91 and worth 350K: the true numbers no report shows. On 2K a week, the
+// wage the club would sign him on.
 const prospect = createPlayer({
   id: "prospect-1",
   full_name: "Leo Builder",
@@ -53,6 +54,7 @@ const renderCard = (
     <InboxYouthProspectCard
       prospect={{ ...prospect, traits }}
       opinion={opinion}
+      value={{ from: 300_000, to: 500_000 }}
       action={undefined}
       messageId="youth-scout-1"
       currentTeamId="team-1"
@@ -109,15 +111,31 @@ describe("InboxYouthProspectCard", () => {
   });
 
   /**
-   * Given a prospect on 2K a week, worth 350K
+   * Given a prospect on 2K a week, worth 350K, whose value the club may see as 300K to 500K
    * When his card shows
-   * Then the club's offer terms show: his wage and market value
+   * Then his wage is the offer's, and his value the range and never the 350K, which with his age
+   *      would tell his rating
    */
-  it("keeps the terms the club would sign him on", () => {
+  it("shows the wage the club would sign him on and his value as a range", () => {
     renderCard(scoutsOpinion(false));
 
     expect(screen.getByText(/Wage\/wk/)).toBeInTheDocument();
-    expect(screen.getByText(/Market Value/)).toBeInTheDocument();
+    expect(
+      screen.getByText(`Market Value: ${formatVal(300_000)}–${formatVal(500_000)}`),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/350/)).not.toBeInTheDocument();
+  });
+
+  /**
+   * Given a prospect worth 350K, and a backend that has not said what the club may see of it
+   * When his card shows
+   * Then no value shows at all
+   */
+  it("shows no value until the backend says what the club may see", () => {
+    renderCard(null, [], { value: null });
+
+    expect(screen.queryByText(/Market Value/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/350/)).not.toBeInTheDocument();
   });
 
   /**

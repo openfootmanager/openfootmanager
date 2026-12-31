@@ -12,6 +12,7 @@ import { Badge, Button } from "../ui";
 import InboxDelegatedRenewalReport from "./InboxDelegatedRenewalReport";
 import InboxYouthProspectCard from "./InboxYouthProspectCard";
 import { useYouthProspectOpinions } from "../../hooks/useYouthProspectOpinions";
+import { useYouthProspectValues } from "../../hooks/useYouthProspectValues";
 import {
   getActionButtonClassName,
   getCategoryColor,
@@ -46,6 +47,17 @@ interface InboxMessageDetailPaneProps {
   onScoutPlayerClick: (playerId: string) => void;
 }
 
+/**
+ * What the prospects' values are asked again on. Signing one makes him the club's own player, whose
+ * value is exact, and moves nothing in the game's knowledge revision.
+ */
+function prospectValuesRevision(knowledgeRevision: string, message: MessageData | null): string {
+  const signedIds = (message?.context?.youth_prospects ?? [])
+    .filter((prospect) => prospect.team_id != null)
+    .map((prospect) => prospect.id);
+  return JSON.stringify([knowledgeRevision, signedIds]);
+}
+
 export default function InboxMessageDetailPane({
   effectFeedback,
   currentTeamId,
@@ -72,9 +84,11 @@ export default function InboxMessageDetailPane({
 
   const currentClubName = currentTeamName ?? "";
   const hasYouthProspects = Boolean(selectedMessage?.context?.youth_prospects?.length);
-  const prospectOpinions = useYouthProspectOpinions(
-    hasYouthProspects && selectedMessage ? selectedMessage.id : null,
-    knowledgeRevision,
+  const youthReportId = hasYouthProspects && selectedMessage ? selectedMessage.id : null;
+  const prospectOpinions = useYouthProspectOpinions(youthReportId, knowledgeRevision);
+  const prospectValues = useYouthProspectValues(
+    youthReportId,
+    prospectValuesRevision(knowledgeRevision, selectedMessage),
   );
   const linkedPlayerId = selectedMessage?.context?.player_id ?? null;
 
@@ -237,6 +251,7 @@ export default function InboxMessageDetailPane({
                       key={prospect.id}
                       prospect={prospect}
                       opinion={prospectOpinions[prospect.id] ?? null}
+                      value={prospectValues[prospect.id] ?? null}
                       action={selectedMessage.actions.find(
                         (candidate) => candidate.id === `prospect:${prospect.id}`,
                       )}

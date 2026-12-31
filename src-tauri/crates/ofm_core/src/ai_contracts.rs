@@ -1184,11 +1184,18 @@ mod tests {
         assert_one_veteran_signed(&game, "2027-06-30");
     }
 
-    /// Given a free veteran on 30 December, when the user accepts his asking terms,
+    /// Given a scouted free veteran on 30 December, when the user accepts his asking terms,
     /// then the one-year offer still ends the coming June.
     #[test]
     fn the_user_can_sign_a_veteran_for_one_year_in_late_december() {
         let mut game = veteran_keepers_available_on("2026-12-30");
+        game.scouted_players.push(crate::game::ScoutedPlayer {
+            player_id: "best".to_string(),
+            scouted_on: "2026-12-20".to_string(),
+            attributes: crate::test_support::uniform_attributes(80),
+            potential: None,
+            scout_name: None,
+        });
         let offer = crate::contracts::free_agent_opening_offer(&game, "best").unwrap();
         assert_eq!(offer.contract_years, 1);
 

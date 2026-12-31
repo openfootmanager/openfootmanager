@@ -5,7 +5,7 @@ import { ArrowLeft } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { GamePlayerData, TeamData } from "../../store/gameStore";
 import { countryName } from "../../lib/countries";
-import { calcAge, formatVal, formatWeeklyWage, getTeamName } from "../../lib/helpers";
+import { calcAge, formatMarketValue, formatWeeklyWage, getTeamName } from "../../lib/helpers";
 import { type VisibleFigures, visibleRatingText, visibleWageText } from "../../lib/playerKnowledge";
 import { CountryFlag, PlayerAvatar } from "../ui";
 import type { DealKind } from "./PlayerDealWorkspace";
@@ -192,7 +192,9 @@ export function DealWorkspaceFacts({
         <div className="mt-4 grid grid-cols-2 gap-3">
           <div>
             <p className={factLabelClass()}>{t("common.value")}</p>
-            <p className={`${factValueClass()} tabular-nums`}>{formatVal(player.market_value)}</p>
+            <p className={`${factValueClass()} tabular-nums`}>
+              {formatMarketValue(player.market_value, player.market_value_to)}
+            </p>
           </div>
           <div>
             <p className={factLabelClass()}>{t("common.currentWage")}</p>
