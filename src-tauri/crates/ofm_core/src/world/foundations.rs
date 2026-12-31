@@ -103,6 +103,7 @@ pub fn rebuild_competitions_for_management_date(game: &mut Game, management_date
             })
             .collect();
     game.competitions.extend(missing_states);
+    crate::history::forget_seasons_still_open(game);
     // The editions were regenerated in place: the same id and season, new fixtures. A forecast
     // kept from before judges a schedule that is gone, and would never be issued again.
     crate::board_expectations::reissue_open_forecasts(game);

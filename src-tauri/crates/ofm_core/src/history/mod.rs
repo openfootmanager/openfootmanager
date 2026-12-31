@@ -3,10 +3,12 @@
 
 mod careers;
 mod managers;
+mod reopened;
 mod rivalries;
 mod tables;
 
 pub(crate) use managers::credit_managers_with_the_past;
+pub(crate) use reopened::forget_seasons_still_open;
 
 use crate::game::Game;
 use crate::season_awards::{SeasonAwards, compute_season_awards};
