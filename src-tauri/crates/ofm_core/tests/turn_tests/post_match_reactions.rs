@@ -425,7 +425,7 @@ fn a_draw_pleases_the_outsider_and_not_the_favourite() {
 #[test]
 fn a_monday_settles_the_squads() {
     let mut game = make_game_with_match();
-    game.clock.current_date = Utc.with_ymd_and_hms(2025, 7, 7, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2025, 7, 7).unwrap().noon().into();
     game.league.as_mut().unwrap().fixtures[0].date = "2025-08-10".to_string();
     for player in &mut game.players {
         player.morale = 90;
@@ -447,7 +447,7 @@ fn a_monday_settles_the_squads() {
 fn a_mondays_own_match_settles_both_squads_that_day() {
     let after_the_day = |competition: FixtureCompetition| {
         let mut game = make_game_with_match();
-        game.clock.current_date = Utc.with_ymd_and_hms(2025, 6, 16, 12, 0, 0).unwrap();
+        game.clock.current_date = Day::from_ymd(2025, 6, 16).unwrap().noon().into();
         let fixture = &mut game.league.as_mut().unwrap().fixtures[0];
         fixture.date = "2025-06-16".to_string();
         fixture.competition = competition;
