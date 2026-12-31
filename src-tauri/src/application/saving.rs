@@ -87,7 +87,9 @@ fn persist_game_under_operation(
 mod tests {
     use super::*;
     use chrono::{TimeZone, Utc};
+    use domain::league::FixtureCompetition;
     use domain::manager::Manager;
+    use domain::stats::TeamMatchStatsRecord;
     use ofm_core::clock::GameClock;
 
     fn saved_career() -> (tempfile::TempDir, StateManager, SaveManager) {
@@ -131,5 +133,92 @@ mod tests {
 
         // The session's and this test's.
         assert_eq!(Arc::strong_count(&live), 2);
+    }
+
+    /// The history one match leaves, by the id of its fixture.
+    fn a_match(fixture_id: &str) -> StatsState {
+        StatsState {
+            player_matches: vec![],
+            team_matches: vec![TeamMatchStatsRecord {
+                fixture_id: fixture_id.to_string(),
+                season: 2026,
+                matchday: 1,
+                date: "2026-08-15".to_string(),
+                competition: FixtureCompetition::League,
+                team_id: "home".to_string(),
+                opponent_team_id: "away".to_string(),
+                home_team_id: "home".to_string(),
+                away_team_id: "away".to_string(),
+                goals_for: 2,
+                goals_against: 1,
+                possession_pct: 55,
+                shots: 12,
+                shots_on_target: 5,
+                passes_completed: 400,
+                passes_attempted: 480,
+                tackles_won: 15,
+                interceptions: 9,
+                fouls_committed: 11,
+                yellow_cards: 1,
+                red_cards: 0,
+            }],
+        }
+    }
+
+    fn fixtures_of(history: &StatsState) -> Vec<&str> {
+        let rows = history.team_matches.iter();
+        rows.map(|row| row.fixture_id.as_str()).collect()
+    }
+
+    /// The history in the save, read by a save manager that has seen nothing of the career.
+    fn history_on_disk(dir: &tempfile::TempDir, save_id: &str) -> StatsState {
+        let mut reader = SaveManager::init(dir.path()).unwrap();
+        reader.load_stats_state(save_id).unwrap()
+    }
+
+    /// Given a saved career that has played a match since its save was made
+    /// When it is saved
+    /// Then the match is in the save's history
+    #[test]
+    fn a_save_writes_the_matches_played_since_the_last_one() {
+        let (dir, state, mut saves) = saved_career();
+        let save_id = state.get_save_id().unwrap();
+        state.append_stats_state(a_match("played-since"));
+
+        persist_active_game(&state, &mut saves, Career::Active).unwrap();
+
+        drop(saves);
+        assert_eq!(
+            fixtures_of(&history_on_disk(&dir, &save_id)),
+            ["played-since"]
+        );
+    }
+
+    /// Given a career with a match its save does not hold yet
+    /// When a save fails, because there is no save of that name to write, and the next one does not
+    /// Then the failed save gives the session its history back whole, and the next one writes the
+    ///      match
+    #[test]
+    fn a_save_that_fails_loses_none_of_the_match_history() {
+        let (dir, state, mut saves) = saved_career();
+        let save_id = state.get_save_id().unwrap();
+        state.append_stats_state(a_match("played-since"));
+        let live = state.share_stats_state().unwrap();
+
+        state.set_save_id("a-save-that-is-gone".to_string());
+        persist_active_game(&state, &mut saves, Career::Active).unwrap_err();
+
+        let kept = state.get_stats_state(|history| fixtures_of(history) == ["played-since"]);
+        assert_eq!(kept, Some(true));
+        // The session's and this test's.
+        assert_eq!(Arc::strong_count(&live), 2);
+
+        state.set_save_id(save_id.clone());
+        persist_active_game(&state, &mut saves, Career::Active).unwrap();
+        drop(saves);
+        assert_eq!(
+            fixtures_of(&history_on_disk(&dir, &save_id)),
+            ["played-since"]
+        );
     }
 }
