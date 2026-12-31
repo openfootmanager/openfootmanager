@@ -132,6 +132,46 @@ let changedDuringLoad: Partial<AppSettings> | null = null;
  */
 let inFlightLoad: Promise<void> | null = null;
 
+let pendingChanges: Partial<AppSettings> = {};
+let waiting: Array<() => void> = [];
+let lastSaved: AppSettings | null = null;
+
+function undoFailedChanges(changes: Partial<AppSettings>, saved: AppSettings) {
+  const { settings, supportedCurrencies } = useSettingsStore.getState();
+  const restored = { ...settings };
+  for (const key of Object.keys(changes) as (keyof AppSettings)[]) {
+    if (key in pendingChanges) continue;
+    Object.assign(restored, { [key]: saved[key] });
+    if (changedDuringLoad) delete changedDuringLoad[key];
+  }
+  useSettingsStore.setState({
+    settings: restored,
+    currency: resolveCurrency(restored.currency, supportedCurrencies),
+  });
+}
+
+async function saveChanges(previous: AppSettings) {
+  lastSaved = previous;
+  while (waiting.length > 0) {
+    const changes = pendingChanges;
+    const callers = waiting;
+    pendingChanges = {};
+    waiting = [];
+
+    // Each write replaces the file, so take the snapshot only after the previous save or undo.
+    const settings = useSettingsStore.getState().settings;
+    try {
+      await persistSettings(settings);
+      lastSaved = settings;
+    } catch (err) {
+      undoFailedChanges(changes, lastSaved);
+      console.error("Failed to save settings:", err);
+    }
+    for (const resolve of callers) resolve();
+  }
+  lastSaved = null;
+}
+
 export const useSettingsStore = create<SettingsStore>((set, get) => ({
   settings: mergeWithDefaultSettings(),
   currency: DEFAULT_CURRENCY,
@@ -174,29 +214,15 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
     return load;
   },
 
-  updateSettings: async (partial) => {
+  updateSettings: (partial) => {
     if (changedDuringLoad) Object.assign(changedDuringLoad, partial);
-    const previousState = get();
-    const previousSettings = previousState.settings;
-    const merged = mergeWithDefaultSettings({ ...previousSettings, ...partial });
-    const currency = resolveCurrency(merged.currency, previousState.supportedCurrencies);
-
-    set({ settings: merged, currency });
-    try {
-      await persistSettings(merged);
-    } catch (err) {
-      // A change that was not saved must not be re-applied by a load that is still in flight.
-      if (changedDuringLoad) {
-        for (const key of Object.keys(partial) as (keyof AppSettings)[]) {
-          if (changedDuringLoad[key] === partial[key]) delete changedDuringLoad[key];
-        }
-      }
-      set({
-        settings: previousSettings,
-        currency: previousState.currency,
-        supportedCurrencies: previousState.supportedCurrencies,
-      });
-      console.error("Failed to save settings:", err);
-    }
+    const { settings: previous, supportedCurrencies } = get();
+    const settings = { ...previous, ...partial };
+    const startSave = !lastSaved && waiting.length === 0;
+    Object.assign(pendingChanges, partial);
+    const saved = new Promise<void>((resolve) => waiting.push(resolve));
+    set({ settings, currency: resolveCurrency(settings.currency, supportedCurrencies) });
+    if (startSave) void saveChanges(previous);
+    return saved;
   },
 }));

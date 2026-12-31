@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
-import { useSettingsStore } from "./settingsStore";
+import { type AppSettings, useSettingsStore } from "./settingsStore";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -202,6 +202,159 @@ describe("useSettingsStore", () => {
     expect(consoleError).toHaveBeenCalledWith("Failed to save settings:", error);
 
     consoleError.mockRestore();
+  });
+});
+
+describe("overlapping saves", () => {
+  beforeEach(() => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function holdSaves() {
+    let disk = useSettingsStore.getState().settings;
+    const saves: { succeed: () => void; fail: () => void }[] = [];
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command !== "save_settings") throw new Error(command);
+      // Rust receives a copy of the whole file before the write finishes.
+      const snapshot = { ...(args as { settings: AppSettings }).settings };
+      return new Promise<void>((resolve, reject) => {
+        saves.push({
+          succeed: () => {
+            disk = snapshot;
+            resolve();
+          },
+          fail: () => reject(new Error("disk full")),
+        });
+      });
+    });
+    return { saves, read: () => disk };
+  }
+
+  /**
+   * Given a view change followed by a text size change
+   * When the view fails to save and the size succeeds
+   * Then only the size changes, on screen and on disk.
+   */
+  it("undoes only the failed view change", async () => {
+    const { saves, read } = holdSaves();
+    const { updateSettings } = useSettingsStore.getState();
+    const view = updateSettings({ list_view: "cards" });
+    const size = updateSettings({ ui_scale: "large" });
+    expect(useSettingsStore.getState().settings).toMatchObject({
+      list_view: "cards",
+      ui_scale: "large",
+    });
+
+    saves[0].fail();
+    await view;
+    const afterFailure = useSettingsStore.getState().settings;
+    saves[1].succeed();
+    await size;
+
+    const expected = { ...DEFAULT_SETTINGS, ui_scale: "large" };
+    expect(afterFailure).toEqual(expected);
+    expect(useSettingsStore.getState().settings).toEqual(expected);
+    expect(read()).toEqual(expected);
+  });
+
+  /**
+   * Given two choices of text size
+   * When the first save fails and the second succeeds
+   * Then the newer choice stays visible throughout and reaches disk.
+   */
+  it("keeps a newer choice of the same setting", async () => {
+    const { saves, read } = holdSaves();
+    const { updateSettings } = useSettingsStore.getState();
+    const first = updateSettings({ ui_scale: "large" });
+    const second = updateSettings({ ui_scale: "small" });
+
+    saves[0].fail();
+    await first;
+    const afterFailure = useSettingsStore.getState().settings.ui_scale;
+    saves[1].succeed();
+    await second;
+
+    expect(afterFailure).toBe("small");
+    expect(useSettingsStore.getState().settings.ui_scale).toBe("small");
+    expect(read().ui_scale).toBe("small");
+  });
+
+  /**
+   * Given two quick changes and a slow first write
+   * When both saves succeed
+   * Then the second waits its turn and the file holds both changes.
+   */
+  it("writes both changes to disk in order", async () => {
+    const { saves, read } = holdSaves();
+    const { updateSettings } = useSettingsStore.getState();
+    const first = updateSettings({ list_view: "cards" });
+    const settled = vi.fn();
+    const second = updateSettings({ ui_scale: "large" }).then(settled);
+
+    // Let an overlapping write finish first so an older file would win.
+    const overlap = saves.length > 1;
+    if (overlap) saves[1].succeed();
+    saves[0].succeed();
+    await first;
+    const settledEarly = settled.mock.calls.length;
+    if (!overlap) saves[1].succeed();
+    await second;
+
+    expect(read()).toEqual({ ...DEFAULT_SETTINGS, list_view: "cards", ui_scale: "large" });
+    expect(overlap).toBe(false);
+    expect(settledEarly).toBe(0);
+    expect(settled).toHaveBeenCalledOnce();
+  });
+
+  /**
+   * Given a saved language and two quick replacements
+   * When both saves fail
+   * Then the screen returns to the saved language, never the unsaved first choice.
+   */
+  it("returns to the saved language when both saves fail", async () => {
+    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, language: "de" } });
+    const { saves, read } = holdSaves();
+    const { updateSettings } = useSettingsStore.getState();
+    const first = updateSettings({ language: "es" });
+    const second = updateSettings({ language: "fr" });
+
+    saves[0].fail();
+    await first;
+    saves[1].fail();
+    await second;
+
+    expect(read().language).toBe("de");
+    expect(useSettingsStore.getState().settings).toEqual(read());
+  });
+
+  /**
+   * Given a view change followed by a switch from pounds to dollars
+   * When the view saves but the currency fails
+   * Then the view stays saved and both the currency code and conversion return to pounds.
+   */
+  it("restores the currency after saving another setting", async () => {
+    useSettingsStore.setState({
+      settings: { ...DEFAULT_SETTINGS, currency: "GBP" },
+      currency: SUPPORTED_CURRENCIES[1],
+    });
+    const { saves, read } = holdSaves();
+    const { updateSettings } = useSettingsStore.getState();
+    const view = updateSettings({ list_view: "cards" });
+    const currency = updateSettings({ currency: "USD" });
+    expect(useSettingsStore.getState().currency).toEqual(SUPPORTED_CURRENCIES[2]);
+
+    saves[0].succeed();
+    await view;
+    saves[1].fail();
+    await currency;
+
+    expect(read()).toEqual({ ...DEFAULT_SETTINGS, currency: "GBP", list_view: "cards" });
+    expect(useSettingsStore.getState().settings).toEqual(read());
+    expect(useSettingsStore.getState().currency).toEqual(SUPPORTED_CURRENCIES[1]);
   });
 });
 
