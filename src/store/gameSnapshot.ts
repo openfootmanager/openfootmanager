@@ -1,3 +1,5 @@
+import type { MessageData } from "./types";
+
 /** The two numbers a game snapshot is ordered by (`Game::career_token` and `Game::revision`). */
 export interface SnapshotOrder {
   career_token?: number;
@@ -25,4 +27,20 @@ export function isSnapshotNotOlder(
   const incomingToken = incoming.career_token ?? 0;
   if (incomingToken !== heldToken) return incomingToken > heldToken;
   return (incoming.revision ?? 0) >= (held.revision ?? 0);
+}
+
+/**
+ * Whether the career changed between two of its snapshots. A refetch brings the same game as a new
+ * object, so the objects alone don't tell; an inbox edit patches the messages of the snapshot held
+ * and leaves its revision, so the revision alone doesn't either.
+ */
+export function changedBetween(
+  before: SnapshotOrder & { messages?: MessageData[] },
+  now: SnapshotOrder & { messages?: MessageData[] },
+): boolean {
+  if (before === now) return false;
+  return (
+    (before.revision ?? 0) !== (now.revision ?? 0) ||
+    JSON.stringify(before.messages) !== JSON.stringify(now.messages)
+  );
 }

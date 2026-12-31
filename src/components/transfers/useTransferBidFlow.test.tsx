@@ -1,18 +1,22 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { JSX } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { GameStateData, PlayerData, TeamData } from "../../store/gameStore";
 import {
-  type BidNegotiationStatusData,
   getBidNegotiationStatus,
   getResumedTransferFeedback,
   makeTransferBid,
   previewTransferBidFinancialImpact,
 } from "../../services/transfersService";
-import { useTransferBidFlow } from "./useTransferBidFlow";
-import { createSeasonContext } from "../../test-utils/factories";
 import { useSettingsStore } from "../../store/settingsStore";
+import {
+  createGameState,
+  createPlayer,
+  HookHarness,
+  noNegotiation,
+  pendingAnswer,
+  previewAnswer,
+  resumedFeedback,
+} from "./useTransferBidFlow.testFixtures";
 
 vi.mock("../../services/transfersService", () => ({
   getBidNegotiationStatus: vi.fn(),
@@ -24,256 +28,7 @@ vi.mock("../../services/transfersService", () => ({
 const mockedMakeTransferBid = vi.mocked(makeTransferBid);
 const mockedNegotiationStatus = vi.mocked(getBidNegotiationStatus);
 const mockedResumed = vi.mocked(getResumedTransferFeedback);
-
-function pendingAnswer() {
-  let release!: () => void;
-  const ready = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  return { ready, release };
-}
-
-const resumedFeedback = {
-  mood: "guarded" as const,
-  headline_key: "transfers.resumeNegotiationHeadline",
-  detail_key: "transfers.resumeNegotiationDetail",
-  tension: 7,
-  patience: 93,
-  round: 2,
-  params: { fee: "1150000" },
-};
-
-const noNegotiation: BidNegotiationStatusData = {
-  offer_id: null,
-  continues_talks: false,
-  talks_resume_on: null,
-};
 const mockedPreviewTransferBidFinancialImpact = vi.mocked(previewTransferBidFinancialImpact);
-
-function createTeam(overrides: Partial<TeamData> = {}): TeamData {
-  return {
-    id: "team-1",
-    name: "User FC",
-    short_name: "USR",
-    country: "England",
-    city: "London",
-    stadium_name: "User Ground",
-    stadium_capacity: 25000,
-    finance: 5000000,
-    manager_id: "manager-1",
-    reputation: 50,
-    wage_budget: 50000,
-    transfer_budget: 2000000,
-    season_income: 0,
-    season_expenses: 0,
-    formation: "4-4-2",
-    play_style: "Balanced",
-    training_focus: "Physical",
-    training_intensity: "Medium",
-    training_schedule: "Balanced",
-    founded_year: 1900,
-    colors: {
-      primary: "#111111",
-      secondary: "#ffffff",
-    },
-    facilities: {
-      training: 1,
-      medical: 1,
-      scouting: 1,
-    },
-    starting_xi_ids: [],
-    match_roles: {
-      captain: null,
-      vice_captain: null,
-      penalty_taker: null,
-      free_kick_taker: null,
-      corner_taker: null,
-    },
-    form: [],
-    history: [],
-    ...overrides,
-  };
-}
-
-function createPlayer(overrides: Partial<PlayerData> = {}): PlayerData {
-  return {
-    id: "player-market-1",
-    match_name: "J. Smith",
-    full_name: "John Smith",
-    date_of_birth: "2000-01-01",
-    nationality: "England",
-    position: "Forward",
-    natural_position: "Forward",
-    alternate_positions: [],
-    training_focus: null,
-    attributes: {
-      pace: 60,
-      stamina: 60,
-      strength: 60,
-      agility: 60,
-      passing: 60,
-      shooting: 60,
-      tackling: 60,
-      dribbling: 60,
-      defending: 60,
-      positioning: 60,
-      vision: 60,
-      decisions: 60,
-      composure: 60,
-      aggression: 60,
-      teamwork: 60,
-      leadership: 60,
-      handling: 30,
-      reflexes: 30,
-      aerial: 60,
-    },
-    condition: 90,
-    morale: 70,
-    injury: null,
-    team_id: "team-2",
-    retired: false,
-    contract_end: "2028-06-30",
-    wage: 1000,
-    market_value: 1500000,
-    stats: {
-      appearances: 0,
-      goals: 0,
-      assists: 0,
-      clean_sheets: 0,
-      yellow_cards: 0,
-      red_cards: 0,
-      avg_rating: 0,
-      minutes_played: 0,
-    },
-    career: [],
-    transfer_listed: true,
-    loan_listed: false,
-    transfer_offers: [],
-    traits: [],
-    ...overrides,
-  };
-}
-
-function createGameState(players: PlayerData[] = [createPlayer()]): GameStateData {
-  return {
-    season_context: createSeasonContext(),
-    clock: {
-      current_date: "2026-08-01T12:00:00Z",
-      start_date: "2026-07-01T12:00:00Z",
-    },
-    manager: {
-      display_name: "Jane Doe",
-      id: "manager-1",
-      first_name: "Jane",
-      last_name: "Doe",
-      date_of_birth: "1980-01-01",
-      nationality: "England",
-      reputation: 50,
-      satisfaction: 50,
-      fan_approval: 50,
-      team_id: "team-1",
-      career_stats: {
-        matches_managed: 0,
-        wins: 0,
-        draws: 0,
-        losses: 0,
-        trophies: 0,
-        best_finish: null,
-      },
-      career_history: [],
-    },
-    teams: [
-      createTeam(),
-      createTeam({
-        id: "team-2",
-        name: "Seller FC",
-        short_name: "SEL",
-        manager_id: "manager-2",
-      }),
-    ],
-    players,
-    staff: [],
-    messages: [],
-    news: [],
-    league: {
-      id: "league-1",
-      name: "Premier Division",
-      season: 1,
-      fixtures: [],
-      standings: [],
-    },
-    scouting_assignments: [],
-    board_objectives: [],
-  };
-}
-
-function HookHarness({
-  gameState,
-  target,
-}: {
-  gameState: GameStateData;
-  target: PlayerData;
-}): JSX.Element {
-  const {
-    bidAmount,
-    bidResult,
-    bidSubmitDisabled,
-    setBidAmount,
-    openBidNegotiation,
-    handleMakeBid,
-    activeBidOffer,
-    hasExistingOffer,
-    talksResumeOn,
-    bidFeedback,
-  } = useTransferBidFlow({ gameState });
-
-  return (
-    <div>
-      <button type="button" onClick={() => openBidNegotiation(target)}>
-        Open
-      </button>
-      <label htmlFor="bid-amount">Bid amount</label>
-      <input
-        id="bid-amount"
-        value={bidAmount}
-        onChange={(event) => setBidAmount(event.target.value)}
-      />
-      <button type="button" onClick={() => void handleMakeBid()}>
-        Submit
-      </button>
-      <output aria-label="live-round">{activeBidOffer?.negotiation_round ?? "none"}</output>
-      <output aria-label="feedback">{bidFeedback?.headline_key ?? "none"}</output>
-      <output aria-label="tension">{bidFeedback?.tension ?? "none"}</output>
-      <output aria-label="has-existing">{String(hasExistingOffer)}</output>
-      <output aria-label="resume-on">{talksResumeOn ?? "none"}</output>
-      <output aria-label="submit-disabled">{String(bidSubmitDisabled)}</output>
-      <output aria-label="bid-result">{bidResult ?? "idle"}</output>
-    </div>
-  );
-}
-
-function previewAnswer(overrides: { blocked_by_wage_policy?: boolean } = {}) {
-  return {
-    projection: {
-      transfer_budget_before: 2000000,
-      transfer_budget_after: 500000,
-      finance_before: 5000000,
-      finance_after: 3500000,
-      annual_wage_bill_before: 1000,
-      annual_wage_bill_after: 2000,
-      annual_wage_budget: 50000,
-      current_weekly_wage_spend: 20,
-      projected_weekly_wage_spend: 40,
-      weekly_wage_budget: 960,
-      incoming_player_weekly_wage: 20,
-      projected_wage_budget_usage_pct: 4,
-      exceeds_transfer_budget: false,
-      exceeds_finance: false,
-      blocked_by_wage_policy: false,
-      ...overrides,
-    },
-  };
-}
 
 describe("useTransferBidFlow", (): void => {
   beforeEach(function resetMocks(): void {
@@ -314,6 +69,25 @@ describe("useTransferBidFlow", (): void => {
 
     await open(true);
     expect(screen.getByLabelText("submit-disabled")).toHaveTextContent("true");
+  });
+
+  /**
+   * Given a stranger whose wage the board would refuse only at the top of the range
+   * When the bid is previewed
+   * Then submitting stays enabled: only the bid itself tells whether the board refuses
+   */
+  it("lets the manager submit a bid the board might refuse", async (): Promise<void> => {
+    const target = createPlayer();
+    mockedPreviewTransferBidFinancialImpact.mockResolvedValue(
+      previewAnswer({ may_be_blocked_by_wage_policy: true }),
+    );
+
+    render(<HookHarness gameState={createGameState([target])} target={target} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+
+    await waitFor((): void => {
+      expect(screen.getByLabelText("submit-disabled")).toHaveTextContent("false");
+    });
   });
 
   /**
@@ -756,6 +530,20 @@ describe("useTransferBidFlow", (): void => {
     await waitFor((): void => {
       expect(mockedMakeTransferBid).toHaveBeenCalledWith(target.id, euros);
     });
+  });
+
+  /**
+   * Given a player the club does not know, worth 2 to 3 million
+   * When the manager opens a bid
+   * Then the field reads 2.5, the middle of the range.
+   */
+  it("opens at the middle of a stranger's range", () => {
+    const target = createPlayer({ market_value: 2_000_000, market_value_to: 3_000_000 });
+
+    render(<HookHarness gameState={createGameState([target])} target={target} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+
+    expect(screen.getByLabelText("Bid amount")).toHaveValue("2.5");
   });
 
   /**

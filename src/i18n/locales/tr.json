@@ -153,6 +153,7 @@
     "saveGame": "Oyunu kaydet",
     "saving": "Kaydediliyor...",
     "saved": "Kaydedildi!",
+    "changedDuringSave": "Kayıt sırasında oyun değişti. Son değişiklikleri kaybetmemek için tekrar kaydedin.",
     "collapseSidebar": "Yan menüyü daralt",
     "expandSidebar": "Yan menüyü genişlet",
     "alerts": {
@@ -1485,6 +1486,7 @@
     "makeBid": "Transfer Teklifi Yap",
     "makeLoanOffer": "Kiralama Teklifi Yap",
     "offerContract": "Sözleşme Öner",
+    "expectedWage": "Beklenen maaş: {{wage}}",
     "makeOffer": "Teklif Yap",
     "dealType": "Anlaşma türü",
     "dealChooserHint": "Bu oyuncuya nasıl yaklaşacağınızı seçin. Yalnızca uygun yollar başlatılabilir.",
@@ -1515,6 +1517,7 @@
     "bidImpactOverTransferBudget": "Bu teklif transfer bütçenizi aşıyor",
     "bidImpactOverBalance": "Bu teklif kulübü borca sokar",
     "bidImpactOverWagePolicy": "Yönetim kurulu maaşını reddeder: kulübün maaş politikasını aşıyor",
+    "bidImpactMayBreakWagePolicy": "Yönetim kurulu bu aralığın üst sınırında maaşını reddeder: kulübün maaş politikasını aşıyor",
     "bidAccepted": "Teklif kabul edildi! Oyuncu imzaladı.",
     "bidCountered": "Gözden geçirilmiş şartlarla geri döndüler.",
     "bidRejected": "Teklif reddedildi — teklif çok düşük.",

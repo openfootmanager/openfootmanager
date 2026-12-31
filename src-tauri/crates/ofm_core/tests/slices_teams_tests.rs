@@ -741,6 +741,7 @@ fn roster_stats_use_only_team_members() {
 
     assert_eq!(card_b.roster_size, 11);
     assert_eq!(card_b.total_value, 1_100);
+    assert_eq!(card_b.total_value_to, None);
     assert!(card_b.club_ovr > card_a.club_ovr);
 }
 
@@ -934,4 +935,59 @@ fn a_card_carries_the_clubs_last_five_results() {
         vec!["W", "D", "W", "W", "L"]
     );
     assert!(directory_card(&game, "t2").form.is_empty());
+}
+
+/// Given two worlds that differ only in what one stranger is worth, within one range
+/// When the card of his club, whose squad the manager does not know, is shown
+/// Then its total is the same: an exact total would tell the value, and through it the rating
+#[test]
+fn a_card_for_an_unknown_squad_does_not_tell_its_exact_worth() {
+    let total = |value: u64| {
+        let teams = vec![
+            make_team("a", "Alpha FC", "ENG", "A"),
+            make_team("c", "Gamma FC", "ESP", "C"),
+        ];
+        let leagues = vec![
+            make_domestic_league("epl", "Premier", "ENG", Some("UEFA"), &["a"]),
+            make_domestic_league("liga", "Liga", "ESP", Some("UEFA"), &["c"]),
+        ];
+        let players = vec![make_player("p", Some("c"), 80, value)];
+        let game = managing(make_game(teams, players, leagues), "a");
+        let card = directory_card(&game, "c");
+        (card.total_value, card.total_value_to)
+    };
+
+    assert_eq!(total(2_380_517), total(2_100_000));
+}
+
+/// Given a club outside the manager's division with players worth 2,380,517 and 600,000, and a
+///       scout's report on the second
+/// When its card is shown
+/// Then the total is a range from 2,600,000 to 3,600,000: 2 to 3 million and the figure he knows
+#[test]
+fn a_partly_known_squads_total_is_a_range_around_what_is_known() {
+    let teams = vec![
+        make_team("a", "Alpha FC", "ENG", "A"),
+        make_team("c", "Gamma FC", "ESP", "C"),
+    ];
+    let leagues = vec![
+        make_domestic_league("epl", "Premier", "ENG", Some("UEFA"), &["a"]),
+        make_domestic_league("liga", "Liga", "ESP", Some("UEFA"), &["c"]),
+    ];
+    let known = make_player("known", Some("c"), 60, 600_000);
+    let report = ScoutedPlayer {
+        player_id: known.id.clone(),
+        scouted_on: "2026-07-01".to_string(),
+        attributes: known.attributes.clone(),
+        potential: None,
+        scout_name: None,
+    };
+    let players = vec![make_player("p", Some("c"), 80, 2_380_517), known];
+    let mut game = managing(make_game(teams, players, leagues), "a");
+    game.scouted_players.push(report);
+
+    let card = directory_card(&game, "c");
+
+    assert_eq!(card.total_value, 2_600_000);
+    assert_eq!(card.total_value_to, Some(3_600_000));
 }

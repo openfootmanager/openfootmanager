@@ -1,3 +1,4 @@
+import { choiceContrast } from "../../ui/contrast";
 import { KIT_PATTERNS, TEAM_COLOR, WIRE_MAX } from "../../../store/generated/PackageRules";
 import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -298,9 +299,10 @@ export function TeamForm({
                   <button
                     key={pattern}
                     type="button"
+                    aria-pressed={isSelected}
                     onClick={() => updateField("kitPattern", pattern)}
                     title={pattern}
-                    className={`flex flex-col items-center gap-1 p-2 rounded-xl border transition-all ${
+                    className={`${choiceContrast(isSelected)} flex flex-col items-center gap-1 p-2 rounded-xl border transition-all ${
                       isSelected
                         ? "border-primary-400 dark:border-primary-500 bg-primary-50 dark:bg-primary-500/10"
                         : "border-gray-200 dark:border-navy-600 hover:border-gray-300 dark:hover:border-navy-500"

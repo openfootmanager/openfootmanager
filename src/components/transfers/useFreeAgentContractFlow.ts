@@ -12,8 +12,9 @@ import {
   previewFreeAgentContractImpact,
   type FreeAgentContractProjection,
   type FreeAgentContractResponseData,
-  type FreeAgentOpeningOffer,
 } from "../../services/freeAgentService";
+import type { FreeAgentOpeningOfferCommandResponse } from "../../store/generated/FreeAgentOpeningOfferCommandResponse";
+import type { VisibleExpectedWage } from "../../store/generated/VisibleExpectedWage";
 import { resolveBackendError } from "../../utils/backendI18n";
 import {
   baseAmountForInput,
@@ -35,6 +36,8 @@ interface UseFreeAgentContractFlowResult {
   freeAgentTarget: GamePlayerData | null;
   contractWage: string;
   setContractWage: (value: string) => void;
+  /** What he would ask as far as the club can tell; null until the backend answers. */
+  contractExpectedWage: VisibleExpectedWage | null;
   /** The wage the offer stands for in stored euros: what a projection, a submit or a summary uses. */
   offeredBaseWage: number | null;
   contractLength: string;
@@ -68,6 +71,9 @@ export function useFreeAgentContractFlow({
       : (gameState.players.find((player) => player.id === freeAgentTargetId) ?? null);
   const [contractWage, setContractWage] = useState("");
   const [contractWagePrefill, setContractWagePrefill] = useState<PrefilledMoney | null>(null);
+  const [contractExpectedWage, setContractExpectedWage] = useState<VisibleExpectedWage | null>(
+    null,
+  );
   const [contractLength, setContractLength] = useState("");
   const [contractStatus, setContractStatus] = useState<RenewalStatus>("idle");
   const [contractError, setContractError] = useState<string | null>(null);
@@ -127,11 +133,12 @@ export function useFreeAgentContractFlow({
     };
   }, [freeAgentTarget, offeredBaseWage]);
 
-  const applyOpeningOffer = (offer: FreeAgentOpeningOffer): void => {
+  const applyOpeningOffer = (offer: FreeAgentOpeningOfferCommandResponse): void => {
     // Only a field still empty takes the offer: the manager may have typed while it loaded.
     const prefill = prefillMoney(offer.weekly_wage, formatWholeMoneyInput);
     setContractWage((typed) => typed || prefill.text);
     setContractWagePrefill(prefill);
+    setContractExpectedWage(offer.expected_wage);
     setContractLength((typed) => typed || String(offer.contract_years));
   };
   const rejectOpeningOffer = (error: unknown): void => {
@@ -144,6 +151,7 @@ export function useFreeAgentContractFlow({
     setFreeAgentTargetId(player.id);
     setContractWage("");
     setContractWagePrefill(null);
+    setContractExpectedWage(null);
     setContractLength("");
     setContractStatus("idle");
     setContractError(null);
@@ -163,6 +171,7 @@ export function useFreeAgentContractFlow({
     setFreeAgentTargetId(null);
     setContractWage("");
     setContractWagePrefill(null);
+    setContractExpectedWage(null);
     setContractLength("");
     setContractStatus("idle");
     setContractError(null);
@@ -226,6 +235,7 @@ export function useFreeAgentContractFlow({
     freeAgentTarget,
     contractWage,
     setContractWage,
+    contractExpectedWage,
     offeredBaseWage,
     contractLength,
     setContractLength,

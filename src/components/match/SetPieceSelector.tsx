@@ -171,6 +171,7 @@ export default function SetPieceSelector({
               <button
                 type="button"
                 key={p.id}
+                aria-pressed={isCurrent}
                 onClick={() => {
                   onSelect(p.id);
                   setExpanded(false);

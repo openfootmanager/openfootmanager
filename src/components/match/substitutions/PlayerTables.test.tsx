@@ -449,3 +449,35 @@ describe("BenchTable", () => {
     ).toBeInTheDocument();
   });
 });
+
+/** Given a chosen defender, when focus moves down, then the edge stays with the defender. */
+it("keeps the selected starter distinct from the focused row", () => {
+  xiTable({ selectedId: "d3" });
+  const chosen = screen.getByRole("button", { name: /Booked/, pressed: true });
+  const next = screen.getByRole("button", { name: /Rightback/, pressed: false });
+  chosen.focus();
+  fireEvent.keyDown(chosen, { key: "ArrowDown" });
+  expect(next).toHaveFocus();
+  expect(chosen).toHaveClass("forced-colors:border-l-4");
+  expect(next).not.toHaveClass("forced-colors:border-l-4");
+  expect(chosen).not.toHaveClass("forced-colors:forced-color-adjust-none");
+});
+
+/** Given a staged substitute, when the chip folds away, then the row still carries the edge. */
+it("marks staged substitutes even without the wide badge", () => {
+  benchTable({ stagedOnIds: new Set(["b2"]) });
+  expect(screen.getByRole("button", { name: /Maes/, pressed: true })).toHaveClass(
+    "forced-colors:border-l-4",
+  );
+  expect(screen.getByRole("button", { name: /Stevens/, pressed: false })).not.toHaveClass(
+    "forced-colors:border-l-4",
+  );
+});
+
+/** Given a booked starter, when selected, then his card stays visible beside the row marker. */
+it("keeps a visible card on the chosen starter", () => {
+  xiTable({ selectedId: "d3", yellows: { d3: 1 } });
+  const row = screen.getByRole("button", { name: /Booked.*YellowCard/, pressed: true });
+  expect(row).toHaveClass("forced-colors:border-l-4");
+  expect(row.children[2].lastElementChild).toHaveClass("forced-colors:bg-[CanvasText]");
+});

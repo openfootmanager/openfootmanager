@@ -2,7 +2,7 @@ import { useConditionBands } from "../../hooks/useConditionBands";
 import { useRatingTiers } from "../../hooks/useRatingTiers";
 import { ratingTierClass } from "../../lib/ratingTier";
 import { countryName } from "../../lib/countries";
-import { calcAge, formatVal } from "../../lib/helpers";
+import { calcAge, formatMarketValue } from "../../lib/helpers";
 import { knowsPlayerRating, visibleRatingText } from "../../lib/playerKnowledge";
 import type { PlayerKnowledge } from "../../services/scoutingService";
 import type { GamePlayerData } from "../../store/gameStore";
@@ -112,8 +112,8 @@ export default function TeamProfileRosterCard({
                         <span>{countryName(player.nationality, locale)}</span>
                       </div>
                     </td>
-                    <td className="py-3 px-5 text-sm text-gray-600 dark:text-gray-400">
-                      {formatVal(player.market_value)}
+                    <td className="py-3 px-5 text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">
+                      {formatMarketValue(player.market_value, player.market_value_to)}
                     </td>
                     {isOwnTeam && (
                       <td className="py-3 px-5">

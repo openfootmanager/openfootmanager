@@ -293,6 +293,7 @@ export default function PreMatchLineup({
                       type="button"
                       key={p.id}
                       data-testid={`pre-match-starter-${p.id}`}
+                      aria-pressed={isSelected}
                       onClick={() => onSelectStarter(isSelected ? null : p.id)}
                       className={`flex items-center gap-2 py-1.5 px-2 rounded w-full text-left transition-all ${
                         isSelected

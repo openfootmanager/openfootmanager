@@ -1,3 +1,4 @@
+import { choiceContrast } from "../components/ui/contrast";
 import { useState, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
@@ -351,8 +352,9 @@ export default function SimLab() {
                   <button
                     type="button"
                     key={t}
+                    aria-pressed={activeTab === t}
                     onClick={() => setActiveTab(t)}
-                    className={`px-4 py-2 text-sm font-medium transition-colors border-b-2 -mb-px ${
+                    className={`${choiceContrast(activeTab === t)} px-4 py-2 text-sm font-medium transition-colors border-b-2 -mb-px ${
                       activeTab === t
                         ? "border-blue-400 text-blue-400"
                         : "border-transparent text-slate-500 hover:text-slate-300"

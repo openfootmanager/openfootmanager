@@ -122,7 +122,7 @@ The `initialize` result's `serverInfo.version` is the package version plus the s
 | Tool | Description |
 |------|-------------|
 | `info_game_summary` | High-level overview: date, league position, finances, next match, unread messages |
-| `info_game_state` | Full game state as JSON (programmatic access), as the screens receive it: no player's potential (each reads 0) and no wage the club doesn't know exactly (null); other clubs' matches come without their reports (`info_match_report` reads one); see `ofm_core::wire`; not available in competition mode |
+| `info_game_state` | Full game state as JSON (programmatic access), as the screens receive it: no player's potential (each reads 0), no wage the club doesn't know exactly (null), and a range (`market_value` to `market_value_to`) for the value of a player the club doesn't know or whose report is out of date; other clubs' matches come without their reports (`info_match_report` reads one); see `ofm_core::wire`; not available in competition mode |
 | `info_match_report` | One match's statistics and events. Send `competition_id` = `game.competitions[i].id` and `fixture_id` = `game.competitions[i].fixtures[j].id` from the `info_game_state` reply. `report` is null for a match that has none. It covers the seasons in play, not the archive of past ones. Not available in competition mode |
 | `dev_full_game_state` | Test infrastructure: the whole game as JSON, true potentials included (`ofm_core::wire::truthful_value`), so the harness can compare it with a saved game. Only with `--dev-full-state`; never in competition mode |
 | `info_standings` | Full league table with goal difference |
@@ -175,13 +175,13 @@ The `initialize` result's `serverInfo.version` is the package version plus the s
 |------|-------------|
 | `transfer_market_browse` | Browse players with optional position, max price, and listed-only filters. Each row shows only what the club knows (`ofm_core::player_knowledge`): the rating of a player in the club's own division (`?` for anyone else), and a wage only for a player a scout reported on outside the club's division, rounded to two significant figures (`~16000`; `?` otherwise). `max_price` is an annual figure compared with the weekly wage the club may see, so a player whose wage is hidden never matches it |
 | `transfer_make_bid` | Make a transfer bid. Returns negotiation feedback (mood, tension, patience, suggested fee). The suggested fee is withheld for a player the club does not know. |
-| `transfer_preview_bid` | Preview financial impact of a bid without making it. Wage-derived figures show as `?` when the club cannot see the player's exact wage |
+| `transfer_preview_bid` | Preview financial impact of a bid without making it. The wage he would ask, and the wage bill and budget share that follow from it, are ranges (`6000–9000`) for a player the club doesn't know or whose report is out of date. His current wage shows as `?` when the club cannot see it |
 | `transfer_respond_to_offer` | Accept or reject an incoming transfer offer |
 | `transfer_counter_offer` | Counter an incoming offer with a different fee |
 | `transfer_toggle_listed` | Toggle a player's transfer-listed status |
 | `transfer_toggle_loan` | Toggle a player's loan-listed status |
 | `transfer_free_agent_offer` | Offer a contract to a free agent |
-| `transfer_free_agent_preview` | Preview free agent contract financial impact |
+| `transfer_free_agent_preview` | Preview free agent contract financial impact, with the wage he would ask: exact with a current scout report, a range without |
 
 ### Contracts (7 tools)
 

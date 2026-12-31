@@ -1,3 +1,4 @@
+import { choiceContrast } from "../ui/contrast";
 import { ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -38,7 +39,7 @@ function LeagueList({
               type="button"
               aria-current={active ? "true" : undefined}
               onClick={() => onSelectLeague(league.id)}
-              className={`flex min-h-9 w-full items-center justify-between gap-2 rounded-lg py-1 pl-8 pr-2.5 text-left text-body ${INSET_FOCUS_RING} ${
+              className={`${choiceContrast(active)} flex min-h-9 w-full items-center justify-between gap-2 rounded-lg py-1 pl-8 pr-2.5 text-left text-body ${INSET_FOCUS_RING} ${
                 active
                   ? "bg-selected-tint font-semibold text-selected"
                   : "text-fg-muted hover:bg-hover"

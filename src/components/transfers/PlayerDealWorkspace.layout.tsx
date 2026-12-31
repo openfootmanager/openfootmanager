@@ -1,10 +1,11 @@
+import { choiceContrast } from "../ui/contrast";
 import { TransferBudgetCard } from "./TransferBudgetCard";
 import type { ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { GamePlayerData, TeamData } from "../../store/gameStore";
 import { countryName } from "../../lib/countries";
-import { calcAge, formatVal, formatWeeklyWage, getTeamName } from "../../lib/helpers";
+import { calcAge, formatMarketValue, formatWeeklyWage, getTeamName } from "../../lib/helpers";
 import { type VisibleFigures, visibleRatingText, visibleWageText } from "../../lib/playerKnowledge";
 import { CountryFlag, PlayerAvatar } from "../ui";
 import type { DealKind } from "./PlayerDealWorkspace";
@@ -126,7 +127,7 @@ export function DealWorkspaceRoutes({
             type="button"
             disabled={disabled}
             onClick={() => onSelectKind(option.kind)}
-            className={routeButtonClass(selected, disabled)}
+            className={`${routeButtonClass(selected, disabled)} ${choiceContrast(selected)}`}
             aria-pressed={selected}
             aria-label={option.title}
           >
@@ -191,7 +192,9 @@ export function DealWorkspaceFacts({
         <div className="mt-4 grid grid-cols-2 gap-3">
           <div>
             <p className={factLabelClass()}>{t("common.value")}</p>
-            <p className={`${factValueClass()} tabular-nums`}>{formatVal(player.market_value)}</p>
+            <p className={`${factValueClass()} tabular-nums`}>
+              {formatMarketValue(player.market_value, player.market_value_to)}
+            </p>
           </div>
           <div>
             <p className={factLabelClass()}>{t("common.currentWage")}</p>

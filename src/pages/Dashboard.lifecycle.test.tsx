@@ -1,5 +1,5 @@
 import { Activity } from "react";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { DashboardTabContentModel } from "../components/dashboard/dashboardTabContentModel";
@@ -8,6 +8,7 @@ import { resetTacticsLineupCache } from "../hooks/useTacticsLineupProjection";
 import i18n, { i18nReady } from "../i18n";
 import { useGameStore } from "../store/gameStore";
 import { useSettingsStore } from "../store/settingsStore";
+import { createSquadFitness } from "../test-utils/factories";
 import Dashboard from "./Dashboard";
 import * as portraits from "../services/portraitService";
 import {
@@ -80,7 +81,7 @@ beforeEach(async () => {
   navigate.mockClear();
   game = { ...createGameState(), career_token: 17 };
   useGameStore.getState().clearGame();
-  useGameStore.getState().setGameActive(true, "Jane Doe");
+  useGameStore.getState().setGameActive(true);
   useGameStore.getState().setGameState(game);
   useSettingsStore.setState({ loaded: true });
   answers = {
@@ -107,10 +108,14 @@ async function openDashboard(initialTab = "Home") {
   return page;
 }
 
-async function refresh() {
+function startRefresh() {
   const handler = listeners.get("game-state-changed");
   if (!handler) throw new Error("Missing game change listener");
-  await act(handler);
+  return handler();
+}
+
+async function refresh() {
+  await act(startRefresh);
 }
 
 function button(name: string | RegExp) {
@@ -145,12 +150,75 @@ it("returns to the menu without asking for an inactive game", async () => {
   expect(useGameStore.getState().gameState).toBeNull();
 });
 
+async function openUnreadableCareer() {
+  useGameStore.setState({ gameState: null, sessionState: null, isDirty: false });
+  answers.get_active_game = () => Promise.reject("be.error.noActiveGameSession");
+  await openDashboard();
+}
+
+/** Given no snapshot, when the first read fails, then focus lands on the translated alert. */
+it("announces the first load failure and offers both ways out", async () => {
+  await openUnreadableCareer();
+  const alert = screen.getByRole("alert");
+  expect(screen.getByRole("heading", { name: "Something went wrong" })).toBeVisible();
+  expect(alert).toHaveTextContent("No active game session");
+  expect(alert).toHaveFocus();
+  expect(button("Try again")).toBeEnabled();
+  expect(button("Back to main menu")).toBeEnabled();
+  expect(navigate).not.toHaveBeenCalled();
+});
+
+/** Given a failed load, when the retry fails differently, then its reason replaces the first. */
+it("shows the new error after a failed retry", async () => {
+  await openUnreadableCareer();
+  answers.get_active_game = () => Promise.reject(new Error("storage offline"));
+  fireEvent.click(button("Try again"));
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("storage offline");
+  expect(alert).not.toHaveTextContent("No active game session");
+  await waitFor(() => expect(alert).toHaveFocus());
+});
+
+/** Given a failed load, when the retry succeeds, then the dashboard replaces the alert. */
+it("opens the career on retry", async () => {
+  await openUnreadableCareer();
+  answers.get_active_game = () => game;
+  fireEvent.click(button("Try again"));
+  expect(await screen.findByRole("heading", { name: "Home" })).toBeVisible();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+/** Given a failed load, when leaving, then the backend closes the game before the menu opens. */
+it("closes the unreadable career before returning to the menu", async () => {
+  const exit = pending<void>();
+  answers.exit_to_menu = () => exit.promise;
+  await openUnreadableCareer();
+  fireEvent.click(button("Back to main menu"));
+  expect(invoke).toHaveBeenCalledWith("exit_to_menu");
+  expect(navigate).not.toHaveBeenCalled();
+  expect(useGameStore.getState().hasActiveGame).toBe(true);
+  await act(async () => exit.resolve());
+  expect(useGameStore.getState().hasActiveGame).toBe(false);
+  expect(useGameStore.getState().gameState).toBeNull();
+  expect(navigate).toHaveBeenCalledWith("/");
+});
+
+/** Given an unreadable career, when exit fails, then the reason and recovery actions remain. */
+it("keeps the recovery screen open if the career cannot close", async () => {
+  answers.exit_to_menu = () => Promise.reject(new Error("disk full"));
+  await openUnreadableCareer();
+  fireEvent.click(button("Back to main menu"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("disk full");
+  expect(button("Back to main menu")).toBeEnabled();
+  expect(button("Try again")).toBeEnabled();
+  expect(useGameStore.getState().hasActiveGame).toBe(true);
+  expect(navigate).not.toHaveBeenCalled();
+});
+
 /** Given a failed initial request, when a refresh succeeds, then the career can still load. */
 it("recovers from a failed first load on the next game change", async () => {
-  useGameStore.setState({ gameState: null, sessionState: null });
-  answers.get_active_game = () => Promise.reject(new Error("unavailable"));
-  await openDashboard();
-  expect(screen.getByRole("status")).toHaveTextContent(i18n.t("dashboard.loading"));
+  await openUnreadableCareer();
+  expect(screen.getByRole("alert")).toHaveTextContent("No active game session");
   expect(navigate).not.toHaveBeenCalled();
   answers.get_active_game = () => game;
   await refresh();
@@ -167,6 +235,131 @@ it("clears the career and returns to the menu when refresh fails", async () => {
   expect(useGameStore.getState().hasActiveGame).toBe(false);
   expect(useGameStore.getState().gameState).toBeNull();
   expect(navigate).toHaveBeenCalledWith("/");
+});
+
+/** Given an open career, when another replaces it, then the sidebar shows its manager's display name. */
+it("shows the new manager's display name after an external career switch", async () => {
+  await openDashboard();
+  expect(button("Manager")).toHaveAccessibleDescription(/^Jane Doe Alpha FC/);
+  game = {
+    ...game,
+    career_token: 18,
+    manager: {
+      ...game.manager,
+      first_name: "Ana",
+      last_name: "Silva",
+      known_as: "Nina",
+      display_name: "Nina",
+    },
+  };
+  await refresh();
+  expect(button("Manager")).toHaveAccessibleDescription(/^Nina Alpha FC/);
+});
+
+/** Given a slow first load, when another career opens first, then visits use the new save id. */
+it("keeps the second career's save id when the first load finishes last", async () => {
+  const storage = installRecordingStorage();
+  try {
+    const firstId = pending<string>();
+    answers.get_active_save_id = () => firstId.promise;
+    await openDashboard();
+    expect(invoke).toHaveBeenCalledWith("get_active_save_id");
+    game = { ...game, career_token: 18 };
+    answers.get_active_save_id = () => "second";
+    await refresh();
+    expect(useGameStore.getState().gameState?.career_token).toBe(18);
+
+    await act(async () => firstId.resolve("first"));
+    fireEvent.click(button("Squad"));
+    const prefix = "ofm-onboarding-visited-tabs:save:";
+    expect(window.localStorage.getItem(`${prefix}second`)).toBe('["Squad"]');
+    expect(window.localStorage.getItem(`${prefix}first`)).toBeNull();
+  } finally {
+    storage.restore();
+  }
+});
+
+/** Given a pending retry, when a refresh wins, then the retry cannot replace package text or route. */
+it("ignores a late retry after a new career opens", async () => {
+  await openUnreadableCareer();
+  const retry = pending<typeof game>();
+  answers.get_active_game = () => retry.promise;
+  fireEvent.click(button("Try again"));
+  expect(screen.getByRole("status")).toHaveTextContent(i18n.t("dashboard.loading"));
+  const first = game;
+  game = {
+    ...game,
+    career_token: 18,
+    extra_translations: { en: { tournaments: { customCup: "Second Cup" } } },
+  };
+  answers.get_active_game = () => game;
+  await refresh();
+  expect(screen.getByRole("heading", { name: "Home" })).toBeVisible();
+  answers.get_career_stage = () => "awaitingClub";
+  await act(async () => retry.resolve(first));
+  expect(i18n.getResource("en", "pkgTranslations", "tournaments.customCup")).toBe("Second Cup");
+  expect(navigate).not.toHaveBeenCalled();
+});
+
+/** Given two refreshes at the same revision, when the older one finishes last, then it changes nothing. */
+it("ignores an older refresh even when the store would accept its revision", async () => {
+  await openDashboard();
+  const old = pending<typeof game>();
+  answers.get_active_game = () => old.promise;
+  const earlier = startRefresh();
+  answers.get_active_game = () => game;
+  await refresh();
+  act(() => useGameStore.getState().markClean());
+  await act(async () => {
+    old.resolve({ ...game });
+    await earlier;
+  });
+  expect(useGameStore.getState().isDirty).toBe(false);
+});
+
+/** Given a slow refresh, when it fails after a newer success, then the new game stays open. */
+it("ignores a superseded refresh failure", async () => {
+  await openDashboard();
+  const old = pending<void>();
+  answers.get_active_game = async () => {
+    await old.promise;
+    throw new Error("offline");
+  };
+  const earlier = startRefresh();
+  game = { ...game, career_token: 18 };
+  answers.get_active_game = () => game;
+  await refresh();
+  await act(async () => {
+    old.resolve();
+    await earlier;
+  });
+  expect(useGameStore.getState().gameState?.career_token).toBe(18);
+  expect(navigate).not.toHaveBeenCalled();
+});
+
+/** Given a pending stage check, when a newer load starts, then the old route cannot redirect it. */
+it("ignores a late team selection route", async () => {
+  const stage = pending<string>();
+  answers.get_career_stage = () => stage.promise;
+  await openDashboard();
+  expect(invoke).toHaveBeenCalledWith("get_career_stage");
+  game = { ...game, career_token: 18 };
+  answers.get_career_stage = () => "employed";
+  await refresh();
+  await act(async () => stage.resolve("awaitingClub"));
+  expect(navigate).not.toHaveBeenCalled();
+});
+
+/** Given a pending read, when the page closes, then its answer cannot refill the store. */
+it("ignores the first load after unmount", async () => {
+  const first = pending<typeof game>();
+  answers.get_active_game = () => first.promise;
+  const page = await openDashboard();
+  page.unmount();
+  useGameStore.getState().clearGame();
+  await act(async () => first.resolve(game));
+  expect(useGameStore.getState().gameState).toBeNull();
+  expect(invoke).not.toHaveBeenCalledWith("get_career_stage");
 });
 
 /** Given an active subscription, when the page closes, then later changes cannot refresh it. */
@@ -226,6 +419,146 @@ it("flashes Saved for two seconds after a successful save", async () => {
   expect(button(i18n.t("common.save"))).toBeEnabled();
 });
 
+/** Given a Saved notice, when another save finishes a second later, then it gets two full seconds. */
+it("shows Saved for two seconds from the second save", async () => {
+  await openDashboard();
+  vi.useFakeTimers();
+  await act(async () => {
+    fireEvent.click(button(i18n.t("common.save")));
+  });
+  expect(button(i18n.t("dashboard.saved"))).toBeEnabled();
+  act(() => {
+    vi.advanceTimersByTime(1000);
+  });
+  const second = pending<void>();
+  answers.save_game = () => second.promise;
+  fireEvent.click(button(i18n.t("dashboard.saved")));
+  expect(button(i18n.t("dashboard.saving"))).toBeDisabled();
+  await act(async () => second.resolve());
+  expect(button(i18n.t("dashboard.saved"))).toBeEnabled();
+  act(() => {
+    vi.advanceTimersByTime(1999);
+  });
+  expect(button(i18n.t("dashboard.saved"))).toBeVisible();
+  act(() => {
+    vi.advanceTimersByTime(1);
+  });
+  expect(button(i18n.t("common.save"))).toBeEnabled();
+});
+
+/** Given a Saved notice, when the dashboard unmounts, then no notice timer remains. */
+it("cancels the Saved timer on unmount", async () => {
+  const page = await openDashboard();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  await act(async () => {
+    fireEvent.click(button(i18n.t("common.save")));
+  });
+  expect(button(i18n.t("dashboard.saved"))).toBeVisible();
+  expect(vi.getTimerCount()).toBe(1);
+  page.unmount();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+/** Given a manual save, when the inbox changes at the same revision, then closing still asks. */
+it("keeps an inbox change made during a manual save unsaved", async () => {
+  const save = pending<void>();
+  answers.save_game = () => save.promise;
+  await openDashboard();
+  fireEvent.click(button(i18n.t("common.save")));
+  expect(button(i18n.t("dashboard.saving"))).toBeDisabled();
+  act(() => {
+    useGameStore.getState().setMessages([
+      {
+        id: "offer",
+        subject: "Offer",
+        body: "Offer accepted",
+        sender: "Director",
+        sender_role: "Director",
+        date: "2026-07-10",
+        read: true,
+        category: "Transfer",
+        priority: "Normal",
+        actions: [],
+        context: { team_id: "team-1", player_id: null, fixture_id: null, match_result: null },
+      },
+    ]);
+  });
+  await act(async () => save.resolve());
+  expect(useGameStore.getState().isDirty).toBe(true);
+  expect(button(i18n.t("common.save"))).toBeEnabled();
+  expect(screen.getByRole("alert")).toHaveTextContent("Save again");
+  expect(await requestClose()).toHaveBeenCalledOnce();
+  expect(screen.getByRole("dialog", { name: i18n.t("closeConfirm.title") })).toBeVisible();
+});
+
+/** Given Save and Quit, when a newer game arrives, then the window stays open for another save. */
+it("stops Save and Quit if the game changes during the save", async () => {
+  const save = pending<void>();
+  answers.save_game = () => save.promise;
+  await openDashboard();
+  expect(await requestClose()).toHaveBeenCalledOnce();
+  fireEvent.click(button(i18n.t("closeConfirm.saveQuit")));
+  expect(invoke).toHaveBeenCalledWith("save_game", { careerToken: 17 });
+  game = { ...game, revision: 1 };
+  await refresh();
+  await act(async () => save.resolve());
+  expect(destroy).not.toHaveBeenCalled();
+  expect(useGameStore.getState().isDirty).toBe(true);
+  expect(screen.getByRole("alert")).toHaveTextContent("Save again");
+  expect(await requestClose()).toHaveBeenCalledOnce();
+  expect(button(i18n.t("closeConfirm.saveQuit"))).toBeVisible();
+});
+
+/** Given Save and Quit, when a refresh brings the same game again, then the window still closes. */
+it("quits after a save during which nothing changed", async () => {
+  const save = pending<void>();
+  answers.save_game = () => save.promise;
+  await openDashboard();
+  expect(await requestClose()).toHaveBeenCalledOnce();
+  fireEvent.click(button(i18n.t("closeConfirm.saveQuit")));
+  const before = useGameStore.getState().gameState;
+  game = structuredClone(game);
+  await refresh();
+  expect(useGameStore.getState().gameState).not.toBe(before);
+  await act(async () => save.resolve());
+  expect(destroy).toHaveBeenCalledOnce();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+async function openAnotherCareerDuringASave(save: Promise<void>) {
+  answers.save_game = () => save;
+  await openDashboard();
+  expect(await requestClose()).toHaveBeenCalledOnce();
+  fireEvent.click(button(i18n.t("closeConfirm.saveQuit")));
+  game = { ...game, career_token: 18 };
+  await refresh();
+  expect(useGameStore.getState().gameState?.career_token).toBe(18);
+}
+
+/** Given Save and Quit, when another career opens first, then it stays open, unsaved and unwarned. */
+it("ignores a save that finishes after another career opened", async () => {
+  const save = pending<void>();
+  await openAnotherCareerDuringASave(save.promise);
+  await act(async () => save.resolve());
+  expect(destroy).not.toHaveBeenCalled();
+  expect(useGameStore.getState().isDirty).toBe(true);
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(button(i18n.t("common.save"))).toBeEnabled();
+});
+
+/** Given Save and Quit, when it fails after another career opened, then that one shows no error. */
+it("keeps a failed save's reason out of the next career", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const save = pending<void>();
+  await openAnotherCareerDuringASave(
+    save.promise.then(() => Promise.reject(new Error("disk full"))),
+  );
+  await act(async () => save.resolve());
+  expect(log).toHaveBeenCalledWith("Failed to save:", expect.any(Error));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(button(i18n.t("common.save"))).toBeEnabled();
+});
+
 /** Given a disk error, when Save fails, then the reason stays visible and closing still asks. */
 it("keeps a failed manual save dirty and asks before closing", async () => {
   answers.save_game = () => Promise.reject(new Error("disk unavailable"));
@@ -249,6 +582,19 @@ it("keeps the unsaved career open after Save and Quit fails", async () => {
   expect(useGameStore.getState().isDirty).toBe(true);
   expect(await requestClose()).toHaveBeenCalledOnce();
   expect(button(i18n.t("closeConfirm.saveQuit"))).toBeVisible();
+});
+
+/** Given unsaved changes, when Quit fails, then the next close asks again. */
+it("asks about unsaved changes again after the window fails to close", async () => {
+  destroy.mockRejectedValueOnce(new Error("window busy"));
+  await openDashboard();
+  expect(await requestClose()).toHaveBeenCalledOnce();
+  fireEvent.click(button(i18n.t("closeConfirm.quitNoSave")));
+  expect(await screen.findByRole("alert")).toHaveTextContent("window busy");
+  expect(destroy).toHaveBeenCalledOnce();
+  expect(useGameStore.getState().isDirty).toBe(true);
+  expect(await requestClose()).toHaveBeenCalledOnce();
+  expect(screen.getByRole("dialog", { name: i18n.t("closeConfirm.title") })).toBeVisible();
 });
 
 /** Given a saved career, when the window closes, then no confirmation blocks it. */
@@ -278,11 +624,60 @@ it("waits for Save and Exit before clearing the career", async () => {
   expect(navigate).toHaveBeenCalledWith("/");
 });
 
+/** Given a fitness warning, when another career opens at the same club, then only its count shows. */
+it("drops the old career's fitness warning while the new squad is being checked", async () => {
+  const warning = (count: number) => i18n.t("dashboard.alerts.exhausted", { count });
+  answers.get_squad_fitness = () => createSquadFitness({ critical_count: 3, exhausted_count: 3 });
+  await openDashboard();
+  expect(button(warning(3))).toBeVisible();
+
+  const next = pending<ReturnType<typeof createSquadFitness>>();
+  answers.get_squad_fitness = () => next.promise;
+  game = { ...game, career_token: 18 };
+  await refresh();
+  expect(screen.queryByRole("button", { name: warning(3) })).toBeNull();
+
+  await act(async () =>
+    next.resolve(createSquadFitness({ critical_count: 4, exhausted_count: 4 })),
+  );
+  expect(button(warning(4))).toBeVisible();
+});
+
 function criticalFinances() {
   return { snapshot: { ...createBackendFinanceSnapshot(), runway_status: "critical" } };
 }
 
 const crisis = { name: /^Finances critical/ };
+
+/** Given a crisis, when another career takes over the same club, then it starts without that alert. */
+it("hides the old career's finance warning while the same club awaits its verdict", async () => {
+  answers.get_finance_snapshot = criticalFinances;
+  await openDashboard();
+  expect(screen.getByRole("button", crisis)).toBeVisible();
+
+  const next = pending<ReturnType<typeof criticalFinances>>();
+  answers.get_finance_snapshot = () => next.promise;
+  game = { ...game, career_token: 18 };
+  await refresh();
+  expect(useGameStore.getState().gameState?.career_token).toBe(18);
+  expect(screen.queryByRole("button", crisis)).toBeNull();
+  await act(async () => next.resolve(criticalFinances()));
+  expect(screen.getByRole("button", crisis)).toBeVisible();
+});
+
+/** Given a crisis, when the same career refreshes, then the warning stays until the new verdict. */
+it("keeps the finance warning during an ordinary refresh", async () => {
+  answers.get_finance_snapshot = criticalFinances;
+  await openDashboard();
+  expect(screen.getByRole("button", crisis)).toBeVisible();
+  const next = pending<{ snapshot: ReturnType<typeof createBackendFinanceSnapshot> }>();
+  answers.get_finance_snapshot = () => next.promise;
+  game = { ...game, revision: 1 };
+  await refresh();
+  expect(screen.getByRole("button", crisis)).toBeVisible();
+  await act(async () => next.resolve({ snapshot: createBackendFinanceSnapshot() }));
+  expect(screen.queryByRole("button", crisis)).toBeNull();
+});
 
 /**
  * Given an outstanding verdict, when the page closes and opens, then only the new request counts.
