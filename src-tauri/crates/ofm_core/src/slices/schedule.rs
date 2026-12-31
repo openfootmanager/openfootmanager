@@ -1,4 +1,5 @@
 use crate::game::Game;
+use crate::national_team::INTERNATIONAL_FRIENDLY_COMPETITION_ID;
 use domain::league::{CompactMatchReport, Fixture, FixtureCompetition, FixtureStatus};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -71,19 +72,35 @@ pub fn query_match_report(
     competition_id: &str,
     fixture_id: &str,
 ) -> Result<Option<CompactMatchReport>, String> {
-    let fixture = game
-        .competitions_in_play()
-        .iter()
-        .find(|competition| competition.id == competition_id)
-        .ok_or("be.error.competitionNotFound")?
-        .fixtures
-        .iter()
-        .find(|fixture| fixture.id == fixture_id)
-        .ok_or("be.error.liveMatch.fixtureNotFound")?;
+    let fixture = fixture_in(game, competition_id, fixture_id)?;
     Ok(fixture
         .result
         .as_ref()
         .and_then(|result| result.report.clone()))
+}
+
+/// National friendlies are in no competition of the game: each is kept by its home side.
+fn fixture_in<'a>(
+    game: &'a Game,
+    competition_id: &str,
+    fixture_id: &str,
+) -> Result<&'a Fixture, String> {
+    let is_wanted = |fixture: &&Fixture| fixture.id == fixture_id;
+    let fixture = if competition_id == INTERNATIONAL_FRIENDLY_COMPETITION_ID {
+        game.national_teams
+            .iter()
+            .flat_map(|team| &team.fixtures)
+            .find(is_wanted)
+    } else {
+        game.competitions_in_play()
+            .iter()
+            .find(|competition| competition.id == competition_id)
+            .ok_or("be.error.competitionNotFound")?
+            .fixtures
+            .iter()
+            .find(is_wanted)
+    };
+    fixture.ok_or_else(|| "be.error.liveMatch.fixtureNotFound".to_string())
 }
 
 pub fn query_schedule(game: &Game, query: &ScheduleQuery) -> Option<ScheduleSlice> {
@@ -812,6 +829,50 @@ mod tests {
         assert_eq!(
             query_match_report(&game, "league-1", "f1"),
             Err("be.error.competitionNotFound".to_string())
+        );
+    }
+
+    /// A career with one national friendly, "ntf-1", played and without a report.
+    fn game_with_a_national_friendly() -> Game {
+        let mut friendly = make_completed_fixture("ntf-1", 1, "2026-08-15", "nt-br", "nt-ar", 1, 0);
+        friendly.competition_id = INTERNATIONAL_FRIENDLY_COMPETITION_ID.to_string();
+        friendly.competition = FixtureCompetition::InternationalNation;
+        let mut game = make_game(vec![], "2026-08-15", "user-team");
+        game.national_teams = vec![domain::national_team::NationalTeam {
+            id: "nt-br".to_string(),
+            fixtures: vec![friendly],
+            ..Default::default()
+        }];
+        game
+    }
+
+    /// Given a national friendly, which its home side keeps and no competition of the game holds
+    /// When its report is asked for
+    /// Then the match is known and has none
+    #[test]
+    fn a_national_friendly_has_no_report() {
+        assert_eq!(
+            query_match_report(
+                &game_with_a_national_friendly(),
+                INTERNATIONAL_FRIENDLY_COMPETITION_ID,
+                "ntf-1"
+            ),
+            Ok(None)
+        );
+    }
+
+    /// Given a career with one national friendly
+    /// When the report of another is asked for
+    /// Then the match is the unknown one, not the competition
+    #[test]
+    fn an_unknown_national_friendly_is_an_unknown_match() {
+        assert_eq!(
+            query_match_report(
+                &game_with_a_national_friendly(),
+                INTERNATIONAL_FRIENDLY_COMPETITION_ID,
+                "ntf-2"
+            ),
+            Err("be.error.liveMatch.fixtureNotFound".to_string())
         );
     }
 }
