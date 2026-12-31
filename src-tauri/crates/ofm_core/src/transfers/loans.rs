@@ -488,6 +488,120 @@ pub(crate) fn loan_offer_outcome(
         is_terminal,
     }
 }
+
+struct LoanTerms {
+    start_date: String,
+    end_date: String,
+    wage_contribution_pct: u8,
+    buy_option_fee: Option<u64>,
+}
+
+struct LoanAgreement {
+    parent_team_id: String,
+    borrower_team_id: String,
+    register_immediately: bool,
+    terms: LoanTerms,
+}
+
+fn register_agreement(
+    game: &mut Game,
+    player_id: &str,
+    offer_id: &str,
+    agreement: &LoanAgreement,
+) -> Result<(), String> {
+    if agreement.register_immediately {
+        execute_loan(
+            game,
+            player_id,
+            &agreement.parent_team_id,
+            &agreement.borrower_team_id,
+            &agreement.terms.start_date,
+            &agreement.terms.end_date,
+            agreement.terms.wage_contribution_pct,
+            agreement.terms.buy_option_fee,
+        )?;
+    } else {
+        reserve_player_for_pending_loan(game, player_id, offer_id)?;
+    }
+    notify_loan_agreement(game, player_id, offer_id);
+    Ok(())
+}
+
+fn agreed_status(register_immediately: bool) -> LoanOfferStatus {
+    if register_immediately {
+        LoanOfferStatus::Accepted
+    } else {
+        LoanOfferStatus::PendingRegistration
+    }
+}
+
+fn loan_bid_round(
+    player: &Player,
+    user_team_id: &str,
+    current_date: NaiveDate,
+    end_date: NaiveDate,
+) -> Result<u8, String> {
+    if player.team_id.as_deref() == Some(user_team_id) {
+        return Err(ERR_CANNOT_BID_ON_OWN_PLAYER.into());
+    }
+
+    ensure_no_move_in_hand(player)?;
+
+    if !player.loan_listed {
+        return Err(ERR_PLAYER_NOT_LOAN_LISTED.into());
+    }
+
+    validate_loan_end_before_contract(player, end_date)?;
+
+    // An owner who has refused this club four times has stopped taking its calls.
+    let earlier = latest_loan_negotiation_with_club(player, user_team_id, current_date);
+    if earlier.is_some_and(|offer| {
+        offer.status == LoanOfferStatus::Rejected
+            && offer.negotiation_round >= NEGOTIATION_BREAK_OFF_ROUND
+    }) {
+        return Err(ERR_TALKS_BROKEN_OFF.into());
+    }
+    let round = earlier
+        .map(|offer| offer.negotiation_round.max(1).saturating_add(1))
+        .unwrap_or(1);
+
+    Ok(round)
+}
+
+fn record_loan_bid(
+    player: &mut Player,
+    agreement: &LoanAgreement,
+    accepted: bool,
+    round: u8,
+    today: &str,
+) -> String {
+    let status = if accepted {
+        agreed_status(agreement.register_immediately)
+    } else {
+        LoanOfferStatus::Rejected
+    };
+    let offer_id = upsert_loan_offer(
+        player,
+        &agreement.borrower_team_id,
+        &agreement.parent_team_id,
+        &agreement.terms.start_date,
+        &agreement.terms.end_date,
+        agreement.terms.wage_contribution_pct,
+        agreement.terms.buy_option_fee,
+        status,
+        today,
+    );
+    // Upserting resets a reused row to round one.
+    if let Some(offer) = player
+        .loan_offers
+        .iter_mut()
+        .find(|offer| offer.id == offer_id)
+    {
+        offer.negotiation_round = round;
+    }
+    offer_id
+}
+
 /// Submit a loan offer from the user's team for a loan-listed player.
 pub fn make_loan_offer(
     game: &mut Game,
@@ -526,30 +640,7 @@ pub fn make_loan_offer(
         .find(|player| player.id == player_id)
         .ok_or("be.error.playerNotFound")?;
 
-    if player.team_id.as_deref() == Some(&user_team_id) {
-        return Err(ERR_CANNOT_BID_ON_OWN_PLAYER.into());
-    }
-
-    ensure_no_move_in_hand(player)?;
-
-    if !player.loan_listed {
-        return Err(ERR_PLAYER_NOT_LOAN_LISTED.into());
-    }
-
-    validate_loan_end_before_contract(player, end_date)?;
-
-    // An owner who has refused this club four times has stopped taking its calls.
-    let earlier = latest_loan_negotiation_with_club(player, &user_team_id, current_date);
-    if earlier.is_some_and(|offer| {
-        offer.status == LoanOfferStatus::Rejected
-            && offer.negotiation_round >= NEGOTIATION_BREAK_OFF_ROUND
-    }) {
-        return Err(ERR_TALKS_BROKEN_OFF.into());
-    }
-    let round = earlier
-        .map(|offer| offer.negotiation_round.max(1).saturating_add(1))
-        .unwrap_or(1);
-
+    let round = loan_bid_round(player, &user_team_id, current_date, end_date)?;
     let owner_team_id = player.team_id.clone().ok_or(ERR_PLAYER_HAS_NO_TEAM)?;
     let owner_team = game
         .teams
@@ -571,80 +662,37 @@ pub fn make_loan_offer(
         crate::squad_floor::ensure_departure_keeps_floor(game, player_id)?;
     }
 
-    let status = if accepted {
-        if register_immediately {
-            LoanOfferStatus::Accepted
-        } else {
-            LoanOfferStatus::PendingRegistration
-        }
-    } else {
-        LoanOfferStatus::Rejected
-    };
-
-    let offer_id = {
-        let player = game
-            .players
-            .iter_mut()
-            .find(|player| player.id == player_id)
-            .ok_or("be.error.playerNotFound")?;
-        upsert_loan_offer(
-            player,
-            &user_team_id,
-            &owner_team_id,
-            &start_date_string,
-            &end_date_string,
+    let agreement = LoanAgreement {
+        parent_team_id: owner_team_id,
+        borrower_team_id: user_team_id,
+        register_immediately,
+        terms: LoanTerms {
+            start_date: start_date_string,
+            end_date: end_date_string,
             wage_contribution_pct,
             buy_option_fee,
-            status,
-            &today,
-        )
+        },
     };
-    // The round the owner has reached with this club: upserting resets a reused row to one.
-    if let Some(offer) = game
+    let player = game
         .players
         .iter_mut()
         .find(|player| player.id == player_id)
-        .and_then(|player| {
-            player
-                .loan_offers
-                .iter_mut()
-                .find(|offer| offer.id == offer_id)
-        })
-    {
-        offer.negotiation_round = round;
-    }
-
+        .ok_or("be.error.playerNotFound")?;
+    let offer_id = record_loan_bid(player, &agreement, accepted, round, &today);
     if accepted {
-        if register_immediately {
-            execute_loan(
-                game,
-                player_id,
-                &owner_team_id,
-                &user_team_id,
-                &start_date_string,
-                &end_date_string,
-                wage_contribution_pct,
-                buy_option_fee,
-            )?;
-        } else {
-            reserve_player_for_pending_loan(game, player_id, &offer_id)?;
-        }
-        notify_loan_agreement(game, player_id, &offer_id);
+        register_agreement(game, player_id, &offer_id, &agreement)?;
     }
 
-    Ok(LoanOfferOutcome {
-        decision: if accepted {
-            LoanOfferDecision::Accepted
-        } else {
-            LoanOfferDecision::Rejected
-        },
-        offer_id,
-        suggested_wage_contribution_pct: None,
-        suggested_end_date: None,
-        suggested_buy_option_fee: None,
-        is_terminal: true,
-    })
+    let decision = if accepted {
+        LoanOfferDecision::Accepted
+    } else {
+        LoanOfferDecision::Rejected
+    };
+    Ok(loan_offer_outcome(
+        decision, offer_id, None, None, None, true,
+    ))
 }
+
 pub(crate) fn complete_loan_buy_option_transfer(
     game: &mut Game,
     player_id: &str,

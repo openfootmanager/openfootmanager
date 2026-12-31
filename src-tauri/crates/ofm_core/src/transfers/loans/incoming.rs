@@ -2,20 +2,6 @@
 use super::*;
 use domain::player::LoanOffer;
 
-struct LoanTerms {
-    start_date: String,
-    end_date: String,
-    wage_contribution_pct: u8,
-    buy_option_fee: Option<u64>,
-}
-
-struct LoanAgreement {
-    parent_team_id: String,
-    borrower_team_id: String,
-    register_immediately: bool,
-    terms: LoanTerms,
-}
-
 struct LoanCounterEvaluation {
     decision: LoanOfferDecision,
     round: u8,
@@ -69,38 +55,6 @@ fn offer_mut<'a>(
         .iter_mut()
         .find(|offer| offer.id == offer_id)
         .ok_or_else(|| ERR_OFFER_NOT_PENDING.to_string())
-}
-
-fn register_agreement(
-    game: &mut Game,
-    player_id: &str,
-    offer_id: &str,
-    agreement: &LoanAgreement,
-) -> Result<(), String> {
-    if agreement.register_immediately {
-        execute_loan(
-            game,
-            player_id,
-            &agreement.parent_team_id,
-            &agreement.borrower_team_id,
-            &agreement.terms.start_date,
-            &agreement.terms.end_date,
-            agreement.terms.wage_contribution_pct,
-            agreement.terms.buy_option_fee,
-        )?;
-    } else {
-        reserve_player_for_pending_loan(game, player_id, offer_id)?;
-    }
-    notify_loan_agreement(game, player_id, offer_id);
-    Ok(())
-}
-
-fn agreed_status(register_immediately: bool) -> LoanOfferStatus {
-    if register_immediately {
-        LoanOfferStatus::Accepted
-    } else {
-        LoanOfferStatus::PendingRegistration
-    }
 }
 
 /// Respond to an incoming loan offer on one of the user's players.
