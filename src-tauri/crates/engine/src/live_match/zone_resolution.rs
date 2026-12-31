@@ -740,6 +740,19 @@ mod stand_in_tests {
         assert_eq!(report.player_stats["stand_in"].shots, 0);
     }
 
+    fn match_with_keeper_sent_off() -> LiveMatchState {
+        let mut state = LiveMatchState::new(
+            full_side("h"),
+            full_side("a"),
+            keeper_match_config(),
+            vec![],
+            vec![],
+            false,
+        );
+        state.test_send_off("a_gk");
+        state
+    }
+
     fn saves_against(state: &mut LiveMatchState) -> Vec<MatchEvent> {
         let mut rng = Xoshiro256PlusPlus::seed_from_u64(1773);
         let saves: Vec<_> = (1..=30)
@@ -754,21 +767,51 @@ mod stand_in_tests {
     /// then the next defender gets the saves from then on.
     #[test]
     fn the_next_defender_gets_the_saves_after_a_second_red_card() {
-        let mut state = LiveMatchState::new(
-            full_side("h"),
-            full_side("a"),
-            keeper_match_config(),
-            vec![],
-            vec![],
-            false,
-        );
-        state.test_send_off("a_gk");
+        let mut state = match_with_keeper_sent_off();
         for save in saves_against(&mut state) {
             assert_eq!(save.secondary_player_id.as_deref(), Some("a_def0"));
         }
         state.test_send_off("a_def0");
         for save in saves_against(&mut state) {
             assert_eq!(save.secondary_player_id.as_deref(), Some("a_def1"));
+        }
+    }
+
+    /// Given a defender in goal who would suit midfield best, when the side changes shape and back,
+    /// then he stays in goal and another defender moves up.
+    #[test]
+    fn a_change_of_shape_leaves_the_stand_in_in_goal() {
+        let mut state = match_with_keeper_sent_off();
+        state.away.players[1].vision = 99;
+        for (formation, defenders) in [("3-5-2", 3), ("4-4-2", 4)] {
+            state.apply_formation(Side::Away, formation);
+            let players = &state.away.players;
+            let in_defence = players.iter().filter(|p| p.position == Position::Defender);
+            assert_eq!(in_defence.count(), defenders, "{formation}");
+            for save in saves_against(&mut state) {
+                assert_eq!(
+                    save.secondary_player_id.as_deref(),
+                    Some("a_def0"),
+                    "{formation}"
+                );
+            }
+        }
+    }
+
+    /// Given a midfielder in goal with no defender left, when another midfielder drops back,
+    /// then the first one stays in goal.
+    #[test]
+    fn a_new_defender_does_not_take_over_from_a_midfielder_in_goal() {
+        let mut state = match_without_keeper();
+        state
+            .away
+            .players
+            .retain(|player| player.position != Position::Defender);
+        state.apply_formation(Side::Away, "3-2-1");
+        let players = &state.away.players;
+        assert!(players.iter().any(|p| p.position == Position::Defender));
+        for save in saves_against(&mut state) {
+            assert_eq!(save.secondary_player_id.as_deref(), Some("a_mid0"));
         }
     }
 
