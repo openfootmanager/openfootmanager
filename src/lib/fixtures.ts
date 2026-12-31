@@ -103,7 +103,10 @@ export function getActiveCompetitions(
   return competitions.filter((competition) => activeIds.includes(competition.id));
 }
 
-/** The matches of the manager's club, in every competition it plays in. */
+/**
+ * The matches of the manager's club, in every competition it plays in. A national team's match is
+ * never the club's, even when a package gives the club the id of a national side.
+ */
 export function getClubFixtures(
   gameState: Pick<GameStateData, "competitions" | "league" | "manager">,
 ): FixtureData[] {
@@ -113,8 +116,13 @@ export function getClubFixtures(
   }
 
   return getAllCompetitions(gameState)
+    .filter((competition) => competition.kind !== "InternationalNation")
     .flatMap((competition) => competition.fixtures)
-    .filter((fixture) => fixture.home_team_id === teamId || fixture.away_team_id === teamId);
+    .filter(
+      (fixture) =>
+        fixture.competition !== "InternationalNation" &&
+        (fixture.home_team_id === teamId || fixture.away_team_id === teamId),
+    );
 }
 
 function competitionIncludesTeam(competition: LeagueData, teamId: string): boolean {

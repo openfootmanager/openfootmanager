@@ -169,6 +169,30 @@ describe("the club's own matches", () => {
     expect(getUserNextFixture(game())?.id).toBe("cup-tie");
   });
 
+  /**
+   * Given a package club with the id of a national side, which plays before the club does
+   * When the club's matches and its next one are asked for
+   * Then the national side's match is not among them
+   */
+  it.each([
+    ["by its competition", { kind: "InternationalNation" }, {}],
+    ["by its fixture", {}, { competition: "InternationalNation" }],
+  ])("leave out a national team with the club's id, told %s", (_told, kind, fixtureKind) => {
+    const nations = {
+      ...competition("nations", [
+        { ...match("international", "2036-05-01", "t1", "nt-ar"), ...fixtureKind },
+      ]),
+      ...kind,
+    };
+    const withNations = game({ competitions: [nations, league, cup] });
+
+    expect(getClubFixtures(withNations).map((fixture) => fixture.id)).toEqual([
+      "league-match",
+      "cup-tie",
+    ]);
+    expect(getUserNextFixture(withNations)?.id).toBe("cup-tie");
+  });
+
   /** Given a save from before the list of competitions, then its one league is read. */
   it("come from the legacy league of an old save", () => {
     const old = game({ competitions: [], active_competition_ids: [], league });
