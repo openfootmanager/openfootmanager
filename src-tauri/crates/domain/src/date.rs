@@ -1,5 +1,6 @@
 use chrono::{DateTime, Datelike, Duration, Months, NaiveDate, NaiveTime, SecondsFormat, Utc};
 use serde::{Deserialize, Serialize};
+use std::time::SystemTime;
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -13,6 +14,7 @@ impl Day {
         NaiveDate::from_ymd_opt(year, month, day).map(Self)
     }
 
+    /// The day `text` names, only when it is spelled exactly as [`Self::to_iso`] would spell it.
     pub fn parse_strict(text: &str) -> Option<Self> {
         let day = Self::parse_lenient(text)?;
         (text.len() == 10 && day.to_iso() == text).then_some(day)
@@ -72,6 +74,7 @@ impl Day {
         self.checked_add_days(weeks.checked_mul(7)?)
     }
 
+    /// The same day of another month, or that month's last day when it is shorter.
     pub fn checked_add_months(self, months: i32) -> Option<Self> {
         let span = Months::new(months.unsigned_abs());
         if months < 0 {
@@ -104,11 +107,6 @@ impl Day {
 pub struct Moment(DateTime<Utc>);
 
 impl Moment {
-    /// Wall time for saves and reports. The game clock can be years away.
-    pub fn now() -> Self {
-        Self(Utc::now())
-    }
-
     pub fn parse_rfc3339(text: &str) -> Option<Self> {
         let value = DateTime::parse_from_rfc3339(text).ok()?;
         Some(Self(value.with_timezone(&Utc)))
@@ -137,6 +135,7 @@ impl Moment {
         Self(self.0 + Duration::days(days))
     }
 
+    /// Full 24-hour spans since `other`. The part of a day left over is dropped, on either side of zero.
     pub fn whole_days_since(self, other: Self) -> i64 {
         (self.0 - other.0).num_days()
     }
@@ -154,6 +153,14 @@ impl From<NaiveDate> for Day {
 impl From<Day> for NaiveDate {
     fn from(day: Day) -> Self {
         day.0
+    }
+}
+
+/// The computer's time, for saves and reports. The caller reads it (`SystemTime::now()`), so this
+/// crate never does. The game clock can be years away from it.
+impl From<SystemTime> for Moment {
+    fn from(time: SystemTime) -> Self {
+        Self(time.into())
     }
 }
 
@@ -363,15 +370,17 @@ mod tests {
         }
     }
 
-    /// Given the system clock, when sampled, then the moment agrees with a neighbouring reading.
+    /// Given a time read from the computer, before and after 1970, when it becomes a moment, then the
+    /// day and the fraction of the second stay.
     #[test]
-    fn now_reads_the_wall_clock() {
-        let timer = std::time::Instant::now();
-        let before = Utc::now().timestamp();
-        let sample = Moment::now().unix_seconds();
-        let after = Utc::now().timestamp();
-        // A clock correction can separate one reading from the other two.
-        let nearest = sample.abs_diff(before).min(sample.abs_diff(after));
-        assert!(nearest <= timer.elapsed().as_secs() + 1);
+    fn a_computer_time_becomes_the_same_moment() {
+        let hour_and_a_bit = std::time::Duration::from_millis(3_600_250);
+        let epoch = SystemTime::UNIX_EPOCH;
+        for (time, text) in [
+            (epoch + hour_and_a_bit, "1970-01-01T01:00:00.250Z"),
+            (epoch - hour_and_a_bit, "1969-12-31T22:59:59.750Z"),
+        ] {
+            assert_eq!(Moment::from(time).to_rfc3339_z(), text);
+        }
     }
 }
