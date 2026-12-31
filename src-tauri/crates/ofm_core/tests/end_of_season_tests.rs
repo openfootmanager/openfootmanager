@@ -1147,7 +1147,7 @@ mod between_jobs {
         game.seed = 17;
         game.clock = GameClock::new(Utc.with_ymd_and_hms(2025, 6, 2, 12, 0, 0).unwrap());
         let windows = ofm_core::national_team::international_window_dates(
-            Utc.with_ymd_and_hms(2024, 8, 1, 0, 0, 0).unwrap(),
+            domain::date::Day::from_ymd(2024, 8, 1).unwrap(),
         );
         schedule_world_cup_qualifying(game, 2026, &windows);
         for date in ofm_core::national_team::international_window_span_dates(&windows) {
