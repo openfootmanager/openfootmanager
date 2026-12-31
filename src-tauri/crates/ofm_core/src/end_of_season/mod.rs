@@ -407,9 +407,10 @@ pub(crate) fn rollover_division(game: &Game) -> Option<&League> {
 /// For a save from before the rollover day was kept: take it from the latest finished edition of a
 /// league table the manager's club played in, so a report from an earlier season in that save still
 /// reads as out of date. True when it filled the day in. A new career has no such edition and stays
-/// without one.
+/// without one. So does one whose record has a season end and no yearly run: a manager who moved in
+/// the first season can finish the new country's before the world's year is over.
 pub fn backfill_last_season_rollover(game: &mut Game) -> bool {
-    if game.last_season_rollover_on.is_some() {
+    if game.last_season_rollover_on.is_some() || game.world_year.last_rollover_on.is_some() {
         return false;
     }
     let Some(manager_club) = game.manager.team_id.as_deref() else {

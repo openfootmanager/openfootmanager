@@ -258,6 +258,42 @@ fn an_old_save_without_the_former_clubs_league_follows_the_current_one() {
     assert_eq!(year.decided_by.as_deref(), Some("BR"));
 }
 
+/// Given a career begun in England in July whose manager moved to Brazil, where the season ended in
+///       December, before the world's first yearly work was due
+/// When it is saved and loaded
+/// Then that season end is not taken for a yearly run, which would put the first off by five months.
+#[test]
+fn a_season_end_without_the_yearly_work_is_not_taken_for_it_on_load() {
+    let mut game = career(BRAZILIAN_CLUB);
+    game.edition_archive
+        .push(finished("bra-1", BRAZILIAN_CLUB, 2026, "2026-12-05"));
+    game.world_year = WorldYear {
+        decided_by: Some("ENG".into()),
+        last_rollover_on: Some("2026-12-06".into()),
+        last_rollover_season: Some(2026),
+        counts_from: Some("2026-07-01".into()),
+        known: true,
+        ..WorldYear::default()
+    };
+
+    let loaded = saved_and_loaded(&game);
+
+    assert_eq!(loaded.last_season_rollover_on, None);
+    assert_eq!(loaded.world_year, game.world_year);
+}
+
+fn saved_and_loaded(game: &Game) -> Game {
+    let dir = tempfile::tempdir().unwrap();
+    let id = SaveManager::init(dir.path())
+        .unwrap()
+        .create_save(game, "Career")
+        .unwrap();
+    SaveManager::init(dir.path())
+        .unwrap()
+        .load_game(&id)
+        .unwrap()
+}
+
 /// Given a career whose record names every part of the world's year
 /// When it is saved and a fresh reader loads it
 /// Then the save itself holds the record, and the career has it back unchanged.

@@ -1874,7 +1874,10 @@ mod tests {
         GameDatabase::open_save(&db_path)
             .unwrap()
             .conn()
-            .execute("UPDATE game_meta SET last_season_rollover_on = NULL", [])
+            .execute(
+                "UPDATE game_meta SET last_season_rollover_on = NULL, world_year_json = '{}'",
+                [],
+            )
             .unwrap();
 
         let loaded = sm.load_game(&save_id).unwrap();
