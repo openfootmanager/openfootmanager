@@ -7,6 +7,7 @@
 //! in charge. Each scenario below is one route through that, written
 //! Given / When / Then, and is named after what it guarantees.
 
+use domain::player::Position;
 use domain::stats::StatsState;
 
 use super::{CareerScope, begin_career, date_opening_contracts};
@@ -296,11 +297,10 @@ fn every_position_is_granular_as_soon_as_the_career_starts() {
 
     begin(&mut game, "eng-a").expect("the career begins");
 
-    for player in game
-        .players
-        .iter()
-        .filter(|player| player.team_id.is_some())
-    {
+    // A keeper's own position is the generic one. A club this small signs some for its missed days.
+    for player in game.players.iter().filter(|player| {
+        player.team_id.is_some() && player.position.to_group_position() != Position::Goalkeeper
+    }) {
         assert!(
             !player.natural_position.is_legacy_bucket(),
             "{} still has a generic position",

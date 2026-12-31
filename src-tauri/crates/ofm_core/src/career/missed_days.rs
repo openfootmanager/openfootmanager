@@ -68,12 +68,13 @@ mod tests {
     use crate::clock::GameClock;
     use crate::game::Game;
     use crate::matchday::stranded_fixtures;
-    use crate::test_support::{club_in_442, squad_of_fifteen};
+    use crate::test_support::{club_in_442, rated_player, squad_of_fifteen};
     use crate::turn::missed_days::Progress;
     use crate::world::test_fixtures::unemployed_manager;
     use chrono::{DateTime, NaiveDate, Utc};
     use domain::board::MandateKind;
     use domain::league::{CompetitionScope, CompetitionType, Fixture, League};
+    use domain::player::Position;
     use domain::stats::StatsState;
 
     /// The clubs of a league with five of its six rounds dated before the career opens.
@@ -206,6 +207,31 @@ mod tests {
             .find(|mandate| mandate.stint_id == Some(stint.id))
             .expect("the player's own mandate");
         assert_eq!((contract.kind, contract.games), (MandateKind::Remaining, 1));
+    }
+
+    /// Given a club whose saved side has a keeper no manager would pick
+    /// When the player begins a career there after five of its matches
+    /// Then he played in none: a computer manager names his own side, and only the player's club
+    ///      fields the saved one
+    #[test]
+    fn the_chosen_clubs_own_manager_picks_the_side_for_its_missed_matches() {
+        let mut game = world(three_leagues());
+        let mut last_choice = rated_player("last-choice", "a", Position::Goalkeeper, 10);
+        last_choice.potential = 10;
+        game.players.push(last_choice);
+        let club = game.teams.iter_mut().find(|team| team.id == "a").unwrap();
+        club.starting_xi_ids = (1..11).map(|slot| format!("a-xi{slot}")).collect();
+        club.starting_xi_ids.insert(0, "last-choice".to_string());
+
+        let (rows, _) = begin_at(&mut game, "a");
+
+        let played: Vec<_> = rows
+            .player_matches()
+            .filter(|row| row.team_id == "a" && row.minutes_played > 0)
+            .map(|row| row.player_id)
+            .collect();
+        assert!(played.contains(&"a-xi0"), "the first keeper played");
+        assert!(!played.contains(&"last-choice"));
     }
 
     /// Given the forecasts and mandates a world build issues, before a match is played

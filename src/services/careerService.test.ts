@@ -29,7 +29,9 @@ function sentChannel(args: unknown): FakeChannel<MissedDaysProgress> {
 }
 
 describe("selectTeam", () => {
-  beforeEach(() => vi.mocked(invoke).mockReset());
+  beforeEach(() => {
+    vi.mocked(invoke).mockReset();
+  });
 
   /**
    * Given a backend that plays a missed day and then answers with the game
