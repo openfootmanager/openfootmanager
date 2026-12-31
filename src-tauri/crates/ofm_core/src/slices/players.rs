@@ -9,8 +9,8 @@ use crate::transfers::{
     can_afford_fee, has_pending_transfer_registration, player_has_active_or_pending_loan,
     settled_transfer_spend,
 };
-use chrono::NaiveDate;
 use domain::age::age_on_or_unknown;
+use domain::date::Day;
 use domain::player::{Player, Position};
 use domain::team::Team;
 use serde::{Deserialize, Serialize};
@@ -243,7 +243,7 @@ pub fn query_page(game: &Game, query: &PlayersPageQuery) -> PlayersPage {
 
 /// What a filter needs to know about the game besides the player in front of it.
 struct ListContext<'a> {
-    today: NaiveDate,
+    today: Day,
     user_team: Option<&'a Team>,
     committed_transfer_fees: i64,
     settled_transfer_spend: i64,
@@ -277,7 +277,7 @@ impl<'a> ListContext<'a> {
         };
         Self {
             fielded,
-            today: game.clock.current_date.date_naive(),
+            today: game.clock.today(),
             user_team,
             committed_transfer_fees: user_team.map_or(0, |team| {
                 crate::transfers::committed_transfer_fees(game, &team.id)
@@ -422,7 +422,7 @@ fn matches_all_but_status(
         return false;
     }
 
-    let age = age_on_or_unknown(context.today, &player.date_of_birth);
+    let age = age_on_or_unknown(context.today.into(), &player.date_of_birth);
     if query.age_min.is_some_and(|min| age < min) || query.age_max.is_some_and(|max| age > max) {
         return false;
     }
@@ -471,12 +471,7 @@ fn matches_search(player: &Player, needle: &str, teams: &TeamLookup) -> bool {
     .any(|haystack| contains_folded(haystack, needle))
 }
 
-fn sort_matches(
-    matches: &mut [Row],
-    query: &PlayersPageQuery,
-    teams: &TeamLookup,
-    today: NaiveDate,
-) {
+fn sort_matches(matches: &mut [Row], query: &PlayersPageQuery, teams: &TeamLookup, today: Day) {
     let directed = |ascending: Ordering| {
         if query.sort_asc {
             ascending
@@ -507,7 +502,7 @@ fn compare_by_key(
     b: &Player,
     sort_key: PlayerSortKey,
     teams: &TeamLookup,
-    today: NaiveDate,
+    today: Day,
 ) -> Ordering {
     match sort_key {
         PlayerSortKey::Name => a.full_name.cmp(&b.full_name),
@@ -516,8 +511,8 @@ fn compare_by_key(
         }
         // Ascending age = youngest first. Within one age the later birth date is the younger, so
         // the whole date breaks the tie rather than the year alone.
-        PlayerSortKey::Age => age_on_or_unknown(today, &a.date_of_birth)
-            .cmp(&age_on_or_unknown(today, &b.date_of_birth))
+        PlayerSortKey::Age => age_on_or_unknown(today.into(), &a.date_of_birth)
+            .cmp(&age_on_or_unknown(today.into(), &b.date_of_birth))
             .then_with(|| b.date_of_birth.cmp(&a.date_of_birth)),
         PlayerSortKey::Ovr | PlayerSortKey::Value => Ordering::Equal,
         PlayerSortKey::Team => team_name_for(a, teams).cmp(team_name_for(b, teams)),
@@ -528,7 +523,7 @@ fn project_summary(
     player: &Player,
     seen: &PlayerVisibility,
     teams: &TeamLookup,
-    today: NaiveDate,
+    today: Day,
 ) -> PlayerSummary {
     let team_name = player
         .team_id
@@ -540,7 +535,7 @@ fn project_summary(
         full_name: player.full_name.clone(),
         match_name: player.match_name.clone(),
         date_of_birth: player.date_of_birth.clone(),
-        age: age_on_or_unknown(today, &player.date_of_birth),
+        age: age_on_or_unknown(today.into(), &player.date_of_birth),
         wage: seen.wage.clone(),
         nationality: player.nationality.clone(),
         position: player.position.clone(),

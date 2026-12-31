@@ -105,7 +105,7 @@ fn stays_past(player: &Player, season_end: NaiveDate) -> bool {
         None => player.contract_end(),
     };
     end.and_then(crate::contracts::parse_contract_date)
-        .is_none_or(|end| end > season_end)
+        .is_none_or(|end| end > season_end.into())
 }
 
 /// [`senior_counts`] of the seniors who will still be there after the coming 30 June: the club's
@@ -190,11 +190,11 @@ fn returns_before(player: &Player, team_id: &str, season_end: NaiveDate) -> bool
         && player.team_id.as_deref() != Some(team_id)
         && player.squad_role == SquadRole::Senior
         && crate::contracts::parse_contract_date(&loan.end_date)
-            .is_some_and(|ends| ends <= season_end)
+            .is_some_and(|ends| ends <= season_end.into())
         && player
             .contract_end()
             .and_then(crate::contracts::parse_contract_date)
-            .is_none_or(|end| end > season_end)
+            .is_none_or(|end| end > season_end.into())
 }
 
 /// [`senior_counts`] for the two clubs of a fixture, in one pass over the world's players.

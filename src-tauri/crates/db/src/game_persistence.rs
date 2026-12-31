@@ -888,7 +888,7 @@ mod tests {
         let db = GameDatabase::open_in_memory().unwrap();
         let mut game = sample_game_with_clock(2026, 6);
         game.gate_settled_from = Some("2026-07-01".to_string());
-        let paid_on = game.clock.current_date.date_naive();
+        let paid_on = game.clock.today();
         post_all(
             &mut game,
             &[PostRequest::new("team-1", 480_000, CashKind::Matchday, paid_on).with_id("gate-f1")],

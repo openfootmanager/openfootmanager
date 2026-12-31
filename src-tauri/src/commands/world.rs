@@ -810,7 +810,7 @@ mod tests {
         let state = StateManager::new();
         let mut game = make_game();
         game.teams[0].transfer_budget = 500_000;
-        let today = game.clock.current_date.date_naive();
+        let today = game.clock.today();
         post(
             &mut game,
             "team-1",

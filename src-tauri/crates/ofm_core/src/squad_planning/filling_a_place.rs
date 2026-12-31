@@ -28,7 +28,7 @@ pub(crate) fn bring_in_one(game: &mut Game, team: &Team, group: &Position) -> Op
         return Some(BroughtIn::Promoted(game.players[index].id.clone()));
     }
 
-    let current_date = game.clock.current_date.date_naive();
+    let current_date = game.clock.today();
     let is_users_club = game.manager.team_id.as_deref() == Some(team.id.as_str());
     // A club past its cap is refused every free agent in the pool: its bill and who stays are
     // found once, and again only if a signing that failed may have changed them.

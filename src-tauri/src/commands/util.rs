@@ -193,7 +193,7 @@ mod tests {
                     "team-1",
                     -1_000,
                     CashKind::PlayerWages,
-                    live.clock.current_date.date_naive(),
+                    live.clock.today(),
                 )
                 .expect("post");
             })
@@ -216,14 +216,7 @@ mod tests {
 
         state
             .update_game(|live| {
-                post(
-                    live,
-                    "team-1",
-                    250,
-                    CashKind::Matchday,
-                    live.clock.current_date.date_naive(),
-                )
-                .expect("post");
+                post(live, "team-1", 250, CashKind::Matchday, live.clock.today()).expect("post");
             })
             .expect("update");
         persist_active_game(&state, &mut save_manager, ofm_core::state::Career::Active)

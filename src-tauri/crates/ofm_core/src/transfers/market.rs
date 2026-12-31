@@ -29,14 +29,6 @@ pub(crate) fn squad_position_depths(game: &Game) -> std::collections::HashMap<St
         .map(|(team_id, depths)| (team_id.to_string(), depths))
         .collect()
 }
-pub(crate) fn contract_days_remaining(
-    current_date: NaiveDate,
-    contract_end: Option<&str>,
-) -> Option<i64> {
-    let contract_end = contract_end?;
-    let contract_end_date = NaiveDate::parse_from_str(contract_end, "%Y-%m-%d").ok()?;
-    Some((contract_end_date - current_date).num_days())
-}
 pub(crate) fn infer_player_importance(
     player: &domain::player::Player,
     owner_team: &domain::team::Team,
@@ -52,14 +44,14 @@ pub(crate) fn infer_player_importance(
     PlayerImportance::Fringe
 }
 pub(crate) fn minimum_acceptable_fee(
-    current_date: NaiveDate,
+    current_date: Day,
     player: &domain::player::Player,
     owner_team: &domain::team::Team,
     buyer_team: &domain::team::Team,
 ) -> u64 {
     let mut multiplier: f64 = if player.transfer_listed { 0.8 } else { 1.2 };
 
-    if let Some(days_remaining) = contract_days_remaining(current_date, player.contract_end()) {
+    if let Some(days_remaining) = contract_days_remaining(player.contract_end(), current_date) {
         if days_remaining <= 60 {
             multiplier -= 0.25;
         } else if days_remaining <= 180 {
@@ -90,7 +82,7 @@ pub(crate) fn minimum_acceptable_fee(
     ((player.market_value as f64) * multiplier).round() as u64
 }
 pub(crate) fn player_move_openness_score(
-    current_date: NaiveDate,
+    current_date: Day,
     player: &domain::player::Player,
     owner_team: &domain::team::Team,
     buyer_team: &domain::team::Team,
@@ -109,7 +101,7 @@ pub(crate) fn player_move_openness_score(
         score += 8;
     }
 
-    if let Some(days_remaining) = contract_days_remaining(current_date, player.contract_end()) {
+    if let Some(days_remaining) = contract_days_remaining(player.contract_end(), current_date) {
         if days_remaining <= 180 {
             score += 20;
         } else if days_remaining <= 365 {
@@ -176,7 +168,7 @@ pub fn evaluate_transfer_market(game: &mut Game) {
 fn market_shortlist(
     game: &Game,
     user_team_id: Option<&str>,
-    current_date: NaiveDate,
+    current_date: Day,
     position_depths: &std::collections::HashMap<String, [usize; 4]>,
 ) -> Vec<MarketTarget> {
     let award_leaderboards = award_leaderboard_player_ids(game);
@@ -237,7 +229,7 @@ fn market_buyer_ids(game: &Game) -> Vec<String> {
 
 struct MarketSweep {
     user_team_id: Option<String>,
-    current_date: NaiveDate,
+    current_date: Day,
     today: String,
     position_depths: std::collections::HashMap<String, [usize; 4]>,
     wage_bills: std::collections::HashMap<String, i64>,
@@ -258,8 +250,8 @@ impl MarketSweep {
     fn new(game: &Game) -> Self {
         let user_team_id = game.manager.team_id.clone();
 
-        let current_date = game.clock.current_date.date_naive();
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let current_date = game.clock.today();
+        let today = game.clock.today().to_iso();
         let position_depths = squad_position_depths(game);
         // Every club's wage bill, read once: a buyer's check needs its own, and finding one scans
         // every player. The sweep moves players, so the two clubs of a completed transfer are

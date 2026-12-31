@@ -7,7 +7,7 @@ use super::*;
 
 pub fn contract_warning_stage(
     contract_end: Option<&str>,
-    current_date: NaiveDate,
+    current_date: Day,
 ) -> Option<ContractWarningStage> {
     let days_remaining = contract_days_remaining(contract_end, current_date)?;
 
@@ -41,7 +41,7 @@ pub fn contract_warning_stages(
     game: &Game,
     player_ids: &[String],
 ) -> std::collections::HashMap<String, Option<ContractWarningStage>> {
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
     player_ids
         .iter()
         .filter_map(|id| {
@@ -55,7 +55,7 @@ pub fn contract_warning_stages(
 }
 
 pub fn process_contract_expiries(game: &mut Game) {
-    let current_date = game.clock.current_date.date_naive();
+    let current_date = game.clock.today();
 
     let expired_player_indices: Vec<usize> = game
         .players

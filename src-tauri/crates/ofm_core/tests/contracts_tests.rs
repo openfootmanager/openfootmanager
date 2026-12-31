@@ -5,7 +5,7 @@ mod renewal_feedback;
 #[path = "contracts_tests/renewal_terms.rs"]
 mod renewal_terms;
 
-use chrono::{TimeZone, Utc};
+use domain::date::Day;
 use domain::manager::Manager;
 use domain::player::{
     ActiveLoan, ContractExitIntent, ContractRenewalState, Player, PlayerAttributes, Position,
@@ -125,7 +125,7 @@ fn make_assistant_manager() -> Staff {
 }
 
 fn make_game() -> Game {
-    let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap());
+    let clock = GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon().into());
     let mut manager = Manager::new(
         "manager-1".to_string(),
         "Jane".to_string(),
@@ -665,10 +665,7 @@ fn renewal_offer_rejects_contracts_longer_than_five_years() {
 
 #[test]
 fn high_value_star_expects_more_than_fringe_player() {
-    let current_date = Utc
-        .with_ymd_and_hms(2026, 8, 1, 12, 0, 0)
-        .unwrap()
-        .date_naive();
+    let current_date = Day::from_ymd(2026, 8, 1).unwrap();
     let team = make_team();
 
     let mut star = make_player();
@@ -1170,10 +1167,7 @@ fn free_agent_projection_uses_manager_team_wage_context() {
 
 #[test]
 fn low_morale_player_becomes_harder_to_renew_than_content_player() {
-    let current_date = Utc
-        .with_ymd_and_hms(2026, 8, 1, 12, 0, 0)
-        .unwrap()
-        .date_naive();
+    let current_date = Day::from_ymd(2026, 8, 1).unwrap();
     let team = make_team();
 
     let mut content_player = make_player();
@@ -1208,10 +1202,7 @@ fn low_morale_player_becomes_harder_to_renew_than_content_player() {
 /// Then both accept: the end of a contract adds nothing to an ask (the maintainer's choice, #1535)
 #[test]
 fn a_shorter_remaining_term_does_not_raise_renewal_demands() {
-    let current_date = Utc
-        .with_ymd_and_hms(2026, 8, 1, 12, 0, 0)
-        .unwrap()
-        .date_naive();
+    let current_date = Day::from_ymd(2026, 8, 1).unwrap();
     let team = make_team();
 
     let mut secure_player = make_player();
@@ -1293,7 +1284,7 @@ fn stale_manual_renewal_talks_cool_off_and_restart_from_round_one() {
         conversation_round: 3,
         exit_intent: None,
     });
-    game.clock = GameClock::new(Utc.with_ymd_and_hms(2026, 8, 26, 12, 0, 0).unwrap());
+    game.clock = GameClock::new(Day::from_ymd(2026, 8, 26).unwrap().noon().into());
 
     let outcome = propose_renewal(
         &mut game,
@@ -2276,7 +2267,7 @@ fn a_player_who_expires_again_after_re_signing_is_reported_again() {
 
     game.players[0].team_id = Some("team-1".to_string());
     game.players[0].stage_contract_end(Some("2027-06-30".to_string()));
-    game.clock = GameClock::new(Utc.with_ymd_and_hms(2027, 7, 1, 12, 0, 0).unwrap());
+    game.clock = GameClock::new(Day::from_ymd(2027, 7, 1).unwrap().noon().into());
     ofm_core::contracts::process_contract_expiries(&mut game);
 
     let ids: Vec<&str> = expiry_messages(&game)
@@ -2554,7 +2545,7 @@ fn a_player_the_assistant_scores_below_72_refuses_him() {
 fn a_one_year_renewal_on_29_june_ends_on_30_june_next_year() {
     let mut game = make_game();
     game.players[0].date_of_birth = "1990-01-01".to_string();
-    game.clock.current_date = Utc.with_ymd_and_hms(2026, 6, 29, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2026, 6, 29).unwrap().noon().into();
     let outcome = propose_renewal(
         &mut game,
         "player-1",
@@ -2575,7 +2566,7 @@ fn a_one_year_renewal_on_29_june_ends_on_30_june_next_year() {
 fn a_one_year_renewal_on_30_june_ends_on_30_june_next_year() {
     let mut game = make_game();
     game.players[0].date_of_birth = "1990-01-01".to_string();
-    game.clock.current_date = Utc.with_ymd_and_hms(2026, 6, 30, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2026, 6, 30).unwrap().noon().into();
     let outcome = propose_renewal(
         &mut game,
         "player-1",
@@ -2596,7 +2587,7 @@ fn a_one_year_renewal_on_30_june_ends_on_30_june_next_year() {
 fn a_one_year_renewal_on_1_july_ends_on_30_june_next_year() {
     let mut game = make_game();
     game.players[0].date_of_birth = "1990-01-01".to_string();
-    game.clock.current_date = Utc.with_ymd_and_hms(2026, 7, 1, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2026, 7, 1).unwrap().noon().into();
     let outcome = propose_renewal(
         &mut game,
         "player-1",
@@ -2617,7 +2608,7 @@ fn a_one_year_renewal_on_1_july_ends_on_30_june_next_year() {
 fn a_one_year_renewal_on_31_december_ends_on_30_june_next_year() {
     let mut game = make_game();
     game.players[0].date_of_birth = "1990-01-01".to_string();
-    game.clock.current_date = Utc.with_ymd_and_hms(2026, 12, 31, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2026, 12, 31).unwrap().noon().into();
     let outcome = propose_renewal(
         &mut game,
         "player-1",
@@ -2638,7 +2629,7 @@ fn a_one_year_renewal_on_31_december_ends_on_30_june_next_year() {
 fn a_one_year_renewal_on_1_january_ends_on_30_june_next_year() {
     let mut game = make_game();
     game.players[0].date_of_birth = "1990-01-01".to_string();
-    game.clock.current_date = Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2026, 1, 1).unwrap().noon().into();
     let outcome = propose_renewal(
         &mut game,
         "player-1",

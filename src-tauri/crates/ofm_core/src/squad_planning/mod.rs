@@ -111,7 +111,7 @@ fn plan_squad_depth(game: &mut Game, team: &Team, club: &mut Vec<usize>) {
 /// Seniors among the club's players (`club`: where they stand in `game.players`) who will still
 /// be under contract past the renewal horizon, in one group or in all.
 fn seniors_in(game: &Game, club: &[usize], group: Option<&domain::player::Position>) -> usize {
-    let current_date = game.clock.current_date.date_naive();
+    let current_date = game.clock.today();
     club.iter()
         .map(|&position| &game.players[position])
         .filter(|player| player.squad_role == domain::player::SquadRole::Senior)

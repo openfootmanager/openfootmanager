@@ -138,7 +138,7 @@ pub(super) fn generate_random_player_from_def(
     let contract_end = i32::try_from(opening_year)
         .ok()
         .and_then(|year| chrono::NaiveDate::from_ymd_opt(year, 1, 1))
-        .and_then(|start| contract_end_after(start, contract_years));
+        .and_then(|start| contract_end_after(start.into(), contract_years));
 
     let mut player = Player::new(
         p_id,
@@ -170,7 +170,7 @@ pub(super) fn generate_random_player_from_def(
         .min(99);
     refresh_player_derived(
         &mut player,
-        domain::age::season_midpoint(current_year as i32),
+        domain::age::season_midpoint(current_year as i32).into(),
     );
 
     player.jersey_number = jersey_number_for_slot(index);
@@ -295,12 +295,11 @@ pub(super) fn generate_player_from_def(
     let generated_contract_end = i32::try_from(opening_year)
         .ok()
         .and_then(|year| chrono::NaiveDate::from_ymd_opt(year, 1, 1))
-        .and_then(|start| contract_end_after(start, contract_years));
+        .and_then(|start| contract_end_after(start.into(), contract_years));
     // Validation is what tells an author their contract cannot be resolved. Generation
     // never panics on one and falls back to the roll, as it would for no contract.
     let authored_contract =
         resolve_authored_contract(def, opening_year, contract_years).unwrap_or_default();
-    let contract_date = |date: chrono::NaiveDate| date.format("%Y-%m-%d").to_string();
 
     let id = if def.id.is_empty() {
         seeded_id(rng)
@@ -327,7 +326,7 @@ pub(super) fn generate_player_from_def(
         .filter(|photo| !photo.is_empty());
     player.market_value = market_value;
     player.stage_wage(wage);
-    player.stage_contract_start(authored_contract.start.map(contract_date));
+    player.stage_contract_start(authored_contract.start.map(iso));
     player.stage_contract_end(authored_contract.end.or(generated_contract_end).map(iso));
     player.condition = def.condition.unwrap_or_else(|| rng.random_range(75..100));
     player.morale = def.morale.unwrap_or_else(|| rng.random_range(40..76));
@@ -345,7 +344,7 @@ pub(super) fn generate_player_from_def(
         .unwrap_or_else(|| generate_potential(temp_ovr, age, rng));
     refresh_player_derived(
         &mut player,
-        domain::age::season_midpoint(current_year as i32),
+        domain::age::season_midpoint(current_year as i32).into(),
     );
     player
 }

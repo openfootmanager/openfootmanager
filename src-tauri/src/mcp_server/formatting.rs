@@ -55,7 +55,7 @@ fn fixed_message(key: &str) -> String {
         "be.error.noActiveGameSession" => {
             "No active game session. Start or load a game first.".to_string()
         }
-        "be.error.noTeamAssigned" => "No team assigned. Select a team first.".to_string(),
+        "be.error.noTeamAssigned" => "You need a club. Use `game_select_team` only for your first club. For your next job, use `jobs_available` and `jobs_apply`.".to_string(),
         "be.error.teamNotFound" => "Team not found. Check the team ID and try again.".to_string(),
         "be.error.playerNotFound" => {
             "Player not found. Check the player ID and try again.".to_string()
@@ -285,6 +285,19 @@ fn fixed_message(key: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::translate_error;
+
+    /// Given a tool that needs a club
+    /// When a manager without one asks for help
+    /// Then the error distinguishes the first choice from later job applications.
+    #[test]
+    fn the_missing_club_error_explains_both_ways_to_get_a_job() {
+        let message = translate_error("be.error.noTeamAssigned");
+
+        assert!(message.contains("game_select_team"));
+        assert!(message.contains("first club"));
+        assert!(message.contains("jobs_available"));
+        assert!(message.contains("jobs_apply"));
+    }
 
     #[test]
     fn completed_fixture_error_is_rendered_for_mcp() {

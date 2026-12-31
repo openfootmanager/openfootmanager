@@ -10,7 +10,7 @@
 use super::MIN_OPENING_YEAR;
 use super::package::{PackageError, PlayerDef, UNKNOWN_TEAM};
 use crate::contracts::{MAX_CONTRACT_YEARS, contract_end_after, parse_contract_date};
-use chrono::NaiveDate;
+use domain::date::Day;
 use domain::player::{WEAK_FOOT_MAX, WEAK_FOOT_MIN};
 use std::collections::HashSet;
 
@@ -19,10 +19,10 @@ use std::collections::HashSet;
 pub(super) struct AuthoredContract {
     /// `None` when the author gave none. It is given when the career opens, from
     /// the club's own season, not here: the opening date is not known yet.
-    pub start: Option<NaiveDate>,
+    pub start: Option<Day>,
     /// `None` when the author wrote no end and no length, and generation's own
     /// roll should stand.
-    pub end: Option<NaiveDate>,
+    pub end: Option<Day>,
 }
 
 /// Why an authored contract cannot be resolved. Each variant is something the
@@ -39,10 +39,8 @@ pub(super) enum ContractError {
     EndNotAfterStart,
 }
 
-/// A date exactly as it is stored: `YYYY-MM-DD` and nothing looser. The shared
-/// parse accepts `2026-7-1`, which is fine for reading a save but would let an
-/// author write a date the rest of the tooling does not produce.
-fn parse_authored_date(field: &'static str, value: &str) -> Result<NaiveDate, ContractError> {
+/// Packages check byte length before parsing. Some ten-byte spellings contain spaces.
+fn parse_authored_date(field: &'static str, value: &str) -> Result<Day, ContractError> {
     if value.len() != 10 {
         return Err(ContractError::InvalidDate(field));
     }
@@ -132,7 +130,7 @@ pub(super) fn resolve_authored_contract(
                 .ok_or(ContractError::InvalidDate("contractStart"))?,
             None => i32::try_from(opening_year)
                 .ok()
-                .and_then(|year| NaiveDate::from_ymd_opt(year, 1, 1))
+                .and_then(|year| Day::from_ymd(year, 1, 1))
                 .and_then(|start| contract_end_after(start, length))
                 .ok_or(ContractError::InvalidDate("contractLength"))?,
         }),
@@ -317,8 +315,8 @@ mod tests {
         serde_json::from_value(base).expect("the fixture deserializes")
     }
 
-    fn day(year: i32, month: u32, date: u32) -> NaiveDate {
-        NaiveDate::from_ymd_opt(year, month, date).unwrap()
+    fn day(year: i32, month: u32, date: u32) -> Day {
+        Day::from_ymd(year, month, date).unwrap()
     }
 
     fn resolve(extra: serde_json::Value) -> Result<AuthoredContract, ContractError> {
@@ -412,6 +410,13 @@ mod tests {
                 resolve(serde_json::json!({ "contractStart": "2026-01-01", "contractEnd": end }));
             assert_eq!(resolved, Err(ContractError::EndNotAfterStart), "end {end}");
         }
+    }
+
+    /// Given ten bytes with a space before the month, when read, then the package still opens.
+    #[test]
+    fn a_ten_byte_contract_date_allows_a_space_before_the_month() {
+        let contract = resolve(serde_json::json!({"contractEnd": "2026- 7-01"})).unwrap();
+        assert_eq!(contract.end, Some(day(2026, 7, 1)));
     }
 
     #[test]
