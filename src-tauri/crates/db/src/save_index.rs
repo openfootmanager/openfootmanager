@@ -107,7 +107,13 @@ fn checks_or_none<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<BTreeMap<String, (FileStamp, Verdict)>, D::Error> {
     let checks = serde_json::Value::deserialize(deserializer)?;
-    Ok(serde_json::from_value(checks).unwrap_or_default())
+    match serde_json::from_value(checks) {
+        Ok(checks) => Ok(checks),
+        Err(error) => {
+            log::warn!("[save_index] the kept file checks are not readable ({error}); made again");
+            Ok(BTreeMap::new())
+        }
+    }
 }
 
 fn save_index_checksum_error() -> String {
