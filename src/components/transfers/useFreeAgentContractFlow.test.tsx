@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { GameStateData, PlayerData, TeamData } from "../../store/gameStore";
 import {
+  type FreeAgentOpeningOffer,
   getFreeAgentOpeningOffer,
   offerFreeAgentContract,
   previewFreeAgentContractImpact,
@@ -44,6 +45,15 @@ function speak(currency: "EUR" | "GBP"): void {
 }
 
 afterEach(() => speak("EUR"));
+
+/** The backend's answer for a player it knows to ask exactly the wage talks open at. */
+function opensAt(weeklyWage: number, contractYears: number): FreeAgentOpeningOffer {
+  return {
+    weekly_wage: weeklyWage,
+    contract_years: contractYears,
+    expected_wage: { from: weeklyWage, to: null },
+  };
+}
 
 function createTeam(overrides: Partial<TeamData> = {}): TeamData {
   return {
@@ -200,6 +210,7 @@ function HookHarness({
     contractError,
     contractWage,
     setContractWage,
+    contractExpectedWage,
     offeredBaseWage,
     contractLength,
     setContractLength,
@@ -216,6 +227,7 @@ function HookHarness({
         Open other
       </button>
       <output aria-label="Error">{contractError ?? ""}</output>
+      <output aria-label="expected-wage">{JSON.stringify(contractExpectedWage)}</output>
       <output aria-label="base-wage">{offeredBaseWage ?? "none"}</output>
       <label htmlFor="wage">Wage</label>
       <input
@@ -239,7 +251,7 @@ function HookHarness({
 describe("useFreeAgentContractFlow", () => {
   beforeEach(() => {
     mockedGetFreeAgentOpeningOffer.mockReset();
-    mockedGetFreeAgentOpeningOffer.mockResolvedValue({ weekly_wage: 3000, contract_years: 3 });
+    mockedGetFreeAgentOpeningOffer.mockResolvedValue(opensAt(3000, 3));
     mockedOfferFreeAgentContract.mockReset();
     mockedPreviewFreeAgentContractImpact.mockReset();
     mockedResolveBackendError.mockClear();
@@ -271,7 +283,7 @@ describe("useFreeAgentContractFlow", () => {
     speak("GBP");
     const target = createPlayer();
     const gameState = createGameState([target]);
-    mockedGetFreeAgentOpeningOffer.mockResolvedValue({ weekly_wage: 3_004, contract_years: 3 });
+    mockedGetFreeAgentOpeningOffer.mockResolvedValue(opensAt(3_004, 3));
     mockedOfferFreeAgentContract.mockResolvedValue({
       outcome: "accepted",
       game: gameState,
@@ -473,7 +485,7 @@ describe("useFreeAgentContractFlow", () => {
   it("opens talks on the backend's opening offer", async () => {
     const target = createPlayer();
     const gameState = createGameState([target]);
-    mockedGetFreeAgentOpeningOffer.mockResolvedValue({ weekly_wage: 7000, contract_years: 4 });
+    mockedGetFreeAgentOpeningOffer.mockResolvedValue(opensAt(7000, 4));
 
     render(<HookHarness gameState={gameState} target={target} />);
 
@@ -486,13 +498,45 @@ describe("useFreeAgentContractFlow", () => {
     expect(mockedGetFreeAgentOpeningOffer).toHaveBeenCalledWith(target.id);
   });
 
+  // Given a stranger the backend says would ask between 5,500 and 8,000, and whose talks it opens at
+  // 6,750, and a second player whose answer has not arrived
+  // When the manager opens talks with the first, then with the second
+  // Then the first's range comes with his offer, and is gone once the second's talks open
+  it("carries the expected range of the player in talks only", async () => {
+    const first = createPlayer({ id: "first" });
+    const second = createPlayer({ id: "second" });
+    mockedGetFreeAgentOpeningOffer.mockImplementation((playerId) =>
+      playerId === "first"
+        ? Promise.resolve({ ...opensAt(6_750, 3), expected_wage: { from: 5_500, to: 8_000 } })
+        : new Promise(() => {}),
+    );
+
+    render(
+      <HookHarness
+        gameState={createGameState([first, second])}
+        target={first}
+        otherTarget={second}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("expected-wage")).toHaveTextContent('{"from":5500,"to":8000}');
+    });
+    expect(screen.getByLabelText("Wage")).toHaveValue("6750");
+
+    fireEvent.click(screen.getByRole("button", { name: "Open other" }));
+
+    expect(screen.getByLabelText("expected-wage")).toHaveTextContent("null");
+  });
+
   // Given the manager types a wage before the opening offer arrives
   // When the offer arrives
   // Then his wage stands, and only the length he left empty takes the offer's
   it("keeps a wage typed before the opening offer arrives", async () => {
     const target = createPlayer();
     const gameState = createGameState([target]);
-    let answer: (offer: { weekly_wage: number; contract_years: number }) => void = () => {};
+    let answer: (offer: FreeAgentOpeningOffer) => void = () => {};
     mockedGetFreeAgentOpeningOffer.mockImplementation(
       () =>
         new Promise((resolve) => {
@@ -505,7 +549,7 @@ describe("useFreeAgentContractFlow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
     fireEvent.change(screen.getByLabelText("Wage"), { target: { value: "4500" } });
     await act(async () => {
-      answer({ weekly_wage: 7000, contract_years: 4 });
+      answer(opensAt(7000, 4));
     });
 
     expect(screen.getByLabelText("Wage")).toHaveValue("4500");
@@ -543,7 +587,7 @@ describe("useFreeAgentContractFlow", () => {
     const first = createPlayer({ id: "first" });
     const second = createPlayer({ id: "second" });
     const gameState = createGameState([first, second]);
-    type Answer = (offer: { weekly_wage: number; contract_years: number }) => void;
+    type Answer = (offer: FreeAgentOpeningOffer) => void;
     const answers = new Map<string, Answer>();
     mockedGetFreeAgentOpeningOffer.mockImplementation(
       (playerId) =>
@@ -557,10 +601,10 @@ describe("useFreeAgentContractFlow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
     fireEvent.click(screen.getByRole("button", { name: "Open other" }));
     await act(async () => {
-      answers.get("first")?.({ weekly_wage: 9000, contract_years: 5 });
+      answers.get("first")?.(opensAt(9000, 5));
     });
     await act(async () => {
-      answers.get("second")?.({ weekly_wage: 5000, contract_years: 2 });
+      answers.get("second")?.(opensAt(5000, 2));
     });
 
     expect(screen.getByLabelText("Wage")).toHaveValue("5000");

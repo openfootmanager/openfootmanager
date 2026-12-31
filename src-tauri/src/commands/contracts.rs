@@ -12,10 +12,20 @@ use ofm_core::contracts::{
     RenewalOffer,
 };
 use ofm_core::game::Game;
+use ofm_core::player_knowledge::VisibleExpectedWage;
 use ofm_core::squad_safety::SquadSafetyReport;
 use ofm_core::state::{Career, StateManager};
 
 use crate::commands::util::mutate_active_game_for;
+
+/// What the contract form for a free agent opens on: the first offer's terms, and what he would ask
+/// as far as the club can tell.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct FreeAgentOpeningOfferCommandResponse {
+    pub weekly_wage: u32,
+    pub contract_years: u32,
+    pub expected_wage: VisibleExpectedWage,
+}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct RenewalCommandResponse {
@@ -149,7 +159,7 @@ pub async fn offer_free_agent_contract(
 pub async fn get_free_agent_opening_offer(
     state: State<'_, Arc<StateManager>>,
     player_id: String,
-) -> Result<RenewalOffer, String> {
+) -> Result<FreeAgentOpeningOfferCommandResponse, String> {
     get_free_agent_opening_offer_internal(&state, &player_id)
 }
 
@@ -345,14 +355,23 @@ pub fn preview_free_agent_contract_impact_internal(
 pub fn get_free_agent_opening_offer_internal(
     state: &StateManager,
     player_id: &str,
-) -> Result<RenewalOffer, String> {
+) -> Result<FreeAgentOpeningOfferCommandResponse, String> {
     info!(
         "[cmd] get_free_agent_opening_offer: player_id={}",
         player_id
     );
 
     state
-        .get_game(|game| ofm_core::contracts::free_agent_opening_offer(game, player_id))
+        .get_game(
+            |game| -> Result<FreeAgentOpeningOfferCommandResponse, String> {
+                let offer = ofm_core::contracts::free_agent_opening_offer(game, player_id)?;
+                Ok(FreeAgentOpeningOfferCommandResponse {
+                    weekly_wage: offer.weekly_wage,
+                    contract_years: offer.contract_years,
+                    expected_wage: ofm_core::contracts::free_agent_expected_wage(game, player_id)?,
+                })
+            },
+        )
         .ok_or_else(|| "be.error.noActiveGameSession".to_string())?
 }
 
@@ -960,20 +979,28 @@ mod tests {
         assert!(response.projection.policy_allows);
     }
 
-    /// Given an active game with a free agent
+    /// Given an unscouted free agent of 26 rated 45, who would ask between 5,500 and 8,000
     /// When the screen asks for the opening offer to him
-    /// Then it gets exactly the terms `ofm_core` opens free-agent talks with
+    /// Then it gets the middle of that range for three years, and the range beside it
     #[test]
-    fn get_free_agent_opening_offer_internal_returns_the_core_offer() {
-        let game = make_free_agent_game();
-        let expected = ofm_core::contracts::free_agent_opening_offer(&game, "player-1")
-            .expect("core opening offer");
+    fn get_free_agent_opening_offer_internal_sends_the_offer_and_the_range() {
+        let mut game = make_free_agent_game();
+        game.players[0].ovr = 45;
+        game.players[0].morale = 75;
+        game.teams[0].reputation = 50;
         let state = StateManager::new();
         state.set_game(game);
 
         let offer = get_free_agent_opening_offer_internal(&state, "player-1").expect("offer");
 
-        assert_eq!(offer, expected);
+        assert_eq!(
+            serde_json::to_value(offer).unwrap(),
+            serde_json::json!({
+                "weekly_wage": 6_750,
+                "contract_years": 3,
+                "expected_wage": { "from": 5_500, "to": 8_000 }
+            })
+        );
     }
 
     /// Given no active game

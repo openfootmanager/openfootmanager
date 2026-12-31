@@ -3,6 +3,7 @@
 //! announcement message.
 
 use super::*;
+use crate::player_knowledge::VisibleExpectedWage;
 
 pub fn project_free_agent_contract_impact(
     game: &Game,
@@ -20,17 +21,28 @@ pub fn project_free_agent_contract_impact(
     ))
 }
 
-/// The terms the manager's first offer to a free agent starts from: the wage he expects from the
-/// manager's club, for the years a player his age expects. Never under the wage that would insult
-/// him, which is a share of what he expects (the maintainer's ruling, 29 Oct 2026); the manager
-/// may still offer less and take the risk. The screen asks for these rather than working out a
-/// wage or a length of its own.
-pub fn free_agent_opening_offer(game: &Game, player_id: &str) -> Result<RenewalOffer, String> {
+/// What a free agent would ask of the manager's club, as far as the club can tell: a range until it
+/// holds a current scout report on him.
+pub fn free_agent_expected_wage(
+    game: &Game,
+    player_id: &str,
+) -> Result<VisibleExpectedWage, String> {
     let team = managed_team(game)?;
+    let player = free_agent(game, player_id)?;
+    Ok(visible_expected_wage(game, player, team))
+}
+
+/// The terms the manager's first offer to a free agent starts from: the wage he expects from the
+/// manager's club, or the middle of the range the club can tell it falls in, for the years a player
+/// his age expects. Never under the wage that would insult him, which is a share of what he expects
+/// (the maintainer's ruling, 29 Oct 2026): the ranges are narrow enough for their middle to stay
+/// above it. The manager may still offer less and take the risk. The screen asks for these rather
+/// than working out a wage or a length of its own.
+pub fn free_agent_opening_offer(game: &Game, player_id: &str) -> Result<RenewalOffer, String> {
     let player = free_agent(game, player_id)?;
     let today = game.clock.current_date.date_naive();
     Ok(RenewalOffer {
-        weekly_wage: expected_wage(player, team, today),
+        weekly_wage: free_agent_expected_wage(game, player_id)?.middle(),
         contract_years: expected_contract_years(player, today),
     })
 }

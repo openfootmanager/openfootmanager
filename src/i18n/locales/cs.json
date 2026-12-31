@@ -1485,6 +1485,7 @@
     "makeBid": "Podat nabídku na přestup",
     "makeLoanOffer": "Podat nabídku na hostování",
     "offerContract": "Nabídnout smlouvu",
+    "expectedWage": "Očekávaný plat: {{wage}}",
     "makeOffer": "Podat nabídku",
     "dealType": "Typ transakce",
     "dealChooserHint": "Zvolte způsob, jakým chcete hráče oslovit. Zahájit lze pouze dostupné možnosti.",

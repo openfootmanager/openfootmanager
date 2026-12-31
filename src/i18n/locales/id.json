@@ -1485,6 +1485,7 @@
     "makeBid": "Buat Tawaran Transfer",
     "makeLoanOffer": "Buat Tawaran Pinjaman",
     "offerContract": "Tawarkan Kontrak",
+    "expectedWage": "Gaji yang diharapkan: {{wage}}",
     "makeOffer": "Buat Tawaran",
     "dealType": "Jenis Kesepakatan",
     "dealChooserHint": "Pilih cara mendekati pemain ini. Hanya jalur yang tersedia yang dapat dimulai.",

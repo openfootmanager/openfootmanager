@@ -28,10 +28,20 @@ export interface FreeAgentContractResponseData {
   feedback?: NegotiationFeedbackPanelData | null;
 }
 
-/** The terms the backend opens free-agent talks with: `ofm_core::contracts::RenewalOffer`. */
+/**
+ * What a player would ask a week, as far as the club can tell
+ * (`ofm_core::player_knowledge::VisibleExpectedWage`): the figure, or a range with its top in `to`.
+ */
+export interface VisibleExpectedWage {
+  from: number;
+  to: number | null;
+}
+
+/** The terms the backend opens free-agent talks with, and the wage they were chosen from. */
 export interface FreeAgentOpeningOffer {
   weekly_wage: number;
   contract_years: number;
+  expected_wage: VisibleExpectedWage;
 }
 
 export interface FreeAgentContractProjectionResponseData {

@@ -297,6 +297,25 @@ fn value_range(value: u64) -> (u64, u64) {
     (TENTHS[step] * scale / 10, TENTHS[step + 1] * scale / 10)
 }
 
+/// The weekly wage a player would ask of the manager's club, as far as the club can tell. Like his
+/// value it is worked out from his rating and his age, so the exact figure is for a club that may
+/// see his exact value, and any other is told a range (`contracts::visible_expected_wage`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct VisibleExpectedWage {
+    /// What he would ask, or the foot of the range it falls in.
+    pub from: u32,
+    /// The top of that range; none when `from` is exactly what he would ask.
+    pub to: Option<u32>,
+}
+
+impl VisibleExpectedWage {
+    /// The wage an offer to him opens at: what he would ask, or the middle of the range.
+    pub fn middle(self) -> u32 {
+        self.to
+            .map_or(self.from, |to| self.from + (to - self.from) / 2)
+    }
+}
+
 /// Whether a visible value can satisfy a min/max bound. A range passes when a value inside it
 /// could, so a filter tells no more than the range does.
 pub fn passes_value_filter(value: VisibleValue, min: Option<u64>, max: Option<u64>) -> bool {
@@ -1212,6 +1231,23 @@ mod tests {
                 to: Some(0)
             }
         );
+    }
+
+    /// Given a wage of exactly 6,500, and one somewhere between 5,500 and 8,000
+    /// When the wage an offer opens at is asked of each
+    /// Then it is the 6,500 itself, and 6,750, half way up the range
+    #[test]
+    fn an_offer_opens_at_the_middle_of_an_expected_range() {
+        let exact = VisibleExpectedWage {
+            from: 6_500,
+            to: None,
+        };
+        let range = VisibleExpectedWage {
+            from: 5_500,
+            to: Some(8_000),
+        };
+
+        assert_eq!((exact.middle(), range.middle()), (6_500, 6_750));
     }
 
     /// Given a player in another division whom a scout reported on

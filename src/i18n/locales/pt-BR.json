@@ -1485,6 +1485,7 @@
     "makeBid": "Fazer Proposta",
     "makeLoanOffer": "Fazer Proposta de Empréstimo",
     "offerContract": "Oferecer contrato",
+    "expectedWage": "Salário esperado: {{wage}}",
     "makeOffer": "Fazer proposta",
     "dealType": "Tipo de negócio",
     "dealChooserHint": "Escolha como abordar este jogador. Só é possível iniciar opções disponíveis.",

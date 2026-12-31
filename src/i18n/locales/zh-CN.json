@@ -1485,6 +1485,7 @@
     "makeBid": "发起转会出价",
     "makeLoanOffer": "发起租借报价",
     "offerContract": "提供合同",
+    "expectedWage": "期望周薪：{{wage}}",
     "makeOffer": "提出报价",
     "dealType": "交易类型",
     "dealChooserHint": "选择如何接触这名球员。只能启动当前可用的路线。",

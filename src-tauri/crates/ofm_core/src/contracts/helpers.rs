@@ -3,6 +3,7 @@
 //! from the original contracts.rs.
 
 use super::*;
+use crate::player_knowledge::{VisibleExpectedWage, VisibleValue, player_knowledge};
 
 /// The manager's club: the one a contract the manager offers is with.
 pub(crate) fn managed_team(game: &Game) -> Result<&Team, String> {
@@ -74,8 +75,38 @@ pub(crate) fn backend_text_with_param(key: &str, param_name: &str, param_value: 
 /// generator prices a player at his worth with neither, so a premium on each renewal re-priced every
 /// squad above the budget set from it (#1535), and rounding up added about 4% to an average wage.
 pub(crate) fn expected_wage(player: &Player, team: &Team, current_date: NaiveDate) -> u32 {
+    let worth = worth_on(player, current_date);
+    wage_asked_at_worth(worth, player, team, current_date)
+}
+
+/// [`expected_wage`] as far as the manager's club can tell. The range runs between the asks at the
+/// two ends of the range his worth falls in, so it tells the club nothing that range does not.
+///
+/// It starts from his worth today and not from his stored `market_value`, because his ask does. An
+/// author's value can be far from his worth, and a range built on it would not hold what he asks.
+pub(crate) fn visible_expected_wage(
+    game: &Game,
+    player: &Player,
+    team: &Team,
+) -> VisibleExpectedWage {
+    let today = game.clock.current_date.date_naive();
+    let worth = VisibleValue::of(&player_knowledge(game, player), worth_on(player, today));
+    let asked_at = |worth| wage_asked_at_worth(worth, player, team, today);
+    VisibleExpectedWage {
+        from: asked_at(worth.from),
+        to: worth.to.map(asked_at),
+    }
+}
+
+fn worth_on(player: &Player, date: NaiveDate) -> u64 {
+    let age = domain::age::age_on_or_unknown(date, &player.date_of_birth);
+    player_worth(u32::from(player.ovr), age)
+}
+
+/// What `player` would ask if he were worth `worth`. A higher worth never asks less, so what he does
+/// ask always lies between the asks at two worths around his own.
+fn wage_asked_at_worth(worth: u64, player: &Player, team: &Team, current_date: NaiveDate) -> u32 {
     let age = domain::age::age_on_or_unknown(current_date, &player.date_of_birth);
-    let worth = player_worth(u32::from(player.ovr), age);
     let mut wage = weekly_wage_for_worth(worth) as f32;
 
     if age <= 27 {
@@ -378,6 +409,65 @@ mod tests {
         };
 
         assert_eq!([ask(65), ask(80), ask(50)], [13_500, 20_000, 8_000]);
+    }
+
+    /// A manager at the club of standing on 1 August 2026, with `player` in the world and no table that
+    /// would make a club or a player known to him.
+    fn a_manager_and(player: Player) -> Game {
+        let mut manager = domain::manager::Manager::new(
+            "m".to_string(),
+            "A".to_string(),
+            "B".to_string(),
+            "1980-01-01".to_string(),
+            "England".to_string(),
+        );
+        manager.hire("club".to_string());
+        let noon = first_of_august().and_hms_opt(12, 0, 0).unwrap().and_utc();
+        let clock = crate::clock::GameClock::new(noon);
+        Game::new(
+            clock,
+            manager,
+            vec![club_of_standing()],
+            vec![player],
+            vec![],
+            vec![],
+        )
+    }
+
+    /// Given unscouted players of every rating from 1 to 99 at 16 to 40, content and unhappy
+    /// When the manager's club asks what each expects
+    /// Then the range always holds what he does ask, and players whose worth falls in one range and who
+    ///      share an age and a mood show one wage range: it tells their ratings apart no further
+    #[test]
+    fn a_strangers_expected_range_holds_his_ask_and_tells_no_more_than_his_worth() {
+        let mut shown = HashMap::new();
+        for age in 16..=40 {
+            for morale in [40, 75] {
+                for ovr in 1..=99 {
+                    let born = format!("{}-01-01", 2026 - age);
+                    let mut stranger = rated_and_paid(&born, ovr, 0);
+                    stranger.morale = morale;
+                    stranger.team_id = None;
+                    let ask = expected_wage(&stranger, &club_of_standing(), first_of_august());
+                    let worth = player_worth(u32::from(ovr), age);
+                    let game = a_manager_and(stranger);
+
+                    let range = visible_expected_wage(&game, &game.players[0], &club_of_standing());
+
+                    let top = range.to.expect("a stranger's ask is a range");
+                    assert!(
+                        (range.from..=top).contains(&ask),
+                        "rated {ovr} at {age}: {ask} outside {range:?}"
+                    );
+                    let worth_range =
+                        VisibleValue::of(&crate::player_knowledge::PlayerKnowledge::Unknown, worth);
+                    let first = *shown
+                        .entry((age, morale, worth_range.from))
+                        .or_insert(range);
+                    assert_eq!(range, first, "rated {ovr} at {age}");
+                }
+            }
+        }
     }
 
     /// Given a 27-year-old rated 65 whose contract has 700 days left, and the same player with 100

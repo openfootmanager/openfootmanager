@@ -216,6 +216,15 @@ export function formatVal(value: number): string {
   });
 }
 
+/** A figure the club may see, or the range it falls in when `upTo` names the top of one. */
+export function formatFigureOrRange(
+  figure: number,
+  upTo: number | null | undefined,
+  format: (figure: number) => string,
+): string {
+  return upTo == null || upTo === figure ? format(figure) : `${format(figure)}–${format(upTo)}`;
+}
+
 /**
  * A player's market value as the club may see it: the figure, or the range it falls in when the
  * club does not know him (`upTo`, the wire's `market_value_to`).
@@ -225,7 +234,7 @@ export function formatMarketValue(
   upTo: number | null | undefined,
   format: (amount: number) => string = formatVal,
 ): string {
-  return upTo == null || upTo === value ? format(value) : `${format(value)}–${format(upTo)}`;
+  return formatFigureOrRange(value, upTo, format);
 }
 
 /**
@@ -270,4 +279,12 @@ export function formatWeeklyWage(weeklyWage: number, precision: MoneyPrecision =
   return formatWeeklyAmount(
     precision === "exact" ? formatExactMoney(weeklyWage) : formatVal(weeklyWage),
   );
+}
+
+/** A weekly wage the club can tell exactly, or the range it falls in, with the unit once. */
+export function formatWeeklyWageOrRange(
+  weeklyWage: number,
+  upTo: number | null | undefined,
+): string {
+  return formatWeeklyAmount(formatFigureOrRange(weeklyWage, upTo, formatExactMoney));
 }

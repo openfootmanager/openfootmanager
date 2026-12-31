@@ -2,7 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import i18n, { changeAppLanguage, i18nReady } from "../i18n";
 import { useSettingsStore } from "../store/settingsStore";
-import { formatWeeklyWage } from "./valueFormatting";
+import { formatWeeklyWage, formatWeeklyWageOrRange } from "./valueFormatting";
 
 const speak = async (language: string) => {
   await changeAppLanguage(language);
@@ -40,6 +40,18 @@ describe("formatWeeklyWage", () => {
   it("shortens the amount but keeps the unit when compact", () => {
     expect(formatWeeklyWage(12_345, "compact")).toBe("€12K/wk");
     expect(formatWeeklyWage(1_250_000, "compact")).toBe("€1.3M/wk");
+  });
+
+  /**
+   * Given a wage the club can only place between 5,500 and 8,000, one it knows, and a range whose two
+   *       ends are the same
+   * When each is shown
+   * Then the range shows both ends with the unit once, and the other two are one figure
+   */
+  it("shows a wage range with the unit once", () => {
+    expect(formatWeeklyWageOrRange(5_500, 8_000)).toBe("€5,500–€8,000/wk");
+    expect(formatWeeklyWageOrRange(6_500, undefined)).toBe("€6,500/wk");
+    expect(formatWeeklyWageOrRange(500, 500)).toBe("€500/wk");
   });
 
   /**

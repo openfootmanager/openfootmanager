@@ -115,6 +115,7 @@ export default function ScoutingTab({
     freeAgentTarget,
     contractWage,
     setContractWage,
+    contractExpectedWage,
     contractLength,
     setContractLength,
     contractFeedback,
@@ -367,6 +368,7 @@ export default function ScoutingTab({
           teams={gameState.teams}
           wage={contractWage}
           onWageChange={setContractWage}
+          expectedWage={contractExpectedWage}
           contractLength={contractLength}
           onContractLengthChange={setContractLength}
           projection={contractProjection}

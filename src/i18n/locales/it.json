@@ -1504,6 +1504,7 @@
     "makeBid": "Fai un'offerta",
     "makeLoanOffer": "Fai un'offerta di prestito",
     "offerContract": "Offri contratto",
+    "expectedWage": "Stipendio atteso: {{wage}}",
     "makeOffer": "Fai offerta",
     "dealType": "Tipo di operazione",
     "dealChooserHint": "Scegli come approcciare questo giocatore. Si possono avviare solo le opzioni disponibili.",

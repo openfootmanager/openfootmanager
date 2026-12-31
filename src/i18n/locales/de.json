@@ -1485,6 +1485,7 @@
     "makeBid": "Transferangebot abgeben",
     "makeLoanOffer": "Leihangebot abgeben",
     "offerContract": "Vertrag anbieten",
+    "expectedWage": "Erwartetes Gehalt: {{wage}}",
     "makeOffer": "Angebot machen",
     "dealType": "Deal-Typ",
     "dealChooserHint": "Wähle, wie du diesen Spieler ansprechen möchtest. Nur verfügbare Wege können gestartet werden.",
