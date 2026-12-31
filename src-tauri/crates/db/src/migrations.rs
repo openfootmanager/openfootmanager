@@ -19,7 +19,7 @@ pub const MIGRATION_COUNT: usize = MIGRATIONS.len();
 /// **Lowering this is almost always wrong.** A save written by a release with N migrations
 /// reports `user_version = N` and expects every column those migrations added; a build with
 /// fewer can neither open it nor recreate it.
-const EXPECTED_MIGRATION_COUNT: usize = 72;
+const EXPECTED_MIGRATION_COUNT: usize = 73;
 
 // Compile-time rather than a test: adding or removing a migration should fail the build, not
 // merely turn a suite red.
@@ -232,6 +232,11 @@ pub(crate) const MIGRATIONS: &[(&str, &str)] = &[
     (
         "v072_rollover_journal_len.sql",
         include_str!("sql/v072_rollover_journal_len.sql"),
+    ),
+    // V73: The price an author set for a player, and what he was worth when the career opened
+    (
+        "v073_player_authored_value.sql",
+        include_str!("sql/v073_player_authored_value.sql"),
     ),
 ];
 
@@ -878,6 +883,41 @@ mod tests {
         }
     }
 
+    /// Given a v072 save with a player in it
+    /// When the save is migrated to v073 twice
+    /// Then no author's price is recorded for him, and the value he had is kept
+    #[test]
+    fn authored_value_v073_upgrades_a_v072_save_with_no_authored_price() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        Migrations::new(
+            MIGRATIONS
+                .iter()
+                .take(72)
+                .map(|(_, sql)| M::up(sql))
+                .collect(),
+        )
+        .to_latest(&mut conn)
+        .unwrap();
+        conn.execute(
+            "INSERT INTO players (id, match_name, full_name, date_of_birth, nationality, position, attributes, market_value) VALUES ('p', 'P', 'P', '2000-01-01', 'GB', 'Striker', '{}', 2500000)",
+            [],
+        )
+        .unwrap();
+        assert!(conn.prepare("SELECT authored_value FROM players").is_err());
+
+        for _ in 0..2 {
+            all_migrations().to_latest(&mut conn).unwrap();
+            let row: (i64, Option<String>) = conn
+                .query_row(
+                    "SELECT market_value, authored_value FROM players",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .expect("v073 must add the column to a real v072 save");
+            assert_eq!(row, (2_500_000, None));
+        }
+    }
+
     /// Given a real v060 save, written before the season rollover date was kept
     /// When it is migrated, twice
     /// Then its game_meta row reads "no rollover recorded" (NULL), so no scout report in it is
@@ -1309,6 +1349,7 @@ mod tests {
     ("v070_competition_logo.sql", 0x0415cf215e125feb),
     ("v071_compact_match_stats.sql", 0x4d933651025c1b14),
     ("v072_rollover_journal_len.sql", 0xb151b056dacfe23d),
+    ("v073_player_authored_value.sql", 0x22a50489161e5e75),
     ];
 
     /// Given the migrations already shipped

@@ -98,11 +98,6 @@ pub(crate) fn visible_expected_wage(
     }
 }
 
-fn worth_on(player: &Player, date: NaiveDate) -> u64 {
-    let age = domain::age::age_on_or_unknown(date, &player.date_of_birth);
-    player_worth(u32::from(player.ovr), age)
-}
-
 /// What `player` would ask if he were worth `worth`. A higher worth never asks less, so what he does
 /// ask always lies between the asks at two worths around his own.
 fn wage_asked_at_worth(worth: u64, player: &Player, team: &Team, current_date: NaiveDate) -> u32 {

@@ -520,3 +520,35 @@ fn a_brazilian_club_shows_its_board_mandate_before_and_after_the_career_opens() 
         .map(|objective| objective.target);
     assert_eq!(place, preview.target_position);
 }
+
+// ── Scenario: an author's prices ────────────────────────────────────────────
+
+/// Given a player an author priced, 24 on the day the world was built and still 23 on the day the
+///       Brazilian season opens
+/// When a Brazilian career begins
+/// Then his price is noted against what he is worth at 23, with the rating he opens the career on
+#[test]
+fn an_authors_price_is_measured_from_the_day_the_career_opens() {
+    let mut game = world_awaiting_a_manager();
+    let id = game.players[0].id.clone();
+    game.players[0].date_of_birth = "2008-03-01".to_string();
+    game.players[0].ovr = 60;
+    game.players[0].market_value = 9_000_000;
+    game.players[0].authored_value = Some(domain::player::AuthoredValue {
+        value: 9_000_000,
+        worth_at_start: 0,
+    });
+
+    begin(&mut game, "br-a").expect("the career begins");
+
+    let player = game.players.iter().find(|player| player.id == id).unwrap();
+    let worth = crate::contracts::player_worth(u32::from(player.ovr), 23);
+    assert!(worth > 0);
+    assert_eq!(
+        player.authored_value,
+        Some(domain::player::AuthoredValue {
+            value: 9_000_000,
+            worth_at_start: worth,
+        })
+    );
+}

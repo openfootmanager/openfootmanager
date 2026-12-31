@@ -7,6 +7,8 @@
 //! `OFM_MEASURE_WORLD=shipped OFM_MEASURE_SEED=1 OFM_MEASURE_SEASONS=20 cargo test --release --locked --manifest-path src-tauri/Cargo.toml -p season-harness --test measure_market_values -- --ignored --nocapture`
 
 use domain::finance::CashKind;
+use domain::player::AuthoredValue;
+use ofm_core::contracts::remember_authored_values;
 use ofm_core::end_of_season::EndOfSeasonSummary;
 use ofm_core::game::Game;
 use season_harness::distribution::distribution_report;
@@ -33,7 +35,12 @@ fn percentile(values: &[f64], share: f64) -> f64 {
 fn author_every_player(game: &mut Game) {
     for player in &mut game.players {
         player.market_value *= AUTHORED_FACTOR;
+        player.authored_value = Some(AuthoredValue {
+            value: player.market_value,
+            worth_at_start: 0,
+        });
     }
+    remember_authored_values(game);
 }
 
 fn print_money(label: &str, clubs: &[ClubSeason]) {
