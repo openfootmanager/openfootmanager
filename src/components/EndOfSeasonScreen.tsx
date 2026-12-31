@@ -185,8 +185,8 @@ export default function EndOfSeasonScreen({
 
       {step === "done" && summary && (
         <div className="text-center">
-          <div className="w-20 h-20 mx-auto rounded-2xl bg-gradient-to-br from-primary-500 to-primary-600 flex items-center justify-center mb-4 shadow-lg shadow-primary-500/30">
-            <Star className="w-10 h-10 text-white" />
+          <div className="w-20 h-20 mx-auto rounded-2xl bg-primary-700 flex items-center justify-center mb-4 shadow-lg shadow-primary-700/30">
+            <Star className="w-10 h-10 text-on-brand" />
           </div>
           <h1 className="text-3xl font-heading font-bold text-gray-900 dark:text-gray-100 uppercase tracking-wide mb-2">
             {t("endOfSeason.newSeason", { n: summary.season + 1 })}
