@@ -2,6 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { Checkbox } from "./Checkbox";
 
+function forcedFills(box: Element | null) {
+  return Array.from(box?.classList ?? []).filter((name) => name.startsWith("forced-colors:bg-"));
+}
+
 describe("Checkbox", () => {
   /** Given an empty box, when colours are forced, then only the border marks the box. */
   it("leaves the unchecked box unfilled in contrast themes", () => {
@@ -10,8 +14,8 @@ describe("Checkbox", () => {
     expect(box).toHaveClass(
       "forced-colors:forced-color-adjust-none",
       "forced-colors:border-[ButtonText]!",
-      "forced-colors:bg-[ButtonFace]!",
     );
+    expect(forcedFills(box)).toEqual(["forced-colors:bg-[ButtonFace]!"]);
     expect(box).toBeEmptyDOMElement();
   });
 
@@ -19,9 +23,10 @@ describe("Checkbox", () => {
   it("draws the tick in HighlightText on Highlight", () => {
     render(<Checkbox checked onChange={vi.fn()} aria-label="Select all" />);
     const box = screen.getByRole("checkbox", { name: "Select all" }).nextElementSibling;
-    expect(box).toHaveClass("forced-colors:bg-[Highlight]!");
+    expect(forcedFills(box)).toEqual(["forced-colors:bg-[Highlight]!"]);
     expect(box?.querySelector("svg")).toHaveClass(
       "lucide-check",
+      "forced-colors:forced-color-adjust-none",
       "forced-colors:text-[HighlightText]",
     );
   });
@@ -30,9 +35,10 @@ describe("Checkbox", () => {
   it("draws the dash in ButtonFace on ButtonText", () => {
     render(<Checkbox checked={false} indeterminate onChange={vi.fn()} aria-label="Select all" />);
     const box = screen.getByRole("checkbox", { name: "Select all" }).nextElementSibling;
-    expect(box).toHaveClass("forced-colors:bg-[ButtonText]!");
+    expect(forcedFills(box)).toEqual(["forced-colors:bg-[ButtonText]!"]);
     expect(box?.querySelector("svg")).toHaveClass(
       "lucide-minus",
+      "forced-colors:forced-color-adjust-none",
       "forced-colors:text-[ButtonFace]",
     );
   });
@@ -63,7 +69,8 @@ describe("Checkbox", () => {
       />,
     );
     const box = screen.getByRole("checkbox", { name: "Select all" }).nextElementSibling;
-    expect(box).toHaveClass("forced-colors:border-[GrayText]!", "forced-colors:bg-[ButtonFace]!");
+    expect(box).toHaveClass("forced-colors:border-[GrayText]!");
+    expect(forcedFills(box)).toEqual(["forced-colors:bg-[ButtonFace]!"]);
     if (checked || indeterminate) {
       expect(box?.querySelector("svg")).toHaveClass("forced-colors:text-[GrayText]");
     } else {
