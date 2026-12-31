@@ -159,6 +159,18 @@ impl Moment {
         self.0.with_year(year).map(Self)
     }
 
+    pub fn file_stamp_minutes(self) -> String {
+        self.0.format("%Y%m%d-%H%M").to_string()
+    }
+
+    pub fn file_stamp_seconds(self) -> String {
+        self.0.format("%Y%m%d_%H%M%S").to_string()
+    }
+
+    pub fn file_stamp_millis(self) -> String {
+        self.0.format("%Y%m%dT%H%M%S%.3fZ").to_string()
+    }
+
     pub fn unix_seconds(self) -> i64 {
         self.0.timestamp()
     }
@@ -215,6 +227,31 @@ impl From<Moment> for DateTime<Utc> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Given a time just before UTC midnight, when naming a report, then seconds are dropped.
+    #[test]
+    fn a_report_name_keeps_the_utc_minute() {
+        let at = Moment::parse_rfc3339("2024-03-01T00:05:59.999+01:00").unwrap();
+        assert_eq!(at.file_stamp_minutes(), "20240229-2305");
+    }
+
+    /// Given a time before the epoch, when naming an import, then seconds keep their padding.
+    #[test]
+    fn an_import_name_keeps_the_utc_second() {
+        let at = Moment::parse_rfc3339("1969-01-02T03:04:05.999Z").unwrap();
+        assert_eq!(at.file_stamp_seconds(), "19690102_030405");
+    }
+
+    /// Given a fraction of a second, when setting aside history, then milliseconds are truncated.
+    #[test]
+    fn a_history_name_keeps_three_fraction_digits() {
+        let at = Moment::parse_rfc3339("2024-02-29T23:59:59.009999999Z").unwrap();
+        assert_eq!(at.file_stamp_millis(), "20240229T235959.009Z");
+        assert_eq!(
+            Day::UNIX_EPOCH.midnight().file_stamp_millis(),
+            "19700101T000000.000Z"
+        );
+    }
 
     fn day(text: &str) -> Day {
         Day::parse_strict(text).unwrap()
