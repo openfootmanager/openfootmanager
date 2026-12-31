@@ -38,17 +38,13 @@ fn inbox_for_state(
 ) -> Result<InboxMessages, String> {
     let game = require_game(state)?;
     let mut inbox = inbox_messages_result(&game, category, unread_only);
-    add_board_previews(state, &game, &mut inbox)?;
+    add_board_previews(&game, &mut inbox);
     Ok(inbox)
 }
 
 /// Puts on each job offer still to be answered what that club's board would ask, as the inbox
 /// screen shows it above the reply. Worked out once for a club that wrote more than once.
-fn add_board_previews(
-    state: &StateManager,
-    game: &Game,
-    inbox: &mut InboxMessages,
-) -> Result<(), String> {
+fn add_board_previews(game: &Game, inbox: &mut InboxMessages) {
     let mut by_club: HashMap<&str, Option<BoardPreview>> = HashMap::new();
     let open_offers = inbox.messages.iter_mut().filter(|message| {
         ofm_core::job_offers::is_job_offer_id(&message.id)
@@ -65,11 +61,10 @@ fn add_board_previews(
         };
         let preview = match by_club.entry(club) {
             Entry::Occupied(known) => known.into_mut(),
-            Entry::Vacant(first) => first.insert(job_board_preview(state, club)?),
+            Entry::Vacant(first) => first.insert(job_board_preview(game, club)),
         };
         offer.board_preview = preview.clone();
     }
-    Ok(())
 }
 
 /// The inbox as the player sees it, in words: the subject, body and sender are the English text
@@ -424,9 +419,8 @@ mod tests {
 
         let open = inbox_for_state(&state, None, None).expect("a game is loaded");
 
-        let asked = job_board_preview(&state, &club)
-            .expect("a game is loaded")
-            .expect("its board would set a target");
+        let game = state.get_game(Clone::clone).expect("a game is loaded");
+        let asked = job_board_preview(&game, &club).expect("its board would set a target");
         assert_eq!(previews(&open), [(offer.clone(), asked.clone())]);
         // The text lists the first twenty messages; this one alone is enough to read.
         let alone = InboxMessages {

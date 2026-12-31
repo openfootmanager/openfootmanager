@@ -21,7 +21,8 @@ pub async fn get_job_board_preview(
     get_job_board_preview_internal(&state, &team_id)
 }
 
-/// Shared by the command and the MCP tools that list jobs and job offers.
+/// The MCP tools that list jobs and job offers ask `ofm_core` for the same preview, on the copy of
+/// the game their list came from.
 pub(crate) fn get_job_board_preview_internal(
     state: &StateManager,
     team_id: &str,

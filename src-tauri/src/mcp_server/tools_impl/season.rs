@@ -165,14 +165,10 @@ pub(crate) fn board_preview_result(preview: ofm_core::board_preview::BoardPrevie
     }
 }
 
-/// What the board of `team_id` would ask if the agent took the job there today, read through the
-/// command's own adapter.
-pub(crate) fn job_board_preview(
-    state: &StateManager,
-    team_id: &str,
-) -> Result<Option<BoardPreview>, String> {
-    let preview = crate::commands::board_preview::get_job_board_preview_internal(state, team_id)?;
-    Ok(preview.map(board_preview_result))
+/// What the board of `team_id` would ask if the agent took the job there today. It reads the `game`
+/// the jobs or offers were listed from: the user may load another career in the meantime.
+pub(crate) fn job_board_preview(game: &Game, team_id: &str) -> Option<BoardPreview> {
+    ofm_core::board_preview::job_board_preview(game.clone(), team_id).map(board_preview_result)
 }
 
 // ─── season_get_awards ──────────────────────────────────────────────────────
@@ -324,17 +320,15 @@ fn available_jobs_for_state(state: &StateManager) -> Result<AvailableJobs, Strin
     let game = require_game(state)?;
     let jobs = ofm_core::job_offers::get_available_jobs(&game)
         .into_iter()
-        .map(|job| -> Result<JobOpening, String> {
-            Ok(JobOpening {
-                board_preview: job_board_preview(state, &job.team_id)?,
-                team_id: job.team_id,
-                team_name: job.team_name,
-                city: job.city,
-                reputation: job.reputation,
-                last_league_position: job.last_league_position,
-            })
+        .map(|job| JobOpening {
+            board_preview: job_board_preview(&game, &job.team_id),
+            team_id: job.team_id,
+            team_name: job.team_name,
+            city: job.city,
+            reputation: job.reputation,
+            last_league_position: job.last_league_position,
         })
-        .collect::<Result<_, _>>()?;
+        .collect();
     Ok(AvailableJobs { jobs })
 }
 
