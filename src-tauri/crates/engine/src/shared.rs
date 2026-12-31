@@ -165,8 +165,8 @@ pub(crate) fn snap_from_squad<R: Rng>(
         .map(|player| PlayerSnap::playing_in(player, preferred))
 }
 
-/// One of the players on the pitch at random: of the `preferred` line, or of any with none there.
-/// `excluded` is left out as if he were off too. `None` when nobody is left.
+/// An empty outfield line can borrow anyone. In goal only the stand-in can cover.
+/// `excluded` keeps the shooter out of the draw for an assist.
 fn draw_available<'a, R: Rng>(
     players: &'a [PlayerData],
     sent_off: &std::collections::HashSet<String>,
@@ -183,10 +183,14 @@ fn draw_available<'a, R: Rng>(
         .filter(|player| player.position == preferred)
         .copied()
         .collect();
-    let pool = if in_line.is_empty() {
-        available
-    } else {
+    // Even a pool of one consumes a draw. Keep it so the next roll in a seeded
+    // match stays the same for shots and penalties in both engines.
+    let pool = if !in_line.is_empty() {
         in_line
+    } else if preferred == Position::Goalkeeper {
+        vec![goalkeeper_in_goal(players, sent_off)?]
+    } else {
+        available
     };
     if pool.is_empty() {
         return None;
@@ -1044,6 +1048,29 @@ mod emergency_keeper_tests {
             aerial: 70,
             traits: vec![],
             role: PlayerRole::Standard,
+        }
+    }
+
+    /// Given a keeper and his first stand-in both sent off,
+    /// when the next shots come in, then the next player left stays in goal.
+    #[test]
+    fn the_next_player_takes_over_after_the_stand_in_sees_red() {
+        let players = [
+            player("keeper", Position::Goalkeeper),
+            player("first", Position::Defender),
+            player("next", Position::Midfielder),
+            player("last", Position::Forward),
+        ];
+        let mut off = HashSet::from(["keeper".to_string()]);
+        let mut rng = StdRng::seed_from_u64(1773);
+        for expected in ["first", "next"] {
+            for _ in 0..16 {
+                let keeper =
+                    snap_from_squad(&players, &off, Position::Goalkeeper, &mut rng).unwrap();
+                assert_eq!(keeper.id, expected);
+                assert_eq!(keeper.familiarity, 0.5);
+            }
+            off.insert(expected.to_string());
         }
     }
 

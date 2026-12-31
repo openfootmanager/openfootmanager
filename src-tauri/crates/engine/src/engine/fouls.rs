@@ -135,3 +135,39 @@ pub(super) fn resolve_penalty<R: Rng>(
         );
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::full_side;
+    use crate::types::MatchConfig;
+    use rand::SeedableRng;
+    use rand::rngs::StdRng;
+
+    /// Given a dismissed keeper and one defender as good as him in goal,
+    /// when the away side takes penalties, then it faces that defender every time.
+    #[test]
+    fn the_stand_in_faces_every_instant_penalty() {
+        let mut home = full_side("h");
+        let away = full_side("a");
+        for player in &mut home.players[2..] {
+            player.positioning = 1;
+            player.decisions = 1;
+        }
+        let config = MatchConfig::default();
+        let mut regular = MatchContext::new(&home, &away, &config);
+        let mut dismissed = home.clone();
+        dismissed.players[0].positioning = 1;
+        dismissed.players[0].decisions = 1;
+        let mut short = MatchContext::new(&dismissed, &away, &config);
+        short.sent_off.insert("h_gk".into());
+        let mut rng = StdRng::seed_from_u64(1773);
+        let mut control = StdRng::seed_from_u64(1773);
+        for minute in 1..=90 {
+            resolve_penalty(&mut regular, minute, Side::Away, &mut control);
+            resolve_penalty(&mut short, minute, Side::Away, &mut rng);
+            assert_eq!(short.away_score, regular.away_score, "kick {minute}");
+        }
+        assert!((1..90).contains(&regular.away_score));
+    }
+}

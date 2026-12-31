@@ -325,3 +325,69 @@ mod empty_squad_tests {
         assert_eq!((report.home_goals, report.away_goals), (0, 0));
     }
 }
+
+#[cfg(test)]
+mod seeded_match_tests {
+    use super::*;
+    use crate::live_match::LiveMatchState;
+    use crate::test_support::full_side;
+    use rand::SeedableRng;
+    use rand::rngs::Xoshiro256PlusPlus;
+
+    fn config() -> MatchConfig {
+        MatchConfig {
+            home_advantage: 1.0,
+            fatigue_per_minute: 0.0,
+            stoppage_time_max: 0,
+            foul_probability: 0.0,
+            yellow_card_probability: 0.0,
+            penalty_probability: 1.0,
+            shot_accuracy_base: 0.75,
+            ..MatchConfig::default()
+        }
+    }
+
+    fn assert_original_match(report: MatchReport, mut rng: Xoshiro256PlusPlus, expected_log: u64) {
+        assert_eq!((report.home_goals, report.away_goals), (3, 3));
+        assert_eq!(report.away_stats.penalties, 1);
+        assert_eq!(report.events.len(), 262);
+        assert_eq!(rng.next_u64(), 2_512_729_875_704_602_000);
+        // FNV-1a pins all the events, including player ids and live commentary, without
+        // checking in two full logs. Seed 2 includes an away penalty in minute 20.
+        let bytes = serde_json::to_vec(&report.events).unwrap();
+        let log = bytes
+            .into_iter()
+            .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+                (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+            });
+        assert_eq!(log, expected_log);
+    }
+
+    /// Given two starting keepers, when the instant match runs with seed 2,
+    /// then the score, events and next draw stay as they were before #1773.
+    #[test]
+    fn both_keepers_keep_the_original_seeded_instant_match() {
+        let mut rng = Xoshiro256PlusPlus::seed_from_u64(2);
+        let report = simulate_with_rng(&full_side("h"), &full_side("a"), &config(), &mut rng);
+        assert_original_match(report, rng, 0x08f9_f6e9_46dd_fee6);
+    }
+
+    /// Given two starting keepers, when the live match runs with seed 2,
+    /// then the score, events and next draw stay as they were before #1773.
+    #[test]
+    fn both_keepers_keep_the_original_seeded_live_match() {
+        let mut state = LiveMatchState::new(
+            full_side("h"),
+            full_side("a"),
+            config(),
+            vec![],
+            vec![],
+            false,
+        );
+        let mut rng = Xoshiro256PlusPlus::seed_from_u64(2);
+        while !state.is_finished() {
+            state.step_minute(&mut rng);
+        }
+        assert_original_match(state.into_report(), rng, 0x5d41_d3a8_fca6_b7ca);
+    }
+}

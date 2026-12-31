@@ -435,3 +435,85 @@ mod tests {
         assert!(state(5, 4, 5, 3).decided());
     }
 }
+
+#[cfg(test)]
+mod stand_in_tests {
+    use super::*;
+    use crate::test_support::full_side;
+    use crate::types::MatchConfig;
+    use rand::SeedableRng;
+    use rand::rngs::StdRng;
+
+    fn penalty_match(keeper_off: bool) -> LiveMatchState {
+        let mut away = full_side("a");
+        for player in &mut away.players {
+            if player.id == "a_def0" || (!keeper_off && player.id == "a_gk") {
+                continue;
+            }
+            player.positioning = 1;
+            player.decisions = 1;
+            player.handling = 1;
+            player.reflexes = 1;
+        }
+        let mut state = LiveMatchState::new(
+            full_side("h"),
+            away,
+            MatchConfig::default(),
+            vec![],
+            vec![],
+            true,
+        );
+        if keeper_off {
+            state.test_send_off("a_gk");
+        }
+        state
+    }
+
+    /// Given a dismissed keeper and one defender as good as him in goal,
+    /// when the home side takes penalties, then it faces that defender every time.
+    #[test]
+    fn the_stand_in_faces_every_live_penalty() {
+        let mut regular = penalty_match(false);
+        let mut short = penalty_match(true);
+        let mut rng = StdRng::seed_from_u64(1773);
+        let mut control = StdRng::seed_from_u64(1773);
+        for minute in 1..=90 {
+            let expected = regular.resolve_in_match_penalty(minute, Side::Home, &mut control);
+            let actual = short.resolve_in_match_penalty(minute, Side::Home, &mut rng);
+            assert_eq!(
+                actual[0].event_type, expected[0].event_type,
+                "kick {minute}"
+            );
+        }
+        assert!((1..90).contains(&regular.home_score));
+    }
+
+    /// Given a dismissed keeper and one defender with his handling and reflexes,
+    /// when a shootout starts, then that defender faces each home kick.
+    #[test]
+    fn the_stand_in_faces_every_home_shootout_kick() {
+        let mut rng = StdRng::seed_from_u64(1773);
+        let mut control = StdRng::seed_from_u64(1773);
+        let mut misses = 0;
+        for _ in 0..32 {
+            let mut regular = penalty_match(false);
+            let mut short = penalty_match(true);
+            for state in [&mut regular, &mut short] {
+                state.phase = MatchPhase::PenaltyShootout;
+                state.begin_penalty_shootout();
+            }
+            // Both sides must take at least three kicks, even in a one-sided shootout.
+            for _ in 0..3 {
+                let expected = regular.play_penalty_round(&mut control);
+                let actual = short.play_penalty_round(&mut rng);
+                assert_eq!(actual.events[0].event_type, expected.events[0].event_type);
+                if actual.events[0].event_type == EventType::ShootoutMiss {
+                    misses += 1;
+                }
+                regular.play_penalty_round(&mut control);
+                short.play_penalty_round(&mut rng);
+            }
+        }
+        assert!((1..96).contains(&misses));
+    }
+}
