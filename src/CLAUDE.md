@@ -97,10 +97,12 @@ Otherwise keep it next to its feature.
 
 `Button.tsx` is the reference implementation. Match it.
 
-- Visible focus on every interactive element: `focus:outline-none focus-visible:ring-2
+- Visible focus on every interactive element: `focus:outline-hidden focus-visible:ring-2
   focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page`. The ring is
   drawn on `focus-visible`, so a click doesn't light it, and it is always `ring-focus`
-  (`designSystem.test.ts` rule 6). Removing an outline without replacing it is a bug.
+  (`designSystem.test.ts` rule 6). Never `outline-none`: Windows contrast themes
+  drop the ring, and `outline-hidden` keeps an outline there. Removing an outline without replacing
+  it is a bug.
 - Semantic elements. A clickable `div` is not a button; a `<button>` is.
 - Every icon-only control gets an accessible name — `aria-label` with a **translated** string.
   (`aria-label` is in the `audit-i18n` attribute allowlist precisely because it is user-facing.)

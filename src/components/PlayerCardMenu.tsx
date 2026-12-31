@@ -30,7 +30,7 @@ export default function PlayerCardMenu({
       aria-label={t("common.playerActions", { name: playerName })}
       aria-haspopup="menu"
       aria-expanded={menuOpen}
-      className="ml-auto rounded-md p-1.5 text-fg-subtle transition-colors hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
+      className="ml-auto rounded-md p-1.5 text-fg-subtle transition-colors hover:text-fg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
     >
       <MoreVertical aria-hidden="true" className="h-4 w-4" />
     </button>

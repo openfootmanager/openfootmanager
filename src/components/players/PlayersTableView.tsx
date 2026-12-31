@@ -147,7 +147,7 @@ export default function PlayersTableView({
                             e.stopPropagation();
                             onSelectTeam(summary.team_id!);
                           }}
-                          className="rounded-sm text-body text-fg-muted hover:text-fg hover:underline transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
+                          className="rounded-sm text-body text-fg-muted hover:text-fg hover:underline transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
                         >
                           {summary.team_name ?? ""}
                         </button>

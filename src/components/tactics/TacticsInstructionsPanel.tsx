@@ -112,7 +112,7 @@ export default function TacticsInstructionsPanel({
           aria-label={t("tactics.instructionsPanel.show")}
           title={t("tactics.instructionsPanel.show")}
           onClick={() => onOpenChange(true)}
-          className="flex h-panel-header shrink-0 items-center justify-center text-fg-muted hover:bg-hover hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
+          className="flex h-panel-header shrink-0 items-center justify-center text-fg-muted hover:bg-hover hover:text-fg focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
         >
           <ChevronsRight className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -124,7 +124,7 @@ export default function TacticsInstructionsPanel({
               section: t(SECTION_TITLE_KEYS[section]),
             })}
             onClick={() => onOpenAt(section)}
-            className="flex justify-center border-t border-line py-3 text-fg hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
+            className="flex justify-center border-t border-line py-3 text-fg hover:bg-hover focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
           >
             <span className="rotate-180 font-heading text-caption font-bold uppercase tracking-label [writing-mode:vertical-rl]">
               {t(SECTION_TITLE_KEYS[section])}
@@ -155,7 +155,7 @@ export default function TacticsInstructionsPanel({
           aria-label={t("tactics.instructionsPanel.hide")}
           title={t("tactics.instructionsPanel.hide")}
           onClick={() => onOpenChange(false)}
-          className="rounded-md p-2 text-fg-muted hover:bg-hover hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
+          className="rounded-md p-2 text-fg-muted hover:bg-hover hover:text-fg focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
         >
           <ChevronsLeft className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -171,7 +171,7 @@ export default function TacticsInstructionsPanel({
                 aria-expanded={expanded}
                 aria-controls={bodyId}
                 onClick={() => onToggleSection(section)}
-                className="flex min-h-row w-full items-center justify-between gap-2 bg-sunken px-4 text-left font-heading text-body font-bold uppercase tracking-label text-fg hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
+                className="flex min-h-row w-full items-center justify-between gap-2 bg-sunken px-4 text-left font-heading text-body font-bold uppercase tracking-label text-fg hover:bg-hover focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
               >
                 {t(SECTION_TITLE_KEYS[section])}
                 <ChevronDown

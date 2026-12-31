@@ -147,7 +147,7 @@ export default function TacticsPlayerTable(props: TacticsPlayerTableProps): JSX.
               aria-label={t("common.playerActions", { name: row.player.match_name })}
               aria-haspopup="menu"
               aria-expanded={openMenuPlayerId === row.player.id}
-              className="rounded-md p-1.5 text-fg-subtle hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
+              className="rounded-md p-1.5 text-fg-subtle hover:text-fg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
             >
               <MoreVertical aria-hidden="true" className="h-4 w-4" />
             </button>
@@ -327,7 +327,7 @@ function PlayerName({
       }
       aria-pressed={row.player.id === props.selectedPlayerId}
       onClick={() => props.onTacticalSelect(row.player.id, section)}
-      className="inline-flex min-w-0 items-center gap-2 rounded text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
+      className="inline-flex min-w-0 items-center gap-2 rounded text-left focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
     >
       <PlayerAvatar player={row.player} />
       <span className="truncate font-semibold">

@@ -198,7 +198,7 @@ const ContextMenu = forwardRef<ContextMenuHandle, ContextMenuProps>(function Con
                     closeAndRestoreFocus();
                   }}
                   disabled={item.disabled}
-                  className={`flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus ${
+                  className={`flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus ${
                     item.disabled
                       ? "cursor-not-allowed text-fg-subtle"
                       : item.danger

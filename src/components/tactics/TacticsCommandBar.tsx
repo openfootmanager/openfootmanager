@@ -201,7 +201,7 @@ export default function TacticsCommandBar({
               const rect = event.currentTarget.getBoundingClientRect();
               actionsMenuRef.current?.open(rect.left, rect.bottom + 4);
             }}
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-line-strong bg-panel text-fg-muted hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page disabled:cursor-not-allowed disabled:opacity-50"
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-line-strong bg-panel text-fg-muted hover:text-fg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page disabled:cursor-not-allowed disabled:opacity-50"
           >
             <MoreVertical aria-hidden="true" className="h-4 w-4" />
           </button>

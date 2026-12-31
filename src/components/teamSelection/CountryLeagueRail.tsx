@@ -22,7 +22,7 @@ interface CountryLeagueRailProps {
 }
 
 const ROW_FOCUS =
-  "focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus";
+  "focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus";
 
 function LeagueList({
   leagues,

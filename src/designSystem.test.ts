@@ -376,6 +376,27 @@ it("keeps white text and icons off pale green across src", () => {
   expect(failures).toEqual([]);
 });
 
+function outlinesSwitchedOff(path: string, source: string): string[] {
+  const code = withoutComments(source);
+  return [...code.matchAll(CLASS_STRING)].flatMap((match) => {
+    const classes = match[2] ?? match[3] ?? "";
+    // Without a focus state, outline-hidden draws its contrast-theme outline all the time.
+    if (!/(?<![\w-])outline-none\b|(?<![\w:-])outline-hidden\b/.test(classes)) return [];
+    return [`${path}:${code.slice(0, match.index).split("\n").length}: ${classes}`];
+  });
+}
+
+/**
+ * Given all screens, when a control hides the browser's outline, then it keeps the one that only
+ * Windows contrast themes show. They drop shadows, and the focus ring is a shadow.
+ */
+it("keeps keyboard focus visible in contrast themes across src", () => {
+  const failures = Object.entries(SOURCES).flatMap(([path, source]) =>
+    outlinesSwitchedOff(path, source),
+  );
+  expect(failures).toEqual([]);
+});
+
 const ROLE_TEXT =
   /^(?:fg(?:-muted|-subtle)?|match-home|match-away|on-brand|chrome-fg(?:-muted)?|selected|positive|warning|danger|info|tone-(?:top|good|fair|low|bad))$/;
 
@@ -534,6 +555,21 @@ describe("the rule checks themselves", () => {
     },
   );
 
+  /** Given a control whose outline is off, or drawn at rest, when checked, then it is reported. */
+  it.each(["focus:outline-none", "p-2 outline-none", "p-2 outline-hidden"])(
+    "reports the outline in %s",
+    (classes) => {
+      expect(outlinesSwitchedOff("card.tsx", `\nclassName="${classes}"`)).toEqual([
+        `card.tsx:2: ${classes}`,
+      ]);
+    },
+  );
+
+  /** Given an outline hidden only while focused, when checked, then it is allowed. */
+  it.each(["focus:outline-hidden", "peer-focus:outline-hidden"])("allows %s", (classes) => {
+    expect(outlinesSwitchedOff("card.tsx", `className="${classes}"`)).toEqual([]);
+  });
+
   /** Given a role and a dark override, when they apply in the same state, then the override is reported. */
   it.each([
     ["text-fg-muted dark:text-primary-500", "dark:text-primary-500"],
@@ -646,7 +682,7 @@ describe("the rule checks themselves", () => {
     ]);
     expect(
       focusRingViolations(
-        'className="focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page peer-focus-visible:ring-inset"',
+        'className="focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page peer-focus-visible:ring-inset"',
       ),
     ).toEqual([]);
   });

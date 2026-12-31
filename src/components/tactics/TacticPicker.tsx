@@ -151,7 +151,7 @@ export default function TacticPicker({
         aria-haspopup="listbox"
         disabled={disabled}
         onClick={() => onOpenChange(!open)}
-        className="flex h-9 w-full items-center justify-between gap-3 rounded-lg border border-line-strong bg-panel px-3 text-left text-body text-fg hover:border-selected focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page disabled:cursor-not-allowed disabled:opacity-50"
+        className="flex h-9 w-full items-center justify-between gap-3 rounded-lg border border-line-strong bg-panel px-3 text-left text-body text-fg hover:border-selected focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page disabled:cursor-not-allowed disabled:opacity-50"
       >
         {/* Both keep their own width until the button is too narrow; then the summary gives up twice as much, so the name stays readable. */}
         <span id={activeNameId} className="flex min-w-0 flex-1 items-center justify-between gap-3">
@@ -176,7 +176,7 @@ export default function TacticPicker({
               onChange={(event) => setSearch(event.target.value)}
               aria-label={t("tactics.searchTactics")}
               placeholder={t("tactics.searchTactics")}
-              className="w-full bg-transparent text-body text-fg outline-none placeholder:text-fg-subtle"
+              className="w-full bg-transparent text-body text-fg focus:outline-hidden placeholder:text-fg-subtle"
             />
           </div>
           <div
@@ -233,7 +233,7 @@ function TacticPickerGroup({
             aria-selected={entry.id === activeId}
             onClick={() => onPick(entry.id)}
             // Inset ring: the list scrolls inside a box that would clip an offset ring.
-            className={`w-full rounded-lg border px-3 py-2 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus ${
+            className={`w-full rounded-lg border px-3 py-2 text-left transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus ${
               entry.id === activeId
                 ? "border-selected bg-selected-tint"
                 : "border-transparent bg-sunken hover:border-line hover:bg-hover"

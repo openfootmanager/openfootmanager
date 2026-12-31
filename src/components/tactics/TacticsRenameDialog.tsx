@@ -71,7 +71,7 @@ export default function TacticsRenameDialog({
             onChange={(event) => setValue(event.target.value)}
             aria-invalid={reason !== null}
             aria-describedby={reason !== null ? "rename-tactic-reason" : undefined}
-            className="h-9 w-full rounded-lg border border-line-strong bg-panel px-3 text-body text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
+            className="h-9 w-full rounded-lg border border-line-strong bg-panel px-3 text-body text-fg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
           />
         </label>
         {reason !== null ? (

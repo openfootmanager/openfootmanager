@@ -437,7 +437,7 @@ export default function SquadRosterView({
                     type="button"
                     onClick={clearFilters}
                     disabled={!hasActiveFilters}
-                    className={`px-3 py-2 rounded-lg text-xs font-heading font-bold uppercase tracking-wider transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
+                    className={`px-3 py-2 rounded-lg text-xs font-heading font-bold uppercase tracking-wider transition-all focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-focus ${
                       hasActiveFilters
                         ? "bg-sunken text-fg-muted hover:bg-hover hover:text-fg"
                         : "bg-sunken text-fg-subtle cursor-not-allowed"
@@ -610,7 +610,7 @@ export default function SquadRosterView({
                     aria-label={t("common.playerActions", { name: player.match_name })}
                     aria-haspopup="menu"
                     aria-expanded={openMenuPlayerId === player.id}
-                    className="relative rounded-md p-1.5 text-fg-subtle transition-colors hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
+                    className="relative rounded-md p-1.5 text-fg-subtle transition-colors hover:text-fg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
                   >
                     <MoreVertical className="h-4 w-4" />
                     {player.injury || riskLevelOf(player.id) !== "stable" ? (

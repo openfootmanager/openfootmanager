@@ -102,7 +102,7 @@ export function MatchSidebar({
             onClick={onToggleSubPanel}
             disabled={subsClosed}
             aria-describedby={subsClosed ? "subs-closed-reason" : undefined}
-            className="flex items-center gap-2 px-3 py-2 bg-gray-200 hover:bg-gray-300 dark:bg-navy-700 dark:hover:bg-navy-600 rounded-lg text-sm font-heading uppercase tracking-wider text-gray-700 dark:text-gray-300 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex items-center gap-2 px-3 py-2 bg-gray-200 hover:bg-gray-300 dark:bg-navy-700 dark:hover:bg-navy-600 rounded-lg text-sm font-heading uppercase tracking-wider text-gray-700 dark:text-gray-300 transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50"
           >
             <RefreshCw className="w-4 h-4" />
             {t("match.subs")} (
@@ -127,7 +127,7 @@ export function MatchSidebar({
                     type="button"
                     key={f}
                     onClick={() => onFormationChange(f)}
-                    className={`px-2 py-1 rounded text-xs font-heading transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ${cur === f ? "bg-primary-500/20 text-selected ring-1 ring-primary-500/50" : "bg-gray-100 text-gray-600 hover:text-gray-900 dark:bg-navy-700 dark:text-gray-400 dark:hover:text-gray-300"}`}
+                    className={`px-2 py-1 rounded text-xs font-heading transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus ${cur === f ? "bg-primary-500/20 text-selected ring-1 ring-primary-500/50" : "bg-gray-100 text-gray-600 hover:text-gray-900 dark:bg-navy-700 dark:text-gray-400 dark:hover:text-gray-300"}`}
                   >
                     {f}
                   </button>
@@ -157,7 +157,7 @@ export function MatchSidebar({
                     type="button"
                     key={s.id}
                     onClick={() => onPlayStyleChange(s.id)}
-                    className={`flex items-center gap-1 px-2 py-1 rounded text-xs font-heading transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ${cur === s.id ? "bg-primary-500/20 text-selected ring-1 ring-primary-500/50" : "bg-gray-100 text-gray-600 hover:text-gray-900 dark:bg-navy-700 dark:text-gray-400 dark:hover:text-gray-300"}`}
+                    className={`flex items-center gap-1 px-2 py-1 rounded text-xs font-heading transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus ${cur === s.id ? "bg-primary-500/20 text-selected ring-1 ring-primary-500/50" : "bg-gray-100 text-gray-600 hover:text-gray-900 dark:bg-navy-700 dark:text-gray-400 dark:hover:text-gray-300"}`}
                   >
                     {s.icon}
                     {t(`common.playStyles.${s.id}`, s.id)}
@@ -179,7 +179,7 @@ export function MatchSidebar({
           aria-label={t("match.keyEvents")}
           // biome-ignore lint/a11y/noNoninteractiveTabindex: the scrollable key events need a tab stop for keyboard scrolling in WebKit
           tabIndex={0}
-          className="min-h-0 flex-1 overflow-auto overscroll-contain focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
+          className="min-h-0 flex-1 overflow-auto overscroll-contain focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
         >
           <div className="flex flex-col gap-1.5">
             {keyEvents.map((evt, i) => {

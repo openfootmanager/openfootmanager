@@ -89,7 +89,7 @@ export default function WorldsSidebar({
                 type="button"
                 disabled={busy}
                 onClick={() => onStartFromSample(sample)}
-                className="flex w-full flex-col gap-0.5 rounded-lg px-2.5 py-2 text-left hover:bg-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex w-full flex-col gap-0.5 rounded-lg px-2.5 py-2 text-left hover:bg-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <span className="text-body font-semibold">{sample.meta.name}</span>
                 <span className="text-caption text-fg-subtle">{sample.meta.description}</span>
@@ -103,7 +103,7 @@ export default function WorldsSidebar({
         type="button"
         onClick={onBack}
         data-keep-in-window
-        className="mt-auto inline-flex shrink-0 items-center gap-2 rounded-lg px-2.5 py-1 text-body text-fg-muted hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        className="mt-auto inline-flex shrink-0 items-center gap-2 rounded-lg px-2.5 py-1 text-body text-fg-muted hover:text-fg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
       >
         <ArrowLeft aria-hidden="true" className="size-4" />
         {t("worldEditor.home.backToMenu")}

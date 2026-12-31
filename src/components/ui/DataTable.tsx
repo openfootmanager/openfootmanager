@@ -86,7 +86,7 @@ interface DataTableProps<Row> {
 
 /** The cell's and the header's own controls are inset-ringed: the table scrolls inside a box. */
 const CONTROL_FOCUS =
-  "rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus";
+  "rounded focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus";
 
 /** Hidden under the narrow breakpoint (the drawer column) and above it (the drawer itself). */
 const FOLDED = "@max-3xl:hidden";
