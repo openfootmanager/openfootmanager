@@ -20,9 +20,7 @@ use std::fmt;
 
 use chrono::NaiveDate;
 
-use domain::league::{
-    CompetitionFormat, CompetitionType, FixtureCompetition, FixtureStatus, League,
-};
+use domain::league::{CompetitionFormat, CompetitionType, FixtureCompetition, FixtureStatus};
 use domain::player::PlayerSeasonStats;
 use ofm_core::end_of_season::{
     EndOfSeasonSummary, closing_after_the_day, closing_at_rollover, has_full_schedule,
