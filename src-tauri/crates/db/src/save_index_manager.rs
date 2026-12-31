@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use crate::save_index::{
     IndexWrite, SaveEntry, SaveIndex, ScratchFolder, check_unread_files_again,
     keep_writes_made_since, load_index, load_or_rebuild_index_using, rebuild_index_using,
-    write_index,
+    rebuild_matching, write_index,
 };
 
 pub const SAVE_INDEX_WRITE_ERROR: &str = "be.error.saveIndex.writeFailed";
@@ -14,6 +14,8 @@ pub struct SaveIndexManager {
     index_path: PathBuf,
     index: SaveIndex,
     index_needs_rebuild: bool,
+    /// A reason for this listing only. Both kinds of file stay in the same retry list.
+    uncompared: Vec<String>,
     /// Where a rebuild makes the copies it checks (see [`rebuild_index_using`]).
     scratch: ScratchFolder,
     /// The lock a copy from the other build holds while it writes the index, when this folder
@@ -62,6 +64,7 @@ impl SaveIndexManager {
             index_path,
             index,
             index_needs_rebuild,
+            uncompared: Vec::new(),
             scratch: tempfile::tempdir,
             import_lock: None,
         })
@@ -114,23 +117,79 @@ impl SaveIndexManager {
         &self.index.unread_files
     }
 
-    /// Load the index, then check again each save file it names as not read just now, writing
-    /// the index when one is listed or forgotten. For listing the saves: saving and creating a
-    /// career only load the index, so they never pay for a copy of a file they do not need.
+    pub(crate) fn uncompared_files(&self) -> Vec<String> {
+        self.unread_files()
+            .iter()
+            .filter(|name| self.uncompared.contains(name))
+            .cloned()
+            .collect()
+    }
+
+    /// A listing can find files an older build forgot when it wrote the index.
+    /// Ordinary saves never scan for these or wait for the import lock.
     pub fn retry_unread(&mut self) -> Result<(), String> {
-        // A rebuild has just tried every file; trying the unread ones again at once would only
-        // repeat it.
-        let rebuilding = self.index_needs_rebuild;
-        self.ensure_loaded()?;
-        if rebuilding || self.index.unread_files.is_empty() {
+        // What an earlier listing could read says nothing of this one.
+        self.uncompared.clear();
+        // A comparison depends on an entry another window may have removed.
+        if !self.index_needs_rebuild
+            && self.index.has_other_copies()
+            && let Ok(index) = load_index(&self.index_path)
+        {
+            match index {
+                Some(current) => self.index = current,
+                None => self.index_needs_rebuild = true,
+            }
+        }
+        if self.index_needs_rebuild {
+            // Another window may have published an index since startup. Only an
+            // actual rebuild has already examined all the files.
+            if let Some(index) = load_index(&self.index_path)? {
+                self.index = index;
+                self.index_needs_rebuild = false;
+            } else {
+                let _import = match self.import_lock.as_deref().map(try_lock_import) {
+                    Some(Ok(None)) => {
+                        // The import owns any second career it may just have published.
+                        // Keep index_needs_rebuild set so the next visit tries again.
+                        let (local, _) = rebuild_matching(&self.saves_dir, self.scratch, |name| {
+                            !crate::save_copy::is_second_career_filename(name)
+                        })?;
+                        self.index = local;
+                        return Ok(());
+                    }
+                    Some(Ok(lock)) => lock,
+                    Some(Err(error)) => {
+                        // The importer cannot run on a system without file locks.
+                        log::warn!("[save_index] cannot lock for rebuild ({error})");
+                        None
+                    }
+                    None => None,
+                };
+                return self.ensure_loaded();
+            }
+        }
+        let names = self.index.files_to_check(&self.saves_dir);
+        if names.is_empty() && self.index.unread_files.is_empty() {
             return Ok(());
         }
         let (saves_dir, scratch) = (self.saves_dir.clone(), self.scratch);
         // Trying them again is optional: while the index stays loaded, its careers are listed even
         // when the retry cannot take the lock or write (#1640).
-        match self.update_with_checks(|index, loadable| {
-            check_unread_files_again(index, &saves_dir, scratch, loadable)
-        }) {
+        let mut uncompared = Vec::new();
+        let result = self.update_with_checks(|index, loadable| {
+            let added = index.queue_unlisted(&saves_dir, names);
+            let changed = check_unread_files_again(index, &saves_dir, scratch, loadable);
+            // A pending file with a loadability verdict was read. Only the comparison failed.
+            uncompared = index
+                .unread_files
+                .iter()
+                .filter(|name| loadable.contains_key(*name))
+                .cloned()
+                .collect();
+            changed || added
+        });
+        self.uncompared = uncompared;
+        match result {
             Ok(IndexUpdate::Busy) => log::info!(
                 "[save_index] a copy from the other build holds the saves; unread saves are tried \
                  at the next listing"
@@ -173,7 +232,7 @@ impl SaveIndexManager {
         self.reload()?;
         let mut index = self.index.clone();
         let mut loadable = HashMap::new();
-        if !change(&mut index, &mut loadable) {
+        if !change(&mut index, &mut loadable) || index == self.index {
             return Ok(IndexUpdate::Unchanged);
         }
         // Copying the files can take seconds. Only the final merge competes with saves.
@@ -296,6 +355,9 @@ impl SaveIndexManager {
         if self.find(&before.id) == Some(before) {
             self.index.update(&named);
         }
+        if self.index_needs_rebuild {
+            return Ok(());
+        }
         let mut disk = self.read_for_write()?;
         // A save or retry since the lookup supersedes names read from the old file.
         if disk.index.find(&before.id) != Some(before) {
@@ -316,7 +378,7 @@ impl SaveIndexManager {
                 old.db_filename == now.db_filename
                     && (old == now || !now.names_a_save_in(&self.saves_dir))
             })
-            && disk.index.remove(save_id);
+            && disk.index.forget_deleted_career(save_id);
         self.publish(disk)?;
         Ok(removed)
     }
@@ -455,6 +517,803 @@ mod tests {
         load_index(&saves_dir.join("save_index.json"))
             .unwrap()
             .expect("an index on disk")
+    }
+
+    fn old_index(folder: &Path) {
+        std::fs::write(
+            folder.join("save_index.json"),
+            r#"{"version":1,"saves":[]}"#,
+        )
+        .unwrap();
+    }
+
+    /// Given a career an older index forgot, when Load Game opens, then its entry returns
+    /// and the original v0.2.0 file stays byte for byte the same.
+    #[test]
+    fn listing_recovers_an_unnamed_career_without_upgrading_it() {
+        let (dir, path) = crate::v020_saves::v020_saves();
+        old_index(dir.path());
+        let before = std::fs::read(&path).unwrap();
+
+        let saves = SaveManager::init(dir.path()).unwrap().load_saves().unwrap();
+
+        assert_eq!(saves.len(), 1);
+        assert_eq!(saves[0].id, crate::v020_saves::SAVE_ID);
+        assert_eq!(index_on_disk(dir.path()).saves, saves);
+        assert!(std::fs::read(path).unwrap() == before);
+        assert!(!dir.path().join("before-upgrade").exists());
+    }
+
+    /// Given a blocked database the index missed, when listed and then unblocked,
+    /// then its name survives a restart and the next listing recovers it.
+    #[test]
+    fn an_unnamed_busy_file_is_named_and_retried() {
+        let (dir, path) = crate::v020_saves::v020_saves();
+        old_index(dir.path());
+        block_reading(&path);
+        let mut first = SaveManager::init(dir.path()).unwrap();
+
+        assert!(first.load_saves().unwrap().is_empty());
+        assert_eq!(first.unread_save_files(), [file_name(&path)]);
+        assert_eq!(index_on_disk(dir.path()).unread_files, [file_name(&path)]);
+        unblock_reading(&path);
+
+        let mut next = SaveManager::init(dir.path()).unwrap();
+        assert_eq!(next.load_saves().unwrap()[0].id, crate::v020_saves::SAVE_ID);
+        assert!(index_on_disk(dir.path()).unread_files.is_empty());
+    }
+
+    /// Given a window that remembers an unread file, when an older build forgets it
+    /// and the file becomes readable, then that window recovers it on the first visit.
+    #[test]
+    fn a_cached_unread_name_survives_an_older_writer() {
+        let (dir, path) = crate::v020_saves::v020_saves();
+        let mut index = SaveIndex::new();
+        index.unread_files.push(file_name(&path));
+        write_index(&dir.path().join("save_index.json"), &index).unwrap();
+        let mut window = SaveManager::init(dir.path()).unwrap();
+        old_index(dir.path());
+
+        let saves = window.load_saves().unwrap();
+
+        assert_eq!(saves[0].id, crate::v020_saves::SAVE_ID);
+        assert_eq!(index_on_disk(dir.path()).saves, saves);
+    }
+
+    /// Given a stale window that still lists a file an older writer dropped, when a
+    /// new database prompts a fresh read, then the first career stays visible too.
+    #[test]
+    fn discovering_a_file_keeps_a_career_an_older_index_forgot() {
+        let (dir, _) = crate::v020_saves::v020_saves();
+        let mut window = SaveManager::init(dir.path()).unwrap();
+        unrelated_database(dir.path());
+
+        let saves = window.load_saves().unwrap();
+
+        assert_eq!(saves[0].id, crate::v020_saves::SAVE_ID);
+        assert_eq!(index_on_disk(dir.path()).saves, saves);
+    }
+
+    /// Given no index and an import still publishing, when listing, then the menu
+    /// shows ordinary careers without publishing or adopting the import until the next visit.
+    #[test]
+    fn a_busy_first_listing_shows_local_careers_without_publishing_the_import() {
+        let (dir, career) = crate::v020_saves::v020_saves();
+        let second = "12345678-1234-8234-9234-123456789abc";
+        let importing = dir.path().join(format!("{second}.db"));
+        std::fs::copy(career, &importing).unwrap();
+        rusqlite::Connection::open(importing)
+            .unwrap()
+            .execute("UPDATE game_meta SET save_id = ?1", [second])
+            .unwrap();
+        let index = dir.path().join("save_index.json");
+        std::fs::remove_file(&index).unwrap();
+        let lock = dir.path().join("import.lock");
+        let held = try_lock_import(&lock).unwrap().unwrap();
+        let mut window = SaveManager::init(dir.path()).unwrap();
+        window.guard_index_writes_with(lock);
+
+        let local = window.load_saves().unwrap();
+        assert_eq!(local.len(), 1);
+        assert_eq!(local[0].id, crate::v020_saves::SAVE_ID);
+        assert!(!index.exists());
+        drop(held);
+
+        let both = window.load_saves().unwrap();
+        assert_eq!(both.len(), 2);
+        let disk = index_on_disk(dir.path());
+        assert_eq!(disk.saves, both);
+        assert!(disk.find(second).is_some());
+    }
+
+    thread_local! {
+        static CHECKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    fn counted_scratch() -> std::io::Result<tempfile::TempDir> {
+        CHECKS.set(CHECKS.get() + 1);
+        tempfile::tempdir()
+    }
+
+    fn checks_on_listing(folder: &Path) -> usize {
+        let mut manager = SaveIndexManager::init(folder).unwrap();
+        manager.scratch = counted_scratch;
+        CHECKS.set(0);
+        manager.retry_unread().unwrap();
+        CHECKS.get()
+    }
+
+    fn career_with_backup() -> (tempfile::TempDir, PathBuf) {
+        let (dir, career) = crate::v020_saves::v020_saves();
+        let backup = dir.path().join("backup.db");
+        std::fs::copy(&career, &backup).unwrap();
+        played_at(&backup, "2000-01-01T00:00:00Z");
+        (dir, career)
+    }
+
+    /// Given an older backup, when three windows list the career, then only the first
+    /// compares the files and later listings do not even open the import lock.
+    #[test]
+    fn an_older_backup_is_compared_only_once() {
+        let (dir, career) = career_with_backup();
+        assert_eq!(checks_on_listing(dir.path()), 2);
+        let lock = dir.path().join("import.lock");
+        let mut window = SaveIndexManager::init(dir.path()).unwrap();
+        window.guard_writes_with(lock.clone());
+        window.scratch = counted_scratch;
+        CHECKS.set(0);
+        window.retry_unread().unwrap();
+        assert_eq!(CHECKS.get(), 0);
+        assert!(!lock.exists());
+        assert_eq!(checks_on_listing(dir.path()), 0);
+        assert_eq!(
+            index_on_disk(dir.path()).saves[0].db_filename,
+            file_name(&career)
+        );
+    }
+
+    /// Given two copies but no index, when three listings start with a rebuild,
+    /// then even the file that lost the comparison is examined only once.
+    #[test]
+    fn rebuilding_remembers_the_older_copy() {
+        let (dir, career) = career_with_backup();
+        std::fs::remove_file(dir.path().join("save_index.json")).unwrap();
+        assert_eq!(checks_on_listing(dir.path()), 2);
+        assert_eq!(checks_on_listing(dir.path()), 0);
+        assert_eq!(checks_on_listing(dir.path()), 0);
+        assert_eq!(
+            index_on_disk(dir.path()).saves[0].db_filename,
+            file_name(&career)
+        );
+    }
+
+    /// Given a known backup, when the listed file vanishes before the second visit,
+    /// then that visit recovers the backup and the third needs no checks.
+    #[test]
+    fn a_missing_file_brings_its_backup_back() {
+        let (dir, career) = career_with_backup();
+        assert_eq!(checks_on_listing(dir.path()), 2);
+        std::fs::remove_file(career).unwrap();
+        assert_eq!(checks_on_listing(dir.path()), 1);
+        assert_eq!(checks_on_listing(dir.path()), 0);
+        assert_eq!(index_on_disk(dir.path()).saves[0].db_filename, "backup.db");
+    }
+
+    /// Given a known backup, when the player deletes the career from the menu,
+    /// then two more visits leave the backup intact and out of the list.
+    #[test]
+    fn deleting_a_career_does_not_restore_its_unchanged_backup() {
+        let (dir, career) = career_with_backup();
+        let backup = dir.path().join("backup.db");
+        let before = std::fs::read(&backup).unwrap();
+        assert_eq!(checks_on_listing(dir.path()), 2);
+        assert!(
+            SaveManager::init(dir.path())
+                .unwrap()
+                .delete_save(crate::v020_saves::SAVE_ID)
+                .unwrap()
+        );
+        assert!(!career.exists());
+        assert_eq!(checks_on_listing(dir.path()), 0);
+        assert_eq!(checks_on_listing(dir.path()), 0);
+        assert!(index_on_disk(dir.path()).saves.is_empty());
+        assert!(std::fs::read(backup).unwrap() == before);
+    }
+
+    /// A known backup that could not be read when it had to be compared again.
+    fn unread_known_backup() -> (tempfile::TempDir, PathBuf) {
+        let (dir, career) = career_with_backup();
+        let backup = dir.path().join("backup.db");
+        assert_eq!(checks_on_listing(dir.path()), 2);
+        played_at(&career, "2099-01-01T00:00:00Z");
+        block_reading(&backup);
+        assert_eq!(checks_on_listing(dir.path()), 1);
+        assert_eq!(index_on_disk(dir.path()).unread_files, ["backup.db"]);
+        (dir, backup)
+    }
+
+    fn delete_the_career(folder: &Path) {
+        assert!(
+            SaveManager::init(folder)
+                .unwrap()
+                .delete_save(crate::v020_saves::SAVE_ID)
+                .unwrap()
+        );
+    }
+
+    /// Given a known backup that cannot be read just now, when the player deletes the career
+    /// and the backup can be read again, then the deleted career stays out of the list.
+    #[test]
+    fn deleting_a_career_does_not_restore_a_backup_that_was_unreadable() {
+        let (dir, backup) = unread_known_backup();
+        delete_the_career(dir.path());
+        assert!(index_on_disk(dir.path()).unread_files.is_empty());
+        unblock_reading(&backup);
+
+        assert_eq!(checks_on_listing(dir.path()), 0);
+
+        assert!(index_on_disk(dir.path()).saves.is_empty());
+        assert!(backup.exists());
+    }
+
+    /// Given the same deletion, when a listing finds the backup still unreadable and the next
+    /// one can read it, then the deleted career stays out of the list and nothing is unread.
+    #[test]
+    fn a_listing_between_the_deletion_and_the_recovery_changes_nothing() {
+        let (dir, backup) = unread_known_backup();
+        delete_the_career(dir.path());
+        assert_eq!(checks_on_listing(dir.path()), 1);
+        assert_eq!(index_on_disk(dir.path()).unread_files, ["backup.db"]);
+        unblock_reading(&backup);
+
+        assert_eq!(checks_on_listing(dir.path()), 0);
+
+        let disk = index_on_disk(dir.path());
+        assert!(disk.saves.is_empty());
+        assert!(disk.unread_files.is_empty());
+    }
+
+    /// Given a listing that read the index before a menu deletion, when its retry
+    /// writes afterwards, then the player's unchanged backup stays out of the menu.
+    #[test]
+    fn a_retry_cannot_undo_the_deletion_of_a_career_with_a_backup() {
+        let (dir, _) = career_with_backup();
+        assert_eq!(checks_on_listing(dir.path()), 2);
+        let mut retry = SaveIndexManager::init(dir.path()).unwrap();
+        let mut player = SaveManager::init(dir.path()).unwrap();
+        retry
+            .update_on_disk(|index| {
+                assert!(player.delete_save(crate::v020_saves::SAVE_ID).unwrap());
+                index.unread_files.push("gone.db".into());
+                true
+            })
+            .unwrap();
+
+        assert_eq!(checks_on_listing(dir.path()), 0);
+        assert!(index_on_disk(dir.path()).saves.is_empty());
+    }
+
+    /// Given the same race while the backup cannot be read, when the backup recovers,
+    /// then the deleted career stays out of the menu.
+    #[test]
+    fn a_retry_cannot_undo_a_deletion_while_the_backup_is_unreadable() {
+        let (dir, backup) = unread_known_backup();
+        let mut retry = SaveIndexManager::init(dir.path()).unwrap();
+        retry
+            .update_on_disk(|index| {
+                delete_the_career(dir.path());
+                index.unread_files.push("gone.db".into());
+                true
+            })
+            .unwrap();
+        unblock_reading(&backup);
+
+        assert_eq!(checks_on_listing(dir.path()), 0);
+        assert!(index_on_disk(dir.path()).saves.is_empty());
+    }
+
+    /// Given the same race, when the player goes on playing the backup before it recovers,
+    /// then the new play is listed.
+    #[test]
+    fn a_deletion_during_a_retry_never_hides_new_play_in_an_unreadable_backup() {
+        let (dir, backup) = unread_known_backup();
+        let mut retry = SaveIndexManager::init(dir.path()).unwrap();
+        retry
+            .update_on_disk(|index| {
+                delete_the_career(dir.path());
+                index.unread_files.push("gone.db".into());
+                true
+            })
+            .unwrap();
+        unblock_reading(&backup);
+        played_at(&backup, "2099-01-01T00:00:00Z");
+
+        checks_on_listing(dir.path());
+
+        assert_eq!(index_on_disk(dir.path()).saves[0].db_filename, "backup.db");
+    }
+
+    /// Given a previously compared pair, when another career replaces the listed file,
+    /// then each career appears under its own name and ID.
+    #[test]
+    fn replacing_the_winner_with_a_different_career_keeps_both() {
+        let (dir, career) = career_with_backup();
+        assert_eq!(checks_on_listing(dir.path()), 2);
+        rusqlite::Connection::open(&career)
+            .unwrap()
+            .execute("UPDATE game_meta SET save_id = 'other'", [])
+            .unwrap();
+
+        assert_eq!(checks_on_listing(dir.path()), 2);
+        assert_eq!(checks_on_listing(dir.path()), 0);
+        let disk = index_on_disk(dir.path());
+        assert_eq!(disk.find("other").unwrap().db_filename, file_name(&career));
+        assert_eq!(
+            disk.find(crate::v020_saves::SAVE_ID).unwrap().db_filename,
+            "backup.db"
+        );
+    }
+
+    /// Given a third copy that beats the listed one, when the player deletes it,
+    /// then neither of the earlier backups restores the career.
+    #[test]
+    fn deleting_the_latest_of_three_copies_keeps_both_backups_out() {
+        let (dir, career) = career_with_backup();
+        assert_eq!(checks_on_listing(dir.path()), 2);
+        let latest = dir.path().join("latest.db");
+        std::fs::copy(&career, &latest).unwrap();
+        played_at(&latest, "2099-01-01T00:00:00Z");
+        assert_eq!(checks_on_listing(dir.path()), 2);
+        assert_eq!(index_on_disk(dir.path()).saves[0].db_filename, "latest.db");
+        assert!(
+            SaveManager::init(dir.path())
+                .unwrap()
+                .delete_save(crate::v020_saves::SAVE_ID)
+                .unwrap()
+        );
+
+        assert_eq!(checks_on_listing(dir.path()), 0);
+        assert!(index_on_disk(dir.path()).saves.is_empty());
+        assert!(dir.path().join("backup.db").exists() && career.exists());
+    }
+
+    /// Given a known backup, when the player advances it beyond the listed career,
+    /// then it wins on the next visit and the old winner is remembered.
+    #[test]
+    fn playing_a_backup_reopens_the_comparison() {
+        let (dir, _) = career_with_backup();
+        assert_eq!(checks_on_listing(dir.path()), 2);
+        let backup = dir.path().join("backup.db");
+        let modified = std::fs::metadata(&backup).unwrap().modified().unwrap();
+        played_at(&backup, "2099-01-01T00:00:00Z");
+        std::fs::File::options()
+            .write(true)
+            .open(backup)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+        assert_eq!(checks_on_listing(dir.path()), 2);
+        assert_eq!(checks_on_listing(dir.path()), 0);
+        assert_eq!(index_on_disk(dir.path()).saves[0].db_filename, "backup.db");
+    }
+
+    /// Given a known backup, when its listed sibling becomes unreadable and recovers,
+    /// then the backup fills in and the newer file is retried.
+    #[test]
+    fn a_backup_covers_an_unreadable_winner_until_it_recovers() {
+        let (dir, career) = career_with_backup();
+        assert_eq!(checks_on_listing(dir.path()), 2);
+        block_reading(&career);
+        assert_eq!(checks_on_listing(dir.path()), 2);
+        let disk = index_on_disk(dir.path());
+        assert_eq!(disk.saves[0].db_filename, "backup.db");
+        assert_eq!(disk.unread_files, [file_name(&career)]);
+        unblock_reading(&career);
+        assert_eq!(checks_on_listing(dir.path()), 2);
+        assert_eq!(
+            index_on_disk(dir.path()).saves[0].db_filename,
+            file_name(&career)
+        );
+    }
+
+    /// Given a winner locked without changing its stamp, when the menu opens,
+    /// then the backup covers it and the winner returns after the lock clears.
+    #[test]
+    fn a_lock_alone_can_make_the_backup_needed() {
+        let (dir, career) = career_with_backup();
+        assert_eq!(checks_on_listing(dir.path()), 2);
+        let writer = rusqlite::Connection::open(&career).unwrap();
+        writer.execute_batch("BEGIN EXCLUSIVE").unwrap();
+        assert_eq!(checks_on_listing(dir.path()), 2);
+        assert_eq!(index_on_disk(dir.path()).saves[0].db_filename, "backup.db");
+        writer.execute_batch("ROLLBACK").unwrap();
+
+        assert_eq!(checks_on_listing(dir.path()), 2);
+        assert_eq!(
+            index_on_disk(dir.path()).saves[0].db_filename,
+            file_name(&career)
+        );
+    }
+
+    /// Given a window with a cached comparison, when another writer drops the listed
+    /// entry but keeps that comparison, then the window rechecks both files once.
+    #[test]
+    fn a_missing_index_entry_reopens_the_comparison_in_an_existing_window() {
+        let (dir, _) = career_with_backup();
+        assert_eq!(checks_on_listing(dir.path()), 2);
+        let mut window = SaveIndexManager::init(dir.path()).unwrap();
+        window.scratch = counted_scratch;
+        let mut disk = index_on_disk(dir.path());
+        disk.saves.clear();
+        write_index(&dir.path().join("save_index.json"), &disk).unwrap();
+
+        CHECKS.set(0);
+        window.retry_unread().unwrap();
+        assert_eq!(CHECKS.get(), 2);
+        assert_eq!(index_on_disk(dir.path()).saves.len(), 1);
+        assert_eq!(checks_on_listing(dir.path()), 0);
+    }
+
+    /// Given an existing window that compared two files, when the whole index is lost,
+    /// then it rebuilds once and remembers the comparison again.
+    #[test]
+    fn an_existing_window_rebuilds_a_lost_comparison_index() {
+        let (dir, _) = career_with_backup();
+        assert_eq!(checks_on_listing(dir.path()), 2);
+        let mut window = SaveIndexManager::init(dir.path()).unwrap();
+        window.scratch = counted_scratch;
+        std::fs::remove_file(dir.path().join("save_index.json")).unwrap();
+
+        CHECKS.set(0);
+        window.retry_unread().unwrap();
+        assert_eq!(CHECKS.get(), 2);
+        assert_eq!(index_on_disk(dir.path()).saves.len(), 1);
+        assert_eq!(checks_on_listing(dir.path()), 0);
+    }
+
+    /// Given a backup left on disk by a menu deletion, when the player saves new
+    /// progress in it, then the next listing brings that progress back.
+    #[test]
+    fn a_menu_deletion_never_hides_new_play_in_a_backup() {
+        let (dir, _) = career_with_backup();
+        assert_eq!(checks_on_listing(dir.path()), 2);
+        assert!(
+            SaveManager::init(dir.path())
+                .unwrap()
+                .delete_save(crate::v020_saves::SAVE_ID)
+                .unwrap()
+        );
+        played_at(&dir.path().join("backup.db"), "2099-01-01T00:00:00Z");
+
+        assert_eq!(checks_on_listing(dir.path()), 1);
+        assert_eq!(checks_on_listing(dir.path()), 0);
+        assert_eq!(index_on_disk(dir.path()).saves[0].db_filename, "backup.db");
+    }
+
+    fn listed_files(folder: &Path, count: usize) -> SaveIndex {
+        let mut index = SaveIndex::new();
+        for n in 0..count {
+            let name = format!("{n}.db");
+            std::fs::write(folder.join(&name), b"already listed").unwrap();
+            index.add(SaveEntry {
+                id: n.to_string(),
+                db_filename: name,
+                ..sample_entry()
+            });
+        }
+        index
+    }
+
+    /// Given thirty listed careers and a file that stays locked, when listed three times,
+    /// then each visit attempts just the blocked file once.
+    #[test]
+    fn a_busy_file_costs_one_attempt_per_visit() {
+        let (dir, career) = crate::v020_saves::v020_saves();
+        let mut index = listed_files(dir.path(), 30);
+        index.unread_files.push(file_name(&career));
+        write_index(&dir.path().join("save_index.json"), &index).unwrap();
+        let writer = rusqlite::Connection::open(&career).unwrap();
+        writer.execute_batch("BEGIN EXCLUSIVE").unwrap();
+
+        assert_eq!(checks_on_listing(dir.path()), 1);
+        assert_eq!(checks_on_listing(dir.path()), 1);
+        assert_eq!(checks_on_listing(dir.path()), 1);
+        let disk = index_on_disk(dir.path());
+        assert_eq!(disk.saves.len(), 30);
+        assert_eq!(disk.unread_files, [file_name(&career)]);
+    }
+
+    fn newer_schema(path: &Path) {
+        let ahead = crate::migrations::MIGRATION_COUNT + 1;
+        rusqlite::Connection::open(path)
+            .unwrap()
+            .pragma_update(None, "user_version", i64::try_from(ahead).unwrap())
+            .unwrap();
+    }
+
+    /// Given a newer schema, when three windows list saves, then only one examines it.
+    #[test]
+    fn a_newer_schema_is_checked_once_per_build_schema() {
+        let (dir, career) = crate::v020_saves::v020_saves();
+        old_index(dir.path());
+        newer_schema(&career);
+        assert_eq!(checks_on_listing(dir.path()), 1);
+        assert_eq!(checks_on_listing(dir.path()), 0);
+        assert_eq!(checks_on_listing(dir.path()), 0);
+        let disk = index_on_disk(dir.path());
+        assert!(disk.saves.is_empty());
+        assert!(disk.unread_files.is_empty());
+    }
+
+    /// Given a refusal by an earlier schema, when this build lists the unchanged file,
+    /// then it makes its own check once.
+    #[test]
+    fn a_schema_change_reopens_a_refused_file() {
+        let (dir, career) = crate::v020_saves::v020_saves();
+        old_index(dir.path());
+        newer_schema(&career);
+        assert_eq!(checks_on_listing(dir.path()), 1);
+        let index = dir.path().join("save_index.json");
+        let mut disk: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&index).unwrap()).unwrap();
+        let schema = &mut disk["checked_files"][file_name(&career)][1]["Unsupported"]["schema"];
+        assert_eq!(
+            *schema,
+            serde_json::json!(crate::migrations::MIGRATION_COUNT)
+        );
+        *schema = serde_json::json!(crate::migrations::MIGRATION_COUNT - 1);
+        std::fs::write(index, serde_json::to_vec(&disk).unwrap()).unwrap();
+        assert_eq!(checks_on_listing(dir.path()), 1);
+        assert_eq!(checks_on_listing(dir.path()), 0);
+    }
+
+    /// Given a comparison made by a build with another save format but the same schema,
+    /// when this build lists the unchanged files, then it compares them once for itself.
+    #[test]
+    fn a_save_format_change_reopens_the_comparison() {
+        let supported = crate::repositories::meta_repo::CURRENT_SAVE_FORMAT_VERSION;
+        for other_build in [supported - 1, supported + 1] {
+            let (dir, _career) = career_with_backup();
+            assert_eq!(checks_on_listing(dir.path()), 2);
+            let index = dir.path().join("save_index.json");
+            let mut disk: serde_json::Value =
+                serde_json::from_slice(&std::fs::read(&index).unwrap()).unwrap();
+            let format = &mut disk["checked_files"]["backup.db"][1]["OtherCopy"]["save_format"];
+            assert_eq!(*format, serde_json::json!(supported));
+            *format = serde_json::json!(other_build);
+            std::fs::write(index, serde_json::to_vec(&disk).unwrap()).unwrap();
+            assert_eq!(checks_on_listing(dir.path()), 2, "format {other_build}");
+            assert_eq!(checks_on_listing(dir.path()), 0, "format {other_build}");
+        }
+    }
+
+    /// Given a listed career now beyond this build's schema, when it has a playable
+    /// older copy, then the playable copy wins and the refusal is remembered.
+    #[test]
+    fn a_refused_winner_cannot_keep_a_playable_backup_out() {
+        let (dir, career) = career_with_backup();
+        assert_eq!(checks_on_listing(dir.path()), 2);
+        newer_schema(&career);
+        assert_eq!(checks_on_listing(dir.path()), 2);
+        assert_eq!(checks_on_listing(dir.path()), 0);
+        assert_eq!(index_on_disk(dir.path()).saves[0].db_filename, "backup.db");
+    }
+
+    /// Given two copies the build can identify but refuses to load, when listed,
+    /// then neither is proof of a playable career beside the other.
+    #[test]
+    fn a_listed_but_unplayable_winner_does_not_settle_a_comparison() {
+        let dir = tempfile::tempdir().unwrap();
+        let career = a_career_and_no_index(dir.path());
+        rusqlite::Connection::open(&career)
+            .unwrap()
+            .execute("UPDATE game_meta SET save_format_version = 99999", [])
+            .unwrap();
+        std::fs::copy(&career, dir.path().join("backup.db")).unwrap();
+        assert_eq!(checks_on_listing(dir.path()), 2);
+        assert_eq!(checks_on_listing(dir.path()), 2);
+        assert_eq!(index_on_disk(dir.path()).saves.len(), 1);
+    }
+
+    /// Given two copies the build identifies but refuses to load, when the player deletes the
+    /// career, then the copy left on disk stays out of the list and is not checked again.
+    #[test]
+    fn deleting_a_career_this_build_refuses_does_not_restore_its_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let career = a_career_and_no_index(dir.path());
+        rusqlite::Connection::open(&career)
+            .unwrap()
+            .execute("UPDATE game_meta SET save_format_version = 99999", [])
+            .unwrap();
+        std::fs::copy(&career, dir.path().join("backup.db")).unwrap();
+        assert_eq!(checks_on_listing(dir.path()), 2);
+        let listed = index_on_disk(dir.path()).saves.remove(0);
+
+        assert!(
+            SaveManager::init(dir.path())
+                .unwrap()
+                .delete_save(&listed.id)
+                .unwrap()
+        );
+
+        assert_eq!(checks_on_listing(dir.path()), 0);
+        assert!(index_on_disk(dir.path()).saves.is_empty());
+        assert!(!dir.path().join(&listed.db_filename).exists());
+        assert_eq!(
+            [&career, &dir.path().join("backup.db")]
+                .iter()
+                .filter(|file| file.exists())
+                .count(),
+            1
+        );
+    }
+
+    /// Given a backup this build can list but refuses to load, when the playable
+    /// winner disappears, then the menu names the remaining file even if it is older.
+    #[test]
+    fn a_missing_winner_cannot_beat_the_only_listable_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let career = a_career_and_no_index(dir.path());
+        let backup = dir.path().join("backup.db");
+        std::fs::copy(&career, &backup).unwrap();
+        rusqlite::Connection::open(&backup)
+            .unwrap()
+            .execute("UPDATE game_meta SET save_format_version = 99999", [])
+            .unwrap();
+        played_at(&backup, "2000-01-01T00:00:00Z");
+        assert_eq!(checks_on_listing(dir.path()), 2);
+        std::fs::remove_file(career).unwrap();
+
+        assert_eq!(checks_on_listing(dir.path()), 1);
+        assert_eq!(checks_on_listing(dir.path()), 0);
+        assert_eq!(index_on_disk(dir.path()).saves[0].db_filename, "backup.db");
+    }
+
+    fn unrelated_database(folder: &Path) -> PathBuf {
+        old_index(folder);
+        let path = folder.join("notes.db");
+        rusqlite::Connection::open(&path)
+            .unwrap()
+            .execute_batch("CREATE TABLE notes(text)")
+            .unwrap();
+        path
+    }
+
+    /// Given an unrelated database, when two windows list saves, then only the first checks it.
+    #[test]
+    fn an_unchanged_non_save_is_checked_once_across_restarts() {
+        let dir = tempfile::tempdir().unwrap();
+        unrelated_database(dir.path());
+
+        assert_eq!(checks_on_listing(dir.path()), 1);
+        assert_eq!(checks_on_listing(dir.path()), 0);
+        assert!(index_on_disk(dir.path()).unread_files.is_empty());
+    }
+
+    /// Given an index whose checks hold a kind only a later build knows, when this build lists the
+    /// saves, then every career is still listed and the file is checked again.
+    #[test]
+    fn an_unknown_kind_of_check_does_not_hide_the_careers() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::copy(V020_SAVE, dir.path().join("career.db")).unwrap();
+        unrelated_database(dir.path());
+        std::fs::remove_file(dir.path().join("save_index.json")).unwrap();
+        checks_on_listing(dir.path());
+        let index_path = dir.path().join("save_index.json");
+        let written = std::fs::read_to_string(&index_path).unwrap();
+        assert!(written.contains("\"NotASave\""), "{written}");
+        std::fs::write(
+            &index_path,
+            written.replace("\"NotASave\"", "\"FromALaterBuild\""),
+        )
+        .unwrap();
+
+        assert_eq!(checks_on_listing(dir.path()), 1);
+        assert_eq!(index_on_disk(dir.path()).saves.len(), 1);
+    }
+
+    /// Given a non-save seen during a rebuild, when its timestamp alone changes,
+    /// then it is checked again only after that change.
+    #[test]
+    fn a_time_change_alone_invalidates_the_rebuild_verdict() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = unrelated_database(dir.path());
+        std::fs::remove_file(dir.path().join("save_index.json")).unwrap();
+        assert_eq!(checks_on_listing(dir.path()), 1);
+        assert_eq!(checks_on_listing(dir.path()), 0);
+
+        std::fs::File::options()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_600_000_000))
+            .unwrap();
+
+        assert_eq!(checks_on_listing(dir.path()), 1);
+    }
+
+    /// Given a non-save replaced by a career with the same timestamp, when listed,
+    /// then the new size prompts recovery.
+    #[test]
+    fn a_size_change_alone_brings_a_career_into_the_list() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = unrelated_database(dir.path());
+        assert_eq!(checks_on_listing(dir.path()), 1);
+        let before = std::fs::metadata(&path).unwrap();
+        assert_ne!(std::fs::copy(V020_SAVE, &path).unwrap(), before.len());
+        std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(before.modified().unwrap())
+            .unwrap();
+
+        assert_eq!(checks_on_listing(dir.path()), 1);
+        assert_eq!(index_on_disk(dir.path()).saves[0].db_filename, "notes.db");
+    }
+
+    /// Given a cached verdict dropped by an older writer, when listed twice more,
+    /// then only one extra examination is needed.
+    #[test]
+    fn losing_the_cache_costs_one_more_check() {
+        let dir = tempfile::tempdir().unwrap();
+        unrelated_database(dir.path());
+        assert_eq!(checks_on_listing(dir.path()), 1);
+        old_index(dir.path());
+
+        assert_eq!(checks_on_listing(dir.path()), 1);
+        assert_eq!(checks_on_listing(dir.path()), 0);
+    }
+
+    /// Given kept copies and work files containing real career bytes, when listing,
+    /// then only the new top-level database is examined.
+    #[test]
+    fn listing_ignores_kept_copies_and_work_files() {
+        let dir = tempfile::tempdir().unwrap();
+        old_index(dir.path());
+        std::fs::create_dir_all(dir.path().join("before-upgrade/v26.1-2")).unwrap();
+        for name in [
+            "before-upgrade/v26.1-2/old.db",
+            "old.db.snap-20261001-120000.000",
+            "old.db-journal",
+            "old.db-wal",
+            "old.db-shm",
+            "old.db-journal.leftover",
+            "old.db-wal.id.leftover",
+            "old.db.id.copying",
+            "old.db.id.copying-journal",
+            ".save_index.json.id.tmp",
+            "old.db-shm.id.leftover",
+            "real.db",
+        ] {
+            std::fs::copy(V020_SAVE, dir.path().join(name)).unwrap();
+        }
+
+        assert_eq!(checks_on_listing(dir.path()), 1);
+        let disk = index_on_disk(dir.path());
+        assert_eq!(disk.saves.len(), 1);
+        assert_eq!(disk.saves[0].db_filename, "real.db");
+        assert!(disk.unread_files.is_empty());
+    }
+
+    /// Given fifty entries with files, when listed, then no database is checked and
+    /// no import lock is opened.
+    #[test]
+    fn a_complete_list_needs_no_database_checks_or_lock() {
+        let dir = tempfile::tempdir().unwrap();
+        let index = listed_files(dir.path(), 50);
+        write_index(&dir.path().join("save_index.json"), &index).unwrap();
+        let lock = dir.path().join("import.lock");
+        let mut manager = SaveIndexManager::init(dir.path()).unwrap();
+        manager.guard_writes_with(lock.clone());
+        manager.scratch = counted_scratch;
+        CHECKS.set(0);
+
+        manager.retry_unread().unwrap();
+
+        assert_eq!(CHECKS.get(), 0);
+        assert!(!lock.exists());
+        assert_eq!(manager.list_saves(), index.saves);
     }
 
     fn two_windows(saves_dir: &Path) -> (SaveManager, SaveManager, String) {
@@ -1127,6 +1986,88 @@ mod tests {
         manager
     }
 
+    /// Given a readable copy beside a busy listed career and two unreadable files,
+    /// when listing, then only the copy awaits comparison and all three stay retryable.
+    #[test]
+    fn a_readable_copy_waits_for_comparison_separately_from_failed_reads() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = unread_alpha_copy(dir.path());
+        block_reading(&dir.path().join("alpha.db"));
+
+        manager.retry_unread().unwrap();
+
+        assert_eq!(manager.uncompared_files(), ["alpha-copy.db"]);
+        let disk = index_on_disk(dir.path());
+        assert_eq!(disk.saves[0].db_filename, "alpha.db");
+        assert_eq!(
+            disk.unread_files,
+            ["alpha-copy.db", "charlie.db", "delta.db"]
+        );
+    }
+
+    /// Given Alpha's listed file now holding a copy of Charlie, and a backup of Alpha found,
+    /// when listing, then that file was read and only waits to be compared with Charlie's own.
+    #[test]
+    fn a_file_that_now_holds_a_listed_career_waits_for_comparison() {
+        let dir = tempfile::tempdir().unwrap();
+        let files = careers_and_no_index(dir.path(), &["Alpha", "Charlie"]);
+        let mut manager = SaveIndexManager::init(dir.path()).unwrap();
+        manager.ensure_loaded().unwrap();
+        std::fs::copy(&files[0], dir.path().join("backup.db")).unwrap();
+        std::fs::copy(&files[1], &files[0]).unwrap();
+
+        manager.retry_unread().unwrap();
+
+        assert_eq!(manager.unread_files(), [file_name(&files[0])]);
+        assert_eq!(manager.uncompared_files(), [file_name(&files[0])]);
+        manager.retry_unread().unwrap();
+        assert!(manager.unread_files().is_empty());
+        assert_eq!(manager.list_saves().len(), 2);
+    }
+
+    /// Given a comparison that could not finish, when the listed file becomes readable,
+    /// then the notice clears and the newer copy is listed.
+    #[test]
+    fn finishing_a_comparison_clears_the_notice() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = unread_alpha_copy(dir.path());
+        let listed = dir.path().join("alpha.db");
+        block_reading(&listed);
+        manager.retry_unread().unwrap();
+        assert_eq!(manager.uncompared_files(), ["alpha-copy.db"]);
+        unblock_reading(&listed);
+
+        manager.retry_unread().unwrap();
+
+        assert!(manager.uncompared_files().is_empty());
+        assert_eq!(
+            index_on_disk(dir.path()).saves[0].db_filename,
+            "alpha-copy.db"
+        );
+    }
+
+    /// Given a copy read but not compared, when a copy from the other build holds the saves at
+    /// the next listing, then the file is unread again: this listing could not read it.
+    #[test]
+    fn a_busy_listing_forgets_what_the_last_one_could_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = unread_alpha_copy(dir.path());
+        block_reading(&dir.path().join("alpha.db"));
+        manager.retry_unread().unwrap();
+        assert_eq!(manager.uncompared_files(), ["alpha-copy.db"]);
+        let lock = dir.path().join("import.lock");
+        manager.guard_writes_with(lock.clone());
+        let _held = try_lock_import(&lock).unwrap().unwrap();
+
+        manager.retry_unread().unwrap();
+
+        assert!(manager.uncompared_files().is_empty());
+        assert_eq!(
+            manager.unread_files(),
+            ["alpha-copy.db", "charlie.db", "delta.db"]
+        );
+    }
+
     /// Given two windows listing alpha.db and three unread files, when one recovers the
     /// newer Alpha and the other creates Bravo during the next retry, then both recoveries,
     /// Bravo and the still unread file survive together.
@@ -1578,11 +2519,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let saves_dir = dir.path().join("saves");
         let career = a_career_and_no_index(&saves_dir);
-        let ahead = crate::migrations::MIGRATION_COUNT + 1;
-        rusqlite::Connection::open(&career)
-            .unwrap()
-            .pragma_update(None, "user_version", i64::try_from(ahead).unwrap())
-            .unwrap();
+        newer_schema(&career);
         let mut manager = SaveIndexManager::init(&saves_dir).unwrap();
 
         manager.ensure_loaded().unwrap();

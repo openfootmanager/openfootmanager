@@ -434,7 +434,7 @@ fn adopt_stale_second_careers(
 /// Whether `filename` is a second-career file name: a `.db` whose stem is the version 8 UUID
 /// `second_career_file_for` derives. An unreadable file by such a name is reported as a stale
 /// recovery failure instead of being silently skipped as an unrelated save.
-fn is_second_career_filename(filename: &str) -> bool {
+pub(crate) fn is_second_career_filename(filename: &str) -> bool {
     filename
         .strip_suffix(".db")
         .and_then(|stem| uuid::Uuid::parse_str(stem).ok())
@@ -1773,12 +1773,12 @@ pub(crate) mod tests {
         fs::write(&index_path, serde_json::to_string(&index).unwrap()).unwrap();
     }
 
-    /// What this build's folder lists, as (file, name), sorted by file.
+    /// Inspect the import itself. Opening Load Game would recover interrupted copies.
     fn listed(dir: &Path) -> Vec<(String, String)> {
-        let mut listed: Vec<(String, String)> = SaveManager::init(dir)
+        let mut listed: Vec<(String, String)> = load_index(&dir.join("save_index.json"))
             .unwrap()
-            .load_saves()
-            .unwrap()
+            .expect("the import published an index")
+            .saves
             .into_iter()
             .map(|entry| (entry.db_filename, entry.name))
             .collect();
@@ -1912,7 +1912,15 @@ pub(crate) mod tests {
         let mut manager = SaveManager::init(here.path()).unwrap();
         copy_saves_into(&mut manager, from_stable(stable.path()));
         fs::remove_file(here.path().join("save_index.json")).unwrap();
-        assert_eq!(listed(here.path()).len(), 1, "the index was not rebuilt");
+        assert_eq!(
+            SaveManager::init(here.path())
+                .unwrap()
+                .load_saves()
+                .unwrap()
+                .len(),
+            1,
+            "the index was not rebuilt"
+        );
         let mut rebuilt = SaveManager::init(here.path()).unwrap();
 
         let report = copy_saves_into(&mut rebuilt, from_stable(stable.path()));
@@ -3521,6 +3529,46 @@ pub(crate) mod tests {
         assert!(reread.load_game(&second.id).is_ok());
     }
 
+    /// Given a published second career under the import lock, when another window lists
+    /// saves, then only the importer adopts it and the next listing shows its origin once.
+    #[test]
+    fn listing_leaves_a_published_second_career_to_the_importer() {
+        let (stable, here, file) = copied_then_played_on(LATER);
+        let mut importer = SaveManager::init(here.path()).unwrap();
+        let lock = here.path().join("import.lock");
+        let held = crate::save_index_manager::try_lock_import(&lock)
+            .unwrap()
+            .unwrap();
+        let mut window = SaveManager::init(here.path()).unwrap();
+        window.guard_index_writes_with(lock);
+        let source = from_stable(stable.path());
+        let second = second_career_file_for(&file, source.channel, LATER);
+        let path = here.path().join(&second);
+        fs::copy(stable.path().join(&file), &path).unwrap();
+        assert!(
+            take_new_identity(
+                &path,
+                &NewIdentity {
+                    save_id: second.trim_end_matches(".db"),
+                    source,
+                    played: LATER,
+                }
+            )
+            .unwrap()
+        );
+
+        assert_eq!(window.load_saves().unwrap().len(), 1);
+        assert_eq!(listed(here.path()).len(), 1);
+        assert!(importer.adopt_save_file(&path, Some(LATER)).unwrap());
+        drop(held);
+
+        let after = window.load_saves().unwrap();
+        assert_eq!(after.len(), 2);
+        let imported = after.iter().find(|e| e.db_filename == second).unwrap();
+        assert_eq!(imported.copied_from_played_at, LATER);
+        assert_eq!(listed(here.path()).len(), 2);
+    }
+
     /// Given a career played on there, whose second career a stopped run published here but never
     /// indexed,
     /// when the saves are copied again,
@@ -3534,7 +3582,7 @@ pub(crate) mod tests {
         assert_eq!(names(&first.copied_as_new), vec!["Treble"]);
         unlist_all_but(here.path(), &file);
         let mut restarted = SaveManager::init(here.path()).unwrap();
-        assert_eq!(restarted.load_saves().unwrap().len(), 1);
+        assert_eq!(listed(here.path()).len(), 1);
 
         let report = copy_saves_into(&mut restarted, from_stable(stable.path()));
 

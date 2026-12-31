@@ -510,6 +510,10 @@ impl SaveManager {
         self.save_index.unread_files().to_vec()
     }
 
+    pub fn uncompared_save_files(&self) -> Vec<String> {
+        self.save_index.uncompared_files()
+    }
+
     /// How many bytes are kept of a career from before it was upgraded (#1704), or `None` when
     /// nothing is: deleting the career deletes that too, and says so first. Looked up in the index
     /// on disk: another window can have copied the career here. An error when nobody can tell, and
