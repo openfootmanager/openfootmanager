@@ -223,6 +223,7 @@ pub fn process_national_team_fixtures_due(game: &mut Game, today: &str) -> usize
             home_penalties: None,
             away_penalties: None,
             expected_points: None,
+            unplayed: None,
         });
         game.world_history.apply_national_result(
             &crate::world_cup::nation_code_of_national_team(&home_id),
@@ -318,8 +319,8 @@ fn squad_strength(players: &[Player], xi: &[usize]) -> f64 {
     total as f64 / xi.len() as f64
 }
 
-/// Derive a scoreline from the two sides' strengths. Shared with the tiered
-/// (dormant-league) simulation, which resolves matches by scoreline only.
+/// Derive a scoreline from the two sides' strengths. Shared with
+/// `catchup`, which settles missed club matches by scoreline only.
 pub(crate) fn simulate_scoreline(
     home_strength: f64,
     away_strength: f64,

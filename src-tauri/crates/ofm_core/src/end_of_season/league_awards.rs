@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use super::is_regenerated_at_rollover;
 use crate::game::Game;
-use crate::season_awards::compute_division_season_awards;
+use crate::season_awards::final_season_awards;
 
 /// Keeps the award winners of every league whose season the rollover ends, each under its own
 /// season. Called before players age, retire and have their league stats cleared, which the awards
@@ -20,8 +20,7 @@ pub(super) fn record_finished_leagues(game: &mut Game) {
         .filter(|competition| crate::world::ladder::is_ladder_table(competition))
         .filter(|league| is_regenerated_at_rollover(league))
         .map(|league| {
-            compute_division_season_awards(game, league)
-                .winners(league.season, Some(league.id.clone()))
+            final_season_awards(game, league).winners(league.season, Some(league.id.clone()))
         })
         .collect();
     for record in records {

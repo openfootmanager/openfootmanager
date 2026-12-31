@@ -491,6 +491,7 @@ mod tests {
             result: Some(MatchResult {
                 home_goals: 1,
                 away_goals: 0,
+                report: Some(Default::default()),
                 ..Default::default()
             }),
             ..Default::default()

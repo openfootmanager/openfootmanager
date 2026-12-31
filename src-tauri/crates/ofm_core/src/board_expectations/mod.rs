@@ -26,4 +26,4 @@ pub(crate) use mandate::{
     results_answered_for, stint_current_edition, stint_mandate_for_edition, stint_mandate_in_play,
     stint_mandate_shown,
 };
-pub(crate) use outcomes::{expected_points as match_expected_points, settlement_of};
+pub(crate) use outcomes::expected_points as match_expected_points;

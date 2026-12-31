@@ -3,11 +3,12 @@ export { getTeamName } from "./team";
 export {
   findNextFixture,
   getActiveCompetitions,
+  getClubFixtures,
+  getCompetitionsOnShow,
   getCompetitiveFixtures,
   getFixtureCompetitionName,
   getFixtureDisplayLabel,
   getUserCompetition,
-  getUserCompetitions,
   getUserNextFixture,
 } from "./fixtures";
 export {

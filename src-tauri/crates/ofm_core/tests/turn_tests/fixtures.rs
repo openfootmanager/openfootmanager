@@ -517,6 +517,7 @@ pub(crate) fn make_round_summary_game() -> Game {
                     home_penalties: None,
                     away_penalties: None,
                     expected_points: None,
+                    unplayed: None,
                 }),
                 ..Default::default()
             },
@@ -546,6 +547,7 @@ pub(crate) fn make_round_summary_game() -> Game {
                     home_penalties: None,
                     away_penalties: None,
                     expected_points: None,
+                    unplayed: None,
                 }),
                 ..Default::default()
             },

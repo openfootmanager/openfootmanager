@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Calendar as CalendarIcon, Globe, TableProperties, Trophy } from "lucide-react";
 
 import {
-  getActiveCompetitions,
+  getCompetitionsOnShow,
   getNationalTeamFixtures,
   getNationalTeamName,
   getTeamName,
@@ -45,8 +45,8 @@ export default function ScheduleTab({ gameState, onSelectTeam }: ScheduleTabProp
   const groupRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
   const userTeamId = gameState.manager.team_id;
-  const activeCompetitions = getActiveCompetitions(gameState);
-  const userCompetitions = activeCompetitions.filter((c) =>
+  const competitionsOnShow = getCompetitionsOnShow(gameState);
+  const userCompetitions = competitionsOnShow.filter((c) =>
     c.participant_ids?.includes(userTeamId ?? ""),
   );
   const nationalFixtures = getNationalTeamFixtures(gameState);
@@ -57,32 +57,32 @@ export default function ScheduleTab({ gameState, onSelectTeam }: ScheduleTabProp
 
   // Resolve which competition to show.
   const selectedCompetition =
-    activeCompetitions.find((c) => c.id === selectedCompetitionId) ??
+    competitionsOnShow.find((c) => c.id === selectedCompetitionId) ??
     userCompetitions.find((c) => c.standings.length > 0) ??
-    activeCompetitions.find((c) => c.standings.length > 0) ??
+    competitionsOnShow.find((c) => c.standings.length > 0) ??
     userCompetitions[0] ??
-    activeCompetitions[0] ??
+    competitionsOnShow[0] ??
     null;
-  const sliceCompetition = activeCompetitions.find((c) => c.id === slice?.competition_id);
+  const sliceCompetition = competitionsOnShow.find((c) => c.id === slice?.competition_id);
   const sliceCompetitionName = sliceCompetition
     ? competitionDisplayName(sliceCompetition, t)
     : (slice?.competition_name ?? "");
 
   // Initialise the competition selection.
   useEffect(() => {
-    if (activeCompetitions.length === 0) {
+    if (competitionsOnShow.length === 0) {
       if (selectedCompetitionId !== null) setSelectedCompetitionId(null);
       return;
     }
-    const hasSelection = activeCompetitions.some((c) => c.id === selectedCompetitionId);
+    const hasSelection = competitionsOnShow.some((c) => c.id === selectedCompetitionId);
     if (hasSelection) return;
     const preferred =
       userCompetitions.find((c) => c.standings.length > 0)?.id ??
-      activeCompetitions.find((c) => c.standings.length > 0)?.id ??
+      competitionsOnShow.find((c) => c.standings.length > 0)?.id ??
       userCompetitions[0]?.id ??
-      activeCompetitions[0].id;
+      competitionsOnShow[0].id;
     setSelectedCompetitionId(preferred);
-  }, [activeCompetitions, selectedCompetitionId, userCompetitions]);
+  }, [competitionsOnShow, selectedCompetitionId, userCompetitions]);
 
   // Fetch schedule slice whenever the competition changes.
   useEffect(() => {
@@ -131,20 +131,20 @@ export default function ScheduleTab({ gameState, onSelectTeam }: ScheduleTabProp
     onClick: () => onSelectTeam(teamId),
   });
 
-  if (activeCompetitions.length === 0) {
+  if (competitionsOnShow.length === 0) {
     return (
       <p className="py-8 text-center text-gray-500 dark:text-gray-400">{t("schedule.noLeague")}</p>
     );
   }
 
-  const competitionSwitcher = activeCompetitions.length > 1 && (
+  const competitionSwitcher = competitionsOnShow.length > 1 && (
     <Select
       value={selectedCompetition?.id ?? ""}
       onChange={(e) => setSelectedCompetitionId(e.target.value)}
       wrapperClassName="ml-auto"
       aria-label={t("common.competition")}
     >
-      {activeCompetitions.map((c) => (
+      {competitionsOnShow.map((c) => (
         <option key={c.id} value={c.id}>
           {competitionDisplayName(c, t)}
         </option>

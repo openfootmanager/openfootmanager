@@ -88,7 +88,7 @@ pub fn date_opening_contracts(game: &mut Game, align_clock_to: Option<&str>) {
     record_opening_contracts(game, &club_anchors);
 }
 
-/// What the player asked to have simulated in full, on top of the chosen club's own
+/// What the player asked to follow, on top of the chosen club's own
 /// region and competitions. `None` asks for nothing more.
 #[derive(Debug, Clone, Default)]
 pub struct CareerScope {
@@ -108,7 +108,7 @@ pub struct CareerScope {
 /// 3. the date the career opens on is settled, and every contract dated against it
 ///    ([`date_opening_contracts`] — it reads each club's season anchor *before* the
 ///    clock moves, which is the reason this ordering is written once);
-/// 4. the simulation scope is resolved for the club and what was asked for;
+/// 4. what the career follows is resolved for the club and what was asked for;
 /// 5. the manager takes the club ([`take_charge_of_club`]);
 /// 6. player positions are made granular, so they are right now rather than after
 ///    the first save and reload.
