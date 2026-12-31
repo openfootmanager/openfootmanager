@@ -608,28 +608,28 @@ fn regenerate_competitions_for_new_season(
         let season_calendar::NextEdition {
             season: comp_next_season,
             start: comp_next_start,
-        } = season_calendar::next_edition(competition, &game.clock, rollover_anchor);
+        } = season_calendar::next_edition(competition, &game.clock, rollover_anchor.into());
 
         match competition.rules.format {
             CompetitionFormat::LeagueTable => {
                 crate::schedule::regenerate_league_for_season(
                     competition,
                     comp_next_season,
-                    comp_next_start.date_naive().into(),
+                    comp_next_start.day(),
                 );
             }
             CompetitionFormat::GroupAndKnockout => {
                 crate::group_stage::regenerate_for_season(
                     competition,
                     comp_next_season,
-                    comp_next_start.date_naive().into(),
+                    comp_next_start.day(),
                 );
             }
             CompetitionFormat::Knockout => {
                 crate::schedule::regenerate_knockout_for_season(
                     competition,
                     comp_next_season,
-                    comp_next_start.into(),
+                    comp_next_start,
                 );
             }
         }
