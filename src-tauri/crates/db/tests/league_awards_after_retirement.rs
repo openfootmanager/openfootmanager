@@ -213,28 +213,29 @@ fn a_season_partly_settled_by_scoreline_has_no_top_scorer_after_a_reload() {
     assert_eq!(top_scorer("eng"), Some("english-star"));
 }
 
-/// Given a Brazilian season whose last match was left unplayed on a day that has passed
-/// When the career is loaded, which settles that match, then saved and loaded again, and the season
-///      rolls over
-/// Then the league has its top scorer: that the match was missed is in the save.
+/// Gives `fixture` a score and no match behind it, as a load did in a build before 0.4.0 when the
+/// match had been missed on its day.
+fn scored_by_an_older_load(fixture: &mut Fixture) {
+    fixture.status = FixtureStatus::Completed;
+    fixture.result = Some(MatchResult {
+        unplayed: Some(UnplayedReason::MissedDay),
+        ..Default::default()
+    });
+}
+
+/// Given a Brazilian season whose one match an older build gave a score when it was missed
+/// When the career is saved and loaded twice, and the season rolls over
+/// Then the match still says it was missed, and the league has its top scorer.
 #[test]
-fn a_match_settled_on_a_load_costs_no_award_after_another_reload() {
+fn a_match_an_older_load_scored_costs_no_award_after_another_reload() {
     let mut game = spring_career();
     let brazilian = &mut game.competitions[1];
     brazilian.fixtures.truncate(1);
-    brazilian.fixtures[0].status = FixtureStatus::Scheduled;
-    brazilian.fixtures[0].result = None;
+    scored_by_an_older_load(&mut brazilian.fixtures[0]);
 
     let mut reloaded = saved_and_loaded(&saved_and_loaded(&game));
 
-    let settled = reloaded
-        .competitions
-        .iter()
-        .find(|competition| competition.id == "bra")
-        .and_then(|competition| competition.fixtures[0].result.as_ref())
-        .expect("the load settled the match");
-    assert!(settled.report.is_none());
-    assert_eq!(settled.unplayed, Some(UnplayedReason::MissedDay));
+    assert_eq!(missed_matches_of_the_brazilian_league(&reloaded), 1);
 
     process_end_of_season(&mut reloaded);
 
@@ -246,21 +247,19 @@ fn a_match_settled_on_a_load_costs_no_award_after_another_reload() {
 }
 
 /// The top scorer on record for a Brazilian season of two matches, the first on matchday 1 and the
-/// second on `matchday`, each missed on its day and settled by a load of its own, months apart.
-fn top_scorer_after_two_loads_settled_a_match_each(matchday: u32) -> Option<String> {
+/// second on `matchday`, each missed on its day and given a score by an older build.
+fn top_scorer_after_an_older_load_scored_two_matches(matchday: u32) -> Option<String> {
     let mut game = spring_career();
     let [first, last] = &mut game.competitions[1].fixtures[..] else {
         panic!("a season of two matches");
     };
-    first.status = FixtureStatus::Scheduled;
-    first.result = None;
+    scored_by_an_older_load(first);
+    scored_by_an_older_load(last);
     first.matchday = 1;
     last.matchday = matchday;
+    game.clock.current_date = Utc.with_ymd_and_hms(2031, 9, 1, 12, 0, 0).unwrap();
 
-    let mut in_autumn = saved_and_loaded(&game);
-    assert_eq!(missed_matches_of_the_brazilian_league(&in_autumn), 1);
-    in_autumn.clock.current_date = Utc.with_ymd_and_hms(2031, 9, 1, 12, 0, 0).unwrap();
-    let mut reloaded = saved_and_loaded(&in_autumn);
+    let mut reloaded = saved_and_loaded(&game);
     assert_eq!(missed_matches_of_the_brazilian_league(&reloaded), 2);
 
     process_end_of_season(&mut reloaded);
@@ -283,22 +282,22 @@ fn missed_matches_of_the_brazilian_league(game: &Game) -> usize {
         .count()
 }
 
-/// Given two matches of one matchday, each settled by a different load
-/// When the season rolls over
+/// Given two matches of one matchday, each missed and given a score by an older build
+/// When the career is loaded and the season rolls over
 /// Then the league has its top scorer.
 #[test]
-fn matches_of_one_matchday_settled_on_two_loads_cost_no_award() {
-    let top_scorer = top_scorer_after_two_loads_settled_a_match_each(1);
+fn two_missed_matches_of_one_matchday_cost_no_award() {
+    let top_scorer = top_scorer_after_an_older_load_scored_two_matches(1);
 
     assert_eq!(top_scorer.as_deref(), Some("veteran"));
 }
 
-/// Given matches of two matchdays, each settled by a different load
-/// When the season rolls over
-/// Then the league has no top scorer: what each load settled adds up over the season.
+/// Given matches of two matchdays, each missed and given a score by an older build
+/// When the career is loaded and the season rolls over
+/// Then the league has no top scorer: weeks of its season have no scorers.
 #[test]
-fn matches_of_two_matchdays_settled_on_two_loads_cost_the_awards() {
-    let top_scorer = top_scorer_after_two_loads_settled_a_match_each(2);
+fn missed_matches_of_two_matchdays_cost_the_awards() {
+    let top_scorer = top_scorer_after_an_older_load_scored_two_matches(2);
 
     assert_eq!(top_scorer, None);
 }

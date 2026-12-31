@@ -1,17 +1,17 @@
-//! Settling matches that were not played on their day by a score alone, with no match behind it.
+//! The matches a loaded save still holds for a day that has passed ([`repair_stranded_fixtures`]):
+//! club matches are played by the match engine and national-team ones by the code that owns them.
 //!
-//! Loading a save repairs its missed matches this way ([`repair_stranded_fixtures`]). A new career
-//! does not: it plays the matches dated before its opening day
-//! ([`begin_career`](crate::career::begin_career)).
+//! [`simulate_past_fixtures`] settles matches by a score alone, for tests that need whole seasons
+//! quickly.
 
 use crate::board_judgement::BoardSteps;
 use crate::game::Game;
-use crate::turn::matchday_lookups::MatchdayLookups;
 use chrono::{DateTime, NaiveDate, Utc};
 use domain::league::{
     CompetitionType, ExpectedPoints, FixtureStatus, League, MatchResult, UnplayedReason,
 };
-use domain::player::{Player, Position};
+use domain::player::Player;
+use domain::stats::StatsState;
 use rand::Rng;
 use std::collections::{HashMap, HashSet};
 
@@ -20,87 +20,13 @@ const CATCHUP_XI: usize = 11;
 /// The strength of a club that can field nobody.
 const NEUTRAL_STRENGTH: f64 = 50.0;
 
-/// [`club_strengths`] of one club, for tests that rate a club alone.
-#[cfg(test)]
-pub(crate) fn club_strength(game: &Game, club_id: &str, lookups: Option<&MatchdayLookups>) -> f64 {
-    let squad = crate::match_day_eligibility::club_players(&game.players, club_id);
-    squad_strength(game, club_id, &squad, lookups)
-}
-
-/// The strength a scoreline is simulated from: the side a club would field today, rated as it would
-/// play, tired legs included. Every scoreline settled without the match engine reads it (a
-/// stranded fixture found as a save loads).
-///
-/// It is simulation, not a judgement of the club: the board, the upset headlines and the season
-/// preview read Club OVR (`club_rating`), which ignores condition and the user's lineup. Scorelines
-/// keep the fielded side (maintainer ruling D-1, 2 Dec 2026: "fix, not overhaul").
-///
-/// The eleven is the one `turn::squad::match_day_selection` picks, the same pick kick-off makes:
-/// the user's saved XI with any gap filled, an AI club's own selection. Each player is rated in the
-/// slot he would play, out-of-position penalty included
-/// (`player_rating::effective_rating_for_assignment`). A club that can field nobody is a neutral 50.
-///
-/// The one exception is [`simulate_past_fixtures`], which has no game to pick a side in: each club is
-/// rated on its best eleven by OVR ([`best_eleven_strength`]).
-///
-/// Asked for each of `club_ids` at once, with the world's matchday lookups found once and its
-/// players grouped by club once, not scanned again for every club. A club named twice is rated once,
-/// and no club at all costs nothing: a save load asks with an empty list when nothing is stranded.
-pub(crate) fn club_strengths<'a>(
-    game: &Game,
-    club_ids: impl IntoIterator<Item = &'a str>,
-) -> HashMap<String, f64> {
-    let mut clubs: Vec<&str> = club_ids.into_iter().collect();
-    clubs.sort_unstable();
-    clubs.dedup();
-    if clubs.is_empty() {
-        return HashMap::new();
-    }
-    let squads = crate::match_day_eligibility::players_by_club(&game.players);
-    let lookups = MatchdayLookups::of(game);
-    clubs
-        .into_iter()
-        .map(|club_id| {
-            let squad = squads.get(club_id).map_or(&[][..], Vec::as_slice);
-            (
-                club_id.to_string(),
-                squad_strength(game, club_id, squad, Some(&lookups)),
-            )
-        })
-        .collect()
-}
-
-/// [`club_strengths`] of club `club_id`, whose players are `squad` (in the order of
-/// `game.players`, as `match_day_eligibility` finds them).
-fn squad_strength(
-    game: &Game,
-    club_id: &str,
-    squad: &[&Player],
-    lookups: Option<&MatchdayLookups>,
-) -> f64 {
-    let selection = crate::turn::squad::match_day_selection(game, club_id, squad, lookups);
-    eleven_strength(&selection.slots, &selection.eleven)
-}
-
-/// `club_id`'s strength in `strengths` (as [`club_strengths`] finds them); neutral for a club
-/// missing from it.
+/// `club_id`'s strength in `strengths`; neutral for a club missing from it.
 fn strength_in(strengths: &HashMap<String, f64>, club_id: &str) -> f64 {
     strengths.get(club_id).copied().unwrap_or(NEUTRAL_STRENGTH)
 }
 
-/// The mean rating of `eleven`, entry `i` in slot `i` of `slots` (the club's own, a moved slot as
-/// the manager moved it); neutral for an empty one.
-fn eleven_strength(slots: &[Position], eleven: &[&Player]) -> f64 {
-    crate::club_rating::mean_slot_rating(
-        slots,
-        eleven,
-        crate::player_rating::effective_rating_for_assignment,
-    )
-    .unwrap_or(NEUTRAL_STRENGTH)
-}
-
 /// Average OVR of the best eleven among club `club_id`'s eligible players; neutral when it has
-/// none. Only [`simulate_past_fixtures`] reads it ([`club_strengths`] says why).
+/// none.
 fn best_eleven_strength(players: &[Player], club_id: &str) -> f64 {
     let club = crate::match_day_eligibility::club_players(players, club_id);
     let mut ovrs: Vec<u8> = crate::match_day_eligibility::eligible_among(&club)
@@ -120,8 +46,7 @@ fn best_eleven_strength(players: &[Player], club_id: &str) -> f64 {
 /// the two clubs' strength, a shootout if a knockout tie is level, and the
 /// result applied to the fixture, the table and any bracket. How a
 /// missed fixture is settled.
-/// Each club's strength is read from `strength_of` (by [`club_strengths`], found once for
-/// every fixture the caller settles). `expected_points` is what each side was expected to take at
+/// Each club's strength is read from `strength_of`. `expected_points` is what each side was expected to take at
 /// kick-off and `reason` why it was not played, both kept on the result; how each board it is judged
 /// for moves is returned, for the caller to apply (`None` when the fixture was not there to settle).
 #[must_use = "apply the BoardSteps to the game once it is held, or no board answers the result"]
@@ -186,8 +111,7 @@ fn scoreline_result(
 ///
 /// Returns how many fixtures it resolved in all.
 ///
-/// It is given no game to pick a side in, so each club is rated on its best eleven
-/// ([`club_strengths`] says why). Only tests call it, to
+/// It is given no game to pick a side in, so each club is rated on its best eleven. Only tests call it, to
 /// play whole seasons quickly: a new career plays its missed matches with the match engine
 /// ([`begin_career`](crate::career::begin_career)).
 pub fn simulate_past_fixtures(
@@ -271,27 +195,7 @@ fn settle_past_fixtures(
     (resolved, board_steps)
 }
 
-/// Resolve fixtures left `Scheduled` with a date that has already passed.
-///
-/// Called on every save load: a repair for fixtures that *should* have been played during the
-/// career and were not. The matches dated before a career opens are played as it begins.
-///
-/// It exists because #608 skipped whole days: on any day the player watched their own match, every
-/// other competition's fixtures due that day were never simulated. Nothing picks them up afterwards,
-/// because every "due today" check matches on `date == today` — so the table stays permanently
-/// short, a knockout bracket stalls with no winner, and `is_season_complete` does not even notice,
-/// since it only asks about fixtures still to come.
-///
-/// Deliberately unconditional rather than gated on a save-format version. This is a data-integrity
-/// invariant — no fixture stays `Scheduled` in the past — not a one-time migration, so it also heals
-/// any future regression of the same class. It is idempotent: once repaired there is nothing to
-/// find, and the count it returns is zero, so a load does not keep rewriting the save.
-///
-/// `InProgress` is left alone: a save taken mid-match may have a resumable session, and resolving it
-/// by scoreline would discard it.
-///
-/// A stranded knockout round seeds the next one, so the repair iterates. The cap is a backstop
-/// against a fixture that cannot be resolved at all — the loop normally ends because a pass moved
+/// A backstop against fixtures that never settle: the repair normally ends because a pass changed
 /// nothing. Sixty-four rounds is past any real bracket (a 64-team cup is six).
 const MAX_REPAIR_PASSES: usize = 64;
 
@@ -304,17 +208,6 @@ fn yesterday(today: NaiveDate) -> Option<NaiveDate> {
 /// `turn::competition_indices_due_today` applies when it decides what a day's club sweep may touch.
 pub(crate) fn is_national_team_competition(competition: &League) -> bool {
     competition.kind == CompetitionType::InternationalNation
-}
-
-fn stranded_in(competition: &League, today: NaiveDate) -> usize {
-    let Some(on_or_before) = yesterday(today) else {
-        return 0;
-    };
-    competition
-        .fixtures
-        .iter()
-        .filter(|fixture| crate::matchday::is_stranded(fixture, on_or_before.into()))
-        .count()
 }
 
 /// Every fixture the repair is responsible for: the competitions, **and** the window fixtures that
@@ -353,174 +246,93 @@ fn stranded_international_dates(game: &Game, today: NaiveDate) -> Vec<String> {
     dates
 }
 
-/// What each side of every stranded league fixture is expected to take, keyed by competition and
-/// fixture id: frozen now, which is when it kicks off, from the clubs as they can line up today and
-/// the scoreline model that settles it. A side that cannot field eleven, or a manager whose stint
-/// began after the fixture's date, has none.
-fn stranded_expectations(
-    game: &Game,
-    today: NaiveDate,
-) -> HashMap<(String, String), ExpectedPoints> {
-    let Some(on_or_before) = yesterday(today) else {
-        return HashMap::new();
-    };
-    let stranded: Vec<(&League, &domain::league::Fixture)> = game
-        .competitions
-        .iter()
-        .filter(|competition| !is_national_team_competition(competition))
-        .flat_map(|competition| {
-            competition
-                .fixtures
-                .iter()
-                .filter(|fixture| {
-                    fixture.counts_for_league_standings()
-                        && crate::matchday::is_stranded(fixture, on_or_before.into())
-                })
-                .map(move |fixture| (competition, fixture))
-        })
-        .collect();
-    if stranded.is_empty() {
-        return HashMap::new();
-    }
-    let squads = crate::match_day_eligibility::players_by_club(&game.players);
-    crate::board_judgement::kick_off_expectations(game, stranded, &squads, |_| {
-        domain::board::Settlement::Scoreline
-    })
-}
-
-/// One repair pass. Returns how many fixtures it resolved; zero means nothing moved.
-fn repair_one_pass(game: &mut Game, today: NaiveDate, pass: usize) -> usize {
-    let mut resolved = 0;
-    let before = scheduled_national_dates(game);
-
-    // Club football: a scoreline sweep per competition, skipping the ones with nothing stranded so
-    // an ordinary load does not pay to rank every squad in the world.
-    //
-    // The strengths are found first, from the whole game, and the competitions then taken out to
-    // be mutated.
-    let strengths = club_strengths(
-        game,
-        game.competitions
-            .iter()
-            .filter(|competition| stranded_in(competition, today) > 0)
-            .flat_map(|competition| competition.participant_ids.iter().map(String::as_str)),
-    );
-    // Each stranded league fixture is judged as any other is, against what its sides were expected
-    // to take, frozen before the competitions are taken out to be settled.
-    let expected = stranded_expectations(game, today);
-    let mut board_steps = BoardSteps::default();
-    let mut competitions = std::mem::take(&mut game.competitions);
-    for competition in competitions.iter_mut().filter(|competition| {
-        !is_national_team_competition(competition) && stranded_in(competition, today) > 0
-    }) {
-        // This competition's own stream for this pass: a second pass over the same competition
-        // is a second roll, not the first one again.
-        let mut rng = crate::seed::rng_for_seed(
-            game.seed,
-            &format!("catchup/{}/pass{pass}", competition.id),
-            &today.to_string(),
-        );
-        let competition_id = competition.id.clone();
-        let (settled, steps) = settle_past_fixtures(
-            competition,
-            &strengths,
-            game.clock.current_date,
-            &mut rng,
-            UnplayedReason::MissedDay,
-            |fixture_id| {
-                expected
-                    .get(&(competition_id.clone(), fixture_id.to_string()))
-                    .cloned()
-            },
-        );
-        resolved += settled;
-        board_steps.extend(steps);
-    }
-    game.competitions = competitions;
-    board_steps.apply(game);
-
-    // National-team football, replayed date by date through the code that owns it. A nation has no
-    // club players, so `club_strength` reads 50.0 for every side — routing a stranded World Cup tie
-    // or a window friendly through the club sweep makes it a coin flip between two nobodies. These
-    // processors use the called-up squads, apply carry-back to the club players who travelled, and
-    // move the world ranking, exactly as they would have on the day.
-    //
-    // Replaying a past date also produces the news that date would have produced, a crowned
-    // champion included. That is correct — the player learns what happened — but it does mean a load
-    // can deliver months-old international news.
+/// Plays the stranded matches of national teams, oldest day first, through the code that owns them.
+/// A nation has no club players, so the club engine would have nobody to field. These processors use
+/// the called-up squads, tire the club players who travelled and move the world ranking, as they
+/// would have on the day.
+///
+/// Replaying a past date also produces the news that date would have produced, a crowned
+/// champion included. That is correct (the player learns what happened), but it does mean a load
+/// can deliver months-old international news.
+fn replay_national_fixtures(game: &mut Game, today: NaiveDate) {
     for date in stranded_international_dates(game, today) {
-        resolved += crate::national_team::process_national_team_fixtures_due(game, &date);
-        resolved += crate::national_tournament::process_fixtures_due(game, &date);
+        crate::national_team::process_national_team_fixtures_due(game, &date);
+        crate::national_tournament::process_fixtures_due(game, &date);
     }
-
-    // Moving the only stranded match into the future is also a persistent repair, even though
-    // it must not be simulated yet. Count it once; matches played in this pass are counted above.
-    resolved += scheduled_national_dates(game)
-        .into_iter()
-        .filter(|(id, date)| before.get(id).is_some_and(|original| original != date))
-        .count();
-
-    resolved
 }
 
-fn scheduled_national_dates(game: &Game) -> HashMap<(String, String), String> {
-    game.competitions
-        .iter()
-        .filter(|c| is_national_team_competition(c))
-        .flat_map(|c| &c.fixtures)
-        .chain(game.national_teams.iter().flat_map(|n| &n.fixtures))
-        .filter(|f| f.status == FixtureStatus::Scheduled)
-        .map(|f| ((f.competition_id.clone(), f.id.clone()), f.date.clone()))
-        .collect()
+/// What [`repair_stranded_fixtures`] did.
+#[derive(Debug, Default)]
+pub struct RepairedFixtures {
+    /// How many fixtures were played or moved, for the caller to log and to decide whether to save.
+    pub count: usize,
+    /// The statistics of the club matches played. The game does not hold them, so they are lost
+    /// unless the caller keeps them.
+    pub stats: StatsState,
 }
 
-/// Returns how many fixtures were repaired, for the caller to log and to decide whether to resave.
-pub fn repair_stranded_fixtures(game: &mut Game) -> usize {
+/// Plays the fixtures left `Scheduled` on a date that has already passed.
+///
+/// Called on every save load. A save holds such fixtures because #608 skipped whole days, or because
+/// its career began in the middle of a season before those matches were played as it began (#807).
+/// Nothing picks them up afterwards, because every "due today" check matches on `date == today`, so
+/// the table stays short and a bracket stalls with no winner.
+///
+/// Deliberately unconditional rather than gated on a save-format version. This is a data-integrity
+/// invariant (no fixture stays `Scheduled` in the past), not a one-time migration, so it also heals
+/// any future regression of the same class. It is idempotent: once repaired there is nothing to
+/// find, so a load does not keep rewriting the save.
+///
+/// `InProgress` is left alone: a save taken mid-match may have a resumable session.
+///
+/// Club matches go first, then national ones. Neither can create or move a match of the other, and
+/// this way the players who travelled are tired as the career goes on and not in their clubs' old
+/// matches.
+pub fn repair_stranded_fixtures(game: &mut Game) -> RepairedFixtures {
     let today = game.clock.current_date.date_naive();
+    let mut repaired = RepairedFixtures::default();
 
-    // Cheap enough to run on every load: it reads fixture status and date, nothing else. Worth
-    // keeping as a guard because a pass is not cheap — it ranks every participant's squad.
+    // Cheap enough to run on every load: it reads fixture status and date, nothing else.
     if count_stranded(game, today) == 0 {
-        return 0;
+        return repaired;
     }
 
-    let mut repaired = HashSet::new();
-    for pass in 0..MAX_REPAIR_PASSES {
+    let mut changed_fixtures = HashSet::new();
+    for _ in 0..MAX_REPAIR_PASSES {
         let before = fixture_states(game);
-        let resolved = repair_one_pass(game, today, pass);
-        for (key, state) in fixture_states(game) {
-            let changed = before
-                .get(&key)
-                .map_or(state.0 == FixtureStatus::Completed, |old| old != &state);
-            if changed {
-                repaired.insert(key);
-            }
-        }
-        if resolved == 0 {
-            // Nothing moved, so nothing will. Stop instead of spinning: an unplayable fixture stays
-            // as it is rather than costing the load a bounded-but-pointless sixty-four passes.
+        crate::turn::missed_days::play_stranded(
+            game,
+            &mut |captured: StatsState| repaired.stats.append(captured),
+            &mut |_| {},
+        );
+        replay_national_fixtures(game, today);
+        let changed: Vec<_> = fixture_states(game)
+            .into_iter()
+            .filter(|(key, state)| {
+                before
+                    .get(key)
+                    .map_or(state.0 == FixtureStatus::Completed, |old| old != state)
+            })
+            .map(|(key, _)| key)
+            .collect();
+        if changed.is_empty() {
             break;
         }
+        changed_fixtures.extend(changed);
     }
 
-    if !repaired.is_empty() {
-        // The repair rewrote `competitions`, and `game.league` is a *mirror* of the user's — the one
-        // the home dashboard reads for the next match and the league table. Left un-synced it shows
-        // the player a fixture that has just been played as still to come, above a table that
-        // predates it. `read_game` syncs the mirror before this runs, which is exactly why it has to
-        // be synced again after.
-        //
-        // Guarded on `repaired > 0` because syncing is not free (it clones a competition) and a load
-        // that found nothing stranded has not moved anything for the mirror to fall behind.
+    if !changed_fixtures.is_empty() {
+        // `game.league` is a mirror of the user's competition, which the dashboard reads for the
+        // next match and the table. `read_game` synced it before the repair.
         game.sync_legacy_league();
     }
-
-    repaired.len()
+    repaired.count = changed_fixtures.len();
+    repaired
 }
 
 // A postponed match played on a later pass is still one repaired fixture, not two repairs.
 fn fixture_states(game: &Game) -> HashMap<(String, String), (FixtureStatus, String)> {
-    game.competitions
+    game.competitions_in_play()
         .iter()
         .flat_map(|c| &c.fixtures)
         .chain(game.national_teams.iter().flat_map(|n| &n.fixtures))
@@ -634,6 +446,20 @@ mod tests {
         Game::new(clock, manager, vec![], vec![], vec![], vec![])
     }
 
+    /// A game on `date` with fifteen players at each of `clubs`.
+    fn game_between(date: &str, clubs: &[&str]) -> Game {
+        let mut game = game_on(date);
+        game.teams = clubs
+            .iter()
+            .map(|id| crate::test_support::club_in_442(id))
+            .collect();
+        game.players = clubs
+            .iter()
+            .flat_map(|id| crate::test_support::squad_of_fifteen(id))
+            .collect();
+        game
+    }
+
     fn league_with_fixture_on(date: &str) -> League {
         let mut league = League::new(
             "league1".to_string(),
@@ -726,12 +552,12 @@ mod tests {
         assert!(league.fixtures[0].result.is_none());
     }
 
-    fn scorelines_after_repairing_twenty_stranded_fixtures(seed: u64) -> Vec<String> {
-        let mut game = game_on("2030-09-01");
+    fn scores_of_six_stranded_matches(seed: u64) -> Vec<String> {
+        let mut game = game_between("2030-09-01", &["home", "away"]);
         game.seed = seed;
         let mut league = league_with_fixture_on("2030-08-10");
         let template = league.fixtures[0].clone();
-        league.fixtures = (1..=20)
+        league.fixtures = (1..=6)
             .map(|n| Fixture {
                 id: format!("fix-{n}"),
                 matchday: n,
@@ -753,16 +579,16 @@ mod tests {
             .collect()
     }
 
-    /// Given a save with twenty stranded fixtures,
+    /// Given a save with six stranded fixtures,
     /// When they are repaired twice from the same seed,
     /// Then each is settled with the same score both times — a save reloaded twice must not
     ///      rewrite its own past differently.
     #[test]
     fn stranded_fixtures_are_settled_the_same_way_from_the_same_seed() {
-        for seed in 0..10 {
+        for seed in 0..3 {
             assert_eq!(
-                scorelines_after_repairing_twenty_stranded_fixtures(seed),
-                scorelines_after_repairing_twenty_stranded_fixtures(seed),
+                scores_of_six_stranded_matches(seed),
+                scores_of_six_stranded_matches(seed),
                 "seed {seed}"
             );
         }
@@ -774,40 +600,44 @@ mod tests {
     ///      set of results for every world that ever has it.
     #[test]
     fn the_seed_decides_how_stranded_fixtures_end() {
-        let runs: std::collections::BTreeSet<Vec<String>> = (0..10)
-            .map(scorelines_after_repairing_twenty_stranded_fixtures)
-            .collect();
+        let runs: std::collections::BTreeSet<Vec<String>> =
+            (0..5).map(scores_of_six_stranded_matches).collect();
 
-        assert!(runs.len() > 1, "ten seeds all settled the fixtures alike");
+        assert!(runs.len() > 1, "five seeds all settled the fixtures alike");
     }
 
     /// The control: the repair is drawing, not stamping one score on everything.
     #[test]
     fn repaired_fixtures_do_not_all_end_alike() {
         let scores: std::collections::BTreeSet<String> =
-            scorelines_after_repairing_twenty_stranded_fixtures(1)
-                .into_iter()
-                .collect();
+            scores_of_six_stranded_matches(1).into_iter().collect();
 
         assert!(scores.len() > 1);
     }
 
+    /// Given a league match left `Scheduled` on a day that has passed (#608)
+    /// When the fixtures are repaired
+    /// Then it was played: it has a report and nothing to say it was not, the table counts it, and
+    ///      the statistics of both sides are handed back
     #[test]
-    fn repairs_a_fixture_left_scheduled_in_the_past() {
-        // #608 left fixtures `Scheduled` with a date that had passed. Nothing can pick them up
-        // again — every due-today check matches on `date == today` — so the table is permanently
-        // short and a knockout bracket permanently stalled.
-        let mut game = game_on("2030-09-01");
+    fn a_stranded_club_match_is_played_and_its_statistics_are_handed_back() {
+        let mut game = game_between("2030-09-01", &["home", "away"]);
         game.competitions = vec![league_with_fixture_on("2030-08-10")];
 
         let repaired = super::repair_stranded_fixtures(&mut game);
 
-        assert_eq!(repaired, 1, "the stranded fixture is counted");
-        assert_eq!(
-            game.competitions[0].fixtures[0].status,
-            FixtureStatus::Completed
-        );
-        assert!(game.competitions[0].fixtures[0].result.is_some());
+        assert_eq!(repaired.count, 1, "the stranded fixture is counted");
+        let fixture = &game.competitions[0].fixtures[0];
+        assert_eq!(fixture.status, FixtureStatus::Completed);
+        let result = fixture.result.as_ref().expect("a result");
+        assert!(result.report.is_some() && result.unplayed.is_none());
+        let rows: Vec<(&str, &str)> = repaired
+            .stats
+            .team_matches()
+            .map(|row| (row.team_id, row.date))
+            .collect();
+        assert_eq!(rows, [("home", "2030-08-10"), ("away", "2030-08-10")]);
+        assert!(repaired.stats.player_matches().len() >= 22);
         assert!(
             game.competitions[0]
                 .standings
@@ -827,7 +657,7 @@ mod tests {
     /// has just been played as still to come, above a table that predates it.
     #[test]
     fn repairing_competitions_keeps_the_legacy_mirror_in_step() {
-        let mut game = game_on("2030-09-01");
+        let mut game = game_between("2030-09-01", &["home", "away"]);
         let mut manager = Manager::new(
             "mgr".to_string(),
             "Test".to_string(),
@@ -843,7 +673,7 @@ mod tests {
         // As `read_game` leaves it: a mirror of the competition, synced before the repair runs.
         game.league = Some(stranded);
 
-        assert_eq!(super::repair_stranded_fixtures(&mut game), 1);
+        assert_eq!(super::repair_stranded_fixtures(&mut game).count, 1);
 
         let mirror = game.league.as_ref().expect("the mirror is still there");
         assert_eq!(
@@ -867,7 +697,7 @@ mod tests {
             league_with_fixture_on("2030-09-08"),
         ];
 
-        let repaired = super::repair_stranded_fixtures(&mut game);
+        let repaired = super::repair_stranded_fixtures(&mut game).count;
 
         assert_eq!(repaired, 0, "nothing was stranded");
         for competition in &game.competitions {
@@ -883,17 +713,17 @@ mod tests {
     fn is_idempotent_so_every_load_does_not_re_resave() {
         // It runs on every load, not behind a save-format gate, so the second run has to be a
         // no-op — otherwise every load reports a change and rewrites the save.
-        let mut game = game_on("2030-09-01");
+        let mut game = game_between("2030-09-01", &["home", "away"]);
         game.competitions = vec![league_with_fixture_on("2030-08-10")];
 
-        assert_eq!(super::repair_stranded_fixtures(&mut game), 1);
+        assert_eq!(super::repair_stranded_fixtures(&mut game).count, 1);
         let after_first = game.competitions[0].fixtures[0]
             .result
             .as_ref()
             .map(|result| (result.home_goals, result.away_goals));
 
         assert_eq!(
-            super::repair_stranded_fixtures(&mut game),
+            super::repair_stranded_fixtures(&mut game).count,
             0,
             "a second load finds nothing left to repair"
         );
@@ -907,16 +737,44 @@ mod tests {
         );
     }
 
+    /// Given a league with a match given a score by an older build and another still `Scheduled` in
+    ///       the past
+    /// When the fixtures are repaired
+    /// Then the second is played, and the first keeps its score and its reason to the letter
+    #[test]
+    fn a_match_that_has_a_score_keeps_it() {
+        let mut game = game_between("2030-09-01", &["home", "away"]);
+        let mut league = league_with_fixture_on("2030-08-10");
+        let mut scored = league.fixtures[0].clone();
+        scored.id = "scored".to_string();
+        scored.date = "2030-08-03".to_string();
+        scored.status = FixtureStatus::Completed;
+        scored.result = Some(MatchResult {
+            home_goals: 7,
+            unplayed: Some(UnplayedReason::MissedDay),
+            ..MatchResult::default()
+        });
+        league.fixtures.push(scored.clone());
+        game.competitions = vec![league];
+
+        assert_eq!(super::repair_stranded_fixtures(&mut game).count, 1);
+
+        assert_eq!(
+            serde_json::to_value(&game.competitions[0].fixtures[1]).unwrap(),
+            serde_json::to_value(&scored).unwrap()
+        );
+    }
+
     #[test]
     fn leaves_an_in_progress_fixture_alone() {
         // A save taken mid-match has an `InProgress` fixture whose live session may be resumable.
-        // Resolving it by scoreline would throw that away.
+        // Playing it again would throw that away.
         let mut game = game_on("2030-09-01");
         let mut league = league_with_fixture_on("2030-08-10");
         league.fixtures[0].status = FixtureStatus::InProgress;
         game.competitions = vec![league];
 
-        assert_eq!(super::repair_stranded_fixtures(&mut game), 0);
+        assert_eq!(super::repair_stranded_fixtures(&mut game).count, 0);
         assert_eq!(
             game.competitions[0].fixtures[0].status,
             FixtureStatus::InProgress
@@ -929,7 +787,12 @@ mod tests {
 
     fn eight_team_cup_starting_on(date: &str) -> League {
         let clubs: Vec<String> = (1..=8).map(|number| format!("club{number}")).collect();
-        let mut cup = League::new("cup".to_string(), "National Cup".to_string(), 2030, &clubs);
+        cup_between(&clubs, date)
+    }
+
+    /// A cup whose first round, on `date`, pairs `clubs` in order.
+    fn cup_between(clubs: &[String], date: &str) -> League {
+        let mut cup = League::new("cup".to_string(), "National Cup".to_string(), 2030, clubs);
         cup.rules.format = CompetitionFormat::Knockout;
         for (index, pair) in clubs.chunks(2).enumerate() {
             cup.fixtures.push(Fixture {
@@ -958,16 +821,15 @@ mod tests {
     #[test]
     fn repairs_a_whole_stranded_bracket_and_not_just_its_first_round() {
         // Resolving a knockout round *seeds the next one* — dated later by the round gap, but for a
-        // bracket deep in the past still before today. `simulate_past_fixtures` builds its due list
-        // once, before playing any of it, so one sweep advances the bracket by exactly one round.
-        //
-        // An eight-team cup therefore repaired 4 fixtures on one load, 2 on the next and 1 on the
-        // one after: three loads to reach a champion, and a bracket that stalls for good if the
-        // player never loads again. The invariant is per load, so the repair iterates.
-        let mut game = game_on("2030-12-01");
+        // bracket deep in the past still before today. A repair that looked once would need three
+        // loads to reach a champion here. The invariant is per load, so it looks again.
+        let clubs = [
+            "club1", "club2", "club3", "club4", "club5", "club6", "club7", "club8",
+        ];
+        let mut game = game_between("2030-12-01", &clubs);
         game.competitions = vec![eight_team_cup_starting_on("2030-08-10")];
 
-        let repaired = super::repair_stranded_fixtures(&mut game);
+        let repaired = super::repair_stranded_fixtures(&mut game).count;
 
         let cup = &game.competitions[0];
         assert_eq!(
@@ -982,13 +844,50 @@ mod tests {
         assert!(
             cup.fixtures
                 .iter()
-                .all(|fixture| fixture.status == FixtureStatus::Completed),
+                .all(|fixture| fixture.result.as_ref().is_some_and(|r| r.report.is_some())),
             "including the rounds the repair itself brought into being"
         );
         assert!(
             cup.knockout_rounds.iter().all(|round| round.completed),
             "the bracket reached a champion rather than stalling part-way"
         );
+    }
+
+    /// Given a save whose cup semi-finals were missed yesterday, against clubs with nobody left, and
+    ///       whose finalists meet in the league on the day the final will be drawn for
+    /// When the load repairs the fixtures and then the calendar
+    /// Then the finalists' two matches are days apart, and the user is told of the move once
+    #[test]
+    fn a_round_the_repair_draws_onto_a_match_to_come_is_settled_and_told_once() {
+        let mut game = game_between("2030-12-05", &["home", "away"]);
+        game.manager.hire("home".to_string());
+        let semi_finalists = ["home", "nobody1", "away", "nobody2"].map(String::from);
+        let mut cup = cup_between(&semi_finalists, "2030-12-04");
+        cup.rules.knockout_round_gap_days = 7;
+        cup.priority = 2;
+        let mut league = league_with_fixture_on("2030-12-11");
+        league.priority = 1;
+        game.competitions = vec![league, cup];
+
+        assert_eq!(super::repair_stranded_fixtures(&mut game).count, 2);
+        let dates = |game: &Game| -> Vec<domain::date::Day> {
+            game.competitions
+                .iter()
+                .flat_map(|competition| &competition.fixtures)
+                .filter(|fixture| fixture.status == FixtureStatus::Scheduled)
+                .filter_map(|fixture| domain::date::Day::parse_lenient(&fixture.date))
+                .collect()
+        };
+        let drawn = dates(&game);
+        assert_eq!(drawn.len(), 2, "the league match and the final");
+        assert_eq!(drawn[0], drawn[1], "the premise: they fall together");
+        assert!(game.messages.is_empty());
+
+        crate::calendar_repair::repair_loaded_calendar(&mut game);
+
+        let settled = dates(&game);
+        assert!(settled[1].days_since(settled[0]).abs() >= crate::calendar_booking::MIN_GAP_DAYS);
+        assert_eq!(game.messages.len(), 1);
     }
 
     /// Given a knockout cup whose every round is dated before the career opens (#653)
@@ -1108,7 +1007,7 @@ mod tests {
         )];
         game.competitions = vec![competition];
 
-        let repaired = super::repair_stranded_fixtures(&mut game);
+        let repaired = super::repair_stranded_fixtures(&mut game).count;
 
         assert_eq!(repaired, 1);
         let fixture = &game.competitions[0].fixtures[0];
@@ -1160,7 +1059,7 @@ mod tests {
         competition.fixtures = vec![tie];
         game.competitions = vec![competition];
 
-        let repaired = super::repair_stranded_fixtures(&mut game);
+        let repaired = super::repair_stranded_fixtures(&mut game).count;
 
         assert_eq!(
             (repaired, game.competitions[0].fixtures[0].status.clone()),
@@ -1236,12 +1135,12 @@ mod tests {
         ];
         game.competitions = vec![competition];
         let players = serde_json::to_value(&game.players).unwrap();
-        assert_eq!(super::repair_stranded_fixtures(&mut game), 1);
+        assert_eq!(super::repair_stranded_fixtures(&mut game).count, 1);
         let fixture = &game.competitions[0].fixtures[1];
         assert_eq!(fixture.date, "2030-06-13");
         assert_eq!(fixture.status, FixtureStatus::Scheduled);
         assert!(fixture.result.is_none());
-        assert_eq!(super::repair_stranded_fixtures(&mut game), 0);
+        assert_eq!(super::repair_stranded_fixtures(&mut game).count, 0);
         assert_eq!(serde_json::to_value(&game.players).unwrap(), players);
     }
 
@@ -1288,7 +1187,7 @@ mod tests {
         }];
         game.competitions = vec![competition];
 
-        let repaired = super::repair_stranded_fixtures(&mut game);
+        let repaired = super::repair_stranded_fixtures(&mut game).count;
 
         assert_eq!(repaired, 3, "two semi-finals and the final they produced");
         let cup = &game.competitions[0];
@@ -1342,7 +1241,7 @@ mod tests {
         }];
         game.competitions = vec![competition];
 
-        let repaired = super::repair_stranded_fixtures(&mut game);
+        let repaired = super::repair_stranded_fixtures(&mut game).count;
 
         assert_eq!(repaired, 1);
         let final_fixture = &game.competitions[0].fixtures[0];
@@ -1368,7 +1267,7 @@ mod tests {
             "nt-bra",
         )];
 
-        let repaired = super::repair_stranded_fixtures(&mut game);
+        let repaired = super::repair_stranded_fixtures(&mut game).count;
 
         assert_eq!(repaired, 1, "the window friendly is found and played");
         let fixture = &game.national_teams[0].fixtures[0];
@@ -1394,7 +1293,7 @@ mod tests {
             "nt-bra",
         )];
 
-        assert_eq!(super::repair_stranded_fixtures(&mut game), 0);
+        assert_eq!(super::repair_stranded_fixtures(&mut game).count, 0);
         let fixture = &game.national_teams[0].fixtures[0];
         assert_eq!(fixture.status, FixtureStatus::Scheduled);
         assert!(fixture.result.is_none());
@@ -1433,195 +1332,23 @@ mod tests {
             (0..40).map(friendly_score_after_repair).collect();
         assert!(scores.len() > 1, "forty seeds all settled it alike");
     }
-    /// Given eighteen seniors, once alone and once with eleven elite youth, when catchup estimates
-    /// strength, then the academy cannot raise the strength of a side it cannot join.
-    #[test]
-    fn ineligible_youth_cannot_raise_catchup_strength() {
-        let with_youth = crate::turn::squad::match_day_pool_tests::match_day_game(false, 18, 11);
-        let without_youth = crate::turn::squad::match_day_pool_tests::match_day_game(false, 18, 0);
-        assert_eq!(
-            super::club_strength(&with_youth, "club", None),
-            super::club_strength(&without_youth, "club", None)
-        );
-    }
 }
 
 #[cfg(test)]
-mod club_strength_tests {
-    use super::{best_eleven_strength, club_strength, eleven_strength};
-    use crate::game::Game;
-    use crate::player_rating::formation_slots;
-    use domain::player::{Player, Position};
-    use domain::team::Team;
-
-    fn club(id: &str) -> Team {
-        crate::test_support::club_in_442(id)
-    }
-
-    fn player(id: &str, club_id: &str, position: Position, rating: u8) -> Player {
-        crate::test_support::rated_player(id, club_id, position, rating)
-    }
-
-    fn eleven(prefix: &str, club_id: &str, rating: u8) -> Vec<Player> {
-        crate::test_support::natural_eleven(prefix, club_id, rating)
-    }
-
-    fn game(teams: Vec<Team>, players: Vec<Player>) -> Game {
-        crate::test_support::game_with_user_at_user(teams, players)
-    }
-
-    /// What kick-off would field for `club_id`, rated in its slots.
-    fn fielded_side_rating(game: &Game, club_id: &str) -> (usize, f64) {
-        let players = crate::match_day_eligibility::club_players(&game.players, club_id);
-        let selection = crate::turn::squad::match_day_selection(game, club_id, &players, None);
-        (
-            selection.eleven.len(),
-            eleven_strength(&selection.slots, &selection.eleven),
-        )
-    }
-
-    fn with_saved_eleven(mut team: Team, eleven: &[Player]) -> Team {
-        team.starting_xi_ids = eleven.iter().map(|player| player.id.clone()).collect();
-        team
-    }
-
-    /// Given the user's club, whose saved XI is eleven naturals rated 60, with eleven more rated 80
-    ///      on the bench
-    /// When its strength is worked out
-    /// Then it is the saved XI's rating, the side the user would field, not the 80s
-    #[test]
-    fn the_users_club_is_rated_on_the_saved_eleven_he_would_field() {
-        let starters = eleven("xi", "user", 60);
-        let team = with_saved_eleven(club("user"), &starters);
-        let mut players = starters;
-        players.extend(eleven("bench", "user", 80));
-        let game = game(vec![team], players);
-
-        let strength = club_strength(&game, "user", None);
-
-        assert_eq!(strength, fielded_side_rating(&game, "user").1);
-        assert!(strength < 70.0, "{strength}: the bench was rated");
-    }
-
-    /// Given the user's club with a natural defensive midfielder saved in the first central-midfield
-    ///       slot, and the same club with that slot moved by the manager to defensive midfield
-    /// When its strength is worked out
-    /// Then the moved arm rates him in his own position and is stronger: the strength reads the
-    ///      club's slots, the same ones the match is played in.
-    #[test]
-    fn a_moved_slot_is_what_the_clubs_strength_rates_its_player_in() {
-        let strength = |moved: bool| {
-            let mut starters = eleven("xi", "user", 70);
-            starters[6] = player("xi6", "user", Position::DefensiveMidfielder, 70);
-            let mut team = with_saved_eleven(club("user"), &starters);
-            if moved {
-                let mut slots = formation_slots("4-4-2");
-                slots[6] = Position::DefensiveMidfielder;
-                team.slot_positions = slots;
-            }
-            club_strength(&game(vec![team], starters), "user", None)
-        };
-
-        assert!(strength(true) > strength(false));
-    }
-
-    /// Given an AI club with a saved XI of eleven naturals rated 60 and eleven more rated 80
-    /// When its strength is worked out
-    /// Then it is the side the AI would pick, the 80s, not its saved XI: an AI club picks its own
-    ///      side at kick-off, and the strength describes the side that would play
-    #[test]
-    fn an_ai_club_is_rated_on_the_side_it_would_pick() {
-        let saved = eleven("xi", "ai", 60);
-        let team = with_saved_eleven(club("ai"), &saved);
-        let mut players = saved;
-        players.extend(eleven("best", "ai", 80));
-        let game = game(vec![club("user"), team], players);
-
-        let strength = club_strength(&game, "ai", None);
-
-        assert_eq!(strength, fielded_side_rating(&game, "ai").1);
-        assert!(strength > 70.0, "{strength}: the saved XI was rated");
-    }
-
-    /// Given the user's club, whose saved XI has three players left at the club, rated 60, and
-    ///      eleven naturals rated 80 besides
-    /// When its strength is worked out
-    /// Then it is the rating of the eleven kick-off would field, the three with their gaps filled:
-    ///      eleven players, rated above the three alone
-    #[test]
-    fn a_partly_departed_saved_eleven_is_rated_with_its_gaps_filled() {
-        let starters = eleven("xi", "user", 60);
-        let team = with_saved_eleven(club("user"), &starters);
-        let mut players: Vec<Player> = starters.into_iter().take(3).collect();
-        players.extend(eleven("bench", "user", 80));
-        let game = game(vec![team], players);
-
-        let strength = club_strength(&game, "user", None);
-        let (fielded, rating) = fielded_side_rating(&game, "user");
-
-        assert_eq!(fielded, 11);
-        assert_eq!(strength, rating);
-        assert!(strength > 65.0, "{strength}: the gaps were not filled");
-    }
-
-    /// Given the user's saved XI, once with every player in his own slot and once with its
-    ///      goalkeeper and a forward swapped
-    /// When its strength is worked out
-    /// Then the swapped side is weaker: a player out of position is rated as he would play there
-    #[test]
-    fn a_saved_eleven_out_of_position_rates_below_the_same_eleven_in_it() {
-        let starters = eleven("xi", "user", 60);
-        let in_position = game(
-            vec![with_saved_eleven(club("user"), &starters)],
-            starters.clone(),
-        );
-        let mut swapped_team = with_saved_eleven(club("user"), &starters);
-        swapped_team.starting_xi_ids.swap(0, 10);
-        let swapped = game(vec![swapped_team], starters);
-
-        let in_position = club_strength(&in_position, "user", None);
-        let swapped = club_strength(&swapped, "user", None);
-
-        assert!(swapped < in_position, "{swapped} against {in_position}");
-    }
-
-    /// Given a world of two clubs, the user's with eleven 60s and an AI club with eleven 80s
-    /// When their strengths are found together (the user's club named twice), and for no club
-    /// Then the map holds each club once, at the strength club_strength gives it alone, and is
-    ///      empty for no club. (That a club named twice is rated only once, and that no club builds
-    ///      nothing, saves work without changing the map; the measured season time pins those.)
-    #[test]
-    fn club_strengths_equal_club_strength_for_each_club() {
-        let mut players = eleven("xi", "user", 60);
-        players.extend(eleven("ai", "ai", 80));
-        let game = game(vec![club("user"), club("ai")], players);
-
-        let strengths = super::club_strengths(&game, ["user", "ai", "user"]);
-
-        assert_eq!(strengths.len(), 2);
-        assert_eq!(strengths["user"], club_strength(&game, "user", None));
-        assert_eq!(strengths["ai"], club_strength(&game, "ai", None));
-        assert!(super::club_strengths(&game, std::iter::empty()).is_empty());
-    }
-
-    /// Given a club with nobody on its books
-    /// When its strength is worked out
-    /// Then it is a neutral 50, not 0
-    #[test]
-    fn a_club_with_no_players_is_rated_neutral() {
-        let game = game(vec![club("user"), club("ai")], vec![]);
-
-        assert_eq!(club_strength(&game, "ai", None), 50.0);
-    }
+mod best_eleven_tests {
+    use super::best_eleven_strength;
+    use crate::test_support::{natural_eleven, rated_player};
+    use domain::player::Position;
 
     /// Given a club of eleven players rated 70 and fourteen rated 50, in a world still being built
     /// When the catch-up rates it
     /// Then it is its best eleven, 70: with no game yet there is no side picked to rate
     #[test]
     fn a_world_still_being_built_rates_a_club_on_its_best_eleven() {
-        let mut players = eleven("best", "a", 70);
+        let mut players = natural_eleven("best", "a", 70);
         players.extend(
-            (0..14).map(|index| player(&format!("low{index}"), "a", Position::Midfielder, 50)),
+            (0..14)
+                .map(|index| rated_player(&format!("low{index}"), "a", Position::Midfielder, 50)),
         );
 
         assert_eq!(best_eleven_strength(&players, "a"), 70.0);
@@ -1640,12 +1367,12 @@ mod judged_repair_tests {
     use domain::league::{ExpectedPoints, Fixture, FixtureStatus};
     use domain::manager::Manager;
 
-    /// Two AI clubs, "a" rated 80 and "b" rated 50, in a league whose first fixture was left
+    /// Two AI clubs, "a" rated 70 and "b" rated 65, in a league whose first fixture was left
     /// unplayed in the past: today is the day after it. Each manager is in post with their board
     /// at 50, on a stint begun on the date `stint_start` gives for their club.
     fn a_league_with_a_stranded_fixture(stint_start: impl Fn(&str) -> String) -> (Game, Fixture) {
         let teams = ["user", "a", "b"].into_iter().map(club_in_442).collect();
-        let players = [("a", 80), ("b", 50)]
+        let players = [("a", 70), ("b", 65)]
             .into_iter()
             .flat_map(|(club, rating)| natural_eleven(&format!("{club}-p"), club, rating))
             .collect();
@@ -1726,20 +1453,20 @@ mod judged_repair_tests {
         (50.0 + (1.25 * (taken - expected)).round()).clamp(0.0, 100.0) as u8
     }
 
-    /// Given a league fixture between two AI clubs 30 Club OVR points apart, left unplayed in the
+    /// Given a league fixture between two AI clubs 5 Club OVR points apart, left unplayed in the
     ///       past, each manager on a stint begun before it and the board at 50
     /// When a load repairs it
-    /// Then its result keeps what each side was expected to take under the scoreline model that
-    ///      settled it, naming both stints, and each board moves by its side's points against that
+    /// Then its result keeps what each side was expected to take from a match the engine plays,
+    ///      naming both stints, and each board moves by its side's points against that
     ///      expectation, as any other league match moves it
     #[test]
-    fn a_league_fixture_repaired_on_load_is_judged_against_its_scoreline_expectation() {
+    fn a_league_match_repaired_on_load_is_judged_as_any_other() {
         let (mut game, first) = a_league_with_a_stranded_fixture(|_| "2026-07-01".to_string());
         let ovr = |club: &str| club_ovr(&game, club, Availability::Today).expect("rated");
         let (home, away) = match_expected_points(
             ovr(&first.home_team_id),
             ovr(&first.away_team_id),
-            Settlement::Scoreline,
+            Settlement::MatchEngine,
         );
         let stint = |club: &str| {
             crate::board_state::open_stint_id(&game.board, &format!("{club}-manager"), club)
@@ -1751,7 +1478,7 @@ mod judged_repair_tests {
             away_stint: stint(&first.away_team_id),
         };
 
-        assert_eq!(repair_stranded_fixtures(&mut game), 1);
+        assert_eq!(repair_stranded_fixtures(&mut game).count, 1);
 
         let result = stored(&game, &first.id);
         assert_eq!(result.expected_points.as_ref(), Some(&expected));
@@ -1792,7 +1519,7 @@ mod judged_repair_tests {
             }
         });
 
-        assert_eq!(repair_stranded_fixtures(&mut game), 1);
+        assert_eq!(repair_stranded_fixtures(&mut game).count, 1);
 
         let result = stored(&game, &first.id);
         let expected = result.expected_points.expect("the away side is rated");

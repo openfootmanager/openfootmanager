@@ -5,7 +5,7 @@
 // one answer to "who is playing" rather than one per code path.
 use crate::custom_tactics::INVALID_FORMATION_ERROR;
 use crate::player_rating::{formation_slots, parse_formation, team_slots_for};
-use crate::turn::matchday_lookups::MatchdayLookups;
+use crate::turn::matchday_lookups::{MatchdayLookups, SquadsAtKickOff};
 pub use crate::turn::squad::auto_select_set_pieces;
 use crate::turn::squad::{
     admitted_roles_for_slots, build_team_with_bench_from, domain_to_engine_role,
@@ -835,12 +835,19 @@ impl LiveMatchSession {
 /// [`crate::squad_floor::ready_for_kick_off`]). Every path that plays a club
 /// fixture goes through this before building the teams — the unwatched path
 /// directly, the player's own matches through [`kick_off_live_match`] — so no
-/// match starts with a side that cannot be fielded.
+/// match starts with a side that cannot be fielded. The one exception is a match a loaded save
+/// catches up on ([`SquadsAtKickOff::AsTheyStand`]), which may sign nobody.
 pub(crate) fn prepare_kick_off(
     game: &mut Game,
     fixture_index: usize,
     lookups: Option<&mut MatchdayLookups>,
 ) {
+    if lookups
+        .as_deref()
+        .is_some_and(|lookups| lookups.squads_at_kick_off() == SquadsAtKickOff::AsTheyStand)
+    {
+        return;
+    }
     let Some((home_team_id, away_team_id)) = game.league.as_ref().and_then(|league| {
         league
             .fixtures

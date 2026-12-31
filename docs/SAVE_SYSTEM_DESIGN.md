@@ -739,6 +739,10 @@ db crate (persistence layer):
    - Opens `saves/<id>.db`
    - Validates schema version
    - Reads all tables → constructs `Game`
+   - Runs the upgrades and repairs of `apply_load_upgrades`, among them playing the matches the save
+     missed ([Matches a Save Missed](GAME_SYSTEMS.md#matches-a-save-missed))
+   - When a repair changed anything, writes the game back, with the statistics of those matches in
+     the same transaction
    - Sets in `StateManager`
 
 **New Game from Existing Save DB:**
