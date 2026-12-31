@@ -9,14 +9,19 @@
 //! cost the game nothing: each one is made from the game's seed, the day and what it is for
 //! (`seed`), never from a generator that a draw moves on.
 //!
+//! One thing is left out at a career's start: the matches the career missed are counted as played,
+//! without the match engine and without a score, since playing half a season takes seconds. The
+//! board asks the same either way: it counts the matches left, and rates the squads by attributes,
+//! which a missed day never moves. Where the results could still change what it asks, there is no
+//! preview (`career::begin_career_without_playing`).
+//!
 //! Each function takes the copy by value: the caller cannot hand over the game itself.
 
-use domain::stats::StatsState;
 use serde::Serialize;
 use ts_rs::TS;
 
 use crate::board_view::{BoardExpectationView, board_expectation};
-use crate::career::{CareerScope, begin_career};
+use crate::career::begin_career_without_playing;
 use crate::career_stage::{CareerStage, career_stage};
 use crate::game::{Game, ObjectiveType};
 
@@ -39,22 +44,22 @@ pub fn job_board_preview(mut copy: Game, team_id: &str) -> Option<BoardPreview> 
 }
 
 /// What the board of `team_id` would ask if the user began the career there. `None` once the career
-/// has begun, for a club that does not exist, or when its board would set no mandate.
+/// has begun, for a club that does not exist, when its board would set no mandate, or when a cup
+/// round the career missed could still change how many league matches are left.
 ///
-/// What the player chooses to simulate is left at its default: it decides which matches are played
-/// out in full, not what a board asks.
+/// What the player chooses to simulate is left at its default: it decides what the career follows,
+/// not what a board asks.
 pub fn career_start_board_preview(mut copy: Game, team_id: &str) -> Option<BoardPreview> {
     if career_stage(&copy) != CareerStage::AwaitingClub {
         return None;
     }
-    begin_career(
-        &mut copy,
-        team_id,
-        CareerScope::default(),
-        StatsState::default(),
-    )
-    .ok()?;
-    asked_of_the_user(&copy)
+    begin_career_without_playing(&mut copy, team_id)?;
+    let mut preview = asked_of_the_user(&copy)?;
+    if preview.expectation.in_play {
+        // The table of a league under way is made by matches this copy did not play.
+        preview.expectation.progress.place = None;
+    }
+    Some(preview)
 }
 
 /// What the board asks of the user in `game`, who has just taken a club there.
@@ -74,14 +79,16 @@ mod tests {
     use super::*;
     use crate::board_expectations::{issue_missing_forecasts, issue_opening_mandates};
     use crate::board_view::MandateScope;
+    use crate::career::{CareerScope, begin_career};
     use crate::clock::GameClock;
     use crate::job_offers::apply_job_offer_response;
     use crate::test_support::{club_in_442, game_with_user_at_user, natural_eleven};
     use crate::world::test_fixtures::{nation_team, unemployed_manager};
     use crate::world::{ensure_multi_competition_foundations, start_date_for_year};
     use chrono::{TimeZone, Utc};
-    use domain::league::{FixtureStatus, MatchResult};
+    use domain::league::{CompetitionScope, CompetitionType, FixtureStatus, MatchResult};
     use domain::message::{ActionType, InboxMessage, MessageAction, MessageContext};
+    use domain::stats::StatsState;
 
     const OFFER: &str = "job_offer_b_2026-09-01";
 
@@ -286,8 +293,8 @@ mod tests {
     }
 
     /// A world built on 1 July 2032 whose boards have set their mandates, with no career begun: an
-    /// English and a Brazilian league of twenty clubs each, two of them rated. England's season is
-    /// ahead; Brazil's is half played.
+    /// English and a Brazilian league of twenty clubs each, eight of them rated and the rest with
+    /// nobody to field. No match has been played: Brazil's season began before the clock.
     fn world_awaiting_a_manager() -> Game {
         let clock = GameClock::new(start_date_for_year(2032).unwrap().into());
         let mut teams = Vec::new();
@@ -296,7 +303,7 @@ mod tests {
             for number in 1..=20 {
                 teams.push(nation_team(&format!("{country}-{number}"), nation, 400));
             }
-            for (number, rating) in [(1, 72), (2, 65)] {
+            for (number, rating) in (1..).zip([72, 65, 64, 62, 61, 60, 58, 55]) {
                 let club = format!("{country}-{number}");
                 players.extend(natural_eleven(&format!("{club}-p"), &club, rating));
             }
@@ -308,48 +315,135 @@ mod tests {
         game
     }
 
+    /// That world with its leagues alone, opened in mid-season: about half of England's matches
+    /// are dated before the clock, and no cup has a round to draw.
+    fn world_opened_in_mid_season() -> Game {
+        let mut game = world_awaiting_a_manager();
+        game.competitions
+            .retain(|competition| competition.kind == CompetitionType::League);
+        game.clock.advance_days(crate::career::MID_SEASON_DAYS);
+        game
+    }
+
     fn begin(game: &mut Game, club: &str, scope: CareerScope) {
         begin_career(game, club, scope, StatsState::default()).expect("the career begins");
     }
 
-    /// Given a world with no career begun
-    /// When the player reads what an English board would ask, then begins there; and the same for a
-    ///      Brazilian club, whose season began before the clock, so the clock is set back to it
-    /// Then each preview named the whole season's place and points, and the board asks exactly that
-    #[test]
-    fn a_career_start_shows_what_the_board_then_asks() {
-        for club in ["eng-1", "br-1"] {
-            let mut game = world_awaiting_a_manager();
-
-            let preview = career_start_board_preview(game.clone(), club).expect(club);
-
-            assert_eq!(
-                preview.expectation.scope,
-                MandateScope::FullEdition,
-                "{club}"
-            );
-            assert!(preview.expectation.position_target.is_some(), "{club}");
-            begin(&mut game, club, CareerScope::default());
-            assert_the_board_asks_what_it_showed(&preview, &game);
-        }
+    /// The matches of `country`'s league that the match engine played.
+    fn league_matches_played(game: &Game, country: &str) -> usize {
+        let club = format!("{country}-1");
+        game.competitions
+            .iter()
+            .filter(|competition| competition.kind == CompetitionType::League)
+            .filter(|league| Game::club_takes_part_in(league, &club))
+            .flat_map(|league| &league.fixtures)
+            .filter_map(|fixture| fixture.result.as_ref())
+            .filter(|result| result.report.is_some())
+            .count()
     }
 
-    /// Given a world opened in mid-season with no career begun, Brazil's league half played
-    /// When the player reads what a Brazilian board would ask, then begins there
-    /// Then the preview named points over the matches left and no place, and the board asks exactly
-    ///      that
-    #[test]
-    fn a_mid_season_career_start_shows_points_for_the_matches_left() {
-        let mut game = world_awaiting_a_manager();
-        // Later than the day the world opened on: the career opens where the clock stands.
-        game.clock.advance_days(1);
+    /// Asserts that `preview` is what the board asks once the career has begun, all but the club's
+    /// place in a table the preview could not know.
+    fn assert_the_board_asks_what_the_start_showed(preview: &BoardPreview, game: &Game) {
+        let mut asked = board_expectation(game).expect("the board asks something");
+        if asked.in_play {
+            assert_eq!(preview.expectation.progress.place, None);
+            asked.progress.place = None;
+        }
+        assert_eq!(preview.expectation, asked);
+        assert_eq!(preview.wage_budget_percent, wage_objective(game));
+    }
 
-        let preview = career_start_board_preview(game.clone(), "br-1").expect("matches are left");
+    /// Given a world on 1 July with Brazil's league half gone and England's still ahead
+    /// When the player reads what an English board would ask, then begins there and Brazil's missed
+    ///      matches are played
+    /// Then the preview named the whole season's place and points, and the board asks exactly that
+    #[test]
+    fn an_english_start_while_brazil_is_half_played_shows_what_the_board_then_asks() {
+        let mut game = world_awaiting_a_manager();
+
+        let preview = career_start_board_preview(game.clone(), "eng-1").expect("a mandate");
+
+        assert_eq!(preview.expectation.scope, MandateScope::FullEdition);
+        assert!(preview.expectation.position_target.is_some());
+        begin(&mut game, "eng-1", CareerScope::default());
+        assert!(league_matches_played(&game, "br") > 0);
+        assert_the_board_asks_what_the_start_showed(&preview, &game);
+    }
+
+    /// Given the same world
+    /// When the player reads what a Brazilian board would ask, then begins there: the clock goes
+    ///      back to before that club's season, when England's is half gone
+    /// Then the preview named the whole season's place and points, and the board asks exactly that
+    #[test]
+    fn a_brazilian_start_in_july_shows_what_the_board_then_asks() {
+        let mut game = world_awaiting_a_manager();
+        let july = game.clock.current_date;
+
+        let preview = career_start_board_preview(game.clone(), "br-1").expect("a mandate");
+
+        assert_eq!(preview.expectation.scope, MandateScope::FullEdition);
+        assert!(preview.expectation.position_target.is_some());
+        begin(&mut game, "br-1", CareerScope::default());
+        assert!(game.clock.current_date < july);
+        assert!(league_matches_played(&game, "eng") > 0);
+        assert_the_board_asks_what_the_start_showed(&preview, &game);
+    }
+
+    /// Given a world opened in mid-season, England's league half gone
+    /// When the player reads what an English board would ask, then begins there and the missed
+    ///      matches are played
+    /// Then the preview named points over the matches left, no place to reach and no place in the
+    ///      table, and the board asks exactly that
+    #[test]
+    fn a_mid_season_start_shows_points_for_the_matches_left() {
+        let mut game = world_opened_in_mid_season();
+
+        let preview = career_start_board_preview(game.clone(), "eng-1").expect("matches are left");
 
         assert_eq!(preview.expectation.scope, MandateScope::MatchesLeft);
         assert_eq!(preview.expectation.position_target, None);
-        begin(&mut game, "br-1", CareerScope::default());
-        assert_the_board_asks_what_it_showed(&preview, &game);
+        assert!((1..38).contains(&preview.expectation.games));
+        begin(&mut game, "eng-1", CareerScope::default());
+        assert!(league_matches_played(&game, "eng") > 0);
+        assert_the_board_asks_what_the_start_showed(&preview, &game);
+    }
+
+    /// Given the same world, and then a cup of four English clubs whose first round is over before
+    ///       the opening, so its next one is drawn on the missed days
+    /// When the player reads what the boards of a club in the cup, of another in its league and of
+    ///      a Brazilian club would ask
+    /// Then the two English clubs, which had a preview without the cup, show nothing: that draw may
+    ///      move a league match of theirs past the opening. The Brazilian club still has one
+    #[test]
+    fn a_cup_draw_among_the_missed_matches_shows_nothing_for_its_leagues_clubs() {
+        let mut game = world_opened_in_mid_season();
+        for club in ["eng-1", "eng-5"] {
+            assert!(
+                career_start_board_preview(game.clone(), club).is_some(),
+                "{club}"
+            );
+        }
+        let clubs: Vec<String> = (1..=4).map(|number| format!("eng-{number}")).collect();
+        let first_round = game.clock.now().add_days(-30);
+        game.competitions
+            .push(crate::schedule::generate_knockout_cup(
+                "Cup",
+                2032,
+                &clubs,
+                first_round,
+                CompetitionType::Cup,
+                CompetitionScope::Domestic,
+            ));
+
+        for club in ["eng-1", "eng-5"] {
+            assert_eq!(
+                career_start_board_preview(game.clone(), club),
+                None,
+                "{club}"
+            );
+        }
+        assert!(career_start_board_preview(game, "br-1").is_some());
     }
 
     /// Given the player asks for more regions to be simulated
@@ -366,7 +460,7 @@ mod tests {
         };
         begin(&mut game, "eng-1", scope);
 
-        assert_the_board_asks_what_it_showed(&preview, &game);
+        assert_the_board_asks_what_the_start_showed(&preview, &game);
     }
 
     /// Given a club without a mandate, one that does not exist, and a career already begun

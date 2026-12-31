@@ -270,7 +270,7 @@ mod tests {
             team_id: "blues".to_string(),
             board_preview: None,
         };
-        assert!(none.to_string().contains("no target"));
+        assert!(none.to_string().contains("No target to show"));
         round_trips(none);
     }
 

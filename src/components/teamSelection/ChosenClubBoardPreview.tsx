@@ -10,7 +10,8 @@ import BoardPreviewCards from "../board/BoardPreviewCards";
  * What the chosen club's board would ask of the user if the career began there, a part of the
  * chosen club's card. Asked for that club alone: the backend works it out by beginning the career
  * on a copy of the world, too much to do for a whole table. Nothing while it is on its way, when
- * it can't be read, or when that board would set no target.
+ * it can't be read, when that board would set no target, or when the matches the career missed
+ * could still change it.
  */
 export default function ChosenClubBoardPreview({
   clubId,

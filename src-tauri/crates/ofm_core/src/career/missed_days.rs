@@ -2,14 +2,17 @@
 //! on 1 July, and a career can open in the middle of any season (#807).
 
 use std::collections::HashSet;
+use std::ops::Range;
 
 use domain::date::Day;
+use domain::league::{CompetitionFormat, Fixture, FixtureStatus, League};
 use domain::stats::StatsState;
 
 use crate::catchup::is_national_team_competition;
 use crate::game::Game;
 use crate::matchday::is_stranded;
-use crate::turn::missed_days::{self, Mode, Progress};
+use crate::slices::teams::league_member_ids;
+use crate::turn::missed_days::{self, Mode, Progress, missed_on};
 
 /// How far back a missed match can be. No season is this long, so an older date has a mistyped year,
 /// and every day from it to the opening would be played.
@@ -25,25 +28,103 @@ pub(super) fn play_missed_days(
     mode: Mode,
     on_progress: &mut impl FnMut(Progress),
 ) -> StatsState {
+    spend_missed_days(game, |game, days| {
+        missed_days::play(
+            game,
+            days,
+            mode,
+            &mut |captured: StatsState| stats_state.append(captured),
+            on_progress,
+        );
+    });
+    stats_state
+}
+
+/// As [`play_missed_days`], for a copy of the game that is only asked what the board of `club_id`
+/// wants (`board_preview`): each missed match counts as played and gets no score, so the match
+/// engine never runs. The board reads which matches are over and how the squads rate, never a
+/// score, and a missed day moves no rating, so it does not matter how the players spend the days
+/// ([`Mode`]). Nor does the kick-off gate matter, which fills a club short of players: the world
+/// build has filled every club it could (`squad_floor::repair_squads_on_load`), from the players
+/// the gate would look through.
+///
+/// Returns whether that board would ask the same after the real matches. It might not when a cup
+/// round drawn on the missed days could move one of the club's league matches past the opening:
+/// the clubs in that round are known only from results, and the board counts the matches left.
+pub(super) fn count_missed_days_as_played(game: &mut Game, club_id: &str) -> bool {
+    let mut board_is_certain = true;
+    spend_missed_days(game, |game, days| {
+        board_is_certain = !a_draw_may_move_a_league_match(game, club_id, &days);
+        for competition in club_competitions(&mut game.competitions) {
+            for fixture in &mut competition.fixtures {
+                if missed_on(fixture, &days).is_some() {
+                    fixture.status = FixtureStatus::Completed;
+                }
+            }
+        }
+    });
+    board_is_certain
+}
+
+/// Prepares the days the career missed, hands them to `spend`, and brings the boards up to what is
+/// left of each season. Does nothing, and never calls `spend`, when no match was missed.
+fn spend_missed_days(game: &mut Game, spend: impl FnOnce(&mut Game, Range<Day>)) {
     let opening = Day::from(game.clock.current_date.date_naive());
     let Some(first_day) = first_missed_day(game, opening) else {
-        return stats_state;
+        return;
     };
     let already_postponed = postponed_matches(game);
     settle_calendar_from(game, first_day);
     // A side is picked by its players' own positions, as on any day of a career.
     crate::player_identity::upgrade_game_player_identities(game);
-    missed_days::play(
-        game,
-        first_day..opening,
-        mode,
-        &mut |captured: StatsState| stats_state.append(captured),
-        on_progress,
-    );
+    spend(game, first_day..opening);
     unmark_postponed_except(game, &already_postponed);
     // Issued when these editions had not kicked off. One that is over by now keeps none.
     crate::board_expectations::reissue_open_forecasts(game);
-    stats_state
+}
+
+/// The competitions a career's missed days are about: national teams play theirs elsewhere.
+fn club_competitions(competitions: &mut [League]) -> impl Iterator<Item = &mut League> {
+    competitions
+        .iter_mut()
+        .filter(|competition| !is_national_team_competition(competition))
+}
+
+/// Whether a cup round drawn on the missed `days` could move a league match `club_id` was due to
+/// play on them. A league match makes way for a cup tie of either side, and may land on another
+/// match of its league, so a cup of any club of that league counts. A match only ever moves
+/// forward, so a league the club had not begun keeps every match after the opening.
+fn a_draw_may_move_a_league_match(game: &Game, club_id: &str, days: &Range<Day>) -> bool {
+    let missed_by_the_club = |fixture: &Fixture| {
+        fixture.counts_for_league_standings()
+            && (fixture.home_team_id == club_id || fixture.away_team_id == club_id)
+            && missed_on(fixture, days).is_some()
+    };
+    let leagues_under_way: Vec<&League> = game
+        .competitions
+        .iter()
+        .filter(|league| league.fixtures.iter().any(missed_by_the_club))
+        .collect();
+    game.competitions
+        .iter()
+        .filter(|cup| draws_rounds(cup))
+        .filter(|cup| {
+            cup.fixtures
+                .iter()
+                .any(|fixture| missed_on(fixture, days).is_some())
+        })
+        .any(|cup| {
+            leagues_under_way
+                .iter()
+                .flat_map(|league| league_member_ids(league))
+                .any(|club| Game::club_takes_part_in(cup, club))
+        })
+}
+
+/// Whether `competition` has rounds that wait for the results of the one before.
+fn draws_rounds(competition: &League) -> bool {
+    competition.rules.format != CompetitionFormat::LeagueTable
+        || !competition.knockout_rounds.is_empty()
 }
 
 /// The day of the earliest club match still to be played that is dated before `opening`. A match
@@ -113,7 +194,9 @@ fn unmark_postponed_except(game: &mut Game, already_postponed: &HashSet<(String,
 
 #[cfg(test)]
 mod tests {
-    use super::super::{CareerScope, begin_career_with_progress, resume_career};
+    use super::super::{
+        CareerScope, begin_career_with_progress, begin_career_without_playing, resume_career,
+    };
     use super::play_missed_days;
     use crate::calendar_booking::too_close;
     use crate::clock::GameClock;
@@ -431,6 +514,66 @@ mod tests {
                 .flat_map(|competition| &competition.fixtures)
                 .all(|fixture| fixture.postponement.is_none())
         );
+    }
+
+    /// Given a career at a club whose league has one round left
+    /// When its board is asked what it wants without playing the five missed rounds
+    /// Then they count as played and none has a result, no club has a form or a point, and no
+    ///      player is tired or sharper, as he would be after a match or a session
+    #[test]
+    fn counting_the_missed_days_as_played_plays_no_match() {
+        let mut game = world(three_leagues());
+        let condition = |game: &Game| -> Vec<(u8, u8)> {
+            game.players
+                .iter()
+                .map(|player| (player.condition, player.fitness))
+                .collect()
+        };
+        let before = condition(&game);
+
+        begin_career_without_playing(&mut game, "a").expect("no cup, so the board is certain");
+
+        let missed = matches_before_the_opening(&game);
+        assert_eq!(missed.len(), 12);
+        assert!(
+            missed
+                .iter()
+                .all(|fixture| fixture.status == FixtureStatus::Completed)
+        );
+        assert!(
+            game.competitions
+                .iter()
+                .flat_map(|league| &league.fixtures)
+                .all(|fixture| fixture.result.is_none())
+        );
+        assert!(
+            game.competitions
+                .iter()
+                .flat_map(|league| &league.standings)
+                .all(|row| row.played == 0)
+        );
+        assert!(game.teams.iter().all(|team| team.form.is_empty()));
+        assert_eq!(condition(&game), before);
+    }
+
+    /// Given an imported league with one match dated 1926 instead of 2026
+    /// When the board of another club is asked what it wants without playing the missed rounds
+    /// Then the other eleven count as played, and that one does not: a real start leaves it unplayed
+    #[test]
+    fn a_mistyped_year_does_not_count_as_played() {
+        let mut game = world(three_leagues());
+        game.competitions[0].fixtures[0].date = "1926-08-01".to_string();
+
+        begin_career_without_playing(&mut game, "x").expect("no cup, so the board is certain");
+
+        let counted = game
+            .competitions
+            .iter()
+            .flat_map(|league| &league.fixtures)
+            .filter(|fixture| fixture.status == FixtureStatus::Completed);
+        assert_eq!(counted.count(), 11);
+        let mistyped = &game.competitions[0].fixtures[0];
+        assert_eq!(mistyped.status, FixtureStatus::Scheduled);
     }
 
     /// Given a world exported on 1 July, with ten of its spring league's twelve matches played

@@ -166,6 +166,45 @@ pub fn begin_career_with_progress(
     stats_state: StatsState,
     on_progress: &mut impl FnMut(Progress),
 ) -> Result<StatsState, String> {
+    begin_career_spending_missed_days(game, team_id, scope, stats_state, |game, stats_state| {
+        let mode = if holds_results(game) {
+            Mode::MatchesOnly
+        } else {
+            Mode::CareerStart
+        };
+        play_missed_days(game, stats_state, mode, on_progress)
+    })
+}
+
+/// Begins the career on a copy of the game that is only asked what the board of `team_id` wants
+/// (`board_preview`), by the steps of [`begin_career`] with no match played
+/// ([`missed_days::count_missed_days_as_played`]). `None` when no career can begin there, or when
+/// what the board would ask turns on the results of the missed matches.
+pub(crate) fn begin_career_without_playing(game: &mut Game, team_id: &str) -> Option<()> {
+    let mut board_is_certain = true;
+    begin_career_spending_missed_days(
+        game,
+        team_id,
+        CareerScope::default(),
+        StatsState::default(),
+        |game, stats_state| {
+            board_is_certain = missed_days::count_missed_days_as_played(game, team_id);
+            stats_state
+        },
+    )
+    .ok()?;
+    board_is_certain.then_some(())
+}
+
+/// The one ordering of a career's start, whatever is done with the days it missed: see
+/// [`begin_career`].
+fn begin_career_spending_missed_days(
+    game: &mut Game,
+    team_id: &str,
+    scope: CareerScope,
+    stats_state: StatsState,
+    spend_missed_days: impl FnOnce(&mut Game, StatsState) -> StatsState,
+) -> Result<StatsState, String> {
     if !game.teams.iter().any(|team| team.id == team_id) {
         return Err("be.error.teamNotFound".to_string());
     }
@@ -181,12 +220,7 @@ pub fn begin_career_with_progress(
     game.active_competition_ids = competitions;
 
     crate::ai_hiring::seed_ai_managers(game);
-    let mode = if holds_results(game) {
-        Mode::MatchesOnly
-    } else {
-        Mode::CareerStart
-    };
-    let stats_state = play_missed_days(game, stats_state, mode, on_progress);
+    let stats_state = spend_missed_days(game, stats_state);
     let stats_state = take_charge_of_club(game, team_id, stats_state)?;
 
     // Contract starts were stamped against `opening`. The clock may move on from

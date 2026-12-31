@@ -86,7 +86,8 @@ impl fmt::Display for GameCreated {
 }
 
 /// What the board of a club would ask if you began the career there with `game_select_team`.
-/// `board_preview` is `None` when it would set no target.
+/// `board_preview` is `None` when it would set no target, or when a cup draw among the matches
+/// played before the career opens could still change it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TeamPreview {
     pub team_id: String,
@@ -98,7 +99,12 @@ impl fmt::Display for TeamPreview {
         write!(f, "## Board Preview: {}\n\n", self.team_id)?;
         match &self.board_preview {
             Some(preview) => write!(f, "The board would ask: {preview}."),
-            None => write!(f, "The board would set you no target."),
+            None => write!(
+                f,
+                "No target to show: the board would set you none, or it turns on cup draws among \
+                 the matches played before the career opens. After game_select_team, \
+                 season_board_expectation has it."
+            ),
         }
     }
 }
