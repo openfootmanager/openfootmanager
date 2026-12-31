@@ -147,13 +147,21 @@ pub(crate) fn two_clubs_with_keepers(keepers: usize) -> Game {
     game
 }
 
-/// The club that signs "free_keeper" if `step` is played today, tomorrow and so on, each day from
-/// the same squads.
-fn signings_over_20_days(game: &Game, step: fn(&mut Game)) -> Vec<String> {
+/// How many days apart the days are on which clubs take their turns.
+pub(crate) const DAILY: i64 = 1;
+pub(crate) const WEEKLY: i64 = 7;
+
+/// The club that signs "free_keeper" if `step` is played today and on nineteen later days, each
+/// time from the same squads.
+pub(crate) fn signings_on_20_days(
+    game: &Game,
+    days_apart: i64,
+    step: fn(&mut Game),
+) -> Vec<String> {
     (0..20)
-        .map(|days| {
+        .map(|turn| {
             let mut day = game.clone();
-            day.clock.advance_days(days);
+            day.clock.advance_days(turn * days_apart);
             step(&mut day);
             let keeper = day.players.iter().find(|p| p.id == "free_keeper").unwrap();
             keeper.team_id.clone().expect("a club signs him")
@@ -161,24 +169,36 @@ fn signings_over_20_days(game: &Game, step: fn(&mut Game)) -> Vec<String> {
         .collect()
 }
 
-pub(crate) fn assert_list_order_changes_no_signing(game: &Game, step: fn(&mut Game)) {
+pub(crate) fn assert_list_order_changes_no_signing(
+    game: &Game,
+    days_apart: i64,
+    step: fn(&mut Game),
+) {
     let mut reordered = game.clone();
     reordered.teams.reverse();
     assert_eq!(
-        signings_over_20_days(game, step),
-        signings_over_20_days(&reordered, step)
+        signings_on_20_days(game, days_apart, step),
+        signings_on_20_days(&reordered, days_apart, step)
     );
 }
 
-pub(crate) fn assert_replaying_repeats_the_signings(game: &Game, step: fn(&mut Game)) {
+pub(crate) fn assert_replaying_repeats_the_signings(
+    game: &Game,
+    days_apart: i64,
+    step: fn(&mut Game),
+) {
     assert_eq!(
-        signings_over_20_days(game, step),
-        signings_over_20_days(game, step)
+        signings_on_20_days(game, days_apart, step),
+        signings_on_20_days(game, days_apart, step)
     );
 }
 
-pub(crate) fn assert_each_club_signs_him_some_day(game: &Game, step: fn(&mut Game)) {
-    let signings = signings_over_20_days(game, step);
+pub(crate) fn assert_each_club_signs_him_some_day(
+    game: &Game,
+    days_apart: i64,
+    step: fn(&mut Game),
+) {
+    let signings = signings_on_20_days(game, days_apart, step);
     for club in &game.teams[1..] {
         assert!(signings.contains(&club.id), "{} never", club.id);
     }

@@ -166,8 +166,9 @@ fn the_settled_world_stays_inside_its_band() {
 mod gate {
     use super::*;
 
-    /// A world whose seniors with a club read `s` and `a` at every checkpoint. Among everyone it
-    /// reads zero, which no limit allows: a check that read those shares would always fail.
+    /// A world whose seniors with a club read `s` and `a` at every checkpoint. Among everyone,
+    /// and by potential, it reads zero, which no limit allows: a check that read those shares would
+    /// always fail.
     fn world(s: f64, a: f64) -> Vec<(usize, DistributionReport)> {
         BANDS
             .iter()
@@ -182,8 +183,8 @@ mod gate {
                         senior_ovr_a_share: 0.0,
                         club_senior_ovr_s_share: s,
                         club_senior_ovr_a_share: a,
-                        senior_ceiling_s_share: s,
-                        senior_ceiling_a_share: a,
+                        senior_ceiling_s_share: 0.0,
+                        senior_ceiling_a_share: 0.0,
                         youth_share: 0.3,
                         wonderkid_share: 0.0012,
                     },
@@ -194,7 +195,11 @@ mod gate {
 
     /// The checkpoints that fail when both seeds read `s` and `a`.
     fn failing_seasons(s: f64, a: f64) -> Vec<usize> {
-        let outside = checkpoints_outside_the_band(&[world(s, a), world(s, a)]);
+        failing_seasons_of(&[world(s, a), world(s, a)])
+    }
+
+    fn failing_seasons_of(worlds: &[Vec<(usize, DistributionReport)>]) -> Vec<usize> {
+        let outside = checkpoints_outside_the_band(worlds);
         BANDS
             .iter()
             .map(|band| band.season)
@@ -289,6 +294,21 @@ mod gate {
         let outside = checkpoints_outside_the_band(&[world(0.020, 0.080), world(0.020, 0.082)]);
 
         assert_eq!(outside.len(), 3, "{outside:?}");
+    }
+
+    /// Given worlds inside the band except for 3.0% S at season 15,
+    /// When the band is checked,
+    /// Then season 15 alone fails: each checkpoint is read at its own season.
+    #[test]
+    fn each_checkpoint_reads_its_own_season() {
+        let mut world = world(0.020, 0.100);
+        for (season, report) in &mut world {
+            if *season == 15 {
+                report.club_senior_ovr_s_share = 0.030;
+            }
+        }
+
+        assert_eq!(failing_seasons_of(&[world.clone(), world]), [15]);
     }
 
     /// Given worlds with 1.2% S, over the floor of season 10 only,

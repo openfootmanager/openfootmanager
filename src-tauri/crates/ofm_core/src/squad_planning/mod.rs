@@ -37,7 +37,7 @@ pub(crate) const PLANNING_TARGET_SENIORS: usize = 18;
 /// club actually has.
 pub(crate) fn apply_ai_squad_planning(game: &mut Game, weekday_num: u32) {
     let clubs = crate::ai_tactics::ai_clubs_reviewing_on(game, weekday_num);
-    plan_squads(game, clubs);
+    plan_squads(game, clubs, "squads/weekly-planning-order");
 }
 
 /// Every AI club plans its squad at once, whatever its review day: what clubs
@@ -45,11 +45,13 @@ pub(crate) fn apply_ai_squad_planning(game: &mut Game, weekday_num: u32) {
 /// club overnight and a week is too long to wait.
 pub(crate) fn plan_every_ai_squad(game: &mut Game) {
     let clubs = crate::ai_tactics::ai_clubs(game);
-    plan_squads(game, clubs);
+    plan_squads(game, clubs, "squads/season-end-planning-order");
 }
 
-fn plan_squads(game: &mut Game, clubs: Vec<String>) {
-    let clubs = crate::ai_tactics::in_turn(game, clubs, "squads/planning-order");
+/// Both plannings can fall on one date, so each has its own `stream`: from one stream the club that
+/// came first in one would come first in the other too.
+fn plan_squads(game: &mut Game, clubs: Vec<String>, stream: &str) {
+    let clubs = crate::ai_tactics::in_turn(game, clubs, stream);
     let current_date = game.clock.current_date.date_naive();
     // Where each club's players are, found once. A signing changes one club's list and is
     // recounted where it happens; nothing else here moves a player between clubs.
@@ -127,9 +129,9 @@ fn seniors_in(game: &Game, club: &[usize], group: Option<&domain::player::Positi
 #[cfg(test)]
 mod tests {
     use super::test_fixtures::{
-        assert_each_club_signs_him_some_day, assert_list_order_changes_no_signing,
-        assert_replaying_repeats_the_signings, contract_end, free_agent, player, review_day, today,
-        two_clubs_with_keepers, world,
+        DAILY, WEEKLY, assert_each_club_signs_him_some_day, assert_list_order_changes_no_signing,
+        assert_replaying_repeats_the_signings, contract_end, free_agent, player, review_day,
+        signings_on_20_days, today, two_clubs_with_keepers, world,
     };
     use super::*;
     use crate::clock::GameClock;
@@ -488,32 +490,68 @@ mod tests {
         );
     }
 
-    fn plan_on_review_day(game: &mut Game) {
-        apply_ai_squad_planning(game, review_day());
+    /// Plans for the clubs whose review day the game's date is, as the daily loop does.
+    fn plan_todays_clubs(game: &mut Game) {
+        let weekday = game.clock.today().weekday_from_monday();
+        apply_ai_squad_planning(game, weekday);
+    }
+
+    /// Two clubs one keeper below their margin and one free keeper, on the clubs' review day.
+    fn two_clubs_on_their_review_day() -> Game {
+        let mut game = two_clubs_with_keepers(2);
+        while game.clock.today().weekday_from_monday() != review_day() {
+            game.clock.advance_days(1);
+        }
+        game
+    }
+
+    /// Given two clubs that review their squads on the day a season ends
+    /// When the weekly planning and the season's end each plan for them on twenty such days
+    /// Then the two are drawn apart: the same club does not come first in both every time
+    #[test]
+    fn weekly_planning_and_the_seasons_end_draw_their_own_turns() {
+        let game = two_clubs_on_their_review_day();
+
+        assert_ne!(
+            signings_on_20_days(&game, WEEKLY, plan_todays_clubs),
+            signings_on_20_days(&game, WEEKLY, plan_every_ai_squad)
+        );
     }
 
     /// Given two clubs one keeper below their margin and one free keeper, listed one way and the other
-    /// When the clubs' review day is planned on each of twenty days
+    /// When the clubs plan on each of twenty review days
     /// Then the same club gets him
     #[test]
     fn moving_a_club_in_the_list_changes_no_signing_in_weekly_planning() {
-        assert_list_order_changes_no_signing(&two_clubs_with_keepers(2), plan_on_review_day);
+        assert_list_order_changes_no_signing(
+            &two_clubs_on_their_review_day(),
+            WEEKLY,
+            plan_todays_clubs,
+        );
     }
 
     /// Given two clubs one keeper below their margin and one free keeper, in one save
-    /// When the clubs' review day is planned twice on each of twenty days
+    /// When the clubs plan twice on each of twenty review days
     /// Then the same club gets him both times
     #[test]
     fn replaying_a_day_repeats_the_signings_in_weekly_planning() {
-        assert_replaying_repeats_the_signings(&two_clubs_with_keepers(2), plan_on_review_day);
+        assert_replaying_repeats_the_signings(
+            &two_clubs_on_their_review_day(),
+            WEEKLY,
+            plan_todays_clubs,
+        );
     }
 
     /// Given two clubs one keeper below their margin and one free keeper
-    /// When the clubs' review day is planned on each of twenty days
+    /// When the clubs plan on each of twenty review days
     /// Then each club comes first, and gets him, at least once
     #[test]
     fn each_club_gets_the_first_turn_some_day_in_weekly_planning() {
-        assert_each_club_signs_him_some_day(&two_clubs_with_keepers(2), plan_on_review_day);
+        assert_each_club_signs_him_some_day(
+            &two_clubs_on_their_review_day(),
+            WEEKLY,
+            plan_todays_clubs,
+        );
     }
 
     /// Given two clubs one keeper below their margin and one free keeper, listed one way and the other
@@ -521,7 +559,11 @@ mod tests {
     /// Then the same club gets him
     #[test]
     fn moving_a_club_in_the_list_changes_no_signing_at_the_seasons_end() {
-        assert_list_order_changes_no_signing(&two_clubs_with_keepers(2), plan_every_ai_squad);
+        assert_list_order_changes_no_signing(
+            &two_clubs_with_keepers(2),
+            DAILY,
+            plan_every_ai_squad,
+        );
     }
 
     /// Given two clubs one keeper below their margin and one free keeper, in one save
@@ -529,7 +571,11 @@ mod tests {
     /// Then the same club gets him both times
     #[test]
     fn replaying_a_day_repeats_the_signings_at_the_seasons_end() {
-        assert_replaying_repeats_the_signings(&two_clubs_with_keepers(2), plan_every_ai_squad);
+        assert_replaying_repeats_the_signings(
+            &two_clubs_with_keepers(2),
+            DAILY,
+            plan_every_ai_squad,
+        );
     }
 
     /// Given two clubs one keeper below their margin and one free keeper
@@ -537,7 +583,7 @@ mod tests {
     /// Then each club comes first, and gets him, at least once
     #[test]
     fn each_club_gets_the_first_turn_some_day_at_the_seasons_end() {
-        assert_each_club_signs_him_some_day(&two_clubs_with_keepers(2), plan_every_ai_squad);
+        assert_each_club_signs_him_some_day(&two_clubs_with_keepers(2), DAILY, plan_every_ai_squad);
     }
 
     /// Given an AI club with a 21-year-old academy player, the oldest the academy takes

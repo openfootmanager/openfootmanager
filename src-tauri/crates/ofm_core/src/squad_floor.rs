@@ -529,17 +529,19 @@ fn can_field_a_side(seniors: [usize; 4]) -> bool {
 /// repaired today.
 fn clubs_below_the_floor(game: &Game) -> Vec<(String, Vec<(Shortage, usize)>)> {
     let registered = registered_by_club(game);
-    let shortfall =
-        |team_id: &str| shortfall_of(registered.get(team_id).copied().unwrap_or_default());
-    let short: Vec<&str> = game
+    let mut shortfalls: HashMap<&str, Vec<(Shortage, usize)>> = game
         .teams
         .iter()
-        .map(|team| team.id.as_str())
-        .filter(|team_id| !shortfall(team_id).is_empty())
+        .map(|team| {
+            let seniors = registered.get(team.id.as_str()).copied();
+            (team.id.as_str(), shortfall_of(seniors.unwrap_or_default()))
+        })
+        .filter(|(_, shortfall)| !shortfall.is_empty())
         .collect();
+    let short = shortfalls.keys().copied().collect();
     crate::ai_tactics::in_turn(game, short, "squads/floor-order")
         .into_iter()
-        .map(|team_id| (team_id.to_string(), shortfall(team_id)))
+        .filter_map(|team_id| Some((team_id.to_string(), shortfalls.remove(team_id)?)))
         .collect()
 }
 
@@ -805,7 +807,7 @@ mod tests {
     use super::*;
     use crate::clock::GameClock;
     use crate::squad_planning::test_fixtures::{
-        assert_each_club_signs_him_some_day, assert_list_order_changes_no_signing,
+        DAILY, assert_each_club_signs_him_some_day, assert_list_order_changes_no_signing,
         assert_replaying_repeats_the_signings, two_clubs_with_keepers,
     };
     use chrono::{TimeZone, Utc};
@@ -1628,7 +1630,11 @@ mod tests {
     /// Then the same club gets him
     #[test]
     fn moving_a_club_in_the_list_changes_no_signing_in_the_daily_check() {
-        assert_list_order_changes_no_signing(&two_clubs_with_keepers(1), keep_squads_at_the_floor);
+        assert_list_order_changes_no_signing(
+            &two_clubs_with_keepers(1),
+            DAILY,
+            keep_squads_at_the_floor,
+        );
     }
 
     /// Given two clubs one keeper below the floor and one free keeper, in one save
@@ -1636,7 +1642,11 @@ mod tests {
     /// Then the same club gets him both times
     #[test]
     fn replaying_a_day_repeats_the_signings_in_the_daily_check() {
-        assert_replaying_repeats_the_signings(&two_clubs_with_keepers(1), keep_squads_at_the_floor);
+        assert_replaying_repeats_the_signings(
+            &two_clubs_with_keepers(1),
+            DAILY,
+            keep_squads_at_the_floor,
+        );
     }
 
     /// Given two clubs one keeper below the floor and one free keeper
@@ -1644,7 +1654,11 @@ mod tests {
     /// Then each club comes first, and gets him, at least once
     #[test]
     fn each_club_gets_the_first_turn_some_day_in_the_daily_check() {
-        assert_each_club_signs_him_some_day(&two_clubs_with_keepers(1), keep_squads_at_the_floor);
+        assert_each_club_signs_him_some_day(
+            &two_clubs_with_keepers(1),
+            DAILY,
+            keep_squads_at_the_floor,
+        );
     }
 
     /// Given two clubs one keeper below the floor and one free keeper, listed one way and the other
@@ -1652,7 +1666,7 @@ mod tests {
     /// Then the same club gets him
     #[test]
     fn moving_a_club_in_the_list_changes_no_signing_on_load() {
-        assert_list_order_changes_no_signing(&two_clubs_with_keepers(1), load_the_save);
+        assert_list_order_changes_no_signing(&two_clubs_with_keepers(1), DAILY, load_the_save);
     }
 
     /// Given two clubs one keeper below the floor and one free keeper, in one save
@@ -1660,7 +1674,7 @@ mod tests {
     /// Then the same club gets him both times
     #[test]
     fn replaying_a_day_repeats_the_signings_on_load() {
-        assert_replaying_repeats_the_signings(&two_clubs_with_keepers(1), load_the_save);
+        assert_replaying_repeats_the_signings(&two_clubs_with_keepers(1), DAILY, load_the_save);
     }
 
     /// Given two clubs one keeper below the floor and one free keeper
@@ -1668,7 +1682,7 @@ mod tests {
     /// Then each club comes first, and gets him, at least once
     #[test]
     fn each_club_gets_the_first_turn_some_day_on_load() {
-        assert_each_club_signs_him_some_day(&two_clubs_with_keepers(1), load_the_save);
+        assert_each_club_signs_him_some_day(&two_clubs_with_keepers(1), DAILY, load_the_save);
     }
 
     // --- The warning follows the shortfall (#787) ----------------------------------
