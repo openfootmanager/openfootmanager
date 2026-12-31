@@ -305,7 +305,7 @@ fn yesterday(today: NaiveDate) -> Option<NaiveDate> {
 
 /// National-team football, which the club match engine never simulates — the same test
 /// `turn::competition_indices_due_today` applies when it decides what a day's club sweep may touch.
-fn is_national_team_competition(competition: &League) -> bool {
+pub(crate) fn is_national_team_competition(competition: &League) -> bool {
     competition.kind == CompetitionType::InternationalNation
 }
 

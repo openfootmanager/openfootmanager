@@ -17,6 +17,7 @@ use rand::Rng;
 use focus_attributes::focus_gains;
 pub use focus_attributes::{TrainingFocusAttributes, training_focus_attributes};
 pub use injuries::roll_training_injuries;
+pub(crate) use injuries::roll_training_injuries_in;
 pub(crate) use reserves::TrainingSquads;
 
 /// Which clubs a day at the training ground is for, and what a session may give a player.

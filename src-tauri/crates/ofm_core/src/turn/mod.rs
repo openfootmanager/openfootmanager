@@ -4,6 +4,7 @@ mod cup_round_summary;
 mod forfeit;
 mod match_injuries;
 pub(crate) mod matchday_lookups;
+pub mod missed_days;
 mod news;
 mod post_match;
 mod round_summary;
@@ -80,6 +81,18 @@ fn competition_indices_due_today(game: &Game, today: &str) -> Vec<usize> {
         vec![0]
     } else {
         Vec::new()
+    }
+}
+
+/// Plays every club match scheduled `today`.
+fn play_club_matches_due<F>(game: &mut Game, today: &str, on_capture: &mut F)
+where
+    F: FnMut(StatsState),
+{
+    let due = competition_indices_due_today(game, today);
+    if !due.is_empty() {
+        info!("[turn] {}: matchday in {} competition(s)", today, due.len());
+        play_competitions_due(game, &due, today, on_capture);
     }
 }
 
@@ -260,11 +273,7 @@ where
         crate::national_team::settle_for_replay(game, day);
     }
     calendar_sweep::prepare_calendar(game, today, &shown_fixtures);
-    let due = competition_indices_due_today(game, today);
-    if !due.is_empty() {
-        info!("[turn] {}: matchday in {} competition(s)", today, due.len());
-        play_competitions_due(game, &due, today, on_capture);
-    }
+    play_club_matches_due(game, today, on_capture);
 
     // National-team football: window friendlies and every national tournament.
     // Both self-filter by date, so they are no-ops on other days.
