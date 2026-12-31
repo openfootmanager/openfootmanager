@@ -9,7 +9,6 @@ import { useCareerActions } from "../components/dashboard/useCareerActions";
 import { useActiveCareer } from "../components/dashboard/useActiveCareer";
 import type { MatchModeType } from "../hooks/useAdvanceTime";
 import { useGameStore } from "../store/gameStore";
-import type { PlayerSelectionOptions } from "../store/gameStore";
 import { Spinner } from "../components/ui";
 import DashboardHeader, {
   type DashboardMatchModeMeta,
@@ -21,16 +20,13 @@ import DashboardWorkspaceContent from "../components/dashboard/DashboardWorkspac
 import { useRetiredPlayer } from "../components/playerProfile/useRetiredPlayer";
 import {
   createDashboardProfileNavigationState,
-  goBackDashboardProfile,
+  dashboardTitle,
   hasDashboardProfileHistory,
-  navigateDashboardProfiles,
-  openDashboardSearchPlayer,
-  openDashboardSearchTeam,
-  openProfileTitle,
-  selectDashboardPlayer,
-  selectDashboardTeam,
-  type DashboardNavigateContext,
 } from "../components/dashboard/dashboardProfileNavigation";
+import {
+  useClubTabRedirect,
+  useDashboardNavigation,
+} from "../components/dashboard/useDashboardNavigation";
 import { createDashboardTabContentModel } from "../components/dashboard/dashboardTabContentModel";
 import { useSquadListState } from "../components/squad/SquadRosterView.state";
 import { useDashboardPageVisits } from "../components/dashboard/useDashboardPageVisits";
@@ -55,39 +51,6 @@ import { useClubLeagueStanding } from "../components/teamProfile/useClubLeagueSt
 import { useSettingsStore } from "../store/settingsStore";
 import { useDashboardFinance } from "../components/dashboard/useDashboardFinance";
 import { isSeasonComplete } from "../lib/seasonContext";
-
-const CLUB_TABS = new Set([
-  "Squad",
-  "Tactics",
-  "Training",
-  "Staff",
-  "Scouting",
-  "Youth",
-  "Finances",
-  "Transfers",
-]);
-
-const TAB_TRANSLATION_KEYS: Record<string, string> = {
-  Home: "dashboard.home",
-  Inbox: "dashboard.inbox",
-  Manager: "dashboard.manager",
-  Squad: "dashboard.squad",
-  Tactics: "dashboard.tactics",
-  Training: "dashboard.training",
-  Staff: "dashboard.staff",
-  Finances: "dashboard.finances",
-  Transfers: "dashboard.transfers",
-  TransferCentre: "transfers.centre",
-  Players: "dashboard.players",
-  Managers: "dashboard.managers",
-  HallOfFame: "dashboard.hallOfFame",
-  Teams: "dashboard.teams",
-  Tournaments: "dashboard.tournaments",
-  Schedule: "dashboard.schedule",
-  News: "dashboard.news",
-  Scouting: "dashboard.scouting",
-  Youth: "dashboard.youthAcademy",
-};
 
 interface DashboardProps {
   /** The tab it opens on. The app always opens on Home; the dev page harness mounts other pages. */
@@ -125,11 +88,6 @@ export default function Dashboard({
     if (!settingsLoaded) loadSettings();
   }, [settingsLoaded, loadSettings]);
   const [saveError, setSaveError] = useState<unknown>(null);
-  // Counts the pages chosen from the sidebar's drawer: the drawer closes, and the page's heading
-  // takes the focus so a keyboard player lands on the page, not back on the sidebar. A count, not a
-  // flag, so choosing the page already open asks again, and nothing is left owed to a later
-  // navigation that didn't come from the drawer.
-  const [drawerChoices, setDrawerChoices] = useState(0);
   const [profileNavigation, setProfileNavigation] = useState(() =>
     createDashboardProfileNavigationState(initialTab, initialPlayerId ?? null),
   );
@@ -177,12 +135,7 @@ export default function Dashboard({
     profileNavigation.activeTab,
   );
 
-  // Reset to Home tab if current tab is a club tab and manager is unemployed
-  useEffect(() => {
-    if (isUnemployed && profileNavigation.activeTab && CLUB_TABS.has(profileNavigation.activeTab)) {
-      setProfileNavigation((s) => navigateDashboardProfiles(s, "Home"));
-    }
-  }, [isUnemployed, profileNavigation.activeTab]);
+  useClubTabRedirect(isUnemployed, profileNavigation.activeTab, setProfileNavigation);
 
   // The backend decides this, because it is the same answer
   // `advance_to_next_season` enforces before it will roll the season over.
@@ -247,40 +200,7 @@ export default function Dashboard({
 
   const currentModeMeta = MODE_META[matchMode];
 
-  function handleNavClick(tab: string, options?: { fromDrawer: boolean }): void {
-    if (options?.fromDrawer) setDrawerChoices((count) => count + 1);
-    setProfileNavigation((currentState) => navigateDashboardProfiles(currentState, tab));
-  }
-
-  // After the render that shows the chosen page, so its heading is the one focused.
-  useEffect(() => {
-    if (drawerChoices === 0) return;
-    document.querySelector<HTMLElement>("[data-page-title]")?.focus();
-  }, [drawerChoices]);
-
-  function handleNavigate(tab: string, context?: DashboardNavigateContext): void {
-    setProfileNavigation((currentState) => navigateDashboardProfiles(currentState, tab, context));
-  }
-
-  function handleBack(): void {
-    setProfileNavigation((currentState) => goBackDashboardProfile(currentState));
-  }
-
-  function selectPlayer(id: string, options?: PlayerSelectionOptions): void {
-    setProfileNavigation((currentState) => selectDashboardPlayer(currentState, id, options));
-  }
-
-  function selectTeam(id: string): void {
-    setProfileNavigation((currentState) => selectDashboardTeam(currentState, id));
-  }
-
-  function handleSelectSearchPlayer(playerId: string): void {
-    setProfileNavigation((currentState) => openDashboardSearchPlayer(currentState, playerId));
-  }
-
-  function handleSelectSearchTeam(teamId: string): void {
-    setProfileNavigation((currentState) => openDashboardSearchTeam(currentState, teamId));
-  }
+  const navigation = useDashboardNavigation(setProfileNavigation);
 
   function handleToggleContinueMenu(): void {
     setShowContinueMenu(!showContinueMenu);
@@ -347,12 +267,7 @@ export default function Dashboard({
     ),
   ];
   const hasProfileHistory = hasDashboardProfileHistory(profileNavigation);
-  const activeTabLabel = TAB_TRANSLATION_KEYS[profileNavigation.activeTab]
-    ? t(TAB_TRANSLATION_KEYS[profileNavigation.activeTab])
-    : profileNavigation.activeTab;
-  const headerTitle =
-    openProfileTitle(profileNavigation, gameState, retiredPlayer) ??
-    (profileNavigation.selectedPlayerId !== null ? t("common.player") : activeTabLabel);
+  const headerTitle = dashboardTitle(profileNavigation, gameState, retiredPlayer, t);
   const dashboardTabContentModel = createDashboardTabContentModel({
     activeTab: profileNavigation.activeTab,
     gameState,
@@ -366,10 +281,8 @@ export default function Dashboard({
     squadListFilters: squadList.filters,
     initialMessageId: profileNavigation.initialMessageId,
     handlers: {
-      onSelectPlayer: selectPlayer,
-      onSelectTeam: selectTeam,
+      ...navigation.links,
       onGameUpdate: setGameState,
-      onNavigate: handleNavigate,
       onSquadListSortChange: squadList.setSort,
       onSquadListFiltersChange: squadList.setFilters,
       onSeasonTransitionChange: changeSeasonTransition,
@@ -383,7 +296,7 @@ export default function Dashboard({
         width={settings.sidebar_width}
         behaviour={settings.sidebar_behaviour}
         collapsed={settings.sidebar_collapsed}
-        onNavClick={handleNavClick}
+        onNavClick={navigation.onNavClick}
         onToggleCollapse={() => {
           void updateSettings({ sidebar_collapsed: !settings.sidebar_collapsed });
         }}
@@ -403,7 +316,7 @@ export default function Dashboard({
         isAdvancing={isAdvancing}
         handleConfirmMatch={handleConfirmMatch}
         {...careerActions.confirmations}
-        handleNavigate={handleNavigate}
+        handleNavigate={navigation.links.onNavigate}
         matchMode={matchMode}
         setBlockerModal={setBlockerModal}
         setShowMatchConfirm={setShowMatchConfirm}
@@ -451,11 +364,9 @@ export default function Dashboard({
           matchMode={matchMode}
           modeMeta={MODE_META}
           players={gameState.players}
-          onBack={handleBack}
+          {...navigation.header}
           onContinue={handleContinue}
           onSelectMatchMode={handleSelectMatchMode}
-          onSelectSearchPlayer={handleSelectSearchPlayer}
-          onSelectSearchTeam={handleSelectSearchTeam}
           onSkipToMatchDay={handleSkipToMatchDay}
           onToggleContinueMenu={handleToggleContinueMenu}
           seasonComplete={seasonComplete}
@@ -470,9 +381,7 @@ export default function Dashboard({
           profileNavigation={profileNavigation}
           retiredPlayer={retiredPlayer}
           dashboardTabContentModel={dashboardTabContentModel}
-          onNavigate={handleNavigate}
-          onSelectPlayer={selectPlayer}
-          onSelectTeam={selectTeam}
+          {...navigation.links}
           onGameUpdate={setGameState}
           isUnemployed={isUnemployed ?? false}
         />
