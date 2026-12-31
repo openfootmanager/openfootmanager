@@ -680,6 +680,29 @@ fn a_career_after_a_fee_transfer_between_two_ai_clubs_loads_back_unchanged() {
     );
 }
 
+/// Given one career played through its first two months twice, each time from the same start,
+/// When each is saved and loaded back,
+/// Then the two saves hold the same players' match rows in the same order.
+#[test]
+fn a_career_played_twice_saves_its_match_rows_in_the_same_order() {
+    let (start, stats) = career();
+    let saved_rows = || {
+        let (mut game, mut stats) = (start.clone(), stats.clone());
+        for _ in 0..60 {
+            turn::process_day_with_capture(&mut game, &mut |day| stats.append(day));
+        }
+        saved_and_loaded(&game, &stats).1.player_matches
+    };
+
+    let first = saved_rows();
+    assert!(
+        first.len() > 1_000,
+        "two months hold matches: {} rows",
+        first.len()
+    );
+    assert_eq!(first, saved_rows());
+}
+
 /// The harness's loop for one season: a day at a time until the season is complete, then the
 /// rollover.
 fn play_a_season(game: &mut Game, stats: &mut StatsState, season: usize) {

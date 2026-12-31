@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { FixtureCompetition } from "../store/types";
+import type { CompactMatchReportData, FixtureCompetition } from "../store/types";
 
 export interface ScheduleQuery {
   competition_id: string;
@@ -47,4 +47,21 @@ export interface ScheduleSlice {
 
 export function fetchSchedule(query: ScheduleQuery): Promise<ScheduleSlice> {
   return invoke<ScheduleSlice>("get_schedule", { query });
+}
+
+/**
+ * One match's statistics and events. The game in the store holds the reports of the user's own
+ * matches only, so a screen that shows another match asks for its report here. Null when the match
+ * has none. `careerToken` names the career the screen shows: refused once another has replaced it.
+ */
+export async function fetchMatchReport(
+  careerToken: number,
+  competitionId: string,
+  fixtureId: string,
+): Promise<CompactMatchReportData | null> {
+  return invoke<CompactMatchReportData | null>("get_match_report", {
+    careerToken,
+    competitionId,
+    fixtureId,
+  });
 }

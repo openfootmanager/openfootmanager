@@ -118,7 +118,7 @@ export function ClearSavesSetting({
               onClick={() => {
                 if (!busy) setStep({ kind: confirming ? "idle" : "confirm" });
               }}
-              className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 font-heading text-body font-bold uppercase tracking-label hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page aria-disabled:opacity-50 ${confirming ? "bg-sunken text-fg" : "bg-danger-tint text-danger"}`}
+              className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 font-heading text-body font-bold uppercase tracking-label hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page aria-disabled:opacity-50 ${confirming ? "bg-sunken text-fg" : "bg-danger-tint text-danger"}`}
             >
               {!confirming && <Trash2 aria-hidden="true" className="h-4 w-4" />}
               {confirming ? t("common.cancel") : t("settings.clear")}

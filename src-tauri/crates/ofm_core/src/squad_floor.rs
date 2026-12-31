@@ -832,6 +832,7 @@ pub(crate) fn bring_in_one(game: &mut Game, team: &Team, group: &Position) -> Op
     }
 
     let current_date = game.clock.current_date.date_naive();
+    let is_users_club = game.manager.team_id.as_deref() == Some(team.id.as_str());
     // A club past its cap is refused every free agent in the pool: its bill and who stays are
     // found once, and again only if a signing that failed may have changed them.
     let mut facts = crate::contract_wage_policy::ClubWageFacts::of(game, &team.id);
@@ -840,7 +841,13 @@ pub(crate) fn bring_in_one(game: &mut Game, team: &Team, group: &Position) -> Op
         if !facts.verdict(team, &game.players[index], wage).permits() {
             continue;
         }
-        let years = crate::contracts::expected_contract_years(&game.players[index], current_date);
+        let Some(years) = crate::contracts::squad_signing_years(
+            &game.players[index],
+            current_date,
+            is_users_club,
+        ) else {
+            continue;
+        };
         match crate::contracts::sign_free_agent(game, index, team, wage, years, current_date) {
             Ok(()) => return Some(BroughtIn::Signed(game.players[index].id.clone())),
             Err(error) => {

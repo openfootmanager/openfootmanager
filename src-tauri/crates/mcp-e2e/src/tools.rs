@@ -154,6 +154,11 @@ pub const CATALOG: &[CatalogEntry] = &[
     ("info_game_state", &[], &[]),
     ("info_game_summary", &[], &[]),
     ("info_match_preview", &[], &[]),
+    (
+        "info_match_report",
+        &[("competition_id", "string"), ("fixture_id", "string")],
+        &["competition_id", "fixture_id"],
+    ),
     ("info_news", &[], &[]),
     (
         "info_player_match_history",
@@ -653,6 +658,20 @@ impl Client {
 
     pub fn info_game_state(&self) -> Reply<info::GameState> {
         self.call("info_game_state", object([]))
+    }
+
+    pub fn info_match_report(
+        &self,
+        competition_id: &str,
+        fixture_id: &str,
+    ) -> Reply<info::MatchReport> {
+        self.call(
+            "info_match_report",
+            object([
+                ("competition_id", Some(json!(competition_id))),
+                ("fixture_id", Some(json!(fixture_id))),
+            ]),
+        )
     }
 
     /// Only a sandbox app started with `--dev-full-state` (every harness launch) has this tool.
