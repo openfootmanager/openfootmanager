@@ -255,8 +255,9 @@ A `value` is the price the career opens with, not one that stays. The game updat
 market value at each season's end, on 1 January and on 1 July, from his rating and his age. A value
 you wrote keeps its proportion: a player you priced at twenty times what the game would is always
 priced at twenty times what the game would, so he costs more as he improves and less as he ages. A
-`value` of `0` stays `0`. What a player asks to be paid is worked out from his rating and age, never
-from his `value`.
+`value` of `0` stays `0`. What a player asks to be paid is worked out from his rating and age, not
+from his `value`. If you leave out his `wage`, though, his opening wage is sized from the `value`, and
+he never asks for less than 75% of the wage he is on when he renews.
 
 ### Identity fields
 
