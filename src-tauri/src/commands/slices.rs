@@ -9,8 +9,8 @@ use ofm_core::familiarity_projection::{familiarity_projection, FamiliarityProjec
 use ofm_core::manager_standing::{users_standing, ManagerStanding};
 use ofm_core::player_career::{player_career, PlayerCareer};
 use ofm_core::player_knowledge::{
-    players_knowledge, potential_opinion, visible_wage, youth_prospect_opinions, PlayerKnowledge,
-    VisibleWage,
+    players_knowledge, potential_opinion, visible_wage, youth_prospect_opinions,
+    youth_prospect_values, PlayerKnowledge, VisibleValue, VisibleWage,
 };
 use ofm_core::position_ratings::{position_ratings, PositionRatings};
 use ofm_core::potential_opinion::PotentialOpinion;
@@ -405,6 +405,25 @@ fn get_youth_prospect_opinions_internal(
 ) -> Result<HashMap<String, PotentialOpinion>, String> {
     state
         .get_game(|game| youth_prospect_opinions(game, message_id))
+        .ok_or_else(|| NO_ACTIVE_GAME.to_string())
+}
+
+/// The value of each prospect in one youth scouting report as the club may see it, by prospect id,
+/// for the report's screen. Empty for an id that names no such report.
+#[tauri::command]
+pub async fn get_youth_prospect_values(
+    state: State<'_, Arc<StateManager>>,
+    message_id: String,
+) -> Result<HashMap<String, VisibleValue>, String> {
+    get_youth_prospect_values_internal(&state, &message_id)
+}
+
+fn get_youth_prospect_values_internal(
+    state: &StateManager,
+    message_id: &str,
+) -> Result<HashMap<String, VisibleValue>, String> {
+    state
+        .get_game(|game| youth_prospect_values(game, message_id))
         .ok_or_else(|| NO_ACTIVE_GAME.to_string())
 }
 
@@ -981,13 +1000,8 @@ mod tests {
         assert_eq!(wage_of("nobody"), serde_json::Value::Null);
     }
 
-    /// Given a youth report giving Ann Scout's opinion (76-84, on 1 Sep) of one of its two
-    ///       prospects, and an id that names no message
-    /// When the youth prospect opinions adapter reads each
-    /// Then the report's comes keyed by the judged prospect, in the profile's opinion shape; the
-    ///      other prospect and the unknown id give nothing
-    #[test]
-    fn the_youth_prospect_opinions_adapter_sends_each_opinion_by_prospect() {
+    /// A youth report from Ann Scout on two prospects worth 2,380,517, her opinion given of one.
+    fn game_with_a_youth_report() -> ofm_core::game::Game {
         use chrono::TimeZone;
         use domain::manager::Manager;
         use domain::message::{MessageContext, ProspectOpinion};
@@ -1011,6 +1025,7 @@ mod tests {
                 attrs.clone(),
             );
             player.potential = 80;
+            player.market_value = 2_380_517;
             player
         };
         let mut game = ofm_core::game::Game::new(
@@ -1049,8 +1064,18 @@ mod tests {
                 ..MessageContext::default()
             }),
         );
+        game
+    }
+
+    /// Given a youth report giving Ann Scout's opinion (76-84, on 1 Sep) of one of its two
+    ///       prospects, and an id that names no message
+    /// When the youth prospect opinions adapter reads each
+    /// Then the report's comes keyed by the judged prospect, in the profile's opinion shape; the
+    ///      other prospect and the unknown id give nothing
+    #[test]
+    fn the_youth_prospect_opinions_adapter_sends_each_opinion_by_prospect() {
         let state = StateManager::new();
-        state.set_game(game);
+        state.set_game(game_with_a_youth_report());
 
         let opinions = serde_json::to_value(
             get_youth_prospect_opinions_internal(&state, "youth-scout-1").unwrap(),
@@ -1076,6 +1101,29 @@ mod tests {
             })
         );
         assert!(get_youth_prospect_opinions_internal(&state, "nothing")
+            .unwrap()
+            .is_empty());
+    }
+
+    /// Given a youth report on two prospects worth 2,380,517, and an id that names no message
+    /// When the youth prospect values adapter reads each
+    /// Then each prospect's value is the range it falls in, and the unknown id gives nothing
+    #[test]
+    fn the_youth_prospect_values_adapter_sends_each_range_by_prospect() {
+        let state = StateManager::new();
+        state.set_game(game_with_a_youth_report());
+
+        let values = serde_json::to_value(
+            get_youth_prospect_values_internal(&state, "youth-scout-1").unwrap(),
+        )
+        .unwrap();
+
+        let range = serde_json::json!({ "from": 2_000_000, "to": 3_000_000 });
+        assert_eq!(
+            values,
+            serde_json::json!({ "judged": range, "unjudged": range })
+        );
+        assert!(get_youth_prospect_values_internal(&state, "nothing")
             .unwrap()
             .is_empty());
     }

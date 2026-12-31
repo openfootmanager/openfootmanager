@@ -12,6 +12,7 @@ import { Badge, Button } from "../ui";
 import InboxDelegatedRenewalReport from "./InboxDelegatedRenewalReport";
 import InboxYouthProspectCard from "./InboxYouthProspectCard";
 import { useYouthProspectOpinions } from "../../hooks/useYouthProspectOpinions";
+import { useYouthProspectValues } from "../../hooks/useYouthProspectValues";
 import {
   getActionButtonClassName,
   getCategoryColor,
@@ -72,10 +73,9 @@ export default function InboxMessageDetailPane({
 
   const currentClubName = currentTeamName ?? "";
   const hasYouthProspects = Boolean(selectedMessage?.context?.youth_prospects?.length);
-  const prospectOpinions = useYouthProspectOpinions(
-    hasYouthProspects && selectedMessage ? selectedMessage.id : null,
-    knowledgeRevision,
-  );
+  const youthReportId = hasYouthProspects && selectedMessage ? selectedMessage.id : null;
+  const prospectOpinions = useYouthProspectOpinions(youthReportId, knowledgeRevision);
+  const prospectValues = useYouthProspectValues(youthReportId, knowledgeRevision);
   const linkedPlayerId = selectedMessage?.context?.player_id ?? null;
 
   const handleOptionClick = (messageId: string, actionId: string, optionId: string) => {
@@ -237,6 +237,7 @@ export default function InboxMessageDetailPane({
                       key={prospect.id}
                       prospect={prospect}
                       opinion={prospectOpinions[prospect.id] ?? null}
+                      value={prospectValues[prospect.id] ?? null}
                       action={selectedMessage.actions.find(
                         (candidate) => candidate.id === `prospect:${prospect.id}`,
                       )}

@@ -581,6 +581,21 @@ pub fn youth_prospect_opinions(game: &Game, message_id: &str) -> HashMap<String,
         .collect()
 }
 
+/// The value of each prospect in the youth scouting report `message_id`, by prospect id, as the club
+/// may see it: a range until he joins, because the report never tells his rating. Empty for a
+/// message that is not a youth report.
+pub fn youth_prospect_values(game: &Game, message_id: &str) -> HashMap<String, VisibleValue> {
+    let view = KnowledgeView::of(game);
+    game.messages
+        .iter()
+        .find(|message| message.id == message_id)
+        .and_then(|message| message.context.youth_prospects.as_ref())
+        .into_iter()
+        .flatten()
+        .map(|prospect| (prospect.id.clone(), view.of_player(prospect).value))
+        .collect()
+}
+
 /// The opinion a scout's `report` on `player` gives.
 fn report_opinion(
     game: &Game,
@@ -1248,6 +1263,55 @@ mod tests {
         };
 
         assert_eq!((exact.middle(), range.middle()), (6_500, 6_750));
+    }
+
+    /// A youth report naming `prospects`, in a world where the manager runs his club.
+    fn world_with_a_youth_report(prospects: Vec<Player>) -> Game {
+        let mut game = world(Some(MY_CLUB), vec![]);
+        let mut report = domain::message::InboxMessage::new(
+            "youth-scout-1".to_string(),
+            String::new(),
+            String::new(),
+            "Ann Scout".to_string(),
+            "2026-09-01".to_string(),
+        );
+        report.context.youth_prospects = Some(prospects);
+        game.messages.push(report);
+        game
+    }
+
+    /// Given a youth report on a prospect worth 2,380,517 who has no club
+    /// When the values of its prospects are asked
+    /// Then his is the range 2,000,000 to 3,000,000: the report never tells his rating
+    #[test]
+    fn a_youth_report_values_its_prospects_as_ranges() {
+        let mut prospect = player("prospect", None);
+        prospect.market_value = 2_380_517;
+        let game = world_with_a_youth_report(vec![prospect]);
+
+        let values = youth_prospect_values(&game, "youth-scout-1");
+
+        assert_eq!(
+            values["prospect"],
+            VisibleValue {
+                from: 2_000_000,
+                to: Some(3_000_000)
+            }
+        );
+    }
+
+    /// Given a youth report on a prospect worth 2,380,517 who has since joined the club's academy
+    /// When the values of its prospects are asked
+    /// Then his is exact: he is the club's own player
+    #[test]
+    fn a_prospect_who_joined_the_club_has_an_exact_value() {
+        let mut prospect = player("prospect", Some(MY_CLUB));
+        prospect.market_value = 2_380_517;
+        let game = world_with_a_youth_report(vec![prospect]);
+
+        let values = youth_prospect_values(&game, "youth-scout-1");
+
+        assert_eq!(values["prospect"], VisibleValue::exact(2_380_517));
     }
 
     /// Given a player in another division whom a scout reported on

@@ -1,10 +1,11 @@
 import type { TFunction } from "i18next";
 import type { JSX } from "react";
 
-import { calcAge, formatDateFull, formatVal, formatWeeklyWage } from "../../lib/helpers";
+import { calcAge, formatDateFull, formatMarketValue, formatWeeklyWage } from "../../lib/helpers";
 import { countryName } from "../../lib/countries";
 import { visibleTraits } from "../../lib/playerKnowledge";
 import { naturalPositionOf } from "../../lib/positions";
+import type { VisibleValue } from "../../services/scoutingService";
 import type { GamePlayerData, MessageData } from "../../store/gameStore";
 import type { PotentialOpinion } from "../../store/generated/PotentialOpinion";
 import PlayerPositionBadge from "../PlayerPositionBadge";
@@ -20,6 +21,11 @@ interface InboxYouthProspectCardProps {
    * gave none. His rating and true potential are never shown: the club has only seen a report.
    */
   opinion: PotentialOpinion | null;
+  /**
+   * His value as the club may see it (`get_youth_prospect_values`), null until the backend answers.
+   * The one his record carries is exact and would tell the rating this card never shows.
+   */
+  value: VisibleValue | null;
   /** The report's choice about this prospect (sign, shortlist, discard), if it is still open. */
   action: MessageData["actions"][number] | undefined;
   messageId: string;
@@ -36,6 +42,7 @@ interface InboxYouthProspectCardProps {
 export default function InboxYouthProspectCard({
   prospect,
   opinion,
+  value,
   action,
   messageId,
   currentTeamId,
@@ -108,9 +115,11 @@ export default function InboxYouthProspectCard({
                   {formatDateFull(prospect.contract_end, language)}
                 </Badge>
               ) : null}
-              <Badge variant="neutral" size="sm">
-                {t("finances.marketValue")}: {formatVal(prospect.market_value ?? 0)}
-              </Badge>
+              {value ? (
+                <Badge variant="neutral" size="sm">
+                  {t("finances.marketValue")}: {formatMarketValue(value.from, value.to)}
+                </Badge>
+              ) : null}
             </div>
           </div>
         </div>

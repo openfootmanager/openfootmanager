@@ -50,6 +50,22 @@ export async function getYouthProspectOpinions(
   return invoke<Record<string, PotentialOpinion>>("get_youth_prospect_opinions", { messageId });
 }
 
+/**
+ * A market value as the club may see it (`ofm_core::player_knowledge::VisibleValue`): the figure, or
+ * a range with its top in `to`.
+ */
+export interface VisibleValue {
+  from: number;
+  to: number | null;
+}
+
+/** The value of each prospect in a youth scouting report as the club may see it, by prospect id. */
+export async function getYouthProspectValues(
+  messageId: string,
+): Promise<Record<string, VisibleValue>> {
+  return invoke<Record<string, VisibleValue>>("get_youth_prospect_values", { messageId });
+}
+
 export async function getScoutedReport(playerId: string): Promise<ScoutedPlayerView | null> {
   return invoke<ScoutedPlayerView | null>("get_scouted_report", { playerId });
 }
