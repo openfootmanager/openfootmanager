@@ -43,7 +43,11 @@ fn world(world_seed: u64, game_seed: u64) -> Game {
         "England".to_string(),
     );
     let mut game = Game::new(
-        GameClock::new(start_date_for_year(default_opening_year() as i32).unwrap()),
+        GameClock::new(
+            start_date_for_year(default_opening_year() as i32)
+                .unwrap()
+                .into(),
+        ),
         manager,
         data.teams,
         data.players,
@@ -269,7 +273,7 @@ fn the_opening_seasons_international_friendlies_follow_the_seed() {
         "England".to_string(),
     );
     let unfounded = Game::new(
-        GameClock::new(start_date_for_year(2027).unwrap()),
+        GameClock::new(start_date_for_year(2027).unwrap().into()),
         manager,
         data.teams,
         data.players,

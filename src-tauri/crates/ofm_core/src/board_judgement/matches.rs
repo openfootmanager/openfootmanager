@@ -338,7 +338,7 @@ mod tests {
             "Test League",
             2026,
             &["a".to_string(), "b".to_string()],
-            start,
+            start.into(),
         ));
         game
     }

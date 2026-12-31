@@ -39,7 +39,7 @@ pub fn club_season_anchors(game: &Game) -> HashMap<String, DateTime<Utc>> {
     game.teams
         .iter()
         .filter_map(|team| {
-            team_season_anchor(game, &team.id).map(|anchor| (team.id.clone(), anchor))
+            team_season_anchor(game, &team.id).map(|anchor| (team.id.clone(), anchor.into()))
         })
         .collect()
 }

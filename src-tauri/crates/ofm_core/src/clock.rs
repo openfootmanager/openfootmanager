@@ -29,8 +29,8 @@ impl GameClock {
         self.current_date = self.now().add_days(days).into();
     }
 
-    pub fn get_date(&self) -> DateTime<Utc> {
-        self.current_date
+    pub fn get_date(&self) -> Moment {
+        self.now()
     }
 }
 
@@ -46,7 +46,8 @@ mod tests {
         clock.advance_days(-1);
         assert_eq!(clock.today(), Day::from_ymd(1969, 12, 31).unwrap());
         assert_eq!(clock.now().to_rfc3339_z(), "1969-12-31T00:15:00.123Z");
-        assert_eq!(clock.now(), Moment::from(clock.get_date()));
+        assert_eq!(clock.now(), Moment::from(clock.current_date));
+        assert_eq!(clock.get_date(), clock.now());
     }
 
     /// Given a shift beyond the calendar or duration range, when applied, then the clock still panics.

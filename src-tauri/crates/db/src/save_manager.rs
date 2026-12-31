@@ -1533,7 +1533,7 @@ mod tests {
                 }))
                 .unwrap();
                 let mut table =
-                    generator::build_explicit_competition(&definition, 2033, start).unwrap();
+                    generator::build_explicit_competition(&definition, 2033, start.into()).unwrap();
                 if !stored_calendar {
                     table.calendar = None;
                 }
@@ -1564,7 +1564,7 @@ mod tests {
                 assert_eq!(serde_json::to_value(&half.fixtures).unwrap(), matches);
                 assert_eq!(serde_json::to_value(&half.standings).unwrap(), standings);
                 assert_eq!(ofm_core::schedule::league_table_legs(half), 2);
-                let next = Utc.with_ymd_and_hms(2034, 2, 1, 0, 0, 0).unwrap();
+                let next = domain::date::Day::from_ymd(2034, 2, 1).unwrap();
                 ofm_core::schedule::regenerate_league_for_season(half, 2034, next);
                 assert_eq!(half.fixtures.len(), 2);
             }
@@ -6430,7 +6430,7 @@ mod tests {
         let kickoff = Utc.with_ymd_and_hms(2030, 6, 10, 0, 0, 0).unwrap();
         ofm_core::world_cup::schedule_world_cup(
             &mut game,
-            kickoff,
+            kickoff.into(),
             &ofm_core::world_cup::FORMAT_48,
         );
         game
