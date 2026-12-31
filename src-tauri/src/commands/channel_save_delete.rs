@@ -320,6 +320,28 @@ mod tests {
         copy_back_and_check_play_time(&machine, &id);
     }
 
+    /// Given a hot journal left by an older build, when the career is copied
+    /// back, then the nightly progress loads and the original journal is kept.
+    #[test]
+    fn copying_beside_an_old_hot_journal_preserves_its_bytes_and_the_nightly_progress() {
+        let machine = Machine::new();
+        let id = played_on_in_the_nightly(&machine);
+        let mut saves = machine.saves(ReleaseChannel::Stable);
+        let file = saves.save_db_path(&id).unwrap();
+        let journal = interrupt_save(&file);
+        let rollback = std::fs::read(&journal).unwrap();
+        saves.delete_save(&id).unwrap();
+        std::fs::write(&journal, &rollback).unwrap();
+
+        copy_back_and_check_play_time(&machine, &id);
+
+        assert!(!journal.exists());
+        assert_eq!(
+            std::fs::read(file.with_extension("db-journal.leftover")).unwrap(),
+            rollback
+        );
+    }
+
     fn listed_ids(manager: &mut SaveManager) -> Vec<String> {
         manager
             .load_saves()

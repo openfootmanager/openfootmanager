@@ -112,7 +112,7 @@ fn is_whole_save(path: &Path, checksum: &str) -> bool {
 
 /// A file itself, not a link to one: what a link points to is no part of the folder it is in.
 fn is_regular_file(path: &Path) -> bool {
-    std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_file())
+    matches!(crate::save_copy::regular_file_present(path), Ok(true))
 }
 
 /// A save with tables and no write under way: no hot rollback journal and no write-ahead log

@@ -467,7 +467,7 @@ fn remove_orphaned_sidecars(database: &Path) {
         let path = crate::save_copy::sidecar(database, suffix);
         // A full save in another window can bring the database back between
         // removals. Check the database last, just before each removal.
-        if fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.is_file())
+        if matches!(crate::save_copy::regular_file_present(&path), Ok(true))
             && crate::save_copy::is_absent(database)
             && let Err(error) = fs::remove_file(&path)
         {
