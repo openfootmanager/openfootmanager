@@ -173,7 +173,9 @@ fn close(game: &mut Game, closing: &HashSet<String>) {
     competitions::start_next_editions(game, closing, after_the_break);
     let shown = competitions::left_running(game, closing);
     let blackout = crate::national_team::international_blackout_around(game, game.clock.today());
-    crate::world::foundations::place_club_calendar(game, &blackout, &shown);
+    // Today's matches have already run. A full four-week preseason could start today.
+    crate::schedule::append_preseason_friendlies(&mut game.competitions, today.add_days(1));
+    crate::world::foundations::settle_club_calendar(game, &blackout, &shown);
     game.sync_legacy_league();
     world_year::pass_on_to_the_anniversary(game, closing);
     // The day's own check of the squads has already run.
@@ -686,6 +688,38 @@ mod tests {
         }
     }
 
+    /// Given a late finish with room for only four weeks off, when the day
+    /// closes after all its matches, then the first friendly is still ahead.
+    #[test]
+    fn a_short_break_does_not_leave_a_friendly_on_the_finished_day() {
+        let mut game = england_after_a_rollover_abroad();
+        let clubs = ["a", "b", "c", "d", "e", "f"].map(str::to_string);
+        let today = march(14);
+        let mut league = crate::schedule::generate_league(
+            "League",
+            2027,
+            &clubs,
+            today.add_days(-63).midnight(),
+        );
+        league.country_id = Some("ENG".into());
+        league.season_start_month = 1;
+        league.season_start_day = 28;
+        let id = league.id.clone();
+        game.competitions.remove(1);
+        game.competitions[0] = league;
+        end_the_day(&mut game, today);
+
+        let renewed = table(&game, &id);
+        assert_eq!(league_days(renewed).min().unwrap(), today.add_days(28));
+        assert!(
+            renewed
+                .fixtures
+                .iter()
+                .any(|f| f.competition == domain::league::FixtureCompetition::Friendly)
+        );
+        assert!(renewed.fixtures.iter().all(|f| f.date > today.to_iso()));
+    }
+
     /// Given a manager sacked in England, when the last match there ends,
     /// then England still waits for the end-of-season screen.
     #[test]
@@ -811,6 +845,11 @@ mod tests {
     #[test]
     fn a_held_division_is_archived_only_when_its_country_closes() {
         let mut game = england_after_a_rollover_abroad();
+        let mut manager = game.manager.clone();
+        manager.id = "other-manager".into();
+        manager.hire("a".into());
+        let index = game.managers.len();
+        game.managers.push(manager);
         end_the_day(&mut game, march(7));
         competitions::regenerate_competitions_for_new_season(
             &mut game,
@@ -818,8 +857,10 @@ mod tests {
             march(7).add_days(28).midnight(),
         );
         assert!(game.edition_archive.is_empty());
+        assert_eq!(game.managers[index].career_stats.matches_managed, 0);
         end_the_day(&mut game, march(14));
         assert_eq!(game.edition_archive.len(), 2);
+        assert_eq!(game.managers[index].career_stats.matches_managed, 6);
     }
 
     /// Given a later domestic final, when the leagues end and then the final is played,
