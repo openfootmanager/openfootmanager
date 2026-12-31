@@ -3,6 +3,74 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { Checkbox } from "./Checkbox";
 
 describe("Checkbox", () => {
+  /** Given an empty box, when colours are forced, then only the border marks the box. */
+  it("leaves the unchecked box unfilled in contrast themes", () => {
+    render(<Checkbox checked={false} onChange={vi.fn()} aria-label="Select all" />);
+    const box = screen.getByRole("checkbox", { name: "Select all" }).nextElementSibling;
+    expect(box).toHaveClass(
+      "forced-colors:forced-color-adjust-none",
+      "forced-colors:border-[ButtonText]!",
+      "forced-colors:bg-[ButtonFace]!",
+    );
+    expect(box).toBeEmptyDOMElement();
+  });
+
+  /** Given a checked box, when colours are forced, then the tick uses the highlight's text colour. */
+  it("draws the tick in HighlightText on Highlight", () => {
+    render(<Checkbox checked onChange={vi.fn()} aria-label="Select all" />);
+    const box = screen.getByRole("checkbox", { name: "Select all" }).nextElementSibling;
+    expect(box).toHaveClass("forced-colors:bg-[Highlight]!");
+    expect(box?.querySelector("svg")).toHaveClass(
+      "lucide-check",
+      "forced-colors:text-[HighlightText]",
+    );
+  });
+
+  /** Given a partly checked box, when colours are forced, then the dash contrasts with its fill. */
+  it("draws the dash in ButtonFace on ButtonText", () => {
+    render(<Checkbox checked={false} indeterminate onChange={vi.fn()} aria-label="Select all" />);
+    const box = screen.getByRole("checkbox", { name: "Select all" }).nextElementSibling;
+    expect(box).toHaveClass("forced-colors:bg-[ButtonText]!");
+    expect(box?.querySelector("svg")).toHaveClass(
+      "lucide-minus",
+      "forced-colors:text-[ButtonFace]",
+    );
+  });
+
+  /** Given a hidden input, when it receives focus, then the visible box gets the outline. */
+  it("keeps the contrast theme focus outline on the visible box", () => {
+    render(<Checkbox checked onChange={vi.fn()} aria-label="Select all" />);
+    const box = screen.getByRole("checkbox", { name: "Select all" }).nextElementSibling;
+    expect(box).toHaveClass(
+      "peer-focus:outline-hidden",
+      "forced-colors:peer-focus:outline-[ButtonText]",
+    );
+  });
+
+  /** Given a disabled box, when colours are forced, then the border and any mark use GrayText. */
+  it.each([
+    { state: "unchecked", checked: false, indeterminate: false },
+    { state: "checked", checked: true, indeterminate: false },
+    { state: "partly checked", checked: false, indeterminate: true },
+  ])("uses GrayText for a disabled $state box", ({ checked, indeterminate }) => {
+    render(
+      <Checkbox
+        checked={checked}
+        indeterminate={indeterminate}
+        disabled
+        onChange={vi.fn()}
+        aria-label="Select all"
+      />,
+    );
+    const box = screen.getByRole("checkbox", { name: "Select all" }).nextElementSibling;
+    expect(box).toHaveClass("forced-colors:border-[GrayText]!", "forced-colors:bg-[ButtonFace]!");
+    if (checked || indeterminate) {
+      expect(box?.querySelector("svg")).toHaveClass("forced-colors:text-[GrayText]");
+    } else {
+      expect(box).toBeEmptyDOMElement();
+    }
+  });
+
   it("renders unchecked with no checkmark icon", () => {
     render(<Checkbox checked={false} onChange={vi.fn()} aria-label="Select item" />);
 
