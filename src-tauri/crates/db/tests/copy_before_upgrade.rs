@@ -776,7 +776,7 @@ fn a_career_listed_from_another_file_since_has_unknown_copies() {
     }
 }
 
-/// Given a career that cannot be taken off the list
+/// Given a career whose file cannot be removed
 /// When the player deletes it
 /// Then the delete fails and the copy stays.
 #[test]
@@ -784,7 +784,8 @@ fn a_failed_delete_keeps_the_copies() {
     let saves = Saves::new();
     let mut manager = saves.manager();
     manager.load_game(SAVE_ID).expect("it loads");
-    fs::write(saves.dir.path().join("save_index.json"), "{").unwrap();
+    fs::remove_file(saves.career()).unwrap();
+    fs::create_dir(saves.career()).unwrap();
 
     assert!(manager.delete_save(SAVE_ID).is_err());
 
