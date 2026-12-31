@@ -13,7 +13,7 @@
 //! reads them: it recomputes the expected points from the Club OVRs with the constants it fits
 //! (`scripts/board_fit.py`).
 //!
-//! Argentina is left out: its split season is not at its end at England's rollover.
+//! Argentina is left out because its two tables follow a different calendar from England's.
 
 use std::collections::{HashMap, HashSet};
 

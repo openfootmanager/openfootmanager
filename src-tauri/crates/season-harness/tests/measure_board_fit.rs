@@ -4,7 +4,7 @@
 //! Portugal it prints: a `BOARD_FIT_MATCH` row per league match and a `BOARD_FIT_EDITION` row per
 //! club and closed league edition (see [`season_harness::board_fit`] for the fields and meaning).
 //!
-//! Argentina is left out: its split season is not at its end at England's rollover.
+//! Argentina is left out because its two tables follow a different calendar from England's.
 //!
 //! * `BOARD_FIT_SEEDS`: an inclusive range, `21-32` by default (the fitting seeds of the design;
 //!   33 to 40 validate, 41 to 50 are kept for the final confirmation).
