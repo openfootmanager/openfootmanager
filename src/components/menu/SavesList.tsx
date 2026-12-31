@@ -36,6 +36,10 @@ interface SavesListProps {
   onClose: () => void;
 }
 
+/** Only while a row can be clicked: in the dark theme it is also the colour of a progress bar's track. */
+const ROW_HOVER =
+  "hover:bg-primary-50 dark:hover:bg-navy-600 hover:border-primary-400 dark:hover:border-primary-500";
+
 export default function SavesList({
   saves,
   unreadFiles = [],
@@ -98,7 +102,7 @@ export default function SavesList({
           saves.map((save) => (
             <div
               key={save.id}
-              className="group relative flex flex-col gap-2 w-full p-4 bg-white dark:bg-navy-700 hover:bg-primary-50 dark:hover:bg-navy-600 text-left rounded-xl transition-all duration-200 border border-gray-200 dark:border-navy-600 hover:border-primary-400 dark:hover:border-primary-500 shadow-sm"
+              className={`group relative flex flex-col gap-2 w-full p-4 bg-white dark:bg-navy-700 text-left rounded-xl transition-all duration-200 border border-gray-200 dark:border-navy-600 shadow-sm ${loadingSaveId ? "" : ROW_HOVER}`}
             >
               {confirmDeleteId === save.id ? (
                 <DeleteQuestion
