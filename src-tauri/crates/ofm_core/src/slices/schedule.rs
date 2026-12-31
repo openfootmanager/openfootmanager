@@ -71,15 +71,11 @@ pub fn query_match_report(
     competition_id: &str,
     fixture_id: &str,
 ) -> Result<Option<CompactMatchReport>, String> {
-    let competition = game
-        .competition_by_id(competition_id)
-        // A career from before `competitions` holds its one league in the mirror.
-        .or(game
-            .league
-            .as_ref()
-            .filter(|league| league.id == competition_id))
-        .ok_or("be.error.competitionNotFound")?;
-    let fixture = competition
+    let fixture = game
+        .competitions_in_play()
+        .iter()
+        .find(|competition| competition.id == competition_id)
+        .ok_or("be.error.competitionNotFound")?
         .fixtures
         .iter()
         .find(|fixture| fixture.id == fixture_id)
@@ -797,5 +793,25 @@ mod tests {
         game.league = game.competitions.pop();
 
         assert_eq!(query_match_report(&game, "league-1", "f1"), Ok(None));
+    }
+
+    /// Given a career whose list of competitions holds only a cup, and a legacy mirror that holds
+    ///       another league
+    /// When the report of a match in that league is asked for
+    /// Then the league is unknown: the mirror answers only for a career with no list
+    #[test]
+    fn the_mirror_answers_no_report_beside_a_list_of_competitions() {
+        let mut game = make_game(vec![], "2026-08-15", "user-team");
+        let mut mirrored = game.competitions[0].clone();
+        let mut played = make_completed_fixture("f1", 1, "2026-08-15", "a", "b", 2, 1);
+        played.result.as_mut().unwrap().report = Some(CompactMatchReport::default());
+        mirrored.fixtures = vec![played];
+        game.league = Some(mirrored);
+        game.competitions[0].id = "cup".to_string();
+
+        assert_eq!(
+            query_match_report(&game, "league-1", "f1"),
+            Err("be.error.competitionNotFound".to_string())
+        );
     }
 }
