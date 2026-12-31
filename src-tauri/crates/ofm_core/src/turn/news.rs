@@ -173,24 +173,16 @@ fn unbeaten_run_length(form: &[String]) -> u32 {
     streak
 }
 
-/// The division's leading scorer and his goals in it: the most among the players of its clubs, ties
-/// to the name. The digest speaks for one division, so it counts that division's own matches, as
-/// the season's awards do: a striker who arrives in January brings no goals with him, and a cup
-/// run adds none.
+/// The division's leading scorer and his goals in it, ties to the name. The digest speaks for one
+/// division, so it counts that division's own matches, as the season's awards do: a striker who
+/// arrives in January brings no goals with him, one who leaves is still its top scorer until
+/// somebody passes him, and a cup run adds none.
 fn division_top_scorer<'a>(
     game: &'a Game,
     league: &League,
 ) -> Option<(&'a domain::player::Player, u32)> {
     game.players
         .iter()
-        .filter(|player| {
-            player.team_id.as_deref().is_some_and(|team_id| {
-                league
-                    .standings
-                    .iter()
-                    .any(|entry| entry.team_id == team_id)
-            })
-        })
         .filter_map(|player| Some((player, player.division_stats(&league.id)?.goals)))
         .filter(|(_, goals)| *goals > 0)
         .max_by(|(a, a_goals), (b, b_goals)| {
@@ -2280,6 +2272,33 @@ mod tests {
         generate_weekly_digest_news(&mut game, "2025-08-11");
 
         assert_eq!(digest_scorer(&game), (Some("Home Striker"), Some("6")));
+    }
+
+    /// Given a striker who scored 10 in the division and then moved to a club abroad, and one still
+    ///       in it who has 6
+    /// When the weekly digest is written
+    /// Then it names and links the one who left, with his 10: the goals are the division's wherever
+    ///      he plays now
+    #[test]
+    fn a_scorer_who_left_the_division_still_leads_it() {
+        let mut game = make_game("2025-08-11", FixtureStatus::Completed);
+        set_current_date(&mut game, 2025, 8, 11);
+        game.players = vec![
+            with_goals(
+                make_player("p-gone", "Sold Striker", "team-elsewhere"),
+                12,
+                10,
+            ),
+            with_goals(make_player("p-home", "Home Striker", "team2"), 6, 6),
+        ];
+
+        generate_weekly_digest_news(&mut game, "2025-08-11");
+
+        assert_eq!(digest_scorer(&game), (Some("Sold Striker"), Some("10")));
+        assert_eq!(
+            weekly_digest(&game).unwrap().player_ids,
+            vec!["p-gone".to_string()]
+        );
     }
 
     /// Given a career that follows another league than the one the digest would speak for, whose
