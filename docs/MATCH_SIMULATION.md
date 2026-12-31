@@ -409,8 +409,9 @@ The `ofm_core/turn/` bridge is the only place the conversion is allowed to live 
    eight saved starters are still available; every other club goes through
    `ai_select_starting_xi()`, a reputation-driven policy that rotates for freshness. A club
    with too few fit players to fill the formation makes the shortfall up from its injured
-   list rather than fielding a short side. A club with nobody at all forfeits 3-0
-   (`turn/forfeit.rs`): the engine is never given an empty side. When it is the player's own
+   list rather than fielding a short side. A club with nobody at all forfeits 3-0,
+   and the match goes down as 0-0 when neither has anyone (`turn/forfeit.rs`): the engine is
+   never given an empty side. When it is the player's own
    match, no live session opens and `matchday::finish_forfeited_matchday_with_capture()`
    finishes the day instead. The builder also maps
    positions, play styles, roles, the nine tactical dials, and all 19 attributes + traits.
