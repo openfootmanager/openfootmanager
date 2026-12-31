@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { contrastRatio } from "./lib/colorContrast";
+import { contrastRatio, relativeLuminance } from "./lib/colorContrast";
 import { kitWashScale } from "./lib/kitStyle";
 
 import { gameState } from "./dev/pageHarness/fixture.generated";
@@ -409,34 +409,25 @@ describe("design tokens", () => {
     }
   });
 
-  /**
-   * Given on-brand text and the fills it is allowed on,
-   * when white text sits on primary-700 (every primary button) or on chrome (the sidebar, match band),
-   * then it reaches 4.5:1. The -solid colours carry no text, so they are not on this list.
-   */
-  it.each(["--color-primary-700", "--color-chrome"])(
-    "keeps on-brand text readable on %s",
-    (fill) => {
-      const ratio = contrast(
-        parseColour(tokenIn("light", "--color-on-brand")),
-        parseColour(tokenIn("light", fill)),
-      );
-      expect(ratio).toBeGreaterThanOrEqual(4.5);
-    },
-  );
-
-  /**
-   * Given a control that is on or chosen (a switch, a checked box, a strong segmented option, a
-   * count badge), drawn in selected-fill with on-brand text or a check mark on it,
-   * when it is rendered in any mode,
-   * then the text reaches 4.5:1 on the fill.
-   */
-  it.each(MODES)("keeps on-brand text readable on the selected fill in %s", (mode) => {
-    const ratio = contrast(
-      rendered(mode, "--color-on-brand"),
-      rendered(mode, "--color-selected-fill"),
+  describe.each(MODES)("on-brand text in %s", (mode) => {
+    /** Given an action, selection or chrome, when the theme changes, then the label reaches 4.5 to 1. */
+    it.each(["primary-700", "primary-800", "selected-fill", "chrome"])(
+      "keeps text readable on %s",
+      (fill) => {
+        const background = rendered(mode, `--color-${fill}`);
+        const text = over(parseColour(tokenIn(mode, "--color-on-brand")), background);
+        expect(contrast(text, background)).toBeGreaterThanOrEqual(4.5);
+      },
     );
-    expect(ratio).toBeGreaterThanOrEqual(4.5);
+
+    /** Given a green action, when hovered, then the fill gets darker. */
+    it("darkens the primary action on hover", () => {
+      const luminance = (fill: string) => {
+        const [r, g, b] = rendered(mode, fill);
+        return relativeLuminance({ r, g, b });
+      };
+      expect(luminance("--color-primary-800")).toBeLessThan(luminance("--color-primary-700"));
+    });
   });
 
   /**

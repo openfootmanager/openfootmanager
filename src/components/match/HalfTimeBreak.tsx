@@ -96,7 +96,7 @@ export default function HalfTimeBreak({
             <button
               type="button"
               onClick={onResume}
-              className="flex items-center gap-2 px-6 py-2.5 bg-gradient-to-r from-primary-500 to-primary-600 hover:from-primary-600 hover:to-primary-700 rounded-xl font-heading font-bold uppercase tracking-wider text-sm text-white shadow-lg shadow-primary-500/20 transition-all hover:scale-[1.02] active:scale-[0.98]"
+              className="flex items-center gap-2 px-6 py-2.5 bg-primary-700 hover:bg-primary-800 rounded-xl font-heading font-bold uppercase tracking-wider text-sm text-on-brand shadow-lg shadow-primary-700/20 transition-all hover:scale-[1.02] active:scale-[0.98]"
             >
               <Play className="w-4 h-4" />
               {t("match.resumeMatch")}

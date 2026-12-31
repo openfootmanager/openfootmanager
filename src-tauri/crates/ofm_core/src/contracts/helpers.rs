@@ -140,8 +140,26 @@ pub(crate) fn expected_contract_years(player: &Player, current_date: NaiveDate) 
     1
 }
 
+/// A computer club must count a free agent it signs to fill a gap. In late
+/// December the first June can already be inside its renewal horizon.
+/// The user's club has no such review, even after an emergency signing.
+pub(crate) fn squad_signing_years(
+    player: &Player,
+    current_date: NaiveDate,
+    is_users_club: bool,
+) -> Option<u32> {
+    let expected = expected_contract_years(player, current_date);
+    if is_users_club {
+        return Some(expected);
+    }
+    (expected..=MAX_CONTRACT_YEARS).find(|&years| {
+        contract_end_after(current_date, years)
+            .is_some_and(|end| (end - current_date).num_days() > RENEWAL_HORIZON_DAYS)
+    })
+}
+
 /// Renewals honour the player's preferred length without offering an end that
-/// fails to extend the existing deal. New signings keep the age-only model.
+/// fails to extend the existing deal.
 pub(crate) fn expected_renewal_years(player: &Player, current_date: NaiveDate) -> Option<u32> {
     minimum_renewal_years(current_date, player.contract_end())
         .map(|minimum| expected_contract_years(player, current_date).max(minimum))

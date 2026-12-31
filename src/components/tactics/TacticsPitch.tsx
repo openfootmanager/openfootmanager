@@ -98,7 +98,7 @@ function getRoleMarkers(
     markers.push({
       key: "penalty_taker",
       shortLabel: "PK",
-      toneClassName: "border-primary-500 bg-primary-500 text-white",
+      toneClassName: "border-selected-fill bg-selected-fill text-on-brand",
     });
   }
 
@@ -106,7 +106,7 @@ function getRoleMarkers(
     markers.push({
       key: "free_kick_taker",
       shortLabel: "FK",
-      toneClassName: "border-success-600 bg-success-600 text-white",
+      toneClassName: "border-selected-fill bg-selected-fill text-on-brand",
     });
   }
 

@@ -45,15 +45,40 @@ fn expected_for_fixture_settled_by(
         return None;
     }
     let (home, away) = (fixture.home_team_id.as_str(), fixture.away_team_id.as_str());
-    let home_ovr = club_ovr_among(game, home, home_squad, Availability::Today)?;
-    let away_ovr = club_ovr_among(game, away, away_squad, Availability::Today)?;
-    let (home_points, away_points) = match_expected_points(home_ovr, away_ovr, settlement);
+    let (home_points, away_points) =
+        points_between(game, (home, home_squad), (away, away_squad), settlement)?;
     Some(ExpectedPoints {
         home: home_points,
         away: away_points,
         home_stint: stint_in_charge(game, home, &fixture.date),
         away_stint: stint_in_charge(game, away, &fixture.date),
     })
+}
+
+/// The points the home and the away club are each expected to take from a match between them, as
+/// they can line up now. `None` when either cannot field eleven.
+fn points_between(
+    game: &Game,
+    (home, home_squad): (&str, &[&Player]),
+    (away, away_squad): (&str, &[&Player]),
+    settlement: Settlement,
+) -> Option<(f64, f64)> {
+    let home_ovr = club_ovr_among(game, home, home_squad, Availability::Today)?;
+    let away_ovr = club_ovr_among(game, away, away_squad, Availability::Today)?;
+    Some(match_expected_points(home_ovr, away_ovr, settlement))
+}
+
+/// How many more points the home club is expected to take than the away club from a match the
+/// engine played, for a match with no expectation frozen at kick-off: a cup tie or a friendly. No
+/// board judges those, but the players still know who the favourite was. Zero when either side
+/// cannot field eleven.
+pub(crate) fn expected_home_lead(
+    game: &Game,
+    home: (&str, &[&Player]),
+    away: (&str, &[&Player]),
+) -> f64 {
+    points_between(game, home, away, Settlement::MatchEngine)
+        .map_or(0.0, |(home_points, away_points)| home_points - away_points)
 }
 
 /// What each side of every league fixture in `fixtures` is expected to take at kick-off, keyed by

@@ -55,9 +55,9 @@ export default function ManagerProfileList({
                 </span>
               </div>
               <div
-                className={`w-4 h-4 rounded-full bg-primary-500 flex items-center justify-center shrink-0 ${isSelected ? "visible" : "invisible"}`}
+                className={`w-4 h-4 rounded-full bg-selected-fill flex items-center justify-center shrink-0 ${isSelected ? "visible" : "invisible"}`}
               >
-                <div className="w-1.5 h-1.5 rounded-full bg-white" />
+                <div className="w-1.5 h-1.5 rounded-full bg-on-brand" />
               </div>
             </button>
 
