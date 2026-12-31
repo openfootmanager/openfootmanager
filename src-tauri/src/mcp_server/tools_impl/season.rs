@@ -490,8 +490,40 @@ mod tests {
         assert_eq!(asked.games, screens.expectation.games);
         assert_eq!(asked.expected_wins, screens.expectation.expected_wins);
         assert_eq!(asked.wage_budget_percent, screens.wage_budget_percent);
+        // A rival in the agent's own division: it knows the squad.
+        assert!(asked.ovr_rank.is_some());
         assert!(listed.to_string().contains(&format!("would ask: {asked}.")));
         assert_eq!(opening("no-league").board_preview, None);
+    }
+
+    /// Given an agent out of work, who knows no squad, and a job open at a club with a mandate
+    /// When the agent lists the jobs
+    /// Then the job says what its board would ask and not how its squad ranks, in the text neither
+    #[test]
+    fn a_job_listed_to_an_agent_out_of_work_does_not_rank_the_squad() {
+        use crate::commands::board_preview::tests::career_with_a_vacant_club;
+        let (mut game, vacant) = career_with_a_vacant_club();
+        let own = game.manager.team_id.clone();
+        game.manager.fire("2031-07-01");
+        for team in &mut game.teams {
+            if Some(&team.id) == own.as_ref() {
+                team.manager_id = None;
+            }
+        }
+        let state = StateManager::new();
+        state.set_game(game);
+
+        let listed = available_jobs_for_state(&state).expect("a game is loaded");
+
+        let asked = listed
+            .jobs
+            .iter()
+            .find(|job| job.team_id == vacant)
+            .and_then(|job| job.board_preview.as_ref())
+            .expect("its board would set a target");
+        assert!(asked.points_floor > 0);
+        assert_eq!(asked.ovr_rank, None);
+        assert!(!listed.to_string().contains("Club OVR rank"));
     }
 
     /// Given an award won by a player at no club (no team name stored)

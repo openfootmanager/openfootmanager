@@ -12,7 +12,8 @@ use ofm_core::state::StateManager;
 const NO_ACTIVE_GAME: &str = "be.error.noActiveGameSession";
 
 /// What the board of `team_id` would ask if the user took the job there today, by accepting its
-/// offer or by applying; `None` when the job cannot be taken or its board would set no mandate.
+/// offer or by applying; `None` when the job cannot be taken or its board would set no mandate. It
+/// gives no reasons for a club whose squad the user does not know.
 #[tauri::command]
 pub async fn get_job_board_preview(
     state: State<'_, Arc<StateManager>>,

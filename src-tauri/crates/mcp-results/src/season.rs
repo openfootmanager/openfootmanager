@@ -148,7 +148,8 @@ pub struct BoardPreview {
     pub expected_wins: u32,
     /// The share of the wage budget wages must stay within, in percent: asked apart from the target.
     pub wage_budget_percent: Option<u32>,
-    /// The club's Club OVR rank in the edition, 1 the strongest, when the board forecast it.
+    /// The club's Club OVR rank in the edition, 1 the strongest; `None` when you do not know its
+    /// squad, or the board made no forecast.
     pub ovr_rank: Option<u32>,
 }
 

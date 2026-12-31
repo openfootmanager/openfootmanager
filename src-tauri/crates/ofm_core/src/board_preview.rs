@@ -9,6 +9,11 @@
 //! cost the game nothing: each one is made from the game's seed, the day and what it is for
 //! (`seed`), never from a generator that a draw moves on.
 //!
+//! A job's preview says what is asked but not why, when the manager does not know the club's squad:
+//! the reasons begin with how the squad rates, which only its own club and its division know
+//! (`player_knowledge`). A career's start keeps them, since the club-choice screen rates every squad
+//! (`slices::team_selection`).
+//!
 //! One thing is left out at a career's start: the matches the career missed are counted as played,
 //! without the match engine and without a score, since playing half a season takes seconds. The
 //! board asks the same either way: it counts the matches left, and rates the squads by attributes,
@@ -25,6 +30,7 @@ use crate::board_view::{BoardExpectationView, board_expectation};
 use crate::career::begin_career_without_playing;
 use crate::career_stage::{CareerStage, career_stage};
 use crate::game::{Game, ObjectiveType};
+use crate::player_knowledge::KnowledgeView;
 
 /// What the board would ask of the user from the day the club is theirs.
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -38,14 +44,21 @@ pub struct BoardPreview {
 /// What the board of `team_id` would ask if the user took the job there today, by accepting its
 /// offer or by applying. `None` when the job cannot be taken (no such club, one with a manager, the
 /// user's own, or one that made no offer and would turn an application down unread), or its board
-/// would set no mandate.
+/// would set no mandate. It gives no reasons for a club whose squad the manager does not know.
 pub fn job_board_preview(mut copy: Game, team_id: &str) -> Option<BoardPreview> {
     if !crate::job_offers::job_is_open_to_the_manager(&copy, team_id) {
         return None;
     }
+    // Asked before the appointment, which would make the squad the manager's own.
+    let knows_the_squad = KnowledgeView::of(&copy).knows_squad_at(team_id);
     let today = copy.clock.current_date.format("%Y-%m-%d").to_string();
     crate::job_offers::appoint_manager(&mut copy, team_id, &today).ok()?;
-    asked_of_the_user(&copy)
+    let mut preview = asked_of_the_user(&copy)?;
+    if !knows_the_squad {
+        // All of them: they add up to the points asked, so the others would give the squad's away.
+        preview.expectation.basis = None;
+    }
+    Some(preview)
 }
 
 /// What the board of `team_id` would ask if the user began the career there. `None` once the career
@@ -187,10 +200,57 @@ mod tests {
             .map(|objective| objective.target)
     }
 
-    /// Asserts that `preview` is what the board of `game` asks of the user now in post.
+    /// Asserts that `preview` is what the board of `game` asks of the user now in post, all but its
+    /// reasons: the user did not know the squad before taking the job.
     fn assert_the_board_asks_what_it_showed(preview: &BoardPreview, game: &Game) {
-        assert_eq!(Some(&preview.expectation), board_expectation(game).as_ref());
+        let mut asked = board_expectation(game).expect("the board asks something");
+        asked.basis = None;
+        assert_eq!(preview.expectation, asked);
         assert_eq!(preview.wage_budget_percent, wage_objective(game));
+    }
+
+    /// Given an offer from "b", in a league the user's club does not play in
+    /// When the user reads what its board would ask, then accepts
+    /// Then the preview gave no reasons, and the board gives them once the squad is the user's
+    #[test]
+    fn an_offer_from_an_unknown_squads_club_gives_no_reasons() {
+        let mut game = offered_the_job_at_b();
+
+        let preview = job_board_preview(game.clone(), "b").expect("b's board has a mandate");
+
+        assert_eq!(preview.expectation.basis, None);
+        accept_the_offer(&mut game);
+        let asked = board_expectation(&game).expect("the board asks something");
+        assert!(asked.basis.is_some());
+    }
+
+    /// Given a manager out of work, who knows no squad, with an offer from "b"
+    /// When the user reads what its board would ask
+    /// Then the preview gives no reasons
+    #[test]
+    fn an_offer_to_a_manager_out_of_work_gives_no_reasons() {
+        let mut game = offered_the_job_at_b();
+        game.manager.fire("2026-08-30");
+        game.teams[0].manager_id = None;
+
+        let preview = job_board_preview(game, "b").expect("b's board has a mandate");
+
+        assert_eq!(preview.expectation.basis, None);
+    }
+
+    /// Given a user in charge of "a", with an offer from "b", a rival in its division
+    /// When the user reads what its board would ask, then accepts
+    /// Then the preview gave the reasons too, and the board asks exactly that
+    #[test]
+    fn an_offer_from_a_rival_gives_the_reasons() {
+        let mut game = offered_the_job_at_b();
+        crate::job_offers::appoint_manager(&mut game, "a", "2026-09-01").expect("a has no manager");
+
+        let preview = job_board_preview(game.clone(), "b").expect("b's board has a mandate");
+
+        assert!(preview.expectation.basis.is_some());
+        accept_the_offer(&mut game);
+        assert_eq!(Some(preview.expectation), board_expectation(&game));
     }
 
     /// Given an offer from "b" before its league's first match

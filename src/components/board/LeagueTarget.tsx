@@ -92,7 +92,8 @@ function reasonLines(
 /**
  * Why the board asks for this: a disclosure, closed until the player opens it. The parts add up
  * to the points asked; the margin (the target's points less those) closes the list on the target.
- * Nothing when the board made no forecast.
+ * Nothing when the backend gives none: the board made no forecast, or, before the user takes a job,
+ * they don't know the club's squad.
  */
 export function BoardReasons({ view, words }: { view: BoardExpectationView; words: NumberWords }) {
   const { t } = useTranslation();
