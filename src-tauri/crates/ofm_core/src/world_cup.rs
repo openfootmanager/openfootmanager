@@ -2243,9 +2243,14 @@ mod tests {
         ];
         assert_eq!(groups, expected.map(ranked_nations).to_vec());
         assert_eq!(next, 1_572_227_636);
+    }
 
-        let short_field = ranked_nations("FR ENG ES DE JP KR IR MA BR AR UY CO IT PT");
-        let (groups, next) = draw_in_rank_order(&short_field, 0);
+    /// Given a short last pot that already fitted the limits, when the same field is drawn,
+    /// then both the groups and the next number from the draw stay the same.
+    #[test]
+    fn a_successful_short_pot_keeps_its_groups_and_the_next_random_number() {
+        let field = ranked_nations("FR ENG ES DE JP KR IR MA BR AR UY CO IT PT");
+        let (groups, next) = draw_in_rank_order(&field, 0);
         let expected = ["ENG KR AR PT", "FR IR BR IT", "ES JP UY", "DE MA CO"];
         assert_eq!(groups, expected.map(ranked_nations).to_vec());
         assert_eq!(next, 1_572_227_636);
