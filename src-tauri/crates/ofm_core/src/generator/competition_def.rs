@@ -202,6 +202,16 @@ pub enum SelectorKind {
 }
 
 impl SelectorSpec {
+    // championsOf ranks its source directly, without filtering out other tables.
+    fn effective_exclusions(&self) -> &[String] {
+        match self.kind {
+            SelectorKind::ChampionsOf => &[],
+            SelectorKind::TopByReputation
+            | SelectorKind::AllInCountry
+            | SelectorKind::AllInRegion => &self.exclude_competitions,
+        }
+    }
+
     fn participant_limit(&self) -> usize {
         match self.kind {
             SelectorKind::TopByReputation | SelectorKind::ChampionsOf => {
@@ -494,7 +504,12 @@ fn detect_duplicate_tier_priorities(
         .collect();
 
     if is_patch {
-        sibling_feeders.extend(pending_feeders::awaiting_base(file, &tiers));
+        sibling_feeders.extend(pending_feeders::awaiting_base(
+            file,
+            &tiers,
+            divisions,
+            errors.is_empty(),
+        ));
     }
 
     let mut by_country: BTreeMap<(&str, u32), Vec<(usize, &CompetitionDefinition)>> =
@@ -1226,7 +1241,7 @@ fn resolve_participants(
     };
 
     let excluded: HashSet<String> = selector
-        .exclude_competitions
+        .effective_exclusions()
         .iter()
         .flat_map(|id| resolved.get(id).cloned().unwrap_or_default())
         .collect();
@@ -2074,6 +2089,23 @@ mod tests {
             format_version: 1,
             competitions: vec![south, explicit("top", &["jp-a", "jp-b"]), north],
         }
+    }
+
+    /// Given a patch feeder with both an explicit field and a selector pointing
+    /// to itself, when priorities are checked, then the cycle is reported.
+    #[test]
+    fn a_cyclic_feeder_with_an_explicit_list_returns_its_validation_errors() {
+        let mut file = feeder_definitions(&["tr-c", "tr-d"]);
+        let north = &mut file.competitions[2].participants;
+        north.explicit = Some(vec!["tr-a".into(), "tr-b".into()]);
+        let selector = north.selector.as_mut().unwrap();
+        selector.kind = SelectorKind::ChampionsOf;
+        selector.source_competition = Some("north".into());
+        let field = CompetitionField::of_world(&world());
+        let (errors, _) = definition_findings(&file, &field, ReputationBasis::Stored, true);
+        let reported = codes(&errors);
+        assert!(reported.contains(&"be.error.competitionDef.bothParticipantSources"));
+        assert!(reported.contains(&"be.error.competitionDef.selectorCycle"));
     }
 
     fn separate_targets(other: &[&str]) -> CompetitionDefinitionFile {
