@@ -9,7 +9,8 @@ import { boardHandlers } from "./boardCases";
 import { fixtureHandlers } from "./fixtureAnswers";
 import { createHarnessIpc } from "./harnessIpc";
 import { elementsPastEdge } from "./layoutProbe";
-import type { HarnessBoard, HarnessPage, HarnessProfile } from "./harnessPage";
+import type { HarnessBoard, HarnessOffer, HarnessPage, HarnessProfile } from "./harnessPage";
+import { offerHandlers } from "./offerCases";
 import { PageHarness } from "./PageHarness";
 
 declare global {
@@ -30,12 +31,14 @@ export async function mountPageHarness(
   language: SupportedLanguageCode,
   profile: HarnessProfile = "own",
   board: HarnessBoard = "fixture",
+  offer: HarnessOffer = "beforeSeason",
 ): Promise<ReactDOM.Root> {
   await changeAppLanguage(language);
   const ipc = createHarnessIpc({
     ...fixtureHandlers(options, language, page === "profile" ? profile : null),
     // The board's states are Home's; any other page keeps the generated career's answers.
     ...boardHandlers(page === "home" ? board : "fixture"),
+    ...(page === "inbox" ? offerHandlers(offer) : {}),
   });
   mockWindows("main");
   mockIPC(ipc.handle, { shouldMockEvents: true });

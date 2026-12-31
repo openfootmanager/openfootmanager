@@ -5,6 +5,7 @@ import Dashboard from "../../pages/Dashboard";
 import Settings from "../../pages/Settings";
 import { useGameStore } from "../../store/gameStore";
 import { HARNESS_PAGES, type HarnessPage, type HarnessProfile } from "./harnessPage";
+import { JOB_OFFER } from "./offerCases";
 import { profileCase } from "./profileCases";
 
 /** Shown when the page navigates away, which a failed load does, so a capture can't pass blank. */
@@ -45,6 +46,7 @@ export function PageHarness({
             <Dashboard
               initialTab={HARNESS_PAGES[page]}
               initialPlayerId={page === "profile" ? profileCase(profile).playerId : undefined}
+              initialMessageId={page === "inbox" ? JOB_OFFER.id : undefined}
             />
           }
         />

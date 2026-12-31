@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   HARNESS_PAGES,
   HARNESS_BOARDS,
+  HARNESS_OFFERS,
   HARNESS_PROFILES,
   readHarnessLanguage,
+  readHarnessOffer,
   readHarnessPage,
   readHarnessBoard,
   readHarnessProfile,
@@ -131,5 +133,22 @@ describe("readHarnessBoard", () => {
   it("falls back to the generated career's board", () => {
     expect(readHarnessBoard("?page=home")).toBe("fixture");
     expect(readHarnessBoard("?page=home&board=sacked")).toBe("fixture");
+  });
+});
+
+describe("readHarnessOffer", () => {
+  /** Given ?page=inbox and each job offer it can open on, then that one is read. */
+  it("reads each job offer the inbox can open on", () => {
+    expect(readHarnessPage("?page=inbox&offer=midSeason")).toBe("inbox");
+    expect(HARNESS_OFFERS).toEqual(["beforeSeason", "midSeason", "noTarget"]);
+    for (const offer of HARNESS_OFFERS) {
+      expect(readHarnessOffer(`?page=inbox&offer=${offer}`)).toBe(offer);
+    }
+  });
+
+  /** Given no offer, or one the harness doesn't know, then the one before the season. */
+  it("falls back to the offer before the season", () => {
+    expect(readHarnessOffer("?page=inbox")).toBe("beforeSeason");
+    expect(readHarnessOffer("?page=inbox&offer=expired")).toBe("beforeSeason");
   });
 });

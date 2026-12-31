@@ -151,11 +151,14 @@ interface DashboardProps {
   initialTab?: string;
   /** A player whose profile it opens on; the dev page harness mounts one. */
   initialPlayerId?: string;
+  /** A message the Inbox tab opens on; the dev page harness mounts one. */
+  initialMessageId?: string;
 }
 
 export default function Dashboard({
   initialTab = "Home",
   initialPlayerId,
+  initialMessageId,
 }: DashboardProps): JSX.Element {
   const navigate = useNavigate();
   const { hasActiveGame, gameState, sessionState, setGameState, clearGame, isDirty, markClean } =
@@ -175,7 +178,11 @@ export default function Dashboard({
   // Manual and automatic saves share one alert. The advance effects precede the close listener.
   const [saveError, setSaveError] = useState<unknown>(null);
   const [profileNavigation, setProfileNavigation] = useState(() =>
-    createDashboardProfileNavigationState(initialTab, initialPlayerId ?? null),
+    createDashboardProfileNavigationState(
+      initialTab,
+      initialPlayerId ?? null,
+      initialMessageId ?? null,
+    ),
   );
   // The roster's sort and filters have this one owner, and a different career starts them afresh.
   const squadList = useSquadListState(gameState?.career_token ?? 0);

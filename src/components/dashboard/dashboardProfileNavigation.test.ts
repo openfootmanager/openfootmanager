@@ -23,6 +23,16 @@ describe("dashboardProfileNavigation", () => {
     expect(createDashboardProfileNavigationState("Players").selectedPlayerId).toBeNull();
   });
 
+  /** Given a message to open on, when the state is created, then the inbox opens on that message. */
+  it("can start on a message of the inbox", () => {
+    expect(createDashboardProfileNavigationState("Inbox", null, "offer-1")).toMatchObject({
+      activeTab: "Inbox",
+      selectedPlayerId: null,
+      initialMessageId: "offer-1",
+    });
+    expect(createDashboardProfileNavigationState("Inbox").initialMessageId).toBeNull();
+  });
+
   it("resets to a tab and clears selected profiles and history", () => {
     const state = {
       ...createDashboardProfileNavigationState("Inbox"),

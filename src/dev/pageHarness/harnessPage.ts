@@ -17,6 +17,8 @@ export const HARNESS_PAGES = {
   // A player's profile opens over the Players tab, as it does from a list.
   profile: "Players",
   tactics: "Tactics",
+  // The inbox opens on a job offer (HARNESS_OFFERS).
+  inbox: "Inbox",
 } as const;
 export type HarnessPage = keyof typeof HARNESS_PAGES;
 
@@ -78,6 +80,20 @@ export type HarnessBoard = (typeof HARNESS_BOARDS)[number];
 export function readHarnessBoard(search: string): HarnessBoard {
   const board = new URLSearchParams(search).get("board");
   return HARNESS_BOARDS.find((state) => state === board) ?? "fixture";
+}
+
+/**
+ * The job offers the inbox opens on (#1526), by what the offering club's board would ask: a whole
+ * season's target, points from the matches left when its season is under way, and nothing, which
+ * shows no preview.
+ */
+export const HARNESS_OFFERS = ["beforeSeason", "midSeason", "noTarget"] as const;
+export type HarnessOffer = (typeof HARNESS_OFFERS)[number];
+
+/** `?page=inbox&offer=midSeason` and the like; the offer before the season when it names none. */
+export function readHarnessOffer(search: string): HarnessOffer {
+  const offer = new URLSearchParams(search).get("offer");
+  return HARNESS_OFFERS.find((state) => state === offer) ?? "beforeSeason";
 }
 
 /**

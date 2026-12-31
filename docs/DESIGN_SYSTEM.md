@@ -265,6 +265,9 @@ window the game opens at) and 960×640 (its minimum).
   density, scale and contrast options. The pages are `home`, `squad`, and the world lists
   `players`, `teams`, `managers` and `staff` (`HARNESS_PAGES` in
   `src/dev/pageHarness/harnessPage.ts`). Screenshot them the same way.
+  - `?page=inbox` opens a job offer, and `&offer=` picks what the club's board would ask before the
+    user takes it: `beforeSeason` (default), `midSeason` or `noTarget`, which shows no preview
+    (`HARNESS_OFFERS`).
   - `?page=profile` opens a player's profile, and `&player=` picks how the club knows him: `own`
     (default), `keeper` (the club's own goalkeeper, for the Goalkeeping column), `rival` (a
     division rival), `scouted` (a scout's report), `injured` or `loaned` (the club's own players
