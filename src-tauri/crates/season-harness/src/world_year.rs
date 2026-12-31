@@ -789,6 +789,8 @@ mod tests {
     fn a_country_idle_past_its_opening_day_is_found_even_when_the_manager_stays() {
         let mut brazil = table("bra", "BR", &["2026-04-01", "2026-11-30"]);
         (brazil.season_start_month, brazil.season_start_day) = (1, 28);
+        // A manager without a club waits for the league that ranks first.
+        brazil.priority = 1;
         let mut game = game_with(
             vec![],
             vec![
