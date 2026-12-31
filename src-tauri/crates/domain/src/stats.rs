@@ -65,6 +65,7 @@ fn reserve_rows<T>(rows: &mut Vec<T>, additional: usize) {
 }
 
 impl StatsState {
+    /// The history these records make. Their order and any duplicates are kept, as saves need.
     pub fn from_records(
         player_matches: Vec<PlayerMatchStatsRecord>,
         team_matches: Vec<TeamMatchStatsRecord>,
@@ -95,6 +96,7 @@ impl StatsState {
         &self.ids[id as usize]
     }
 
+    /// Adds one player's record of a match after the ones already here. A duplicate is kept.
     pub fn push_player(&mut self, record: PlayerMatchStatsRecord<impl AsRef<str>>) {
         let r = record.map_text(|text| self.intern(text.as_ref()));
         let match_id = number(self.matches.insert_full(r.facts()).0);
@@ -120,6 +122,7 @@ impl StatsState {
         });
     }
 
+    /// Adds one club's record of a match after the ones already here. A duplicate is kept.
     pub fn push_team(&mut self, record: TeamMatchStatsRecord<impl AsRef<str>>) {
         let r = record.map_text(|text| self.intern(text.as_ref()));
         let match_id = number(self.matches.insert_full(r.facts()).0);
@@ -141,6 +144,7 @@ impl StatsState {
         });
     }
 
+    /// Every player's record of every match, in the order they were added. The names are borrowed.
     pub fn player_matches(&self) -> impl ExactSizeIterator<Item = PlayerMatchStatsRecord<&str>> {
         self.player_matches_from(0)
     }
@@ -157,6 +161,7 @@ impl StatsState {
             .map(|row| self.player_record(row))
     }
 
+    /// One player's records, in the order they were added.
     pub fn matches_for_player(
         &self,
         player_id: &str,
@@ -210,6 +215,7 @@ impl StatsState {
         }
     }
 
+    /// Every club's record of every match, in the order they were added. The names are borrowed.
     pub fn team_matches(&self) -> impl ExactSizeIterator<Item = TeamMatchStatsRecord<&str>> {
         self.team_matches_from(0)
     }
@@ -226,6 +232,7 @@ impl StatsState {
             .map(|row| self.team_record(row))
     }
 
+    /// One club's records, in the order they were added.
     pub fn matches_for_team(
         &self,
         team_id: &str,
@@ -269,6 +276,7 @@ impl StatsState {
         }
     }
 
+    /// Adds `other`'s records after these, in their own order. A duplicate is kept.
     pub fn append(&mut self, other: StatsState) {
         if self.players.is_empty() && self.teams.is_empty() {
             *self = other;
@@ -393,12 +401,14 @@ impl<Text> PlayerMatchStatsRecord<Text> {
 }
 
 impl PlayerMatchStatsRecord<&str> {
+    /// The same record with its own copy of each name, to outlive the history.
     pub fn into_owned(self) -> PlayerMatchStatsRecord {
         self.map_text(|text| (*text).to_owned())
     }
 }
 
 impl<Id: Copy> PlayerMatchStatsRecord<Id> {
+    /// What this record says about the match itself.
     pub fn facts(&self) -> MatchFacts<Id> {
         MatchFacts {
             fixture_id: self.fixture_id,
@@ -468,6 +478,7 @@ impl<Text> TeamMatchStatsRecord<Text> {
 }
 
 impl TeamMatchStatsRecord<&str> {
+    /// The same record with its own copy of each name, to outlive the history.
     pub fn into_owned(self) -> TeamMatchStatsRecord {
         self.map_text(|text| (*text).to_owned())
     }
@@ -483,6 +494,8 @@ fn orient_score<Id: Eq>(team: Id, away: Id, goals: (u8, u8)) -> (u8, u8) {
 }
 
 impl<Id: Copy + Eq> TeamMatchStatsRecord<Id> {
+    /// What this record says about the match itself: the score is the home and away one, not this
+    /// club's first.
     pub fn facts(&self) -> MatchFacts<Id> {
         let (home_goals, away_goals) = orient_score(
             self.team_id,
