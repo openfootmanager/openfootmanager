@@ -288,6 +288,46 @@ it("flashes Saved for two seconds after a successful save", async () => {
   expect(button(i18n.t("common.save"))).toBeEnabled();
 });
 
+/** Given a Saved notice, when another save finishes a second later, then it gets two full seconds. */
+it("shows Saved for two seconds from the second save", async () => {
+  await openDashboard();
+  vi.useFakeTimers();
+  await act(async () => {
+    fireEvent.click(button(i18n.t("common.save")));
+  });
+  expect(button(i18n.t("dashboard.saved"))).toBeEnabled();
+  act(() => {
+    vi.advanceTimersByTime(1000);
+  });
+  const second = pending<void>();
+  answers.save_game = () => second.promise;
+  fireEvent.click(button(i18n.t("dashboard.saved")));
+  expect(button(i18n.t("dashboard.saving"))).toBeDisabled();
+  await act(async () => second.resolve());
+  expect(button(i18n.t("dashboard.saved"))).toBeEnabled();
+  act(() => {
+    vi.advanceTimersByTime(1999);
+  });
+  expect(button(i18n.t("dashboard.saved"))).toBeVisible();
+  act(() => {
+    vi.advanceTimersByTime(1);
+  });
+  expect(button(i18n.t("common.save"))).toBeEnabled();
+});
+
+/** Given a Saved notice, when the dashboard unmounts, then no notice timer remains. */
+it("cancels the Saved timer on unmount", async () => {
+  const page = await openDashboard();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  await act(async () => {
+    fireEvent.click(button(i18n.t("common.save")));
+  });
+  expect(button(i18n.t("dashboard.saved"))).toBeVisible();
+  expect(vi.getTimerCount()).toBe(1);
+  page.unmount();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
 /** Given a disk error, when Save fails, then the reason stays visible and closing still asks. */
 it("keeps a failed manual save dirty and asks before closing", async () => {
   answers.save_game = () => Promise.reject(new Error("disk unavailable"));

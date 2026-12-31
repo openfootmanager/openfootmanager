@@ -24,7 +24,6 @@ export function useCareerActions(
       await saveGame();
       markClean();
       setSaveFlash(true);
-      setTimeout(() => setSaveFlash(false), 2000);
     } catch (err) {
       console.error("Failed to save:", err);
       setSaveError(err);
@@ -48,6 +47,12 @@ export function useCareerActions(
       unlisten.then((fn) => fn());
     };
   }, [isDirty]);
+
+  useEffect(() => {
+    if (!saveFlash) return;
+    const timer = setTimeout(() => setSaveFlash(false), 2000);
+    return () => clearTimeout(timer);
+  }, [saveFlash]);
 
   const handleCloseQuit = async (save: boolean) => {
     setShowCloseConfirm(false);
