@@ -160,7 +160,7 @@ const allSquad = [
 
 describe("SetPieceSelector component", () => {
   it("uses readable shared stat value classes for selector chips", () => {
-    expect(getAttributeValueClassName(75)).toContain("text-success-600");
+    expect(getAttributeValueClassName(75)).toContain("text-tone-good");
     expect(getAttributeValueClassName(48)).toContain("text-accent-700");
   });
 

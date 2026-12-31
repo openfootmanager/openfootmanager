@@ -121,6 +121,8 @@ const THEMED_COLOURS = [
   "hover",
   "card-band",
   "focus",
+  "match-home",
+  "match-away",
   "series-1",
   "series-2",
   "selected",
@@ -132,6 +134,8 @@ const THEMED_COLOURS = [
 
 /** Text colour, then every surface it is drawn on. */
 const READABLE_PAIRS: Array<[string, string[]]> = [
+  ["match-home", ["page", "panel", "sunken"]],
+  ["match-away", ["page", "panel", "sunken"]],
   ["fg", ["page", "panel", "sunken"]],
   ["fg-muted", ["page", "panel", "sunken"]],
   ["fg-subtle", ["page", "panel", "sunken"]],
@@ -175,6 +179,30 @@ function tintedContrast(mode: Mode, classes: string, surface: string, hovered: b
 }
 
 describe.each(MODES)("tinted controls in %s", (mode) => {
+  const isDark = mode.endsWith("dark");
+  // Both scoreboards fade to gray-200 at the edges in light mode.
+  const edge = isDark ? rendered(mode, "--color-navy-800") : parseColour("#e5e7eb");
+
+  /** Given a scoreboard, when a percentage reaches the gradient edge, then it stays readable. */
+  it.each(["home", "away"])("keeps the %s percentage readable at the scoreboard edge", (side) => {
+    expect(contrast(rendered(mode, `--color-match-${side}`), edge)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  /** Given a team talk, when the pointer strengthens the tint, then the button text still reads. */
+  it.each(["HalfTimeBreak", "PostMatchScreen"])(
+    "keeps the hovered team talk readable in %s",
+    (file) => {
+      const source = readFileSync(`src/components/match/${file}.tsx`, "utf-8");
+      const controls = source.match(/"[^"\n]*hover:bg-primary-500\/\d+[^"\n]*"/g) ?? [];
+      expect(controls).toHaveLength(1);
+      for (const control of controls) {
+        expect(
+          tintedContrast(mode, control.slice(1, -1), isDark ? "sunken" : "panel", true),
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    },
+  );
+
   // The row uses gray-50 in light mode. In dark it puts navy-700 over a panel of the same colour.
   const row = mode.endsWith("dark") ? "panel" : "sunken";
 

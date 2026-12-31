@@ -80,7 +80,7 @@ export function starterBadgeStyle(userColor: string): Record<string, string | nu
 
   return {
     backgroundColor: `${normalizedHex}30`,
-    color: normalizedHex,
+    color: "var(--color-fg)",
     borderColor: `${normalizedHex}55`,
     borderWidth: 1,
     borderStyle: "solid",
@@ -193,7 +193,7 @@ export default function PreMatchLineup({
                   {translatePositionAbbreviation(t, pos)}
                 </span>
                 <span
-                  className={`flex items-center gap-1 text-sm font-heading font-bold tabular-nums ${ok ? "text-primary-700 dark:text-primary-400" : "text-amber-600 dark:text-amber-400"}`}
+                  className={`flex items-center gap-1 text-sm font-heading font-bold tabular-nums ${ok ? "text-positive" : "text-amber-600 dark:text-amber-400"}`}
                 >
                   {actual}/{needed}
                   {!ok && <AlertTriangle className="w-3 h-3 text-amber-600 dark:text-amber-400" />}
@@ -311,7 +311,7 @@ export default function PreMatchLineup({
                         {p.name}
                       </span>
                       {isSelected && (
-                        <ArrowUpDown className="w-3.5 h-3.5 text-primary-400 flex-shrink-0" />
+                        <ArrowUpDown className="w-3.5 h-3.5 text-selected flex-shrink-0" />
                       )}
                       <div className="flex items-center gap-0">
                         <span

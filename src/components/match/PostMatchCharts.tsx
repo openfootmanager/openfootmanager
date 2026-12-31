@@ -69,8 +69,8 @@ export function PossessionDonut({
         </div>
       </div>
       <div className="flex gap-3 text-[9px] font-heading uppercase tracking-wider">
-        <span style={{ color: homeColor }}>{roundedHome}%</span>
-        <span style={{ color: awayColor }}>{roundedAway}%</span>
+        <span className="text-match-home">{roundedHome}%</span>
+        <span className="text-match-away">{roundedAway}%</span>
       </div>
     </div>
   );
