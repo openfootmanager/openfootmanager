@@ -83,6 +83,7 @@ export function LoanOfferForm({
   onClose,
 }: LoanOfferFormProps) {
   const { t, i18n } = useTranslation();
+  const submittedPct = Math.round(wageContributionPct);
 
   return (
     <>
@@ -210,14 +211,14 @@ export function LoanOfferForm({
 
       <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">
         {t("transfers.loanWageSummary", {
-          percent: wageContributionPct,
+          percent: submittedPct,
           // Covering none of his wage costs nothing whatever it is, so 0% tells nothing hidden.
           wage:
-            wageContributionPct === 0
+            submittedPct === 0
               ? formatExactMoney(0)
               : visibleWageText(
                   visibleWage,
-                  (weekly) => formatExactMoney(Math.round((weekly * wageContributionPct) / 100)),
+                  (weekly) => formatExactMoney(Math.floor((weekly * submittedPct) / 100)),
                   t,
                 ),
         })}

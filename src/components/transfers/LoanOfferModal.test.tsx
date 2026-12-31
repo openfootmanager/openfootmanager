@@ -87,6 +87,32 @@ describe("the buy option fee in the chosen currency", () => {
 
 describe("the wage share a loan offer would cover", () => {
   /**
+   * Given an exact wage of 101 a week
+   * When the borrower offers to cover half
+   * Then the preview shows the 50 charged to the borrower.
+   */
+  it("rounds half of 101 down to 50 a week", () => {
+    renderLoanForm({ kind: "exact", weekly: 101 }, 50);
+
+    expect(screen.getByRole("dialog", { name: "transfers.makeLoanOffer" })).toHaveTextContent(
+      `transfers.loanWageSummary(${formatExactMoney(50)})`,
+    );
+  });
+
+  /**
+   * Given a visible estimate of 201 a week
+   * When the manager types 49.5 percent and the offer sends 50 percent
+   * Then the preview keeps the estimate and shows the share for 50 percent.
+   */
+  it("uses the submitted percentage for an approximate wage", () => {
+    renderLoanForm({ kind: "approximate", weekly: 201 }, 49.5);
+
+    expect(screen.getByRole("dialog", { name: "transfers.makeLoanOffer" })).toHaveTextContent(
+      `transfers.loanWageSummary(playerProfile.approximateWage(${formatExactMoney(100)}))`,
+    );
+  });
+
+  /**
    * Given another club's player on 12,000 a week whom the club has not scouted
    * When the loan form says what share of his wage the club would cover
    * Then it writes "–" for the amount, and nothing derived from his real wage.
