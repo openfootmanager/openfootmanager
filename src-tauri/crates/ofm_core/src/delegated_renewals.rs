@@ -309,7 +309,7 @@ fn assistant_delegation_score(
         Some(ContractWarningStage::TwelveMonths) => 6,
         None => 2,
     };
-    let worth = worth_on(player, current_date.into());
+    let worth = worth_on(player, current_date);
     let importance_penalty = if worth >= 2_000_000 {
         22
     } else if worth >= 750_000 {
