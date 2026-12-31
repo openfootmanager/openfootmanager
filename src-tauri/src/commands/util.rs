@@ -57,14 +57,14 @@ pub use crate::application::saving::persist_active_game;
 #[cfg(test)]
 mod tests {
     use super::{user_team_id, user_team_mut};
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::manager::Manager;
     use domain::team::Team;
     use ofm_core::clock::GameClock;
     use ofm_core::game::Game;
 
     fn make_game(manager_team_id: Option<&str>, teams: Vec<Team>) -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2026, 8, 1).unwrap().noon());
         let mut manager = Manager::new(
             "manager-1".to_string(),
             "Test".to_string(),
