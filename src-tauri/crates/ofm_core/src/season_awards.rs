@@ -26,7 +26,8 @@ pub struct ManagerAwardEntry {
     pub team_id: String,
     pub team_name: String,
     pub value: f64,
-    pub win_rate: f64,
+    #[serde(default)]
+    pub win_rate: Option<f64>,
 }
 
 /// Season award standings — top 5 in each category.
@@ -126,7 +127,7 @@ struct ManagerAwardContext<'a> {
     team_name: String,
     league_position: u32,
     points: u32,
-    win_rate: f64,
+    win_rate: Option<f64>,
 }
 
 fn resolve_team_info(game: &Game, team_id: Option<&str>) -> (String, String) {
@@ -345,11 +346,8 @@ fn build_manager_award_contexts<'a>(
                         latest_record.won,
                     )
                 };
-            let win_rate = if matches_played == 0 {
-                0.0
-            } else {
-                (wins as f64 / matches_played as f64) * 100.0
-            };
+            let win_rate =
+                (matches_played > 0).then(|| f64::from(wins) / f64::from(matches_played) * 100.0);
 
             Some(ManagerAwardContext {
                 manager,
@@ -389,7 +387,8 @@ fn top_manager_awards(contexts: &[ManagerAwardContext<'_>]) -> Vec<ManagerAwardE
             .then_with(|| {
                 right
                     .win_rate
-                    .partial_cmp(&left.win_rate)
+                    .unwrap_or_default()
+                    .partial_cmp(&left.win_rate.unwrap_or_default())
                     .unwrap_or(std::cmp::Ordering::Equal)
             })
             .then_with(|| left.manager_name.cmp(&right.manager_name))
@@ -1383,6 +1382,25 @@ mod tests {
         assert_eq!(manager_ids(&awards), vec!["m-a", "m-c", "m-b"]);
     }
 
+    /// Given a club yet to play, when the award is recorded, then neither copy invents a rate.
+    #[test]
+    fn an_unplayed_season_has_no_win_rate_in_the_race_or_archive() {
+        let mut game = make_game(vec![], vec![make_team("a", "Alpha")]);
+        game.managers = vec![make_manager("m", "Alex", "Boss", Some("a"))];
+        game.league = Some(League::new(
+            "league".into(),
+            "League".into(),
+            1,
+            &["a".into()],
+        ));
+        let awards = compute_season_awards(&game);
+        assert_eq!(awards.manager_of_season[0].win_rate, None);
+        assert_eq!(
+            awards.winners(1, None).manager_of_season.unwrap().win_rate,
+            None
+        );
+    }
+
     #[test]
     fn manager_of_season_uses_current_season_win_rate() {
         let mut alpha = make_team("team1", "Alpha FC");
@@ -1414,7 +1432,7 @@ mod tests {
 
         let awards = compute_season_awards(&game);
 
-        assert_eq!(awards.manager_of_season[0].win_rate, 50.0);
+        assert_eq!(awards.manager_of_season[0].win_rate, Some(50.0));
     }
 
     #[test]

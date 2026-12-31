@@ -18,8 +18,8 @@ use std::sync::{Arc, Mutex};
 
 /// Advances one day. While a warning stands it refuses and lists the warnings, unless the agent
 /// asks to `continue_anyway`, as a player may on the screen (maintainer ruling, 24 Dec 2026). That
-/// goes past the warnings only: a live match in progress, or a side with nobody to put out, still
-/// refuses below.
+/// goes past the warnings only: a live match in progress still refuses below. A match that a side
+/// has nobody to put out for is forfeited, as it is for a player on the screen.
 pub fn time_advance<R: tauri::Runtime>(
     ctx: Arc<McpContext<R>>,
     continue_anyway: bool,
@@ -50,7 +50,7 @@ pub fn time_advance<R: tauri::Runtime>(
         "delegate",
     )
     .inspect_err(|_| {
-        // The day is begun in place, so a match nobody can play still leaves its mail in the inbox.
+        // The day is begun in place, so one that is refused may still have left mail in the inbox.
         if ctx.state_manager.get_game(|game| game.revision) != Some(revision) {
             announce_change(&ctx);
         }

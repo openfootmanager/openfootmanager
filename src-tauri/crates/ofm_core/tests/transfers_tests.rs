@@ -1838,7 +1838,7 @@ fn make_loan_pileup_game(player_id: &str, ai_teams: usize) -> Game {
     let mut player = make_user_player(player_id);
     player.loan_listed = true;
     player.ovr = 68;
-    player.potential = 80;
+    player.date_of_birth = "2006-01-01".into();
     player.stats.appearances = 0;
     player.stage_wage(260_000);
 

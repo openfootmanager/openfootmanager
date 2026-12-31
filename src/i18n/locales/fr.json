@@ -3441,6 +3441,18 @@
         },
         "actionStandings": "Voir le Classement"
       },
+      "matchForfeited": {
+        "subject": {
+          "us": "Défaite par forfait : {{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+          "opponent": "Victoire par forfait : {{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+          "neither": "Match non joué : {{home}} {{homeGoals}} - {{awayGoals}} {{away}}"
+        },
+        "body": {
+          "us": "Coach, nous n'avions personne à aligner contre {{opponent}} et nous avons perdu le match par forfait. Le score retenu est {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Coach, {{opponent}} n'avait personne à aligner et a perdu le match par forfait. La victoire est à nous : {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "neither": "Coach, ni nous ni {{opponent}} n'avions de joueurs à aligner, et le match n'a pas eu lieu. Le score retenu est {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+        }
+      },
       "staffAdvice": {
         "subject": "Rapport du Staff — Postes Vacants",
         "body": "Boss, j'ai examiné la situation du staff à {{team}} et je voulais signaler quelques points :\n\n• Un bon Entraîneur améliorera considérablement l'efficacité de l'entraînement — vos joueurs progresseront plus vite.\n• Un Kinésithérapeute qualifié aide à la prévention des blessures et accélère la récupération entre les matchs.\n• Nos Recruteurs peuvent aider à identifier des cibles de transfert et évaluer les adversaires.\n\nJe recommande fortement de combler les postes vacants avant le début de la saison. Vous trouverez le staff disponible dans la section Staff.\n\nJetez-y un œil quand vous pourrez.",

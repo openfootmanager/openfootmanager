@@ -362,7 +362,7 @@ mod tests {
     }
 
     /// Given the messages the game writes with keys and params (the board's season objectives,
-    ///       an incoming offer, a completed transfer, the assistant's advice)
+    ///       an incoming offer, a completed transfer, the assistant's advice, a forfeited match)
     /// When an agent lists the inbox
     /// Then every subject and body is English text: not blank, not the key, no placeholder left
     ///      (#1195: agents saw blank subjects for nearly every message)
@@ -380,11 +380,24 @@ mod tests {
             ),
             ofm_core::messages::transfer_complete_message("Jo Doe", 800_001, "2026-07-30"),
             ofm_core::messages::staff_advice_message("Northfield", "t1", "2026-07-30"),
+            ofm_core::messages::match_forfeited_message(
+                "f1",
+                domain::message::ContextMatchResult {
+                    home_team_id: "t1".to_string(),
+                    away_team_id: "t2".to_string(),
+                    home_team_name: "Northfield".to_string(),
+                    away_team_name: "Southgate".to_string(),
+                    home_goals: 0,
+                    away_goals: 3,
+                },
+                "t1",
+                "2026-07-30",
+            ),
         ]);
 
         let listed = inbox_messages_result(&game, None, None).messages;
 
-        assert_eq!(listed.len(), 4);
+        assert_eq!(listed.len(), 5);
         for message in &listed {
             for (field, text) in [("subject", &message.subject), ("body", &message.body)] {
                 assert!(!text.trim().is_empty(), "{}: blank {field}", message.id);
@@ -407,6 +420,10 @@ mod tests {
             "Southgate have submitted an offer of €1.25M for Jo Doe. Review the bid in the Transfers tab to accept or reject it."
         );
         assert_eq!(listed[0].sender, "Board of Directors");
+        assert_eq!(
+            listed[4].subject,
+            "Match Forfeited: Northfield 0 - 3 Southgate"
+        );
     }
 
     /// Given a message that asks for a choice, and one that asks to be acknowledged

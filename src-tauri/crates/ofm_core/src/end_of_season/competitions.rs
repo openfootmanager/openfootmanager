@@ -1,0 +1,1437 @@
+use super::{
+    berths, continental_qualified_entrants, division_phase, division_tier, domestic_division,
+    is_regenerated_at_rollover, refresh_user_competition_scope, resolve_continental_fields,
+    rollover_division, season_calendar, user_division,
+};
+use crate::game::Game;
+use crate::promotion::Direction;
+use chrono::{DateTime, Datelike, Duration, Utc};
+use domain::league::{CompetitionFormat, CompetitionScope, CompetitionType};
+use domain::message::{InboxMessage, MessageCategory, MessagePriority};
+
+// Each competition keeps its own opener. The four-week break sets the earliest start.
+pub(super) fn renew(game: &mut Game, season: u32, last_fixture_date: &str) -> u32 {
+    let next_season = season + 1;
+    let rollover_anchor = game.clock.current_date + Duration::days(28);
+    renew_and_notify(game, next_season, rollover_anchor, last_fixture_date);
+    next_season
+}
+
+pub(super) fn renew_and_notify(
+    game: &mut Game,
+    next_season: u32,
+    rollover_anchor: DateTime<Utc>,
+    last_fixture_date: &str,
+) {
+    let user_division_before =
+        rollover_division(game).map(|division| (division.id.clone(), division.priority));
+    regenerate_competitions_for_new_season(game, next_season, rollover_anchor);
+    notify_user_division_change(game, user_division_before, last_fixture_date);
+}
+
+/// Roll every competition over to the next season: apply promotion/relegation
+/// to domestic pyramids, regenerate fixtures and standings in place (preserving
+/// each competition's identity), and keep the legacy `league` slot in sync.
+///
+/// `rollover_anchor` is the global trigger point (current date + 28 days). Each
+/// competition advances its own edition and keeps its configured opener when
+/// it is still ahead. An overdue opener is postponed to this anchor rather than
+/// skipping the edition or generating unplayable past fixtures.
+pub(super) fn regenerate_competitions_for_new_season(
+    game: &mut Game,
+    _next_season: u32,
+    rollover_anchor: DateTime<Utc>,
+) {
+    // Fall back to the legacy single league when no competition list exists yet.
+    if game.competitions.is_empty()
+        && let Some(league) = game.league.clone()
+    {
+        game.competitions.push(league);
+    }
+    if game.competitions.is_empty() {
+        return;
+    }
+    let first_new_edition = game.edition_archive.len();
+    crate::edition_archive::archive_finished_editions(
+        &mut game.edition_archive,
+        &game.competitions,
+    );
+    crate::manager_records::credit_managers_of_newly_archived_leagues(game, first_new_edition);
+
+    let WorldCupCycle {
+        kickoff,
+        world_cup_due,
+        qualified_field,
+    } = finish_world_cup_cycle(game);
+
+    apply_promotion_relegation_and_qualification(game);
+
+    // The competitions the player has already seen the dates of: a league kept through the
+    // rollover because its season has not ended. The calendar step records a move of theirs.
+    let retained: std::collections::HashSet<String> = game
+        .competitions
+        .iter()
+        .filter(|competition| !is_regenerated_at_rollover(competition))
+        .map(|competition| competition.id.clone())
+        .collect();
+    for competition in game.competitions.iter_mut() {
+        // A surviving mid-campaign qualifying competition must not be rebuilt
+        // as a plain league. Its groups and played results carry over; the
+        // international-calendar pass below re-anchors its remaining fixtures.
+        if crate::world_cup::is_world_cup_competition(competition) {
+            continue;
+        }
+        if !is_regenerated_at_rollover(competition) {
+            // TODO(hemisphere-stall): Mid-season foreign leagues are correctly
+            // skipped here to prevent their fixtures from being wiped. However,
+            // they will also miss regeneration when *they* finish, because
+            // rollover is driven by the user's league rather than by each
+            // competition finishing independently. Fix requires a per-competition
+            // completion hook separate from the global rollover trigger.
+            continue;
+        }
+
+        let season_calendar::NextEdition {
+            season: comp_next_season,
+            start: comp_next_start,
+        } = season_calendar::next_edition(competition, &game.clock, rollover_anchor);
+
+        match competition.rules.format {
+            CompetitionFormat::LeagueTable => {
+                crate::schedule::regenerate_league_for_season(
+                    competition,
+                    comp_next_season,
+                    comp_next_start,
+                );
+            }
+            CompetitionFormat::GroupAndKnockout => {
+                crate::group_stage::regenerate_for_season(
+                    competition,
+                    comp_next_season,
+                    comp_next_start,
+                );
+            }
+            CompetitionFormat::Knockout => {
+                crate::schedule::regenerate_knockout_for_season(
+                    competition,
+                    comp_next_season,
+                    comp_next_start,
+                );
+            }
+        }
+    }
+
+    manage_international_calendar(
+        game,
+        rollover_anchor,
+        kickoff,
+        world_cup_due,
+        qualified_field,
+        &retained,
+    );
+    refresh_user_competition_scope(game);
+    game.sync_legacy_league();
+}
+
+struct WorldCupCycle {
+    kickoff: DateTime<Utc>,
+    world_cup_due: bool,
+    qualified_field: Option<Vec<String>>,
+}
+
+fn finish_world_cup_cycle(game: &mut Game) -> WorldCupCycle {
+    // Read the World Cup field from this cycle's qualifying before competitions
+    // are retired below.
+    let earliest_kickoff = game.clock.current_date + Duration::days(2);
+    let world_cup_due = crate::world_cup::is_world_cup_summer(earliest_kickoff.year());
+    // A club season can finish in spring; the finals still begin in the summer break.
+    let kickoff = if world_cup_due {
+        crate::world::start_date_for_year(earliest_kickoff.year())
+            .map_or(earliest_kickoff, |summer| earliest_kickoff.max(summer))
+    } else {
+        earliest_kickoff
+    };
+    let qualified_field = if world_cup_due {
+        // The club season can finish before the campaign's June dates play
+        // out; settle whatever remains (the last matchday, the playoff) so the
+        // field is derived from a finished campaign, not a truncated one.
+        // Seeded per year so a reloaded save settles to the same field.
+        crate::world_cup::settle_outstanding_qualifying(game);
+        let host = crate::world_cup::host_for_year(game, kickoff.year());
+        crate::world_cup::qualified_field_from_game(
+            game,
+            crate::world_cup::FORMAT_48.field,
+            host.as_deref(),
+        )
+    } else {
+        None
+    };
+
+    // World Cups and their qualifying are one-shot competitions: retire last
+    // cycle's editions instead of regenerating them, and stage new ones when the
+    // calendar says so. A full qualifying campaign spans two seasons, so an
+    // in-progress campaign (its cup still ahead) survives the intermediate
+    // rollover and is re-anchored below.
+    let kickoff_year = kickoff.year().max(0) as u32;
+    game.competitions.retain(|competition| {
+        if !crate::world_cup::is_world_cup_competition(competition) {
+            return true;
+        }
+        (crate::world_cup::is_world_cup_qualifying(competition)
+            || crate::world_cup::is_world_cup_playoff(competition))
+            && competition.season > kickoff_year
+    });
+    let remaining_ids: std::collections::HashSet<String> = game
+        .competitions
+        .iter()
+        .map(|competition| competition.id.clone())
+        .collect();
+    game.active_competition_ids
+        .retain(|competition_id| remaining_ids.contains(competition_id));
+
+    WorldCupCycle {
+        kickoff,
+        world_cup_due,
+        qualified_field,
+    }
+}
+
+fn apply_promotion_relegation_and_qualification(game: &mut Game) {
+    // Continental qualification reflects the season just completed: capture each
+    // continental field from final domestic standings and cup winners before
+    // regeneration resets those standings.
+    let berth_fields = resolve_continental_fields(game);
+    let continental_entrants: std::collections::HashMap<String, Vec<String>> = game
+        .competitions
+        .iter()
+        .filter(|competition| {
+            competition.scope == CompetitionScope::Continental
+                && competition.kind == CompetitionType::ContinentalClub
+        })
+        .map(|competition| {
+            // Data-defined berths win when present (resolved together so the
+            // cascade and cross-target exclusivity hold); otherwise fall back to
+            // the inferred top-of-each-first-division + cup-winners field.
+            let entrants = berth_fields
+                .get(&competition.id)
+                .cloned()
+                .unwrap_or_else(|| continental_qualified_entrants(game, competition));
+            (competition.id.clone(), entrants)
+        })
+        .collect();
+
+    berths::move_clubs(&mut game.competitions);
+
+    // Re-seed continental competitions with this season's qualified entrants
+    // before regeneration resets their brackets. Done as a separate pass so
+    // cups that haven't started yet (no fixtures) still get new participants
+    // even when the completeness guard below would otherwise skip them.
+    //
+    // A competition that is mid-season is the one case that must be left
+    // alone: it keeps its own fixtures and standings, so handing it next
+    // season's field leaves a table scoring clubs that are no longer in it and
+    // fixtures between clubs it no longer lists.
+    for competition in game.competitions.iter_mut() {
+        if let Some(entrants) = continental_entrants.get(&competition.id)
+            && entrants.len() >= 2
+            && (competition.fixtures.is_empty() || is_regenerated_at_rollover(competition))
+        {
+            competition.participant_ids = entrants.clone();
+        }
+    }
+}
+
+/// Decide what the upcoming season's international calendar looks like:
+/// - a World Cup summer stages the tournament in the break (no club friendlies);
+/// - the season before a World Cup hosts qualifying in the windows;
+/// - any other season hosts national-team friendlies in the windows.
+fn manage_international_calendar(
+    game: &mut Game,
+    next_start: DateTime<Utc>,
+    kickoff: DateTime<Utc>,
+    world_cup_due: bool,
+    qualified_field: Option<Vec<String>>,
+    retained: &std::collections::HashSet<String>,
+) {
+    let mut published = crate::national_team::published_tournament_fixtures(game);
+    published.retain(|(competition_id, _)| retained.contains(competition_id));
+    if world_cup_due {
+        if !game
+            .competitions
+            .iter()
+            .any(crate::world_cup::is_world_cup_competition)
+        {
+            crate::world_cup::schedule_world_cup_with_history(
+                game,
+                kickoff,
+                &crate::world_cup::FORMAT_48,
+                qualified_field,
+                &published,
+            );
+        }
+        let blackout = crate::national_team::settle_retained_calendar(game, &published);
+        crate::world::foundations::settle_club_calendar(game, &blackout, retained);
+        return;
+    }
+
+    let window_dates = crate::national_team::international_window_dates(next_start);
+    if window_dates.is_empty() {
+        return;
+    }
+    let leads_into_world_cup = crate::world_cup::season_leads_into_world_cup(next_start);
+    let starts_qualifying = crate::world_cup::season_starts_world_cup_qualifying(next_start);
+    let qualifying_in_progress = game
+        .competitions
+        .iter()
+        .any(crate::world_cup::is_world_cup_qualifying);
+    if leads_into_world_cup {
+        // The windows host the qualifying campaign instead of friendlies: the
+        // second half of a two-season campaign continues on this season's
+        // windows; a world without one (a save that started late) squeezes a
+        // compressed campaign into the single remaining season.
+        if qualifying_in_progress {
+            crate::world_cup::continue_world_cup_qualifying_with_history(
+                game,
+                &window_dates,
+                &published,
+            );
+        } else {
+            crate::world_cup::schedule_world_cup_qualifying_with_history(
+                game,
+                next_start.year() + 1,
+                &window_dates,
+                &published,
+            );
+        }
+    } else if starts_qualifying {
+        // Two summers out: the full home-and-away campaign gets under way.
+        // The in-progress guard mirrors the branch above. Under the four-year
+        // cadence a campaign can't still be running here, but scheduling must
+        // never double up if that invariant ever bends.
+        if !qualifying_in_progress {
+            crate::world_cup::schedule_world_cup_qualifying_with_history(
+                game,
+                next_start.year() + 2,
+                &window_dates,
+                &published,
+            );
+        }
+    } else if qualifying_in_progress {
+        // Unreachable under the four-year cadence, but if a campaign ever
+        // survives into a neutral season, keep it anchored to this season's
+        // windows rather than stacking friendlies on top of stale fixtures.
+        crate::world_cup::continue_world_cup_qualifying_with_history(
+            game,
+            &window_dates,
+            &published,
+        );
+    } else {
+        // Keyed by the year the windows belong to, so a replay draws the same fixtures.
+        let mut friendlies_rng =
+            game.rng_for("national-team-friendlies", &next_start.year().to_string());
+        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let future_windows: Vec<_> = window_dates
+            .into_iter()
+            .filter(|date| date >= &today)
+            .collect();
+        crate::national_team::schedule_national_team_friendlies(
+            &mut game.national_teams,
+            &future_windows,
+            &mut friendlies_rng,
+        );
+    }
+    let blackout = crate::national_team::settle_retained_calendar(game, &published);
+    crate::world::foundations::place_club_calendar(game, &blackout, retained);
+}
+
+/// Send a board message when the user's club starts the new season in a
+/// different division of its pyramid (promoted when the new division ranks
+/// higher, relegated when it ranks lower).
+pub(super) fn notify_user_division_change(
+    game: &mut Game,
+    division_before: Option<(String, u32)>,
+    date: &str,
+) {
+    // A manager out of work follows his last club's league, but its promotion is not his to hear
+    // about from the board.
+    if game.manager.team_id.is_none() {
+        return;
+    }
+    let Some((old_division_id, old_priority)) = division_before else {
+        return;
+    };
+    let Some(new_division) = user_division(game) else {
+        return;
+    };
+    if new_division.id == old_division_id {
+        return;
+    }
+
+    let direction = match game.competition_by_id(&old_division_id) {
+        // Compare the two tables in the renewed season. Other clubs moving
+        // would make last year's field differ even for a club that stayed up.
+        Some(old) => {
+            if let Some(division) = domestic_division(old)
+                && Some(division) == domestic_division(new_division)
+            {
+                return;
+            }
+            Direction::between(
+                old,
+                new_division,
+                &crate::world::ladder::division_order(&game.competitions),
+            )
+        }
+        None if new_division.priority < old_priority => Direction::Up,
+        None => Direction::Down,
+    };
+    let kind = match direction {
+        Direction::Up => "promotion",
+        Direction::Down => "relegation",
+    };
+    let division_name = new_division.name.clone();
+    // A generated division's stored name is an English template; its key, country and edition let
+    // the frontend name it in the player's language (a hand-made division has no key).
+    let division_key = new_division.name_key.clone();
+    let division_country = new_division.country_id.clone();
+    let division_tier = division_tier(new_division);
+    let division_phase = division_phase(new_division);
+    // The renewed edition's own label: a delayed edition renews to the calendar year, which is not
+    // always last season plus one.
+    let renewed_season = new_division.season;
+    let msg_id = format!("{kind}_{renewed_season}");
+    if crate::inbox::already_emitted(game, &msg_id) {
+        return;
+    }
+
+    let mut params = std::collections::HashMap::new();
+    params.insert("division".to_string(), division_name);
+    params.insert("season".to_string(), renewed_season.to_string());
+    if let Some(key) = division_key {
+        params.insert("divisionKey".to_string(), key);
+        params.insert("divisionSeason".to_string(), renewed_season.to_string());
+        if let Some(tier) = division_tier {
+            params.insert("divisionTier".to_string(), tier.to_string());
+        }
+        if let Some(country) = division_country {
+            params.insert("divisionCountry".to_string(), country);
+        }
+        if let Some(phase) = division_phase {
+            params.insert("divisionPhase".to_string(), phase.to_string());
+        }
+    }
+
+    let message = InboxMessage::new(
+        msg_id,
+        String::new(),
+        String::new(),
+        String::new(),
+        date.to_string(),
+    )
+    .with_category(MessageCategory::BoardDirective)
+    .with_priority(MessagePriority::High)
+    .with_sender_role("")
+    .with_i18n(
+        &format!("be.msg.{kind}.subject"),
+        &format!("be.msg.{kind}.body"),
+        params,
+    )
+    .with_sender_i18n("be.sender.boardOfDirectors", "be.role.chairman");
+    crate::inbox::emit(game, message);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::end_of_season::tests::{at, calendar_game};
+    use crate::end_of_season::{is_season_complete, season_has_started};
+    use domain::league::{FixtureCompetition, FixtureStatus, League};
+
+    fn add_division(game: &mut Game, id: &str, region: &str, start: DateTime<Utc>) {
+        let teams: Vec<String> = (0..8).map(|i| format!("{id}-{i}")).collect();
+        let mut division = crate::schedule::generate_league(id, start.year() as u32, &teams, start);
+        division.id = id.into();
+        division.region_id = Some(region.into());
+        division.scope = CompetitionScope::Domestic;
+        division.season_start_month = start.month() as u8;
+        division.season_start_day = start.day() as u8;
+        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        for fixture in &mut division.fixtures {
+            fixture.competition_id = id.into();
+            if fixture.date < today {
+                fixture.status = FixtureStatus::Completed;
+                fixture.result = Some(domain::league::MatchResult {
+                    home_goals: 1,
+                    away_goals: 0,
+                    ..Default::default()
+                });
+            }
+        }
+        game.competitions.push(division);
+    }
+
+    fn initialize_rollover_calendar(game: &mut Game) {
+        let now = game.clock.current_date;
+        let retained = game
+            .competitions
+            .iter()
+            .filter(|competition| !is_regenerated_at_rollover(competition))
+            .map(|competition| competition.id.clone())
+            .collect();
+        manage_international_calendar(
+            game,
+            now + Duration::days(28),
+            now + Duration::days(2),
+            false,
+            None,
+            &retained,
+        );
+    }
+
+    fn assert_no_past_scheduled_fixtures(game: &Game) {
+        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        assert!(
+            game.competitions
+                .iter()
+                .flat_map(|c| &c.fixtures)
+                .all(|f| { f.status != FixtureStatus::Scheduled || f.date >= today }),
+            "no Scheduled fixture may predate the clock"
+        );
+    }
+
+    fn retained_division_receives_no_friendlies(
+        id: &str,
+        now: DateTime<Utc>,
+        start: DateTime<Utc>,
+    ) {
+        let mut game = calendar_game(now);
+        add_division(&mut game, id, "south-america", start);
+        assert!(season_has_started(&game.competitions[0]));
+        assert!(
+            game.competitions[0]
+                .fixtures
+                .iter()
+                .any(|f| f.status == FixtureStatus::Scheduled)
+        );
+        let count = game.competitions[0].fixtures.len();
+
+        initialize_rollover_calendar(&mut game);
+
+        assert_no_past_scheduled_fixtures(&game);
+        assert_eq!(
+            game.competitions[0].fixtures.len(),
+            count,
+            "{id} retains its schedule"
+        );
+        assert!(
+            game.competitions[0]
+                .fixtures
+                .iter()
+                .all(|f| { f.competition != FixtureCompetition::Friendly }),
+            "a retained {id} receives no preseason friendlies"
+        );
+    }
+
+    fn regenerated_division_receives_future_friendlies(
+        id: &str,
+        region: &str,
+        now: DateTime<Utc>,
+        next_start: DateTime<Utc>,
+        expected: usize,
+    ) {
+        let mut game = calendar_game(now);
+        add_division(
+            &mut game,
+            id,
+            region,
+            next_start.with_year(next_start.year() - 1).unwrap(),
+        );
+        assert!(
+            game.competitions[0]
+                .fixtures
+                .iter()
+                .all(|f| f.status == FixtureStatus::Completed)
+        );
+        crate::schedule::regenerate_league_for_season(
+            &mut game.competitions[0],
+            next_start.year() as u32,
+            next_start,
+        );
+        assert_eq!(game.competitions[0].season, next_start.year() as u32);
+        assert!(
+            game.competitions[0]
+                .standings
+                .iter()
+                .all(|row| row.played == 0)
+        );
+
+        initialize_rollover_calendar(&mut game);
+
+        assert_no_past_scheduled_fixtures(&game);
+        assert_eq!(
+            game.competitions[0]
+                .fixtures
+                .iter()
+                .filter(|f| { f.competition == FixtureCompetition::Friendly })
+                .count(),
+            expected,
+            "{id} keeps all remaining preseason slots"
+        );
+    }
+
+    /// Given a division kept through the rollover because its season has not ended, with a match
+    /// the player has already seen dated on the coming season's first international window,
+    /// When the rollover settles the calendar,
+    /// Then the match moves off the window, is recorded as postponed from the date the player saw,
+    ///      and the user, whose club plays in it, is told.
+    #[test]
+    fn a_retained_divisions_match_moved_at_rollover_is_marked_postponed_and_announced() {
+        let mut game = calendar_game(at(2035, 6, 20));
+        add_division(&mut game, "ar-d1-apertura", "south-america", at(2035, 4, 1));
+        let last = game.competitions[0]
+            .fixtures
+            .iter()
+            .rposition(|f| f.status == FixtureStatus::Scheduled)
+            .expect("the division still has matches to play");
+        game.competitions[0].fixtures[last].date = "2035-09-09".to_string();
+        let seen_id = game.competitions[0].fixtures[last].id.clone();
+        let user_club = game.competitions[0].fixtures[last].home_team_id.clone();
+        game.manager.hire(user_club);
+
+        // Through the production path, so the derivation of the retained set is the one the
+        // game runs: the division is kept (its season has not ended), not regenerated.
+        regenerate_competitions_for_new_season(&mut game, 2036, at(2035, 7, 18));
+
+        let moved = game.competitions[0]
+            .fixtures
+            .iter()
+            .find(|f| f.id == seen_id)
+            .expect("the match is kept");
+        assert_ne!(moved.date, "2035-09-09");
+        let postponement = moved
+            .postponement
+            .as_ref()
+            .expect("a moved match is marked");
+        assert_eq!(postponement.original_date, "2035-09-09");
+        assert_eq!(
+            postponement.reason,
+            domain::league::RescheduleReason::InternationalWindow
+        );
+        assert_eq!(
+            game.messages
+                .iter()
+                .filter(|m| m.subject_key.as_deref() == Some("be.msg.matchesMoved.subject"))
+                .count(),
+            1
+        );
+    }
+
+    /// Given a published friendly on a tournament date and a club fixture nearby,
+    /// when the World Cup rollover branch settles the calendar,
+    /// then the friendly is retained and moved, and the club calendar clears the call-up.
+    #[test]
+    fn a_kept_friendly_moves_around_a_tournament_without_double_booking_players() {
+        use domain::league::{Fixture, Postponement, RescheduleReason};
+        use domain::national_team::NationalTeam;
+        let mut game = calendar_game(at(2030, 5, 1));
+        for id in ["nt-eng", "nt-fr"] {
+            let mut team = NationalTeam::new(id.into(), id.into(), id.into(), None);
+            team.squad_player_ids.push(format!("player-{id}"));
+            game.national_teams.push(team);
+        }
+        game.national_teams[0].fixtures.push(Fixture {
+            id: "published".into(),
+            competition_id: "international-friendlies".into(),
+            date: "2030-06-09".into(),
+            home_team_id: "nt-eng".into(),
+            away_team_id: "nt-fr".into(),
+            competition: FixtureCompetition::InternationalNation,
+            ..Default::default()
+        });
+        let mut tournament = League::new(
+            "nation-cup".into(),
+            "Nations".into(),
+            2030,
+            &["nt-eng".into(), "nt-fr".into()],
+        );
+        tournament.kind = CompetitionType::InternationalNation;
+        tournament.scope = CompetitionScope::International;
+        tournament.fixtures.push(Fixture {
+            id: "cup-match".into(),
+            competition_id: tournament.id.clone(),
+            date: "2030-06-09".into(),
+            home_team_id: "nt-eng".into(),
+            away_team_id: "nt-fr".into(),
+            competition: FixtureCompetition::InternationalNation,
+            ..Default::default()
+        });
+        game.competitions.push(tournament);
+        add_division(&mut game, "league", "europe", at(2030, 6, 12));
+        game.competitions[1].fixtures.truncate(1);
+        manage_international_calendar(
+            &mut game,
+            at(2030, 7, 1),
+            at(2030, 6, 1),
+            true,
+            None,
+            &Default::default(),
+        );
+        let fixtures: Vec<_> = game
+            .national_teams
+            .iter()
+            .flat_map(|team| &team.fixtures)
+            .collect();
+        assert_eq!(
+            fixtures.len(),
+            1,
+            "a tournament must not erase the published friendly"
+        );
+        assert_eq!(fixtures[0].id, "published");
+        assert_eq!(fixtures[0].date, "2030-06-12");
+        assert_eq!(
+            fixtures[0].postponement,
+            Some(Postponement {
+                original_date: "2030-06-09".into(),
+                reason: RescheduleReason::InternationalWindow,
+            })
+        );
+        let club_match = &game.competitions[1].fixtures[0];
+        let national_day =
+            chrono::NaiveDate::parse_from_str(&fixtures[0].date, "%Y-%m-%d").unwrap();
+        let club_day = chrono::NaiveDate::parse_from_str(&club_match.date, "%Y-%m-%d").unwrap();
+        assert!(!crate::calendar_booking::too_close(national_day, club_day));
+        assert_eq!(crate::calendar_repair::repair_loaded_calendar(&mut game), 0);
+    }
+
+    /// Given a rollover during an active qualifying campaign and a club match on a qualifying
+    /// window, when the campaign continues, then placement moves the match and load repair is idle.
+    #[test]
+    fn continuing_qualifying_settles_club_matches_before_reload() {
+        let mut game = calendar_game(at(2033, 6, 20));
+        let first_windows = crate::national_team::international_window_dates(at(2032, 7, 1));
+        crate::world_cup::schedule_world_cup_qualifying(&mut game, 2034, &first_windows);
+        let qualifier = game
+            .competitions
+            .iter()
+            .find(|c| crate::world_cup::is_world_cup_qualifying(c))
+            .expect("a qualifying campaign exists");
+        assert!(
+            qualifier
+                .fixtures
+                .iter()
+                .any(|f| f.status == FixtureStatus::Scheduled)
+        );
+        add_division(&mut game, "league", "europe", at(2033, 9, 11));
+        let club_match = game.competitions.last().unwrap().fixtures[0].id.clone();
+        assert_eq!(
+            game.competitions.last().unwrap().fixtures[0].date,
+            "2033-09-11"
+        );
+        game.competitions.last_mut().unwrap().fixtures.truncate(1);
+        manage_international_calendar(
+            &mut game,
+            at(2033, 7, 18),
+            at(2033, 6, 22),
+            false,
+            None,
+            &Default::default(),
+        );
+        let fixture = game
+            .competitions
+            .iter()
+            .flat_map(|c| &c.fixtures)
+            .find(|f| f.id == club_match)
+            .unwrap();
+        assert_ne!(
+            fixture.date, "2033-09-11",
+            "the qualifying window must be cleared"
+        );
+        let before = serde_json::to_value(&game.competitions).unwrap();
+        let notices = game.messages.len();
+        assert_eq!(crate::calendar_repair::repair_loaded_calendar(&mut game), 0);
+        assert_eq!(serde_json::to_value(&game.competitions).unwrap(), before);
+        assert_eq!(game.messages.len(), notices);
+    }
+
+    /// Given a competition with a match on an international window, when rollover settles the
+    /// calendar, then every competitive fixture survives even if its date moves.
+    #[test]
+    fn rollover_settlement_keeps_every_competitive_fixture() {
+        let mut game = calendar_game(at(2033, 6, 20));
+        add_division(&mut game, "league", "europe", at(2033, 9, 9));
+        let ids = |game: &Game| -> std::collections::BTreeSet<String> {
+            game.competitions
+                .iter()
+                .filter(|c| c.id == "league")
+                .flat_map(|c| &c.fixtures)
+                .filter(|f| f.competition != FixtureCompetition::Friendly)
+                .map(|f| f.id.clone())
+                .collect()
+        };
+        let before = ids(&game);
+        assert!(!before.is_empty());
+        initialize_rollover_calendar(&mut game);
+        assert_eq!(
+            ids(&game),
+            before,
+            "rollover settlement must not lose competitive fixtures"
+        );
+    }
+
+    /// Given a World Cup year, where the rollover returns before the windows and friendlies, and
+    /// two regenerated competitions whose dates clash for one club,
+    /// When the rollover builds the international calendar,
+    /// Then the clash is still settled and no friendly is added.
+    #[test]
+    fn the_world_cup_year_branch_still_settles_club_clashes() {
+        let mut game = calendar_game(at(2035, 6, 20));
+        let first_division_club = "ar-d1-apertura-0".to_string();
+        add_division(&mut game, "ar-d1-apertura", "south-america", at(2035, 9, 1));
+        let league_day = game.competitions[0].fixtures[0].date.clone();
+        let mut cup = League::new("cup".into(), "Cup".into(), 2035, &[]);
+        cup.id = "cup".into();
+        cup.rules.format = CompetitionFormat::Knockout;
+        cup.fixtures.push(domain::league::Fixture {
+            id: "tie".into(),
+            competition_id: "cup".into(),
+            date: league_day.clone(),
+            home_team_id: first_division_club,
+            away_team_id: "outsider".into(),
+            competition: FixtureCompetition::Cup,
+            ..Default::default()
+        });
+        game.competitions.push(cup);
+        // An existing tournament, so the branch has nothing to schedule.
+        let mut world_cup = League::new("world-cup".into(), "World Cup".into(), 2035, &[]);
+        world_cup.id = "world-cup".into();
+        world_cup.kind = CompetitionType::InternationalNation;
+        world_cup.scope = CompetitionScope::International;
+        game.competitions.push(world_cup);
+
+        manage_international_calendar(
+            &mut game,
+            at(2035, 7, 18),
+            at(2035, 6, 22),
+            true,
+            None,
+            &Default::default(),
+        );
+
+        let tie = game.competitions[1].fixtures[0].date.clone();
+        assert!(
+            game.competitions[0]
+                .fixtures
+                .iter()
+                .filter(|f| {
+                    f.home_team_id == "ar-d1-apertura-0" || f.away_team_id == "ar-d1-apertura-0"
+                })
+                .all(|f| {
+                    let apart = (chrono::NaiveDate::parse_from_str(&f.date, "%Y-%m-%d").unwrap()
+                        - chrono::NaiveDate::parse_from_str(&tie, "%Y-%m-%d").unwrap())
+                    .num_days()
+                    .abs();
+                    apart >= crate::calendar_booking::MIN_GAP_DAYS
+                }),
+            "the league and the cup tie of one club are inside the rest window"
+        );
+        assert!(
+            game.competitions
+                .iter()
+                .flat_map(|c| &c.fixtures)
+                .all(|f| f.competition != FixtureCompetition::Friendly)
+        );
+    }
+
+    /// Given a retained club fixture on an international window when a career rolls into a
+    /// World Cup year, when the rollover settles its calendar, then the fixture avoids the window
+    /// and a subsequent load repair changes nothing or announces another postponement.
+    #[test]
+    fn world_cup_rollover_settles_international_windows_before_reload() {
+        let start = crate::world::start_date_for_year(2030).unwrap();
+        assert_eq!(
+            start.date_naive(),
+            chrono::NaiveDate::from_ymd_opt(2030, 6, 1).unwrap()
+        );
+        let mut game = calendar_game(start);
+        game.clock.current_date = at(2034, 6, 1);
+        add_division(&mut game, "retained", "south-america", at(2034, 9, 9));
+        game.competitions[0].fixtures.truncate(1);
+        let fixture = &game.competitions[0].fixtures[0];
+        assert_eq!(fixture.date, "2034-09-09", "the premise: a window fixture");
+        assert_eq!(fixture.status, FixtureStatus::Scheduled);
+        let fixture_id = fixture.id.clone();
+        game.manager.hire(fixture.home_team_id.clone());
+        assert!(!is_regenerated_at_rollover(&game.competitions[0]));
+        assert!(crate::world_cup::is_world_cup_summer(
+            (game.clock.current_date + Duration::days(2)).year()
+        ));
+        let blackout = crate::national_team::international_blackout_around(
+            &game,
+            game.clock.current_date.date_naive(),
+        );
+        assert!(blackout.contains(&chrono::NaiveDate::from_ymd_opt(2034, 9, 9).unwrap()));
+
+        regenerate_competitions_for_new_season(&mut game, 2035, at(2034, 6, 29));
+
+        let fixture = game
+            .competitions
+            .iter()
+            .flat_map(|c| &c.fixtures)
+            .find(|f| f.id == fixture_id)
+            .expect("the retained fixture survives");
+        assert_ne!(
+            fixture.date, "2034-09-09",
+            "the rollover must move the window fixture"
+        );
+        let blackout = crate::national_team::international_blackout_around(
+            &game,
+            game.clock.current_date.date_naive(),
+        );
+        for fixture in game
+            .competitions
+            .iter()
+            .flat_map(|c| &c.fixtures)
+            .filter(|f| {
+                f.competition != FixtureCompetition::InternationalNation
+                    && f.status == FixtureStatus::Scheduled
+            })
+        {
+            let date = chrono::NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d").unwrap();
+            assert!(
+                !blackout.contains(&date),
+                "{} remains on a window",
+                fixture.id
+            );
+        }
+        let before = serde_json::to_value(&game.competitions).unwrap();
+        let messages = game.messages.len();
+        assert_eq!(crate::calendar_repair::repair_loaded_calendar(&mut game), 0);
+        assert_eq!(serde_json::to_value(&game.competitions).unwrap(), before);
+        assert_eq!(game.messages.len(), messages);
+    }
+
+    /// Given a cup whose final was postponed past the rollover, so its edition is not finished,
+    /// When the rollover regenerates the competitions,
+    /// Then the edition is kept with its unplayed final: it is played or moved by the sweep, never
+    ///      dropped.
+    #[test]
+    fn an_unplayed_cup_edition_is_not_dropped_at_rollover() {
+        let mut game = calendar_game(at(2033, 7, 1));
+        let mut cup = crate::competition_test_support::cup(8);
+        let final_round = cup.knockout_rounds.last_mut().expect("a cup has a final");
+        final_round.completed = false;
+        let final_id = final_round.fixture_ids[0].clone();
+        let unplayed = cup
+            .fixtures
+            .iter_mut()
+            .find(|fixture| fixture.id == final_id)
+            .expect("the final is a fixture");
+        unplayed.status = FixtureStatus::Scheduled;
+        unplayed.result = None;
+        let season = cup.season;
+        game.competitions.push(cup);
+
+        regenerate_competitions_for_new_season(&mut game, season + 1, at(2033, 7, 1));
+
+        let kept = &game.competitions[0];
+        assert_eq!(kept.season, season, "the edition was not replaced");
+        assert!(
+            kept.fixtures
+                .iter()
+                .any(|fixture| fixture.id == final_id && fixture.status == FixtureStatus::Scheduled),
+            "the postponed final is still to be played"
+        );
+    }
+
+    /// Given a cup whose edition is finished, When the rollover regenerates, Then it starts the next
+    /// edition: the guard above must not keep a finished cup.
+    #[test]
+    fn a_finished_cup_is_regenerated_at_rollover() {
+        let mut game = calendar_game(at(2033, 7, 1));
+        let cup = crate::competition_test_support::cup(8);
+        let season = cup.season;
+        game.competitions.push(cup);
+
+        regenerate_competitions_for_new_season(&mut game, season + 1, at(2033, 7, 1));
+
+        let renewed = &game.competitions[0];
+        assert!(renewed.season > season, "a new edition");
+        assert!(!renewed.fixtures.is_empty(), "with its ties scheduled");
+        assert!(
+            renewed
+                .fixtures
+                .iter()
+                .all(|fixture| fixture.status == FixtureStatus::Scheduled)
+        );
+    }
+
+    /// Given a club that moves division at a rollover whose renewed edition carries a different
+    /// season label than "last season plus one" (a delayed edition renews to the calendar year),
+    /// When the board writes to the user,
+    /// Then the message names the renewed edition, in its id and in its text.
+    #[test]
+    fn the_division_change_message_uses_the_renewed_edition() {
+        let mut game = calendar_game(at(2035, 7, 1));
+        add_division(&mut game, "eng-d2", "europe", at(2035, 8, 1));
+        game.competitions[0].priority = 1;
+        game.competitions[0].season = 2036;
+        game.manager.hire("eng-d2-0".to_string());
+
+        notify_user_division_change(&mut game, Some(("eng-d3".to_string(), 2)), "2035-07-01");
+
+        let message = game
+            .messages
+            .iter()
+            .find(|message| message.id.starts_with("promotion_"))
+            .expect("a promotion to a higher-ranked division is announced");
+        assert_eq!(message.id, "promotion_2036");
+        assert_eq!(message.i18n_params["season"], "2036");
+    }
+
+    /// Given the user's league whose last round is played but one match, postponed past it, is not,
+    /// When the season-over check is made, Then the season is not over; once that match is played,
+    /// it is. "Season over" means every fixture is played, wherever the calendar put the last one.
+    #[test]
+    fn season_over_means_all_fixtures_played() {
+        let mut game = calendar_game(at(2035, 7, 1));
+        add_division(&mut game, "eng-d1", "europe", at(2034, 8, 1));
+        game.manager.hire("eng-d1-0".to_string());
+        for fixture in &mut game.competitions[0].fixtures {
+            fixture.status = FixtureStatus::Completed;
+            fixture.result = Some(domain::league::MatchResult::default());
+        }
+        let postponed = game.competitions[0].fixtures.len() - 1;
+        game.competitions[0].fixtures[postponed].status = FixtureStatus::Scheduled;
+        game.competitions[0].fixtures[postponed].result = None;
+        game.competitions[0].fixtures[postponed].date = "2035-09-20".to_string();
+        game.sync_legacy_league();
+        assert!(
+            !is_season_complete(&game),
+            "one match is still to be played"
+        );
+
+        game.competitions[0].fixtures[postponed].status = FixtureStatus::Completed;
+        game.competitions[0].fixtures[postponed].result =
+            Some(domain::league::MatchResult::default());
+        game.sync_legacy_league();
+        assert!(is_season_complete(&game), "every fixture is played");
+    }
+
+    /// Given a cup the completion hook has already renewed, When the rollover regenerates the
+    /// competitions, Then the cup is not renewed a second time and its finished edition is archived
+    /// once: renewal changes the state both the hook and the rollover test.
+    #[test]
+    fn a_cup_renewed_by_the_hook_is_not_renewed_again_at_the_rollover() {
+        let mut game = calendar_game(at(2034, 7, 1));
+        let mut finished = crate::competition_test_support::cup(8);
+        finished.season = 2033;
+        finished.season_start_month = 7;
+        finished.season_start_day = 20;
+        let season = finished.season;
+        game.competitions.push(finished);
+
+        assert_eq!(
+            crate::turn::cup_renewal::renew_finished_cups(&mut game, "2034-07-01"),
+            1
+        );
+        let renewed = game.competitions[0].clone();
+        assert_eq!(
+            renewed.fixtures.len(),
+            4,
+            "the hook drew four quarterfinals"
+        );
+
+        regenerate_competitions_for_new_season(&mut game, season + 1, at(2034, 7, 1));
+
+        let blackout = crate::national_team::international_blackout_around(
+            &game,
+            game.clock.current_date.date_naive(),
+        );
+        let mut after = game.competitions[0].clone();
+        assert_eq!(after.fixtures.len(), renewed.fixtures.len());
+        for (fixture, original) in after.fixtures.iter_mut().zip(&renewed.fixtures) {
+            assert_eq!(fixture.id, original.id, "the hook's fixture survives");
+            let old_date = chrono::NaiveDate::parse_from_str(&original.date, "%Y-%m-%d").unwrap();
+            let new_date = chrono::NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d").unwrap();
+            assert!(
+                blackout.contains(&old_date),
+                "the published date clashes with the finals"
+            );
+            assert!(
+                !blackout.contains(&new_date),
+                "the moved date avoids the finals"
+            );
+            let postponement = fixture
+                .postponement
+                .as_ref()
+                .expect("the published date was moved");
+            assert_eq!(postponement.original_date, original.date);
+            assert_eq!(
+                postponement.reason,
+                domain::league::RescheduleReason::InternationalWindow
+            );
+            fixture.date = original.date.clone();
+            fixture.postponement = original.postponement.clone();
+        }
+        assert_eq!(
+            serde_json::to_value(&after).unwrap(),
+            serde_json::to_value(&renewed).unwrap(),
+            "apart from justified postponements the hook's edition is unchanged"
+        );
+        assert_eq!(game.edition_archive.len(), 1);
+    }
+
+    /// Given a cup kept at the rollover because its final was postponed past it, When the final is
+    /// played, Then the day's hook renews the cup without waiting for the next rollover.
+    #[test]
+    fn a_cup_that_finishes_after_the_rollover_is_renewed_without_waiting() {
+        let mut game = calendar_game(at(2034, 7, 1));
+        let mut cup = crate::competition_test_support::cup(8);
+        cup.season = 2033;
+        cup.season_start_month = 7;
+        cup.season_start_day = 20;
+        let season = cup.season;
+        let final_round = cup.knockout_rounds.last_mut().expect("a final");
+        final_round.completed = false;
+        let final_id = final_round.fixture_ids[0].clone();
+        let final_tie = cup
+            .fixtures
+            .iter_mut()
+            .find(|fixture| fixture.id == final_id)
+            .unwrap();
+        let played = final_tie.result.take();
+        final_tie.status = FixtureStatus::Scheduled;
+        game.competitions.push(cup);
+        regenerate_competitions_for_new_season(&mut game, season + 1, at(2034, 7, 1));
+        assert_eq!(game.competitions[0].season, season, "kept at the rollover");
+
+        // The postponed final is played.
+        let cup = &mut game.competitions[0];
+        if let Some(fixture) = cup
+            .fixtures
+            .iter_mut()
+            .find(|fixture| fixture.id == final_id)
+        {
+            fixture.status = FixtureStatus::Completed;
+            fixture.result = played;
+        }
+        crate::schedule::advance_knockout_competition_round(cup);
+        assert_eq!(
+            crate::turn::cup_renewal::renew_finished_cups(&mut game, "2034-07-02"),
+            1
+        );
+
+        assert!(game.competitions[0].season > season, "renewed at once");
+        assert_eq!(game.edition_archive.len(), 1);
+    }
+
+    /// Given a domestic cup the hook has renewed before the rollover, in a country whose league is
+    /// still on the finished season,
+    /// When the continental field is worked out at the rollover,
+    /// Then the cup's winner qualifies: the archived edition holds it.
+    #[test]
+    fn a_cup_renewed_by_the_hook_still_qualifies_its_winner_at_the_rollover() {
+        let mut game = calendar_game(at(2034, 7, 1));
+        let mut cup = crate::competition_test_support::cup(8);
+        cup.season = 2033;
+        cup.season_start_month = 7;
+        cup.season_start_day = 20;
+        cup.kind = CompetitionType::Cup;
+        cup.scope = CompetitionScope::Domestic;
+        cup.country_id = Some("ES".to_string());
+        cup.region_id = Some("europe".to_string());
+        let winner = crate::world_cup::world_cup_champion(&cup).expect("a finished cup");
+        let mut league = crate::competition_test_support::table(4, 2);
+        league.season = 2033;
+        league.kind = CompetitionType::League;
+        league.scope = CompetitionScope::Domestic;
+        league.country_id = Some("ES".to_string());
+        league.region_id = Some("europe".to_string());
+        let mut continental = League::new("europe-cup".into(), "Europe".into(), 2033, &[]);
+        continental.kind = CompetitionType::ContinentalClub;
+        continental.scope = CompetitionScope::Continental;
+        continental.required_region_ids = vec!["europe".to_string()];
+        game.competitions = vec![league, cup, continental];
+
+        assert_eq!(
+            crate::turn::cup_renewal::renew_finished_cups(&mut game, "2034-07-01"),
+            1
+        );
+        let europe = game
+            .competitions
+            .iter()
+            .find(|c| c.id == "europe-cup")
+            .unwrap();
+        let field = continental_qualified_entrants(&game, europe);
+
+        assert!(
+            field.contains(&winner),
+            "{winner} is missing from {field:?}"
+        );
+    }
+
+    /// Given a cup with no fixtures yet, entrants listed (a cup seeded for the coming season),
+    /// When the rollover regenerates the competitions,
+    /// Then it is drawn: an empty cup counts as finished, so it receives its edition.
+    #[test]
+    fn an_empty_cup_is_drawn_at_the_rollover() {
+        let mut game = calendar_game(at(2033, 7, 1));
+        let mut cup = crate::competition_test_support::cup(8);
+        cup.fixtures.clear();
+        cup.knockout_rounds.clear();
+        cup.standings.clear();
+        let season = cup.season;
+        game.competitions.push(cup);
+
+        regenerate_competitions_for_new_season(&mut game, season + 1, at(2033, 7, 1));
+
+        let drawn = &game.competitions[0];
+        assert!(!drawn.fixtures.is_empty(), "the empty cup was drawn");
+        assert!(drawn.season > season);
+    }
+
+    #[test]
+    fn preseason_rollover_retains_midseason_apertura() {
+        retained_division_receives_no_friendlies("ar-d1-apertura", at(2035, 4, 18), at(2035, 2, 1));
+    }
+
+    #[test]
+    fn preseason_rollover_regenerates_future_european_division() {
+        regenerated_division_receives_future_friendlies(
+            "eng-d1",
+            "europe",
+            at(2035, 4, 18),
+            at(2035, 8, 1),
+            16,
+        );
+    }
+
+    #[test]
+    fn preseason_rollover_retains_midseason_clausura() {
+        retained_division_receives_no_friendlies("ar-d1-clausura", at(2035, 9, 18), at(2035, 7, 1));
+    }
+
+    /// Given a finished edition and the user's rollover, when competitions regenerate, then the
+    /// finished edition is frozen with its pre-reset table before the live competition restarts.
+    #[test]
+    fn rollover_freezes_the_finished_edition_before_regenerating_it() {
+        let mut game = calendar_game(at(2033, 7, 1));
+        let mut finished = crate::competition_test_support::table(4, 2);
+        finished.calendar = Some(domain::competition_calendar::CalendarMetadata {
+            league_legs: Some(2),
+            ..Default::default()
+        });
+        let final_table = serde_json::to_value(finished.sorted_standings()).unwrap();
+        let (id, season) = (finished.id.clone(), finished.season);
+        game.competitions.push(finished);
+
+        regenerate_competitions_for_new_season(&mut game, season + 1, at(2033, 7, 1));
+
+        let [record] = game.edition_archive.as_slice() else {
+            panic!("expected one archived edition");
+        };
+        assert!(record.is_edition_of(&id, season));
+        assert_eq!(
+            serde_json::to_value(&record.standings).unwrap(),
+            final_table
+        );
+    }
+
+    /// Given a finished division regenerated at the rollover whose new first round falls on the
+    /// coming season's first international window,
+    /// When the rollover settles the calendar,
+    /// Then the round moves off the window and nothing is recorded as postponed: its dates were
+    ///      never shown to the player, and the user is told nothing.
+    #[test]
+    fn a_regenerated_divisions_moves_at_rollover_record_no_postponement() {
+        let mut game = calendar_game(at(2035, 6, 20));
+        add_division(&mut game, "eng-d1", "europe", at(2034, 9, 9));
+        for fixture in &mut game.competitions[0].fixtures {
+            fixture.status = FixtureStatus::Completed;
+            fixture.result = Some(domain::league::MatchResult::default());
+        }
+        let season = game.competitions[0].season;
+        let user_club = game.competitions[0].participant_ids[0].clone();
+        game.manager.hire(user_club);
+
+        regenerate_competitions_for_new_season(&mut game, season + 1, at(2035, 7, 18));
+
+        let division = &game.competitions[0];
+        assert!(
+            division
+                .fixtures
+                .iter()
+                .any(|f| f.status == FixtureStatus::Scheduled)
+        );
+        assert!(division.fixtures.iter().all(|f| f.date != "2035-09-09"));
+        assert!(division.fixtures.iter().all(|f| f.postponement.is_none()));
+        assert!(
+            game.messages
+                .iter()
+                .all(|m| m.subject_key.as_deref() != Some("be.msg.matchesMoved.subject"))
+        );
+    }
+
+    #[test]
+    fn preseason_rollover_regenerates_next_season_clausura() {
+        regenerated_division_receives_future_friendlies(
+            "ar-d1-clausura",
+            "south-america",
+            at(2035, 6, 18),
+            at(2035, 7, 1),
+            4,
+        );
+    }
+
+    fn national_rollover_publication_game(
+        year: i32,
+        month: u32,
+        day: u32,
+    ) -> (Game, Vec<String>, String) {
+        let mut game = calendar_game(at(year, 5, 1));
+        for code in ["ENG", "FR", "DE", "ES"] {
+            game.national_teams
+                .push(domain::national_team::NationalTeam::new(
+                    format!("nt-{code}"),
+                    code.into(),
+                    code.into(),
+                    None,
+                ));
+        }
+        let mut regenerated = Vec::new();
+        for (priority, opponent) in [(20_000, "nt-FR"), (21_000, "nt-DE")] {
+            let mut cup = crate::schedule::generate_knockout_cup(
+                &format!("Nations {priority}"),
+                (year - 1) as u32,
+                &["nt-ENG".into(), opponent.into()],
+                at(year - 1, month, day),
+                CompetitionType::InternationalNation,
+                CompetitionScope::Continental,
+            );
+            cup.priority = priority;
+            cup.season_start_month = month as u8;
+            cup.season_start_day = day as u8;
+            cup.fixtures[0].status = FixtureStatus::Completed;
+            cup.fixtures[0].result = Some(domain::league::MatchResult {
+                home_goals: 1,
+                ..Default::default()
+            });
+            cup.knockout_rounds[0].completed = true;
+            regenerated.push(cup.id.clone());
+            game.competitions.push(cup);
+        }
+        let mut published = crate::schedule::generate_knockout_cup(
+            "Published nations",
+            year as u32,
+            &["nt-ENG".into(), "nt-ES".into()],
+            at(year, month, day),
+            CompetitionType::InternationalNation,
+            CompetitionScope::Continental,
+        );
+        published.priority = 30_000;
+        published.fixtures[0].postponement = Some(domain::league::Postponement {
+            original_date: format!("{year}-04-25"),
+            reason: domain::league::RescheduleReason::LeagueClash,
+        });
+        let retained_id = published.id.clone();
+        game.competitions.push(published);
+        (game, regenerated, retained_id)
+    }
+
+    fn assert_national_rollover_publication(
+        game: &Game,
+        regenerated: &[String],
+        retained_id: &str,
+        opener: &str,
+        appearances: usize,
+    ) {
+        let retained = game
+            .competitions
+            .iter()
+            .find(|c| c.id == retained_id)
+            .unwrap();
+        assert_eq!(retained.fixtures.len(), 1);
+        assert!(
+            retained.fixtures[0].date.as_str() > opener,
+            "a published rival must actually move too"
+        );
+        let record = retained.fixtures[0].postponement.as_ref().unwrap();
+        assert_eq!(
+            record.original_date,
+            format!("{}-04-25", game.clock.current_date.year())
+        );
+        assert_eq!(record.reason, domain::league::RescheduleReason::LeagueClash);
+        for id in regenerated {
+            let cup = game.competitions.iter().find(|c| &c.id == id).unwrap();
+            assert_eq!(cup.season, game.clock.current_date.year() as u32);
+            assert_eq!(cup.fixtures.len(), 1);
+            assert_eq!(cup.fixtures[0].status, FixtureStatus::Scheduled);
+            assert!(cup.fixtures[0].result.is_none());
+            assert!(
+                cup.fixtures[0].postponement.is_none(),
+                "regenerated {} was never published",
+                cup.name
+            );
+        }
+        let date = |s: &str| chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap();
+        let mut dates: Vec<_> = game
+            .competitions
+            .iter()
+            .flat_map(|c| &c.fixtures)
+            .filter(|f| f.home_team_id == "nt-ENG" || f.away_team_id == "nt-ENG")
+            .map(|f| date(&f.date))
+            .collect();
+        dates.sort();
+        assert_eq!(dates.len(), appearances);
+        assert!(
+            dates
+                .windows(2)
+                .all(|pair| (pair[1] - pair[0]).num_days() >= 3)
+        );
+    }
+
+    /// Given two completed national cups and one genuinely published rival, When rollover
+    /// regenerates them, Then new legal dates are unmarked and the rival keeps its first record.
+    #[test]
+    fn national_rollover_marks_only_retained_fixture_dates() {
+        let (mut game, regenerated, retained) = national_rollover_publication_game(2035, 8, 1);
+        regenerate_competitions_for_new_season(&mut game, 2035, at(2035, 5, 29));
+        assert_eq!(
+            game.edition_archive.len(),
+            2,
+            "completed matches remain archived"
+        );
+        assert_national_rollover_publication(&game, &regenerated, &retained, "2035-08-01", 3);
+    }
+
+    /// Given freshly regenerated national cups, When rollover stages a higher-priority World Cup,
+    /// Then nested publication also knows the new editions were never shown to the player.
+    #[test]
+    fn national_rollover_keeps_publication_history_through_world_cup_staging() {
+        let (mut game, regenerated, retained) = national_rollover_publication_game(2034, 6, 1);
+        game.world_history
+            .record_world_cup_host(domain::world_history::WorldCupHostRecord {
+                year: 2034,
+                nation_code: "ENG".into(),
+                nation_name: "England".into(),
+            });
+        for cup in &mut game.competitions[..2] {
+            crate::schedule::regenerate_knockout_for_season(cup, 2034, at(2034, 6, 1));
+        }
+        manage_international_calendar(
+            &mut game,
+            at(2034, 5, 29),
+            at(2034, 6, 1),
+            true,
+            Some(vec!["ENG".into(), "FR".into(), "DE".into(), "ES".into()]),
+            &std::collections::HashSet::from([retained.clone()]),
+        );
+        assert!(
+            game.competitions
+                .iter()
+                .any(crate::world_cup::is_world_cup_competition),
+            "the nested publication path must run"
+        );
+        assert_national_rollover_publication(&game, &regenerated, &retained, "2034-06-01", 6);
+    }
+}

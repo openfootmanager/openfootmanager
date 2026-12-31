@@ -3441,6 +3441,18 @@
         },
         "actionStandings": "View Standings"
       },
+      "matchForfeited": {
+        "subject": {
+          "us": "Match Forfeited: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+          "opponent": "Walkover: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+          "neither": "Match Not Played: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}"
+        },
+        "body": {
+          "us": "Boss, we had no one available to field against {{opponent}}, so we forfeited the match. It goes down as {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Boss, {{opponent}} had no one available to field, so they forfeited the match. The win is ours: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "neither": "Boss, neither we nor {{opponent}} had anyone available to field, so the match was not played. It goes down as {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+        }
+      },
       "staffAdvice": {
         "subject": "Staff Report — Coaching Vacancies",
         "body": "Boss, I've had a look at the staff situation at {{team}} and wanted to flag a few things:\n\n• A good Coach will significantly improve training effectiveness — your players will develop faster.\n• A qualified Physio helps with injury prevention and speeds up recovery between matches.\n• Our Scouts can help identify transfer targets and assess opponents.\n\nI'd strongly recommend filling any vacancies before the season starts. You can find available staff in the Staff section.\n\nCheck it out when you get a chance.",

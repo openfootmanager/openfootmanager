@@ -1,0 +1,461 @@
+import { Activity } from "react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+import type { DashboardTabContentModel } from "../components/dashboard/dashboardTabContentModel";
+import { resetFamiliarityCache } from "../hooks/useFamiliarity";
+import { resetTacticsLineupCache } from "../hooks/useTacticsLineupProjection";
+import i18n, { i18nReady } from "../i18n";
+import { useGameStore } from "../store/gameStore";
+import { useSettingsStore } from "../store/settingsStore";
+import Dashboard from "./Dashboard";
+import * as portraits from "../services/portraitService";
+import {
+  createBackendFinanceSnapshot,
+  createGameState,
+  foreignLeagueStillPlaying,
+  installRecordingStorage,
+} from "./Dashboard.testFixtures";
+
+const navigate = vi.fn();
+const invoke = vi.fn();
+const listeners = new Map<string, () => Promise<void>>();
+
+vi.mock("react-router-dom", () => ({ useNavigate: () => navigate }));
+vi.mock("../context/ThemeContext", () => ({
+  useTheme: () => ({ isDark: false, toggleTheme: vi.fn() }),
+}));
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: (...args: unknown[]) => invoke(...args),
+  isTauri: () => false,
+}));
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: async (event: string, handler: () => Promise<void>) => {
+    listeners.set(event, handler);
+    return () => {
+      if (listeners.get(event) === handler) listeners.delete(event);
+    };
+  },
+}));
+type CloseHandler = (event: { preventDefault: () => void }) => Promise<void>;
+const closeHandlers = new Set<CloseHandler>();
+const destroy = vi.fn();
+vi.mock("@tauri-apps/api/window", () => ({
+  getCurrentWindow: () => ({
+    onCloseRequested: async (handler: CloseHandler) => {
+      closeHandlers.add(handler);
+      return () => closeHandlers.delete(handler);
+    },
+    destroy,
+  }),
+}));
+
+// Keep the real stores and controls. Individual tabs make their own unrelated requests.
+vi.mock("../components/dashboard/DashboardTabContent", () => ({
+  default: ({ viewModel }: { viewModel: DashboardTabContentModel }) => (
+    <output aria-label="Visited pages">{[...viewModel.visitedOnboardingTabs].join(", ")}</output>
+  ),
+}));
+
+vi.mock("../components/teamProfile", () => ({
+  default: ({ onSelectPlayer }: { onSelectPlayer: (id: string) => void }) => (
+    <button type="button" onClick={() => onSelectPlayer("player-1")}>
+      Open striker
+    </button>
+  ),
+}));
+vi.mock("../components/playerProfile/PlayerProfile", () => ({ default: () => null }));
+
+let game = createGameState();
+let answers: Record<string, () => unknown>;
+
+beforeEach(async () => {
+  await i18nReady;
+  await i18n.changeLanguage("en");
+  resetTacticsLineupCache();
+  resetFamiliarityCache();
+  listeners.clear();
+  closeHandlers.clear();
+  destroy.mockClear();
+  navigate.mockClear();
+  game = { ...createGameState(), career_token: 17 };
+  useGameStore.getState().clearGame();
+  useGameStore.getState().setGameActive(true, "Jane Doe");
+  useGameStore.getState().setGameState(game);
+  useSettingsStore.setState({ loaded: true });
+  answers = {
+    get_active_game: () => game,
+    get_active_save_id: () => "first",
+    get_career_stage: () => "employed",
+    get_finance_snapshot: () => ({ snapshot: createBackendFinanceSnapshot() }),
+    get_settings: () => ({ settings: {}, supported_currencies: [] }),
+  };
+  invoke.mockReset().mockImplementation(async (command: string) => answers[command]?.() ?? null);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+async function openDashboard(initialTab = "Home") {
+  const page = render(<Dashboard initialTab={initialTab} />);
+  // Let the active game and save id settle before simulating the next event.
+  await act(async () => {
+    await Promise.resolve();
+  });
+  return page;
+}
+
+async function refresh() {
+  const handler = listeners.get("game-state-changed");
+  if (!handler) throw new Error("Missing game change listener");
+  await act(handler);
+}
+
+function button(name: string | RegExp) {
+  return screen.getByRole("button", { name });
+}
+
+/** Given a loaded club and cold settings and caches, when Home opens, then each request runs in order. */
+it("asks for the club and career once in mount order", async () => {
+  useSettingsStore.setState({ loaded: false });
+  await openDashboard();
+  expect(invoke.mock.calls.map(([command]) => command)).toEqual([
+    "get_tactics_lineup",
+    "get_familiarity",
+    "get_settings",
+    "get_squad_fitness",
+    "get_manager_standing",
+    "get_board_expectation",
+    "get_finance_snapshot",
+    "get_active_game",
+    "get_active_save_id",
+    "get_club_league_standing",
+    "get_career_stage",
+  ]);
+});
+
+/** Given no active career, when the page mounts, then it leaves without fetching a game. */
+it("returns to the menu without asking for an inactive game", async () => {
+  useGameStore.getState().clearGame();
+  await openDashboard();
+  expect(navigate).toHaveBeenCalledWith("/");
+  expect(invoke.mock.calls.map(([command]) => command)).not.toContain("get_active_game");
+  expect(useGameStore.getState().gameState).toBeNull();
+});
+
+/** Given a failed initial request, when a refresh succeeds, then the career can still load. */
+it("recovers from a failed first load on the next game change", async () => {
+  useGameStore.setState({ gameState: null, sessionState: null });
+  answers.get_active_game = () => Promise.reject(new Error("unavailable"));
+  await openDashboard();
+  expect(screen.getByRole("status")).toHaveTextContent(i18n.t("dashboard.loading"));
+  expect(navigate).not.toHaveBeenCalled();
+  answers.get_active_game = () => game;
+  await refresh();
+  expect(screen.getByRole("heading", { name: "Home" })).toBeInTheDocument();
+  expect(useGameStore.getState().gameState).toEqual(game);
+});
+
+/** Given a loaded game, when the backend loses it, then a refresh clears the store and leaves. */
+it("clears the career and returns to the menu when refresh fails", async () => {
+  await openDashboard();
+  expect(useGameStore.getState().hasActiveGame).toBe(true);
+  answers.get_active_game = () => Promise.reject(new Error("no active career"));
+  await refresh();
+  expect(useGameStore.getState().hasActiveGame).toBe(false);
+  expect(useGameStore.getState().gameState).toBeNull();
+  expect(navigate).toHaveBeenCalledWith("/");
+});
+
+/** Given an active subscription, when the page closes, then later changes cannot refresh it. */
+it("stops listening for game changes on unmount", async () => {
+  const page = await openDashboard();
+  expect(listeners.has("game-state-changed")).toBe(true);
+  page.unmount();
+  await Promise.resolve();
+  expect(listeners.has("game-state-changed")).toBe(false);
+});
+
+/** Given the dashboard, when Settings opens, then it knows where to return. */
+it("opens Settings with the dashboard as its return route", async () => {
+  await openDashboard();
+  fireEvent.click(button(i18n.t("dashboard.settings")));
+  expect(navigate).toHaveBeenCalledWith("/settings", { state: { from: "/dashboard" } });
+});
+
+function pending<T>() {
+  let resolve!: (answer: T) => void;
+  const promise = new Promise<T>((finish) => {
+    resolve = finish;
+  });
+  return { promise, resolve };
+}
+
+async function requestClose() {
+  expect(closeHandlers.size).toBe(1);
+  const preventDefault = vi.fn();
+  await act(async () => {
+    for (const handler of closeHandlers) await handler({ preventDefault });
+  });
+  return preventDefault;
+}
+
+/** Given a dirty career, when a manual save finishes, then Saved lasts two seconds. */
+it("flashes Saved for two seconds after a successful save", async () => {
+  const save = pending<void>();
+  answers.save_game = () => save.promise;
+  await openDashboard();
+  vi.useFakeTimers();
+  fireEvent.click(button(i18n.t("common.save")));
+  expect(invoke).toHaveBeenCalledWith("save_game", { careerToken: 17 });
+  expect(button(i18n.t("dashboard.saving"))).toBeDisabled();
+  expect(useGameStore.getState().isDirty).toBe(true);
+
+  await act(async () => save.resolve());
+  expect(useGameStore.getState().isDirty).toBe(false);
+  expect(button(i18n.t("dashboard.saved"))).toBeEnabled();
+  act(() => {
+    vi.advanceTimersByTime(1999);
+  });
+  expect(button(i18n.t("dashboard.saved"))).toBeInTheDocument();
+  act(() => {
+    vi.advanceTimersByTime(1);
+  });
+  expect(button(i18n.t("common.save"))).toBeEnabled();
+});
+
+/** Given a disk error, when Save fails, then the reason stays visible and closing still asks. */
+it("keeps a failed manual save dirty and asks before closing", async () => {
+  answers.save_game = () => Promise.reject(new Error("disk unavailable"));
+  await openDashboard();
+  fireEvent.click(button(i18n.t("common.save")));
+  expect(await screen.findByRole("alert")).toHaveTextContent("disk unavailable");
+  expect(button(i18n.t("common.save"))).toBeEnabled();
+  expect(useGameStore.getState().isDirty).toBe(true);
+  expect(await requestClose()).toHaveBeenCalledOnce();
+  expect(screen.getByRole("dialog", { name: i18n.t("closeConfirm.title") })).toBeVisible();
+});
+
+/** Given a failed Save and Quit, when the player retries closing, then the unsaved game still asks. */
+it("keeps the unsaved career open after Save and Quit fails", async () => {
+  answers.save_game = () => Promise.reject(new Error("disk full"));
+  await openDashboard();
+  expect(await requestClose()).toHaveBeenCalledOnce();
+  fireEvent.click(button(i18n.t("closeConfirm.saveQuit")));
+  expect(await screen.findByRole("alert")).toHaveTextContent("disk full");
+  expect(destroy).not.toHaveBeenCalled();
+  expect(useGameStore.getState().isDirty).toBe(true);
+  expect(await requestClose()).toHaveBeenCalledOnce();
+  expect(button(i18n.t("closeConfirm.saveQuit"))).toBeVisible();
+});
+
+/** Given a saved career, when the window closes, then no confirmation blocks it. */
+it("lets a clean career close and removes the window listener on unmount", async () => {
+  const page = await openDashboard();
+  act(() => useGameStore.getState().markClean());
+  await Promise.resolve();
+  expect(await requestClose()).not.toHaveBeenCalled();
+  expect(screen.queryByRole("dialog", { name: i18n.t("closeConfirm.title") })).toBeNull();
+  page.unmount();
+  await Promise.resolve();
+  expect(closeHandlers.size).toBe(0);
+});
+
+/** Given a slow exit, when the player confirms, then the game stays until the backend finishes. */
+it("waits for Save and Exit before clearing the career", async () => {
+  const exit = pending<void>();
+  answers.exit_to_menu = () => exit.promise;
+  await openDashboard();
+  fireEvent.click(button(i18n.t("dashboard.exitToMenu")));
+  fireEvent.click(button(i18n.t("exitConfirm.saveExit")));
+  expect(screen.getByRole("dialog", { name: i18n.t("exitConfirm.savingTitle") })).toBeVisible();
+  expect(useGameStore.getState().hasActiveGame).toBe(true);
+  expect(navigate).not.toHaveBeenCalled();
+  await act(async () => exit.resolve());
+  expect(useGameStore.getState().hasActiveGame).toBe(false);
+  expect(navigate).toHaveBeenCalledWith("/");
+});
+
+function criticalFinances() {
+  return { snapshot: { ...createBackendFinanceSnapshot(), runway_status: "critical" } };
+}
+
+const crisis = { name: /^Finances critical/ };
+
+/**
+ * Given an outstanding verdict, when the page closes and opens, then only the new request counts.
+ * Activity tears down effects but keeps state, so React cannot hide a late write by discarding it.
+ */
+it("ignores the finance reply from before the page closed", async () => {
+  const oldRequest = pending<ReturnType<typeof criticalFinances>>();
+  const newRequest = pending<ReturnType<typeof criticalFinances>>();
+  const ask = vi.fn().mockReturnValueOnce(oldRequest.promise).mockReturnValue(newRequest.promise);
+  answers.get_finance_snapshot = ask;
+  const dashboard = (mode: "visible" | "hidden") => (
+    <Activity mode={mode}>
+      <Dashboard />
+    </Activity>
+  );
+  const page = render(dashboard("visible"));
+  expect(ask).toHaveBeenCalledOnce();
+  page.rerender(dashboard("hidden"));
+  page.rerender(dashboard("visible"));
+  expect(ask).toHaveBeenCalledTimes(2);
+  await act(async () => oldRequest.resolve(criticalFinances()));
+  expect(screen.queryByRole("button", crisis)).toBeNull();
+  await act(async () => newRequest.resolve(criticalFinances()));
+  expect(screen.getByRole("button", crisis)).toBeVisible();
+});
+
+/** Given a club change, when the previous answer arrives last, then the new club keeps its warning. */
+it("keeps the new club's verdict when the old club answers last", async () => {
+  const oldRequest = pending<{ snapshot: ReturnType<typeof createBackendFinanceSnapshot> }>();
+  answers.get_finance_snapshot = () => oldRequest.promise;
+  await openDashboard();
+  expect(invoke).toHaveBeenCalledWith("get_finance_snapshot", { teamId: "team-1" });
+  answers.get_finance_snapshot = criticalFinances;
+  game = { ...game, manager: { ...game.manager, team_id: "team-2" } };
+  await refresh();
+  expect(screen.getByRole("button", crisis)).toBeVisible();
+  await act(async () => oldRequest.resolve({ snapshot: createBackendFinanceSnapshot() }));
+  expect(screen.getByRole("button", crisis)).toBeVisible();
+});
+
+/** Given a finance warning, when the same club's refresh fails, then the stale warning goes. */
+it("drops the previous verdict when a finance refresh fails", async () => {
+  answers.get_finance_snapshot = criticalFinances;
+  await openDashboard();
+  expect(screen.getByRole("button", crisis)).toBeVisible();
+  game = { ...game };
+  answers.get_finance_snapshot = () => Promise.reject(new Error("offline"));
+  await refresh();
+  expect(screen.queryByRole("button", crisis)).toBeNull();
+});
+
+/** Given two saves for the same manager, when each reopens, then only its own visits return. */
+it("remembers onboarding pages separately for each save", async () => {
+  const storage = installRecordingStorage();
+  const visited = () => screen.getByRole("status", { name: "Visited pages" });
+  try {
+    const first = await openDashboard();
+    fireEvent.click(button("Squad"));
+    fireEvent.click(button("Inbox"));
+    expect(visited().textContent).toBe("Squad");
+    first.unmount();
+
+    answers.get_active_save_id = () => "second";
+    const second = await openDashboard();
+    expect(visited()).toBeEmptyDOMElement();
+    fireEvent.click(button("Staff"));
+    expect(visited().textContent).toBe("Staff");
+    second.unmount();
+
+    answers.get_active_save_id = () => "first";
+    await openDashboard();
+    expect(visited().textContent).toBe("Squad");
+  } finally {
+    storage.restore();
+  }
+});
+
+/** Given a saved Staff visit, when a career loads on Squad, then it adds Squad to that save. */
+it("loads past visits before recording the opening tab", async () => {
+  const storage = installRecordingStorage();
+  try {
+    const key = "ofm-onboarding-visited-tabs:save:first";
+    window.localStorage.setItem(key, '["Staff"]');
+    await openDashboard("Squad");
+    expect(window.localStorage.getItem(key)).toBe('["Staff","Squad"]');
+  } finally {
+    storage.restore();
+  }
+});
+
+/** Given a background player, when his identity changes, then the old queue stops before the new one. */
+it("prewarms portraits once per key and cancels on replacement and unmount", async () => {
+  const cancelFirst = vi.fn();
+  const cancelSecond = vi.fn();
+  const queue = vi
+    .spyOn(portraits, "queueBackgroundPortraitPrewarm")
+    .mockReturnValueOnce(cancelFirst)
+    .mockReturnValue(cancelSecond);
+  const opponent = { ...game.players[0], id: "opponent", team_id: "team-2" };
+  game = { ...game, players: [...game.players, opponent] };
+  useGameStore.getState().setGameState(game);
+  const page = await openDashboard();
+  expect(queue).toHaveBeenCalledWith(game);
+  game = { ...game };
+  await refresh();
+  expect(queue).toHaveBeenCalledOnce();
+  expect(cancelFirst).not.toHaveBeenCalled();
+
+  game = { ...game, players: [game.players[0], { ...opponent, id: "replacement" }] };
+  await refresh();
+  expect(cancelFirst).toHaveBeenCalledOnce();
+  expect(queue).toHaveBeenCalledTimes(2);
+  expect(queue).toHaveBeenLastCalledWith(game);
+  expect(cancelFirst.mock.invocationCallOrder[0]).toBeLessThan(queue.mock.invocationCallOrder[1]);
+  page.unmount();
+  expect(cancelSecond).toHaveBeenCalledOnce();
+});
+
+/** Given the club's Squad page, when the manager loses the job, then Home replaces Squad. */
+it("returns to Home after losing the job on a club page", async () => {
+  await openDashboard("Squad");
+  expect(screen.getByRole("heading", { name: "Squad" })).toBeVisible();
+  game = { ...game, manager: { ...game.manager, team_id: null } };
+  answers.get_career_stage = () => "unemployed";
+  await refresh();
+  expect(screen.getByRole("heading", { name: "Home" })).toBeVisible();
+  expect(button("Home")).toHaveAttribute("aria-current", "page");
+  expect(navigate).not.toHaveBeenCalled();
+});
+
+/** Given the Inbox, when the manager loses the job, then the open page remains available. */
+it("keeps a non-club page after losing the job", async () => {
+  await openDashboard("Inbox");
+  game = { ...game, manager: { ...game.manager, team_id: null } };
+  answers.get_career_stage = () => "unemployed";
+  await refresh();
+  expect(screen.queryByRole("button", { name: "Squad" })).toBeNull();
+  expect(screen.getByRole("heading", { name: "Inbox" })).toBeVisible();
+});
+
+/** Given a club found by search, when its player opens, then Back returns to that club. */
+it("keeps the searched club behind the player opened from it", async () => {
+  await openDashboard();
+  const search = screen.getByRole("textbox", { name: i18n.t("common.search") });
+  fireEvent.focus(search);
+  fireEvent.change(search, { target: { value: "Alpha" } });
+  fireEvent.click(button(/Alpha FC/));
+  expect(screen.getByRole("heading", { name: "Alpha FC" })).toBeVisible();
+  fireEvent.click(button("Open striker"));
+  expect(screen.getByRole("heading", { name: "J. Smith" })).toBeVisible();
+  fireEvent.click(button(i18n.t("common.back")));
+  expect(screen.getByRole("heading", { name: "Alpha FC" })).toBeVisible();
+});
+
+/** Given a match today, when the player picks spectator mode, then the choice reaches confirmation. */
+it("closes the mode menu and confirms the match in the selected mode", async () => {
+  const league = foreignLeagueStillPlaying();
+  league.fixtures = [
+    {
+      ...league.fixtures[1],
+      date: "2026-07-10",
+      home_team_id: "team-1",
+      away_team_id: "team-2",
+    },
+  ];
+  game = { ...game, competitions: [league] };
+  await openDashboard();
+  const toggle = button(i18n.t("dashboard.matchModeMenu"));
+  fireEvent.click(toggle);
+  fireEvent.click(button(/^Watch as Spectator/));
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(button(i18n.t("continueMenu.watchSpectator")));
+  expect(screen.getByRole("dialog", { name: "Match Day" })).toHaveTextContent(
+    i18n.t("continueMenu.watchSpectatorDesc"),
+  );
+});

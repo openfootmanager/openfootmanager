@@ -6,6 +6,7 @@ import { calcAge, formatVal, getTeamName } from "../../lib/helpers";
 import { naturalPositionOf } from "../../lib/positions";
 import type { PlayerSortKey, PlayersPageQuery } from "../../services/playersService";
 import type { GamePlayerData, TeamData } from "../../store/gameStore";
+import PlayerListAlert from "../players/PlayerListAlert";
 import PlayerListFilters from "../players/PlayerListFilters";
 import PlayerSortHeader from "../players/PlayerSortHeader";
 import { PLAYER_SORT_OPTIONS, sortAfterHeaderPress } from "../players/playerSortOptions";
@@ -45,9 +46,10 @@ interface ScoutingPlayerSearchCardProps {
   players: GamePlayerData[];
   teams: TeamData[];
   query: PlayersPageQuery;
-  errorMessage?: string | null;
-  /** The search on screen got no answer, so having no players does not mean that none match. */
-  searchFailed?: boolean;
+  searchFailure?: { message: string; onRetry: () => void } | null;
+  scoutError?: string | null;
+  /** Only an answer to the current query can give a range or confirm an empty result. */
+  hasAnswer?: boolean;
   alreadyScoutingIds: Set<string>;
   availableScoutCount: number;
   sendingPlayerId: string | null;
@@ -69,8 +71,9 @@ export default function ScoutingPlayerSearchCard({
   players,
   teams,
   query,
-  errorMessage,
-  searchFailed = false,
+  searchFailure,
+  scoutError,
+  hasAnswer = true,
   alreadyScoutingIds,
   availableScoutCount,
   sendingPlayerId,
@@ -89,6 +92,7 @@ export default function ScoutingPlayerSearchCard({
 }: ScoutingPlayerSearchCardProps) {
   const { t, i18n } = useTranslation();
   const [view, setView] = useListView();
+  const showResult = hasAnswer && !searchFailure;
 
   const contextItemsFor = (player: GamePlayerData): ContextMenuItem[] => {
     const isScouting = alreadyScoutingIds.has(player.id);
@@ -151,14 +155,8 @@ export default function ScoutingPlayerSearchCard({
           trailing={<ViewSwitch value={view} onChange={setView} />}
         />
 
-        {errorMessage ? (
-          <p
-            role="alert"
-            className="mb-3 text-xs font-heading font-bold uppercase tracking-wider text-red-500"
-          >
-            {errorMessage}
-          </p>
-        ) : null}
+        {searchFailure && <PlayerListAlert {...searchFailure} surface="panel" />}
+        {scoutError && <PlayerListAlert message={scoutError} />}
 
         {view === "cards" ? (
           <>
@@ -280,20 +278,20 @@ export default function ScoutingPlayerSearchCard({
             </table>
           </div>
         ) : null}
-        {players.length === 0 && !searchFailed && (
-          <p className="text-center text-sm text-gray-400 py-4">{t("scouting.noPlayersFound")}</p>
+        {players.length === 0 && showResult && (
+          <p className="text-center text-body text-fg-muted py-4">{t("scouting.noPlayersFound")}</p>
         )}
 
         {totalPages > 1 && (
           <div className="flex items-center justify-between pt-3 border-t border-gray-100 dark:border-navy-700 mt-3">
-            <span className="text-xs text-gray-400 dark:text-gray-500">
-              {!searchFailed &&
+            <output aria-label={t("scouting.findPlayers")} className="text-caption text-fg-muted">
+              {showResult &&
                 t("scouting.showingRange", {
                   from: safePage * pageSize + 1,
                   to: Math.min((safePage + 1) * pageSize, totalPlayers),
                   total: totalPlayers,
                 })}
-            </span>
+            </output>
             <div className="flex items-center gap-2">
               <button
                 type="button"

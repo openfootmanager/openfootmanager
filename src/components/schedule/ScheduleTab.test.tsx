@@ -526,6 +526,60 @@ describe("ScheduleTab", () => {
     expect(screen.queryByRole("button", { name: /Load more/i })).not.toBeInTheDocument();
   });
 
+  /**
+   * Given a cup with a table before the league the game selected for the club
+   * When Schedule opens
+   * Then it requests the league fixtures first.
+   */
+  it("opens the club's league ahead of a cup with standings", async () => {
+    const state = makeGameState(true);
+    const league = state.competitions?.[0];
+    assert(league);
+    league.kind = "League";
+    league.scope = "Domestic";
+    const cup = { ...league, id: "cup", name: "City Cup", kind: "Cup", fixtures: [] };
+    state.competitions = [cup, league];
+    state.active_competition_ids = ["cup", league.id];
+
+    render(<ScheduleTab gameState={state} onSelectTeam={vi.fn()} />);
+
+    // The first request: a cup asked for first and replaced later would still flash on screen.
+    await waitFor(() => {
+      expect(mockedInvoke.mock.calls.find(([command]) => command === "get_schedule")).toEqual([
+        "get_schedule",
+        { query: { competition_id: league.id } },
+      ]);
+    });
+    expect(screen.getByRole("combobox", { name: "Competition" })).toHaveTextContent(
+      "Premier League",
+    );
+  });
+
+  /**
+   * Given the season starts with an empty cup and league table
+   * When Schedule opens before either has rows
+   * Then it requests the league selected by the game.
+   */
+  it("opens the league even before the tables have rows", async () => {
+    const state = makeGameState(true);
+    const league = state.competitions?.[0];
+    assert(league);
+    league.kind = "League";
+    league.standings = [];
+    const cup = { ...league, id: "cup", name: "City Cup", kind: "Cup", fixtures: [] };
+    state.competitions = [cup, league];
+    state.active_competition_ids = ["cup", league.id];
+
+    render(<ScheduleTab gameState={state} onSelectTeam={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(mockedInvoke.mock.calls.find(([command]) => command === "get_schedule")).toEqual([
+        "get_schedule",
+        { query: { competition_id: league.id } },
+      ]);
+    });
+  });
+
   it("competition switcher triggers a new fetch", async () => {
     const state = makeGameState(true);
     state.competitions = [

@@ -2,20 +2,6 @@
 use super::*;
 use domain::player::LoanOffer;
 
-struct LoanTerms {
-    start_date: String,
-    end_date: String,
-    wage_contribution_pct: u8,
-    buy_option_fee: Option<u64>,
-}
-
-struct LoanAgreement {
-    parent_team_id: String,
-    borrower_team_id: String,
-    register_immediately: bool,
-    terms: LoanTerms,
-}
-
 struct LoanCounterEvaluation {
     decision: LoanOfferDecision,
     round: u8,
@@ -69,38 +55,6 @@ fn offer_mut<'a>(
         .iter_mut()
         .find(|offer| offer.id == offer_id)
         .ok_or_else(|| ERR_OFFER_NOT_PENDING.to_string())
-}
-
-fn register_agreement(
-    game: &mut Game,
-    player_id: &str,
-    offer_id: &str,
-    agreement: &LoanAgreement,
-) -> Result<(), String> {
-    if agreement.register_immediately {
-        execute_loan(
-            game,
-            player_id,
-            &agreement.parent_team_id,
-            &agreement.borrower_team_id,
-            &agreement.terms.start_date,
-            &agreement.terms.end_date,
-            agreement.terms.wage_contribution_pct,
-            agreement.terms.buy_option_fee,
-        )?;
-    } else {
-        reserve_player_for_pending_loan(game, player_id, offer_id)?;
-    }
-    notify_loan_agreement(game, player_id, offer_id);
-    Ok(())
-}
-
-fn agreed_status(register_immediately: bool) -> LoanOfferStatus {
-    if register_immediately {
-        LoanOfferStatus::Accepted
-    } else {
-        LoanOfferStatus::PendingRegistration
-    }
 }
 
 /// Respond to an incoming loan offer on one of the user's players.
@@ -206,10 +160,12 @@ fn evaluate_counter(
     borrower: &Team,
     offer: &LoanOffer,
     terms: &LoanTerms,
+    on: NaiveDate,
 ) -> LoanCounterEvaluation {
     let round = offer.negotiation_round.max(1).saturating_add(1);
-    let wage_ceiling = loan_borrower_wage_ceiling(player, borrower, offer);
-    let buy_option_ceiling = loan_borrower_buy_option_ceiling(player);
+    let outlook = loan_outlook(on, &player.date_of_birth, player.ovr);
+    let wage_ceiling = loan_borrower_wage_ceiling(player, borrower, offer, outlook);
+    let buy_option_ceiling = loan_borrower_buy_option_ceiling(player, outlook);
     let buy_option_accepted = terms
         .buy_option_fee
         .map(|fee| fee <= buy_option_ceiling)
@@ -327,7 +283,7 @@ pub fn counter_loan_offer(
         .iter()
         .find(|team| team.id == offer.from_team_id)
         .ok_or("be.error.teamNotFound")?;
-    let evaluation = evaluate_counter(player, borrower, offer, &terms);
+    let evaluation = evaluate_counter(player, borrower, offer, &terms, current_date);
     let agreement = LoanAgreement {
         parent_team_id: user_team_id,
         borrower_team_id: borrower.id.clone(),
