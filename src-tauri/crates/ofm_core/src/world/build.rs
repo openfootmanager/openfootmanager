@@ -220,6 +220,91 @@ mod tests {
         )
     }
 
+    fn competition<'a>(game: &'a Game, id: &str) -> &'a League {
+        game.competitions
+            .iter()
+            .find(|c| c.id == id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+    }
+
+    /// Given a package that asks for three meetings in an Argentine or Colombian Apertura,
+    /// When the imported world becomes a game,
+    /// Then its calendar and every pair of clubs keep all three meetings.
+    #[test]
+    fn a_package_keeps_its_own_number_of_meetings_in_a_half_season() {
+        use crate::generator::{
+            WorldPackage, authored_reputations, build_world_from_package_seeded,
+        };
+        use serde_json::json;
+
+        for country in ["AR", "CO"] {
+            let mut package = WorldPackage::default();
+            for club in ["a", "b", "c", "d"] {
+                package.teams.push(
+                    serde_json::from_value(json!({
+                        "id": club, "name": club, "country": country, "city": club,
+                        "colors": {"primary": "#112233", "secondary": "#ffffff"}
+                    }))
+                    .unwrap(),
+                );
+            }
+            let id = format!("{}-d1-apertura", country.to_lowercase());
+            package.competitions.push(
+                serde_json::from_value(json!({
+                    "id": id, "name": "Apertura", "type": "League", "scope": "Domestic",
+                    "countryId": country, "format": {"kind": "LeagueTable", "legs": 3},
+                    "participants": {"explicit": ["a", "b", "c", "d"]},
+                    "seasonStartMonth": 2, "seasonStartDay": 1,
+                    "calendar": {"division": {"familyId": "league", "tier": 1, "phase": "opening"},
+                                 "windowEnd": {"month": 6, "day": 30}}
+                }))
+                .unwrap(),
+            );
+            let world = build_world_from_package_seeded(
+                5,
+                &package,
+                Some(2033),
+                &DefinitionSources::embedded_only(),
+            )
+            .unwrap();
+            let (game, _) = build_game_from_imported_world(
+                GameClock::new(start_date_for_year(2033).unwrap()),
+                manager(),
+                PastHistory {
+                    start_year: 2033,
+                    depth_years: 0,
+                },
+                world,
+                ReputationBasis::Authored(&authored_reputations(&package)),
+            );
+
+            let half = competition(&game, &id);
+            assert_eq!(crate::schedule::league_table_legs(half), 3);
+            assert_meetings(half, 4, 3);
+        }
+    }
+
+    fn assert_meetings(table: &League, clubs: usize, meetings: usize) {
+        let mut pairs = std::collections::BTreeMap::new();
+        let members: std::collections::BTreeSet<_> = table.participant_ids.iter().collect();
+        assert_eq!(members.len(), clubs);
+        for fixture in table
+            .fixtures
+            .iter()
+            .filter(|f| f.counts_for_league_standings())
+        {
+            let mut pair = [&fixture.home_team_id, &fixture.away_team_id];
+            pair.sort();
+            assert_ne!(pair[0], pair[1]);
+            assert!(pair.iter().all(|club| members.contains(club)));
+            *pairs.entry(pair).or_insert(0usize) += 1;
+        }
+        assert_eq!(pairs.len(), clubs * (clubs - 1) / 2, "{}", table.id);
+        for (pair, count) in pairs {
+            assert_eq!(count, meetings, "{} {pair:?}", table.id);
+        }
+    }
+
     /// Given a world generated from a seed,
     /// When a game is built from it,
     /// Then the game carries the seed, every club and player, a competition structure, and the
