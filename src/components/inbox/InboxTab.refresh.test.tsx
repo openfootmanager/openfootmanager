@@ -4,7 +4,7 @@ import { createInstance } from "i18next";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import en from "../../i18n/locales/en.json";
-import type { GameStateData, MessageData } from "../../store/gameStore";
+import { type GameStateData, type MessageData, useGameStore } from "../../store/gameStore";
 import { boardPreview } from "../../test-utils/boardPreview";
 import { createGameState } from "../transfers/TransfersTab.testFixtures";
 import InboxTab from "./InboxTab";
@@ -170,5 +170,67 @@ describe("an inbox whose game changes from outside", () => {
     await answerMail(0, [unread]);
 
     expect(unreadView()).not.toBeInTheDocument();
+  });
+});
+
+/** The inbox as the dashboard draws it: from the game the store holds. */
+function InboxOfTheStore() {
+  const game = useGameStore((state) => state.gameState);
+  return game && inbox(game);
+}
+
+function installCareer(careerToken: number, messages: MessageData[]): void {
+  useGameStore.getState().setGameState({ ...gameAt(1, messages), career_token: careerToken });
+}
+
+describe("an inbox whose career is replaced from outside", () => {
+  beforeEach(() => {
+    useGameStore.getState().clearGame();
+  });
+
+  /**
+   * Given a message being marked as read in one career
+   * When another career is opened, and the answer for the first comes in after it
+   * Then the inbox and the game both keep the second career's mail
+   */
+  it("drops the old career's answer", async () => {
+    const old = jobOffer(false, { id: "old", subject: "Old career's news", read: false });
+    const current = jobOffer(false, { id: "current", subject: "This career's news" });
+    let answerReading: (messages: MessageData[]) => void = () => {};
+    vi.mocked(invoke).mockImplementation((command: string) =>
+      command === "mark_message_read"
+        ? new Promise((resolve) => {
+            answerReading = resolve;
+          })
+        : new Promise(() => {}),
+    );
+    installCareer(1, [old]);
+    render(<InboxOfTheStore />);
+    fireEvent.click(screen.getByText("Old career's news"));
+
+    act(() => installCareer(2, [current]));
+    await act(async () => answerReading([{ ...old, read: true }]));
+
+    expect(screen.getByText("This career's news")).toBeInTheDocument();
+    expect(screen.queryByText("Old career's news")).not.toBeInTheDocument();
+    expect(useGameStore.getState().gameState?.messages.map((message) => message.id)).toEqual([
+      "current",
+    ]);
+  });
+
+  /**
+   * Given a deletion waiting to be confirmed in one career
+   * When another career is opened that holds an offer with the same id
+   * Then nothing is left to confirm
+   */
+  it("forgets a deletion that waited to be confirmed", () => {
+    installCareer(1, [jobOffer(false)]);
+    render(<InboxOfTheStore />);
+    fireEvent.click(screen.getByRole("button", { name: en.inbox.deleteMessage }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    act(() => installCareer(2, [jobOffer(false)]));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });

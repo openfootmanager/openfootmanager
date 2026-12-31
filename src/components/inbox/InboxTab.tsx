@@ -52,14 +52,21 @@ interface InboxTabProps {
   onNavigate?: (tab: string, context?: { messageId?: string }) => void;
 }
 
-export default function InboxTab({
+export default function InboxTab(props: InboxTabProps): JSX.Element {
+  const careerEpoch = useGameStore((state) => state.careerEpoch);
+  // Another career opened while this screen stayed mounted: start again. An offer's id is made of
+  // its club and date, so a deletion waiting for its yes in the old career could name mail of the new.
+  return <InboxOfCareer key={careerEpoch} {...props} />;
+}
+
+function InboxOfCareer({
   gameState,
   onGameUpdate,
   initialMessageId,
   onNavigate,
 }: InboxTabProps): JSX.Element {
   const { i18n } = useTranslation();
-  const { sessionState } = useGameStore();
+  const { careerEpoch, sessionState } = useGameStore();
   const [fetchedMail, setFetchedMail] = useState<FetchedMail | null>(null);
 
   // Prefer live sessionState clock; fall back to prop snapshot while sessionState loads.
@@ -92,6 +99,14 @@ export default function InboxTab({
     if (mailRevisionRef.current === mailRevision) {
       setFetchedMail({ revision: mailRevision, messages: updated });
     }
+  };
+
+  // The same for the game the whole app shows, which outlives this screen.
+  const keepMail = (updated: MessageData[]) => {
+    showMail(updated);
+    const store = useGameStore.getState();
+    const sameGame = (store.gameState?.revision ?? 0) === (gameState?.revision ?? 0);
+    if (store.careerEpoch === careerEpoch && sameGame) store.setMessages(updated);
   };
 
   // Mail fetched for an older game is not shown beside a newer one: an offer the game no longer
@@ -178,8 +193,7 @@ export default function InboxTab({
       try {
         const updated = await markMessageRead(messageId);
         if (seq !== inboxSeqRef.current) return;
-        showMail(updated);
-        useGameStore.getState().setMessages(updated);
+        keepMail(updated);
       } catch {}
     }
   }
@@ -234,8 +248,7 @@ export default function InboxTab({
     try {
       const updated = await markAllMessagesRead();
       if (seq !== inboxSeqRef.current) return;
-      showMail(updated);
-      useGameStore.getState().setMessages(updated);
+      keepMail(updated);
     } catch {}
   }
 
@@ -244,8 +257,7 @@ export default function InboxTab({
     try {
       const updated = await clearOldMessages();
       if (seq !== inboxSeqRef.current) return;
-      showMail(updated);
-      useGameStore.getState().setMessages(updated);
+      keepMail(updated);
       setSelectedMessageId(null);
     } catch {}
   }
@@ -272,8 +284,7 @@ export default function InboxTab({
       }
 
       if (seq !== inboxSeqRef.current) return;
-      showMail(updatedMessages);
-      useGameStore.getState().setMessages(updatedMessages);
+      keepMail(updatedMessages);
       setSelectedMessageIds((currentIds) =>
         currentIds.filter((messageId) => !deletedMessageIds.includes(messageId)),
       );
