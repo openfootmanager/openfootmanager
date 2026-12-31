@@ -1,5 +1,5 @@
 use crate::end_of_season::{
-    club_league_tables, followed_club, is_league_complete, is_season_complete,
+    club_league_tables, followed_club, is_league_complete, is_season_complete, season_has_started,
 };
 use crate::game::Game;
 use chrono::{Datelike, Duration, NaiveDate};
@@ -15,7 +15,11 @@ pub fn refresh_game_context(game: &mut Game) {
 
 pub fn derive_season_context(game: &Game) -> SeasonContext {
     let Some(league) = crate::end_of_season::user_division(game) else {
-        return SeasonContext::default();
+        // Home still offers the rollover when there is no league to show.
+        return SeasonContext {
+            season_complete: is_season_complete(game),
+            ..SeasonContext::default()
+        };
     };
 
     let season_start = league_boundary_date(league, Boundary::Start);
@@ -24,7 +28,7 @@ pub fn derive_season_context(game: &Game) -> SeasonContext {
 
     let phase = if is_league_complete(league) {
         SeasonPhase::PostSeason
-    } else if league_has_started(league) {
+    } else if season_has_started(league) {
         SeasonPhase::InSeason
     } else {
         SeasonPhase::Preseason
@@ -78,14 +82,6 @@ fn league_boundary_date(league: &League, boundary: Boundary) -> Option<NaiveDate
         .reduce(|left, right| match boundary {
             Boundary::Start => left.min(right),
             Boundary::End => left.max(right),
-        })
-}
-
-fn league_has_started(league: &League) -> bool {
-    league.standings.iter().any(|entry| entry.played > 0)
-        || league.fixtures.iter().any(|fixture| {
-            fixture.counts_for_league_standings()
-                && fixture.status == domain::league::FixtureStatus::Completed
         })
 }
 

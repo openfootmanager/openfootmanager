@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
-import { formatVal } from "../../lib/helpers";
+import { formatMarketValue } from "../../lib/helpers";
 import { visibleRatingText } from "../../lib/playerKnowledge";
 import { type SortDirection, type SortState, type SortValue, sortRows } from "../../lib/sortRows";
 import type { TeamCard } from "../../services/teamsService";
@@ -144,7 +144,7 @@ export default function TeamsLeagueTable({
       numeric: true,
       sortable: true,
       drawer: true,
-      cell: (card) => formatVal(card.total_value),
+      cell: (card) => formatMarketValue(card.total_value, card.total_value_to),
     },
   ];
 

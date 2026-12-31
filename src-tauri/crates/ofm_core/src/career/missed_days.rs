@@ -1,7 +1,7 @@
 //! The matches a career opens too late for: a league that runs on the calendar year is half played
 //! on 1 July, and a career can open in the middle of any season (#807).
 
-use chrono::NaiveDate;
+use domain::date::Day;
 use domain::stats::StatsState;
 
 use crate::catchup::is_national_team_competition;
@@ -18,7 +18,7 @@ pub fn play_missed_days(
     mut stats_state: StatsState,
     on_progress: &mut impl FnMut(Progress),
 ) -> StatsState {
-    let opening = game.clock.current_date.date_naive();
+    let opening = Day::from(game.clock.current_date.date_naive());
     let Some(first_day) = first_missed_day(game, opening) else {
         return stats_state;
     };
@@ -45,21 +45,21 @@ pub fn play_missed_days(
 }
 
 /// The day of the earliest club match still to be played that is dated before `opening`.
-fn first_missed_day(game: &Game, opening: NaiveDate) -> Option<NaiveDate> {
-    let eve = opening.pred_opt()?;
+fn first_missed_day(game: &Game, opening: Day) -> Option<Day> {
+    let eve = opening.previous_day()?;
     game.competitions_in_play()
         .iter()
         .filter(|competition| !is_national_team_competition(competition))
         .flat_map(|competition| &competition.fixtures)
         .filter(|fixture| is_stranded(fixture, eve))
-        .filter_map(|fixture| NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d").ok())
+        .filter_map(|fixture| Day::parse_lenient(&fixture.date))
         .min()
 }
 
 /// The world build keeps clubs from playing twice in a few days, but only from the opening day on.
 /// The days before it need the same, and none of their dates was ever shown to the player, so a
 /// match that moves is not a postponed one.
-fn settle_calendar_from(game: &mut Game, first_day: NaiveDate) {
+fn settle_calendar_from(game: &mut Game, first_day: Day) {
     let blackout = crate::national_team::international_blackout_around(game, first_day);
     crate::calendar_reconcile::settle_generated_calendar(
         &mut game.competitions,
@@ -80,8 +80,8 @@ mod tests {
     use crate::test_support::{club_in_442, rated_player, squad_of_fifteen};
     use crate::turn::missed_days::Progress;
     use crate::world::test_fixtures::unemployed_manager;
-    use chrono::{DateTime, NaiveDate, Utc};
     use domain::board::MandateKind;
+    use domain::date::{Day, Moment};
     use domain::league::{CompetitionScope, CompetitionType, Fixture, League};
     use domain::player::Position;
     use domain::stats::StatsState;
@@ -94,12 +94,12 @@ mod tests {
     const NOT_BEGUN: [&str; 2] = ["x", "y"];
     const OPENING: &str = "2026-09-01";
 
-    fn date(text: &str) -> NaiveDate {
-        NaiveDate::parse_from_str(text, "%Y-%m-%d").unwrap()
+    fn date(text: &str) -> Day {
+        Day::parse_strict(text).unwrap()
     }
 
-    fn noon(text: &str) -> DateTime<Utc> {
-        date(text).and_hms_opt(12, 0, 0).unwrap().and_utc()
+    fn noon(text: &str) -> Moment {
+        date(text).noon()
     }
 
     fn league(name: &str, clubs: &[&str], first_round: &str) -> League {
@@ -111,8 +111,8 @@ mod tests {
     /// charge of any club.
     fn world(competitions: Vec<League>) -> Game {
         let clubs = || UNDER_WAY.iter().chain(&OVER).chain(&NOT_BEGUN);
-        let mut clock = GameClock::new(noon("2026-07-01"));
-        clock.current_date = noon(OPENING);
+        let mut clock = GameClock::new(noon("2026-07-01").into());
+        clock.current_date = noon(OPENING).into();
         let teams = clubs().map(|id| club_in_442(id)).collect();
         let players = clubs().flat_map(|id| squad_of_fifteen(id)).collect();
         let mut game = Game::new(clock, unemployed_manager(), teams, players, vec![], vec![]);
@@ -182,7 +182,7 @@ mod tests {
                 days: 59
             })
         );
-        assert_eq!(game.clock.current_date, noon(OPENING));
+        assert_eq!(game.clock.now(), noon(OPENING));
     }
 
     /// Given a career at a club whose league has one round left, each forecast issued before a
@@ -298,7 +298,7 @@ mod tests {
         let matches = matches_before_the_opening(&game);
         assert!(matches.iter().all(|fixture| fixture.postponement.is_none()));
         for club in UNDER_WAY {
-            let mut dates: Vec<NaiveDate> = matches
+            let mut dates: Vec<Day> = matches
                 .iter()
                 .filter(|fixture| fixture.home_team_id == club || fixture.away_team_id == club)
                 .map(|fixture| date(&fixture.date))

@@ -823,7 +823,7 @@ mod tests {
             "Test League",
             EDITION,
             &ids,
-            start,
+            start.into(),
         ));
         crate::board_expectations::issue_missing_forecasts(&mut game);
         assert_eq!(
@@ -1075,7 +1075,7 @@ mod tests {
             "Second Division",
             EDITION,
             &lower_ids,
-            Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap(),
+            Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap().into(),
         );
         lower.id = "second-division".into();
         lower.country_id = Some("ENG".into());

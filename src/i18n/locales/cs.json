@@ -153,6 +153,7 @@
     "saveGame": "Uložit hru",
     "saving": "Ukládání...",
     "saved": "Uloženo!",
+    "changedDuringSave": "Během ukládání se hra změnila. Uložte ji znovu, aby se zachovaly i poslední změny.",
     "collapseSidebar": "Sbalit boční panel",
     "expandSidebar": "Rozbalit boční panel",
     "alerts": {
@@ -1489,6 +1490,7 @@
     "makeBid": "Podat nabídku na přestup",
     "makeLoanOffer": "Podat nabídku na hostování",
     "offerContract": "Nabídnout smlouvu",
+    "expectedWage": "Očekávaný plat: {{wage}}",
     "makeOffer": "Podat nabídku",
     "dealType": "Typ transakce",
     "dealChooserHint": "Zvolte způsob, jakým chcete hráče oslovit. Zahájit lze pouze dostupné možnosti.",
@@ -1519,6 +1521,7 @@
     "bidImpactOverTransferBudget": "Tato nabídka přesahuje váš přestupový rozpočet",
     "bidImpactOverBalance": "Tato nabídka by uvrhla klub do dluhů",
     "bidImpactOverWagePolicy": "Vedení by jeho plat odmítlo: porušuje mzdovou politiku klubu",
+    "bidImpactMayBreakWagePolicy": "Na horní hranici tohoto rozpětí by vedení jeho plat odmítlo: porušuje mzdovou politiku klubu",
     "bidAccepted": "Nabídka přijata! Hráč podepsal smlouvu.",
     "bidCountered": "Vrátili se s upravenými podmínkami.",
     "bidRejected": "Nabídka odmítnuta — částka je příliš nízká.",

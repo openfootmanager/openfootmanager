@@ -109,7 +109,7 @@ pub fn query_schedule(game: &Game, query: &ScheduleQuery) -> Option<ScheduleSlic
         .iter()
         .find(|c| c.id == query.competition_id)?;
 
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let user_team_id = game.manager.team_id.as_deref().unwrap_or("");
 
     let team_name: BTreeMap<&str, &str> = game
@@ -482,7 +482,7 @@ mod tests {
     }
 
     fn make_game(fixtures: Vec<Fixture>, today: &str, user_team: &str) -> Game {
-        use chrono::DateTime;
+        use domain::date::Moment;
         use domain::manager::Manager;
         use domain::team::Team;
 
@@ -494,9 +494,8 @@ mod tests {
             ..Default::default()
         };
 
-        let start: DateTime<chrono::Utc> =
-            format!("{today}T00:00:00Z").parse().expect("valid date");
-        let clock = crate::clock::GameClock::new(start);
+        let start: Moment = format!("{today}T00:00:00Z").parse().expect("valid date");
+        let clock = crate::clock::GameClock::new(start.into());
 
         let mut manager = Manager::new(
             "mgr-1".to_string(),
@@ -530,6 +529,26 @@ mod tests {
         game.competitions = vec![competition];
         game.sync_legacy_league();
         game
+    }
+
+    /// Given a match scheduled today, when the clock reaches noon, then the match is still next.
+    #[test]
+    fn a_match_scheduled_today_is_still_next_at_noon() {
+        let fixtures = vec![make_fixture(
+            "f1",
+            1,
+            "2024-02-29",
+            "user-team",
+            "other-team",
+            FixtureStatus::Scheduled,
+        )];
+        let mut game = make_game(fixtures, "2024-02-29", "user-team");
+        game.clock.current_date = game.clock.today().noon().into();
+        let query = ScheduleQuery {
+            competition_id: "league-1".into(),
+        };
+        let slice = query_schedule(&game, &query).unwrap();
+        assert_eq!(slice.next_user_match_date.as_deref(), Some("2024-02-29"));
     }
 
     #[test]

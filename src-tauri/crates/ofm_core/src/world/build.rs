@@ -69,7 +69,7 @@ pub fn build_game_from_world_data(
                 &world,
                 reputation_basis,
                 crate::world::preseason_league_year(&clock),
-                game_start,
+                game_start.date_naive().into(),
             )
         })
         .unwrap_or_default();
@@ -208,7 +208,7 @@ mod tests {
         let sources = DefinitionSources::embedded_only();
         let world = generate_world_data_seeded_with(5, &WorldGenConfig::compact(), &sources);
         let (clubs, players) = (world.teams.len(), world.players.len());
-        let clock = GameClock::new(start_date_for_year(2033).unwrap());
+        let clock = GameClock::new(start_date_for_year(2033).unwrap().into());
         let history = PastHistory {
             start_year: 2033,
             depth_years: 2,
@@ -252,7 +252,7 @@ mod tests {
             ));
         world.teams[0].manager_id = Some(in_post.id.clone());
         world.managers.push(in_post);
-        let clock = GameClock::new(start_date_for_year(2026).unwrap());
+        let clock = GameClock::new(start_date_for_year(2026).unwrap().into());
         let history = PastHistory {
             start_year: 2026,
             depth_years: 0,
@@ -300,7 +300,7 @@ mod tests {
         in_post.career_history.clear();
         world.teams[0].manager_id = Some(in_post.id.clone());
         world.managers.push(in_post);
-        let clock = GameClock::new(start_date_for_year(2026).unwrap());
+        let clock = GameClock::new(start_date_for_year(2026).unwrap().into());
         let history = PastHistory {
             start_year: 2026,
             depth_years: 0,
@@ -346,7 +346,7 @@ mod tests {
             ));
         world.teams[0].manager_id = Some(in_post.id.clone());
         world.managers.push(in_post);
-        let clock = GameClock::new(start_date_for_year(2026).unwrap());
+        let clock = GameClock::new(start_date_for_year(2026).unwrap().into());
         let history = PastHistory {
             start_year: 2026,
             depth_years: 0,
@@ -414,7 +414,7 @@ mod tests {
         world.retired_managers.push(retired);
         let mut user = manager();
         user.career_history = vec![named("old-club", "2021-07-01", Some("2022-05-30"), 3)];
-        let clock = GameClock::new(start_date_for_year(2026).unwrap());
+        let clock = GameClock::new(start_date_for_year(2026).unwrap().into());
         let history = PastHistory {
             start_year: 2026,
             depth_years: 0,
@@ -468,7 +468,7 @@ mod tests {
         world.competitions = vec![league];
         let mut manager = manager();
         manager.hire(home);
-        let clock = GameClock::new(start_date_for_year(2026).unwrap());
+        let clock = GameClock::new(start_date_for_year(2026).unwrap().into());
         let history = PastHistory {
             start_year: 2026,
             depth_years: 0,
@@ -527,7 +527,7 @@ mod tests {
             .iter()
             .map(|team| format!("{:?}", team.history))
             .collect();
-        let clock = GameClock::new(start_date_for_year(2033).unwrap());
+        let clock = GameClock::new(start_date_for_year(2033).unwrap().into());
         let history = PastHistory {
             start_year: 2033,
             depth_years: 12,
@@ -552,7 +552,7 @@ mod tests {
     #[test]
     fn a_career_built_from_a_world_never_imports_browser_tactics() {
         let sources = DefinitionSources::embedded_only();
-        let clock = GameClock::new(start_date_for_year(2033).unwrap());
+        let clock = GameClock::new(start_date_for_year(2033).unwrap().into());
         let history = PastHistory {
             start_year: 2033,
             depth_years: 0,
@@ -600,7 +600,7 @@ mod tests {
                 "2030-06-30",
                 2030,
             ));
-        let clock = GameClock::new(start_date_for_year(2033).unwrap());
+        let clock = GameClock::new(start_date_for_year(2033).unwrap().into());
         let history = PastHistory {
             start_year: 2033,
             depth_years: 0,
@@ -626,7 +626,7 @@ mod tests {
         let mut world = generate_world_data_seeded_with(5, &WorldGenConfig::compact(), &sources);
         let retiree_id = world.players[0].id.clone();
         world.players[0].retired = true;
-        let clock = GameClock::new(start_date_for_year(2033).unwrap());
+        let clock = GameClock::new(start_date_for_year(2033).unwrap().into());
         let history = PastHistory {
             start_year: 2033,
             depth_years: 2,
@@ -662,7 +662,7 @@ mod tests {
                 "2030-06-30",
                 2030,
             ));
-        let clock = GameClock::new(start_date_for_year(2033).unwrap());
+        let clock = GameClock::new(start_date_for_year(2033).unwrap().into());
         let history = PastHistory {
             start_year: 2033,
             depth_years: 0,
@@ -694,7 +694,7 @@ mod tests {
             team.finance = 0;
         }
         let build = |imported: bool| {
-            let clock = GameClock::new(start_date_for_year(2033).unwrap());
+            let clock = GameClock::new(start_date_for_year(2033).unwrap().into());
             let history = PastHistory {
                 start_year: 2033,
                 depth_years: 0,

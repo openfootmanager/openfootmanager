@@ -126,7 +126,7 @@ fn an_argentine_career_opens_on_the_start_of_its_clubs_season() {
     let team = game.teams.iter().find(|team| team.id == club).unwrap();
     assert_eq!(team.football_nation, "AR");
     assert!(
-        game.clock.current_date < ofm_core::world::start_date_for_year(2033).unwrap(),
+        game.clock.now() < ofm_core::world::start_date_for_year(2033).unwrap(),
         "Argentina's season starts before the game's own start date, so the clock \
          is set back to it; it stayed on {}",
         game.clock.current_date
@@ -161,7 +161,7 @@ fn a_flat_league_world_is_rejected_before_a_day_is_played() {
         "Flat League",
         2033,
         &team_ids,
-        game.clock.current_date,
+        game.clock.now(),
     ));
 
     let invariants = Invariants::new(&game);

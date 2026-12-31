@@ -20,7 +20,7 @@ type CompetitionSelection = Record<string, boolean>;
 interface UseTeamSelectionArgs {
   gameState: GameStateData | null;
   setGameState: (game: GameStateData) => void;
-  setGameActive: (active: boolean, managerName: string) => void;
+  setGameActive: (active: boolean) => void;
   navigate: (path: string) => void;
 }
 

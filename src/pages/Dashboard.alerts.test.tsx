@@ -24,7 +24,6 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: () => Promise.resolve(() => {}
 vi.mock("../store/gameStore", () => {
   const state = () => ({
     hasActiveGame: true,
-    managerName: "Jane Doe",
     gameState,
     setGameState: vi.fn(),
     clearGame: vi.fn(),

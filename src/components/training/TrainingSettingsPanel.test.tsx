@@ -197,3 +197,18 @@ describe("TrainingSettingsPanel", () => {
     expect(onSetTraining).toHaveBeenCalledWith("Physical", "High");
   });
 });
+
+/** Given a technical session at medium intensity, when displayed, then each setting has its own choice. */
+it("highlights the schedule, focus and intensity independently", () => {
+  renderPanel("Technical", { Technical: focus("Technical", ["passing"]) });
+  for (const name of [/Balanced/, /Technical.label/, /Medium.label/]) {
+    expect(screen.getByRole("button", { name, pressed: true })).toHaveClass(
+      "forced-colors:bg-[Highlight]",
+      "forced-colors:**:text-inherit!",
+      "forced-colors:**:bg-inherit!",
+    );
+  }
+  expect(screen.getByRole("button", { name: /Low.label/, pressed: false })).toHaveClass(
+    "forced-colors:bg-[ButtonFace]",
+  );
+});

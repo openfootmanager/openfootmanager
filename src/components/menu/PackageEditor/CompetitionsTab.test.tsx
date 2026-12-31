@@ -139,3 +139,13 @@ describe("CompetitionsTab", () => {
     errors.mockRestore();
   });
 });
+
+/** Given a competition in a virtual list, when opened, then only the list item announces it. */
+it("announces the current competition once", () => {
+  render(tab(competitions(2), { selectedIndex: 1 }));
+  const list = screen.getByRole("list", { name: "worldEditor.sectionCompetitions" });
+  const current = within(list).getByRole("listitem", { current: true });
+  const group = within(current).getByRole("group", { name: "Competition 1" });
+  expect(group).not.toHaveAttribute("aria-current");
+  expect(group).toHaveClass("forced-colors:border-l-4");
+});

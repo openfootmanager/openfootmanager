@@ -117,7 +117,7 @@ mod tests {
             "Cup",
             2026,
             &clubs.map(String::from),
-            game.clock.current_date,
+            game.clock.now(),
             CompetitionType::Cup,
             CompetitionScope::Domestic,
         ));

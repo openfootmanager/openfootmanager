@@ -10,7 +10,7 @@ import { resolveBackendError } from "../utils/backendI18n";
 
 interface UseCareerStartArgs {
   setGameState: (game: GameStateData) => void;
-  setGameActive: (active: boolean, managerName: string) => void;
+  setGameActive: (active: boolean) => void;
   navigate: (path: string) => void;
 }
 
@@ -32,7 +32,7 @@ export function useCareerStart({ setGameState, setGameActive, navigate }: UseCar
         console.warn("Portrait prewarm failed after team selection:", portraitError);
       }
       setGameState(updatedGame);
-      setGameActive(true, updatedGame.manager.display_name);
+      setGameActive(true);
       navigate("/dashboard");
     } catch (error) {
       console.error("Failed to select team:", error);

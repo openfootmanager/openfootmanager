@@ -20,6 +20,7 @@ pub use application::channel_switch::{ChannelSwitchPlan, SwitchOutcome, SwitchRo
 pub use application::updates::{UpdateOffer, UpdateRoute};
 pub use commands::channel_save_copy::ChannelSaveCopyOffer;
 pub use commands::channel_save_delete::{CareersPlayedOnThere, DeleteHereOutcome};
+pub use commands::contracts::FreeAgentOpeningOfferCommandResponse;
 pub use commands::finances::EnvelopeReallocationCommandResponse;
 pub use commands::jobs::JobApplicationResponse;
 pub use commands::package_editor::PackageProjectData;
@@ -290,6 +291,7 @@ pub fn run() {
             get_potential_opinion,
             get_player_career,
             get_youth_prospect_opinions,
+            get_youth_prospect_values,
             get_position_ratings,
             get_familiarity,
             get_tactics_lineup,

@@ -336,3 +336,16 @@ describe("CompetitionForm: the participants picker on a very large package", () 
     expect(updateField).toHaveBeenCalledWith("participants", { explicit: ["t544"] });
   });
 });
+
+/** Given explicit teams, when the search arrow moves, then focus follows without adding a team. */
+it("highlights the active team independently of membership", () => {
+  renderForm();
+  fireEvent.click(addButton());
+  fireEvent.keyDown(searchBox(), { key: "ArrowDown" });
+  const active = screen.getByRole("option", { name: /Team 1/, selected: false });
+  const idle = screen.getByRole("option", { name: /Team 0/, selected: false });
+  expect(searchBox()).toHaveAttribute("aria-activedescendant", active.id);
+  expect(active).toHaveClass("forced-colors:bg-[Highlight]", "forced-colors:hover:bg-[Highlight]");
+  expect(idle).toHaveClass("forced-colors:hover:bg-[ButtonFace]");
+  expect(idle).not.toHaveClass("forced-colors:bg-[Highlight]");
+});

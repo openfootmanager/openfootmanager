@@ -76,6 +76,7 @@ export function CompetitionsTab({
             duplicateLabel={t("worldEditor.duplicateEntity")}
             editLabel={t("worldEditor.editCompetition")}
             deleteLabel={t("worldEditor.deleteCompetition")}
+            inVirtualList
             isSelected={selectedIndex === i}
             onClick={onSelect ? () => onSelect(i) : undefined}
           />

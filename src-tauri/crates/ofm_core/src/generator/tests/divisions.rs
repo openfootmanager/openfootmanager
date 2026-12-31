@@ -70,7 +70,9 @@ fn players_of(package: &package::WorldPackage) -> Vec<Player> {
 /// The clubs of each league table a career opens with in `world`, a nation's from the top down.
 fn career_leagues(world: WorldData) -> Vec<HashSet<String>> {
     let clock = GameClock::new(
-        crate::world::start_date_for_year(TEST_OPENING_YEAR as i32).expect("a valid start year"),
+        crate::world::start_date_for_year(TEST_OPENING_YEAR as i32)
+            .expect("a valid start year")
+            .into(),
     );
     let history = PastHistory {
         start_year: TEST_OPENING_YEAR as i32,

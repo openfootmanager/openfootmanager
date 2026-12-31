@@ -11,6 +11,7 @@ use std::ops::Range;
 
 use chrono::{DateTime, NaiveDate, Utc};
 use domain::board::BoardState;
+use domain::date::Day;
 use domain::league::Fixture;
 use domain::message::InboxMessage;
 use domain::news::NewsArticle;
@@ -41,7 +42,7 @@ pub struct Progress {
 ///
 /// The usual kick-off gate applies, so a club below the squad floor calls up its academy or signs
 /// a free agent.
-pub fn play<C, P>(game: &mut Game, days: Range<NaiveDate>, on_capture: &mut C, on_progress: &mut P)
+pub fn play<C, P>(game: &mut Game, days: Range<Day>, on_capture: &mut C, on_progress: &mut P)
 where
     C: FnMut(StatsState),
     P: FnMut(Progress),
@@ -50,15 +51,13 @@ where
     if clubs.is_empty() {
         return;
     }
-    let dates: Vec<NaiveDate> = days
-        .start
-        .iter_days()
+    let dates: Vec<Day> = std::iter::successors(Some(days.start), |date| date.next_day())
         .take_while(|date| *date < days.end)
         .collect();
     let set_aside = SetAside::take(game);
     let time_of_day = set_aside.now.time();
     for (index, date) in dates.iter().enumerate() {
-        game.clock.current_date = date.and_time(time_of_day).and_utc();
+        game.clock.current_date = NaiveDate::from(*date).and_time(time_of_day).and_utc();
         play_day(game, &clubs, on_capture);
         on_progress(Progress {
             days_played: index + 1,
@@ -94,8 +93,9 @@ where
 
 /// Every club in a competition with a club match still scheduled on one of `days`. A club with a
 /// bye has no fixture yet, so the participants count too.
-fn clubs_with_a_missed_match(game: &Game, days: &Range<NaiveDate>) -> HashSet<String> {
-    let (Some(day_before), Some(last_day)) = (days.start.pred_opt(), days.end.pred_opt()) else {
+fn clubs_with_a_missed_match(game: &Game, days: &Range<Day>) -> HashSet<String> {
+    let (Some(day_before), Some(last_day)) = (days.start.previous_day(), days.end.previous_day())
+    else {
         return HashSet::new();
     };
     let missed =
@@ -155,7 +155,7 @@ mod tests {
     use crate::test_support::{
         club_in_442, game_with_user_at_user, rated_player, squad_of_fifteen, uniform_attributes,
     };
-    use chrono::{DateTime, NaiveDate, Utc};
+    use domain::date::{Day, Moment};
     use domain::league::{
         CompetitionScope, CompetitionType, Fixture, FixtureStatus, League, UnplayedReason,
     };
@@ -171,16 +171,16 @@ mod tests {
     const NOT_BEGUN: [&str; 2] = ["x", "y"];
     const DAYS_MISSED: u32 = 31;
 
-    fn date(text: &str) -> NaiveDate {
-        NaiveDate::parse_from_str(text, "%Y-%m-%d").unwrap()
+    fn date(text: &str) -> Day {
+        Day::parse_strict(text).unwrap()
     }
 
-    fn noon(text: &str) -> DateTime<Utc> {
-        date(text).and_hms_opt(12, 0, 0).unwrap().and_utc()
+    fn noon(text: &str) -> Moment {
+        date(text).noon()
     }
 
     /// From the first round of the league under way to the day before the career opens.
-    fn missed_days() -> Range<NaiveDate> {
+    fn missed_days() -> Range<Day> {
         date("2026-08-01")..date("2026-09-01")
     }
 
@@ -553,8 +553,8 @@ mod tests {
 
         let (_, progress) = play_missed_days(&mut game);
 
-        assert_eq!(game.clock.current_date, noon("2026-09-01"));
-        assert_eq!(game.clock.start_date, noon("2026-09-01"));
+        assert_eq!(game.clock.now(), noon("2026-09-01"));
+        assert_eq!(Moment::from(game.clock.start_date), noon("2026-09-01"));
         let days_played: Vec<usize> = progress.iter().map(|step| step.days_played).collect();
         assert_eq!(days_played, (1..=31).collect::<Vec<usize>>());
         assert!(progress.iter().all(|step| step.days == 31));

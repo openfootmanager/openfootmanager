@@ -153,6 +153,7 @@
     "saveGame": "Simpan permainan",
     "saving": "Menyimpan...",
     "saved": "Tersimpan!",
+    "changedDuringSave": "Permainan berubah saat disimpan. Simpan lagi agar perubahan terbaru tidak hilang.",
     "collapseSidebar": "Ciutkan bilah samping",
     "expandSidebar": "Perluas bilah samping",
     "alerts": {
@@ -1489,6 +1490,7 @@
     "makeBid": "Buat Tawaran Transfer",
     "makeLoanOffer": "Buat Tawaran Pinjaman",
     "offerContract": "Tawarkan Kontrak",
+    "expectedWage": "Gaji yang diharapkan: {{wage}}",
     "makeOffer": "Buat Tawaran",
     "dealType": "Jenis Kesepakatan",
     "dealChooserHint": "Pilih cara mendekati pemain ini. Hanya jalur yang tersedia yang dapat dimulai.",
@@ -1519,6 +1521,7 @@
     "bidImpactOverTransferBudget": "Tawaran ini melebihi anggaran transfer.",
     "bidImpactOverBalance": "Tawaran ini akan membawa klub ke dalam utang",
     "bidImpactOverWagePolicy": "Dewan akan menolak gajinya: melampaui kebijakan gaji klub",
+    "bidImpactMayBreakWagePolicy": "Dewan akan menolak gajinya di batas atas kisaran itu: melampaui kebijakan gaji klub",
     "bidAccepted": "Tawaran diterima! Pemain ditandatangani.",
     "bidCountered": "Mereka kembali dengan syarat yang direvisi.",
     "bidRejected": "Tawaran ditolak — nominal terlalu rendah.",

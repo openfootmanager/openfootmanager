@@ -26,15 +26,15 @@ pub(crate) fn announce_moved_matches(game: &mut Game, event_key: &str, moves: &[
                 "{} – {}: {} → {}",
                 game.team_name_or_id(&planned.home_team_id),
                 game.team_name_or_id(&planned.away_team_id),
-                planned.from.format("%Y-%m-%d"),
-                planned.to.format("%Y-%m-%d"),
+                planned.from.to_iso(),
+                planned.to.to_iso(),
             )
         })
         .collect();
     if lines.is_empty() {
         return;
     }
-    let date = game.clock.current_date.to_rfc3339();
+    let date = game.clock.now().to_rfc3339_offset();
     inbox::emit_once(game, event_key, || {
         moved_matches_message(event_key, &lines, &date)
     });
@@ -63,7 +63,7 @@ fn moved_matches_message(id: &str, lines: &[String], date: &str) -> InboxMessage
 mod tests {
     use super::*;
     use crate::clock::GameClock;
-    use chrono::{NaiveDate, TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::RescheduleReason;
     use domain::manager::Manager;
 
@@ -76,7 +76,7 @@ mod tests {
             "ENG".into(),
         );
         manager.hire(user_team.to_string());
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2033, 3, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2033, 3, 1).unwrap().noon().into());
         Game::new(clock, manager, vec![], vec![], vec![], vec![])
     }
 
@@ -86,8 +86,8 @@ mod tests {
             fixture_id: format!("{home}-{away}"),
             home_team_id: home.into(),
             away_team_id: away.into(),
-            from: NaiveDate::from_ymd_opt(2033, 3, from_day).unwrap(),
-            to: NaiveDate::from_ymd_opt(2033, 3, to_day).unwrap(),
+            from: Day::from_ymd(2033, 3, from_day).unwrap(),
+            to: Day::from_ymd(2033, 3, to_day).unwrap(),
             reason: RescheduleReason::CupTie,
         }
     }

@@ -1,3 +1,4 @@
+import { choiceContrast } from "../ui/contrast";
 import { useEffect, useRef, useState } from "react";
 import { type GameStateData, type StaffData, useGameStore } from "../../store/gameStore";
 import { visibleRatingText } from "../../lib/playerKnowledge";
@@ -172,8 +173,9 @@ export default function StaffTab({ gameState, onGameUpdate, onNavigate }: StaffT
         <div className="flex gap-2">
           <button
             type="button"
+            aria-pressed={view === "mystaff"}
             onClick={() => setView("mystaff")}
-            className={`px-4 py-2 rounded-lg font-heading font-bold text-sm uppercase tracking-wider transition-all flex items-center gap-1.5 ${
+            className={`${choiceContrast(view === "mystaff")} px-4 py-2 rounded-lg font-heading font-bold text-sm uppercase tracking-wider transition-all flex items-center gap-1.5 ${
               view === "mystaff"
                 ? "bg-selected-fill text-on-brand shadow-md shadow-primary-500/20"
                 : "bg-white dark:bg-navy-800 text-gray-500 dark:text-gray-400 border border-gray-200 dark:border-navy-600"
@@ -183,8 +185,9 @@ export default function StaffTab({ gameState, onGameUpdate, onNavigate }: StaffT
           </button>
           <button
             type="button"
+            aria-pressed={view === "available"}
             onClick={() => setView("available")}
-            className={`px-4 py-2 rounded-lg font-heading font-bold text-sm uppercase tracking-wider transition-all flex items-center gap-1.5 ${
+            className={`${choiceContrast(view === "available")} px-4 py-2 rounded-lg font-heading font-bold text-sm uppercase tracking-wider transition-all flex items-center gap-1.5 ${
               view === "available"
                 ? "bg-selected-fill text-on-brand shadow-md shadow-primary-500/20"
                 : "bg-white dark:bg-navy-800 text-gray-500 dark:text-gray-400 border border-gray-200 dark:border-navy-600"
@@ -210,8 +213,9 @@ export default function StaffTab({ gameState, onGameUpdate, onNavigate }: StaffT
         <div className="flex gap-1.5">
           <button
             type="button"
+            aria-pressed={!roleFilter}
             onClick={() => setRoleFilter(null)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-heading font-bold uppercase tracking-wider transition-all ${
+            className={`${choiceContrast(!roleFilter)} px-3 py-1.5 rounded-lg text-xs font-heading font-bold uppercase tracking-wider transition-all ${
               !roleFilter
                 ? "bg-selected-fill text-on-brand shadow-sm"
                 : "bg-white dark:bg-navy-800 text-gray-500 dark:text-gray-400 border border-gray-200 dark:border-navy-600"
@@ -223,8 +227,9 @@ export default function StaffTab({ gameState, onGameUpdate, onNavigate }: StaffT
             <button
               type="button"
               key={r}
+              aria-pressed={roleFilter === r}
               onClick={() => setRoleFilter(roleFilter === r ? null : r)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-heading font-bold uppercase tracking-wider transition-all flex items-center gap-1 ${
+              className={`${choiceContrast(roleFilter === r)} px-3 py-1.5 rounded-lg text-xs font-heading font-bold uppercase tracking-wider transition-all flex items-center gap-1 ${
                 roleFilter === r
                   ? "bg-selected-fill text-on-brand shadow-sm"
                   : "bg-white dark:bg-navy-800 text-gray-500 dark:text-gray-400 border border-gray-200 dark:border-navy-600"

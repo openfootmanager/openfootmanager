@@ -25,6 +25,13 @@ pub fn club_league_table<'a>(game: &'a Game, club_id: &str) -> Option<&'a League
 
 /// The same league selection for save upgrades, before a whole game has been loaded.
 pub fn club_league_table_in<'a>(competitions: &'a [League], club_id: &str) -> Option<&'a League> {
+    latest_club_table(competitions, club_league_tables(competitions, club_id))
+}
+
+fn latest_club_table<'a>(
+    competitions: &[League],
+    tables: impl Iterator<Item = &'a League>,
+) -> Option<&'a League> {
     let order = std::cell::OnceCell::new();
     let rank = |league: &League| {
         order
@@ -32,7 +39,7 @@ pub fn club_league_table_in<'a>(competitions: &'a [League], club_id: &str) -> Op
             .iter()
             .position(|(_, table)| table.id == league.id)
     };
-    club_league_tables(competitions, club_id).max_by(|left, right| {
+    tables.max_by(|left, right| {
         division_finished_on(left)
             .cmp(&division_finished_on(right))
             .then_with(|| rank(right).cmp(&rank(left)))
@@ -61,12 +68,20 @@ pub fn followed_club(game: &Game) -> Option<&str> {
 /// with. The season's rollover is a separate question, `rollover_division`.
 pub fn user_division(game: &Game) -> Option<&League> {
     let club = followed_club(game)?;
-    club_league_table(game, club).or_else(|| {
-        game.competitions
-            .is_empty()
-            .then_some(game.league.as_ref())
-            .flatten()
-    })
+    if game.competitions.is_empty() {
+        return game.league.as_ref().filter(|league| {
+            game.manager.team_id.is_some() || crate::world::ladder::is_ladder_table(league)
+        });
+    }
+    if game.manager.team_id.is_none() {
+        // Rank only the halves that can decide this season. Before any schedules
+        // exist, membership alone still decides which clubs make the news.
+        let tables = super::user_league_tables(game);
+        if !tables.is_empty() || super::world_season_table(game).is_some() {
+            return latest_club_table(&game.competitions, tables.into_iter());
+        }
+    }
+    club_league_table(game, club)
 }
 
 #[cfg(test)]

@@ -153,6 +153,7 @@
     "saveGame": "保存游戏",
     "saving": "保存中...",
     "saved": "已保存！",
+    "changedDuringSave": "保存期间游戏进度发生了变化。请再次保存，以保留最新进度。",
     "collapseSidebar": "收起侧边栏",
     "expandSidebar": "展开侧边栏",
     "alerts": {
@@ -1489,6 +1490,7 @@
     "makeBid": "发起转会出价",
     "makeLoanOffer": "发起租借报价",
     "offerContract": "提供合同",
+    "expectedWage": "期望周薪：{{wage}}",
     "makeOffer": "提出报价",
     "dealType": "交易类型",
     "dealChooserHint": "选择如何接触这名球员。只能启动当前可用的路线。",
@@ -1519,6 +1521,7 @@
     "bidImpactOverTransferBudget": "这笔报价超出了你的转会预算",
     "bidImpactOverBalance": "这笔报价会让俱乐部陷入负债",
     "bidImpactOverWagePolicy": "董事会会拒绝他的薪资：它超出了俱乐部的薪资政策",
+    "bidImpactMayBreakWagePolicy": "若达到该区间上限，董事会会拒绝他的薪资：它超出了俱乐部的薪资政策",
     "bidAccepted": "出价被接受!球员已签下。",
     "bidCountered": "对方提出了修改后的条款。",
     "bidRejected": "出价被拒绝 — 报价过低。",

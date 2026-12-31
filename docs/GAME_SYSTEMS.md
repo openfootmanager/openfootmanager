@@ -337,6 +337,31 @@ A world is built with every competition's calendar and no result, so a season th
 
 National-team matches are not part of it.
 
+### When the season ends
+
+The manager follows the current club or, while out of work, the last club managed.
+Taking a new job changes the calendar at once. The club must finish its full league
+schedule, including both halves of a split season. The match count covers those tables.
+
+If the current club plays in no league, the first domestic league in the competition
+list that has league matches sets the season, whether or not it has started. The same
+rule applies if a manager has never had a club or the last club has no usable league.
+It stays the same league from year to year, so leagues abroad that end at another time
+of the year never end the season a second time. Empty schedules, friendlies, World Cup
+qualifying and unplayed fixtures from past dates cannot hold it open.
+In a world with only cups there is no league season to advance.
+
+Even at zero matches left, the season waits for other divisions in the same country
+as the league that sets the calendar. Only divisions that have started and still have
+matches to play today or later can delay the end. That lets promotion and relegation
+happen together. Leagues still playing abroad keep their fixtures and standings.
+
+When the season ends, **Continue** is disabled and Home offers **Start Next Season**.
+With no followed division, the manager can still advance but sees no league table,
+awards or preview on Home. Starting the season leaves the date and the job offer
+timer unchanged. Each renewed league keeps its planned opening date or starts four
+weeks from today if that date would be earlier.
+
 ### Standings
 
 `StandingEntry` tracks per team:

@@ -1,3 +1,4 @@
+import { choiceContrast } from "../ui/contrast";
 import { useState, useEffect } from "react";
 import type { GameStateData, NewsArticle } from "../../store/gameStore";
 import {
@@ -204,11 +205,12 @@ export default function NewsTab({ gameState, onSelectTeam }: NewsTabProps) {
         {/* Category pills */}
         <button
           type="button"
+          aria-pressed={!filterCategory}
           onClick={() => {
             setFilterCategory(null);
             setPage(0);
           }}
-          className={`px-3 py-1.5 rounded-full text-xs font-heading font-bold uppercase tracking-wider transition-colors ${
+          className={`${choiceContrast(!filterCategory)} px-3 py-1.5 rounded-full text-xs font-heading font-bold uppercase tracking-wider transition-colors ${
             !filterCategory
               ? "bg-selected-fill text-on-brand shadow-sm"
               : "bg-gray-100 dark:bg-navy-700 text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-navy-600"
@@ -220,11 +222,12 @@ export default function NewsTab({ gameState, onSelectTeam }: NewsTabProps) {
           <button
             type="button"
             key={cat}
+            aria-pressed={filterCategory === cat}
             onClick={() => {
               setFilterCategory(filterCategory === cat ? null : cat);
               setPage(0);
             }}
-            className={`px-3 py-1.5 rounded-full text-xs font-heading font-bold uppercase tracking-wider transition-colors ${
+            className={`${choiceContrast(filterCategory === cat)} px-3 py-1.5 rounded-full text-xs font-heading font-bold uppercase tracking-wider transition-colors ${
               filterCategory === cat
                 ? "bg-selected-fill text-on-brand shadow-sm"
                 : "bg-gray-100 dark:bg-navy-700 text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-navy-600"

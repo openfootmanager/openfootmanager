@@ -153,6 +153,7 @@
     "saveGame": "Guardar jogo",
     "saving": "A guardar...",
     "saved": "Guardado!",
+    "changedDuringSave": "O jogo mudou enquanto estava a ser guardado. Guarda novamente para manter as últimas alterações.",
     "collapseSidebar": "Recolher barra lateral",
     "expandSidebar": "Expandir barra lateral",
     "alerts": {
@@ -1489,6 +1490,7 @@
     "makeBid": "Fazer Proposta de Transferência",
     "makeLoanOffer": "Fazer Proposta de Empréstimo",
     "offerContract": "Oferecer contrato",
+    "expectedWage": "Salário esperado: {{wage}}",
     "makeOffer": "Fazer proposta",
     "dealType": "Tipo de negócio",
     "dealChooserHint": "Escolhe como abordar este jogador. Só é possível iniciar opções disponíveis.",
@@ -1519,6 +1521,7 @@
     "bidImpactOverTransferBudget": "Esta proposta excede o teu orçamento de transferências",
     "bidImpactOverBalance": "Esta proposta colocaria o clube em dívida",
     "bidImpactOverWagePolicy": "A direção recusaria o seu salário: ultrapassa a política salarial do clube",
+    "bidImpactMayBreakWagePolicy": "A direção recusaria o seu salário no topo desse intervalo: ultrapassa a política salarial do clube",
     "bidAccepted": "Proposta aceite! Jogador contratado.",
     "bidCountered": "Responderam com condições revistas.",
     "bidRejected": "Proposta rejeitada — valor insuficiente.",

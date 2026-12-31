@@ -52,7 +52,7 @@ fn england(seed: u64) -> Game {
         "England".into(),
     );
     let mut game = Game::new(
-        GameClock::new(start),
+        GameClock::new(start.into()),
         manager,
         world.teams,
         world.players,
@@ -60,7 +60,7 @@ fn england(seed: u64) -> Game {
         vec![],
     );
     game.seed = game_seed;
-    game.available_staff_market_last_activity_date = Some(start.format("%Y-%m-%d").to_string());
+    game.available_staff_market_last_activity_date = Some(start.day().to_iso());
     repair_opening_youth_academies(&mut game);
     let club = game
         .teams

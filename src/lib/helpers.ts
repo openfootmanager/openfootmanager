@@ -32,8 +32,11 @@ export {
 export {
   calcAge,
   formatExactMoney,
+  formatFigureOrRange,
+  formatMarketValue,
   formatPreciseCompact,
   formatVal,
   formatWeeklyAmount,
   formatWeeklyWage,
+  formatWeeklyWageOrRange,
 } from "./valueFormatting";
