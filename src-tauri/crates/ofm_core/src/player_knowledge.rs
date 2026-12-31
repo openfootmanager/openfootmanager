@@ -1342,16 +1342,24 @@ mod tests {
         assert_eq!(shown_figures(&game), exact_figures(3_465_600, 18_000));
     }
 
-    /// Given an old rating of 74, when a player rated 76 joins our club or a division rival,
+    /// Given an old report of 74, when the player, now rated 76, joins our club,
     /// then the stored value and his own request take precedence over the report.
     #[test]
-    fn our_players_and_division_rivals_show_their_own_figures() {
-        for club in [MY_CLUB, "rival"] {
-            let mut game = reported_at_74(76);
-            game.players[0].team_id = Some(club.into());
+    fn our_own_player_shows_his_own_figures() {
+        let mut game = reported_at_74(76);
+        game.players[0].team_id = Some(MY_CLUB.into());
 
-            assert_eq!(shown_figures(&game), exact_figures(2_380_517, 18_000));
-        }
+        assert_eq!(shown_figures(&game), exact_figures(2_380_517, 18_000));
+    }
+
+    /// Given an old report of 74, when the player, now rated 76, joins a division rival,
+    /// then the stored value and his own request take precedence over the report.
+    #[test]
+    fn a_division_rivals_player_shows_his_own_figures() {
+        let mut game = reported_at_74(76);
+        game.players[0].team_id = Some("rival".into());
+
+        assert_eq!(shown_figures(&game), exact_figures(2_380_517, 18_000));
     }
 
     /// Given an author priced him at twice his starting worth, when he improves,
@@ -1404,14 +1412,16 @@ mod tests {
         assert_eq!(shown_figures(&game), exact_figures(3_285_600, 20_000));
     }
 
-    /// Given a player rated 76, when his report expires or he has none,
-    /// then the price and request each show their own range.
-    #[test]
-    fn a_stale_report_and_no_report_give_the_same_ranges() {
+    /// A player rated 76 and reported at 74 before the last rollover, so the report is out of date.
+    fn reported_last_season() -> Game {
         let mut game = reported_at_74(76);
         game.players[0].date_of_birth = "1998-01-01".into();
         game.last_season_rollover_on = Some("2026-09-02".into());
-        let ranges = (
+        game
+    }
+
+    fn a_strangers_ranges() -> (VisibleValue, VisibleExpectedWage) {
+        (
             VisibleValue {
                 from: 2_000_000,
                 to: Some(3_000_000),
@@ -1420,11 +1430,24 @@ mod tests {
                 from: 15_000,
                 to: Some(25_000),
             },
-        );
+        )
+    }
 
-        assert_eq!(shown_figures(&game), ranges);
+    /// Given a player rated 76, when his report expires,
+    /// then the price and request each show their own range.
+    #[test]
+    fn a_stale_report_gives_ranges() {
+        assert_eq!(shown_figures(&reported_last_season()), a_strangers_ranges());
+    }
+
+    /// Given a player rated 76, when nobody has scouted him,
+    /// then the price and request show the same ranges as after a stale report.
+    #[test]
+    fn no_report_gives_the_same_ranges_as_a_stale_one() {
+        let mut game = reported_last_season();
         game.scouted_players.clear();
-        assert_eq!(shown_figures(&game), ranges);
+
+        assert_eq!(shown_figures(&game), a_strangers_ranges());
     }
 
     /// The ranges a club that does not know the players reads for their `values`.
