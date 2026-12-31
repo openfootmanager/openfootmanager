@@ -1998,6 +1998,11 @@ mod tests {
             Some(1_100_000)
         );
         assert_eq!(incoming_offer("2005-01-12", 65, 90, 3).buy_option_fee, None);
+    }
+
+    /// Given a player rated 65, when he turns 22, then the borrower offers an option again.
+    #[test]
+    fn a_high_rating_no_longer_extends_prospect_terms_at_twenty_two() {
         assert_eq!(
             incoming_offer("2004-01-12", 65, 90, 3).buy_option_fee,
             Some(1_100_000)
@@ -2035,7 +2040,16 @@ mod tests {
         }
     }
 
-    /// Given identical prospects worth a million, when we offer full wages and an option at value,
+    /// Given a prospect with six appearances, when we offer one point below half his wage,
+    /// then his club refuses the loan.
+    #[test]
+    fn the_owner_refuses_less_than_half_a_prospects_wage_without_an_option() {
+        let mut game = loan_talks("team2", 60);
+        let answer = make_loan_offer(&mut game, "player-award", "2026-12-20", 49, None).unwrap();
+        assert_eq!(answer.decision, LoanOfferDecision::Rejected);
+    }
+
+    /// Given identical fringe prospects worth a million, when the option falls one euro short,
     /// then the owner refuses both because it wants a premium.
     #[test]
     fn hidden_potential_does_not_change_the_owners_minimum_option_fee() {
@@ -2046,11 +2060,21 @@ mod tests {
                 "player-award",
                 "2026-12-20",
                 100,
-                Some(1_000_000),
+                Some(1_149_999),
             )
             .unwrap();
             assert_eq!(answer.decision, LoanOfferDecision::Rejected);
         }
+    }
+
+    /// Given a fringe prospect worth a million, when the option meets his club's price,
+    /// then the club accepts the reduced wage share.
+    #[test]
+    fn the_owner_accepts_a_prospects_option_at_the_exact_minimum() {
+        let mut game = loan_talks("team2", 60);
+        let answer =
+            make_loan_offer(&mut game, "player-award", "2026-12-20", 40, Some(1_150_000)).unwrap();
+        assert_eq!(answer.decision, LoanOfferDecision::Accepted);
     }
 
     /// Given identical prospects and a 60 percent offer, when we ask for full wages,
@@ -2093,12 +2117,12 @@ mod tests {
     /// Given otherwise identical loanees, when they play 900 minutes,
     /// then their true potential caps them at zero, one or two development cycles.
     #[test]
-    fn loan_growth_still_stops_at_the_players_true_potential() {
+    fn true_potential_limits_the_number_of_loan_development_cycles() {
         let on = NaiveDate::from_ymd_opt(2026, 3, 1).unwrap();
-        let gains = [60, 61, 90].map(|potential| {
+        let gains = [0, 1, 2].map(|room| {
             let mut player = loanee();
-            player.ovr = 60;
-            player.potential = potential;
+            player.ovr = crate::player_rating::natural_ovr(&player).round() as u8;
+            player.potential = player.ovr + room;
             apply_loan_development(&mut player, 500, on, 900, 10).2
         });
         assert_eq!(gains, [0, 3, 6]);
