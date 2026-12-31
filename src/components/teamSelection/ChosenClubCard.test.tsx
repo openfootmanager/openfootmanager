@@ -106,6 +106,25 @@ describe("ChosenClubCard", () => {
   });
 
   /**
+   * Given a chosen club, in a column shorter than its card
+   * When the card is drawn
+   * Then the column can't squeeze it, so it scrolls and nothing of the card is cut off
+   */
+  it("keeps its whole height in a short window", () => {
+    render(
+      <ChosenClubCard
+        team={TEAM}
+        average={74}
+        facts={FACTS}
+        competitions={[]}
+        ageOf={() => null}
+      />,
+    );
+
+    expect(screen.getByRole("article").parentElement).toHaveClass("shrink-0");
+  });
+
+  /**
    * Given an action for the chosen club (the page's Manage button), with a club and with none
    * When the card is drawn
    * Then the action ends the club's card, after its facts, and the empty card draws none.
