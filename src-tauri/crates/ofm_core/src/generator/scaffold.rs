@@ -127,8 +127,7 @@ pub const NEW_PACKAGE_LICENSE: &str = "CC0-1.0";
 pub const NEW_PACKAGE_MIN_VERSION: &str = "0.3.0";
 
 pub fn current_package_year() -> i32 {
-    use chrono::Datelike;
-    chrono::Local::now().year()
+    domain::date::Moment::from(std::time::SystemTime::now()).local_year()
 }
 
 /// Metadata for a brand-new package.
