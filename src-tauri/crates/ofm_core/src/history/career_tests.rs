@@ -210,6 +210,14 @@ fn a_past_changes_nothing_else_in_a_brazilian_start() {
 }
 
 /// Given one world built with three past seasons and with none
+/// When a career begins at an Argentine club, which sets the clock back to the start of January
+/// Then the two games are equal but for the past
+#[test]
+fn a_past_changes_nothing_else_in_an_argentine_start() {
+    assert_a_past_changes_only_the_past("AR", StartPhase::SeasonStart);
+}
+
+/// Given one world built with three past seasons and with none
 /// When a career begins at an English club in the middle of its season
 /// Then the two games are equal but for the past
 #[test]
