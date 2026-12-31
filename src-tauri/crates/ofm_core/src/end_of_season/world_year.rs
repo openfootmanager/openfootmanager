@@ -47,6 +47,9 @@ pub struct WorldYear {
     pub last_rollover_season: Option<u32>,
     /// The season of the season end before that one.
     pub rollover_before_season: Option<u32>,
+    /// The day twelve months are counted from until the first run (ISO date). `None` in a save from
+    /// before it was kept: the career's first day.
+    pub counts_from: Option<String>,
     /// Whether the record has been started. Without it, every season end runs the yearly work.
     pub known: bool,
 }
@@ -74,14 +77,30 @@ fn country_of(table: &League) -> String {
 }
 
 /// Starts the record of a career that opens now.
+///
+/// A world exported from a career does not say when its yearly work last ran, and its clock starts
+/// in that career's first year. Twelve months counted from there would be over already, and the
+/// first move abroad would age everyone at once. So they count from the last time that day of the
+/// year came round.
 pub(crate) fn open_world_year(game: &mut Game) {
+    let counts_from = latest_return_of(first_day(game), game.clock.today());
     game.world_year = WorldYear {
         decided_by: deciding_country(game),
         // A world taken from another save can bring the day its figures began.
         last_rollover_on: game.last_season_rollover_on.clone(),
+        counts_from: counts_from.map(Day::to_iso),
         known: true,
         ..WorldYear::default()
     };
+}
+
+/// The last day on or before `today` a whole number of years from `day`.
+fn latest_return_of(day: Day, today: Day) -> Option<Day> {
+    let after_years = |years: i32| day.checked_add_months(years.checked_mul(12)?);
+    let years = today.year() - day.year();
+    after_years(years)
+        .filter(|this_year| *this_year <= today)
+        .or_else(|| after_years(years - 1))
 }
 
 /// Records a season end that wrote its career rows under `season`.
@@ -148,9 +167,17 @@ fn country_still_decides(game: &Game) -> bool {
     decided_by.is_some() && *decided_by == deciding_country(game)
 }
 
-/// The day the world's year last turned: the last run, or the career's first day.
+/// The day the world's year last turned: the last run, or before any the day the first counts from.
 fn last_turn(game: &Game) -> Day {
     game.last_season_rollover_on
+        .as_deref()
+        .and_then(Day::parse_lenient)
+        .unwrap_or_else(|| first_year_began_on(game))
+}
+
+fn first_year_began_on(game: &Game) -> Day {
+    game.world_year
+        .counts_from
         .as_deref()
         .and_then(Day::parse_lenient)
         .unwrap_or_else(|| first_day(game))
@@ -172,7 +199,7 @@ pub(crate) fn turn_on_the_anniversary(game: &mut Game) {
     }
     let season = match game.world_year.season {
         Some(last) => last.saturating_add(1),
-        None => u32::try_from(first_day(game).year()).unwrap_or_default(),
+        None => u32::try_from(first_year_began_on(game).year()).unwrap_or_default(),
     };
     let today = game.clock.today();
     run_the_worlds_year(game, today, season, RunAt::MidSeason);
@@ -311,6 +338,7 @@ pub fn backfill_world_year(game: &mut Game) {
         last_rollover_season: last_rows.map(|row| row.season),
         rollover_before_season: None,
         last_rollover_on: last_run,
+        counts_from: None,
         known: true,
     };
 }
@@ -426,6 +454,7 @@ mod tests {
             rollover_before_on: None,
             last_rollover_season: Some(2026),
             rollover_before_season: None,
+            counts_from: None,
             known: true,
         };
         game
@@ -680,6 +709,29 @@ mod tests {
         open_world_year(&mut game);
 
         assert_eq!(expected_yearly_run(&game), Some(day(2028, 4, 17)));
+    }
+
+    /// Given a world exported on 20 November 2031 from a career begun on 1 July 2026, and a manager
+    ///       who opens a career in England there and moves to Brazil the same day
+    /// When the day ends
+    /// Then nobody ages, and the yearly work is expected on 1 July 2032, twelve months after the last
+    ///      1 July.
+    #[test]
+    fn a_move_in_a_world_exported_from_a_long_career_ages_nobody_at_once() {
+        let mut game = a_manager_who_moved_to_brazil(day(2032, 12, 1));
+        game.last_season_rollover_on = None;
+        game.clock.start_date = day(2026, 7, 1).noon().into();
+        on(&mut game, day(2031, 11, 20));
+        move_to(&mut game, "eng");
+        open_world_year(&mut game);
+        move_to(&mut game, "user");
+        let before = attributes(&game);
+
+        turn_on_the_anniversary(&mut game);
+
+        assert_eq!(attributes(&game), before);
+        assert_eq!(game.last_season_rollover_on, None);
+        assert_eq!(expected_yearly_run(&game), Some(day(2032, 7, 1)));
     }
 
     /// Given a manager who has moved to a league that ends ten months after the last run, and one

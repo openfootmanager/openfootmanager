@@ -224,6 +224,7 @@ pub fn resume_career(game: &mut Game, stats_state: StatsState) -> StatsState {
     remember_authored_values(game);
     crate::season_context::refresh_game_context(game);
     crate::transfers::seed_opening_ai_loan_market(game);
+    crate::end_of_season::open_world_year(game);
     stats_state
 }
 

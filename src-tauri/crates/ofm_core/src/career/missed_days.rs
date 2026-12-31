@@ -130,7 +130,7 @@ mod tests {
         CompetitionScope, CompetitionType, Fixture, FixtureStatus, League, MatchResult,
         Postponement, RescheduleReason,
     };
-    use domain::player::{Injury, Position};
+    use domain::player::{Injury, Player, Position, SquadRole};
     use domain::stats::StatsState;
 
     /// The clubs of a league with five of its six rounds dated before the career opens.
@@ -341,6 +341,26 @@ mod tests {
         assert_eq!(forecast_partial(&game, "a"), Some(true));
         assert_eq!(forecast_partial(&game, "e"), None);
         assert!(game.board.mandates.iter().all(|m| m.club_id != "e"));
+    }
+
+    /// Given leagues with matches to play before 1 September, the day the career opens
+    /// When it begins, and its first day is then played
+    /// Then nobody has retired or joined an academy, and the yearly work is still to come
+    #[test]
+    fn the_missed_days_do_not_run_the_worlds_yearly_work() {
+        let mut game = world(three_leagues());
+
+        begin_at(&mut game, "x");
+        crate::turn::process_day(&mut game);
+
+        let is_a_youngster = |player: &Player| player.squad_role == SquadRole::Youth;
+        assert!(!game.players.iter().any(is_a_youngster));
+        assert!(game.retired_players.is_empty());
+        assert_eq!(game.last_season_rollover_on, None);
+        // The day the world was made for.
+        let counts_from = game.world_year.counts_from.as_deref();
+        assert_eq!(counts_from, Some("2026-07-01"));
+        assert!(crate::end_of_season::expected_yearly_run(&game) > Some(date(OPENING)));
     }
 
     /// Given a cup whose semi-finals fall on the first round of the same clubs' league

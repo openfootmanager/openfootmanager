@@ -198,6 +198,7 @@ fn an_old_save_that_never_moved_keeps_its_own_country() {
             rollover_before_on: None,
             last_rollover_season: Some(2026),
             rollover_before_season: None,
+            counts_from: None,
             known: true,
         }
     );
@@ -237,6 +238,7 @@ fn an_old_save_with_two_season_ends_goes_on_from_the_last() {
             rollover_before_on: Some("2027-04-18".into()),
             last_rollover_season: Some(2027),
             rollover_before_season: None,
+            counts_from: None,
             known: true,
         }
     );
@@ -270,6 +272,7 @@ fn the_worlds_year_survives_a_save() {
         rollover_before_on: Some("2027-04-18".into()),
         last_rollover_season: Some(2026),
         rollover_before_season: Some(2025),
+        counts_from: Some("2026-07-01".into()),
         known: true,
     };
     let dir = tempfile::tempdir().unwrap();
