@@ -246,3 +246,10 @@ it("marks the manager card as current on the manager page", () => {
     "forced-colors:bg-[Highlight]",
   );
 });
+
+/** Given the manager page, when the drawer opens, then focus lands on its current button. */
+it("focuses the current manager card when the drawer opens", () => {
+  renderSidebar({ behaviour: "click", activeTab: "Manager" });
+  fireEvent.click(screen.getByRole("button", { name: "dashboard.expandSidebar" }));
+  expect(screen.getByRole("button", { name: "dashboard.manager" })).toHaveFocus();
+});

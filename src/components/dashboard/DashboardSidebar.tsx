@@ -174,9 +174,10 @@ export default function DashboardSidebar({
     openedByButton.current = false;
     const nav = navRef.current;
     (
-      nav?.querySelector<HTMLElement>('[aria-current="page"]') ?? nav?.querySelector("button")
+      asideRef.current?.querySelector<HTMLElement>('[aria-current="page"]') ??
+      nav?.querySelector("button")
     )?.focus();
-  }, [layout.overlay]);
+  }, [asideRef, layout.overlay]);
 
   function handleNav(tab: string) {
     if (layout.overlay && layout.opensDrawer) {
