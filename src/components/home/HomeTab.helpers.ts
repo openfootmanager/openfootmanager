@@ -8,6 +8,7 @@ import {
 import type { TFunction } from "i18next";
 import { hasCompetitiveStandings } from "../../lib/seasonContext";
 import { sortedStandings } from "../../lib/standings";
+import { isNewsArticleVisible } from "../../utils/newsVisibility";
 import type {
   FixtureData,
   GameStateData,
@@ -112,7 +113,8 @@ export function getNextOpponentWidgetData(
 }
 
 export function getLeagueDigestArticles(gameState: GameStateData): NewsArticle[] {
-  return [...(gameState.news || [])]
+  return (gameState.news || [])
+    .filter((article) => isNewsArticleVisible(article.date, gameState.clock?.current_date))
     .filter((article) => {
       return article.category === "LeagueRoundup" || article.category === "StandingsUpdate";
     })
