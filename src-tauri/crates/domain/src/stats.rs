@@ -19,6 +19,16 @@ impl StatsState {
         }
     }
 
+    pub fn player_matches(&self) -> impl ExactSizeIterator<Item = PlayerMatchStatsRecord<&str>> {
+        self.player_matches
+            .iter()
+            .map(|r| r.map_text(String::as_str))
+    }
+
+    pub fn team_matches(&self) -> impl ExactSizeIterator<Item = TeamMatchStatsRecord<&str>> {
+        self.team_matches.iter().map(|r| r.map_text(String::as_str))
+    }
+
     pub fn append(&mut self, other: StatsState) {
         self.player_matches.extend(other.player_matches);
         self.team_matches.extend(other.team_matches);
@@ -26,17 +36,17 @@ impl StatsState {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct PlayerMatchStatsRecord {
-    pub fixture_id: String,
+pub struct PlayerMatchStatsRecord<Text = String> {
+    pub fixture_id: Text,
     pub season: u32,
     pub matchday: u32,
-    pub date: String,
+    pub date: Text,
     pub competition: FixtureCompetition,
-    pub player_id: String,
-    pub team_id: String,
-    pub opponent_team_id: String,
-    pub home_team_id: String,
-    pub away_team_id: String,
+    pub player_id: Text,
+    pub team_id: Text,
+    pub opponent_team_id: Text,
+    pub home_team_id: Text,
+    pub away_team_id: Text,
     pub home_goals: u8,
     pub away_goals: u8,
     pub minutes_played: u8,
@@ -54,17 +64,55 @@ pub struct PlayerMatchStatsRecord {
     pub rating: f32,
 }
 
+impl<Text> PlayerMatchStatsRecord<Text> {
+    fn map_text<'a, T>(&'a self, mut map: impl FnMut(&'a Text) -> T) -> PlayerMatchStatsRecord<T> {
+        PlayerMatchStatsRecord {
+            fixture_id: map(&self.fixture_id),
+            season: self.season,
+            matchday: self.matchday,
+            date: map(&self.date),
+            competition: self.competition.clone(),
+            player_id: map(&self.player_id),
+            team_id: map(&self.team_id),
+            opponent_team_id: map(&self.opponent_team_id),
+            home_team_id: map(&self.home_team_id),
+            away_team_id: map(&self.away_team_id),
+            home_goals: self.home_goals,
+            away_goals: self.away_goals,
+            minutes_played: self.minutes_played,
+            goals: self.goals,
+            assists: self.assists,
+            shots: self.shots,
+            shots_on_target: self.shots_on_target,
+            passes_completed: self.passes_completed,
+            passes_attempted: self.passes_attempted,
+            tackles_won: self.tackles_won,
+            interceptions: self.interceptions,
+            fouls_committed: self.fouls_committed,
+            yellow_cards: self.yellow_cards,
+            red_cards: self.red_cards,
+            rating: self.rating,
+        }
+    }
+}
+
+impl PlayerMatchStatsRecord<&str> {
+    pub fn into_owned(self) -> PlayerMatchStatsRecord {
+        self.map_text(|text| (*text).to_owned())
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct TeamMatchStatsRecord {
-    pub fixture_id: String,
+pub struct TeamMatchStatsRecord<Text = String> {
+    pub fixture_id: Text,
     pub season: u32,
     pub matchday: u32,
-    pub date: String,
+    pub date: Text,
     pub competition: FixtureCompetition,
-    pub team_id: String,
-    pub opponent_team_id: String,
-    pub home_team_id: String,
-    pub away_team_id: String,
+    pub team_id: Text,
+    pub opponent_team_id: Text,
+    pub home_team_id: Text,
+    pub away_team_id: Text,
     pub goals_for: u8,
     pub goals_against: u8,
     pub possession_pct: u8,
@@ -77,6 +125,40 @@ pub struct TeamMatchStatsRecord {
     pub fouls_committed: u16,
     pub yellow_cards: u8,
     pub red_cards: u8,
+}
+
+impl<Text> TeamMatchStatsRecord<Text> {
+    fn map_text<'a, T>(&'a self, mut map: impl FnMut(&'a Text) -> T) -> TeamMatchStatsRecord<T> {
+        TeamMatchStatsRecord {
+            fixture_id: map(&self.fixture_id),
+            season: self.season,
+            matchday: self.matchday,
+            date: map(&self.date),
+            competition: self.competition.clone(),
+            team_id: map(&self.team_id),
+            opponent_team_id: map(&self.opponent_team_id),
+            home_team_id: map(&self.home_team_id),
+            away_team_id: map(&self.away_team_id),
+            goals_for: self.goals_for,
+            goals_against: self.goals_against,
+            possession_pct: self.possession_pct,
+            shots: self.shots,
+            shots_on_target: self.shots_on_target,
+            passes_completed: self.passes_completed,
+            passes_attempted: self.passes_attempted,
+            tackles_won: self.tackles_won,
+            interceptions: self.interceptions,
+            fouls_committed: self.fouls_committed,
+            yellow_cards: self.yellow_cards,
+            red_cards: self.red_cards,
+        }
+    }
+}
+
+impl TeamMatchStatsRecord<&str> {
+    pub fn into_owned(self) -> TeamMatchStatsRecord {
+        self.map_text(|text| (*text).to_owned())
+    }
 }
 
 #[cfg(test)]
@@ -119,8 +201,14 @@ mod tests {
     fn an_old_world_can_omit_the_team_history() {
         let json = format!(r#"{{"player_matches":[{PLAYER}]}}"#);
         let stats: StatsState = serde_json::from_str(&json).unwrap();
-        assert_eq!(stats.player_matches, vec![player()]);
-        assert!(stats.team_matches.is_empty());
+        assert_eq!(
+            stats
+                .player_matches()
+                .map(|r| r.into_owned())
+                .collect::<Vec<_>>(),
+            vec![player()]
+        );
+        assert!(stats.team_matches().next().is_none());
     }
 
     /// Given rows differing only in day or score, when read, then both lists keep each original row in order.
@@ -136,8 +224,20 @@ mod tests {
         let players = vec![later, player(), guest, player()];
         let teams = vec![team(), higher, team()];
         let stats = StatsState::from_records(players.clone(), teams.clone());
-        assert_eq!(stats.player_matches, players);
-        assert_eq!(stats.team_matches, teams);
+        assert_eq!(
+            stats
+                .player_matches()
+                .map(|r| r.into_owned())
+                .collect::<Vec<_>>(),
+            players
+        );
+        assert_eq!(
+            stats
+                .team_matches()
+                .map(|r| r.into_owned())
+                .collect::<Vec<_>>(),
+            teams
+        );
     }
 
     /// Given histories with overlapping names, when merged, then each list matches consecutive recording.
@@ -155,7 +255,13 @@ mod tests {
             vec![club.clone()],
         ));
         let expected = StatsState::from_records(vec![player(), next, player()], vec![team(), club]);
-        assert_eq!(stats.player_matches, expected.player_matches);
-        assert_eq!(stats.team_matches, expected.team_matches);
+        assert_eq!(
+            stats.player_matches().collect::<Vec<_>>(),
+            expected.player_matches().collect::<Vec<_>>()
+        );
+        assert_eq!(
+            stats.team_matches().collect::<Vec<_>>(),
+            expected.team_matches().collect::<Vec<_>>()
+        );
     }
 }

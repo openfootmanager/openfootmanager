@@ -4354,9 +4354,10 @@ mod live_session_tests {
                 red_cards: 0,
             }],
         );
-        let mut other_stats = old_stats.clone();
-        other_stats.team_matches[0].fixture_id = "previous-b".to_string();
-        other_stats.team_matches[0].goals_for = 4;
+        let mut team = old_stats.team_matches().next().unwrap().into_owned();
+        team.fixture_id = "previous-b".to_string();
+        team.goals_for = 4;
+        let other_stats = domain::stats::StatsState::from_records(vec![], vec![team]);
         state.set_stats_state(old_stats);
         let directory = save_directory();
         let path = directory.path();
@@ -4391,8 +4392,12 @@ mod live_session_tests {
         let mut reader = db::save_manager::SaveManager::init(path).unwrap();
         let restored = reader.load_game(&id).unwrap();
         assert_eq!(
-            reader.load_stats_state(&id).unwrap().team_matches,
-            other_stats.team_matches
+            reader
+                .load_stats_state(&id)
+                .unwrap()
+                .team_matches()
+                .collect::<Vec<_>>(),
+            other_stats.team_matches().collect::<Vec<_>>()
         );
         assert_eq!(restored.manager.id, "career-b");
         assert_eq!(restored.teams[0].finance, other.teams[0].finance + 1234);

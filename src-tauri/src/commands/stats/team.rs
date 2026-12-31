@@ -25,11 +25,9 @@ struct TeamAggregate {
     fouls_committed: u32,
 }
 
-fn aggregate_team_history(records: &[TeamMatchStatsRecord]) -> Option<TeamAggregate> {
-    if records.is_empty() {
-        return None;
-    }
-
+fn aggregate_team_history<'a>(
+    records: impl Iterator<Item = TeamMatchStatsRecord<&'a str>>,
+) -> Option<TeamAggregate> {
     let mut aggregate = TeamAggregate::default();
     for record in records {
         aggregate.matches_played += 1;
@@ -45,7 +43,7 @@ fn aggregate_team_history(records: &[TeamMatchStatsRecord]) -> Option<TeamAggreg
         aggregate.fouls_committed += record.fouls_committed as u32;
     }
 
-    Some(aggregate)
+    (aggregate.matches_played > 0).then_some(aggregate)
 }
 
 fn build_team_overview(aggregate: &TeamAggregate) -> TeamStatsOverviewDto {
@@ -113,18 +111,15 @@ pub fn get_team_stats_overview_internal(
 ) -> Result<Option<TeamStatsOverviewDto>, String> {
     ensure_team_exists(state, team_id)?;
 
-    let Some(records) = state.get_stats_state(|stats| {
-        stats
-            .team_matches
-            .iter()
-            .filter(|record| record.team_id == team_id)
-            .cloned()
-            .collect::<Vec<_>>()
-    }) else {
-        return Ok(None);
-    };
-
-    Ok(aggregate_team_history(&records).map(|aggregate| build_team_overview(&aggregate)))
+    let aggregate = state
+        .get_stats_state(|stats| {
+            let records = stats
+                .team_matches()
+                .filter(|record| record.team_id == team_id);
+            aggregate_team_history(records)
+        })
+        .flatten();
+    Ok(aggregate.as_ref().map(build_team_overview))
 }
 
 pub fn get_team_match_history_internal(
@@ -136,10 +131,9 @@ pub fn get_team_match_history_internal(
 
     let Some(mut history) = state.get_stats_state(|stats| {
         stats
-            .team_matches
-            .iter()
+            .team_matches()
             .filter(|record| record.team_id == team_id)
-            .cloned()
+            .map(|record| record.into_owned())
             .collect::<Vec<_>>()
     }) else {
         return Ok(Vec::new());

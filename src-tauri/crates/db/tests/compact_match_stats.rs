@@ -24,7 +24,7 @@ fn older_save(dir: &Path, rows: &StatsState) -> PathBuf {
     let mut conn = Connection::open(&path).unwrap();
     all_migrations().to_version(&mut conn, SPELLED_OUT).unwrap();
     let tx = conn.transaction().unwrap();
-    for row in &rows.player_matches {
+    for row in rows.player_matches() {
         tx.prepare_cached(
             "INSERT INTO player_match_stats VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11,
                 ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)",
@@ -59,7 +59,7 @@ fn older_save(dir: &Path, rows: &StatsState) -> PathBuf {
         ])
         .unwrap();
     }
-    for row in &rows.team_matches {
+    for row in rows.team_matches() {
         tx.prepare_cached(
             "INSERT INTO team_match_stats VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11,
                 ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)",
@@ -289,8 +289,14 @@ fn history_with_oddities() -> StatsState {
 }
 
 fn assert_same(found: &StatsState, expected: &StatsState) {
-    assert_eq!(found.player_matches, expected.player_matches);
-    assert_eq!(found.team_matches, expected.team_matches);
+    assert_eq!(
+        found.player_matches().collect::<Vec<_>>(),
+        expected.player_matches().collect::<Vec<_>>()
+    );
+    assert_eq!(
+        found.team_matches().collect::<Vec<_>>(),
+        expected.team_matches().collect::<Vec<_>>()
+    );
 }
 
 /// `matches` matches of 22 players each.
@@ -355,7 +361,7 @@ fn a_real_v020_saves_records_are_kept_in_order() {
     }
     let saved = spelled_out_rows(&dir.path().join(format!("{id}.db")));
     assert_eq!(
-        (saved.player_matches.len(), saved.team_matches.len()),
+        (saved.player_matches().len(), saved.team_matches().len()),
         (1659, 80)
     );
 

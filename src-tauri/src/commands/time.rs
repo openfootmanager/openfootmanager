@@ -1058,11 +1058,14 @@ mod tests {
                 .date_naive()
         );
         assert!(
-            !stats.player_matches.is_empty(),
+            stats.player_matches().next().is_some(),
             "expected player match history to be recorded"
         );
-        assert_eq!(stats.team_matches.len(), 2);
-        assert_eq!(stats.player_matches[0].fixture_id, "fixture-1");
+        assert_eq!(stats.team_matches().len(), 2);
+        assert_eq!(
+            stats.player_matches().next().unwrap().fixture_id,
+            "fixture-1"
+        );
     }
 
     /// Given career B is active and a screen still holds career A's token
@@ -1839,7 +1842,7 @@ mod tests {
             Some(started)
         );
         let stats = state.get_stats_state(|current| current.clone()).unwrap();
-        assert!(stats.player_matches.is_empty() && stats.team_matches.is_empty());
+        assert!(stats.player_matches().next().is_none() && stats.team_matches().next().is_none());
         assert!(state.take_live_match().is_none());
         let advanced = super::advance_time_internal(&state, Career::Token(2)).unwrap();
         assert!(advanced.clock.current_date > started);

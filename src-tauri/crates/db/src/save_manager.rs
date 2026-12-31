@@ -1883,12 +1883,11 @@ mod tests {
 
         let day_one = sample_stats_state();
         for day in 0..3 {
-            let mut player = day_one.player_matches[0].clone();
+            let mut player = day_one.player_matches().next().unwrap().into_owned();
             player.fixture_id = format!("fix-{day}");
-            let mut team = day_one.team_matches[0].clone();
+            let mut team = day_one.team_matches().next().unwrap().into_owned();
             team.fixture_id = format!("fix-{day}");
-            stats.player_matches.push(player);
-            stats.team_matches.push(team);
+            stats.append(StatsState::from_records(vec![player], vec![team]));
 
             if let Some(previous) = game.news.last_mut() {
                 previous.read = true;
@@ -1909,13 +1908,12 @@ mod tests {
         let loaded = fresh.load_game(&save_id).unwrap();
 
         let mut fixtures: Vec<_> = loaded_stats
-            .player_matches
-            .iter()
-            .map(|r| r.fixture_id.clone())
+            .player_matches()
+            .map(|r| r.fixture_id)
             .collect();
         fixtures.sort();
         assert_eq!(fixtures, ["fix-0", "fix-1", "fix-2"]);
-        assert_eq!(loaded_stats.team_matches.len(), 3);
+        assert_eq!(loaded_stats.team_matches().len(), 3);
 
         let mut articles: Vec<_> = loaded.news.iter().map(|a| (a.id.clone(), a.read)).collect();
         articles.sort();
@@ -1943,12 +1941,19 @@ mod tests {
 
         let mut stats = StatsState::default();
         for fixture in ["fix-0", "fix-1"] {
-            let mut player = sample_stats_state().player_matches[0].clone();
+            let mut player = sample_stats_state()
+                .player_matches()
+                .next()
+                .unwrap()
+                .into_owned();
             player.fixture_id = fixture.to_string();
-            let mut team = sample_stats_state().team_matches[0].clone();
+            let mut team = sample_stats_state()
+                .team_matches()
+                .next()
+                .unwrap()
+                .into_owned();
             team.fixture_id = fixture.to_string();
-            stats.player_matches.push(player);
-            stats.team_matches.push(team);
+            stats.append(StatsState::from_records(vec![player], vec![team]));
             sm.save_stats_state(&stats, &save_id).unwrap();
         }
 
@@ -1957,14 +1962,10 @@ mod tests {
             .load_stats_state(&save_id)
             .unwrap();
 
-        let mut fixtures: Vec<_> = loaded
-            .player_matches
-            .iter()
-            .map(|r| r.fixture_id.clone())
-            .collect();
+        let mut fixtures: Vec<_> = loaded.player_matches().map(|r| r.fixture_id).collect();
         fixtures.sort();
         assert_eq!(fixtures, ["fix-0", "fix-1"]);
-        assert_eq!(loaded.team_matches.len(), 2);
+        assert_eq!(loaded.team_matches().len(), 2);
     }
 
     /// Removing someone from `game.staff` has to survive the save.
@@ -4474,12 +4475,21 @@ mod tests {
 
         let loaded_stats = sm.load_stats_state(&save_id).unwrap();
 
-        assert_eq!(loaded_stats.player_matches.len(), 1);
-        assert_eq!(loaded_stats.team_matches.len(), 1);
-        assert_eq!(loaded_stats.player_matches[0].player_id, "p-001");
-        assert_eq!(loaded_stats.player_matches[0].shots, 4);
-        assert_eq!(loaded_stats.team_matches[0].team_id, "team-001");
-        assert_eq!(loaded_stats.team_matches[0].shots_on_target, 6);
+        assert_eq!(loaded_stats.player_matches().len(), 1);
+        assert_eq!(loaded_stats.team_matches().len(), 1);
+        assert_eq!(
+            loaded_stats.player_matches().next().unwrap().player_id,
+            "p-001"
+        );
+        assert_eq!(loaded_stats.player_matches().next().unwrap().shots, 4);
+        assert_eq!(
+            loaded_stats.team_matches().next().unwrap().team_id,
+            "team-001"
+        );
+        assert_eq!(
+            loaded_stats.team_matches().next().unwrap().shots_on_target,
+            6
+        );
     }
 
     #[test]
@@ -4506,10 +4516,16 @@ mod tests {
         assert_eq!(loaded.manager.reputation, 777);
 
         let loaded_stats = sm.load_stats_state(&save_id).unwrap();
-        assert_eq!(loaded_stats.player_matches.len(), 1);
-        assert_eq!(loaded_stats.team_matches.len(), 1);
-        assert_eq!(loaded_stats.player_matches[0].player_id, "p-001");
-        assert_eq!(loaded_stats.team_matches[0].team_id, "team-001");
+        assert_eq!(loaded_stats.player_matches().len(), 1);
+        assert_eq!(loaded_stats.team_matches().len(), 1);
+        assert_eq!(
+            loaded_stats.player_matches().next().unwrap().player_id,
+            "p-001"
+        );
+        assert_eq!(
+            loaded_stats.team_matches().next().unwrap().team_id,
+            "team-001"
+        );
     }
 
     /// Given a career whose file is mostly free space
@@ -4556,8 +4572,8 @@ mod tests {
 
         let loaded_stats = sm.load_stats_state(&save_id).unwrap();
 
-        assert!(loaded_stats.player_matches.is_empty());
-        assert!(loaded_stats.team_matches.is_empty());
+        assert!(loaded_stats.player_matches().next().is_none());
+        assert!(loaded_stats.team_matches().next().is_none());
     }
 
     #[test]

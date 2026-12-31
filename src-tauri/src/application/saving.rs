@@ -166,8 +166,8 @@ mod tests {
     }
 
     fn fixtures_of(history: &StatsState) -> Vec<&str> {
-        let rows = history.team_matches.iter();
-        rows.map(|row| row.fixture_id.as_str()).collect()
+        let rows = history.team_matches();
+        rows.map(|row| row.fixture_id).collect()
     }
 
     /// The history in the save, read by a save manager that has seen nothing of the career.

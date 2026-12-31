@@ -711,9 +711,8 @@ mod tests {
 
     fn fixtures_of(stats: &StatsState) -> Vec<&str> {
         stats
-            .team_matches
-            .iter()
-            .map(|record| record.fixture_id.as_str())
+            .team_matches()
+            .map(|record| record.fixture_id)
             .collect()
     }
 

@@ -371,12 +371,10 @@ fn playing_the_users_matchday_hands_back_the_report_and_the_stats() {
     // the user's own fixture.
     let has_user_fixture_stats = captures.iter().any(|capture| {
         capture
-            .team_matches
-            .iter()
+            .team_matches()
             .any(|record| record.fixture_id == "fix1")
             || capture
-                .player_matches
-                .iter()
+                .player_matches()
                 .any(|record| record.fixture_id == "fix1")
     });
     assert!(
@@ -384,8 +382,8 @@ fn playing_the_users_matchday_hands_back_the_report_and_the_stats() {
         "the user's own match is in the stats, not only the ones played around it: {:?}",
         captures
             .iter()
-            .flat_map(|capture| capture.team_matches.iter())
-            .map(|record| record.fixture_id.as_str())
+            .flat_map(|capture| capture.team_matches())
+            .map(|record| record.fixture_id)
             .collect::<Vec<_>>()
     );
 }

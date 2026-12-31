@@ -604,19 +604,18 @@ fn get_player_match_history_returns_latest_matches_first_with_limit() {
 #[test]
 fn match_history_flags_which_ratings_exist() {
     let state = StateManager::new();
-    let mut stats = sample_stats_state();
-    for record in stats
-        .player_matches
-        .iter_mut()
-        .filter(|r| r.player_id == "player-1")
-    {
+    let mut players = sample_stats_state()
+        .player_matches()
+        .map(|r| r.into_owned())
+        .collect::<Vec<_>>();
+    for record in players.iter_mut().filter(|r| r.player_id == "player-1") {
         record.rating = if record.fixture_id == "fixture-latest" {
             0.0
         } else {
             7.2
         };
     }
-    state.set_stats_state(stats);
+    state.set_stats_state(StatsState::from_records(players, vec![]));
 
     let history = get_player_match_history_internal(&state, "player-1", Some(10)).unwrap();
 
