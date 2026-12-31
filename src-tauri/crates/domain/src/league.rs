@@ -405,9 +405,11 @@ pub struct MatchResult {
 /// Why a match was given a score without being played.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub enum UnplayedReason {
-    /// Its day had passed when the career began.
+    /// Its day had passed when the career began. Only saves from before 0.4.0 hold it: such a match
+    /// is played now.
     BeforeTheCareer,
-    /// Its day went by in the career without it, and a load of the save settled it.
+    /// Its day went by in the career without it, and a load of the save settled it. Only saves from
+    /// before 0.4.0 hold it: a load plays such a match now.
     MissedDay,
     /// A side had nobody to field.
     NoSideToField,

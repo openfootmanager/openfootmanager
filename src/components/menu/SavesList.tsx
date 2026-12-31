@@ -1,8 +1,10 @@
+import type { Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { formatDate } from "../../lib/helpers";
 import { saveDisplayName } from "../../utils/backendI18n";
 import { AlertTriangle, Play, Clock, Trash2, X } from "lucide-react";
 import { Spinner } from "../ui";
+import MissedDaysBar, { type ShowMissedDays } from "../MissedDaysBar";
 import { SaveFileNotices } from "./SaveFileNotices";
 import { KeptCopiesNotice } from "./KeptCopiesNotice";
 import { useKeptCopies } from "./useKeptCopies";
@@ -25,6 +27,8 @@ interface SavesListProps {
   uncomparedFiles?: string[];
   isLoading: boolean;
   loadingSaveId?: string | null;
+  /** Told how far the missed matches of the save being loaded have got; its row shows it. */
+  showMissedDays?: Ref<ShowMissedDays>;
   confirmDeleteId: string | null;
   onLoad: (saveId: string) => void;
   onDelete: (saveId: string) => void;
@@ -32,12 +36,17 @@ interface SavesListProps {
   onClose: () => void;
 }
 
+/** Only while a row can be clicked: in the dark theme it is also the colour of a progress bar's track. */
+const ROW_HOVER =
+  "hover:bg-primary-50 dark:hover:bg-navy-600 hover:border-primary-400 dark:hover:border-primary-500";
+
 export default function SavesList({
   saves,
   unreadFiles = [],
   uncomparedFiles = [],
   isLoading,
   loadingSaveId,
+  showMissedDays,
   confirmDeleteId,
   onLoad,
   onDelete,
@@ -93,7 +102,7 @@ export default function SavesList({
           saves.map((save) => (
             <div
               key={save.id}
-              className="group relative flex flex-col gap-2 w-full p-4 bg-white dark:bg-navy-700 hover:bg-primary-50 dark:hover:bg-navy-600 text-left rounded-xl transition-all duration-200 border border-gray-200 dark:border-navy-600 hover:border-primary-400 dark:hover:border-primary-500 shadow-sm"
+              className={`group relative flex flex-col gap-2 w-full p-4 bg-white dark:bg-navy-700 text-left rounded-xl transition-all duration-200 border border-gray-200 dark:border-navy-600 shadow-sm ${loadingSaveId ? "" : ROW_HOVER}`}
             >
               {confirmDeleteId === save.id ? (
                 <DeleteQuestion
@@ -150,6 +159,9 @@ export default function SavesList({
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
+              )}
+              {loadingSaveId === save.id && (
+                <MissedDaysBar ref={showMissedDays} label={t("menu.playingMissedMatches")} />
               )}
             </div>
           ))

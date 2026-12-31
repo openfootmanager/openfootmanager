@@ -19,9 +19,10 @@ const translationState = {
   language: "en",
 };
 
-vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn(),
-}));
+vi.mock("@tauri-apps/api/core", async () => {
+  const { FakeChannel } = await import("../test-utils/tauriChannel");
+  return { invoke: vi.fn(), Channel: FakeChannel };
+});
 
 vi.mock("../lib/errorDialog", () => ({
   showError: (title: string, detail: string) => showErrorMock(title, detail),

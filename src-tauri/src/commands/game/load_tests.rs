@@ -5,9 +5,10 @@ use std::fs;
 use db::game_database::GameDatabase;
 use db::save_manager::SaveManager;
 use ofm_core::state::{Career, StateManager};
+use ofm_core::turn::missed_days::Progress;
 
 use super::load_game_internal;
-use super::testkit::{make_bootstrap_test_game, sample_stats_state};
+use super::testkit::{make_bootstrap_test_game, make_game_with_missed_matches, sample_stats_state};
 
 fn first_name_in(save: &std::path::Path) -> String {
     GameDatabase::open(save)
@@ -73,13 +74,13 @@ fn a_failed_load_leaves_the_career_in_play_with_its_own_file() {
     let mut saves = SaveManager::init(dir.path()).unwrap();
     saves.load_saves().unwrap();
     let state = StateManager::new();
-    load_game_internal(&state, &mut saves, id.clone()).unwrap();
+    load_game_internal(&state, &mut saves, id.clone(), |_| {}).unwrap();
     fs::remove_file(&log).unwrap();
     assert_eq!(saves.load_saves().unwrap()[0].db_filename, "copy.db");
 
     let before = in_play(&state);
 
-    assert!(load_game_internal(&state, &mut saves, id).is_err());
+    assert!(load_game_internal(&state, &mut saves, id, |_| {}).is_err());
 
     assert!(in_play(&state) == before, "the career in play changed");
     let copy_before = fs::read(&copy).unwrap();
@@ -98,4 +99,37 @@ fn a_failed_load_leaves_the_career_in_play_with_its_own_file() {
     let saved = GameDatabase::open(&own).unwrap();
     let statistics = db::repositories::stats_repo::load_stats_state(saved.conn()).unwrap();
     assert_eq!(serde_json::to_value(statistics).unwrap(), before.statistics);
+}
+
+/// Given a save on 1 October that still holds its league's matches of 7 and 14 August
+/// When it is loaded, and then loaded again
+/// Then the first load is told of each of the two days and that all 55 are over, and the second, which
+///      has nothing to play, of nothing
+#[test]
+fn a_load_tells_how_far_its_missed_matches_have_got() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut saves = SaveManager::init(dir.path()).unwrap();
+    let id = saves
+        .create_save_with_stats(
+            &make_game_with_missed_matches(),
+            &sample_stats_state(),
+            "Career",
+        )
+        .unwrap();
+    let state = StateManager::new();
+    let mut progress_of_a_load = || {
+        let mut progress = Vec::new();
+        load_game_internal(&state, &mut saves, id.clone(), |step| progress.push(step)).unwrap();
+        progress
+    };
+
+    let first = progress_of_a_load();
+    let second = progress_of_a_load();
+
+    let steps = [1, 8, 55].map(|days_played| Progress {
+        days_played,
+        days: 55,
+    });
+    assert_eq!(first, steps);
+    assert!(second.is_empty(), "{second:?}");
 }

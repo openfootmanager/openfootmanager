@@ -478,11 +478,16 @@ mod tests {
             }
         }
         crate::world::ensure_multi_competition_foundations(&mut game);
-        let mut rng = crate::seed::rng_from_u64(5);
         for year in [2035, 2036] {
             let now = at(year, 12, 31);
             for table in &mut game.competitions {
-                crate::catchup::simulate_past_fixtures(table, &game.players, now, &mut rng);
+                for fixture in &mut table.fixtures {
+                    fixture.status = FixtureStatus::Completed;
+                    fixture.result = Some(domain::league::MatchResult {
+                        home_goals: 1,
+                        ..Default::default()
+                    });
+                }
             }
             game.clock.current_date = now;
             regenerate_competitions_for_new_season(

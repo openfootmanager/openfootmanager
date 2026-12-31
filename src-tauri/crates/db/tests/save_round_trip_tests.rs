@@ -270,7 +270,7 @@ struct LoadRepairs {
 fn settled_as_a_load_settles_it(game: &Game) -> (Game, LoadRepairs) {
     let mut settled = game.clone();
     ofm_core::finances::backfill_opening_balances(&mut settled);
-    let stranded = ofm_core::catchup::repair_stranded_fixtures(&mut settled);
+    let stranded = ofm_core::catchup::repair_stranded_fixtures(&mut settled).count;
     let fixture_ids = |game: &Game| -> HashSet<String> {
         game.competitions
             .iter()

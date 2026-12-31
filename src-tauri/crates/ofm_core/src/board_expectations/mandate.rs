@@ -5,6 +5,7 @@
 //! asks of each, so the targets are coherent with each other: a league never tells several clubs
 //! that each must win it.
 
+use crate::board_state::answers_for;
 use crate::end_of_season::{is_league_complete, season_has_started};
 use crate::game::Game;
 use crate::seed::normal_cdf;
@@ -109,15 +110,6 @@ fn edition_in_play<'a>(game: &'a Game, competition_id: &str, season: u32) -> Opt
     } else {
         game.competitions.iter().find(is_it)
     }
-}
-
-/// Whether the manager of `stint` answers for a fixture dated `date`: one on a later day, or one on
-/// the day the stint opened unless it opened after that day's matches (an AI appointment in the
-/// day's tail).
-fn answers_for(stint: &Stint, date: &str) -> bool {
-    let day = date.get(..10).unwrap_or(date);
-    let started = stint.started_on.as_str();
-    day > started || (day == started && !stint.opened_after_the_days_matches)
 }
 
 /// Whether the club of `stint` played a league match of `league` its manager does not answer for:

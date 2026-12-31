@@ -20,6 +20,7 @@
     "noResults": "No results",
     "importedDescription": "Imported world database",
     "importedPackageDescription": "Imported world package",
+    "playingMissedMatches": "Playing the matches this save missed",
     "loadGameFailed": "Couldn't load the save: {{error}}",
     "loadSavesFailed": "Couldn't list your saves: {{error}}",
     "unreadSaves": "These save files couldn't be read just now, so they aren't in this list. Nothing was changed. Close any other program using them, or free some disk space, then open this list again. Files: {{files}}",
@@ -359,8 +360,7 @@
     "subtitle": "Select the team you want to manage",
     "confirming": "Confirming...",
     "missedMatches": {
-      "label": "Playing the matches before you take over",
-      "days": "Day {{played}} of {{total}}"
+      "label": "Playing the matches before you take over"
     },
     "manage": "Manage {{name}}",
     "steps": {
@@ -749,7 +749,8 @@
     "sortAscending": "Ascending",
     "lineupLoading": "The squad is still loading, so lineup changes are not available yet.",
     "nationalityShort": "Nat.",
-    "ageShort": "Age"
+    "ageShort": "Age",
+    "dayOfTotal": "Day {{played}} of {{total}}"
   },
   "teamSelection": {
     "title": "Choose Your Club",

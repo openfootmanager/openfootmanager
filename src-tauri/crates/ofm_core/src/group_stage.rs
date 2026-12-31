@@ -338,14 +338,9 @@ fn maybe_seed_knockout_from_groups(league: &mut League) {
         return;
     }
 
-    let last_group_date = league
-        .fixtures
-        .iter()
-        .map(|fixture| fixture.date.as_str())
-        .max()
-        .unwrap_or("2026-01-01");
+    let played_on = league.fixtures.iter().map(|fixture| fixture.date.as_str());
     let knockout_start =
-        crate::schedule::next_round_start(last_group_date, league.rules.knockout_round_gap_days);
+        crate::schedule::next_round_start(played_on, league.rules.knockout_round_gap_days);
 
     crate::schedule::seed_knockout_round(
         league,
