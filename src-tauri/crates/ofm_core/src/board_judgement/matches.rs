@@ -71,9 +71,9 @@ pub(crate) fn expected_home_lead(
         .map_or(0.0, |(home_points, away_points)| home_points - away_points)
 }
 
-/// The open board stint of the manager in post at `club_id`, if it had begun by `date`, the
-/// fixture's (`YYYY-MM-DD`, as a stint's dates are). A fixture from before the manager took charge,
-/// left unplayed in the past and settled late, is not theirs to answer for.
+/// The open board stint of the manager in post at `club_id`, if it answers for a fixture dated
+/// `date` ([`crate::board_state::answers_for`]). A fixture from before the manager took charge, left
+/// unplayed in the past and settled late, is not theirs to answer for.
 fn stint_in_charge(game: &Game, club_id: &str, date: &str) -> Option<u64> {
     let manager_id = game
         .teams
@@ -89,7 +89,7 @@ fn stint_in_charge(game: &Game, club_id: &str, date: &str) -> Option<u64> {
             stint.ended_on.is_none()
                 && stint.manager_id == manager_id
                 && stint.club_id == club_id
-                && stint.started_on.as_str() <= date
+                && crate::board_state::answers_for(stint, date)
         })
         .map(|stint| stint.id)
 }

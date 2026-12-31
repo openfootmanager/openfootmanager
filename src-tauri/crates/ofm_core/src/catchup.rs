@@ -1146,4 +1146,37 @@ mod judged_repair_tests {
             50
         );
     }
+
+    /// Given a stranded league fixture on whose very day both managers took charge, the home club's
+    ///       before the matches and the away club's in the evening, after them
+    /// When a load repairs it
+    /// Then it is judged for the home manager alone: the away side names no stint, its board stays at
+    ///      50 and none of its dismissal grace is used
+    #[test]
+    fn a_repaired_fixture_is_not_judged_for_a_manager_appointed_that_evening() {
+        let (_, first) = a_league_with_a_stranded_fixture(|_| "2026-07-01".to_string());
+        let match_day = first.date.clone();
+        let (mut game, _) = a_league_with_a_stranded_fixture(move |_| match_day.clone());
+        let evening_manager = format!("{}-manager", first.away_team_id);
+        let stint_index = game
+            .board
+            .stints
+            .iter()
+            .position(|stint| stint.manager_id == evening_manager)
+            .expect("the away manager's stint");
+        game.board.stints[stint_index].opened_after_the_days_matches = true;
+
+        assert_eq!(repair_stranded_fixtures(&mut game).count, 1);
+
+        let expected = stored(&game, &first.id)
+            .expected_points
+            .expect("both sides are rated");
+        assert!(expected.home_stint.is_some());
+        assert_eq!(expected.away_stint, None);
+        assert_eq!(satisfaction_of(&game, &evening_manager), 50);
+        assert_eq!(
+            game.board.stints[stint_index].league_matches_judged,
+            Some(0)
+        );
+    }
 }
