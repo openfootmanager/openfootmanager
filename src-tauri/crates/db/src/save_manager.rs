@@ -4519,6 +4519,41 @@ mod tests {
         }
     }
 
+    /// Given a v074 save whose computer club has no keeper, and two free keepers nobody marked
+    /// When it is loaded, which signs them both for that club
+    /// Then the two it signed are marked, and are so in the file the repair wrote
+    #[test]
+    fn a_player_signed_while_an_older_save_loads_is_marked() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = SaveManager::init(dir.path()).unwrap();
+        let mut game = two_sound_clubs();
+        release_the_keepers(&mut game);
+        assert!(game.players.iter().all(|p| !p.protected_from_leaving));
+        let id = manager.create_save(&game, "Before the marks").unwrap();
+        let file = dir.path().join(format!("{id}.db"));
+        {
+            let old = rusqlite::Connection::open(&file).unwrap();
+            take_back_to_before(&old, "v075_player_leaving.sql");
+        }
+
+        let loaded = SaveManager::init(dir.path())
+            .unwrap()
+            .load_game(&id)
+            .unwrap();
+
+        let db = GameDatabase::open(&file).unwrap();
+        let written = GamePersistenceReader::read_game(&db).unwrap();
+        for game in [&loaded, &written] {
+            let keepers: Vec<_> = game
+                .players
+                .iter()
+                .filter(|p| p.id.starts_with("team-002-Goalkeeper"))
+                .map(|p| (p.team_id.as_deref(), p.protected_from_leaving))
+                .collect();
+            assert_eq!(keepers, [(Some("team-002"), true); 2]);
+        }
+    }
+
     /// Given a player made to fill a national squad, 100 days ago
     /// When the career is saved and loaded
     /// Then he has still been without a club for 100 days
@@ -5025,19 +5060,8 @@ mod tests {
         assert_eq!(starting_xi_ids, team.starting_xi_ids);
     }
 
-    /// Given a save whose every other repair has already been written back,
-    /// and an AI club that has since lost both its keepers to free agency,
-    /// when the save is loaded, then the club signs two keepers back and the
-    /// signings are in the `.db` — read from the file, because a reload would
-    /// simply repair the world again. The first load settles every other
-    /// load-time repair, so nothing but the squad floor can be what rewrote the
-    /// file the second time.
-    #[test]
-    fn test_load_game_brings_a_short_ai_club_up_to_the_squad_floor_and_saves_it() {
-        let dir = tempfile::tempdir().unwrap();
-        let saves_dir = dir.path().join("saves");
-        let mut sm = SaveManager::init(&saves_dir).unwrap();
-
+    /// The user's club and "team-002", each with the fifteen seniors a sound club has.
+    fn two_sound_clubs() -> Game {
         let mut game = sample_opening_save_without_youth_academy();
         game.teams.push(Team::new(
             "team-002".to_string(),
@@ -5072,10 +5096,12 @@ mod tests {
         // floor repair asked for the write.
         ofm_core::ai_hiring::seed_ai_managers(&mut game);
         ofm_core::football_identity::upgrade_game_football_identities(&mut game);
-        let save_id = sm.create_save(&game, "Floor Career").unwrap();
-        let mut settled = sm.load_game(&save_id).unwrap();
+        game
+    }
 
-        for player in settled.players.iter_mut() {
+    /// Releases both keepers of "team-002".
+    fn release_the_keepers(game: &mut Game) {
+        for player in game.players.iter_mut() {
             if player.id.starts_with("team-002-Goalkeeper") {
                 // Released: his contract ends, which is a movement, not an edit.
                 player
@@ -5087,6 +5113,26 @@ mod tests {
                 player.team_id = None;
             }
         }
+    }
+
+    /// Given a save whose every other repair has already been written back,
+    /// and an AI club that has since lost both its keepers to free agency,
+    /// when the save is loaded, then the club signs two keepers back and the
+    /// signings are in the `.db` — read from the file, because a reload would
+    /// simply repair the world again. The first load settles every other
+    /// load-time repair, so nothing but the squad floor can be what rewrote the
+    /// file the second time.
+    #[test]
+    fn test_load_game_brings_a_short_ai_club_up_to_the_squad_floor_and_saves_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves_dir = dir.path().join("saves");
+        let mut sm = SaveManager::init(&saves_dir).unwrap();
+
+        let game = two_sound_clubs();
+        let save_id = sm.create_save(&game, "Floor Career").unwrap();
+        let mut settled = sm.load_game(&save_id).unwrap();
+
+        release_the_keepers(&mut settled);
         sm.save_game(&settled, &save_id).unwrap();
         let db_path = saves_dir.join(format!("{}.db", save_id));
         let db = GameDatabase::open(&db_path).unwrap();
