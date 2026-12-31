@@ -144,6 +144,7 @@ describe("style guide", () => {
       rootFontSize: "20px",
       dialogOpen: true,
       listView: "cards",
+      squadColumns: [],
     });
   });
 
@@ -152,6 +153,7 @@ describe("style guide", () => {
     expect(readStyleGuideOptions("?theme=sepia&scale=huge&view=grid")).toMatchObject({
       theme: "light",
       listView: "table",
+      squadColumns: [],
       density: "comfortable",
       scale: "normal",
       rootFontSize: "16px",

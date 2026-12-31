@@ -39,3 +39,25 @@ const ATTRIBUTES: readonly PlayerAttribute[] = ATTRIBUTE_GROUPS.flatMap(({ attrs
 export function knownAttributes(names: readonly string[]): PlayerAttribute[] {
   return ATTRIBUTES.filter((attribute) => names.includes(attribute));
 }
+
+const SHORT_NAME_LETTERS = 3;
+
+/**
+ * An attribute's name cut for a narrow column header: its first three letters, or as many as tell
+ * it from the other attributes, and from the headers beside it (`taken`), in the language on screen.
+ */
+export function shortAttributeName(
+  attribute: PlayerAttribute,
+  t: (key: string) => string,
+  taken: readonly string[] = [],
+): string {
+  const nameOf = (one: PlayerAttribute) => t(`common.attributes.${one}`);
+  const name = nameOf(attribute);
+  const others = [...ATTRIBUTES.filter((other) => other !== attribute).map(nameOf), ...taken];
+  const letters = Array.from(name);
+  for (let length = SHORT_NAME_LETTERS; length < letters.length; length += 1) {
+    const short = letters.slice(0, length).join("");
+    if (!others.some((other) => other.startsWith(short))) return short;
+  }
+  return name;
+}

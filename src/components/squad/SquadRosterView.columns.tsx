@@ -8,7 +8,7 @@ import {
   getContractRiskBadgeVariant,
 } from "../../lib/contractUtils";
 import { formatDate } from "../../lib/dateFormatting";
-import type { PlayerAttribute } from "../../lib/playerAttributes";
+import { type PlayerAttribute, shortAttributeName } from "../../lib/playerAttributes";
 import { ratingTierClass } from "../../lib/ratingTier";
 import type { RatingTier } from "../../services/squadService";
 import type { PlayerData } from "../../store/gameStore";
@@ -110,9 +110,11 @@ function attributeColumn(
 ): SquadColumn {
   return {
     key: attribute,
-    header: t(`common.attributes.${attribute}`),
+    header: shortAttributeName(attribute, t, [t("squad.pos")]),
+    headerLabel: t(`common.attributes.${attribute}`),
     numeric: true,
     sortable: true,
+    drawer: true,
     cell: ({ attributes }) => (
       <span className={ratingTierClass(tierOf(attributes[attribute]), "text")}>
         {attributes[attribute]}
@@ -123,7 +125,8 @@ function attributeColumn(
 
 /**
  * The roster's columns, as table C draws them. Traits, age, morale and the contract fold into a
- * row's details in a narrow window; the number, name, positions, condition and rating stay.
+ * row's details in a narrow window, and so do the chosen attributes that do not fit
+ * (`SquadRosterTable`); the number, name, positions, condition and rating stay.
  */
 export function squadRosterColumns(context: SquadColumnContext): SquadColumn[] {
   const { t, tierOf, renderPositions, attributes } = context;

@@ -96,6 +96,7 @@ export function harnessSettings(
       high_contrast: options.highContrast,
       language,
       list_view: options.listView,
+      squad_attribute_columns: options.squadColumns,
     },
     currency,
     supported_currencies: [currency],

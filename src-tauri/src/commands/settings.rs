@@ -1184,8 +1184,8 @@ mod tests {
     }
 
     /// Given a player who chose to see pace and dribbling in the squad list
-    /// When the settings are written and read back, and when an older file is read
-    /// Then the choice survives, and the older file has none.
+    /// When the settings are written and read back
+    /// Then the choice survives.
     #[test]
     fn the_squad_columns_survive_a_save_and_a_load() {
         let columns = vec!["pace".to_string(), "dribbling".to_string()];
@@ -1195,17 +1195,28 @@ mod tests {
         };
 
         let saved = validate_settings(chosen).expect("valid");
-        let mut json = serde_json::to_value(&saved).expect("json");
-        let read: AppSettings = serde_json::from_value(json.clone()).expect("read back");
+        let json = serde_json::to_string(&saved).expect("json");
+        let read: AppSettings = serde_json::from_str(&json).expect("read back");
+
         assert_eq!(
             normalize_loaded_settings(read).squad_attribute_columns,
             columns
         );
+    }
 
+    /// Given a settings file written before the squad list's columns could be chosen
+    /// When it is loaded
+    /// Then the list has none, as it always has.
+    #[test]
+    fn settings_from_before_the_squad_columns_load_with_none() {
+        let mut json = serde_json::to_value(AppSettings::default()).expect("json");
         json.as_object_mut()
             .expect("an object")
-            .remove("squad_attribute_columns");
+            .remove("squad_attribute_columns")
+            .expect("the field was written");
+
         let older: AppSettings = serde_json::from_value(json).expect("an older settings file");
+
         assert!(older.squad_attribute_columns.is_empty());
     }
 

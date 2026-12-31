@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GameStateData, PlayerData, TeamData } from "../../store/gameStore";
 import { createPlayer, createSeasonContext, defaultTeamTraining } from "../../test-utils/factories";
 import { useSettingsStore } from "../../store/settingsStore";
@@ -275,24 +276,56 @@ describe("the squad list's attribute columns", () => {
     useSettingsStore.setState(useSettingsStore.getInitialState());
   });
 
-  const renderSquad = () =>
-    render(<SquadTab gameState={makeGameState()} managerId="mgr1" onSelectPlayer={vi.fn()} />);
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  /** Three players level or not on pace, whose order by each attribute and by position differ. */
+  const SKILLS: Record<string, { pace: number; dribbling: number }> = {
+    D1: { pace: 85, dribbling: 40 },
+    M1: { pace: 60, dribbling: 90 },
+    F1: { pace: 85, dribbling: 80 },
+  };
+  const renderSquad = (chosen: string[] = []) => {
+    const { settings } = useSettingsStore.getState();
+    useSettingsStore.setState({ settings: { ...settings, squad_attribute_columns: chosen } });
+    const game = makeGameState();
+    for (const player of game.players) {
+      const skills = SKILLS[player.match_name] ?? { pace: 30, dribbling: 30 };
+      player.attributes = { ...createPlayer().attributes, ...skills };
+    }
+    render(<SquadTab gameState={game} managerId="mgr1" onSelectPlayer={vi.fn()} />);
+  };
   const openColumns = () => fireEvent.click(screen.getByRole("button", { name: "squad.columns" }));
-  const paceHeader = () => screen.queryByRole("columnheader", { name: /common.attributes.pace/ });
+  const header = (attribute: string) =>
+    screen.queryByRole("columnheader", { name: `common.attributes.${attribute}` });
+  const sortBy = (attribute: string) =>
+    fireEvent.click(screen.getByRole("button", { name: `common.attributes.${attribute}` }));
+  /** The three players' names in the order the rows have them. */
+  const order = () =>
+    screen
+      .getAllByRole("button", { name: /^(D1|M1|F1)$/ })
+      .map((button) => button.getAttribute("aria-label"));
+  const byPositionHeader = () => screen.getByRole("columnheader", { name: /squad.pos/ });
 
   /**
    * Given the squad list as it opens
    * When the user asks for the pace column
-   * Then the list has it, and the choice is written with the settings.
+   * Then the list has it with each player's own pace, and the choice is written with the settings.
    */
   it("shows an attribute the user asks for and keeps the choice", async () => {
     renderSquad();
-    expect(paceHeader()).not.toBeInTheDocument();
+    expect(header("pace")).not.toBeInTheDocument();
 
     openColumns();
     fireEvent.click(screen.getByRole("checkbox", { name: "common.attributes.pace" }));
 
-    expect(paceHeader()).toBeInTheDocument();
+    const column = screen.getAllByRole("columnheader").indexOf(header("pace") as HTMLElement);
+    const paceOf = (name: RegExp) =>
+      within(screen.getByRole("row", { name })).getAllByRole("cell")[column].textContent;
+    expect(paceOf(/\bD1\b/)).toBe("85");
+    expect(paceOf(/\bM1\b/)).toBe("60");
     await waitFor(() =>
       expect(invoke).toHaveBeenCalledWith("save_settings", {
         settings: expect.objectContaining({ squad_attribute_columns: ["pace"] }),
@@ -301,23 +334,119 @@ describe("the squad list's attribute columns", () => {
   });
 
   /**
+   * Given pace and dribbling columns
+   * When the list is sorted by dribbling and then by pace
+   * Then the fastest come first, with the better dribbler ahead among the equally fast.
+   */
+  it("sorts by a column and keeps the one before it among the players level", () => {
+    renderSquad(["pace", "dribbling"]);
+    expect(order()).toEqual(["D1", "M1", "F1"]);
+
+    sortBy("dribbling");
+    expect(order()).toEqual(["M1", "F1", "D1"]);
+
+    sortBy("pace");
+    expect(order()).toEqual(["F1", "D1", "M1"]);
+  });
+
+  /**
    * Given a list sorted by a pace column
    * When the user takes that column away
    * Then the list is back in its first order, not in one no header tells of.
    */
   it("goes back to its first order when the column it is sorted by goes", () => {
-    const { settings } = useSettingsStore.getState();
-    useSettingsStore.setState({ settings: { ...settings, squad_attribute_columns: ["pace"] } });
-    renderSquad();
-    fireEvent.click(screen.getByRole("button", { name: /common.attributes.pace/ }));
-    expect(paceHeader()).toHaveAttribute("aria-sort", "descending");
+    renderSquad(["pace"]);
+    sortBy("pace");
+    expect(header("pace")).toHaveAttribute("aria-sort", "descending");
 
     openColumns();
     fireEvent.click(screen.getByRole("checkbox", { name: "common.attributes.pace" }));
 
-    expect(screen.getByRole("columnheader", { name: /squad.pos/ })).toHaveAttribute(
-      "aria-sort",
-      "ascending",
+    expect(byPositionHeader()).toHaveAttribute("aria-sort", "ascending");
+    expect(order()).toEqual(["D1", "M1", "F1"]);
+  });
+
+  /**
+   * Given a pace column whose choice is still being saved, and the list sorted by it
+   * When the save fails and the settings put the earlier choice back
+   * Then the list is back in its first order, though the user took no column away.
+   */
+  it("goes back to its first order when the choice of its column is not saved", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    let failSave = () => {};
+    renderSquad();
+    vi.mocked(invoke).mockImplementation((command) =>
+      command === "save_settings"
+        ? new Promise((_resolve, reject) => {
+            failSave = () => reject(new Error("disk full"));
+          })
+        : Promise.resolve(null),
     );
+    openColumns();
+    fireEvent.click(screen.getByRole("checkbox", { name: "common.attributes.pace" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "common.close" })[0]);
+    sortBy("pace");
+    expect(order()).toEqual(["D1", "F1", "M1"]);
+
+    await act(async () => failSave());
+
+    expect(header("pace")).not.toBeInTheDocument();
+    expect(byPositionHeader()).toHaveAttribute("aria-sort", "ascending");
+    expect(order()).toEqual(["D1", "M1", "F1"]);
+  });
+
+  /**
+   * Given the columns' dialog with a choice made
+   * When the user clears it from the keyboard
+   * Then the focus stays on Clear, now unavailable, so the next Tab goes on to Close.
+   */
+  it("keeps the focus on Clear once there is nothing left to clear", async () => {
+    const user = userEvent.setup();
+    renderSquad(["pace"]);
+    openColumns();
+    const dialog = within(screen.getByRole("dialog"));
+    const clear = dialog.getByRole("button", { name: "common.clear" });
+
+    clear.focus();
+    await user.keyboard("{Enter}");
+
+    expect(dialog.getByRole("checkbox", { name: "common.attributes.pace" })).not.toBeChecked();
+    expect(clear).toHaveAttribute("aria-disabled", "true");
+    expect(clear).toHaveFocus();
+    await user.tab();
+    expect(dialog.getAllByRole("button", { name: "common.close" })).toContain(
+      document.activeElement,
+    );
+  });
+
+  /**
+   * Given a table too narrow for any attribute, with pace chosen
+   * When the user sorts by pace
+   * Then the sort control that stands in for the header orders the list, and pace is in the row's
+   *      details.
+   */
+  it("keeps an attribute that does not fit in the row's details, still to sort by", () => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe(): void {}
+        disconnect(): void {}
+      },
+    );
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+      width: 640,
+    } as DOMRect);
+    renderSquad(["pace"]);
+
+    fireEvent.click(screen.getByRole("combobox", { name: "common.sortBy" }));
+    fireEvent.click(screen.getByRole("option", { name: "common.attributes.pace" }));
+
+    expect(order()).toEqual(["D1", "F1", "M1"]);
+    const toggle = within(screen.getByRole("row", { name: /\bM1\b/ })).getByRole("button", {
+      name: "common.detailsFor",
+    });
+    fireEvent.click(toggle);
+    const details = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
+    expect(details).toHaveTextContent("common.attributes.pace60");
   });
 });

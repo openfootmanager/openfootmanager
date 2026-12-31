@@ -83,8 +83,13 @@ export function SquadColumnsButton({ chosen, onChange }: SquadColumnsButtonProps
             <Button
               variant="ghost"
               size="sm"
-              disabled={chosen.length === 0}
-              onClick={() => onChange([])}
+              // aria-disabled, not disabled: clearing turns this button off while the focus is on
+              // it, and a disabled button would drop the focus to the page.
+              aria-disabled={chosen.length === 0}
+              onClick={() => {
+                if (chosen.length > 0) onChange([]);
+              }}
+              className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
             >
               {t("common.clear")}
             </Button>

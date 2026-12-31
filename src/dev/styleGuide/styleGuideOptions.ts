@@ -1,4 +1,5 @@
 import type { ListView } from "../../store/settingsStore";
+import { ATTRIBUTE_GROUPS, type PlayerAttribute } from "../../lib/playerAttributes";
 import { rootFontSizeFor, type UiScale } from "../../lib/uiScale";
 
 /**
@@ -16,6 +17,8 @@ export interface StyleGuideOptions {
   dialogOpen: boolean;
   /** The page harness's lists open in this view (`?view=cards`); the game's default otherwise. */
   listView: ListView;
+  /** The attributes the squad list shows as columns: none, or every one (`?columns=all`). */
+  squadColumns: PlayerAttribute[];
 }
 
 function pick<T extends string>(value: string | null, allowed: readonly T[], fallback: T): T {
@@ -55,5 +58,7 @@ export function readStyleGuideOptions(search: string): StyleGuideOptions {
     rootFontSize: rootFontSizeFor(scale),
     dialogOpen: params.get("dialog") === "open",
     listView: pick<ListView>(params.get("view"), ["table", "cards"], "table"),
+    squadColumns:
+      params.get("columns") === "all" ? ATTRIBUTE_GROUPS.flatMap(({ attrs }) => attrs) : [],
   };
 }

@@ -67,6 +67,17 @@ const TACTICS_RUSSIAN_WINDOWS = [
   { width: 960, height: 640, scale: "xlarge", lang: "ru" },
 ];
 
+/**
+ * The squad list with every attribute chosen as a column, which can never all fit: the ones that do
+ * not have to move into the rows' details. Also at the small scale, whose window is the widest in rem
+ * of the minimum ones, and in Russian, whose labels are the longest.
+ */
+const SQUAD_COLUMNS_WINDOWS = [
+  ...WINDOWS,
+  { width: 960, height: 640, scale: "small", lang: "ru" },
+  { width: 1280, height: 800, scale: "normal", lang: "ru" },
+];
+
 /** Every page at every window; `page: undefined` is the style guide itself. */
 export const CASES = [
   ...[undefined, ...PAGES].flatMap((page) => {
@@ -87,6 +98,12 @@ export const CASES = [
   ...WORLD_LIBRARIES.flatMap((library) =>
     WINDOWS.map((window) => ({ page: "worlds", library, tablesFit: true, ...window })),
   ),
+  ...SQUAD_COLUMNS_WINDOWS.map((window) => ({
+    page: "squad",
+    columns: "all",
+    tablesFit: true,
+    ...window,
+  })),
   ...CARD_VIEWS.flatMap((page) =>
     CARD_WINDOWS.map((window) => ({ page, view: "cards", ...window })),
   ),
@@ -313,11 +330,12 @@ const measureExpression = (fitSelector) => `(async () => {
   });
 })()`;
 
-function caseUrl(base, { page, player, view, library, scale, lang }) {
+function caseUrl(base, { page, player, view, columns, library, scale, lang }) {
   const query = new URLSearchParams({ theme: "light", scale, lang });
   if (page) query.set("page", page);
   if (player) query.set("player", player);
   if (view) query.set("view", view);
+  if (columns) query.set("columns", columns);
   if (library) query.set("library", library);
   return `${base}/style-guide.html?${query}`;
 }

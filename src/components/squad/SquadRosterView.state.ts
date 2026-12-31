@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import type { PlayerAttribute } from "../../lib/playerAttributes";
+import { knownAttributes, type PlayerAttribute } from "../../lib/playerAttributes";
 import type { PlayersPageQuery } from "../../services/playersService";
 
 export const SQUAD_FIT_STATUS_OPTIONS = [
@@ -124,6 +124,24 @@ export const DEFAULT_SQUAD_LIST_SORT_STATE: SquadListSortState = {
   sortKey: "pos",
   sortDir: "asc",
 };
+
+/**
+ * The sort among the columns the list has now. An attribute's column can go in more ways than the
+ * user taking it away (a settings save that fails puts the old choice back), and a list is never left
+ * in the order of a column that is not there to say so: without the one it is sorted by, it is in
+ * its first order.
+ */
+export function sortByShownColumns(
+  sort: SquadListSortState,
+  shown: readonly PlayerAttribute[],
+): SquadListSortState {
+  const isGone = ({ sortKey }: SquadColumnSort) =>
+    knownAttributes([sortKey]).some((attribute) => !shown.includes(attribute));
+  if (isGone(sort)) return DEFAULT_SQUAD_LIST_SORT_STATE;
+  return sort.before?.some(isGone)
+    ? { ...sort, before: sort.before.filter((earlier) => !isGone(earlier)) }
+    : sort;
+}
 
 interface HeldSquadList {
   careerToken: number;

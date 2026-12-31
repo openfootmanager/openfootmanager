@@ -339,6 +339,8 @@ describe("page layout check", () => {
       [
         ...Object.keys(HARNESS_PAGES).filter((page) => page !== "profile"),
         ...profiles,
+        // Once more, with every attribute as a column.
+        "squad",
         ...WORLD_LIBRARIES.map(() => "worlds"),
         "style guide",
       ].sort(),
@@ -371,6 +373,18 @@ describe("page layout check", () => {
       (c) => `${c.width}×${c.height} ${c.scale}`,
     );
     expect(ru.sort()).toEqual(["960×640 normal", "960×640 xlarge"].sort());
+  });
+
+  /**
+   * Given the squad list with every attribute chosen as a column
+   * When the cases are listed
+   * Then its table has to fit at the minimum window at the small and extra-large scales too.
+   */
+  it("judges the squad table with every attribute column", () => {
+    const squad = CASES.filter((c) => c.page === "squad" && c.columns === "all");
+    expect(squad.every((c) => c.tablesFit)).toBe(true);
+    const minimum = squad.filter((c) => c.width === 960).map((c) => c.scale);
+    expect(minimum.sort()).toEqual(["normal", "small", "xlarge"]);
   });
 
   /**

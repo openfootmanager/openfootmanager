@@ -757,7 +757,7 @@
   "squad": {
     "columns": "Sütunlar",
     "columnsTitle": "Kadro listesi sütunları",
-    "columnsHint": "Gösterilecek özellikleri seç. Sıralamak için sütun başlığına tıkla: değeri eşit oyuncular önceki sütunun sırasında kalır.",
+    "columnsHint": "Gösterilecek özellikleri seçin. Sıralamak için sütun başlığına tıklayın: değeri eşit oyuncular önceki sütunun sırasında kalır.",
     "title": "{{team}} Kadrosu",
     "playerCount": "{{count}} Oyuncu",
     "noPlayers": "Kadronuzda oyuncu bulunamadı.",
