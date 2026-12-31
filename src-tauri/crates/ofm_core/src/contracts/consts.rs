@@ -5,7 +5,7 @@ pub(crate) const RENEWAL_SESSION_STALE_DAYS: i64 = 14;
 /// A computer club reviews contracts with this many days or fewer left
 /// and plans its squad on the assumption those players may leave.
 pub(crate) const RENEWAL_HORIZON_DAYS: i64 = 183;
-pub(crate) const INSULTING_RENEWAL_BLOCK_DAYS: u64 = 30;
+pub(crate) const INSULTING_RENEWAL_BLOCK_DAYS: i64 = 30;
 pub(crate) const MAX_CONTRACT_YEARS: u32 = 5;
 pub(crate) const MARKET_VALUE_TO_WAGE_RATIO: u64 = 200;
 /// The least any player in the game is paid a week: the floor under every

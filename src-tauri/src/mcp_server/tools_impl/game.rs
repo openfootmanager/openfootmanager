@@ -4,6 +4,7 @@ use mcp_results::game::{
     GameCreated, GameSaved, ReturnedToMenu, SaveDeleted, SaveList, SaveLoaded, SaveSummary,
     TeamSelected, WorldDatabase, WorldDatabases, WorldExported,
 };
+use ofm_core::career_stage::{career_stage, CareerStage};
 
 use crate::mcp_server::context::McpContext;
 use std::sync::Arc;
@@ -35,7 +36,7 @@ pub fn game_list_saves(ctx: Arc<McpContext>) -> Result<SaveList, String> {
 
 // ─── game_save ──────────────────────────────────────────────────────────────
 
-pub fn game_save(ctx: Arc<McpContext>) -> Result<GameSaved, String> {
+pub fn game_save<R: tauri::Runtime>(ctx: Arc<McpContext<R>>) -> Result<GameSaved, String> {
     crate::application::live_session::ensure_idle(&ctx.state_manager)?;
     let save_id = ctx
         .state_manager
@@ -90,13 +91,18 @@ pub fn game_new<R: tauri::Runtime>(
 
 // ─── game_select_team ───────────────────────────────────────────────────────
 
-// ─── game_select_team ───────────────────────────────────────────────────────
-
-/// Why an agent cannot take this club, if it cannot. Only this tool refuses a manager who has a
-/// club: the screen never offers them the choice.
+/// Starting a career replaces the club's manager without a job application.
 fn check_club_choice(game: &ofm_core::game::Game, team_id: &str) -> Result<(), String> {
-    if game.manager.team_id.is_some() {
-        return Err("be.error.mcp.teamAlreadyAssigned".to_string());
+    match career_stage(game) {
+        CareerStage::AwaitingClub => {}
+        CareerStage::Employed => return Err("be.error.mcp.teamAlreadyAssigned".to_string()),
+        CareerStage::Unemployed => {
+            return Err(
+                "You can only choose your first club. Use `jobs_available` to find a vacancy \
+                 and `jobs_apply` to apply."
+                    .to_string(),
+            );
+        }
     }
     if !game.teams.iter().any(|team| team.id == team_id) {
         return Err("be.error.teamNotFound".to_string());
@@ -134,8 +140,9 @@ fn select_team_after_waiting<R: tauri::Runtime>(
         &mut sm,
         &team_id,
         crate::commands::game::CareerScope::default(),
-        // Asked again: the manager may have taken a club while this call waited.
+        // The manager may have taken a job and lost it while this call waited.
         |game| check_club_choice(game, &team_id),
+        |_| {},
     )?;
     drop(sm);
 
@@ -279,8 +286,10 @@ pub fn game_list_world_databases(ctx: Arc<McpContext>) -> Result<WorldDatabases,
 mod tests {
     use super::*;
     use crate::commands::game::testkit::{make_bootstrap_test_game, sample_stats_state};
+    use crate::mcp_server::tools_impl::season::jobs_apply;
     use crate::mcp_server::tools_impl::testkit::{context, stats_json, McpTestApp};
     use chrono::DateTime;
+    use mcp_results::season::JobApplicationOutcome;
     use ofm_core::clock::GameClock;
     use ofm_core::game::Game;
     use ofm_core::state::StateManager;
@@ -418,23 +427,26 @@ mod tests {
         assert_eq!(app.changes_announced(), 1);
     }
 
-    /// Given a world file whose own manager is "Grace Hopper" of Scotland
-    /// When an agent starts a career from it and names nobody
-    /// Then the reply names the manager the career has, not the default "Agent Manager"
-    #[test]
-    fn the_reply_names_the_world_files_own_manager() {
+    /// Starts a career, naming nobody, from the file of a generated world that comes with a manager.
+    /// `past` gives that manager a history at the world's first club, whose id it gets.
+    fn open_a_world_with_its_manager(
+        app: &McpTestApp,
+        past: impl FnOnce(&mut domain::manager::Manager, &str),
+    ) -> GameCreated {
         let mut world = ofm_core::generator::generate_world_data_seeded_with(
             7,
             &ofm_core::generator::WorldGenConfig::compact(),
             &ofm_core::generator::DefinitionSources::embedded_only(),
         );
-        world.managers.push(domain::manager::Manager::new(
+        let mut manager = domain::manager::Manager::new(
             "mgr_user".to_string(),
             "Grace".to_string(),
             "Hopper".to_string(),
             "1980-01-01".to_string(),
             "Scotland".to_string(),
-        ));
+        );
+        past(&mut manager, &world.teams[0].id);
+        world.managers.push(manager);
         let dir = tempfile::tempdir().expect("a directory");
         let world_file = dir.path().join("world.json");
         std::fs::write(
@@ -442,9 +454,8 @@ mod tests {
             ofm_core::generator::export_world_to_json(&world).expect("a world file"),
         )
         .expect("written");
-        let app = McpTestApp::new(StateManager::new());
 
-        let created = game_new(
+        game_new(
             Arc::clone(&app.ctx),
             crate::commands::game::McpNewCareer {
                 world_source: world_file.to_str(),
@@ -455,7 +466,17 @@ mod tests {
                 options: Default::default(),
             },
         )
-        .expect("a career");
+        .expect("a career")
+    }
+
+    /// Given a world file whose own manager is "Grace Hopper" of Scotland
+    /// When an agent starts a career from it and names nobody
+    /// Then the reply names the manager the career has, not the default "Agent Manager"
+    #[test]
+    fn the_reply_names_the_world_files_own_manager() {
+        let app = McpTestApp::new(StateManager::new());
+
+        let created = open_a_world_with_its_manager(&app, |_, _| {});
 
         let manager = app.game().manager;
         assert_eq!(manager.last_name, "Hopper");
@@ -464,6 +485,29 @@ mod tests {
             (manager.first_name, manager.last_name)
         );
         assert_eq!(created.nationality, manager.nationality);
+    }
+
+    /// Given a world file whose own manager has left a club and has no other
+    /// When an agent starts a career from it
+    /// Then the career is saved without a club, a club cannot be chosen, and the game can be saved.
+    #[test]
+    fn a_world_with_an_unemployed_manager_opens_with_a_save() {
+        let app = McpTestApp::new(StateManager::new());
+
+        let created = open_a_world_with_its_manager(&app, |manager, club| {
+            manager.hire(club.to_string());
+            manager.ensure_open_career_entry(club, "Their old club", "2025-07-01");
+            manager.fire("2026-06-01");
+        });
+
+        let save_id = created.save_id.expect("a save");
+        let saved = app.saved_game(&save_id);
+        assert_eq!(saved.manager.team_id, None);
+        assert_eq!(saved.manager.career_history.len(), 1);
+        let club = app.game().teams[0].id.clone();
+        assert_job_advice(game_select_team(Arc::clone(&app.ctx), club));
+        let kept = game_save(Arc::clone(&app.ctx)).expect("the career can be saved");
+        assert_eq!(kept.save_id, save_id);
     }
 
     /// Given a first or last name of 31 characters
@@ -554,7 +598,7 @@ mod tests {
     #[test]
     fn a_manager_hired_while_the_choice_waits_keeps_that_club() {
         let app = app_choosing_a_club(None);
-        let mut hired = false;
+        let mut after_hire = None;
 
         let refused = select_team_after_waiting(Arc::clone(&app.ctx), "team2".to_string(), || {
             app.ctx
@@ -563,10 +607,13 @@ mod tests {
                     game.manager.hire("team1".to_string());
                 })
                 .expect("an active game");
-            hired = true;
+            after_hire = Some(career_snapshot(&app));
         });
 
-        assert!(hired, "the choice was refused before it had to wait");
+        assert_eq!(
+            career_snapshot(&app),
+            after_hire.expect("the choice waited")
+        );
         assert_eq!(
             refused.err().as_deref(),
             Some("be.error.mcp.teamAlreadyAssigned")
@@ -585,6 +632,170 @@ mod tests {
             .load_saves()
             .expect("load saves")
             .len()
+    }
+
+    fn career_snapshot(app: &McpTestApp) -> serde_json::Value {
+        serde_json::json!({
+            "game": ofm_core::wire::truthful_value(&app.game()).expect("the full game"),
+            "stats": app.stats(),
+            "save_id": app.ctx.state_manager.get_save_id(),
+            "saves": save_count(app),
+            "changes": app.changes_announced(),
+        })
+    }
+
+    fn sack_manager(game: &mut Game, matches: u32) {
+        let start = game.clock.current_date - chrono::Duration::weeks(i64::from(matches));
+        let date = start.format("%Y-%m-%d").to_string();
+        ofm_core::job_offers::hire_manager(game, "team1", &date).expect("first job");
+        game.manager.career_stats.matches_managed = matches;
+        game.manager.career_history[0].matches = matches;
+        // A dismissal before the first match needs a stint from before the grace period.
+        game.board.stints[0].league_matches_judged = (matches > 0).then_some(matches);
+        game.manager.satisfaction = 0;
+        game.manager.warning_stage = 2;
+        assert!(ofm_core::firing::check_manager_firing(game));
+        assert_eq!(game.manager.career_stats.matches_managed, matches);
+        assert!(game.manager.career_history[0].end_date.is_some());
+    }
+
+    fn assert_job_advice(refused: Result<TeamSelected, String>) {
+        let error = refused.expect_err("a second club choice");
+        assert!(error.contains("jobs_available"), "{error}");
+        assert!(error.contains("jobs_apply"), "{error}");
+    }
+
+    /// Given a manager sacked before the first match and another club with a manager
+    /// When the agent tries to take that club
+    /// Then the agent gets advice on applying and the club keeps its manager.
+    #[test]
+    fn a_sacked_manager_cannot_replace_another_manager() {
+        let mut game = make_bootstrap_test_game();
+        sack_manager(&mut game, 0);
+        ofm_core::ai_hiring::seed_ai_managers(&mut game);
+        let incumbent = game
+            .manager_of_club("team2")
+            .expect("Beta FC has a manager")
+            .id
+            .clone();
+        let app = McpTestApp::with_game(game);
+        let before = career_snapshot(&app);
+
+        let refused = game_select_team(Arc::clone(&app.ctx), "team2".into());
+
+        assert_job_advice(refused);
+        assert_eq!(app.game().manager_of_club("team2").unwrap().id, incumbent);
+        assert_eq!(career_snapshot(&app), before);
+    }
+
+    /// Given a sacked manager and a vacant club willing to hire them
+    /// When the agent tries to choose that club and then applies for the job
+    /// Then the choice changes nothing and the application succeeds.
+    #[test]
+    fn a_sacked_manager_must_apply_for_a_vacant_club() {
+        let mut game = crate::commands::jobs::tests::state_in_career(2)
+            .get_game(Clone::clone)
+            .expect("a career with a vacancy");
+        game.teams.push(make_bootstrap_test_game().teams.remove(0));
+        sack_manager(&mut game, 12);
+        let app = McpTestApp::with_game(game);
+        let before = career_snapshot(&app);
+
+        let refused = game_select_team(Arc::clone(&app.ctx), "team-9".into());
+
+        assert_job_advice(refused);
+        assert_eq!(career_snapshot(&app), before);
+        let applied = jobs_apply(Arc::clone(&app.ctx), "team-9".into()).expect("apply for the job");
+        assert_eq!(applied.outcome, JobApplicationOutcome::Hired);
+        assert_eq!(app.game().manager.team_id.as_deref(), Some("team-9"));
+    }
+
+    /// Given a manager who resigned and has yet to take another job
+    /// When the agent tries to choose a club
+    /// Then the agent gets advice on applying and the career stays unchanged.
+    #[test]
+    fn a_manager_who_resigned_cannot_choose_another_first_club() {
+        let mut game = make_bootstrap_test_game();
+        game.manager.hire("team1".into());
+        game.manager
+            .ensure_open_career_entry("team1", "Alpha FC", "2032-06-01");
+        game.manager.fire("2032-07-01");
+        game.sync_user_manager_record();
+        let app = McpTestApp::with_game(game);
+        let before = career_snapshot(&app);
+
+        let refused = game_select_team(Arc::clone(&app.ctx), "team2".into());
+
+        assert_job_advice(refused);
+        assert_eq!(career_snapshot(&app), before);
+    }
+
+    /// Given an older save with matches on record but no club history
+    /// When the agent tries to choose a club
+    /// Then the tool refuses before waiting for the save manager and leaves the career unchanged.
+    #[test]
+    fn past_matches_alone_rule_out_a_first_club_choice_before_the_wait() {
+        let mut game = make_bootstrap_test_game();
+        game.manager.career_stats.matches_managed = 12;
+        game.sync_user_manager_record();
+        let app = McpTestApp::with_game(game);
+        let before = career_snapshot(&app);
+        let mut waited = false;
+
+        let refused = select_team_after_waiting(Arc::clone(&app.ctx), "team2".into(), || {
+            waited = true;
+        });
+
+        assert!(!waited);
+        assert_job_advice(refused);
+        assert_eq!(career_snapshot(&app), before);
+    }
+
+    /// Given a first choice waiting for the save manager
+    /// When the manager takes a job and is sacked during the wait
+    /// Then the tool refuses and leaves the career as it was after the sacking.
+    #[test]
+    fn a_sacking_while_the_choice_waits_rules_out_the_club() {
+        let app = app_choosing_a_club(None);
+        let mut after_sacking = None;
+
+        let refused = select_team_after_waiting(Arc::clone(&app.ctx), "team2".into(), || {
+            app.ctx
+                .state_manager
+                .update_game_for(ofm_core::state::Career::Active, |game| {
+                    sack_manager(game, 0)
+                })
+                .expect("an active game");
+            after_sacking = Some(career_snapshot(&app));
+        });
+
+        assert_job_advice(refused);
+        assert_eq!(
+            career_snapshot(&app),
+            after_sacking.expect("the choice waited")
+        );
+    }
+
+    /// Given a new career made by game_new without a club
+    /// When the agent chooses the first club
+    /// Then the manager takes charge and the tool saves the career at that club.
+    #[test]
+    fn a_manager_created_without_a_club_can_choose_the_first_club() {
+        let app = McpTestApp::new(StateManager::new());
+        let created = game_new(
+            Arc::clone(&app.ctx),
+            new_career("Ada", "Lovelace", "England"),
+        )
+        .expect("a new career");
+        assert_eq!(created.save_id, None);
+        let game = app.game();
+        assert_eq!(game.manager.team_id, None);
+        let club = game.teams.first().expect("a generated club").id.clone();
+
+        let chosen = game_select_team(Arc::clone(&app.ctx), club.clone()).expect("first club");
+
+        assert_eq!(app.game().manager.team_id.as_ref(), Some(&club));
+        assert_eq!(app.saved_game(&chosen.save_id).manager.team_id, Some(club));
     }
 
     /// Given a clubless career that was never saved
@@ -651,6 +862,7 @@ mod tests {
         let mut game = make_bootstrap_test_game();
         game.manager.hire("team1".to_string());
         let app = McpTestApp::with_game(game);
+        let before = career_snapshot(&app);
 
         let refused = game_select_team(Arc::clone(&app.ctx), "team2".to_string());
 
@@ -659,6 +871,7 @@ mod tests {
             Some("be.error.mcp.teamAlreadyAssigned")
         );
         assert_eq!(app.game().manager.team_id.as_deref(), Some("team1"));
+        assert_eq!(career_snapshot(&app), before);
         assert_eq!(save_count(&app), 0);
         assert_eq!(app.changes_announced(), 0);
     }
@@ -669,10 +882,12 @@ mod tests {
     #[test]
     fn taking_an_unknown_club_leaves_the_career_clubless() {
         let app = app_choosing_a_club(None);
+        let before = career_snapshot(&app);
 
         let refused = game_select_team(Arc::clone(&app.ctx), "nowhere".to_string());
 
         assert_eq!(refused.err().as_deref(), Some("be.error.teamNotFound"));
+        assert_eq!(career_snapshot(&app), before);
         assert_eq!(app.game().manager.team_id, None);
         assert_eq!(save_count(&app), 0);
         assert_eq!(app.changes_announced(), 0);

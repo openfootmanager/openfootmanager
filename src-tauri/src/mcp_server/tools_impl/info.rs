@@ -680,7 +680,7 @@ mod competition_mirror_tests {
 
         let mut game = game_with_cup_tomorrow();
         game.teams[0].transfer_budget = 500_000;
-        let today = game.clock.current_date.date_naive();
+        let today = game.clock.today();
         post(
             &mut game,
             "alpha",

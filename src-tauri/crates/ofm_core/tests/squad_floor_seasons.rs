@@ -161,7 +161,7 @@ fn play_seasons_watching(
         let before: HashSet<String> = game.players.iter().map(|p| p.id.clone()).collect();
         ofm_core::end_of_season::run_the_worlds_year(
             game,
-            today,
+            today.into(),
             2026 + year,
             ofm_core::end_of_season::RunAt::SeasonEnd,
         );
@@ -351,7 +351,7 @@ fn a_world_with_no_free_agents_and_no_academies_still_finishes_every_day() {
     let today = game.clock.current_date.date_naive();
     ofm_core::end_of_season::run_the_worlds_year(
         &mut game,
-        today,
+        today.into(),
         2026,
         ofm_core::end_of_season::RunAt::SeasonEnd,
     );

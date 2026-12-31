@@ -7,11 +7,8 @@
 # could be clean locally and red on CI (1.95's clippy carries lints 1.94 lacks). `rust-toolchain.toml`
 # fixes that for anyone running cargo — but only while nothing overrides or contradicts it.
 #
-# The macOS release builds make the agreement load-bearing rather than cosmetic. Both release
-# workflows pass `targets: aarch64-apple-darwin,x86_64-apple-darwin` to the action, which installs
-# those targets *into the toolchain the action selects*. If rust-toolchain.toml then selects a
-# different toolchain, cargo picks one that has no Apple targets and the macOS build fails — on a
-# workflow that only runs at release time, where nobody is watching.
+# Each Mac release job passes its own target to the toolchain action. If the action and
+# rust-toolchain.toml disagree, cargo can pick a toolchain the action never prepared.
 #
 # Deliberately enumerates rather than checking a known list of files: a script that verifies the
 # four pins it already knows about passes happily on the day someone adds a fifth, which is the
@@ -140,10 +137,7 @@ done
 # ── 3. A workflow that builds Rust installs the toolchain through the action ──────────────────
 # Not because an unpinned job would otherwise get the runner's default — `rust-toolchain.toml`
 # already prevents that, since rustup walks up from the checkout and installs the channel it
-# names. What the action supplies that the file deliberately does not is `targets`: the macOS
-# release matrices build `--target aarch64-apple-darwin`, and a job that skips the action has no
-# Apple std to build against. It also warms the toolchain and component download rather than
-# paying for it mid-build.
+# names. The action prepares the selected targets and components before the build.
 #
 # Full-line comments are stripped first: the previous version of this matched the word `cargo`
 # in a comment and demanded a pin from a workflow that builds nothing.

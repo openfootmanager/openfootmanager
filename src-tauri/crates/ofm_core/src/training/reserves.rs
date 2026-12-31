@@ -1,4 +1,4 @@
-use super::{Taper, TeamTrainingPlan, teams_playing_on};
+use super::{Taper, TeamTrainingPlan, TrainingScope, teams_playing_on};
 use crate::ai_training::{HIGH_INTENSITY_MIN, likely_starters, likely_starters_condition};
 use crate::game::Game;
 use crate::match_day_eligibility::players_by_club;
@@ -14,22 +14,25 @@ struct StartingEleven {
 
 /// The planner and the session share one selection. Only ids and the reading
 /// survive the lookup, so training can update the players in their usual order.
-pub(crate) struct TrainingSquads {
-    pub(super) playing_today: HashSet<String>,
+pub(crate) struct TrainingSquads<'a> {
+    pub(super) scope: TrainingScope<'a>,
+    playing_today: HashSet<String>,
     starters: HashMap<String, StartingEleven>,
 }
 
-impl TrainingSquads {
-    pub(crate) fn new(game: &Game, weekday_num: u32) -> Self {
-        let playing_today = teams_playing_on(
-            game,
-            &game.clock.current_date.format("%Y-%m-%d").to_string(),
-        );
+impl<'a> TrainingSquads<'a> {
+    pub(crate) fn new(game: &Game, weekday_num: u32, scope: TrainingScope<'a>) -> Self {
+        let mut squads = Self {
+            scope,
+            playing_today: teams_playing_on(
+                game,
+                &game.clock.current_date.format("%Y-%m-%d").to_string(),
+            ),
+            starters: HashMap::new(),
+        };
         let clubs = players_by_club(&game.players);
-        let mut starters = HashMap::new();
         for team in &game.teams {
-            if playing_today.contains(&team.id)
-                || !team.training_schedule.is_training_day(weekday_num)
+            if !squads.train_today(&team.id) || !team.training_schedule.is_training_day(weekday_num)
             {
                 continue;
             }
@@ -40,7 +43,7 @@ impl TrainingSquads {
             } else {
                 likely_starters(&team.formation, club)
             };
-            starters.insert(
+            squads.starters.insert(
                 team.id.clone(),
                 StartingEleven {
                     condition: likely_starters_condition(&eleven),
@@ -48,10 +51,12 @@ impl TrainingSquads {
                 },
             );
         }
-        Self {
-            playing_today,
-            starters,
-        }
+        squads
+    }
+
+    /// Whether the day's session, or rest, is for `team_id`: a club in scope with no match today.
+    pub(super) fn train_today(&self, team_id: &str) -> bool {
+        self.scope.covers(Some(team_id)) && !self.playing_today.contains(team_id)
     }
 
     pub(crate) fn starters_condition(&self, team_id: &str) -> Option<f64> {
@@ -80,7 +85,7 @@ pub(super) fn trains_at_high(player: &Player, plan: &TeamTrainingPlan) -> bool {
 mod tests {
     use crate::game::Game;
     use crate::test_support::{club_in_442, game_with_user_at_user, natural_eleven, rated_player};
-    use crate::training::process_training;
+    use crate::training::{TrainingScope, process_training};
     use domain::league::{Fixture, League};
     use domain::player::{Injury, Player, Position};
     use domain::team::{TrainingFocus, TrainingIntensity, TrainingSchedule};
@@ -293,6 +298,55 @@ mod tests {
         }
     }
 
+    /// Trains `game` on a Tuesday for `club` alone, with attribute gains or without.
+    fn train_only(game: &mut Game, club: &str, raises_attributes: bool) {
+        let clubs = std::collections::HashSet::from([club.to_string()]);
+        let scope = TrainingScope {
+            clubs: Some(&clubs),
+            raises_attributes,
+        };
+        let squads = crate::ai_training::plan_training(game, TUESDAY, scope);
+        crate::training::process_training_with_squads(game, TUESDAY, squads);
+    }
+
+    /// Given two clubs, one of them the computer's with its training set to Defending
+    /// When a day's training is for the other alone
+    /// Then the other trains, and the computer's club keeps its settings and its players as they were
+    #[test]
+    fn a_club_out_of_scope_neither_plans_nor_trains() {
+        let mut game = two_clubs();
+        game.teams[1].training_focus = TrainingFocus::Defending;
+        let as_json = |players: &[Player]| serde_json::to_value(players).unwrap();
+        let away_before = as_json(&game.players[12..]);
+
+        train_only(&mut game, "user", true);
+
+        assert_eq!(game.players[0].condition, 86);
+        assert_eq!(game.teams[1].training_focus, TrainingFocus::Defending);
+        assert_eq!(as_json(&game.players[12..]), away_before);
+    }
+
+    /// Given a player whose author rated him 88, above what his attributes come to
+    /// When his club trains, without attribute gains and then with them
+    /// Then without them he pays for the session and keeps his attributes and his 88, which an
+    ///      ordinary session works out again from the attributes
+    #[test]
+    fn a_session_without_attribute_gains_costs_condition_and_leaves_the_rating() {
+        let mut game = training_game();
+        game.players[0].ovr = 88;
+        let attributes_before = game.players[0].attributes.clone();
+
+        train_only(&mut game, "user", false);
+
+        assert_eq!(game.players[0].condition, 86);
+        assert_eq!(game.players[0].attributes, attributes_before);
+        assert_eq!(game.players[0].ovr, 88);
+
+        train_only(&mut game, "user", true);
+
+        assert_ne!(game.players[0].ovr, 88);
+    }
+
     /// Given a Tuesday when the computer would choose Technical at Medium,
     /// when clubs plan in reverse order, then reusing the picks gives each
     /// player the same session and draws as training on those settings directly.
@@ -309,7 +363,8 @@ mod tests {
         planned.teams.reverse();
         planned.teams[0].training_intensity = TrainingIntensity::Low;
         process_training(&mut direct, TUESDAY);
-        let squads = crate::ai_training::plan_training(&mut planned, TUESDAY);
+        let squads =
+            crate::ai_training::plan_training(&mut planned, TUESDAY, TrainingScope::WHOLE_WORLD);
         crate::training::process_training_with_squads(&mut planned, TUESDAY, squads);
 
         assert_eq!(

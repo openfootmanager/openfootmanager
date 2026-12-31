@@ -291,7 +291,7 @@ fn taking_a_job_after_upgrade_preserves_every_clubs_transfer_room() {
 }
 
 fn post_purchase(game: &mut Game) {
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
     ofm_core::finances::post(game, "buyer", -80_000, CashKind::TransferFeeOut, today).unwrap();
 }
 

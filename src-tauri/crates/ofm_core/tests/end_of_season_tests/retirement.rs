@@ -3,6 +3,7 @@ use super::league_awards::{
     top_scorer, veteran,
 };
 use super::*;
+use domain::date::Day;
 use domain::player::{PlayerMovementEntry, PlayerMovementKind, SquadRole};
 use ofm_core::squad_floor::squad_shortfall;
 
@@ -18,11 +19,7 @@ fn final_day(game: &mut Game) {
         .iter()
         .find(|f| f.counts_for_league_standings() && f.status == FixtureStatus::Scheduled)
         .unwrap();
-    game.clock.current_date = chrono::NaiveDate::parse_from_str(&last.date, "%Y-%m-%d")
-        .unwrap()
-        .and_hms_opt(12, 0, 0)
-        .unwrap()
-        .and_utc();
+    game.clock.current_date = Day::parse_lenient(&last.date).unwrap().noon().into();
     game.active_competition_ids = vec!["eng-1".into()];
     // The jump above can leave a World Cup unplayed, which then takes the dates
     // this match was on and postpones it, so play on until the league has ended.
@@ -201,7 +198,7 @@ fn pyramid_with_a_cup_final() -> Game {
             "Cup",
             2025,
             &["team1".into(), "team2".into()],
-            Utc.with_ymd_and_hms(2026, 5, 27, 0, 0, 0).unwrap().into(),
+            Day::from_ymd(2026, 5, 27).unwrap().midnight(),
             CompetitionType::Cup,
             CompetitionScope::Domestic,
         ));
@@ -211,7 +208,7 @@ fn pyramid_with_a_cup_final() -> Game {
 }
 
 fn finish_pyramid(game: &mut Game) {
-    game.clock.current_date = Utc.with_ymd_and_hms(2026, 6, 4, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2026, 6, 4).unwrap().noon().into();
     play_out(game, "eng-2");
     advance_to_next_season(game).unwrap();
 }
@@ -223,10 +220,7 @@ fn a_player_who_stays_keeps_his_pre_development_career_rating() {
     let mut game = pyramid_with_a_cup_final();
     let mut youth = youngster("team1");
     youth.stats.appearances = 10;
-    ofm_core::player_rating::refresh_player_derived(
-        &mut youth,
-        game.clock.current_date.date_naive(),
-    );
+    ofm_core::player_rating::refresh_player_derived(&mut youth, game.clock.today());
     let before = (youth.ovr, youth.potential);
     game.players.push(youth);
     ofm_core::turn::finish_live_match_day(&mut game);
@@ -287,7 +281,7 @@ fn a_returning_loanee_does_not_lose_a_year_of_development() {
     develop_once(&game, &mut expected, 17, "2026-05-20");
     assert_eq!(player(&game, "youth").attributes, expected.attributes);
     assert!(player(&game, "old").active_loan.is_some());
-    game.clock.current_date = Utc.with_ymd_and_hms(2026, 7, 1, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2026, 7, 1).unwrap().noon().into();
     ofm_core::transfers::process_loan_returns(&mut game);
     assert_eq!(player(&game, "old").team_id.as_deref(), Some("team3"));
     play_out(&mut game, "bra-1");
@@ -300,7 +294,7 @@ fn a_returning_loanee_does_not_lose_a_year_of_development() {
 fn develop_once(game: &Game, player: &mut Player, age: i32, day: &str) {
     let mut stream = game.rng_for(&format!("development/{}", player.id), day);
     ofm_core::development::develop_one_season(player, age, game.seed, &mut stream);
-    let on = chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d").unwrap();
+    let on = Day::parse_lenient(day).unwrap();
     ofm_core::player_rating::refresh_player_derived(player, on);
 }
 
@@ -311,7 +305,7 @@ fn leaves_after_final(destination: Option<&str>) {
     advance_to_next_season(&mut game).unwrap();
     final_day(&mut game);
     // Dated from the clock: the final can be played later than it was first due.
-    let after_final = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let after_final = game.clock.today().to_iso();
     let mover = game.players.iter_mut().find(|p| p.id == "youth").unwrap();
     mover
         .record_movement(PlayerMovementEntry {
@@ -548,7 +542,7 @@ fn a_contract_can_expire_between_the_two_season_ends() {
     game.players.push(veteran);
     advance_to_next_season(&mut game).unwrap();
     assert_eq!(player(&game, "released").wage(), 1000);
-    game.clock.current_date = Utc.with_ymd_and_hms(2026, 7, 1, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2026, 7, 1).unwrap().noon().into();
     ofm_core::contracts::process_contract_expiries(&mut game);
     let released = player(&game, "released");
     assert!(released.team_id.is_none());

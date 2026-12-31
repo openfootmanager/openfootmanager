@@ -752,11 +752,11 @@ fn division_notices(game: &mut Game, club: &str, before: &str, after: &str) -> V
         });
     }
     assert_eq!(rollover_division(game).unwrap().id, before);
-    game.clock.current_date = Utc.with_ymd_and_hms(2026, 12, 2, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2026, 12, 2).unwrap().noon().into();
     crate::end_of_season::renew_and_notify(
         game,
         2027,
-        Utc.with_ymd_and_hms(2027, 1, 1, 12, 0, 0).unwrap(),
+        Day::from_ymd(2027, 1, 1).unwrap().noon(),
         "2026-12-01",
     );
     assert_eq!(user_division(game).unwrap().id, after);

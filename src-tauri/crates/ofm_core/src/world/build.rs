@@ -1,5 +1,7 @@
 //! Turning loaded world data into a playable `Game`: the authored competition definitions
-//! resolved, a season in progress caught up, the squad floor restored.
+//! resolved, the squad floor restored. Competitions get their calendar and nothing more: the matches
+//! of a season already under way are played when the career begins
+//! ([`begin_career`](crate::career::begin_career)).
 //!
 //! The Tauri layer and the season harness both build their games here, so a world a player starts
 //! and a world a test plays are assembled by the same code.
@@ -53,9 +55,8 @@ pub fn build_game_from_world_data(
     // world (validation already passed at load). These replace the auto-built
     // foundation competitions.
     let game_start = clock.start_date;
-    // The game's seed, settled first because the catch-up of an in-progress season below
-    // draws from it: the world's own when it was generated from one, a fresh draw for a
-    // world nothing seeded (an import, a package).
+    // The game's seed: the world's own when it was generated from one, a fresh draw for a world
+    // nothing seeded (an import, a package).
     let seed = world
         .generation_seed
         .unwrap_or_else(crate::seed::fresh_seed);
@@ -63,35 +64,13 @@ pub fn build_game_from_world_data(
         .competition_definitions
         .as_ref()
         .map(|file| {
-            let mut comps = crate::generator::resolve_definitions_ranked(
+            crate::generator::resolve_definitions_ranked(
                 file,
                 &world,
                 reputation_basis,
                 crate::world::preseason_league_year(&clock),
                 game_start.date_naive().into(),
-            );
-            for comp in &mut comps {
-                let (_, is_mid_season) = crate::generator::start_date_at_game_open(
-                    game_start.date_naive().into(),
-                    comp.season_start_month,
-                    comp.season_start_day,
-                );
-                if is_mid_season {
-                    let mut rng = crate::seed::rng_for_seed(
-                        seed,
-                        &format!("catchup/definitions/{}", comp.id),
-                        &game_start.format("%Y-%m-%d").to_string(),
-                    );
-                    // No game yet to pick a side in: each club is rated on its best eleven.
-                    crate::catchup::simulate_past_fixtures(
-                        comp,
-                        &world.players,
-                        game_start,
-                        &mut rng,
-                    );
-                }
-            }
-            comps
+            )
         })
         .unwrap_or_default();
 
@@ -411,7 +390,7 @@ mod tests {
                 .filter(|f| f.counts_for_league_standings())
             {
                 let day = domain::date::Day::parse_strict(&fixture.date).unwrap();
-                assert!(!blackout.contains(&day), "{} on {day}", half.id);
+                assert!(!blackout.contains(&day), "{} on {day:?}", half.id);
             }
         }
         assert_windows(game, country, year);

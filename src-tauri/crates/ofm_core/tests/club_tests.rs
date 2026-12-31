@@ -1,4 +1,4 @@
-use chrono::{TimeZone, Utc};
+use domain::date::Day;
 use domain::manager::Manager;
 use domain::team::{Facilities, FacilityType, Team};
 use ofm_core::clock::GameClock;
@@ -20,8 +20,8 @@ fn make_team(id: &str, name: &str) -> Team {
 }
 
 fn make_game() -> Game {
-    let date = Utc.with_ymd_and_hms(2025, 6, 16, 12, 0, 0).unwrap();
-    let clock = GameClock::new(date);
+    let date = Day::from_ymd(2025, 6, 16).unwrap().noon();
+    let clock = GameClock::at(date);
     let mut manager = Manager::new(
         "mgr1".to_string(),
         "Test".to_string(),

@@ -2492,6 +2492,7 @@ pub fn read_logo_from_ofm(archive_path: &Path, logo_path: &str) -> Option<String
 mod tests {
     use super::*;
     use crate::generator::{check_world_package_on_bases, stack_check};
+    use domain::date::Day;
 
     /// Given a safe path alias, when the shared archive pass validates it, then it exposes the normalized path.
     #[test]
@@ -3739,10 +3740,8 @@ mod tests {
             .competition_definitions
             .clone()
             .expect("the package's definitions are embedded");
-        use chrono::TimeZone;
-        let start = chrono::Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap();
-        let competitions =
-            crate::generator::resolve_definitions(&definitions, &world, 2026, start.into());
+        let start = Day::from_ymd(2026, 7, 1).unwrap().midnight();
+        let competitions = crate::generator::resolve_definitions(&definitions, &world, 2026, start);
         let competition = competitions
             .iter()
             .find(|competition| competition.id == "eng-cup")
@@ -5745,8 +5744,8 @@ colors:
 
         let ceiling = crate::generator::MAX_OPENING_YEAR as i32;
         for player in &world.players {
-            chrono::NaiveDate::parse_from_str(&player.date_of_birth, "%Y-%m-%d")
-                .unwrap_or_else(|_| panic!("unparseable dob {}", player.date_of_birth));
+            Day::parse_lenient(&player.date_of_birth)
+                .unwrap_or_else(|| panic!("unparseable dob {}", player.date_of_birth));
             let birth_year: i32 = player.date_of_birth[0..4].parse().expect("year");
             assert!(
                 birth_year <= ceiling,
@@ -6060,9 +6059,8 @@ colors:
     /// Then the cup fields resolve to the same clubs every time, the ones validation saw.
     #[test]
     fn authored_selector_resolves_the_same_at_validation_and_career_start() {
-        use chrono::TimeZone;
         let package = package_whose_field_depends_on_reputation();
-        let start = chrono::Utc.with_ymd_and_hms(2031, 7, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2031, 7, 1).unwrap();
         let authored = crate::generator::authored_reputations(&package);
 
         let fields: std::collections::BTreeSet<Vec<(String, Vec<String>)>> = (0..60)
@@ -6076,7 +6074,7 @@ colors:
                     &world,
                     crate::generator::ReputationBasis::Authored(&authored),
                     2031,
-                    start.date_naive().into(),
+                    start,
                 );
                 let mut fields: Vec<(String, Vec<String>)> = leagues
                     .iter()
@@ -6125,7 +6123,6 @@ colors:
 
     #[test]
     fn declared_clubless_country_keeps_its_optional_cup() {
-        use chrono::TimeZone;
         // Given a custom country with no clubs, with or without an explicit
         // region, its declaration must survive every validation boundary.
         for confederation in ["custom-region", ""] {
@@ -6161,13 +6158,13 @@ colors:
                 .expect("its declaration survives reload");
             let ctx = crate::generator::WorldValidationContext::from_world(&loaded);
             assert!(ctx.country_codes.contains("ZZZ"));
-            let start = chrono::Utc.with_ymd_and_hms(2031, 7, 1, 0, 0, 0).unwrap();
+            let start = Day::from_ymd(2031, 7, 1).unwrap().midnight();
             assert!(
                 crate::generator::resolve_definitions(
                     loaded.competition_definitions.as_ref().unwrap(),
                     &loaded,
                     2031,
-                    start.into()
+                    start
                 )
                 .is_empty()
             );

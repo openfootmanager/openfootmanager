@@ -1,5 +1,6 @@
 use super::{division_roster, ladder_rungs};
 use crate::game::Game;
+use domain::date::Day;
 use domain::league::{League, StandingEntry};
 use domain::team::{FinancialTransaction, FinancialTransactionKind, TeamSeasonRecord};
 use std::collections::HashSet;
@@ -41,8 +42,8 @@ pub(super) fn record_results_and_pay_prizes(
             let prize_money = division_prize_money(position, tier);
             let team_id = standing.team_id.clone();
             let prize_posted = if prize_money > 0 {
-                let date = chrono::NaiveDate::parse_from_str(last_fixture_date, "%Y-%m-%d")
-                    .unwrap_or_else(|_| game.clock.current_date.date_naive());
+                let date =
+                    Day::parse_lenient(last_fixture_date).unwrap_or_else(|| game.clock.today());
                 match crate::finances::post(
                     game,
                     &team_id,

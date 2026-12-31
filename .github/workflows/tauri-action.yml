@@ -70,10 +70,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: "macos-latest" # for Arm based macs (M1 and above).
-            args: "--target aarch64-apple-darwin"
-          - platform: "macos-latest" # for Intel based macs.
-            args: "--target x86_64-apple-darwin"
+          - platform: "macos-latest"
+            target: aarch64-apple-darwin
+          # macos-latest would put both builds in the same Arm queue.
+          # Intel macOS 15 is deprecated in August 2027 and retires on 29 November 2027 (actions/runner-images#15456).
+          - platform: "macos-15-intel"
+            target: x86_64-apple-darwin
           - platform: "ubuntu-22.04"
             args: ""
           - platform: "ubuntu-22.04-arm" # Only available in public repos.
@@ -105,8 +107,7 @@ jobs:
       - name: install Rust 1.95.0
         uses: dtolnay/rust-toolchain@1.95.0
         with:
-          # Those targets are only used on macos runners so it's in an `if` to slightly speed up windows and linux builds.
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+          targets: ${{ matrix.target }}
 
       - name: Rust cache
         uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
@@ -208,7 +209,7 @@ jobs:
           # "not a pre-release" are the draft's; finalize-stable publishes it.
           releaseId: ${{ needs.create-stable-draft.outputs.release_id }}
           # The overlay "Plan the updater signing" wrote: the updater files, signed (#583).
-          args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json
+          args: ${{ matrix.target && format('--target {0}', matrix.target) || matrix.args }} --config src-tauri/tauri.release.conf.json
           # Each leg would download latest.json, merge its platform in and upload it again, and
           # legs finishing together drop each other's (v1.0.0 src/upload-version-json.ts).
           # finalize-stable builds the feed once, from the signatures every leg uploaded.

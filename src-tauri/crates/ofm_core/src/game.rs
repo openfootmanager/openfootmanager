@@ -511,7 +511,7 @@ impl Game {
     /// even while the legacy mirror still holds the league.
     pub fn user_next_scheduled_fixture(&self) -> Option<&domain::league::Fixture> {
         let team_id = self.manager.team_id.as_deref()?;
-        let today = self.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = self.clock.today().to_iso();
         self.competitions_in_play()
             .iter()
             .flat_map(|competition| {
@@ -715,12 +715,12 @@ impl Game {
 mod tests {
     use super::*;
     use crate::clock::GameClock;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::Fixture;
     use domain::manager::Manager;
 
     fn game_with_only_a_legacy_league() -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2025, 6, 15, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2025, 6, 15).unwrap().noon());
         let manager = Manager::new(
             "mgr1".to_string(),
             "Test".to_string(),
@@ -844,7 +844,7 @@ mod tests {
             ),
         ] {
             let mut game = game_with_only_a_legacy_league();
-            game.clock = GameClock::new(Utc.with_ymd_and_hms(2036, 5, 1, 12, 0, 0).unwrap());
+            game.clock = GameClock::at(Day::from_ymd(2036, 5, 1).unwrap().noon());
             game.manager.hire("nt-br".to_string());
             let mut tournament =
                 division_with_matches("nations", &[("2036-05-01", "nt-br", "nt-ar")]);

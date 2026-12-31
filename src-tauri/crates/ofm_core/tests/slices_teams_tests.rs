@@ -1,5 +1,5 @@
-use chrono::{TimeZone, Utc};
 use domain::competition_calendar::{CalendarMetadata, DivisionIdentity, SeasonCalendar};
+use domain::date::Day;
 use domain::league::{
     CompetitionFormat, CompetitionScope, CompetitionType, Fixture, FixtureStatus, League,
     StandingEntry,
@@ -130,7 +130,7 @@ fn make_domestic_league(
 }
 
 fn make_game(teams: Vec<Team>, players: Vec<Player>, competitions: Vec<League>) -> Game {
-    let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 7, 1, 12, 0, 0).unwrap());
+    let clock = GameClock::new(Day::from_ymd(2026, 7, 1).unwrap().noon().into());
     let manager = Manager::new(
         "m".to_string(),
         "M".to_string(),

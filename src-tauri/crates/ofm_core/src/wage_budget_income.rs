@@ -13,7 +13,7 @@
 
 use std::collections::HashMap;
 
-use chrono::{Datelike, Duration, NaiveDate};
+use domain::date::{Day, Moment};
 use domain::finance::CashKind;
 use domain::league::{CompetitionFormat, League};
 use domain::message::{ActionType, InboxMessage, MessageCategory, MessagePriority};
@@ -57,20 +57,20 @@ pub(crate) fn trimmed_budget(ceiling: i64, previous: i64, weekly_income: Option<
 /// such posts for its early weeks). Empty when the game is less than half a season old, or its
 /// journal does not yet hold a whole window.
 pub(crate) fn weekly_income_by_club(game: &Game) -> HashMap<String, i64> {
-    let today = game.clock.current_date.date_naive();
-    let weeks = ((today - game.clock.start_date.date_naive()).num_days() / 7).min(WINDOW_WEEKS);
+    let today = game.clock.today();
+    let weeks = (today.days_since(Moment::from(game.clock.start_date).day()) / 7).min(WINDOW_WEEKS);
     if weeks < SHORTEST_HISTORY_WEEKS || !journal_covers_a_window(game, today) {
         return HashMap::new();
     }
     // Weekly finances run before the clock moves, so today's payday has not happened yet: the
     // `weeks * 7` days before today hold exactly `weeks` paydays. What is dated today is the
     // rollover's own settlement of the home gates, and counts.
-    let first_day = today - Duration::days(weeks * 7);
+    let first_day = today.add_days(-weeks * 7);
     let mut earned: HashMap<&str, i64> = HashMap::new();
     // The whole journal is read: a journal backfilled from a legacy save's ledgers is ordered club
     // by club, not by date, so an old post says nothing about what follows it.
     for post in game.cash_journal.iter() {
-        let Ok(date) = NaiveDate::parse_from_str(&post.date, "%Y-%m-%d") else {
+        let Some(date) = Day::parse_lenient(&post.date) else {
             continue;
         };
         if date < first_day || date > today {
@@ -93,12 +93,12 @@ pub(crate) fn weekly_income_by_club(game: &Game) -> HashMap<String, i64> {
 
 /// Whether the journal can be trusted for a whole window: always, unless this save's was only
 /// complete from a later day than its career's first, and that day is under a window ago.
-fn journal_covers_a_window(game: &Game, today: NaiveDate) -> bool {
+fn journal_covers_a_window(game: &Game, today: Day) -> bool {
     game.board
         .income_history_from
         .as_deref()
-        .and_then(|from| NaiveDate::parse_from_str(from, "%Y-%m-%d").ok())
-        .is_none_or(|from| (today - from).num_days() >= WINDOW_WEEKS * 7)
+        .and_then(Day::parse_lenient)
+        .is_none_or(|from| today.days_since(from) >= WINDOW_WEEKS * 7)
 }
 
 /// What a post adds to a club's earnings: the gate, prize money, sponsor deals and other income
@@ -139,7 +139,7 @@ pub(crate) fn clubs_due_a_budget(game: &Game) -> HashMap<String, u32> {
             .filter(|competition| competition.rules.format == CompetitionFormat::LeagueTable)
             .collect()
     };
-    let year = game.clock.current_date.year().unsigned_abs();
+    let year = game.clock.today().year().unsigned_abs();
     game.teams
         .iter()
         .filter_map(|team| {
@@ -188,7 +188,7 @@ pub(crate) fn trim_users_wage_budget(game: &mut Game) {
         return;
     }
     team.wage_budget = trimmed;
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let message =
         wage_budget_trimmed_message(&today, previous, trimmed, income_budget(weekly_income));
     crate::inbox::emit(game, message);
@@ -237,7 +237,6 @@ mod tests {
     use crate::finances::commercial::weekly_commercial;
     use crate::finances::post;
     use crate::world::test_fixtures::{manager_for, nation_team};
-    use chrono::{NaiveDate, TimeZone, Utc};
     use domain::finance::CashKind;
 
     // --- The rule -------------------------------------------------------------------------
@@ -288,14 +287,14 @@ mod tests {
 
     // --- The trailing income ---------------------------------------------------------------
 
-    fn day(year: i32, month: u32, date: u32) -> NaiveDate {
-        NaiveDate::from_ymd_opt(year, month, date).unwrap()
+    fn day(year: i32, month: u32, date: u32) -> Day {
+        Day::from_ymd(year, month, date).unwrap()
     }
 
     /// Two clubs of reputation 600, "user" (the player's) and "ai", with a journal of a year: the
     /// game started on 1 July 2025 and it is 30 June 2026, 52 weeks on.
     fn a_year_in() -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2025, 7, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2025, 7, 1).unwrap().noon().into());
         let mut game = Game::new(
             clock,
             manager_for("user"),
@@ -307,7 +306,7 @@ mod tests {
             vec![],
             vec![],
         );
-        game.clock.current_date = Utc.with_ymd_and_hms(2026, 6, 30, 12, 0, 0).unwrap();
+        game.clock.current_date = Day::from_ymd(2026, 6, 30).unwrap().noon().into();
         game
     }
 
@@ -396,7 +395,7 @@ mod tests {
 
     /// "user" with a sponsor paying 52,000 every Monday, played day by day from the career's
     /// first day until the clock reads `until`, a day not yet processed.
-    fn played_until(until: NaiveDate) -> Game {
+    fn played_until(until: Day) -> Game {
         let mut game = a_year_in();
         game.clock.current_date = game.clock.start_date;
         game.teams[0].sponsorship = Some(domain::team::Sponsorship {
@@ -405,7 +404,7 @@ mod tests {
             remaining_weeks: 100,
             bonus_criteria: Vec::new(),
         });
-        while game.clock.current_date.date_naive() < until {
+        while game.clock.today() < until {
             crate::turn::process_day(&mut game);
         }
         game
@@ -515,11 +514,11 @@ mod tests {
     #[test]
     fn a_game_under_half_a_season_old_has_no_income_to_follow() {
         let mut young = a_year_in();
-        young.clock.start_date = Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap();
-        young.clock.current_date = Utc.with_ymd_and_hms(2026, 6, 25, 12, 0, 0).unwrap();
+        young.clock.start_date = Day::from_ymd(2026, 1, 1).unwrap().noon().into();
+        young.clock.current_date = Day::from_ymd(2026, 6, 25).unwrap().noon().into();
         let mut older = a_year_in();
-        older.clock.start_date = Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap();
-        older.clock.current_date = Utc.with_ymd_and_hms(2026, 7, 2, 12, 0, 0).unwrap();
+        older.clock.start_date = Day::from_ymd(2026, 1, 1).unwrap().noon().into();
+        older.clock.current_date = Day::from_ymd(2026, 7, 2).unwrap().noon().into();
 
         assert!(weekly_income_by_club(&young).is_empty());
         assert_eq!(weekly_income_by_club(&older)["ai"], standing_per_week());
@@ -627,7 +626,7 @@ mod tests {
     #[test]
     fn a_young_game_does_not_trim_the_players_budget() {
         let mut game = a_year_in();
-        game.clock.start_date = Utc.with_ymd_and_hms(2026, 5, 1, 12, 0, 0).unwrap();
+        game.clock.start_date = Day::from_ymd(2026, 5, 1).unwrap().noon().into();
         game.teams[0].wage_budget = 200_000;
 
         trim_users_wage_budget(&mut game);

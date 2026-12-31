@@ -649,6 +649,7 @@ pub fn scan_world_databases(dir: &std::path::Path) -> Vec<WorldDatabaseInfo> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use domain::date::Day;
     use std::fs;
     use std::path::PathBuf;
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -1689,7 +1690,6 @@ mod tests {
 
     #[test]
     fn public_world_loader_honours_group_size_in_resolved_schedules() {
-        use chrono::TimeZone;
         for (entrants, format, sizes, fixtures) in [
             (
                 8,
@@ -1718,9 +1718,8 @@ mod tests {
         ] {
             let world = load_world_from_json(&group_world_json(entrants, format, false)).unwrap();
             let definitions = world.competition_definitions.as_ref().unwrap();
-            let start = chrono::Utc.with_ymd_and_hms(2031, 7, 1, 0, 0, 0).unwrap();
-            let cup = super::super::resolve_definitions(definitions, &world, 2031, start.into())
-                .remove(0);
+            let start = Day::from_ymd(2031, 7, 1).unwrap().midnight();
+            let cup = super::super::resolve_definitions(definitions, &world, 2031, start).remove(0);
             let mut actual: Vec<usize> = cup.groups.iter().map(|g| g.team_ids.len()).collect();
             actual.sort();
             assert_eq!(actual, sizes);
@@ -1759,7 +1758,6 @@ mod tests {
 
     #[test]
     fn selector_cups_with_fewer_than_two_resolved_clubs_still_load_and_skip() {
-        use chrono::TimeZone;
         for entrants in [0, 1] {
             let json = group_world_json(
                 entrants,
@@ -1767,13 +1765,13 @@ mod tests {
                 true,
             );
             let world = load_world_from_json(&json).expect("empty selectors remain skippable");
-            let start = chrono::Utc.with_ymd_and_hms(2031, 7, 1, 0, 0, 0).unwrap();
+            let start = Day::from_ymd(2031, 7, 1).unwrap().midnight();
             assert!(
                 super::super::resolve_definitions(
                     world.competition_definitions.as_ref().unwrap(),
                     &world,
                     2031,
-                    start.into(),
+                    start,
                 )
                 .is_empty()
             );

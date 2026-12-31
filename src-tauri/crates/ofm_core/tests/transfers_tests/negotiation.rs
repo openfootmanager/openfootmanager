@@ -20,7 +20,7 @@ fn find_offer<'a>(game: &'a Game, player_id: &str, offer_id: &str) -> &'a Transf
 fn a_player_with_a_scheduled_transfer_cannot_take_another_bid() {
     let player = make_player("player-scheduled");
     let mut game = make_game_with_player(player, vec![], 5_000_000, 5_000_000);
-    game.clock.current_date = Utc.with_ymd_and_hms(2026, 12, 20, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2026, 12, 20).unwrap().noon().into();
     game.season_context.transfer_window.status = TransferWindowStatus::Closed;
     game.season_context.transfer_window.opens_on = Some("2027-01-01".to_string());
     let first = make_transfer_bid(&mut game, "player-scheduled", 2_000_000).expect("first bid");

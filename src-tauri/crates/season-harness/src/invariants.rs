@@ -407,8 +407,7 @@ fn finances_in_range(game: &Game) -> Vec<String> {
 /// When a fixture dated before today is still Scheduled,
 /// Then that is reported — the live day once skipped every other competition's fixtures (#608), and nothing else noticed.
 ///
-/// Every fixture due since the career began has been played, in every
-/// competition and for every national team.
+/// Every fixture due so far has been played, in every competition and for every national team.
 ///
 /// Only `Scheduled` counts. An `InProgress` fixture belongs to a live-match
 /// session that has not finished, and the harness does not start one yet.
@@ -417,9 +416,8 @@ fn finances_in_range(game: &Game) -> Vec<String> {
 /// skipped for good — and a season can complete with fixtures never played,
 /// because completeness only looks forward. Nothing else notices.
 ///
-///
-/// Counted from the world's creation too: a fixture dated before the career began that the world
-/// builder left unplayed is as stranded as one the turn skipped (#652, #653).
+/// Fixtures dated before the career began count too: they are played as it begins (#807), and one
+/// left out is as stranded as one the turn skipped (#652, #653).
 fn no_stranded_fixture(game: &Game) -> Vec<String> {
     let Some(yesterday) = game.clock.current_date.date_naive().pred_opt() else {
         return Vec::new();
@@ -448,15 +446,9 @@ pub use ofm_core::calendar_booking::MIN_GAP_DAYS as MIN_DAYS_BETWEEN_MATCHES;
 /// When a club has two competitive fixtures less than [`MIN_DAYS_BETWEEN_MATCHES`] apart,
 /// Then that is reported, naming the club, both days and both competitions.
 ///
-/// Friendlies are left out: the calendar drops a friendly that clashes. Read from the career's
-/// first day on, like `no_stranded_fixture`, since a world built part-way through a season
-/// carries fixtures from before the career that it never played.
+/// Friendlies are left out: the calendar drops a friendly that clashes. The matches from before the
+/// career are read like the rest.
 fn club_rests_between_matches(game: &Game) -> Vec<String> {
-    clashes_since(game, game.clock.start_date.date_naive())
-}
-
-/// The clashes among fixtures dated `since` or later.
-fn clashes_since(game: &Game, since: NaiveDate) -> Vec<String> {
     let mut matches_by_club: BTreeMap<&str, Vec<(NaiveDate, &str)>> = BTreeMap::new();
     for competition in &game.competitions {
         for fixture in &competition.fixtures {
@@ -470,7 +462,7 @@ fn clashes_since(game: &Game, since: NaiveDate) -> Vec<String> {
             let Ok(date) = NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d") else {
                 continue;
             };
-            if !competitive || date < since {
+            if !competitive {
                 continue;
             }
             for club in [&fixture.home_team_id, &fixture.away_team_id] {
@@ -498,7 +490,7 @@ fn clashes_since(game: &Game, since: NaiveDate) -> Vec<String> {
     faults
 }
 
-/// Given any club fixture marked Completed on or after the career's first day,
+/// Given any club fixture marked Completed, from before the career or during it,
 /// When it has no match report,
 /// Then that is reported: a match the engine played leaves a report, and one settled by scoreline or
 ///      forfeited does not. A forfeit is in it on purpose: a club with nobody to field is a fault of
@@ -506,7 +498,6 @@ fn clashes_since(game: &Game, since: NaiveDate) -> Vec<String> {
 ///
 /// It holds for every competition, followed or not. National-team tournaments are not club fixtures.
 fn completed_club_fixtures_have_reports(game: &Game) -> Vec<String> {
-    let began = game.clock.start_date.format("%Y-%m-%d").to_string();
     game.competitions
         .iter()
         .filter(|competition| competition.kind != CompetitionType::InternationalNation)
@@ -518,7 +509,6 @@ fn completed_club_fixtures_have_reports(game: &Game) -> Vec<String> {
         })
         .filter(|(_, fixture)| {
             fixture.status == FixtureStatus::Completed
-                && fixture.date.as_str() >= began.as_str()
                 && fixture
                     .result
                     .as_ref()
@@ -972,23 +962,11 @@ mod tests {
         );
     }
 
-    /// The rule reads from the career's first day on. This asserts that fixtures from before it do
-    /// clash in the built world, so the day they stop, it fails and says to delete the exemption.
+    /// Given a clash between two matches from before the career began,
+    /// When the rule reads the world,
+    /// Then it is noticed: those matches were played, so their clubs needed their rest.
     #[test]
-    fn the_built_world_clashes_before_the_career_began_too() {
-        let game = world();
-        let in_career = club_rests_between_matches(&game).len();
-        let ever = clashes_since(&game, NaiveDate::MIN).len();
-        assert!(
-            ever > in_career,
-            "#553 is fixed before the career too: delete the pre-career exemption in club_rests_between_matches"
-        );
-    }
-
-    /// Fixtures dated before the career began are the world builder's, not the
-    /// turn's, and the rule reads from the first day on (see its doc).
-    #[test]
-    fn a_clash_dated_before_the_career_began_is_not_this_rules_business() {
+    fn a_clash_dated_before_the_career_began_is_noticed() {
         let mut game = world();
         game.competitions
             .retain(|competition| competition.id == "eng-d1");
@@ -1002,7 +980,7 @@ mod tests {
         clash.date = "2033-01-01".to_string();
         game.competitions[0].fixtures.push(clash);
 
-        assert!(club_rests_between_matches(&game).is_empty());
+        assert!(!club_rests_between_matches(&game).is_empty());
     }
 
     /// Given a club's league fixture and a cup tie for the same club,
@@ -1650,11 +1628,14 @@ mod tests {
 
     /// Given a fixture completed without a report before the career began,
     /// When the rule reads the world,
-    /// Then it is not this rule's business (the world builder's catch-up settles those).
+    /// Then it is reported: a match from before the career is played as one during it.
     #[test]
-    fn a_fixture_from_before_the_career_is_not_this_rules_business() {
+    fn a_fixture_from_before_the_career_needs_its_report_too() {
         let mut game = world();
-        complete_a_club_fixture_without_report(&mut game, "2000-01-01");
-        assert!(completed_club_fixtures_have_reports(&game).is_empty());
+        let (_, fixture_id) = complete_a_club_fixture_without_report(&mut game, "2000-01-01");
+
+        let faults = completed_club_fixtures_have_reports(&game);
+
+        assert!(mentions(&faults, &fixture_id), "{faults:?}");
     }
 }

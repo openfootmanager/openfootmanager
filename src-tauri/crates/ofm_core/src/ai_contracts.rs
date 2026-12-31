@@ -148,7 +148,7 @@ fn plan_squad_depth(game: &mut Game, team: &Team, club: &mut Vec<usize>) {
 /// Seniors among the club's players (`club`: where they stand in `game.players`) who will still
 /// be under contract past the renewal horizon, in one group or in all.
 fn seniors_in(game: &Game, club: &[usize], group: Option<&domain::player::Position>) -> usize {
-    let current_date = game.clock.current_date.date_naive();
+    let current_date = game.clock.today();
     club.iter()
         .map(|&position| &game.players[position])
         .filter(|player| player.squad_role == domain::player::SquadRole::Senior)
@@ -204,7 +204,7 @@ fn contracts_running_down(
         .copied()
         .filter(|&position| players[position].contract_end().is_some())
         .filter(|&position| {
-            remaining_contract_days(&players[position], current_date) <= RENEWAL_HORIZON_DAYS
+            remaining_contract_days(&players[position], current_date.into()) <= RENEWAL_HORIZON_DAYS
         })
         .collect()
 }
@@ -258,11 +258,11 @@ fn renew(
     facts: &mut Option<ClubWageFacts>,
 ) {
     let player = &game.players[player_index];
-    let Some(contract_years) = expected_renewal_years(player, current_date) else {
+    let Some(contract_years) = expected_renewal_years(player, current_date.into()) else {
         return;
     };
     let offer = RenewalOffer {
-        weekly_wage: renewal_ask(player, team, current_date),
+        weekly_wage: renewal_ask(player, team, current_date.into()),
         contract_years,
     };
     let verdict = facts
@@ -271,7 +271,7 @@ fn renew(
     if !verdict.permits() {
         return;
     }
-    let outcome = evaluate_renewal_offer(player, team, current_date, &offer);
+    let outcome = evaluate_renewal_offer(player, team, current_date.into(), &offer);
     if outcome.decision != RenewalDecision::Accepted {
         return;
     }
@@ -283,7 +283,7 @@ fn renew(
         team,
         offer.weekly_wage,
         offer.contract_years,
-        current_date,
+        current_date.into(),
         crate::contracts::RenewalAgreedBy::Manager { round },
     ) {
         log::error!(
@@ -660,7 +660,7 @@ mod tests {
             game,
             team,
             player,
-            renewal_ask(player, team, today()),
+            renewal_ask(player, team, today().into()),
         )
     }
 

@@ -285,9 +285,7 @@ fn a_two_match_week_is_all_recovery_even_from_a_high_standing_intensity() {
     schedule_user_fixture_in(&mut game, 3);
     let mut second = game.league.as_ref().unwrap().fixtures[0].clone();
     second.id = "fix2".to_string();
-    second.date = (game.clock.current_date + chrono::Duration::days(6))
-        .format("%Y-%m-%d")
-        .to_string();
+    second.date = fixture_date_in(&game, 6);
     game.league.as_mut().unwrap().fixtures.push(second);
     let before = p2_condition(&game);
 
@@ -334,15 +332,11 @@ fn a_two_match_week_in_a_dormant_competition_tapers() {
     let mut dormant = active.clone();
     dormant.id = "dormant".to_string();
     for (fixture, days) in dormant.fixtures.iter_mut().zip([3, 4]) {
-        fixture.date = (game.clock.current_date + chrono::Duration::days(days))
-            .format("%Y-%m-%d")
-            .to_string();
+        fixture.date = fixture_date_in(&game, days);
     }
     let mut second = dormant.fixtures[0].clone();
     second.id = "dormant_fix2".to_string();
-    second.date = (game.clock.current_date + chrono::Duration::days(4))
-        .format("%Y-%m-%d")
-        .to_string();
+    second.date = fixture_date_in(&game, 4);
     dormant.fixtures.push(second);
 
     game.active_competition_ids = vec![active.id.clone()];
@@ -368,7 +362,7 @@ fn a_two_match_week_in_a_dormant_competition_tapers() {
 #[test]
 fn a_match_in_a_dormant_competition_still_closes_the_training_ground() {
     let mut game = user_team_training_hard_at(60);
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     schedule_user_fixture_in(&mut game, 5);
     let mut active = game.league.clone().expect("the active league");
     active.id = "active".to_string();

@@ -6,7 +6,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use chrono::{Duration, NaiveDate};
+use domain::date::Day;
 use domain::finance::CashKind;
 use domain::league::{Fixture, FixtureStatus};
 use rand::RngExt;
@@ -87,8 +87,8 @@ pub(super) fn expected_gates_next_week_by_club(game: &Game) -> HashMap<String, i
 
 /// Every fixture whose gate is due over the next seven days, counting today, whoever hosts it.
 fn gated_fixtures_next_week(game: &Game) -> Vec<&Fixture> {
-    let today = game.clock.current_date.date_naive();
-    let week_end = today + Duration::days(7);
+    let today = game.clock.today();
+    let week_end = today.add_days(7);
     let to_play = game
         .competitions_in_play()
         .iter()
@@ -105,7 +105,7 @@ fn gated_fixtures_next_week(game: &Game) -> Vec<&Fixture> {
 ///
 /// Each fixture is its own journal batch: a gate that cannot be posted leaves the rest posted and
 /// itself unpaid, so the next settlement tries it again.
-pub fn settle_gate_income(game: &mut Game, today: NaiveDate) {
+pub fn settle_gate_income(game: &mut Game, today: Day) {
     let settled_from = settlement_start(game, today);
     let due: Vec<Fixture> = due_fixtures(game, settled_from, today)
         .into_iter()
@@ -140,43 +140,42 @@ pub fn settle_gate_income(game: &mut Game, today: NaiveDate) {
 /// weekday (the rollover's, say) cannot overlap the week that payday already paid. It never reaches
 /// back further than the old weekly window, so a save whose last legacy gate is weeks old is not
 /// paid for the weeks in between.
-fn settlement_start(game: &mut Game, today: NaiveDate) -> NaiveDate {
+fn settlement_start(game: &mut Game, today: Day) -> Day {
     let start = settlement_window_start(game, today);
     if game.gate_settled_from.is_none() {
-        game.gate_settled_from = Some(start.format("%Y-%m-%d").to_string());
+        game.gate_settled_from = Some(start.to_iso());
     }
     start
 }
 
 /// [`settlement_start`] without fixing it: what a settlement today would take as its first date.
 /// The forecast reads it, so it never stores the cutover a payday has yet to fix.
-fn settlement_window_start(game: &Game, today: NaiveDate) -> NaiveDate {
+fn settlement_window_start(game: &Game, today: Day) -> Day {
     let stored = game
         .gate_settled_from
         .as_deref()
-        .and_then(|date| NaiveDate::parse_from_str(date, "%Y-%m-%d").ok());
+        .and_then(Day::parse_lenient);
     if let Some(date) = stored {
         return date;
     }
-    let legacy_reach = today - Duration::days(LEGACY_GATE_WINDOW_DAYS);
+    let legacy_reach = today.add_days(-LEGACY_GATE_WINDOW_DAYS);
     last_legacy_payday(game)
-        .map(|payday| payday + Duration::days(1))
+        .map(|payday| payday.add_days(1))
         .map_or(legacy_reach, |after_payday| after_payday.max(legacy_reach))
 }
 
 /// The completed fixtures a settlement today would pay: played from `settled_from` to `today`,
 /// with a result, and not paid yet, each once. Settling and forecasting share it, so the forecast
 /// can never count a gate payday would not pay, or miss one it would.
-fn due_fixtures(game: &Game, settled_from: NaiveDate, today: NaiveDate) -> Vec<&Fixture> {
+fn due_fixtures(game: &Game, settled_from: Day, today: Day) -> Vec<&Fixture> {
     let paid = paid_fixture_ids(game);
     let mut seen = HashSet::new();
     // A rollover clears the fixtures of the edition it archives, so a gate that failed before it
     // is retried from the archive. An edition completed before the cutover, or before the previous
     // payday, has nothing left to pay: bounding the scan keeps it from growing with the archive.
     let archived_since = settled_from
-        .max(today - Duration::days(PAYDAY_INTERVAL_DAYS))
-        .format("%Y-%m-%d")
-        .to_string();
+        .max(today.add_days(-PAYDAY_INTERVAL_DAYS))
+        .to_iso();
     let archived = game
         .edition_archive
         .iter()
@@ -200,11 +199,11 @@ fn due_fixtures(game: &Game, settled_from: NaiveDate, today: NaiveDate) -> Vec<&
 
 /// The latest date the weekly gate of the old code posted: a `Matchday` post with a generated id
 /// rather than one keyed on its fixture.
-fn last_legacy_payday(game: &Game) -> Option<NaiveDate> {
+fn last_legacy_payday(game: &Game) -> Option<Day> {
     game.cash_journal
         .iter()
         .filter(|post| post.kind == CashKind::Matchday && !post.id.starts_with(GATE_POST_PREFIX))
-        .filter_map(|post| NaiveDate::parse_from_str(&post.date, "%Y-%m-%d").ok())
+        .filter_map(|post| Day::parse_lenient(&post.date))
         .max()
 }
 
@@ -216,15 +215,14 @@ fn paid_fixture_ids(game: &Game) -> HashSet<&str> {
         .collect()
 }
 
-fn fixture_date(fixture: &Fixture) -> Option<NaiveDate> {
-    NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d").ok()
+fn fixture_date(fixture: &Fixture) -> Option<Day> {
+    Day::parse_lenient(&fixture.date)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::clock::GameClock;
-    use chrono::{TimeZone, Utc};
     use domain::league::{FixtureCompetition, League, MatchResult, Postponement, RescheduleReason};
     use domain::manager::Manager;
     use domain::team::Team;
@@ -246,7 +244,7 @@ mod tests {
     }
 
     fn game_on(year: i32, month: u32, day: u32) -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(year, month, day, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(year, month, day).unwrap().noon().into());
         let mut manager = Manager::new(
             "mgr-user".to_string(),
             "Alex".to_string(),
@@ -307,7 +305,7 @@ mod tests {
     }
 
     fn settle_today(game: &mut Game) {
-        let today = game.clock.current_date.date_naive();
+        let today = game.clock.today();
         settle_gate_income(game, today);
     }
 
@@ -384,7 +382,7 @@ mod tests {
         let moved = &mut game.competitions[0].fixtures[1];
         moved.status = FixtureStatus::Completed;
         moved.result = Some(MatchResult::default());
-        let next_monday = NaiveDate::from_ymd_opt(2025, 6, 23).unwrap();
+        let next_monday = Day::from_ymd(2025, 6, 23).unwrap();
         settle_gate_income(&mut game, next_monday);
         settle_gate_income(&mut game, next_monday);
 
@@ -411,7 +409,7 @@ mod tests {
                 played("first", "2025-06-16", "hosts", "guests"),
             ],
         )];
-        let monday = NaiveDate::from_ymd_opt(2025, 6, 16).unwrap();
+        let monday = Day::from_ymd(2025, 6, 16).unwrap();
         settle_gate_income(&mut game, monday);
         settle_gate_income(&mut game, monday);
 
@@ -456,7 +454,7 @@ mod tests {
             vec![played("first", "2025-06-16", "hosts", "guests")],
         )];
         game.teams[hosts].finance = 1_000_000;
-        let monday = NaiveDate::from_ymd_opt(2025, 6, 16).unwrap();
+        let monday = Day::from_ymd(2025, 6, 16).unwrap();
         settle_gate_income(&mut game, monday);
         settle_gate_income(&mut game, monday);
 
@@ -526,7 +524,7 @@ mod tests {
         let fixture = &mut game.competitions[0].fixtures[0];
         fixture.status = FixtureStatus::Completed;
         fixture.result = Some(MatchResult::default());
-        game.clock = GameClock::new(Utc.with_ymd_and_hms(2025, 6, 23, 12, 0, 0).unwrap());
+        game.clock = GameClock::new(Day::from_ymd(2025, 6, 23).unwrap().noon().into());
         settle_today(&mut game);
 
         assert!(forecast > 0);
@@ -602,7 +600,7 @@ mod tests {
         )];
 
         settle_today(&mut game);
-        settle_gate_income(&mut game, NaiveDate::from_ymd_opt(2025, 6, 23).unwrap());
+        settle_gate_income(&mut game, Day::from_ymd(2025, 6, 23).unwrap());
 
         let ids: Vec<&str> = gates_of(&game, "hosts")
             .iter()
@@ -747,7 +745,7 @@ mod tests {
     #[test]
     fn a_save_from_before_per_fixture_gates_first_settled_on_a_tuesday_pays_nothing_twice() {
         let mut game = game_on(2025, 6, 17);
-        let legacy_payday = NaiveDate::from_ymd_opt(2025, 6, 16).unwrap();
+        let legacy_payday = Day::from_ymd(2025, 6, 16).unwrap();
         post_all(
             &mut game,
             &[PostRequest::new(
@@ -784,7 +782,7 @@ mod tests {
     #[test]
     fn an_old_legacy_payday_does_not_widen_the_first_settlement() {
         let mut game = monday();
-        let old_payday = NaiveDate::from_ymd_opt(2025, 5, 26).unwrap();
+        let old_payday = Day::from_ymd(2025, 5, 26).unwrap();
         post_all(
             &mut game,
             &[PostRequest::new(

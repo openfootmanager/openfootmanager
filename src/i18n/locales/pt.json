@@ -356,6 +356,10 @@
     "title": "Escolhe o Teu Clube",
     "subtitle": "Seleciona a equipa que queres treinar",
     "confirming": "A confirmar...",
+    "missedMatches": {
+      "label": "A disputar os jogos anteriores à tua chegada",
+      "days": "Dia {{played}} de {{total}}"
+    },
     "manage": "Treinar {{name}}",
     "steps": {
       "label": "Passos da nova carreira",

@@ -286,7 +286,7 @@ fn check_ai_manager_firings(game: &mut Game) {
 }
 
 fn execute_ai_firing(game: &mut Game, manager_index: usize) {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     execute_ai_firing_on_date(game, manager_index, &today);
 }
 
@@ -367,7 +367,7 @@ fn ai_managerial_change_article(
 }
 
 fn execute_firing(game: &mut Game) {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let team_id = game.manager.team_id.clone().unwrap_or_default();
     let team_name = game
         .teams
@@ -410,7 +410,7 @@ fn execute_firing(game: &mut Game) {
 }
 
 fn send_warning(game: &mut Game) {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let team_id = game.manager.team_id.clone().unwrap_or_default();
     let team_name = game
         .teams
@@ -442,7 +442,7 @@ fn send_warning(game: &mut Game) {
 }
 
 fn send_final_warning(game: &mut Game) {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let team_id = game.manager.team_id.clone().unwrap_or_default();
     let team_name = game
         .teams
@@ -477,13 +477,13 @@ fn send_final_warning(game: &mut Game) {
 mod tests {
     use super::*;
     use crate::clock::GameClock;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::manager::{Manager, ManagerCareerEntry};
     use domain::news::NewsCategory;
     use domain::team::Team;
 
     fn make_game(satisfaction: u8) -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 10, 15, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2026, 10, 15).unwrap().noon());
         let mut manager = Manager::new(
             "mgr1".to_string(),
             "Alex".to_string(),
@@ -522,7 +522,7 @@ mod tests {
 
     /// Puts `manager_id` on a stint at `club_id` begun today, judged on `judged` league matches.
     fn on_a_stint_judged_for(game: &mut Game, manager_id: &str, club_id: &str, judged: u32) {
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         let stint_id = crate::board_state::open_stint(game, manager_id, club_id, &today);
         let stint = game
             .board
@@ -786,10 +786,7 @@ mod tests {
     /// of a split season whose first they lost and whose second has not begun, on `today`.
     fn sacked_between_the_phases_on(today: (i32, u32, u32)) -> (bool, Game) {
         let mut game = make_game(5);
-        game.clock = GameClock::new(
-            Utc.with_ymd_and_hms(today.0, today.1, today.2, 12, 0, 0)
-                .unwrap(),
-        );
+        game.clock = GameClock::at(Day::from_ymd(today.0, today.1, today.2).unwrap().noon());
         game.manager.warning_stage = STAGE_FINAL;
         game.managers = vec![
             game.manager.clone(),

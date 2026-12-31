@@ -224,7 +224,7 @@ omits `managerWinRate` in that case. A played season without a win still has a r
 | `list_world_databases` | — | `Vec<WorldDatabaseInfo>` | Scan for available world databases |
 | `start_new_game` | first_name, last_name, dob, nationality, startup_options?, world_source?, competition_definitions_json?, package_ids? | — | Create game, generate or load world |
 | `validate_manager_dob` | dob, start_year, start_phase | `Option<String>` | The translation key of what is wrong with a manager's date of birth on the day a generated-world career opens (1 June in a World Cup summer, else 1 July, plus 120 days mid-season), or null. The one age rule `start_new_game` applies; the create-manager form shows the answer. A historical package can set its own opening date, so `start_new_game` still has the last word |
-| `select_team` | team_id, active_region_ids?, active_competition_ids? | `Game` | Put the manager in charge of a club and open the career (`ofm_core::career::begin_career`): the chosen club's region and competitions are always followed, plus the regions and competitions named here. Saves the career at once, into the loaded save or a new one, and installs it. An unknown club gives `be.error.teamNotFound`. An open match gives `be.error.liveMatch.inProgress` before any save or change to the career |
+| `select_team` | team_id, active_region_ids?, active_competition_ids?, on_progress (a `Channel<MissedDaysProgress>`) | `Game` | Put the manager in charge of a club and open the career (`ofm_core::career::begin_career`). The club matches dated before the opening day are played first, and `on_progress` receives `{days_played, days}` after each of those days, or nothing when none was missed. Then: the chosen club's region and competitions are always followed, plus the regions and competitions named here. Saves the career at once, into the loaded save or a new one, and installs it. An unknown club gives `be.error.teamNotFound`. An open match gives `be.error.liveMatch.inProgress` before any save or change to the career |
 | `get_active_game` | — | `GameStateData` | Get current game state |
 | `get_career_stage` | — | `awaitingClub` \| `unemployed` \| `employed` | Decided in Rust (`career_stage`): a manager with no club who has never held one is awaiting a club, so the menu and dashboard send them to team selection; a sacked manager stays on the dashboard |
 | `advance_time` | career_token | `Game` | Advance one day |
@@ -809,9 +809,11 @@ permission for the webview, so the frontend cannot start a check; checks run fro
 - **Versions.** A nightly is built as `<base>-nightly.<run>` (`0.3.0-nightly.412`), the nightly
   workflow's run number, so each run ranks above the one before and below the stable release of
   that base. That version is what the updater compares; the in-app label is still the build
-  identity above. Renaming `nightly-tauri-action.yml` restarts the run count, and the feed would
-  then refuse every nightly until it passed the old one. Windows nightlies build NSIS only: the
-  MSI bundler refuses a pre-release version. Stable releases keep both.
+  identity above. A [full retry](../CONTRIBUTING.md#release-workflows) keeps the run number
+  and commit. If it starts on a new UTC day, the default tag and display date change while
+  the updater version stays the same. Renaming `nightly-tauri-action.yml` restarts the run count,
+  and the feed would then refuse every nightly until it passed the old one. Windows nightlies
+  build NSIS only because the MSI bundler refuses a pre-release version. Stable releases keep both.
 - **After a stable release, bump develop.** A nightly ranks below the stable release of its own
   base, so a base that is not above the newest stable release would make every later nightly
   rank below older code, and offer its players a "switch to stable" that moves them back to it.

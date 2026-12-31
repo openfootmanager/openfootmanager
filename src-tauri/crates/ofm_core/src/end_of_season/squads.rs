@@ -12,13 +12,13 @@ pub(super) fn renew_squads_and_budgets(
     finishing_clubs: &HashSet<String>,
 ) {
     crate::transfers::fold_settled_spend_into_unrenewed_limits(game, renewed_envelope_clubs);
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
     if let Some(yearly_season) = yearly_season {
         let decided_by = world_year::deciding_country(game);
         world_year::run_the_worlds_year(game, today, yearly_season, RunAt::SeasonEnd);
         game.world_year.decided_by = decided_by;
     } else {
-        crate::aging::hold_put_off_reviews(game, today, RunAt::SeasonEnd);
+        crate::aging::hold_put_off_reviews(game, today.into(), RunAt::SeasonEnd);
     }
     world_year::note_rollover(game, season);
     // After every EOS journal post: later settlements, including on this calendar
@@ -39,6 +39,7 @@ mod tests {
     use crate::end_of_season::{RunAt, run_the_worlds_year};
     use crate::game::Game;
     use crate::test_support::{club_in_442, natural_eleven, rated_player};
+    use domain::date::Day;
     use domain::player::Position;
     use domain::staff::{Staff, StaffAttributes, StaffRole};
 
@@ -75,7 +76,7 @@ mod tests {
 
         run_the_worlds_year(
             &mut game,
-            chrono::NaiveDate::from_ymd_opt(2030, 6, 30).unwrap(),
+            Day::from_ymd(2030, 6, 30).unwrap(),
             2030,
             RunAt::SeasonEnd,
         );
@@ -124,7 +125,7 @@ mod tests {
 
         run_the_worlds_year(
             &mut game,
-            chrono::NaiveDate::from_ymd_opt(2030, 6, 30).unwrap(),
+            Day::from_ymd(2030, 6, 30).unwrap(),
             2030,
             RunAt::SeasonEnd,
         );
@@ -145,7 +146,7 @@ mod tests {
 
         run_the_worlds_year(
             &mut game,
-            chrono::NaiveDate::from_ymd_opt(2027, 5, 30).unwrap(),
+            Day::from_ymd(2027, 5, 30).unwrap(),
             2026,
             RunAt::SeasonEnd,
         );
@@ -207,7 +208,7 @@ mod tests {
     }
 
     fn values_off_the_formula(game: &Game) -> Vec<(&str, u64)> {
-        let today = game.clock.current_date.date_naive();
+        let today = game.clock.today();
         game.players
             .iter()
             .filter(|player| player.market_value != crate::contracts::worth_on(player, today))

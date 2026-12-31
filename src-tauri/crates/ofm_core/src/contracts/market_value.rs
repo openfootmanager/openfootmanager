@@ -8,7 +8,7 @@
 use super::worth::{player_worth, worth_on};
 use crate::game::Game;
 use crate::generator::package::MAX_AUTHORED_VALUE;
-use chrono::{Datelike, NaiveDate};
+use domain::date::Day;
 use domain::player::{AuthoredValue, Player};
 use std::collections::HashSet;
 
@@ -18,7 +18,7 @@ use std::collections::HashSet;
 /// A world imported as plain JSON brings values with no mark of who set them, so a value the
 /// formula cannot give is taken for an author's.
 pub fn remember_authored_values(game: &mut Game) {
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
     let formula = every_worth();
     for player in game.players.iter_mut().filter(|player| !player.retired) {
         if player.authored_value.is_none() && !formula.contains(&player.market_value) {
@@ -32,7 +32,7 @@ pub fn remember_authored_values(game: &mut Game) {
 }
 
 /// Notes what a player with an author's price is worth `on` that day, unless it is noted already.
-fn note_starting_worth(player: &mut Player, on: NaiveDate) {
+fn note_starting_worth(player: &mut Player, on: Day) {
     let worth = worth_on(player, on);
     if let Some(authored) = player.authored_value.as_mut()
         && authored.worth_at_start == 0
@@ -46,7 +46,7 @@ fn note_starting_worth(player: &mut Player, on: NaiveDate) {
 ///
 /// A player whose rating has not been worked out yet (`ovr` 0) keeps his value until it is.
 pub fn refresh_market_values(game: &mut Game) {
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
     for player in &mut game.players {
         if player.retired || player.ovr == 0 {
             continue;
@@ -59,13 +59,13 @@ pub fn refresh_market_values(game: &mut Game) {
 /// [`refresh_market_values`], on 1 January and 1 July. The third update of a year is with
 /// the world's yearly work, which has no fixed day.
 pub(crate) fn refresh_market_values_on_update_day(game: &mut Game) {
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
     if matches!((today.month(), today.day()), (1, 1) | (7, 1)) {
         refresh_market_values(game);
     }
 }
 
-fn market_value_on(player: &Player, on: NaiveDate) -> u64 {
+fn market_value_on(player: &Player, on: Day) -> u64 {
     let worth = worth_on(player, on);
     let Some(authored) = player.authored_value else {
         return worth;
@@ -347,7 +347,7 @@ mod tests {
         let mut free = free_agent("2000-01-01", 80);
         free.market_value = 384_000;
         let mut game = game_with_user_at_user(vec![club_in_442("user")], vec![ours, free]);
-        let today = game.clock.current_date.date_naive();
+        let today = game.clock.today();
         let asked = |game: &Game| {
             let [ours, free] = [&game.players[0], &game.players[1]];
             [

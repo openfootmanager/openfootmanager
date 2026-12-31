@@ -152,22 +152,18 @@ fn closing_after_the_day(game: &Game) -> HashSet<String> {
 
 /// The rollover's own steps, for the clubs of the `closing` leagues only.
 fn close(game: &mut Game, closing: &HashSet<String>) {
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
     crate::finances::gate::settle_gate_income(game, today);
     // Read before the tables are replaced.
     let clubs = clubs_that_finish(game, closing);
 
     league_awards::record_finished_leagues(game, closing);
     let users_club = game.manager.team_id.clone().unwrap_or_default();
-    let prizes = club_records::record_results_and_pay_prizes(
-        game,
-        &users_club,
-        &game.clock.today().to_iso(),
-        closing,
-    );
+    let prizes =
+        club_records::record_results_and_pay_prizes(game, &users_club, &today.to_iso(), closing);
     // The clubs' spending still counts from the last rollover, so a new limit has to hold it.
     crate::transfers::lift_limits_by_settled_spend(game, &prizes.renewed_envelope_clubs);
-    crate::aging::hold_put_off_reviews(game, today, RunAt::MidSeason);
+    crate::aging::hold_put_off_reviews(game, today.into(), RunAt::MidSeason);
     crate::ai_wage_budget::restamp_ai_wage_budgets(game, &clubs);
     player_statistics::clear_league_figures(game, closing);
 
@@ -513,7 +509,7 @@ mod tests {
     fn a_club_keeps_its_new_transfer_budget_when_its_league_closes_late() {
         let mut game = england_after_a_rollover_abroad();
         game.last_season_rollover_journal_len = Some(0);
-        let deal = chrono::NaiveDate::from_ymd_opt(2028, 3, 1).unwrap();
+        let deal = march(1);
         crate::finances::post(&mut game, "a", -1_000_000, CashKind::TransferFeeOut, deal).unwrap();
 
         end_the_day(&mut game, march(14));
