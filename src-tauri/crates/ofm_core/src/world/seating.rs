@@ -34,7 +34,13 @@ fn settle_who_is_in_post(game: &mut Game) {
             continue;
         }
         match club {
-            Some(club) => manager.hire(club.to_string()),
+            Some(club) => {
+                if manager.current_stint(club).is_none() {
+                    // Ends the spell his record still has open at the club that went to someone else.
+                    manager.fire(&today);
+                }
+                manager.hire(club.to_string());
+            }
             None => manager.fire(&today),
         }
     }
@@ -225,6 +231,33 @@ mod tests {
         seat_managers(&mut game);
 
         assert_eq!(in_post(&game), ["second", "mgr_beta"]);
+    }
+
+    /// Given a club that names a manager whose own club, where his record has him now, names another
+    /// When managers are seated
+    /// Then he is at the club that names him, and his spell at the other one has ended
+    #[test]
+    fn a_manager_who_loses_his_club_to_another_has_no_open_spell_there() {
+        let mut displaced = manager_at("displaced", Some("alpha"));
+        displaced.career_history.push(ManagerCareerEntry::open(
+            "alpha".to_string(),
+            "alpha".to_string(),
+            "2030-07-01".to_string(),
+        ));
+        let mut game = two_clubs_and(vec![manager_at("first", Some("alpha")), displaced]);
+        game.teams[0].manager_id = Some("first".to_string());
+        game.teams[1].manager_id = Some("displaced".to_string());
+
+        seat_managers(&mut game);
+
+        assert_eq!(in_post(&game), ["first", "displaced"]);
+        let displaced = game.managers.iter().find(|m| m.id == "displaced").unwrap();
+        let today = game.clock.today().to_iso();
+        assert_eq!(
+            displaced.career_history[0].end_date.as_deref(),
+            Some(today.as_str())
+        );
+        assert!(displaced.current_stint("alpha").is_none());
     }
 
     /// Given a club that names a manager who says he is at the other club
