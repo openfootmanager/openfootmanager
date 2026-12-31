@@ -183,3 +183,58 @@ it("shows the backend's count on each status chip", async () => {
   expect(screen.getByRole("button", { name: /^Loan \(7\)/ })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: /^Free agent \(5\)/i })).toBeInTheDocument();
 });
+
+/** Given a transfer view, when its first request fails, then Retry asks for that view and shows its rows. */
+it.each([
+  { scope: "market", tab: /^players/i, row: /On Market/, empty: en.transfers.noAvailablePlayers },
+  {
+    scope: "user_listed",
+    tab: /my transfer list/i,
+    row: /Own Listed/,
+    empty: en.transfers.noPlayersListed,
+  },
+  { scope: "with_offers", tab: /offers/i, row: /Bid For/, empty: en.transfers.noOffers },
+])("retries a failed first request for $scope", async ({ scope, tab, row, empty }) => {
+  let refused = true;
+  vi.mocked(invoke).mockImplementation(async (command, payload) => {
+    if (command !== "get_players_page") return {};
+    const { query } = payload as { query: PlayersPageQuery };
+    if (query.scope === scope && refused) throw new Error("List unavailable");
+    return marketPageOf(playersOfScope(payload, answers));
+  });
+  renderCentre();
+  if (scope !== "market") {
+    await screen.findByRole("row", { name: /On Market/ });
+    fireEvent.click(screen.getByRole("button", { name: tab }));
+  }
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("List unavailable");
+  expect(screen.queryByText("0 result(s)")).toBeNull();
+  expect(screen.queryByText(empty)).toBeNull();
+  const failed = lastAsked();
+  expect(failed.scope).toBe(scope);
+  refused = false;
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+  expect(await screen.findByRole("row", { name: row })).toBeInTheDocument();
+  expect(lastAsked()).toEqual(failed);
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+});
+
+/** Given a failed market request, when Offers is still loading, then the market's failure stays off Offers. */
+it("does not carry a failed market search into Offers", async () => {
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === "get_players_page") throw new Error("Market unavailable");
+    return {};
+  });
+  renderCentre();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Market unavailable");
+  vi.mocked(invoke).mockImplementation(() => new Promise(() => {}) as ReturnType<typeof invoke>);
+
+  fireEvent.click(screen.getByRole("button", { name: /offers/i }));
+
+  expect(lastAsked().scope).toBe("with_offers");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+});
