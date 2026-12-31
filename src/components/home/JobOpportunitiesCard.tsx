@@ -226,7 +226,7 @@ export default function JobOpportunitiesCard({
                     type="button"
                     onClick={() => handleApply(job)}
                     disabled={applyingTo !== null}
-                    className="ml-3 shrink-0 rounded-lg bg-primary-500 px-4 py-1.5 text-xs font-heading font-bold uppercase tracking-wider text-white transition-all hover:bg-primary-600 disabled:opacity-50"
+                    className="ml-3 shrink-0 rounded-lg bg-primary-700 px-4 py-1.5 text-xs font-heading font-bold uppercase tracking-wider text-on-brand transition-all hover:bg-primary-800 disabled:opacity-50"
                   >
                     {applyingTo === job.team_id ? t("jobs.applicationSent") : t("jobs.applyButton")}
                   </button>
