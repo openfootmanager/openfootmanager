@@ -97,7 +97,6 @@ pub fn seed_opening_ai_loan_market(game: &mut Game) -> usize {
             right
                 .date_of_birth
                 .cmp(&left.date_of_birth)
-                .then_with(|| right.potential.cmp(&left.potential))
                 .then_with(|| left.ovr.cmp(&right.ovr))
                 .then_with(|| left.id.cmp(&right.id))
         });
@@ -1272,6 +1271,34 @@ mod tests {
     use super::*;
     use crate::transfers::tests::{make_game, sample_attributes};
     use chrono::{TimeZone, Utc};
+
+    /// Given three players born on the same day and one opening left,
+    /// when their hidden potential changes, then the lowest rating and then ID still win.
+    #[test]
+    fn the_opening_loan_list_breaks_birth_date_ties_by_rating_then_id() {
+        for ceilings in [[90, 80, 60], [61, 90, 60]] {
+            let mut game = make_game();
+            game.players[0].team_id = Some("team2".into());
+            let candidate = game.players[0].clone();
+            game.players[0].loan_listed = true;
+            for ((id, rating), potential) in
+                [("a", 61), ("c", 60), ("b", 60)].into_iter().zip(ceilings)
+            {
+                let mut player = candidate.clone();
+                player.id = id.into();
+                player.ovr = rating;
+                player.potential = potential;
+                game.players.push(player);
+            }
+
+            assert_eq!(seed_opening_ai_loan_market(&mut game), 1);
+            assert!(
+                game.players
+                    .iter()
+                    .any(|player| player.id == "b" && player.loan_listed)
+            );
+        }
+    }
 
     fn buy_option_candidate(market_value: u64) -> (Player, Team) {
         let mut player = Player::new(
