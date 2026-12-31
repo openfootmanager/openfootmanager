@@ -44,16 +44,22 @@ export default function FixtureRow({
     const tone = id === userTeamId ? "text-selected" : "text-fg";
     const style = `min-w-0 flex-1 truncate font-semibold text-body ${align} ${tone}`;
     if (!onSelectTeam || (isClubTeam && !isClubTeam(id))) {
-      return <span className={style}>{name}</span>;
+      return (
+        <span className={style} title={name}>
+          {name}
+        </span>
+      );
     }
     const select = () => onSelectTeam(id);
     menuItems.push({
       ...buildViewTeamMenuItem(t, select),
       label: `${t("common.viewTeam")}: ${name}`,
+      truncateLabel: true,
     });
     return (
       <button
         type="button"
+        title={name}
         onClick={select}
         className={`${style} rounded hover:underline ${INSET_FOCUS_RING}`}
       >
@@ -67,7 +73,7 @@ export default function FixtureRow({
   if (report) menuItems.push(report.menuItem);
   const row = (
     <div
-      className={`flex min-w-0 items-center gap-3 px-5 py-3 ${isUserMatch ? "bg-primary-50/50 dark:bg-primary-500/5" : ""}`}
+      className={`flex min-w-0 items-center gap-3 px-5 py-3 ${isUserMatch ? "bg-selected-tint" : ""}`}
       data-testid={testId}
     >
       {home}

@@ -83,7 +83,7 @@ function MatchSlot({
     userTeamId && (fixture.home_team_id === userTeamId || fixture.away_team_id === userTeamId);
 
   const baseRow = "min-w-0 truncate px-2 py-1 text-caption";
-  const winner = "font-bold text-fg bg-primary-50 dark:bg-primary-900/20";
+  const winner = "font-bold text-fg bg-positive-tint";
   const homeStyle = isHomeWinner ? winner : isAwayWinner ? "text-fg-muted" : "text-fg";
   const awayStyle = isAwayWinner ? winner : isHomeWinner ? "text-fg-muted" : "text-fg";
   const penalties = decidedByPenalties
@@ -97,10 +97,10 @@ function MatchSlot({
     >
       <div className="min-w-0 flex-1 divide-y divide-line">
         <div className={`${baseRow} ${homeStyle}`}>
-          <span>{homeName}</span>
+          <span title={homeName}>{homeName}</span>
         </div>
         <div className={`${baseRow} ${awayStyle}`}>
-          <span>{awayName}</span>
+          <span title={awayName}>{awayName}</span>
         </div>
       </div>
       {report && result && (
@@ -149,7 +149,7 @@ export default function KnockoutBracket({
           return (
             <div
               key={round.id}
-              className="flex min-w-0 flex-1 basis-56 flex-col border-r border-line last:border-r-0"
+              className="flex min-w-0 grow basis-56 flex-col border-r border-line last:border-r-0"
             >
               {/* Round header */}
               <div className="flex items-center justify-between gap-2 px-3 py-2.5 border-b border-line bg-sunken shrink-0 wrap-anywhere">

@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, useContext, useRef, useState } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { fetchMatchReport } from "../../services/scheduleService";
 import MatchDetailsDialog, { type MatchDetailsProps, type MatchScore } from "./MatchDetailsDialog";
@@ -58,17 +58,20 @@ interface Selection {
 
 function ReportList({ careerToken, competitionId, children, ...names }: ReportListProps) {
   const [selected, setSelected] = useState<Selection | null>(null);
-  const open = (match: PlayedMatch) => {
-    // Two opens of the same score are different requests, even when the ids are identical.
-    const pending: Selection = { match, report: "loading" };
-    setSelected(pending);
-    const finish = (report: Selection["report"]) => {
-      setSelected((current) => (current === pending ? { match, report } : current));
-    };
-    void fetchMatchReport(careerToken, competitionId, match.fixtureId).then(finish, () =>
-      finish("failed"),
-    );
-  };
+  const open = useCallback(
+    (match: PlayedMatch) => {
+      // Two opens of the same score are different requests, even when the ids are identical.
+      const pending: Selection = { match, report: "loading" };
+      setSelected(pending);
+      const finish = (report: Selection["report"]) => {
+        setSelected((current) => (current === pending ? { match, report } : current));
+      };
+      void fetchMatchReport(careerToken, competitionId, match.fixtureId).then(finish, () =>
+        finish("failed"),
+      );
+    },
+    [careerToken, competitionId],
+  );
 
   return (
     <OpenReport.Provider value={open}>
