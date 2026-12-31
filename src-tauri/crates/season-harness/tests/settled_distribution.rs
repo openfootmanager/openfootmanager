@@ -291,35 +291,71 @@ mod gate {
         assert_eq!(outside.len(), 3, "{outside:?}");
     }
 
-    /// Given shares between the limits of different checkpoints,
+    /// Given worlds with 1.2% S, over the floor of season 10 only,
     /// When the band is checked,
-    /// Then each checkpoint answers to its own floor and its own cap.
+    /// Then seasons 15 and 20 fail.
     #[test]
-    fn each_checkpoint_has_its_own_limits() {
-        assert_eq!(failing_seasons(0.012, 0.100), [15, 20], "S 1.2%");
-        assert_eq!(failing_seasons(0.027, 0.100), [20], "S 2.7%");
-        assert_eq!(failing_seasons(0.020, 0.085), [15, 20], "A 8.5%");
-        assert_eq!(failing_seasons(0.020, 0.090), [15], "A 9.0%");
-        assert_eq!(failing_seasons(0.020, 0.125), [20], "A 12.5%");
+    fn s_1_2_is_too_few_from_season_15() {
+        assert_eq!(failing_seasons(0.012, 0.100), [15, 20]);
     }
 
-    /// Given two worlds with good tiers in which 0.21% of all players are wonderkids,
+    /// Given worlds with 2.7% S, over the cap of season 20 only,
     /// When the band is checked,
-    /// Then all three checkpoints fail; at 0.20% none does.
+    /// Then season 20 fails.
+    #[test]
+    fn s_2_7_is_too_many_at_season_20() {
+        assert_eq!(failing_seasons(0.027, 0.100), [20]);
+    }
+
+    /// Given worlds with 8.5% A, over the floor of season 10 only,
+    /// When the band is checked,
+    /// Then seasons 15 and 20 fail.
+    #[test]
+    fn a_8_5_is_too_few_from_season_15() {
+        assert_eq!(failing_seasons(0.020, 0.085), [15, 20]);
+    }
+
+    /// Given worlds with 9.0% A, under the floor of season 15 only,
+    /// When the band is checked,
+    /// Then season 15 fails.
+    #[test]
+    fn a_9_0_is_too_few_at_season_15() {
+        assert_eq!(failing_seasons(0.020, 0.090), [15]);
+    }
+
+    /// Given worlds with 12.5% A, over the cap of season 20 only,
+    /// When the band is checked,
+    /// Then season 20 fails.
+    #[test]
+    fn a_12_5_is_too_many_at_season_20() {
+        assert_eq!(failing_seasons(0.020, 0.125), [20]);
+    }
+
+    fn world_with_wonderkids(share: f64) -> Vec<(usize, DistributionReport)> {
+        let mut world = world(0.020, 0.100);
+        for (_, report) in &mut world {
+            report.wonderkid_share = share;
+        }
+        world
+    }
+
+    /// Given a world with good tiers in which 0.21% of all players are wonderkids,
+    /// When the band is checked,
+    /// Then all three checkpoints fail.
     #[test]
     fn too_many_wonderkids_are_outside_the_band() {
-        let with_wonderkids = |share: f64| {
-            let mut world = world(0.020, 0.100);
-            for (_, report) in &mut world {
-                report.wonderkid_share = share;
-            }
-            world
-        };
+        let outside = checkpoints_outside_the_band(&[world_with_wonderkids(0.0021)]);
 
-        assert_eq!(
-            checkpoints_outside_the_band(&[with_wonderkids(0.0021)]).len(),
-            3
-        );
-        assert!(checkpoints_outside_the_band(&[with_wonderkids(0.0020)]).is_empty());
+        assert_eq!(outside.len(), 3, "{outside:?}");
+    }
+
+    /// Given a world with good tiers in which 0.20% of all players are wonderkids, the most allowed,
+    /// When the band is checked,
+    /// Then no checkpoint fails.
+    #[test]
+    fn the_most_wonderkids_allowed_are_inside_the_band() {
+        let outside = checkpoints_outside_the_band(&[world_with_wonderkids(0.0020)]);
+
+        assert!(outside.is_empty(), "{outside:?}");
     }
 }

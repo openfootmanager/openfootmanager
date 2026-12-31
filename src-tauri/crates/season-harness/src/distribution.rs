@@ -211,6 +211,20 @@ mod tests {
         assert_eq!(report.senior_ovr_a_share, 1.0 / 3.0);
     }
 
+    /// Given a senior rated A at a club and one rated A without one,
+    /// When the world is reported,
+    /// Then every senior at a club is A.
+    #[test]
+    fn the_club_a_share_counts_the_clubs_own() {
+        let mut at_a_club = player("1995-01-01", 78, 78);
+        at_a_club.team_id = Some("club".to_string());
+
+        let report = distribution_of(&[at_a_club, player("1995-01-01", 77, 77)], on());
+
+        assert_eq!(report.club_senior_ovr_a_share, 1.0);
+        assert_eq!(report.club_senior_ovr_s_share, 0.0);
+    }
+
     /// Given a senior with a 60 rating and an S ceiling, and a senior with an A rating and an A ceiling,
     /// When the world is reported,
     /// Then the ceiling shares are read from potential, not from the rating.

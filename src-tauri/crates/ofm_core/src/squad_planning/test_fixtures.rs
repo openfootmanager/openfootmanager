@@ -149,7 +149,7 @@ pub(crate) fn two_clubs_with_keepers(keepers: usize) -> Game {
 
 /// The club that signs "free_keeper" if `step` is played today, tomorrow and so on, each day from
 /// the same squads.
-pub(crate) fn signings_over_20_days(game: &Game, step: fn(&mut Game)) -> Vec<String> {
+fn signings_over_20_days(game: &Game, step: fn(&mut Game)) -> Vec<String> {
     (0..20)
         .map(|days| {
             let mut day = game.clone();
@@ -159,6 +159,29 @@ pub(crate) fn signings_over_20_days(game: &Game, step: fn(&mut Game)) -> Vec<Str
             keeper.team_id.clone().expect("a club signs him")
         })
         .collect()
+}
+
+pub(crate) fn assert_list_order_changes_no_signing(game: &Game, step: fn(&mut Game)) {
+    let mut reordered = game.clone();
+    reordered.teams.reverse();
+    assert_eq!(
+        signings_over_20_days(game, step),
+        signings_over_20_days(&reordered, step)
+    );
+}
+
+pub(crate) fn assert_replaying_repeats_the_signings(game: &Game, step: fn(&mut Game)) {
+    assert_eq!(
+        signings_over_20_days(game, step),
+        signings_over_20_days(game, step)
+    );
+}
+
+pub(crate) fn assert_each_club_signs_him_some_day(game: &Game, step: fn(&mut Game)) {
+    let signings = signings_over_20_days(game, step);
+    for club in &game.teams[1..] {
+        assert!(signings.contains(&club.id), "{} never", club.id);
+    }
 }
 
 pub(crate) fn contract_end(game: &Game, id: &str) -> String {

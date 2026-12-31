@@ -804,7 +804,10 @@ pub(crate) fn thinnest_first(have: [usize; 4], target: [usize; 4]) -> Vec<Positi
 mod tests {
     use super::*;
     use crate::clock::GameClock;
-    use crate::squad_planning::test_fixtures::{signings_over_20_days, two_clubs_with_keepers};
+    use crate::squad_planning::test_fixtures::{
+        assert_each_club_signs_him_some_day, assert_list_order_changes_no_signing,
+        assert_replaying_repeats_the_signings, two_clubs_with_keepers,
+    };
     use chrono::{TimeZone, Utc};
     use domain::manager::Manager;
     use domain::player::{Player, PlayerAttributes};
@@ -1616,62 +1619,56 @@ mod tests {
 
     // --- Whose turn it is ---------------------------------------------------------
 
-    /// The two times the floor is repaired for every club.
-    type Repair = fn(&mut Game);
-    const REPAIRS: [(&str, Repair); 2] = [
-        ("the daily check", keep_squads_at_the_floor),
-        ("loading a save", |game| {
-            repair_squads_on_load(game);
-        }),
-    ];
+    fn load_the_save(game: &mut Game) {
+        repair_squads_on_load(game);
+    }
+
+    /// Given two clubs one keeper below the floor and one free keeper, listed one way and the other
+    /// When the floor is checked on each of twenty days
+    /// Then the same club gets him
+    #[test]
+    fn moving_a_club_in_the_list_changes_no_signing_in_the_daily_check() {
+        assert_list_order_changes_no_signing(&two_clubs_with_keepers(1), keep_squads_at_the_floor);
+    }
+
+    /// Given two clubs one keeper below the floor and one free keeper, in one save
+    /// When the floor is checked twice on each of twenty days
+    /// Then the same club gets him both times
+    #[test]
+    fn replaying_a_day_repeats_the_signings_in_the_daily_check() {
+        assert_replaying_repeats_the_signings(&two_clubs_with_keepers(1), keep_squads_at_the_floor);
+    }
 
     /// Given two clubs one keeper below the floor and one free keeper
-    /// When the clubs are listed the other way round
-    /// Then the same club is given him, on each of twenty days
+    /// When the floor is checked on each of twenty days
+    /// Then each club comes first, and gets him, at least once
     #[test]
-    fn moving_a_club_in_the_list_changes_no_signing() {
-        let game = two_clubs_with_keepers(1);
-        let mut reordered = game.clone();
-        reordered.teams.reverse();
-
-        for (name, repair) in REPAIRS {
-            assert_eq!(
-                signings_over_20_days(&game, repair),
-                signings_over_20_days(&reordered, repair),
-                "{name}"
-            );
-        }
+    fn each_club_gets_the_first_turn_some_day_in_the_daily_check() {
+        assert_each_club_signs_him_some_day(&two_clubs_with_keepers(1), keep_squads_at_the_floor);
     }
 
-    /// Given the same two clubs and one save
-    /// When each of twenty days is played twice
-    /// Then the same club is given him both times
+    /// Given two clubs one keeper below the floor and one free keeper, listed one way and the other
+    /// When the save is loaded on each of twenty days
+    /// Then the same club gets him
     #[test]
-    fn replaying_a_day_repeats_the_signings() {
-        let game = two_clubs_with_keepers(1);
-
-        for (name, repair) in REPAIRS {
-            assert_eq!(
-                signings_over_20_days(&game, repair),
-                signings_over_20_days(&game, repair),
-                "{name}"
-            );
-        }
+    fn moving_a_club_in_the_list_changes_no_signing_on_load() {
+        assert_list_order_changes_no_signing(&two_clubs_with_keepers(1), load_the_save);
     }
 
-    /// Given the same two clubs
-    /// When twenty days are drawn
-    /// Then each of them comes first, and is given him, at least once
+    /// Given two clubs one keeper below the floor and one free keeper, in one save
+    /// When the save is loaded twice on each of twenty days
+    /// Then the same club gets him both times
     #[test]
-    fn each_club_gets_the_first_turn_some_day() {
-        let game = two_clubs_with_keepers(1);
+    fn replaying_a_day_repeats_the_signings_on_load() {
+        assert_replaying_repeats_the_signings(&two_clubs_with_keepers(1), load_the_save);
+    }
 
-        for (name, repair) in REPAIRS {
-            let signings = signings_over_20_days(&game, repair);
-            for club in &game.teams[1..] {
-                assert!(signings.contains(&club.id), "{name}: {} never", club.id);
-            }
-        }
+    /// Given two clubs one keeper below the floor and one free keeper
+    /// When the save is loaded on each of twenty days
+    /// Then each club comes first, and gets him, at least once
+    #[test]
+    fn each_club_gets_the_first_turn_some_day_on_load() {
+        assert_each_club_signs_him_some_day(&two_clubs_with_keepers(1), load_the_save);
     }
 
     // --- The warning follows the shortfall (#787) ----------------------------------
