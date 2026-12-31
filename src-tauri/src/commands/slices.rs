@@ -4,8 +4,9 @@ use std::sync::Arc;
 use tauri::State;
 
 use domain::message::InboxMessage;
+use ofm_core::board_view::{board_expectation, BoardExpectationView};
 use ofm_core::familiarity_projection::{familiarity_projection, FamiliarityProjection};
-use ofm_core::manager_standing::{manager_standing, ManagerStanding};
+use ofm_core::manager_standing::{users_standing, ManagerStanding};
 use ofm_core::player_career::{player_career, PlayerCareer};
 use ofm_core::player_knowledge::{
     players_knowledge, potential_opinion, visible_wage, youth_prospect_opinions, PlayerKnowledge,
@@ -32,6 +33,7 @@ use ofm_core::state::StateManager;
 use ofm_core::tactics_lineup::{tactics_lineup, TacticsLineup};
 
 const NO_ACTIVE_GAME: &str = "be.error.noActiveGameSession";
+const COMPETITION_NOT_FOUND: &str = "be.error.competitionNotFound";
 
 #[tauri::command]
 pub async fn get_players_page(
@@ -91,10 +93,18 @@ pub async fn get_schedule(
     state: State<'_, Arc<StateManager>>,
     query: ScheduleQuery,
 ) -> Result<ScheduleSlice, String> {
+    get_schedule_internal(&state, &query)
+}
+
+fn get_schedule_internal(
+    state: &StateManager,
+    query: &ScheduleQuery,
+) -> Result<ScheduleSlice, String> {
     state
-        .get_game(|game| query_schedule(game, &query))
-        .flatten()
-        .ok_or_else(|| NO_ACTIVE_GAME.to_string())
+        .get_game(|game| {
+            query_schedule(game, query).ok_or_else(|| COMPETITION_NOT_FOUND.to_string())
+        })
+        .unwrap_or_else(|| Err(NO_ACTIVE_GAME.to_string()))
 }
 
 #[tauri::command]
@@ -275,7 +285,25 @@ pub async fn get_manager_standing(
 
 fn get_manager_standing_internal(state: &StateManager) -> Result<ManagerStanding, String> {
     state
-        .get_game(|game| manager_standing(&game.manager, &game.board_objectives))
+        .get_game(users_standing)
+        .ok_or_else(|| NO_ACTIVE_GAME.to_string())
+}
+
+/// What the board expects of the user's league season and where the user stands against it
+/// (`ofm_core::board_view`); `None` when the board has set the user no mandate.
+#[tauri::command]
+pub async fn get_board_expectation(
+    state: State<'_, Arc<StateManager>>,
+) -> Result<Option<BoardExpectationView>, String> {
+    get_board_expectation_internal(&state)
+}
+
+/// Shared by the command and the `season_board_expectation` MCP tool.
+pub(crate) fn get_board_expectation_internal(
+    state: &StateManager,
+) -> Result<Option<BoardExpectationView>, String> {
+    state
+        .get_game(board_expectation)
         .ok_or_else(|| NO_ACTIVE_GAME.to_string())
 }
 
@@ -1121,6 +1149,48 @@ mod tests {
         assert_eq!(ids, vec!["m"]);
     }
 
+    /// Given no game is loaded
+    /// When the board-expectation adapter reads it
+    /// Then it answers the no-session key
+    #[test]
+    fn the_board_expectation_adapter_answers_a_key_without_a_session() {
+        let state = StateManager::new();
+
+        assert_eq!(
+            get_board_expectation_internal(&state),
+            Err(NO_ACTIVE_GAME.to_string())
+        );
+    }
+
+    /// Given a game whose user is out of work
+    /// When the board-expectation adapter reads it
+    /// Then there is no expectation, not an error
+    #[test]
+    fn the_board_expectation_adapter_answers_none_without_a_club() {
+        use chrono::TimeZone;
+        use domain::manager::Manager;
+        let state = StateManager::new();
+        let manager = Manager::new(
+            "m".into(),
+            "M".into(),
+            "Gr".into(),
+            "1980-01-01".into(),
+            "GB".into(),
+        );
+        state.set_game(ofm_core::game::Game::new(
+            ofm_core::clock::GameClock::new(
+                chrono::Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap(),
+            ),
+            manager,
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+        ));
+
+        assert_eq!(get_board_expectation_internal(&state), Ok(None));
+    }
+
     /// Given no game is loaded, and then a game whose manager's board is on 27
     /// When the manager-standing adapter reads it
     /// Then the first is the no-session key, and the second reads the board as concerned (the
@@ -1164,8 +1234,8 @@ mod tests {
     /// Given a game whose objectives were set from a mandate: its place missed, its points met,
     ///       its wins milestone missed and its wage budget kept
     /// When the manager-standing adapter reads it
-    /// Then the season's demands read two of two: the place and the points are one demand, met
-    ///      by the points, and the milestone is not one, as the board counts them
+    /// Then the season's demand reads one of one, the season target met by the points, as the
+    ///      board counts it: the milestone is not one, and the wage budget reads kept, apart
     #[test]
     fn the_manager_standing_adapter_counts_the_demands_as_the_board_does() {
         use chrono::TimeZone;
@@ -1173,19 +1243,31 @@ mod tests {
         use ofm_core::board_objectives::BoardDemands;
         use ofm_core::game::{BoardObjective, ObjectiveType};
         let state = StateManager::new();
-        let manager = Manager::new(
+        let mut manager = Manager::new(
             "m".into(),
             "M".into(),
             "Gr".into(),
             "1980-01-01".into(),
             "GB".into(),
         );
+        manager.hire("club".into());
+        // A club with no wages to pay, inside any budget: the wage budget reads kept.
+        let mut club = domain::team::Team::new(
+            "club".into(),
+            "Club".into(),
+            "CLU".into(),
+            "GB".into(),
+            "Town".into(),
+            "Ground".into(),
+            10_000,
+        );
+        club.wage_budget = 1_000;
         let mut game = ofm_core::game::Game::new(
             ofm_core::clock::GameClock::new(
                 chrono::Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap(),
             ),
             manager,
-            vec![],
+            vec![club],
             vec![],
             vec![],
             vec![],
@@ -1207,7 +1289,11 @@ mod tests {
 
         assert_eq!(
             get_manager_standing_internal(&state).map(|standing| standing.demands),
-            Ok(BoardDemands { met: 2, total: 2 })
+            Ok(BoardDemands {
+                met: 1,
+                total: 1,
+                wage_budget_kept: Some(true),
+            })
         );
     }
 
@@ -1244,6 +1330,77 @@ mod tests {
         assert_eq!(
             get_familiarity_internal(&state),
             Err("be.error.noTeamAssigned".to_string())
+        );
+    }
+
+    /// The id of the schedule answered for a competition, or the refusal.
+    fn schedule_of(state: &StateManager, competition_id: &str) -> Result<String, String> {
+        let query = ScheduleQuery {
+            competition_id: competition_id.into(),
+        };
+        get_schedule_internal(state, &query).map(|schedule| schedule.competition_id)
+    }
+
+    /// A career whose one competition is `league`.
+    fn career_with_a_league() -> StateManager {
+        use chrono::TimeZone;
+        let mut game = ofm_core::game::Game::new(
+            ofm_core::clock::GameClock::new(
+                chrono::Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap(),
+            ),
+            domain::manager::Manager::new(
+                "m".into(),
+                "M".into(),
+                "Gr".into(),
+                "1980-01-01".into(),
+                "GB".into(),
+            ),
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+        );
+        game.competitions = vec![domain::league::League::new(
+            "league".into(),
+            "League".into(),
+            2026,
+            &[],
+        )];
+        let state = StateManager::new();
+        state.set_game(game);
+        state
+    }
+
+    /// Given no game is loaded
+    /// When the schedule of a competition is asked for
+    /// Then it is refused with the no-session key
+    #[test]
+    fn the_schedule_adapter_without_a_game_says_there_is_no_session() {
+        assert_eq!(
+            schedule_of(&StateManager::new(), "league"),
+            Err(NO_ACTIVE_GAME.to_string())
+        );
+    }
+
+    /// Given a career with one competition
+    /// When the schedule of a competition it does not have is asked for
+    /// Then it is refused with a key of its own, not the no-session one
+    #[test]
+    fn the_schedule_adapter_says_a_competition_is_unknown() {
+        assert_eq!(
+            schedule_of(&career_with_a_league(), "cup"),
+            Err("be.error.competitionNotFound".to_string())
+        );
+    }
+
+    /// Given a career with one competition
+    /// When its schedule is asked for
+    /// Then that competition is answered
+    #[test]
+    fn the_schedule_adapter_answers_a_competition_the_career_has() {
+        assert_eq!(
+            schedule_of(&career_with_a_league(), "league"),
+            Ok("league".to_string())
         );
     }
 }

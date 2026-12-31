@@ -5,6 +5,7 @@ import "../../App.css";
 import { ThemeProvider } from "../../context/ThemeContext";
 import { i18nReady } from "../../i18n";
 import {
+  readHarnessBoard,
   readHarnessLanguage,
   readHarnessPage,
   readHarnessProfile,
@@ -41,10 +42,12 @@ if (rootElement && worlds) {
         options,
         readHarnessLanguage(window.location.search),
         readHarnessProfile(window.location.search),
+        readHarnessBoard(window.location.search),
       ),
     );
 } else if (rootElement) {
-  void i18nReady.then(() => {
+  void Promise.all([i18nReady, import("./guideFixtures")]).then(([, { installGuideFixtures }]) => {
+    installGuideFixtures();
     ReactDOM.createRoot(rootElement).render(
       <React.StrictMode>
         <ThemeProvider storageKey={STYLE_GUIDE_THEME_KEY}>

@@ -1,7 +1,7 @@
 //! Getting a world into memory, and deciding what date it opens on.
 //!
 //! Three sources feed the same `WorldData`: a generated random world, a
-//! `.json` file, and a stack of installed `.ofm` packages merged last-wins.
+//! `.json` file, and a stack of installed `.ofm` packages.
 //! `game_clock_for_world` is where a world's own opinion about its date — a
 //! historical snapshot's `base_year` — is reconciled against the start year
 //! the player picked.
@@ -134,7 +134,7 @@ pub(super) fn load_world_data(
 pub(super) type AuthoredReputations = std::collections::HashMap<String, u32>;
 
 /// Load world data from a stack of installed `.ofm` packages (by id).
-/// Packages are merged in order with last-wins semantics for duplicate ids.
+/// Keep selection order here. `merge_world_packages` applies patches last.
 /// Also returns the package lockfile entries for saving alongside the game.
 pub(super) fn load_world_data_from_package_ids(
     packages_dir: &std::path::Path,
@@ -318,6 +318,40 @@ mod tests {
         std::fs::write(dir.join("base-fc.yaml"), team("base-fc", "Base FC")).unwrap();
         std::fs::write(dir.join("other-fc.yaml"), team("other-fc", "Other FC")).unwrap();
         dir
+    }
+
+    /// Given an already installed database without a license,
+    /// when the library lists it and a career starts, then both clubs still load.
+    #[test]
+    fn an_installed_database_remains_playable_after_install_checks_change() {
+        let source = base_database_dir("legacy-source");
+        let packages = temp_pkg_dir("legacy-installed");
+        std::fs::write(
+            source.join("world.yaml"),
+            "schema: world\nid: base\nname: Base\nversion: 1.0.0\nformatVersion: 1\n",
+        )
+        .unwrap();
+        let archive = packages.join("base.ofm");
+        ofm_core::generator::export_directory_to_ofm(&source, &archive).unwrap();
+        assert!(!ofm_core::generator::stack_check(&archive, &[])
+            .errors
+            .is_empty());
+        for logos in [false, true] {
+            let rows = crate::commands::world::list_installed_packages_in(&packages, logos);
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].id, "base");
+        }
+        let (world, _, _) = super::load_world_data_from_package_ids(
+            &packages,
+            &["base".to_string()],
+            None,
+            None,
+            &ofm_core::generator::DefinitionSources::embedded_only(),
+        )
+        .unwrap();
+        assert_eq!(world.teams.len(), 2);
+        std::fs::remove_dir_all(source).unwrap();
+        std::fs::remove_dir_all(packages).unwrap();
     }
 
     /// A patch directory signing a player for `club`.
@@ -520,5 +554,51 @@ mod tests {
             result.unwrap_err(),
             "be.error.createManager.invalidStartYear"
         );
+    }
+}
+
+#[cfg(test)]
+mod date_tests {
+    use super::{game_clock_for_world, StartupOptions};
+    use ofm_core::career::StartPhase;
+    use ofm_core::generator::{WorldDataKind, WorldDataMetadata};
+
+    /// Given a historical world, when its clock is built, then an instant is converted
+    /// to UTC and a bare or malformed date silently falls back to the opening phase.
+    #[test]
+    fn a_snapshot_needs_a_timestamp_to_override_the_opening_day() {
+        let options = StartupOptions {
+            start_year: 2032,
+            start_phase: StartPhase::SeasonStart,
+            history_depth_years: 0,
+        };
+        let opening = "2032-07-01T00:00:00Z";
+        for (text, expected) in [
+            ("2024-02-29T00:00:00Z", "2024-02-29T00:00:00Z"),
+            ("2024-02-29T00:00:00+00:00", "2024-02-29T00:00:00Z"),
+            ("2024-03-01T01:30:00+02:00", "2024-02-29T23:30:00Z"),
+            ("2026-02-29T00:00:00Z", opening),
+            ("2026-7-1", opening),
+            (" 2026-07-01 ", opening),
+            ("2024-02-29", opening),
+            ("2026-02-29", opening),
+            ("2026-13-01", opening),
+            ("0000-01-01", opening),
+            ("10000-01-01", opening),
+            ("-0001-01-01", opening),
+            ("", opening),
+        ] {
+            let metadata = WorldDataMetadata {
+                kind: WorldDataKind::HistoricalSnapshot,
+                snapshot_date: Some(text.into()),
+                ..Default::default()
+            };
+            let clock = game_clock_for_world(&options, &metadata).unwrap();
+            assert_eq!(
+                serde_json::to_value(clock).unwrap()["current_date"],
+                expected,
+                "{text:?}"
+            );
+        }
     }
 }

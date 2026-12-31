@@ -22,6 +22,7 @@ use super::authored_player::{
     authored_player_errors, invalid_date_of_birth_error, is_valid_date_of_birth,
 };
 use super::competition_def::UNKNOWN_TEAM as COMPETITION_UNKNOWN_TEAM;
+use super::unknown_fields::UnknownFields;
 use super::{CompetitionDefinition, NamesDefinition, TeamDef};
 
 // ---------------------------------------------------------------------------
@@ -29,7 +30,7 @@ use super::{CompetitionDefinition, NamesDefinition, TeamDef};
 // ---------------------------------------------------------------------------
 
 /// A confederation / region. Its `id` is the region id used throughout the game.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ConfederationDef {
     #[serde(default)]
@@ -38,7 +39,7 @@ pub struct ConfederationDef {
 }
 
 /// A country, tied to a confederation. `id` is the ISO/football code.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct CountryDef {
     #[serde(default)]
@@ -52,7 +53,7 @@ pub struct CountryDef {
 /// engine generates a realistic attribute spread) or as an explicit
 /// `attributes` block. `club` references a [`TeamDef`] id, `nationality` a
 /// country id.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerDef {
     #[serde(default)]
@@ -137,7 +138,7 @@ pub struct PlayerDef {
 }
 
 /// One spell in a player's authored career history.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerCareerEntryDef {
     /// The calendar year the season began in.
@@ -167,7 +168,7 @@ fn default_staff_role() -> StaffRole {
 }
 
 /// A coaching staff member defined in a world package.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct StaffDef {
     #[serde(default)]
@@ -198,7 +199,7 @@ pub struct StaffDef {
 }
 
 /// Package-level metadata (at most one per package).
-#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct WorldMetaDef {
     /// Stable slug used as the install key (e.g. `"premier-league-2026"`).
@@ -243,7 +244,7 @@ pub struct WorldMetaDef {
 
 /// Author-supplied shape for the auto-generated fallback league. Every field is
 /// optional and falls back to the built-in default when unset.
-#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct FallbackLeagueConfig {
     /// Display name. When set, it is used verbatim instead of the localized
@@ -319,6 +320,8 @@ pub struct WorldPackage {
     name_pool_files: std::collections::HashMap<String, String>,
     /// Each pool a later file of this package replaced.
     pub(super) repeated_name_pools: Vec<RepeatedNamePool>,
+    /// What the files carry that no definition has.
+    pub(super) unknown_fields: UnknownFields,
     /// Per-locale translation bundles supplied by the package, keyed by locale
     /// code (e.g. `"de"`, `"fr"`). Loaded from `translations.{locale}.json`
     /// files found anywhere in the package directory tree.
@@ -357,6 +360,12 @@ pub struct WorldPackage {
 }
 
 impl WorldPackage {
+    pub(super) fn is_patch(&self) -> bool {
+        self.meta
+            .as_ref()
+            .is_some_and(|meta| meta.package_type == "patch")
+    }
+
     /// The file the manifest came from, falling back to the conventional name.
     ///
     /// The fallback covers packages assembled in memory with no file behind
@@ -494,8 +503,13 @@ const POTENTIAL_BELOW_ATTRIBUTES: &str = "be.error.package.potentialBelowAttribu
 const POTENTIAL_BELOW_OVERALL: &str = "be.error.package.potentialBelowOverall";
 const POTENTIAL_BELOW_DEFAULT: &str = "be.error.package.potentialBelowDefaultAbility";
 
+pub use super::authored_player::MAX_AUTHORED_VALUE;
 /// Maximum team reputation. Reputation is a `u32`, so it cannot go below 0.
-const MAX_REPUTATION: u32 = 1000;
+pub const MAX_REPUTATION: u32 = 1000;
+pub const RATING_MIN: u8 = 1;
+pub const RATING_MAX: u8 = 99;
+pub const TEAM_COLOR_DIGITS: usize = 6;
+pub const TEAM_COLOR_HEX: &str = "0123456789abcdefABCDEF";
 
 /// A structured problem found while loading a package. `code` is an i18n key,
 /// `file` locates the offending file (empty for aggregate-level problems), and
@@ -550,9 +564,10 @@ fn parse_entity<T: serde::de::DeserializeOwned>(
     value: Value,
     file: &str,
     schema: &str,
+    unknown_fields: &mut UnknownFields,
     errors: &mut Vec<PackageError>,
 ) -> Option<T> {
-    match serde_yaml::from_value::<T>(value) {
+    match unknown_fields.parse::<T>(value, file, schema) {
         Ok(parsed) => Some(parsed),
         // `detail` is serde's own diagnostic (the field, the unexpected value, a location), shown
         // verbatim after the translated message: it names what the author has to fix.
@@ -608,43 +623,69 @@ fn classify_entity(
 ) {
     match schema {
         "confederation" => {
-            if let Some(def) = parse_entity::<ConfederationDef>(value, file, schema, errors) {
+            if let Some(def) = parse_entity::<ConfederationDef>(
+                value,
+                file,
+                schema,
+                &mut package.unknown_fields,
+                errors,
+            ) {
                 package.remember(schema, file);
                 package.confederations.push(def);
             }
         }
         "country" => {
-            if let Some(def) = parse_entity::<CountryDef>(value, file, schema, errors) {
+            if let Some(def) =
+                parse_entity::<CountryDef>(value, file, schema, &mut package.unknown_fields, errors)
+            {
                 package.remember(schema, file);
                 package.countries.push(def);
             }
         }
         "team" => {
-            if let Some(def) = parse_entity::<TeamDef>(value, file, schema, errors) {
+            if let Some(def) =
+                parse_entity::<TeamDef>(value, file, schema, &mut package.unknown_fields, errors)
+            {
                 package.remember(schema, file);
                 package.teams.push(def);
             }
         }
         "player" => {
-            if let Some(def) = parse_entity::<PlayerDef>(value, file, schema, errors) {
+            if let Some(def) =
+                parse_entity::<PlayerDef>(value, file, schema, &mut package.unknown_fields, errors)
+            {
                 package.remember(schema, file);
                 package.players.push(def);
             }
         }
         "staff" => {
-            if let Some(def) = parse_entity::<StaffDef>(value, file, schema, errors) {
+            if let Some(def) =
+                parse_entity::<StaffDef>(value, file, schema, &mut package.unknown_fields, errors)
+            {
                 package.remember(schema, file);
                 package.staff.push(def);
             }
         }
         "competition" => {
-            if let Some(def) = parse_entity::<CompetitionDefinition>(value, file, schema, errors) {
+            if let Some(def) = parse_entity::<CompetitionDefinition>(
+                value,
+                file,
+                schema,
+                &mut package.unknown_fields,
+                errors,
+            ) {
                 package.remember(schema, file);
                 package.competitions.push(def);
             }
         }
         "names" => {
-            if let Some(def) = parse_entity::<NamesDefinition>(value, file, schema, errors) {
+            if let Some(def) = parse_entity::<NamesDefinition>(
+                value,
+                file,
+                schema,
+                &mut package.unknown_fields,
+                errors,
+            ) {
                 add_name_pools(package, def, file);
             }
         }
@@ -656,7 +697,13 @@ fn classify_entity(
                     PackageError::new(DUPLICATE_WORLD, file)
                         .with("first", package.manifest_file.clone()),
                 );
-            } else if let Some(def) = parse_entity::<WorldMetaDef>(value, file, schema, errors) {
+            } else if let Some(def) = parse_entity::<WorldMetaDef>(
+                value,
+                file,
+                schema,
+                &mut package.unknown_fields,
+                errors,
+            ) {
                 package.meta = Some(def);
                 package.manifest_file = file.to_string();
             }
@@ -703,6 +750,8 @@ fn classify_file(
         if both_name_halves {
             // `map` no longer holds `items`: what is left is the file's own pools.
             entities.push(Value::Mapping(map));
+        } else {
+            package.unknown_fields.note_beside_items(&map, file);
         }
         entities
     } else if both_name_halves {
@@ -1235,7 +1284,7 @@ fn player_potential_errors(player: &PlayerDef, source: &str) -> Vec<PackageError
         return Vec::new();
     };
 
-    if !(1..=99).contains(&potential) {
+    if !(RATING_MIN..=RATING_MAX).contains(&potential) {
         return vec![
             PackageError::new(POTENTIAL_OUT_OF_RANGE, source)
                 .with("entity", &player.id)
@@ -1275,11 +1324,7 @@ pub fn validate_references(package: &WorldPackage) -> Vec<PackageError> {
     // database's clubs, and names them in career histories, without defining them. Alone it cannot
     // know them, so its club references are left to the merged stack, which is validated as a
     // whole (`merge_world_packages`), as its competition and region defaults are below (#1198).
-    let is_patch = package
-        .meta
-        .as_ref()
-        .map(|m| m.package_type == "patch")
-        .unwrap_or(false);
+    let is_patch = package.is_patch();
     let known_team = |id: &str| is_patch || team_ids.contains(id);
 
     for (index, country) in package.countries.iter().enumerate() {
@@ -1424,10 +1469,11 @@ pub fn validate_references(package: &WorldPackage) -> Vec<PackageError> {
     // Invalid entities cannot form a useful validation world.
     if errors.is_empty() {
         errors.extend(
-            validate_competition_references(package)
+            competition_findings(package)
+                .0
                 .into_iter()
                 // A patch's competitions name its base's clubs as its players do (`known_team`);
-                // the merged stack checks them. Every other competition rule still applies here.
+                // the merged stack checks them and any priorities that depend on them.
                 .filter(|error| !(is_patch && error.code == COMPETITION_UNKNOWN_TEAM)),
         );
     }
@@ -1446,9 +1492,7 @@ pub fn authored_reputations(package: &WorldPackage) -> std::collections::HashMap
         .iter()
         .enumerate()
         .map(|(index, team)| {
-            let [min, max] = team
-                .reputation_range
-                .unwrap_or(super::DEFAULT_TEAM_REPUTATION_RANGE);
+            let [min, max] = super::reputation_range_of(team);
             let id = if team.id.is_empty() {
                 super::anonymous_club_id(&authored_ids, index)
             } else {
@@ -1459,11 +1503,54 @@ pub fn authored_reputations(package: &WorldPackage) -> std::collections::HashMap
         .collect()
 }
 
+/// Preview unsaved definitions against the same field and ranking used at world creation.
+pub fn preview_participant_count(
+    id: &str,
+    package_type: &str,
+    teams: Vec<TeamDef>,
+    countries: Vec<CountryDef>,
+    confederations: Vec<ConfederationDef>,
+    competitions: Vec<CompetitionDefinition>,
+) -> Option<usize> {
+    let mut matching = competitions
+        .iter()
+        .filter(|competition| competition.id == id);
+    let draft = matching.next()?;
+    if matching.next().is_some() {
+        return None;
+    }
+    // Even a patch that defines clubs cannot rank or qualify the missing base's clubs.
+    if package_type == "patch" && draft.participants.selector.is_some() {
+        return None;
+    }
+    let package = WorldPackage {
+        teams,
+        countries,
+        confederations,
+        ..Default::default()
+    };
+    let field = super::competition_field_of_package(&package);
+    let authored = authored_reputations(&package);
+    let file = super::CompetitionDefinitionFile {
+        format_version: super::SUPPORTED_DEFINITION_FORMAT_VERSION,
+        competitions,
+    };
+    super::competition_def::resolve_definition_participants(
+        &file,
+        &field,
+        super::ReputationBasis::Authored(&authored),
+    )
+    .get(id)
+    .map(Vec::len)
+}
+
 /// Validate the package's constructed world with the same competition rules as
 /// the game loader. Preserve source locations when surfacing definition errors.
-pub(super) fn validate_competition_references(package: &WorldPackage) -> Vec<PackageError> {
+pub(super) fn competition_findings(
+    package: &WorldPackage,
+) -> (Vec<PackageError>, Vec<PackageError>) {
     if package.competitions.is_empty() {
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     }
 
     // Reuse the production resolver's input for country and regional membership. Clubs are ranked by their
@@ -1476,64 +1563,76 @@ pub(super) fn validate_competition_references(package: &WorldPackage) -> Vec<Pac
         competitions: package.competitions.clone(),
     };
 
-    super::validate_definitions_for_field(
+    let (errors, warnings) = super::competition_def::definition_findings(
         &file,
         &field,
         super::ReputationBasis::Authored(&authored),
+        package.is_patch(),
+    );
+    (
+        locate_findings(package, errors),
+        locate_findings(package, warnings),
     )
-    .into_iter()
-    .map(|error| {
-        let mut params = error.params;
-        // Located by occurrence, which is what `source_at` is keyed on and
-        // what every other error path in this file uses. An error the
-        // validator raises about the package as a whole carries no
-        // occurrence and stays unlocated, which is honest: it is not about
-        // one entity.
-        let file = error
-            .competition_index
-            .map(|index| package.source_at("competition", index))
-            .unwrap_or_default();
-        if !error.competition_id.is_empty() {
-            params.push(("competition".to_string(), error.competition_id));
-        }
-        (
-            error.competition_index,
-            PackageError {
-                code: error.code,
-                file,
-                params,
+}
+
+fn locate_findings(
+    package: &WorldPackage,
+    findings: Vec<super::DefinitionError>,
+) -> Vec<PackageError> {
+    findings
+        .into_iter()
+        .map(|error| {
+            let mut params = error.params;
+            // Located by occurrence, which is what `source_at` is keyed on and
+            // what every other error path in this file uses. An error the
+            // validator raises about the package as a whole carries no
+            // occurrence and stays unlocated, which is honest: it is not about
+            // one entity.
+            let file = error
+                .competition_index
+                .map(|index| package.source_at("competition", index))
+                .unwrap_or_default();
+            if !error.competition_id.is_empty() {
+                params.push(("competition".to_string(), error.competition_id));
+            }
+            (
+                error.competition_index,
+                PackageError {
+                    code: error.code,
+                    file,
+                    params,
+                },
+            )
+        })
+        // One competition can raise the same problem from more than one field —
+        // an unknown country reaches the validator once as `countryId` and again
+        // as the participant selector's `country`, and the author sees the
+        // identical line twice with nothing to tell them apart. Collapse exact
+        // duplicates; two competitions with the same bad country still report
+        // separately, because the `competition` param differs.
+        //
+        // Keyed on the occurrence, so one competition raising the same problem
+        // from two fields — an unknown country reaches the validator once as
+        // `countryId` and again as the participant selector's `country` —
+        // collapses to one line, while two competitions each raising it stay
+        // two. Keying on the id instead cannot separate those two cases: a
+        // blank or repeated id makes distinct competitions indistinguishable,
+        // and every scheme built on it either hides a broken competition or
+        // prints one problem twice.
+        //
+        // Kept on a seen-set rather than scanning the output for each error: a
+        // package is untrusted input, and one with many broken competitions
+        // would make a linear scan quadratic in the size of its own mistakes.
+        .fold(
+            (Vec::new(), HashSet::new()),
+            |(mut unique, mut seen), (index, error)| {
+                if seen.insert((index, error.code.clone(), error.params.clone())) {
+                    unique.push(error);
+                }
+                (unique, seen)
             },
         )
-    })
-    // One competition can raise the same problem from more than one field —
-    // an unknown country reaches the validator once as `countryId` and again
-    // as the participant selector's `country`, and the author sees the
-    // identical line twice with nothing to tell them apart. Collapse exact
-    // duplicates; two competitions with the same bad country still report
-    // separately, because the `competition` param differs.
-    //
-    // Keyed on the occurrence, so one competition raising the same problem
-    // from two fields — an unknown country reaches the validator once as
-    // `countryId` and again as the participant selector's `country` —
-    // collapses to one line, while two competitions each raising it stay
-    // two. Keying on the id instead cannot separate those two cases: a
-    // blank or repeated id makes distinct competitions indistinguishable,
-    // and every scheme built on it either hides a broken competition or
-    // prints one problem twice.
-    //
-    // Kept on a seen-set rather than scanning the output for each error: a
-    // package is untrusted input, and one with many broken competitions
-    // would make a linear scan quadratic in the size of its own mistakes.
-    .fold(
-        (Vec::new(), HashSet::new()),
-        |(mut unique, mut seen), (index, error)| {
-            if seen.insert((index, error.code.clone(), error.params.clone())) {
-                unique.push(error);
-            }
-            (unique, seen)
-        },
-    )
-    .0
+        .0
 }
 
 // ---------------------------------------------------------------------------
@@ -1579,15 +1678,9 @@ impl StackConflict {
 
 /// Inspect a slice of packages for cross-package id conflicts **before** merging.
 ///
-/// Rules:
-/// - Two `database` packages declaring the **same id with different content** →
-///   `Warning` (last-wins, but the user should know).
-/// - Two `database` packages declaring the **same id with identical content** →
-///   no conflict (safe dedup).
-/// - A `patch` package overriding any id from a `database` package →
-///   no conflict (intentional override).
-/// - Two `patch` packages clashing → `Warning`.
-/// - Packages with the same package-level `id` → `Error`.
+/// Duplicate package IDs are errors. For the kinds checked below, warn when
+/// a different definition competes with the current winner in the same group.
+/// A patch overriding a non-patch is intentional. See [`merge_world_packages`].
 pub fn validate_package_stack(packages: &[&WorldPackage]) -> Vec<StackConflict> {
     let mut conflicts = Vec::new();
 
@@ -1693,15 +1786,13 @@ pub fn validate_package_stack(packages: &[&WorldPackage]) -> Vec<StackConflict> 
 
 /// Merge multiple packages into one.
 ///
-/// **Precedence**: `database` packages are processed first (in stack order),
-/// then `patch` packages (in stack order), so patches always win over databases.
-/// Within the same tier, later entries win (last-in-stack wins). This makes
-/// `patch` packages unambiguously override `database` ones without surfacing a
-/// conflict warning.
+/// All packages except `patch` go first, including `assets`. Patches go last.
+/// Each group keeps selection order. A later record with the same kind and ID
+/// replaces the entire earlier record.
 ///
-/// **Meta merging**: `defaultActiveCompetitions` and `defaultActiveRegions` are
-/// unioned across all metas. `baseYear` takes the maximum value. `name` and
-/// other scalar fields come from the last non-empty value across all metas.
+/// Combine the default competitions and regions without duplicates. Keep the
+/// highest `baseYear` and `formatVersion` so a later package cannot hide a newer
+/// format. For text such as `name`, keep the last nonempty value.
 ///
 /// After merging, entity ids, references, and format are validated on the
 /// combined result. Manifest metadata errors are authoring issues; installed
@@ -1710,7 +1801,6 @@ pub fn validate_package_stack(packages: &[&WorldPackage]) -> Vec<StackConflict> 
 pub fn merge_world_packages(packages: Vec<WorldPackage>) -> (WorldPackage, Vec<PackageError>) {
     use std::collections::BTreeMap;
 
-    // Split into tiers: database (or unknown) first, patch second.
     let (databases, patches): (Vec<WorldPackage>, Vec<WorldPackage>) =
         packages.into_iter().partition(|p| {
             p.meta
@@ -1747,7 +1837,6 @@ pub fn merge_world_packages(packages: Vec<WorldPackage>) -> (WorldPackage, Vec<P
 
     for package in databases.into_iter().chain(patches) {
         if let Some(meta) = package.meta {
-            // Union the list fields; scalar fields take the last non-empty value.
             for id in &meta.default_active_competitions {
                 if !id.is_empty() && all_default_active_competitions_seen.insert(id.clone()) {
                     all_default_active_competitions.push(id.clone());
@@ -1795,9 +1884,7 @@ pub fn merge_world_packages(packages: Vec<WorldPackage>) -> (WorldPackage, Vec<P
             } else {
                 merged_meta_base = Some(meta);
             }
-            // Track the manifest alongside the metadata it carries, so an error
-            // about a merged stack names a file that exists. Last-wins, matching
-            // how the scalar fields above merge.
+            // Keep a real manifest path for errors about the combined world.
             if !package.manifest_file.is_empty() {
                 merged_manifest_file = package.manifest_file.clone();
             }
@@ -1839,6 +1926,7 @@ pub fn merge_world_packages(packages: Vec<WorldPackage>) -> (WorldPackage, Vec<P
         merged
             .repeated_name_pools
             .extend(package.repeated_name_pools);
+        merged.unknown_fields.absorb(package.unknown_fields);
         for (locale, bundle) in package.extra_translations {
             merged.extra_translations.insert(locale, bundle);
         }
@@ -7742,8 +7830,6 @@ colors:
         std::fs::remove_dir_all(&dir_pl).ok();
         std::fs::remove_dir_all(&dir_cl).ok();
     }
-
-    // --- Patch package override (future: should be silent last-wins) ---------
 
     #[test]
     fn patch_package_overrides_database_team_without_conflict_warning() {

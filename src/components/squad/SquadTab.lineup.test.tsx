@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { i18nReady } from "../../i18n";
 import type { GameStateData, PlayerData, TeamData } from "../../store/gameStore";
-import { createPlayer, createSeasonContext } from "../../test-utils/factories";
+import { createPlayer, createSeasonContext, defaultTeamTraining } from "../../test-utils/factories";
 import { resetTacticsLineupCache } from "../../hooks/useTacticsLineupProjection";
 import SquadTab from "./SquadTab";
 
@@ -14,6 +15,14 @@ import SquadTab from "./SquadTab";
 
 // The backend's answers, stood in for by the shared canned hooks, as in SquadTab.test.tsx.
 const familiarityPlayers = vi.hoisted(() => new Map<string, unknown>());
+
+beforeAll(async () => {
+  await i18nReady;
+});
+
+vi.mock("../../hooks/useMoraleBands", () => ({
+  useMoraleBands: () => ({ 80: { label_key: "tactics.moraleLevels.okay", tone: "fair" } }),
+}));
 
 vi.mock("../../hooks/useFamiliarity", async () => {
   const { cannedFamiliarityModule } = await import("../../test-utils/familiarity");
@@ -102,9 +111,7 @@ const makeGameState = (): GameStateData => {
     season_expenses: 0,
     formation: "4-4-2",
     play_style: "Balanced",
-    training_focus: "General",
-    training_intensity: "Balanced",
-    training_schedule: "Balanced",
+    ...defaultTeamTraining,
     founded_year: 1900,
     colors: { primary: "#00ff00", secondary: "#ffffff" },
     starting_xi_ids: NATURALS.map(([id]) => id),
@@ -159,6 +166,23 @@ describe("SquadTab lineup changes and the club's slots", () => {
     mockedInvoke.mockReset();
     // The lineup is cached per revision across renders: a test must not read an earlier test's answer.
     resetTacticsLineupCache();
+  });
+
+  /** Given the server grades 80 as Okay, when Squad opens, then it names the grade on the roster. */
+  it("presents morale from the supplied table", async () => {
+    const state = makeGameState();
+    mockedInvoke.mockImplementation(async (command: string) =>
+      command === "get_squad" ? state.players : undefined,
+    );
+    render(
+      <SquadTab
+        gameState={state}
+        managerId="mgr1"
+        onSelectPlayer={vi.fn()}
+        onGameUpdate={vi.fn()}
+      />,
+    );
+    expect((await screen.findAllByTitle(/80 · Okay/))[0]).toHaveClass("text-tone-fair");
   });
 
   /**

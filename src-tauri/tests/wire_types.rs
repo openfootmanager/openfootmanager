@@ -44,6 +44,8 @@ fn visit_wire_roots(visitor: &mut impl TypeVisitor) {
     visitor.visit::<ofm_core::tactics_lineup::TacticsLineup>();
     // `get_manager_standing` returns it; nothing in `Game` reaches it.
     visitor.visit::<ofm_core::manager_standing::ManagerStanding>();
+    // `get_board_expectation` returns it; nothing in `Game` reaches it.
+    visitor.visit::<ofm_core::board_view::BoardExpectationView>();
     // `get_managers_page` returns the first and takes the second; nothing in `Game` reaches them.
     visitor.visit::<ofm_core::slices::managers::ManagersPage>();
     visitor.visit::<ofm_core::slices::managers::ManagersStatus>();
@@ -57,14 +59,21 @@ fn visit_wire_roots(visitor: &mut impl TypeVisitor) {
     // `careers_played_on_there` and `delete_career_played_on_there` return these (#583, E2-2).
     visitor.visit::<openfootmanager_lib::CareersPlayedOnThere>();
     visitor.visit::<openfootmanager_lib::DeleteHereOutcome>();
+    // `clear_all_saves` includes the open career, failed names and unread count.
+    visitor.visit::<openfootmanager_lib::ClearSavesReport>();
     // `check_for_update` returns it (#583, slice D).
     visitor.visit::<openfootmanager_lib::UpdateOffer>();
-    // `get_live_player_status` returns it; nothing in `Game` reaches it.
+    // `crash_notice` returns it (#569).
+    visitor.visit::<openfootmanager_lib::CrashNotice>();
+    // `get_morale_bands` and `get_live_player_status` return display data outside `Game`.
+    visitor.visit::<ofm_core::morale::MoraleStatus>();
     visitor.visit::<ofm_core::live_player_status::LiveClubStatus>();
     // `channel_switch_plan` returns it (#583, slice E1).
     visitor.visit::<openfootmanager_lib::ChannelSwitchPlan>();
     // `switch_channel` returns it (#583, slice E1).
     visitor.visit::<openfootmanager_lib::SwitchOutcome>();
+    // `read_package_project` returns it, and the saves take its entities back: the package format.
+    visitor.visit::<openfootmanager_lib::PackageProjectData>();
 }
 
 /// `u64` would otherwise be `bigint`, but `JSON.parse` hands the screen a `number`.
@@ -88,6 +97,29 @@ impl TypeVisitor for Exporter<'_> {
     }
 }
 
+/// Given the package wire roots, when exported, then the editor receives
+/// runtime choices alongside the types erased at compilation.
+#[test]
+fn package_choices_are_exported_with_the_wire_types() {
+    let dir = scratch_dir();
+    export_wire_types(dir.path()).unwrap();
+    let choices = std::fs::read_to_string(dir.path().join("PackageRules.ts")).unwrap();
+    for value in [
+        "HighPress",
+        "Striker",
+        "LeagueTable",
+        "InternationalNation",
+        "Domestic",
+        "topByReputation",
+        "AssistantManager",
+        "GoalKeeping",
+        "assets",
+    ] {
+        assert!(choices.contains(&format!("\"{value}\"")), "{value}");
+    }
+    assert!(choices.contains("export const TEAM_COLOR = /^#[0123456789abcdefABCDEF]{6}$/;"));
+}
+
 fn export_wire_types(out_dir: &Path) -> Result<(), String> {
     let config = config(out_dir);
     let mut exporter = Exporter {
@@ -95,7 +127,58 @@ fn export_wire_types(out_dir: &Path) -> Result<(), String> {
         failure: None,
     };
     visit_wire_roots(&mut exporter);
-    exporter.failure.map_or(Ok(()), Err)
+    exporter.failure.map_or(Ok(()), Err)?;
+    export_package_rules(out_dir)
+}
+
+fn export_package_rules(dir: &Path) -> Result<(), String> {
+    use ofm_core::generator::package::{
+        MAX_AUTHORED_VALUE, MAX_REPUTATION, RATING_MAX, RATING_MIN, TEAM_COLOR_DIGITS,
+        TEAM_COLOR_HEX,
+    };
+    use ofm_core::generator::scaffold::PACKAGE_TYPES;
+    let mut output = String::from("// Generated from the package wire types.\n");
+    for (name, ty) in [
+        ("PLAY_STYLES", "PlayStyle"),
+        ("POSITIONS", "Position"),
+        ("COMPETITION_TYPES", "CompetitionType"),
+        ("COMPETITION_SCOPES", "CompetitionScope"),
+        ("COMPETITION_FORMATS", "CompetitionFormat"),
+        ("SELECTOR_KINDS", "SelectorKind"),
+        ("STAFF_ROLES", "StaffRole"),
+        ("COACHING_SPECIALIZATIONS", "CoachingSpecialization"),
+        ("KIT_PATTERNS", "KitPattern"),
+        ("FOOT_OPTIONS", "Footedness"),
+    ] {
+        // Read the serialized names, including any case conversions and renames.
+        let file =
+            std::fs::read_to_string(dir.join(format!("{ty}.ts"))).map_err(|e| e.to_string())?;
+        let union = file
+            .split_once(&format!("export type {ty} = "))
+            .and_then(|(_, body)| body.trim().strip_suffix(';'))
+            .ok_or_else(|| format!("Missing {ty} declaration"))?;
+        let values = union
+            .split('|')
+            .map(|v| serde_json::from_str::<String>(v.trim()))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| format!("{ty}: {e}"))?;
+        output.push_str(&format!("export const {name} = {values:?} as const;\n"));
+    }
+    output.push_str(&format!(
+        "export const PACKAGE_TYPES = {PACKAGE_TYPES:?} as const;\n"
+    ));
+    output.push_str(&format!(
+        "export const WIRE_MAX = {{ u8: {}, u32: {}, safe: {MAX_AUTHORED_VALUE} }} as const;\n\
+         export const RATING_MIN = {RATING_MIN};\nexport const RATING_MAX = {RATING_MAX};\n\
+         export const REPUTATION_MIN = {};\nexport const REPUTATION_MAX = {MAX_REPUTATION};\n",
+        u8::MAX,
+        u32::MAX,
+        u32::MIN
+    ));
+    output.push_str(&format!(
+        "export const TEAM_COLOR = /^#[{TEAM_COLOR_HEX}]{{{TEAM_COLOR_DIGITS}}}$/;\n"
+    ));
+    std::fs::write(dir.join("PackageRules.ts"), output).map_err(|e| e.to_string())
 }
 
 /// Walks the same graph `export_all` does, recording for each file the declarations that would be

@@ -1,3 +1,4 @@
+import type { ClearSavesReport } from "../store/generated/ClearSavesReport";
 import type {
   GameStateData,
   BoardObjective,
@@ -18,6 +19,10 @@ export function getActiveGame(): Promise<GameStateData> {
 
 export function getActiveSaveId(): Promise<string | null> {
   return invoke("get_active_save_id");
+}
+
+export function clearAllSaves(): Promise<ClearSavesReport> {
+  return invoke<ClearSavesReport>("clear_all_saves");
 }
 
 export function saveGame(): Promise<void> {

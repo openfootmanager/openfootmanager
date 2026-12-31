@@ -35,7 +35,7 @@
     "playerProfile.contractSheet.range"
   ],
   "de": [
-    "teamSelect.simulation",
+    "common.nationalityShort",
     "teamSelect.table.transfers",
     "settings.sidebarBehaviourOptions.normal",
     "settings.sidebarWidthOptions.standard",
@@ -81,7 +81,6 @@
     "dashboard.transfers",
     "dashboard.recapSectionTransfers",
     "dashboard.scouting",
-    "home.inForm",
     "teamSelect.formation",
     "teamSelect.scopes.Regional",
     "teamSelect.scopes.International",
@@ -153,11 +152,11 @@
     "playerProfile.overview.axes.agility"
   ],
   "fr": [
+    "common.nationalityShort",
     "worldEditor.home.colClubs",
     "worldEditor.home.colAction",
     "teamSelect.scope.regionMeta",
     "teamSelect.steps.club",
-    "teamSelect.simulation",
     "teamSelect.table.label",
     "teamSelect.table.club",
     "settings.sidebarBehaviourOptions.normal",
@@ -353,6 +352,8 @@
     "playerProfile.renewalRound",
     "match.max",
     "scouting.morale",
+    "substitutions.moraleColumn",
+    "substitutions.moraleValue",
     "training.groups.groupFocus",
     "worldEditor.playerClub",
     "worldEditor.sectionStaff",
@@ -433,7 +434,8 @@
     "playerProfile.overview.axes.vision",
     "playerProfile.overview.axes.composure",
     "playerProfile.overview.axes.reflexes",
-    "playerProfile.overview.axes.agility"
+    "playerProfile.overview.axes.agility",
+    "home.board.whyFactor"
   ],
   "pt-BR": [
     "settings.sidebarBehaviourOptions.normal",
@@ -484,7 +486,8 @@
     "playerProfile.overview.axes.vision",
     "playerProfile.overview.axes.composure",
     "playerProfile.overview.axes.reflexes",
-    "playerProfile.overview.axes.agility"
+    "playerProfile.overview.axes.agility",
+    "home.board.whyFactor"
   ],
   "pt": [
     "settings.sidebarBehaviourOptions.normal",
@@ -533,7 +536,8 @@
     "playerProfile.overview.axes.vision",
     "playerProfile.overview.axes.composure",
     "playerProfile.overview.axes.reflexes",
-    "playerProfile.overview.axes.agility"
+    "playerProfile.overview.axes.agility",
+    "home.board.whyFactor"
   ],
   "ru": ["dashboard.recapTransferLine"],
   "zh-CN": ["be.news.roundup.resultLine", "be.news.preseasonDigest.resultLine"],

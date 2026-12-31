@@ -1,22 +1,22 @@
-import { useEffect, useState } from "react";
+import { KIT_PATTERNS, TEAM_COLOR, WIRE_MAX } from "../../../store/generated/PackageRules";
+import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useIdSuggestion } from "./useIdSuggestion";
 import { ArrowLeft, CheckCircle, ImagePlus, X } from "lucide-react";
 import { LabeledInput, LabeledSelect, labelClass } from "./primitives";
 import { useAssetPicker } from "./useAssetPicker";
 import { CountryCombobox } from "../../ui/CountryCombobox";
 import { Spinner } from "../../ui/Spinner";
 import JerseyIcon from "../../ui/JerseyIcon";
-import { PLAY_STYLES, makeRange, normalizePlayStyle, parseRangeBound, toSlug } from "./helpers";
+import { PLAY_STYLES, makeRange, normalizePlayStyle, parseRangeBound } from "./helpers";
 import {
   REPUTATION_MAX,
   deriveTransferBudget,
   formatCompactAmount,
   reputationBandKey,
 } from "./teamRanges.helpers";
-import type { KitPattern, TeamDef } from "./types";
+import type { TeamDef } from "./types";
 import { TeamPreviewCard } from "./TeamPreviewCard";
-
-const KIT_PATTERNS: KitPattern[] = ["Solid", "Stripes", "Hoops", "HalfAndHalf", "Diagonal"];
 
 interface TeamFormProps {
   editingTeam: TeamDef;
@@ -47,7 +47,10 @@ export function TeamForm({
   onAssetError,
 }: TeamFormProps) {
   const { t, i18n } = useTranslation();
-  const [idAutoMode, setIdAutoMode] = useState(editingTeamIndex === null && !editingTeam.id);
+  const colorId = useId();
+  const suggestion = useIdSuggestion(editingTeamIndex === null, editingTeam, (id) =>
+    updateField("id", id),
+  );
   const {
     dataUrl: logoDataUrl,
     pick: pickLogo,
@@ -99,11 +102,6 @@ export function TeamForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingTeamIndex]);
 
-  function handleNameChange(v: string) {
-    updateField("name", v);
-    if (idAutoMode) updateField("id", toSlug(v));
-  }
-
   return (
     <div className="flex gap-6 items-start">
       <div className="flex-1 min-w-0 flex flex-col gap-4">
@@ -124,17 +122,15 @@ export function TeamForm({
           <LabeledInput
             label={t("worldEditor.teamId")}
             value={editingTeam.id}
-            onChange={(v) => {
-              setIdAutoMode(false);
-              updateField("id", v);
-            }}
+            onChange={suggestion.edit}
             placeholder="man-utd"
             help={t("worldEditor.help.teamId")}
           />
+          {suggestion.error}
           <LabeledInput
             label={t("worldEditor.teamName")}
             value={editingTeam.name}
-            onChange={handleNameChange}
+            onChange={(v) => updateField("name", v)}
           />
           <LabeledInput
             label={t("worldEditor.teamShortName")}
@@ -190,7 +186,7 @@ export function TeamForm({
             onChange={(v) => {
               if (!v) return updateField("foundedYear", null);
               const year = Number(v);
-              if (Number.isInteger(year) && year >= 0 && year <= 0xffffffff) {
+              if (Number.isInteger(year) && year >= 0 && year <= WIRE_MAX.u32) {
                 updateField("foundedYear", year);
               }
             }}
@@ -223,14 +219,19 @@ export function TeamForm({
 
           <div className="flex gap-3">
             <div className="flex flex-col gap-1 flex-1">
-              <label className="text-[10px] font-heading font-bold uppercase tracking-[0.18em] text-gray-500 dark:text-gray-400">
+              <label
+                id={`${colorId}-Primary`}
+                htmlFor={`${colorId}-Primary-value`}
+                className="text-[10px] font-heading font-bold uppercase tracking-[0.18em] text-gray-500 dark:text-gray-400"
+              >
                 {t("worldEditor.teamPrimaryColor")}
               </label>
               <div className="flex items-center gap-2">
                 <input
                   type="color"
+                  aria-labelledby={`${colorId}-Primary`}
                   value={
-                    /^#[0-9a-fA-F]{6}$/.test(editingTeam.colors.primary)
+                    TEAM_COLOR.test(editingTeam.colors.primary)
                       ? editingTeam.colors.primary
                       : "#000000"
                   }
@@ -241,6 +242,7 @@ export function TeamForm({
                 />
                 <input
                   type="text"
+                  id={`${colorId}-Primary-value`}
                   value={editingTeam.colors.primary}
                   onChange={(e) =>
                     updateField("colors", { ...editingTeam.colors, primary: e.target.value })
@@ -251,14 +253,19 @@ export function TeamForm({
               </div>
             </div>
             <div className="flex flex-col gap-1 flex-1">
-              <label className="text-[10px] font-heading font-bold uppercase tracking-[0.18em] text-gray-500 dark:text-gray-400">
+              <label
+                id={`${colorId}-Secondary`}
+                htmlFor={`${colorId}-Secondary-value`}
+                className="text-[10px] font-heading font-bold uppercase tracking-[0.18em] text-gray-500 dark:text-gray-400"
+              >
                 {t("worldEditor.teamSecondaryColor")}
               </label>
               <div className="flex items-center gap-2">
                 <input
                   type="color"
+                  aria-labelledby={`${colorId}-Secondary`}
                   value={
-                    /^#[0-9a-fA-F]{6}$/.test(editingTeam.colors.secondary)
+                    TEAM_COLOR.test(editingTeam.colors.secondary)
                       ? editingTeam.colors.secondary
                       : "#ffffff"
                   }
@@ -269,6 +276,7 @@ export function TeamForm({
                 />
                 <input
                   type="text"
+                  id={`${colorId}-Secondary-value`}
                   value={editingTeam.colors.secondary}
                   onChange={(e) =>
                     updateField("colors", { ...editingTeam.colors, secondary: e.target.value })
@@ -384,14 +392,8 @@ export function TeamForm({
         <button
           type="button"
           onClick={onSave}
-          disabled={
-            isBusy ||
-            !editingTeam.id ||
-            !editingTeam.name ||
-            !editingTeam.city ||
-            !editingTeam.country
-          }
-          className="w-full py-3 bg-gradient-to-r from-primary-500 to-primary-600 hover:from-primary-600 hover:to-primary-700 text-white rounded-xl font-heading font-bold uppercase tracking-wide transition-all disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+          disabled={isBusy || !editingTeam.id}
+          className="w-full py-3 bg-primary-700 hover:bg-primary-800 text-on-brand rounded-xl font-heading font-bold uppercase tracking-wide transition-all disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
         >
           {isBusy ? (
             <Spinner decorative className="w-4 h-4 border-2 border-current" />

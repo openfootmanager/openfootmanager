@@ -11,6 +11,8 @@
     "noSaves": "Tidak ada permainan tersimpan.",
     "loadingSaves": "Memuat simpanan...",
     "deleteConfirm": "Hapus <strong>{{name}}</strong>?",
+    "deleteKeptToo": "Salinannya dari sebelum pembaruan juga dihapus ({{size}}).",
+    "deleteKeptTooUnknown": "Jika ada salinannya dari sebelum pembaruan, salinan itu juga dihapus.",
     "delete": "Hapus",
     "cancel": "Batal",
     "manager": "Manajer: {{name}}",
@@ -19,6 +21,8 @@
     "importedDescription": "Database dunia yang diimpor",
     "importedPackageDescription": "Paket dunia yang diimpor",
     "loadGameFailed": "Tidak dapat memuat simpanan: {{error}}",
+    "loadSavesFailed": "Tidak dapat menampilkan daftar simpanan: {{error}}",
+    "unreadSaves": "File simpanan ini tidak dapat dibaca saat ini, jadi file ini tidak ada di daftar ini. Tidak ada yang diubah. Tutup program lain yang sedang memakainya, atau kosongkan ruang disk, lalu buka daftar ini lagi. File: {{files}}",
     "invalidWorldDb": "File database dunia tidak valid: {{error}}",
     "failedStartGame": "Gagal memulai permainan: {{error}}",
     "openDiscord": "Buka komunitas Discord",
@@ -160,7 +164,13 @@
       "financeCrisis": "Keuangan kritis — saldo {{balance}}, sisa {{weeks}} minggu",
       "financeRunway": "Sisa kas tinggal {{count}} minggu",
       "wagePressure": "Beban gaji mencapai {{percent}}% dari anggaran",
-      "lineupUnavailable": "Susunan pemain tidak dapat diperiksa — coba lagi sebentar lagi"
+      "lineupUnavailable": "Susunan pemain tidak dapat diperiksa — coba lagi sebentar lagi",
+      "boardWarningResults": "Manajemen telah memperingatkanmu. Yang mereka khawatirkan sekarang: hasil pertandinganmu",
+      "boardFinalWarningResults": "Peringatan terakhir dari manajemen. Yang mereka khawatirkan sekarang: hasil pertandinganmu",
+      "boardWarningFinances": "Manajemen telah memperingatkanmu. Yang mereka khawatirkan sekarang: keuangan klub",
+      "boardFinalWarningFinances": "Peringatan terakhir dari manajemen. Yang mereka khawatirkan sekarang: keuangan klub",
+      "boardWarningBoth": "Manajemen telah memperingatkanmu. Yang mereka khawatirkan sekarang: hasil pertandinganmu dan keuangan klub",
+      "boardFinalWarningBoth": "Peringatan terakhir dari manajemen. Yang mereka khawatirkan sekarang: hasil pertandinganmu dan keuangan klub"
     },
     "unemployedBanner": "Kamu sedang tanpa klub. Tawaran pekerjaan akan tiba di kotak masuk.",
     "digestAdvancing": "Melanjutkan...",
@@ -248,9 +258,6 @@
     "viewAll": "Lihat Semua",
     "noMessages": "Tidak ada pesan terbaru.",
     "unreadMessages": "{{count}} pesan belum dibaca",
-    "playerMomentum": "Momentum Pemain",
-    "inForm": "Dalam Performa",
-    "lowMorale": "Moral Rendah",
     "winningStreak": "Kemenangan beruntun!",
     "losingStreak": "Kekalahan beruntun",
     "unbeatenRun": "Tak terkalahkan",
@@ -268,7 +275,48 @@
     "inProgress": "Berlangsung",
     "objectivesMet": "{{done}}/{{total}} target tercapai — Kepuasan Manajemen: {{pct}}%",
     "unavailablePlayers": "Pemain Tidak Tersedia",
-    "daysUnavailable": "{{count}} hari tersisa"
+    "daysUnavailable": "{{count}} hari tersisa",
+    "board": {
+      "targetPlace": "Target: peringkat {{place}} atau lebih baik, atau {{points}} poin",
+      "targetPoints": "Target: {{points}} poin",
+      "targetSinceTakeover": "Target: {{points}} poin dari {{games}} laga yang tersisa saat kamu mengambil alih",
+      "targetUnavailable": "Target terkini tidak bisa ditampilkan saat ini.",
+      "progress": "Kini {{place}} dari {{clubs}} · {{points}} poin dari {{played}} laga · sisa {{remaining}}",
+      "progressNoPlace": "{{points}} poin dari {{played}} laga · sisa {{remaining}}",
+      "notStarted": "Laga pertama yang dihitung untuk target ini belum dimainkan.",
+      "nothingJudged": "Belum ada laga yang dinilai.",
+      "onCourse": "Sesuai jalur",
+      "offCourse": "Di bawah target",
+      "pace": "{{earned}} poin dari {{judged}} laga yang dinilai. Sesuai jalur mulai {{line}} poin; manajemen mengharapkan {{expected}}.",
+      "why": "Mengapa manajemen mengharapkan ini",
+      "whyRank": "Skuad peringkat {{rank}} dari {{clubs}} menurut OVR klub: senilai {{points}} poin",
+      "whyLastSeason": "Performa musim lalu: {{points}} poin",
+      "whyFactor": "{{factor}}: {{points}} poin",
+      "factor": {
+        "recent_finishes": "Peringkat terakhir",
+        "honours": "Gelar",
+        "resources": "Sumber daya",
+        "staff": "Staf pelatih",
+        "reputation": "Gengsi klub"
+      },
+      "blames": {
+        "results": "Manajemen menyalahkan hasil pertandinganmu.",
+        "finances": "Manajemen menyalahkan keuangan klub.",
+        "both": "Manajemen menyalahkan hasil pertandinganmu dan keuangan klub."
+      },
+      "wageBudgetKept": "Anggaran gaji terjaga",
+      "wageBudgetOverspent": "Anggaran gaji terlampaui",
+      "whySeasonLimit": "Dibatasi pada yang bisa diberikan laga: {{points}} poin",
+      "whyMargin": "Kelonggaran dari manajemen: {{points}} poin",
+      "satisfaction": "Kepuasan Manajemen: {{pct}}%",
+      "winsMilestone": "Diharapkan, tidak dinilai: {{target}} kemenangan liga",
+      "winsSoFar": "{{won}} dari {{target}} sejauh ini",
+      "cards": {
+        "league": "Target liga",
+        "wages": "Anggaran gaji",
+        "wins": "Kemenangan liga"
+      }
+    }
   },
   "season": {
     "preseasonStatus": "Status Pramusim",
@@ -312,23 +360,23 @@
       "done": "selesai"
     },
     "back": "Kembali ke pembuatan dunia",
-    "simulation": "Simulasi",
+    "simulation": "Diikuti",
     "manageNone": "Kelola",
     "scope": {
-      "title": "Apa yang disimulasikan dunia",
-      "subtitle": "Pilih wilayah dan kompetisi yang disimulasikan penuh oleh game. Semakin banyak, semakin lama setiap harinya.",
+      "title": "Yang kamu ikuti",
+      "subtitle": "Pilih wilayah dan kompetisi yang kamu ikuti. Semua pertandingan di dunia tetap dimainkan; kamu melihat jadwal, klasemen, dan berita dari yang kamu ikuti.",
       "sectionStart": "1 · Tempat kamu mulai",
-      "sectionRegions": "2 · Wilayah yang disimulasikan",
+      "sectionRegions": "2 · Wilayah yang kamu ikuti",
       "sectionCompetitions": "3 · Kompetisi",
       "regionMeta": "{{countries}} · {{clubs}} klub",
-      "simulate": "Simulasikan {{name}}",
+      "simulate": "Ikuti {{name}}",
       "needs": "Butuh {{regions}}",
       "add": "Tambah {{regions}}",
       "groupCount": "{{on}} dari {{total}}",
-      "groupSimulated": "{{on}} dari {{total}} disimulasikan",
+      "groupSimulated": "{{on}} dari {{total}} diikuti",
       "needOne": "Aktifkan setidaknya satu kompetisi.",
-      "summary": "{{regions}} wilayah · {{competitions}} kompetisi disimulasikan",
-      "clubs": "{{clubs}} klub di wilayah yang disimulasikan",
+      "summary": "Wilayah: {{regions}} · Kompetisi yang diikuti: {{competitions}}",
+      "clubs": "{{clubs}} klub di wilayah yang kamu ikuti",
       "apply": "Terapkan"
     },
     "rail": {
@@ -386,7 +434,6 @@
     "competitions": "Kompetisi",
     "keyPlayers": "Pemain Kunci",
     "activeCompetitions": "Kompetisi Aktif",
-    "clubCompetitionsAlwaysSimulated": "Kompetisi klub kamu selalu disimulasikan, meskipun wilayah atau turnamen lain dimatikan.",
     "selectClubPrompt": "Pilih klub untuk memeriksa skuad dan kompetisinya.",
     "playersCount": "{{count}} pemain",
     "regionLabels": {
@@ -508,6 +555,7 @@
     "unemployed": "Saat ini belum memiliki klub.",
     "freeAgent": "Agen Bebas",
     "unknown": "Tidak Diketahui",
+    "unknownClub": "Klub tidak dikenal",
     "present": "Hadir",
     "season": "Musim {{n}}",
     "matchday": "Pekan {{n}}",
@@ -689,7 +737,9 @@
     "lastPage": "Halaman terakhir",
     "sortBy": "Urutkan berdasarkan",
     "sortAscending": "Naik",
-    "lineupLoading": "Skuad masih dimuat, jadi perubahan susunan pemain belum tersedia."
+    "lineupLoading": "Skuad masih dimuat, jadi perubahan susunan pemain belum tersedia.",
+    "nationalityShort": "WN",
+    "ageShort": "Umur"
   },
   "teamSelection": {
     "title": "Pilih Klub",
@@ -975,7 +1025,6 @@
     "naturalFit": "Posisi alami",
     "adaptedFit": "Bisa bermain di sana",
     "moraleLevels": {
-      "superb": "Luar Biasa",
       "veryGood": "Sangat Baik",
       "good": "Baik",
       "okay": "Cukup",
@@ -1007,11 +1056,12 @@
     "todayIs": "Hari ini <strong>{{day}}</strong> — {{type}}.",
     "aTrainingDay": "hari latihan",
     "aRestDay": "hari istirahat",
-    "currentlyTraining": "Saat ini berlatih: <strong>{{attrs}}</strong> pada intensitas <strong>{{intensity}}</strong>.",
+    "currentlyTraining": "Rencana tim: <strong>{{attrs}}</strong> dengan intensitas <strong>{{intensity}}</strong>.",
     "goalkeepersLabel": "Kiper",
-    "recoveryNote": "Pemain akan fokus pada istirahat dan pemulihan kondisi di semua hari.",
+    "recoveryNote": "Latihan pemulihan memperbaiki kondisi tanpa menguras tenaga.",
     "effectiveFocus": "Fokus",
-    "trainingAppliedNote": "Latihan diterapkan pada hari latihan terjadwal saat kamu melanjutkan waktu. Hari istirahat memberikan pemulihan penuh.",
+    "reserveSessions": "Pada intensitas Sedang atau Tinggi, pemain di luar perkiraan Starting XI dengan kondisi di atas 85% bisa berlatih dengan intensitas Tinggi, bahkan sehari sebelum pertandingan. Mereka berkembang lebih cepat, tetapi lebih lelah. Pada intensitas Rendah, semua berlatih ringan.",
+    "trainingAppliedNote": "Saat kamu memajukan waktu, tim mengikuti jadwal kecuali pada hari pertandingan. Hari istirahat membantu pemain memulihkan kondisi.",
     "criticalCondition": "{{count}} pemain dalam kondisi kritis (<25%)",
     "exhaustedPlayers": "{{count}} pemain kelelahan (<40%)",
     "staffAlert": "Peringatan Staf",
@@ -1053,7 +1103,7 @@
       },
       "Recovery": {
         "label": "Pemulihan",
-        "desc": "Hari istirahat — pemulihan maksimal"
+        "desc": "Pulihkan kondisi tanpa meningkatkan atribut"
       }
     },
     "intensities": {
@@ -1365,6 +1415,7 @@
   "hallOfFameWorld": {
     "title": "Hall of Fame",
     "subtitle": "Legenda pensiun dan juara masa lalu",
+    "ranking": "Peringkat",
     "legends": "Legenda Pensiun",
     "pastChampions": "Juara Masa Lalu",
     "worldCupChampions": "Juara Piala Dunia",
@@ -1612,11 +1663,16 @@
     "filterAgeMax": "Usia maks.",
     "filterOvrMin": "OVR min.",
     "filterOvrMax": "OVR maks.",
+    "filterValueMin": "Nilai min.",
+    "filterValueMax": "Nilai maks.",
+    "hiddenByGame": "Disembunyikan karena permainan menentukan angka yang difilter: {{count}}",
+    "decidedByGame": "Ditentukan permainan",
     "allTeams": "Semua Tim",
     "nPlayersFound": "{{count}} pemain ditemukan",
     "noMatch": "Tidak ada pemain yang cocok dengan filter.",
     "showingFirst": "Menampilkan {{shown}} pemain pertama dari {{total}}. Sempurnakan pencarian untuk melihat lebih banyak.",
-    "showingRange": "{{from}}–{{to}} dari {{total}}"
+    "showingRange": "{{from}}–{{to}} dari {{total}}",
+    "filters": "Filter"
   },
   "teams": {
     "searchPlaceholder": "Cari klub…",
@@ -2048,6 +2104,8 @@
     "teamStyle": "Gaya Tim"
   },
   "simLab": {
+    "batchSeed": "Nilai awal rangkaian simulasi",
+    "invalidSeed": "Masukkan bilangan bulat dari 0 hingga 18446744073709551615 atau kosongkan kolom ini.",
     "simulatingGames": "Simulasi pertandingan: {{games}}"
   },
   "settings": {
@@ -2104,9 +2162,18 @@
     "export": "Ekspor",
     "exportedTo": "Diekspor ke: {{path}}",
     "clearSaves": "Hapus Semua Simpanan",
-    "clearSavesDesc": "Hapus permanen semua permainan tersimpan",
+    "clearSavesDesc": "Hapus permanen semua permainan tersimpan, beserta salinannya dari sebelum pembaruan",
+    "clearSavesDuringCareerDesc": "Hapus permanen semua permainan tersimpan beserta salinannya dari sebelum pembaruan, kecuali karier yang sedang dibuka",
     "clear": "Hapus",
     "savesCleared": "Simpanan dihapus!",
+    "clearFailedNames": "Gagal menghapus {{names}}.",
+    "clearedListOutdated": "Semua simpanan sudah dihapus. Simpanan itu mungkin masih muncul di {{loadGame}} sampai kamu menghapus semua simpanan lagi.",
+    "deletedStillListed": "Simpanan yang dihapus mungkin masih muncul di {{loadGame}} sampai kamu menghapus semua simpanan lagi.",
+    "unreadFilesLeft": {
+      "one": "{{files}} file simpanan belum bisa dibaca dan masih ada di folder penyimpanan. Buka {{loadGame}} untuk mencoba lagi.",
+      "few": "{{files}} file simpanan belum bisa dibaca dan masih ada di folder penyimpanan. Buka {{loadGame}} untuk mencoba lagi.",
+      "other": "{{files}} file simpanan belum bisa dibaca dan masih ada di folder penyimpanan. Buka {{loadGame}} untuk mencoba lagi."
+    },
     "about": "Tentang",
     "matchModes": {
       "live": "Ke Lapangan",
@@ -3014,11 +3081,18 @@
       "seasonNotComplete": "Musim belum selesai",
       "managedTeamNotFound": "Tim yang dikelola tidak ditemukan",
       "unknownFacilityType": "Jenis fasilitas tidak dikenal",
+      "unknownTrainingFocus": "Fokus latihan tidak dikenal",
+      "unknownTrainingIntensity": "Intensitas latihan tidak dikenal",
+      "unknownTrainingSchedule": "Jadwal latihan tidak dikenal",
+      "unknownMatchMode": "Mode pertandingan tidak dikenal",
+      "unknownTacticsValue": "Pengaturan taktik tidak dikenal",
+      "competitionNotFound": "Kompetisi tidak ditemukan",
       "liveMatch": {
-        "inProgress": "Pertandingan sedang berlangsung. Selesaikan sebelum menyimpan, memajukan waktu, atau memulai pertandingan lain.",
+        "inProgress": "Selesaikan pertandingan terlebih dahulu.",
         "noLeague": "Tidak ada data liga yang tersedia untuk pertandingan ini.",
         "fixtureNotFound": "Jadwal yang dipilih tidak dapat ditemukan.",
         "fixtureNotScheduled": "Pertandingan ini tidak lagi dijadwalkan dan tidak dapat dimainkan.",
+        "fixtureNotToday": "Pertandingan ini tidak dijadwalkan untuk hari ini.",
         "emptySquad": "Salah satu tim tidak memiliki pemain yang tersedia, sehingga pertandingan tidak dapat dimainkan.",
         "maxSubstitutionsReached": "Pergantian pemain maksimum tercapai",
         "preMatchSwapTooLate": "Pergantian pra-pertandingan hanya diizinkan sebelum kick-off",
@@ -3026,16 +3100,20 @@
         "noSubstitutionsForShootout": "Tidak ada pergantian pemain setelah babak tambahan selesai: adu penalti diambil oleh pemain yang ada di lapangan saat peluit akhir.",
         "shootoutOrderNotNow": "Urutan penendang hanya bisa diatur setelah babak tambahan, sebelum tendangan pertama.",
         "shootoutOrderNotYourSide": "Kamu hanya bisa mengatur urutan penendang timmu sendiri.",
+        "notYourMatch": "Klubmu bertanding di laga lain hari ini.",
         "notYourSide": "Kamu hanya bisa memberi instruksi kepada timmu sendiri.",
         "shootoutOrderNotEligible": "Urutan penendang harus memuat setiap pemainmu yang berhak menendang tepat satu kali.",
         "playerNotOnPitch": "Pemain tidak berada di lapangan",
         "playerAlreadySubstitutedOff": "Pemain sudah diganti",
         "playerNotOnBench": "Pemain tidak berada di bangku cadangan",
         "playerNotInStartingXi": "Pemain tidak berada di Starting XI",
-        "pressConferenceAlreadyHeld": "Kamu sudah menggelar konferensi pers hari ini",
+        "pressConferenceAlreadyHeld": "Kamu sudah menggelar konferensi pers tentang pertandingan ini",
+        "unknownPressAnswer": "Jawaban konferensi pers tidak dikenal",
+        "pressQuestionAnsweredTwice": "Setiap pertanyaan konferensi pers hanya bisa dijawab sekali",
         "noCompletedMatch": "Tidak ada pertandingan selesai yang ditemukan untuk tim kamu"
       },
       "teamTalk": {
+        "unknownTone": "Nada arahan tim tidak dikenal",
         "notAtABreak": "Arahan tim hanya bisa diberikan saat turun minum atau setelah pertandingan.",
         "alreadyGiven": "Kamu sudah memberikan arahan tim untuk momen ini."
       },
@@ -3125,6 +3203,7 @@
         "tooFewParticipants": "Setidaknya dua peserta diperlukan.",
         "unknownTeam": "Tim \"{{team}}\" tidak dikenal.",
         "duplicateTeam": "Tim \"{{team}}\" tercantum lebih dari sekali.",
+        "overlappingFeeders": "Klub “{{team}}” terdaftar di “{{first}}” dan “{{second}}”. Liga yang mengirim klub ke divisi yang sama harus memiliki daftar klub yang persis sama atau tidak memiliki satu pun klub yang sama.",
         "selectorMissingCountry": "Pemilih ini membutuhkan negara.",
         "selectorCountTooSmall": "Pemilih ini membutuhkan jumlah minimal 2.",
         "selectorMissingRegion": "Pemilih ini membutuhkan wilayah.",
@@ -3142,6 +3221,13 @@
         "corrupted": "Berkas penyimpanan ini rusak dan tidak dapat dimuat.",
         "incompatibleVersion": "Penyimpanan ini dibuat oleh versi permainan yang lebih baru (penyimpanan v{{saveVersion}}; build ini mendukung hingga v{{supported}}). Perbarui permainan untuk memuatnya.",
         "incompatibleLayout": "Data penyimpanan ini tidak cocok dengan versi yang dinyatakannya, sehingga tidak dapat dimuat dengan aman. Berkas tidak diubah.",
+        "diskFull": "Ruang disk tidak cukup untuk memperbarui penyimpanan ini ke versi permainan ini. Penyimpanan tidak diubah. Kosongkan sebagian ruang lalu muat lagi.",
+        "diskFullCopyKept": "Ruang disk tidak cukup untuk memperbarui penyimpanan ini ke versi permainan ini. Penyimpanan tidak diubah, dan salinannya disimpan. Kosongkan sebagian ruang lalu muat lagi.",
+        "upgradeFailedCopyKept": "Penyimpanan ini tidak dapat diperbarui ke versi permainan ini. Penyimpanan tidak diubah, dan salinannya disimpan. Kamu dapat terus memainkannya di versi yang membuatnya.",
+        "notLoadedAfterUpgrade": "Penyimpanan ini tidak dapat dimuat saat diperbarui ke versi permainan ini. Salinannya dari sebelum pembaruan disimpan. Jika disk hampir penuh, kosongkan sebagian ruang lalu muat lagi.",
+        "noRoomForCopy": "Ruang disk tidak cukup untuk menyimpan salinan penyimpanan ini sebelum memperbaruinya ke versi permainan ini, jadi penyimpanan tidak diperbarui dan tidak diubah. Kosongkan sekitar {{megabytes}} MB lalu muat lagi.",
+        "copyNotKept": "Salinan penyimpanan ini tidak dapat dibuat sebelum memperbaruinya ke versi permainan ini, jadi penyimpanan tidak diperbarui dan tidak diubah. Pastikan permainan dapat menulis ke folder penyimpanannya dan disk berfungsi, lalu muat lagi.",
+        "inUse": "Jendela atau program lain sedang memakai penyimpanan ini, jadi penyimpanan tidak diperbarui ke versi permainan ini. Tutup yang lain lalu muat lagi.",
         "missingData": "Penyimpanan ini kekurangan data yang diperlukan dan tidak dapat dimuat.",
         "invalidWorld": "Data dunia atau mod dari penyimpanan ini tidak valid dan tidak dapat dimuat.",
         "unknown": "Penyimpanan ini tidak dapat dimuat karena kesalahan yang tidak terduga."
@@ -3171,7 +3257,7 @@
         "unreadable": "Berkas ini bukan simpanan yang bisa dibaca game.",
         "developmentBuild": "Struktur simpanan ini tidak cocok dengan versi mana pun yang dikenal versi ini, jadi mungkin berasal dari versi pengembangan atau rusak. Simpanan ini tidak bisa disalin dengan aman, jadi dibiarkan di tempatnya.",
         "legacyFormat": "Simpanan ini memakai format pra-rilis lama yang tidak bisa dibaca versi ini, jadi tidak bisa disalin. Simpanan ini dibiarkan di tempatnya.",
-        "busy": "Jendela lain dari versi ini sedang menyalin karier ini. Biarkan selesai di sana.",
+        "busy": "Jendela lain sedang menggunakan simpanan ini. Coba lagi sebentar lagi.",
         "answerNotRecorded": "Jawabanmu tidak dapat disimpan. Coba lagi."
       },
       "finance": {
@@ -3386,6 +3472,10 @@
         "bodyWarning": "Manajemen tetap khawatir dengan keuangan klub. Kepercayaan terhadap kepemimpinan kamu turun {{penalty}} poin pekan ini.\n\nKamu perlu memperbaiki posisi gaji dan prospek kas jangka pendek sebelum kesabaran mereka menipis.",
         "bodyCritical": "Manajemen telah meninjau kondisi keuangan klub yang memburuk dan kepercayaan terhadap kepemimpinan kamu turun {{penalty}} poin pekan ini.\n\nCadangan kas dan komitmen gaji kini berada dalam kondisi kritis. Tindakan korektif segera sangat diharapkan."
       },
+      "wageBudgetTrimmed": {
+        "subject": "Tinjauan Manajemen — Anggaran Gaji Direvisi",
+        "body": "Pendapatan klub selama setahun terakhir hanya mendukung anggaran gaji sebesar {{incomeSupports}} per pekan. Manajemen merevisi anggaran gaji klub dari {{previousWageBudget}} menjadi {{wageBudget}} per pekan, dan akan menurunkannya paling banyak sepersepuluh setiap musim sampai anggaran gaji sesuai dengan pendapatan klub."
+      },
       "financeLevers": {
         "subject": "Opsi pemulihan terbuka untuk klub",
         "body": "Uang sedang seret, dan itu membuka opsi pemulihan. Opsi yang terbuka untuk klub saat ini tercantum di bawah; masing-masing membawa Anda ke tab Keuangan.",
@@ -3410,7 +3500,12 @@
           "champion": "Selamat! {{team}} menjadi juara liga! Prestasi yang luar biasa.\n\nManajemen sangat senang dengan performa kamu. Kamu finis dengan {{points}} poin.\n\nKami menantikan pembelaan gelar di musim depan.",
           "topFour": "Musim yang solid bagi {{team}}. Kamu finis di peringkat {{position}} dengan {{points}} poin.\n\nManajemen puas dengan kampanye ini. Mari dorong untuk gelar di musim depan.",
           "midTable": "{{team}} mengakhiri musim di peringkat {{position}} dengan {{points}} poin.\n\nFinis di papan tengah. Manajemen mengharapkan perbaikan musim depan. Kita perlu lebih kompetitif.",
-          "lowerHalf": "Musim yang mengecewakan bagi {{team}}. Finis di peringkat {{position}} dengan hanya {{points}} poin berada di bawah ekspektasi.\n\nManajemen khawatir. Perbaikan signifikan akan dibutuhkan musim depan, atau posisi kamu dapat ditinjau ulang."
+          "lowerHalf": "Musim yang mengecewakan bagi {{team}}. Finis di peringkat {{position}} dengan hanya {{points}} poin berada di bawah ekspektasi.\n\nManajemen khawatir. Perbaikan signifikan akan dibutuhkan musim depan, atau posisi kamu dapat ditinjau ulang.",
+          "met": "{{team}} mengakhiri musim di peringkat {{position}} dengan {{points}} poin.\n\nKamu telah memenuhi target yang ditetapkan manajemen untuk musim ini. Manajemen puas dengan kerja kamu dan menantikan musim depan.",
+          "metSinceTakeover": "{{team}} mengakhiri musim di peringkat {{position}} dengan {{points}} poin.\n\nSejak kamu mengambil alih, kamu telah meraih poin yang diminta manajemen. Manajemen puas dan menantikan musim depan.",
+          "nearMiss": "{{team}} mengakhiri musim di peringkat {{position}} dengan {{points}} poin.\n\nItu sedikit di bawah target manajemen. Manajemen tidak akan mempermasalahkannya, tetapi mengharapkan target tercapai musim depan.",
+          "missed": "Musim yang mengecewakan bagi {{team}}. Finis di peringkat {{position}} dengan {{points}} poin berada di bawah target yang ditetapkan manajemen.\n\nManajemen khawatir. Perbaikan signifikan dibutuhkan musim depan, atau posisi kamu bisa ditinjau ulang.",
+          "missedSinceTakeover": "{{team}} mengakhiri musim di peringkat {{position}} dengan {{points}} poin.\n\nSejak kamu mengambil alih, tim belum meraih poin yang diminta manajemen. Manajemen khawatir dan mengharapkan perbaikan signifikan musim depan."
         }
       },
       "promotion": {
@@ -3610,7 +3705,7 @@
       },
       "moodReport": {
         "subject": "Laporan Ruang Ganti — Mood: {{mood}}",
-        "body": "Berikut laporan ruang ganti mingguan kamu:\n\n• Mood keseluruhan: {{mood}} (moral rata-rata: {{avgMorale}})\n• Pemain dalam semangat tinggi (80+): {{highCount}}\n• Pemain dengan moral rendah (<40): {{lowCount}}\n• Total skuad: {{total}}"
+        "body": "Berikut laporan ruang ganti mingguan kamu:\n\n• Mood keseluruhan: {{mood}} (moral rata-rata: {{avgMorale}})\n• Pemain dalam semangat tinggi: {{highCount}}\n• Pemain dengan moral rendah: {{lowCount}}\n• Total skuad: {{total}}"
       },
       "boardConfidence": {
         "subject": "Rapat Manajemen — Hasil Dipertanyakan",
@@ -3810,11 +3905,15 @@
       },
       "boardWarning": {
         "subject": "Kekhawatiran Manajemen — Tinjauan Performa",
-        "body": "Manajemen semakin khawatir dengan hasil terkini di {{team}}. Posisi kamu akan ditinjau secara serius jika tidak ada perbaikan dalam waktu dekat."
+        "body": "Manajemen semakin khawatir dengan hasil terkini di {{team}}. Posisi kamu akan ditinjau secara serius jika tidak ada perbaikan dalam waktu dekat.",
+        "bodyFinances": "Manajemen semakin khawatir dengan kondisi keuangan {{team}}. Posisi kamu akan ditinjau secara serius jika keuangan klub tidak membaik dalam waktu dekat.",
+        "bodyBoth": "Manajemen semakin khawatir dengan hasil-hasil terakhir {{team}} dan dengan kondisi keuangan klub. Posisi kamu akan ditinjau secara serius jika tidak ada perbaikan dalam waktu dekat."
       },
       "boardFinalWarning": {
         "subject": "Peringatan Terakhir — Perbaikan Segera Diperlukan",
-        "body": "Ini adalah peringatan terakhir kamu. Manajemen di {{team}} sudah kehilangan kesabaran dengan rangkaian hasil saat ini. Kecuali ada perbaikan yang segera dan signifikan, kami tidak punya pilihan selain mempertimbangkan posisi kamu."
+        "body": "Ini adalah peringatan terakhir kamu. Manajemen di {{team}} sudah kehilangan kesabaran dengan rangkaian hasil saat ini. Kecuali ada perbaikan yang segera dan signifikan, kami tidak punya pilihan selain mempertimbangkan posisi kamu.",
+        "bodyFinances": "Ini adalah peringatan terakhir kamu. Manajemen {{team}} telah kehilangan kesabaran dengan kondisi keuangan klub. Kecuali ada perbaikan segera dan signifikan, kami tidak punya pilihan selain mempertimbangkan posisi kamu.",
+        "bodyBoth": "Ini adalah peringatan terakhir kamu. Manajemen {{team}} telah kehilangan kesabaran dengan rangkaian hasil saat ini maupun kondisi keuangan klub. Kecuali ada perbaikan segera dan signifikan, kami tidak punya pilihan selain mempertimbangkan posisi kamu."
       },
       "boardFired": {
         "subject": "Pemberitahuan Pemecatan — {{team}}",
@@ -4096,10 +4195,19 @@
     "warning": {
       "package": {
         "countryWithoutRegion": "Paket ini mendefinisikan negara \"{{name}}\" ({{code}}) di luar daftar negara permainan dan tidak menempatkannya di konfederasi mana pun, sehingga klubnya dikelompokkan di Eropa. Berikan konfederasi untuknya.",
+        "blockedReturn": "Klub “{{team}}” bermain di “{{competition}}” dan “{{target}}”. Jika klub ini harus kembali dari “{{target}}”, tidak ada klub yang akan naik atau turun di antara liga-liga ini pada musim itu.",
+        "sharedClub": "Klub “{{team}}” bermain di “{{other}}” dan “{{competition}}”. Kedua liga ini menawarkan tempat di divisi yang berbeda. Jika lolos lewat kedua liga, klub akan mengambil tempat di divisi yang lebih tinggi dan tetap terdaftar di liga lainnya.",
+        "blankTeamField": "Kolom \"{{field}}\" untuk klub \"{{id}}\" kosong.",
+        "nonStandardTeamColor": "Gunakan format #RRGGBB pada \"{{field}}\" klub \"{{id}}\" agar pemilih warna dapat menampilkan warnanya.",
+        "ratingOutsideRange": "Nilai \"{{field}}\" untuk \"{{id}}\" berada di luar rentang yang disarankan, yaitu {{min}}–{{max}}.",
+        "ratingGroupOutsideRange": "Nilai \"{{field}}\" pada {{entities}} entri berada di luar rentang yang disarankan, yaitu {{min}}–{{max}}.",
         "freeAgentFieldIgnored": "Pemain \"{{id}}\" tidak punya klub, sehingga menjadi pemain bebas tanpa kontrak: \"{{field}}\" diabaikan. Berikan klub untuknya agar dipakai, atau hapus kolom itu.",
         "repeatedNamePool": "Kumpulan nama untuk {{country}} sudah diberikan di {{first}}; kumpulan di berkas ini menggantikannya. Simpan salah satu saja, atau berikan ke negara yang berbeda.",
         "patchClubRefsUnverified": "Patch ini menyebut klub yang tidak didefinisikannya. Sendirian, patch tidak bisa membedakan klub basis datanya dari kesalahan, jadi klub itu tidak diperiksa di sini. Game memeriksanya saat patch ditumpuk di atas basisnya.",
-        "namePoolIncomplete": "Kumpulan nama untuk {{country}} punya nama depan tetapi tanpa nama keluarga, atau sebaliknya, sehingga tidak dipakai: pemain dari {{country}} mendapat nama bawaan game. Isi keduanya."
+        "namePoolIncomplete": "Kumpulan nama untuk {{country}} punya nama depan tetapi tanpa nama keluarga, atau sebaliknya, sehingga tidak dipakai: pemain dari {{country}} mendapat nama bawaan game. Isi keduanya.",
+        "fieldOutsideItems": "Game mengabaikan kolom \"{{field}}\" di luar \"items\". Jika kolom ini milik suatu entri, pindahkan ke dalam entri tersebut.",
+        "unknownField": "Game tidak mengenal kolom \"{{field}}\", sehingga kolom itu diabaikan. Perbaiki namanya atau hapus kolom itu. Jumlah entri yang terpengaruh: {{entities}}.",
+        "unknownFieldSuggestion": "Game tidak mengenal kolom \"{{field}}\", sehingga kolom itu diabaikan. Apakah maksud Anda \"{{suggestion}}\"? Jumlah entri yang terpengaruh: {{entities}}."
       }
     }
   },
@@ -4327,16 +4435,6 @@
       "competition": "Kompetisi baru"
     },
     "estimatedRating": "perk.",
-    "positionGroupFilter": {
-      "Goalkeeper": "Semua penjaga gawang",
-      "Defender": "Semua bek",
-      "Midfielder": "Semua gelandang",
-      "Forward": "Semua penyerang"
-    },
-    "filterByPosition": "Saring menurut posisi",
-    "allPositions": "Semua posisi",
-    "positionFilterByGroup": "Menurut lini",
-    "positionFilterBySpecific": "Posisi tertentu",
     "showingEntries": "Menampilkan {{shown}} dari {{total}}",
     "title": "Editor Dunia",
     "home": {
@@ -4596,6 +4694,7 @@
     "worldNamePlaceholder": "mis. Premier League 2026",
     "worldId": "ID Dunia",
     "worldIdHint": "Diturunkan dari nama — digunakan sebagai nama folder",
+    "idSuggestionFailed": "ID tidak dapat dibuat dari nama ini.",
     "worldAuthor": "Pembuat",
     "worldDesc": "Deskripsi",
     "createWorld": "Buat Dunia",
@@ -4661,7 +4760,8 @@
     },
     "repReadoutSingle": "{{min}}–{{max}} dari {{scaleMax}} · {{band}}",
     "repReadoutSpan": "{{min}}–{{max}} dari {{scaleMax}} · {{minBand}} sampai {{maxBand}}",
-    "budgetReadout": "{{min}}–{{max}} per bulan · anggaran transfer {{transferMin}}–{{transferMax}}"
+    "budgetReadout": "{{min}}–{{max}} per bulan · anggaran transfer {{transferMin}}–{{transferMax}}",
+    "broadPositionOnly": "Tanpa posisi spesifik"
   },
   "packageBuild": {
     "title": "Bangun Dunia Kamu",
@@ -4689,6 +4789,8 @@
     "describeTitle": "Laporkan bug",
     "describeIntro": "Ceritakan apa yang salah. Log dan detail gim kamu ikut secara otomatis. Kamu akan melihat daftar lengkapnya sebelum apa pun disimpan.",
     "previewTitle": "Yang akan dikirim",
+    "previewFailed": "Sebagian pratinjau ini tidak bisa dibaca, jadi belum lengkap. Coba lagi.",
+    "previewReading": "Membaca apa yang akan dikirim…",
     "previewIntro": "Semua yang ada di bawah, dan tidak ada yang lain. Tidak ada yang meninggalkan komputer ini sampai kamu memilih tempat menyimpannya.",
     "doneTitle": "Laporan tersimpan",
     "doneIntro": "Formulir bug sudah terbuka di peramban dengan jawabanmu terisi.",
@@ -4712,6 +4814,10 @@
     "itemSetup": "Perangkatmu",
     "itemLogs": "Berkas log terbarumu",
     "itemLogsDesc": "Folder pribadi dan nama penggunamu dihapus sebelum disimpan, begitu juga nama komputermu bila sistem melaporkannya.",
+    "detailScreen": "Layar",
+    "detailLogFolder": "Folder log",
+    "detailUnreadableRecords": "Catatan simpanan yang tidak terbaca (hanya lokasinya)",
+    "sizeLabel": "Ukuran",
     "itemCrash": "Crash dari sesi terakhirmu",
     "itemCrashDesc": "Disertakan karena ada yang macet pada sesi terakhirmu.",
     "optionalHeading": "Tambahkan kalau mau — mati secara bawaan",
@@ -4749,7 +4855,8 @@
     "title": "Game tertutup secara tiba-tiba",
     "body": "Sesi terakhirmu berakhir dengan crash. Melaporkannya membantu kami memperbaikinya — kamu akan melihat semua yang akan dikirim sebelum apa pun keluar dari komputermu.",
     "report": "Laporkan",
-    "notNow": "Nanti saja"
+    "notNow": "Nanti saja",
+    "prefill": "Game tertutup secara tak terduga pada {{date}} (versi {{version}}). Kesalahannya: {{message}}"
   },
   "stableSaveCopy": {
     "title": "Bawa kariermu dari versi stabil?",

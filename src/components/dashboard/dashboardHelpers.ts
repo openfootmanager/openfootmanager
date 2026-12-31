@@ -3,8 +3,7 @@ import { knownPlayers } from "../../lib/playerKnowledge";
 import type { FixtureData, GamePlayerData, GameStateData, TeamData } from "../../store/gameStore";
 import { formatVal } from "../../lib/helpers";
 import { competitionDisplayName } from "../../lib/competitionName";
-import { getAllFixturesAcrossCompetitions } from "../../lib/fixtures";
-import { getActiveCompetitions } from "../../lib/helpers";
+import { getAllCompetitions, getClubFixtures } from "../../lib/fixtures";
 import type { TeamFinanceSnapshotData } from "../../services/financeService";
 import { type LineupPositions, startingXiIdsOf } from "../squad/SquadTab.helpers";
 import { isMessageVisible } from "../../utils/newsVisibility";
@@ -12,7 +11,10 @@ import { isMessageVisible } from "../../utils/newsVisibility";
 export interface DashboardAlert {
   id: string;
   text: string;
-  tab: string;
+  /** The tab it opens; null when there is nothing to open, and the alert is only a notice. */
+  tab: string | null;
+  /** The id of the part of that tab the alert is about, when it is not the tab as a whole. */
+  sectionId?: string;
   severity: "warn" | "info";
 }
 
@@ -32,18 +34,12 @@ type DashboardFinanceVerdict = Pick<
 >;
 
 export function getTodayMatchFixture(gameState: GameStateData): FixtureData | null {
-  const fixtures = getAllFixturesAcrossCompetitions(gameState);
   const today = gameState.clock.current_date.split("T")[0];
 
   return (
-    fixtures.find((fixture) => {
-      return (
-        fixture.date === today &&
-        fixture.status === "Scheduled" &&
-        (fixture.home_team_id === gameState.manager.team_id ||
-          fixture.away_team_id === gameState.manager.team_id)
-      );
-    }) ?? null
+    getClubFixtures(gameState).find(
+      (fixture) => fixture.date === today && fixture.status === "Scheduled",
+    ) ?? null
   );
 }
 
@@ -67,7 +63,7 @@ export function clubCompetitionLabel(
     return null;
   }
 
-  const competition = getActiveCompetitions(gameState).find(
+  const competition = getAllCompetitions(gameState).find(
     (candidate) => candidate.id === standing.competition_id,
   );
 

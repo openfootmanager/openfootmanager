@@ -48,6 +48,12 @@ import {
   getTodayMatchFixture,
   getUnreadMessagesCount,
 } from "../components/dashboard/dashboardHelpers";
+import { boardWarningAlert } from "../components/dashboard/boardWarningAlert";
+import { useSeasonTransition } from "../components/dashboard/useSeasonTransition";
+import { useWarningToAnnounce } from "../components/dashboard/useWarningToAnnounce";
+import { hasBoardCard } from "../components/home/boardCardId";
+import { useBoardExpectation } from "../components/home/useBoardExpectation";
+import { useManagerStanding } from "../components/manager/useManagerStanding";
 import { useAdvanceTime } from "../hooks/useAdvanceTime";
 import { Cpu, Eye, Gamepad2 } from "lucide-react";
 import { formatDate, formatDateFull, getFixtureCompetitionName } from "../lib/helpers";
@@ -151,6 +157,14 @@ export default function Dashboard({
   // The roster's sort and filters have this one owner, and a different career starts them afresh.
   const squadList = useSquadListState(gameState?.career_token ?? 0);
   const squadFitness = useSquadFitness(gameState);
+  // Asked once here for the alert and for the tab that shows them, so the two never disagree.
+  const standingAnswer = useManagerStanding(gameState);
+  const expectationAnswer = useBoardExpectation(gameState);
+  const managerStanding = standingAnswer.value;
+  const boardExpectation = expectationAnswer.value;
+  const warningToAnnounce = useWarningToAnnounce(gameState, managerStanding?.warning ?? null);
+  const { transition: seasonTransition, changeTransition: changeSeasonTransition } =
+    useSeasonTransition(gameState?.career_token ?? 0);
   const [financeVerdict, setFinanceVerdict] = useState<{
     teamId: string;
     snapshot: TeamFinanceSnapshotData;
@@ -531,15 +545,25 @@ export default function Dashboard({
   const myCompetitionName = clubCompetitionLabel(gameState, clubStanding.standing, t);
   const currentFinanceVerdict =
     financeVerdict?.teamId === gameState.manager.team_id ? financeVerdict.snapshot : null;
-  const dashboardAlerts = getDashboardAlerts(
-    gameState,
-    hasMatchToday,
-    t,
-    currentFinanceVerdict,
-    squadFitness,
-    clubLineup,
-    clubLineupAnswer.failed,
-  );
+  // The board's warning leads: it is the one that can cost the manager the job.
+  const homeShowsBoardCard =
+    gameState.manager.team_id !== null &&
+    !seasonComplete &&
+    seasonTransition === null &&
+    hasBoardCard(boardExpectation, gameState.board_objectives ?? []);
+  const boardAlert = boardWarningAlert(managerStanding, homeShowsBoardCard, t);
+  const dashboardAlerts = [
+    ...(boardAlert ? [boardAlert] : []),
+    ...getDashboardAlerts(
+      gameState,
+      hasMatchToday,
+      t,
+      currentFinanceVerdict,
+      squadFitness,
+      clubLineup,
+      clubLineupAnswer.failed,
+    ),
+  ];
   const hasProfileHistory = hasDashboardProfileHistory(profileNavigation);
   const activeTabLabel = TAB_TRANSLATION_KEYS[profileNavigation.activeTab]
     ? t(TAB_TRANSLATION_KEYS[profileNavigation.activeTab])
@@ -551,6 +575,10 @@ export default function Dashboard({
     activeTab: profileNavigation.activeTab,
     gameState,
     seasonComplete,
+    seasonTransition,
+    managerStanding,
+    boardExpectation,
+    boardSettled: standingAnswer.settled && expectationAnswer.settled,
     visitedOnboardingTabs,
     squadListSortState: squadList.sort,
     squadListFilters: squadList.filters,
@@ -562,6 +590,7 @@ export default function Dashboard({
       onNavigate: handleNavigate,
       onSquadListSortChange: squadList.setSort,
       onSquadListFiltersChange: squadList.setFilters,
+      onSeasonTransitionChange: changeSeasonTransition,
     },
   });
 
@@ -633,6 +662,12 @@ export default function Dashboard({
             {resolveBackendError(saveError)}
           </p>
         ) : null}
+        {/* Always here and apart from the alert, whose words also change with the board's concern:
+            this says a warning only as it arrives or worsens, wherever the player's focus is. */}
+        <p role="status" className="sr-only">
+          {warningToAnnounce === "warned" && t("manager.boardWarned")}
+          {warningToAnnounce === "final_warning" && t("manager.boardFinalWarning")}
+        </p>
         <DashboardHeader
           title={headerTitle}
           currentDate={currentDate}

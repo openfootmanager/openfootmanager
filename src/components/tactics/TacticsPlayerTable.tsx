@@ -17,13 +17,14 @@ import {
   translatePositionLabel,
 } from "../squad/SquadTab.helpers";
 import {
+  MoraleValue,
+  MoraleBar,
   ConditionMeter,
   DataTable,
   type DataTableColumn,
   InjuryBadge,
   PlayerAvatar,
   PositionBadges,
-  ProgressBar,
   RatingChip,
   Select,
 } from "../ui";
@@ -281,12 +282,12 @@ function tableColumns(
       header: t("common.morale"),
       numeric: true,
       cell: (row) => (
-        <span className="inline-flex w-16 items-center gap-2">
-          <span className="w-6 tabular-nums">{row.player.morale}</span>
-          <span className="flex-1">
-            <ProgressBar value={row.player.morale} variant="muted" size="sm" />
-          </span>
-        </span>
+        <div className="inline-flex w-16 items-center gap-2">
+          <MoraleValue value={row.player.morale} hasVisibleLabel />
+          <div className="flex-1">
+            <MoraleBar value={row.player.morale} />
+          </div>
+        </div>
       ),
     },
     {

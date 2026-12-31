@@ -281,9 +281,9 @@ export default function InboxMessageDetailPane({
           ) : null}
 
           {effectFeedback ? (
-            <div className="mt-4 p-3 bg-primary-50 dark:bg-primary-500/10 border border-primary-200 dark:border-primary-500/30 rounded-xl flex items-center gap-2 animate-pulse">
-              <CheckCircle2 className="w-4 h-4 text-primary-500 shrink-0" />
-              <span className="text-sm font-medium text-primary-700 dark:text-primary-300">
+            <div className="mt-4 p-3 bg-primary-50 dark:bg-primary-500/10 border border-primary-200 dark:border-primary-500/30 rounded-xl flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-primary-500 shrink-0 animate-pulse" />
+              <span className="text-sm font-medium text-fg">
                 {t("inbox.effectOutcomeLabel")}: {effectFeedback}
               </span>
             </div>
@@ -325,9 +325,9 @@ export default function InboxMessageDetailPane({
                           onClick={() =>
                             handleOptionClick(selectedMessage.id, action.id, option.id)
                           }
-                          className="w-full text-left p-4 rounded-xl border border-gray-200 dark:border-navy-600 hover:border-primary-400 dark:hover:border-primary-500 hover:bg-primary-50/50 dark:hover:bg-primary-500/5 transition-all group disabled:opacity-50 disabled:cursor-not-allowed"
+                          className="w-full text-left p-4 rounded-xl border border-gray-200 dark:border-navy-600 hover:border-primary-400 dark:hover:border-primary-500 hover:bg-primary-50/50 dark:hover:bg-primary-500/5 transition-all group disabled:bg-sunken disabled:cursor-wait"
                         >
-                          <p className="text-sm font-heading font-bold text-gray-800 dark:text-gray-200 group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors">
+                          <p className="text-sm font-heading font-bold text-gray-800 dark:text-gray-200 group-hover:text-selected group-disabled:text-fg-muted transition-colors">
                             {option.label}
                           </p>
                           <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">

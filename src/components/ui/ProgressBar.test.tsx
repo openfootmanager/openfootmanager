@@ -52,6 +52,17 @@ describe("ProgressBar", () => {
     expect(bar.className).toContain("bg-primary-500");
   });
 
+  /**
+   * Given a player who asks the system for less motion
+   * When a bar is drawn
+   * Then its fill carries the class that turns the animation off for them.
+   */
+  it("does not animate its fill when the player asks for less motion", () => {
+    render(<ProgressBar value={50} label="Condition" />);
+    const track = screen.getByRole("progressbar", { name: "Condition" });
+    expect(track.firstElementChild).toHaveClass("motion-reduce:transition-none");
+  });
+
   it("applies sm height by default", () => {
     const { container } = render(<ProgressBar value={50} />);
     const bar = container.querySelector("[style]") as HTMLElement;
@@ -87,6 +98,22 @@ describe("ProgressBar", () => {
     expect(fill?.className).toContain("bg-tone-bad-solid");
     expect(fill?.className).not.toContain("bg-positive-solid");
   });
+
+  /**
+   * Given a condition bar with a backend tone
+   * When the bar is drawn on a panel
+   * Then the solid fill sits on an outlined chrome track.
+   */
+  it.each(["good", "fair", "low", "bad"] as const)(
+    "sets the %s condition fill apart from its track",
+    (tone) => {
+      render(<ProgressBar value={30} tone={tone} label="Condition" />);
+      const track = screen.getByRole("progressbar", { name: "Condition" });
+      expect(track).toHaveClass("bg-chrome", "ring-1", "ring-line-strong");
+      expect(track).not.toHaveClass("bg-line");
+      expect(track.firstElementChild).toHaveClass(`bg-tone-${tone}-solid`);
+    },
+  );
 
   /**
    * Given a caller that names the bar

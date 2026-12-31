@@ -1,9 +1,11 @@
 mod match_report;
+pub mod press_conference;
 pub use match_report::{
     MatchReportFacts, ReportCompetition, ReportScorer, ReportSide, match_report_article,
 };
 
 use crate::season_awards::SeasonAwards;
+use domain::league::League;
 use domain::news::*;
 use rand::{Rng, RngExt};
 use serde::Serialize;
@@ -277,9 +279,8 @@ pub fn standings_update_article(
     )
 }
 
-/// The division a season preview is of. Its stored name is the fallback; a generated division
-/// also has the name key, country and edition that let the frontend name it in the player's
-/// language ("Erste Division" for a German player), as a match report names its competition.
+/// The division a preview or awards article covers. The stored name is the fallback.
+/// A generated division also carries the details needed to name it in the player's language.
 pub struct PreviewDivision<'a> {
     pub name: &'a str,
     /// The translation key of a generated division's name; a hand-made division has none.
@@ -291,6 +292,25 @@ pub struct PreviewDivision<'a> {
     /// `"opening"` or `"closing"` for a split-season division (Apertura / Clausura); `None` for an
     /// annual one.
     pub phase: Option<&'a str>,
+}
+
+impl PreviewDivision<'_> {
+    fn write_params(&self, params: &mut HashMap<String, String>) {
+        params.insert("competition".to_string(), self.name.to_string());
+        if let Some(name_key) = self.name_key {
+            params.insert("competitionKey".to_string(), name_key.to_string());
+            params.insert("competitionSeason".to_string(), self.season.to_string());
+            if let Some(tier) = self.tier {
+                params.insert("competitionTier".to_string(), tier.to_string());
+            }
+            if let Some(phase) = self.phase {
+                params.insert("competitionPhase".to_string(), phase.to_string());
+            }
+        }
+        if let Some(country_id) = self.country_id {
+            params.insert("competitionCountry".to_string(), country_id.to_string());
+        }
+    }
 }
 
 /// A club in the race a preview describes, with its Club OVR at full strength (`club_rating`);
@@ -349,21 +369,8 @@ pub fn season_preview_article(
         ("favourite", favourite),
         ("darkHorse", dark_horse),
         ("teamList", &team_names.join(", ")),
-        ("competition", division.name),
     ]);
-    if let Some(name_key) = division.name_key {
-        article_params.insert("competitionKey".to_string(), name_key.to_string());
-        article_params.insert("competitionSeason".to_string(), division.season.to_string());
-        if let Some(tier) = division.tier {
-            article_params.insert("competitionTier".to_string(), tier.to_string());
-        }
-        if let Some(phase) = division.phase {
-            article_params.insert("competitionPhase".to_string(), phase.to_string());
-        }
-    }
-    if let Some(country_id) = division.country_id {
-        article_params.insert("competitionCountry".to_string(), country_id.to_string());
-    }
+    division.write_params(&mut article_params);
 
     NewsArticle::new(
         "season_preview".to_string(),
@@ -501,7 +508,7 @@ fn award_team_param(team_name: &str) -> String {
 /// nothing to celebrate, so no article.
 pub fn season_awards_article(
     awards: &SeasonAwards,
-    season: u32,
+    league: &League,
     date: &str,
 ) -> Option<NewsArticle> {
     let golden_boot = awards.golden_boot.first();
@@ -511,7 +518,10 @@ pub fn season_awards_article(
         return None;
     }
 
+    let season = league.season;
     let mut i18n_params = HashMap::new();
+    PreviewDivision::from(league).write_params(&mut i18n_params);
+    i18n_params.insert("competitionId".to_string(), league.id.clone());
     i18n_params.insert("season".to_string(), season.to_string());
     if let Some(gb) = golden_boot {
         i18n_params.insert("goldenBootWinner".to_string(), gb.player_name.clone());
@@ -914,6 +924,7 @@ mod tests {
         season_preview_article, standings_update_article,
     };
     use crate::season_awards::{AwardEntry, SeasonAwards};
+    use domain::league::League;
     use domain::news::{NewsArticle, NewsCategory};
 
     fn empty_awards() -> SeasonAwards {
@@ -1316,10 +1327,14 @@ mod tests {
     // season_awards_article — celebrates marquee winners on the final day
     // ---------------------------------------------------------------------
 
+    fn awards_league(season: u32) -> League {
+        League::new("league".into(), "Premier League".into(), season, &[])
+    }
+
     #[test]
     fn season_awards_article_returns_none_when_no_marquee_winners() {
         let awards = empty_awards();
-        assert!(season_awards_article(&awards, 1, "2026-05-20").is_none());
+        assert!(season_awards_article(&awards, &awards_league(1), "2026-05-20").is_none());
     }
 
     #[test]
@@ -1328,7 +1343,7 @@ mod tests {
         let mut awards = empty_awards();
         awards.assist_king = vec![award_entry("p1", "Maker", "t1", "Test FC", 12.0)];
         awards.most_appearances = vec![award_entry("p1", "Maker", "t1", "Test FC", 36.0)];
-        assert!(season_awards_article(&awards, 1, "2026-05-20").is_none());
+        assert!(season_awards_article(&awards, &awards_league(1), "2026-05-20").is_none());
     }
 
     #[test]
@@ -1336,7 +1351,7 @@ mod tests {
         let mut awards = empty_awards();
         awards.golden_boot = vec![award_entry("p1", "Star Striker", "team1", "Test FC", 22.0)];
 
-        let article = season_awards_article(&awards, 3, "2026-05-20")
+        let article = season_awards_article(&awards, &awards_league(3), "2026-05-20")
             .expect("expected an awards article when Golden Boot has a winner");
 
         assert_eq!(article.id, "season_awards_3");
@@ -1375,7 +1390,8 @@ mod tests {
         awards.golden_boot = vec![award_entry("p1", "Star Striker", "", "", 22.0)];
         awards.player_of_year = vec![award_entry("p1", "Star Striker", "", "", 7.9)];
 
-        let article = season_awards_article(&awards, 3, "2026-05-20").expect("an article");
+        let article =
+            season_awards_article(&awards, &awards_league(3), "2026-05-20").expect("an article");
 
         assert_eq!(
             article.i18n_params.get("goldenBootTeam"),
@@ -1392,7 +1408,7 @@ mod tests {
         let mut awards = empty_awards();
         awards.player_of_year = vec![award_entry("p2", "Magnifique", "team2", "Rival FC", 8.4)];
 
-        let article = season_awards_article(&awards, 2, "2026-05-20")
+        let article = season_awards_article(&awards, &awards_league(2), "2026-05-20")
             .expect("expected an awards article when POTY has a winner");
 
         assert_eq!(article.body, "");
@@ -1418,7 +1434,7 @@ mod tests {
         awards.golden_boot = vec![award_entry("p1", "Striker", "team1", "Test FC", 18.0)];
         awards.player_of_year = vec![award_entry("p2", "Maestro", "team2", "Rival FC", 7.9)];
 
-        let article = season_awards_article(&awards, 5, "2026-05-20").unwrap();
+        let article = season_awards_article(&awards, &awards_league(5), "2026-05-20").unwrap();
 
         assert_eq!(article.body, "");
         assert_eq!(
@@ -1445,7 +1461,7 @@ mod tests {
         awards.golden_boot = vec![award_entry("p1", "Striker", "team1", "Test FC", 18.0)];
         awards.player_of_year = vec![award_entry("p2", "Maestro", "team1", "Test FC", 7.9)];
 
-        let article = season_awards_article(&awards, 1, "2026-05-20").unwrap();
+        let article = season_awards_article(&awards, &awards_league(1), "2026-05-20").unwrap();
 
         assert_eq!(article.team_ids.len(), 1);
         assert_eq!(article.team_ids[0], "team1");
@@ -1457,7 +1473,7 @@ mod tests {
         awards.golden_boot = vec![award_entry("p1", "Striker", "team1", "Test FC", 18.0)];
         awards.player_of_year = vec![award_entry("p2", "Maestro", "team2", "Rival FC", 7.9)];
 
-        let article = season_awards_article(&awards, 4, "2026-05-20").unwrap();
+        let article = season_awards_article(&awards, &awards_league(4), "2026-05-20").unwrap();
 
         assert!(
             article.headline_key.is_some(),
@@ -1493,15 +1509,15 @@ mod tests {
         let mut poty_only = empty_awards();
         poty_only.player_of_year = vec![poty_winner];
 
-        let key_both = season_awards_article(&both, 1, "d")
+        let key_both = season_awards_article(&both, &awards_league(1), "d")
             .unwrap()
             .body_key
             .unwrap();
-        let key_gb = season_awards_article(&gb_only, 1, "d")
+        let key_gb = season_awards_article(&gb_only, &awards_league(1), "d")
             .unwrap()
             .body_key
             .unwrap();
-        let key_poty = season_awards_article(&poty_only, 1, "d")
+        let key_poty = season_awards_article(&poty_only, &awards_league(1), "d")
             .unwrap()
             .body_key
             .unwrap();

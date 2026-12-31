@@ -1,10 +1,11 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { assert, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { FixtureData, GameStateData, PlayerData, TeamData } from "../../store/gameStore";
+import type { FixtureData, GameStateData, PlayerData } from "../../store/gameStore";
 import TournamentsTab from "./TournamentsTab";
-import { createSeasonContext } from "../../test-utils/factories";
+import { createSeasonContext, createTeam } from "../../test-utils/factories";
+import { tableOrderCases } from "../../test-utils/tableOrder";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -41,7 +42,7 @@ vi.mock("react-i18next", () => ({
       if (key === "common.lost") return "L";
       if (key === "common.gd") return "GD";
       if (key === "common.pts") return "Pts";
-      if (key === "common.position") return "Position";
+      if (key === "endOfSeason.position") return "Position";
       if (key === "tournaments.bracket") return "Bracket";
       if (key === "tournaments.group") return `Group ${params?.name}`;
       if (key === "tournaments.bye") return "Bye";
@@ -69,36 +70,6 @@ vi.mock("react-i18next", () => ({
     },
   }),
 }));
-
-function createTeam(overrides: Partial<TeamData> = {}): TeamData {
-  return {
-    id: "team-1",
-    name: "Alpha FC",
-    short_name: "ALP",
-    country: "GB",
-    city: "London",
-    stadium_name: "Alpha Ground",
-    stadium_capacity: 30000,
-    finance: 500000,
-    manager_id: "manager-1",
-    reputation: 50,
-    wage_budget: 50000,
-    transfer_budget: 250000,
-    season_income: 0,
-    season_expenses: 0,
-    formation: "4-4-2",
-    play_style: "Balanced",
-    training_focus: "General",
-    training_intensity: "Balanced",
-    training_schedule: "Balanced",
-    founded_year: 1900,
-    colors: { primary: "#000000", secondary: "#ffffff" },
-    starting_xi_ids: [],
-    form: [],
-    history: [],
-    ...overrides,
-  };
-}
 
 function createPlayer(overrides: Partial<PlayerData> = {}): PlayerData {
   return {
@@ -286,6 +257,19 @@ describe("TournamentsTab", () => {
     fireEvent.click(screen.getAllByText("Beta FC")[0]);
 
     expect(onSelectTeam).toHaveBeenCalledWith("team-2");
+  });
+
+  /** Given a league, when tournament standings open, then the clubs appear in finishing order. */
+  it.each(tableOrderCases())("uses $rule in the league table", ({ standings, order }) => {
+    const game = createGameState();
+    assert(game.league);
+    game.league.standings = standings;
+    render(<TournamentsTab gameState={game} onSelectTeam={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Standings" }));
+
+    const clubs = screen.getAllByRole("button", { name: /^(Alpha|Beta) FC$/ });
+    expect(clubs.map((button) => button.textContent)).toEqual(order);
   });
 
   it("offers fixture context menu actions to open a team", () => {
@@ -554,7 +538,8 @@ describe("TournamentsTab", () => {
     expect(screen.queryByText("tournaments.worldCupChampion:")).not.toBeInTheDocument();
   });
 
-  it("marks the relegation zone in pyramid standings", () => {
+  /** Given a mid-table berth, when standings open, then only the payload's rows are marked. */
+  it("draws the supplied places in the tournaments table", () => {
     const state = createGameState(true);
     const standing = (teamId: string, points: number) => ({
       team_id: teamId,
@@ -573,6 +558,7 @@ describe("TournamentsTab", () => {
         season: 1,
         country_id: "ENG",
         priority: 0,
+        zones: { promotion: [2], relegation: [4] },
         participant_ids: ["team-1", "team-2", "team-3", "team-4"],
         fixtures: [],
         standings: [
@@ -597,9 +583,50 @@ describe("TournamentsTab", () => {
     render(<TournamentsTab gameState={state} onSelectTeam={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: /Standings/i }));
 
-    expect(screen.getByTestId("tournaments-relegation-team-4")).toBeInTheDocument();
-    expect(screen.queryByTestId("tournaments-relegation-team-3")).not.toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "2 Promotion" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "4 Relegation" })).toBeInTheDocument();
     expect(screen.getByText("Relegation")).toBeInTheDocument();
+    expect(screen.queryByRole("cell", { name: /^[13] / })).toBeNull();
+  });
+
+  /** Given a neighbour and no marks, when standings open, then the screen invents no swap. */
+  it("leaves a table without projected places unmarked", () => {
+    const state = createGameState(true);
+    const league = state.league;
+    assert(league);
+    state.competitions = [
+      { ...league, country_id: "ENG", priority: 0, participant_ids: ["team-1", "team-2"] },
+      {
+        ...league,
+        id: "lower",
+        country_id: "ENG",
+        priority: 1,
+        participant_ids: ["a", "b"],
+        standings: [],
+      },
+    ];
+    render(<TournamentsTab gameState={state} onSelectTeam={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: /Standings/i }));
+
+    expect(screen.getByTestId("tournaments-standing-team-2")).toBeInTheDocument();
+    expect(screen.queryByText("Relegation")).toBeNull();
+  });
+
+  /** Given a fetched table, when it replaces the first paint, then it brings its own zones. */
+  it("reads the places on the competitions slice", async () => {
+    const state = createGameState(true);
+    const league = state.league;
+    assert(league);
+    state.competitions = [{ ...league, zones: { promotion: [1], relegation: [] } }];
+    vi.mocked(invoke).mockResolvedValue({
+      competitions: [{ ...league, zones: { promotion: [], relegation: [2] } }],
+      active_competition_ids: [league.id],
+    });
+    render(<TournamentsTab gameState={state} onSelectTeam={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: /Standings/i }));
+
+    expect(await screen.findByRole("cell", { name: "2 Relegation" })).toBeInTheDocument();
+    expect(screen.queryByRole("cell", { name: "1 Promotion" })).toBeNull();
   });
 
   it("shows competitions overview when multiple competitions are active", () => {

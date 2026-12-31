@@ -52,7 +52,8 @@ function localeBackendLoader(language: string): Promise<TranslationResource> {
   return loader().then((module) => module.default);
 }
 
-export function resolveSupportedLanguage(locale: string): string {
+/** The language the game ships for `locale`, a region or script of it included; none if it ships none. */
+export function findSupportedLanguage(locale: string): SupportedLanguageCode | undefined {
   const normalized = locale.trim().replace(/_/g, "-").toLowerCase();
   const exactMatch = SUPPORTED_CODES.get(normalized);
   if (exactMatch) return exactMatch;
@@ -62,7 +63,11 @@ export function resolveSupportedLanguage(locale: string): string {
   }
 
   const base = normalized.split("-")[0];
-  return SUPPORTED_CODES.get(base) ?? "en";
+  return SUPPORTED_CODES.get(base);
+}
+
+export function resolveSupportedLanguage(locale: string): string {
+  return findSupportedLanguage(locale) ?? "en";
 }
 
 /**
@@ -88,6 +93,13 @@ export async function changeAppLanguage(locale: string): Promise<string> {
   await i18n.changeLanguage(resolvedLanguage);
   return resolvedLanguage;
 }
+
+// init emits the first languageChanged before either entry point renders.
+i18n.on("languageChanged", (language) => {
+  if (typeof document !== "undefined") {
+    document.documentElement.lang = i18n.resolvedLanguage ?? language;
+  }
+});
 
 export const i18nReady = i18n
   .use(resourcesToBackend(localeBackendLoader))

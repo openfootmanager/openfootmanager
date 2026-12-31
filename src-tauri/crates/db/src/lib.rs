@@ -1,3 +1,4 @@
+mod before_upgrade;
 pub mod game_database;
 pub mod game_persistence;
 pub mod json_column;
@@ -15,5 +16,7 @@ pub mod save_manager;
 pub(crate) mod stored_enum;
 #[cfg(test)]
 pub(crate) mod stored_text;
+#[cfg(test)]
+pub(crate) mod v020_saves;
 
 pub use save_load_error::SaveLoadError;

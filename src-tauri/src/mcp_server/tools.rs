@@ -84,6 +84,42 @@ fn build_schema(
     )
 }
 
+/// The parameter with which an agent goes past the warnings that stop `time_advance`.
+const CONTINUE_ANYWAY: &str = "continue_anyway";
+
+const TRAINING_PLAN_DESCRIPTION: &str =
+    "Set team training focus and intensity. On Medium or High, healthy players outside the likely XI \
+     with over 85% condition train at High for faster growth and more fatigue, even before one match. \
+     Two or more fixtures in the next seven days mean recovery for all. Low keeps sessions light for \
+     everyone. Recovery costs no condition.";
+
+fn time_advance_schema() -> Arc<serde_json::Map<String, serde_json::Value>> {
+    build_schema(
+        &[(
+            CONTINUE_ANYWAY,
+            "boolean",
+            "Optional, default false. True goes past the warnings time_advance refuses on; read them first",
+        )],
+        &[],
+    )
+}
+
+fn press_conference_schema() -> Arc<serde_json::Map<String, serde_json::Value>> {
+    let description = format!(
+        "JSON array of answer objects, one per question, with question_id, response_id, \
+         response_text, and optionally player_id. {}",
+        crate::mcp_server::formatting::press_answer_choices()
+    );
+    param_schema("answers_json", &description)
+}
+
+const INFO_FIXTURES_DESCRIPTION: &str =
+    "Your club's upcoming fixtures and five most recent results \
+    across leagues and cups. Each scheduled match lists the competition_id of the competition \
+    that holds it and the fixture_id of the match itself. Pass both from today's row to match_start.";
+const MATCH_START_DESCRIPTION: &str = "Start a match scheduled for today on the game clock. \
+    For your league match or cup tie, copy competition_id and fixture_id from the same row in info_fixtures.";
+
 fn match_start_schema() -> Arc<serde_json::Map<String, serde_json::Value>> {
     let mut schema = (*build_schema(
         &[
@@ -101,12 +137,12 @@ fn match_start_schema() -> Arc<serde_json::Map<String, serde_json::Value>> {
             (
                 "competition_id",
                 "string",
-                "Optional stable competition ID; supply with fixture_id to select a cup",
+                "ID of the competition holding the match. Copy it from info_fixtures along with fixture_id.",
             ),
             (
                 "fixture_id",
                 "string",
-                "Optional stable fixture ID; supply with competition_id",
+                "ID of the match. Copy it from the same info_fixtures row as competition_id.",
             ),
         ],
         &["mode"],
@@ -133,16 +169,6 @@ fn err_result(e: &str) -> CallToolResult {
 }
 
 // ─── Parameter extraction helpers ───────────────────────────────────────────
-
-fn extract_string_param(
-    args: &Option<serde_json::Map<String, serde_json::Value>>,
-    key: &str,
-) -> Option<String> {
-    args.as_ref()?
-        .get(key)
-        .and_then(|v| v.as_str())
-        .map(|s| s.to_string())
-}
 
 /// Extract a required string parameter. Returns an error result if missing or empty.
 fn require_string_param(
@@ -178,29 +204,66 @@ fn require_with<T>(
     read(value).ok_or_else(|| Failure::invalid_parameter(key, problem).into_result())
 }
 
-fn extract_string_array_param(
+fn player_focus_request<R: tauri::Runtime>(
+    ctx: Arc<McpContext<R>>,
     args: &Option<serde_json::Map<String, serde_json::Value>>,
-    key: &str,
-) -> Option<Vec<String>> {
-    args.as_ref()?
-        .get(key)
-        .and_then(|v| v.as_array())
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|v| v.as_str().map(|s| s.to_string()))
-                .collect()
+) -> CallToolResult {
+    // The command distinguishes a clear from a non-text choice. Keep the raw value until then.
+    require_string_param(args, "player_id")
+        .and_then(|player_id| {
+            tools_impl::training::training_set_player_focus(
+                ctx,
+                player_id,
+                present_param(args, "focus"),
+            )
+            .map_err(|error| err_result(&error))
         })
+        .map_or_else(std::convert::identity, success)
 }
 
-fn extract_u64_param(
+fn optional_player_ids(
     args: &Option<serde_json::Map<String, serde_json::Value>>,
-    key: &str,
-) -> Option<u64> {
-    args.as_ref()?.get(key).and_then(|v| v.as_u64())
+) -> Result<Option<Vec<String>>, CallToolResult> {
+    present_param(args, "player_ids")
+        .map(|_| require_string_array_param(args, "player_ids"))
+        .transpose()
+}
+
+fn match_role_params(
+    args: &Option<serde_json::Map<String, serde_json::Value>>,
+) -> Result<domain::team::MatchRoles, CallToolResult> {
+    Ok(domain::team::MatchRoles {
+        captain: optional_text_param(args, "captain")?,
+        vice_captain: optional_text_param(args, "vice_captain")?,
+        penalty_taker: optional_text_param(args, "penalty_taker")?,
+        free_kick_taker: optional_text_param(args, "free_kick_taker")?,
+        corner_taker: optional_text_param(args, "corner_taker")?,
+    })
+}
+
+fn youth_search_params(
+    args: &Option<serde_json::Map<String, serde_json::Value>>,
+) -> Result<[Option<String>; 3], CallToolResult> {
+    Ok([
+        optional_text_param(args, "region")?,
+        optional_text_param(args, "objective")?,
+        optional_text_param(args, "target_position")?,
+    ])
+}
+
+fn match_minutes(
+    args: &Option<serde_json::Map<String, serde_json::Value>>,
+) -> Result<u16, CallToolResult> {
+    require_with(
+        args,
+        "minutes",
+        "must be a non-negative integer below 65536",
+        |value| u16::try_from(value.as_u64()?).ok(),
+    )
 }
 
 /// `Ok(None)` when the key is absent; an error when it is present but not a non-negative integer.
-fn optional_seed_param(
+fn optional_u64_param(
     args: &Option<serde_json::Map<String, serde_json::Value>>,
     key: &str,
 ) -> Result<Option<u64>, CallToolResult> {
@@ -257,11 +320,21 @@ fn optional_integer_param(
     }
 }
 
-fn extract_bool_param(
+/// `false` when the key is absent or null; an error when it is anything else but a boolean.
+fn optional_flag_param(
     args: &Option<serde_json::Map<String, serde_json::Value>>,
     key: &str,
-) -> Option<bool> {
-    args.as_ref()?.get(key).and_then(|v| v.as_bool())
+) -> Result<bool, CallToolResult> {
+    Ok(optional_bool_param(args, key)?.unwrap_or(false))
+}
+
+fn optional_bool_param(
+    args: &Option<serde_json::Map<String, serde_json::Value>>,
+    key: &str,
+) -> Result<Option<bool>, CallToolResult> {
+    present_param(args, key)
+        .map(|_| require_bool_param(args, key))
+        .transpose()
 }
 
 /// Extract a required u64 parameter. Returns an error result if missing.
@@ -301,8 +374,9 @@ fn match_start_fixture_index(
     let index_is_supplied = args
         .as_ref()
         .is_some_and(|args| args.contains_key("fixture_index"));
-    let has_identity = extract_string_param(args, "competition_id").is_some()
-        && extract_string_param(args, "fixture_id").is_some();
+    let competition = optional_text_param(args, "competition_id")?;
+    let fixture = optional_text_param(args, "fixture_id")?;
+    let has_identity = competition.is_some() && fixture.is_some();
     if !index_is_supplied && has_identity {
         // The application resolves the index from the exact identity under the game lock.
         Ok(0)
@@ -334,10 +408,24 @@ fn require_bool_param(
     require_with(args, key, "must be a boolean", |value| value.as_bool())
 }
 
+/// A tool answers in one go, never with a task to poll for later.
+async fn complete(
+    call: impl std::future::Future<Output = Result<rmcp::model::CallToolResult, rmcp::ErrorData>>,
+) -> Result<rmcp::model::CallToolResponse, rmcp::ErrorData> {
+    call.await.map(Into::into)
+}
+
 // ─── Tool router builder ────────────────────────────────────────────────────
 //
 // ⚠️  When adding a new tool here, also add it to tool_catalog() below and
 //     to docs/MCP_SERVER.md. See the checklist at tool_catalog().
+
+const GAME_SELECT_TEAM_DESCRIPTION: &str =
+    "Pick a team to manage and save the career. If a match is open, call match_finish first.";
+const JOBS_APPLY_DESCRIPTION: &str =
+    "Apply for a job. Employed managers can only move to better clubs. If a match is open, call match_finish first.";
+const INBOX_RESOLVE_ACTION_DESCRIPTION: &str =
+    "Answer a message using message_id, action_id and, for a choice, option_id from inbox_get_messages. During a match you can decline a job or answer other messages. Call match_finish before accepting a job.";
 
 /// Build the tool router, omitting any tools whose names appear in `disabled`.
 pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmToolRouter {
@@ -357,12 +445,12 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
                     simple_tool($name, $desc),
                     move |_context| {
                         let ctx = ctx.clone();
-                        Box::pin(async move {
+                        Box::pin(complete(async move {
                             match $fn(ctx) {
                                 Ok(value) => Ok(success(value)),
                                 Err(e) => Ok(err_result(&e)),
                             }
-                        })
+                        }))
                     },
                 ));
             }
@@ -379,7 +467,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
                     Tool::new($name, $desc, $schema),
                     move |tool_context| {
                         let ctx = ctx.clone();
-                        Box::pin(async move {
+                        Box::pin(complete(async move {
                             let $param_key = match require_string_param(
                                 &tool_context.arguments,
                                 stringify!($param_key),
@@ -391,7 +479,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
                                 Ok(value) => Ok(success(value)),
                                 Err(e) => Ok(err_result(&e)),
                             }
-                        })
+                        }))
                     },
                 ));
             }
@@ -409,10 +497,10 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
                     move |tool_context| {
                         let $ctx = ctx_clone.clone();
                         let $args = tool_context.arguments.clone();
-                        Box::pin(async move {
+                        Box::pin(complete(async move {
                             let $args = &$args;
                             $body
-                        })
+                        }))
                     },
                 ));
             }
@@ -424,7 +512,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     if !disabled.contains(&"ping".to_string()) {
         router.add_route(ToolRoute::new_dyn(
             simple_tool("ping", "Check if the MCP server is alive and responding"),
-            |_context| Box::pin(async { Ok(success(tools_impl::help::ping())) }),
+            |_context| Box::pin(complete(async { Ok(success(tools_impl::help::ping())) })),
         ));
     }
 
@@ -447,7 +535,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     );
     real_tool!(
         "info_fixtures",
-        "Upcoming/past fixtures",
+        INFO_FIXTURES_DESCRIPTION,
         tools_impl::info::info_fixtures
     );
     real_tool!(
@@ -505,10 +593,22 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
         "Persist current game",
         tools_impl::game::game_save
     );
-    real_tool!(
+    custom_tool!(
         "time_advance",
-        "Advance one day (match forced to delegate mode). Includes round summary on match days",
-        tools_impl::time::time_advance
+        "Advance one day (match forced to delegate mode). Includes round summary on match days. Refuses while a warning stands and lists the warnings: resolve them, or set continue_anyway to go past them",
+        time_advance_schema(),
+        ctx,
+        args,
+        {
+            let continue_anyway = match optional_flag_param(args, CONTINUE_ANYWAY) {
+                Ok(v) => v,
+                Err(e) => return Ok(e),
+            };
+            match tools_impl::time::time_advance(ctx, continue_anyway) {
+                Ok(value) => Ok(success(value)),
+                Err(e) => Ok(err_result(&e)),
+            }
+        }
     );
     real_tool!(
         "squad_auto_set_pieces",
@@ -575,9 +675,49 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
         tools_impl::scouting::scout_get_reports
     );
     real_tool!(
+        "season_board_expectation",
+        "The board's target for your league season and where you stand against it",
+        tools_impl::season::season_board_expectation
+    );
+    real_tool!(
         "season_get_awards",
         "Get end-of-season awards",
         tools_impl::season::season_get_awards
+    );
+    custom_tool!(
+        "season_get_league_awards",
+        "Get the award winners recorded for one league's finished season",
+        build_schema(
+            &[
+                (
+                    "competition_id",
+                    "string",
+                    "The league's id. An id with no awards that season is answered with the ids that have some"
+                ),
+                (
+                    "season",
+                    "integer",
+                    "The league's own season, as recorded when it finished"
+                )
+            ],
+            &["competition_id", "season"]
+        ),
+        ctx,
+        args,
+        {
+            let competition_id = match require_string_param(args, "competition_id") {
+                Ok(v) => v,
+                Err(e) => return Ok(e),
+            };
+            let season = match require_u32_param(args, "season") {
+                Ok(v) => v,
+                Err(e) => return Ok(e),
+            };
+            match tools_impl::season::season_get_league_awards(ctx, competition_id, season) {
+                Ok(value) => Ok(success(value)),
+                Err(e) => Ok(err_result(&e)),
+            }
+        }
     );
     real_tool!("jobs_available", "List available job openings. Employed managers see only clubs that are a step up in reputation.", tools_impl::season::jobs_available);
     real_tool!(
@@ -590,7 +730,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
 
     id_tool!(
         "info_player_profile",
-        "Player card. What it shows depends on what your club knows: your own players in full, a rival in your division by rating and attributes, a scouted player as the scout reported him, anyone else by identity only",
+        "Player card and your club's resumed transfer feedback (offer ID, round, mood, tension and patience). Player details depend on what your club knows: your own players in full, a rival in your division by rating and attributes, a scouted player as the scout reported him, anyone else by identity only",
         player_id_schema(),
         player_id,
         tools_impl::info::info_player_profile
@@ -667,7 +807,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     );
     id_tool!(
         "game_select_team",
-        "Pick a team to manage",
+        GAME_SELECT_TEAM_DESCRIPTION,
         team_id_schema(),
         team_id,
         tools_impl::game::game_select_team
@@ -679,7 +819,13 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
         save_id,
         tools_impl::game::game_load_save
     );
-    id_tool!("jobs_apply", "Apply for a job. Employed managers can only apply to better clubs; applying to your own team or a worse club returns an error.", team_id_schema(), team_id, tools_impl::season::jobs_apply);
+    id_tool!(
+        "jobs_apply",
+        JOBS_APPLY_DESCRIPTION,
+        team_id_schema(),
+        team_id,
+        tools_impl::season::jobs_apply
+    );
     id_tool!(
         "scout_youth_cancel",
         "Cancel youth scouting",
@@ -687,6 +833,16 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
         assignment_id,
         tools_impl::scouting::scout_youth_cancel
     );
+
+    // Invalid arguments already carry a structured refusal for the caller.
+    macro_rules! parameter {
+        ($read:expr) => {
+            match $read {
+                Ok(value) => value,
+                Err(e) => return Ok(e),
+            }
+        };
+    }
 
     // ─── Phase 4: Custom-schema tools ───────────────────────────────────────
 
@@ -731,7 +887,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
         ctx,
         args,
         {
-            let pids = extract_string_array_param(args, "player_ids").unwrap_or_default();
+            let pids = parameter!(require_string_array_param(args, "player_ids"));
             match tools_impl::squad::squad_set_starting_xi(ctx, pids) {
                 Ok(value) => Ok(success(value)),
                 Err(e) => Ok(err_result(&e)),
@@ -782,14 +938,8 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
         ctx,
         args,
         {
-            match tools_impl::squad::squad_set_match_roles(
-                ctx,
-                extract_string_param(args, "captain"),
-                extract_string_param(args, "vice_captain"),
-                extract_string_param(args, "penalty_taker"),
-                extract_string_param(args, "free_kick_taker"),
-                extract_string_param(args, "corner_taker"),
-            ) {
+            let roles = parameter!(match_role_params(args));
+            match tools_impl::squad::squad_set_match_roles(ctx, roles) {
                 Ok(value) => Ok(success(value)),
                 Err(e) => Ok(err_result(&e)),
             }
@@ -828,7 +978,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     // training_set_focus_intensity
     custom_tool!(
         "training_set_focus_intensity",
-        "Set team training focus and intensity",
+        TRAINING_PLAN_DESCRIPTION,
         build_schema(
             &[
                 (
@@ -931,17 +1081,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
         ),
         ctx,
         args,
-        {
-            let pid = match require_string_param(args, "player_id") {
-                Ok(v) => v,
-                Err(e) => return Ok(e),
-            };
-            let focus = extract_string_param(args, "focus");
-            match tools_impl::training::training_set_player_focus(ctx, pid, focus) {
-                Ok(value) => Ok(success(value)),
-                Err(e) => Ok(err_result(&e)),
-            }
-        }
+        Ok(player_focus_request(ctx, args))
     );
 
     // transfer_make_bid
@@ -1089,9 +1229,9 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
         ctx,
         args,
         {
-            let pos = extract_string_param(args, "position");
-            let max_price = extract_u64_param(args, "max_price");
-            let listed_only = extract_bool_param(args, "listed_only");
+            let pos = parameter!(optional_text_param(args, "position"));
+            let max_price = parameter!(optional_u64_param(args, "max_price"));
+            let listed_only = parameter!(optional_bool_param(args, "listed_only"));
             match tools_impl::transfers::transfer_market_browse(ctx, pos, max_price, listed_only) {
                 Ok(value) => Ok(success(value)),
                 Err(e) => Ok(err_result(&e)),
@@ -1223,7 +1363,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
         ctx,
         args,
         {
-            let pids = extract_string_array_param(args, "player_ids");
+            let pids = parameter!(optional_player_ids(args));
             let max_pct = match require_u32_param(args, "max_wage_increase_pct") {
                 Ok(v) => v,
                 Err(e) => return Ok(e),
@@ -1286,7 +1426,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
                 Ok(v) => v,
                 Err(e) => return Ok(e),
             };
-            let reason = extract_string_param(args, "reason");
+            let reason = parameter!(optional_text_param(args, "reason"));
             match tools_impl::contracts::contract_set_exit_intent(ctx, pid, reason) {
                 Ok(value) => Ok(success(value)),
                 Err(e) => Ok(err_result(&e)),
@@ -1308,8 +1448,8 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
         ctx,
         args,
         {
-            let category = extract_string_param(args, "category");
-            let unread_only = extract_bool_param(args, "unread_only");
+            let category = parameter!(optional_text_param(args, "category"));
+            let unread_only = parameter!(optional_bool_param(args, "unread_only"));
             match tools_impl::inbox::inbox_get_messages(ctx, category, unread_only) {
                 Ok(value) => Ok(success(value)),
                 Err(e) => Ok(err_result(&e)),
@@ -1344,9 +1484,9 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
         ctx,
         args,
         {
-            let before_date = extract_string_param(args, "before_date");
-            let before_id = extract_string_param(args, "before_id");
-            let limit = extract_u64_param(args, "limit");
+            let before_date = parameter!(optional_text_param(args, "before_date"));
+            let before_id = parameter!(optional_text_param(args, "before_id"));
+            let limit = parameter!(optional_u64_param(args, "limit"));
             match tools_impl::inbox::inbox_get_archived(ctx, before_date, before_id, limit) {
                 Ok(value) => Ok(success(value)),
                 Err(e) => Ok(err_result(&e)),
@@ -1357,7 +1497,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     // inbox_resolve_action
     custom_tool!(
         "inbox_resolve_action",
-        "Resolve a message action (job offers, events, etc.): pass the message_id, action_id and, for a choice, option_id that inbox_get_messages lists",
+        INBOX_RESOLVE_ACTION_DESCRIPTION,
         build_schema(
             &[
                 ("message_id", "string", "Message ID"),
@@ -1377,7 +1517,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
                 Ok(v) => v,
                 Err(e) => return Ok(e),
             };
-            let oid = extract_string_param(args, "option_id");
+            let oid = parameter!(optional_text_param(args, "option_id"));
             match tools_impl::inbox::inbox_resolve_action(ctx, mid, aid, oid) {
                 Ok(value) => Ok(success(value)),
                 Err(e) => Ok(err_result(&e)),
@@ -1434,7 +1574,9 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
                 "List all tool categories with counts",
             ),
             |_tool_context| {
-                Box::pin(async move { Ok(success(tools_impl::help::help_list_categories())) })
+                Box::pin(complete(async move {
+                    Ok(success(tools_impl::help::help_list_categories()))
+                }))
             },
         ));
     }
@@ -1457,7 +1599,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
                 Ok(v) => v,
                 Err(e) => return Ok(e),
             };
-            let limit = extract_u64_param(args, "limit").map(|n| n as usize);
+            let limit = parameter!(optional_u64_param(args, "limit")).map(|n| n as usize);
             match tools_impl::info::info_player_match_history(ctx, pid, limit) {
                 Ok(value) => Ok(success(value)),
                 Err(e) => Ok(err_result(&e)),
@@ -1501,7 +1643,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
                 Ok(v) => v,
                 Err(e) => return Ok(e),
             };
-            let limit = extract_u64_param(args, "limit").map(|n| n as usize);
+            let limit = parameter!(optional_u64_param(args, "limit")).map(|n| n as usize);
             match tools_impl::info::info_team_match_history(ctx, tid, limit) {
                 Ok(value) => Ok(success(value)),
                 Err(e) => Ok(err_result(&e)),
@@ -1524,7 +1666,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
         ctx,
         args,
         {
-            let tid = extract_string_param(args, "team_id");
+            let tid = parameter!(optional_text_param(args, "team_id"));
             match tools_impl::info::info_finance_snapshot(ctx, tid) {
                 Ok(value) => Ok(success(value)),
                 Err(e) => Ok(err_result(&e)),
@@ -1593,9 +1735,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
                 Ok(v) => v,
                 Err(e) => return Ok(e),
             };
-            let region = extract_string_param(args, "region");
-            let objective = extract_string_param(args, "objective");
-            let target_position = extract_string_param(args, "target_position");
+            let [region, objective, target_position] = parameter!(youth_search_params(args));
             match tools_impl::scouting::scout_youth_start(
                 ctx,
                 sid,
@@ -1690,9 +1830,9 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
                 Ok(v) => v,
                 Err(e) => return Ok(e),
             };
-            let world = extract_string_param(args, "world_source");
-            let team = extract_string_param(args, "team_id");
-            let seed = match optional_seed_param(args, "seed") {
+            let world = parameter!(optional_text_param(args, "world_source"));
+            let team = parameter!(optional_text_param(args, "team_id"));
+            let seed = match optional_u64_param(args, "seed") {
                 Ok(seed) => seed,
                 Err(e) => return Ok(e),
             };
@@ -1734,12 +1874,12 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
             ),
             move |_tool_context| {
                 let ctx = ctx.clone();
-                Box::pin(async move {
+                Box::pin(complete(async move {
                     match tools_impl::game::game_export_world_safe(ctx) {
                         Ok(value) => Ok(success(value)),
                         Err(e) => Ok(err_result(&e)),
                     }
-                })
+                }))
             },
         ));
     }
@@ -1772,7 +1912,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     // game_delete_save
     id_tool!(
         "game_delete_save",
-        "Permanently delete a saved game",
+        "Permanently delete a saved game and the copies kept from before it was upgraded",
         save_id_schema(),
         save_id,
         tools_impl::game::game_delete_save
@@ -1790,7 +1930,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     // match_start
     custom_tool!(
         "match_start",
-        "Start a live match for a fixture",
+        MATCH_START_DESCRIPTION,
         match_start_schema(),
         ctx,
         args,
@@ -1803,9 +1943,9 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
                 Ok(v) => v,
                 Err(e) => return Ok(e),
             };
-            let allows_extra_time = extract_bool_param(args, "allows_extra_time");
-            let competition_id = extract_string_param(args, "competition_id");
-            let fixture_id = extract_string_param(args, "fixture_id");
+            let allows_extra_time = parameter!(optional_bool_param(args, "allows_extra_time"));
+            let competition_id = parameter!(optional_text_param(args, "competition_id"));
+            let fixture_id = parameter!(optional_text_param(args, "fixture_id"));
             match tools_impl::live_match::match_start(
                 ctx,
                 fixture_index,
@@ -1824,7 +1964,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     custom_tool!("match_step", "Advance live match by up to N minutes. Stops early at half time, before a penalty shootout, and at full time, so fewer minutes may pass than requested; the response says how many did.",
         build_schema(&[("minutes", "integer", "Number of minutes to advance")], &["minutes"]),
         ctx, args, {
-            let minutes = match require_u32_param(args, "minutes") { Ok(v) => v as u16, Err(e) => return Ok(e) };
+            let minutes = parameter!(match_minutes(args));
             match tools_impl::live_match::match_step(ctx, minutes) {
                 Ok(value) => Ok(success(value)),
                 Err(e) => Ok(err_result(&e)),
@@ -1926,10 +2066,8 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     );
 
     // match_press_conference — derives team/score from game state to prevent fabrication
-    custom_tool!("match_press_conference", "Submit press conference answers after a match (team and score derived from game state)",
-        build_schema(&[
-            ("answers_json", "string", "JSON array of answer objects with question_id, response_id, response_text, and optionally player_id"),
-        ], &["answers_json"]),
+    custom_tool!("match_press_conference", "Submit press conference answers after a match, once per match (team and score derived from game state)",
+        press_conference_schema(),
         ctx, args, {
             let answers_json = match require_string_param(args, "answers_json") { Ok(v) => v, Err(e) => return Ok(e) };
             match tools_impl::live_match::match_press_conference(ctx, answers_json) {
@@ -2000,11 +2138,7 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
             "Full league table with goal difference",
             "Information",
         ),
-        (
-            "info_fixtures",
-            "Upcoming fixtures and recent results (the last five) for your team, league and cups",
-            "Information",
-        ),
+        ("info_fixtures", INFO_FIXTURES_DESCRIPTION, "Information"),
         (
             "info_match_preview",
             "Next opponent details, form, and standings comparison",
@@ -2012,7 +2146,7 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
         ),
         (
             "info_player_profile",
-            "Player card, limited to what your club knows about the player",
+            "Player card limited to what your club knows, with resumed transfer feedback for your negotiations",
             "Information",
         ),
         (
@@ -2053,7 +2187,11 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
             "Information",
         ),
         // Time
-        ("time_advance", "Advance one day", "Time"),
+        (
+            "time_advance",
+            "Advance one day; refuses on a standing warning unless continue_anyway is true",
+            "Time",
+        ),
         (
             "time_skip_to_match_day",
             "Fast-forward to next match day",
@@ -2092,7 +2230,7 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
         ("training_get", "Training settings overview", "Training"),
         (
             "training_set_focus_intensity",
-            "Set training focus and intensity",
+            TRAINING_PLAN_DESCRIPTION,
             "Training",
         ),
         (
@@ -2205,7 +2343,7 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
         ("inbox_clear_old", "Clear old messages", "Inbox"),
         (
             "inbox_resolve_action",
-            "Resolve an inbox action item (ids come from inbox_get_messages)",
+            INBOX_RESOLVE_ACTION_DESCRIPTION,
             "Inbox",
         ),
         // Club
@@ -2271,6 +2409,18 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
             "Season",
         ),
         ("season_get_awards", "Get end-of-season awards", "Season"),
+        (
+            "season_get_league_awards",
+            "Get the award winners recorded for one league's finished season",
+            "Season",
+        ),
+        (
+            "season_board_expectation",
+            "The board's target for your league season (place or points), your progress, whether \
+             you are on course, and what the board blames for any fall; check it before the board \
+             warns you",
+            "Season",
+        ),
         // Game Lifecycle
         (
             "game_new",
@@ -2279,7 +2429,7 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
         ),
         (
             "game_select_team",
-            "Pick a team to manage",
+            GAME_SELECT_TEAM_DESCRIPTION,
             "Game Lifecycle",
         ),
         ("game_load_save", "Load an existing save", "Game Lifecycle"),
@@ -2297,7 +2447,7 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
         ("game_list_saves", "List all saved games", "Game Lifecycle"),
         (
             "game_delete_save",
-            "Permanently delete a saved game",
+            "Permanently delete a saved game and the copies kept from before it was upgraded",
             "Game Lifecycle",
         ),
         (
@@ -2311,11 +2461,7 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
             "Game Lifecycle",
         ),
         // Live Match
-        (
-            "match_start",
-            "Start a live match for a fixture",
-            "Live Match",
-        ),
+        ("match_start", MATCH_START_DESCRIPTION, "Live Match"),
         (
             "match_step",
             "Advance the live match by N minutes",
@@ -2353,7 +2499,7 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
         ),
         // Jobs
         ("jobs_available", "List current job openings", "Jobs"),
-        ("jobs_apply", "Apply for a job", "Jobs"),
+        ("jobs_apply", JOBS_APPLY_DESCRIPTION, "Jobs"),
         // Help
         ("help_find_tool", "Search tools by keyword", "Help"),
         (
@@ -2387,6 +2533,19 @@ mod tests {
         assert!(description.contains("seed") && description.contains("clubless"));
     }
 
+    /// Given a manager looking up intensity, when help lists the training tool,
+    /// then it explains which reserves work harder and how to keep sessions light.
+    #[test]
+    fn the_catalog_explains_how_low_intensity_spares_the_reserves() {
+        let (_, description, _) = tool_catalog()
+            .into_iter()
+            .find(|(name, _, _)| *name == "training_set_focus_intensity")
+            .unwrap();
+        assert!(description.contains("outside the likely XI"));
+        assert!(description.contains("over 85% condition train at High"));
+        assert!(description.contains("Low keeps sessions light for everyone"));
+    }
+
     /// Given an agent looking for "recent results"
     /// When it searches the catalog, which matches a phrase of the description
     /// Then `info_fixtures` is described by it
@@ -2396,6 +2555,37 @@ mod tests {
             .iter()
             .any(|(name, description, _)| *name == "info_fixtures"
                 && description.contains("recent results")));
+    }
+
+    /// Given either tool in the catalog, when I look up the IDs, then the entry
+    /// tells me how to go from the fixture list to today's match.
+    #[test]
+    fn the_catalog_links_the_fixture_list_to_match_start() {
+        for (tool, other) in [
+            ("info_fixtures", "match_start"),
+            ("match_start", "info_fixtures"),
+        ] {
+            let (_, description, _) = tool_catalog()
+                .into_iter()
+                .find(|(name, _, _)| *name == tool)
+                .expect("catalog entry");
+            for term in [other, "competition_id", "fixture_id", "today"] {
+                assert!(
+                    description.contains(term),
+                    "{tool} lacks {term}: {description}"
+                );
+            }
+        }
+    }
+
+    /// Given the match_start schema, when I read either ID, then it points to info_fixtures.
+    #[test]
+    fn both_match_start_ids_point_to_the_fixture_list() {
+        let schema = match_start_schema();
+        for id in ["competition_id", "fixture_id"] {
+            let description = schema["properties"][id]["description"].as_str().unwrap();
+            assert!(description.contains("info_fixtures"), "{description}");
+        }
     }
 
     /// Given each required-parameter helper
@@ -2469,6 +2659,113 @@ mod tests {
         );
     }
 
+    /// Given an agent request with a numeric focus, when routed, then the stored focus survives without an event.
+    #[test]
+    fn a_focus_of_the_wrong_type_reaches_the_command_as_supplied() {
+        use crate::commands::game::testkit::make_bootstrap_test_game;
+        use crate::mcp_server::tools_impl::testkit::McpTestApp;
+        use domain::team::TrainingFocus;
+
+        let mut game = make_bootstrap_test_game();
+        game.manager.hire("team1".into());
+        game.players[0].training_focus = Some(TrainingFocus::Technical);
+        let app = McpTestApp::with_game(game);
+        let revision = app.game().revision;
+        let input = args(serde_json::json!({"player_id":"team1-player-0", "focus":0}));
+        let result = player_focus_request(app.ctx.clone(), &input);
+        assert_eq!(
+            result.structured_content.unwrap()["error"]["key"],
+            "be.error.unknownTrainingFocus"
+        );
+        assert_eq!(
+            app.game().players[0].training_focus,
+            Some(TrainingFocus::Technical)
+        );
+        assert_eq!(app.game().revision, revision);
+        assert_eq!(app.changes_announced(), 0);
+    }
+
+    /// Given optional match duties, when any player id is not text, then the assignment cannot be cleared.
+    #[test]
+    fn a_malformed_match_duty_is_refused() {
+        for field in [
+            "captain",
+            "vice_captain",
+            "penalty_taker",
+            "free_kick_taker",
+            "corner_taker",
+        ] {
+            let input = args(serde_json::json!({(field): false}));
+            let error = match_role_params(&input).unwrap_err();
+            assert_eq!(
+                failure_text(error),
+                format!("Parameter {field} must be a string")
+            );
+        }
+    }
+
+    /// Given a youth search, when an option is not text, then no default is substituted.
+    #[test]
+    fn a_malformed_search_choice_is_refused() {
+        for field in ["region", "objective", "target_position"] {
+            let input = args(serde_json::json!({(field): 42}));
+            let error = youth_search_params(&input).unwrap_err();
+            assert_eq!(
+                failure_text(error),
+                format!("Parameter {field} must be a string")
+            );
+        }
+    }
+
+    /// Given a renewal list, when a player id is malformed, then the delegation cannot change scope.
+    #[test]
+    fn renewal_delegation_refuses_a_malformed_list() {
+        for ids in [serde_json::json!("one"), serde_json::json!(["one", 2])] {
+            let input = args(serde_json::json!({"player_ids": ids}));
+            let error = optional_player_ids(&input).unwrap_err();
+            assert_eq!(
+                failure_text(error),
+                "Parameter player_ids must be an array of strings"
+            );
+        }
+    }
+
+    /// Given no renewal list, when delegation is requested, then it still covers all expiring contracts.
+    #[test]
+    fn an_omitted_renewal_list_keeps_its_default() {
+        assert_eq!(optional_player_ids(&None).unwrap(), None);
+        assert_eq!(
+            optional_player_ids(&args(serde_json::json!({"player_ids":null}))).unwrap(),
+            None
+        );
+    }
+
+    /// Given an explicit renewal list, when it is valid, then it stays distinct from omission.
+    #[test]
+    fn an_explicit_renewal_list_keeps_its_scope() {
+        let input = args(serde_json::json!({"player_ids":["b", "a"]}));
+        assert_eq!(
+            optional_player_ids(&input).unwrap(),
+            Some(vec!["b".to_string(), "a".to_string()])
+        );
+    }
+
+    /// Given a match index, when an identity field has the wrong type, then the index cannot mask it.
+    #[test]
+    fn a_malformed_fixture_identity_cannot_fall_back_to_an_index() {
+        for field in ["competition_id", "fixture_id"] {
+            let input = args(serde_json::json!({"fixture_index": 0, (field): 1}));
+            assert!(match_start_fixture_index(&input).is_err());
+        }
+    }
+
+    /// Given an oversized step, when its minutes are read, then the count cannot wrap to one minute.
+    #[test]
+    fn match_minutes_cannot_wrap_around() {
+        let input = args(serde_json::json!({"minutes": 65537}));
+        assert!(match_minutes(&input).is_err());
+    }
+
     /// Given a required array of strings that is absent, null, not an array, or has an entry
     /// that is not a string,
     /// When it is read,
@@ -2503,21 +2800,77 @@ mod tests {
         );
     }
 
+    /// Given an optional flag that is absent or null
+    /// When it is read
+    /// Then it is off.
+    #[test]
+    fn an_optional_flag_left_out_is_off() {
+        for left_out in [serde_json::json!({}), serde_json::json!({"p": null})] {
+            assert_eq!(
+                optional_flag_param(&args(left_out.clone()), "p").ok(),
+                Some(false),
+                "{left_out}"
+            );
+        }
+    }
+
+    /// Given an optional flag that is true or false
+    /// When it is read
+    /// Then it is what the agent sent.
+    #[test]
+    fn an_optional_flag_that_is_sent_is_itself() {
+        for sent in [true, false] {
+            assert_eq!(
+                optional_flag_param(&args(serde_json::json!({"p": sent})), "p").ok(),
+                Some(sent)
+            );
+        }
+    }
+
+    /// Given an optional flag sent as the text "true"
+    /// When it is read
+    /// Then it is refused by name: the agent is told, not refused again over the same warnings.
+    #[test]
+    fn an_optional_flag_that_is_not_a_boolean_is_refused() {
+        let refused = optional_flag_param(&args(serde_json::json!({"p": "true"})), "p");
+
+        assert_eq!(
+            failure_text(refused.unwrap_err()),
+            "Parameter p must be a boolean"
+        );
+    }
+
+    /// Given an agent reading what `time_advance` offers
+    /// When it reads the schema and the catalog entry
+    /// Then both name `continue_anyway`, and the schema does not require it.
+    #[test]
+    fn time_advance_tells_agents_they_may_continue_anyway() {
+        let schema = time_advance_schema();
+        let (_, description, _) = tool_catalog()
+            .into_iter()
+            .find(|(name, _, _)| *name == "time_advance")
+            .expect("the catalog lists time_advance");
+
+        assert_eq!(schema["properties"][CONTINUE_ANYWAY]["type"], "boolean");
+        assert_eq!(schema.get("required"), None);
+        assert!(description.contains(CONTINUE_ANYWAY), "{description}");
+    }
+
     /// Given a seed above i64::MAX, a negative seed and a fractional one
     /// When each is read
     /// Then the large one is accepted and the others are refused by name.
     #[test]
     fn a_seed_may_use_the_whole_u64_range() {
         assert_eq!(
-            optional_seed_param(&args(serde_json::json!({"seed": u64::MAX})), "seed").ok(),
+            optional_u64_param(&args(serde_json::json!({"seed": u64::MAX})), "seed").ok(),
             Some(Some(u64::MAX))
         );
-        let negative = optional_seed_param(&args(serde_json::json!({"seed": -1})), "seed");
+        let negative = optional_u64_param(&args(serde_json::json!({"seed": -1})), "seed");
         assert_eq!(
             failure_text(negative.unwrap_err()),
             "Parameter seed must not be negative"
         );
-        let fractional = optional_seed_param(&args(serde_json::json!({"seed": 1.5})), "seed");
+        let fractional = optional_u64_param(&args(serde_json::json!({"seed": 1.5})), "seed");
         assert_eq!(
             failure_text(fractional.unwrap_err()),
             "Parameter seed must be an integer"
@@ -2641,6 +2994,54 @@ mod tests {
                 .clone(),
         );
         assert!(match_start_fixture_index(&args).is_err());
+    }
+
+    /// Given the supported press answers, when an agent reads the parameter or a refusal,
+    /// then both name exactly the IDs the conference accepts.
+    #[test]
+    fn the_press_answer_instructions_list_every_accepted_response_id() {
+        use ofm_core::news::press_conference::PressReaction;
+
+        let schema = press_conference_schema();
+        let description = schema["properties"]["answers_json"]["description"]
+            .as_str()
+            .unwrap();
+        let refusal =
+            crate::mcp_server::formatting::translate_error("be.error.liveMatch.unknownPressAnswer");
+        let mut expected = [
+            "humble",
+            "fair",
+            "positive",
+            "focused",
+            "grateful",
+            "patience",
+            "appreciate",
+            "understand",
+            "confident",
+            "ambitious",
+            "shared",
+            "defiant",
+            "frustrated",
+            "curt",
+            "evasive",
+            "accept",
+            "detailed",
+            "apologize",
+            "deflect",
+            "praise",
+            "demanding",
+            "brief",
+        ];
+        expected.sort_unstable();
+        for text in [description, refusal.as_str()] {
+            let (_, choices) = text.split_once("response_id must be one of ").unwrap();
+            let mut ids: Vec<_> = choices.trim_end_matches('.').split(", ").collect();
+            ids.sort_unstable();
+            assert_eq!(ids, expected);
+            for id in ids {
+                assert!(PressReaction::for_answer(id).is_ok(), "{id}");
+            }
+        }
     }
 
     /// Given the live match schema, when its required selectors are read,

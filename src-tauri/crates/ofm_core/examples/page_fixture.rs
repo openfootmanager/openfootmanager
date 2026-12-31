@@ -136,18 +136,7 @@ fn render_module(game: &Game) -> Result<String, String> {
         "JobOpportunity[]",
         &ofm_core::job_offers::get_available_jobs(game),
     )?;
-    export(
-        &mut module,
-        "ratingTiers",
-        "RatingTier[]",
-        &ofm_core::player_tier::rating_tiers(),
-    )?;
-    export(
-        &mut module,
-        "positionGroups",
-        "PositionGroupEntry[]",
-        &ofm_core::position_group::position_groups(),
-    )?;
+    export_display_tables(&mut module)?;
     export(
         &mut module,
         "familiarity",
@@ -171,7 +160,13 @@ fn render_module(game: &Game) -> Result<String, String> {
         &mut module,
         "managerStanding",
         "ManagerStanding",
-        &ofm_core::manager_standing::manager_standing(&game.manager, &game.board_objectives),
+        &ofm_core::manager_standing::users_standing(game),
+    )?;
+    export(
+        &mut module,
+        "boardExpectation",
+        "BoardExpectationView | null",
+        &ofm_core::board_view::board_expectation(game),
     )?;
     export(
         &mut module,
@@ -181,6 +176,33 @@ fn render_module(game: &Game) -> Result<String, String> {
     )?;
     export_world_lists(&mut module, game, &club)?;
     Ok(module)
+}
+
+fn export_display_tables(module: &mut String) -> Result<(), String> {
+    export(
+        module,
+        "ratingTiers",
+        "RatingTier[]",
+        &ofm_core::player_tier::rating_tiers(),
+    )?;
+    export(
+        module,
+        "conditionBands",
+        "ConditionStatus[]",
+        &ofm_core::training::condition_bands(),
+    )?;
+    export(
+        module,
+        "positionGroups",
+        "PositionGroupEntry[]",
+        &ofm_core::position_group::position_groups(),
+    )?;
+    export(
+        module,
+        "moraleBands",
+        "MoraleStatus[]",
+        &ofm_core::morale::morale_bands(),
+    )
 }
 
 /// What the game weighs at every position, by the position's name: the table the profile's position
@@ -315,10 +337,12 @@ import type { StaffSlice } from \"../../services/staffService\";
 import type { TeamsDirectory } from \"../../services/teamsService\";
 import type { AttributeKey } from \"../../store/generated/AttributeKey\";
 import type { AttributeWeight } from \"../../store/generated/AttributeWeight\";
+import type { BoardExpectationView } from \"../../store/generated/BoardExpectationView\";
 import type { FamiliarityProjection } from \"../../store/generated/FamiliarityProjection\";
 import type { ManagerStanding } from \"../../store/generated/ManagerStanding\";
+import type { MoraleStatus } from \"../../store/generated/MoraleStatus\";
 import type { TacticsLineup } from \"../../store/generated/TacticsLineup\";
-import type { GameStateData, PlayerData } from \"../../store/types\";
+import type { ConditionStatus, GameStateData, PlayerData } from \"../../store/types\";
 ";
 
 /// Appends `export const name = <value as JSON> satisfies ty;`. A JSON object or array is a

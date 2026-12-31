@@ -18,6 +18,7 @@ pub struct PlayerNameEntry {
 
 #[derive(Debug, Serialize)]
 pub struct CompetitionsView {
+    #[serde(serialize_with = "crate::wire::competitions_for_reader")]
     pub competitions: Vec<CompetitionState>,
     /// Club team names keyed by ID (only teams appearing in competitions).
     pub team_names: BTreeMap<String, String>,

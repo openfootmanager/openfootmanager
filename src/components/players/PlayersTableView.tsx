@@ -8,7 +8,8 @@ import { ratingTierClass } from "../../lib/ratingTier";
 import type { PlayerSortKey, PlayerSummary, PlayersPageQuery } from "../../services/playersService";
 import ContextMenu, { type ContextMenuItem } from "../ContextMenu";
 import PlayerPositionBadge from "../PlayerPositionBadge";
-import { Badge, Card, CardBody, CountryFlag, PlayerAvatar, SortHeaderButton } from "../ui";
+import { Badge, Card, CardBody, CountryFlag, PlayerAvatar } from "../ui";
+import PlayerSortHeader from "./PlayerSortHeader";
 import PlayersPagination from "./PlayersPagination";
 
 interface PlayersTableViewProps {
@@ -52,21 +53,21 @@ export default function PlayersTableView({
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-line-strong bg-panel text-caption">
-                <SortHeader
+                <PlayerSortHeader
                   label={t("common.position")}
                   sortKey="position"
                   current={query.sort_key}
                   asc={query.sort_asc}
                   onClick={onSort}
                 />
-                <SortHeader
+                <PlayerSortHeader
                   label={t("common.name")}
                   sortKey="name"
                   current={query.sort_key}
                   asc={query.sort_asc}
                   onClick={onSort}
                 />
-                <SortHeader
+                <PlayerSortHeader
                   label={t("common.age")}
                   sortKey="age"
                   current={query.sort_key}
@@ -79,21 +80,21 @@ export default function PlayersTableView({
                 >
                   {t("common.nationality")}
                 </th>
-                <SortHeader
+                <PlayerSortHeader
                   label={t("common.team")}
                   sortKey="team"
                   current={query.sort_key}
                   asc={query.sort_asc}
                   onClick={onSort}
                 />
-                <SortHeader
+                <PlayerSortHeader
                   label={t("common.value")}
                   sortKey="value"
                   current={query.sort_key}
                   asc={query.sort_asc}
                   onClick={onSort}
                 />
-                <SortHeader
+                <PlayerSortHeader
                   label={t("common.ovr")}
                   sortKey="ovr"
                   current={query.sort_key}
@@ -210,37 +211,5 @@ export default function PlayersTableView({
         />
       </CardBody>
     </Card>
-  );
-}
-
-function SortHeader({
-  label,
-  sortKey,
-  current,
-  asc,
-  onClick,
-}: {
-  label: string;
-  sortKey: PlayerSortKey;
-  current: PlayerSortKey;
-  asc: boolean;
-  onClick: (k: PlayerSortKey) => void;
-}) {
-  const direction = current === sortKey ? (asc ? "asc" : "desc") : null;
-  return (
-    <th
-      scope="col"
-      aria-sort={direction ? (direction === "asc" ? "ascending" : "descending") : undefined}
-      className={`text-left text-caption ${
-        direction ? "font-semibold text-fg" : "font-medium text-fg-subtle"
-      }`}
-    >
-      <SortHeaderButton
-        header={label}
-        direction={direction}
-        onSort={() => onClick(sortKey)}
-        className="px-4 py-3"
-      />
-    </th>
   );
 }

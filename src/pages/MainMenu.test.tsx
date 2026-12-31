@@ -149,16 +149,26 @@ vi.mock("../components/menu/StartupPrompts", () => ({
 vi.mock("../components/menu/SavesList", () => ({
   default: ({
     saves,
+    unreadFiles,
     onLoad,
+    onClose,
   }: {
     saves?: Array<{ id: string; name: string }>;
+    unreadFiles?: string[];
     onLoad?: (id: string) => void;
+    onClose?: () => void;
   }) => (
     <div data-testid="saves-list">
+      <button type="button" onClick={() => onClose?.()}>
+        saves-list-close
+      </button>
       {(saves ?? []).map((save) => (
         <button key={save.id} type="button" onClick={() => onLoad?.(save.id)}>
           {save.name}
         </button>
+      ))}
+      {(unreadFiles ?? []).map((file) => (
+        <span key={file}>{file}</span>
       ))}
     </div>
   ),
@@ -1209,6 +1219,7 @@ describe("MainMenu routing of an active career", () => {
 
   beforeEach(() => {
     navigateMock.mockReset();
+    showErrorMock.mockReset();
   });
 
   /**
@@ -1347,6 +1358,179 @@ describe("MainMenu routing of an active career", () => {
     });
 
     expect(await screen.findByText("Copied Career")).toBeVisible();
+  });
+
+  /**
+   * Given a listing that could read no save file just now, and names the files it could not
+   * When the player opens Load Game
+   * Then the list is handed those names to show (SavesList's own tests cover how) (#1640)
+   */
+  it("a_listing_that_read_nothing_names_the_unread_files", async () => {
+    mockedInvoke.mockReset();
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_active_game") throw "be.error.noActiveGameSession";
+      if (command === "get_saves") return [];
+      if (command === "get_unread_save_files") return ["charlie.db"];
+      if (command === "get_manager_profiles" || command === "list_installed_packages") return [];
+      return null;
+    });
+    render(<MainMenu />);
+    fireEvent.click(screen.getByText("menu.loadGame"));
+
+    expect(await screen.findByText("charlie.db")).toBeVisible();
+  });
+
+  /**
+   * Given a listing that could not read some save files just now
+   * When the list has loaded
+   * Then the persistent live region announces the notice: it appears only after loading, too
+   *      late for a status role of its own to be announced (#1640)
+   */
+  it("the_load_list_announces_the_unread_files", async () => {
+    mockedInvoke.mockReset();
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_active_game") throw "be.error.noActiveGameSession";
+      if (command === "get_saves") return [];
+      if (command === "get_unread_save_files") return ["charlie.db"];
+      if (command === "get_manager_profiles" || command === "list_installed_packages") return [];
+      return null;
+    });
+    const { container } = render(<MainMenu />);
+    fireEvent.click(screen.getByRole("button", { name: "menu.loadGame" }));
+
+    await waitFor(() =>
+      expect(container.querySelector("#saves-loading-status")).toHaveTextContent(
+        "menu.unreadSaves",
+      ),
+    );
+  });
+
+  /**
+   * Given careers that list, and a failure asking which files could not be read
+   * When the player opens Load Game
+   * Then the careers are listed and no error is shown: the names are extra, not the list
+   */
+  it("a_failed_unread_query_keeps_the_careers_listed", async () => {
+    mockedInvoke.mockReset();
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_active_game") throw "be.error.noActiveGameSession";
+      if (command === "get_saves") {
+        return [{ id: "save-1", name: "Kept Career", db_filename: "save-1.db" }];
+      }
+      if (command === "get_unread_save_files") throw "be.error.saveManagerUnavailable";
+      if (command === "get_manager_profiles" || command === "list_installed_packages") return [];
+      return null;
+    });
+    render(<MainMenu />);
+    fireEvent.click(screen.getByRole("button", { name: "menu.loadGame" }));
+
+    expect(await screen.findByText("Kept Career")).toBeVisible();
+    expect(showErrorMock).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Given saves that cannot be listed at all (the folder itself cannot be read)
+   * When the player opens Load Game
+   * Then the menu says so, and does not show an empty list as if there were no careers (#1640)
+   */
+  it("a_failed_listing_shows_an_error_not_an_empty_list", async () => {
+    mockedInvoke.mockReset();
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_active_game") throw "be.error.noActiveGameSession";
+      if (command === "get_saves") throw "be.error.saveIndex.loadFailed";
+      if (command === "get_manager_profiles" || command === "list_installed_packages") return [];
+      return null;
+    });
+    render(<MainMenu />);
+    fireEvent.click(screen.getByRole("button", { name: "menu.loadGame" }));
+
+    await waitFor(() =>
+      expect(showErrorMock).toHaveBeenCalledWith("errors.title", "menu.loadSavesFailed"),
+    );
+    expect(screen.getByRole("button", { name: "menu.loadGame" })).toBeVisible();
+    expect(screen.queryByTestId("saves-list")).toBeNull();
+  });
+
+  /**
+   * Given a Load Game listing still pending when the player closes the list and opens New Game
+   * When that stale listing then fails
+   * Then the error is shown, and the player stays on New Game rather than being sent back
+   */
+  it("a_stale_listing_failure_leaves_the_new_game_form_open", async () => {
+    let failListing: (reason: string) => void = () => {};
+    mockedInvoke.mockReset();
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_active_game") throw "be.error.noActiveGameSession";
+      if (command === "get_saves") {
+        return new Promise((_, reject) => {
+          failListing = reject;
+        });
+      }
+      if (command === "get_manager_profiles" || command === "list_installed_packages") return [];
+      return null;
+    });
+    render(<MainMenu />);
+    fireEvent.click(screen.getByRole("button", { name: "menu.loadGame" }));
+    fireEvent.click(await screen.findByText("saves-list-close"));
+    await openCreateManagerForm();
+
+    await act(async () => {
+      failListing("be.error.saveIndex.loadFailed");
+    });
+
+    expect(showErrorMock).toHaveBeenCalledWith("errors.title", "menu.loadSavesFailed");
+    expect(screen.getByPlaceholderText("createManager.placeholderFirst")).toBeVisible();
+  });
+
+  /**
+   * Given a Load Game listing still pending when the player closes the list and opens it again
+   * When the first listing then fails, and the second one lists a career
+   * Then the error is shown, and the list stays open with the second listing's career: only the
+   *      listing the player is waiting on decides what the menu shows (#1640)
+   */
+  it("a_stale_listing_failure_leaves_a_reopened_list_open", async () => {
+    const listings: Array<{
+      resolve: (saves: unknown) => void;
+      reject: (reason: string) => void;
+    }> = [];
+    mockedInvoke.mockReset();
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_active_game") throw "be.error.noActiveGameSession";
+      if (command === "get_saves") {
+        return new Promise((resolve, reject) => {
+          listings.push({ resolve, reject });
+        });
+      }
+      if (command === "get_manager_profiles" || command === "list_installed_packages") return [];
+      if (command === "get_unread_save_files") return [];
+      return null;
+    });
+    render(<MainMenu />);
+    fireEvent.click(screen.getByRole("button", { name: "menu.loadGame" }));
+    fireEvent.click(await screen.findByText("saves-list-close"));
+    fireEvent.click(screen.getByRole("button", { name: "menu.loadGame" }));
+    await waitFor(() => expect(listings).toHaveLength(2));
+
+    await act(async () => {
+      listings[0].reject("be.error.saveIndex.loadFailed");
+    });
+    await act(async () => {
+      listings[1].resolve([
+        {
+          id: "save-1",
+          name: "My Save",
+          manager_name: "Ada Lovelace",
+          db_filename: "save-1.db",
+          checksum: "abc",
+          created_at: "2026-01-01T00:00:00Z",
+          last_played_at: "2026-02-01T00:00:00Z",
+        },
+      ]);
+    });
+
+    expect(showErrorMock).toHaveBeenCalledWith("errors.title", "menu.loadSavesFailed");
+    expect(screen.getByTestId("saves-list")).toBeVisible();
+    expect(screen.getByRole("button", { name: "My Save" })).toBeVisible();
   });
 
   /**

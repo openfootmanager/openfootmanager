@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { calcAge, formatMarketValue } from "../../lib/helpers";
 import { naturalPositionOf } from "../../lib/positions";
-import type { PlayerData, TeamData } from "../../store/gameStore";
+import type { GamePlayerData, TeamData } from "../../store/gameStore";
 import ContextMenu, { type ContextMenuItem } from "../ContextMenu";
 import PlayerCard from "../PlayerCard";
 import { CardGrid } from "../ui";
@@ -38,7 +38,7 @@ export function ScoutAction({
       type="button"
       disabled={sending}
       onClick={onSendScout}
-      className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary-500/10 text-primary-500 hover:bg-primary-500/20 transition-colors text-caption font-heading font-bold uppercase tracking-wider disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
+      className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary-500/10 text-selected hover:bg-primary-500/20 hover:text-fg transition-colors text-caption font-heading font-bold uppercase tracking-wider disabled:cursor-wait disabled:text-fg-muted disabled:bg-sunken focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
     >
       <ScanSearch className="w-3 h-3" />
       {sending ? "..." : t("scouting.scoutBtn")}
@@ -47,12 +47,12 @@ export function ScoutAction({
 }
 
 interface ScoutingPlayerCardsProps {
-  players: PlayerData[];
+  players: GamePlayerData[];
   teams: TeamData[];
   alreadyScoutingIds: Set<string>;
   availableScoutCount: number;
   sendingPlayerId: string | null;
-  contextItemsFor: (player: PlayerData) => ContextMenuItem[];
+  contextItemsFor: (player: GamePlayerData) => ContextMenuItem[];
   onSelectPlayer?: (id: string) => void;
   onSelectTeam?: (id: string) => void;
   onSendScout: (playerId: string) => void;

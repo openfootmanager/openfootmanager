@@ -10,8 +10,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use db::save_copy::{
-    copy_saves_into, plan_save_copy, set_aside_played_since, CopySource, SaveCopyPlan,
-    SaveCopyReport,
+    copy_saves_into, copy_saves_into_offered, plan_save_copy, set_aside_played_since, CopySource,
+    SaveCopyPlan, SaveCopyReport,
 };
 use db::save_manager::SaveManager;
 use serde::{Deserialize, Serialize};
@@ -30,8 +30,8 @@ const STABLE_ANSWER_FILE: &str = "nightly-save-copy.json";
 /// Locked for the whole of an answer, so two windows of one build never import at once.
 const NIGHTLY_LOCK_FILE: &str = "stable-save-copy.lock";
 const STABLE_LOCK_FILE: &str = "nightly-save-copy.lock";
-/// Another nightly window is answering the offer right now.
-const BUSY_ERROR: &str = "be.error.saveCopy.busy";
+/// Another window is changing this build's saves.
+pub(super) const BUSY_ERROR: &str = "be.error.saveCopy.busy";
 /// The player's answer could not be written to the answer file.
 const ANSWER_NOT_RECORDED_ERROR: &str = "be.error.saveCopy.answerNotRecorded";
 
@@ -87,7 +87,7 @@ impl DataFolders {
         })
     }
 
-    fn lock_file(&self) -> PathBuf {
+    pub(crate) fn lock_file(&self) -> PathBuf {
         self.own.join(match self.channel {
             ReleaseChannel::Nightly => NIGHTLY_LOCK_FILE,
             ReleaseChannel::Stable => STABLE_LOCK_FILE,
@@ -239,20 +239,18 @@ fn copy_offered_saves(
         .into_iter()
         .map(|save| save.db_filename)
         .collect();
-    let mut report = copy_saves_into(own_saves, source);
+    let mut report = copy_saves_into_offered(own_saves, source);
     report
         .already_present
         .retain(|save| !here_before.contains(&save.db_filename));
     Ok(report)
 }
 
-/// The careers this build's index lists, read afresh from disk, with nothing written. Not
-/// `load_saves` or `reread_index`: the first fills in missing names and writes the whole index
-/// back from this window's memory, and the second writes a rebuilt index when there is none.
-/// Either, outside the import lock, can put back a list from before another window's copy
-/// (#583). Writes to the index happen only under that lock, in the copy itself.
+/// An offer must leave both folders alone, even when the index needs a rebuild or names.
 fn careers_here(own_saves: &SaveManager) -> Result<Vec<db::save_index::SaveEntry>, String> {
-    own_saves.saves_on_disk()
+    let mut here = own_saves.saves_on_disk()?;
+    here.retain(|entry| !entry.file_is_missing(own_saves.saves_dir()));
+    Ok(here)
 }
 
 /// What Settings can offer to copy from the other build (#1482): its saves, sorted as the
@@ -315,20 +313,10 @@ pub async fn copy_other_channel_saves(
 /// what keeps two imports from interleaving. Released when the returned file is dropped, or by
 /// the OS if the process dies. A second window is told the copy is busy rather than made to wait.
 pub(crate) fn lock_import(folders: &DataFolders) -> Result<std::fs::File, String> {
-    let unavailable = |_| crate::SAVE_MANAGER_UNAVAILABLE_ERROR.to_string();
-    std::fs::create_dir_all(&folders.own).map_err(unavailable)?;
-    let lock = std::fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(folders.lock_file())
-        .map_err(unavailable)?;
-    match lock.try_lock() {
-        Ok(()) => Ok(lock),
-        Err(std::fs::TryLockError::WouldBlock) => Err(BUSY_ERROR.to_string()),
-        Err(std::fs::TryLockError::Error(_)) => {
-            Err(crate::SAVE_MANAGER_UNAVAILABLE_ERROR.to_string())
-        }
+    match db::save_index_manager::try_lock_import(&folders.lock_file()) {
+        Ok(Some(lock)) => Ok(lock),
+        Ok(None) => Err(BUSY_ERROR.to_string()),
+        Err(_) => Err(crate::SAVE_MANAGER_UNAVAILABLE_ERROR.to_string()),
     }
 }
 
@@ -464,8 +452,7 @@ mod tests {
 
     /// Given the stable build with a career whose index is missing, and a nightly career it lacks,
     /// when the main menu asks for the offer,
-    /// then the nightly's career is offered and no index is written: an index rebuilt here,
-    /// outside the import lock, could be written over one another window's copy just wrote.
+    /// then the nightly's career is offered without publishing a rebuild.
     #[test]
     fn the_offer_writes_no_index_when_there_is_none() {
         let machine = machine(ReleaseChannel::Stable);
@@ -555,6 +542,28 @@ mod tests {
         serde_json::from_str::<RecordedAnswer>(&text)
             .ok()
             .map(|recorded| recorded.answer)
+    }
+
+    /// Given the nightly configured with its import lock, when Settings copies a career
+    /// under that lock, then the copy takes a separate index lock and lists the career.
+    #[test]
+    fn a_copy_uses_a_separate_index_lock_while_holding_the_import_lock() {
+        let machine = machine(ReleaseChannel::Nightly);
+        save_career(&machine.stable_saves_dir(), "Treble");
+        let mut own = own_saves(&machine.folders);
+        own.guard_index_writes_with(machine.folders.lock_file());
+        let folder = machine.nightly_saves_dir();
+        std::fs::write(
+            folder.join("save_index.json"),
+            r#"{"version":1,"saves":[]}"#,
+        )
+        .unwrap();
+
+        let report = copy_other_channel_saves_internal(&machine.folders, &mut own).unwrap();
+
+        assert_eq!(report.copied.len(), 1);
+        assert_eq!(indexed_names(&folder), ["Treble"]);
+        assert!(folder.join("save_index.lock").is_file());
     }
 
     /// Given a nightly with no saves yet, and a stable build with one career,
@@ -1225,6 +1234,40 @@ mod tests {
         assert_eq!(names(&first.copied), vec!["Treble"]);
         play_on(&machine.nightly_saves_dir(), &id, LATER);
         (machine, own)
+    }
+
+    /// Given an index left behind by a failed write, when Settings plans the copy,
+    /// then it offers the original career again.
+    #[test]
+    fn a_deleted_file_still_in_the_index_is_offered_as_the_original() {
+        let (machine, mut own) = stable_with_a_career_played_on_in_the_nightly();
+        let path = own.save_db_path(&own.list_saves()[0].id).unwrap();
+        std::fs::remove_file(path).unwrap();
+
+        let offer = channel_save_copy_plan_internal(&machine.folders, &mut own)
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(names(&offer.plan.copyable), vec!["Treble"]);
+        assert!(offer.plan.played_since.is_empty());
+    }
+
+    /// Given an index left behind by a failed write, when the player copies again,
+    /// then the save returns under its original id.
+    #[test]
+    fn copying_after_a_failed_index_write_restores_the_original_file() {
+        let (machine, mut own) = stable_with_a_career_played_on_in_the_nightly();
+        let path = own.save_db_path(&own.list_saves()[0].id).unwrap();
+        std::fs::remove_file(&path).unwrap();
+
+        let report = copy_other_channel_saves_internal(&machine.folders, &mut own).unwrap();
+
+        assert_eq!(names(&report.copied), vec!["Treble"]);
+        assert!(report.copied_as_new.is_empty());
+        assert!(path.is_file());
+        let fresh = own_saves(&machine.folders);
+        assert_eq!(fresh.list_saves().len(), 1);
+        assert_eq!(fresh.list_saves()[0].copied_from_played_at, LATER);
     }
 
     /// Given the stable build, and a nightly career it copied once that was played on since,

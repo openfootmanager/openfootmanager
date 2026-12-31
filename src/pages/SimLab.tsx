@@ -1,6 +1,7 @@
 import { useState, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
+import { resolveBackendError } from "../utils/backendI18n";
 import { Spinner } from "../components/ui/Spinner";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -15,7 +16,7 @@ type PlayStyleDto =
 
 interface SimBatchConfig {
   games: number;
-  seed: number | null;
+  seed: string | null;
   home_style: PlayStyleDto;
   away_style: PlayStyleDto;
   home_formation: string;
@@ -34,6 +35,7 @@ interface SimBatchConfig {
 
 interface SimBatchResults {
   games: number;
+  seed: string;
   home_wins: number;
   draws: number;
   away_wins: number;
@@ -135,6 +137,9 @@ export default function SimLab() {
   const [submittedGames, setSubmittedGames] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<Tab>("Overview");
+  const invalidSeed =
+    cfg.seed !== null &&
+    (!/^[0-9]{1,20}$/.test(cfg.seed) || BigInt(cfg.seed) > 18_446_744_073_709_551_615n);
 
   const run = useCallback(async () => {
     setRunning(true);
@@ -145,7 +150,7 @@ export default function SimLab() {
       setResults(res);
       setActiveTab("Overview");
     } catch (e) {
-      setError(String(e));
+      setError(resolveBackendError(e));
     } finally {
       setRunning(false);
       setSubmittedGames(null);
@@ -173,7 +178,7 @@ export default function SimLab() {
           onClick={() => {
             void run();
           }}
-          disabled={running}
+          disabled={running || invalidSeed}
           className="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed font-semibold text-sm transition-colors"
         >
           {running ? "Simulating…" : `Run ${cfg.games.toLocaleString()} games`}
@@ -210,19 +215,24 @@ export default function SimLab() {
             <Label htmlFor="seed-input">Seed (blank = random)</Label>
             <input
               id="seed-input"
-              type="number"
-              min={0}
-              step={1}
+              type="text"
+              inputMode="numeric"
+              aria-invalid={invalidSeed}
+              aria-describedby={invalidSeed ? "seed-error" : undefined}
               placeholder="e.g. 42"
               value={cfg.seed ?? ""}
-              onChange={(e) =>
-                update(
-                  "seed",
-                  e.target.value === "" ? null : Math.max(0, Math.floor(Number(e.target.value))),
-                )
-              }
+              onChange={(e) => update("seed", e.target.value || null)}
               className={inputCls}
             />
+            {invalidSeed && (
+              <p
+                id="seed-error"
+                role="alert"
+                className="mt-1 rounded bg-warning-tint px-2 py-1 text-xs text-warning"
+              >
+                {t("simLab.invalidSeed")}
+              </p>
+            )}
           </Section>
 
           <Section title="Engine Parameters">
@@ -311,7 +321,10 @@ export default function SimLab() {
         {/* Results area */}
         <main className="flex-1 overflow-y-auto p-6">
           {error && (
-            <div className="mb-4 p-3 bg-red-900/40 border border-red-700 rounded-lg text-red-300 text-sm">
+            <div
+              role="alert"
+              className="mb-4 rounded-lg border border-danger bg-danger-tint p-3 text-body text-danger"
+            >
               {error}
             </div>
           )}
@@ -787,11 +800,20 @@ function TimelineTab({ r }: { r: SimBatchResults }) {
 }
 
 function BenchmarkTab({ r }: { r: SimBatchResults }) {
+  const { t } = useTranslation();
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-3 gap-4">
         <StatCard label="Games simulated" value={r.games.toLocaleString()} sub="" />
-        <StatCard label="Total time" value={`${r.total_time_secs.toFixed(2)}s`} sub="" />
+        <StatCard
+          label="Total time"
+          value={`${r.total_time_secs.toFixed(2)}s`}
+          sub={
+            <span className="text-slate-300">
+              {t("simLab.batchSeed")}: <code className="select-all break-all">{r.seed}</code>
+            </span>
+          }
+        />
         <StatCard
           label="Throughput"
           value={`${Math.round(r.games_per_sec).toLocaleString()}`}
@@ -852,7 +874,7 @@ function StatCard({
 }: {
   label: string;
   value: string;
-  sub: string;
+  sub: React.ReactNode;
   valueClass?: string;
 }) {
   return (

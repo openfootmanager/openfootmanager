@@ -88,9 +88,9 @@ fn youth_recruit(
     use domain::player::SquadRole;
 
     let names_def = default_names_definition();
-    let country_codes = generation::nationality_distribution();
+    let country_codes = generation::names::nationality_distribution();
     let nationality = nationality_override
-        .map(generation::canonicalize_generated_nationality)
+        .map(generation::names::canonicalize_generated_nationality)
         .unwrap_or_else(|| {
             // `team_local_nationality`, not `team.country`: a club carries both a
             // location and a football identity, and where they differ the

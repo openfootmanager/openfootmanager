@@ -246,10 +246,12 @@ pub(crate) fn played_later(there: &str, here: &str) -> bool {
 /// the same file, which is then already here, while any play since lands on another. No ledger
 /// or column records it, so nothing migrates.
 fn second_career_file(save: &SaveCopyCandidate, channel: &str) -> String {
+    second_career_file_for(&save.db_filename, channel, &save.last_played_at)
+}
+
+fn second_career_file_for(db_filename: &str, channel: &str, played: &str) -> String {
     use sha2::{Digest, Sha256};
-    let digest = Sha256::digest(
-        format!("{}\n{channel}\n{}", save.db_filename, save.last_played_at).as_bytes(),
-    );
+    let digest = Sha256::digest(format!("{db_filename}\n{channel}\n{played}").as_bytes());
     let mut bytes = [0u8; 16];
     bytes.copy_from_slice(&digest[..16]);
     format!("{}.db", uuid::Builder::from_custom_bytes(bytes).into_uuid())
@@ -264,7 +266,8 @@ struct NewIdentity<'a> {
 
 /// Give the staged copy its new id and name: one narrow update of `game_meta`, made before
 /// anything migrates it, so it works on a copy in an older layout. `Ok(false)` when the copy
-/// has no single `game_meta` row to update.
+/// has no single `game_meta` row to update. The play time is set too, so an unindexed second
+/// career left by a stopped run keeps the time its file name was derived from.
 fn take_new_identity(staging: &Path, identity: &NewIdentity<'_>) -> rusqlite::Result<bool> {
     let conn = rusqlite::Connection::open(staging)?;
     let own_name: String =
@@ -272,15 +275,35 @@ fn take_new_identity(staging: &Path, identity: &NewIdentity<'_>) -> rusqlite::Re
     let name =
         (identity.source.name_second_career)(&own_name, identity.source.channel, identity.played);
     let changed = conn.execute(
-        "UPDATE game_meta SET save_id = ?1, save_name = ?2",
-        rusqlite::params![identity.save_id, name],
+        "UPDATE game_meta SET save_id = ?1, save_name = ?2, last_played_at = ?3",
+        rusqlite::params![identity.save_id, name, identity.played],
     )?;
     Ok(changed == 1)
 }
 
 /// Copy every save this build can open from `source` into `manager`'s folder, and index each
-/// copy. Never writes to the source folder.
+/// copy, including recovering historical second careers for careers already here (Settings can
+/// repeat a copy at any time). Never writes to the source folder.
 pub fn copy_saves_into(manager: &mut SaveManager, source: CopySource<'_>) -> SaveCopyReport {
+    copy_saves_into_scope(manager, source, true)
+}
+
+/// Copy the saves a startup offer names: only the source saves not already here, plus the
+/// played-since second careers it offers. Historical recovery of careers that are already here
+/// is left to Settings, so accepting the first-launch offer does not register an older snapshot
+/// of a career the offer excluded. Never writes to the source folder.
+pub fn copy_saves_into_offered(
+    manager: &mut SaveManager,
+    source: CopySource<'_>,
+) -> SaveCopyReport {
+    copy_saves_into_scope(manager, source, false)
+}
+
+fn copy_saves_into_scope(
+    manager: &mut SaveManager,
+    source: CopySource<'_>,
+    recover_already_here: bool,
+) -> SaveCopyReport {
     let source_saves_dir = source.saves_dir;
     let mut plan = plan_save_copy(source_saves_dir);
     let mut report = SaveCopyReport {
@@ -298,9 +321,15 @@ pub fn copy_saves_into(manager: &mut SaveManager, source: CopySource<'_>) -> Sav
             }));
         return report;
     }
-    let here = manager.list_saves().to_vec();
+    let mut here = manager.list_saves().to_vec();
+    here.retain(|entry| !entry.file_is_missing(manager.saves_dir()));
     set_aside_played_since(&mut plan, &here, source.channel);
+    let base_listed = |filename: &str| here.iter().any(|own| own.db_filename == filename);
     for save in plan.copyable {
+        if recover_already_here && base_listed(&save.db_filename) {
+            let file = second_career_file(&save, source.channel);
+            absorb_stale_adoptions(manager, &save, source.channel, &file, &mut report);
+        }
         match copy_one(manager, source_saves_dir, &save, &save.db_filename, None) {
             Ok(CopyOutcome::Copied) => report.copied.push(save),
             Ok(CopyOutcome::AlreadyPresent) => report.already_present.push(save),
@@ -309,6 +338,7 @@ pub fn copy_saves_into(manager: &mut SaveManager, source: CopySource<'_>) -> Sav
     }
     for save in plan.played_since {
         let file = second_career_file(&save, source.channel);
+        absorb_stale_adoptions(manager, &save, source.channel, &file, &mut report);
         let identity = NewIdentity {
             save_id: file.trim_end_matches(".db"),
             source,
@@ -321,6 +351,162 @@ pub fn copy_saves_into(manager: &mut SaveManager, source: CopySource<'_>) -> Sav
         }
     }
     report
+}
+
+fn absorb_stale_adoptions(
+    manager: &mut SaveManager,
+    save: &SaveCopyCandidate,
+    channel: &str,
+    current_destination: &str,
+    report: &mut SaveCopyReport,
+) {
+    for stale in adopt_stale_second_careers(manager, save, channel, current_destination) {
+        match stale {
+            Ok(adopted) => report.copied_as_new.push(adopted),
+            Err(failure) => report.failed.push(failure),
+        }
+    }
+}
+
+/// Adopt unindexed second careers for `save` whose source played on again before a stopped run
+/// could be retried: their file name is no longer the one for the source's current play, so
+/// only the play time stored in the file ties them back to this career's file and channel.
+/// Each adopted file is reported with its own name and play time; a failure is returned beside
+/// any successes so one unreadable file neither hides them nor blocks the current copy.
+fn adopt_stale_second_careers(
+    manager: &mut SaveManager,
+    save: &SaveCopyCandidate,
+    channel: &str,
+    current_destination: &str,
+) -> Vec<Result<SaveCopyCandidate, SaveCopyFailure>> {
+    let mut results = Vec::new();
+    let (paths, complete) = save_files_with_errors(manager.saves_dir());
+    if !complete {
+        results.push(Err(SaveCopyFailure {
+            save: save.clone(),
+            error: COPY_FAILED_ERROR.to_string(),
+        }));
+    }
+    for path in paths {
+        let Some(filename) = path.file_name().and_then(|name| name.to_str()) else {
+            continue;
+        };
+        // By name first: reading a save cut short mid-write copies it whole.
+        if filename == current_destination
+            || !is_second_career_filename(filename)
+            || manager.lists_save_file(filename)
+        {
+            continue;
+        }
+        let Some(identity) = second_career_identity(&path) else {
+            results.push(Err(SaveCopyFailure {
+                save: SaveCopyCandidate {
+                    db_filename: filename.to_string(),
+                    last_played_at: String::new(),
+                    ..save.clone()
+                },
+                error: COPY_FAILED_ERROR.to_string(),
+            }));
+            continue;
+        };
+        if identity.save_id != filename.trim_end_matches(".db")
+            || second_career_file_for(&save.db_filename, channel, &identity.played) != filename
+        {
+            continue;
+        }
+        let stale = SaveCopyCandidate {
+            db_filename: filename.to_string(),
+            name: save.name.clone(),
+            manager_name: identity.manager_name,
+            team_name: identity.team_name,
+            last_played_at: identity.played,
+            copied_from_played_at: String::new(),
+        };
+        match adopt_published(manager, &path, None, Published::Earlier) {
+            Ok(CopyOutcome::Copied) => results.push(Ok(stale)),
+            Ok(CopyOutcome::AlreadyPresent) => {}
+            Err(error) => results.push(Err(SaveCopyFailure { save: stale, error })),
+        }
+    }
+    results
+}
+
+/// Whether `filename` is a second-career file name: a `.db` whose stem is the version 8 UUID
+/// `second_career_file_for` derives. An unreadable file by such a name is reported as a stale
+/// recovery failure instead of being silently skipped as an unrelated save.
+fn is_second_career_filename(filename: &str) -> bool {
+    filename
+        .strip_suffix(".db")
+        .and_then(|stem| uuid::Uuid::parse_str(stem).ok())
+        .is_some_and(|id| id.get_version_num() == 8)
+}
+
+/// What an unindexed second-career save carries in its own database, read without migrating or
+/// writing it. Manager and team names are best-effort, so a file that cannot
+/// load still reports its identity for the failure list.
+struct StaleSecondCareer {
+    save_id: String,
+    played: String,
+    manager_name: String,
+    team_name: String,
+}
+
+/// A second career whose conversion was cut short has a journal beside it that a read-only
+/// connection cannot roll back, so its identity is read from a copy where it is (#1709). `None`
+/// for one with a write-ahead log, which even a read-only connection adds files to.
+fn second_career_identity(path: &Path) -> Option<StaleSecondCareer> {
+    if uses_write_ahead_log(path) {
+        return None;
+    }
+    if !is_hot_journal(&sidecar(path, "-journal")).ok()? {
+        return identity_in(path);
+    }
+    let folder = tempfile::tempdir().ok()?;
+    let as_it_was = consistent_copy(path, folder.path(), path.file_name()?.to_str()?).ok()?;
+    identity_in(&as_it_was)
+}
+
+fn identity_in(path: &Path) -> Option<StaleSecondCareer> {
+    let conn = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .ok()?;
+    let (save_id, played, manager_id): (String, String, Option<String>) = conn
+        .query_row(
+            "SELECT save_id, last_played_at, manager_id FROM game_meta",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .ok()?;
+    let mut manager_name = String::new();
+    let mut team_name = String::new();
+    if let Some(manager_id) = manager_id {
+        let manager: rusqlite::Result<(String, String, Option<String>)> = conn.query_row(
+            "SELECT first_name, last_name, team_id FROM managers WHERE id = ?1",
+            rusqlite::params![manager_id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        );
+        if let Ok((first_name, last_name, team_id)) = manager {
+            manager_name = format!("{first_name} {last_name}");
+            if let Some(team_id) = team_id {
+                let team: rusqlite::Result<String> = conn.query_row(
+                    "SELECT name FROM teams WHERE id = ?1",
+                    rusqlite::params![team_id],
+                    |row| row.get(0),
+                );
+                if let Ok(name) = team {
+                    team_name = name;
+                }
+            }
+        }
+    }
+    Some(StaleSecondCareer {
+        save_id,
+        played,
+        manager_name,
+        team_name,
+    })
 }
 
 enum CopyOutcome {
@@ -342,7 +528,7 @@ fn copy_one(
     // indexing leaves the file unlisted, and that file is indexed now rather than replaced. The
     // destination's name, not the source's: a second career lands under a name of its own.
     let destination = manager.saves_dir().join(destination_name);
-    if destination.exists() {
+    if regular_file_present(&destination).map_err(|_| COPY_FAILED_ERROR.to_string())? {
         if manager.lists_save_file(destination_name) {
             return Ok(CopyOutcome::AlreadyPresent);
         }
@@ -351,58 +537,8 @@ fn copy_one(
         return adopt_published(manager, &destination, None, Published::Earlier);
     }
     let source = source_saves_dir.join(&save.db_filename);
-    // A write-ahead log is refused whether its header says WAL or a `-wal` file is beside a
-    // rollback-mode file: opening either read-only can create `-shm` in the source folder.
-    if uses_write_ahead_log(&source) {
-        return Err(SOURCE_IN_USE_ERROR.to_string());
-    }
-    let journal = sidecar(&source, "-journal");
-    // A journal that cannot be read may hold what a cut-short write replaced: refused before
-    // anything opens the source, whatever the snapshot would answer. (Its bytes do not route
-    // the copy; see below.)
-    if journal.exists() && is_hot_journal(&journal).is_err() {
-        return Err(COPY_FAILED_ERROR.to_string());
-    }
-
-    // Route by lock state: try the snapshot first, so a live writer (whose spilled journal is
-    // hot) is waited out or refused as in use, never byte-copied mid-write (#1536). Only a hot
-    // journal no process holds — a write truly cut short — falls back to the staged copy below.
-    let staging = match snapshot_into_classified(&source, manager.saves_dir(), &save.db_filename) {
-        Ok(staging) => staging,
-        Err(SnapshotFailure::HotJournal) => {
-            // A journal that cannot be read, or that is not in fact hot, contradicts the
-            // rollback answer: the save cannot be trusted either way.
-            let Ok(true) = is_hot_journal(&journal) else {
-                return Err(COPY_FAILED_ERROR.to_string());
-            };
-            let before = fingerprint(&source);
-            let Ok(staging) = stage_copy(&source, manager.saves_dir(), &save.db_filename) else {
-                return Err(COPY_FAILED_ERROR.to_string());
-            };
-            // A write cut short is in the file only in part; its journal holds what that part
-            // replaced. Both are copied, the save first: SQLite writes a page's original to the
-            // journal before it overwrites the page, so a journal copied after the save holds
-            // every page the copied save had overwritten.
-            if fs::copy(&journal, sidecar(&staging, "-journal")).is_err() {
-                discard_staging(&staging);
-                return Err(COPY_FAILED_ERROR.to_string());
-            }
-            // The stable build may be running. A write that began, ended or went on during the
-            // copy leaves pages from before and after it in the copy, which can still read as a
-            // save and only fail on load. Checked once, after the copy, for the save and its
-            // journal alike.
-            if !copied_cleanly(before, &source) {
-                discard_staging(&staging);
-                return Err(SOURCE_IN_USE_ERROR.to_string());
-            }
-            if roll_back_cut_short_write(&staging).is_err() {
-                discard_staging(&staging);
-                return Err(COPY_FAILED_ERROR.to_string());
-            }
-            staging
-        }
-        Err(failure) => return Err(failure.error_key()),
-    };
+    let staging = consistent_copy(&source, manager.saves_dir(), &save.db_filename)
+        .map_err(|failure| failure.error_key())?;
     let Ok(copied_from) = verified_play_time(source_saves_dir, save, &staging) else {
         discard_staging(&staging);
         return Err(SOURCE_IN_USE_ERROR.to_string());
@@ -418,12 +554,31 @@ fn copy_one(
         Ok(false) => return Ok(CopyOutcome::AlreadyPresent),
         Err(_) => return Err(COPY_FAILED_ERROR.to_string()),
     }
-    adopt_published(
+    let had_no_copies = matches!(crate::before_upgrade::bytes_kept(&destination), Ok(None));
+    let outcome = adopt_published(
         manager,
         &destination,
         copied_from.as_deref(),
         Published::Now,
-    )
+    );
+    // The career did not stay, so neither does the copy its upgrade made: the source has it still.
+    if had_no_copies && !destination.exists() {
+        crate::before_upgrade::delete_copies(&destination);
+        return outcome.map_err(with_no_copy_kept);
+    }
+    outcome
+}
+
+/// `error`, an i18n key, for a career of which nothing stayed here: without the copy that an upgrade
+/// of the player's own career would have kept.
+fn with_no_copy_kept(error: String) -> String {
+    if error == SaveLoadError::DiskFullCopyKept.i18n_key() {
+        SaveLoadError::DiskFull.i18n_key()
+    } else if error == SaveLoadError::UpgradeFailedCopyKept.i18n_key() {
+        COPY_FAILED_ERROR.to_string()
+    } else {
+        error
+    }
 }
 
 /// The play time the source's index gives the copied save, once the copy is checked against
@@ -506,13 +661,29 @@ fn adopt_published(
     }
 }
 
+fn staging_name(db_filename: &str) -> String {
+    format!("{db_filename}.{}.copying", uuid::Uuid::new_v4())
+}
+
+/// Whether `name` is that of a staging file of the save `db_filename`, or of its journal. Every
+/// part has to match: `<save>.backup` is the player's own, and `<save>.db.<id>.copying` belongs to
+/// another save.
+pub(crate) fn is_staging_name(name: &str, db_filename: &str) -> bool {
+    const HYPHENATED_ID: usize = 36;
+    name.strip_prefix(db_filename)
+        .and_then(|rest| rest.strip_prefix('.'))
+        .map(|rest| rest.strip_suffix("-journal").unwrap_or(rest))
+        .and_then(|rest| rest.strip_suffix(".copying"))
+        .is_some_and(|id| id.len() == HYPHENATED_ID && uuid::Uuid::try_parse(id).is_ok())
+}
+
 /// Copy `source` into a staging file in `dir`, under a name no index rebuild picks up: a copy
 /// cut short leaves a `.copying` file, never a `.db` that looks like a save. The name is unique
 /// and the file is created exclusively, because nothing stops two nightly windows copying the
 /// same save at once: the save manager's lock is per process.
 fn stage_copy(source: &Path, dir: &Path, db_filename: &str) -> std::io::Result<PathBuf> {
     fs::create_dir_all(dir)?;
-    let staging = dir.join(format!("{db_filename}.{}.copying", uuid::Uuid::new_v4()));
+    let staging = dir.join(staging_name(db_filename));
     let mut target = fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -528,19 +699,199 @@ fn stage_copy(source: &Path, dir: &Path, db_filename: &str) -> std::io::Result<P
     Ok(staging)
 }
 
-/// Put `staging` at `destination` unless something is already there, then drop the staging
-/// name. `Ok(false)` when the destination was taken, which another window's copy (since played
-/// and saved) can do after this copy checked it. `rename` would replace that file; a hard link
-/// is created atomically and never replaces one, on every file system the game's data folder
-/// lives on (ext4, btrfs, APFS, NTFS).
-fn publish_without_replacing(staging: &Path, destination: &Path) -> std::io::Result<bool> {
-    let linked = fs::hard_link(staging, destination);
-    remove_leftover(staging);
-    match linked {
-        Ok(()) => Ok(true),
-        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
+/// One committed state of `source`, staged in `dir` under a name no index rebuild picks up, read
+/// without writing to `source`. Shared by the copy from the other build's folder and the index
+/// rebuild in this build's own (#1640), so both read a save another connection may be writing
+/// the same way.
+pub(crate) fn consistent_copy(
+    source: &Path,
+    dir: &Path,
+    db_filename: &str,
+) -> Result<PathBuf, SnapshotFailure> {
+    // A write-ahead log is refused whether its header says WAL or a `-wal` file is beside a
+    // rollback-mode file: opening either read-only can create `-shm` in the source folder.
+    if uses_write_ahead_log(source) {
+        return Err(SnapshotFailure::InUse);
+    }
+    let journal = sidecar(source, "-journal");
+    // A journal that is not a regular file (a link, a folder) is never one SQLite left, and is
+    // refused before anything follows it: neither this check nor SQLite opens what a link points
+    // at (#1640). One that cannot be read may hold what a cut-short write replaced: refused before
+    // anything opens the source, whatever the snapshot would answer. (Its bytes do not route the
+    // copy; see below.)
+    if let Ok(metadata) = fs::symlink_metadata(&journal)
+        && (!metadata.is_file() || is_hot_journal(&journal).is_err())
+    {
+        return Err(SnapshotFailure::CopyFailed);
+    }
+
+    // Route by lock state: try the snapshot first, so a live writer (whose spilled journal is
+    // hot) is waited out or refused as in use, never byte-copied mid-write (#1536). Only a hot
+    // journal no process holds — a write truly cut short — falls back to the staged copy.
+    match snapshot_into_classified(source, dir, db_filename) {
+        Err(SnapshotFailure::HotJournal) => roll_back_on_a_copy(source, &journal, dir, db_filename),
+        result => result,
+    }
+}
+
+/// A save whose write was cut short, copied with its journal and rolled back on the copy: the
+/// career as it was before that write. The source keeps its journal for its own build.
+fn roll_back_on_a_copy(
+    source: &Path,
+    journal: &Path,
+    dir: &Path,
+    db_filename: &str,
+) -> Result<PathBuf, SnapshotFailure> {
+    // A journal that cannot be read, or that is not in fact hot, contradicts the rollback
+    // answer: the save cannot be trusted either way.
+    let Ok(true) = is_hot_journal(journal) else {
+        return Err(SnapshotFailure::CopyFailed);
+    };
+    let before = fingerprint(source);
+    let staging = stage_copy(source, dir, db_filename)?;
+    // A write cut short is in the file only in part; its journal holds what that part replaced.
+    // Both are copied, the save first: SQLite writes a page's original to the journal before it
+    // overwrites the page, so a journal copied after the save holds every page the copied save
+    // had overwritten.
+    if let Err(error) = fs::copy(journal, sidecar(&staging, "-journal")) {
+        discard_staging(&staging);
+        return Err(error.into());
+    }
+    // The other build may be running. A write that began, ended or went on during the copy
+    // leaves pages from before and after it in the copy, which can still read as a save and only
+    // fail on load. Checked once, after the copy, for the save and its journal alike.
+    if !copied_cleanly(before, source) {
+        discard_staging(&staging);
+        return Err(SnapshotFailure::InUse);
+    }
+    #[cfg(test)]
+    test_cleared_away::at(test_cleared_away::Moment::ToRollBack, &staging);
+    let rolled_back = roll_back_cut_short_write(&staging);
+    // Asked last: the journal is only cleared away after the copy, so it was there for a copy that
+    // still is.
+    if !staging.exists() {
+        discard_staging(&staging);
+        return Err(CLEARED_AWAY);
+    }
+    if rolled_back.is_err() {
+        discard_staging(&staging);
+        return Err(SnapshotFailure::CopyFailed);
+    }
+    Ok(staging)
+}
+
+/// Nothing at all at `path`, not even a broken link. Anything else there, or an error asking,
+/// is something.
+pub(crate) fn is_absent(path: &Path) -> bool {
+    matches!(regular_file_present(path), Ok(false))
+}
+
+pub(crate) const SQLITE_SIDECARS: [&str; 3] = ["-journal", "-wal", "-shm"];
+
+/// Neither the database nor its SQLite files may be links or folders.
+pub(crate) fn regular_file_present(path: &Path) -> std::io::Result<bool> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.is_file() => Ok(true),
+        Ok(_) => Err(std::io::ErrorKind::InvalidInput.into()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
         Err(error) => Err(error),
     }
+}
+
+/// A database removed by an older build or moved by hand can leave pages
+/// SQLite would replay into the new copy. Keep them outside SQLite's names.
+fn publish_copy(staging: &Path, destination: &Path) -> std::io::Result<bool> {
+    if regular_file_present(destination)? {
+        return Ok(false);
+    }
+    for suffix in SQLITE_SIDECARS {
+        let path = sidecar(destination, suffix);
+        if !regular_file_present(&path)? {
+            continue;
+        }
+        let mut kept = sidecar(&path, ".leftover");
+        if regular_file_present(&kept)? {
+            kept = sidecar(&path, &format!(".{}.leftover", uuid::Uuid::new_v4()));
+        }
+        // Another window can save the career again while this copy is staged.
+        if regular_file_present(destination)? {
+            return Ok(false);
+        }
+        if !put_in_place(&path, &kept)? {
+            return Err(std::io::ErrorKind::AlreadyExists.into());
+        }
+        log::warn!("[save_copy] moved {path:?} to {kept:?} before copying");
+        // The hard-link fallback can leave both names if unlinking failed.
+        if !is_absent(&path) {
+            return Err(std::io::ErrorKind::AlreadyExists.into());
+        }
+    }
+    put_in_place(staging, destination)
+}
+
+/// Drop the staging name even if a leftover could not be moved.
+fn publish_without_replacing(staging: &Path, destination: &Path) -> std::io::Result<bool> {
+    let published = publish_copy(staging, destination);
+    remove_leftover(staging);
+    published
+}
+
+/// Put `staging` at `destination` unless something is already there. `Ok(false)` when the
+/// destination was taken, which another window's copy (since played and saved) can do after this
+/// copy checked it. A plain `rename` would replace that file. The staging name can still be there
+/// afterwards.
+pub(crate) fn put_in_place(staging: &Path, destination: &Path) -> std::io::Result<bool> {
+    put_in_place_by(move_without_replacing, staging, destination)
+}
+
+/// [`put_in_place`], by `move_without_replacing` or what a test does in its place.
+///
+/// A disk that can neither move a file without replacing one nor hard-link it (some drivers for
+/// exFAT) is the only one where the destination is looked at and then renamed to, which leaves a
+/// moment between the two.
+fn put_in_place_by(
+    move_without_replacing: impl Fn(&Path, &Path) -> std::io::Result<()>,
+    staging: &Path,
+    destination: &Path,
+) -> std::io::Result<bool> {
+    use std::io::ErrorKind;
+
+    match move_without_replacing(staging, destination) {
+        Ok(()) => return Ok(true),
+        Err(error) if error.kind() == ErrorKind::AlreadyExists => return Ok(false),
+        Err(error) if !is_unsupported(&error) => return Err(error),
+        Err(_) => {}
+    }
+    match fs::symlink_metadata(destination) {
+        Ok(_) => Ok(false),
+        Err(error) if error.kind() == ErrorKind::NotFound => {
+            fs::rename(staging, destination).map(|()| true)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// In one step for every other program: with the system's own move that never replaces, or a hard
+/// link where the disk has no such move.
+fn move_without_replacing(staging: &Path, destination: &Path) -> std::io::Result<()> {
+    let mut staged = tempfile::TempPath::try_from_path(staging)?;
+    // Whoever staged the file still has a use for it when it cannot be moved.
+    staged.disable_cleanup(true);
+    staged
+        .persist_noclobber(destination)
+        .map_err(|failure| failure.error)
+}
+
+/// Whether the disk has no such move and no hard links, rather than refusing this one. The standard
+/// library has no kind of its own for two of the answers: EPERM, which Unix gives for a hard link and
+/// is not a lack of permission (EACCES), and ENOTSUP, which macOS gives for the move.
+fn is_unsupported(error: &std::io::Error) -> bool {
+    const EPERM: i32 = 1;
+    const MACOS_ENOTSUP: i32 = 45;
+    let code = error.raw_os_error();
+    error.kind() == std::io::ErrorKind::Unsupported
+        || (cfg!(unix) && code == Some(EPERM))
+        || (cfg!(target_os = "macos") && code == Some(MACOS_ENOTSUP))
 }
 
 /// A file's length and modification time, or `None` when it is not there.
@@ -572,7 +923,7 @@ fn fingerprint(path: &Path) -> Fingerprint {
 }
 
 /// SQLite's file change counter, read from the header bytes; `None` when they cannot be read.
-fn change_counter_of(path: &Path) -> Option<u32> {
+pub(crate) fn change_counter_of(path: &Path) -> Option<u32> {
     let mut header = [0u8; CHANGE_COUNTER_OFFSET + 4];
     fs::File::open(path).ok()?.read_exact(&mut header).ok()?;
     let mut counter = [0u8; 4];
@@ -596,33 +947,45 @@ pub(crate) fn sidecar(db_path: &Path, suffix: &str) -> PathBuf {
 /// Whether SQLite would roll `journal` back: its first byte is not zero. One that is not there,
 /// is empty, or starts with a zero is not hot: a finished write in PERSIST mode zeroes the
 /// header, and in TRUNCATE mode empties the file. A journal that cannot be read is an error,
-/// never "not hot": the save copied without it could hold half a write.
+/// never "not hot": the save copied without it could hold half a write. So is one that is no
+/// regular file, which is not opened: SQLite never leaves a link there, and a pipe would hang.
 pub(crate) fn is_hot_journal(journal: &Path) -> std::io::Result<bool> {
-    let mut file = match fs::File::open(journal) {
-        Ok(file) => file,
+    match fs::symlink_metadata(journal) {
+        Ok(metadata) if !metadata.is_file() => {
+            return Err(std::io::ErrorKind::InvalidInput.into());
+        }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
-        Err(error) => return Err(error),
-    };
+        _ => {}
+    }
+    let mut file = fs::File::open(journal)?;
     let mut first = [0u8; 1];
     Ok(file.read(&mut first)? == 1 && first[0] != 0)
 }
 
 /// Roll back the write cut short in the staged copy, using the journal copied beside it, the way
-/// SQLite does when it next reads a database with a hot journal. Never run on a source file.
+/// SQLite does when it next reads a database with a hot journal. Never run on a source file. A copy
+/// that is not there is not made: SQLite would take an empty file for a sound database.
 fn roll_back_cut_short_write(staging: &Path) -> Result<(), rusqlite::Error> {
-    let conn = rusqlite::Connection::open(staging)?;
-    conn.query_row("SELECT count(*) FROM sqlite_master", [], |_| Ok(()))?;
+    let journal = sidecar(staging, "-journal");
+    if !journal.exists() {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    let conn = Connection::open_with_flags(staging, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    let tables: i64 = conn.query_row("SELECT count(*) FROM sqlite_master", [], |row| row.get(0))?;
     drop(conn);
-    if sidecar(staging, "-journal").exists() {
+    if tables == 0 || journal.exists() {
         return Err(rusqlite::Error::InvalidQuery);
     }
     Ok(())
 }
 
-/// Remove a staged copy and the journal staged beside it.
-fn discard_staging(staging: &Path) {
-    remove_leftover(staging);
-    remove_leftover(&sidecar(staging, "-journal"));
+/// Remove a staged copy and then the journal staged beside it, in that order: the copy without its
+/// journal would pass for a whole one. So the journal stays when the copy does, as on Windows while
+/// another window has it open.
+pub(crate) fn discard_staging(staging: &Path) {
+    if remove_leftover(staging) {
+        remove_leftover(&sidecar(staging, "-journal"));
+    }
 }
 
 /// SQLite's file-format version is 2 in WAL mode (and 1 for a rollback journal). Read from the
@@ -640,19 +1003,23 @@ fn is_wal(path: &Path) -> bool {
 
 /// Whether `source` uses a write-ahead log: its header says WAL, or a `-wal` file sits beside a
 /// rollback-mode save. Either is refused before the source is opened.
-fn uses_write_ahead_log(source: &Path) -> bool {
+pub(crate) fn uses_write_ahead_log(source: &Path) -> bool {
     sidecar(source, "-wal").exists() || is_wal(source)
 }
 
 /// How long the source may stay locked before the copy gives up, in one continuous stretch.
 const LOCK_WAIT: Duration = Duration::from_millis(250);
-/// How much total work one snapshot may do. SQLite restarts a backup whenever the source changes,
-/// so repeated `More` results need their own bound, separate from the lock wait.
-const WORK_BUDGET: Duration = Duration::from_secs(30);
+/// SQLite starts a backup over whenever the source changes. This long, and this many times, are
+/// waited out before a source that keeps changing is given up on. A copy that only gets on slowly
+/// has no limit: a long career on a slow disk takes minutes.
+const RESTARTS_WAIT: Duration = Duration::from_secs(30);
+const RESTARTS_WAITED_OUT: u32 = 3;
 
-/// The time budgets for one backup.
+/// Tells a backup that gets on, however slowly, from one that never will.
 struct BackupBudget {
-    work_deadline: Instant,
+    restarts_deadline: Instant,
+    restarts: u32,
+    pages_copied: i32,
     busy_since: Option<Instant>,
 }
 
@@ -665,20 +1032,36 @@ enum BackupVerdict {
 impl BackupBudget {
     fn new(now: Instant) -> Self {
         Self {
-            work_deadline: now + WORK_BUDGET,
+            restarts_deadline: now + RESTARTS_WAIT,
+            restarts: 0,
+            pages_copied: 0,
             busy_since: None,
         }
     }
 
-    /// Judge a step that is not `Done`. `More` means progress, so it clears any lock wait; a
-    /// retryable result starts the lock clock, which only counts continuous contention.
-    fn judge(&mut self, step: &rusqlite::backup::StepResult, now: Instant) -> BackupVerdict {
+    /// Judge a step that is not `Done`. `More` copied pages, so it clears any lock wait, but a step
+    /// that leaves no more of them copied than the one before has started over. A retryable result
+    /// starts the lock clock, which only counts continuous contention.
+    fn judge(
+        &mut self,
+        step: &rusqlite::backup::StepResult,
+        progress: rusqlite::backup::Progress,
+        now: Instant,
+    ) -> BackupVerdict {
         if matches!(step, rusqlite::backup::StepResult::More) {
             self.busy_since = None;
-            if now >= self.work_deadline {
-                return BackupVerdict::Stop;
+            let pages_copied = progress.pagecount - progress.remaining;
+            let started_over = pages_copied <= self.pages_copied;
+            self.pages_copied = pages_copied;
+            if !started_over {
+                return BackupVerdict::Continue;
             }
-            return BackupVerdict::Continue;
+            self.restarts += 1;
+            return if self.restarts >= RESTARTS_WAITED_OUT && now >= self.restarts_deadline {
+                BackupVerdict::Stop
+            } else {
+                BackupVerdict::Continue
+            };
         }
         let since = *self.busy_since.get_or_insert(now);
         if now.saturating_duration_since(since) >= LOCK_WAIT {
@@ -699,22 +1082,36 @@ impl BackupBudget {
 /// is opened, because a read-only connection would create its sidecars in the source folder.
 /// Why a snapshot could not be taken, as the copy routes on it: a source another connection is
 /// writing (waited out, then refused), one no process holds but whose hot journal must be rolled
-/// back first (a genuine cut-short write, staged and rolled back on the copy instead), or a
-/// source that is no longer readable.
+/// back first (a genuine cut-short write, staged and rolled back on the copy instead), a source
+/// that is not an SQLite database at all, or one that could not be read or copied. The index
+/// rebuild tells the third (a verdict on the file) from the others (a moment that may pass).
 #[derive(Debug, PartialEq, Eq)]
-enum SnapshotFailure {
+pub(crate) enum SnapshotFailure {
     InUse,
     HotJournal,
+    NotADatabase,
+    /// No room for the copy.
+    DiskFull,
     CopyFailed,
+}
+
+impl From<std::io::Error> for SnapshotFailure {
+    fn from(error: std::io::Error) -> Self {
+        match error.kind() {
+            std::io::ErrorKind::StorageFull | std::io::ErrorKind::QuotaExceeded => Self::DiskFull,
+            _ => Self::CopyFailed,
+        }
+    }
 }
 
 impl SnapshotFailure {
     fn error_key(&self) -> String {
         match self {
             SnapshotFailure::InUse => SOURCE_IN_USE_ERROR.to_string(),
-            SnapshotFailure::HotJournal | SnapshotFailure::CopyFailed => {
-                COPY_FAILED_ERROR.to_string()
-            }
+            SnapshotFailure::HotJournal
+            | SnapshotFailure::NotADatabase
+            | SnapshotFailure::DiskFull
+            | SnapshotFailure::CopyFailed => COPY_FAILED_ERROR.to_string(),
         }
     }
 }
@@ -727,8 +1124,8 @@ fn snapshot_into_classified(
     if uses_write_ahead_log(source) {
         return Err(SnapshotFailure::InUse);
     }
-    fs::create_dir_all(dir).map_err(|_| SnapshotFailure::CopyFailed)?;
-    let staging = dir.join(format!("{db_filename}.{}.copying", uuid::Uuid::new_v4()));
+    fs::create_dir_all(dir)?;
+    let staging = dir.join(staging_name(db_filename));
     let from = Connection::open_with_flags(source, OpenFlags::SQLITE_OPEN_READ_ONLY)
         .map_err(|error| snapshot_failure(&error))?;
     // A copy runs at first launch: wait only long enough for a writer that is finishing a page,
@@ -736,8 +1133,10 @@ fn snapshot_into_classified(
     from.busy_timeout(Duration::ZERO)
         .map_err(|error| snapshot_failure(&error))?;
 
+    let mut begun = false;
     let result = (|| -> Result<bool, rusqlite::Error> {
         let mut copy = Connection::open(&staging)?;
+        begun = true;
         let backup = rusqlite::backup::Backup::new(&from, &mut copy)?;
         let mut budget = BackupBudget::new(Instant::now());
         loop {
@@ -745,9 +1144,15 @@ fn snapshot_into_classified(
             if matches!(step, rusqlite::backup::StepResult::Done) {
                 return Ok(true);
             }
-            if matches!(budget.judge(&step, Instant::now()), BackupVerdict::Stop) {
+            let now = Instant::now();
+            #[cfg(test)]
+            let now = now + test_slow_disk::time_lost();
+            let verdict = budget.judge(&step, backup.progress(), now);
+            if matches!(verdict, BackupVerdict::Stop) {
                 return Ok(false);
             }
+            #[cfg(test)]
+            test_cleared_away::at(test_cleared_away::Moment::Underway, &staging);
             if !matches!(step, rusqlite::backup::StepResult::More) {
                 #[cfg(test)]
                 test_busy_hook::notify(source);
@@ -758,15 +1163,23 @@ fn snapshot_into_classified(
     match result {
         Ok(true) => {}
         Ok(false) => {
-            remove_leftover(&staging);
+            discard_staging(&staging);
             return Err(SnapshotFailure::InUse);
         }
+        // A disk that filled up leaves the copy's own journal behind too.
         Err(error) => {
-            remove_leftover(&staging);
-            return Err(snapshot_failure(&error));
+            let failure = if begun && !staging.exists() {
+                CLEARED_AWAY
+            } else {
+                snapshot_failure(&error)
+            };
+            discard_staging(&staging);
+            return Err(failure);
         }
     }
     drop(from);
+    #[cfg(test)]
+    test_cleared_away::at(test_cleared_away::Moment::Finished, &staging);
 
     match fs::OpenOptions::new()
         .write(true)
@@ -774,12 +1187,18 @@ fn snapshot_into_classified(
         .and_then(|file| file.sync_all())
     {
         Ok(()) => Ok(staging),
-        Err(_) => {
-            remove_leftover(&staging);
-            Err(SnapshotFailure::CopyFailed)
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(CLEARED_AWAY),
+        Err(error) => {
+            discard_staging(&staging);
+            Err(error.into())
         }
     }
 }
+
+/// Why a copy that is suddenly gone was not made: another window opened the same career, and cleared
+/// the copy away, with its journal, as one that a killed game had left. SQLite fails when it finds
+/// the journal gone, and otherwise the sync at the end finds no file.
+const CLEARED_AWAY: SnapshotFailure = SnapshotFailure::InUse;
 
 /// Why a snapshot could not be taken: a source another connection is writing, or a source that is
 /// no longer readable as a database. A busy source is not a corrupt one, and the player is told the
@@ -796,11 +1215,89 @@ fn snapshot_failure(error: &rusqlite::Error) -> SnapshotFailure {
     }
     if matches!(
         failure.code,
+        ErrorCode::NotADatabase | ErrorCode::DatabaseCorrupt
+    ) {
+        return SnapshotFailure::NotADatabase;
+    }
+    if failure.code == ErrorCode::DiskFull {
+        return SnapshotFailure::DiskFull;
+    }
+    if matches!(
+        failure.code,
         ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked | ErrorCode::ReadOnly
     ) {
         SnapshotFailure::InUse
     } else {
         SnapshotFailure::CopyFailed
+    }
+}
+
+/// TEST-ONLY: has every step of this thread's snapshots seem to take a minute, as they would on a
+/// very slow disk.
+#[cfg(test)]
+pub(crate) mod test_slow_disk {
+    use std::cell::Cell;
+    use std::time::Duration;
+
+    thread_local! {
+        static STEPS: Cell<Option<u32>> = const { Cell::new(None) };
+    }
+
+    /// The disk is as fast as it is again once this is dropped.
+    pub(crate) struct SlowDisk;
+
+    impl Drop for SlowDisk {
+        fn drop(&mut self) {
+            STEPS.set(None);
+        }
+    }
+
+    pub(crate) fn install() -> SlowDisk {
+        STEPS.set(Some(0));
+        SlowDisk
+    }
+
+    /// How much longer than it did the snapshot seems to have taken, counting one more step.
+    pub(super) fn time_lost() -> Duration {
+        let steps = STEPS.get().map(|steps| steps + 1);
+        STEPS.set(steps);
+        Duration::from_secs(60) * steps.unwrap_or(0)
+    }
+
+    /// The steps slowed down so far.
+    pub(crate) fn steps() -> u32 {
+        STEPS.get().unwrap_or(0)
+    }
+}
+
+/// TEST-ONLY: has this thread's next snapshot cleared away, as another window does that opens the
+/// same career.
+#[cfg(test)]
+mod test_cleared_away {
+    use std::cell::Cell;
+    use std::path::Path;
+
+    #[derive(Clone, Copy, PartialEq)]
+    pub(super) enum Moment {
+        Underway,
+        Finished,
+        /// Copied with the journal of a write cut short, which is still to be rolled back.
+        ToRollBack,
+    }
+
+    thread_local! {
+        static NEXT: Cell<Option<Moment>> = const { Cell::new(None) };
+    }
+
+    pub(super) fn install(moment: Moment) {
+        NEXT.set(Some(moment));
+    }
+
+    pub(super) fn at(moment: Moment, staging: &Path) {
+        if NEXT.get() == Some(moment) {
+            NEXT.set(None);
+            super::discard_staging(staging);
+        }
     }
 }
 
@@ -841,34 +1338,63 @@ mod test_busy_hook {
     }
 }
 
-fn remove_leftover(path: &Path) {
-    if path.exists()
-        && let Err(error) = fs::remove_file(path)
-    {
-        log::warn!("[save_copy] could not remove {}: {}", path.display(), error);
+/// Whether nothing is at `path` now.
+fn remove_leftover(path: &Path) -> bool {
+    match fs::remove_file(path) {
+        Ok(()) => true,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => true,
+        Err(error) => {
+            log::warn!("[save_copy] could not remove {}: {}", path.display(), error);
+            false
+        }
     }
 }
 
 /// The `.db` files directly in `dir`, by file name. Snapshots (`.db.snap-*`) and journals are
 /// not saves.
 fn save_files_in(dir: &Path) -> Vec<PathBuf> {
+    save_files_with_errors(dir).0
+}
+
+/// [`save_files_in`], plus whether every folder entry could be inspected. Discovery keeps every
+/// file it did read when one entry fails, and returns `false` so callers that must never mistake
+/// a partial list for a complete one can report it.
+fn save_files_with_errors(dir: &Path) -> (Vec<PathBuf>, bool) {
     let Ok(entries) = fs::read_dir(dir) else {
-        return Vec::new();
+        return (Vec::new(), false);
     };
+    let mut complete = true;
     // Regular files only: a symlink alias would be offered twice, and its journal looked for
     // beside the link rather than the save. Text names only: the index records a file name as
     // text, and a lossy rendering of one name can collide with another file's.
-    let mut files: Vec<PathBuf> = entries
-        .filter_map(Result::ok)
-        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
-        .map(|entry| entry.path())
-        .filter(|path| {
-            path.extension().is_some_and(|ext| ext == "db")
-                && path.file_name().and_then(|name| name.to_str()).is_some()
-        })
-        .collect();
+    let mut files = Vec::new();
+    for entry in entries {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(_) => {
+                complete = false;
+                continue;
+            }
+        };
+        let kind = match entry.file_type() {
+            Ok(kind) => kind,
+            Err(_) => {
+                complete = false;
+                continue;
+            }
+        };
+        if !kind.is_file() {
+            continue;
+        }
+        let path = entry.path();
+        if path.extension().is_some_and(|ext| ext == "db")
+            && path.file_name().and_then(|name| name.to_str()).is_some()
+        {
+            files.push(path);
+        }
+    }
     files.sort();
-    files
+    (files, complete)
 }
 
 fn describe(path: &Path, index: Option<&SaveIndex>) -> SaveCopyCandidate {
@@ -917,6 +1443,10 @@ impl SqliteHeader {
     /// least one, so this is the early development format (#1528).
     fn is_legacy_development_format(&self) -> bool {
         self.user_version == 0 && self.schema_cookie != 0
+    }
+
+    pub(crate) fn user_version(&self) -> i64 {
+        self.user_version
     }
 
     /// Whether the file has any tables: zero is a file SQLite made but nothing was written to.
@@ -1193,7 +1723,9 @@ pub(crate) mod tests {
     }
 
     const LATER: &str = "2099-03-01T18:00:00+00:00";
+    const LATER_INDEX: &str = "2099-03-01T18:00:01+00:00";
     const LATER_STILL: &str = "2099-04-12T21:30:00+00:00";
+    const LATER_AGAIN: &str = "2099-05-20T10:15:00+00:00";
 
     /// The player carries on with `db_filename` in the build that owns `dir`: its last-played
     /// time moves on, in the save and in that build's index, as a save there would move it.
@@ -2128,6 +2660,38 @@ pub(crate) mod tests {
         assert_eq!(listed, vec!["Older Build"]);
     }
 
+    /// Given a career in the other version's folder that this version cannot upgrade
+    /// When it is copied here
+    /// Then the reason does not speak of a copy that was kept: nothing of it stays here, and the
+    ///      career is where it was.
+    #[test]
+    fn a_career_that_cannot_be_upgraded_here_is_said_to_be_only_there() {
+        let (stable, career) = crate::v020_saves::v020_saves();
+        // In the way of a table the upgrade makes.
+        Connection::open(&career)
+            .unwrap()
+            .execute_batch("CREATE INDEX match_stat_ids ON players (id)")
+            .unwrap();
+        let before = fs::read(&career).unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        let mut manager = SaveManager::init(nightly.path()).unwrap();
+
+        let report = copy_saves_into(&mut manager, from_stable(stable.path()));
+
+        assert_eq!(report.failed.len(), 1);
+        assert_eq!(report.failed[0].error, COPY_FAILED_ERROR);
+        assert_eq!(
+            with_no_copy_kept(SaveLoadError::DiskFullCopyKept.i18n_key()),
+            SaveLoadError::DiskFull.i18n_key()
+        );
+        assert!(!nightly.path().join(career.file_name().unwrap()).exists());
+        for folder in fs::read_dir(nightly.path().join("before-upgrade")).unwrap() {
+            let folder = folder.unwrap().path();
+            assert_eq!(fs::read_dir(&folder).unwrap().count(), 0, "{folder:?}");
+        }
+        assert!(fs::read(&career).unwrap() == before);
+    }
+
     /// Given a stable save removed after the copy was planned (the stable build deleted it),
     /// when its copy is attempted,
     /// then it is reported as not copied, for that reason, and nothing of it is left in the
@@ -2179,6 +2743,186 @@ pub(crate) mod tests {
         );
     }
 
+    /// Given a folder where a journal would go, when the copy cannot make
+    /// the destination safe, then it publishes nothing and leaves the folder alone.
+    #[test]
+    fn a_blocked_journal_prevents_publication() {
+        let stable = tempfile::tempdir().unwrap();
+        let nightly = tempfile::tempdir().unwrap();
+        let files = stable_saves(stable.path(), &["Cup"]);
+        let destination = nightly.path().join(&files[0]);
+        let journal = sidecar(&destination, "-journal");
+        fs::create_dir(&journal).unwrap();
+        let mut manager = SaveManager::init(nightly.path()).unwrap();
+
+        let report = copy_saves_into(&mut manager, from_stable(stable.path()));
+
+        assert_eq!(report.failed[0].error, COPY_FAILED_ERROR);
+        assert!(journal.is_dir());
+        assert!(!destination.exists());
+        assert!(manager.list_saves().is_empty());
+    }
+
+    /// Given a second window writing the destination, when a staged copy
+    /// is ready to publish, then the writer keeps its journal.
+    #[test]
+    fn publishing_preserves_the_journal_of_a_save_that_came_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let staging = dir.path().join("cup.db.copying");
+        let destination = dir.path().join("cup.db");
+        let journal = sidecar(&destination, "-journal");
+        fs::write(&staging, b"copy").unwrap();
+        fs::write(&destination, b"new progress").unwrap();
+        fs::write(&journal, b"rollback").unwrap();
+
+        assert!(!publish_without_replacing(&staging, &destination).unwrap());
+
+        assert_eq!(fs::read(journal).unwrap(), b"rollback");
+        assert!(!staging.exists());
+    }
+
+    /// Given a log and shared memory from an earlier save, when copying into
+    /// the empty slot, then both files survive under names SQLite ignores.
+    #[test]
+    fn copying_moves_the_write_ahead_log_and_shared_memory_aside() {
+        let dir = tempfile::tempdir().unwrap();
+        let staging = dir.path().join("cup.db.copying");
+        let destination = dir.path().join("cup.db");
+        fs::write(&staging, b"copy").unwrap();
+        fs::write(dir.path().join("cup.db-wal"), b"log").unwrap();
+        fs::write(dir.path().join("cup.db-shm"), b"memory").unwrap();
+
+        assert!(publish_without_replacing(&staging, &destination).unwrap());
+
+        assert_eq!(fs::read(destination).unwrap(), b"copy");
+        for (suffix, bytes) in [("wal", "log"), ("shm", "memory")] {
+            assert!(!dir.path().join(format!("cup.db-{suffix}")).exists());
+            let kept = dir.path().join(format!("cup.db-{suffix}.leftover"));
+            assert_eq!(fs::read_to_string(kept).unwrap(), bytes);
+        }
+    }
+
+    /// Given a journal already kept from a previous copy, when another is
+    /// found, then copying keeps both journals without replacing either.
+    #[test]
+    fn a_second_leftover_never_overwrites_the_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let staging = dir.path().join("cup.db.copying");
+        let destination = dir.path().join("cup.db");
+        let first = dir.path().join("cup.db-journal.leftover");
+        fs::write(&first, b"first").unwrap();
+        fs::write(dir.path().join("cup.db-journal"), b"second").unwrap();
+        fs::write(&staging, b"copy").unwrap();
+
+        assert!(publish_without_replacing(&staging, &destination).unwrap());
+
+        assert_eq!(fs::read(&first).unwrap(), b"first");
+        let other = fs::read_dir(dir.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .find(|path| path != &first && path.extension().is_some_and(|ext| ext == "leftover"))
+            .unwrap();
+        assert_eq!(fs::read(other).unwrap(), b"second");
+        assert!(!dir.path().join("cup.db-journal").exists());
+    }
+
+    /// Given a folder blocking the move, when the journal cannot be put
+    /// aside, then the copy leaves the journal in place and publishes nothing.
+    #[test]
+    fn a_blocked_move_keeps_the_journal_and_stops_publication() {
+        let dir = tempfile::tempdir().unwrap();
+        let staging = dir.path().join("cup.db.copying");
+        let destination = dir.path().join("cup.db");
+        let journal = dir.path().join("cup.db-journal");
+        fs::write(&staging, b"copy").unwrap();
+        fs::write(&journal, b"rollback").unwrap();
+        fs::create_dir(dir.path().join("cup.db-journal.leftover")).unwrap();
+
+        assert!(publish_without_replacing(&staging, &destination).is_err());
+
+        assert_eq!(fs::read(journal).unwrap(), b"rollback");
+        assert!(!destination.exists());
+        assert!(!staging.exists());
+    }
+
+    /// Given a linked journal, when copying to an empty destination,
+    /// then neither the link nor its target is moved.
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_journal_at_the_destination_stops_publication() {
+        let dir = tempfile::tempdir().unwrap();
+        let staging = dir.path().join("cup.db.copying");
+        let destination = dir.path().join("cup.db");
+        let journal = dir.path().join("cup.db-journal");
+        fs::write(&staging, b"copy").unwrap();
+        let target = dir.path().join("another.db-journal");
+        fs::write(&target, b"rollback").unwrap();
+        std::os::unix::fs::symlink(&target, &journal).unwrap();
+
+        assert!(publish_without_replacing(&staging, &destination).is_err());
+
+        assert!(journal.is_symlink());
+        assert_eq!(fs::read(target).unwrap(), b"rollback");
+        assert!(!destination.exists());
+    }
+
+    // Use a playable database as the leftover so reading it by mistake would
+    // yield a real career. Remove the new copy to isolate the leftover.
+    fn folder_with_only_a_leftover() -> tempfile::TempDir {
+        let source = tempfile::tempdir().unwrap();
+        let file = stable_saves(source.path(), &["Old"]).remove(0);
+        let dir = tempfile::tempdir().unwrap();
+        let staging = dir.path().join("cup.db.copying");
+        let destination = dir.path().join("cup.db");
+        fs::copy(source.path().join(file), dir.path().join("cup.db-wal")).unwrap();
+        fs::write(&staging, b"copy").unwrap();
+        assert!(publish_without_replacing(&staging, &destination).unwrap());
+        fs::remove_file(destination).unwrap();
+        assert!(dir.path().join("cup.db-wal.leftover").is_file());
+        dir
+    }
+
+    /// Given a renamed log, when Load Game reads the folder, then it lists no career.
+    #[test]
+    fn load_game_ignores_a_renamed_log() {
+        let dir = folder_with_only_a_leftover();
+        let mut saves = SaveManager::init(dir.path()).unwrap();
+
+        assert!(saves.load_saves().unwrap().is_empty());
+        assert!(saves.unread_save_files().is_empty());
+    }
+
+    /// Given a renamed log, when rebuilding the index, then it is never examined as a save.
+    #[test]
+    fn an_index_rebuild_skips_a_renamed_log() {
+        let dir = folder_with_only_a_leftover();
+
+        let (index, checks) = crate::save_index::rebuild_index(dir.path()).unwrap();
+
+        assert!(checks.is_empty());
+        assert!(index.saves.is_empty());
+        assert!(index.unread_files.is_empty());
+    }
+
+    /// Given a renamed log, when counting unread saves, then the log does not count.
+    #[test]
+    fn a_renamed_log_does_not_count_as_an_unread_save() {
+        let dir = folder_with_only_a_leftover();
+
+        let unread =
+            crate::save_index::unread_files_remaining(dir.path(), &["cup.db-wal.leftover".into()]);
+
+        assert_eq!(unread, 0);
+    }
+
+    /// Given a renamed log, when the other build plans a copy, then it offers nothing.
+    #[test]
+    fn a_copy_plan_ignores_a_renamed_log() {
+        let dir = folder_with_only_a_leftover();
+
+        assert_eq!(plan_save_copy(dir.path()), SaveCopyPlan::default());
+    }
+
     /// Given two copies of the same save running at once (two nightly windows),
     /// when both stage it,
     /// then each writes a staging file of its own, so neither can corrupt the other's.
@@ -2217,6 +2961,63 @@ pub(crate) mod tests {
             b"the other window's copy, played since"
         );
         assert!(!staging.exists());
+    }
+
+    /// Given a finished copy, and another window that saves a career under its name at the last moment
+    /// When the copy is moved there
+    /// Then that career is left as it is, and so is the copy.
+    #[test]
+    fn a_career_saved_at_the_last_moment_is_not_replaced() {
+        let dir = tempfile::tempdir().unwrap();
+        let staging = dir.path().join("career.db.ours.copying");
+        let destination = dir.path().join("career.db");
+        fs::write(&staging, b"ours").unwrap();
+
+        let put = put_in_place_by(
+            |staging, destination| {
+                fs::write(destination, b"theirs").unwrap();
+                move_without_replacing(staging, destination)
+            },
+            &staging,
+            &destination,
+        );
+
+        assert!(!put.unwrap());
+        assert_eq!(fs::read(&destination).unwrap(), b"theirs");
+        assert_eq!(fs::read(&staging).unwrap(), b"ours");
+    }
+
+    /// Given a finished copy, on a disk that refuses to move it
+    /// When the disk only lacks the means, and when it fails in any other way
+    /// Then the copy is renamed in the first case, and the failure passed on in the second.
+    #[test]
+    #[cfg(unix)]
+    fn a_copy_is_only_renamed_where_nothing_better_exists() {
+        use std::io::{Error, ErrorKind};
+        const EPERM: i32 = 1;
+        const EACCES: i32 = 13;
+
+        let dir = tempfile::tempdir().unwrap();
+        let staging = dir.path().join("career.db.ours.copying");
+        let destination = dir.path().join("career.db");
+        fs::write(&staging, b"ours").unwrap();
+        let put =
+            |failure: fn() -> Error| put_in_place_by(|_, _| Err(failure()), &staging, &destination);
+
+        for failure in [
+            || Error::from(ErrorKind::StorageFull),
+            || Error::from(ErrorKind::PermissionDenied),
+            || Error::from_raw_os_error(EACCES),
+        ] {
+            assert_eq!(put(failure).unwrap_err().kind(), failure().kind());
+            assert!(staging.exists() && !destination.exists());
+        }
+        assert!(put(|| Error::from_raw_os_error(EPERM)).unwrap());
+        assert_eq!(fs::read(&destination).unwrap(), b"ours");
+
+        fs::write(&staging, b"ours again").unwrap();
+        assert!(!put(|| Error::from(ErrorKind::Unsupported)).unwrap());
+        assert_eq!(fs::read(&destination).unwrap(), b"ours");
     }
 
     /// Given a save of the same schema but a newer save format (a build that changed what the
@@ -2551,6 +3352,39 @@ pub(crate) mod tests {
         assert!(journals.is_empty(), "{journals:?}");
     }
 
+    /// Given a save cut short mid-write whose hot journal was moved outside its folder, a link to
+    ///       it left in the journal's place
+    /// When it is copied to be checked
+    /// Then the copy is refused: the link is not followed, so the journal it points at is neither
+    ///      rolled back into a copy nor changed, and the save is left as it was. A journal that
+    ///      the game never makes cannot vouch for the save either way (#1640)
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_hot_journal_is_refused_not_followed() {
+        let saves = tempfile::tempdir().unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let files = stable_saves(saves.path(), &["Linked"]);
+        let source = saves.path().join(&files[0]);
+        write_cut_short(&source);
+        let journal = sidecar(&source, "-journal");
+        let outside = elsewhere.path().join("journal");
+        fs::rename(&journal, &outside).unwrap();
+        std::os::unix::fs::symlink(&outside, &journal).unwrap();
+        let journal_before = fs::read(&outside).unwrap();
+        let save_before = fs::read(&source).unwrap();
+
+        let copied = consistent_copy(&source, scratch.path(), &files[0]);
+
+        assert!(
+            matches!(copied, Err(SnapshotFailure::CopyFailed)),
+            "a linked hot journal was followed: {copied:?}"
+        );
+        assert_eq!(fs::read(&outside).unwrap(), journal_before);
+        assert_eq!(fs::read(&source).unwrap(), save_before);
+        assert_eq!(fs::read_dir(scratch.path()).unwrap().count(), 0);
+    }
+
     /// Given that save cut short mid-write,
     /// when the saves are copied,
     /// then the stable folder is exactly as it was: its journal is rolled back on the copy only,
@@ -2709,6 +3543,456 @@ pub(crate) mod tests {
         assert_eq!(listed(here.path()).len(), 2);
     }
 
+    /// Given a career played on there, whose index is stamped a moment after the save's own
+    /// game_meta, whose second career a stopped run published here but never indexed, and then
+    /// played on there again,
+    /// when the saves are copied again,
+    /// then the earlier second career is indexed and listed beside the newer one, keeping the
+    /// index time its derived filename came from.
+    #[test]
+    fn an_unindexed_second_career_is_adopted_after_the_source_moved_on() {
+        let (stable, here, file) = copied_then_played_on(LATER);
+        // Saving stamps game_meta before the source index, as a real save does.
+        stamp_index(stable.path(), &file, LATER_INDEX);
+        assert_eq!(
+            Connection::open(stable.path().join(&file))
+                .unwrap()
+                .query_row("SELECT last_played_at FROM game_meta", [], |row| {
+                    row.get::<_, String>(0)
+                })
+                .unwrap(),
+            LATER
+        );
+        let mut manager = SaveManager::init(here.path()).unwrap();
+        let first = copy_saves_into(&mut manager, from_stable(stable.path()));
+        assert_eq!(names(&first.copied_as_new), vec!["Treble"]);
+        let older_second_file = listed(here.path())
+            .into_iter()
+            .map(|(filename, _)| filename)
+            .find(|filename| filename != &file)
+            .unwrap();
+        assert_eq!(
+            Connection::open(here.path().join(&older_second_file))
+                .unwrap()
+                .query_row("SELECT last_played_at FROM game_meta", [], |row| {
+                    row.get::<_, String>(0)
+                })
+                .unwrap(),
+            LATER_INDEX
+        );
+        unlist_all_but(here.path(), &file);
+        play_on(stable.path(), &file, LATER_STILL);
+        let mut restarted = SaveManager::init(here.path()).unwrap();
+
+        let report = copy_saves_into(&mut restarted, from_stable(stable.path()));
+
+        assert_eq!(
+            names(&report.copied_as_new),
+            vec!["Treble", "Treble"],
+            "{report:?}"
+        );
+        let mut reported: Vec<(&str, &str)> = report
+            .copied_as_new
+            .iter()
+            .map(|save| (save.db_filename.as_str(), save.last_played_at.as_str()))
+            .collect();
+        reported.sort();
+        let mut expected = vec![
+            (older_second_file.as_str(), LATER_INDEX),
+            (file.as_str(), LATER_STILL),
+        ];
+        expected.sort();
+        assert_eq!(reported, expected, "{report:?}");
+        let mut names_here: Vec<String> = listed(here.path()).into_iter().map(|(_, n)| n).collect();
+        names_here.sort();
+        assert_eq!(
+            names_here,
+            vec![
+                "Treble".to_string(),
+                format!("Treble [stable {LATER_INDEX}]"),
+                format!("Treble [stable {LATER_STILL}]"),
+            ]
+        );
+    }
+
+    /// Given a second career whose conversion here was cut short by a kill, leaving a journal that
+    ///       must be rolled back first, and a source played on again since
+    /// When the saves are copied again
+    /// Then the second career is indexed and listed beside the newer one, and nothing is reported as
+    ///      failed.
+    #[test]
+    fn a_second_career_cut_short_mid_write_is_adopted_after_the_source_moved_on() {
+        let (stable, here, file) = copied_then_played_on(LATER);
+        let mut manager = SaveManager::init(here.path()).unwrap();
+        copy_saves_into(&mut manager, from_stable(stable.path()));
+        let second_file = listed(here.path())
+            .into_iter()
+            .map(|(filename, _)| filename)
+            .find(|filename| filename != &file)
+            .unwrap();
+        unlist_all_but(here.path(), &file);
+        write_cut_short(&here.path().join(&second_file));
+        play_on(stable.path(), &file, LATER_STILL);
+        let mut restarted = SaveManager::init(here.path()).unwrap();
+
+        let report = copy_saves_into(&mut restarted, from_stable(stable.path()));
+
+        assert!(report.failed.is_empty(), "{report:?}");
+        let mut names_here: Vec<String> = listed(here.path()).into_iter().map(|(_, n)| n).collect();
+        names_here.sort();
+        assert_eq!(
+            names_here,
+            vec![
+                "Treble".to_string(),
+                format!("Treble [stable {LATER}]"),
+                format!("Treble [stable {LATER_STILL}]"),
+            ]
+        );
+    }
+
+    /// Given a link to a save elsewhere, cut short mid-write, where a copied career would go
+    /// When the saves are copied
+    /// Then the copy is reported as failed, the link is not listed, and the save elsewhere and its
+    ///      journal are as they were
+    #[cfg(unix)]
+    #[test]
+    fn a_career_is_never_copied_through_a_link() {
+        let stable = tempfile::tempdir().unwrap();
+        let here = tempfile::tempdir().unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let file = stable_saves(stable.path(), &["Treble"]).remove(0);
+        stable_saves(here.path(), &["Own"]);
+        let outside = elsewhere.path().join("outside.db");
+        fs::copy(stable.path().join(&file), &outside).unwrap();
+        write_cut_short(&outside);
+        let journal = sidecar(&outside, "-journal");
+        let before = (fs::read(&outside).unwrap(), fs::read(&journal).unwrap());
+        let mut manager = SaveManager::init(here.path()).unwrap();
+        std::os::unix::fs::symlink(&outside, here.path().join(&file)).unwrap();
+
+        let report = copy_saves_into(&mut manager, from_stable(stable.path()));
+
+        assert_eq!(report.failed.len(), 1, "{report:?}");
+        assert_eq!(report.failed[0].error, COPY_FAILED_ERROR);
+        assert!(!manager.lists_save_file(&file));
+        assert!(fs::read(&outside).unwrap() == before.0, "the save changed");
+        assert!(
+            fs::read(&journal).unwrap() == before.1,
+            "its journal changed"
+        );
+    }
+
+    /// A second career this build made, and its file.
+    fn second_career() -> (tempfile::TempDir, PathBuf) {
+        let (stable, here, file) = copied_then_played_on(LATER);
+        let mut manager = SaveManager::init(here.path()).unwrap();
+        copy_saves_into(&mut manager, from_stable(stable.path()));
+        let second_file = listed(here.path())
+            .into_iter()
+            .map(|(filename, _)| filename)
+            .find(|filename| filename != &file)
+            .unwrap();
+        let path = here.path().join(second_file);
+        (here, path)
+    }
+
+    /// Given a second career cut short mid-write, with the journal that must be rolled back
+    /// When its identity is read
+    /// Then it is found, and the file and its journal are as they were
+    #[test]
+    fn reading_who_a_cut_short_second_career_is_leaves_its_files_as_they_were() {
+        let (_here, path) = second_career();
+        write_cut_short(&path);
+        let journal = sidecar(&path, "-journal");
+        let before = (fs::read(&path).unwrap(), fs::read(&journal).unwrap());
+
+        let identity = second_career_identity(&path).unwrap();
+
+        assert_eq!(identity.played, LATER);
+        assert!(fs::read(&path).unwrap() == before.0, "the save changed");
+        assert!(
+            fs::read(&journal).unwrap() == before.1,
+            "its journal changed"
+        );
+    }
+
+    /// Given a second career in write-ahead mode
+    /// When its identity is asked for
+    /// Then it is not read, and no log appears beside it
+    #[test]
+    fn a_second_career_with_a_write_ahead_log_is_left_alone() {
+        let (_here, path) = second_career();
+        let conn = Connection::open(&path).unwrap();
+        conn.pragma_update(None, "journal_mode", "WAL").unwrap();
+        drop(conn);
+        assert!(is_wal(&path));
+
+        assert!(second_career_identity(&path).is_none());
+
+        assert!(!sidecar(&path, "-wal").exists());
+        assert!(!sidecar(&path, "-shm").exists());
+    }
+
+    /// Given an unlisted file that has no second career's name and does not read
+    /// When a career played on since is copied again
+    /// Then the file is not opened to see whose it is, so nothing is reported as failed
+    #[test]
+    fn a_file_with_another_name_is_not_searched_for_a_second_career() {
+        let (stable, here, _) = copied_then_played_on(LATER);
+        let mut manager = SaveManager::init(here.path()).unwrap();
+        fs::write(here.path().join("notes.db"), b"not a save").unwrap();
+
+        let report = copy_saves_into(&mut manager, from_stable(stable.path()));
+
+        assert_eq!(names(&report.copied_as_new), vec!["Treble"]);
+        assert!(report.failed.is_empty(), "{report:?}");
+    }
+
+    /// Given a second career with a link where its journal would be
+    /// When its identity is asked for
+    /// Then the link is not followed, and the career is not read
+    #[cfg(unix)]
+    #[test]
+    fn a_second_career_with_a_link_for_a_journal_is_not_read() {
+        let (here, path) = second_career();
+        let outside = here.path().join("outside");
+        fs::write(&outside, b"\0no journal").unwrap();
+        let journal = sidecar(&path, "-journal");
+        std::os::unix::fs::symlink(&outside, &journal).unwrap();
+
+        assert!(is_hot_journal(&journal).is_err());
+        assert!(second_career_identity(&path).is_none());
+    }
+
+    /// Given a career whose older unindexed second career cannot be adopted and whose source was
+    /// then played on again,
+    /// when the saves are copied,
+    /// then the current play is still copied, the failure names the stale file and its play time,
+    /// and the stale file is retained.
+    #[test]
+    fn a_failed_stale_second_career_is_reported_beside_a_successful_current_copy() {
+        let (stable, here, file) = copied_then_played_on(LATER);
+        let mut manager = SaveManager::init(here.path()).unwrap();
+        copy_saves_into(&mut manager, from_stable(stable.path()));
+        let stale_file = listed(here.path())
+            .into_iter()
+            .map(|(filename, _)| filename)
+            .find(|filename| filename != &file)
+            .unwrap();
+        unlist_file(here.path(), &stale_file);
+        break_managers_row(&here.path().join(&stale_file));
+        play_on(stable.path(), &file, LATER_STILL);
+        let mut restarted = SaveManager::init(here.path()).unwrap();
+
+        let report = copy_saves_into(&mut restarted, from_stable(stable.path()));
+
+        assert_eq!(names(&report.copied_as_new), vec!["Treble"], "{report:?}");
+        assert_eq!(report.copied_as_new[0].db_filename, file);
+        assert_eq!(report.copied_as_new[0].last_played_at, LATER_STILL);
+        assert_eq!(report.failed.len(), 1, "{report:?}");
+        assert_eq!(report.failed[0].save.db_filename, stale_file);
+        assert_eq!(report.failed[0].save.last_played_at, LATER);
+        assert!(report.failed[0].save.manager_name.is_empty());
+        assert!(report.failed[0].save.team_name.is_empty());
+        assert!(here.path().join(&stale_file).exists());
+        let mut names_here: Vec<String> = listed(here.path()).into_iter().map(|(_, n)| n).collect();
+        names_here.sort();
+        assert_eq!(
+            names_here,
+            vec![
+                "Treble".to_string(),
+                format!("Treble [stable {LATER_STILL}]"),
+            ],
+            "{names_here:?}"
+        );
+    }
+
+    /// Given a career whose current second career is already indexed and whose older second
+    /// career was left unindexed by a stopped run,
+    /// when the saves are copied again,
+    /// then the older second career is still adopted.
+    #[test]
+    fn stale_second_career_is_adopted_when_the_current_one_is_already_here() {
+        let (stable, here, file) = copied_then_played_on(LATER);
+        let mut manager = SaveManager::init(here.path()).unwrap();
+        copy_saves_into(&mut manager, from_stable(stable.path()));
+        let stale_file = listed(here.path())
+            .into_iter()
+            .map(|(filename, _)| filename)
+            .find(|filename| filename != &file)
+            .unwrap();
+        let stale_path = here.path().join(&stale_file);
+        let conn = Connection::open(&stale_path).unwrap();
+        conn.execute(
+            "UPDATE managers SET first_name = 'Grace', last_name = 'Hopper'",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE teams SET name = 'Paris FC' WHERE id = 'team-001'",
+            [],
+        )
+        .unwrap();
+        drop(conn);
+        unlist_file(here.path(), &stale_file);
+        play_on(stable.path(), &file, LATER_STILL);
+        let mut manager = SaveManager::init(here.path()).unwrap();
+        copy_saves_into(&mut manager, from_stable(stable.path()));
+        unlist_file(here.path(), &stale_file);
+        assert!(
+            listed(here.path())
+                .iter()
+                .any(|(_, name)| name == &format!("Treble [stable {LATER_STILL}]")),
+            "{:?}",
+            listed(here.path())
+        );
+        let mut restarted = SaveManager::init(here.path()).unwrap();
+
+        let report = copy_saves_into(&mut restarted, from_stable(stable.path()));
+
+        assert_eq!(names(&report.copied_as_new), vec!["Treble"], "{report:?}");
+        assert_eq!(report.copied_as_new[0].db_filename, stale_file);
+        assert_eq!(report.copied_as_new[0].last_played_at, LATER);
+        assert_eq!(report.copied_as_new[0].manager_name, "Grace Hopper");
+        assert_eq!(report.copied_as_new[0].team_name, "Paris FC");
+        assert!(report.failed.is_empty(), "{report:?}");
+        let mut names_here: Vec<String> = listed(here.path()).into_iter().map(|(_, n)| n).collect();
+        names_here.sort();
+        assert_eq!(
+            names_here,
+            vec![
+                "Treble".to_string(),
+                format!("Treble [stable {LATER}]"),
+                format!("Treble [stable {LATER_STILL}]"),
+            ]
+        );
+    }
+
+    /// Given a career with two unindexed older second careers, one valid and one that cannot be
+    /// loaded, and a source played on again,
+    /// when the saves are copied,
+    /// then the valid one is adopted despite the failure, the failure names the broken one, and
+    /// the current play is copied.
+    #[test]
+    fn a_stale_adoption_failure_does_not_hide_another_adoption_or_the_current_copy() {
+        let (stable, here, file) = copied_then_played_on(LATER);
+        let mut manager = SaveManager::init(here.path()).unwrap();
+        copy_saves_into(&mut manager, from_stable(stable.path()));
+        let valid_stale_file = listed(here.path())
+            .into_iter()
+            .map(|(filename, _)| filename)
+            .find(|filename| filename != &file)
+            .unwrap();
+        play_on(stable.path(), &file, LATER_STILL);
+        copy_saves_into(&mut manager, from_stable(stable.path()));
+        let broken_stale_file = listed(here.path())
+            .into_iter()
+            .map(|(filename, _)| filename)
+            .find(|filename| filename != &file && filename != &valid_stale_file)
+            .unwrap();
+        unlist_file(here.path(), &valid_stale_file);
+        unlist_file(here.path(), &broken_stale_file);
+        break_managers_row(&here.path().join(&broken_stale_file));
+        play_on(stable.path(), &file, LATER_AGAIN);
+        let mut restarted = SaveManager::init(here.path()).unwrap();
+
+        let report = copy_saves_into(&mut restarted, from_stable(stable.path()));
+
+        let mut reported: Vec<(&str, &str)> = report
+            .copied_as_new
+            .iter()
+            .map(|save| (save.db_filename.as_str(), save.last_played_at.as_str()))
+            .collect();
+        reported.sort();
+        let mut expected = vec![
+            (valid_stale_file.as_str(), LATER),
+            (file.as_str(), LATER_AGAIN),
+        ];
+        expected.sort();
+        assert_eq!(reported, expected, "{report:?}");
+        assert_eq!(report.failed.len(), 1, "{report:?}");
+        assert_eq!(report.failed[0].save.db_filename, broken_stale_file);
+        assert_eq!(report.failed[0].save.last_played_at, LATER_STILL);
+        assert!(here.path().join(&broken_stale_file).exists());
+        let mut names_here: Vec<String> = listed(here.path()).into_iter().map(|(_, n)| n).collect();
+        names_here.sort();
+        assert_eq!(
+            names_here,
+            vec![
+                "Treble".to_string(),
+                format!("Treble [stable {LATER}]"),
+                format!("Treble [stable {LATER_AGAIN}]"),
+            ]
+        );
+    }
+
+    /// Given a career already here whose current second career is indexed and an older second
+    /// career left unindexed by a stopped run,
+    /// when the startup offer copies what it offered,
+    /// then it leaves that older file unindexed for Settings, and a later Settings copy adopts it.
+    #[test]
+    fn the_startup_offer_leaves_recovery_of_already_here_careers_to_settings() {
+        let (stable, here, file) = copied_then_played_on(LATER);
+        let mut manager = SaveManager::init(here.path()).unwrap();
+        copy_saves_into(&mut manager, from_stable(stable.path()));
+        let stale_file = listed(here.path())
+            .into_iter()
+            .map(|(filename, _)| filename)
+            .find(|filename| filename != &file)
+            .unwrap();
+        play_on(stable.path(), &file, LATER_STILL);
+        copy_saves_into(&mut manager, from_stable(stable.path()));
+        unlist_file(here.path(), &stale_file);
+        let mut offered = SaveManager::init(here.path()).unwrap();
+
+        let offer_report = copy_saves_into_offered(&mut offered, from_stable(stable.path()));
+
+        assert!(offer_report.copied_as_new.is_empty(), "{offer_report:?}");
+        assert!(offer_report.failed.is_empty(), "{offer_report:?}");
+        assert_eq!(listed(here.path()).len(), 2);
+        assert!(here.path().join(&stale_file).exists());
+        let mut settings = SaveManager::init(here.path()).unwrap();
+
+        let settings_report = copy_saves_into(&mut settings, from_stable(stable.path()));
+
+        assert_eq!(
+            names(&settings_report.copied_as_new),
+            vec!["Treble"],
+            "{settings_report:?}"
+        );
+        assert_eq!(settings_report.copied_as_new[0].db_filename, stale_file);
+        assert_eq!(listed(here.path()).len(), 3);
+    }
+
+    /// Given an unindexed file with a second-career name that cannot be read as a database,
+    /// when the saves are copied,
+    /// then the failure names that file even though its stored play time cannot be read, and the
+    /// current play is still copied.
+    #[test]
+    fn an_unreadable_second_career_file_is_reported_with_its_filename() {
+        let (stable, here, file) = copied_then_played_on(LATER);
+        let mut manager = SaveManager::init(here.path()).unwrap();
+        copy_saves_into(&mut manager, from_stable(stable.path()));
+        let stale_file = listed(here.path())
+            .into_iter()
+            .map(|(filename, _)| filename)
+            .find(|filename| filename != &file)
+            .unwrap();
+        unlist_file(here.path(), &stale_file);
+        fs::write(here.path().join(&stale_file), b"not a database").unwrap();
+        play_on(stable.path(), &file, LATER_STILL);
+        let mut restarted = SaveManager::init(here.path()).unwrap();
+
+        let report = copy_saves_into(&mut restarted, from_stable(stable.path()));
+
+        assert_eq!(names(&report.copied_as_new), vec!["Treble"], "{report:?}");
+        assert_eq!(report.failed.len(), 1, "{report:?}");
+        assert_eq!(report.failed[0].save.db_filename, stale_file);
+        assert!(report.failed[0].save.last_played_at.is_empty());
+        assert_eq!(report.failed[0].error, COPY_FAILED_ERROR);
+        assert_eq!(listed(here.path()).len(), 2);
+    }
+
     /// Drop every entry but `db_filename`'s from `dir`'s index, leaving their files: what a run
     /// that stopped between publishing a copy and indexing it leaves.
     fn unlist_all_but(dir: &Path, db_filename: &str) {
@@ -2720,6 +4004,25 @@ pub(crate) mod tests {
             .unwrap()
             .retain(|entry| entry["db_filename"] == db_filename);
         fs::write(&index_path, serde_json::to_string(&index).unwrap()).unwrap();
+    }
+
+    /// Drop `db_filename`'s entry from `dir`'s index, leaving its file.
+    fn unlist_file(dir: &Path, db_filename: &str) {
+        let index_path = dir.join("save_index.json");
+        let mut index: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&index_path).unwrap()).unwrap();
+        index["saves"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|entry| entry["db_filename"] != db_filename);
+        fs::write(&index_path, serde_json::to_string(&index).unwrap()).unwrap();
+    }
+
+    /// Remove the manager rows so a stale file passes the identity checks but fails to load.
+    fn break_managers_row(path: &Path) {
+        let conn = Connection::open(path).unwrap();
+        let deleted = conn.execute("DELETE FROM managers", []).unwrap();
+        assert!(deleted > 0, "the fixture had no manager row to remove");
     }
 
     /// Given a career copied from the stable build, then played on there,
@@ -3155,23 +4458,232 @@ pub(crate) mod tests {
         writer.execute_batch("ROLLBACK").unwrap();
     }
 
+    /// Given a career that is being copied
+    /// When another window opens it too and clears the unfinished copy away
+    /// Then the career is in use: nothing is wrong with the disk.
     #[test]
-    fn the_backup_stops_after_the_work_budget_of_more_results() {
+    #[cfg(unix)]
+    fn a_copy_another_window_cleared_away_says_the_save_is_in_use() {
+        use test_cleared_away::Moment;
+
+        let (_saves, career) = crate::v020_saves::v020_saves();
+        for moment in [Moment::Underway, Moment::Finished] {
+            let destination = tempfile::tempdir().unwrap();
+            test_cleared_away::install(moment);
+
+            let copied = snapshot_into_classified(&career, destination.path(), "career.db");
+
+            assert_eq!(copied, Err(SnapshotFailure::InUse));
+            assert_eq!(fs::read_dir(destination.path()).unwrap().count(), 0);
+        }
+    }
+
+    /// Given a save whose last write was cut short, copied with its journal
+    /// When another window clears both away before that write is rolled back on the copy
+    /// Then the save is in use, and no empty database takes the copy's place.
+    #[test]
+    fn a_copy_cleared_away_before_its_rollback_says_the_save_is_in_use() {
+        let source = tempfile::tempdir().unwrap();
+        let destination = tempfile::tempdir().unwrap();
+        let files = stable_saves(source.path(), &["Cut Short"]);
+        let save = source.path().join(&files[0]);
+        write_cut_short(&save);
+        test_cleared_away::install(test_cleared_away::Moment::ToRollBack);
+
+        let copied = consistent_copy(&save, destination.path(), &files[0]);
+
+        assert_eq!(copied, Err(SnapshotFailure::InUse));
+        assert_eq!(fs::read_dir(destination.path()).unwrap().count(), 0);
+    }
+
+    /// Given a copy whose very first write was cut short
+    /// When that write is rolled back
+    /// Then the empty database that is left is refused.
+    #[test]
+    fn a_rollback_that_leaves_no_tables_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let (written, staging) = (dir.path().join("new.db"), dir.path().join("staged.db"));
+        let writer = Connection::open(&written).unwrap();
+        writer
+            .execute_batch(
+                "PRAGMA cache_size = 1;
+                 BEGIN;
+                 CREATE TABLE ballast (x BLOB);
+                 WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 300)
+                 INSERT INTO ballast SELECT randomblob(3000) FROM n;",
+            )
+            .unwrap();
+        fs::copy(&written, &staging).unwrap();
+        let journal = sidecar(&staging, "-journal");
+        fs::copy(sidecar(&written, "-journal"), &journal).unwrap();
+        assert!(is_hot_journal(&journal).unwrap());
+
+        assert!(roll_back_cut_short_write(&staging).is_err());
+
+        assert!(!journal.exists(), "the write was rolled back");
+    }
+
+    /// Given a staged copy that can't be removed, with its journal, which could
+    /// When they are discarded, and again once the copy is gone
+    /// Then both stay at first, and the journal goes too after that.
+    #[test]
+    fn a_staged_copy_that_cannot_be_removed_keeps_its_journal() {
+        let dir = tempfile::tempdir().unwrap();
+        let staging = dir.path().join("staged.db");
+        let journal = sidecar(&staging, "-journal");
+        // No system removes a folder as a file.
+        fs::create_dir(&staging).unwrap();
+        fs::write(&journal, "journal").unwrap();
+
+        discard_staging(&staging);
+        assert!(staging.exists() && journal.exists());
+
+        fs::remove_dir(&staging).unwrap();
+        discard_staging(&staging);
+        assert!(!journal.exists());
+    }
+
+    /// Given a copy that is gone, and one whose journal is gone
+    /// When the write cut short is to be rolled back on each
+    /// Then each is refused, and none is made anew.
+    #[test]
+    fn a_rollback_needs_the_copy_and_its_journal() {
+        let dir = tempfile::tempdir().unwrap();
+        let files = stable_saves(dir.path(), &["Cut Short"]);
+        let save = dir.path().join(&files[0]);
+        write_cut_short(&save);
+        let journal = sidecar(&save, "-journal");
+        let (half, hot) = (fs::read(&save).unwrap(), fs::read(&journal).unwrap());
+
+        fs::remove_file(&save).unwrap();
+        assert!(roll_back_cut_short_write(&save).is_err());
+        assert!(!save.exists());
+
+        fs::write(&save, &half).unwrap();
+        fs::remove_file(&journal).unwrap();
+        assert!(roll_back_cut_short_write(&save).is_err());
+
+        fs::write(&save, &half).unwrap();
+        fs::write(&journal, &hot).unwrap();
+        assert!(roll_back_cut_short_write(&save).is_ok());
+    }
+
+    /// How far a backup of 1,000 pages is with `copied` of them copied.
+    fn progress(copied: i32) -> rusqlite::backup::Progress {
+        rusqlite::backup::Progress {
+            remaining: 1000 - copied,
+            pagecount: 1000,
+        }
+    }
+
+    /// Given a backup that copies a little more at every step, for an hour
+    /// When each step is judged
+    /// Then it goes on: a slow disk is no reason to give up.
+    #[test]
+    fn a_backup_that_gets_on_slowly_is_never_stopped() {
         use rusqlite::backup::StepResult;
 
         let start = Instant::now();
         let mut budget = BackupBudget::new(start);
-        assert_eq!(
-            budget.judge(
-                &StepResult::More,
-                start + WORK_BUDGET - Duration::from_millis(1)
-            ),
-            BackupVerdict::Continue
+
+        for step in 1..=60 {
+            assert_eq!(
+                budget.judge(
+                    &StepResult::More,
+                    progress(step as i32 * 10),
+                    start + Duration::from_secs(60) * step
+                ),
+                BackupVerdict::Continue,
+                "after {step} minutes"
+            );
+        }
+    }
+
+    /// Given a save, and another window that writes to it between the steps of its backup
+    /// When SQLite starts the backup over each time
+    /// Then that is waited out at first, stops a backup that has gone on too long, and no longer
+    ///      counts once the save is left alone.
+    #[test]
+    fn a_backup_that_keeps_starting_over_is_stopped() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("career.db");
+        let writer = Connection::open(&path).unwrap();
+        writer
+            .execute_batch(
+                "CREATE TABLE play (day INTEGER, x BLOB);
+                 WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 100)
+                 INSERT INTO play SELECT i, randomblob(5000) FROM n;",
+            )
+            .unwrap();
+        let from = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+        let start = Instant::now();
+
+        for (after, stops) in [
+            (Duration::ZERO, false),
+            (RESTARTS_WAIT - Duration::from_millis(1), false),
+            (RESTARTS_WAIT, true),
+        ] {
+            let mut copy = Connection::open_in_memory().unwrap();
+            let backup = rusqlite::backup::Backup::new(&from, &mut copy).unwrap();
+            let mut budget = BackupBudget::new(start);
+            let mut step_at = |now| {
+                let step = backup.step(5).unwrap();
+                assert!(matches!(step, rusqlite::backup::StepResult::More));
+                budget.judge(&step, backup.progress(), now)
+            };
+            assert_eq!(step_at(start), BackupVerdict::Continue);
+            for restart in 1..=RESTARTS_WAITED_OUT {
+                assert_eq!(
+                    step_at(start),
+                    BackupVerdict::Continue,
+                    "it gets on before restart {restart}"
+                );
+                writer.execute("UPDATE play SET day = day + 1", []).unwrap();
+                let last = restart == RESTARTS_WAITED_OUT;
+                assert_eq!(
+                    step_at(start + after) == BackupVerdict::Stop,
+                    last && stops,
+                    "restart {restart} after {after:?}"
+                );
+            }
+            assert_eq!(
+                step_at(start + RESTARTS_WAIT * 10),
+                BackupVerdict::Continue,
+                "left alone, it gets on again"
+            );
+        }
+    }
+
+    /// Given a career whose copy takes minutes, on a disk that is slow but works
+    /// When it is copied from the other version, when the list of saves is rebuilt, and when it is
+    ///      upgraded
+    /// Then each succeeds, and nobody is said to be using the career.
+    #[test]
+    fn a_career_on_a_slow_disk_is_copied_listed_and_upgraded() {
+        use crate::v020_saves::{SAVE_ID, v020_saves};
+        let (stable, _) = v020_saves();
+        let this = tempfile::tempdir().unwrap();
+        let _slow = test_slow_disk::install();
+        let slowed_since = |before: u32| test_slow_disk::steps() > before;
+
+        let report = copy_saves_into(
+            &mut SaveManager::init(this.path()).unwrap(),
+            from_stable(stable.path()),
         );
-        assert_eq!(
-            budget.judge(&StepResult::More, start + WORK_BUDGET),
-            BackupVerdict::Stop
-        );
+        assert_eq!(report.copied.len(), 1, "{:?}", report.failed);
+        assert!(slowed_since(0), "the copy took no time");
+
+        let before = test_slow_disk::steps();
+        let (index, _) = crate::save_index::rebuild_index(stable.path()).unwrap();
+        assert_eq!(index.saves.len(), 1, "unread: {:?}", index.unread_files);
+        assert!(slowed_since(before), "the rebuild took no time");
+
+        let before = test_slow_disk::steps();
+        SaveManager::init(stable.path())
+            .unwrap()
+            .load_game(SAVE_ID)
+            .expect("it loads");
+        assert!(slowed_since(before), "the upgrade took no time");
     }
 
     #[test]
@@ -3180,39 +4692,81 @@ pub(crate) mod tests {
 
         let start = Instant::now();
         let mut budget = BackupBudget::new(start);
-        let late = start + WORK_BUDGET - LOCK_WAIT;
+        let mut judge = |step: StepResult, copied: i32, after: Duration| {
+            budget.judge(&step, progress(copied), start + after)
+        };
+        let late = Duration::from_secs(20);
+        let (moment, a_while) = (Duration::from_millis(1), Duration::from_millis(200));
 
         // A long successful pass does not spend the lock budget.
+        assert_eq!(judge(StepResult::More, 10, late), BackupVerdict::Continue);
         assert_eq!(
-            budget.judge(&StepResult::More, late),
-            BackupVerdict::Continue
-        );
-        assert_eq!(
-            budget.judge(&StepResult::Busy, late + Duration::from_millis(1)),
+            judge(StepResult::Busy, 10, late + moment),
             BackupVerdict::Continue
         );
         // Progress clears the wait, so the next busy stretch starts over.
         assert_eq!(
-            budget.judge(&StepResult::More, late + Duration::from_millis(200)),
+            judge(StepResult::More, 20, late + a_while),
             BackupVerdict::Continue
         );
         assert_eq!(
-            budget.judge(&StepResult::Busy, late + Duration::from_millis(200)),
+            judge(StepResult::Busy, 20, late + a_while),
             BackupVerdict::Continue
         );
         assert_eq!(
-            budget.judge(
-                &StepResult::Locked,
-                late + Duration::from_millis(200) + LOCK_WAIT - Duration::from_millis(1)
-            ),
+            judge(StepResult::Locked, 20, late + a_while + LOCK_WAIT - moment),
             BackupVerdict::Continue
         );
         assert_eq!(
-            budget.judge(
-                &StepResult::Locked,
-                late + Duration::from_millis(200) + LOCK_WAIT
-            ),
+            judge(StepResult::Locked, 20, late + a_while + LOCK_WAIT),
             BackupVerdict::Stop
         );
+    }
+}
+
+#[cfg(test)]
+mod date_tests {
+    use super::played_later;
+
+    /// Given a save and its copy, when comparing play times, then a different UTC
+    /// spelling alone never signals more play but one extra second does.
+    #[test]
+    fn save_copy_recency_compares_instants_across_both_utc_spellings() {
+        for (there, here) in [("Z", "+00:00"), ("+00:00", "Z")] {
+            let copied = format!("2026-07-01T00:00:00{here}");
+            assert!(!played_later(
+                &format!("2026-07-01T00:00:00{there}"),
+                &copied
+            ));
+            assert!(played_later(
+                &format!("2026-07-01T00:00:01{there}"),
+                &copied
+            ));
+        }
+    }
+
+    /// Given the source index has the planned instant, when the plan is verified,
+    /// then changing only the UTC suffix still makes the plan stale.
+    #[test]
+    fn verifying_a_save_copy_requires_the_original_index_spelling() {
+        use super::tests::{career, play_on};
+        use crate::save_manager::SaveManager;
+
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = SaveManager::init(dir.path()).unwrap();
+        let id = manager.create_save(&career(), "Career").unwrap();
+        let path = manager.save_db_path(&id).unwrap();
+        let filename = path.file_name().unwrap().to_str().unwrap();
+        for (written, other) in [("Z", "+00:00"), ("+00:00", "Z")] {
+            let time = format!("2026-07-01T00:00:00{written}");
+            play_on(dir.path(), filename, &time);
+            let mut plan = super::plan_save_copy(dir.path()).copyable.remove(0);
+            assert_eq!(
+                super::verified_play_time(dir.path(), &plan, &path),
+                Ok(Some(time))
+            );
+            plan.last_played_at = format!("2026-07-01T00:00:00{other}");
+            assert_eq!(super::verified_play_time(dir.path(), &plan, &path), Err(()));
+        }
     }
 }

@@ -101,7 +101,7 @@ export default function CreateManagerForm({
       </div>
 
       <div className="mb-1 flex items-center gap-2">
-        <div className="flex h-6 w-6 items-center justify-center rounded-full bg-primary-500 text-xs font-bold text-white">
+        <div className="flex h-6 w-6 items-center justify-center rounded-full bg-selected-fill text-xs font-bold text-on-brand">
           1
         </div>
         <div className="h-0.5 flex-1 bg-gray-200 dark:bg-navy-600" />

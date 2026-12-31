@@ -109,9 +109,23 @@ export default function RoundDigestScreen({
         : [];
     });
 
+  // The backend's cup summary is the day's list for a cup tie the user played; a panel of this
+  // screen's own would repeat it, or call it unavailable.
+  const cupSummaryHasMatch = cupRoundSummaries.some((summary) =>
+    summary.results.some((r) => r.fixture_id === currentFixture?.id),
+  );
+
+  // Otherwise the day's other matches come from the competition that holds this one. The legacy
+  // `league` mirror is only the manager's league, so a friendly cup is not in it.
+  const matchCompetitionFixtures =
+    gameState.competitions?.find((c) => c.fixtures.some((f) => f.id === currentFixture?.id))
+      ?.fixtures ??
+    gameState.league?.fixtures ??
+    [];
+
   const competitionEntries: OtherMatchEntry[] = userPlayedInLeagueRound
     ? []
-    : (gameState.league?.fixtures || [])
+    : matchCompetitionFixtures
         .filter(
           (f) =>
             f.id !== currentFixture?.id &&
@@ -235,14 +249,14 @@ export default function RoundDigestScreen({
                   {entry.current_position}
                 </span>
                 {change > 0 ? (
-                  <ArrowUp className="w-3 h-3 text-green-500 shrink-0" />
+                  <ArrowUp className="w-3 h-3 text-positive shrink-0" />
                 ) : change < 0 ? (
-                  <ArrowDown className="w-3 h-3 text-red-400 shrink-0" />
+                  <ArrowDown className="w-3 h-3 text-danger shrink-0" />
                 ) : (
                   <span className="w-3 shrink-0" />
                 )}
                 <span
-                  className={`truncate flex-1 ${isUserTeam ? "text-primary-600 dark:text-primary-400" : "text-gray-700 dark:text-gray-300"}`}
+                  className={`truncate flex-1 ${isUserTeam ? "text-selected" : "text-gray-700 dark:text-gray-300"}`}
                 >
                   {entry.team_name}
                 </span>
@@ -270,7 +284,7 @@ export default function RoundDigestScreen({
                     {entry.current_rank}.
                   </span>
                   <span
-                    className={`truncate flex-1 ${isUserTeamScorer ? "font-bold text-primary-600 dark:text-primary-400" : "text-gray-700 dark:text-gray-300"}`}
+                    className={`truncate flex-1 ${isUserTeamScorer ? "font-bold text-selected" : "text-gray-700 dark:text-gray-300"}`}
                   >
                     {entry.player_name}
                   </span>
@@ -312,7 +326,7 @@ export default function RoundDigestScreen({
             <button
               type="button"
               onClick={onPressConference}
-              className="flex items-center gap-2 px-5 py-2 bg-linear-to-r from-primary-500 to-primary-600 hover:from-primary-600 hover:to-primary-700 rounded-lg font-heading font-bold uppercase tracking-wider text-sm text-white shadow-md shadow-primary-500/20 transition-all"
+              className="flex items-center gap-2 px-5 py-2 bg-primary-700 hover:bg-primary-800 rounded-lg font-heading font-bold uppercase tracking-wider text-sm text-on-brand shadow-md shadow-primary-700/20 transition-all"
             >
               {t("match.pressConference")}
               <ChevronRight className="w-4 h-4" />
@@ -342,7 +356,7 @@ export default function RoundDigestScreen({
                 {resultType === "win" && (
                   <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-primary-100 dark:bg-primary-500/20 rounded-full">
                     <Trophy className="w-3.5 h-3.5 text-accent-700 dark:text-accent-400" />
-                    <span className="font-heading font-bold text-xs uppercase tracking-widest text-primary-700 dark:text-primary-400">
+                    <span className="font-heading font-bold text-xs uppercase tracking-widest text-positive">
                       {t("match.victory")}
                     </span>
                   </div>
@@ -412,9 +426,9 @@ export default function RoundDigestScreen({
             {userPlayedInLeagueRound && userStanding && (
               <div className="mt-4 flex items-center justify-center gap-2">
                 {positionChange > 0 ? (
-                  <ArrowUp className="w-4 h-4 text-green-500" />
+                  <ArrowUp className="w-4 h-4 text-positive" />
                 ) : positionChange < 0 ? (
-                  <ArrowDown className="w-4 h-4 text-red-400" />
+                  <ArrowDown className="w-4 h-4 text-danger" />
                 ) : null}
                 <p className="text-sm font-heading font-bold text-gray-600 dark:text-gray-400">
                   #{userStanding.current_position} ·{" "}
@@ -427,27 +441,29 @@ export default function RoundDigestScreen({
           </div>
 
           {/* Main content grid */}
-          <div className="grid grid-cols-3 gap-6">
-            {userPlayedInLeagueRound ? (
-              <>
-                {/* The league round the user played in: its other results, with the table beside them */}
-                <div className="flex flex-col gap-3 col-span-2">
+          {(userPlayedInLeagueRound || !cupSummaryHasMatch) && (
+            <div className="grid grid-cols-3 gap-6">
+              {userPlayedInLeagueRound ? (
+                <>
+                  {/* The league round the user played in: its other results, with the table beside them */}
+                  <div className="flex flex-col gap-3 col-span-2">
+                    <h2 className="text-xs font-heading font-bold uppercase tracking-widest text-gray-500 dark:text-gray-400">
+                      {t("match.otherMatchesToday")}
+                    </h2>
+                    {renderMatchCards(leagueRoundEntries, "match.roundSummaryUnavailable")}
+                  </div>
+                  {leagueSideColumn}
+                </>
+              ) : (
+                <div className="flex flex-col gap-3 col-span-3">
                   <h2 className="text-xs font-heading font-bold uppercase tracking-widest text-gray-500 dark:text-gray-400">
-                    {t("match.otherMatchesToday")}
+                    {t("match.otherMatches")}
                   </h2>
-                  {renderMatchCards(leagueRoundEntries, "match.roundSummaryUnavailable")}
+                  {renderMatchCards(competitionEntries, "match.otherMatchesUnavailable")}
                 </div>
-                {leagueSideColumn}
-              </>
-            ) : (
-              <div className="flex flex-col gap-3 col-span-3">
-                <h2 className="text-xs font-heading font-bold uppercase tracking-widest text-gray-500 dark:text-gray-400">
-                  {t("match.otherMatches")}
-                </h2>
-                {renderMatchCards(competitionEntries, "match.otherMatchesUnavailable")}
-              </div>
-            )}
-          </div>
+              )}
+            </div>
+          )}
 
           {cupRoundSummaries.map((summary) => (
             <CupRoundSection

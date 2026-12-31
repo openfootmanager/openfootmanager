@@ -8,6 +8,8 @@ import { calcAge, formatMarketValue, formatWeeklyWage, getTeamName } from "../..
 import { type VisibleFigures, visibleRatingText, visibleWageText } from "../../lib/playerKnowledge";
 import { CountryFlag, PlayerAvatar } from "../ui";
 import type { DealKind } from "./PlayerDealWorkspace";
+import { useRatingTiers } from "../../hooks/useRatingTiers";
+import { ratingTierClass } from "../../lib/ratingTier";
 import { naturalPositionOf } from "../../lib/positions";
 import PlayerPositionBadge from "../PlayerPositionBadge";
 
@@ -50,7 +52,7 @@ export function DealWorkspaceHeader({
   onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
-  const teamName = player.team_id ? getTeamName(teams, player.team_id) : t("common.freeAgent");
+  const teamName = getTeamName(teams, player.team_id, t);
   const age = calcAge(player.date_of_birth);
   return (
     <header className="shrink-0 border-b border-gray-200 bg-white px-4 py-3 shadow-sm dark:shadow-sm dark:border-navy-600 dark:bg-navy-800">
@@ -176,17 +178,22 @@ export function DealWorkspaceFacts({
   offeredWage?: number | null;
 }) {
   const { t } = useTranslation();
+  const tierOf = useRatingTiers();
+  const ratingColour =
+    figures.ovr === null ? "text-fg-subtle" : ratingTierClass(tierOf(figures.ovr), "text");
   return (
     <aside className="min-h-0 space-y-4 lg:overflow-y-auto">
       <div className="rounded-lg border border-gray-200 dark:border-navy-600 bg-white p-4  dark:bg-navy-800 ">
         <p className={factLabelClass()}>{t("common.ovr")}</p>
-        <p className="mt-1 font-heading text-3xl font-bold tabular-nums text-primary-700 dark:text-primary-400">
+        <p className={`mt-1 font-heading text-3xl font-bold tabular-nums ${ratingColour}`}>
           {visibleRatingText(figures.ovr)}
         </p>
         <div className="mt-4 grid grid-cols-2 gap-3">
           <div>
             <p className={factLabelClass()}>{t("common.value")}</p>
-            <p className={`${factValueClass()} tabular-nums`}>{formatMarketValue(player.market_value, player.market_value_to)}</p>
+            <p className={`${factValueClass()} tabular-nums`}>
+              {formatMarketValue(player.market_value, player.market_value_to)}
+            </p>
           </div>
           <div>
             <p className={factLabelClass()}>{t("common.currentWage")}</p>

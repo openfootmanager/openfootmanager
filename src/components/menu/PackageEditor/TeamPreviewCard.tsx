@@ -1,3 +1,4 @@
+import { REPUTATION_MAX } from "../../../store/generated/PackageRules";
 import { useTranslation } from "react-i18next";
 import { GeneratedCrest } from "../../ui/GeneratedCrest";
 import JerseyIcon from "../../ui/JerseyIcon";
@@ -5,8 +6,8 @@ import type { KitPattern, TeamDef } from "./types";
 
 const REP_TIERS = [
   { min: 850, label: "Elite", color: "text-amber-500" },
-  { min: 720, label: "Top", color: "text-primary-500" },
-  { min: 550, label: "Mid", color: "text-success-500" },
+  { min: 720, label: "Top", color: "text-tone-good" },
+  { min: 550, label: "Mid", color: "text-tone-fair" },
   { min: 300, label: "Lower", color: "text-gray-500" },
   { min: 0, label: "Amateur", color: "text-gray-400" },
 ];
@@ -138,7 +139,7 @@ export function TeamPreviewCard({ team, logoDataUrl }: TeamPreviewCardProps) {
               <div className="flex-1 h-1.5 bg-gray-100 dark:bg-navy-600 rounded-full overflow-hidden mx-1">
                 <div
                   className="h-full bg-primary-500 rounded-full"
-                  style={{ width: `${(team.reputationRange[1] / 950) * 100}%` }}
+                  style={{ width: `${(team.reputationRange[1] / REPUTATION_MAX) * 100}%` }}
                 />
               </div>
               <span>{team.reputationRange[1]}</span>

@@ -4,10 +4,11 @@ import { useTranslation } from "react-i18next";
 import { countryName } from "../../lib/countries";
 import { calcAge, formatMarketValue, getTeamName } from "../../lib/helpers";
 import { naturalPositionOf } from "../../lib/positions";
-import type { PlayersPageQuery } from "../../services/playersService";
-import type { PlayerData, TeamData } from "../../store/gameStore";
+import type { PlayerSortKey, PlayersPageQuery } from "../../services/playersService";
+import type { GamePlayerData, TeamData } from "../../store/gameStore";
 import PlayerListFilters from "../players/PlayerListFilters";
-import { PLAYER_SORT_OPTIONS } from "../players/playerSortOptions";
+import PlayerSortHeader from "../players/PlayerSortHeader";
+import { PLAYER_SORT_OPTIONS, sortAfterHeaderPress } from "../players/playerSortOptions";
 import ContextMenu, { type ContextMenuItem } from "../ContextMenu";
 import {
   buildDividerMenuItem,
@@ -29,12 +30,24 @@ import {
 import { useListView } from "../../hooks/useListView";
 import ScoutingPlayerCards, { ScoutAction } from "./ScoutingPlayerCards";
 import PlayerPositionBadge from "../PlayerPositionBadge";
+import { PANEL_FOCUS_RING } from "../ui/focusRing";
+
+/** The table's columns, each of which sorts it. */
+const TABLE_COLUMNS: readonly { key: PlayerSortKey; labelKey: string }[] = [
+  { key: "name", labelKey: "scouting.player" },
+  { key: "position", labelKey: "scouting.pos" },
+  { key: "age", labelKey: "scouting.age" },
+  { key: "team", labelKey: "scouting.team" },
+  { key: "value", labelKey: "scouting.value" },
+];
 
 interface ScoutingPlayerSearchCardProps {
-  players: PlayerData[];
+  players: GamePlayerData[];
   teams: TeamData[];
   query: PlayersPageQuery;
   errorMessage?: string | null;
+  /** The search on screen got no answer, so having no players does not mean that none match. */
+  searchFailed?: boolean;
   alreadyScoutingIds: Set<string>;
   availableScoutCount: number;
   sendingPlayerId: string | null;
@@ -43,8 +56,8 @@ interface ScoutingPlayerSearchCardProps {
   totalPlayers: number;
   pageSize: number;
   onFilterChange: (patch: Partial<PlayersPageQuery>) => void;
-  onBidPlayer?: (player: PlayerData) => void;
-  onOfferFreeAgent?: (player: PlayerData) => void;
+  onBidPlayer?: (player: GamePlayerData) => void;
+  onOfferFreeAgent?: (player: GamePlayerData) => void;
   onSelectPlayer?: (id: string) => void;
   onSelectTeam?: (id: string) => void;
   onSendScout: (playerId: string) => void;
@@ -57,6 +70,7 @@ export default function ScoutingPlayerSearchCard({
   teams,
   query,
   errorMessage,
+  searchFailed = false,
   alreadyScoutingIds,
   availableScoutCount,
   sendingPlayerId,
@@ -76,7 +90,7 @@ export default function ScoutingPlayerSearchCard({
   const { t, i18n } = useTranslation();
   const [view, setView] = useListView();
 
-  const contextItemsFor = (player: PlayerData): ContextMenuItem[] => {
+  const contextItemsFor = (player: GamePlayerData): ContextMenuItem[] => {
     const isScouting = alreadyScoutingIds.has(player.id);
     const scoutState = isScouting
       ? "already-assigned"
@@ -179,21 +193,30 @@ export default function ScoutingPlayerSearchCard({
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="text-xs text-gray-500 dark:text-gray-400 font-heading uppercase tracking-wider border-b border-gray-100 dark:border-navy-700">
-                  <th className="text-left py-2 px-2">{t("scouting.player")}</th>
-                  <th className="text-left py-2 px-1">{t("scouting.pos")}</th>
-                  <th className="text-center py-2 px-1">{t("scouting.age")}</th>
-                  <th className="text-left py-2 px-1">{t("scouting.team")}</th>
-                  <th className="text-center py-2 px-1">{t("scouting.value")}</th>
-                  <th className="text-right py-2 px-2">{t("scouting.action")}</th>
+                <tr className="border-b border-line-strong">
+                  {TABLE_COLUMNS.map(({ key, labelKey }) => (
+                    <PlayerSortHeader
+                      key={key}
+                      label={t(labelKey)}
+                      sortKey={key}
+                      current={query.sort_key}
+                      asc={query.sort_asc}
+                      onClick={(pressed) => onFilterChange(sortAfterHeaderPress(query, pressed))}
+                      className={key === "name" ? "px-2 py-2" : "px-1 py-2"}
+                    />
+                  ))}
+                  <th
+                    scope="col"
+                    className="text-left text-caption font-medium text-fg-subtle py-2 px-2"
+                  >
+                    {t("scouting.action")}
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 {players.map((player) => {
                   const isScouting = alreadyScoutingIds.has(player.id);
-                  const team = player.team_id
-                    ? getTeamName(teams, player.team_id)
-                    : t("common.freeAgent");
+                  const team = getTeamName(teams, player.team_id, t);
                   const contextItems = contextItemsFor(player);
 
                   const row = (
@@ -211,7 +234,7 @@ export default function ScoutingPlayerSearchCard({
                             <button
                               type="button"
                               onClick={() => onSelectPlayer?.(player.id)}
-                              className="font-heading font-bold text-gray-800 dark:text-gray-100 hover:text-primary-500 transition-colors text-left"
+                              className={`font-heading font-bold text-gray-800 dark:text-gray-100 hover:text-selected transition-colors text-left rounded-sm ${PANEL_FOCUS_RING}`}
                             >
                               {player.full_name}
                             </button>
@@ -229,16 +252,14 @@ export default function ScoutingPlayerSearchCard({
                       <td className="py-2 px-1">
                         <PlayerPositionBadge position={naturalPositionOf(player)} />
                       </td>
-                      <td className="text-center py-2 px-1 text-gray-600 dark:text-gray-400">
-                        {calcAge(player.date_of_birth)}
-                      </td>
-                      <td className="py-2 px-1 text-gray-600 dark:text-gray-400 text-xs truncate max-w-[120px]">
+                      <td className="py-2 px-1 text-fg-muted">{calcAge(player.date_of_birth)}</td>
+                      <td className="py-2 px-1 text-fg-muted text-caption truncate max-w-[120px]">
                         {team}
                       </td>
-                      <td className="text-center py-2 px-1 text-gray-600 dark:text-gray-400 text-xs whitespace-nowrap">
+                      <td className="py-2 px-1 text-fg-muted text-caption whitespace-nowrap">
                         {formatMarketValue(player.market_value, player.market_value_to)}
                       </td>
-                      <td className="text-right py-2 px-2">
+                      <td className="py-2 px-2">
                         <ScoutAction
                           isScouting={isScouting}
                           availableScoutCount={availableScoutCount}
@@ -259,18 +280,19 @@ export default function ScoutingPlayerSearchCard({
             </table>
           </div>
         ) : null}
-        {players.length === 0 && (
+        {players.length === 0 && !searchFailed && (
           <p className="text-center text-sm text-gray-400 py-4">{t("scouting.noPlayersFound")}</p>
         )}
 
         {totalPages > 1 && (
           <div className="flex items-center justify-between pt-3 border-t border-gray-100 dark:border-navy-700 mt-3">
             <span className="text-xs text-gray-400 dark:text-gray-500">
-              {t("scouting.showingRange", {
-                from: safePage * pageSize + 1,
-                to: Math.min((safePage + 1) * pageSize, totalPlayers),
-                total: totalPlayers,
-              })}
+              {!searchFailed &&
+                t("scouting.showingRange", {
+                  from: safePage * pageSize + 1,
+                  to: Math.min((safePage + 1) * pageSize, totalPlayers),
+                  total: totalPlayers,
+                })}
             </span>
             <div className="flex items-center gap-2">
               <button

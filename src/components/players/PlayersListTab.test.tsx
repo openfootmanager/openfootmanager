@@ -15,12 +15,16 @@ import type { PlayerSummary, PlayersPage, PlayersPageQuery } from "../../service
 import { resetPackageAssetRoot } from "../../hooks/usePackageAssetSrc";
 import PlayersListTab from "./PlayersListTab";
 import { ratingTierClass } from "../../lib/ratingTier";
-import { createSeasonContext } from "../../test-utils/factories";
+import { createSeasonContext, createTeam } from "../../test-utils/factories";
+import { useGameStore } from "../../store/gameStore";
 import { useSettingsStore } from "../../store/settingsStore";
 
 beforeAll(async () => {
   await i18nReady;
 });
+
+// Each test is a career of its own: what the list was asked is kept with the career.
+beforeEach(() => useGameStore.getState().clearGame());
 
 vi.mock("../../hooks/usePositionGroups", async () => {
   const { cannedPositionsModule } = await import("../../test-utils/positionTable");
@@ -117,36 +121,6 @@ vi.mock("react-i18next", () => ({
     i18n: { language: "en" },
   }),
 }));
-
-function createTeam(overrides: Partial<TeamData> = {}): TeamData {
-  return {
-    id: "team-1",
-    name: "Alpha FC",
-    short_name: "ALP",
-    country: "GB",
-    city: "London",
-    stadium_name: "Alpha Ground",
-    stadium_capacity: 30000,
-    finance: 500000,
-    manager_id: "manager-1",
-    reputation: 50,
-    wage_budget: 50000,
-    transfer_budget: 250000,
-    season_income: 0,
-    season_expenses: 0,
-    formation: "4-4-2",
-    play_style: "Balanced",
-    training_focus: "General",
-    training_intensity: "Balanced",
-    training_schedule: "Balanced",
-    founded_year: 1900,
-    colors: { primary: "#000000", secondary: "#ffffff" },
-    starting_xi_ids: [],
-    form: [],
-    history: [],
-    ...overrides,
-  };
-}
 
 function createPlayer(overrides: Partial<PlayerData> = {}): PlayerData {
   return {
@@ -307,7 +281,7 @@ function summaryFrom(player: GamePlayerData, teams: TeamData[]): PlayerSummary {
     match_name: player.match_name,
     date_of_birth: player.date_of_birth,
     age: calcAge(player.date_of_birth),
-    wage: { kind: "exact", weekly: player.wage },
+    wage: player.wage == null ? { kind: "hidden" } : { kind: "exact", weekly: player.wage },
     nationality: player.nationality,
     position: player.position,
     natural_position: player.natural_position ?? player.position,

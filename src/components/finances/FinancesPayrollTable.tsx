@@ -78,7 +78,7 @@ export default function FinancesPayrollTable({
                       className={`hover:bg-gray-50 dark:hover:bg-navy-700/50 transition-colors ${onSelectPlayer ? "cursor-pointer group" : ""}`}
                     >
                       <td className="py-3 px-5 font-semibold text-sm text-gray-800 dark:text-gray-200">
-                        <span className="group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors">
+                        <span className="group-hover:text-selected transition-colors">
                           {p.full_name}
                         </span>
                       </td>

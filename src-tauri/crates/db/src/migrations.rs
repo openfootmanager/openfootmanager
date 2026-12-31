@@ -1,4 +1,8 @@
-use rusqlite_migration::{M, Migrations};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::OnceLock;
+
+use rusqlite::Transaction;
+use rusqlite_migration::{HookError, HookResult, M, MigrationHook, Migrations};
 
 /// Number of migrations defined.
 pub const MIGRATION_COUNT: usize = MIGRATIONS.len();
@@ -15,7 +19,7 @@ pub const MIGRATION_COUNT: usize = MIGRATIONS.len();
 /// **Lowering this is almost always wrong.** A save written by a release with N migrations
 /// reports `user_version = N` and expects every column those migrations added; a build with
 /// fewer can neither open it nor recreate it.
-const EXPECTED_MIGRATION_COUNT: usize = 70;
+const EXPECTED_MIGRATION_COUNT: usize = 72;
 
 // Compile-time rather than a test: adding or removing a migration should fail the build, not
 // merely turn a suite red.
@@ -220,12 +224,21 @@ pub(crate) const MIGRATIONS: &[(&str, &str)] = &[
         "v070_competition_logo.sql",
         include_str!("sql/v070_competition_logo.sql"),
     ),
+    (
+        "v071_compact_match_stats.sql",
+        include_str!("sql/v071_compact_match_stats.sql"),
+    ),
+    // V72: Journal length at season end, so same-day post-rollover settlements count
+    (
+        "v072_rollover_journal_len.sql",
+        include_str!("sql/v072_rollover_journal_len.sql"),
+    ),
 ];
 
 /// All migrations for a per-save game database.
 /// Each save `.db` file gets this schema applied via `rusqlite_migration`.
 /// Table name -> column names, as the first `applied` migrations create them.
-pub(crate) type Layout = std::collections::BTreeMap<String, std::collections::BTreeSet<String>>;
+pub(crate) type Layout = BTreeMap<String, BTreeSet<String>>;
 
 /// The layout a save at schema version `applied` must have, built by running the
 /// first `applied` migrations on an empty in-memory database.
@@ -247,17 +260,18 @@ pub(crate) fn expected_layout(applied: usize) -> Result<Layout, String> {
     layout_of(&reference)
 }
 
+fn table_names(conn: &rusqlite::Connection) -> rusqlite::Result<Vec<String>> {
+    conn.prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+    )?
+    .query_map([], |row| row.get(0))?
+    .collect()
+}
+
 /// Every user table of `conn` with its columns (SQLite's own tables excluded).
 pub(crate) fn layout_of(conn: &rusqlite::Connection) -> Result<Layout, String> {
     let mut layout = Layout::new();
-    let mut tables = conn
-        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
-        .map_err(|e| e.to_string())?;
-    let names: Vec<String> = tables
-        .query_map([], |row| row.get(0))
-        .map_err(|e| e.to_string())?
-        .collect::<Result<_, _>>()
-        .map_err(|e| e.to_string())?;
+    let names = table_names(conn).map_err(|e| e.to_string())?;
     for name in names {
         // Bound, not interpolated: a foreign table may be named anything, quotes included. `xinfo`
         // rather than `info`, which leaves out generated and hidden columns.
@@ -274,10 +288,29 @@ pub(crate) fn layout_of(conn: &rusqlite::Connection) -> Result<Layout, String> {
     Ok(layout)
 }
 
-/// Every table any shipped migration creates: the names a save must never hold unless its
-/// version says it should.
-pub(crate) fn migration_owned_tables() -> Result<std::collections::BTreeSet<String>, String> {
-    Ok(expected_layout(MIGRATIONS.len())?.into_keys().collect())
+/// Every table any shipped migration creates, those a later one removes included: the names a save
+/// must never hold unless its version says it should. Asked at every load, worked out once.
+pub(crate) fn migration_owned_tables() -> Result<&'static BTreeSet<String>, String> {
+    static OWNED: OnceLock<BTreeSet<String>> = OnceLock::new();
+    if let Some(owned) = OWNED.get() {
+        return Ok(owned);
+    }
+    let owned = tables_ever_created()?;
+    Ok(OWNED.get_or_init(|| owned))
+}
+
+/// Looks after each migration in turn, since the latest layout alone has forgotten a removed table.
+fn tables_ever_created() -> Result<BTreeSet<String>, String> {
+    let mut conn = rusqlite::Connection::open_in_memory().map_err(|e| e.to_string())?;
+    let migrations = Migrations::new(MIGRATIONS.iter().map(|(_, sql)| M::up(sql)).collect());
+    let mut created = BTreeSet::new();
+    for applied in 1..=MIGRATIONS.len() {
+        migrations
+            .to_version(&mut conn, applied)
+            .map_err(|e| e.to_string())?;
+        created.extend(table_names(&conn).map_err(|e| e.to_string())?);
+    }
+    Ok(created)
 }
 
 /// The first table or column on which `found` disagrees with `expected`, if any. A table no
@@ -287,7 +320,7 @@ pub(crate) fn migration_owned_tables() -> Result<std::collections::BTreeSet<Stri
 pub(crate) fn first_layout_difference(
     expected: &Layout,
     found: &Layout,
-    migration_owned: &std::collections::BTreeSet<String>,
+    migration_owned: &BTreeSet<String>,
 ) -> Option<String> {
     for (table, columns) in expected {
         let Some(found_columns) = found.get(table) else {
@@ -307,7 +340,46 @@ pub(crate) fn first_layout_difference(
 }
 
 pub fn all_migrations() -> Migrations<'static> {
-    Migrations::new(MIGRATIONS.iter().map(|(_, sql)| M::up(sql)).collect())
+    migrations_ending_with(finish_upgrade)
+}
+
+/// [`all_migrations`], undone when another connection has written to the save since this one read
+/// `data_version`: the copy kept of it would lack that write (#1704).
+pub(crate) fn all_migrations_unless_written_since(data_version: i64) -> Migrations<'static> {
+    migrations_ending_with(move |upgrade: &Transaction| {
+        if data_version_of(upgrade)? != data_version {
+            return Err(HookError::Hook(WRITTEN_SINCE_ITS_COPY.to_string()));
+        }
+        finish_upgrade(upgrade)
+    })
+}
+
+pub(crate) const WRITTEN_SINCE_ITS_COPY: &str = "written since its copy was made";
+
+/// SQLite's own count of the writes other connections have made, as this one sees them.
+pub(crate) fn data_version_of(conn: &rusqlite::Connection) -> rusqlite::Result<i64> {
+    conn.pragma_query_value(None, "data_version", |row| row.get(0))
+}
+
+fn migrations_ending_with(last_step: impl MigrationHook + 'static) -> Migrations<'static> {
+    let last = MIGRATIONS.len() - 1;
+    let mut migrations: Vec<M<'static>> = MIGRATIONS[..last]
+        .iter()
+        .map(|(_, sql)| M::up(sql))
+        .collect();
+    migrations.push(M::up_with_hook(MIGRATIONS[last].1, last_step));
+    Migrations::new(migrations)
+}
+
+/// The part of an upgrade that SQL alone cannot do. It runs in the migrations' own transaction, so
+/// a save is brought all the way to this build's format or not changed at all: a disk that fills
+/// here leaves the file as it was, as the player is told. After the last migration, since it reads
+/// through repositories that expect the latest tables.
+fn finish_upgrade(upgrade: &Transaction) -> HookResult {
+    // The version is written last, so this is still the one the save came with.
+    let came_from = upgrade.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    crate::game_database::mark_missing_weak_foot(upgrade, came_from)?;
+    crate::league_stats_upgrade::backfill_pending(upgrade)
 }
 
 #[cfg(test)]
@@ -507,13 +579,13 @@ mod tests {
         assert!(tables.contains(&"teams".to_string()), "missing teams");
         assert!(tables.contains(&"players".to_string()), "missing players");
         assert!(
-            tables.contains(&"player_match_stats".to_string()),
-            "missing player_match_stats"
+            tables.contains(&"match_stat_players".to_string()),
+            "missing match_stat_players"
         );
         assert!(tables.contains(&"staff".to_string()), "missing staff");
         assert!(
-            tables.contains(&"team_match_stats".to_string()),
-            "missing team_match_stats"
+            tables.contains(&"match_stat_teams".to_string()),
+            "missing match_stat_teams"
         );
         assert!(tables.contains(&"league".to_string()), "missing league");
         assert!(tables.contains(&"fixtures".to_string()), "missing fixtures");
@@ -764,6 +836,44 @@ mod tests {
                     |row| Ok((row.get(0)?, row.get(1)?)),
                 )
                 .unwrap();
+            assert_eq!(row, ("Old career".to_string(), None));
+        }
+    }
+
+    /// Given a v071 save with a career row
+    /// When the save is migrated to v072 twice
+    /// Then the journal cursor is absent and the existing row is preserved.
+    #[test]
+    fn rollover_journal_len_v072_upgrades_a_v071_save_with_no_cursor_yet() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        Migrations::new(
+            MIGRATIONS
+                .iter()
+                .take(71)
+                .map(|(_, sql)| M::up(sql))
+                .collect(),
+        )
+        .to_latest(&mut conn)
+        .unwrap();
+        conn.execute(
+            "INSERT INTO game_meta (save_id, save_name, manager_id, start_date, game_date) VALUES ('save', 'Old career', 'manager', '2033-02-01', '2033-06-30')",
+            [],
+        )
+        .unwrap();
+        assert!(
+            conn.prepare("SELECT last_season_rollover_journal_len FROM game_meta")
+                .is_err()
+        );
+
+        for _ in 0..2 {
+            all_migrations().to_latest(&mut conn).unwrap();
+            let row: (String, Option<u32>) = conn
+                .query_row(
+                    "SELECT save_name, last_season_rollover_journal_len FROM game_meta",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .expect("v072 must add the column to a real v071 save");
             assert_eq!(row, ("Old career".to_string(), None));
         }
     }
@@ -1197,6 +1307,8 @@ mod tests {
     ("v068_team_slot_positions.sql", 0x0c1fa04fa9056b87),
     ("v069_board_state.sql", 0x8264e88debde2f44),
     ("v070_competition_logo.sql", 0x0415cf215e125feb),
+    ("v071_compact_match_stats.sql", 0x4d933651025c1b14),
+    ("v072_rollover_journal_len.sql", 0xb151b056dacfe23d),
     ];
 
     /// Given the migrations already shipped

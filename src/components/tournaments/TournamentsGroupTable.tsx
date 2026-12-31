@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 
-import { byTablePosition } from "./TournamentsTab.helpers";
+import { sortedStandings } from "../../lib/standings";
 import type { TournamentsTeamLookup } from "./teamLookup";
 import type { LeagueData } from "../../store/gameStore";
 
@@ -21,7 +21,7 @@ interface TournamentsGroupTableProps {
 export default function TournamentsGroupTable({ group, teams }: TournamentsGroupTableProps) {
   const { t } = useTranslation();
   const { userTeamId, isClubTeam, resolveTeamName, onSelectTeam } = teams;
-  const groupStandings = [...group.standings].sort(byTablePosition);
+  const groupStandings = sortedStandings(group.standings);
 
   return (
     <div data-testid={`tournaments-group-${group.id}`}>
@@ -38,7 +38,7 @@ export default function TournamentsGroupTable({ group, teams }: TournamentsGroup
         */}
         <thead className="sr-only">
           <tr>
-            <th scope="col">{t("common.position")}</th>
+            <th scope="col">{t("endOfSeason.position")}</th>
             <th scope="col">{t("common.team")}</th>
             <th scope="col">{t("common.played")}</th>
             <th scope="col">{t("common.pts")}</th>
@@ -59,7 +59,7 @@ export default function TournamentsGroupTable({ group, teams }: TournamentsGroup
                   {idx + 1}
                 </td>
                 <td
-                  className={`py-1.5 px-3 font-semibold text-sm ${isUser ? "text-primary-600 dark:text-primary-400" : "text-gray-800 dark:text-gray-200"}`}
+                  className={`py-1.5 px-3 font-semibold text-sm ${isUser ? "text-selected" : "text-gray-800 dark:text-gray-200"}`}
                 >
                   {clickable ? (
                     <button

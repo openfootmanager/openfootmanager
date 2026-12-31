@@ -1,8 +1,10 @@
 import { useTranslation } from "react-i18next";
 import { formatDate } from "../../lib/helpers";
 import { saveDisplayName } from "../../utils/backendI18n";
-import { Play, Clock, Trash2, X } from "lucide-react";
+import { AlertTriangle, Play, Clock, Trash2, X } from "lucide-react";
 import { Spinner } from "../ui";
+import { KeptCopiesNotice } from "./KeptCopiesNotice";
+import { useKeptCopies } from "./useKeptCopies";
 
 interface SaveEntry {
   id: string;
@@ -17,6 +19,8 @@ interface SaveEntry {
 
 interface SavesListProps {
   saves: SaveEntry[];
+  /** Save files the listing could not read just now, named rather than left out (#1640). */
+  unreadFiles?: string[];
   isLoading: boolean;
   loadingSaveId?: string | null;
   confirmDeleteId: string | null;
@@ -28,6 +32,7 @@ interface SavesListProps {
 
 export default function SavesList({
   saves,
+  unreadFiles = [],
   isLoading,
   loadingSaveId,
   confirmDeleteId,
@@ -61,6 +66,14 @@ export default function SavesList({
         <div role="status" className="sr-only">
           {loadingSaveId ? t("common.loading") : ""}
         </div>
+        {!isLoading && unreadFiles.length > 0 && (
+          <div className="flex items-start gap-3 rounded-lg border border-line bg-warning-tint px-4 py-3">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-warning" aria-hidden="true" />
+            <p className="min-w-0 text-body text-warning wrap-anywhere">
+              {t("menu.unreadSaves", { files: unreadFiles.join(", ") })}
+            </p>
+          </div>
+        )}
         {isLoading ? (
           <div className="flex flex-col items-center gap-3 py-8 text-gray-500 dark:text-gray-400">
             <Spinner decorative className="w-8 h-8 border-4 border-primary-500" />
@@ -68,7 +81,7 @@ export default function SavesList({
               {t("menu.loadingSaves")}
             </span>
           </div>
-        ) : saves.length === 0 ? (
+        ) : saves.length === 0 && unreadFiles.length === 0 ? (
           <div className="text-gray-500 dark:text-gray-400 text-center py-8">
             {t("menu.noSaves")}
           </div>
@@ -79,54 +92,35 @@ export default function SavesList({
               className="group relative flex flex-col gap-2 w-full p-4 bg-white dark:bg-navy-700 hover:bg-primary-50 dark:hover:bg-navy-600 text-left rounded-xl transition-all duration-200 border border-gray-200 dark:border-navy-600 hover:border-primary-400 dark:hover:border-primary-500 shadow-sm"
             >
               {confirmDeleteId === save.id ? (
-                <div className="flex flex-col gap-2">
-                  {/* The string carries its own <strong> markup, so it has to
-                      go through the HTML parser — but the save name is player
-                      text and must not. `escapeValue` is globally false
-                      (src/i18n/index.ts), so it is re-enabled for this one
-                      interpolation. */}
-                  <p
-                    className="text-sm text-gray-700 dark:text-gray-300"
-                    dangerouslySetInnerHTML={{
-                      __html: t("menu.deleteConfirm", {
-                        name: saveDisplayName(save.name),
-                        interpolation: { escapeValue: true },
-                      }),
-                    }}
-                  />
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => onDelete(save.id)}
-                      className="flex-1 py-2 bg-red-500 hover:bg-red-600 text-white text-sm font-heading font-bold uppercase tracking-wider rounded-lg transition-colors"
-                    >
-                      {t("menu.delete")}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onConfirmDelete(null)}
-                      className="flex-1 py-2 bg-gray-200 dark:bg-navy-600 hover:bg-gray-300 dark:hover:bg-navy-500 text-gray-700 dark:text-gray-300 text-sm font-heading font-bold uppercase tracking-wider rounded-lg transition-colors"
-                    >
-                      {t("menu.cancel")}
-                    </button>
-                  </div>
-                </div>
+                <DeleteQuestion
+                  save={save}
+                  isBusy={Boolean(loadingSaveId)}
+                  onDelete={() => onDelete(save.id)}
+                  onCancel={() => onConfirmDelete(null)}
+                />
               ) : (
                 <div className="flex items-center gap-3 w-full">
                   <button
                     type="button"
-                    onClick={() => onLoad(save.id)}
-                    className="flex flex-col gap-2 flex-1 text-left min-w-0"
+                    onClick={() => {
+                      if (!loadingSaveId) onLoad(save.id);
+                    }}
+                    // The row being loaded keeps the focus, which `disabled` would drop.
+                    aria-disabled={loadingSaveId === save.id}
+                    disabled={Boolean(loadingSaveId) && loadingSaveId !== save.id}
+                    className="flex flex-col gap-2 flex-1 text-left min-w-0 disabled:opacity-50"
                   >
-                    <div className="flex justify-between items-center w-full">
-                      <span className="font-heading font-bold text-gray-900 dark:text-white text-lg uppercase tracking-wide truncate">
+                    <div className="flex justify-between items-center gap-3 w-full">
+                      <span className="font-heading font-bold text-gray-900 dark:text-white text-lg uppercase tracking-wide min-w-0 break-words">
                         {saveDisplayName(save.name)}
                       </span>
                       {loadingSaveId === save.id ? (
-                        <Spinner
-                          decorative
-                          className="w-4 h-4 flex-shrink-0 border-2 border-primary-500"
-                        />
+                        // An old save is converted the first time it is opened, which can take ten
+                        // seconds: a spinner this small does not say so on its own.
+                        <span className="flex items-center gap-2 flex-shrink-0 text-body text-fg-muted">
+                          {t("common.loading")}
+                          <Spinner decorative className="w-4 h-4 border-2 border-primary-500" />
+                        </span>
                       ) : (
                         <Play className="w-4 h-4 text-primary-500 opacity-0 group-hover:opacity-100 transition-all flex-shrink-0" />
                       )}
@@ -145,7 +139,8 @@ export default function SavesList({
                       e.stopPropagation();
                       onConfirmDelete(save.id);
                     }}
-                    className="p-1.5 rounded-lg text-gray-400 dark:text-gray-500 hover:text-red-500 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 opacity-0 group-hover:opacity-100 transition-all flex-shrink-0"
+                    disabled={Boolean(loadingSaveId)}
+                    className="p-1.5 rounded-lg text-gray-400 dark:text-gray-500 hover:text-red-500 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 opacity-0 enabled:group-hover:opacity-100 disabled:group-hover:opacity-50 transition-all flex-shrink-0"
                     title={t("menu.deleteSave")}
                   >
                     <Trash2 className="w-4 h-4" />
@@ -155,6 +150,56 @@ export default function SavesList({
             </div>
           ))
         )}
+      </div>
+    </div>
+  );
+}
+
+function DeleteQuestion({
+  save,
+  isBusy,
+  onDelete,
+  onCancel,
+}: {
+  save: SaveEntry;
+  isBusy: boolean;
+  onDelete: () => void;
+  onCancel: () => void;
+}) {
+  const { t } = useTranslation();
+  const keptCopies = useKeptCopies(save.id);
+  return (
+    <div className="flex flex-col gap-2">
+      {/* The string carries its own <strong> markup, so it has to go through
+          the HTML parser — but the save name is player text and must not.
+          `escapeValue` is globally false (src/i18n/index.ts), so it is
+          re-enabled for this one interpolation. */}
+      <p
+        className="text-sm text-gray-700 dark:text-gray-300"
+        dangerouslySetInnerHTML={{
+          __html: t("menu.deleteConfirm", {
+            name: saveDisplayName(save.name),
+            interpolation: { escapeValue: true },
+          }),
+        }}
+      />
+      <KeptCopiesNotice copies={keptCopies} />
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={onDelete}
+          disabled={isBusy || keptCopies === "looking"}
+          className="flex-1 py-2 bg-red-500 enabled:hover:bg-red-600 disabled:opacity-50 text-white text-sm font-heading font-bold uppercase tracking-wider rounded-lg transition-colors"
+        >
+          {t("menu.delete")}
+        </button>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="flex-1 py-2 bg-gray-200 dark:bg-navy-600 hover:bg-gray-300 dark:hover:bg-navy-500 text-gray-700 dark:text-gray-300 text-sm font-heading font-bold uppercase tracking-wider rounded-lg transition-colors"
+        >
+          {t("menu.cancel")}
+        </button>
       </div>
     </div>
   );

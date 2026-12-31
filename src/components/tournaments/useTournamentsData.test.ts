@@ -130,6 +130,29 @@ describe("useTournamentsData", () => {
     expect(result.current.activeCompetitions.map((c) => c.id)).toEqual(["b"]);
   });
 
+  /**
+   * Given a career that follows only a cup the managed club is not in
+   * When the tournaments screen opens
+   * Then the club's own league is listed too, and is the one on show.
+   */
+  it("lists the managed club's league though the career does not follow it", () => {
+    const { result } = renderHook(() =>
+      useTournamentsData(
+        gameState({
+          competitions: [
+            competition("cup"),
+            competition("league", { participant_ids: ["team-1"] }),
+            competition("abroad"),
+          ],
+          active_competition_ids: ["cup"],
+        }),
+      ),
+    );
+
+    expect(result.current.activeCompetitions.map((c) => c.id)).toEqual(["cup", "league"]);
+    expect(result.current.league?.id).toBe("league");
+  });
+
   // With nothing selected, the competition the player is actually in wins over
   // whichever happens to sort first.
   it("opens on a competition the managed club is in", () => {

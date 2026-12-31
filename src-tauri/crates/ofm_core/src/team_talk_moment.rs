@@ -16,6 +16,27 @@ pub const NOT_AT_A_BREAK_ERROR: &str = "be.error.teamTalk.notAtABreak";
 /// The team talk of this moment has been given.
 pub const ALREADY_GIVEN_ERROR: &str = "be.error.teamTalk.alreadyGiven";
 
+/// A recognised tone for a team talk.
+#[derive(Clone, Copy)]
+pub struct TeamTalkTone<'a>(&'a str);
+
+impl<'a> TeamTalkTone<'a> {
+    /// Check the exact lowercase spelling before claiming the talk so a typo leaves it available.
+    pub fn parse(name: &'a str) -> Result<Self, &'static str> {
+        match name {
+            "calm" | "motivational" | "assertive" | "aggressive" | "praise" | "disappointed" => {
+                Ok(Self(name))
+            }
+            _ => Err("be.error.teamTalk.unknownTone"),
+        }
+    }
+
+    /// Use this exact spelling in both the morale seed and the player's treatment history.
+    pub fn name(self) -> &'a str {
+        self.0
+    }
+}
+
 /// A moment a talk may be given in: its identity (one talk per key) and how the match stands for
 /// the user's side.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -82,10 +103,10 @@ pub fn post_match_moment(game: &Game) -> Option<TeamTalkMoment> {
     };
     // A tie level after extra time is settled by the shootout, and the post-match tab judges it so
     // too: penalties only break a level score.
-    let (home, away) = match (result.home_penalties, result.away_penalties) {
-        (Some(home), Some(away)) if result.home_goals == result.away_goals => (home, away),
-        _ => (result.home_goals, result.away_goals),
-    };
+    let (home, away) = domain::league::deciding_score(
+        (result.home_goals, result.away_goals),
+        (result.home_penalties, result.away_penalties),
+    );
     Some(TeamTalkMoment {
         key: format!("{}/PostMatch", fixture.id),
         context: team_talk_context(side, home, away),

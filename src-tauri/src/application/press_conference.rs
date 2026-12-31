@@ -5,9 +5,11 @@
 //! There is one rule now. Its draws come from the career's seed, so the same answers on the same
 //! day of the same career do the same thing whoever gives them.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
+use domain::league::{Fixture, MatchResult};
 use ofm_core::morale::apply_morale_change;
+use ofm_core::news::press_conference::{self, PressReaction};
 use rand::{Rng, RngExt};
 use serde::{Deserialize, Serialize};
 
@@ -68,10 +70,29 @@ pub fn hold_press_conference<R>(
     answers: &[PressConferenceAnswer],
     project: impl FnOnce(&Game, PressConferenceOutcome) -> R,
 ) -> Result<R, String> {
+    let reactions = press_reactions(answers)?;
     state.update_game_for(career, |game| {
-        let outcome = apply_press_conference(game, answers)?;
+        let outcome = apply_conference(game, answers, &reactions)?;
         Ok(project(game, outcome))
     })?
+}
+
+fn press_reactions(answers: &[PressConferenceAnswer]) -> Result<Vec<PressReaction>, String> {
+    if answers_a_question_twice(answers) {
+        return Err("be.error.liveMatch.pressQuestionAnsweredTwice".to_string());
+    }
+    answers
+        .iter()
+        .map(|answer| PressReaction::for_answer(&answer.response_id).map_err(str::to_owned))
+        .collect()
+}
+
+#[cfg(test)]
+pub fn apply_press_conference(
+    game: &mut Game,
+    answers: &[PressConferenceAnswer],
+) -> Result<PressConferenceOutcome, String> {
+    apply_conference(game, answers, &press_reactions(answers)?)
 }
 
 /// Applies a press conference to the game: individual morale, squad morale, and the news article.
@@ -79,16 +100,11 @@ pub fn hold_press_conference<R>(
 /// Every failure is resolved before the first mutation. `update_game` cannot roll back a closure
 /// that returns `Err`, so a check placed after a morale change would leave the squad's mood moved
 /// with no article to explain it.
-pub fn apply_press_conference(
+fn apply_conference(
     game: &mut Game,
     answers: &[PressConferenceAnswer],
+    reactions: &[PressReaction],
 ) -> Result<PressConferenceOutcome, String> {
-    // One conference per game day. See `todays_article_id` for what a second one costs.
-    let (article_id, already_held) = todays_article_id(game);
-    if already_held {
-        return Err("be.error.liveMatch.pressConferenceAlreadyHeld".to_string());
-    }
-
     // Who is speaking, and about which match, both come from the game. When the caller sent them,
     // the article reported whatever it was handed: a result that never happened, or a club the
     // manager does not manage.
@@ -103,12 +119,20 @@ pub fn apply_press_conference(
         return Err("be.error.playerNotInSquad".to_string());
     }
 
-    let (home_team_id, away_team_id, home_score, away_score) =
+    let (fixture, played) =
         last_completed_match(game, &user_team_id).ok_or("be.error.liveMatch.noCompletedMatch")?;
+    // One conference about a match, or repeating it day after day would walk every player towards
+    // maximum morale.
+    if press_conference::is_already_held(game, &user_team_id, fixture) {
+        return Err("be.error.liveMatch.pressConferenceAlreadyHeld".to_string());
+    }
 
     // Past this point nothing returns `Err` (see the note above).
-    let home_team_name = game.team_name_or_id(&home_team_id);
-    let away_team_name = game.team_name_or_id(&away_team_id);
+    let article_id = press_conference::article_id(&user_team_id, fixture);
+    let result = press_conference::result_line(game, fixture, played);
+    let (home_score, away_score) = (played.home_goals, played.away_goals);
+    let home_team_name = game.team_name_or_id(&fixture.home_team_id);
+    let away_team_name = game.team_name_or_id(&fixture.away_team_id);
     let squad_before: Vec<(usize, u8)> = game
         .players
         .iter()
@@ -118,8 +142,7 @@ pub fn apply_press_conference(
         .collect();
 
     let mut rng = game.rng_today("press-conference");
-    let morale_delta = apply_morale_effects(game, &user_team_id, answers, &mut rng);
-    let result = format!("{home_team_name} {home_score} - {away_score} {away_team_name}");
+    let morale_delta = apply_morale_effects(game, &user_team_id, answers, reactions, &mut rng);
     let article = conference_article(game, article_id, user_team_id, result, answers, &mut rng);
     game.news.push(article);
 
@@ -142,17 +165,17 @@ fn apply_morale_effects(
     game: &mut Game,
     user_team_id: &str,
     answers: &[PressConferenceAnswer],
+    reactions: &[PressReaction],
     rng: &mut impl Rng,
 ) -> i16 {
     let mut morale_delta: i16 = 0;
-    for answer in answers {
-        let response = answer.response_id.as_str();
+    for (answer, reaction) in answers.iter().zip(reactions) {
         // Saturating: this runs with the game mutex held, and an overflow panic on an absurdly
         // long list would poison it.
-        morale_delta = morale_delta.saturating_add(squad_morale_draw(response, rng));
+        morale_delta = morale_delta.saturating_add(reaction.squad_change(rng));
 
         if answer.question_id == "player_focus" && !answer.player_id.is_empty() {
-            let player_delta = named_player_morale_draw(response, rng);
+            let player_delta = reaction.player_change(rng);
             if let Some(player) = game
                 .players
                 .iter_mut()
@@ -172,32 +195,6 @@ fn apply_morale_effects(
         }
     }
     morale_delta
-}
-
-/// What a response does to the whole squad, by its stable identifier.
-fn squad_morale_draw(response_id: &str, rng: &mut impl Rng) -> i16 {
-    match response_id {
-        "humble" | "fair" | "positive" | "focused" | "grateful" | "patience" | "appreciate"
-        | "understand" => rng.random_range(1..=3),
-        "confident" | "ambitious" | "shared" => rng.random_range(2..=5),
-        "defiant" | "frustrated" => rng.random_range(-2..=2),
-        "curt" | "evasive" => rng.random_range(-3..=0),
-        "accept" | "detailed" | "apologize" => rng.random_range(0..=2),
-        "deflect" => rng.random_range(-1..=1),
-        "praise" => rng.random_range(3..=6),
-        "demanding" => rng.random_range(-2..=3),
-        _ => 0,
-    }
-}
-
-/// What a response to a question about one player does to that player, besides the squad's change.
-fn named_player_morale_draw(response_id: &str, rng: &mut impl Rng) -> i16 {
-    match response_id {
-        "praise" => rng.random_range(4..=8),
-        "demanding" => rng.random_range(-3..=4),
-        "deflect" => rng.random_range(-2..=1),
-        _ => rng.random_range(0..=3),
-    }
 }
 
 /// The news article the conference files.
@@ -277,25 +274,26 @@ fn conference_article(
 /// disagree in practice anyway: every write of `result` sets the status first (`turn/post_match.rs`,
 /// `catchup.rs`), and `InProgress` is never assigned outside tests.
 ///
-/// Returns `(home_team_id, away_team_id, home_goals, away_goals)`, owned so the caller can go on to
-/// borrow `game` mutably.
-fn last_completed_match(game: &Game, team_id: &str) -> Option<(String, String, u8, u8)> {
-    let fixture = game
-        .competitions
+/// Returns the fixture with its result.
+fn last_completed_match<'a>(
+    game: &'a Game,
+    team_id: &str,
+) -> Option<(&'a Fixture, &'a MatchResult)> {
+    game.competitions
         .iter()
         .flat_map(|competition| competition.fixtures.iter())
-        .filter(|f| f.result.is_some() && (f.home_team_id == team_id || f.away_team_id == team_id))
-        .max_by(|a, b| a.date.cmp(&b.date))?;
-    let result = fixture
-        .result
-        .as_ref()
-        .expect("filtered to fixtures with a result");
-    Some((
-        fixture.home_team_id.clone(),
-        fixture.away_team_id.clone(),
-        result.home_goals,
-        result.away_goals,
-    ))
+        .filter(|f| f.home_team_id == team_id || f.away_team_id == team_id)
+        .filter_map(|f| Some((f, f.result.as_ref()?)))
+        .max_by(|(a, _), (b, _)| a.date.cmp(&b.date))
+}
+
+/// Whether two answers are to the same question. The screen asks each once, and every answer moves
+/// the squad's morale.
+fn answers_a_question_twice(answers: &[PressConferenceAnswer]) -> bool {
+    let mut asked = HashSet::new();
+    answers
+        .iter()
+        .any(|answer| !asked.insert(answer.question_id.as_str()))
 }
 
 /// Whether an answer names a player who is not in the team's squad.
@@ -308,7 +306,7 @@ fn names_player_outside_squad(
     team_id: &str,
     answers: &[PressConferenceAnswer],
 ) -> bool {
-    let squad: std::collections::HashSet<&str> = game
+    let squad: HashSet<&str> = game
         .players
         .iter()
         .filter(|player| player.team_id.as_deref() == Some(team_id))
@@ -318,17 +316,4 @@ fn names_player_outside_squad(
         .iter()
         .map(|answer| answer.player_id.as_str())
         .any(|id| !id.is_empty() && !squad.contains(id))
-}
-
-/// The id the conference's news article will carry, and whether one already exists.
-///
-/// The id is derived from the date alone, so a second conference on the same day files an article
-/// sharing the first one's id — the id the news list keys on and selects by, which makes the later
-/// article unreachable — and re-applies the whole squad delta, walking every player towards maximum
-/// morale. This is the guard every other generator of a date-derived article id already uses; see
-/// `turn/news.rs`.
-fn todays_article_id(game: &Game) -> (String, bool) {
-    let article_id = format!("press_conf_{}", game.clock.current_date.format("%Y-%m-%d"));
-    let already_held = game.news.iter().any(|article| article.id == article_id);
-    (article_id, already_held)
 }

@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { TeamData } from "../../store/gameStore";
 import { Card, CardBody, CardHeader, TeamLogo } from "../ui";
 import type { HomeRecentResult } from "./HomeTab.helpers";
+import { HOME_CARD_LINK } from "./homeCardStyles";
 
 interface HomeRecentResultsCardProps {
   recentResults: HomeRecentResult[];
@@ -23,11 +24,7 @@ export default function HomeRecentResultsCard({
     <Card>
       <CardHeader
         action={
-          <button
-            type="button"
-            onClick={() => onNavigate?.("Schedule")}
-            className="text-primary-500 dark:text-primary-400 text-xs font-heading font-bold uppercase tracking-wider hover:text-primary-600 dark:hover:text-primary-300 transition-colors"
-          >
+          <button type="button" onClick={() => onNavigate?.("Schedule")} className={HOME_CARD_LINK}>
             {t("dashboard.schedule")}
           </button>
         }
@@ -69,7 +66,7 @@ export default function HomeRecentResultsCard({
                       />
                     ) : null}
                     <span className="text-sm font-medium text-gray-800 dark:text-gray-200 flex-1 truncate">
-                      {opponent?.name ?? t("common.unknown")}
+                      {opponent?.name ?? t("common.unknownClub")}
                     </span>
                     <span className="text-sm font-heading font-bold text-gray-700 dark:text-gray-300 tabular-nums">
                       {result.myGoals} - {result.opponentGoals}

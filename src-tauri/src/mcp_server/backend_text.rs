@@ -29,6 +29,7 @@ use serde_json::Value;
 const ENGLISH: &str = include_str!("../../../src/i18n/locales/en.json");
 
 type Params = HashMap<String, String>;
+pub(super) type ExtraTranslations = HashMap<String, Value>;
 
 /// A message as an agent reads it.
 #[derive(Debug, Clone, PartialEq)]
@@ -84,11 +85,14 @@ pub fn fixture_competition(
     competition_name::of_fixture(game, competition, fixture)
 }
 
-pub fn resolve_message(message: &InboxMessage) -> ResolvedMessage {
+pub fn resolve_message(
+    message: &InboxMessage,
+    translations: &ExtraTranslations,
+) -> ResolvedMessage {
     // A promotion or relegation names its division first, then every param value is resolved, as
     // the screen does.
     let mut named = message.i18n_params.clone();
-    competition_name::apply_message(message.subject_key.as_deref(), &mut named);
+    competition_name::apply_message(message.subject_key.as_deref(), &mut named, translations);
     let params = resolve_params(&named);
     let details = structured_details(&message.i18n_params);
     ResolvedMessage {
@@ -114,13 +118,16 @@ pub fn resolve_message(message: &InboxMessage) -> ResolvedMessage {
     }
 }
 
-pub fn resolve_article(article: &NewsArticle) -> ResolvedArticle {
+pub fn resolve_article(article: &NewsArticle, translations: &ExtraTranslations) -> ResolvedArticle {
     // The screen expands the structured params first (and a competition report names its
     // competition), then resolves every param value.
     let mut expanded = news_params::expanded_params(article);
-    competition_name::apply_article(article.body_key.as_deref(), &mut expanded);
+    competition_name::apply_article(article.body_key.as_deref(), &mut expanded, translations);
     let params = resolve_params(&expanded);
-    let details = structured_details(&article.i18n_params);
+    let mut details = structured_details(&article.i18n_params);
+    if let Some(league) = competition_name::of_season_awards(article.body_key.as_deref(), &params) {
+        details.insert("competition".to_string(), Value::from(league));
+    }
     ResolvedArticle {
         headline: resolve(article.headline_key.as_deref(), &article.headline, &params),
         body: resolve_body(article.body_key.as_deref(), &article.body, &params, false),
@@ -575,6 +582,38 @@ mod tests {
         })
     }
 
+    fn awards_article(params: Value) -> NewsArticle {
+        article_from(&json!({
+            "body_key": "be.news.seasonAwards.bodyGoldenBootOnly",
+            "i18n_params": params,
+        }))
+    }
+
+    /// Given last season's awards from a generated division, when an agent reads the article,
+    /// then the details carry its league as the player reads it, not the stored template.
+    #[test]
+    fn the_season_awards_carry_their_league() {
+        let article = awards_article(json!({
+            "competition": "Division Two",
+            "competitionKey": "tournaments.competitions.secondDivision",
+            "competitionCountry": "IE",
+            "competitionSeason": "6",
+        }));
+        assert_eq!(
+            resolve_article(&article, &ExtraTranslations::new()).details["competition"],
+            "Ireland Second Division"
+        );
+    }
+
+    /// Given awards from before the league was saved, when an agent reads them, then no league is
+    /// named.
+    #[test]
+    fn old_season_awards_name_no_league() {
+        let article = awards_article(json!({ "season": "6" }));
+        let details = resolve_article(&article, &ExtraTranslations::new()).details;
+        assert!(!details.contains_key("competition"));
+    }
+
     /// Given the cases `backendI18n.ts` resolved into `backendTextGolden.json`
     /// When this module resolves each input
     /// Then the text is the same, key for key: the two resolvers do not drift apart. A mismatch
@@ -587,19 +626,23 @@ mod tests {
         let cases = golden["cases"].as_array().expect("a list of cases");
         assert!(cases.len() >= 10, "the golden file lists its cases");
 
+        let translations = ExtraTranslations::new();
         let mut mismatches = Vec::new();
         for case in cases {
             let name = case["name"].as_str().unwrap_or("?");
             let actual = match case["kind"].as_str() {
                 Some("article") => {
-                    let resolved = resolve_article(&article_from(&case["input"]));
+                    let resolved = resolve_article(&article_from(&case["input"]), &translations);
                     json!({
                         "headline": resolved.headline,
                         "body": resolved.body,
                         "source": resolved.source,
                     })
                 }
-                _ => golden_expected_of_message(&resolve_message(&message_from(&case["input"]))),
+                _ => golden_expected_of_message(&resolve_message(
+                    &message_from(&case["input"]),
+                    &translations,
+                )),
             };
             if actual != case["expected"] {
                 mismatches.push(format!(

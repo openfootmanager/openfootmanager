@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 
+import { competitionsOnShow } from "../../lib/fixtures";
 import type { GameStateData, LeagueData } from "../../store/gameStore";
 import type { SeasonContextData, WorldCupChampionData } from "../../store/types";
 import {
@@ -76,15 +77,12 @@ export function useTournamentsData(gameState: GameStateData): UseTournamentsData
   const seasonContext = gameState.season_context;
   const isPreseason = seasonContext.phase === "Preseason";
 
-  // Derive active competitions from slice; fall back to gameState while loading.
+  // The competitions on show come from the slice; fall back to gameState while loading.
   const gsLeague = gameState.league ? [gameState.league] : [];
   const allCompetitions = competitionsView?.competitions ?? gameState.competitions ?? gsLeague;
   const activeIds =
     competitionsView?.active_competition_ids ?? gameState.active_competition_ids ?? [];
-  const activeCompetitions =
-    activeIds.length === 0
-      ? allCompetitions
-      : allCompetitions.filter((c) => activeIds.includes(c.id));
+  const activeCompetitions = competitionsOnShow(allCompetitions, activeIds, userTeamId ?? null);
 
   const userCompetitions = activeCompetitions.filter((competition) =>
     competition.participant_ids?.includes(userTeamId ?? ""),

@@ -1,11 +1,10 @@
 use domain::negotiation::NegotiationFeedback;
-use domain::player::Position;
 use log::info;
 use std::sync::Arc;
 use tauri::State;
 
 use ofm_core::game::Game;
-use ofm_core::game::{YouthScoutingObjective, YouthScoutingRegion};
+use ofm_core::scouting::{parse_youth_objective, parse_youth_region, parse_youth_target_position};
 use ofm_core::state::{Career, StateManager};
 use ofm_core::transfers::{
     BidNegotiationStatus, LoanOfferDecision, LoanOfferOutcome, TransferBidFinancialProjection,
@@ -13,12 +12,6 @@ use ofm_core::transfers::{
 };
 
 use crate::commands::util::mutate_active_game_for;
-
-const INVALID_YOUTH_SCOUTING_REGION_ERROR: &str = "be.error.transfers.invalidYouthScoutingRegion";
-const INVALID_YOUTH_SCOUTING_OBJECTIVE_ERROR: &str =
-    "be.error.transfers.invalidYouthScoutingObjective";
-const INVALID_YOUTH_SCOUTING_TARGET_POSITION_ERROR: &str =
-    "be.error.transfers.invalidYouthScoutingTargetPosition";
 
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct TransferNegotiationCommandResponse {
@@ -103,6 +96,38 @@ pub fn preview_transfer_bid_financial_impact(
     fee: u64,
 ) -> Result<TransferBidFinancialProjectionCommandResponse, String> {
     preview_transfer_bid_financial_impact_internal(&state, &player_id, fee)
+}
+
+#[tauri::command]
+pub fn get_resumed_transfer_feedback(
+    state: State<'_, Arc<StateManager>>,
+    player_id: String,
+    offer_id: String,
+) -> Result<NegotiationFeedback, String> {
+    resumed_feedback_for_active_game(&state, &player_id, &offer_id)
+}
+
+pub(crate) fn resumed_feedback_for_active_game(
+    state: &StateManager,
+    player_id: &str,
+    offer_id: &str,
+) -> Result<NegotiationFeedback, String> {
+    state
+        .get_game(|game| get_resumed_transfer_feedback_internal(game, player_id, offer_id))
+        .ok_or_else(|| "be.error.noActiveGameSession".to_string())?
+}
+
+/// MCP checks which offers the manager may see on this same snapshot.
+pub(crate) fn get_resumed_transfer_feedback_internal(
+    game: &Game,
+    player_id: &str,
+    offer_id: &str,
+) -> Result<NegotiationFeedback, String> {
+    info!(
+        "[cmd] get_resumed_transfer_feedback: player_id={}, offer_id={}",
+        player_id, offer_id
+    );
+    ofm_core::transfers::resumed_transfer_feedback(game, player_id, offer_id)
 }
 
 #[tauri::command]
@@ -581,55 +606,18 @@ pub fn reassign_youth_scouting_internal<R>(
     })?
 }
 
-fn parse_youth_region(value: Option<&str>) -> Result<YouthScoutingRegion, String> {
-    match value {
-        None | Some("") | Some("Domestic") => Ok(YouthScoutingRegion::Domestic),
-        Some("International") => Ok(YouthScoutingRegion::International),
-        Some(_) => Err(INVALID_YOUTH_SCOUTING_REGION_ERROR.to_string()),
-    }
-}
-
-fn parse_youth_objective(value: Option<&str>) -> Result<YouthScoutingObjective, String> {
-    match value {
-        None | Some("") | Some("Balanced") => Ok(YouthScoutingObjective::Balanced),
-        Some("HighPotential" | "Potential") => Ok(YouthScoutingObjective::HighPotential),
-        Some("ReadySoon" | "Immediate") => Ok(YouthScoutingObjective::ReadySoon),
-        Some(_) => Err(INVALID_YOUTH_SCOUTING_OBJECTIVE_ERROR.to_string()),
-    }
-}
-
-/// The position group a youth search looks for. The screen sends the group's name; an agent may
-/// also send a position code, in any case.
-fn parse_youth_target_position(value: Option<&str>) -> Result<Option<Position>, String> {
-    let Some(value) = value.filter(|value| !value.is_empty()) else {
-        return Ok(None);
-    };
-    let position = match value.to_uppercase().as_str() {
-        "GK" | "GOALKEEPER" => Position::Goalkeeper,
-        "DF" | "DEFENDER" | "CB" | "LCB" | "RCB" | "LB" | "RB" | "LWB" | "RWB" => {
-            Position::Defender
-        }
-        "MF" | "MIDFIELDER" | "DM" | "CDM" | "CM" | "LCM" | "RCM" | "AM" | "CAM" | "LM" | "RM" => {
-            Position::Midfielder
-        }
-        "FW" | "FORWARD" | "ST" | "CF" | "LS" | "RS" | "LW" | "RW" | "LF" | "RF" => {
-            Position::Forward
-        }
-        _ => return Err(INVALID_YOUTH_SCOUTING_TARGET_POSITION_ERROR.to_string()),
-    };
-    Ok(Some(position))
-}
-
 #[cfg(test)]
 mod tests {
     use super::{
         counter_loan_offer_internal, counter_offer_internal, exercise_loan_buy_option_internal,
         make_loan_offer_internal, make_transfer_bid_internal,
         preview_transfer_bid_financial_impact_internal, respond_to_loan_offer_internal,
-        respond_to_offer_internal, toggle_loan_list_internal, toggle_transfer_list_internal,
+        respond_to_offer_internal, resumed_feedback_for_active_game, toggle_loan_list_internal,
+        toggle_transfer_list_internal,
     };
     use chrono::{TimeZone, Utc};
     use domain::manager::Manager;
+    use domain::negotiation::{ClubMood, NegotiationMood};
     use domain::player::{
         ActiveLoan, LoanOffer, LoanOfferStatus, Player, PlayerAttributes, Position, TransferOffer,
         TransferOfferStatus,
@@ -855,6 +843,7 @@ mod tests {
             registration_date: None,
             closed_on: None,
             registration_failure_reason: None,
+            club_mood: None,
         });
         player
     }
@@ -992,6 +981,44 @@ mod tests {
             crate::commands::game_json::game_json(&before)
         );
         assert!(make_transfer_bid_internal(&state, Career::Token(2), "player-2", 900_000).is_ok());
+    }
+
+    /// Given an offer whose club was left guarded, with numbers no round's rule gives
+    /// When the talks over it are reopened
+    /// Then they show what the offer holds.
+    #[test]
+    fn reopened_talks_show_what_the_offer_holds() {
+        let state = StateManager::new();
+        let mut game = make_game();
+        game.players[0].transfer_offers[0].club_mood = Some(ClubMood {
+            mood: NegotiationMood::Guarded,
+            tension: 61,
+            patience: 23,
+        });
+        state.set_game(game);
+
+        let shown = resumed_feedback_for_active_game(&state, "player-1", "offer-1").unwrap();
+
+        assert_eq!(
+            (shown.mood, shown.tension, shown.patience),
+            (NegotiationMood::Guarded, 61, 23)
+        );
+    }
+
+    /// Given a player with no offer of that id
+    /// When talks over it are asked for
+    /// Then the request is refused.
+    #[test]
+    fn talks_over_an_offer_that_is_not_there_are_refused() {
+        let state = StateManager::new();
+        state.set_game(make_game());
+
+        let refused = resumed_feedback_for_active_game(&state, "player-1", "offer-gone");
+
+        assert_eq!(
+            refused.map(|_| ()),
+            Err("be.error.transfers.offerNotPending".to_string())
+        );
     }
 
     #[test]
@@ -1623,69 +1650,5 @@ mod tests {
             response.projection.pending_registration_date.as_deref(),
             Some("2027-01-02"),
         );
-    }
-
-    #[test]
-    fn parse_youth_region_returns_backend_key_when_value_is_unsupported() {
-        let result = super::parse_youth_region(Some("Intergalactic"));
-
-        assert_eq!(
-            result.unwrap_err(),
-            super::INVALID_YOUTH_SCOUTING_REGION_ERROR
-        );
-    }
-
-    #[test]
-    fn parse_youth_objective_returns_backend_key_when_value_is_unsupported() {
-        let result = super::parse_youth_objective(Some("WonderkidOnly"));
-
-        assert_eq!(
-            result.unwrap_err(),
-            super::INVALID_YOUTH_SCOUTING_OBJECTIVE_ERROR
-        );
-    }
-
-    #[test]
-    fn parse_youth_target_position_returns_backend_key_when_value_is_unsupported() {
-        let result = super::parse_youth_target_position(Some("Sweeper"));
-
-        assert_eq!(
-            result.unwrap_err(),
-            super::INVALID_YOUTH_SCOUTING_TARGET_POSITION_ERROR
-        );
-    }
-
-    /// Given the shorthands an agent may send
-    /// When they are read by the parser the screen uses too
-    /// Then each names the option it always did
-    #[test]
-    fn the_shorthands_an_agent_sends_name_the_same_options() {
-        assert_eq!(
-            super::parse_youth_objective(Some("Potential")),
-            Ok(super::YouthScoutingObjective::HighPotential)
-        );
-        assert_eq!(
-            super::parse_youth_objective(Some("Immediate")),
-            Ok(super::YouthScoutingObjective::ReadySoon)
-        );
-        for (code, position) in [
-            ("gk", Position::Goalkeeper),
-            ("LWB", Position::Defender),
-            ("cam", Position::Midfielder),
-            ("ST", Position::Forward),
-        ] {
-            assert_eq!(
-                super::parse_youth_target_position(Some(code)),
-                Ok(Some(position)),
-                "{code}"
-            );
-        }
-    }
-
-    #[test]
-    fn parse_youth_target_position_accepts_goalkeeper() {
-        let result = super::parse_youth_target_position(Some("Goalkeeper"));
-
-        assert_eq!(result.unwrap(), Some(Position::Goalkeeper));
     }
 }

@@ -16,10 +16,11 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Deserialize)]
 pub struct SimBatchConfig {
     pub games: u32,
+    #[serde(default, deserialize_with = "deserialize_batch_seed")]
     pub seed: Option<u64>,
 
-    pub home_style: PlayStyleDto,
-    pub away_style: PlayStyleDto,
+    pub home_style: String,
+    pub away_style: String,
     pub home_formation: String,
     pub away_formation: String,
     pub home_rating: u8,
@@ -36,33 +37,50 @@ pub struct SimBatchConfig {
     pub injury_probability: Option<f64>,
 }
 
-#[derive(Debug, Clone, Copy, Deserialize, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum PlayStyleDto {
-    Balanced,
-    Attacking,
-    Defensive,
-    Possession,
-    Counter,
-    HighPress,
-}
+// JavaScript cannot represent every u64 as a number. Accept the old numeric requests too.
+fn deserialize_batch_seed<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<u64>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Seed {
+        Decimal(String),
+        Legacy(u64),
+    }
 
-impl From<PlayStyleDto> for PlayStyle {
-    fn from(dto: PlayStyleDto) -> Self {
-        match dto {
-            PlayStyleDto::Balanced => PlayStyle::Balanced,
-            PlayStyleDto::Attacking => PlayStyle::Attacking,
-            PlayStyleDto::Defensive => PlayStyle::Defensive,
-            PlayStyleDto::Possession => PlayStyle::Possession,
-            PlayStyleDto::Counter => PlayStyle::Counter,
-            PlayStyleDto::HighPress => PlayStyle::HighPress,
+    match Option::<Seed>::deserialize(deserializer)? {
+        None => Ok(None),
+        Some(Seed::Legacy(seed)) => Ok(Some(seed)),
+        Some(Seed::Decimal(text)) => {
+            if text.len() > 20 || !text.bytes().all(|byte| byte.is_ascii_digit()) {
+                return Err(serde::de::Error::custom("expected decimal seed digits"));
+            }
+            let seed = text.parse::<u64>().map_err(serde::de::Error::custom)?;
+            Ok(Some(seed))
         }
     }
+}
+
+/// Sim Lab sends lower snake case. Translate just the spelling, keeping the club's style rules
+/// and the same engine conversion used on match day.
+fn sim_play_style(name: &str) -> Result<PlayStyle, String> {
+    use ofm_core::custom_tactics::{parse_play_style, INVALID_PLAY_STYLE_ERROR};
+    let mut club_name = String::with_capacity(name.len());
+    for word in name.split('_') {
+        if word.is_empty() || !word.bytes().all(|b| b.is_ascii_lowercase()) {
+            return Err(INVALID_PLAY_STYLE_ERROR.to_string());
+        }
+        club_name.push((word.as_bytes()[0] as char).to_ascii_uppercase());
+        club_name.push_str(&word[1..]);
+    }
+    let style = parse_play_style(&club_name)?;
+    Ok(ofm_core::turn::domain_to_engine_play_style(&style))
 }
 
 #[derive(Debug, Serialize)]
 pub struct SimBatchResults {
     pub games: u32,
+    pub seed: String,
 
     // Outcomes
     pub home_wins: u32,
@@ -186,24 +204,24 @@ pub fn run_sim_batch(config: SimBatchConfig) -> Result<SimBatchResults, String> 
     }
 
     let match_config = build_match_config(&config);
-    let base_seed = config.seed.unwrap_or_else(system_seed);
+    let base_seed = config.seed.unwrap_or_else(ofm_core::seed::fresh_seed);
 
     // Build both teams with a deterministic seed (so the same config always produces the same teams)
     let mut team_rng = StdRng::seed_from_u64(base_seed.wrapping_add(0xDEAD_BEEF));
     let home = build_team(
         "home",
         config.home_rating,
-        PlayStyle::from(config.home_style),
+        sim_play_style(&config.home_style)?,
         &config.home_formation,
         &mut team_rng,
-    );
+    )?;
     let away = build_team(
         "away",
         config.away_rating,
-        PlayStyle::from(config.away_style),
+        sim_play_style(&config.away_style)?,
         &config.away_formation,
         &mut team_rng,
-    );
+    )?;
 
     let mut agg = Aggregator::default();
     let start = Instant::now();
@@ -216,15 +234,20 @@ pub fn run_sim_batch(config: SimBatchConfig) -> Result<SimBatchResults, String> 
     }
 
     let elapsed = start.elapsed().as_secs_f64();
-    Ok(agg.into_results(config.games, elapsed, match_config.goal_conversion_base))
+    Ok(agg.into_results(
+        config.games,
+        base_seed,
+        elapsed,
+        match_config.goal_conversion_base,
+    ))
 }
 
 /// Run a single seeded match and return basic result stats.
 #[tauri::command]
 pub fn run_single_seeded_match(
     seed: u64,
-    home_style: PlayStyleDto,
-    away_style: PlayStyleDto,
+    home_style: String,
+    away_style: String,
     home_formation: String,
     away_formation: String,
     home_rating: u8,
@@ -239,17 +262,17 @@ pub fn run_single_seeded_match(
     let home = build_team(
         "home",
         home_rating,
-        PlayStyle::from(home_style),
+        sim_play_style(&home_style)?,
         &home_formation,
         &mut team_rng,
-    );
+    )?;
     let away = build_team(
         "away",
         away_rating,
-        PlayStyle::from(away_style),
+        sim_play_style(&away_style)?,
         &away_formation,
         &mut team_rng,
-    );
+    )?;
 
     let mut rng = StdRng::seed_from_u64(seed);
     let r = simulate_with_rng(&home, &away, &match_config, &mut rng);
@@ -366,7 +389,13 @@ impl Aggregator {
         }
     }
 
-    fn into_results(self, games: u32, elapsed: f64, conversion_base: f64) -> SimBatchResults {
+    fn into_results(
+        self,
+        games: u32,
+        seed: u64,
+        elapsed: f64,
+        conversion_base: f64,
+    ) -> SimBatchResults {
         let n = games as f64;
         let games_per_sec = if elapsed <= 0.0 {
             0.0
@@ -423,6 +452,7 @@ impl Aggregator {
 
         SimBatchResults {
             games,
+            seed: seed.to_string(),
             home_wins: self.home_wins,
             draws: self.draws,
             away_wins: self.away_wins,
@@ -492,13 +522,6 @@ fn build_match_config(cfg: &SimBatchConfig) -> MatchConfig {
     mc
 }
 
-fn system_seed() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos() as u64
-}
-
 fn goal_bucket(minute: u8) -> usize {
     match minute {
         1..=15 => 0,
@@ -517,8 +540,12 @@ fn build_team(
     play_style: PlayStyle,
     formation: &str,
     rng: &mut StdRng,
-) -> TeamData {
-    let (n_def, n_mid, n_fwd) = parse_formation(formation);
+) -> Result<TeamData, String> {
+    let lines = ofm_core::custom_tactics::formation_lines(formation)?;
+    // The synthetic side groups all lines between defence and attack into one midfield.
+    let n_def = lines[0] as u8;
+    let n_fwd = lines[lines.len() - 1] as u8;
+    let n_mid = 10 - n_def - n_fwd;
     let mut players = Vec::with_capacity(11);
 
     players.push(make_player(id, "GK", 1, Position::Goalkeeper, avg_ovr, rng));
@@ -539,32 +566,14 @@ fn build_team(
         players.push(make_player(id, "FWD", i, Position::Forward, avg_ovr, rng));
     }
 
-    TeamData {
+    Ok(TeamData {
         id: id.to_string(),
         name: format!("{} FC", id),
         formation: formation.to_string(),
         play_style,
         players,
         tactics: engine::TacticsConfig::default(),
-    }
-}
-
-fn parse_formation(formation: &str) -> (u8, u8, u8) {
-    let parts: Vec<u16> = formation
-        .split('-')
-        .filter_map(|s| s.parse::<u16>().ok())
-        .collect();
-    let result = match parts.len() {
-        2 => (parts[0], 0, parts[1]),
-        3 => (parts[0], parts[1], parts[2]),
-        4 => (parts[0], parts[1] + parts[2], parts[3]),
-        _ => (4, 4, 2),
-    };
-    // Ensure exactly 10 outfield players; fall back to 4-4-2 if not
-    if result.0 + result.1 + result.2 != 10 {
-        return (4, 4, 2);
-    }
-    (result.0 as u8, result.1 as u8, result.2 as u8)
+    })
 }
 
 fn make_player(
@@ -651,6 +660,198 @@ fn make_player(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::{json, Value};
+
+    fn batch_request(seed: Value) -> Value {
+        json!({
+            "games": 2, "seed": seed,
+            "home_style": "balanced", "away_style": "attacking",
+            "home_formation": "4-4-2", "away_formation": "4-3-3",
+            "home_rating": 70, "away_rating": 75
+        })
+    }
+
+    fn batch_config(seed: Value) -> serde_json::Result<SimBatchConfig> {
+        serde_json::from_value(batch_request(seed))
+    }
+
+    /// Given a misspelt style, when a batch is requested, then the manager gets the tactics refusal.
+    #[test]
+    fn a_batch_refuses_an_unknown_away_style() {
+        let mut request = batch_request(json!("42"));
+        request["away_style"] = json!("high_pres");
+        let config = serde_json::from_value(request).unwrap();
+        assert_eq!(
+            run_sim_batch(config).err().as_deref(),
+            Some("be.error.customTactic.invalidPlayStyle")
+        );
+    }
+
+    /// Given a single match, when the home style is unknown, then it cannot become a balanced side.
+    #[test]
+    fn a_single_match_refuses_an_unknown_home_style() {
+        let result = run_single_seeded_match(
+            42,
+            "press".into(),
+            "counter".into(),
+            "4-4-2".into(),
+            "3-4-3".into(),
+            65,
+            70,
+        );
+        assert_eq!(
+            result.err().as_deref(),
+            Some("be.error.customTactic.invalidPlayStyle")
+        );
+    }
+
+    /// Given the screen's spellings, when the sides are built, then each gets its own playing style.
+    #[test]
+    fn the_simulation_keeps_each_style_the_screen_offers() {
+        for (name, style) in [
+            ("balanced", PlayStyle::Balanced),
+            ("attacking", PlayStyle::Attacking),
+            ("defensive", PlayStyle::Defensive),
+            ("possession", PlayStyle::Possession),
+            ("counter", PlayStyle::Counter),
+            ("high_press", PlayStyle::HighPress),
+        ] {
+            assert_eq!(sim_play_style(name), Ok(style), "{name}");
+        }
+    }
+
+    /// Given a malformed spelling, when it is read, then extra separators and capitals are refused.
+    #[test]
+    fn a_malformed_style_cannot_become_a_known_one() {
+        for name in ["", "HighPress", "high__press", "_balanced", "counter_"] {
+            assert_eq!(
+                sim_play_style(name).unwrap_err(),
+                "be.error.customTactic.invalidPlayStyle"
+            );
+        }
+    }
+
+    /// Given a malformed home shape, when a batch starts, then it refuses the whole formation.
+    #[test]
+    fn a_batch_refuses_a_malformed_home_formation() {
+        for shape in ["", "4-4-3", "5-5", "4-x-4-2", "4--4-2", "4-0-4-2"] {
+            let mut config = batch_config(json!("1")).unwrap();
+            config.home_formation = shape.into();
+            assert_eq!(
+                run_sim_batch(config).err().as_deref(),
+                Some("be.error.customTactic.invalidFormation"),
+                "{shape}"
+            );
+        }
+    }
+
+    /// Given a line large enough to overflow a sum, when the away side is built, then the batch is refused.
+    #[test]
+    fn a_batch_refuses_an_oversized_away_line() {
+        let mut config = batch_config(json!("1")).unwrap();
+        config.away_formation = format!("{}-4-7", usize::MAX);
+        assert_eq!(
+            run_sim_batch(config).err().as_deref(),
+            Some("be.error.customTactic.invalidFormation")
+        );
+    }
+
+    /// Given a single match, when either team submits a malformed shape, then no result is produced.
+    #[test]
+    fn a_single_match_refuses_a_bad_formation_on_either_side() {
+        for (home, away) in [("3-4", "4-4-2"), ("4-2-3-1", "3-4-3-bad")] {
+            let result = run_single_seeded_match(
+                42,
+                "balanced".into(),
+                "counter".into(),
+                home.into(),
+                away.into(),
+                65,
+                70,
+            );
+            assert_eq!(
+                result.err().as_deref(),
+                Some("be.error.customTactic.invalidFormation")
+            );
+        }
+    }
+
+    /// Given a four-line formation, when building the synthetic side, then both midfield lines play.
+    #[test]
+    fn a_four_line_side_keeps_both_midfield_lines() {
+        let mut rng = StdRng::seed_from_u64(42);
+        let team = build_team("home", 70, PlayStyle::Balanced, "4-2-3-1", &mut rng).unwrap();
+        assert_eq!(team.formation, "4-2-3-1");
+        assert_eq!(team.players.len(), 11);
+        assert_eq!(
+            team.players
+                .iter()
+                .filter(|p| p.position == Position::Midfielder)
+                .count(),
+            5
+        );
+    }
+
+    fn batch_stats(seed: Value) -> Value {
+        let results = run_sim_batch(batch_config(seed).unwrap()).unwrap();
+        let mut stats = serde_json::to_value(results).unwrap();
+        let fields = stats.as_object_mut().unwrap();
+        fields.remove("total_time_secs");
+        fields.remove("games_per_sec");
+        stats
+    }
+
+    /// Given a batch with a blank seed, when its returned seed is submitted again,
+    /// then every statistic except wall-clock measurements is reproduced.
+    #[test]
+    fn a_random_batch_can_be_replayed_from_its_result() {
+        let first = batch_stats(Value::Null);
+        let seed = first["seed"].as_str().expect("decimal replay seed");
+        assert_eq!(batch_stats(json!(seed)), first);
+    }
+
+    /// Given an explicit seed, when a batch runs, then the exact digits survive IPC.
+    #[test]
+    fn explicit_seeds_keep_all_their_digits() {
+        for seed in [0, 9_007_199_254_740_993, u64::MAX] {
+            let digits = seed.to_string();
+            let config = batch_config(json!(digits)).unwrap();
+            assert_eq!(config.seed, Some(seed));
+            assert_eq!(batch_stats(json!(digits))["seed"], json!(digits));
+        }
+    }
+
+    /// Given an older numeric request, when replayed as text, then the batch is unchanged.
+    #[test]
+    fn a_legacy_numeric_seed_and_its_digits_play_the_same_batch() {
+        for seed in [0, 42] {
+            assert_eq!(
+                batch_stats(json!(seed)),
+                batch_stats(json!(seed.to_string()))
+            );
+        }
+    }
+
+    /// Given an older request without a seed key, when decoded, then it still requests random.
+    #[test]
+    fn missing_batch_seed_is_random() {
+        let mut request = batch_request(Value::Null);
+        request.as_object_mut().unwrap().remove("seed");
+        let config: SimBatchConfig = serde_json::from_value(request).unwrap();
+        assert_eq!(config.seed, None);
+        assert_eq!(batch_config(Value::Null).unwrap().seed, None);
+    }
+
+    /// Given malformed or overflowing digits, when decoded, then no random batch is started.
+    #[test]
+    fn invalid_batch_seeds_are_rejected() {
+        for seed in ["", "-1", "+1", "1.2", "1e3", " 2", "18446744073709551616"] {
+            assert!(batch_config(json!(seed)).is_err(), "accepted {seed}");
+        }
+        for seed in [json!(-1), json!(1.5), json!(true), json!({}), json!([])] {
+            assert!(batch_config(seed.clone()).is_err(), "accepted {seed}");
+        }
+    }
 
     const GK_ROLES: &[PlayerRole] = &[
         PlayerRole::SweeperKeeper,

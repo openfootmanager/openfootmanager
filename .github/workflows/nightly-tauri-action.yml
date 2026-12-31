@@ -275,7 +275,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node .github/scripts/nightly-releases.mjs assert-draft "${{ needs.create-nightly-draft.outputs.release_id }}"
 
-      - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
+      - uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1.0.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Bakes the channel into the bundled frontend so the in-app version
@@ -432,7 +432,9 @@ jobs:
         run: printf '%s\n' "$NEEDS"
 
       - name: Delete this run's draft release
-        if: ${{ needs.create-nightly-draft.result == 'success' && (needs.publish-tauri-nightly.result == 'failure' || needs.publish-tauri-nightly.result == 'cancelled' || needs.finalize-nightly.result == 'failure' || needs.finalize-nightly.result == 'cancelled') }}
+        # Anything short of a published nightly. A list of bad results missed "abandoned", which
+        # GitHub gives a leg that never got a runner.
+        if: ${{ needs.create-nightly-draft.result == 'success' && needs.finalize-nightly.result != 'success' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node .github/scripts/nightly-releases.mjs discard "${{ needs.create-nightly-draft.outputs.release_id }}"

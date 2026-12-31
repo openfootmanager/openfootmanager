@@ -43,6 +43,7 @@ impl GamePersistenceWriter {
         transaction
             .commit()
             .map_err(|_| game_persistence_write_error())?;
+        db.career_written();
         Ok(())
     }
 
@@ -62,6 +63,7 @@ impl GamePersistenceWriter {
         transaction
             .commit()
             .map_err(|_| game_persistence_write_error())?;
+        db.career_written();
         Ok(())
     }
 
@@ -132,6 +134,7 @@ fn write_game_to_connection(
             last_season_rollover_on: game.last_season_rollover_on.clone(),
             days_since_last_job_offer: game.days_since_last_job_offer,
             board_json,
+            last_season_rollover_journal_len: game.last_season_rollover_journal_len,
             available_staff_market_last_activity_date: game
                 .available_staff_market_last_activity_date
                 .clone(),
@@ -290,6 +293,23 @@ fn game_persistence_load_error() -> String {
     "be.error.gamePersistence.loadFailed".to_string()
 }
 
+/// Whether `error_key`, from [`GamePersistenceReader::read_game`], says the career is not in the
+/// file: no meta row, no manager, a date that is not one. Every other failure there reads as
+/// `loadFailed`, which stands as much for a SQLite read that failed as for a stored value that
+/// did not parse, so it is no verdict on the file (#1640).
+pub(crate) fn names_absent_data(error_key: &str) -> bool {
+    let without_values = |key: &str| key.split('?').next().unwrap_or_default().to_string();
+    let key = without_values(error_key);
+    [
+        game_meta_missing_error(),
+        invalid_start_date_error(),
+        invalid_game_date_error(),
+        manager_not_found_error(""),
+    ]
+    .iter()
+    .any(|absent| without_values(absent) == key)
+}
+
 impl GamePersistenceReader {
     pub fn read_game(db: &GameDatabase) -> Result<Game, String> {
         let conn = db.conn();
@@ -323,7 +343,7 @@ impl GamePersistenceReader {
         let news = news_repo::load_all_news(conn)?;
         let league = league_repo::load_league(conn)?;
         let mut competitions = competition_repo::load_competitions(conn)?;
-        let edition_archive = edition_archive_repo::load_editions(conn)?;
+        let edition_archive = edition_archive_repo::load_editions(conn)?.into();
         let custom_tactics = custom_tactic_repo::load_custom_tactics(conn)?;
         let retired_players = retired_player_repo::load_retired_players(conn)?;
         let retired_managers = retired_manager_repo::load_retired_managers(conn)?;
@@ -404,6 +424,7 @@ impl GamePersistenceReader {
             legacy_tactics_imported: meta.legacy_tactics_imported,
             gate_settled_from: meta.gate_settled_from.clone(),
             last_season_rollover_on: meta.last_season_rollover_on.clone(),
+            last_season_rollover_journal_len: meta.last_season_rollover_journal_len,
             career_token: 0,
             revision: 0,
             clock,
@@ -607,6 +628,7 @@ mod tests {
             last_season_rollover_on: None,
             days_since_last_job_offer: None,
             board_json: "{}".to_string(),
+            last_season_rollover_journal_len: None,
         }
     }
 
@@ -615,6 +637,7 @@ mod tests {
         archive.upsert_rivalry("team-1", "team-2", 84, Some(2027));
         archive.record_season_awards(HistoricalSeasonAwardsRecord {
             season: 2031,
+            competition_id: Some("league-7".to_string()),
             golden_boot: Some(HistoricalPlayerAwardWinner {
                 player_id: "player-9".to_string(),
                 player_name: "Goals McGee".to_string(),
@@ -636,6 +659,25 @@ mod tests {
                 win_rate: 72.2,
             }),
         });
+        archive
+            .departed_contenders
+            .push(domain::world_history::DepartedContender {
+                competition_id: "league-8".to_string(),
+                player_id: "player-10".to_string(),
+                player_name: "Old Timer".to_string(),
+                date_of_birth: "1990-02-03".to_string(),
+                position: domain::player::Position::Goalkeeper,
+                team_id: Some("team-2".to_string()),
+                former_team_ids: vec!["team-1".to_string()],
+                stats: domain::player::PlayerSeasonStats {
+                    appearances: 31,
+                    clean_sheets: 14,
+                    ..Default::default()
+                },
+                season: 2031,
+                left_on: "2032-05-20".to_string(),
+                players_ahead: 7,
+            });
         archive
     }
 
@@ -773,6 +815,66 @@ mod tests {
             assert_eq!(stored.as_deref(), rollover);
             assert_eq!(loaded.last_season_rollover_on.as_deref(), rollover);
         }
+    }
+
+    /// Given a career whose season ended with 7 journal posts, including a same-day fee before the cutoff
+    /// When a later same-day fee is posted, then the game is saved and loaded
+    /// Then the restored cursor still counts only the post-cutoff fee
+    #[test]
+    fn the_rollover_journal_len_is_written_to_the_save() {
+        use domain::finance::{CashJournal, CashKind, CashPost};
+        use ofm_core::transfers::{available_transfer_budget, settled_transfer_spend};
+
+        let db = GameDatabase::open_in_memory().unwrap();
+        let mut game = sample_game_with_clock(2027, 6);
+        game.teams[0].transfer_budget = 100_000;
+        let mut posts: Vec<CashPost> = (0..6)
+            .map(|i| CashPost {
+                id: format!("pre-{i}"),
+                club_id: "team-1".into(),
+                amount: 1,
+                kind: CashKind::Matchday,
+                date: "2027-05-01".into(),
+            })
+            .collect();
+        posts.push(CashPost {
+            id: "pre-cutoff-fee".into(),
+            club_id: "team-1".into(),
+            amount: -50_000,
+            kind: CashKind::TransferFeeOut,
+            date: "2027-05-25".into(),
+        });
+        game.cash_journal = CashJournal::from_vec(posts);
+        game.last_season_rollover_on = Some("2027-05-25".to_string());
+        game.last_season_rollover_journal_len = Some(7);
+        game.cash_journal.extend([CashPost {
+            id: "post-cutoff-fee".into(),
+            club_id: "team-1".into(),
+            amount: -80_000,
+            kind: CashKind::TransferFeeOut,
+            date: "2027-05-25".into(),
+        }]);
+        game.teams[0].finance = game.cash_journal.cash_for("team-1");
+
+        assert_eq!(settled_transfer_spend(&game, "team-1"), 80_000);
+        assert_eq!(available_transfer_budget(&game, &game.teams[0]), 20_000);
+
+        GamePersistenceWriter::write_game(&db, &game, "save-1", "Career").unwrap();
+
+        let stored: Option<u32> = db
+            .conn()
+            .query_row(
+                "SELECT last_season_rollover_journal_len FROM game_meta",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let loaded = GamePersistenceReader::read_game(&db).unwrap();
+
+        assert_eq!(stored, Some(7));
+        assert_eq!(loaded.last_season_rollover_journal_len, Some(7));
+        assert_eq!(settled_transfer_spend(&loaded, "team-1"), 80_000);
+        assert_eq!(available_transfer_budget(&loaded, &loaded.teams[0]), 20_000);
     }
 
     /// Given a career whose gates are settled from a date, with a gate paid for one fixture

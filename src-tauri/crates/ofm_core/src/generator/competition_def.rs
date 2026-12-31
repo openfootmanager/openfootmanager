@@ -6,15 +6,21 @@
 //! validated strictly: an invalid file is rejected with a structured list of
 //! errors so modders get precise, localizable feedback.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 use domain::league::{
     CompetitionFormat, CompetitionScope, CompetitionType, FixtureCompetition, League, StandingEntry,
 };
 use domain::team::Team;
+
+use crate::world::ladder::{LadderTable, parallel_groups, same_division};
+
+mod pending_feeders;
+mod shared_clubs;
 
 // Qualification berths live in `domain` so the runtime `League` can carry them;
 // re-export here so authored definitions and `ofm_core::generator` consumers
@@ -38,7 +44,7 @@ fn default_format_version() -> u32 {
 /// The highest schema version this build understands.
 pub const SUPPORTED_DEFINITION_FORMAT_VERSION: u32 = 1;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct CompetitionDefinition {
     pub id: String,
@@ -79,10 +85,33 @@ pub struct CompetitionDefinition {
     pub calendar: Option<domain::competition_calendar::SeasonCalendar>,
 }
 
+impl CompetitionDefinition {
+    /// Whether it builds a rung of a domestic pyramid.
+    pub(super) fn is_ladder_table(&self) -> bool {
+        crate::world::ladder::is_ladder_shape(&self.r#type, &self.scope, &self.format.kind)
+    }
+}
+
+impl<'a> From<&'a CompetitionDefinition> for LadderTable<'a> {
+    fn from(competition: &'a CompetitionDefinition) -> Self {
+        Self {
+            id: &competition.id,
+            priority: competition.priority,
+            berths: &competition.berths,
+            country_id: competition.country_id.as_deref(),
+            clubs: competition
+                .participants
+                .explicit
+                .as_deref()
+                .unwrap_or_default(),
+        }
+    }
+}
+
 /// Format-specific configuration. `kind` selects the shape; the other fields
 /// apply only to the relevant kinds and otherwise fall back to sensible
 /// defaults.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct FormatDef {
     pub kind: CompetitionFormat,
@@ -125,7 +154,7 @@ impl FormatDef {
 
 /// How a competition's participants are chosen. Exactly one variant must be
 /// supplied.
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ParticipantSpec {
     /// Explicit team ids.
@@ -136,7 +165,7 @@ pub struct ParticipantSpec {
     pub selector: Option<SelectorSpec>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SelectorSpec {
     pub kind: SelectorKind,
@@ -159,7 +188,7 @@ pub struct SelectorSpec {
     pub source_competition: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum SelectorKind {
     /// Strongest `count` clubs of a country by reputation.
@@ -170,6 +199,27 @@ pub enum SelectorKind {
     AllInRegion,
     /// Top `count` finishers of another competition (continental qualification).
     ChampionsOf,
+}
+
+impl SelectorSpec {
+    // championsOf ranks its source directly, without filtering out other tables.
+    fn effective_exclusions(&self) -> &[String] {
+        match self.kind {
+            SelectorKind::ChampionsOf => &[],
+            SelectorKind::TopByReputation
+            | SelectorKind::AllInCountry
+            | SelectorKind::AllInRegion => &self.exclude_competitions,
+        }
+    }
+
+    fn participant_limit(&self) -> usize {
+        match self.kind {
+            SelectorKind::TopByReputation | SelectorKind::ChampionsOf => {
+                self.count.map_or(usize::MAX, |count| count as usize)
+            }
+            SelectorKind::AllInCountry | SelectorKind::AllInRegion => usize::MAX,
+        }
+    }
 }
 
 /// A single validation problem. `code` is an i18n key; `params` fills its
@@ -300,7 +350,7 @@ impl<'a> WorldValidationContext<'a> {
                 .flat_map(|region| region.country_codes.iter().map(String::as_str)),
         );
         // Include builtin nations so competition selectors that reference them
-        // pass validation here, matching what validate_competition_references
+        // pass validation here, matching what competition_findings
         // uses at build/install time. `all_nations()`, not the World Cup pool:
         // being a World Cup entrant has nothing to do with being able to host a
         // league, and entity validation already accepts all 211 (#458).
@@ -327,6 +377,15 @@ impl<'a> WorldValidationContext<'a> {
 /// Validate a definition file against the world. Returns every problem found
 /// (not just the first), so the UI can present a complete list.
 pub fn validate_definitions(
+    file: &CompetitionDefinitionFile,
+    ctx: &WorldValidationContext,
+) -> Vec<DefinitionError> {
+    let mut errors = validate_entries(file, ctx);
+    detect_duplicate_tier_priorities(file, &receiving_tables(file, None), false, &mut errors);
+    errors
+}
+
+fn validate_entries(
     file: &CompetitionDefinitionFile,
     ctx: &WorldValidationContext,
 ) -> Vec<DefinitionError> {
@@ -381,81 +440,84 @@ pub fn validate_definitions(
     }
 
     detect_selector_cycles(file, &mut errors);
-    detect_duplicate_tier_priorities(file, &mut errors);
     errors
 }
 
-/// Two domestic league tables in one country must not share a `priority`.
-///
-/// `priority` is what ranks one division above another, so an equal pair are
-/// peers and the order between them is whatever the file happened to list
-/// first. The ladder refuses to promote across such a pair rather than guess,
-/// which means neither division promotes or relegates anyone — silently. The
-/// package editor and the scaffold both default a new competition to the same
-/// number, so this is easy to author by accident.
+/// Before a patch meets its base, explicit club ids already identify halves.
+/// Selector membership needs the full field and must wait for resolution.
+fn receiving_tables<'a>(
+    file: &'a CompetitionDefinitionFile,
+    resolved: Option<&'a HashMap<String, Vec<String>>>,
+) -> BTreeMap<&'a str, &'a str> {
+    crate::world::ladder::receiving_divisions(
+        file.competitions
+            .iter()
+            .filter(|table| table.is_ladder_table())
+            .filter_map(|table| {
+                let clubs = match resolved {
+                    Some(fields) => fields.get(&table.id)?,
+                    None => table.participants.explicit.as_ref()?,
+                };
+                (clubs.len() >= 2).then_some((
+                    table.id.as_str(),
+                    table.country_id.as_deref(),
+                    clubs.as_slice(),
+                ))
+            }),
+    )
+}
+
+/// Ordinary domestic tiers need a ladder order. Targets and parallel
+/// feeders exchange clubs through declared places instead.
 fn detect_duplicate_tier_priorities(
     file: &CompetitionDefinitionFile,
+    divisions: &BTreeMap<&str, &str>,
+    is_patch: bool,
     errors: &mut Vec<DefinitionError>,
 ) {
-    use std::collections::{BTreeMap, BTreeSet};
-
-    // Mirror the ladder's own exclusions, or this rejects configurations the
-    // game supports. Parallel regional groups at one tier feeding a central
-    // league are peers on purpose: they leave the ladder as a set through their
-    // berths, so they never reach the rank check and equal numbers are correct
-    // for them. A berth-fed target is off the ladder for the same reason.
-    let is_tier = |competition: &CompetitionDefinition| {
-        competition.scope == CompetitionScope::Domestic
-            && competition.r#type == CompetitionType::League
-            && competition.format.kind == CompetitionFormat::LeagueTable
-    };
-    fn position_targets(competition: &CompetitionDefinition) -> BTreeSet<&str> {
-        competition
-            .berths
-            .iter()
-            .filter(|berth| matches!(berth.rule, BerthRule::PositionRange { .. }))
-            .map(|berth| berth.target.as_str())
-            .collect()
-    }
+    // Existing packages may give a position berth's target the source's
+    // priority, even within one division. Keep that authoring exception.
+    // Only external routes can make the sources parallel groups below.
+    let is_tier = CompetitionDefinition::is_ladder_table;
+    let berth_targets: HashSet<_> = file
+        .competitions
+        .iter()
+        .flat_map(|source| &source.berths)
+        .filter(|berth| matches!(berth.rule, BerthRule::PositionRange { .. }))
+        .map(|berth| berth.target.as_str())
+        .collect();
     // Only a berth into a tier makes siblings, because only those leave the
     // runtime ladder. Counting a continental cup here would excuse the very
     // shape `create_game` ships — every first division berths into the same cup
     // — so two equal-ranked divisions would be waved through as "siblings" and
     // then silently refused promotion at runtime.
-    let tier_ids: HashSet<&str> = file
+    let tiers: Vec<LadderTable<'_>> = file
         .competitions
         .iter()
         .filter(|competition| is_tier(competition))
-        .map(|competition| competition.id.as_str())
+        .map(LadderTable::from)
         .collect();
-    let tier_targets = |competition: &CompetitionDefinition| -> Vec<String> {
-        position_targets(competition)
-            .into_iter()
-            .filter(|target| tier_ids.contains(target))
-            .map(str::to_string)
-            .collect()
-    };
-    let berth_targets: HashSet<String> = file.competitions.iter().flat_map(&tier_targets).collect();
-    let mut feeders_by_target: BTreeMap<String, usize> = BTreeMap::new();
-    for competition in file.competitions.iter().filter(|c| is_tier(c)) {
-        for target in tier_targets(competition) {
-            *feeders_by_target.entry(target).or_default() += 1;
-        }
+    let mut sibling_feeders: HashSet<&str> = parallel_groups(&tiers, divisions)
+        .into_iter()
+        .flatten()
+        .map(|table| table.id)
+        .collect();
+
+    if is_patch {
+        sibling_feeders.extend(pending_feeders::awaiting_base(
+            file,
+            &tiers,
+            divisions,
+            errors.is_empty(),
+        ));
     }
-    let is_sibling_feeder = |competition: &CompetitionDefinition| {
-        tier_targets(competition).iter().any(|target| {
-            feeders_by_target
-                .get(target)
-                .is_some_and(|count| *count > 1)
-        })
-    };
 
     let mut by_country: BTreeMap<(&str, u32), Vec<(usize, &CompetitionDefinition)>> =
         BTreeMap::new();
     for (index, competition) in file.competitions.iter().enumerate() {
         if !is_tier(competition)
             || berth_targets.contains(competition.id.as_str())
-            || is_sibling_feeder(competition)
+            || sibling_feeders.contains(competition.id.as_str())
         {
             continue;
         }
@@ -530,6 +592,8 @@ fn validate_berths(
     }
 }
 
+pub(super) const UNKNOWN_BERTH_TARGET: &str = "be.error.competitionDef.berthUnknownTarget";
+
 fn check_berth_target(
     competition: &CompetitionDefinition,
     target: &str,
@@ -538,11 +602,8 @@ fn check_berth_target(
 ) {
     if !known_ids.contains(target) {
         errors.push(
-            DefinitionError::new(
-                "be.error.competitionDef.berthUnknownTarget",
-                &competition.id,
-            )
-            .with("target", target.to_string()),
+            DefinitionError::new(UNKNOWN_BERTH_TARGET, &competition.id)
+                .with("target", target.to_string()),
         );
         return;
     }
@@ -774,11 +835,27 @@ pub fn validate_definitions_for_field(
     field: &CompetitionField,
     basis: ReputationBasis<'_>,
 ) -> Vec<DefinitionError> {
-    let mut errors = validate_definitions(file, &WorldValidationContext::from_field(field));
-    if !errors.is_empty() {
-        return errors;
-    }
-    let participants = resolve_definition_participants(file, field, basis);
+    definition_findings(file, field, basis, false).0
+}
+
+/// Blocking errors and conditional warnings use the same resolved fields.
+pub(super) fn definition_findings(
+    file: &CompetitionDefinitionFile,
+    field: &CompetitionField,
+    basis: ReputationBasis<'_>,
+    is_patch: bool,
+) -> (Vec<DefinitionError>, Vec<DefinitionError>) {
+    let mut errors = validate_entries(file, &WorldValidationContext::from_field(field));
+    let mut warnings = Vec::new();
+    let participants = errors
+        .is_empty()
+        .then(|| resolve_definition_participants(file, field, basis));
+    let divisions = receiving_tables(file, participants.as_ref());
+    detect_duplicate_tier_priorities(file, &divisions, is_patch, &mut errors);
+    let Some(participants) = participants.as_ref() else {
+        return (errors, warnings);
+    };
+    validate_feeder_rosters(file, participants, &divisions, &mut errors, &mut warnings);
     for (index, competition) in file.competitions.iter().enumerate() {
         if competition.participants.selector.is_none() {
             continue; // Explicit lists were checked by validate_format.
@@ -793,7 +870,73 @@ pub fn validate_definitions_for_field(
             error.competition_index = Some(index);
         }
     }
-    errors
+    (errors, warnings)
+}
+
+struct FeederRoute<'a> {
+    index: usize,
+    target: &'a str,
+    has_reachable_place: bool,
+}
+
+type FeedersByDivision<'a> = BTreeMap<&'a str, BTreeMap<&'a str, FeederRoute<'a>>>;
+
+/// Match the domestic exchange: any table can award a place, but only a domestic
+/// league table can receive it. Construction skips fields with fewer than two clubs.
+fn validate_feeder_rosters(
+    file: &CompetitionDefinitionFile,
+    participants: &HashMap<String, Vec<String>>,
+    divisions: &BTreeMap<&str, &str>,
+    errors: &mut Vec<DefinitionError>,
+    warnings: &mut Vec<DefinitionError>,
+) {
+    let built = file
+        .competitions
+        .iter()
+        .enumerate()
+        .filter(|(_, definition)| {
+            definition.format.kind == CompetitionFormat::LeagueTable
+                && participants[&definition.id].len() >= 2
+        });
+    let mut targets = FeedersByDivision::new();
+    for (index, source) in built {
+        for berth in &source.berths {
+            if let BerthRule::PositionRange { from, .. } = berth.rule
+                && let Some(&division) = divisions.get(berth.target.as_str())
+                && !same_division(divisions, &source.id, &berth.target)
+            {
+                let route = targets
+                    .entry(division)
+                    .or_default()
+                    .entry(source.id.as_str())
+                    .or_insert(FeederRoute {
+                        index,
+                        target: &berth.target,
+                        has_reachable_place: false,
+                    });
+                route.target = route.target.min(berth.target.as_str());
+                route.has_reachable_place |= from as usize <= participants[&source.id].len();
+            }
+        }
+    }
+    shared_clubs::warn_about_offers(file, participants, divisions, &targets, warnings);
+    for (division, feeders) in targets {
+        let fields = feeders
+            .iter()
+            .map(|(&id, route)| (route.index, participants[id].as_slice()));
+        if let Some((first, second, club)) = crate::world::ladder::partial_feeder_overlap(fields) {
+            let other = &file.competitions[second].id;
+            let mut error =
+                DefinitionError::new("be.error.competitionDef.overlappingFeeders", other)
+                    .with("team", club)
+                    .with("first", &file.competitions[first].id)
+                    .with("second", other);
+            error.competition_index = Some(second);
+            errors.push(error);
+        } else {
+            shared_clubs::warn_about_returns(participants, division, &feeders, warnings);
+        }
+    }
 }
 
 /// A participant list naming a club the world does not define. `pub(super)`: a patch package
@@ -1098,12 +1241,10 @@ fn resolve_participants(
     };
 
     let excluded: HashSet<String> = selector
-        .exclude_competitions
+        .effective_exclusions()
         .iter()
         .flat_map(|id| resolved.get(id).cloned().unwrap_or_default())
         .collect();
-
-    let take = selector.count.map(|c| c as usize);
 
     match selector.kind {
         SelectorKind::TopByReputation => {
@@ -1117,7 +1258,7 @@ fn resolve_participants(
             clubs.sort_by(|a, b| basis.of(b).cmp(&basis.of(a)).then(a.id.cmp(&b.id)));
             clubs
                 .into_iter()
-                .take(take.unwrap_or(usize::MAX))
+                .take(selector.participant_limit())
                 .map(|team| team.id.clone())
                 .collect()
         }
@@ -1163,7 +1304,7 @@ fn resolve_participants(
             clubs.sort_by(|a, b| basis.of(b).cmp(&basis.of(a)).then(a.id.cmp(&b.id)));
             clubs
                 .into_iter()
-                .take(take.unwrap_or(usize::MAX))
+                .take(selector.participant_limit())
                 .map(|team| team.id.clone())
                 .collect()
         }
@@ -1536,6 +1677,59 @@ mod tests {
         }
     }
 
+    fn tied_halves() -> CompetitionDefinitionFile {
+        CompetitionDefinitionFile {
+            format_version: 1,
+            competitions: vec![
+                explicit("opening", &["tr-a", "tr-b"]),
+                explicit("closing", &["tr-b", "tr-a"]),
+            ],
+        }
+    }
+
+    /// Given tied halves linked by a position berth, when the full world resolves,
+    /// then the existing package remains valid even though the route moves no clubs.
+    #[test]
+    fn tied_halves_keep_the_declared_target_exception() {
+        let mut file = tied_halves();
+        file.competitions[0].berths.push(berth(
+            "closing",
+            BerthRule::PositionRange { from: 1, to: 1 },
+        ));
+        let errors = validate_definitions_for_world(&file, &world());
+        assert!(errors.is_empty(), "{errors:?}");
+    }
+
+    /// Given tied halves without berths, when priorities are checked,
+    /// then their shared field alone cannot exempt either table from the ladder check.
+    #[test]
+    fn unlinked_halves_still_need_distinct_priorities() {
+        let errors = validate_definitions_for_world(&tied_halves(), &world());
+        assert_eq!(
+            codes(&errors),
+            ["be.error.competitionDef.duplicateTierPriority"; 2]
+        );
+    }
+
+    /// Given a third league tied with two linked halves, when priorities are checked,
+    /// then the unrelated league and the untargeted half still conflict.
+    #[test]
+    fn an_internal_berth_does_not_excuse_a_third_league() {
+        let mut file = tied_halves();
+        file.competitions[0].berths.push(berth(
+            "closing",
+            BerthRule::PositionRange { from: 1, to: 1 },
+        ));
+        file.competitions.push(explicit("other", &["tr-c", "tr-d"]));
+        let errors = validate_definitions_for_world(&file, &world());
+        assert_eq!(
+            codes(&errors),
+            ["be.error.competitionDef.duplicateTierPriority"; 2]
+        );
+        assert_eq!(errors[0].competition_id, "opening");
+        assert_eq!(errors[1].competition_id, "other");
+    }
+
     #[test]
     fn valid_berths_pass() {
         let mut league = explicit("tr-1", &["team-a", "team-b"]);
@@ -1685,6 +1879,29 @@ mod tests {
         let codes = codes(&errors);
         assert!(codes.contains(&"be.error.competitionDef.noParticipants"));
         assert!(codes.contains(&"be.error.competitionDef.bothParticipantSources"));
+    }
+
+    /// Given the selectors saved by the form, when checked against known countries,
+    /// regions and a source league, then every example passes structural validation.
+    #[test]
+    fn the_editor_can_author_every_valid_selector() {
+        let selectors: Vec<SelectorSpec> =
+            serde_json::from_str(include_str!("testdata/editor-selectors.json")).unwrap();
+        assert_eq!(selectors.len(), 4);
+        for selector in selectors {
+            let mut target = explicit("target", &[]);
+            target.priority = 1;
+            target.participants = ParticipantSpec {
+                explicit: None,
+                selector: Some(selector),
+            };
+            let file = CompetitionDefinitionFile {
+                format_version: 1,
+                competitions: vec![explicit("tr-1", &["team-a", "team-b"]), target],
+            };
+            let errors = validate_definitions(&file, &ctx());
+            assert!(errors.is_empty(), "{:?}", codes(&errors));
+        }
     }
 
     #[test]
@@ -1845,6 +2062,260 @@ mod tests {
             logo: None,
             calendar: None,
         }
+    }
+
+    fn feeder_definitions(second: &[&str]) -> CompetitionDefinitionFile {
+        let mut north = selector_def(
+            "north",
+            CompetitionType::League,
+            CompetitionFormat::LeagueTable,
+            SelectorSpec {
+                kind: SelectorKind::TopByReputation,
+                country: Some("TR".into()),
+                count: Some(2),
+                region: None,
+                exclude_competitions: vec![],
+                source_competition: None,
+            },
+        );
+        north.country_id = Some("TR".into());
+        let mut south = explicit("south", second);
+        for feeder in [&mut north, &mut south] {
+            feeder
+                .berths
+                .push(berth("top", BerthRule::PositionRange { from: 1, to: 1 }));
+        }
+        CompetitionDefinitionFile {
+            format_version: 1,
+            competitions: vec![south, explicit("top", &["jp-a", "jp-b"]), north],
+        }
+    }
+
+    /// Given a patch feeder with both an explicit field and a selector pointing
+    /// to itself, when priorities are checked, then the cycle is reported.
+    #[test]
+    fn a_cyclic_feeder_with_an_explicit_list_returns_its_validation_errors() {
+        let mut file = feeder_definitions(&["tr-c", "tr-d"]);
+        let north = &mut file.competitions[2].participants;
+        north.explicit = Some(vec!["tr-a".into(), "tr-b".into()]);
+        let selector = north.selector.as_mut().unwrap();
+        selector.kind = SelectorKind::ChampionsOf;
+        selector.source_competition = Some("north".into());
+        let field = CompetitionField::of_world(&world());
+        let (errors, _) = definition_findings(&file, &field, ReputationBasis::Stored, true);
+        let reported = codes(&errors);
+        assert!(reported.contains(&"be.error.competitionDef.bothParticipantSources"));
+        assert!(reported.contains(&"be.error.competitionDef.selectorCycle"));
+    }
+
+    fn separate_targets(other: &[&str]) -> CompetitionDefinitionFile {
+        let mut file = feeder_definitions(&["tr-c", "tr-b"]);
+        file.competitions[0].berths[0].target = "other".into();
+        file.competitions[0].priority = 2;
+        file.competitions[2].priority = 1;
+        file.competitions.push(explicit("other", other));
+        file
+    }
+
+    /// Given one selector feeder and one explicit feeder naming opposite halves,
+    /// when either order resolves, then their partial overlap names both leagues.
+    #[test]
+    fn a_split_target_unites_its_feeders_during_validation() {
+        let mut file = separate_targets(&["jp-b", "jp-a"]);
+        for _ in 0..2 {
+            let errors = validate_definitions_for_world(&file, &world());
+            assert_eq!(
+                codes(&errors),
+                ["be.error.competitionDef.overlappingFeeders"]
+            );
+            for (key, value) in [("team", "tr-b"), ("first", "north"), ("second", "south")] {
+                assert!(errors[0].params.contains(&(key.into(), value.into())));
+            }
+            file.competitions.reverse();
+        }
+    }
+
+    /// Given tied, disjoint feeders into opening and closing tables,
+    /// when priorities are checked, then they are peers of one receiving division.
+    #[test]
+    fn feeders_to_different_halves_can_share_a_priority() {
+        let mut file = separate_targets(&["jp-b", "jp-a"]);
+        file.competitions[0] = explicit("south", &["tr-c", "tr-d"]);
+        file.competitions[0].berths =
+            vec![berth("other", BerthRule::PositionRange { from: 1, to: 1 })];
+        file.competitions[0].priority = 1;
+        assert!(validate_definitions_for_world(&file, &world()).is_empty());
+    }
+
+    /// Given unrelated targets with different fields, when the feeders overlap,
+    /// then the separate destinations allow the two registrations.
+    #[test]
+    fn unrelated_destinations_do_not_make_sibling_feeders() {
+        let file = separate_targets(&["jp-a", "tr-d"]);
+        assert!(validate_definitions_for_world(&file, &world()).is_empty());
+    }
+
+    fn shared_club_warnings(file: &CompetitionDefinitionFile) -> Vec<DefinitionError> {
+        let field = CompetitionField::of_world(&world());
+        let (errors, warnings) = definition_findings(file, &field, ReputationBasis::Stored, false);
+        assert!(errors.is_empty(), "{errors:?}");
+        warnings
+            .into_iter()
+            .filter(|warning| warning.code == "be.warning.package.sharedClub")
+            .collect()
+    }
+
+    /// Given a selected league and an explicit league share a club, when both can send it
+    /// to different divisions, then repeated places and file order do not change the warning.
+    #[test]
+    fn a_selected_club_gets_one_warning_per_pair_of_leagues() {
+        let mut file = separate_targets(&["jp-a", "tr-d"]);
+        file.competitions.push(explicit("third", &["jp-b", "tr-d"]));
+        file.competitions[0]
+            .berths
+            .push(berth("third", BerthRule::PositionRange { from: 2, to: 2 }));
+        for index in [0, 4] {
+            let warnings = shared_club_warnings(&file);
+            assert_eq!(warnings.len(), 1);
+            assert_eq!(warnings[0].competition_index, Some(index));
+            assert_eq!(warnings[0].competition_id, "south");
+            for (key, value) in [("team", "tr-b"), ("other", "north")] {
+                assert!(warnings[0].params.contains(&(key.into(), value.into())));
+            }
+            file.competitions.reverse();
+        }
+    }
+
+    /// Given two halves with the same clubs, when they offer different destinations,
+    /// then neither counts as a registration the club keeps after leaving the other.
+    #[test]
+    fn two_halves_of_one_feeder_do_not_warn_about_double_registration() {
+        let mut file = separate_targets(&["jp-a", "tr-d"]);
+        file.competitions[0].participants.explicit = Some(vec!["tr-b".into(), "tr-a".into()]);
+        assert!(shared_club_warnings(&file).is_empty());
+    }
+
+    /// Given a split regional league, when its halves feed different divisions,
+    /// then a winner leaves both halves together.
+    #[test]
+    fn regional_halves_also_share_one_registration() {
+        let mut file = separate_targets(&["jp-a", "tr-d"]);
+        file.competitions[0].participants.explicit = Some(vec!["tr-b".into(), "tr-a".into()]);
+        for index in [0, 2] {
+            file.competitions[index].scope = CompetitionScope::Regional;
+        }
+        assert!(shared_club_warnings(&file).is_empty());
+    }
+
+    /// Given two feeders share a club and name opposite halves, when their lists overlap,
+    /// then only the existing overlap error applies.
+    #[test]
+    fn a_split_destination_is_not_two_offers() {
+        let mut file = separate_targets(&["jp-b", "jp-a"]);
+        // Keep another destination in play without offering the shared club a place there.
+        let mut east = explicit("east", &["tr-d", "jp-b"]);
+        east.priority = 3;
+        east.berths
+            .push(berth("third", BerthRule::PositionRange { from: 1, to: 1 }));
+        file.competitions
+            .extend([east, explicit("third", &["jp-a", "tr-a"])]);
+        let field = CompetitionField::of_world(&world());
+        let (errors, warnings) = definition_findings(&file, &field, ReputationBasis::Stored, false);
+        assert_eq!(
+            codes(&errors),
+            ["be.error.competitionDef.overlappingFeeders"]
+        );
+        assert!(warnings.is_empty(), "{warnings:?}");
+    }
+
+    /// Given one place below the last finisher, when the leagues share a club,
+    /// then the club cannot get two offers.
+    #[test]
+    fn an_unreachable_place_cannot_create_a_second_offer() {
+        let mut file = separate_targets(&["jp-a", "tr-d"]);
+        file.competitions[0].berths[0].rule = BerthRule::PositionRange { from: 3, to: 3 };
+        assert!(shared_club_warnings(&file).is_empty());
+    }
+
+    /// Given a single feeder, when it offers places in two divisions,
+    /// then the club has no second registration to keep.
+    #[test]
+    fn two_destinations_from_one_league_do_not_warn_about_double_registration() {
+        let mut file = separate_targets(&["jp-a", "tr-d"]);
+        let south = file.competitions.remove(0);
+        file.competitions[1].berths.extend(south.berths);
+        assert!(shared_club_warnings(&file).is_empty());
+    }
+
+    /// Given the same two feeders on one priority, when they are checked,
+    /// then both are flagged: sharing a club does not say which of them ranks higher.
+    #[test]
+    fn tied_feeders_of_unrelated_divisions_still_need_a_ladder_order() {
+        let mut file = separate_targets(&["jp-a", "tr-d"]);
+        file.competitions[0].priority = file.competitions[2].priority;
+        assert_eq!(
+            codes(&validate_definitions_for_world(&file, &world())),
+            ["be.error.competitionDef.duplicateTierPriority"; 2]
+        );
+    }
+
+    /// Given identical target fields in different countries, when checked,
+    /// then the countries keep independent divisions.
+    #[test]
+    fn a_shared_field_does_not_join_two_countries() {
+        let mut file = separate_targets(&["jp-b", "jp-a"]);
+        file.competitions[3].country_id = Some("JP".into());
+        assert!(validate_definitions_for_world(&file, &world()).is_empty());
+    }
+
+    /// Given a selector and an explicit feeder, when resolved in either order,
+    /// then the conflict identifies the shared club and both competitions.
+    #[test]
+    fn selector_results_are_checked_for_partial_overlap() {
+        let mut file = feeder_definitions(&["tr-c", "tr-b"]);
+        for index in [0, 2] {
+            let errors = validate_definitions_for_world(&file, &world());
+            assert_eq!(
+                codes(&errors),
+                ["be.error.competitionDef.overlappingFeeders"]
+            );
+            assert_eq!(errors[0].competition_index, Some(index));
+            for (key, value) in [("team", "tr-b"), ("first", "north"), ("second", "south")] {
+                assert!(errors[0].params.contains(&(key.into(), value.into())));
+            }
+            file.competitions.reverse();
+        }
+    }
+
+    /// Given two halves listing the same clubs in opposite orders,
+    /// when the selector resolves, then the division is accepted.
+    #[test]
+    fn matching_feeders_can_list_the_same_clubs_in_different_orders() {
+        let file = feeder_definitions(&["tr-b", "tr-a"]);
+        assert!(validate_definitions_for_world(&file, &world()).is_empty());
+    }
+
+    /// Given a regional table wholly contained in another feeder,
+    /// when both award domestic places, then the smaller roster is still a partial overlap.
+    #[test]
+    fn a_regional_subset_cannot_feed_the_same_division() {
+        let mut file = feeder_definitions(&["tr-b", "tr-a", "tr-d"]);
+        file.competitions[2].scope = CompetitionScope::Regional;
+        assert_eq!(
+            codes(&validate_definitions_for_world(&file, &world())),
+            ["be.error.competitionDef.overlappingFeeders"]
+        );
+    }
+
+    /// Given a shared continental cup, when its sources overlap,
+    /// then qualification does not make them domestic siblings.
+    #[test]
+    fn continental_places_do_not_require_disjoint_feeders() {
+        let mut file = feeder_definitions(&["tr-c", "tr-b"]);
+        file.competitions[1].scope = CompetitionScope::Continental;
+        file.competitions[1].r#type = CompetitionType::ContinentalClub;
+        file.competitions[0].priority = 1;
+        assert!(validate_definitions_for_world(&file, &world()).is_empty());
     }
 
     #[test]

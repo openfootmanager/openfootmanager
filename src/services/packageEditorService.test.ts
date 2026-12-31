@@ -2,14 +2,117 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 
 import {
+  createWorldProject,
+  defaultArchiveName,
   getWorldsLibrary,
+  previewParticipantCount,
   savePackageProject,
+  suggestPackageId,
   validatePackageProject,
 } from "./packageEditorService";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 const invokeMock = vi.mocked(invoke);
+
+/** Given an unsaved patch selector, when previewed, then it replaces the old
+ * definition and preserves the unknown count returned without its base. */
+it("previews the current draft in its competition field", async () => {
+  const draft = {
+    id: "cup",
+    name: "Cup",
+    type: "Cup",
+    scope: "Domestic",
+    priority: 0,
+    format: { kind: "Knockout" },
+    participants: { selector: { kind: "topByReputation", country: "ENG", count: 8 } },
+  } as const;
+  const other = { ...draft, id: "other" };
+  const field = {
+    packageType: "patch",
+    teams: [],
+    countries: [],
+    confederations: [],
+    competitions: [other, { ...draft, id: "old" }],
+  };
+  invokeMock.mockResolvedValueOnce(null);
+  await expect(previewParticipantCount(field, draft, 1)).resolves.toBeNull();
+  expect(invokeMock).toHaveBeenCalledWith("preview_participant_count", {
+    ...field,
+    id: "cup",
+    competitions: [other, draft],
+  });
+  expect(field.competitions[1].id).toBe("old");
+});
+
+/** Given an incomplete draft, when the request fails, then no estimate is invented. */
+it("propagates a participant preview failure", async () => {
+  const field = {
+    packageType: "database",
+    teams: [],
+    countries: [],
+    confederations: [],
+    competitions: [],
+  };
+  invokeMock.mockRejectedValueOnce("be.error.package.invalidEntity");
+  await expect(
+    previewParticipantCount(
+      field,
+      {
+        id: "",
+        name: "",
+        type: "League",
+        scope: "Domestic",
+        priority: 0,
+        format: { kind: "LeagueTable" },
+        participants: {},
+      },
+      null,
+    ),
+  ).rejects.toBe("be.error.package.invalidEntity");
+});
+
+/** Given a manual id and sample choices, when creating a world, then
+ * the backend receives just the authored fields and the chosen folder. */
+it("leaves new world defaults to the backend", async () => {
+  const meta = {
+    id: "tokyo",
+    name: "東京",
+    author: "Sam",
+    description: "Season",
+    defaultActiveCompetitions: ["cup"],
+  };
+  invokeMock.mockResolvedValueOnce("/world-editor/tokyo");
+  await expect(createWorldProject(meta)).resolves.toBe("/world-editor/tokyo");
+  expect(invokeMock).toHaveBeenCalledWith("create_world_project", { slug: "tokyo", meta });
+});
+
+/** Given an unsafe id, when preparing the dialog, then the backend chooses the filename. */
+it("requests a safe archive name for the unmodified id", async () => {
+  invokeMock.mockResolvedValueOnce("package.ofm");
+  await expect(defaultArchiveName("../escape")).resolves.toBe("package.ofm");
+  expect(invokeMock).toHaveBeenCalledWith("default_archive_name", { id: "../escape" });
+});
+
+/** Given a failed filename request, when preparing the dialog, then no unchecked name is returned. */
+it("propagates an archive name request failure", async () => {
+  invokeMock.mockRejectedValueOnce("be.error.invalidPath");
+  await expect(defaultArchiveName("../escape")).rejects.toBe("be.error.invalidPath");
+});
+
+/** Given a display name, when asking for an id, then only the backend transforms it. */
+it("requests an id using only the original name", async () => {
+  invokeMock.mockResolvedValueOnce("s-o-fc");
+  await expect(suggestPackageId("São.FC")).resolves.toBe("s-o-fc");
+  expect(invokeMock).toHaveBeenCalledWith("suggest_package_id", { name: "São.FC" });
+});
+
+/** Given a failed request, when the editor asks for an id, then the failure reaches the form. */
+it("propagates an id suggestion request failure", async () => {
+  const failure = new Error("Connection closed");
+  invokeMock.mockRejectedValueOnce(failure);
+  await expect(suggestPackageId("Club")).rejects.toBe(failure);
+});
 
 /** Given recent paths, when the library is requested, then the IPC receives every path. */
 it("passes recent paths to the worlds library command", async () => {

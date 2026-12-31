@@ -12,7 +12,7 @@ import PreMatchLineup, {
   POSITION_KEY_STATS,
   getStatVal,
 } from "./PreMatchLineup";
-import { condColor } from "../../lib/playerConditionDisplay";
+import { useConditionBands } from "../../hooks/useConditionBands";
 import { getSetPieceStats } from "./SetPieceSelector";
 import { FormationPitch } from "./FormationPitch";
 import { makeTeamFallback } from "./helpers";
@@ -25,7 +25,7 @@ import { PhaseBlueprintPanel } from "../tactics/PhaseBlueprintPanel";
 import { setPlayerRole, setTacticsPhase } from "../../services/squadService";
 import { getRoleOptions } from "../../lib/playerRoles";
 import type { PlayerRole, TacticsPhaseSettings } from "../../store/types";
-import { PitchToken, Select, TeamLogo, ThemeToggle, type PitchFitTone } from "../ui";
+import { PitchToken, Select, TeamLogo, ThemeToggle, type PitchFitTone, toneTextClass } from "../ui";
 import { ChevronRight, Crown, Footprints, CornerDownRight, CircleDot, Wand2 } from "lucide-react";
 import { naturalPositionOf } from "../../lib/positions";
 import { usePositionTable } from "../../hooks/usePositionGroups";
@@ -49,6 +49,7 @@ export default function PreMatchSetup({
   onUpdateSnapshot,
 }: PreMatchSetupProps) {
   const tierOf = useRatingTiers();
+  const conditionOf = useConditionBands();
   const { t } = useTranslation();
   const positionTable = usePositionTable();
   const [selectedStarterId, setSelectedStarterId] = useState<string | null>(null);
@@ -158,6 +159,7 @@ export default function PreMatchSetup({
           position={displayPosition}
           ovr={player.ovr}
           condition={player.condition}
+          conditionTone={conditionOf(player.condition)?.tone}
           fitTone={fit}
           avatar={
             sp
@@ -212,6 +214,7 @@ export default function PreMatchSetup({
           position={displayPosition}
           ovr={player.ovr}
           condition={player.condition}
+          conditionTone={conditionOf(player.condition)?.tone}
           avatar={
             sp
               ? { full_name: sp.full_name, match_name: sp.match_name, media: sp.media }
@@ -590,7 +593,9 @@ export default function PreMatchSetup({
                       </span>
                     ))}
                   </div>
-                  <span className={`text-xs tabular-nums w-8 text-right ${condColor(p.condition)}`}>
+                  <span
+                    className={`text-xs tabular-nums w-8 text-right ${toneTextClass(conditionOf(p.condition))}`}
+                  >
                     {Math.round(p.condition)}%
                   </span>
                 </div>
@@ -668,7 +673,7 @@ export default function PreMatchSetup({
             <button
               type="button"
               onClick={onStart}
-              className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-primary-500 to-primary-600 px-8 py-3 font-heading font-bold uppercase tracking-wider text-sm text-white shadow-lg shadow-primary-500/20 transition-all hover:from-primary-600 hover:to-primary-700 hover:scale-[1.02] active:scale-[0.98]"
+              className="flex items-center gap-2 rounded-xl bg-primary-700 px-8 py-3 font-heading font-bold uppercase tracking-wider text-sm text-on-brand shadow-lg shadow-primary-700/20 transition-all hover:bg-primary-800 hover:scale-[1.02] active:scale-[0.98]"
             >
               {t("match.startMatch")}
               <ChevronRight className="h-4 w-4" />
@@ -716,7 +721,7 @@ export default function PreMatchSetup({
             onClick={() => setActiveTab(tab.id)}
             className={`-mb-px border-b-2 px-4 py-2.5 text-[11px] font-heading font-bold uppercase tracking-widest transition-colors ${
               activeTab === tab.id
-                ? "border-primary-500 text-primary-600 dark:text-primary-400"
+                ? "border-primary-500 text-selected"
                 : "border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
             }`}
           >

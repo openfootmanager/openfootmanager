@@ -4,6 +4,13 @@
 
 use std::collections::HashMap;
 
+pub(super) fn press_answer_choices() -> String {
+    let ids = ofm_core::news::press_conference::PressReaction::response_ids()
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!("response_id must be one of {ids}.")
+}
+
 /// Translate a backend error (e.g. "be.error.noActiveGameSession", or a key followed by
 /// `?name=value&...`) into a human-readable message that helps agents self-correct.
 pub fn translate_error(error: &str) -> String {
@@ -38,9 +45,12 @@ fn translate_error_with(key: &str, params: &HashMap<String, String>) -> Option<S
 /// The messages that need no parameter; `Error: <key>` for a key with none.
 fn fixed_message(key: &str) -> String {
     match key {
-        "be.error.liveMatch.inProgress" => {
-            "Finish the current match before saving, advancing, or starting another match."
+        "be.error.liveMatch.notYourMatch" => {
+            "Your club has its own match today. Start that one with match_start, or call time_advance to have it played for you."
                 .to_string()
+        }
+        "be.error.unknownMatchMode" => {
+            "Unknown match mode. Use live, spectator or instant.".to_string()
         }
         "be.error.noActiveGameSession" => {
             "No active game session. Start or load a game first.".to_string()
@@ -108,6 +118,21 @@ fn fixed_message(key: &str) -> String {
         "be.error.unknownFacilityType" => {
             "Unknown facility type. Use 'training', 'medical', or 'scouting'.".to_string()
         }
+        "be.error.unknownTrainingFocus" => {
+            "Unknown training focus. Use Physical, Technical, Tactical, Defending, Attacking or \
+             Recovery. Only a player's individual focus can be cleared by omitting it."
+                .to_string()
+        }
+        "be.error.unknownTrainingIntensity" => {
+            "Unknown training intensity. Use Low, Medium or High.".to_string()
+        }
+        "be.error.unknownTrainingSchedule" => {
+            "Unknown training schedule. Use Intense, Balanced or Light.".to_string()
+        }
+        ofm_core::custom_tactics::INVALID_PLAY_STYLE_ERROR => {
+            "Unknown play style. Use Balanced, Attacking, Defensive, Possession, Counter or HighPress."
+                .to_string()
+        }
         "be.error.saveNotFound" => "Save not found. Check the save ID.".to_string(),
         "be.error.transfers.loanBorrowerCannotAffordWages" => {
             "The borrowing club cannot afford this wage share: it would exceed its wage budget."
@@ -167,7 +192,16 @@ fn fixed_message(key: &str) -> String {
         "be.error.mcp.missingParameter" => "A required parameter is missing.".to_string(),
         "be.error.mcp.invalidParameter" => "A parameter has an invalid value.".to_string(),
         "be.error.liveMatch.pressConferenceAlreadyHeld" => {
-            "A press conference has already been held today.".to_string()
+            "You have already held a press conference about your club's latest match.".to_string()
+        }
+        "be.error.teamTalk.unknownTone" => {
+            "Unknown team talk tone. Use calm, motivational, assertive, aggressive, praise or disappointed.".to_string()
+        }
+        "be.error.liveMatch.unknownPressAnswer" => {
+            format!("Unknown response_id. {}", press_answer_choices())
+        }
+        "be.error.liveMatch.pressQuestionAnsweredTwice" => {
+            "Each question can be answered only once: a `question_id` is repeated.".to_string()
         }
         "be.error.liveMatch.noCompletedMatch" => {
             "No completed match found for your team.".to_string()
@@ -256,12 +290,93 @@ mod tests {
         );
     }
 
-    /// Given the shared application's live-match refusal key, when rendered for an agent,
-    /// then it is a readable message rather than an untranslated key.
+    /// Given a refused tone, when rendered for the agent, then the accepted tones are named.
     #[test]
-    fn the_live_match_refusal_is_renderable() {
+    fn the_tone_error_lists_the_team_talk_choices() {
+        let message = translate_error("be.error.teamTalk.unknownTone");
+        for tone in [
+            "calm",
+            "motivational",
+            "assertive",
+            "aggressive",
+            "praise",
+            "disappointed",
+        ] {
+            assert!(message.contains(tone));
+        }
+    }
+
+    /// Given an unknown press answer, when rendered for the agent, then it identifies the bad field.
+    #[test]
+    fn the_answer_error_explains_which_identifier_to_correct() {
+        let message = translate_error("be.error.liveMatch.unknownPressAnswer");
+        assert!(message.contains("response_id"));
+        assert!(message.contains("brief"));
+    }
+
+    /// Given the refusal of a training focus nobody defined, when rendered for an agent, then it
+    /// names every focus there is.
+    #[test]
+    fn the_unknown_training_focus_refusal_names_the_known_ones() {
+        let rendered = translate_error("be.error.unknownTrainingFocus");
+        for known in ofm_core::training::training_focus_attributes() {
+            let name = format!("{:?}", known.focus);
+            assert!(rendered.contains(&name), "{name} is not in {rendered:?}");
+        }
+    }
+
+    /// Given an unknown intensity or schedule, when rendered, then the agent sees the choices.
+    #[test]
+    fn training_refusals_name_the_intensities_and_schedules() {
+        for (key, choices) in [
+            (
+                "be.error.unknownTrainingIntensity",
+                ["Low", "Medium", "High"],
+            ),
+            (
+                "be.error.unknownTrainingSchedule",
+                ["Intense", "Balanced", "Light"],
+            ),
+        ] {
+            let message = translate_error(key);
+            for choice in choices {
+                assert!(message.contains(choice), "{choice} missing from {message}");
+            }
+        }
+    }
+
+    /// Given an unknown style, when the refusal is rendered, then it names every play style.
+    #[test]
+    fn the_style_refusal_names_the_known_styles() {
+        let message = translate_error("be.error.customTactic.invalidPlayStyle");
+        for style in [
+            "Balanced",
+            "Attacking",
+            "Defensive",
+            "Possession",
+            "Counter",
+            "HighPress",
+        ] {
+            assert!(message.contains(style), "{style} missing from {message}");
+        }
+    }
+
+    /// Given a bad start mode, when rendered, then only modes that start a match are offered.
+    #[test]
+    fn the_match_mode_refusal_names_the_start_modes() {
+        let message = translate_error("be.error.unknownMatchMode");
+        for mode in ["live", "spectator", "instant"] {
+            assert!(message.contains(mode), "{mode} missing from {message}");
+        }
+        assert!(!message.contains("delegate"));
+    }
+
+    /// Given any action blocked by a live match, when the tool explains the refusal,
+    /// then it tells the manager how to proceed without listing only some actions.
+    #[test]
+    fn the_live_match_refusal_tells_the_manager_to_finish_first() {
         let key = "be.error.liveMatch.inProgress";
-        assert!(!translate_error(key).contains(key));
+        assert_eq!(translate_error(key), "Finish the match first.");
     }
 
     /// Given the refusals an agent can meet when it sets its shootout order, substitutes after

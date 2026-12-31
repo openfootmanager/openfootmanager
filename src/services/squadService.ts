@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 import type { GameStateData, PlayerData, TeamMatchRolesData } from "../store/gameStore";
+import type { MoraleStatus } from "../store/generated/MoraleStatus";
 import type { PlayerTier } from "../store/generated/PlayerTier";
 import type {
   ConditionStatus,
@@ -17,6 +18,15 @@ export type RatingTier = PlayerTier;
 /** The tier of every rating from 0 to 99, indexed by rating: the backend's one rule, no game needed. */
 export async function getRatingTiers(): Promise<RatingTier[]> {
   return invoke<RatingTier[]>("get_rating_tiers");
+}
+
+/** The band of every condition from 0 to 100, indexed by condition: the backend's one rule. */
+export async function getConditionBands(): Promise<ConditionStatus[]> {
+  return invoke<ConditionStatus[]>("get_condition_bands");
+}
+
+export async function getMoraleBands(): Promise<MoraleStatus[]> {
+  return invoke<MoraleStatus[]>("get_morale_bands");
 }
 
 export async function getSquad(teamId: string): Promise<PlayerData[]> {
@@ -36,6 +46,8 @@ export interface SquadFitness {
   players: number;
   /** Null when there is no healthy first-team player to average. */
   average_condition: number | null;
+  /** Rounded first-team morale, including injured seniors. */
+  average_morale: number | null;
   /** The band of the rounded average, to paint it with; null with no average. */
   average_status: ConditionStatus | null;
   /** Players below 40, the critical ones among them. */

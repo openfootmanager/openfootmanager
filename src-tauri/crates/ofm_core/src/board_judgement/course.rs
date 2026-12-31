@@ -25,12 +25,46 @@ struct Pace {
     expected: f64,
 }
 
+/// Where a stint stands against a mandate as the off-course guard reads it: the league matches it
+/// was judged on, the points they brought and were expected to bring, and the line those points
+/// must reach to be on course. The Home card shows the same reading the board acts on (#1512).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct CourseReading {
+    pub(crate) judged: u32,
+    pub(crate) earned: u32,
+    pub(crate) expected: f64,
+    /// The expected points less the mandate's tolerance pro rata.
+    pub(crate) line: f64,
+    /// The fewest points that reach the line. The verdict is read from it, so the two never differ.
+    pub(crate) on_course_from: u32,
+    pub(crate) on_course: bool,
+}
+
 /// Whether `stint` is on course for the mandate of the league edition being played. A stint with
 /// no such mandate, between editions or never set one, is never protected: the ladder alone
 /// decides, as before the guard.
 pub(crate) fn stint_on_course(game: &Game, stint: &Stint) -> bool {
     crate::board_expectations::stint_mandate_in_play(game, stint)
-        .is_some_and(|(mandate, league)| on_course(judged_pace(league, stint), mandate))
+        .is_some_and(|(mandate, league)| course_reading(league, stint, mandate).on_course)
+}
+
+/// The guard's reading of `stint` against `mandate` over `league`.
+pub(crate) fn course_reading(
+    league: &League,
+    stint: &Stint,
+    mandate: &SeasonMandate,
+) -> CourseReading {
+    let pace = judged_pace(league, stint);
+    let line = course_line(pace, mandate);
+    let on_course_from = points_reaching(line);
+    CourseReading {
+        judged: pace.played,
+        earned: pace.earned,
+        expected: pace.expected,
+        line,
+        on_course_from,
+        on_course: pace.earned >= on_course_from,
+    }
 }
 
 /// The league matches of `league` judged for `stint`: those whose stored kick-off expectation
@@ -62,13 +96,25 @@ fn judged_pace(league: &League, stint: &Stint) -> Pace {
     pace
 }
 
-/// Whether `pace` is on course for `mandate`. No match judged yet is on course: nothing earned
-/// against nothing expected.
-fn on_course(pace: Pace, mandate: &SeasonMandate) -> bool {
+/// The points `pace` must reach to be on course for `mandate`: its expected points less the
+/// mandate's tolerance pro rata. No match judged yet sets a line of nothing.
+fn course_line(pace: Pace, mandate: &SeasonMandate) -> f64 {
     let tolerance = (mandate.requested_points - f64::from(mandate.points_floor)).max(0.0);
     let matches = mandate.games.max(pace.played).max(1);
     let played_share = f64::from(pace.played) / f64::from(matches);
-    f64::from(pace.earned) >= pace.expected - tolerance * played_share
+    pace.expected - tolerance * played_share
+}
+
+/// The fewest whole points that reach `line`; none when the line asks for nothing.
+fn points_reaching(line: f64) -> u32 {
+    line.max(0.0).ceil() as u32
+}
+
+/// Whether `pace` is on course for `mandate`. No match judged yet is on course: nothing earned
+/// against nothing expected.
+#[cfg(test)]
+fn on_course(pace: Pace, mandate: &SeasonMandate) -> bool {
+    pace.earned >= points_reaching(course_line(pace, mandate))
 }
 
 #[cfg(test)]
@@ -123,5 +169,40 @@ mod tests {
         };
 
         assert!(on_course(pace, &mandate()));
+    }
+
+    /// Given two draws in a league of four equal clubs, a mandate of 6 matches asking for 8.27
+    ///       points with a floor of 6: the line they leave is 2 and a rounding error, not 2
+    /// When the points that reach it are read
+    /// Then they are 3 and the 2 points earned are off course, so a screen that shows them never
+    ///      gives a tally the manager already has beside a verdict of off course
+    #[test]
+    fn the_points_that_reach_the_line_never_contradict_the_verdict() {
+        let mandate = SeasonMandate {
+            games: 6,
+            requested_points: 8.274839231685771,
+            points_floor: 6,
+            ..SeasonMandate::default()
+        };
+        let pace = Pace {
+            played: 2,
+            earned: 2,
+            expected: 2.7582797438952573,
+        };
+        let line = course_line(pace, &mandate);
+
+        assert!(line > 2.0 && line < 2.000_000_1, "{line}");
+        assert_eq!(points_reaching(line), 3);
+        assert!(!on_course(pace, &mandate));
+    }
+
+    /// Given a line on a whole number of points, one between two and one under nothing
+    /// When the points that reach each are read
+    /// Then the first is that number, the second the next one up, and the last is no points
+    #[test]
+    fn a_line_is_reached_by_the_next_whole_point() {
+        assert_eq!(points_reaching(2.0), 2);
+        assert_eq!(points_reaching(1.0077), 2);
+        assert_eq!(points_reaching(-0.3), 0);
     }
 }

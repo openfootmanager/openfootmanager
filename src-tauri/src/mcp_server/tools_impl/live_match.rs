@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use crate::application::live_session::match_is_open;
 use crate::application::press_conference::{hold_press_conference, PressConferenceAnswer};
 use mcp_results::live_match::{
     CommandApplied, LiveMatchStarted, MatchAdvanced, MatchEventLine, MatchFinished, MatchSnapshot,
@@ -24,10 +25,10 @@ fn event_line(event: &engine::MatchEvent) -> MatchEventLine {
     }
 }
 
-/// Start a live match for a given fixture index.
+/// Start today's match by index or by competition and fixture ID.
 /// mode: "live" | "spectator" | "instant"
-pub fn match_start(
-    ctx: Arc<McpContext>,
+pub fn match_start<R: tauri::Runtime>(
+    ctx: Arc<McpContext<R>>,
     fixture_index: u32,
     mode: String,
     allows_extra_time: Option<bool>,
@@ -197,16 +198,18 @@ fn own_shootout_order(snapshot: &engine::MatchSnapshot) -> Option<ShootoutOrder>
 }
 
 /// Finish the live match: generate report, update game state, clean up.
-pub fn match_finish(ctx: Arc<McpContext>) -> Result<MatchFinished, String> {
-    let response = crate::application::live_match::finish_live_match(
+pub fn match_finish<R: tauri::Runtime>(ctx: Arc<McpContext<R>>) -> Result<MatchFinished, String> {
+    let was_open = match_is_open(&ctx.state_manager);
+    let finished = crate::application::live_match::finish_live_match(
         &ctx.state_manager,
         ofm_core::state::Career::Active,
-    )?;
-
-    {
+    );
+    // A refused result can still close the match, and the screens must hear of that too.
+    if finished.is_ok() || (was_open && !match_is_open(&ctx.state_manager)) {
         use tauri::Emitter;
         let _ = ctx.app_handle.emit("game-state-changed", ());
     }
+    let response = finished?;
 
     Ok(MatchFinished {
         date: response
@@ -234,7 +237,10 @@ pub fn match_finish(ctx: Arc<McpContext>) -> Result<MatchFinished, String> {
 /// user's match has finished (after `match_finish`). One talk per moment, and the game says how the
 /// match stands from the score: the agent chooses only the tone.
 /// tone: "calm" | "motivational" | "assertive" | "aggressive" | "praise" | "disappointed"
-pub fn match_team_talk(ctx: Arc<McpContext>, tone: String) -> Result<TeamTalkApplied, String> {
+pub fn match_team_talk<R: tauri::Runtime>(
+    ctx: Arc<McpContext<R>>,
+    tone: String,
+) -> Result<TeamTalkApplied, String> {
     // Resolves the manager's team before the loop that adjusts morale, so an
     // error path never leaves a half-applied team talk behind.
     let talk = crate::commands::live_match::apply_team_talk_on(
@@ -343,8 +349,8 @@ fn press_conference_on(
 /// Submit press conference answers after a match.
 /// Derives team names, scores, and user team from the current game state
 /// to prevent fabrication of match results.
-pub fn match_press_conference(
-    ctx: Arc<McpContext>,
+pub fn match_press_conference<R: tauri::Runtime>(
+    ctx: Arc<McpContext<R>>,
     answers_json: String,
 ) -> Result<PressConferenceComplete, String> {
     let answers = agent_answers(&answers_json)?;
@@ -475,6 +481,36 @@ mod tests {
         game
     }
 
+    /// Given a final score, when an agent invents a tone, then it neither writes nor announces a talk.
+    #[test]
+    fn an_unknown_post_match_tone_never_announces_success() {
+        let app = McpTestApp::with_game(game_after_a_match());
+        let revision = app.game().revision;
+        let result = match_team_talk(app.ctx.clone(), "happy".into());
+        assert_eq!(
+            result.err().as_deref(),
+            Some("be.error.teamTalk.unknownTone")
+        );
+        assert_eq!(app.game().revision, revision);
+        assert_eq!(app.changes_announced(), 0);
+    }
+
+    /// Given a completed match, when the agent invents a squad answer, then no news or event is sent.
+    #[test]
+    fn an_unknown_press_answer_never_announces_success() {
+        let app = McpTestApp::with_game(game_after_a_match());
+        let before = app.game();
+        let answers = r#"[{"question_id":"mood","response_id":"fine","response_text":"Fine."}]"#;
+        let result = match_press_conference(app.ctx.clone(), answers.into());
+        assert_eq!(
+            result.err().as_deref(),
+            Some("be.error.liveMatch.unknownPressAnswer")
+        );
+        assert_eq!(app.game().revision, before.revision);
+        assert_eq!(app.game().news.len(), before.news.len());
+        assert_eq!(app.changes_announced(), 0);
+    }
+
     fn answer(question_id: &str, response_id: &str, player_id: &str) -> PressConferenceAnswer {
         PressConferenceAnswer {
             question_id: question_id.to_string(),
@@ -596,7 +632,7 @@ mod tests {
         apply_press_conference(&mut game, &[answer("mood", "confident", "")]).unwrap();
 
         assert_eq!(game.news.len(), 1);
-        assert_eq!(game.news[0].id, "press_conf_2026-03-14");
+        assert_eq!(game.news[0].id, "press_conf_team1_fix1");
     }
 
     /// Nothing may be half-applied: `update_game` cannot roll back, so a rejected conference has
@@ -632,7 +668,7 @@ mod tests {
     fn an_absurd_number_of_answers_saturates_instead_of_overflowing() {
         let mut game = game_after_a_match();
         let answers: Vec<PressConferenceAnswer> = (0..20_000)
-            .map(|_| answer("mood", "confident", ""))
+            .map(|question| answer(&format!("q{question}"), "confident", ""))
             .collect();
 
         let outcome = apply_press_conference(&mut game, &answers)
@@ -663,17 +699,33 @@ mod tests {
         );
     }
 
-    /// The guard is keyed on the game date, so advancing the clock allows another one.
+    /// Given an agent that has spoken about its club's latest match
+    /// When a day passes without a match and it submits the same answers again
+    /// Then the tool refuses, files no article and moves no morale
     #[test]
-    fn the_next_day_allows_another_conference() {
-        let mut game = game_after_a_match();
-        apply_press_conference(&mut game, &[answer("mood", "confident", "")]).unwrap();
+    fn the_tool_holds_one_conference_about_a_match_whatever_the_day() {
+        let state = ofm_core::state::StateManager::new();
+        state.set_game(game_after_a_match());
+        let answers = [answer("mood", "confident", "")];
+        press_conference_on(&state, &answers).expect("the first conference");
+        state.update_game(|game| game.clock.advance_days(1));
+        let left = || {
+            state
+                .get_game(|game| {
+                    let morale: Vec<u8> = game.players.iter().map(|p| p.morale).collect();
+                    (morale, game.news.len())
+                })
+                .expect("a game")
+        };
+        let before = left();
 
-        game.clock.current_date = chrono::Utc.with_ymd_and_hms(2026, 3, 15, 12, 0, 0).unwrap();
-        apply_press_conference(&mut game, &[answer("mood", "confident", "")])
-            .expect("a new day is a new conference");
+        let refused = press_conference_on(&state, &answers).map(|_| ());
 
-        assert_eq!(game.news.len(), 2);
+        assert_eq!(
+            refused,
+            Err("be.error.liveMatch.pressConferenceAlreadyHeld".to_string())
+        );
+        assert_eq!(left(), before);
     }
 
     /// Covers the write-back, not just the arithmetic. Every other test here drives
@@ -734,6 +786,17 @@ mod tests {
             response_text_params: Default::default(),
             player_id: String::new(),
         }
+    }
+
+    /// One answer to each of as many questions, with these texts.
+    fn quotes(texts: &[&str]) -> Vec<PressConferenceAnswer> {
+        (0..)
+            .zip(texts)
+            .map(|(question, text)| PressConferenceAnswer {
+                question_id: format!("q{question}"),
+                ..quoted(text)
+            })
+            .collect()
     }
 
     fn body_key_of(game: &ofm_core::game::Game) -> String {
@@ -839,11 +902,7 @@ mod tests {
     fn the_article_keeps_every_quote_given() {
         let mut game = game_after_a_match();
 
-        apply_press_conference(
-            &mut game,
-            &[quoted("First."), quoted(""), quoted("Second.")],
-        )
-        .unwrap();
+        apply_press_conference(&mut game, &quotes(&["First.", "", "Second."])).unwrap();
 
         let stored = &game.news[0].i18n_params["quotesData"];
         let quotes: serde_json::Value = serde_json::from_str(stored).expect("a list of quotes");
@@ -865,7 +924,7 @@ mod tests {
         assert_eq!(body_key_of(&one), "be.news.pressConference.bodySingle");
 
         let mut many = game_after_a_match();
-        apply_press_conference(&mut many, &[quoted("First."), quoted("Second.")]).unwrap();
+        apply_press_conference(&mut many, &quotes(&["First.", "Second."])).unwrap();
         assert_eq!(body_key_of(&many), "be.news.pressConference.bodyMultiple");
     }
 
@@ -873,7 +932,7 @@ mod tests {
     fn the_article_quotes_the_first_answer_given() {
         let mut game = game_after_a_match();
 
-        apply_press_conference(&mut game, &[quoted("First."), quoted("Second.")]).unwrap();
+        apply_press_conference(&mut game, &quotes(&["First.", "Second."])).unwrap();
 
         assert_eq!(
             game.news[0].i18n_params.get("quote").map(String::as_str),
@@ -1105,6 +1164,134 @@ mod tests {
         game.competitions.push(league);
         game.promote_legacy_league();
         game
+    }
+
+    fn assert_next_weeks_match_is_refused(competition: Option<String>, fixture: Option<String>) {
+        use crate::commands::game_json::active_game_json;
+
+        let mut game = game_before_a_match(Some("team1"));
+        game.competitions[0].fixtures[0].date = "2026-03-21".into();
+        game.sync_legacy_league();
+        let app = McpTestApp::with_game(game);
+        let state = &app.ctx.state_manager;
+        let before = active_game_json(state);
+        let stats = app.stats();
+        // There is no fixture 1. With IDs, using the raw index would give a different error.
+        let index = if fixture.is_some() { 1 } else { 0 };
+        let result = match_start(
+            Arc::clone(&app.ctx),
+            index,
+            "spectator".into(),
+            None,
+            competition,
+            fixture,
+        );
+        let error = result.expect_err("next week's fixture must be refused");
+        assert_eq!(error, "be.error.liveMatch.fixtureNotToday");
+        assert_eq!(active_game_json(state), before);
+        assert_eq!(state.get_game(|game| game.day_start.is_none()), Some(true));
+        assert_eq!(app.stats(), stats);
+        assert!(state.with_live_match(|_| ()).is_none());
+        assert_eq!(app.changes_announced(), 0);
+    }
+
+    /// Given a match a week away, when the agent selects its index, then nothing starts or changes.
+    #[test]
+    fn an_agent_cannot_start_next_weeks_match_by_index() {
+        assert_next_weeks_match_is_refused(None, None);
+    }
+
+    /// Given a match a week away, when the agent names both IDs, then nothing starts or changes.
+    #[test]
+    fn an_agent_cannot_start_next_weeks_match_by_id() {
+        assert_next_weeks_match_is_refused(Some("league1".into()), Some("fix1".into()));
+    }
+
+    fn assert_another_clubs_match_is_refused(competition: Option<String>, fixture: Option<String>) {
+        use crate::commands::game_json::active_game_json;
+
+        let mut game = game_before_a_match(Some("team1"));
+        let mut other = game.competitions[0].fixtures[0].clone();
+        other.id = "fix2".into();
+        other.home_team_id = "team3".into();
+        other.away_team_id = "team4".into();
+        game.competitions[0].fixtures.push(other);
+        game.sync_legacy_league();
+        let app = McpTestApp::with_game(game);
+        let state = &app.ctx.state_manager;
+        let before = active_game_json(state);
+        let stats = app.stats();
+        // With IDs the index points at my own match, so only the IDs can cause the refusal.
+        let index = if fixture.is_some() { 0 } else { 1 };
+        let result = match_start(
+            Arc::clone(&app.ctx),
+            index,
+            "spectator".into(),
+            None,
+            competition,
+            fixture,
+        );
+        let error = result.expect_err("another club's fixture must be refused");
+        assert_eq!(error, "be.error.liveMatch.notYourMatch");
+        assert_eq!(active_game_json(state), before);
+        assert_eq!(app.stats(), stats);
+        assert!(state.with_live_match(|_| ()).is_none());
+        assert_eq!(app.changes_announced(), 0);
+    }
+
+    /// Given my club's match today, when the agent picks another club's index, then nothing starts or changes.
+    #[test]
+    fn an_agent_cannot_start_another_clubs_match_by_index() {
+        assert_another_clubs_match_is_refused(None, None);
+    }
+
+    /// Given my club's match today, when the agent names another club's IDs, then nothing starts or changes.
+    #[test]
+    fn an_agent_cannot_start_another_clubs_match_by_id() {
+        assert_another_clubs_match_is_refused(Some("league1".into()), Some("fix2".into()));
+    }
+
+    /// Given an open match that turns out not to be today's, when the agent finishes it,
+    /// then the result is refused, the match is closed and the screens are told once.
+    #[test]
+    fn closing_a_wrong_day_match_is_announced_although_its_result_is_refused() {
+        let app = McpTestApp::with_game(game_before_a_match(Some("team1")));
+        let state = &app.ctx.state_manager;
+        match_start(Arc::clone(&app.ctx), 0, "instant".into(), None, None, None)
+            .expect("today's fixture starts");
+        state.update_game(|game| {
+            game.competitions[0].fixtures[0].date = "2026-03-21".into();
+            game.sync_legacy_league();
+        });
+        let announced = app.changes_announced();
+
+        let error = match_finish(Arc::clone(&app.ctx)).err();
+        assert_eq!(error.as_deref(), Some("be.error.liveMatch.fixtureNotToday"));
+        assert!(state.with_live_match(|_| ()).is_none());
+        assert_eq!(app.changes_announced(), announced + 1);
+    }
+
+    /// Given a day already begun, when an agent starts today's fixture in any mode,
+    /// then the selected match opens in that mode.
+    #[test]
+    fn an_agent_can_start_todays_match_in_every_mode_after_the_day_begins() {
+        use ofm_core::live_match_manager::MatchMode;
+
+        for (mode, expected) in [
+            ("live", MatchMode::Live),
+            ("spectator", MatchMode::Spectator),
+            ("instant", MatchMode::Instant),
+        ] {
+            let mut game = game_before_a_match(Some("team1"));
+            ofm_core::turn::begin_day(&mut game);
+            let app = McpTestApp::with_game(game);
+            let started = match_start(Arc::clone(&app.ctx), 0, mode.into(), None, None, None)
+                .expect("today's fixture starts");
+            assert_eq!(started.mode, mode);
+            let session = app.ctx.state_manager.take_live_match().expect("open match");
+            assert_eq!(session.fixture_id, "fix1");
+            assert_eq!(session.mode, expected);
+        }
     }
 
     /// The match as the user sees it at the start of its shootout, before the first kick.

@@ -142,7 +142,7 @@ pub(super) fn club_staff_attributes(role: &StaffRole, rng: &mut impl Rng) -> Sta
 #[cfg(test)]
 mod tests {
     use super::super::definitions::default_names_definition;
-    use super::super::generation::generate_random_staff_from_def;
+    use super::super::generation::staff::generate_random_staff_from_def;
     use super::*;
     use crate::player_tier::PlayerTier;
     use crate::seed::normal_cdf;

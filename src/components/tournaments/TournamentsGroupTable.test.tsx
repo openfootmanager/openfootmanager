@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import TournamentsGroupTable from "./TournamentsGroupTable";
 import type { TournamentsTeamLookup } from "./teamLookup";
 import type { LeagueData, StandingData } from "../../store/gameStore";
+import { tableOrderCases } from "../../test-utils/tableOrder";
 
 vi.mock("react-i18next", async () => {
   const { useRef } = await import("react");
@@ -60,12 +61,11 @@ function renderGroup(props: Partial<React.ComponentProps<typeof TournamentsGroup
 }
 
 describe("TournamentsGroupTable", () => {
-  // The table shows its columns by position alone — there is no room for a
-  // visible header row — so the names have to exist for assistive tech.
+  /** Given hidden headers, when a screen reader reads the first column, then it announces a group place. */
   it("names its columns for a screen reader", () => {
     renderGroup();
 
-    for (const name of ["common.position", "common.team", "common.played", "common.pts"]) {
+    for (const name of ["endOfSeason.position", "common.team", "common.played", "common.pts"]) {
       expect(screen.getByRole("columnheader", { name })).toBeInTheDocument();
     }
   });
@@ -76,6 +76,16 @@ describe("TournamentsGroupTable", () => {
     const names = screen.getAllByRole("button").map((button) => button.textContent);
 
     expect(names).toEqual(["Name of first", "Name of second", "Name of third"]);
+  });
+
+  /** Given a tournament group, when it renders, then the group uses the league tiebreaks. */
+  it.each(tableOrderCases())("uses $rule in a group", ({ standings, order }) => {
+    const teams = teamLookup({
+      resolveTeamName: (id) => (id === "team-1" ? "Alpha FC" : "Beta FC"),
+    });
+    renderGroup({ group: group({ standings }), teams });
+
+    expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(order);
   });
 
   it("picks out the managed club's row", () => {

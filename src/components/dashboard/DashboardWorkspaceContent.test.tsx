@@ -8,7 +8,7 @@ import {
 } from "./dashboardProfileNavigation";
 import { createDashboardTabContentModel, tabFillsWorkspace } from "./dashboardTabContentModel";
 import DashboardWorkspaceContent from "./DashboardWorkspaceContent";
-import { createPlayer, createSeasonContext } from "../../test-utils/factories";
+import { createPlayer, createSeasonContext, defaultTeamTraining } from "../../test-utils/factories";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -18,11 +18,13 @@ vi.mock("react-i18next", () => ({
 
 vi.mock("../playerProfile/PlayerProfile", () => ({
   default: ({
+    isOwnClub,
     onClose,
     onSelectTeam,
     startWithRenewalModal,
     startWithTerminationModal,
   }: {
+    isOwnClub: boolean;
     onClose: () => void;
     onSelectTeam: (teamId: string) => void;
     startWithRenewalModal?: boolean;
@@ -30,6 +32,7 @@ vi.mock("../playerProfile/PlayerProfile", () => ({
   }) => (
     <div>
       <span>Player Profile Mock</span>
+      <span>{isOwnClub ? "own-club" : "not-own-club"}</span>
       <span>{startWithRenewalModal ? "renewal-open" : "renewal-closed"}</span>
       <span>{startWithTerminationModal ? "termination-open" : "termination-closed"}</span>
       <button type="button" onClick={onClose}>
@@ -126,9 +129,7 @@ function createGameState(): GameStateData {
         season_expenses: 0,
         formation: "4-4-2",
         play_style: "Balanced",
-        training_focus: "General",
-        training_intensity: "Balanced",
-        training_schedule: "Balanced",
+        ...defaultTeamTraining,
         founded_year: 1900,
         colors: { primary: "#000000", secondary: "#ffffff" },
         starting_xi_ids: [],
@@ -152,9 +153,7 @@ function createGameState(): GameStateData {
         season_expenses: 0,
         formation: "4-3-3",
         play_style: "Balanced",
-        training_focus: "General",
-        training_intensity: "Balanced",
-        training_schedule: "Balanced",
+        ...defaultTeamTraining,
         founded_year: 1901,
         colors: { primary: "#111111", secondary: "#eeeeee" },
         starting_xi_ids: [],
@@ -414,6 +413,25 @@ describe("DashboardWorkspaceContent", () => {
     renderWorkspace(gameState, profileNavigation, archived);
 
     expect(screen.getByText("Player Profile Mock")).toBeInTheDocument();
+  });
+
+  /**
+   * Given a player without a club
+   * When a manager who is out of work too opens his profile
+   * Then he is not taken for one of the manager's own players
+   */
+  it("does not take a free agent for an unemployed manager's own player", () => {
+    const gameState = createGameState();
+    gameState.manager.team_id = null;
+    const freeAgent = createPlayer({ id: "free-agent", team_id: null });
+    const profileNavigation = selectDashboardPlayer(
+      createDashboardProfileNavigationState("Players"),
+      "free-agent",
+    );
+
+    renderWorkspace(gameState, profileNavigation, freeAgent);
+
+    expect(screen.getByText("not-own-club")).toBeInTheDocument();
   });
 
   /**

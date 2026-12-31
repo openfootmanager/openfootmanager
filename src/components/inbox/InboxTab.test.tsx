@@ -1203,6 +1203,33 @@ describe("InboxTab", (): void => {
     });
   });
 
+  /** Given an open match, when accepting a job fails, then the inbox explains why and allows retry. */
+  it("shows the translated match refusal and keeps the job offer open", async () => {
+    await i18nReady;
+    const message = createMessage({
+      id: "job_offer_team2_2025-01-01",
+      category: "JobOffer",
+      read: true,
+      actions: [jobOfferAcceptDeclineAction("team2")],
+      context: { team_id: "team2", player_id: null, fixture_id: null, match_result: null },
+    });
+    const onGameUpdate = vi.fn();
+    await renderInboxTab({
+      gameState: gameStateWithCurrentClub([message], null),
+      initialMessageId: message.id,
+      onGameUpdate,
+    });
+    const key = "be.error.liveMatch.inProgress";
+    mockedInvoke.mockRejectedValueOnce(key);
+
+    fireEvent.click(screen.getByRole("button", { name: /Accept the position/ }));
+
+    expect(i18n.t(key)).not.toBe(key);
+    expect(await screen.findByRole("alert")).toHaveTextContent(i18n.t(key));
+    expect(screen.getByRole("button", { name: /Accept the position/ })).toBeEnabled();
+    expect(onGameUpdate).not.toHaveBeenCalled();
+  });
+
   it("formats delegated renewal money values only once in dot-separated locales", async (): Promise<void> => {
     const previousLanguage = i18n.language;
     const previousSettings = useSettingsStore.getState().settings;

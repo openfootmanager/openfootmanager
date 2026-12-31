@@ -7,6 +7,10 @@ import { createPlayer } from "../../../test-utils/factories";
 import type { PlayerRecentMatchEntry } from "../PlayerProfile.helpers";
 import PlayerProfileOverview, { type PlayerProfileOverviewProps } from "./PlayerProfileOverview";
 
+vi.mock("../../../hooks/useMoraleBands", () => ({
+  useMoraleBands: () => ({ 75: { label_key: "tactics.moraleLevels.good", tone: "good" } }),
+}));
+
 vi.mock("../../../hooks/useRatingTiers", async () => {
   const { cannedRatingTiersModule } = await import("../../../test-utils/ratingTiers");
   return cannedRatingTiersModule();
@@ -149,6 +153,9 @@ describe("PlayerProfileOverview", () => {
 
     expect(now.getByText("92")).toBeInTheDocument();
     expect(now.getByText("75%")).toBeInTheDocument();
+    expect(now.getByText("Good").closest('[class~="@container/morale"]')).toBeInTheDocument();
+    expect(now.getByText("Good")).toBeInTheDocument();
+    expect(now.getByTitle("75% · Good")).toHaveAccessibleName("75% · Good");
     const form = now.getByRole("list", { name: "Recent form" });
     expect(
       within(form)
@@ -168,6 +175,7 @@ describe("PlayerProfileOverview", () => {
 
     expect(now.queryByText("92")).toBeNull();
     expect(now.queryByText("75%")).toBeNull();
+    expect(now.queryByTitle(/% ·/)).toBeNull();
     expect(now.getAllByText("–").length).toBeGreaterThanOrEqual(2);
     expect(now.queryByRole("combobox")).toBeNull();
   });

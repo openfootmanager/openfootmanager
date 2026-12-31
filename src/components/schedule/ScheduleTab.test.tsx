@@ -1,12 +1,13 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { assert, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 
-import type { FixtureData, GameStateData, TeamData } from "../../store/gameStore";
+import type { FixtureData, GameStateData } from "../../store/gameStore";
 import type { MatchdayGroup, ScheduleSlice } from "../../services/scheduleService";
 import { formatMatchDate } from "../../lib/dateFormatting";
 import ScheduleTab from "./ScheduleTab";
-import { createSeasonContext } from "../../test-utils/factories";
+import { createSeasonContext, createTeam as makeTeam } from "../../test-utils/factories";
+import { tableOrderCases } from "../../test-utils/tableOrder";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -65,36 +66,6 @@ vi.mock("react-i18next", () => ({
 const mockedInvoke = vi.mocked(invoke);
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
-
-function makeTeam(overrides: Partial<TeamData> = {}): TeamData {
-  return {
-    id: "team-1",
-    name: "Alpha FC",
-    short_name: "ALP",
-    country: "GB",
-    city: "London",
-    stadium_name: "Alpha Ground",
-    stadium_capacity: 30000,
-    finance: 500000,
-    manager_id: "manager-1",
-    reputation: 50,
-    wage_budget: 50000,
-    transfer_budget: 250000,
-    season_income: 0,
-    season_expenses: 0,
-    formation: "4-4-2",
-    play_style: "Balanced",
-    training_focus: "General",
-    training_intensity: "Balanced",
-    training_schedule: "Balanced",
-    founded_year: 1900,
-    colors: { primary: "#000000", secondary: "#ffffff" },
-    starting_xi_ids: [],
-    form: [],
-    history: [],
-    ...overrides,
-  };
-}
 
 function makeFixture(overrides: Partial<FixtureData> = {}): FixtureData {
   return {
@@ -418,7 +389,32 @@ describe("ScheduleTab", () => {
     expect(onSelectTeam).toHaveBeenCalledWith("team-2");
   });
 
-  it("marks promotion and relegation zones in standings", async () => {
+  /** Given the schedule, when standings open, then the first column announces a league place. */
+  it("names the schedule rank column with the table position label", async () => {
+    render(<ScheduleTab gameState={makeGameState(true)} onSelectTeam={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Standings" }));
+
+    expect(
+      await screen.findByRole("columnheader", { name: "endOfSeason.position" }),
+    ).toBeInTheDocument();
+  });
+
+  /** Given the active competition, when standings open, then the rows follow league order. */
+  it.each(tableOrderCases())("uses $rule in the schedule", async ({ standings, order }) => {
+    const game = makeGameState(true);
+    const league = game.competitions?.[0];
+    assert(league);
+    league.standings = standings;
+    render(<ScheduleTab gameState={game} onSelectTeam={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Standings" }));
+
+    const clubs = await screen.findAllByRole("cell", { name: /^(Alpha|Beta) FC$/ });
+    expect(clubs.map((cell) => cell.textContent)).toEqual(order);
+  });
+
+  /** Given a mid-table berth, when standings open, then only the supplied places are marked. */
+  it("draws the supplied places in the schedule table", async () => {
     const state = makeGameState(true);
     const standing = (teamId: string, points: number) => ({
       team_id: teamId,
@@ -434,6 +430,7 @@ describe("ScheduleTab", () => {
       {
         id: "eng-1",
         name: "First Division",
+        zones: { promotion: [2], relegation: [3, 4] },
         season: 1,
         country_id: "ENG",
         priority: 0,
@@ -462,12 +459,31 @@ describe("ScheduleTab", () => {
     render(<ScheduleTab gameState={state} onSelectTeam={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: /Standings/i }));
 
-    await waitFor(() => {
-      expect(screen.getByTestId("standings-relegation-team-4")).toBeInTheDocument();
-    });
-    expect(screen.queryByTestId("standings-relegation-team-3")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("standings-promotion-team-1")).not.toBeInTheDocument();
+    expect(await screen.findByRole("cell", { name: "4 Relegation" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "3 Relegation" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "2 Promotion" })).toBeInTheDocument();
+    expect(screen.queryByRole("cell", { name: /^1 / })).not.toBeInTheDocument();
     expect(screen.getByText("Relegation")).toBeInTheDocument();
+  });
+
+  /** Given a completed fixture, when the calendar shows it, then the club stays at full opacity. */
+  it("sets past results apart without fading the club name", async () => {
+    const past = makeGroup({ key: "past", date: "2026-08-01" });
+    past.fixtures = past.fixtures.map((fixture) => ({
+      ...fixture,
+      id: "completed",
+      date: past.date,
+      status: "Completed",
+      result: { home_goals: 1, away_goals: 0 },
+    }));
+    mockedInvoke.mockResolvedValue(makeSlice({ past_groups: [past] }));
+    render(<ScheduleTab gameState={makeGameState(true)} onSelectTeam={vi.fn()} />);
+
+    const result = await screen.findByTestId("schedule-fixture-completed");
+    const club = within(result).getByText("Alpha FC");
+    expect(club.closest('[class*="opacity-"]')).toBeNull();
+    expect(club.closest(".bg-sunken")).not.toBeNull();
+    expect(screen.getByTestId("schedule-fixture-fix-1").closest(".bg-sunken")).toBeNull();
   });
 
   it("calendar shows past groups with load-more when there are many", async () => {
@@ -552,6 +568,44 @@ describe("ScheduleTab", () => {
         query: { competition_id: "bra-1" },
       });
     });
+  });
+
+  /**
+   * Given a career that follows only a Brazilian league, and a club in the English one
+   * When the schedule opens
+   * Then it opens on the club's own league, and offers the followed one beside it.
+   */
+  it("opens on the club's league though the career does not follow it", async () => {
+    const state = makeGameState(true);
+    state.competitions = [
+      {
+        id: "bra-1",
+        name: "Brazil First Division",
+        season: 1,
+        participant_ids: ["team-3", "team-4"],
+        fixtures: [],
+        standings: [],
+      },
+      {
+        id: "eng-1",
+        name: "England First Division",
+        season: 1,
+        participant_ids: ["team-1", "team-2"],
+        fixtures: [],
+        standings: [],
+      },
+    ];
+    state.active_competition_ids = ["bra-1"];
+
+    render(<ScheduleTab gameState={state} onSelectTeam={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(mockedInvoke).toHaveBeenCalledWith("get_schedule", {
+        query: { competition_id: "eng-1" },
+      });
+    });
+    fireEvent.click(screen.getByRole("combobox", { name: "Competition" }));
+    expect(screen.getByRole("option", { name: "Brazil First Division" })).toBeInTheDocument();
   });
 
   /**

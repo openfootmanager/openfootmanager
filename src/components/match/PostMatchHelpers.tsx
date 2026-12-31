@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import type { MatchSnapshot, MatchEvent } from "./types";
 import { getPlayerName } from "./helpers";
+import { homeShare } from "./statShare";
 import { Badge } from "../ui";
 import { Circle, Star } from "lucide-react";
 import { translatePositionAbbreviation } from "../squad/SquadTab.helpers";
@@ -20,23 +21,24 @@ export function QuickStat({
   away: number | string;
   homePct?: number;
 }) {
-  const hv = typeof home === "number" ? home : 0;
-  const av = typeof away === "number" ? away : 0;
-  const total = hv + av || 1;
-  const pct = homePct ?? (hv / total) * 100;
+  const pct = homeShare(home, away, homePct);
 
   return (
     <div className="mb-2 last:mb-0">
       <div className="flex justify-between text-xs mb-0.5">
-        <span className="font-heading font-bold text-primary-400 tabular-nums">{home}</span>
+        <span className="font-heading font-bold text-match-home tabular-nums">{home}</span>
         <span className="text-gray-600 dark:text-gray-500 font-heading uppercase tracking-wider text-[10px]">
           {label}
         </span>
-        <span className="font-heading font-bold text-indigo-400 tabular-nums">{away}</span>
+        <span className="font-heading font-bold text-match-away tabular-nums">{away}</span>
       </div>
       <div className="flex h-1 bg-gray-300 dark:bg-navy-700 rounded-full overflow-hidden transition-colors duration-300">
-        <div className="h-full bg-primary-500" style={{ width: `${pct}%` }} />
-        <div className="h-full bg-indigo-500" style={{ width: `${100 - pct}%` }} />
+        {pct === null ? null : (
+          <>
+            <div className="h-full bg-primary-500" style={{ width: `${pct}%` }} />
+            <div className="h-full bg-indigo-500" style={{ width: `${100 - pct}%` }} />
+          </>
+        )}
       </div>
     </div>
   );
@@ -61,7 +63,7 @@ export function renderScorers(
     <div className="mb-3 last:mb-0">
       <p
         className={`text-[10px] font-heading uppercase tracking-widest mb-1 ${
-          side === "Home" ? "text-primary-400" : "text-indigo-400"
+          side === "Home" ? "text-match-home" : "text-match-away"
         }`}
       >
         {team.name}
@@ -93,7 +95,7 @@ export function renderScorers(
 function ratingColour(rating: number | null): string {
   if (rating === null) return "text-gray-400 dark:text-gray-500";
   if (rating >= 8) return "text-accent-700 dark:text-accent-400";
-  if (rating >= 7) return "text-green-700 dark:text-green-400";
+  if (rating >= 7) return "text-tone-good";
   if (rating >= 6) return "text-gray-600 dark:text-gray-300";
   if (rating >= 5) return "text-yellow-700 dark:text-yellow-400";
   return "text-red-700 dark:text-red-400";

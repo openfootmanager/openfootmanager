@@ -53,5 +53,15 @@ pub fn unplayed_clashes(game: &Game) -> Vec<String> {
 /// every player's potential as 0, and a game reloaded from that would develop every player wrongly.
 pub fn reloaded(game: &Game) -> Game {
     let saved = ofm_core::wire::truthful_value(game).expect("a game serialises");
-    serde_json::from_value(saved).expect("a saved game loads")
+    let mut loaded: Game = serde_json::from_value(saved).expect("a saved game loads");
+    // SQL keeps both outside the wire payload. Restoring only the date
+    // would lose purchases made later on rollover day.
+    loaded.cash_journal = game.cash_journal.clone();
+    loaded.last_season_rollover_journal_len = game.last_season_rollover_journal_len;
+    // The save keeps stints, including an outstanding retirement review, outside player JSON.
+    for (player, original) in loaded.players.iter_mut().zip(&game.players) {
+        assert_eq!(player.id, original.id);
+        player.season_stints.clone_from(&original.season_stints);
+    }
+    loaded
 }

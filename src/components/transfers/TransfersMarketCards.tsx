@@ -70,7 +70,10 @@ function TransferPlayerCard({ state, player }: TransferPlayerCardProps) {
             ) : null
           }
           facts={[
-            { label: t("common.value"), value: formatMarketValue(player.market_value, player.market_value_to) },
+            {
+              label: t("common.value"),
+              value: formatMarketValue(player.market_value, player.market_value_to),
+            },
             {
               label: t("common.wage"),
               value: visibleWageText(

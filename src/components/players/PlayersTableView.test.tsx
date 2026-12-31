@@ -80,9 +80,7 @@ describe("PlayersTableView", () => {
       },
     ]);
 
-    expect(
-      screen.getByText(`${formatVal(2_000_000)}–${formatVal(3_000_000)}`),
-    ).toBeInTheDocument();
+    expect(screen.getByText(`${formatVal(2_000_000)}–${formatVal(3_000_000)}`)).toBeInTheDocument();
   });
 
   /**
@@ -173,7 +171,7 @@ describe("PlayersTableView", () => {
         contextItemsFor={() => []}
         onSelectPlayer={vi.fn()}
         onSelectTeam={vi.fn()}
-        total={items.length}
+        total={0}
         fetchError={null}
         page={1}
         pageSize={30}
@@ -192,7 +190,7 @@ describe("PlayersTableView", () => {
         contextItemsFor={() => []}
         onSelectPlayer={vi.fn()}
         onSelectTeam={vi.fn()}
-        total={items.length}
+        total={0}
         fetchError="offline"
         page={1}
         pageSize={30}

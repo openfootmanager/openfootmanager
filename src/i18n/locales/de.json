@@ -11,6 +11,8 @@
     "noSaves": "Keine gespeicherten Spiele gefunden.",
     "loadingSaves": "Lade Spielstände...",
     "deleteConfirm": "<strong>{{name}}</strong> löschen?",
+    "deleteKeptToo": "Auch die vor einer Aktualisierung aufbewahrten Kopien davon werden gelöscht ({{size}}).",
+    "deleteKeptTooUnknown": "Falls es vor einer Aktualisierung aufbewahrte Kopien davon gibt, werden auch sie gelöscht.",
     "delete": "Löschen",
     "cancel": "Abbrechen",
     "manager": "Trainer: {{name}}",
@@ -19,6 +21,8 @@
     "importedDescription": "Importierte Weltdatenbank",
     "importedPackageDescription": "Importiertes Welt-Paket",
     "loadGameFailed": "Speicherstand konnte nicht geladen werden: {{error}}",
+    "loadSavesFailed": "Deine Speicherstände konnten nicht aufgelistet werden: {{error}}",
+    "unreadSaves": "Diese Speicherdateien konnten gerade nicht gelesen werden, daher fehlen sie in dieser Liste. Nichts wurde verändert. Schließe andere Programme, die sie verwenden, oder gib Speicherplatz frei und öffne diese Liste dann erneut. Dateien: {{files}}",
     "invalidWorldDb": "Ungültige Welt-Datenbankdatei: {{error}}",
     "failedStartGame": "Spiel konnte nicht gestartet werden: {{error}}",
     "openDiscord": "Discord-Community öffnen",
@@ -160,7 +164,13 @@
       "financeCrisis": "Finanzen kritisch — Kontostand {{balance}}, Reichweite {{weeks}} Woche(n)",
       "financeRunway": "Liquidität reicht nur noch für {{count}} Woche(n)",
       "wagePressure": "Lohnkosten bei {{percent}}% des Budgets",
-      "lineupUnavailable": "Aufstellung konnte nicht geprüft werden — versuche es gleich noch einmal"
+      "lineupUnavailable": "Aufstellung konnte nicht geprüft werden — versuche es gleich noch einmal",
+      "boardWarningResults": "Der Vorstand hat dich verwarnt. Sorge bereiten ihm jetzt deine Ergebnisse",
+      "boardFinalWarningResults": "Letzte Warnung des Vorstands. Sorge bereiten ihm jetzt deine Ergebnisse",
+      "boardWarningFinances": "Der Vorstand hat dich verwarnt. Sorge bereiten ihm jetzt die Vereinsfinanzen",
+      "boardFinalWarningFinances": "Letzte Warnung des Vorstands. Sorge bereiten ihm jetzt die Vereinsfinanzen",
+      "boardWarningBoth": "Der Vorstand hat dich verwarnt. Sorge bereiten ihm jetzt deine Ergebnisse und die Vereinsfinanzen",
+      "boardFinalWarningBoth": "Letzte Warnung des Vorstands. Sorge bereiten ihm jetzt deine Ergebnisse und die Vereinsfinanzen"
     },
     "unemployedBanner": "Sie sind derzeit ohne Verein. Jobangebote könnten in Ihrem Posteingang eintreffen.",
     "digestAdvancing": "Vorrücken...",
@@ -248,9 +258,6 @@
     "viewAll": "Alle anzeigen",
     "noMessages": "Keine aktuellen Nachrichten.",
     "unreadMessages": "{{count}} ungelesene Nachricht(en)",
-    "playerMomentum": "Spielerdynamik",
-    "inForm": "In Form",
-    "lowMorale": "Niedrige Moral",
     "winningStreak": "Siegesserie!",
     "losingStreak": "Niederlagenserie",
     "unbeatenRun": "Ungeschlagen",
@@ -268,7 +275,48 @@
     "noLeagueDigest": "Noch kein Liga-Überblick verfügbar.",
     "objectivesMet": "{{done}}/{{total}} Ziele erreicht — Zufriedenheit des Vorstands: {{pct}}%",
     "unavailablePlayers": "Nicht verfügbare Spieler",
-    "daysUnavailable": "Noch {{count}} Tag(e)"
+    "daysUnavailable": "Noch {{count}} Tag(e)",
+    "board": {
+      "targetPlace": "Ziel: {{place}} Platz oder besser, oder {{points}} Punkte",
+      "targetPoints": "Ziel: {{points}} Punkte",
+      "targetSinceTakeover": "Ziel: {{points}} Punkte aus den {{games}} Spielen, die bei deiner Übernahme noch übrig waren",
+      "targetUnavailable": "Das aktuelle Ziel kann gerade nicht angezeigt werden.",
+      "progress": "Aktuell {{place}} Platz von {{clubs}} · {{points}} Pkt. aus {{played}} Spielen · noch {{remaining}} zu spielen",
+      "progressNoPlace": "{{points}} Pkt. aus {{played}} Spielen · noch {{remaining}} zu spielen",
+      "notStarted": "Das erste Spiel, für das dieses Ziel gilt, steht noch aus.",
+      "nothingJudged": "Noch kein Spiel bewertet.",
+      "onCourse": "Auf Kurs",
+      "offCourse": "Nicht auf Kurs",
+      "pace": "{{earned}} Pkt. aus {{judged}} bewerteten Spielen. Auf Kurs ab {{line}} Pkt.; der Vorstand erwartete {{expected}}.",
+      "why": "Warum der Vorstand das erwartet",
+      "whyRank": "Kader laut Vereins-OVR auf Rang {{rank}} von {{clubs}}: {{points}} Pkt. wert",
+      "whyLastSeason": "Form der letzten Saison: {{points}} Pkt.",
+      "whyFactor": "{{factor}}: {{points}} Pkt.",
+      "factor": {
+        "recent_finishes": "Letzte Platzierungen",
+        "honours": "Titel",
+        "resources": "Mittel",
+        "staff": "Trainerstab",
+        "reputation": "Ansehen des Vereins"
+      },
+      "blames": {
+        "results": "Der Vorstand macht deine Ergebnisse verantwortlich.",
+        "finances": "Der Vorstand macht die Finanzen des Vereins verantwortlich.",
+        "both": "Der Vorstand macht deine Ergebnisse und die Finanzen des Vereins verantwortlich."
+      },
+      "wageBudgetKept": "Gehaltsbudget eingehalten",
+      "wageBudgetOverspent": "Gehaltsbudget überschritten",
+      "whySeasonLimit": "Begrenzt auf das, was die Spiele hergeben: {{points}} Pkt.",
+      "whyMargin": "Spielraum, den der Vorstand lässt: {{points}} Pkt.",
+      "satisfaction": "Zufriedenheit des Vorstands: {{pct}}%",
+      "winsMilestone": "Erhofft, nicht bewertet: {{target}} Ligasiege",
+      "winsSoFar": "Bisher {{won}} von {{target}}",
+      "cards": {
+        "league": "Ligaziel",
+        "wages": "Gehaltsbudget",
+        "wins": "Ligasiege"
+      }
+    }
   },
   "season": {
     "preseasonStatus": "Status der Vorbereitung",
@@ -312,23 +360,23 @@
       "done": "abgeschlossen"
     },
     "back": "Zurück zur Welterstellung",
-    "simulation": "Simulation",
+    "simulation": "Was du verfolgst",
     "manageNone": "Trainieren",
     "scope": {
-      "title": "Was die Welt simuliert",
-      "subtitle": "Wähle, welche Regionen und Wettbewerbe das Spiel vollständig simuliert. Je mehr es sind, desto länger dauert jeder Tag.",
+      "title": "Was du verfolgst",
+      "subtitle": "Wähle, welche Regionen und Wettbewerbe du verfolgst. Alle Spiele der Welt werden so oder so ausgetragen; du siehst Spielpläne, Tabellen und Nachrichten derer, die du verfolgst.",
       "sectionStart": "1 · Wo du startest",
-      "sectionRegions": "2 · Simulierte Regionen",
+      "sectionRegions": "2 · Verfolgte Regionen",
       "sectionCompetitions": "3 · Wettbewerbe",
       "regionMeta": "{{countries}} · {{clubs}} Vereine",
-      "simulate": "{{name}} simulieren",
+      "simulate": "{{name}} verfolgen",
       "needs": "Benötigt {{regions}}",
       "add": "{{regions}} hinzufügen",
       "groupCount": "{{on}} von {{total}}",
-      "groupSimulated": "{{on}} von {{total}} simuliert",
+      "groupSimulated": "{{on}} von {{total}} verfolgt",
       "needOne": "Schalte mindestens einen Wettbewerb ein.",
-      "summary": "{{regions}} Regionen · {{competitions}} Wettbewerbe simuliert",
-      "clubs": "{{clubs}} Vereine in den simulierten Regionen",
+      "summary": "Regionen: {{regions}} · Verfolgte Wettbewerbe: {{competitions}}",
+      "clubs": "{{clubs}} Vereine in den verfolgten Regionen",
       "apply": "Übernehmen"
     },
     "rail": {
@@ -386,7 +434,6 @@
     "competitions": "Wettbewerbe",
     "keyPlayers": "Schlüsselspieler",
     "activeCompetitions": "Aktive Wettbewerbe",
-    "clubCompetitionsAlwaysSimulated": "Die Wettbewerbe deines Vereins werden immer simuliert, selbst wenn du andere Regionen oder Turniere deaktivierst.",
     "selectClubPrompt": "Wähle einen Verein aus, um Kader und Wettbewerbe zu sehen.",
     "playersCount": "{{count}} Spieler",
     "regionLabels": {
@@ -504,6 +551,7 @@
     "unemployed": "Du bist derzeit ohne Verein.",
     "freeAgent": "Vereinslos",
     "unknown": "Unbekannt",
+    "unknownClub": "Unbekannt",
     "present": "Aktuell",
     "season": "Saison {{n}}",
     "matchday": "Spieltag {{n}}",
@@ -689,7 +737,9 @@
     "lastPage": "Letzte Seite",
     "sortBy": "Sortieren nach",
     "sortAscending": "Aufsteigend",
-    "lineupLoading": "Der Kader wird noch geladen, daher sind Aufstellungsänderungen noch nicht möglich."
+    "lineupLoading": "Der Kader wird noch geladen, daher sind Aufstellungsänderungen noch nicht möglich.",
+    "nationalityShort": "Nat.",
+    "ageShort": "Alter"
   },
   "teamSelection": {
     "title": "Wähle Deinen Verein",
@@ -980,7 +1030,6 @@
     "responsibilities": "Verantwortlichkeiten",
     "noSpecialRoles": "Keine Sonderrollen",
     "moraleLevels": {
-      "superb": "Hervorragend",
       "veryGood": "Sehr gut",
       "good": "Gut",
       "okay": "Okay",
@@ -1007,11 +1056,12 @@
     "todayIs": "Heute ist <strong>{{day}}</strong> — {{type}}.",
     "aTrainingDay": "ein Trainingstag",
     "aRestDay": "ein Ruhetag",
-    "currentlyTraining": "Aktuelles Training: <strong>{{attrs}}</strong> mit <strong>{{intensity}}</strong> Intensität.",
+    "currentlyTraining": "Mannschaftsplan: <strong>{{attrs}}</strong> mit der Intensität <strong>{{intensity}}</strong>.",
     "goalkeepersLabel": "Torhüter",
-    "recoveryNote": "Die Spieler konzentrieren sich an allen Tagen auf Ruhe und Erholung.",
+    "recoveryNote": "Erholungseinheiten verbessern die Kondition, ohne die Spieler zu belasten.",
     "effectiveFocus": "Fokus",
-    "trainingAppliedNote": "Training wird an geplanten Tagen angewendet, wenn du die Zeit vorrückst. Ruhetage bieten volle Erholung.",
+    "reserveSessions": "Bei Mittel oder Hoch können Spieler außerhalb der voraussichtlichen Startelf mit über 85 % Kondition auf Hoch trainieren, auch am Tag vor einem Spiel. Sie entwickeln sich schneller, ermüden aber stärker. Bei Niedrig trainieren alle locker.",
+    "trainingAppliedNote": "Wenn du die Zeit vorstellst, gilt außer an Spieltagen der Trainingsplan. Ruhetage helfen den Spielern, sich zu erholen.",
     "criticalCondition": "{{count}} Spieler in kritischem Zustand (<25%)",
     "exhaustedPlayers": "{{count}} Spieler erschöpft (<40%)",
     "staffAlert": "Staff-Alarm",
@@ -1053,7 +1103,7 @@
       },
       "Recovery": {
         "label": "Erholung",
-        "desc": "Ruhetag — maximale Erholung"
+        "desc": "Kondition zurückgewinnen, ohne Attribute zu steigern"
       }
     },
     "intensities": {
@@ -1365,6 +1415,7 @@
   "hallOfFameWorld": {
     "title": "Ruhmeshalle",
     "subtitle": "Zurückgetretene Legenden und frühere Meister",
+    "ranking": "Rangliste",
     "legends": "Zurückgetretene Legenden",
     "pastChampions": "Frühere Meister",
     "worldCupChampions": "Weltmeister",
@@ -1612,11 +1663,16 @@
     "filterAgeMax": "Höchstalter",
     "filterOvrMin": "Min. Stärke",
     "filterOvrMax": "Max. Stärke",
+    "filterValueMin": "Min. Wert",
+    "filterValueMax": "Max. Wert",
+    "hiddenByGame": "Ausgeblendet, weil eine gefilterte Angabe vom Spiel festgelegt wird: {{count}}",
+    "decidedByGame": "Wird vom Spiel festgelegt",
     "allTeams": "Alle Teams",
     "nPlayersFound": "{{count}} Spieler gefunden",
     "noMatch": "Keine Spieler entsprechen deinen Filtern.",
     "showingFirst": "Zeige die ersten {{shown}} von {{total}} Spielern. Verfeinere deine Suche.",
-    "showingRange": "{{from}}–{{to}} von {{total}}"
+    "showingRange": "{{from}}–{{to}} von {{total}}",
+    "filters": "Filter"
   },
   "teams": {
     "searchPlaceholder": "Vereine suchen…",
@@ -2048,6 +2104,8 @@
     "teamStyle": "Spielstil"
   },
   "simLab": {
+    "batchSeed": "Startwert der Simulationsreihe",
+    "invalidSeed": "Gib eine ganze Zahl von 0 bis 18446744073709551615 ein oder lass das Feld leer.",
     "simulatingGames": "Spiele werden simuliert: {{games}}"
   },
   "settings": {
@@ -2104,9 +2162,18 @@
     "export": "Exportieren",
     "exportedTo": "Exportiert nach: {{path}}",
     "clearSaves": "Alle Speicherstände löschen",
-    "clearSavesDesc": "Alle gespeicherten Spiele dauerhaft löschen",
+    "clearSavesDesc": "Alle gespeicherten Spiele dauerhaft löschen, samt den vor einer Aktualisierung aufbewahrten Kopien",
+    "clearSavesDuringCareerDesc": "Alle Spielstände samt ihren vor einer Aktualisierung aufbewahrten Kopien dauerhaft löschen, außer der geöffneten Karriere",
     "clear": "Löschen",
     "savesCleared": "Speicherstände gelöscht!",
+    "clearFailedNames": "Das Löschen von {{names}} ist fehlgeschlagen.",
+    "clearedListOutdated": "Die Spielstände wurden gelöscht. Unter „{{loadGame}}“ können sie noch erscheinen, bis du erneut alle Spielstände löschst.",
+    "deletedStillListed": "Gelöschte Spielstände können unter „{{loadGame}}“ erscheinen, bis du erneut alle Spielstände löschst.",
+    "unreadFilesLeft": {
+      "one": "{{files}} Speicherdatei konnte gerade nicht gelesen werden und liegt noch im Speicherordner. Öffne „{{loadGame}}“ für einen neuen Versuch.",
+      "few": "{{files}} Speicherdateien konnten gerade nicht gelesen werden und liegen noch im Speicherordner. Öffne „{{loadGame}}“ für einen neuen Versuch.",
+      "other": "{{files}} Speicherdateien konnten gerade nicht gelesen werden und liegen noch im Speicherordner. Öffne „{{loadGame}}“ für einen neuen Versuch."
+    },
     "about": "Über",
     "matchModes": {
       "live": "Aufs Spielfeld",
@@ -2979,11 +3046,18 @@
       "seasonNotComplete": "Die Saison ist noch nicht abgeschlossen",
       "managedTeamNotFound": "Betreutes Team nicht gefunden",
       "unknownFacilityType": "Unbekannter Einrichtungstyp",
+      "unknownTrainingFocus": "Unbekannter Trainingsfokus",
+      "unknownTrainingIntensity": "Unbekannte Trainingsintensität",
+      "unknownTrainingSchedule": "Unbekannter Trainingsplan",
+      "unknownMatchMode": "Unbekannter Spielmodus",
+      "unknownTacticsValue": "Unbekannte Taktikeinstellung",
+      "competitionNotFound": "Wettbewerb nicht gefunden",
       "liveMatch": {
-        "inProgress": "Ein Spiel läuft. Beende es, bevor du speicherst, die Zeit vorspulst oder ein weiteres Spiel startest.",
+        "inProgress": "Beende zuerst die laufende Partie.",
         "noLeague": "Für dieses Spiel sind keine Ligadaten verfügbar.",
         "fixtureNotFound": "Das ausgewählte Spiel konnte nicht gefunden werden.",
         "fixtureNotScheduled": "Diese Partie ist nicht mehr angesetzt und kann nicht gespielt werden.",
+        "fixtureNotToday": "Dieses Spiel ist nicht für heute angesetzt.",
         "emptySquad": "Eine der Mannschaften hat keine verfügbaren Spieler, daher kann das Spiel nicht stattfinden.",
         "maxSubstitutionsReached": "Maximale Anzahl an Auswechslungen erreicht",
         "preMatchSwapTooLate": "Vorab-Wechsel sind nur vor dem Anstoß erlaubt",
@@ -2991,16 +3065,20 @@
         "noSubstitutionsForShootout": "Nach dem Ende der Verlängerung sind keine Wechsel mehr möglich: Das Elfmeterschießen bestreiten die Spieler, die beim Schlusspfiff auf dem Platz standen.",
         "shootoutOrderNotNow": "Die Schützenreihenfolge kann nur nach der Verlängerung und vor dem ersten Schuss festgelegt werden.",
         "shootoutOrderNotYourSide": "Du kannst nur die Schützenreihenfolge deiner eigenen Mannschaft festlegen.",
+        "notYourMatch": "Dein Verein spielt heute in einer anderen Partie.",
         "notYourSide": "Du kannst nur deiner eigenen Mannschaft Anweisungen geben.",
         "shootoutOrderNotEligible": "Die Schützenreihenfolge muss jeden deiner spielberechtigten Spieler genau einmal enthalten.",
         "playerNotOnPitch": "Spieler ist nicht auf dem Platz",
         "playerAlreadySubstitutedOff": "Dieser Spieler wurde bereits ausgewechselt",
         "playerNotOnBench": "Spieler ist nicht auf der Bank",
         "playerNotInStartingXi": "Spieler ist nicht in der Startelf",
-        "pressConferenceAlreadyHeld": "Du hast heute bereits eine Pressekonferenz gegeben",
+        "pressConferenceAlreadyHeld": "Du hast zu diesem Spiel bereits eine Pressekonferenz gegeben",
+        "unknownPressAnswer": "Unbekannte Antwort auf der Pressekonferenz",
+        "pressQuestionAnsweredTwice": "Jede Frage der Pressekonferenz kann nur einmal beantwortet werden",
         "noCompletedMatch": "Für dein Team wurde kein abgeschlossenes Spiel gefunden"
       },
       "teamTalk": {
+        "unknownTone": "Unbekannter Tonfall für die Mannschaftsansprache",
         "notAtABreak": "Eine Ansprache ist nur zur Halbzeit oder nach dem Spiel möglich.",
         "alreadyGiven": "Du hast die Ansprache für diesen Zeitpunkt bereits gehalten."
       },
@@ -3082,6 +3160,7 @@
         "tooFewParticipants": "Mindestens zwei Teilnehmer sind erforderlich.",
         "unknownTeam": "Unbekanntes Team \"{{team}}\".",
         "duplicateTeam": "Team \"{{team}}\" ist mehrfach aufgeführt.",
+        "overlappingFeeders": "Der Verein „{{team}}“ spielt in „{{first}}“ und „{{second}}“. Ligen, aus denen Vereine in dieselbe Spielklasse wechseln, müssen genau dieselben Vereine umfassen oder dürfen keinen Verein gemeinsam haben.",
         "selectorMissingCountry": "Dieser Selektor benötigt ein Land.",
         "selectorCountTooSmall": "Dieser Selektor benötigt eine Anzahl von mindestens 2.",
         "selectorMissingRegion": "Dieser Selektor benötigt eine Region.",
@@ -3099,6 +3178,13 @@
         "corrupted": "Diese Speicherdatei ist beschädigt und kann nicht geladen werden.",
         "incompatibleVersion": "Dieser Spielstand stammt aus einer neueren Spielversion (Stand v{{saveVersion}}; diese Version unterstützt bis v{{supported}}). Aktualisiere das Spiel, um ihn zu laden.",
         "incompatibleLayout": "Die Daten dieses Spielstands passen nicht zu der Version, die er angibt, und er lässt sich nicht sicher laden. Die Datei wurde nicht verändert.",
+        "diskFull": "Es ist nicht genug Speicherplatz frei, um diesen Spielstand auf diese Spielversion zu aktualisieren. Der Spielstand wurde nicht verändert. Schaffe Platz und lade ihn erneut.",
+        "diskFullCopyKept": "Es ist nicht genug Speicherplatz frei, um diesen Spielstand auf diese Spielversion zu aktualisieren. Der Spielstand wurde nicht verändert, und eine Kopie davon wurde aufbewahrt. Schaffe Platz und lade ihn erneut.",
+        "upgradeFailedCopyKept": "Dieser Spielstand konnte nicht auf diese Spielversion aktualisiert werden. Der Spielstand wurde nicht verändert, und eine Kopie davon wurde aufbewahrt. Du kannst ihn in der Version weiterspielen, die ihn erstellt hat.",
+        "notLoadedAfterUpgrade": "Dieser Spielstand konnte bei der Aktualisierung auf diese Spielversion nicht geladen werden. Eine Kopie von vor der Aktualisierung wurde aufbewahrt. Falls der Speicherplatz fast voll ist, schaffe Platz und lade ihn erneut.",
+        "noRoomForCopy": "Es ist nicht genug Speicherplatz frei, um vor der Aktualisierung auf diese Spielversion eine Kopie dieses Spielstands aufzubewahren. Er wurde deshalb weder aktualisiert noch verändert. Schaffe etwa {{megabytes}} MB Platz und lade ihn erneut.",
+        "copyNotKept": "Vor der Aktualisierung auf diese Spielversion konnte keine Kopie dieses Spielstands angelegt werden. Er wurde deshalb weder aktualisiert noch verändert. Prüfe, ob das Spiel in seinen Speicherordner schreiben kann und ob der Datenträger funktioniert, und lade ihn dann erneut.",
+        "inUse": "Ein anderes Fenster oder Programm verwendet diesen Spielstand, deshalb wurde er nicht auf diese Spielversion aktualisiert. Schließe das andere und lade ihn erneut.",
         "missingData": "Diesem Spielstand fehlen erforderliche Daten und er kann nicht geladen werden.",
         "invalidWorld": "Die Welt- oder Mod-Daten dieses Spielstands sind ungültig und können nicht geladen werden.",
         "unknown": "Dieser Spielstand konnte aufgrund eines unerwarteten Fehlers nicht geladen werden."
@@ -3128,7 +3214,7 @@
         "unreadable": "Diese Datei ist kein Spielstand, den das Spiel lesen kann.",
         "developmentBuild": "Der Aufbau dieses Spielstands passt zu keiner Version, die diese Version kennt. Er stammt vielleicht aus einer Entwicklungsversion oder ist beschädigt. Deshalb kann er nicht sicher kopiert werden und bleibt, wo er ist.",
         "legacyFormat": "Dieser Spielstand nutzt ein altes Vorabformat, das diese Version nicht lesen kann. Deshalb kann er nicht kopiert werden und bleibt, wo er ist.",
-        "busy": "Ein anderes Fenster dieser Version kopiert diese Karrieren bereits. Lass es dort fertig werden.",
+        "busy": "Ein anderes Fenster verwendet diese Spielstände. Versuche es gleich noch einmal.",
         "answerNotRecorded": "Deine Antwort konnte nicht gespeichert werden. Versuch es noch einmal."
       },
       "saveManagerUnavailable": "Die Speicherdaten sind vorübergehend nicht verfügbar.",
@@ -3386,6 +3472,10 @@
         "bodyWarning": "Der Vorstand bleibt wegen der finanziellen Lage des Clubs besorgt. Das Vertrauen in Ihre Arbeit ist diese Woche um {{penalty}} Punkte gesunken.\n\nSie müssen die Gehaltslage und den kurzfristigen Kassenbestand verbessern, bevor die Geduld weiter schwindet.",
         "bodyCritical": "Der Vorstand hat die sich verschlechternde Finanzlage des Clubs geprüft, und das Vertrauen in Ihre Arbeit ist diese Woche um {{penalty}} Punkte gesunken.\n\nLiquidität und Gehaltsverpflichtungen befinden sich nun in einem kritischen Zustand. Sofortiges Gegensteuern wird erwartet."
       },
+      "wageBudgetTrimmed": {
+        "subject": "Vorstandssitzung — Gehaltsbudget angepasst",
+        "body": "Die Einnahmen des Clubs im letzten Jahr tragen ein Gehaltsbudget von {{incomeSupports}} pro Woche. Der Vorstand hat das Gehaltsbudget des Clubs deshalb von {{previousWageBudget}} auf {{wageBudget}} pro Woche gesenkt. Es wird pro Saison um höchstens ein Zehntel sinken, bis das Gehaltsbudget zu den Einnahmen des Clubs passt."
+      },
       "financeLevers": {
         "subject": "Dem Verein stehen Sanierungsoptionen offen",
         "body": "Das Geld ist knapp, wodurch Sanierungsoptionen frei werden. Die derzeit offenen stehen unten; jede führt Sie zum Reiter Finanzen.",
@@ -3410,7 +3500,12 @@
           "champion": "Herzlichen Glückwunsch! {{team}} ist Ligameister! Eine unglaubliche Leistung.\n\nDer Vorstand ist absolut begeistert von deiner Leistung. Du hast die Saison mit {{points}} Punkten abgeschlossen.\n\nWir freuen uns darauf, den Titel in der nächsten Saison zu verteidigen.",
           "topFour": "Eine solide Saison für {{team}}. Du hast den {{position}}. Platz mit {{points}} Punkten belegt.\n\nDer Vorstand ist mit der Kampagne zufrieden. Lass uns in der nächsten Saison nach dem Titel greifen.",
           "midTable": "{{team}} hat die Saison auf dem {{position}}. Platz mit {{points}} Punkten beendet.\n\nEin mittelmäßiges Abschneiden. Der Vorstand erwartet Verbesserungen in der nächsten Saison. Wir müssen wettbewerbsfähiger werden.",
-          "lowerHalf": "Eine enttäuschende Saison für {{team}}. Den {{position}}. Platz mit nur {{points}} Punkten zu belegen liegt unter den Erwartungen.\n\nDer Vorstand ist besorgt. In der nächsten Saison sind erhebliche Verbesserungen erforderlich, sonst könnte deine Position überprüft werden."
+          "lowerHalf": "Eine enttäuschende Saison für {{team}}. Den {{position}}. Platz mit nur {{points}} Punkten zu belegen liegt unter den Erwartungen.\n\nDer Vorstand ist besorgt. In der nächsten Saison sind erhebliche Verbesserungen erforderlich, sonst könnte deine Position überprüft werden.",
+          "met": "{{team}} hat die Saison auf dem {{position}}. Platz mit {{points}} Punkten beendet.\n\nDu hast das Saisonziel des Vorstands erreicht. Der Vorstand ist mit deiner Arbeit zufrieden und freut sich auf die nächste Saison.",
+          "metSinceTakeover": "{{team}} hat die Saison auf dem {{position}}. Platz mit {{points}} Punkten beendet.\n\nSeit deiner Übernahme hast du die Punkte geholt, die der Vorstand von dir verlangt hat. Der Vorstand ist zufrieden und freut sich auf die nächste Saison.",
+          "nearMiss": "{{team}} hat die Saison auf dem {{position}}. Platz mit {{points}} Punkten beendet.\n\nDas Ziel des Vorstands wurde knapp verfehlt. Der Vorstand rechnet es dir nicht an, erwartet aber, dass das Ziel in der nächsten Saison erreicht wird.",
+          "missed": "Eine enttäuschende Saison für {{team}}. Mit dem {{position}}. Platz und {{points}} Punkten wurde das Ziel des Vorstands verfehlt.\n\nDer Vorstand ist besorgt. In der nächsten Saison ist eine deutliche Steigerung nötig, sonst könnte deine Position überprüft werden.",
+          "missedSinceTakeover": "{{team}} hat die Saison auf dem {{position}}. Platz mit {{points}} Punkten beendet.\n\nSeit deiner Übernahme hat die Mannschaft die vom Vorstand verlangten Punkte verfehlt. Der Vorstand ist besorgt und erwartet in der nächsten Saison eine deutliche Steigerung."
         }
       },
       "promotion": {
@@ -3610,7 +3705,7 @@
       },
       "moodReport": {
         "subject": "Kabinenbericht — Stimmung: {{mood}}",
-        "body": "Hier ist Ihr wöchentlicher Kabinenbericht:\n\n• Gesamtstimmung: {{mood}} (Ø Moral: {{avgMorale}})\n• Spieler mit hoher Stimmung (80+): {{highCount}}\n• Spieler mit niedriger Moral (<40): {{lowCount}}\n• Gesamtkader: {{total}}"
+        "body": "Hier ist Ihr wöchentlicher Kabinenbericht:\n\n• Gesamtstimmung: {{mood}} (Ø Moral: {{avgMorale}})\n• Spieler mit hoher Stimmung: {{highCount}}\n• Spieler mit niedriger Moral: {{lowCount}}\n• Gesamtkader: {{total}}"
       },
       "boardConfidence": {
         "subject": "Vorstandssitzung — Ergebnisse unter Beobachtung",
@@ -3810,11 +3905,15 @@
       },
       "boardWarning": {
         "subject": "Bedenken des Vorstands — Leistungsüberprüfung",
-        "body": "Der Vorstand ist zunehmend besorgt über die jüngsten Ergebnisse bei {{team}}. Ihre Position wird ernsthaft überprüft, wenn sich die Lage nicht in naher Zukunft verbessert."
+        "body": "Der Vorstand ist zunehmend besorgt über die jüngsten Ergebnisse bei {{team}}. Ihre Position wird ernsthaft überprüft, wenn sich die Lage nicht in naher Zukunft verbessert.",
+        "bodyFinances": "Der Vorstand ist zunehmend besorgt über die finanzielle Lage bei {{team}}. Ihre Position wird ernsthaft überprüft, wenn sich die Finanzen des Vereins nicht in naher Zukunft verbessern.",
+        "bodyBoth": "Der Vorstand ist zunehmend besorgt über die jüngsten Ergebnisse bei {{team}} und über die finanzielle Lage des Vereins. Ihre Position wird ernsthaft überprüft, wenn sich die Lage nicht in naher Zukunft verbessert."
       },
       "boardFinalWarning": {
         "subject": "Letzte Warnung — Sofortige Verbesserung Erforderlich",
-        "body": "Dies ist Ihre letzte Warnung. Der Vorstand von {{team}} hat die Geduld mit der aktuellen Ergebnisserie verloren. Ohne sofortige und deutliche Verbesserung werden wir keine andere Wahl haben, als Ihre Position zu überdenken."
+        "body": "Dies ist Ihre letzte Warnung. Der Vorstand von {{team}} hat die Geduld mit der aktuellen Ergebnisserie verloren. Ohne sofortige und deutliche Verbesserung werden wir keine andere Wahl haben, als Ihre Position zu überdenken.",
+        "bodyFinances": "Dies ist Ihre letzte Warnung. Der Vorstand von {{team}} hat die Geduld mit der finanziellen Lage des Vereins verloren. Ohne sofortige und deutliche Verbesserung werden wir keine andere Wahl haben, als Ihre Position zu überdenken.",
+        "bodyBoth": "Dies ist Ihre letzte Warnung. Der Vorstand von {{team}} hat die Geduld mit der aktuellen Ergebnisserie und mit der finanziellen Lage des Vereins verloren. Ohne sofortige und deutliche Verbesserung werden wir keine andere Wahl haben, als Ihre Position zu überdenken."
       },
       "boardFired": {
         "subject": "Kündigungsmitteilung — {{team}}",
@@ -4096,10 +4195,19 @@
     "warning": {
       "package": {
         "countryWithoutRegion": "Dieses Paket definiert das Land „{{name}}“ ({{code}}) außerhalb der Länderliste des Spiels und ordnet es keinem Verband zu, daher werden seine Vereine unter Europa geführt. Weise ihm einen Verband zu.",
+        "blockedReturn": "Der Verein „{{team}}“ spielt in „{{competition}}“ und „{{target}}“. Müsste der Verein aus „{{target}}“ zurückkehren, steigt in dieser Saison kein Verein zwischen diesen Ligen auf oder ab.",
+        "sharedClub": "Der Verein „{{team}}“ spielt in „{{other}}“ und „{{competition}}“. Diese Ligen vergeben Plätze in unterschiedlichen Spielklassen. Qualifiziert sich der Verein über beide Ligen, nimmt er den Platz in der höheren Spielklasse an und bleibt in der anderen Liga gemeldet.",
+        "blankTeamField": "Beim Verein „{{id}}“ ist das Feld „{{field}}“ leer.",
+        "nonStandardTeamColor": "Verwende für „{{field}}“ des Vereins „{{id}}“ das Format #RRGGBB, damit die Farbauswahl die Farbe anzeigen kann.",
+        "ratingOutsideRange": "Der Wert „{{field}}“ für „{{id}}“ liegt außerhalb des empfohlenen Bereichs von {{min}} bis {{max}}.",
+        "ratingGroupOutsideRange": "In {{entities}} Einträgen liegt der Wert „{{field}}“ außerhalb des empfohlenen Bereichs von {{min}} bis {{max}}.",
         "freeAgentFieldIgnored": "Der Spieler „{{id}}“ hat keinen Verein und ist daher ein Free Agent ohne Vertrag: „{{field}}“ wird ignoriert. Gib ihm einen Verein, um das Feld zu nutzen, oder entferne es.",
         "repeatedNamePool": "Der Namenspool für {{country}} wurde bereits in {{first}} angegeben; der Pool dieser Datei ersetzt ihn. Behalte nur einen oder ordne sie verschiedenen Ländern zu.",
         "patchClubRefsUnverified": "Dieser Patch nennt Vereine, die er nicht definiert. Allein kann er die Vereine seiner Basisdatenbank nicht von Fehlern unterscheiden, daher wurden sie hier nicht geprüft. Das Spiel prüft sie, wenn der Patch auf seine Basis gestapelt wird.",
-        "namePoolIncomplete": "Der Namenspool für {{country}} hat Vornamen, aber keine Nachnamen, oder Nachnamen, aber keine Vornamen, und wird daher nicht verwendet: Spieler aus {{country}} erhalten die Namen des Spiels. Gib ihm beides."
+        "namePoolIncomplete": "Der Namenspool für {{country}} hat Vornamen, aber keine Nachnamen, oder Nachnamen, aber keine Vornamen, und wird daher nicht verwendet: Spieler aus {{country}} erhalten die Namen des Spiels. Gib ihm beides.",
+        "fieldOutsideItems": "Das Spiel ignoriert „{{field}}“ außerhalb von „items“. Gehört das Feld zu einem Eintrag, verschiebe es in diesen Eintrag.",
+        "unknownField": "Das Spiel kennt das Feld „{{field}}“ nicht und ignoriert es. Korrigiere den Namen oder entferne das Feld. Betroffene Einträge: {{entities}}.",
+        "unknownFieldSuggestion": "Das Spiel kennt das Feld „{{field}}“ nicht und ignoriert es. Meintest du „{{suggestion}}“? Betroffene Einträge: {{entities}}."
       }
     }
   },
@@ -4327,16 +4435,6 @@
       "competition": "Neuer Wettbewerb"
     },
     "estimatedRating": "gesch.",
-    "positionGroupFilter": {
-      "Goalkeeper": "Alle Torhüter",
-      "Defender": "Alle Verteidiger",
-      "Midfielder": "Alle Mittelfeldspieler",
-      "Forward": "Alle Stürmer"
-    },
-    "filterByPosition": "Nach Position filtern",
-    "allPositions": "Alle Positionen",
-    "positionFilterByGroup": "Nach Mannschaftsteil",
-    "positionFilterBySpecific": "Genaue Position",
     "showingEntries": "Zeige {{shown}} von {{total}}",
     "title": "Welt-Editor",
     "home": {
@@ -4596,6 +4694,7 @@
     "worldNamePlaceholder": "z. B. Premier League 2026",
     "worldId": "Welt-ID",
     "worldIdHint": "Aus dem Namen abgeleitet — wird als Ordnername verwendet",
+    "idSuggestionFailed": "Aus diesem Namen konnte keine ID erstellt werden.",
     "worldAuthor": "Autor",
     "worldDesc": "Beschreibung",
     "createWorld": "Welt erstellen",
@@ -4661,7 +4760,8 @@
     },
     "repReadoutSingle": "{{min}}–{{max}} von {{scaleMax}} · {{band}}",
     "repReadoutSpan": "{{min}}–{{max}} von {{scaleMax}} · {{minBand}} bis {{maxBand}}",
-    "budgetReadout": "{{min}}–{{max}} pro Monat · Transferbudget {{transferMin}}–{{transferMax}}"
+    "budgetReadout": "{{min}}–{{max}} pro Monat · Transferbudget {{transferMin}}–{{transferMax}}",
+    "broadPositionOnly": "Ohne genaue Position"
   },
   "packageBuild": {
     "title": "Welt aufbauen",
@@ -4689,6 +4789,8 @@
     "describeTitle": "Fehler melden",
     "describeIntro": "Erzähl uns, was schiefgelaufen ist. Deine Protokolle und die Spieldaten kommen automatisch mit. Du siehst die vollständige Liste, bevor irgendetwas gespeichert wird.",
     "previewTitle": "Was gesendet wird",
+    "previewFailed": "Ein Teil dieser Vorschau konnte nicht gelesen werden, sie ist also unvollständig. Versuch es erneut.",
+    "previewReading": "Die zu sendenden Inhalte werden gelesen …",
     "previewIntro": "Alles Folgende und sonst nichts. Nichts verlässt diesen Rechner, bevor du einen Speicherort wählst.",
     "doneTitle": "Bericht gespeichert",
     "doneIntro": "Das Fehlerformular ist in deinem Browser geöffnet, deine Antworten sind bereits eingetragen.",
@@ -4712,6 +4814,10 @@
     "itemSetup": "Dein System",
     "itemLogs": "Deine letzten Protokolldateien",
     "itemLogsDesc": "Dein Benutzerordner und dein Benutzername werden vor dem Speichern entfernt, ebenso der Computername, sofern das System ihn meldet.",
+    "detailScreen": "Bildschirm",
+    "detailLogFolder": "Protokollordner",
+    "detailUnreadableRecords": "Nicht lesbare Einträge des Spielstands (nur ihre Position)",
+    "sizeLabel": "Größe",
     "itemCrash": "Ein Absturz aus deiner letzten Sitzung",
     "itemCrashDesc": "Enthalten, weil in deiner letzten Sitzung etwas abgestürzt ist.",
     "optionalHeading": "Nach Wunsch hinzufügen — standardmäßig aus",
@@ -4749,7 +4855,8 @@
     "title": "Das Spiel wurde unerwartet beendet",
     "body": "Deine letzte Sitzung endete mit einem Absturz. Ihn zu melden hilft uns, ihn zu beheben — du siehst alles, was gesendet würde, bevor irgendetwas deinen Rechner verlässt.",
     "report": "Melden",
-    "notNow": "Nicht jetzt"
+    "notNow": "Nicht jetzt",
+    "prefill": "Das Spiel wurde am {{date}} unerwartet beendet (Version {{version}}). Der Fehler lautete: {{message}}"
   },
   "stableSaveCopy": {
     "title": "Karrieren aus der stabilen Version übernehmen?",

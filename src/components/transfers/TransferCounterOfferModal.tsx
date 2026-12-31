@@ -93,7 +93,7 @@ export default function TransferCounterOfferModal({
               {counterTarget.player.full_name}
             </p>
             <p className="text-xs text-gray-400">
-              {getTeamName(teams, counterTarget.fromTeamId)} •
+              {getTeamName(teams, counterTarget.fromTeamId, t)} •
               {t("transfers.currentOffer", {
                 fee: formatExactMoney(currentOfferFee),
               })}
@@ -155,7 +155,7 @@ export default function TransferCounterOfferModal({
         <TransferNegotiationHistory offer={activeCounterOffer} mode="incoming" />
         {counterResult ? (
           <div
-            className={`text-xs font-heading font-bold uppercase tracking-wider mb-3 ${counterResult === "accepted" ? "text-green-500" : counterResult === "rejected" ? "text-red-500" : "text-amber-500"}`}
+            className={`text-xs font-heading font-bold uppercase tracking-wider mb-3 ${counterResult === "accepted" ? "text-positive" : counterResult === "rejected" ? "text-red-500" : "text-amber-500"}`}
           >
             {counterResult === "accepted"
               ? t("transfers.counterAccepted")

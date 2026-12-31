@@ -114,6 +114,7 @@ export function useContractRenewalFlow({
   const renewalStatusClassName = getRenewalStatusClassName(negotiation.status);
 
   function openRenewalModal(): void {
+    if (player.wage == null) return;
     const prefill = prefillMoney(player.wage, formatWholeMoneyInput);
     setRenewalWage(prefill.text);
     setRenewalPrefill(prefill);

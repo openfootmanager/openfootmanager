@@ -1,10 +1,12 @@
 import { useTranslation } from "react-i18next";
+import { useConditionBands } from "../../hooks/useConditionBands";
 import { usePositionTable } from "../../hooks/usePositionGroups";
 import type { MatchSnapshot, MatchEvent, EnginePlayerData } from "./types";
 import { getEventDisplay, getEventTypeLabel, getPlayerName } from "./helpers";
 import { getCommentary } from "./commentary";
-import { Badge } from "../ui";
+import { Badge, TONE_TRACK, toneFillClass } from "../ui";
 import { translatePositionAbbreviation } from "../squad/SquadTab.helpers";
+import { homeShare } from "./statShare";
 
 export function EventFeed({
   events,
@@ -38,7 +40,7 @@ export function EventFeed({
           return (
             <div
               key={i}
-              className={`flex items-start gap-3 px-3 py-2 rounded-lg transition-colors ${display.important ? "bg-white dark:bg-navy-800/80 border border-gray-200 dark:border-navy-700 shadow-sm" : "opacity-60"}`}
+              className={`flex items-start gap-3 px-3 py-2 rounded-lg transition-colors ${display.important ? "bg-white dark:bg-navy-800/80 border border-gray-200 dark:border-navy-700 shadow-sm" : ""}`}
             >
               <span className="text-gray-600 dark:text-gray-500 tabular-nums font-heading text-sm w-8 text-right flex-shrink-0 pt-0.5">
                 {evt.minute}'
@@ -49,7 +51,7 @@ export function EventFeed({
                   <>
                     <div className="flex items-center gap-2">
                       <span
-                        className={`font-heading font-bold text-xs uppercase tracking-wider ${isHome ? "text-primary-400" : "text-indigo-400"}`}
+                        className={`font-heading font-bold text-xs uppercase tracking-wider ${isHome ? "text-match-home" : "text-match-away"}`}
                       >
                         {commentary.headline}
                       </span>
@@ -70,7 +72,7 @@ export function EventFeed({
                   <>
                     <div className="flex items-center gap-2">
                       <span
-                        className={`font-heading font-bold text-xs uppercase tracking-wider ${isHome ? "text-primary-400" : "text-indigo-400"}`}
+                        className={`font-heading font-bold text-xs uppercase tracking-wider ${isHome ? "text-match-home" : "text-match-away"}`}
                       >
                         {isHome ? snapshot.home_team.name : snapshot.away_team.name}
                       </span>
@@ -124,34 +126,29 @@ export function MatchStats({ snapshot }: { snapshot: MatchSnapshot }) {
   return (
     <div className="max-w-lg mx-auto flex flex-col gap-3">
       {stats.map((stat, i) => {
-        const hv = typeof stat.home === "number" ? stat.home : 0;
-        const av = typeof stat.away === "number" ? stat.away : 0;
-        const total = hv + av || 1;
-        const pct = stat.homePct ?? (hv / total) * 100;
-        // Neither side has any: a bar in either colour would claim all of nothing.
-        const nobodyHasAny = stat.homePct === undefined && hv + av === 0;
+        const pct = homeShare(stat.home, stat.away, stat.homePct);
         return (
           <div key={i}>
             <div className="flex justify-between text-xs mb-1">
-              <span className="font-heading font-bold text-primary-400 tabular-nums">
+              <span className="font-heading font-bold text-match-home tabular-nums">
                 {stat.home}
               </span>
               <span className="text-gray-500 dark:text-gray-400 font-heading uppercase tracking-wider text-[10px]">
                 {stat.label}
               </span>
-              <span className="font-heading font-bold text-indigo-400 tabular-nums">
+              <span className="font-heading font-bold text-match-away tabular-nums">
                 {stat.away}
               </span>
             </div>
             <div className="flex h-1.5 bg-gray-300 dark:bg-navy-700 rounded-full overflow-hidden transition-colors duration-300">
-              {nobodyHasAny ? null : (
+              {pct === null ? null : (
                 <>
                   <div
-                    className="h-full bg-primary-500 transition-all duration-500"
+                    className="h-full bg-primary-500 transition-all duration-500 motion-reduce:transition-none"
                     style={{ width: `${pct}%` }}
                   />
                   <div
-                    className="h-full bg-indigo-500 transition-all duration-500"
+                    className="h-full bg-indigo-500 transition-all duration-500 motion-reduce:transition-none"
                     style={{ width: `${100 - pct}%` }}
                   />
                 </>
@@ -167,6 +164,7 @@ export function MatchStats({ snapshot }: { snapshot: MatchSnapshot }) {
 export function Lineups({ snapshot }: { snapshot: MatchSnapshot }) {
   const { t } = useTranslation();
   const positionTable = usePositionTable();
+  const conditionOf = useConditionBands();
   const renderTeam = (
     team: MatchSnapshot["home_team"],
     bench: EnginePlayerData[],
@@ -192,7 +190,7 @@ export function Lineups({ snapshot }: { snapshot: MatchSnapshot }) {
     return (
       <div className="flex-1">
         <h4
-          className={`font-heading font-bold text-sm uppercase tracking-wider mb-3 ${side === "Home" ? "text-primary-400" : "text-indigo-400"}`}
+          className={`font-heading font-bold text-sm uppercase tracking-wider mb-3 ${side === "Home" ? "text-match-home" : "text-match-away"}`}
         >
           {team.name}{" "}
           <span className="text-gray-600 dark:text-gray-500 font-normal text-xs">
@@ -212,20 +210,11 @@ export function Lineups({ snapshot }: { snapshot: MatchSnapshot }) {
                 const isOff = sentOff.includes(p.id);
                 const yc = yellows[p.id] || 0;
                 const isSubOn = subbedOnIds.has(p.id);
-                const condColor =
-                  p.condition >= 70
-                    ? "bg-primary-500"
-                    : p.condition >= 40
-                      ? "bg-yellow-500"
-                      : "bg-red-500";
                 return (
-                  <div
-                    key={p.id}
-                    className={`flex items-center gap-2 py-1 px-2 rounded text-xs ${isOff ? "opacity-40" : ""}`}
-                  >
-                    {isSubOn && <span className="text-green-400 text-[10px]">▲</span>}
+                  <div key={p.id} className="flex items-center gap-2 py-1 px-2 rounded text-xs">
+                    {isSubOn && <span className="text-positive text-[10px]">▲</span>}
                     <span
-                      className={`font-medium flex-1 truncate ${isOff ? "line-through text-gray-600 dark:text-gray-500" : "text-gray-700 dark:text-gray-300"}`}
+                      className={`font-medium flex-1 truncate ${isOff ? "line-through text-fg-subtle" : "text-fg-muted"}`}
                     >
                       {p.name}
                     </span>
@@ -236,13 +225,14 @@ export function Lineups({ snapshot }: { snapshot: MatchSnapshot }) {
                     )}
                     {isOff && <span className="w-3 h-4 rounded-sm bg-red-500" />}
                     <div className="w-14 flex items-center gap-1">
-                      <div className="flex-1 h-1.5 bg-gray-300 dark:bg-navy-600 rounded-full overflow-hidden transition-colors duration-300">
+                      <div className={`flex-1 h-1.5 ${TONE_TRACK} rounded-full overflow-hidden`}>
                         <div
-                          className={`h-full ${condColor} rounded-full transition-all`}
+                          data-testid={`lineup-condition-${p.id}`}
+                          className={`h-full ${toneFillClass(conditionOf(p.condition)?.tone)} rounded-full transition-all`}
                           style={{ width: `${p.condition}%` }}
                         />
                       </div>
-                      <span className="text-gray-500 dark:text-gray-400 tabular-nums text-[10px] w-6 text-right">
+                      <span className="text-fg-muted tabular-nums text-caption w-6 text-right">
                         {Math.round(p.condition)}
                       </span>
                     </div>
@@ -262,11 +252,8 @@ export function Lineups({ snapshot }: { snapshot: MatchSnapshot }) {
             {bench.map((p) => {
               const wasSubbedOff = subbedOffIds.has(p.id);
               return (
-                <div
-                  key={p.id}
-                  className={`flex items-center gap-2 py-1 px-2 rounded text-xs ${wasSubbedOff ? "opacity-50" : ""}`}
-                >
-                  {wasSubbedOff && <span className="text-red-400 text-[10px]">▼</span>}
+                <div key={p.id} className="flex items-center gap-2 py-1 px-2 rounded text-xs">
+                  {wasSubbedOff && <span className="text-danger text-[10px]">▼</span>}
                   <span className="text-gray-600 dark:text-gray-400 font-medium flex-1 truncate">
                     {p.name}
                   </span>
@@ -295,11 +282,11 @@ export function Lineups({ snapshot }: { snapshot: MatchSnapshot }) {
                   <span className="text-gray-600 dark:text-gray-500 tabular-nums w-5 text-right font-heading">
                     {sub.minute}'
                   </span>
-                  <span className="text-green-400">▲</span>
+                  <span className="text-positive">▲</span>
                   <span className="text-gray-700 dark:text-gray-300 truncate">
                     {getPlayerName(snapshot, sub.player_on_id)}
                   </span>
-                  <span className="text-red-400">▼</span>
+                  <span className="text-danger">▼</span>
                   <span className="text-gray-500 dark:text-gray-400 truncate">
                     {getPlayerName(snapshot, sub.player_off_id)}
                   </span>

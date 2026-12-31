@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { formatDateShort } from "../../lib/helpers";
 import type { NewsArticle } from "../../store/gameStore";
 import { Badge, Card, CardBody, CardHeader } from "../ui";
+import { HOME_CARD_LINK } from "./homeCardStyles";
 
 interface HomeLeagueDigestCardProps {
   articles: NewsArticle[];
@@ -21,11 +22,7 @@ export default function HomeLeagueDigestCard({
     <Card>
       <CardHeader
         action={
-          <button
-            type="button"
-            onClick={() => onNavigate?.("News")}
-            className="text-primary-500 dark:text-primary-400 text-xs font-heading font-bold uppercase tracking-wider hover:text-primary-600 dark:hover:text-primary-300 transition-colors"
-          >
+          <button type="button" onClick={() => onNavigate?.("News")} className={HOME_CARD_LINK}>
             {t("dashboard.news")}
           </button>
         }

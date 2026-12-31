@@ -140,8 +140,26 @@ pub(crate) fn expected_contract_years(player: &Player, current_date: NaiveDate) 
     1
 }
 
+/// A computer club must count a free agent it signs to fill a gap. In late
+/// December the first June can already be inside its renewal horizon.
+/// The user's club has no such review, even after an emergency signing.
+pub(crate) fn squad_signing_years(
+    player: &Player,
+    current_date: NaiveDate,
+    is_users_club: bool,
+) -> Option<u32> {
+    let expected = expected_contract_years(player, current_date);
+    if is_users_club {
+        return Some(expected);
+    }
+    (expected..=MAX_CONTRACT_YEARS).find(|&years| {
+        contract_end_after(current_date, years)
+            .is_some_and(|end| (end - current_date).num_days() > RENEWAL_HORIZON_DAYS)
+    })
+}
+
 /// Renewals honour the player's preferred length without offering an end that
-/// fails to extend the existing deal. New signings keep the age-only model.
+/// fails to extend the existing deal.
 pub(crate) fn expected_renewal_years(player: &Player, current_date: NaiveDate) -> Option<u32> {
     minimum_renewal_years(current_date, player.contract_end())
         .map(|minimum| expected_contract_years(player, current_date).max(minimum))
@@ -402,6 +420,38 @@ mod tests {
         );
     }
 
+    /// Given the same 27-year-old, when morale crosses 50, then the premium ends at 51.
+    #[test]
+    fn the_wage_premium_includes_neutral_match_morale() {
+        let mut player = rated_and_paid("1999-01-01", 65, 100_000);
+        let asks = [49, 50, 51].map(|morale| {
+            player.morale = morale;
+            expected_wage(&player, &club_of_standing(), first_of_august())
+        });
+        assert_eq!(asks, [14_500, 14_500, 13_500]);
+    }
+
+    /// Given an open renewal, when only morale varies, then tension drops at 41 and 61.
+    #[test]
+    fn renewal_pressure_keeps_both_of_its_own_steps() {
+        let mut player = on_the_books("1999-01-01", 10_000, 100_000);
+        player.morale_core.manager_trust = 50;
+        let tensions = [40, 41, 60, 61].map(|morale| {
+            player.morale = morale;
+            crate::contracts::renewals::build_renewal_feedback(
+                &player,
+                first_of_august(),
+                RenewalDecision::Rejected,
+                RenewalSessionStatus::Open,
+                1,
+                10_000,
+                false,
+            )
+            .tension
+        });
+        assert_eq!(tensions, [62, 50, 50, 38]);
+    }
+
     /// Given wages of 12,249.6 and 12,250 (either side of the halfway point between 12,000 and 12,500)
     ///       and 100
     /// When each is rounded to the nearest 500
@@ -528,5 +578,42 @@ mod tests {
             outcome.decision,
             crate::contracts::RenewalDecision::Accepted
         );
+    }
+
+    fn assert_days_left(today: &str, end: &str, days: Option<i64>) {
+        assert_eq!(
+            contract_days_remaining(Some(end), today.parse().unwrap()),
+            days,
+            "{today} to {end}"
+        );
+    }
+
+    /// Given contracts ending around February, when counting the days left, then leap day
+    /// counts and an expired deal has a negative balance rather than zero.
+    #[test]
+    fn days_left_count_calendar_days_across_february() {
+        for (today, end, days) in [
+            ("2024-02-28", "2024-03-01", 2),
+            ("2024-02-29", "2024-03-01", 1),
+            ("2024-02-29", "2024-02-29", 0),
+            ("2024-03-01", "2024-02-28", -2),
+            ("2025-02-28", "2025-03-01", 1),
+        ] {
+            assert_days_left(today, end, Some(days));
+        }
+    }
+
+    /// Given a contract end that is not in the calendar, when counting the days left,
+    /// then there is no answer.
+    #[test]
+    fn a_contract_end_on_an_impossible_date_has_no_days_left() {
+        assert_days_left("2025-02-28", "2025-02-29", None);
+    }
+
+    /// Given a contract end saved without padding, when counting the days left,
+    /// then it is read as the same day.
+    #[test]
+    fn an_unpadded_contract_end_from_a_save_is_read_as_a_date() {
+        assert_days_left("2026-06-30", "2026-7-1", Some(1));
     }
 }

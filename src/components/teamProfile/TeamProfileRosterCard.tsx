@@ -1,3 +1,4 @@
+import { useConditionBands } from "../../hooks/useConditionBands";
 import { useRatingTiers } from "../../hooks/useRatingTiers";
 import { ratingTierClass } from "../../lib/ratingTier";
 import { countryName } from "../../lib/countries";
@@ -31,6 +32,7 @@ export default function TeamProfileRosterCard({
   onSelectPlayer,
 }: TeamProfileRosterCardProps) {
   const tierOf = useRatingTiers();
+  const conditionOf = useConditionBands();
   return (
     <Card className="lg:col-span-3">
       <CardHeader>
@@ -71,6 +73,7 @@ export default function TeamProfileRosterCard({
                 // The rating as the club may see it: its own player's, or a division rival's.
                 const ovr = knowsPlayerRating(knowledgeOf(player.id)) ? (player.ovr ?? null) : null;
                 const age = calcAge(player.date_of_birth);
+                const conditionTone = conditionOf(player.condition)?.tone;
                 const contextItems = onSelectPlayer
                   ? [buildViewProfileMenuItem(t, () => onSelectPlayer(player.id))]
                   : [];
@@ -91,7 +94,7 @@ export default function TeamProfileRosterCard({
                     <td className="py-3 px-5">
                       <div className="flex items-center gap-3 min-w-0">
                         <PlayerAvatar player={player} />
-                        <span className="block truncate font-semibold text-sm text-gray-800 dark:text-gray-200 group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors">
+                        <span className="block truncate font-semibold text-sm text-gray-800 dark:text-gray-200 group-hover:text-selected transition-colors">
                           {player.full_name}
                         </span>
                       </div>
@@ -116,7 +119,8 @@ export default function TeamProfileRosterCard({
                       <td className="py-3 px-5">
                         <ProgressBar
                           value={player.condition}
-                          variant="auto"
+                          tone={conditionTone}
+                          variant={conditionTone ? undefined : "muted"}
                           size="sm"
                           showLabel
                           className="max-w-[100px]"

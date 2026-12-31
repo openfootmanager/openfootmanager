@@ -1364,6 +1364,124 @@ mod tests {
         assert_eq!(state.get_game(|g| g.clock.current_date), Some(date));
     }
 
+    /// A match day of the user's club with two of its starters injured, which stops time with a
+    /// warning and still leaves a side to put out.
+    #[cfg(feature = "mcp")]
+    fn match_day_with_injured_starters() -> Game {
+        let mut game = make_game_with_matchday();
+        for player_id in ["p2", "p5"] {
+            let player = game.players.iter_mut().find(|p| p.id == player_id).unwrap();
+            player.injury = Some(Injury {
+                name: "Hamstring".to_string(),
+                days_remaining: 7,
+            });
+        }
+        game
+    }
+
+    /// Given a match day with two injured starters
+    /// When an agent calls `time_advance` without asking to continue
+    /// Then it is refused, the refusal lists the warning and names `continue_anyway`, nothing in
+    ///      the game changes and the screens are told nothing.
+    #[cfg(feature = "mcp")]
+    #[test]
+    fn an_agent_is_refused_on_a_warning_and_told_it_may_continue() {
+        use crate::mcp_server::tools_impl::testkit::McpTestApp;
+        use crate::mcp_server::tools_impl::time::time_advance;
+        let app = McpTestApp::with_game(match_day_with_injured_starters());
+        let before = serde_json::to_value(app.game()).unwrap();
+
+        let refused = time_advance(app.ctx.clone(), false).expect_err("a warning stops time");
+
+        assert!(refused.contains("injured_xi"), "{refused}");
+        assert!(refused.contains("continue_anyway"), "{refused}");
+        assert_eq!(serde_json::to_value(app.game()).unwrap(), before);
+        assert_eq!(app.changes_announced(), 0);
+    }
+
+    /// Given the same match day, its warning standing
+    /// When the agent asks to continue anyway
+    /// Then the match is played, the date moves one day and the screens are told.
+    #[cfg(feature = "mcp")]
+    #[test]
+    fn an_agent_that_asks_to_continue_goes_past_the_warning() {
+        use crate::mcp_server::tools_impl::testkit::McpTestApp;
+        use crate::mcp_server::tools_impl::time::time_advance;
+        let app = McpTestApp::with_game(match_day_with_injured_starters());
+        let match_day = app.game().clock.current_date;
+
+        time_advance(app.ctx.clone(), true).expect("the agent asked to continue");
+
+        let game = app.game();
+        assert_eq!(
+            game.clock.current_date,
+            match_day + chrono::Duration::days(1)
+        );
+        assert_eq!(
+            game.league.unwrap().fixtures[0].status,
+            FixtureStatus::Completed
+        );
+        assert_eq!(app.changes_announced(), 1);
+    }
+
+    /// Given a match day of a club with no players, in a world with nobody to sign
+    /// When the agent asks to continue anyway
+    /// Then it is still refused, with the empty-squad key: that match cannot be played, so the
+    ///      date stays and the match is still to play. The mail about the short squad has come, so
+    ///      the screens are told.
+    #[cfg(feature = "mcp")]
+    #[test]
+    fn continuing_anyway_does_not_play_a_match_the_club_has_nobody_for() {
+        use crate::mcp_server::tools_impl::testkit::McpTestApp;
+        use crate::mcp_server::tools_impl::time::time_advance;
+        let mut game = make_game_with_matchday();
+        game.players
+            .retain(|player| player.team_id.as_deref() != Some("team1"));
+        let match_day = game.clock.current_date;
+        let mail = game.messages.len();
+        let app = McpTestApp::with_game(game);
+
+        let refused = time_advance(app.ctx.clone(), true);
+
+        assert_eq!(
+            refused,
+            Err("be.error.liveMatch.emptySquad".to_string()),
+            "continuing goes past warnings, not past a match nobody can play"
+        );
+        let game = app.game();
+        assert_eq!(game.clock.current_date, match_day);
+        assert_eq!(
+            game.league.unwrap().fixtures[0].status,
+            FixtureStatus::Scheduled
+        );
+        assert!(game.messages.len() > mail, "the short squad brings mail");
+        assert_eq!(app.changes_announced(), 1);
+    }
+
+    /// Given a live match in progress on that match day
+    /// When the agent asks to continue anyway
+    /// Then it is refused with the live-match key and the date stays: the match comes first.
+    #[cfg(feature = "mcp")]
+    #[test]
+    fn continuing_anyway_does_not_leave_a_live_match() {
+        use crate::mcp_server::tools_impl::testkit::McpTestApp;
+        use crate::mcp_server::tools_impl::time::time_advance;
+        let app = McpTestApp::with_game(match_day_with_injured_starters());
+        let match_day = app.game().clock.current_date;
+        advance_time_with_mode_internal(
+            &app.ctx.state_manager,
+            ofm_core::state::Career::Active,
+            "live",
+        )
+        .expect("the live match starts");
+
+        let refused = time_advance(app.ctx.clone(), true);
+
+        assert_eq!(refused, Err("be.error.liveMatch.inProgress".to_string()));
+        assert_eq!(app.game().clock.current_date, match_day);
+        assert_eq!(app.changes_announced(), 0);
+    }
+
     /// Given a clean game whose next match is thirty days away, in a world whose dice bring a
     ///       blocker inside that month (the day's training injury at the user's club, which empties
     ///       a spot of his eleven: found over a few seeds, because which day it falls on is the
@@ -2117,6 +2235,40 @@ mod tests {
         let mut game = Game::new(clock, manager, teams, players, vec![], vec![]);
         game.league = Some(league);
         game
+    }
+
+    /// Given a match today, when the advance mode is unknown, then the day stays unplayed.
+    #[test]
+    fn an_unknown_match_mode_cannot_advance_the_day() {
+        let state = StateManager::new();
+        let game = make_round_summary_game();
+        let today = game.clock.current_date;
+        state.set_game(game);
+
+        let result =
+            advance_time_with_mode_internal(&state, ofm_core::state::Career::Active, "liv");
+
+        assert_eq!(result.err().as_deref(), Some("be.error.unknownMatchMode"));
+        assert_eq!(state.get_game(|game| game.clock.current_date), Some(today));
+        assert_eq!(state.get_game(|game| game.revision), Some(0));
+        assert!(state.with_live_match(|_| ()).is_none());
+    }
+
+    /// Given a match today, when the caller chooses instant, then the day still advances.
+    #[test]
+    fn instant_remains_a_valid_way_to_advance_the_day() {
+        let state = StateManager::new();
+        let game = make_round_summary_game();
+        let today = game.clock.current_date;
+        state.set_game(game);
+
+        let response =
+            advance_time_with_mode_internal(&state, ofm_core::state::Career::Active, "instant")
+                .unwrap();
+
+        assert_eq!(response.action, "advanced");
+        assert!(state.get_game(|game| game.clock.current_date).unwrap() > today);
+        assert!(state.with_live_match(|_| ()).is_none());
     }
 
     #[test]
@@ -2938,6 +3090,7 @@ mod tests {
                             registration_date: None,
                             closed_on: None,
                             registration_failure_reason: None,
+                            club_mood: None,
                         });
                     }
                 }

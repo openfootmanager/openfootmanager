@@ -11,6 +11,8 @@
     "noSaves": "未找到存档。",
     "loadingSaves": "正在加载存档...",
     "deleteConfirm": "删除 <strong>{{name}}</strong>？",
+    "deleteKeptToo": "更新前为它保留的副本也会一并删除（{{size}}）。",
+    "deleteKeptTooUnknown": "如果有更新前为它保留的副本，也会一并删除。",
     "delete": "删除",
     "cancel": "取消",
     "manager": "经理：{{name}}",
@@ -19,6 +21,8 @@
     "importedDescription": "已导入的世界数据库",
     "importedPackageDescription": "已导入的世界包",
     "loadGameFailed": "无法加载存档：{{error}}",
+    "loadSavesFailed": "无法列出你的存档：{{error}}",
+    "unreadSaves": "暂时无法读取这些存档文件，因此它们不在此列表中。没有任何内容被更改。请关闭正在使用这些文件的其他程序，或释放一些磁盘空间，然后重新打开此列表。文件：{{files}}",
     "invalidWorldDb": "无效的世界数据库文件：{{error}}",
     "failedStartGame": "启动游戏失败：{{error}}",
     "openDiscord": "打开 Discord 社区",
@@ -160,7 +164,13 @@
       "financeCrisis": "财务告急——余额 {{balance}}，现金续航 {{weeks}} 周",
       "financeRunway": "现金续航仅剩 {{count}} 周",
       "wagePressure": "工资支出已达预算的 {{percent}}%",
-      "lineupUnavailable": "无法检查阵容 — 请稍后重试"
+      "lineupUnavailable": "无法检查阵容 — 请稍后重试",
+      "boardWarningResults": "董事会已向你发出警告。目前令其担忧的是你的战绩",
+      "boardFinalWarningResults": "董事会已向你发出最后警告。目前令其担忧的是你的战绩",
+      "boardWarningFinances": "董事会已向你发出警告。目前令其担忧的是俱乐部的财务",
+      "boardFinalWarningFinances": "董事会已向你发出最后警告。目前令其担忧的是俱乐部的财务",
+      "boardWarningBoth": "董事会已向你发出警告。目前令其担忧的是你的战绩和俱乐部的财务",
+      "boardFinalWarningBoth": "董事会已向你发出最后警告。目前令其担忧的是你的战绩和俱乐部的财务"
     },
     "unemployedBanner": "您目前没有俱乐部。工作邀请可能会送达您的收件箱。",
     "digestAdvancing": "推进中...",
@@ -248,9 +258,6 @@
     "viewAll": "查看全部",
     "noMessages": "暂无近期消息。",
     "unreadMessages": "{{count}} 条未读消息",
-    "playerMomentum": "球员势头",
-    "inForm": "状态火热",
-    "lowMorale": "士气低落",
     "winningStreak": "连胜中！",
     "losingStreak": "连败中",
     "unbeatenRun": "不败纪录",
@@ -268,7 +275,48 @@
     "inProgress": "进行中",
     "objectivesMet": "目标完成 {{done}}/{{total}} —— 董事会满意度：{{pct}}%",
     "unavailablePlayers": "不可用球员",
-    "daysUnavailable": "剩余 {{count}} 天"
+    "daysUnavailable": "剩余 {{count}} 天",
+    "board": {
+      "targetPlace": "目标：{{place}}名或更好，或拿到 {{points}} 分",
+      "targetPoints": "目标：{{points}} 分",
+      "targetSinceTakeover": "目标：在你接手时剩余的 {{games}} 场比赛中拿到 {{points}} 分",
+      "targetUnavailable": "目前无法显示当前目标。",
+      "progress": "目前 {{clubs}} 队中排{{place}} · {{played}} 场得 {{points}} 分 · 还剩 {{remaining}} 场",
+      "progressNoPlace": "{{played}} 场得 {{points}} 分 · 还剩 {{remaining}} 场",
+      "notStarted": "该目标涵盖的首场比赛尚未进行。",
+      "nothingJudged": "尚无评判过的比赛。",
+      "onCourse": "进度达标",
+      "offCourse": "进度落后",
+      "pace": "评判过的 {{judged}} 场比赛得 {{earned}} 分。达到 {{line}} 分即为达标；董事会预期 {{expected}} 分。",
+      "why": "董事会为何有此期望",
+      "whyRank": "按俱乐部综合，阵容在 {{clubs}} 队中排第 {{rank}}：价值 {{points}} 分",
+      "whyLastSeason": "上赛季状态：{{points}} 分",
+      "whyFactor": "{{factor}}：{{points}} 分",
+      "factor": {
+        "recent_finishes": "近期排名",
+        "honours": "荣誉",
+        "resources": "资源",
+        "staff": "教练组",
+        "reputation": "俱乐部声望"
+      },
+      "blames": {
+        "results": "董事会归咎于你的战绩。",
+        "finances": "董事会归咎于俱乐部的财务。",
+        "both": "董事会归咎于你的战绩和俱乐部的财务。"
+      },
+      "wageBudgetKept": "薪资预算未超支",
+      "wageBudgetOverspent": "薪资预算已超支",
+      "whySeasonLimit": "受比赛场次所限：{{points}} 分",
+      "whyMargin": "董事会允许的余量：{{points}} 分",
+      "satisfaction": "董事会满意度：{{pct}}%",
+      "winsMilestone": "期望但不考核：{{target}} 场联赛胜利",
+      "winsSoFar": "目前 {{won}}/{{target}}",
+      "cards": {
+        "league": "联赛目标",
+        "wages": "薪资预算",
+        "wins": "联赛胜场"
+      }
+    }
   },
   "season": {
     "preseasonStatus": "季前状态",
@@ -312,23 +360,23 @@
       "done": "已完成"
     },
     "back": "返回世界生成",
-    "simulation": "模拟",
+    "simulation": "关注",
     "manageNone": "管理",
     "scope": {
-      "title": "世界模拟的内容",
-      "subtitle": "选择游戏完整模拟哪些地区和赛事。越多，每天的推进就越慢。",
+      "title": "你关注的内容",
+      "subtitle": "选择你要关注的地区和赛事。无论是否关注，全世界的比赛都会照常进行；你会看到所关注赛事的赛程、积分榜和新闻。",
       "sectionStart": "1 · 起始位置",
-      "sectionRegions": "2 · 模拟的地区",
+      "sectionRegions": "2 · 关注的地区",
       "sectionCompetitions": "3 · 赛事",
       "regionMeta": "{{countries}} · {{clubs}} 家俱乐部",
-      "simulate": "模拟{{name}}",
+      "simulate": "关注{{name}}",
       "needs": "需要{{regions}}",
       "add": "添加{{regions}}",
       "groupCount": "{{on}} / {{total}}",
-      "groupSimulated": "已模拟 {{on}} / {{total}}",
+      "groupSimulated": "已关注 {{on}} / {{total}}",
       "needOne": "请至少开启一项赛事。",
-      "summary": "模拟 {{regions}} 个地区 · {{competitions}} 项赛事",
-      "clubs": "模拟地区内共有 {{clubs}} 家俱乐部",
+      "summary": "地区：{{regions}} · 关注的赛事：{{competitions}}",
+      "clubs": "关注的地区内共有 {{clubs}} 家俱乐部",
       "apply": "应用"
     },
     "rail": {
@@ -386,7 +434,6 @@
     "competitions": "赛事",
     "keyPlayers": "关键球员",
     "activeCompetitions": "激活赛事",
-    "clubCompetitionsAlwaysSimulated": "你的俱乐部所参加的赛事始终会被模拟，即使你关闭了其他地区或赛事。",
     "selectClubPrompt": "选择一家俱乐部以查看它的阵容和参赛赛事。",
     "playersCount": "{{count}} 名球员",
     "regionLabels": {
@@ -504,6 +551,7 @@
     "unemployed": "你目前处于待业状态。",
     "freeAgent": "自由球员",
     "unknown": "未知",
+    "unknownClub": "未知俱乐部",
     "present": "至今",
     "season": "第{{n}}赛季",
     "matchday": "第{{n}}轮",
@@ -689,7 +737,9 @@
     "lastPage": "最后一页",
     "sortBy": "排序方式",
     "sortAscending": "升序",
-    "lineupLoading": "球队阵容仍在加载，因此暂时无法更改首发阵容。"
+    "lineupLoading": "球队阵容仍在加载，因此暂时无法更改首发阵容。",
+    "nationalityShort": "国籍",
+    "ageShort": "年龄"
   },
   "teamSelection": {
     "title": "选择您的俱乐部",
@@ -980,7 +1030,6 @@
     "responsibilities": "职责",
     "noSpecialRoles": "没有特殊角色",
     "moraleLevels": {
-      "superb": "极佳",
       "veryGood": "很好",
       "good": "良好",
       "okay": "一般",
@@ -1007,11 +1056,12 @@
     "todayIs": "今天是 <strong>{{day}}</strong> — {{type}}。",
     "aTrainingDay": "训练日",
     "aRestDay": "休息日",
-    "currentlyTraining": "当前训练内容:<strong>{{attrs}}</strong>,强度 <strong>{{intensity}}</strong>。",
+    "currentlyTraining": "球队计划：<strong>{{attrs}}</strong>，训练强度为<strong>{{intensity}}</strong>。",
     "goalkeepersLabel": "门将",
-    "recoveryNote": "球员每天都将专注于休息与状态恢复。",
+    "recoveryNote": "恢复训练能改善状态，不会额外消耗体力。",
     "effectiveFocus": "重点",
-    "trainingAppliedNote": "训练会在你推进日期时的训练日生效。休息日可完全恢复。",
+    "reserveSessions": "选择中或高强度时，预计不会首发且状态超过 85% 的球员可以参加高强度训练，比赛前一天也不例外。他们进步更快，但也更容易疲劳。选择低强度时，全队都轻量训练。",
+    "trainingAppliedNote": "推进时间时，球队按计划训练，比赛日除外。休息日有助于球员恢复状态。",
     "criticalCondition": "{{count}} 名球员状态极差(<25%)",
     "exhaustedPlayers": "{{count}} 名球员已精疲力竭(<40%)",
     "staffAlert": "教练组警报",
@@ -1053,7 +1103,7 @@
       },
       "Recovery": {
         "label": "恢复",
-        "desc": "休息日 — 最大化恢复"
+        "desc": "恢复状态，不提升属性"
       }
     },
     "intensities": {
@@ -1365,6 +1415,7 @@
   "hallOfFameWorld": {
     "title": "名人堂",
     "subtitle": "退役传奇与历届冠军",
+    "ranking": "排名",
     "legends": "退役传奇",
     "pastChampions": "历届冠军",
     "worldCupChampions": "世界杯冠军",
@@ -1612,11 +1663,16 @@
     "filterAgeMax": "最高年龄",
     "filterOvrMin": "最低能力",
     "filterOvrMax": "最高能力",
+    "filterValueMin": "最低身价",
+    "filterValueMax": "最高身价",
+    "hiddenByGame": "因所筛选的数据由游戏决定而隐藏：{{count}}",
+    "decidedByGame": "由游戏决定",
     "allTeams": "所有球队",
     "nPlayersFound": "找到 {{count}} 名球员",
     "noMatch": "没有球员符合您的筛选条件。",
     "showingFirst": "显示前 {{shown}} / {{total}} 名球员。请细化搜索以查看更多。",
-    "showingRange": "{{from}}–{{to}} / {{total}}"
+    "showingRange": "{{from}}–{{to}} / {{total}}",
+    "filters": "筛选"
   },
   "teams": {
     "searchPlaceholder": "搜索俱乐部…",
@@ -2048,6 +2104,8 @@
     "teamStyle": "球队风格"
   },
   "simLab": {
+    "batchSeed": "批次种子",
+    "invalidSeed": "请输入 0 到 18446744073709551615 之间的整数，或留空。",
     "simulatingGames": "正在模拟比赛：{{games}}"
   },
   "settings": {
@@ -2104,9 +2162,18 @@
     "export": "导出",
     "exportedTo": "已导出至：{{path}}",
     "clearSaves": "清除所有存档",
-    "clearSavesDesc": "永久删除所有已保存的游戏",
+    "clearSavesDesc": "永久删除所有已保存的游戏，以及更新前为它们保留的副本",
+    "clearSavesDuringCareerDesc": "永久删除当前生涯以外的所有存档，以及更新前为它们保留的副本",
     "clear": "清除",
     "savesCleared": "存档已清除！",
+    "clearFailedNames": "无法删除{{names}}。",
+    "clearedListOutdated": "存档已删除。再次清空存档前，这些存档可能仍会出现在“{{loadGame}}”列表中。",
+    "deletedStillListed": "再次清空存档前，已删除的存档可能仍会出现在“{{loadGame}}”列表中。",
+    "unreadFilesLeft": {
+      "one": "有 {{files}} 个存档文件暂时无法读取，仍在存档文件夹中。打开“{{loadGame}}”重试。",
+      "few": "有 {{files}} 个存档文件暂时无法读取，仍在存档文件夹中。打开“{{loadGame}}”重试。",
+      "other": "有 {{files}} 个存档文件暂时无法读取，仍在存档文件夹中。打开“{{loadGame}}”重试。"
+    },
     "about": "关于",
     "matchModes": {
       "live": "亲临赛场",
@@ -2979,11 +3046,18 @@
       "seasonNotComplete": "赛季尚未结束",
       "managedTeamNotFound": "未找到你执教的球队",
       "unknownFacilityType": "未知的设施类型",
+      "unknownTrainingFocus": "未知的训练重点",
+      "unknownTrainingIntensity": "未知的训练强度",
+      "unknownTrainingSchedule": "未知的训练日程",
+      "unknownMatchMode": "未知的比赛模式",
+      "unknownTacticsValue": "未知的战术设置",
+      "competitionNotFound": "未找到赛事",
       "liveMatch": {
-        "inProgress": "比赛正在进行。请先结束比赛，再保存、推进时间或开始另一场比赛。",
+        "inProgress": "请先结束比赛。",
         "noLeague": "该比赛暂无联赛数据。",
         "fixtureNotFound": "未找到所选比赛。",
         "fixtureNotScheduled": "这场比赛已不在赛程中，无法进行。",
+        "fixtureNotToday": "这场比赛不在今天的赛程中。",
         "emptySquad": "其中一支球队没有可用球员，因此无法进行比赛。",
         "maxSubstitutionsReached": "已达到最大换人次数",
         "preMatchSwapTooLate": "赛前对调只能在开球前进行",
@@ -2991,16 +3065,20 @@
         "noSubstitutionsForShootout": "加时赛结束后不能再换人：点球大战由终场哨响时在场上的球员主罚。",
         "shootoutOrderNotNow": "只能在加时赛结束后、第一轮点球之前设定罚球顺序。",
         "shootoutOrderNotYourSide": "你只能设定本队的罚球顺序。",
+        "notYourMatch": "你的俱乐部今天参加的是另一场比赛。",
         "notYourSide": "你只能向本队下达指令。",
         "shootoutOrderNotEligible": "罚球顺序必须包含你每一名可以罚球的球员，且每人仅出现一次。",
         "playerNotOnPitch": "球员不在场上",
         "playerAlreadySubstitutedOff": "该球员已经被换下",
         "playerNotOnBench": "球员不在替补席上",
         "playerNotInStartingXi": "球员不在首发阵容中",
-        "pressConferenceAlreadyHeld": "今天你已经召开过新闻发布会了",
+        "pressConferenceAlreadyHeld": "你已经就这场比赛召开过新闻发布会了",
+        "unknownPressAnswer": "未知的新闻发布会回答",
+        "pressQuestionAnsweredTwice": "新闻发布会上的每个问题只能回答一次",
         "noCompletedMatch": "未找到你的球队已完成的比赛"
       },
       "teamTalk": {
+        "unknownTone": "未知的球队讲话语气",
         "notAtABreak": "只能在中场休息或赛后进行球队讲话。",
         "alreadyGiven": "这一时刻的球队讲话你已经进行过了。"
       },
@@ -3082,6 +3160,7 @@
         "tooFewParticipants": "至少需要两个参赛者。",
         "unknownTeam": "未知球队“{{team}}”。",
         "duplicateTeam": "球队“{{team}}”被重复列出。",
+        "overlappingFeeders": "俱乐部“{{team}}”同时参加了“{{first}}”和“{{second}}”。若两个联赛的俱乐部可转入同一联赛，两个联赛的参赛俱乐部名单必须完全相同，或者没有任何共同的俱乐部。",
         "selectorMissingCountry": "该选择器需要一个国家。",
         "selectorCountTooSmall": "该选择器的数量至少为 2。",
         "selectorMissingRegion": "该选择器需要一个地区。",
@@ -3099,6 +3178,13 @@
         "corrupted": "该存档文件已损坏，无法加载。",
         "incompatibleVersion": "该存档由更新版本的游戏创建（存档 v{{saveVersion}}；当前版本最高支持 v{{supported}}）。请更新游戏后再加载。",
         "incompatibleLayout": "该存档的数据与其声明的版本不符，无法安全加载。文件未被改动。",
+        "diskFull": "磁盘空间不足，无法将该存档更新到当前游戏版本。存档未被改动。请释放一些空间后重新加载。",
+        "diskFullCopyKept": "磁盘空间不足，无法将该存档更新到当前游戏版本。存档未被改动，并已保留一份副本。请释放一些空间后重新加载。",
+        "upgradeFailedCopyKept": "无法将该存档更新到当前游戏版本。存档未被改动，并已保留一份副本。你可以在创建它的版本中继续游玩。",
+        "notLoadedAfterUpgrade": "该存档在更新到当前游戏版本时无法加载。更新前的副本已保留。如果磁盘空间快满了，请释放一些空间后重新加载。",
+        "noRoomForCopy": "磁盘空间不足，无法在将该存档更新到当前游戏版本之前保留一份副本，因此存档未被更新，也未被改动。请释放约 {{megabytes}} MB 空间后重新加载。",
+        "copyNotKept": "无法在将该存档更新到当前游戏版本之前制作副本，因此存档未被更新，也未被改动。请检查游戏能否写入存档文件夹以及磁盘是否正常，然后重新加载。",
+        "inUse": "另一个窗口或程序正在使用该存档，因此未将其更新到当前游戏版本。请关闭另一个窗口或程序后重新加载。",
         "missingData": "该存档缺少必要数据，无法加载。",
         "invalidWorld": "该存档的世界或模组数据无效，无法加载。",
         "unknown": "由于发生意外错误，无法加载该存档。"
@@ -3128,7 +3214,7 @@
         "unreadable": "这个文件不是游戏能读取的存档。",
         "developmentBuild": "这个存档的结构与本版本已知的任何版本都不匹配，可能来自开发版本，也可能已损坏。无法安全复制，已保留在原处。",
         "legacyFormat": "这个存档采用本版本无法读取的旧预发布格式，因此无法复制，已保留在原处。",
-        "busy": "此版本的另一个窗口正在复制这些生涯，请让它在那里完成。",
+        "busy": "另一个窗口正在使用这些存档。请稍后重试。",
         "answerNotRecorded": "无法保存你的回答，请重试。"
       },
       "saveManagerUnavailable": "存档数据暂时不可用。",
@@ -3386,6 +3472,10 @@
         "bodyWarning": "董事会仍然担忧俱乐部的财务状况。本周其对你执教的信心下降了 {{penalty}} 点。\n\n你需要改善薪资结构和短期现金状况，否则他们的耐心会继续下降。",
         "bodyCritical": "董事会已经审查了俱乐部持续恶化的财务状况，本周其对你执教的信心下降了 {{penalty}} 点。\n\n现金储备和薪资承诺都已处于危险状态，董事会希望你立即采取纠正措施。"
       },
+      "wageBudgetTrimmed": {
+        "subject": "董事会审查——薪资预算已调整",
+        "body": "俱乐部过去一年的收入只能支撑每周 {{incomeSupports}} 的薪资预算。董事会因此将俱乐部的薪资预算从每周 {{previousWageBudget}} 调整为 {{wageBudget}}，并将在每个赛季最多下调十分之一，直到薪资预算与俱乐部收入相匹配。"
+      },
       "financeLevers": {
         "subject": "俱乐部现已开放财务恢复选项",
         "body": "资金紧张，这将开放恢复选项。俱乐部目前可用的选项列在下方，每一项都会带你前往“财务”标签页。",
@@ -3410,7 +3500,12 @@
           "champion": "恭喜!{{team}}荣膺联赛冠军!这是一项难以置信的成就。\n\n董事会对您的表现非常满意。您以{{points}}积分收官。\n\n我们期待下赛季成功卫冕。",
           "topFour": "{{team}}度过了稳健的一个赛季。您以{{points}}积分排名第{{position}}位。\n\n董事会对本赛季表示满意。下赛季让我们一起冲击冠军。",
           "midTable": "{{team}}本赛季以{{points}}积分排名第{{position}}位。\n\n中游收官。董事会期望下赛季有所进步。我们需要更具竞争力。",
-          "lowerHalf": "{{team}}度过了令人失望的一个赛季。仅以{{points}}积分排名第{{position}}位,低于预期。\n\n董事会表示关切。下赛季需要大幅改进,否则您的职位可能受到审视。"
+          "lowerHalf": "{{team}}度过了令人失望的一个赛季。仅以{{points}}积分排名第{{position}}位,低于预期。\n\n董事会表示关切。下赛季需要大幅改进,否则您的职位可能受到审视。",
+          "met": "{{team}}本赛季以{{points}}积分排名第{{position}}位。\n\n您完成了董事会为本赛季设定的目标。董事会对您的工作感到满意,并期待下个赛季。",
+          "metSinceTakeover": "{{team}}本赛季以{{points}}积分排名第{{position}}位。\n\n自您接手以来,您拿到了董事会要求的积分。董事会感到满意,并期待下个赛季。",
+          "nearMiss": "{{team}}本赛季以{{points}}积分排名第{{position}}位。\n\n这与董事会设定的目标仅差一步。董事会不会因此追究您,但期望下赛季达成目标。",
+          "missed": "对{{team}}来说,这是令人失望的一个赛季。以{{points}}积分排名第{{position}}位,未达到董事会设定的目标。\n\n董事会感到担忧。下赛季需要显著进步,否则您的职位可能会被重新审视。",
+          "missedSinceTakeover": "{{team}}本赛季以{{points}}积分排名第{{position}}位。\n\n自您接手以来,球队未能拿到董事会要求的积分。董事会感到担忧,并期望下赛季有显著进步。"
         }
       },
       "promotion": {
@@ -3610,7 +3705,7 @@
       },
       "moodReport": {
         "subject": "更衣室报告——氛围:{{mood}}",
-        "body": "以下是本周的更衣室报告:\n\n• 整体氛围:{{mood}}(平均士气:{{avgMorale}})\n• 士气高涨的球员(80分以上):{{highCount}}\n• 士气低迷的球员(40分以下):{{lowCount}}\n• 阵容总人数:{{total}}"
+        "body": "以下是本周的更衣室报告:\n\n• 整体氛围:{{mood}}(平均士气:{{avgMorale}})\n• 士气高涨的球员:{{highCount}}\n• 士气低迷的球员:{{lowCount}}\n• 阵容总人数:{{total}}"
       },
       "boardConfidence": {
         "subject": "董事会会议——战绩受审视",
@@ -3810,11 +3905,15 @@
       },
       "boardWarning": {
         "subject": "董事会关切——战绩审视",
-        "body": "董事会对{{team}}近期的战绩越来越感到担忧。如不尽快改善,您的职位将面临严肃审视。"
+        "body": "董事会对{{team}}近期的战绩越来越感到担忧。如不尽快改善,您的职位将面临严肃审视。",
+        "bodyFinances": "董事会对{{team}}的财务状况越来越感到担忧。如果俱乐部的财务状况不尽快改善,您的职位将面临严肃审视。",
+        "bodyBoth": "董事会对{{team}}近期的战绩和俱乐部的财务状况越来越感到担忧。如不尽快改善,您的职位将面临严肃审视。"
       },
       "boardFinalWarning": {
         "subject": "最后警告——需立即改进",
-        "body": "这是对您的最后警告。{{team}}董事会对目前的战绩已失去耐心。除非立即出现重大改善,否则我们别无选择,只能考虑您的去留问题。"
+        "body": "这是对您的最后警告。{{team}}董事会对目前的战绩已失去耐心。除非立即出现重大改善,否则我们别无选择,只能考虑您的去留问题。",
+        "bodyFinances": "这是对您的最后警告。{{team}}董事会对俱乐部的财务状况已失去耐心。除非立即出现重大改善,否则我们别无选择,只能考虑您的去留问题。",
+        "bodyBoth": "这是对您的最后警告。{{team}}董事会对目前的战绩和俱乐部的财务状况都已失去耐心。除非立即出现重大改善,否则我们别无选择,只能考虑您的去留问题。"
       },
       "boardFired": {
         "subject": "解雇通知——{{team}}",
@@ -4096,10 +4195,19 @@
     "warning": {
       "package": {
         "countryWithoutRegion": "该包定义了不在游戏国家列表中的国家“{{name}}”（{{code}}），且未将其归入任何联合会，因此其俱乐部会被归入欧洲。请为其指定一个联合会。",
+        "blockedReturn": "俱乐部“{{team}}”同时参加了“{{competition}}”和“{{target}}”。如果该俱乐部应从“{{target}}”返回，该赛季这些联赛之间就不会有任何俱乐部升降级。",
+        "sharedClub": "俱乐部“{{team}}”同时参加“{{other}}”和“{{competition}}”，这两项联赛提供通往不同联赛的名额。如果该俱乐部通过两项联赛都获得了资格，它将选择级别较高的联赛，并保留在另一项联赛的注册资格。",
+        "blankTeamField": "俱乐部“{{id}}”的“{{field}}”字段为空。",
+        "nonStandardTeamColor": "请为俱乐部“{{id}}”的“{{field}}”使用 #RRGGBB 格式，以便颜色选择器显示该颜色。",
+        "ratingOutsideRange": "“{{id}}”的“{{field}}”评分超出了建议范围 {{min}}–{{max}}。",
+        "ratingGroupOutsideRange": "有 {{entities}} 条记录的“{{field}}”评分超出了建议范围 {{min}}–{{max}}。",
         "freeAgentFieldIgnored": "球员“{{id}}”没有俱乐部，因此是没有合同的自由球员：“{{field}}”会被忽略。请为其指定一个俱乐部，或删除该字段。",
         "repeatedNamePool": "{{country}} 的姓名库已在 {{first}} 中给出；本文件中的姓名库会将其替换。请只保留一个，或将它们分配给不同的国家。",
         "patchClubRefsUnverified": "此补丁提到了它自己未定义的俱乐部。单独检查时无法区分其基础数据库中的俱乐部与错误，因此这里没有检查它们。当补丁叠加到其基础包上时，游戏会检查它们。",
-        "namePoolIncomplete": "{{country}} 的姓名库只有名字没有姓氏，或只有姓氏没有名字，因此不会被使用：来自 {{country}} 的球员会使用游戏自带的名字。请同时提供两者。"
+        "namePoolIncomplete": "{{country}} 的姓名库只有名字没有姓氏，或只有姓氏没有名字，因此不会被使用：来自 {{country}} 的球员会使用游戏自带的名字。请同时提供两者。",
+        "fieldOutsideItems": "游戏会忽略“items”之外的字段“{{field}}”。如果该字段属于某个条目，请将它移入该条目。",
+        "unknownField": "游戏无法识别字段“{{field}}”，因此会忽略它。请更正字段名或删除该字段。受影响的条目数：{{entities}}。",
+        "unknownFieldSuggestion": "游戏无法识别字段“{{field}}”，因此会忽略它。您是不是想写“{{suggestion}}”？受影响的条目数：{{entities}}。"
       }
     }
   },
@@ -4327,16 +4435,6 @@
       "competition": "新赛事"
     },
     "estimatedRating": "估计",
-    "positionGroupFilter": {
-      "Goalkeeper": "所有门将",
-      "Defender": "所有后卫",
-      "Midfielder": "所有中场",
-      "Forward": "所有前锋"
-    },
-    "filterByPosition": "按位置筛选",
-    "allPositions": "所有位置",
-    "positionFilterByGroup": "按位置类别",
-    "positionFilterBySpecific": "具体位置",
     "showingEntries": "显示 {{total}} 项中的 {{shown}} 项",
     "title": "世界编辑器",
     "home": {
@@ -4596,6 +4694,7 @@
     "worldNamePlaceholder": "例如 英超联赛2026",
     "worldId": "世界ID",
     "worldIdHint": "从名称自动生成 — 用作文件夹名",
+    "idSuggestionFailed": "无法根据此名称生成 ID。",
     "worldAuthor": "作者",
     "worldDesc": "描述",
     "createWorld": "创建世界",
@@ -4661,7 +4760,8 @@
     },
     "repReadoutSingle": "{{min}}–{{max}}／{{scaleMax}} · {{band}}",
     "repReadoutSpan": "{{min}}–{{max}}／{{scaleMax}} · {{minBand}}至{{maxBand}}",
-    "budgetReadout": "每月 {{min}}–{{max}} · 转会预算 {{transferMin}}–{{transferMax}}"
+    "budgetReadout": "每月 {{min}}–{{max}} · 转会预算 {{transferMin}}–{{transferMax}}",
+    "broadPositionOnly": "无具体位置"
   },
   "packageBuild": {
     "title": "构建您的世界",
@@ -4689,6 +4789,8 @@
     "describeTitle": "报告错误",
     "describeIntro": "告诉我们出了什么问题。你的日志和游戏信息会自动随行。在保存任何内容之前，你会看到完整清单。",
     "previewTitle": "将会发送的内容",
+    "previewFailed": "此预览的部分内容无法读取，因此并不完整。请重试。",
+    "previewReading": "正在读取将要发送的内容…",
     "previewIntro": "以下全部，仅此而已。在你选择保存位置之前，任何内容都不会离开这台电脑。",
     "doneTitle": "报告已保存",
     "doneIntro": "错误表单已在浏览器中打开，你的回答已经填好。",
@@ -4712,6 +4814,10 @@
     "itemSetup": "你的设备信息",
     "itemLogs": "你最近的日志文件",
     "itemLogsDesc": "保存前会移除你的主目录和用户名；若系统提供计算机名，也会一并移除。",
+    "detailScreen": "屏幕",
+    "detailLogFolder": "日志文件夹",
+    "detailUnreadableRecords": "存档中无法读取的记录（仅位置）",
+    "sizeLabel": "大小",
     "itemCrash": "上次会话的崩溃记录",
     "itemCrashDesc": "包含在内，因为你上次游戏时有程序崩溃。",
     "optionalHeading": "可选添加 — 默认关闭",
@@ -4749,7 +4855,8 @@
     "title": "游戏意外关闭",
     "body": "你上次游戏时发生了崩溃。报告它能帮助我们修复问题 —— 在任何内容离开你的电脑之前，你都会看到将要发送的全部内容。",
     "report": "报告",
-    "notNow": "以后再说"
+    "notNow": "以后再说",
+    "prefill": "游戏于 {{date}} 意外关闭（版本 {{version}}）。错误信息：{{message}}"
   },
   "stableSaveCopy": {
     "title": "要从稳定版导入你的生涯存档吗？",

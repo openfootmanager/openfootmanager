@@ -1,7 +1,8 @@
+import { useMoraleBands } from "../../hooks/useMoraleBands";
 import { useSquadFitness } from "../../hooks/useSquadFitness";
 import { clubOvrRevision, useClubOvr } from "../../hooks/useClubOvr";
 import type { GameStateData } from "../../store/gameStore";
-import { Card, CardHeader, CardBody, Badge } from "../ui";
+import { Card, CardHeader, CardBody } from "../ui";
 import { formatDateShort, getUserCompetition } from "../../lib/helpers";
 import { knownPlayers } from "../../lib/playerKnowledge";
 import { useFetchedSquad } from "../../hooks/useFetchedSquad";
@@ -14,47 +15,45 @@ import {
   getNextOpponentWidgetData,
   getOnboardingCompletionState,
   getRecentResultsForTeam,
+  getStandingPosition,
 } from "./HomeTab.helpers";
 import HomeLeagueDigestCard from "./HomeLeagueDigestCard";
 import HomeLeaguePositionCard from "./HomeLeaguePositionCard";
 import HomeLatestNewsCard from "./HomeLatestNewsCard";
 import HomeNextOpponentCard from "./HomeNextOpponentCard";
-import HomePlayerMomentumCard from "./HomePlayerMomentumCard";
+import HomeMoraleCard from "./HomeMoraleCard";
 import HomeRecentResultsCard from "./HomeRecentResultsCard";
 import HomeRecentMessagesCard from "./HomeRecentMessagesCard";
 import HomeSquadOverviewCard from "./HomeSquadOverviewCard";
 import HomeSeasonStatusCard from "./HomeSeasonStatusCard";
 import HomeUnavailablePlayersCard from "./HomeUnavailablePlayersCard";
 import { isMessageVisible } from "../../utils/newsVisibility";
-import {
-  Dumbbell,
-  Mail,
-  Flame,
-  Scale,
-  Feather,
-  CheckCircle2,
-  Circle,
-  Users,
-  Crosshair,
-  UserCog,
-} from "lucide-react";
+import { Dumbbell, Mail, Flame, Scale, Feather, Users, Crosshair, UserCog } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import HomeOnboardingChecklistCard from "./HomeOnboardingChecklistCard";
 import JobOpportunitiesCard from "./JobOpportunitiesCard";
-import { useManagerStanding } from "../manager/useManagerStanding";
+import type { BoardExpectationView } from "../../store/generated/BoardExpectationView";
+import type { ManagerStanding } from "../../store/generated/ManagerStanding";
+import HomeBoardCard from "./HomeBoardCard";
 
 interface HomeTabProps {
   gameState: GameStateData;
   onNavigate?: (tab: string, context?: { messageId?: string }) => void;
   onGameUpdate?: (state: GameStateData) => void;
   visitedOnboardingTabs: ReadonlySet<string>;
+  /** The board's warning and its count of its demands; null until the backend has answered. */
+  managerStanding: ManagerStanding | null;
+  /** The board's target; null until the backend has answered, and with no mandate. */
+  boardExpectation: BoardExpectationView | null;
+  /** Whether both of those have been answered or have failed, and are not still on their way. */
+  boardSettled: boolean;
 }
 
 const SCHEDULE_ICONS: Record<string, { icon: React.ReactNode; color: string }> = {
   Intense: { icon: <Flame className="w-3.5 h-3.5" />, color: "text-red-500" },
   Balanced: {
     icon: <Scale className="w-3.5 h-3.5" />,
-    color: "text-primary-500",
+    color: "text-fg-muted",
   },
   Light: {
     icon: <Feather className="w-3.5 h-3.5" />,
@@ -67,6 +66,9 @@ export default function HomeTab({
   onNavigate,
   onGameUpdate,
   visitedOnboardingTabs,
+  managerStanding,
+  boardExpectation,
+  boardSettled,
 }: HomeTabProps) {
   const { t, i18n } = useTranslation();
   const myTeam = gameState.teams.find((tm) => tm.id === gameState.manager.team_id);
@@ -81,7 +83,11 @@ export default function HomeTab({
         (p) => p.team_id === myTeam.id && isFirstTeamSquadPlayer(p),
       )
     : [];
-  const { coldPlayers, hotPlayers, unavailablePlayers } = getHomeRosterOverview(roster);
+  const moraleBands = useMoraleBands();
+  const { coldPlayers, hotPlayers, unavailablePlayers } = getHomeRosterOverview(
+    roster,
+    moraleBands,
+  );
   // The backend's Club OVR (`club_rating`), the same number the club's card shows.
   const clubOvr = useClubOvr(myTeam?.id ?? null, clubOvrRevision(gameState, myTeam?.id ?? null));
   // Fitness is the backend's: injured players are not in the squad that can play.
@@ -125,21 +131,8 @@ export default function HomeTab({
             })
           : t("season.windowClosed");
 
-  // League position — sort a copy: sorting the store's array in place is a
-  // state mutation during render. Tiebreak matches the standings table
-  // (points → goal difference → goals for).
-  const myStandingIndex =
-    !isPreseason && league && myTeam
-      ? [...league.standings]
-          .sort(
-            (a, b) =>
-              b.points - a.points ||
-              b.goals_for - b.goals_against - (a.goals_for - a.goals_against) ||
-              b.goals_for - a.goals_for,
-          )
-          .findIndex((s) => s.team_id === myTeam.id)
-      : -1;
-  const myStanding = myStandingIndex >= 0 ? myStandingIndex + 1 : null;
+  const myStanding =
+    !isPreseason && league && myTeam ? getStandingPosition(league, myTeam.id) : null;
   const myStandingData =
     !isPreseason && league && myTeam
       ? (league.standings.find((s) => s.team_id === myTeam.id) ?? null)
@@ -165,9 +158,6 @@ export default function HomeTab({
   const nextOpponent = getNextOpponentWidgetData(gameState, t);
   const leagueDigestArticles = getLeagueDigestArticles(gameState).map(resolveNewsArticle);
   const boardObjectives = (gameState.board_objectives || []).map(resolveBoardObjective);
-  // The count is the board's own: a mandate's place and points are one demand, its wins a
-  // milestone (#1514). The rows above stay as set; only the count is read from the backend.
-  const standing = useManagerStanding(gameState);
   const onboardingState = getOnboardingCompletionState(gameState, visitedOnboardingTabs);
 
   const onboardingSteps = [
@@ -214,7 +204,18 @@ export default function HomeTab({
   ];
   const completedSteps = onboardingState.completedSteps;
 
-  const hasMomentum = roster.length > 0 && (hotPlayers.length > 0 || coldPlayers.length > 0);
+  const hasMoraleHighlights =
+    roster.length > 0 && (hotPlayers.length > 0 || coldPlayers.length > 0);
+
+  // The card moves after a first hire. A stable key keeps the club's answer on screen.
+  const jobs = onGameUpdate && (
+    <JobOpportunitiesCard
+      key="jobs"
+      gameState={gameState}
+      onGameUpdate={onGameUpdate}
+      hideWhenEmpty={!!myTeam}
+    />
+  );
 
   return (
     <div className="flex flex-col gap-5">
@@ -291,52 +292,16 @@ export default function HomeTab({
             />
           </div>
 
-          {onGameUpdate && (
-            <JobOpportunitiesCard gameState={gameState} onGameUpdate={onGameUpdate} hideWhenEmpty />
-          )}
+          {jobs}
 
-          {/* Board Objectives */}
-          {boardObjectives.length > 0 && (
-            <Card>
-              <CardHeader>{t("home.boardObjectives")}</CardHeader>
-              <CardBody>
-                <div className="flex flex-col gap-2.5">
-                  {boardObjectives.map((obj) => (
-                    <div key={obj.id} className="flex items-center gap-3">
-                      {obj.met ? (
-                        <CheckCircle2 className="w-4 h-4 text-green-500 flex-shrink-0" />
-                      ) : (
-                        <Circle className="w-4 h-4 text-gray-300 dark:text-navy-600 flex-shrink-0" />
-                      )}
-                      <span
-                        className={`text-sm ${obj.met ? "text-green-600 dark:text-green-400 line-through" : "text-gray-700 dark:text-gray-300"}`}
-                      >
-                        {obj.description}
-                      </span>
-                      <Badge
-                        variant={obj.met ? "success" : "neutral"}
-                        size="sm"
-                        className="ml-auto"
-                      >
-                        {obj.met ? t("home.met") : t("home.inProgress")}
-                      </Badge>
-                    </div>
-                  ))}
-                </div>
-                {standing && (
-                  <div className="mt-3 pt-2 border-t border-gray-100 dark:border-navy-700">
-                    <p className="text-[10px] text-gray-400 dark:text-gray-500">
-                      {t("home.objectivesMet", {
-                        done: standing.demands.met,
-                        total: standing.demands.total,
-                        pct: gameState.manager.satisfaction,
-                      })}
-                    </p>
-                  </div>
-                )}
-              </CardBody>
-            </Card>
-          )}
+          <HomeBoardCard
+            expectation={boardExpectation}
+            standing={managerStanding}
+            settled={boardSettled}
+            objectives={boardObjectives}
+            satisfaction={gameState.manager.satisfaction}
+            competitions={gameState.competitions}
+          />
 
           <HomeUnavailablePlayersCard
             players={unavailablePlayers}
@@ -344,15 +309,15 @@ export default function HomeTab({
             onNavigate={onNavigate}
           />
 
-          {/* Row 3: League Digest + Player Momentum */}
-          <div className={`grid grid-cols-1 gap-5 ${hasMomentum ? "md:grid-cols-2" : ""}`}>
+          {/* Row 3: League Digest + Morale */}
+          <div className={`grid grid-cols-1 gap-5 ${hasMoraleHighlights ? "md:grid-cols-2" : ""}`}>
             <HomeLeagueDigestCard
               articles={leagueDigestArticles}
               lang={lang}
               onNavigate={onNavigate}
             />
-            {hasMomentum && (
-              <HomePlayerMomentumCard
+            {hasMoraleHighlights && (
+              <HomeMoraleCard
                 hotPlayers={hotPlayers}
                 coldPlayers={coldPlayers}
                 onNavigate={onNavigate}
@@ -371,9 +336,7 @@ export default function HomeTab({
             teamForm={[]}
             onNavigate={onNavigate}
           />
-          {onGameUpdate && (
-            <JobOpportunitiesCard gameState={gameState} onGameUpdate={onGameUpdate} />
-          )}
+          {jobs}
         </>
       )}
 

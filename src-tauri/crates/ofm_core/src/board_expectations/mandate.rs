@@ -8,12 +8,14 @@
 use crate::end_of_season::{is_league_complete, season_has_started};
 use crate::game::Game;
 use crate::seed::normal_cdf;
-use domain::board::{AmbitionContribution, ClubEditionForecast, MandateKind, SeasonMandate, Stint};
+use domain::board::{
+    AmbitionContribution, ClubEditionForecast, MandateKind, RequestBasis, SeasonMandate, Stint,
+};
 use domain::league::League;
 
 use super::ambition::{ambition_inputs, ambition_per_game};
 use super::forecast::club_schedules;
-use super::outcomes::{MODEL_VERSION, settlement_of};
+use super::outcomes::{MODEL_VERSION, Settlement};
 
 /// How widely a club's league points spread around its forecast over a 38-game season, fitted on
 /// the season harness's seeds 21 to 32 (see `forecast.rs`). A shorter season spreads less, by the
@@ -70,6 +72,7 @@ pub(crate) fn issue_opening_mandates(game: &mut Game) {
 fn issue_mandates(game: &mut Game, editions: Editions) {
     let today = game.clock.current_date.format("%Y-%m-%d").to_string();
     let mut issued: Vec<SeasonMandate> = Vec::new();
+    let relegation = RelegationPlaces::new(&game.competitions);
     for league in &game.competitions {
         let forecasts = open_forecasts_of(game, league);
         let too_late = editions == Editions::NotStarted && season_has_started(league);
@@ -77,7 +80,13 @@ fn issue_mandates(game: &mut Game, editions: Editions) {
         {
             continue;
         }
-        issued.extend(edition_mandates(game, league, &forecasts, &today));
+        issued.extend(edition_mandates(
+            game,
+            league,
+            &forecasts,
+            &today,
+            relegation.of(league),
+        ));
     }
     game.board.mandates.extend(issued);
 
@@ -240,25 +249,88 @@ pub(crate) fn stint_mandate_in_play<'a>(
     game: &'a Game,
     stint: &Stint,
 ) -> Option<(&'a SeasonMandate, &'a League)> {
+    first_binding_mandate(game, stint, |league| {
+        season_has_started(league) && !is_league_complete(league)
+    })
+}
+
+/// The mandate the board shows the manager of `stint`, its edition, and whether that edition is
+/// in play: the mandate in play ([`stint_mandate_in_play`]) when there is one, otherwise the first
+/// edition not yet begun whose mandate binds the stint, as before a season's first match or between
+/// a split season's phases (#1512). `None` when the board has set the stint no mandate.
+pub(crate) fn stint_mandate_shown<'a>(
+    game: &'a Game,
+    stint: &Stint,
+) -> Option<(&'a SeasonMandate, &'a League, bool)> {
+    if let Some((mandate, league)) = stint_mandate_in_play(game, stint) {
+        return Some((mandate, league, true));
+    }
+    first_binding_mandate(game, stint, |league| !season_has_started(league))
+        .map(|(mandate, league)| (mandate, league, false))
+}
+
+/// The edition whose mandate is the manager of `stint`'s now: the one the board shows
+/// ([`stint_mandate_shown`]), or, with none left to show, the last that bound the stint. `None`
+/// when no edition's mandate binds it.
+pub(crate) fn stint_current_edition<'a>(game: &'a Game, stint: &Stint) -> Option<&'a League> {
+    if let Some((_, league, _)) = stint_mandate_shown(game, stint) {
+        return Some(league);
+    }
+    binding_mandates(game, stint, |_| true)
+        .into_iter()
+        .max_by_key(|(_, league)| first_match(league, &stint.club_id))
+        .map(|(_, league)| league)
+}
+
+/// Of the league editions of the club of `stint` that `admits`, the first by its club's first
+/// league match whose mandate binds the stint, with that mandate.
+fn first_binding_mandate<'a>(
+    game: &'a Game,
+    stint: &Stint,
+    admits: impl Fn(&League) -> bool,
+) -> Option<(&'a SeasonMandate, &'a League)> {
+    binding_mandates(game, stint, admits)
+        .into_iter()
+        .min_by_key(|(_, league)| first_match(league, &stint.club_id))
+}
+
+/// The day of `club_id`'s first league match in `league`, owned so a sort key can hold it.
+fn first_match(league: &League, club_id: &str) -> Option<String> {
+    club_fixture_dates(league, club_id).min().map(str::to_owned)
+}
+
+/// The league editions of the club of `stint` that `admits` and whose mandate binds the stint,
+/// each with that mandate.
+fn binding_mandates<'a>(
+    game: &'a Game,
+    stint: &Stint,
+    admits: impl Fn(&League) -> bool,
+) -> Vec<(&'a SeasonMandate, &'a League)> {
     let club_id = stint.club_id.as_str();
     game.competitions
         .iter()
         .filter(|league| {
             league.kind == domain::league::CompetitionType::League
-                && season_has_started(league)
-                && !is_league_complete(league)
+                && admits(league)
                 && Game::club_takes_part_in(league, club_id)
         })
         .filter_map(|league| {
             stint_mandate_for_edition(game, league, stint).map(|mandate| (mandate, league))
         })
-        // Owned, so the key does not borrow from the closure's argument.
-        .min_by_key(|(_, league)| club_fixture_dates(league, club_id).min().map(str::to_owned))
+        .collect()
 }
 
-/// The league points the club of `stint` took from the played matches of `league` its manager
-/// answers for: what a contract for the matches left is measured on.
-pub(crate) fn points_answered_for(league: &League, stint: &Stint) -> u32 {
+/// The league results the club of `stint` has in the played matches of `league` its manager
+/// answers for: what a contract for the matches left is measured on. Every result counts, judged or
+/// not: a match no one could set a kick-off expectation for still settles the table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct AnsweredResults {
+    pub(crate) points: u32,
+    pub(crate) won: u32,
+    pub(crate) played: u32,
+}
+
+pub(crate) fn results_answered_for(league: &League, stint: &Stint) -> AnsweredResults {
     let club_id = stint.club_id.as_str();
     league
         .fixtures
@@ -269,41 +341,67 @@ pub(crate) fn points_answered_for(league: &League, stint: &Stint) -> u32 {
         .filter_map(|fixture| {
             let result = fixture.result.as_ref()?;
             if fixture.home_team_id == club_id {
-                Some(domain::league::league_points(
-                    result.home_goals,
-                    result.away_goals,
-                ))
+                Some((result.home_goals, result.away_goals))
             } else if fixture.away_team_id == club_id {
-                Some(domain::league::league_points(
-                    result.away_goals,
-                    result.home_goals,
-                ))
+                Some((result.away_goals, result.home_goals))
             } else {
                 None
             }
         })
-        .sum()
+        .fold(AnsweredResults::default(), |sum, (scored, conceded)| {
+            AnsweredResults {
+                points: sum.points + domain::league::league_points(scored, conceded),
+                won: sum.won + u32::from(scored > conceded),
+                played: sum.played + 1,
+            }
+        })
 }
 
-/// How many clubs go down from `league` into the division below it, as the season rollover moves
-/// them; 0 for the bottom division and for a league outside any ladder. Either phase of a split
-/// season sits on its division's rung.
-pub(crate) fn relegation_places(game: &Game, league: &League) -> u32 {
-    let Some(tier) = crate::end_of_season::ladder_tiers(game)
-        .get(league.id.as_str())
-        .copied()
-    else {
-        return 0;
-    };
-    let rungs = crate::end_of_season::ladder_rungs(game);
-    rungs
-        .iter()
-        .find(|(below_tier, below)| {
-            *below_tier == tier + 1 && below.country_id == league.country_id
-        })
-        .map_or(0, |(_, below)| {
-            crate::promotion::relegation_count(division_size(league), division_size(below)) as u32
-        })
+/// The league points of [`results_answered_for`].
+pub(crate) fn points_answered_for(league: &League, stint: &Stint) -> u32 {
+    results_answered_for(league, stint).points
+}
+
+/// One set of counts per batch of mandates, reviews or club cards. Most days no
+/// edition needs one, so defer planning until the first board asks.
+pub(crate) struct RelegationPlaces<'a> {
+    competitions: &'a [League],
+    counts: std::cell::OnceCell<std::collections::HashMap<&'a str, u32>>,
+}
+
+impl<'a> RelegationPlaces<'a> {
+    pub(crate) fn new(competitions: &'a [League]) -> Self {
+        Self {
+            competitions,
+            counts: std::cell::OnceCell::new(),
+        }
+    }
+
+    /// An ordinary table must keep the target above the first place that goes
+    /// down, even if a lower place goes up. In a split division every half
+    /// marks the same departing clubs, including those relegated by another
+    /// half. Only their number describes the size of the drop zone.
+    pub(crate) fn of(&self, league: &League) -> u32 {
+        let competitions = self.competitions;
+        let counts = self.counts.get_or_init(|| {
+            let split = crate::end_of_season::split_table_ids(competitions);
+            competitions
+                .iter()
+                .zip(crate::end_of_season::table_zones(competitions))
+                .map(|(division, zones)| {
+                    let places = if split.contains(division.id.as_str()) {
+                        zones.relegation.len()
+                    } else {
+                        zones.relegation.first().map_or(0, |highest| {
+                            (division_size(division) + 1).saturating_sub(*highest)
+                        })
+                    };
+                    (division.id.as_str(), places as u32)
+                })
+                .collect()
+        });
+        counts.get(league.id.as_str()).copied().unwrap_or(0)
+    }
 }
 
 pub(crate) fn division_size(league: &League) -> usize {
@@ -346,6 +444,7 @@ fn edition_mandates(
     league: &League,
     forecasts: &[&ClubEditionForecast],
     today: &str,
+    relegation_places: u32,
 ) -> Vec<SeasonMandate> {
     // Strongest Club OVR first, then by club id: the order `ranking` breaks a full tie by.
     let mut forecasts = forecasts.to_vec();
@@ -360,7 +459,7 @@ fn edition_mandates(
         .iter()
         .map(|forecast| (forecast.club_id.as_str(), forecast.club_ovr))
         .collect();
-    let schedules = club_schedules(league, &rated, settlement_of(game, league), |_| true);
+    let schedules = club_schedules(league, &rated, Settlement::MatchEngine, |_| true);
     let ambition = ambition_per_game(&ambition_inputs(game, forecasts));
     let before_ambition: Vec<f64> = forecasts
         .iter()
@@ -392,7 +491,7 @@ fn edition_mandates(
         return Vec::new();
     }
     let field = division_size(league);
-    let last_safe_place = last_safe_place(field as u32, relegation_places(game, league));
+    let last_safe_place = last_safe_place(field as u32, relegation_places);
     let targets: Vec<Option<u32>> = if forecasts.len() < 2 && field > 1 {
         // A lone rated club among clubs that cannot field a side has no one to be ranked against:
         // the board asks it for points only.
@@ -409,30 +508,86 @@ fn edition_mandates(
     forecasts
         .iter()
         .enumerate()
-        .map(|(club, forecast)| SeasonMandate {
-            club_id: forecast.club_id.clone(),
-            competition_id: league.id.clone(),
-            season: league.season,
-            kind: MandateKind::FullEdition,
-            stint_id: None,
-            issued_on: today.to_string(),
-            model_version: MODEL_VERSION,
-            position_target: targets[club],
-            points_floor: points_floor(requests[club], forecast.games),
-            games: forecast.games,
-            requested_points: requests[club],
-            expected_wins: schedules
-                .get(forecast.club_id.as_str())
-                .map_or(0, |schedule| milestone_wins(schedule.wins)),
-            ambition: ambition[club]
+        .map(|(club, forecast)| {
+            let contributions: Vec<AmbitionContribution> = ambition[club]
                 .iter()
                 .map(|(factor, per_game)| AmbitionContribution {
                     factor: *factor,
                     points: per_game * f64::from(forecast.games),
                 })
-                .collect(),
+                .collect();
+            let basis = request_basis(
+                forecast,
+                forecast.ovr_points,
+                forecast.residual_points,
+                &contributions,
+                requests[club],
+            );
+            edition_mandate(
+                league,
+                forecast,
+                today,
+                (targets[club], requests[club]),
+                schedules
+                    .get(forecast.club_id.as_str())
+                    .map_or(0, |schedule| milestone_wins(schedule.wins)),
+                contributions,
+                basis,
+            )
         })
         .collect()
+}
+
+/// Club `forecast`'s mandate for the edition of `league`: the place asked, if any, and the points
+/// asked.
+fn edition_mandate(
+    league: &League,
+    forecast: &ClubEditionForecast,
+    today: &str,
+    (position_target, requested_points): (Option<u32>, f64),
+    expected_wins: u32,
+    ambition: Vec<AmbitionContribution>,
+    basis: RequestBasis,
+) -> SeasonMandate {
+    SeasonMandate {
+        club_id: forecast.club_id.clone(),
+        competition_id: league.id.clone(),
+        season: league.season,
+        kind: MandateKind::FullEdition,
+        stint_id: None,
+        issued_on: today.to_string(),
+        model_version: MODEL_VERSION,
+        position_target,
+        points_floor: points_floor(requested_points, forecast.games),
+        games: forecast.games,
+        requested_points,
+        expected_wins,
+        ambition,
+        request_basis: Some(basis),
+    }
+}
+
+/// What a request of `requested` points was built from: the club's rank in `forecast`, the
+/// squad's and last season's points over the matches covered, and what holding the request
+/// within those matches' points took off or added, so that with `ambition` the parts add up to it.
+fn request_basis(
+    forecast: &ClubEditionForecast,
+    squad_points: f64,
+    form_points: f64,
+    ambition: &[AmbitionContribution],
+    requested: f64,
+) -> RequestBasis {
+    let unheld = squad_points + form_points + ambition.iter().map(|part| part.points).sum::<f64>();
+    let held = requested - unheld;
+    RequestBasis {
+        ovr_rank: forecast.ovr_rank,
+        clubs: forecast.clubs,
+        squad_points,
+        form_points,
+        // The same sum taken in another order differs in its last bits: a request that was not
+        // held is held by nothing.
+        season_limit_points: if held.abs() < 1e-9 { 0.0 } else { held },
+    }
 }
 
 fn milestone_wins(expected_wins: f64) -> u32 {
@@ -469,7 +624,7 @@ fn remaining_contract(game: &Game, stint: &Stint, today: &str) -> Option<SeasonM
         .iter()
         .map(|forecast| (forecast.club_id.as_str(), forecast.club_ovr))
         .collect();
-    let schedules = club_schedules(league, &rated, settlement_of(game, league), |fixture| {
+    let schedules = club_schedules(league, &rated, Settlement::MatchEngine, |fixture| {
         plays_in(fixture) && answers_for(stint, &fixture.date)
     });
     let left = schedules.get(club_id)?;
@@ -491,6 +646,7 @@ fn remaining_contract(game: &Game, stint: &Stint, today: &str) -> Option<SeasonM
         left.points + form + ambition.iter().map(|part| part.points).sum::<f64>(),
         left.games,
     );
+    let basis = request_basis(forecast, left.points, form, &ambition, requested);
     Some(SeasonMandate {
         club_id: stint.club_id.clone(),
         competition_id: edition.competition_id.clone(),
@@ -505,6 +661,7 @@ fn remaining_contract(game: &Game, stint: &Stint, today: &str) -> Option<SeasonM
         requested_points: requested,
         expected_wins: milestone_wins(left.wins),
         ambition,
+        request_basis: Some(basis),
     })
 }
 
@@ -688,6 +845,122 @@ mod tests {
         ]
     }
 
+    // The closing table sends f down. In the opening table f is first and
+    // nobody in the bottom five is relegated.
+    fn split_top_flight() -> Game {
+        let mut game = game_with_league(&six_clubs());
+        let opening = &mut game.competitions[0];
+        opening.country_id = Some("ENG".into());
+        opening.priority = 0;
+        let mut closing = opening.clone();
+        closing.id = "closing".into();
+        closing.priority = 1;
+        closing.participant_ids.reverse();
+        opening.standings.sort_by_key(|row| row.team_id != "f");
+        let mut lower = League::new(
+            "lower".into(),
+            "Lower".into(),
+            EDITION,
+            &["x".into(), "y".into()],
+        );
+        lower.country_id = Some("ENG".into());
+        lower.priority = 2;
+        lower.berths.push(domain::league::Berth {
+            target: closing.id.clone(),
+            rule: domain::league::BerthRule::PositionRange { from: 1, to: 1 },
+            fallback_to: None,
+        });
+        game.competitions.extend([closing, lower]);
+        game
+    }
+
+    /// Given one relegation marked first in the opening and last in the closing table,
+    /// when the halves are listed in either order, then both boards count one place.
+    #[test]
+    fn both_halves_count_the_same_single_relegation() {
+        let mut game = split_top_flight();
+        for _ in 0..2 {
+            let places = RelegationPlaces::new(&game.competitions);
+            assert_eq!(places.of(&game.competitions[0]), 1);
+            assert_eq!(places.of(&game.competitions[1]), 1);
+            game.competitions.swap(0, 1);
+        }
+    }
+
+    /// Given a split top flight losing one club, when the opening mandate is issued,
+    /// then the weakest club is asked for fifth even though the first row is marked.
+    #[test]
+    fn the_opening_mandate_asks_for_the_last_safe_place() {
+        let mut game = split_top_flight();
+        issue_missing_mandates(&mut game);
+        let mandate = game
+            .board
+            .mandates
+            .iter()
+            .find(|m| m.club_id == "f" && m.competition_id == game.competitions[0].id)
+            .unwrap();
+        assert_eq!(mandate.position_target, Some(5));
+    }
+
+    fn third_place_mandate(game: &mut Game) {
+        game.board.mandates.push(SeasonMandate {
+            club_id: "c".into(),
+            competition_id: game.competitions[0].id.clone(),
+            season: EDITION,
+            kind: MandateKind::FullEdition,
+            position_target: Some(3),
+            points_floor: 15,
+            games: 10,
+            ..Default::default()
+        });
+    }
+
+    /// Given third requested and one club going down, when c finishes fourth with too few points,
+    /// then its opening review records a near miss.
+    #[test]
+    fn a_safe_fourth_is_a_near_miss_in_the_opening_review() {
+        use domain::board::ReviewVerdict;
+        let mut game = split_top_flight();
+        third_place_mandate(&mut game);
+        game.manager.hire("c".into());
+        let manager = game.manager.id.clone();
+        crate::board_state::open_stint(&mut game, &manager, "c", "2026-07-01");
+        let opening = &mut game.competitions[0];
+        for fixture in &mut opening.fixtures {
+            fixture.status = FixtureStatus::Completed;
+        }
+        for (row, points) in opening.standings.iter_mut().zip([22, 19, 16, 13, 10, 7]) {
+            row.points = points;
+            row.played = 10;
+        }
+        assert_eq!(opening.sorted_standings()[3].team_id, "c");
+        crate::board_judgement::review_completed_editions(&mut game);
+        let reviews = &game
+            .board
+            .stints
+            .iter()
+            .find(|s| s.club_id == "c")
+            .unwrap()
+            .reviews;
+        assert_eq!(reviews.len(), 1);
+        assert_eq!(reviews[0].verdict, ReviewVerdict::NearMiss);
+    }
+
+    /// Given a third-place target in a split six-team league with one relegation,
+    /// when the club card is read, then third is mid-table, clear of the survival fight.
+    #[test]
+    fn the_club_card_keeps_third_out_of_the_survival_fight() {
+        let mut game = split_top_flight();
+        third_place_mandate(&mut game);
+        game.manager.team_id = None;
+        game.manager.career_history.clear();
+        let cards = crate::slices::team_selection::query_team_selection(&game);
+        let card = cards.clubs.iter().find(|club| club.team_id == "c").unwrap();
+        let expectation = card.opening_expectation.as_ref().unwrap();
+        assert_eq!(expectation.target_position, Some(3));
+        assert_eq!(expectation.label_key, "teamSelect.expectations.midTable");
+    }
+
     fn mandates_of(game: &Game, kind: MandateKind) -> Vec<&SeasonMandate> {
         game.board
             .mandates
@@ -808,7 +1081,10 @@ mod tests {
         lower.country_id = Some("ENG".into());
         lower.priority = 1;
         game.competitions.push(lower);
-        assert_eq!(relegation_places(&game, &game.competitions[0]), 1);
+        assert_eq!(
+            RelegationPlaces::new(&game.competitions).of(&game.competitions[0]),
+            1
+        );
 
         issue_missing_mandates(&mut game);
 
@@ -940,6 +1216,191 @@ mod tests {
         assert_eq!(contract.position_target, None);
         assert_eq!(contract.games, 7);
         assert!(f64::from(contract.points_floor) <= contract.requested_points);
+    }
+
+    /// Given an edition with its mandates, and a manager appointed at club "b" after its third
+    ///       league match
+    /// When the board issues the contract for the matches left
+    /// Then it keeps what the request was built from over those matches: the squad's points and
+    ///      last season's form for the matches left (less than the edition's), which with the
+    ///      ambition add up to the points asked
+    #[test]
+    fn a_takeover_contract_keeps_what_its_request_was_built_from() {
+        let mut game = game_with_league(&six_clubs());
+        issue_missing_mandates(&mut game);
+        let third_match = game.competitions[0]
+            .fixtures
+            .iter()
+            .filter(|fixture| fixture.home_team_id == "b" || fixture.away_team_id == "b")
+            .map(|fixture| fixture.date.clone())
+            .nth(3)
+            .unwrap();
+        manager_from(&mut game, "b", &third_match[..10]);
+
+        issue_missing_mandates(&mut game);
+
+        let contract = mandates_of(&game, MandateKind::Remaining)[0];
+        let basis = contract
+            .request_basis
+            .expect("the contract keeps its basis");
+        assert_its_parts_add_up(contract);
+        let edition = game
+            .board
+            .forecasts
+            .iter()
+            .find(|forecast| forecast.club_id == "b")
+            .unwrap();
+        assert!(basis.squad_points < edition.ovr_points);
+    }
+
+    /// Asserts that `mandate`'s kept basis and its ambition add up to the points it asks.
+    fn assert_its_parts_add_up(mandate: &SeasonMandate) {
+        let basis = mandate.request_basis.expect("the mandate keeps its basis");
+        let ambition: f64 = mandate.ambition.iter().map(|part| part.points).sum();
+        let parts = basis.squad_points + basis.form_points + ambition + basis.season_limit_points;
+        assert!(
+            (parts - mandate.requested_points).abs() < 1e-9,
+            "{basis:?} + {ambition} of ambition should be the {} asked of {}",
+            mandate.requested_points,
+            mandate.club_id
+        );
+    }
+
+    /// Given an edition not yet started
+    /// When the board issues its mandates
+    /// Then each keeps its club's forecast as what its request was built from: the rank, the
+    ///      squad's points and last season's form over the edition, none of them held
+    #[test]
+    fn an_edition_mandate_keeps_its_forecast_as_its_request_basis() {
+        let mut game = game_with_league(&six_clubs());
+
+        issue_missing_mandates(&mut game);
+
+        for mandate in mandates_of(&game, MandateKind::FullEdition) {
+            let forecast = game
+                .board
+                .forecasts
+                .iter()
+                .find(|forecast| forecast.club_id == mandate.club_id)
+                .unwrap();
+            assert_eq!(
+                mandate.request_basis,
+                Some(RequestBasis {
+                    ovr_rank: forecast.ovr_rank,
+                    clubs: forecast.clubs,
+                    squad_points: forecast.ovr_points,
+                    form_points: forecast.residual_points,
+                    season_limit_points: 0.0,
+                }),
+                "{}",
+                mandate.club_id
+            );
+        }
+    }
+
+    /// Sets club `club_id`'s forecast of the edition to be worth `squad_points` and `form_points`.
+    fn forecast_worth(game: &mut Game, club_id: &str, squad_points: f64, form_points: f64) {
+        let forecast = game
+            .board
+            .forecasts
+            .iter_mut()
+            .find(|forecast| forecast.club_id == club_id)
+            .unwrap();
+        forecast.ovr_points = squad_points;
+        forecast.residual_points = form_points;
+    }
+
+    /// Club `club_id`'s mandate of `kind`.
+    fn mandate_of<'a>(game: &'a Game, club_id: &str, kind: MandateKind) -> &'a SeasonMandate {
+        mandates_of(game, kind)
+            .into_iter()
+            .find(|mandate| mandate.club_id == club_id)
+            .unwrap()
+    }
+
+    /// Given an edition whose forecast makes club "a" worth more than its ten matches can give
+    /// When the board issues its mandates
+    /// Then "a" is asked for no more than the 30 points the matches allow, and its basis keeps the
+    ///      cut as its own part, so the reasons add up to what is asked
+    #[test]
+    fn an_edition_request_held_at_the_matches_points_keeps_the_cut_as_a_part() {
+        let mut game = game_with_league(&six_clubs());
+        forecast_worth(&mut game, "a", 40.0, 2.0);
+
+        issue_missing_mandates(&mut game);
+
+        let mandate = mandate_of(&game, "a", MandateKind::FullEdition);
+        assert!(mandate.requested_points <= 30.0);
+        assert!(mandate.request_basis.unwrap().season_limit_points < 0.0);
+        assert_its_parts_add_up(mandate);
+    }
+
+    /// Given an edition whose forecast makes club "f" worth less than nothing, from a dreadful
+    ///       last season
+    /// When the board issues its mandates
+    /// Then "f" is asked for no fewer than 0 points, and its basis keeps the lift as its own part
+    #[test]
+    fn an_edition_request_held_at_zero_keeps_the_lift_as_a_part() {
+        let mut game = game_with_league(&six_clubs());
+        forecast_worth(&mut game, "f", 4.0, -40.0);
+
+        issue_missing_mandates(&mut game);
+
+        let mandate = mandate_of(&game, "f", MandateKind::FullEdition);
+        assert!(mandate.requested_points >= 0.0);
+        assert!(mandate.request_basis.unwrap().season_limit_points > 0.0);
+        assert_its_parts_add_up(mandate);
+    }
+
+    /// Club "b"'s contract after a manager took over after its third league match, with its
+    /// edition forecast carrying `form_points` of last season's form.
+    fn takeover_at_b_with_form(form_points: f64) -> Game {
+        let mut game = game_with_league(&six_clubs());
+        issue_missing_mandates(&mut game);
+        let squad_points = game
+            .board
+            .forecasts
+            .iter()
+            .find(|forecast| forecast.club_id == "b")
+            .unwrap()
+            .ovr_points;
+        forecast_worth(&mut game, "b", squad_points, form_points);
+        let third_match = game.competitions[0]
+            .fixtures
+            .iter()
+            .filter(|fixture| fixture.home_team_id == "b" || fixture.away_team_id == "b")
+            .map(|fixture| fixture.date.clone())
+            .nth(3)
+            .unwrap();
+        manager_from(&mut game, "b", &third_match[..10]);
+        issue_missing_mandates(&mut game);
+        game
+    }
+
+    /// Given a takeover at club "b" whose edition form is worth more than its matches left can give
+    /// When the board issues the contract for the matches left
+    /// Then it asks for all the points those matches allow, and its basis keeps the cut as a part
+    #[test]
+    fn a_takeover_request_held_at_the_matches_points_keeps_the_cut_as_a_part() {
+        let game = takeover_at_b_with_form(100.0);
+
+        let contract = mandate_of(&game, "b", MandateKind::Remaining);
+        assert_eq!(contract.requested_points, f64::from(contract.games * 3));
+        assert!(contract.request_basis.unwrap().season_limit_points < 0.0);
+        assert_its_parts_add_up(contract);
+    }
+
+    /// Given a takeover at club "b" whose edition form is worth less than nothing
+    /// When the board issues the contract for the matches left
+    /// Then it asks for no points below zero, and its basis keeps the lift as a part
+    #[test]
+    fn a_takeover_request_held_at_zero_keeps_the_lift_as_a_part() {
+        let game = takeover_at_b_with_form(-100.0);
+
+        let contract = mandate_of(&game, "b", MandateKind::Remaining);
+        assert_eq!(contract.requested_points, 0.0);
+        assert!(contract.request_basis.unwrap().season_limit_points > 0.0);
+        assert_its_parts_add_up(contract);
     }
 
     /// Given an edition with its mandates, and an AI manager appointed at club "b" in the tail of

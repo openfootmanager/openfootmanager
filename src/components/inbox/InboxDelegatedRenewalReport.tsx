@@ -5,6 +5,7 @@ import { formatExactMoney } from "../../lib/helpers";
 import type { MessageData } from "../../store/gameStore";
 import { resolveBackendText } from "../../utils/backendI18n";
 import { renderMessageBodyLine } from "./inboxHelpers";
+import { SUNKEN_FOCUS_RING } from "../ui/focusRing";
 
 interface InboxDelegatedRenewalReportProps {
   message: MessageData;
@@ -88,7 +89,7 @@ export default function InboxDelegatedRenewalReport({
                   <button
                     type="button"
                     aria-describedby={`delegated-renewal-profile-${renewalCase.player_id}`}
-                    className="text-xs font-heading font-bold uppercase tracking-wider text-primary-500 hover:text-primary-600 dark:text-primary-400 dark:hover:text-primary-300"
+                    className={`text-xs font-heading font-bold uppercase tracking-wider text-selected hover:text-fg rounded-sm ${SUNKEN_FOCUS_RING}`}
                     onClick={() => onPlayerClick(renewalCase.player_id)}
                   >
                     {t("squad.viewProfile")}

@@ -11,6 +11,8 @@
     "noSaves": "Kayıtlı oyun bulunamadı.",
     "loadingSaves": "Kayıtlar yükleniyor...",
     "deleteConfirm": "<strong>{{name}}</strong> silinsin mi?",
+    "deleteKeptToo": "Güncellemeden önce saklanan kopyaları da silinir ({{size}}).",
+    "deleteKeptTooUnknown": "Varsa, güncellemeden önce saklanan kopyaları da silinir.",
     "delete": "Sil",
     "cancel": "İptal",
     "manager": "Menajer: {{name}}",
@@ -19,6 +21,8 @@
     "importedDescription": "İçe aktarılan dünya veritabanı",
     "importedPackageDescription": "İçe aktarılmış dünya paketi",
     "loadGameFailed": "Kayıt yüklenemedi: {{error}}",
+    "loadSavesFailed": "Kayıtların listelenemedi: {{error}}",
+    "unreadSaves": "Bu kayıt dosyaları şu anda okunamadı, bu yüzden bu listede yer almıyorlar. Hiçbir şey değiştirilmedi. Onları kullanan diğer programları kapat veya diskte yer aç, sonra bu listeyi yeniden aç. Dosyalar: {{files}}",
     "invalidWorldDb": "Geçersiz dünya veritabanı dosyası: {{error}}",
     "failedStartGame": "Oyun başlatılamadı: {{error}}",
     "openDiscord": "Discord topluluğunu aç",
@@ -160,7 +164,13 @@
       "financeCrisis": "Finansal durum kritik — bakiye {{balance}}, kalan süre {{weeks}} hafta",
       "financeRunway": "Nakit yeterliliği {{count}} haftaya düştü",
       "wagePressure": "Maaş yükü bütçenin %{{percent}}'i seviyesinde",
-      "lineupUnavailable": "Kadro kontrol edilemedi, birazdan tekrar deneyin"
+      "lineupUnavailable": "Kadro kontrol edilemedi, birazdan tekrar deneyin",
+      "boardWarningResults": "Yönetim sizi uyardı. Şu anki endişesi: sonuçlarınız",
+      "boardFinalWarningResults": "Yönetimden son uyarı. Şu anki endişesi: sonuçlarınız",
+      "boardWarningFinances": "Yönetim sizi uyardı. Şu anki endişesi: kulübün mali durumu",
+      "boardFinalWarningFinances": "Yönetimden son uyarı. Şu anki endişesi: kulübün mali durumu",
+      "boardWarningBoth": "Yönetim sizi uyardı. Şu anki endişesi: sonuçlarınız ve kulübün mali durumu",
+      "boardFinalWarningBoth": "Yönetimden son uyarı. Şu anki endişesi: sonuçlarınız ve kulübün mali durumu"
     },
     "unemployedBanner": "Şu anda kulüpsüzsünüz. Gelen kutunuza iş teklifleri gelebilir.",
     "digestAdvancing": "İlerliyor...",
@@ -248,9 +258,6 @@
     "viewAll": "Tümünü Gör",
     "noMessages": "Son mesaj yok.",
     "unreadMessages": "{{count}} okunmamış mesaj",
-    "playerMomentum": "Oyuncu Formu",
-    "inForm": "Formda",
-    "lowMorale": "Düşük moral",
     "winningStreak": "Galibiyet serisi",
     "losingStreak": "Mağlubiyet serisi",
     "unbeatenRun": "Yenilmezlik serisi",
@@ -268,7 +275,48 @@
     "inProgress": "Devam ediyor",
     "objectivesMet": "{{done}}/{{total}} hedef tamamlandı, yönetim memnuniyeti: %{{pct}}",
     "unavailablePlayers": "Eksik Oyuncular",
-    "daysUnavailable": "{{count}} gün kaldı"
+    "daysUnavailable": "{{count}} gün kaldı",
+    "board": {
+      "targetPlace": "Hedef: {{place}} sıra veya daha iyisi ya da {{points}} puan",
+      "targetPoints": "Hedef: {{points}} puan",
+      "targetSinceTakeover": "Hedef: göreve geldiğinizde kalan {{games}} maçtan {{points}} puan",
+      "targetUnavailable": "Güncel hedef şu anda gösterilemiyor.",
+      "progress": "Şu an {{clubs}} takım içinde {{place}} · {{played}} maçta {{points}} puan · {{remaining}} maç kaldı",
+      "progressNoPlace": "{{played}} maçta {{points}} puan · {{remaining}} maç kaldı",
+      "notStarted": "Bu hedefin kapsadığı ilk maç henüz oynanmadı.",
+      "nothingJudged": "Henüz değerlendirilen maç yok.",
+      "onCourse": "Hedef doğrultusunda",
+      "offCourse": "Hedefin gerisinde",
+      "pace": "Değerlendirilen {{judged}} maçta {{earned}} puan. {{line}} puandan itibaren hedef doğrultusunda; yönetim {{expected}} bekliyordu.",
+      "why": "Yönetim bunu neden bekliyor",
+      "whyRank": "Kadro, kulüp OVR'sine göre {{clubs}} takım içinde {{rank}}. sırada: {{points}} puan değerinde",
+      "whyLastSeason": "Geçen sezonun formu: {{points}} puan",
+      "whyFactor": "{{factor}}: {{points}} puan",
+      "factor": {
+        "recent_finishes": "Son sıralamalar",
+        "honours": "Kupalar",
+        "resources": "Kaynaklar",
+        "staff": "Teknik ekip",
+        "reputation": "Kulübün itibarı"
+      },
+      "blames": {
+        "results": "Yönetim sonuçlarınızı sorumlu tutuyor.",
+        "finances": "Yönetim kulübün mali durumunu sorumlu tutuyor.",
+        "both": "Yönetim sonuçlarınızı ve kulübün mali durumunu sorumlu tutuyor."
+      },
+      "wageBudgetKept": "Maaş bütçesine uyuldu",
+      "wageBudgetOverspent": "Maaş bütçesi aşıldı",
+      "whySeasonLimit": "Maçların verebileceğiyle sınırlandı: {{points}} puan",
+      "whyMargin": "Yönetimin tanıdığı pay: {{points}} puan",
+      "satisfaction": "Yönetim memnuniyeti: %{{pct}}",
+      "winsMilestone": "İstenen, değerlendirilmez: {{target}} lig galibiyeti",
+      "winsSoFar": "Şu ana kadar {{won}}/{{target}}",
+      "cards": {
+        "league": "Lig hedefi",
+        "wages": "Maaş bütçesi",
+        "wins": "Lig galibiyetleri"
+      }
+    }
   },
   "season": {
     "preseasonStatus": "Sezon Öncesi Durum",
@@ -312,23 +360,23 @@
       "done": "tamamlandı"
     },
     "back": "Dünya oluşturmaya dön",
-    "simulation": "Simülasyon",
+    "simulation": "Takip",
     "manageNone": "Yönet",
     "scope": {
-      "title": "Dünyanın simüle ettikleri",
-      "subtitle": "Oyunun hangi bölgeleri ve organizasyonları tam olarak simüle edeceğini seçin. Ne kadar çoksa her gün o kadar uzun sürer.",
+      "title": "Takip ettikleriniz",
+      "subtitle": "Hangi bölgeleri ve turnuvaları takip edeceğinizi seçin. Dünyadaki bütün maçlar her durumda oynanır; takip ettiklerinizin fikstürünü, puan durumunu ve haberlerini görürsünüz.",
       "sectionStart": "1 · Nereden başlıyorsunuz",
-      "sectionRegions": "2 · Simüle edilen bölgeler",
+      "sectionRegions": "2 · Takip edilen bölgeler",
       "sectionCompetitions": "3 · Turnuvalar",
       "regionMeta": "{{countries}} · {{clubs}} kulüp",
-      "simulate": "{{name}} simüle edilsin",
+      "simulate": "{{name}} takip edilsin",
       "needs": "{{regions}} gerekli",
       "add": "{{regions}} ekle",
       "groupCount": "{{on}} / {{total}}",
-      "groupSimulated": "{{total}} içinden {{on}} simüle ediliyor",
+      "groupSimulated": "{{total}} içinden {{on}} takip ediliyor",
       "needOne": "En az bir turnuvayı açın.",
-      "summary": "{{regions}} bölge · {{competitions}} turnuva simüle ediliyor",
-      "clubs": "Simüle edilen bölgelerde {{clubs}} kulüp",
+      "summary": "Bölge: {{regions}} · Takip edilen turnuva: {{competitions}}",
+      "clubs": "Takip edilen bölgelerde {{clubs}} kulüp",
       "apply": "Uygula"
     },
     "rail": {
@@ -386,7 +434,6 @@
     "competitions": "Turnuvalar",
     "keyPlayers": "Kilit Oyuncular",
     "activeCompetitions": "Aktif Turnuvalar",
-    "clubCompetitionsAlwaysSimulated": "Diğer bölgeleri veya turnuvaları kapatsanız bile kulübünüzün turnuvaları her zaman simüle edilir.",
     "selectClubPrompt": "Kadrosunu ve turnuvalarını incelemek için bir kulüp seçin.",
     "playersCount": "{{count}} oyuncu",
     "regionLabels": {
@@ -508,6 +555,7 @@
     "unemployed": "Şu anda işsizsin.",
     "freeAgent": "Boşta",
     "unknown": "Bilinmiyor",
+    "unknownClub": "Bilinmeyen",
     "present": "Günümüz",
     "season": "Sezon {{n}}",
     "matchday": "{{n}}. hafta",
@@ -689,7 +737,9 @@
     "lastPage": "Son sayfa",
     "sortBy": "Sırala",
     "sortAscending": "Artan",
-    "lineupLoading": "Kadro hâlâ yükleniyor, bu yüzden diziliş değişiklikleri henüz kullanılamıyor."
+    "lineupLoading": "Kadro hâlâ yükleniyor, bu yüzden diziliş değişiklikleri henüz kullanılamıyor.",
+    "nationalityShort": "Uyr.",
+    "ageShort": "Yaş"
   },
   "teamSelection": {
     "title": "Kulübünü Seç",
@@ -975,7 +1025,6 @@
     "naturalFit": "Doğal mevki",
     "adaptedFit": "Orada oynayabilir",
     "moraleLevels": {
-      "superb": "Muhteşem",
       "veryGood": "Çok İyi",
       "good": "İyi",
       "okay": "İdare Eder",
@@ -1007,11 +1056,12 @@
     "todayIs": "Bugün <strong>{{day}}</strong> — {{type}}.",
     "aTrainingDay": "antrenman günü",
     "aRestDay": "dinlenme günü",
-    "currentlyTraining": "Şu an <strong>{{attrs}}</strong> üzerinde <strong>{{intensity}}</strong> yoğunlukta çalışılıyor.",
+    "currentlyTraining": "Takım planı: <strong>{{attrs}}</strong>, yoğunluk <strong>{{intensity}}</strong>.",
     "goalkeepersLabel": "Kaleciler",
-    "recoveryNote": "Oyuncular tüm günlerde dinlenme ve kondisyon toparlanmasına odaklanacak.",
+    "recoveryNote": "Toparlanma çalışmaları oyuncuları yormadan kondisyonlarını artırır.",
     "effectiveFocus": "Odak",
-    "trainingAppliedNote": "Antrenman, zaman ilerletildiğinde planlı antrenman günlerinde uygulanır. Dinlenme günleri tam toparlanma sağlar.",
+    "reserveSessions": "Orta veya Yüksek yoğunlukta, muhtemel ilk 11 dışında kalan ve kondisyonu %85’in üzerinde olan oyuncular maçtan bir gün önce bile Yüksek yoğunlukta çalışabilir. Daha hızlı gelişir ama daha çok yorulurlar. Düşük yoğunlukta herkes hafif çalışır.",
+    "trainingAppliedNote": "Zamanı ilerlettiğinizde takım maç günleri dışında programa uyar. Dinlenme günleri oyuncuların toparlanmasına yardımcı olur.",
     "criticalCondition": "{{count}} oyuncu kritik durumda (<25%)",
     "exhaustedPlayers": "{{count}} oyuncu bitkin (<40%)",
     "staffAlert": "Personel Uyarısı",
@@ -1053,7 +1103,7 @@
       },
       "Recovery": {
         "label": "Toparlanma",
-        "desc": "Dinlenme günü — maksimum yenilenme"
+        "desc": "Özellikler gelişmeden kondisyon toparlanır"
       }
     },
     "intensities": {
@@ -1365,6 +1415,7 @@
   "hallOfFameWorld": {
     "title": "Şöhretler Müzesi",
     "subtitle": "Emekli efsaneler ve geçmiş şampiyonlar",
+    "ranking": "Sıralama",
     "legends": "Emekli Efsaneler",
     "pastChampions": "Geçmiş Şampiyonlar",
     "worldCupChampions": "Dünya Kupası Şampiyonları",
@@ -1612,11 +1663,16 @@
     "filterAgeMax": "En çok yaş",
     "filterOvrMin": "En düşük GEN",
     "filterOvrMax": "En yüksek GEN",
+    "filterValueMin": "En düşük değer",
+    "filterValueMax": "En yüksek değer",
+    "hiddenByGame": "Filtrelenen bir bilgiyi oyun belirlediği için gizlenen: {{count}}",
+    "decidedByGame": "Oyun belirler",
     "allTeams": "Tüm Takımlar",
     "nPlayersFound": "{{count}} oyuncu bulundu",
     "noMatch": "Filtrelerinize uyan oyuncu yok.",
     "showingFirst": "{{total}} oyuncunun ilk {{shown}} tanesi gösteriliyor. Daha fazlasını görmek için aramanızı daraltın.",
-    "showingRange": "{{from}}–{{to}} / {{total}}"
+    "showingRange": "{{from}}–{{to}} / {{total}}",
+    "filters": "Filtreler"
   },
   "teams": {
     "searchPlaceholder": "Kulüp ara…",
@@ -2048,6 +2104,8 @@
     "teamStyle": "Takım Stili"
   },
   "simLab": {
+    "batchSeed": "Simülasyon grubunun tohum değeri",
+    "invalidSeed": "0 ile 18446744073709551615 arasında bir tam sayı girin veya alanı boş bırakın.",
     "simulatingGames": "Maç simülasyonu: {{games}}"
   },
   "settings": {
@@ -2104,9 +2162,18 @@
     "export": "Dışa Aktar",
     "exportedTo": "Şuraya aktarıldı: {{path}}",
     "clearSaves": "Tüm Kayıtları Sil",
-    "clearSavesDesc": "Tüm kayıtlı oyunları kalıcı olarak sil",
+    "clearSavesDesc": "Tüm kayıtlı oyunları, güncellemeden önce saklanan kopyalarıyla birlikte kalıcı olarak sil",
+    "clearSavesDuringCareerDesc": "Açık olan kariyer hariç tüm kayıtlı oyunları, güncellemeden önce saklanan kopyalarıyla birlikte kalıcı olarak sil",
     "clear": "Temizle",
     "savesCleared": "Kayıtlar silindi!",
+    "clearFailedNames": "{{names}} silinemedi.",
+    "clearedListOutdated": "Kayıtlar silindi. Tüm kayıtları tekrar silene kadar “{{loadGame}}” listesinde görünebilirler.",
+    "deletedStillListed": "Silinen kayıtlar, tüm kayıtları tekrar silene kadar “{{loadGame}}” listesinde görünebilir.",
+    "unreadFilesLeft": {
+      "one": "Şu anda {{files}} kayıt dosyası okunamadı. Hâlâ kayıt klasöründe. Tekrar denemek için “{{loadGame}}” ekranını aç.",
+      "few": "Şu anda {{files}} kayıt dosyası okunamadı. Hâlâ kayıt klasöründeler. Tekrar denemek için “{{loadGame}}” ekranını aç.",
+      "other": "Şu anda {{files}} kayıt dosyası okunamadı. Hâlâ kayıt klasöründeler. Tekrar denemek için “{{loadGame}}” ekranını aç."
+    },
     "about": "Hakkında",
     "matchModes": {
       "live": "Sahaya Çık",
@@ -3014,11 +3081,18 @@
       "seasonNotComplete": "Sezon henüz tamamlanmadı",
       "managedTeamNotFound": "Yönetilen takım bulunamadı",
       "unknownFacilityType": "Bilinmeyen tesis türü",
+      "unknownTrainingFocus": "Bilinmeyen antrenman odağı",
+      "unknownTrainingIntensity": "Bilinmeyen antrenman yoğunluğu",
+      "unknownTrainingSchedule": "Bilinmeyen antrenman programı",
+      "unknownMatchMode": "Bilinmeyen maç modu",
+      "unknownTacticsValue": "Bilinmeyen taktik ayarı",
+      "competitionNotFound": "Turnuva bulunamadı",
       "liveMatch": {
-        "inProgress": "Bir maç devam ediyor. Kaydetmeden, zamanı ilerletmeden veya başka bir maç başlatmadan önce bu maçı bitirin.",
+        "inProgress": "Önce maçı bitirin.",
         "noLeague": "Bu maç için lig verisi mevcut değil.",
         "fixtureNotFound": "Seçilen maç bulunamadı.",
         "fixtureNotScheduled": "Bu maç artık fikstürde yer almıyor ve oynanamaz.",
+        "fixtureNotToday": "Bu maç bugün oynanacak maçlar arasında değil.",
         "emptySquad": "Takımlardan birinin uygun oyuncusu yok, bu yüzden maç oynanamaz.",
         "maxSubstitutionsReached": "Maksimum oyuncu değişikliği sayısına ulaşıldı",
         "preMatchSwapTooLate": "Maç öncesi değişikliklere yalnızca başlama vuruşundan önce izin verilir",
@@ -3026,16 +3100,20 @@
         "noSubstitutionsForShootout": "Uzatmalar bittikten sonra oyuncu değişikliği yapılamaz: penaltı atışlarını son düdükte sahada olan oyuncular kullanır.",
         "shootoutOrderNotNow": "Penaltı sırası yalnızca uzatmalardan sonra, ilk atıştan önce belirlenebilir.",
         "shootoutOrderNotYourSide": "Yalnızca kendi takımınızın penaltı sırasını belirleyebilirsiniz.",
+        "notYourMatch": "Kulübünüz bugün başka bir maçta oynuyor.",
         "notYourSide": "Yalnızca kendi takımınıza talimat verebilirsiniz.",
         "shootoutOrderNotEligible": "Penaltı sırası, atış yapabilecek her oyuncunuzu tam bir kez içermelidir.",
         "playerNotOnPitch": "Oyuncu sahada değil",
         "playerAlreadySubstitutedOff": "Oyuncu zaten oyundan alınmış",
         "playerNotOnBench": "Oyuncu yedek kulübesinde değil",
         "playerNotInStartingXi": "Oyuncu ilk 11'de değil",
-        "pressConferenceAlreadyHeld": "Bugün zaten bir basın toplantısı düzenlediniz",
+        "pressConferenceAlreadyHeld": "Bu maç hakkında zaten bir basın toplantısı düzenlediniz",
+        "unknownPressAnswer": "Basın toplantısı için bilinmeyen yanıt",
+        "pressQuestionAnsweredTwice": "Basın toplantısındaki her soru yalnızca bir kez yanıtlanabilir",
         "noCompletedMatch": "Takımınız için tamamlanmış bir maç bulunamadı"
       },
       "teamTalk": {
+        "unknownTone": "Bilinmeyen takım konuşması tonu",
         "notAtABreak": "Takım konuşması yalnızca devre arasında veya maçtan sonra yapılabilir.",
         "alreadyGiven": "Bu an için takım konuşmasını zaten yaptınız."
       },
@@ -3125,6 +3203,7 @@
         "tooFewParticipants": "En az iki katılımcı gereklidir.",
         "unknownTeam": "Bilinmeyen takım \"{{team}}\".",
         "duplicateTeam": "\"{{team}}\" takımı birden fazla kez listelenmiş.",
+        "overlappingFeeders": "“{{team}}” kulübü hem “{{first}}” hem de “{{second}}” liginde kayıtlı. Aynı lige kulüp gönderen liglerin kulüp listeleri tamamen aynı olmalı ya da hiçbir ortak kulüp içermemelidir.",
         "selectorMissingCountry": "Bu seçici bir ülke gerektiriyor.",
         "selectorCountTooSmall": "Bu seçici en az 2'lik bir sayı gerektiriyor.",
         "selectorMissingRegion": "Bu seçici bir bölge gerektiriyor.",
@@ -3142,6 +3221,13 @@
         "corrupted": "Bu kayıt dosyası bozuk ve yüklenemiyor.",
         "incompatibleVersion": "Bu kayıt, oyunun daha yeni bir sürümüyle oluşturulmuş (kayıt v{{saveVersion}}; bu sürüm en fazla v{{supported}} destekler). Yüklemek için oyunu güncelleyin.",
         "incompatibleLayout": "Bu kaydın verileri belirttiği sürümle uyuşmuyor, bu yüzden güvenle yüklenemiyor. Dosyada hiçbir değişiklik yapılmadı.",
+        "diskFull": "Bu kaydı oyunun bu sürümüne güncellemek için yeterli disk alanı yok. Kayıt değiştirilmedi. Yer açıp yeniden yükleyin.",
+        "diskFullCopyKept": "Bu kaydı oyunun bu sürümüne güncellemek için yeterli disk alanı yok. Kayıt değiştirilmedi ve bir kopyası saklandı. Yer açıp yeniden yükleyin.",
+        "upgradeFailedCopyKept": "Bu kayıt oyunun bu sürümüne güncellenemedi. Kayıt değiştirilmedi ve bir kopyası saklandı. Onu oluşturan sürümde oynamaya devam edebilirsiniz.",
+        "notLoadedAfterUpgrade": "Bu kayıt, oyunun bu sürümüne güncellenirken yüklenemedi. Güncellemeden önceki bir kopyası saklandı. Disk neredeyse doluysa yer açıp yeniden yükleyin.",
+        "noRoomForCopy": "Bu kaydı oyunun bu sürümüne güncellemeden önce bir kopyasını saklamak için yeterli disk alanı yok, bu yüzden kayıt güncellenmedi ve değiştirilmedi. Yaklaşık {{megabytes}} MB yer açıp yeniden yükleyin.",
+        "copyNotKept": "Bu kaydı oyunun bu sürümüne güncellemeden önce bir kopyası oluşturulamadı, bu yüzden kayıt güncellenmedi ve değiştirilmedi. Oyunun kayıt klasörüne yazabildiğini ve diskin çalıştığını kontrol edip yeniden yükleyin.",
+        "inUse": "Bu kaydı başka bir pencere veya program kullanıyor, bu yüzden oyunun bu sürümüne güncellenmedi. Diğerini kapatıp yeniden yükleyin.",
         "missingData": "Bu kayıtta gerekli veriler eksik ve yüklenemiyor.",
         "invalidWorld": "Bu kaydın dünya veya mod verileri geçersiz ve yüklenemiyor.",
         "unknown": "Bu kayıt beklenmeyen bir hata nedeniyle yüklenemedi."
@@ -3171,7 +3257,7 @@
         "unreadable": "Bu dosya oyunun okuyabildiği bir kayıt değil.",
         "developmentBuild": "Bu kaydın yapısı bu sürümün bildiği hiçbir sürümle eşleşmiyor; bir geliştirme sürümünden gelmiş ya da bozulmuş olabilir. Güvenle kopyalanamadığı için yerinde bırakıldı.",
         "legacyFormat": "Bu kayıt, bu sürümün okuyamadığı eski bir ön sürüm biçimini kullanıyor, bu yüzden kopyalanamıyor. Yerinde bırakıldı.",
-        "busy": "Bu sürümün başka bir penceresi bu kariyerleri zaten kopyalıyor. Orada bitmesini bekle.",
+        "busy": "Bu kayıtlar başka bir pencerede kullanılıyor. Biraz sonra tekrar dene.",
         "answerNotRecorded": "Yanıtın kaydedilemedi. Yeniden dene."
       },
       "finance": {
@@ -3386,6 +3472,10 @@
         "bodyWarning": "Yönetim, kulübün mali durumundan endişe duymaya devam ediyor. Yönetiminize olan güven bu hafta {{penalty}} puan düştü.\n\nSabır iyice tükenmeden maaş dengesini ve kısa vadeli nakit görünümünü iyileştirmeniz gerekiyor.",
         "bodyCritical": "Yönetim, kulübün kötüleşen mali durumunu değerlendirdi ve yönetiminize olan güven bu hafta {{penalty}} puan düştü.\n\nNakit rezervleri ve maaş taahhütleri artık kritik durumda. Derhal düzeltici adımlar bekleniyor."
       },
+      "wageBudgetTrimmed": {
+        "subject": "Yönetim Değerlendirmesi — Maaş Bütçesi Güncellendi",
+        "body": "Kulübün son bir yıldaki gelirleri haftada {{incomeSupports}} tutarında bir maaş bütçesini destekliyor. Bu yüzden yönetim, kulübün maaş bütçesini haftada {{previousWageBudget}} tutarından {{wageBudget}} tutarına çekti. Maaş bütçesi kulübün gelirleriyle uyumlu hale gelene kadar bütçeyi her sezon en fazla onda bir oranında düşürecek."
+      },
       "financeLevers": {
         "subject": "Kulüp için toparlanma seçenekleri açıldı",
         "body": "Para sıkışık ve bu, toparlanma seçeneklerini açıyor. Kulübün şu anda kullanabildikleri aşağıda; her biri sizi Finans sekmesine götürür.",
@@ -3410,7 +3500,12 @@
           "champion": "Tebrikler! {{team}} lig şampiyonu! Ne inanılmaz bir başarı.\n\nYönetim performansınızdan son derece memnun. Sezonu {{points}} puanla tamamladınız.\n\nGelecek sezon şampiyonluğu savunmayı dört gözle bekliyoruz.",
           "topFour": "{{team}} için sağlam bir sezon. Sezonu {{points}} puanla {{position}}. sırada bitirdiniz.\n\nYönetim bu sezondan memnun. Gelecek sezon şampiyonluğa oynayalım.",
           "midTable": "{{team}} sezonu {{points}} puanla {{position}}. sırada tamamladı.\n\nOrta sıra bir bitiş. Yönetim gelecek sezon gelişme bekliyor. Daha rekabetçi olmamız gerekiyor.",
-          "lowerHalf": "{{team}} için hayal kırıklığı yaratan bir sezon. Sezonu yalnızca {{points}} puanla {{position}}. sırada bitirmek beklentilerin altında.\n\nYönetim endişeli. Gelecek sezon ciddi bir gelişme gerekli; aksi hâlde konumunuz sorgulanabilir."
+          "lowerHalf": "{{team}} için hayal kırıklığı yaratan bir sezon. Sezonu yalnızca {{points}} puanla {{position}}. sırada bitirmek beklentilerin altında.\n\nYönetim endişeli. Gelecek sezon ciddi bir gelişme gerekli; aksi hâlde konumunuz sorgulanabilir.",
+          "met": "{{team}} sezonu {{points}} puanla {{position}}. sırada tamamladı.\n\nYönetimin bu sezon için belirlediği hedefe ulaştınız. Yönetim çalışmalarınızdan memnun ve gelecek sezonu sabırsızlıkla bekliyor.",
+          "metSinceTakeover": "{{team}} sezonu {{points}} puanla {{position}}. sırada tamamladı.\n\nGöreve geldiğinizden beri yönetimin sizden istediği puanları topladınız. Yönetim memnun ve gelecek sezonu sabırsızlıkla bekliyor.",
+          "nearMiss": "{{team}} sezonu {{points}} puanla {{position}}. sırada tamamladı.\n\nYönetimin hedefinin az farkla gerisinde kalındı. Yönetim bunu size yüklemeyecek, ancak gelecek sezon hedefe ulaşılmasını bekliyor.",
+          "missed": "{{team}} için hayal kırıklığı yaratan bir sezon. {{points}} puanla {{position}}. sırada bitirmek, yönetimin belirlediği hedefin gerisinde kalıyor.\n\nYönetim endişeli. Gelecek sezon belirgin bir gelişme gerekecek, aksi halde göreviniz gözden geçirilebilir.",
+          "missedSinceTakeover": "{{team}} sezonu {{points}} puanla {{position}}. sırada tamamladı.\n\nGöreve geldiğinizden beri takım, yönetimin istediği puanların gerisinde kaldı. Yönetim endişeli ve gelecek sezon belirgin bir gelişme bekliyor."
         }
       },
       "promotion": {
@@ -3610,7 +3705,7 @@
       },
       "moodReport": {
         "subject": "Soyunma Odası Raporu — Hava: {{mood}}",
-        "body": "İşte haftalık soyunma odası raporunuz:\n\n• Genel hava: {{mood}} (ort. moral: {{avgMorale}})\n• Morali yüksek oyuncular (80+): {{highCount}}\n• Morali düşük oyuncular (<40): {{lowCount}}\n• Toplam kadro: {{total}}"
+        "body": "İşte haftalık soyunma odası raporunuz:\n\n• Genel hava: {{mood}} (ort. moral: {{avgMorale}})\n• Morali yüksek oyuncular: {{highCount}}\n• Morali düşük oyuncular: {{lowCount}}\n• Toplam kadro: {{total}}"
       },
       "boardConfidence": {
         "subject": "Yönetim Toplantısı — Sonuçlar Mercek Altında",
@@ -3810,11 +3905,15 @@
       },
       "boardWarning": {
         "subject": "Yönetim Endişesi — Performans Değerlendirmesi",
-        "body": "Yönetim, {{team}} kulübündeki son sonuçlardan giderek daha fazla endişe duyuyor. Yakın gelecekte bir düzelme olmazsa konumunuz ciddi şekilde sorgulanacak."
+        "body": "Yönetim, {{team}} kulübündeki son sonuçlardan giderek daha fazla endişe duyuyor. Yakın gelecekte bir düzelme olmazsa konumunuz ciddi şekilde sorgulanacak.",
+        "bodyFinances": "Yönetim, {{team}} kulübünün mali durumundan giderek daha fazla endişe duyuyor. Kulübün mali durumu yakın zamanda düzelmezse göreviniz ciddi şekilde gözden geçirilecek.",
+        "bodyBoth": "Yönetim, {{team}} kulübünün son sonuçlarından ve mali durumundan giderek daha fazla endişe duyuyor. Yakın zamanda bir iyileşme olmazsa göreviniz ciddi şekilde gözden geçirilecek."
       },
       "boardFinalWarning": {
         "subject": "Son Uyarı — Derhal Düzelme Gerekli",
-        "body": "Bu son uyarınız. {{team}} yönetiminin mevcut sonuç serisine karşı sabrı tükendi. Derhal ve belirgin bir düzelme olmazsa konumunuzu gözden geçirmekten başka seçeneğimiz kalmayacak."
+        "body": "Bu son uyarınız. {{team}} yönetiminin mevcut sonuç serisine karşı sabrı tükendi. Derhal ve belirgin bir düzelme olmazsa konumunuzu gözden geçirmekten başka seçeneğimiz kalmayacak.",
+        "bodyFinances": "Bu son uyarınız. {{team}} yönetimi kulübün mali durumu konusunda sabrını yitirdi. Derhal ve belirgin bir iyileşme olmazsa görevinizi yeniden değerlendirmekten başka seçeneğimiz kalmayacak.",
+        "bodyBoth": "Bu son uyarınız. {{team}} yönetimi hem mevcut sonuçlar hem de kulübün mali durumu konusunda sabrını yitirdi. Derhal ve belirgin bir iyileşme olmazsa görevinizi yeniden değerlendirmekten başka seçeneğimiz kalmayacak."
       },
       "boardFired": {
         "subject": "Görevden Alma Bildirimi — {{team}}",
@@ -4096,10 +4195,19 @@
     "warning": {
       "package": {
         "countryWithoutRegion": "Bu paket, oyunun ülke listesinde olmayan \"{{name}}\" ({{code}}) ülkesini tanımlıyor ve hiçbir konfederasyona yerleştirmiyor; bu yüzden kulüpleri Avrupa altında toplanıyor. Ona bir konfederasyon verin.",
+        "blockedReturn": "“{{team}}” kulübü hem “{{competition}}” hem de “{{target}}” liginde oynuyor. Bu kulübün “{{target}}” liginden geri dönmesi gerekirse o sezon bu ligler arasında hiçbir kulüp üst lige yükselemeyecek veya alt lige düşmeyecek.",
+        "sharedClub": "“{{team}}” kulübü “{{other}}” ve “{{competition}}” liglerinde oynuyor. Bu ligler farklı liglere katılma hakkı veriyor. Kulüp her ikisinden de katılma hakkı kazanırsa daha üst ligdeki yeri alır ve diğer ligdeki kaydı devam eder.",
+        "blankTeamField": "“{{id}}” kulübünün “{{field}}” alanı boş.",
+        "nonStandardTeamColor": "Renk seçicinin rengi gösterebilmesi için “{{id}}” kulübünün “{{field}}” alanında #RRGGBB biçimini kullanın.",
+        "ratingOutsideRange": "“{{id}}” için “{{field}}” puanı önerilen {{min}}–{{max}} aralığının dışında.",
+        "ratingGroupOutsideRange": "{{entities}} kayıtta “{{field}}” puanı önerilen {{min}}–{{max}} aralığının dışında.",
         "freeAgentFieldIgnored": "\"{{id}}\" oyuncusunun kulübü yok, bu yüzden sözleşmesiz bir serbest oyuncu: \"{{field}}\" yok sayılıyor. Kullanılması için ona bir kulüp verin ya da alanı kaldırın.",
         "repeatedNamePool": "{{country}} için isim havuzu daha önce {{first}} dosyasında verilmişti; bu dosyadaki havuz onun yerine geçer. Yalnızca birini bırakın ya da farklı ülkelere atayın.",
         "patchClubRefsUnverified": "Bu yama, kendisinin tanımlamadığı kulüplerden söz ediyor. Tek başına, temel veri tabanındaki kulüpleri hatalardan ayıramaz; bu yüzden burada denetlenmediler. Oyun, yama temeline yığıldığında bunları denetler.",
-        "namePoolIncomplete": "{{country}} için isim havuzunda ad var ama soyadı yok ya da soyadı var ama ad yok, bu yüzden kullanılmıyor: {{country}} oyuncuları oyunun kendi isimlerini alır. İkisini de girin."
+        "namePoolIncomplete": "{{country}} için isim havuzunda ad var ama soyadı yok ya da soyadı var ama ad yok, bu yüzden kullanılmıyor: {{country}} oyuncuları oyunun kendi isimlerini alır. İkisini de girin.",
+        "fieldOutsideItems": "Oyun, \"items\" listesinin dışındaki \"{{field}}\" alanını yok sayar. Alan bir kayda aitse onu ilgili kaydın içine taşıyın.",
+        "unknownField": "Oyun \"{{field}}\" alanını tanımıyor, bu yüzden yok sayıyor. Adını düzeltin ya da alanı kaldırın. Etkilenen kayıt sayısı: {{entities}}.",
+        "unknownFieldSuggestion": "Oyun \"{{field}}\" alanını tanımıyor, bu yüzden yok sayıyor. Demek istediğiniz \"{{suggestion}}\" olabilir mi? Etkilenen kayıt sayısı: {{entities}}."
       }
     }
   },
@@ -4327,16 +4435,6 @@
       "competition": "Yeni turnuva"
     },
     "estimatedRating": "tah.",
-    "positionGroupFilter": {
-      "Goalkeeper": "Tüm kaleciler",
-      "Defender": "Tüm defans oyuncuları",
-      "Midfielder": "Tüm orta saha oyuncuları",
-      "Forward": "Tüm forvetler"
-    },
-    "filterByPosition": "Mevkiye göre filtrele",
-    "allPositions": "Tüm pozisyonlar",
-    "positionFilterByGroup": "Mevki grubuna göre",
-    "positionFilterBySpecific": "Belirli mevki",
     "showingEntries": "{{total}} kayıttan {{shown}} tanesi gösteriliyor",
     "title": "Dünya Editörü",
     "home": {
@@ -4596,6 +4694,7 @@
     "worldNamePlaceholder": "örn. Premier Lig 2026",
     "worldId": "Dünya ID'si",
     "worldIdHint": "Adından türetilir — klasör adı olarak kullanılır",
+    "idSuggestionFailed": "Bu addan bir kimlik oluşturulamadı.",
     "worldAuthor": "Yazar",
     "worldDesc": "Açıklama",
     "createWorld": "Dünya Oluştur",
@@ -4661,7 +4760,8 @@
     },
     "repReadoutSingle": "{{scaleMax}} üzerinden {{min}}–{{max}} · {{band}}",
     "repReadoutSpan": "{{scaleMax}} üzerinden {{min}}–{{max}} · {{minBand}} ile {{maxBand}} arası",
-    "budgetReadout": "Aylık {{min}}–{{max}} · transfer bütçesi {{transferMin}}–{{transferMax}}"
+    "budgetReadout": "Aylık {{min}}–{{max}} · transfer bütçesi {{transferMin}}–{{transferMax}}",
+    "broadPositionOnly": "Kesin pozisyonu yok"
   },
   "packageBuild": {
     "title": "Dünyanızı Oluşturun",
@@ -4689,6 +4789,8 @@
     "describeTitle": "Hata bildir",
     "describeIntro": "Neyin ters gittiğini anlat. Günlüklerin ve oyun bilgilerin otomatik olarak eklenir. Hiçbir şey kaydedilmeden önce tam listeyi göreceksin.",
     "previewTitle": "Neler gönderilecek",
+    "previewFailed": "Bu önizlemenin bir kısmı okunamadı, bu yüzden eksik. Tekrar dene.",
+    "previewReading": "Gönderilecekler okunuyor…",
     "previewIntro": "Aşağıdakilerin hepsi, başka bir şey değil. Nereye kaydedeceğini seçene kadar hiçbir şey bu bilgisayardan çıkmaz.",
     "doneTitle": "Rapor kaydedildi",
     "doneIntro": "Hata formu tarayıcında açıldı ve cevapların çoktan dolduruldu.",
@@ -4712,6 +4814,10 @@
     "itemSetup": "Sistemin",
     "itemLogs": "Son günlük dosyaların",
     "itemLogsDesc": "Kişisel klasörün ve kullanıcı adın kaydetmeden önce kaldırılır; sistem bildiriyorsa bilgisayar adın da kaldırılır.",
+    "detailScreen": "Ekran",
+    "detailLogFolder": "Günlük klasörü",
+    "detailUnreadableRecords": "Kayıt dosyasında okunamayan kayıtlar (yalnızca konumları)",
+    "sizeLabel": "Boyut",
     "itemCrash": "Son oturumundan bir çökme",
     "itemCrashDesc": "Son oturumunda bir şey çöktüğü için eklendi.",
     "optionalHeading": "İstersen ekle — varsayılan olarak kapalı",
@@ -4749,7 +4855,8 @@
     "title": "Oyun beklenmedik şekilde kapandı",
     "body": "Son oturumun bir çökmeyle sona erdi. Bunu bildirmen düzeltmemize yardım eder — bilgisayarından herhangi bir şey çıkmadan önce gönderilecek her şeyi göreceksin.",
     "report": "Bildir",
-    "notNow": "Şimdi değil"
+    "notNow": "Şimdi değil",
+    "prefill": "Oyun {{date}} tarihinde beklenmedik şekilde kapandı (sürüm {{version}}). Hata: {{message}}"
   },
   "stableSaveCopy": {
     "title": "Kariyerlerini kararlı sürümden getirmek ister misin?",

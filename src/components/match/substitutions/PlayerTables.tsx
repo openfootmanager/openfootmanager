@@ -8,6 +8,7 @@ import { Activity, LogOut } from "lucide-react";
 import { useMemo, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useMoraleFact } from "./useMoraleFact";
 import { usePositionTable } from "../../../hooks/usePositionGroups";
 import { useRatingTiers } from "../../../hooks/useRatingTiers";
 import type { ConditionStatus } from "../../../store/types";
@@ -17,7 +18,7 @@ import {
   translatePositionAbbreviation,
   translatePositionLabel,
 } from "../../squad/SquadTab.helpers";
-import { Badge, ConditionMeter, PositionBadge, RatingChip } from "../../ui";
+import { MoraleValue, Badge, ConditionMeter, PositionBadge, RatingChip } from "../../ui";
 import { rovingTarget } from "../../ui/roving";
 import { sortByPositionGroup } from "../sortByPositionGroup";
 import type { EnginePlayerData } from "../types";
@@ -30,7 +31,7 @@ import type { EnginePlayerData } from "../types";
 const ROW_COLUMNS =
   "grid-cols-[1.5rem_2.25rem_minmax(0,1fr)_5.5rem_2.25rem] @[24rem]:grid-cols-[1.5rem_2.25rem_minmax(0,1fr)_2.5rem_5.5rem_2.25rem] @[27rem]:grid-cols-[1.5rem_2.25rem_minmax(0,1fr)_2.5rem_8rem_2.25rem]";
 const METER_BAR = "w-11 @max-[27rem]:hidden";
-const MORALE_CELL = "hidden @[24rem]:block";
+const MORALE_CELL = "hidden text-caption text-right @[24rem]:block";
 const STAGED_CHIP = "shrink-0 whitespace-nowrap @max-[25rem]:hidden";
 
 const ROW_CLASS =
@@ -114,23 +115,9 @@ function Flags({ booked, knockMinute }: { booked: boolean; knockMinute: number |
   );
 }
 
-/** A player's morale as a number with a thin muted bar; a dash when the backend has none for him. */
-function MoraleCell({ value }: { value: number | undefined }) {
-  if (value === undefined) {
-    return <span className="text-caption text-fg-subtle">–</span>;
-  }
-  return (
-    <span className="flex flex-col items-end gap-0.5 text-caption tabular-nums text-fg-muted">
-      {Math.round(value)}
-      <span className="h-0.5 w-full overflow-hidden rounded-full bg-line">
-        <span className="block h-full bg-fg-subtle" style={{ width: `${Math.min(100, value)}%` }} />
-      </span>
-    </span>
-  );
-}
-
 /** What a row says to a screen reader: the same facts the cells show, in one sentence. */
 function useRowName() {
+  const moraleFact = useMoraleFact();
   const { t } = useTranslation();
   return (parts: {
     number: number | null | undefined;
@@ -153,9 +140,7 @@ function useRowName() {
         .filter((part) => part !== "")
         .join(" "),
       t("common.overallRating", { value: Math.round(parts.ovr) }),
-      parts.morale === undefined
-        ? ""
-        : t("substitutions.moraleValue", { value: Math.round(parts.morale) }),
+      moraleFact(parts.morale)?.text,
       ...parts.extra,
     ]
       .filter((part) => part !== "" && part !== false && part != null)
@@ -311,7 +296,7 @@ export function XiTable({
                 ) : null}
               </span>
               <span aria-hidden="true" className={MORALE_CELL}>
-                <MoraleCell value={moraleOf(player.id)} />
+                <MoraleValue value={moraleOf(player.id)} />
               </span>
               <span aria-hidden="true">
                 <ConditionMeter value={player.condition} status={status} barClassName={METER_BAR} />
@@ -464,7 +449,7 @@ export function BenchTable({
                 ) : null}
               </span>
               <span aria-hidden="true" className={MORALE_CELL}>
-                <MoraleCell value={moraleOf(player.id)} />
+                <MoraleValue value={moraleOf(player.id)} />
               </span>
               <span aria-hidden="true">
                 <ConditionMeter value={player.condition} status={status} barClassName={METER_BAR} />

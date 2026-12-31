@@ -338,8 +338,8 @@ export function MetadataForm({
                 className="w-9 h-9 rounded-lg object-contain border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 flex-shrink-0"
               />
             ) : (
-              <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-primary-400 to-primary-600 flex items-center justify-center flex-shrink-0">
-                <Globe className="w-5 h-5 text-white" />
+              <div className="w-9 h-9 rounded-lg bg-primary-700 flex items-center justify-center flex-shrink-0">
+                <Globe className="w-5 h-5 text-on-brand" />
               </div>
             )}
             <div className="flex-1 min-w-0">
@@ -401,7 +401,7 @@ export function MetadataForm({
 
             {licenseDetails.permissions.length > 0 && (
               <div className="flex flex-col gap-1">
-                <p className="text-[10px] font-heading font-bold uppercase tracking-[0.12em] text-green-600 dark:text-green-400">
+                <p className="text-[10px] font-heading font-bold uppercase tracking-[0.12em] text-fg-muted">
                   {t("worldEditor.licensePermissions")}
                 </p>
                 {licenseDetails.permissions.map((p) => (

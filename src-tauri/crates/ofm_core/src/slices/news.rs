@@ -11,10 +11,6 @@ pub struct NewsFeed {
     pub articles: Vec<NewsArticle>,
     /// Team names keyed by ID — only includes teams referenced in articles.
     pub team_names: BTreeMap<String, String>,
-    /// Name of the manager's primary competition, used by AwardsCeremonyScreen.
-    pub league_name: Option<String>,
-    #[serde(default)]
-    pub competition_id: Option<String>,
 }
 
 /// The `YYYY-MM-DD` day an article is dated on. Article dates come in two
@@ -62,17 +58,9 @@ pub fn query_news_feed(game: &Game, _query: &NewsFeedQuery) -> NewsFeed {
         .map(|t| (t.id.clone(), t.name.clone()))
         .collect();
 
-    let league = game.manager.team_id.as_deref().and_then(|team_id| {
-        game.competitions
-            .iter()
-            .find(|c| c.participant_ids.iter().any(|id| id == team_id))
-    });
-
     NewsFeed {
         articles,
         team_names,
-        league_name: league.map(|c| c.name.clone()),
-        competition_id: league.map(|c| c.id.clone()),
     }
 }
 
@@ -142,6 +130,8 @@ mod tests {
         let mut game = game_on("2026-02-15");
         game.news = vec![
             article("digest", "2026-02-15T00:00:00+00:00"),
+            article("today_z", "2026-02-15T00:00:00Z"),
+            article("tomorrow_z", "2026-02-16T00:00:00Z"),
             article("future", "2026-06-03T12:00:00+00:00"),
         ];
 
@@ -149,11 +139,11 @@ mod tests {
         let ids: Vec<&str> = feed.articles.iter().map(|a| a.id.as_str()).collect();
 
         assert!(
-            ids.contains(&"digest"),
+            ids.contains(&"digest") && ids.contains(&"today_z"),
             "a same-day RFC3339 article must appear on its publication day"
         );
         assert!(
-            !ids.contains(&"future"),
+            !ids.contains(&"future") && !ids.contains(&"tomorrow_z"),
             "a future-dated RFC3339 article must still be hidden until its date"
         );
     }

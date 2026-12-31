@@ -6,7 +6,6 @@ import type { PlayerData, TeamData, TransferOfferData } from "../../store/gameSt
 import type { TransferBidProjectionData } from "../../services/transfersService";
 import { formatExactMoney, formatWeeklyWage } from "../../lib/helpers";
 import { useSettingsStore } from "../../store/settingsStore";
-import { formatExactMoney } from "../../lib/valueFormatting";
 import TransferBidModal, { type TransferBidFormProps } from "./TransferBidModal";
 import { parseMillionsInput } from "./TransfersTab.helpers";
 

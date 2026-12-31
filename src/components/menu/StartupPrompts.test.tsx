@@ -29,6 +29,7 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }),
 }));
 
+import type { CrashNotice } from "../../store/generated/CrashNotice";
 import { StartupPrompts } from "./StartupPrompts";
 
 /** The main menu's part in this: the bug report it opens when the crash prompt asks for one. */
@@ -48,7 +49,11 @@ function MenuWithBugReport() {
   );
 }
 
-const CRASH = { occurred_at: "2026-10-02T21:14:00+00:00", app_version: "0.3.0" };
+const CRASH: CrashNotice = {
+  occurred_at: "2026-10-02T21:14:00+00:00",
+  app_version: "0.3.0",
+  message: "index out of bounds",
+};
 const OFFER = {
   from: "stable",
   plan: {

@@ -27,9 +27,9 @@
 //! the export escapes those cells rather than handing a spreadsheet code.
 //!
 //! The escape is a leading apostrophe, which spreadsheets consume as a
-//! "treat as text" marker. It is applied to **text columns only**: `financeMin`
-//! is an `i64` and a club in debt legitimately exports `-2000000`, which must
-//! stay a number the author can sort and total, not become text.
+//! "treat as text" marker. Only text columns need it. The editor can export a
+//! draft before it passes validation. A negative budget bound is invalid, but
+//! it must stay numeric so the author can sort the column to find mistakes.
 //!
 //! Escaping is defined as a reversible pair so a future importer can undo it
 //! exactly. See [`escape_formula`] for the rule and its inverse.
@@ -55,11 +55,11 @@ const TEAM_HEADERS: &[&str] = &[
     "financeMax",
     "kitPattern",
     "logo",
+    "foundedYear",
 ];
 
-/// Team columns holding free text, and so eligible for formula escaping. The
-/// four range columns are numbers and are deliberately absent: escaping them
-/// would turn a negative `financeMin` into text in the spreadsheet.
+/// Only text needs formula escaping. The range bounds and founding year must
+/// stay numeric so authors can sort them in a spreadsheet.
 const TEAM_TEXT_HEADERS: &[&str] = &[
     "id",
     "name",
@@ -256,6 +256,7 @@ fn team_row(team: &TeamDef) -> Vec<String> {
         finance_max,
         optional(&team.kit_pattern),
         optional(&team.logo),
+        optional(&team.founded_year),
     ]
 }
 
@@ -396,6 +397,61 @@ mod tests {
             "country": "ENG",
             "colors": { "primary": "#ff0000", "secondary": "#ffffff" }
         })
+    }
+
+    fn exported_team_cells(team: TeamDef) -> std::collections::HashMap<String, String> {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("teams.csv");
+        export_teams_csv(vec![team], path.to_string_lossy().into_owned()).expect("export team");
+
+        csv::Reader::from_path(path)
+            .expect("open team CSV")
+            .deserialize()
+            .next()
+            .expect("one team")
+            .expect("read cells by header")
+    }
+
+    /// Given the team schema, when checking the headers, then every field has all its columns.
+    #[test]
+    fn every_field_a_team_carries_has_a_column() {
+        use ofm_core::generator::{schema_field_paths, EntityKind};
+
+        let fields = schema_field_paths(EntityKind::Team);
+        assert!(!fields.is_empty());
+        for field in fields {
+            let covered = match field.as_str() {
+                "colors" => continue, // Each colour has its own path in the schema.
+                "colors.primary" => TEAM_HEADERS.contains(&"primaryColor"),
+                "colors.secondary" => TEAM_HEADERS.contains(&"secondaryColor"),
+                "reputationRange" => {
+                    TEAM_HEADERS.contains(&"reputationMin")
+                        && TEAM_HEADERS.contains(&"reputationMax")
+                }
+                "financeRange" => {
+                    TEAM_HEADERS.contains(&"financeMin") && TEAM_HEADERS.contains(&"financeMax")
+                }
+                name => TEAM_HEADERS.contains(&name),
+            };
+            assert!(covered, "missing team CSV column for {field}");
+        }
+    }
+
+    /// Given a club founded in 1893, when exported, then its year is a number under foundedYear.
+    #[test]
+    fn an_authored_founding_year_is_exported() {
+        let mut team = team_def(base_team("FC Test"));
+        team.founded_year = Some(1893);
+        let cells = exported_team_cells(team);
+        assert_eq!(cells["foundedYear"], "1893");
+        assert!(!TEAM_TEXT_HEADERS.contains(&"foundedYear"));
+    }
+
+    /// Given a club without a founding year, when exported, then its year stays blank.
+    #[test]
+    fn an_omitted_founding_year_leaves_a_blank_cell() {
+        let cells = exported_team_cells(team_def(base_team("FC Test")));
+        assert_eq!(cells["foundedYear"], "");
     }
 
     #[test]
@@ -706,27 +762,17 @@ mod tests {
         );
     }
 
+    /// Given a draft with invalid negative budget bounds, when exported,
+    /// then only the same text in the name column gets an apostrophe.
     #[test]
     fn negative_numbers_are_left_as_numbers() {
-        // The reason escaping is scoped to text columns: a club in debt exports
-        // a negative financeMin, and prefixing it would make the column text —
-        // unsortable and un-summable in exactly the tool it is exported for.
-        let dir = tempfile::tempdir().expect("temp dir");
-        let path = dir.path().join("teams.csv");
+        let mut draft = team_def(base_team("-2000000"));
+        draft.finance_range = Some([-2_000_000, -1_000_000]);
+        let cells = exported_team_cells(draft);
 
-        let mut json = base_team("FC Test");
-        json["financeRange"] = serde_json::json!([-2_000_000i64, -1_000_000i64]);
-        export_teams_csv(vec![team_def(json)], path.to_string_lossy().to_string())
-            .expect("export should succeed");
-
-        let mut reader = csv::Reader::from_path(&path).expect("written file should parse");
-        let record = reader
-            .records()
-            .next()
-            .expect("one row")
-            .expect("valid row");
-        assert_eq!(&record[11], "-2000000");
-        assert_eq!(&record[12], "-1000000");
+        assert_eq!(cells["name"], "'-2000000");
+        assert_eq!(cells["financeMin"], "-2000000");
+        assert_eq!(cells["financeMax"], "-1000000");
     }
 
     #[test]

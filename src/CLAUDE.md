@@ -85,7 +85,7 @@ Check the barrel at `src/components/ui/index.ts` first. It already exports `Card
 `PitchToken`.
 
 Shared logic lives in `src/lib/` (`playerSquad.ts`, `playerRoles.ts`, `finance.ts`, `countries.ts`,
-`seasonContext.ts`, `pyramid.ts`, …), reusable hooks in `src/hooks/`, backend call wrappers in
+`seasonContext.ts`, `standings.ts`, …), reusable hooks in `src/hooks/`, backend call wrappers in
 `src/services/`. Search all three before writing a helper — most things already have a home.
 
 A new primitive belongs in `src/components/ui/` **only** if a second feature will use it.

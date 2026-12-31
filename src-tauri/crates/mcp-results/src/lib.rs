@@ -79,6 +79,111 @@ mod tests {
         );
     }
 
+    /// Given the board's target for a season half played
+    /// When the result is rendered
+    /// Then it reads the target, the place, the course and what the board blames, and a client
+    ///      reads it back.
+    #[test]
+    fn a_board_expectation_reads_its_target_and_course() {
+        let expectation = season::BoardExpectation {
+            mandate: Some(season::BoardMandate {
+                competition: "Premier Division".to_string(),
+                season: 2026,
+                in_play: true,
+                scope: "full_edition".to_string(),
+                position_target: Some(8),
+                points_floor: 48,
+                requested_points: 52.5,
+                games: 38,
+                place: Some(11),
+                clubs: 20,
+                points: 22,
+                played: 19,
+                remaining: 19,
+                judged: 19,
+                earned: 22,
+                expected_points: 26.0,
+                on_course_from: 24,
+                on_course: false,
+                ovr_rank: Some(9),
+                pressure_results: -9,
+                pressure_finance: -2,
+                pressure_review: 0,
+                blamed: "results".to_string(),
+            }),
+        };
+
+        let text = expectation.to_string();
+
+        for part in [
+            "## Board Expectation — Premier Division 2026",
+            "| Target | place 8 or better, or 48 points over 38 matches (asks for 52.5) |",
+            "| Place | 11 of 20 |",
+            "| Course | 22 from 19 judged, needs 24 (expected 26.0): off course |",
+            "| Since Last Satisfied | results -9, finance -2, review +0 |",
+            "| Board Blames | results |",
+        ] {
+            assert!(text.contains(part), "missing {part}: {text}");
+        }
+        round_trips(expectation);
+    }
+
+    /// Given the board's target for an edition in play with no match judged yet, which the guard
+    ///       reads as on course
+    /// When the result is rendered
+    /// Then the course says not judged: a verdict from no matches would be vacuous
+    #[test]
+    fn a_board_expectation_with_nothing_judged_gives_no_verdict() {
+        let expectation = season::BoardExpectation {
+            mandate: Some(season::BoardMandate {
+                competition: "Premier Division".to_string(),
+                season: 2026,
+                in_play: true,
+                scope: "matches_left".to_string(),
+                position_target: None,
+                points_floor: 20,
+                requested_points: 24.0,
+                games: 18,
+                place: Some(17),
+                clubs: 20,
+                points: 0,
+                played: 0,
+                remaining: 18,
+                judged: 0,
+                earned: 0,
+                expected_points: 0.0,
+                on_course_from: 0,
+                on_course: true,
+                ovr_rank: None,
+                pressure_results: 0,
+                pressure_finance: 0,
+                pressure_review: 0,
+                blamed: "results".to_string(),
+            }),
+        };
+
+        let text = expectation.to_string();
+
+        assert!(
+            text.contains("| Course | 0 from 0 judged, needs 0 (expected 0.0): not judged |"),
+            "{text}"
+        );
+        assert!(!text.contains("on course"), "{text}");
+    }
+
+    /// Given no target from the board
+    /// When the result is rendered
+    /// Then it says there is no target, and a client reads it back.
+    #[test]
+    fn a_board_expectation_without_a_target_says_so() {
+        let none = season::BoardExpectation { mandate: None };
+
+        assert!(none
+            .to_string()
+            .contains("The board has set you no target."));
+        round_trips(none);
+    }
+
     /// Given results with no fields
     /// When they are serialized
     /// Then they are still objects, because structuredContent must be one.
@@ -214,6 +319,7 @@ mod tests {
             age: "24".to_string(),
             nationality: "England".to_string(),
             team: "Reds".to_string(),
+            negotiations: Vec::new(),
             detail: info::PlayerDetail::Own {
                 ovr: 70,
                 condition: 90,
@@ -252,6 +358,7 @@ mod tests {
             age: "24".to_string(),
             nationality: "England".to_string(),
             team: "Reds".to_string(),
+            negotiations: Vec::new(),
             detail: info::PlayerDetail::Unknown,
         }
     }
@@ -433,7 +540,8 @@ mod tests {
 
     /// Given a skip that a blocker stopped after one day
     /// When it is rendered
-    /// Then the days advanced and the blocker are shown, and it survives a round trip.
+    /// Then the days advanced, the blocker and the way past it are shown, and it survives a round
+    ///      trip.
     #[test]
     fn a_blocked_skip_names_its_blockers() {
         let skip = time::SkipToMatchDay::Blocked {
@@ -453,6 +561,7 @@ mod tests {
             text.contains("- [warn] injured_xi (resolve on the Squad screen)"),
             "{text}"
         );
+        assert!(text.contains("`continue_anyway`"), "{text}");
         round_trips(skip);
     }
 

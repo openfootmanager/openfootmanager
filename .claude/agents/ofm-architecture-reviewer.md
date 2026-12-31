@@ -70,9 +70,10 @@ review requirement until programme PR 4.
    writer -> reporting/UI consumer. Verify the public route is reachable in default and `mcp`
    builds. A private helper that behaves correctly does not prove the wrapper calls it.
 5. **Save compatibility.** New serialized fields have `#[serde(default)]` or an explicit default
-   suitable for older saves. SQLite fields have the INSERT columns, placeholders, params, row
-   indices, both SELECT lists and matching defaults. New migrations are appended, registered and
-   bump `MIGRATION_COUNT`; shipped migrations and stored enum contracts are not rewritten.
+   suitable for older saves. Check INSERT columns, placeholders, params, row indices, every
+   SELECT list and matching defaults. Schema changes follow the [migration steps](../../docs/SAVE_SYSTEM_DESIGN.md#adding-a-migration).
+   Check the new entries in `MIGRATIONS` and `SHIPPED` and the increase in `EXPECTED_MIGRATION_COUNT`.
+   Preserve shipped migrations and stored enum contracts.
 6. **State and errors.** Atomic writes use `update_game` / `mutate_active_game`; avoid discarded
    clones and separate get/set writes. Separate `get_game`/`set_game` read-modify-write calls lose
    updates when the GUI and an MCP agent act concurrently; see regression history

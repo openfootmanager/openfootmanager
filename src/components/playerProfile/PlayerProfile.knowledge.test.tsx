@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import type { InvokeArgs } from "@tauri-apps/api/core";
-import type { GameStateData, PlayerData } from "../../store/gameStore";
+import type { GamePlayerData, GameStateData, PlayerData } from "../../store/gameStore";
 import PlayerProfile from "./PlayerProfile";
 import { i18nReady } from "../../i18n";
 import {
@@ -41,6 +41,10 @@ vi.mock("../../hooks/usePositionRatings", async () => {
   return positionRatingsMock;
 });
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("../../hooks/useMoraleBands", () => ({
+  useMoraleBands: () => ({ 75: { label_key: "tactics.moraleLevels.poor", tone: "low" } }),
+}));
+
 vi.mock("react-i18next", async () => {
   const { reactI18nextMock } = await import("./PlayerProfile.mocks");
   return reactI18nextMock;
@@ -201,6 +205,55 @@ describe("PlayerProfile shows only what the club knows", () => {
     ).toEqual([true, true]);
   });
 
+  /**
+   * Given an open profile whose wage is only available as a scout's estimate
+   * When a renewal arrives on the same date without either wage
+   * Then the profile asks for a fresh estimate.
+   */
+  it("refreshes a scouted wage after a same-day renewal", () => {
+    const source = rival();
+    const game = createGameState(source);
+    const player: GamePlayerData = {
+      ...source,
+      wage: null,
+      attributes: null,
+      ovr: null,
+      movement_history: [],
+    };
+    knowledge.current = {
+      [player.id]: { kind: "scouted", scouted_on: "2026-09-01", current: true },
+    };
+    wages.current = { [player.id]: { kind: "approximate", weekly: 16_000 } };
+    const profile = (row: GamePlayerData) => (
+      <PlayerProfile
+        player={row}
+        gameState={{ ...game, players: [row] }}
+        isOwnClub={false}
+        onGameUpdate={vi.fn()}
+      />
+    );
+    const { rerender } = render(profile(player));
+    const before = wages.revisions[wages.revisions.length - 1];
+    expect(before).toBeDefined();
+    expect(contractWageValue()).toBe("about €16,000/wk");
+
+    rerender(
+      profile({
+        ...player,
+        contract_end: "2030-06-30",
+        movement_history: [
+          {
+            date: "2026-09-15",
+            kind: "renewal",
+            contract: { source: "renewal", start: "2026-09-15", end: "2030-06-30" },
+          },
+        ],
+      }),
+    );
+
+    expect(wages.revisions[wages.revisions.length - 1]).not.toBe(before);
+  });
+
   // Condition 80, morale 75, a weekly wage of 12K (also on his contract in the movement history)
   // and the Wonderkid tag: each one something a club only knows about its own player. The tag
   // shows only as the club's opinion (PlayerProfile.potential.test.tsx); his own copy, which
@@ -277,6 +330,7 @@ describe("PlayerProfile shows only what the club knows", () => {
     expect(await screen.findAllByText("playerProfile.attributesHidden")).toHaveLength(2);
     expect(nowValue("Condition")).toBe("–");
     expect(nowValue("Morale")).toBe("–");
+    expect(screen.getByText("Morale").parentElement?.querySelector("[title]")).toBeNull();
     expect(showsWage()).toBe(false);
     expect(contractWageValue()).toBe("–");
     expect(showsMovementWage()).toBe(false);
@@ -304,6 +358,7 @@ describe("PlayerProfile shows only what the club knows", () => {
     expect(screen.queryAllByText("playerProfile.attributesHidden")).toHaveLength(0);
     expect(nowValue("Condition")).toBe("–");
     expect(nowValue("Morale")).toBe("–");
+    expect(screen.getByText("Morale").parentElement?.querySelector("[title]")).toBeNull();
     expect(showsWage()).toBe(false);
     expect(contractWageValue()).toBe("–");
     expect(showsMovementWage()).toBe(false);
@@ -364,7 +419,8 @@ describe("PlayerProfile shows only what the club knows", () => {
     render(<PlayerProfile player={player} gameState={createGameState(player)} isOwnClub />);
 
     expect(nowValue("Condition")).toContain("80");
-    expect(nowValue("Morale")).toBe("75%");
+    expect(nowValue("Morale")).toContain("75%");
+    expect(screen.getByTitle("75% · Poor")).toHaveClass("text-tone-low");
     expect(showsWage()).toBe(true);
     expect(contractWageValue()).not.toBe("–");
     expect(showsMovementWage()).toBe(true);

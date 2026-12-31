@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
@@ -7,6 +7,7 @@ import { useTheme } from "../context/ThemeContext";
 import { SegmentedControl, Spinner, Switch, ThemeToggle, Select } from "../components/ui";
 import { SUPPORTED_LANGUAGES, changeAppLanguage } from "../i18n";
 import { formatAppVersion } from "../lib/appVersion";
+import { ClearSavesSetting } from "./Settings.clearSaves";
 import { Section, SettingRow } from "./Settings.components";
 import { ChannelSwitchSetting } from "./Settings.channelSwitch";
 import { ChannelSaveCopySetting } from "./Settings.channelSaveCopy";
@@ -21,7 +22,6 @@ import {
   Gamepad2,
   Save,
   Zap,
-  Trash2,
   Download,
   Globe,
   Type,
@@ -43,17 +43,39 @@ const UI_SCALE_KEYS = ["small", "normal", "large", "xlarge"] as const;
 const SIDEBAR_WIDTH_KEYS = ["compact", "standard", "wide"] as const;
 const SIDEBAR_BEHAVIOUR_KEYS = ["normal", "hover", "click", "icons"] as const;
 
+function SaveActions() {
+  const [clearing, setClearing] = useState(false);
+  const [revision, setRevision] = useState(0);
+
+  // Remount both offers after every attempt, even if the last index write
+  // failed. Late replies then belong to the old rows and cannot put them back.
+  return (
+    <>
+      {!clearing && (
+        <Fragment key={revision}>
+          <ChannelSaveCopySetting />
+          <CareersPlayedOnThereSetting />
+        </Fragment>
+      )}
+      <ClearSavesSetting
+        onClearingChange={(busy) => {
+          setClearing(busy);
+          if (!busy) setRevision((previous) => previous + 1);
+        }}
+      />
+    </>
+  );
+}
+
 export default function Settings() {
   const navigate = useNavigate();
   const location = useLocation();
   const { t, i18n } = useTranslation();
   const { settings, loaded, loadSettings, updateSettings } = useSettingsStore();
   const { theme, toggleTheme } = useTheme();
-  const [confirmClear, setConfirmClear] = useState(false);
   const [reportingBug, setReportingBug] = useState(false);
   // Bumped whenever the report dialog closes, so a code it just received is listed straight away.
   const [reportsRefresh, setReportsRefresh] = useState(0);
-  const [clearSuccess, setClearSuccess] = useState(false);
   const [exportPath, setExportPath] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(!!document.fullscreenElement);
 
@@ -103,17 +125,6 @@ export default function Settings() {
     // Sync language with i18n
     if (partial.language) {
       void changeAppLanguage(partial.language);
-    }
-  };
-
-  const handleClearSaves = async () => {
-    try {
-      await invoke("clear_all_saves");
-      setClearSuccess(true);
-      setConfirmClear(false);
-      setTimeout(() => setClearSuccess(false), 3000);
-    } catch (err) {
-      console.error("Failed to clear saves:", err);
     }
   };
 
@@ -408,60 +419,19 @@ export default function Settings() {
             <button
               type="button"
               onClick={handleExportWorld}
-              className="flex items-center gap-2 px-4 py-2 rounded-lg bg-primary-500/10 text-primary-600 dark:text-primary-400 hover:bg-primary-500/20 text-sm font-heading font-bold uppercase tracking-wider transition-colors"
+              className="flex items-center gap-2 px-4 py-2 rounded-lg bg-primary-500/10 text-selected hover:bg-primary-500/20 text-sm font-heading font-bold uppercase tracking-wider transition-colors"
             >
               <Download className="w-4 h-4" />
               {t("settings.export")}
             </button>
           </SettingRow>
           {exportPath && (
-            <p className="text-xs text-primary-500 -mt-2 ml-1">
+            <p className="text-xs text-positive -mt-2 ml-1">
               {t("settings.exportedTo", { path: exportPath })}
             </p>
           )}
 
-          <ChannelSaveCopySetting />
-          <CareersPlayedOnThereSetting />
-
-          <div className="border-t border-gray-200 dark:border-navy-600 pt-4 mt-2">
-            <SettingRow
-              label={t("settings.clearSaves")}
-              description={t("settings.clearSavesDesc")}
-              danger
-            >
-              {confirmClear ? (
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleClearSaves}
-                    className="px-4 py-2 rounded-lg bg-red-500 text-white text-sm font-heading font-bold uppercase tracking-wider hover:bg-red-600 transition-colors"
-                  >
-                    {t("common.confirm")}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmClear(false)}
-                    className="px-4 py-2 rounded-lg bg-gray-200 dark:bg-navy-600 text-gray-700 dark:text-gray-300 text-sm font-heading font-bold uppercase tracking-wider hover:bg-gray-300 dark:hover:bg-navy-500 transition-colors"
-                  >
-                    {t("common.cancel")}
-                  </button>
-                </div>
-              ) : clearSuccess ? (
-                <span className="text-sm text-primary-500 font-heading font-bold uppercase tracking-wider">
-                  {t("settings.savesCleared")}
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setConfirmClear(true)}
-                  className="flex items-center gap-2 px-4 py-2 rounded-lg bg-red-500/10 text-red-500 hover:bg-red-500/20 text-sm font-heading font-bold uppercase tracking-wider transition-colors"
-                >
-                  <Trash2 className="w-4 h-4" />
-                  {t("settings.clear")}
-                </button>
-              )}
-            </SettingRow>
-          </div>
+          <SaveActions />
         </Section>
 
         {/* ─── Help ─── */}
@@ -516,7 +486,7 @@ export default function Settings() {
             <button
               type="button"
               onClick={() => setReportingBug(true)}
-              className="flex items-center gap-2 px-4 py-2 rounded-lg bg-primary-500/10 text-primary-600 dark:text-primary-400 hover:bg-primary-500/20 text-sm font-heading font-bold uppercase tracking-wider transition-colors focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 dark:focus:ring-offset-navy-800"
+              className="flex items-center gap-2 px-4 py-2 rounded-lg bg-primary-500/10 text-selected hover:bg-primary-500/20 text-sm font-heading font-bold uppercase tracking-wider transition-colors focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 dark:focus:ring-offset-navy-800"
             >
               <Bug className="w-4 h-4" />
               {t("settings.report")}

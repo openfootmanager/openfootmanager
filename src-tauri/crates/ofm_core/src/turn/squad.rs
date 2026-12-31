@@ -16,6 +16,20 @@ use std::collections::{HashMap, HashSet};
 // Domain → Engine conversion with starting XI / bench split
 // ---------------------------------------------------------------------------
 
+/// Match day and Sim Lab share this mapping. Every club style must have an explicit
+/// engine counterpart so a new style cannot silently become `Balanced`.
+pub fn domain_to_engine_play_style(style: &domain::team::PlayStyle) -> PlayStyle {
+    use domain::team::PlayStyle as ClubStyle;
+    match style {
+        ClubStyle::Balanced => PlayStyle::Balanced,
+        ClubStyle::Attacking => PlayStyle::Attacking,
+        ClubStyle::Defensive => PlayStyle::Defensive,
+        ClubStyle::Possession => PlayStyle::Possession,
+        ClubStyle::Counter => PlayStyle::Counter,
+        ClubStyle::HighPress => PlayStyle::HighPress,
+    }
+}
+
 pub(crate) fn build_team_with_bench(game: &Game, team_id: &str) -> (TeamData, Vec<PlayerData>) {
     let club = crate::match_day_eligibility::club_players(&game.players, team_id);
     build_team_with_bench_from(game, team_id, &club, None)
@@ -33,14 +47,7 @@ pub(crate) fn build_team_with_bench_from(
     let (name, play_style, tactics) = match team {
         Some(t) => (
             t.name.clone(),
-            match t.play_style {
-                domain::team::PlayStyle::Attacking => PlayStyle::Attacking,
-                domain::team::PlayStyle::Defensive => PlayStyle::Defensive,
-                domain::team::PlayStyle::Possession => PlayStyle::Possession,
-                domain::team::PlayStyle::Counter => PlayStyle::Counter,
-                domain::team::PlayStyle::HighPress => PlayStyle::HighPress,
-                _ => PlayStyle::Balanced,
-            },
+            domain_to_engine_play_style(&t.play_style),
             domain_to_engine_tactics(&t.tactics_phase),
         ),
         None => (
@@ -559,8 +566,7 @@ fn fixtures_due_soon(game: &Game) -> impl Iterator<Item = &domain::league::Fixtu
     // fixture seen twice cannot change an `any`.
     //
     // Every competition counts, followed or not: one calendar rule for every club (#869), as
-    // in training's matchday and taper. A dormant match is still settled by scoreline and costs
-    // no condition today, but it is a match the club plays.
+    // in training's matchday and taper.
     game.competitions
         .iter()
         .chain(game.league.iter())

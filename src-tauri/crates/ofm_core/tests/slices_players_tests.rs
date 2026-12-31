@@ -1,4 +1,5 @@
 use chrono::{TimeZone, Utc};
+use domain::finance::{CashJournal, CashKind, CashPost};
 use domain::league::League;
 use domain::manager::Manager;
 use domain::player::{Injury, Player, PlayerAttributes, Position};
@@ -689,6 +690,29 @@ fn in_budget_means_the_fee_fits_both_cash_and_transfer_budget() {
     assert_eq!(ids(&game, &q), vec!["cheap"]);
 }
 
+/// Given €3m cash, a €2m limit, €1.5m settled spend, and players worth €400k and €800k
+/// When in_budget is on
+/// Then only the €400k player remains: the filter reads settled spend from the journal
+#[test]
+fn in_budget_subtracts_settled_spend_from_the_season_limit() {
+    let mut cheap = PlayerSpec::new("cheap", "Cheap", Some("other"));
+    cheap.market_value = 400_000;
+    let mut dear = PlayerSpec::new("dear", "Dear", Some("other"));
+    dear.market_value = 800_000;
+    let mut game = game_managing_mine(3_000_000, 2_000_000, vec![cheap.build(), dear.build()]);
+    game.cash_journal = CashJournal::from_vec(vec![CashPost {
+        id: "spent".into(),
+        club_id: "mine".into(),
+        amount: -1_500_000,
+        kind: CashKind::TransferFeeOut,
+        date: "2026-06-01".into(),
+    }]);
+    let mut q = baseline_query();
+    q.in_budget = true;
+
+    assert_eq!(ids(&game, &q), vec!["cheap"]);
+}
+
 /// Given a free agent and a loan-only player worth more than the club can pay, and a player listed
 /// for both loan and transfer at the same price, when "in budget" is on, then the first two still
 /// pass (neither is bought for a fee) and the third does not: he can be bought, so he is held to
@@ -758,6 +782,7 @@ fn the_market_scope_leaves_out_own_loaned_and_already_agreed_players() {
         registration_date: None,
         registration_failure_reason: None,
         closed_on: None,
+        club_mood: None,
     });
     let free = PlayerSpec::new("free", "Free", None).build();
     let ordinary = PlayerSpec::new("ordinary", "Ordinary", Some("other")).build();
@@ -804,6 +829,7 @@ fn transfer_offer_from(from_team_id: &str) -> domain::player::TransferOffer {
         registration_date: None,
         registration_failure_reason: None,
         closed_on: None,
+        club_mood: None,
     }
 }
 

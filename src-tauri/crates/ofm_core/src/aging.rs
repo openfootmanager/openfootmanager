@@ -1,9 +1,14 @@
 use crate::contracts::{iso, record_movement};
+use crate::end_of_season::{club_league_tables, is_league_season_ended, season_has_started};
 use crate::game::Game;
 use chrono::NaiveDate;
+use domain::league::League;
 use domain::player::{Player, PlayerMovementEntry, PlayerMovementKind};
+use std::collections::HashSet;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
+
+const FIRST_RETIREMENT_AGE: i32 = 33;
 
 fn seeded_value(player_id: &str, season: u32, salt: &str) -> u32 {
     let mut hasher = DefaultHasher::new();
@@ -16,12 +21,12 @@ fn seeded_value(player_id: &str, season: u32, salt: &str) -> u32 {
 fn has_expired_contract(player: &Player, current_date: NaiveDate) -> bool {
     player
         .contract_end()
-        .and_then(|value| NaiveDate::parse_from_str(value, "%Y-%m-%d").ok())
+        .and_then(crate::contracts::parse_contract_date)
         .is_some_and(|contract_end| contract_end < current_date)
 }
 
 fn retirement_chance(player: &Player, age: i32, current_date: NaiveDate) -> u32 {
-    if age < 33 {
+    if age < FIRST_RETIREMENT_AGE {
         return 0;
     }
 
@@ -99,7 +104,36 @@ fn cancel_retirees_agreements(game: &mut Game, retirees: &[(usize, Option<String
     }
 }
 
+// A finished opening table cannot end a year whose closing half is still to play.
+// Conversely the next opening can already be under way when the previous year ends.
+fn waiting_for_league_end(competitions: &[League], club: &str) -> bool {
+    let tables: Vec<_> = club_league_tables(competitions, club).collect();
+    let Some(season) = tables
+        .iter()
+        .filter(|table| season_has_started(table))
+        .map(|table| table.season)
+        .min()
+    else {
+        return false;
+    };
+    tables.iter().any(|table| {
+        table.season == season
+            && !is_league_season_ended(table)
+            && table
+                .fixtures
+                .iter()
+                .any(|fixture| fixture.counts_for_league_standings())
+    })
+}
+
 pub fn apply_seasonal_aging(game: &mut Game, current_date: NaiveDate, season: u32) {
+    let competitions = game.competitions_in_play();
+    let waiting: HashSet<String> = game
+        .teams
+        .iter()
+        .filter(|team| waiting_for_league_end(competitions, &team.id))
+        .map(|team| team.id.clone())
+        .collect();
     let world_seed = game.seed;
     // Each retiree and the club he was under contract to, for the agreements his career ends.
     let mut retirees: Vec<(usize, Option<String>)> = Vec::new();
@@ -113,6 +147,16 @@ pub fn apply_seasonal_aging(game: &mut Game, current_date: NaiveDate, season: u3
         crate::development::develop_one_season(player, age, world_seed, &mut stream);
         crate::player_rating::refresh_player_derived(player, current_date);
 
+        // A loan follows the borrower. The missed review travels with the player even
+        // if his next move puts him on another unfinished calendar.
+        let playing_club = player.team_id.as_deref();
+        let already_waited = player.season_stints.retirement_deferred;
+        player.season_stints.retirement_deferred = age >= FIRST_RETIREMENT_AGE
+            && !already_waited
+            && playing_club.is_some_and(|club| waiting.contains(club));
+        if player.season_stints.retirement_deferred {
+            continue;
+        }
         if should_retire(player, age, current_date, season) {
             if let Some(team_id) = player.team_id.clone()
                 && let Some(team) = game.teams.iter_mut().find(|team| team.id == team_id)

@@ -80,7 +80,10 @@ export default function PlayersCardGrid({
                     ) : null
                   }
                   facts={[
-                    { label: t("common.value"), value: formatMarketValue(summary.market_value, summary.market_value_to) },
+                    {
+                      label: t("common.value"),
+                      value: formatMarketValue(summary.market_value, summary.market_value_to),
+                    },
                     {
                       label: t("common.wage"),
                       value: visibleWageText(

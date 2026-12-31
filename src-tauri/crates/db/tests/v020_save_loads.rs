@@ -245,6 +245,40 @@ fn a_v020_career_loads_as_it_was_saved() {
     assert_the_career_v020_saved(&game);
 }
 
+/// Given the real v0.2.0 club budget, when the save upgrades and is saved again,
+/// then both the season limit and available room match the original database.
+#[test]
+fn the_v020_transfer_budget_survives_upgrade_and_reload() {
+    let saves = copied_saves();
+    let original: i64 = rusqlite::Connection::open(saves.path().join(format!("{SAVE_ID}.db")))
+        .unwrap()
+        .query_row(
+            "SELECT transfer_budget FROM teams WHERE id = ?1",
+            [CLUB_ID],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert!(original > 0);
+    let check = |game: &Game| {
+        let club = game.teams.iter().find(|team| team.id == CLUB_ID).unwrap();
+        assert_eq!(club.transfer_budget, original);
+        assert_eq!(
+            ofm_core::transfers::available_transfer_budget(game, club),
+            original
+        );
+    };
+
+    let mut manager = SaveManager::init(saves.path()).unwrap();
+    let (game, stats) = manager.load_career(SAVE_ID).unwrap();
+    check(&game);
+    manager
+        .save_game_with_stats(&game, &stats, SAVE_ID)
+        .unwrap();
+    drop(manager);
+
+    check(&load_as_the_game_does(saves.path()));
+}
+
 /// Given the v0.2.0 career, loaded and saved again by this build
 /// When a fresh SaveManager reads it back
 /// Then nothing v0.2.0 wrote is lost, and the file is now at this build's schema.
@@ -265,5 +299,67 @@ fn a_v020_career_survives_a_save_in_this_build() {
     assert_eq!(
         schema_version(&saves.path().join(format!("{SAVE_ID}.db"))),
         db::migrations::MIGRATION_COUNT as i64
+    );
+}
+
+/// Move the career's first day a year back, so the loaded career is over a year old while its
+/// journal still starts at the load.
+fn age_the_career_a_year(dir: &Path) {
+    let conn = rusqlite::Connection::open(dir.join(format!("{SAVE_ID}.db"))).expect("the save");
+    let changed = conn
+        .execute(
+            "UPDATE game_meta SET start_date = '2025' || substr(start_date, 5)",
+            [],
+        )
+        .expect("the career start moves back");
+    assert_eq!(changed, 1);
+    drop(conn);
+    // The index carries the file's checksum.
+    play_on(dir, &format!("{SAVE_ID}.db"), V020_PLAYED_AT);
+}
+
+/// Given a v0.2.0 career over a year old, whose journal cannot hold the gates and sponsor money it
+///       earned before this build loaded it, with a wage budget far above its income
+/// When the season is played out and rolls over
+/// Then the player's budget is not cut: the journal does not yet hold a year to judge it by
+#[test]
+fn an_old_careers_first_rollover_does_not_cut_on_a_journal_it_does_not_have() {
+    let saves = copied_saves();
+    age_the_career_a_year(saves.path());
+    let mut game = load_as_the_game_does(saves.path());
+    assert_eq!(game.board.income_history_from.as_deref(), Some(DATE));
+    let budget = |game: &Game| {
+        game.teams
+            .iter()
+            .find(|team| team.id == CLUB_ID)
+            .expect("the club")
+            .wage_budget
+    };
+    game.teams
+        .iter_mut()
+        .find(|team| team.id == CLUB_ID)
+        .expect("the club")
+        .wage_budget = 5_000_000;
+
+    for _ in 0..600 {
+        if ofm_core::end_of_season::is_season_complete(&game) {
+            break;
+        }
+        ofm_core::turn::process_day(&mut game);
+    }
+    assert!(ofm_core::end_of_season::is_season_complete(&game));
+    assert_eq!(
+        game.manager.team_id.as_deref(),
+        Some(CLUB_ID),
+        "still in post"
+    );
+    ofm_core::end_of_season::process_end_of_season(&mut game);
+
+    assert_eq!(budget(&game), 5_000_000);
+    assert!(
+        !game
+            .messages
+            .iter()
+            .any(|message| message.id.starts_with("wage_budget_trim_"))
     );
 }

@@ -2,10 +2,10 @@ use rand::{Rng, RngExt};
 
 use crate::event::{EventType, MatchEvent};
 use crate::shared::{
-    PlayStylePhase, TraitContext, home_mod, play_style_modifier, role_modifier,
-    tactics_buildup_mod, tactics_cross_probability, tactics_defensive_conversion_mod,
-    tactics_foul_modifier, tactics_pressing_press, tactics_shape_modifier,
-    tactics_tempo_progression, tactics_width_versus_shape, trait_bonus,
+    PlayStylePhase, PlayerSnap, TraitContext, home_mod, pick_assister, pick_shooter,
+    play_style_modifier, role_modifier, tactics_buildup_mod, tactics_cross_probability,
+    tactics_defensive_conversion_mod, tactics_foul_modifier, tactics_pressing_press,
+    tactics_shape_modifier, tactics_tempo_progression, tactics_width_versus_shape, trait_bonus,
 };
 use crate::types::{Position, Side, Zone};
 
@@ -303,8 +303,9 @@ fn resolve_shot<R: Rng>(ctx: &mut MatchContext, minute: u8, att_side: Side, rng:
         // Foul but no penalty: advantage played, shot continues
     }
 
-    let shooter = snap_player(ctx, att_side, Position::Forward, rng);
-    let assister = snap_player(ctx, att_side, Position::Midfielder, rng);
+    let squad = &ctx.team(att_side).players;
+    let shooter = pick_shooter(squad, &ctx.sent_off, rng).unwrap_or_else(PlayerSnap::nobody);
+    let assister = pick_assister(squad, &ctx.sent_off, &shooter.id, rng);
     let goalkeeper = snap_player(ctx, def_side, Position::Goalkeeper, rng);
 
     let att_cond = if att_side == Side::Home {
@@ -358,11 +359,12 @@ fn resolve_shot<R: Rng>(ctx: &mut MatchContext, minute: u8, att_side: Side, rng:
         .clamp(0.10, 0.70);
 
     if rng.random_range(0.0..1.0f64) < conversion {
-        ctx.emit(
-            MatchEvent::new(minute, EventType::Goal, att_side, zone)
-                .with_player(&shooter.id)
-                .with_secondary(&assister.id),
-        );
+        let mut goal =
+            MatchEvent::new(minute, EventType::Goal, att_side, zone).with_player(&shooter.id);
+        if let Some(assister) = &assister {
+            goal = goal.with_secondary(assister);
+        }
+        ctx.emit(goal);
         ctx.add_goal(att_side);
         ctx.possession = def_side;
         ctx.ball_zone = Zone::Midfield;

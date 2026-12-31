@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { MousePointerClick } from "lucide-react";
+import type { CompetitionField } from "../../services/packageEditorService";
 import { MetadataForm } from "../menu/PackageEditor/MetadataForm";
 import { TeamForm } from "../menu/PackageEditor/TeamForm";
 import { ConfederationForm } from "../menu/PackageEditor/ConfederationForm";
@@ -44,6 +45,7 @@ type EditorAPI<T> = {
 };
 
 interface WorldEditorFormPanelProps {
+  competitionField: CompetitionField;
   formPanel: FormPanel;
   isBusy: boolean;
   projectDir: string;
@@ -88,6 +90,7 @@ interface WorldEditorFormPanelProps {
 }
 
 export function WorldEditorFormPanel({
+  competitionField,
   formPanel,
   isBusy,
   projectDir,
@@ -136,7 +139,7 @@ export function WorldEditorFormPanel({
           type="button"
           onClick={onSaveMetadata}
           disabled={isBusy}
-          className="mt-6 px-5 py-2.5 bg-gradient-to-r from-primary-500 to-primary-600 hover:from-primary-600 hover:to-primary-700 text-white rounded-xl font-heading font-bold uppercase tracking-wide text-sm transition-all disabled:opacity-60"
+          className="mt-6 px-5 py-2.5 bg-primary-700 hover:bg-primary-800 text-on-brand rounded-xl font-heading font-bold uppercase tracking-wide text-sm transition-all disabled:opacity-60"
         >
           {t("common.save")}
         </button>
@@ -288,12 +291,11 @@ export function WorldEditorFormPanel({
     return (
       <div className="max-w-3xl">
         <CompetitionForm
+          field={competitionField}
           key={`competition-${compEditor.revision}`}
           editing={compEditor.editing}
           editingIndex={compEditor.editingIndex}
           isBusy={isBusy}
-          teams={teams}
-          confederations={confederations}
           projectDir={projectDir || undefined}
           onBack={onBack}
           onSave={() => {

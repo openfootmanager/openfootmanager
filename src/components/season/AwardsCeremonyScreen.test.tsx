@@ -10,7 +10,7 @@ import type {
 } from "../../store/gameStore";
 import type { SeasonAwardsData } from "../../store/types";
 import AwardsCeremonyScreen from "./AwardsCeremonyScreen";
-import { createSeasonContext } from "../../test-utils/factories";
+import { createSeasonContext, defaultTeamTraining } from "../../test-utils/factories";
 
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
@@ -55,9 +55,7 @@ function createTeam(overrides: Partial<TeamData> = {}): TeamData {
     season_expenses: 0,
     formation: "4-3-3",
     play_style: "Balanced",
-    training_focus: "General",
-    training_intensity: "Balanced",
-    training_schedule: "Balanced",
+    ...defaultTeamTraining,
     founded_year: 1900,
     colors: { primary: "#000000", secondary: "#ffffff" },
     starting_xi_ids: [],
@@ -380,6 +378,26 @@ describe("AwardsCeremonyScreen", () => {
     expect(screen.getAllByText("Golden Boot")).toHaveLength(2);
     expect(screen.getAllByText("Manager of the Season")).toHaveLength(2);
     expect(screen.queryByText("Rating")).not.toBeInTheDocument();
+  });
+
+  // Given a season partly settled by scoreline, so with a manager award and no player award, when the
+  // ceremony renders, then only the manager's card and badge are there.
+  it("shows only the manager when a season has no player awards", () => {
+    const awards = createAwards();
+    awards.golden_boot = [];
+    awards.player_of_year = [];
+    render(
+      <AwardsCeremonyScreen
+        season={2026}
+        leagueName="League"
+        gameState={createGameState()}
+        awards={awards}
+      />,
+    );
+    expect(screen.getAllByText("Manager of the Season")).toHaveLength(2);
+    expect(screen.queryByText("Golden Boot")).not.toBeInTheDocument();
+    expect(screen.queryByText("Goals")).not.toBeInTheDocument();
+    expect(screen.queryByText("Player of the Year")).not.toBeInTheDocument();
   });
 
   // Given an older news article without a POTY winner, when opened, then it has no empty rating card.

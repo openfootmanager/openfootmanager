@@ -18,6 +18,7 @@ use domain::team::{
 use ofm_core::clock::GameClock;
 use ofm_core::finances;
 use ofm_core::game::Game;
+use ofm_core::transfers::available_transfer_budget;
 
 // ---------------------------------------------------------------------------
 // Test helpers
@@ -435,6 +436,134 @@ fn request_board_support_recovers_cash_crisis_and_applies_board_costs() {
     assert!(game.teams[0].finance > 0);
 }
 
+fn post_transfer_fee(game: &mut Game, amount: i64, kind: finances::CashKind) {
+    let date = game.clock.current_date.date_naive();
+    finances::post(game, "team1", amount, kind, date).expect("fee posts");
+}
+
+fn agreed_purchase() -> TransferOffer {
+    TransferOffer {
+        id: "offer-1".to_string(),
+        from_team_id: "team1".to_string(),
+        fee: 300_000,
+        wage_offered: 0,
+        last_manager_fee: None,
+        negotiation_round: 1,
+        suggested_counter_fee: None,
+        status: TransferOfferStatus::PendingRegistration,
+        date: "2025-06-16".to_string(),
+        registration_date: None,
+        closed_on: None,
+        registration_failure_reason: None,
+        club_mood: None,
+    }
+}
+
+/// Given all unspent room is reserved, when the board supports a club in debt,
+/// then neither preview nor execution cuts the limit backing the agreed fee.
+#[test]
+fn emergency_support_protects_every_euro_of_an_agreed_purchase() {
+    let mut game = make_monday_game();
+    game.teams[0].finance = 75_000;
+    game.teams[0].transfer_budget = 400_000;
+    post_transfer_fee(&mut game, -100_000, finances::CashKind::TransferFeeOut);
+    let mut target = make_player("target", "team2", 500);
+    target.transfer_offers.push(agreed_purchase());
+    game.players.push(target);
+    assert_eq!(available_transfer_budget(&game, &game.teams[0]), 0);
+
+    let preview = finances::preview_board_support(&game, "team1").unwrap();
+    let result = finances::request_board_support(&mut game, "team1").unwrap();
+
+    assert!(result.support_amount > 0);
+    assert_eq!(preview.transfer_budget_reduction, 0);
+    assert_eq!(result.transfer_budget_reduction, 0);
+    assert_eq!(game.teams[0].transfer_budget, 400_000);
+    assert_eq!(available_transfer_budget(&game, &game.teams[0]), 0);
+}
+
+/// Given a €300,000 season limit already spent and cash of −€25,000
+/// When the board grants emergency support
+/// Then the transfer cut is 0: unspent permission is gone, so the cut cannot take the spent room
+#[test]
+fn board_support_does_not_cut_a_limit_that_is_already_spent() {
+    let mut game = make_monday_game();
+    game.teams[0].finance = 275_000;
+    game.teams[0].transfer_budget = 300_000;
+    post_transfer_fee(&mut game, -300_000, finances::CashKind::TransferFeeOut);
+    assert_eq!(game.teams[0].finance, -25_000);
+
+    let result = finances::request_board_support(&mut game, "team1").expect("support");
+
+    assert_eq!(result.transfer_budget_reduction, 0);
+    assert_eq!(game.teams[0].transfer_budget, 300_000);
+    assert_eq!(
+        available_transfer_budget(&game, &game.teams[0]),
+        0,
+        "spent room must stay spent after the grant"
+    );
+}
+
+/// Given a zero season limit, €200,000 of sale proceeds, and cash of −€25,000
+/// When the board grants emergency support
+/// Then the cut is half the grant, taken from the unspent proceeds, not skipped because the limit is 0
+#[test]
+fn board_support_cuts_sale_proceeds_when_the_stored_limit_is_zero() {
+    let mut game = make_monday_game();
+    game.teams[0].finance = -225_000;
+    game.teams[0].transfer_budget = 0;
+    post_transfer_fee(&mut game, 200_000, finances::CashKind::TransferFeeIn);
+    assert_eq!(game.teams[0].finance, -25_000);
+
+    let preview = finances::preview_board_support(&game, "team1").expect("preview");
+    let result = finances::request_board_support(&mut game, "team1").expect("support");
+
+    assert!(result.support_amount >= 150_000);
+    assert_eq!(result.transfer_budget_reduction, result.support_amount / 2);
+    assert_eq!(
+        result.transfer_budget_reduction,
+        preview.transfer_budget_reduction
+    );
+    assert_eq!(
+        game.teams[0].transfer_budget,
+        -result.transfer_budget_reduction
+    );
+    assert_eq!(
+        available_transfer_budget(&game, &game.teams[0]),
+        200_000 - result.transfer_budget_reduction
+    );
+}
+
+/// Given a manager whose board is already unhappy, at 30, in a cash crisis, on an open stint whose
+///       record already holds a fall of 4 from results
+/// When the manager asks the board for support
+/// Then the board falls the 12 support costs, to 18, all of it below satisfied, and the stint's
+///      record adds the 12 under finance and keeps the 4 from results, so its warning letters
+///      blame the club's finances
+#[test]
+fn board_support_below_satisfied_is_recorded_as_finance_pressure() {
+    let mut game = make_monday_game();
+    game.teams[0].finance = -25_000;
+    game.teams[0].transfer_budget = 300_000;
+    game.manager.satisfaction = 30;
+    // The manager's own open stint, the one the fixture opened in January.
+    game.board.stints[0].pressure = domain::board::BoardPressure {
+        results: -4,
+        ..domain::board::BoardPressure::default()
+    };
+
+    let result = finances::request_board_support(&mut game, "team1").expect("support");
+
+    assert_eq!(result.satisfaction_penalty, 12);
+    assert_eq!(game.manager.satisfaction, 18);
+    let pressure = game.board.stints[0].pressure;
+    assert_eq!((pressure.finance, pressure.results), (-12, -4));
+    assert_eq!(
+        ofm_core::firing::warning_cause(&pressure),
+        ofm_core::firing::WarningCause::Finances
+    );
+}
+
 #[test]
 fn request_board_support_rejects_second_support_package_in_same_season() {
     let mut game = make_monday_game();
@@ -530,20 +659,7 @@ fn envelope_previews_refuse_a_wage_raise_that_would_breach_reservations() {
     let mut game = make_monday_game();
     game.teams[0].transfer_budget = 300_000;
     game.teams[0].wage_budget = 200_000;
-    game.players[0].transfer_offers.push(TransferOffer {
-        id: "offer-1".to_string(),
-        from_team_id: "team1".to_string(),
-        fee: 300_000,
-        wage_offered: 0,
-        last_manager_fee: None,
-        negotiation_round: 1,
-        suggested_counter_fee: None,
-        status: TransferOfferStatus::PendingRegistration,
-        date: "2025-06-16".to_string(),
-        registration_date: None,
-        closed_on: None,
-        registration_failure_reason: None,
-    });
+    game.players[0].transfer_offers.push(agreed_purchase());
 
     let previews = finances::finance_action_previews(&game, "team1").expect("previews");
 
@@ -1950,6 +2066,7 @@ fn home_match_generates_income() {
                 home_penalties: None,
                 away_penalties: None,
                 expected_points: None,
+                unplayed: None,
             }),
             ..Default::default()
         }],
@@ -2004,6 +2121,7 @@ fn away_match_no_income() {
                 home_penalties: None,
                 away_penalties: None,
                 expected_points: None,
+                unplayed: None,
             }),
             ..Default::default()
         }],
@@ -2084,6 +2202,7 @@ fn finance_after_a_home_week(seed: u64) -> i64 {
                 home_penalties: None,
                 away_penalties: None,
                 expected_points: None,
+                unplayed: None,
             }),
             ..Default::default()
         }],

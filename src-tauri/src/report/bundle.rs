@@ -80,9 +80,8 @@ pub(crate) fn choose_logs(
 
 /// The logs a bundle written now would carry, newest first — without writing anything.
 ///
-/// The preview and the export both go through this, so the screen cannot name one set of files
-/// and the zip contain another. Sizes are a snapshot: the live log keeps growing while the player
-/// reads the screen, which is why the preview shows what is there rather than a promise.
+/// [`pack_logs`] reads these once, for the preview, and the bundle writes what it read: the live
+/// log keeps growing while the player reads the screen, and what leaves is what the screen showed.
 pub fn planned_logs(log_dir: &Path) -> Vec<LogCandidate> {
     choose_logs(log_candidates(log_dir), MAX_LOG_FILES, MAX_LOG_BYTES)
 }
@@ -110,8 +109,60 @@ fn log_candidates(log_dir: &Path) -> Vec<LogCandidate> {
         .collect()
 }
 
+/// A log as the bundle carries it: the name it is packed under and its text, both already through
+/// the redactor.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PackedLog {
+    pub name: String,
+    pub text: String,
+}
+
+/// The logs a bundle written now would carry (`planned_logs`), read and redacted once, newest
+/// first. The preview counts these and the bundle writes these, so a log that grows, rotates or
+/// goes between the two changes neither (#569). A log that cannot be read is left out, not
+/// fatal: one unreadable file must not cost the player the rest of the report.
+pub fn pack_logs(log_dir: &Path, redactor: &Redactor) -> Vec<PackedLog> {
+    let mut packed: Vec<PackedLog> = Vec::new();
+    for candidate in planned_logs(log_dir) {
+        let Ok(bytes) = std::fs::read(log_dir.join(&candidate.name)) else {
+            continue;
+        };
+        // Lossy rather than strict. A hard kill can cut a multi-byte character at the end of
+        // the file, and the session that crashed is the likeliest to have one — so strict
+        // decoding dropped precisely the log worth reading, silently.
+        let text = redactor.apply(&String::from_utf8_lossy(&bytes));
+        let name = packed_name(redactor, &candidate.name, &packed);
+        packed.push(PackedLog { name, text });
+    }
+    packed
+}
+
+/// The name a log is packed under: redacted like its text, since any `.log` in the folder is
+/// taken and its name may hold the account's. Without the redactor's angle brackets, which Windows
+/// cannot unpack, and numbered when a log already `packed` has it: an archive holds a name once.
+fn packed_name(redactor: &Redactor, file_name: &str, packed: &[PackedLog]) -> String {
+    let name = redactor.apply(file_name).replace(['<', '>'], "");
+    let taken = |name: &str| packed.iter().any(|log| log.name == name);
+    if !taken(&name) {
+        return name;
+    }
+    let stem = name.strip_suffix(".log").unwrap_or(&name);
+    let mut number = 2;
+    while taken(&format!("{stem}-{number}.log")) {
+        number += 1;
+    }
+    format!("{stem}-{number}.log")
+}
+
+/// A JSON entry as the bundle writes it, through the redactor. The preview counts these same bytes
+/// (`commands::report::preview_of`), so the size it shows is the size that leaves.
+pub fn packed_json(redactor: &Redactor, json: &str) -> String {
+    redactor.apply_to_json(json)
+}
+
 pub struct BundleInputs<'a> {
-    pub log_dir: &'a Path,
+    /// Written as they are: [`pack_logs`] has redacted them.
+    pub logs: &'a [PackedLog],
     pub diagnostics_json: &'a str,
     /// What the player actually wrote.
     ///
@@ -171,32 +222,21 @@ fn write_bundle_inner(
     zip.start_file("diagnostics.json", options).map_err(to_io)?;
     // The summary is built from values we chose, but it carries paths, so it goes through the
     // same redaction as everything else rather than being trusted because we wrote it.
-    zip.write_all(redactor.apply(inputs.diagnostics_json).as_bytes())?;
+    zip.write_all(packed_json(redactor, inputs.diagnostics_json).as_bytes())?;
 
     let mut included_crash = false;
     if let Some(crash) = inputs.crash_json {
         zip.start_file("last-crash.json", options).map_err(to_io)?;
-        zip.write_all(redactor.apply(crash).as_bytes())?;
+        zip.write_all(packed_json(redactor, crash).as_bytes())?;
         included_crash = true;
     }
 
-    let chosen = planned_logs(inputs.log_dir);
     let mut log_files = Vec::new();
-    for candidate in &chosen {
-        let source = inputs.log_dir.join(&candidate.name);
-        // A log that cannot be read at all is skipped, not fatal: one unreadable file must not
-        // cost the player the rest of the report.
-        let Ok(bytes) = std::fs::read(&source) else {
-            continue;
-        };
-        // Lossy rather than strict. A hard kill can cut a multi-byte character at the end of the
-        // file, and the session that crashed is the likeliest to have one — so strict decoding
-        // dropped precisely the log worth reading, silently.
-        let text = String::from_utf8_lossy(&bytes);
-        zip.start_file(format!("logs/{}", candidate.name), options)
+    for log in inputs.logs {
+        zip.start_file(format!("logs/{}", log.name), options)
             .map_err(to_io)?;
-        zip.write_all(redactor.apply(text.as_ref()).as_bytes())?;
-        log_files.push(candidate.name.clone());
+        zip.write_all(log.text.as_bytes())?;
+        log_files.push(log.name.clone());
     }
 
     let mut included_save = false;
@@ -368,7 +408,24 @@ mod tests {
     }
 
     fn redactor() -> Redactor {
-        Redactor::new(Some("/home/srobot"), Some("srobot"), None)
+        Redactor::new(Some("/home/jmoran"), Some("jmoran"), None)
+    }
+
+    /// Given two logs, one named after the account and one after the computer
+    /// When they are packed
+    /// Then each has a name of its own in the bundle, holding neither
+    #[test]
+    fn logs_whose_names_redact_alike_are_numbered() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        for name in ["jmoran.log", "thinkpad.log"] {
+            std::fs::write(dir.path().join(name), "a line\n").expect("write log");
+        }
+        let redactor = Redactor::new(None, Some("jmoran"), Some("thinkpad"));
+
+        let packed = pack_logs(dir.path(), &redactor);
+
+        let names: Vec<_> = packed.iter().map(|log| log.name.as_str()).collect();
+        assert_eq!(names, ["redacted.log", "redacted-2.log"]);
     }
 
     #[test]
@@ -381,7 +438,7 @@ mod tests {
 
         write_bundle(
             &BundleInputs {
-                log_dir: &dir.path().join("logs"),
+                logs: &pack_logs(&dir.path().join("logs"), &redactor()),
                 diagnostics_json: "{}",
                 report_text: &long,
                 crash_json: None,
@@ -408,9 +465,9 @@ mod tests {
 
         write_bundle(
             &BundleInputs {
-                log_dir: &dir.path().join("logs"),
+                logs: &pack_logs(&dir.path().join("logs"), &redactor()),
                 diagnostics_json: "{}",
-                report_text: "it died opening /home/srobot/saves/a.db",
+                report_text: "it died opening /home/jmoran/saves/a.db",
                 crash_json: None,
                 save_path: None,
             },
@@ -424,7 +481,7 @@ mod tests {
             .iter()
             .find(|(name, _)| name == "report.md")
             .expect("the report entry");
-        assert!(!report.1.contains("srobot"), "{report:?}");
+        assert!(!report.1.contains("jmoran"), "{report:?}");
     }
 
     #[test]
@@ -434,7 +491,7 @@ mod tests {
 
         write_bundle(
             &BundleInputs {
-                log_dir: &dir.path().join("logs"),
+                logs: &pack_logs(&dir.path().join("logs"), &redactor()),
                 diagnostics_json: "{\"version\":\"0.3.0\"}",
                 report_text: "",
                 crash_json: None,
@@ -475,14 +532,14 @@ mod tests {
         std::fs::create_dir_all(&logs).expect("logs dir");
         std::fs::write(
             logs.join("app.log"),
-            "[game_db] opening database at /home/srobot/saves/a.db",
+            "[game_db] opening database at /home/jmoran/saves/a.db",
         )
         .expect("write log");
         let out = dir.path().join("report.zip");
 
         let summary = write_bundle(
             &BundleInputs {
-                log_dir: &logs,
+                logs: &pack_logs(&logs, &redactor()),
                 diagnostics_json: "{}",
                 report_text: "",
                 crash_json: None,
@@ -500,7 +557,7 @@ mod tests {
             .find(|(name, _)| name == "logs/app.log")
             .expect("the log entry");
         assert!(log.1.contains("~/saves/a.db"), "{log:?}");
-        assert!(!log.1.contains("srobot"), "{log:?}");
+        assert!(!log.1.contains("jmoran"), "{log:?}");
     }
 
     #[test]
@@ -521,7 +578,7 @@ mod tests {
         let planned: Vec<String> = planned_logs(&logs).into_iter().map(|c| c.name).collect();
         let summary = write_bundle(
             &BundleInputs {
-                log_dir: &logs,
+                logs: &pack_logs(&logs, &redactor()),
                 diagnostics_json: "{}",
                 report_text: "",
                 crash_json: None,
@@ -552,7 +609,7 @@ mod tests {
 
         let result = write_bundle(
             &BundleInputs {
-                log_dir: &logs,
+                logs: &pack_logs(&logs, &redactor()),
                 diagnostics_json: "{}",
                 report_text: "",
                 crash_json: None,
@@ -577,7 +634,7 @@ mod tests {
 
         let without = write_bundle(
             &BundleInputs {
-                log_dir: &dir.path().join("logs"),
+                logs: &pack_logs(&dir.path().join("logs"), &redactor()),
                 diagnostics_json: "{}",
                 report_text: "",
                 crash_json: None,
@@ -591,7 +648,7 @@ mod tests {
 
         let with = write_bundle(
             &BundleInputs {
-                log_dir: &dir.path().join("logs"),
+                logs: &pack_logs(&dir.path().join("logs"), &redactor()),
                 diagnostics_json: "{}",
                 report_text: "",
                 crash_json: None,
@@ -614,10 +671,10 @@ mod tests {
 
         let summary = write_bundle(
             &BundleInputs {
-                log_dir: &dir.path().join("logs"),
+                logs: &pack_logs(&dir.path().join("logs"), &redactor()),
                 diagnostics_json: "{}",
                 report_text: "",
-                crash_json: Some("{\"message\":\"boom at /home/srobot/x\"}"),
+                crash_json: Some("{\"message\":\"boom at /home/jmoran/x\"}"),
                 save_path: None,
             },
             &out,
@@ -631,7 +688,45 @@ mod tests {
             .iter()
             .find(|(name, _)| name == "last-crash.json")
             .expect("the crash entry");
-        assert!(!crash.1.contains("srobot"), "{crash:?}");
+        assert!(!crash.1.contains("jmoran"), "{crash:?}");
+    }
+
+    /// Given an account named after a field of the crash record, `message`, quoted before a colon
+    ///      in the player's words, in a log and in the panic itself
+    /// When the bundle is written
+    /// Then the words and the log hold no name, and the diagnostics and the crash record still
+    ///      parse, with their field names and without the name in what they say (#1666 review)
+    #[test]
+    fn a_name_like_a_field_leaves_the_prose_and_not_the_json_files() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let logs = dir.path().join("logs");
+        std::fs::create_dir_all(&logs).expect("logs dir");
+        let sentence = r#"no access to "message": denied"#;
+        std::fs::write(logs.join("app.log"), sentence).expect("write log");
+        let redactor = Redactor::new(None, Some("message"), None);
+        let out = dir.path().join("report.zip");
+
+        write_bundle(
+            &BundleInputs {
+                logs: &pack_logs(&logs, &redactor),
+                diagnostics_json: r#"{"message":"0.3.0"}"#,
+                report_text: sentence,
+                crash_json: Some(&serde_json::json!({ "message": sentence }).to_string()),
+                save_path: None,
+            },
+            &out,
+            &redactor,
+        )
+        .expect("write bundle");
+
+        let packed: std::collections::HashMap<_, _> = read_zip(&out).into_iter().collect();
+        let redacted = r#"no access to "<redacted>": denied"#;
+        assert_eq!(packed["report.md"], redacted);
+        assert_eq!(packed["logs/app.log"], redacted);
+        assert_eq!(packed["diagnostics.json"], r#"{"message":"0.3.0"}"#);
+        let crash: serde_json::Value =
+            serde_json::from_str(&packed["last-crash.json"]).expect("the crash record parses");
+        assert_eq!(crash["message"], redacted);
     }
 
     #[test]
@@ -646,7 +741,7 @@ mod tests {
 
         let result = write_bundle(
             &BundleInputs {
-                log_dir: &dir.path().join("logs"),
+                logs: &pack_logs(&dir.path().join("logs"), &redactor()),
                 diagnostics_json: "{}",
                 report_text: "",
                 crash_json: None,
@@ -672,7 +767,7 @@ mod tests {
 
         let summary = write_bundle(
             &BundleInputs {
-                log_dir: &dir.path().join("nothing-here"),
+                logs: &pack_logs(&dir.path().join("nothing-here"), &redactor()),
                 diagnostics_json: "{}",
                 report_text: "",
                 crash_json: None,
@@ -697,7 +792,7 @@ mod tests {
 
         let summary = write_bundle(
             &BundleInputs {
-                log_dir: &logs,
+                logs: &pack_logs(&logs, &redactor()),
                 diagnostics_json: "{}",
                 report_text: "",
                 crash_json: None,
@@ -717,8 +812,7 @@ mod tests {
 
         let name = suggested_file_name(at);
 
-        assert!(name.starts_with("ofm-report-"), "{name}");
-        assert!(name.ends_with(".zip"), "{name}");
+        assert_eq!(name, "ofm-report-20250904-1533.zip");
         assert_ne!(name, suggested_file_name(at + chrono::Duration::minutes(1)));
     }
 }

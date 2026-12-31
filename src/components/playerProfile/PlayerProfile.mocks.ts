@@ -35,9 +35,7 @@ export const playerKnowledgeMock = {
   },
 };
 
-// The wage the club may see, by player id, as the backend's `visible_wage` would answer. Everyone
-// else reads as the club's own player on his current wage, which the profile's revision key ends
-// with, as the backend would answer after a renewal.
+// A canned backend answer overrides the current wage at the end of the profile's revision.
 export const wages = {
   current: {} as Record<string, VisibleWage>,
   revisions: [] as string[],
@@ -46,11 +44,12 @@ export const wages = {
 export const visibleWageMock = {
   useVisibleWage: (playerId: string, revision: string) => {
     wages.revisions.push(revision);
+    const weekly: unknown = JSON.parse(revision).at(-1);
+    const fallback: VisibleWage =
+      typeof weekly === "number" ? { kind: "exact", weekly } : { kind: "hidden" };
     return {
       status: "answered" as const,
-      value:
-        wages.current[playerId] ??
-        ({ kind: "exact", weekly: Number(JSON.parse(revision).at(-1)) } as const),
+      value: wages.current[playerId] ?? fallback,
     };
   },
 };
@@ -93,7 +92,7 @@ export const reactI18nextMock = {
       }
       if (key === "common.viewTeam") return "View team";
       if (key === "common.freeAgent") return "Free Agent";
-      if (key === "common.unknown") return "Unknown";
+      if (key === "common.unknownClub") return "Unknown club";
       if (key === "finances.perWeekSuffix") return "/wk";
       if (key === "finances.perYearSuffix") return "/yr";
       if (key === "finances.marketValue") return "Market Value";
