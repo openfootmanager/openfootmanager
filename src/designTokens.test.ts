@@ -154,6 +154,51 @@ const READABLE_PAIRS: Array<[string, string[]]> = [
 
 const MODES = Object.keys(LAYERS) as Mode[];
 
+/** The text and tint on a control. A hover without its own ink keeps the base colour. */
+function tintedContrast(mode: Mode, classes: string, surface: string, hovered: boolean): number {
+  const utilities = classes.split(/\s+/);
+  const colour = (prefix: string) =>
+    utilities
+      .find((name) => name.startsWith(prefix) && theme.has(`--color-${name.slice(prefix.length)}`))
+      ?.slice(prefix.length);
+  const text = (hovered && colour("hover:text-")) || colour("text-");
+  const tint = utilities.find((name) =>
+    name.startsWith(hovered ? "hover:bg-primary-500/" : "bg-primary-500/"),
+  );
+  if (!text || !tint) throw new Error(`Missing colour or tint on ${classes}`);
+  const fill = rendered(mode, "--color-primary-500");
+  fill[3] = Number(tint.split("/")[1]) / 100;
+  return contrast(
+    rendered(mode, `--color-${text}`),
+    over(fill, rendered(mode, `--color-${surface}`)),
+  );
+}
+
+describe.each(MODES)("tinted controls in %s", (mode) => {
+  // The row uses gray-50 in light mode. In dark it puts navy-700 over a panel of the same colour.
+  const row = mode.endsWith("dark") ? "panel" : "sunken";
+
+  /** Given a tinted control, when its background is composited, then every expected part reaches 4.5 to 1. */
+  it.each([
+    ["selected match tactics", "match/MatchSidebar", 2, "panel", false],
+    ["the current set piece taker", "match/SetPieceSelector", 1, "panel", false],
+    ["the scout action on a card", "scouting/ScoutingPlayerCards", 1, "card-band", false],
+    ["the hovered scout action on a card", "scouting/ScoutingPlayerCards", 1, "card-band", true],
+    ["the scout action in a row", "scouting/ScoutingPlayerCards", 1, "panel", false],
+    ["the hovered scout action in a row", "scouting/ScoutingPlayerCards", 1, row, true],
+  ] as const)("keeps %s readable on its tint", (_, file, count, surface, hovered) => {
+    const source = readFileSync(`src/components/${file}.tsx`, "utf-8");
+    const controls = source.match(/"[^"\n]*(?<![\w:-])bg-primary-500\/\d+[^"\n]*"/g) ?? [];
+    expect(controls).toHaveLength(count);
+    for (const control of controls) {
+      expect(
+        tintedContrast(mode, control.slice(1, -1), surface, hovered),
+        control,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+});
+
 describe("design tokens", () => {
   /**
    * Given a colour that changes with the theme,

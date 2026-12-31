@@ -177,7 +177,7 @@ export default function SetPieceSelector({
                 }}
                 className={`flex items-center gap-2 px-2 py-1.5 rounded text-left transition-colors ${
                   isCurrent
-                    ? "bg-primary-500/20 text-primary-500 dark:text-primary-400"
+                    ? "bg-primary-500/20 text-selected"
                     : "hover:bg-gray-100 dark:hover:bg-navy-600 text-gray-700 dark:text-gray-300"
                 }`}
               >
