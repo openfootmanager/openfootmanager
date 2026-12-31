@@ -1,6 +1,7 @@
 use super::{action, params};
 use domain::message::*;
 use rand::RngExt;
+use std::cmp::Ordering;
 
 pub fn pre_match_message(
     fixture_id: &str,
@@ -154,4 +155,75 @@ pub fn match_result_message(
         },
     )
     .with_sender_i18n("be.sender.matchReporter", "be.role.pressOfficer")
+}
+
+/// The assistant manager's word that a match of `user_team_id` was not played, because one side, or
+/// both, had nobody to field (#806). `awarded` is the match with the score it was given, which says
+/// which side was short: the one that lost, or both when neither won.
+pub fn match_forfeited_message(
+    fixture_id: &str,
+    awarded: ContextMatchResult,
+    user_team_id: &str,
+    date: &str,
+) -> InboxMessage {
+    let (our_goals, their_goals, opponent) = if awarded.home_team_id == user_team_id {
+        (
+            awarded.home_goals,
+            awarded.away_goals,
+            awarded.away_team_name.as_str(),
+        )
+    } else {
+        (
+            awarded.away_goals,
+            awarded.home_goals,
+            awarded.home_team_name.as_str(),
+        )
+    };
+    let (subject_key, body_key) = match our_goals.cmp(&their_goals) {
+        Ordering::Less => (
+            "be.msg.matchForfeited.subject.us",
+            "be.msg.matchForfeited.body.us",
+        ),
+        Ordering::Greater => (
+            "be.msg.matchForfeited.subject.opponent",
+            "be.msg.matchForfeited.body.opponent",
+        ),
+        Ordering::Equal => (
+            "be.msg.matchForfeited.subject.neither",
+            "be.msg.matchForfeited.body.neither",
+        ),
+    };
+    let texts = params(&[
+        ("home", awarded.home_team_name.as_str()),
+        ("away", awarded.away_team_name.as_str()),
+        ("homeGoals", &awarded.home_goals.to_string()),
+        ("awayGoals", &awarded.away_goals.to_string()),
+        ("opponent", opponent),
+    ]);
+
+    InboxMessage::new(
+        format!("forfeit_{fixture_id}"),
+        String::new(),
+        String::new(),
+        String::new(),
+        date.to_string(),
+    )
+    .with_category(MessageCategory::MatchResult)
+    .with_priority(MessagePriority::High)
+    .with_sender_role("")
+    .with_action(action(
+        "view_standings",
+        "",
+        "be.msg.matchResult.actionStandings",
+        ActionType::NavigateTo {
+            route: "/dashboard?tab=Schedule".to_string(),
+        },
+    ))
+    .with_context(MessageContext {
+        fixture_id: Some(fixture_id.to_string()),
+        match_result: Some(awarded),
+        ..Default::default()
+    })
+    .with_i18n(subject_key, body_key, texts)
+    .with_sender_i18n("be.sender.assistantManager", "be.role.assistantManager")
 }

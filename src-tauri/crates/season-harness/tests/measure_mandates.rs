@@ -27,7 +27,7 @@
 use std::collections::{BTreeMap, HashSet};
 
 use domain::board::{MandateKind, SeasonMandate};
-use domain::league::{CompetitionType, League, StandingEntry};
+use domain::league::{CompetitionType, League};
 use ofm_core::end_of_season::EndOfSeasonSummary;
 use ofm_core::game::Game;
 use season_harness::driver::{RunOptions, SeasonObserver, run_seasons};
@@ -85,20 +85,6 @@ struct MandateRows<'a> {
 
 fn is_league(league: &League) -> bool {
     league.kind == CompetitionType::League
-}
-
-/// The table in finishing order: points, then goal difference, then goals scored.
-fn table(league: &League) -> Vec<&StandingEntry> {
-    let mut entries: Vec<&StandingEntry> = league.standings.iter().collect();
-    entries.sort_by(|a, b| {
-        let gd =
-            |entry: &StandingEntry| i64::from(entry.goals_for) - i64::from(entry.goals_against);
-        b.points
-            .cmp(&a.points)
-            .then_with(|| gd(b).cmp(&gd(a)))
-            .then_with(|| b.goals_for.cmp(&a.goals_for))
-    });
-    entries
 }
 
 fn edition_mandates<'g>(game: &'g Game, league: &League) -> Vec<&'g SeasonMandate> {
@@ -210,7 +196,7 @@ impl MandateRows<'_> {
             {
                 continue;
             }
-            let finishing = table(league);
+            let finishing = league.sorted_standings();
             let clubs = finishing.len() as u32;
             for mandate in edition_mandates(game, league) {
                 let finished = finishing

@@ -10,8 +10,8 @@
 
 use super::FinanceHealthLevel;
 use crate::game::Game;
-use chrono::NaiveDate;
 use domain::board::{PressureCause, Stint};
+use domain::date::Day;
 
 /// A new manager is not judged on the finances he inherits for his first 13 weeks in charge.
 const GRACE_DAYS: i64 = 13 * 7;
@@ -38,20 +38,20 @@ fn remaining(stint: &Stint) -> u32 {
 /// The most `stint` can be charged today, whatever its club's finances: nothing in the grace,
 /// nothing twice on one day, never past the season's envelope. Cheap, so the club's finances are
 /// only read when it is above zero.
-fn chargeable_today(stint: &Stint, today: NaiveDate) -> u32 {
-    let today_text = today.format("%Y-%m-%d").to_string();
+fn chargeable_today(stint: &Stint, today: Day) -> u32 {
+    let today_text = today.to_iso();
     if stint.finance_last_applied.as_deref() == Some(today_text.as_str()) {
         return 0;
     }
-    let in_grace = NaiveDate::parse_from_str(&stint.started_on, "%Y-%m-%d")
-        .map(|started_on| (today - started_on).num_days() < GRACE_DAYS)
+    let in_grace = Day::parse_lenient(&stint.started_on)
+        .map(|started_on| today.days_since(started_on) < GRACE_DAYS)
         // A stint with no readable start is one the board cannot date; it gets the grace.
         .unwrap_or(true);
     if in_grace { 0 } else { remaining(stint) }
 }
 
 /// The weekly charge due from `stint` today for finances at `status`.
-fn weekly_charge_due(stint: &Stint, status: FinanceHealthLevel, today: NaiveDate) -> u8 {
+fn weekly_charge_due(stint: &Stint, status: FinanceHealthLevel, today: Day) -> u8 {
     let due = u32::from(weekly_charge(status)).min(chargeable_today(stint, today));
     u8::try_from(due).unwrap_or(u8::MAX)
 }
@@ -73,7 +73,7 @@ fn is_users_stint(game: &Game, stint: &Stint) -> bool {
 pub(super) fn charge_weekly_finances(
     game: &mut Game,
     posted_clubs: &std::collections::HashSet<String>,
-    today: NaiveDate,
+    today: Day,
     status_of: impl Fn(&Game, &str) -> Option<FinanceHealthLevel>,
 ) -> Option<(FinanceHealthLevel, u8)> {
     let mut clubs: Vec<&String> = posted_clubs.iter().collect();
@@ -100,7 +100,7 @@ pub(super) fn charge_weekly_finances(
             continue;
         }
         stint.finance_used += u32::from(due);
-        stint.finance_last_applied = Some(today.format("%Y-%m-%d").to_string());
+        stint.finance_last_applied = Some(today.to_iso());
         let stint = stint.clone();
         let satisfaction = if is_users_stint(game, &stint) {
             users_charge = Some((status, due));
@@ -176,8 +176,8 @@ pub(crate) fn open_new_season_envelopes(game: &mut Game) {
 mod tests {
     use super::*;
 
-    fn day(text: &str) -> NaiveDate {
-        NaiveDate::parse_from_str(text, "%Y-%m-%d").unwrap()
+    fn day(text: &str) -> Day {
+        Day::parse_lenient(text).unwrap()
     }
 
     fn stint_started(on: &str, used: u32) -> Stint {
@@ -189,6 +189,14 @@ mod tests {
             finance_used: used,
             ..Stint::default()
         }
+    }
+
+    /// Given an unpadded start in a leap year, when thirteen weeks have elapsed, then grace ends.
+    #[test]
+    fn a_short_stint_date_still_starts_the_grace_period() {
+        let stint = stint_started("2024-1-1", 13);
+        assert_eq!(chargeable_today(&stint, day("2024-03-31")), 0);
+        assert_eq!(chargeable_today(&stint, day("2024-04-01")), 2);
     }
 
     /// Given the user at "user" and an AI manager at "b", both boards at 40 and past the grace

@@ -89,12 +89,7 @@ impl LiveMatchState {
     /// Who stands in goal for `side` right now: its goalkeeper, or with none left on the pitch
     /// the first player who is, who keeps his own attributes but plays out of position.
     pub(super) fn goalkeeper_in_goal(&self, side: Side) -> Option<&PlayerData> {
-        self.keeper_on_the_pitch(side).or_else(|| {
-            self.team_ref(side)
-                .players
-                .iter()
-                .find(|p| !self.sent_off.contains(&p.id))
-        })
+        crate::shared::goalkeeper_in_goal(&self.team_ref(side).players, &self.sent_off)
     }
 
     pub(super) fn pick_goalkeeper(&self, side: Side) -> PlayerSnap {
@@ -224,9 +219,7 @@ impl LiveMatchState {
                 .any(|player| player.id == player_id)
     }
 
-    /// The goalkeeper this side still has on the pitch: one who has not been
-    /// sent off. The one answer to "is anybody in goal", for choosing who
-    /// faces a shot, for putting a keeper on, and for the AI deciding it must.
+    /// A stand-in still leaves the side needing a substitute keeper.
     pub(crate) fn keeper_on_the_pitch(&self, side: Side) -> Option<&PlayerData> {
         self.team_ref(side)
             .players

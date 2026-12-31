@@ -110,7 +110,7 @@ pub fn build_cup_round_summaries(game: &Game, date: &str) -> Vec<CupRoundSummary
 mod tests {
     use super::*;
     use crate::clock::GameClock;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::{FixtureCompetition, KnockoutRoundState, MatchResult};
     use domain::manager::Manager;
 
@@ -145,7 +145,7 @@ mod tests {
             "England".into(),
         );
         manager.hire(user_club.to_string());
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2033, 3, 8, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2033, 3, 8).unwrap().noon());
         let mut game = Game::new(clock, manager, vec![], vec![], vec![], vec![]);
         let mut cup = League::new(
             "cup".into(),

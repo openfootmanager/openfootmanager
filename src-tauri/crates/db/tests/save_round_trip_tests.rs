@@ -13,7 +13,7 @@
 //!
 //! What is compared: the game itself; the five `#[serde(skip)]` fields the game keeps in tables of
 //! their own (`edition_archive`, `retired_players`, `retired_managers`, `archived_messages` and
-//! `cash_journal`), which a JSON of the game cannot show (the other `#[serde(skip)]` fields,
+//! `cash_journal`), and the season stints stored with each player (the other `#[serde(skip)]` fields,
 //! `calendar_fingerprint`, `day_start`, `cash_journal_dirty_ids` and `squad_floor_top_ups`, are
 //! session state that a load starts empty by design); and the stats state, read back with `load_stats_state`. Rules of the comparison:
 //! lists of records with an `id` are matched by id and counted (a load re-sorts the inbox, which
@@ -296,8 +296,8 @@ fn settled_as_a_load_settles_it(game: &Game) -> (Game, LoadRepairs) {
 }
 
 /// Everything the save keeps, as one value for each part: the game (its `#[serde(skip)]` fields
-/// are not in its JSON), the five fields kept in tables of their own, and the stats.
-fn parts(game: &Game, stats: &StatsState) -> [(&'static str, Value); 7] {
+/// are not in its JSON), the private archives and season stints, and the stats.
+fn parts(game: &Game, stats: &StatsState) -> [(&'static str, Value); 8] {
     [
         // The truthful form: the game's own JSON is a reader's copy with every potential at 0,
         // so a potential lost on reload would compare 0 with 0 and pass.
@@ -321,6 +321,16 @@ fn parts(game: &Game, stats: &StatsState) -> [(&'static str, Value); 7] {
         (
             "cash_journal",
             serde_json::to_value(&*game.cash_journal).unwrap(),
+        ),
+        (
+            "season_stints",
+            serde_json::to_value(
+                game.players
+                    .iter()
+                    .map(|p| (&p.id, &p.season_stints))
+                    .collect::<std::collections::BTreeMap<_, _>>(),
+            )
+            .unwrap(),
         ),
         ("stats", serde_json::to_value(stats).unwrap()),
     ]
@@ -670,6 +680,33 @@ fn a_career_after_a_fee_transfer_between_two_ai_clubs_loads_back_unchanged() {
     );
 }
 
+/// Given one career played through its first two months twice, each time from the same start,
+/// When each is saved and loaded back,
+/// Then the two saves hold the same players' match rows in the same order.
+#[test]
+fn a_career_played_twice_saves_its_match_rows_in_the_same_order() {
+    let (start, stats) = career();
+    let saved_rows = || {
+        let (mut game, mut stats) = (start.clone(), stats.clone());
+        for _ in 0..60 {
+            turn::process_day_with_capture(&mut game, &mut |day| stats.append(day));
+        }
+        saved_and_loaded(&game, &stats)
+            .1
+            .player_matches()
+            .map(|r| r.into_owned())
+            .collect::<Vec<_>>()
+    };
+
+    let first = saved_rows();
+    assert!(
+        first.len() > 1_000,
+        "two months hold matches: {} rows",
+        first.len()
+    );
+    assert_eq!(first, saved_rows());
+}
+
 /// The harness's loop for one season: a day at a time until the season is complete, then the
 /// rollover.
 fn play_a_season(game: &mut Game, stats: &mut StatsState, season: usize) {
@@ -765,7 +802,7 @@ fn rolled_over() -> &'static RolledOver {
             "the season posted to the cash journal"
         );
         assert!(
-            !stats.player_matches.is_empty(),
+            stats.player_matches().next().is_some(),
             "the season recorded player stats"
         );
         let (calendar_game, repairs) = settled_as_a_load_settles_it(&game);
@@ -859,7 +896,7 @@ fn a_career_after_two_seasons_has_no_calendar_repairs() {
     let rolled = rolled_over();
     let game = &rolled.calendar_game;
     let today = game.clock.current_date.date_naive();
-    let blackout = ofm_core::national_team::international_blackout_around(game, today);
+    let blackout = ofm_core::national_team::international_blackout_around(game, today.into());
     let mut checked = 0;
     for fixture in game.competitions.iter().flat_map(|c| &c.fixtures) {
         if fixture.status != FixtureStatus::Scheduled
@@ -871,7 +908,7 @@ fn a_career_after_two_seasons_has_no_calendar_repairs() {
         let date = chrono::NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d")
             .expect("a scheduled club fixture has a readable date");
         assert!(
-            !blackout.contains(&date),
+            !blackout.contains(&date.into()),
             "club fixture {} is on blackout {date}",
             fixture.id
         );
@@ -883,7 +920,7 @@ fn a_career_after_two_seasons_has_no_calendar_repairs() {
     let plan = ofm_core::calendar_reconcile::plan(
         &game.competitions,
         &blackout,
-        today.pred_opt().unwrap(),
+        today.pred_opt().unwrap().into(),
     )
     .expect("the two-season calendar can be planned");
     assert!(

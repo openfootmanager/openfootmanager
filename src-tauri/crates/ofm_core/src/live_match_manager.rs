@@ -1064,12 +1064,8 @@ fn create_live_match_with(
         club_players_of(game, lookups, &home_team_id),
         club_players_of(game, lookups, &away_team_id),
     );
-    let expected_points = crate::board_judgement::expected_for_fixture(
-        game,
-        league,
-        fixture,
-        (&home_club, &away_club),
-    );
+    let expected_points =
+        crate::board_judgement::expected_for_fixture(game, fixture, (&home_club, &away_club));
     let squad_players = home_club
         .iter()
         .chain(&away_club)

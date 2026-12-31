@@ -49,7 +49,7 @@ fn pyramid_world(seed: u64) -> Game {
         "England".to_string(),
     );
     let mut game = Game::new(
-        GameClock::new(start),
+        GameClock::new(start.into()),
         manager,
         world.teams,
         world.players,
@@ -57,7 +57,7 @@ fn pyramid_world(seed: u64) -> Game {
         vec![],
     );
     game.seed = seed;
-    game.available_staff_market_last_activity_date = Some(start.format("%Y-%m-%d").to_string());
+    game.available_staff_market_last_activity_date = Some(start.day().to_iso());
     repair_opening_youth_academies(&mut game);
     let club = game
         .teams

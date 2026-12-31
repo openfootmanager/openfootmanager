@@ -190,7 +190,7 @@ fn has_let_expire_intent(player: &Player) -> bool {
 mod tests {
     use super::*;
     use crate::clock::GameClock;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::manager::Manager;
     use domain::player::PlayerAttributes;
     use domain::team::Team;
@@ -220,7 +220,7 @@ mod tests {
     }
 
     fn make_game() -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 11, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2026, 11, 1).unwrap().noon());
         let mut manager = Manager::new(
             "mgr1".to_string(),
             "Alex".to_string(),

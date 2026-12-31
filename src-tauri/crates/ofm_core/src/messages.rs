@@ -1,5 +1,5 @@
 mod match_messages;
-pub use match_messages::{match_result_message, pre_match_message};
+pub use match_messages::{match_forfeited_message, match_result_message, pre_match_message};
 
 use domain::message::*;
 use std::collections::HashMap;

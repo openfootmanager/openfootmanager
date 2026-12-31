@@ -205,7 +205,7 @@ mod tests {
     use super::*;
     use crate::clock::GameClock;
     use crate::game::Game;
-    use chrono::TimeZone;
+    use domain::date::Day;
     use domain::manager::Manager;
     use domain::player::{Player, PlayerAttributes, Position};
     use domain::staff::{Staff, StaffAttributes, StaffRole};
@@ -237,7 +237,7 @@ mod tests {
 
     #[test]
     fn upgrade_game_football_identities_populates_new_fields() {
-        let clock = GameClock::new(chrono::Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2026, 7, 1).unwrap().midnight());
         let mut manager = Manager::new(
             "mgr".to_string(),
             "Ada".to_string(),
@@ -323,7 +323,7 @@ mod tests {
 
     #[test]
     fn upgrade_game_football_identities_keeps_ambiguous_gb_without_evidence() {
-        let clock = GameClock::new(chrono::Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2026, 7, 1).unwrap().midnight());
         let manager = Manager::new(
             "mgr".to_string(),
             "Ada".to_string(),

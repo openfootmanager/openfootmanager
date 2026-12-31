@@ -23,6 +23,8 @@ vi.mock("../../hooks/useContractWarningStages", async () => {
   return contractRiskLevelsModule();
 });
 
+vi.mock("../../hooks/useMoraleBands", () => ({ useMoraleBands: () => [] }));
+
 vi.mock("../../hooks/useRatingTiers", async () => {
   const { ratingTiersModule } = await import("./SquadTab.testMocks");
   return ratingTiersModule();

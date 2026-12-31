@@ -8,6 +8,7 @@ import type { Manager } from "./Manager";
 import type { NationalTeam } from "./NationalTeam";
 import type { NewsArticle } from "./NewsArticle";
 import type { PackageLock } from "./PackageLock";
+import type { ReaderCompetition } from "./ReaderCompetition";
 import type { ReaderPlayer } from "./ReaderPlayer";
 import type { ScoutedPlayer } from "./ScoutedPlayer";
 import type { ScoutingAssignment } from "./ScoutingAssignment";
@@ -26,7 +27,7 @@ players: Array<ReaderPlayer>, staff: Array<Staff>,
 /**
  * Serialized with a youth report's prospects' potential left out, as `players` is.
  */
-messages: Array<InboxMessage>, news: Array<NewsArticle>, competitions: Array<League>, national_teams: Array<NationalTeam>, active_region_ids: Array<string>, active_competition_ids: Array<string>, 
+messages: Array<InboxMessage>, news: Array<NewsArticle>, competitions: Array<ReaderCompetition>, national_teams: Array<NationalTeam>, active_region_ids: Array<string>, active_competition_ids: Array<string>, 
 /**
  * DEPRECATED (legacy, back-compat only). Superseded by `competitions`, which
  * is the single source of truth. Retained for two reasons: loading saves

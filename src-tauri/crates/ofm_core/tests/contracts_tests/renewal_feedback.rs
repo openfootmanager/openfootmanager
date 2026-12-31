@@ -1,7 +1,7 @@
 //! What the renewal panel reads back to the manager: the tension bar and the headline.
 
 use super::*;
-use chrono::NaiveDate;
+use domain::date::Day;
 
 fn offer(weekly_wage: u32, contract_years: u32) -> RenewalOffer {
     RenewalOffer {
@@ -14,7 +14,7 @@ fn feedback_on(player: &Player, offer: RenewalOffer) -> domain::negotiation::Neg
     evaluate_renewal_offer(
         player,
         &make_team(),
-        NaiveDate::from_ymd_opt(2026, 8, 1).unwrap(),
+        Day::from_ymd(2026, 8, 1).unwrap(),
         &offer,
     )
     .feedback

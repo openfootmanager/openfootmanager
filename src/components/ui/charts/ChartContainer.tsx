@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { CONTRAST_CHART_FOCUS } from "../contrast";
+
 interface ChartContainerProps {
   children?: ReactNode;
   height?: number;
@@ -28,7 +30,7 @@ export function ChartContainer({
   }
 
   return (
-    <div className={`w-full ${className}`} style={{ height }}>
+    <div className={`w-full ${CONTRAST_CHART_FOCUS} ${className}`} style={{ height }}>
       {children}
     </div>
   );

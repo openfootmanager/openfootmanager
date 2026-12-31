@@ -154,6 +154,11 @@ pub const CATALOG: &[CatalogEntry] = &[
     ("info_game_state", &[], &[]),
     ("info_game_summary", &[], &[]),
     ("info_match_preview", &[], &[]),
+    (
+        "info_match_report",
+        &[("competition_id", "string"), ("fixture_id", "string")],
+        &["competition_id", "fixture_id"],
+    ),
     ("info_news", &[], &[]),
     (
         "info_player_match_history",
@@ -283,7 +288,7 @@ pub const CATALOG: &[CatalogEntry] = &[
     ("staff_get", &[], &[]),
     ("staff_hire", &[("staff_id", "string")], &["staff_id"]),
     ("staff_release", &[("staff_id", "string")], &["staff_id"]),
-    ("time_advance", &[], &[]),
+    ("time_advance", &[("continue_anyway", "boolean")], &[]),
     ("time_check_blockers", &[], &[]),
     ("time_skip_to_match_day", &[], &[]),
     ("training_get", &[], &[]),
@@ -655,6 +660,20 @@ impl Client {
         self.call("info_game_state", object([]))
     }
 
+    pub fn info_match_report(
+        &self,
+        competition_id: &str,
+        fixture_id: &str,
+    ) -> Reply<info::MatchReport> {
+        self.call(
+            "info_match_report",
+            object([
+                ("competition_id", Some(json!(competition_id))),
+                ("fixture_id", Some(json!(fixture_id))),
+            ]),
+        )
+    }
+
     /// Only a sandbox app started with `--dev-full-state` (every harness launch) has this tool.
     pub fn dev_full_game_state(&self) -> Reply<info::GameState> {
         self.call("dev_full_game_state", object([]))
@@ -977,6 +996,14 @@ impl Client {
 
     pub fn time_advance(&self) -> Reply<time::DayAdvanced> {
         self.call("time_advance", object([]))
+    }
+
+    /// `time_advance` past the warnings it refuses on.
+    pub fn time_advance_anyway(&self) -> Reply<time::DayAdvanced> {
+        self.call(
+            "time_advance",
+            object([("continue_anyway", Some(json!(true)))]),
+        )
     }
 
     pub fn time_check_blockers(&self) -> Reply<time::Blockers> {

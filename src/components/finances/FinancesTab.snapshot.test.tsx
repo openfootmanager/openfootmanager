@@ -441,3 +441,24 @@ it("refreshes commitments when a fresh slim career state has the same finance ke
   view.rerender(<FinancesTab gameState={{ ...gameState }} />);
   expect(await screen.findByText("€220K")).toBeInTheDocument();
 });
+
+/** Given a negative limit covered by sales, when a refresh starts, then the card hides the old amount and disables both moves. */
+it("shows available sale proceeds only while the reallocation snapshot is current", async () => {
+  riskLevels.current = {};
+  mockedInvoke.mockReset();
+  mockedInvoke
+    .mockResolvedValueOnce(wireSnapshot({ available_transfer_budget: 164500 }))
+    .mockImplementation(() => pendingPromise());
+  const gameState = createGameState({ transfer_budget: -35500 }, [], []);
+  const view = await renderFinances(<FinancesTab gameState={gameState} />);
+  const room = () =>
+    screen.getAllByText("finances.availableTransferBudget").find((label) => label.tagName === "DT")
+      ?.nextElementSibling;
+  expect(room()).toHaveTextContent("€164,500");
+
+  view.rerender(<FinancesTab gameState={{ ...gameState }} />);
+
+  expect(room()).toHaveTextContent("–");
+  expect(screen.getByRole("button", { name: "Raise wage budget" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Raise transfer budget" })).toBeDisabled();
+});

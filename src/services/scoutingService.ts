@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 
 import type { GameStateData, ScoutedPlayerView } from "../store/gameStore";
 import type { PotentialOpinion } from "../store/generated/PotentialOpinion";
+import type { VisibleValue } from "../store/generated/VisibleValue";
 import { invokeForCareer } from "./careerInvoke";
 
 export interface StartYouthScoutingInput {
@@ -48,6 +49,13 @@ export async function getYouthProspectOpinions(
   messageId: string,
 ): Promise<Record<string, PotentialOpinion>> {
   return invoke<Record<string, PotentialOpinion>>("get_youth_prospect_opinions", { messageId });
+}
+
+/** The value of each prospect in a youth scouting report as the club may see it, by prospect id. */
+export async function getYouthProspectValues(
+  messageId: string,
+): Promise<Record<string, VisibleValue>> {
+  return invoke<Record<string, VisibleValue>>("get_youth_prospect_values", { messageId });
 }
 
 export async function getScoutedReport(playerId: string): Promise<ScoutedPlayerView | null> {

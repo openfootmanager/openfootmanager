@@ -26,7 +26,8 @@ impl CompletedEdition {
     }
 }
 
-/// Every finished edition of a career, oldest first.
+/// Every finished edition of a career. Do not rely on their order: they are added as they finish,
+/// and a loaded save has them by competition, then season.
 ///
 /// The game is copied each time a day advances, and this only ever grows (about 27 MB of JSON a
 /// season with every match played). So the copies share one list: copying the archive costs

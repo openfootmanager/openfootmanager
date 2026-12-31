@@ -263,3 +263,16 @@ describe("SubsPitch", () => {
     expect(stops[0]).toHaveAccessibleName(/Name GK/);
   });
 });
+
+/** Given a selected defender, when the pitch renders, then only his name gets the fill. */
+it("marks the selected pitch name separately from button focus", () => {
+  pitch({ selectedId: "D2" });
+  const selected = screen.getByRole("button", { name: /Name D2/, pressed: true });
+  const idle = screen.getByRole("button", { name: /Name D3/, pressed: false });
+  expect(selected.lastElementChild).toHaveClass(
+    "forced-colors:bg-[Highlight]",
+    "forced-colors:text-[HighlightText]",
+  );
+  expect(idle.lastElementChild).toHaveClass("forced-colors:bg-[ButtonFace]");
+  expect(idle.lastElementChild).not.toHaveClass("forced-colors:bg-[Highlight]");
+});

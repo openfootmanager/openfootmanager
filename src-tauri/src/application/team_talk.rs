@@ -312,10 +312,11 @@ fn update_recent_team_talk(player: &mut domain::player::Player, action_key: &str
 
 pub fn apply_team_talk(
     game: &mut Game,
-    tone: &str,
+    tone: ofm_core::team_talk_moment::TeamTalkTone<'_>,
     context: &str,
     seed: u64,
 ) -> Result<Vec<serde_json::Value>, String> {
+    let tone = tone.name();
     let user_team_id = game
         .manager
         .team_id

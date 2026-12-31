@@ -236,6 +236,21 @@ describe("normaliseNationality", () => {
     expect(normaliseNationality("Martian")).toBe("Martian");
   });
 
+  /**
+   * Given a nationality that happens to be the name of something every object inherits
+   * When it is read, checked, named and looked for among the flags
+   * Then it is an unknown nationality like any other, and nothing throws.
+   */
+  it.each(["constructor", "__proto__", "toString", "hasOwnProperty", "valueOf"])(
+    "treats %s as an unknown nationality",
+    (value) => {
+      expect(normaliseNationality(value)).toBe(value);
+      expect(isValidCountryCode(normaliseNationality(value))).toBe(false);
+      expect(countryName(value)).toBe(value);
+      expect(resolveCountryFlagCode(value)).toBeNull();
+    },
+  );
+
   it("returns empty string for empty input", () => {
     expect(normaliseNationality("")).toBe("");
   });

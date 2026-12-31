@@ -33,10 +33,7 @@ export default function TournamentsFixtureRow({
     }));
 
   const teamName = (teamId: string, align: "text-right" | "text-left") => {
-    const tone =
-      teamId === userTeamId
-        ? "text-primary-600 dark:text-primary-400"
-        : "text-gray-800 dark:text-gray-200";
+    const tone = teamId === userTeamId ? "text-selected" : "text-gray-800 dark:text-gray-200";
 
     // A national team has no page to open, so it stays plain text rather than
     // a button that goes nowhere.
@@ -52,7 +49,7 @@ export default function TournamentsFixtureRow({
       <button
         type="button"
         onClick={() => onSelectTeam(teamId)}
-        className={`flex-1 ${align} font-semibold text-sm hover:underline focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 dark:focus:ring-offset-navy-800 rounded ${tone}`}
+        className={`flex-1 ${align} font-semibold text-sm hover:underline focus:outline-hidden focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 dark:focus:ring-offset-navy-800 rounded ${tone}`}
       >
         {resolveTeamName(teamId)}
       </button>

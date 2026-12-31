@@ -552,15 +552,14 @@ pub fn apply_ai_tactical_reviews(game: &mut Game, weekday_num: u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::{Fixture, FixtureCompetition, League, MatchResult};
     use domain::manager::Manager;
     use domain::player::PlayerAttributes;
     use domain::team::Team;
 
     fn form_game() -> Game {
-        let clock =
-            crate::clock::GameClock::new(Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap());
+        let clock = crate::clock::GameClock::at(Day::from_ymd(2026, 8, 1).unwrap().noon());
         let mut manager = Manager::new(
             "manager".into(),
             "Test".into(),

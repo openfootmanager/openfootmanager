@@ -12,19 +12,46 @@ mod pyramid;
 #[cfg(test)]
 mod test_support;
 
-/// Which of two tiers ranks first: the lower `priority` number, and on a tie the lower id. Never the
-/// order the competitions happen to be listed in, which a save does not preserve (#635, #1381): this
-/// is the one rule every "most prestigious tier" choice in the berth code goes through.
-fn tier_rank(priority: u32, id: &str) -> (u32, &str) {
-    (priority, id)
+use crate::promotion::{DivisionPlan, TableZones, apply_plan};
+use crate::world::ladder::division_order;
+use domain::league::League;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Timing {
+    // Show the stakes of finishing here even before the first kick-off.
+    Preview,
+    Rollover,
 }
 
-pub(super) use domestic::{
-    apply_domestic_berth_promotion_relegation, resolve_domestic_berth_fields,
-};
-pub(super) use pyramid::apply_pyramid_promotion_relegation;
+fn divisions(competitions: &[League]) -> Vec<DivisionPlan> {
+    competitions.iter().map(DivisionPlan::new).collect()
+}
+
+fn division_changes(competitions: &[League], timing: Timing) -> Vec<DivisionPlan> {
+    let mut plan = divisions(competitions);
+    let ranked = division_order(competitions);
+    let by_table = crate::world::ladder::league_divisions(competitions.iter());
+    let fields = domestic::domestic_fields(competitions, &plan, &ranked, &by_table);
+    pyramid::plan_pyramid(competitions, &mut plan, timing, &ranked, &by_table);
+    domestic::plan_domestic_berths(competitions, &mut plan, &fields, timing, &ranked, &by_table);
+    plan
+}
+
+pub(super) fn move_clubs(competitions: &mut [League]) {
+    let plan = division_changes(competitions, Timing::Rollover);
+    apply_plan(competitions, plan);
+}
+
+pub(crate) fn table_zones(competitions: &[League]) -> impl Iterator<Item = TableZones> {
+    division_changes(competitions, Timing::Preview)
+        .into_iter()
+        .map(DivisionPlan::zones)
+}
 
 pub use continental::{
     berth_qualified_entrants, competition_has_incoming_berths, continental_qualified_entrants,
     resolve_continental_fields,
 };
+
+#[cfg(test)]
+mod zone_tests;

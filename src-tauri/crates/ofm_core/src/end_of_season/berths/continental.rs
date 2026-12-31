@@ -7,7 +7,7 @@
 //! The tests for this module live in `crates/ofm_core/tests/end_of_season_tests.rs`, because they
 //! exercise it through the public re-exports rather than against its internals.
 
-use super::tier_rank;
+use super::division_order;
 use crate::game::Game;
 use domain::league::{Berth, BerthRule, CompetitionScope, CompetitionType, League};
 
@@ -53,7 +53,7 @@ pub fn continental_qualified_entrants(game: &Game, competition: &League) -> Vec<
 
     // The first division of each feeder country is its lowest-priority league.
     let mut first_division: BTreeMap<&str, &League> = BTreeMap::new();
-    for competition in &game.competitions {
+    for (_, competition) in division_order(&game.competitions) {
         if competition.scope != CompetitionScope::Domestic
             || competition.kind != CompetitionType::League
             || !in_feeder(competition)
@@ -63,16 +63,7 @@ pub fn continental_qualified_entrants(game: &Game, competition: &League) -> Vec<
         let Some(country) = competition.country_id.as_deref() else {
             continue;
         };
-        first_division
-            .entry(country)
-            .and_modify(|best| {
-                if tier_rank(competition.priority, &competition.id)
-                    < tier_rank(best.priority, &best.id)
-                {
-                    *best = competition;
-                }
-            })
-            .or_insert(competition);
+        first_division.entry(country).or_insert(competition);
     }
     for league in first_division.values() {
         for entry in league
@@ -107,10 +98,16 @@ pub fn continental_qualified_entrants(game: &Game, competition: &League) -> Vec<
 /// Whether any competition awards a berth into `target_id` — i.e. continental
 /// qualification for that competition is data-defined rather than inferred.
 pub fn competition_has_incoming_berths(game: &Game, target_id: &str) -> bool {
-    game.competitions
+    incoming_targets(&game.competitions).any(|target| target == target_id)
+}
+
+fn incoming_targets(competitions: &[League]) -> impl Iterator<Item = &str> {
+    competitions
         .iter()
         .flat_map(|source| &source.berths)
-        .any(|berth| berth.target == target_id || berth.fallback_to.as_deref() == Some(target_id))
+        .flat_map(|berth| {
+            std::iter::once(berth.target.as_str()).chain(berth.fallback_to.as_deref())
+        })
 }
 
 /// Who won `cup`: its own bracket if it has been decided, otherwise, only if the cup has been
@@ -140,29 +137,34 @@ pub(crate) fn cup_champion(game: &Game, cup: &League) -> Option<String> {
 /// The season of the first division of the cup's country: the edition being settled.
 fn top_division_season(game: &Game, cup: &League) -> Option<u32> {
     let country = cup.country_id.as_deref()?;
-    game.competitions
-        .iter()
-        .filter(|competition| {
+    division_order(&game.competitions)
+        .into_iter()
+        .map(|(_, league)| league)
+        .find(|competition| {
             competition.kind == CompetitionType::League
                 && competition.scope == CompetitionScope::Domestic
                 && competition.country_id.as_deref() == Some(country)
         })
-        .min_by_key(|competition| tier_rank(competition.priority, &competition.id))
         .map(|competition| competition.season)
+}
+
+/// The authored range is one-based and inclusive on both qualification routes.
+pub(super) fn position_range<T>(
+    rows: impl Iterator<Item = T>,
+    from: u32,
+    to: u32,
+) -> impl Iterator<Item = T> {
+    let start = (from as usize).saturating_sub(1);
+    let count = to.saturating_sub(from).saturating_add(1) as usize;
+    rows.skip(start).take(count)
 }
 
 /// Teams a single berth rule selects from a competition's finished results.
 /// `PlayoffWinner` is scheduled and resolved separately (Phase C.3b).
-pub(super) fn evaluate_berth_rule(game: &Game, source: &League, rule: &BerthRule) -> Vec<String> {
+fn evaluate_berth_rule(game: &Game, source: &League, rule: &BerthRule) -> Vec<String> {
     match rule {
         BerthRule::PositionRange { from, to } => {
-            let start = (*from as usize).saturating_sub(1);
-            let count = (*to).saturating_sub(*from).saturating_add(1) as usize;
-            source
-                .sorted_standings()
-                .into_iter()
-                .skip(start)
-                .take(count)
+            position_range(source.sorted_standings().into_iter(), *from, *to)
                 .map(|entry| entry.team_id)
                 .collect()
         }
@@ -199,13 +201,13 @@ pub fn berth_qualified_entrants(game: &Game, target: &League) -> Vec<String> {
     seed_cap_and_fill(game, target, qualified, seen)
 }
 
-pub(super) struct BerthFieldOptions<S, E> {
+pub(super) struct BerthFieldOptions<'a, S, E> {
     /// Which competitions may receive a field.
     pub(super) scope_match: S,
     /// Which of a source's berths award places on this path.
     pub(super) berth_eligible: E,
     /// Seed by reputation, cap to the field size, and top up a thin field.
-    pub(super) fill: bool,
+    pub(super) fill_from: Option<&'a Game>,
     /// Whether a berth's `fallbackTo` also offers the club a place. Continental
     /// qualification cascades this way; domestic promotion does not, because a
     /// club that misses its target simply stays in its own league.
@@ -216,14 +218,14 @@ pub(super) struct BerthFieldOptions<S, E> {
 /// honouring cross-target exclusivity: a club ends in the single most
 /// prestigious matching target (lowest priority) it earns. When
 /// `options.follow_fallback` is set, a berth's `fallbackTo` offers the club a
-/// further target on the same terms. Each field is emitted in evaluation order
-/// (source list, then that source's berths, then standings) so an
-/// oversubscribed domestic cap keeps a stable prefix rather than HashMap
-/// iteration. Returns `target_id -> field`; targets without incoming berths
-/// are absent.
+/// further target on the same terms. Raw fields retain first appearance in
+/// evaluation order. Domestic exchanges use only their membership because a
+/// reload can change that order. Targets without incoming berths are absent.
 pub(super) fn resolve_berth_fields<S, E>(
-    game: &Game,
-    options: BerthFieldOptions<S, E>,
+    competitions: &[League],
+    ranked: &[(usize, &League)],
+    options: BerthFieldOptions<'_, S, E>,
+    winners: impl Fn(usize, &League, &BerthRule) -> Vec<String>,
 ) -> std::collections::HashMap<String, Vec<String>>
 where
     S: Fn(&League) -> bool,
@@ -232,80 +234,64 @@ where
     use std::collections::{HashMap, HashSet};
 
     // Matching berth-fed targets, most prestigious (lowest priority) first.
-    let mut targets: Vec<&League> = game
-        .competitions
+    let incoming: HashSet<_> = incoming_targets(competitions).collect();
+    let targets: Vec<&League> = ranked
         .iter()
+        .map(|&(_, league)| league)
         .filter(|competition| {
-            (options.scope_match)(competition)
-                && competition_has_incoming_berths(game, &competition.id)
+            (options.scope_match)(competition) && incoming.contains(competition.id.as_str())
         })
         .collect();
-    targets.sort_by_key(|competition| tier_rank(competition.priority, &competition.id));
-    let priority_of: HashMap<&str, u32> = targets
+    let rank: HashMap<&str, usize> = targets
         .iter()
-        .map(|c| (c.id.as_str(), c.priority))
+        .enumerate()
+        .map(|(index, league)| (league.id.as_str(), index))
         .collect();
 
-    // Each club keeps the most prestigious target any of its berths award it,
-    // whether it reached that target as a primary or as a fallback.
-    let mut best: HashMap<String, (u32, String)> = HashMap::new();
+    let mut best: HashMap<String, usize> = HashMap::new();
     let mut consider = |club: &str, target: &str| {
-        if let Some(&prio) = priority_of.get(target) {
-            let slot = best
-                .entry(club.to_string())
-                .or_insert((u32::MAX, String::new()));
-            // Equal priority is a real case (two competitions at one tier). A
-            // strict `<` kept whichever target the competition vector listed
-            // first, and a save reloads that vector in a different order.
-            if tier_rank(prio, target) < tier_rank(slot.0, slot.1.as_str()) {
-                *slot = (prio, target.to_string());
-            }
+        if let Some(&place) = rank.get(target) {
+            let slot = best.entry(club.to_string()).or_insert(place);
+            *slot = (*slot).min(place);
         }
     };
-    for source in &game.competitions {
+    // Keep the first appearance even if a later berth wins. Re-evaluating each
+    // table to replay this order would double the cost on every game payload.
+    let mut order = Vec::new();
+    let mut emitted = HashSet::new();
+    for (index, source) in competitions.iter().enumerate() {
         for berth in &source.berths {
             if !(options.berth_eligible)(source, berth) {
                 continue;
             }
-            for winner in evaluate_berth_rule(game, source, &berth.rule) {
+            for winner in winners(index, source, &berth.rule) {
                 consider(&winner, &berth.target);
                 if options.follow_fallback
                     && let Some(fallback) = &berth.fallback_to
                 {
                     consider(&winner, fallback);
                 }
+                if emitted.insert(winner.clone()) {
+                    order.push(winner);
+                }
             }
         }
     }
 
-    // Every club placed in any target — excluded from all targets' reputation
-    // top-up so a thin field never pulls in a club already qualified elsewhere.
-    let all_placed: HashSet<String> = best.keys().cloned().collect();
-    // Replay evaluation order so each field's vec is stable: competitions,
-    // then authored berths, then standings. HashMap iteration is not.
     let mut raw: HashMap<String, Vec<String>> = HashMap::new();
-    let mut emitted: HashSet<String> = HashSet::new();
-    for source in &game.competitions {
-        for berth in &source.berths {
-            if !(options.berth_eligible)(source, berth) {
-                continue;
-            }
-            for winner in evaluate_berth_rule(game, source, &berth.rule) {
-                if !emitted.insert(winner.clone()) {
-                    continue;
-                }
-                if let Some((_, target)) = best.get(&winner) {
-                    raw.entry(target.clone()).or_default().push(winner);
-                }
-            }
+    for winner in order {
+        if let Some(&index) = best.get(&winner) {
+            raw.entry(targets[index].id.clone())
+                .or_default()
+                .push(winner);
         }
     }
 
     let mut fields = HashMap::new();
     for target in &targets {
         let qualified = raw.remove(&target.id).unwrap_or_default();
-        let field = if options.fill {
-            seed_cap_and_fill(game, target, qualified, all_placed.clone())
+        let field = if let Some(game) = options.fill_from {
+            seed_cap_and_fill(game, target, qualified, best.keys().cloned().collect())
         } else {
             qualified
         };
@@ -322,13 +308,15 @@ where
 /// (the caller keeps the inferred path for those).
 pub fn resolve_continental_fields(game: &Game) -> std::collections::HashMap<String, Vec<String>> {
     resolve_berth_fields(
-        game,
+        &game.competitions,
+        &division_order(&game.competitions),
         BerthFieldOptions {
             scope_match: |competition: &League| competition.scope == CompetitionScope::Continental,
             berth_eligible: |_: &League, _: &Berth| true,
-            fill: true,
+            fill_from: Some(game),
             follow_fallback: true,
         },
+        |_, source, rule| evaluate_berth_rule(game, source, rule),
     )
 }
 

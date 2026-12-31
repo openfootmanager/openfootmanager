@@ -3,6 +3,7 @@ import { formatOrdinal } from "../../lib/ordinal";
 import { useTranslation } from "react-i18next";
 
 import { Badge, Card, CardBody, CardHeader, FormDots } from "../ui";
+import { HOME_CARD_LINK } from "./homeCardStyles";
 
 interface LeagueStandingSnapshot {
   team_id: string;
@@ -47,11 +48,7 @@ export default function HomeLeaguePositionCard({
     <Card accent="accent">
       <CardHeader
         action={
-          <button
-            type="button"
-            onClick={() => onNavigate?.("Schedule")}
-            className="text-primary-500 dark:text-primary-400 text-xs font-heading font-bold uppercase tracking-wider hover:text-primary-600 dark:hover:text-primary-300 transition-colors"
-          >
+          <button type="button" onClick={() => onNavigate?.("Schedule")} className={HOME_CARD_LINK}>
             {t("home.standings")}
           </button>
         }
@@ -110,9 +107,7 @@ export default function HomeLeaguePositionCard({
                   <span aria-hidden="true">{t("common.won")}</span>
                   <span className="sr-only">{t("common.wonFull")}</span>
                 </p>
-                <p className="text-sm font-heading font-bold text-green-500">
-                  {myStandingData.won}
-                </p>
+                <p className="text-sm font-heading font-bold text-positive">{myStandingData.won}</p>
               </div>
               <div>
                 <p className="text-xs text-gray-400 dark:text-gray-500 font-heading uppercase">
@@ -135,7 +130,7 @@ export default function HomeLeaguePositionCard({
               <div className="flex flex-col items-center gap-1.5 mt-1">
                 <FormDots results={teamForm} />
                 {winStreak && (
-                  <span className="text-[10px] font-heading font-bold text-green-500 uppercase tracking-wider">
+                  <span className="text-[10px] font-heading font-bold text-positive uppercase tracking-wider">
                     {t("home.winningStreak")}
                   </span>
                 )}
@@ -145,7 +140,7 @@ export default function HomeLeaguePositionCard({
                   </span>
                 )}
                 {!winStreak && !loseStreak && unbeaten && (
-                  <span className="text-[10px] font-heading font-bold text-primary-500 uppercase tracking-wider">
+                  <span className="text-[10px] font-heading font-bold text-positive uppercase tracking-wider">
                     {t("home.unbeatenRun")}
                   </span>
                 )}

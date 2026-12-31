@@ -85,6 +85,7 @@ fn write_world(game: &Game, write: &mut dyn FnMut(&'static str, String)) {
         legacy_tactics_imported,
         gate_settled_from,
         last_season_rollover_on,
+        last_season_rollover_journal_len,
         // Counted per process, not part of the career.
         career_token: _,
         revision: _,
@@ -125,6 +126,7 @@ fn write_world(game: &Game, write: &mut dyn FnMut(&'static str, String)) {
         calendar_fingerprint,
         gate_settled_from,
         last_season_rollover_on,
+        last_season_rollover_journal_len,
         extra_translations,
         package_lockfile,
         seed,
@@ -652,14 +654,14 @@ impl StatsLog {
 
 impl SeasonObserver for StatsLog {
     fn on_stats_captured(&mut self, stats: &StatsState) {
-        let mut players: Vec<_> = stats.player_matches.iter().collect();
-        players.sort_unstable_by(|a, b| a.player_id.cmp(&b.player_id));
+        let mut players: Vec<_> = stats.player_matches().collect();
+        players.sort_unstable_by_key(|record| record.player_id);
         self.captures += 1;
         self.lines.push("capture".to_string());
         for record in players {
             self.lines.push(format!("  player_match {record:?}"));
         }
-        for record in &stats.team_matches {
+        for record in stats.team_matches() {
             self.lines.push(format!("  team_match {record:?}"));
         }
     }
@@ -752,6 +754,13 @@ mod tests {
         let mut after = before.clone();
         change(&mut after);
         assert_ne!(fingerprint(&before), fingerprint(&after));
+    }
+
+    /// Given a world with no cursor, when the cutoff becomes the start of the
+    /// journal, then a replay can distinguish the two same-day fee rules.
+    #[test]
+    fn it_sees_the_rollover_journal_cursor() {
+        assert_sees(|game| game.last_season_rollover_journal_len = Some(0));
     }
 
     #[test]
@@ -1041,10 +1050,7 @@ mod tests {
     fn logged(captures: &[Vec<domain::stats::PlayerMatchStatsRecord>]) -> String {
         let mut log = super::StatsLog::default();
         for records in captures {
-            log.on_stats_captured(&StatsState {
-                player_matches: records.clone(),
-                team_matches: vec![],
-            });
+            log.on_stats_captured(&StatsState::from_records(records.clone(), vec![]));
         }
         log.fingerprint()
     }
@@ -1097,10 +1103,7 @@ mod tests {
 
     fn logged_teams(teams: Vec<domain::stats::TeamMatchStatsRecord>) -> String {
         let mut log = super::StatsLog::default();
-        log.on_stats_captured(&StatsState {
-            player_matches: vec![],
-            team_matches: teams,
-        });
+        log.on_stats_captured(&StatsState::from_records(vec![], teams));
         log.fingerprint()
     }
 
@@ -1180,6 +1183,7 @@ mod tests {
             registration_date: None,
             registration_failure_reason: None,
             closed_on: None,
+            club_mood: None,
         }
     }
 
@@ -1195,6 +1199,66 @@ mod tests {
             game.emitted_events.insert(format!("transfer_offer_{bid}"));
         }
         fingerprint(&game)
+    }
+
+    /// The lines of a player with one loan offer, whose id is `offer_id` and whose borrower pays
+    /// `share` percent, and of the notice about the offer `notice_id`.
+    fn loan_offer_and_notice(offer_id: &str, notice_id: &str, share: u8) -> (String, String) {
+        let mut game = built();
+        game.players[0].loan_offers = vec![domain::player::LoanOffer {
+            id: offer_id.into(),
+            from_team_id: "borrower".into(),
+            parent_team_id: "parent".into(),
+            start_date: "2033-07-02".into(),
+            end_date: "2034-01-01".into(),
+            wage_contribution_pct: share,
+            buy_option_fee: None,
+            last_manager_wage_contribution_pct: None,
+            last_manager_end_date: None,
+            last_manager_buy_option_fee: None,
+            negotiation_round: 1,
+            suggested_wage_contribution_pct: None,
+            suggested_end_date: None,
+            suggested_buy_option_fee: None,
+            status: domain::player::LoanOfferStatus::Pending,
+            date: "2033-07-02".into(),
+            closed_on: None,
+        }];
+        let mut notice = a_message("Loan", "Offer", "Assistant");
+        notice.id = format!("loan_offer_{notice_id}");
+        let mut ids = super::Ids::of(&game);
+        (
+            super::player_line(&game.players[0], &mut ids),
+            super::message_line(&notice, &mut ids),
+        )
+    }
+
+    /// Given a loan offer and its notice, when only the random id of the offer changes, then it is
+    /// the same world.
+    #[test]
+    fn the_random_id_of_a_loan_offer_is_not_a_difference() {
+        assert_eq!(
+            loan_offer_and_notice(RANDOM_A, RANDOM_A, 40),
+            loan_offer_and_notice(RANDOM_B, RANDOM_B, 40)
+        );
+    }
+
+    /// Given a loan offer, when the borrower pays another share of the wage, then the worlds differ.
+    #[test]
+    fn a_loan_offers_wage_share_is_a_difference() {
+        assert_ne!(
+            loan_offer_and_notice(RANDOM_A, RANDOM_A, 40),
+            loan_offer_and_notice(RANDOM_B, RANDOM_B, 60)
+        );
+    }
+
+    /// Given a loan offer, when its notice is about another offer, then the worlds differ.
+    #[test]
+    fn which_loan_offer_a_notice_is_about_is_a_difference() {
+        assert_ne!(
+            loan_offer_and_notice(RANDOM_A, RANDOM_A, 40),
+            loan_offer_and_notice(RANDOM_B, RANDOM_A, 40)
+        );
     }
 
     /// Given two bids whose ids are minted at random, a letter about the first, and both announced
@@ -1437,10 +1501,10 @@ mod tests {
         let game = built();
         let run = |goals: u8| {
             let mut trail = super::Trail::new(super::Cadence::Weekly);
-            trail.on_stats_captured(&StatsState {
-                player_matches: vec![player_record("a", goals)],
-                team_matches: vec![],
-            });
+            trail.on_stats_captured(&StatsState::from_records(
+                vec![player_record("a", goals)],
+                vec![],
+            ));
             trail.on_day_end(&game, 1, 3);
             trail.on_day_end(&game, 1, 7);
             trail.text()

@@ -3,14 +3,15 @@ use std::sync::Arc;
 
 use tauri::State;
 
+use domain::league::CompactMatchReport;
 use domain::message::InboxMessage;
 use ofm_core::board_view::{board_expectation, BoardExpectationView};
 use ofm_core::familiarity_projection::{familiarity_projection, FamiliarityProjection};
-use ofm_core::manager_standing::{manager_standing, ManagerStanding};
+use ofm_core::manager_standing::{users_standing, ManagerStanding};
 use ofm_core::player_career::{player_career, PlayerCareer};
 use ofm_core::player_knowledge::{
-    players_knowledge, potential_opinion, visible_wage, youth_prospect_opinions, PlayerKnowledge,
-    VisibleWage,
+    players_knowledge, potential_opinion, visible_wage, youth_prospect_opinions,
+    youth_prospect_values, PlayerKnowledge, VisibleValue, VisibleWage,
 };
 use ofm_core::position_ratings::{position_ratings, PositionRatings};
 use ofm_core::potential_opinion::PotentialOpinion;
@@ -19,7 +20,9 @@ use ofm_core::slices::inbox::{query_messages, MessagesQuery};
 use ofm_core::slices::managers::{query_managers_page, ManagersPage, ManagersStatus};
 use ofm_core::slices::news::{query_news_feed, NewsFeed, NewsFeedQuery};
 use ofm_core::slices::players::{query_page, PlayersPage, PlayersPageQuery};
-use ofm_core::slices::schedule::{query_schedule, ScheduleQuery, ScheduleSlice};
+use ofm_core::slices::schedule::{
+    query_match_report, query_schedule, ScheduleQuery, ScheduleSlice,
+};
 use ofm_core::slices::scouted_report::{query_scouted_report, ScoutedReportView};
 use ofm_core::slices::session::{project_session, SessionState, SessionStateQuery};
 use ofm_core::slices::squad::{query_squad, SquadPlayer};
@@ -29,10 +32,11 @@ use ofm_core::slices::teams::{
     query_club_league_standing, query_directory, query_team_card, ClubLeagueStanding, TeamCard,
     TeamsDirectory, TeamsDirectoryQuery,
 };
-use ofm_core::state::StateManager;
+use ofm_core::state::{Career, StateManager};
 use ofm_core::tactics_lineup::{tactics_lineup, TacticsLineup};
 
 const NO_ACTIVE_GAME: &str = "be.error.noActiveGameSession";
+const COMPETITION_NOT_FOUND: &str = "be.error.competitionNotFound";
 
 #[tauri::command]
 pub async fn get_players_page(
@@ -92,10 +96,50 @@ pub async fn get_schedule(
     state: State<'_, Arc<StateManager>>,
     query: ScheduleQuery,
 ) -> Result<ScheduleSlice, String> {
+    get_schedule_internal(&state, &query)
+}
+
+fn get_schedule_internal(
+    state: &StateManager,
+    query: &ScheduleQuery,
+) -> Result<ScheduleSlice, String> {
     state
-        .get_game(|game| query_schedule(game, &query))
-        .flatten()
-        .ok_or_else(|| NO_ACTIVE_GAME.to_string())
+        .get_game(|game| {
+            query_schedule(game, query).ok_or_else(|| COMPETITION_NOT_FOUND.to_string())
+        })
+        .unwrap_or_else(|| Err(NO_ACTIVE_GAME.to_string()))
+}
+
+/// One match's report: its statistics and events. The game sent to the screens carries only the
+/// user's own matches' reports. Null for a match that has none. Refused for a replaced career: two
+/// careers from one world have the same fixture ids.
+#[tauri::command]
+pub async fn get_match_report(
+    state: State<'_, Arc<StateManager>>,
+    career_token: u64,
+    competition_id: String,
+    fixture_id: String,
+) -> Result<Option<CompactMatchReport>, String> {
+    get_match_report_internal(
+        &state,
+        Career::Token(career_token),
+        &competition_id,
+        &fixture_id,
+    )
+}
+
+pub fn get_match_report_internal(
+    state: &StateManager,
+    career: Career,
+    competition_id: &str,
+    fixture_id: &str,
+) -> Result<Option<CompactMatchReport>, String> {
+    state
+        .get_game(|game| {
+            career.check(game)?;
+            query_match_report(game, competition_id, fixture_id)
+        })
+        .unwrap_or_else(|| Err(NO_ACTIVE_GAME.to_string()))
 }
 
 #[tauri::command]
@@ -276,7 +320,7 @@ pub async fn get_manager_standing(
 
 fn get_manager_standing_internal(state: &StateManager) -> Result<ManagerStanding, String> {
     state
-        .get_game(|game| manager_standing(&game.manager, &game.board_objectives))
+        .get_game(users_standing)
         .ok_or_else(|| NO_ACTIVE_GAME.to_string())
 }
 
@@ -399,9 +443,29 @@ fn get_youth_prospect_opinions_internal(
         .ok_or_else(|| NO_ACTIVE_GAME.to_string())
 }
 
+/// The value of each prospect in one youth scouting report as the club may see it, by prospect id,
+/// for the report's screen. Empty for an id that names no such report.
+#[tauri::command]
+pub async fn get_youth_prospect_values(
+    state: State<'_, Arc<StateManager>>,
+    message_id: String,
+) -> Result<HashMap<String, VisibleValue>, String> {
+    get_youth_prospect_values_internal(&state, &message_id)
+}
+
+fn get_youth_prospect_values_internal(
+    state: &StateManager,
+    message_id: &str,
+) -> Result<HashMap<String, VisibleValue>, String> {
+    state
+        .get_game(|game| youth_prospect_values(game, message_id))
+        .ok_or_else(|| NO_ACTIVE_GAME.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use domain::date::Day;
 
     /// Given no active game, when the team card adapter reads it,
     /// then the translated session error is returned.
@@ -426,7 +490,6 @@ mod tests {
     /// A live session holding one player, "p", with one closed season of 30 appearances, and one
     /// archived retiree, "r", with one of 20.
     fn session_with_a_career_player() -> StateManager {
-        use chrono::TimeZone;
         use domain::manager::Manager;
         use domain::player::{CareerEntry, Player, PlayerAttributes, Position};
         let attrs: PlayerAttributes = serde_json::from_value(serde_json::json!({
@@ -483,9 +546,7 @@ mod tests {
         });
         let state = StateManager::new();
         let mut game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::new(
-                chrono::Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap(),
-            ),
+            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
             manager,
             vec![],
             vec![player],
@@ -558,7 +619,6 @@ mod tests {
     ///      in its place (the shape the team profile reads), and the unknown id has no card
     #[test]
     fn the_team_card_adapter_withholds_an_unknown_clubs_average() {
-        use chrono::TimeZone;
         use domain::manager::Manager;
         use domain::player::{Player, PlayerAttributes, Position};
         use domain::team::Team;
@@ -605,9 +665,7 @@ mod tests {
         manager.team_id = Some("mine".into());
         let state = StateManager::new();
         state.set_game(ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::new(
-                chrono::Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap(),
-            ),
+            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 8, 1).unwrap().noon()),
             manager,
             vec![team("mine"), team("stranger")],
             (0..11)
@@ -650,7 +708,6 @@ mod tests {
     /// then its flattened player data carries the backend eligibility verdict.
     #[test]
     fn the_squad_adapter_projects_call_ups_from_the_live_session() {
-        use chrono::TimeZone;
         use domain::manager::Manager;
         use domain::player::{Player, PlayerAttributes, Position, SquadRole};
         let attrs: PlayerAttributes = serde_json::from_value(serde_json::json!({
@@ -684,9 +741,7 @@ mod tests {
         youth.squad_role = SquadRole::Youth;
         let state = StateManager::new();
         state.set_game(ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::new(
-                chrono::Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap(),
-            ),
+            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 8, 1).unwrap().noon()),
             {
                 let mut manager = Manager::new(
                     "m".into(),
@@ -734,7 +789,6 @@ mod tests {
     ///      two as null
     #[test]
     fn the_potential_opinion_adapter_sends_the_opinion_or_null() {
-        use chrono::TimeZone;
         use domain::manager::Manager;
         use domain::player::{Player, PlayerAttributes, Position};
         let attrs: PlayerAttributes = serde_json::from_value(serde_json::json!({
@@ -760,9 +814,7 @@ mod tests {
             player
         };
         let mut game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::new(
-                chrono::Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap(),
-            ),
+            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
             Manager::new(
                 "m".into(),
                 "M".into(),
@@ -829,7 +881,6 @@ mod tests {
     /// scouted one with `scouted_on` and `current`, and nothing for the stray id.
     #[test]
     fn the_knowledge_adapter_answers_from_the_live_session() {
-        use chrono::TimeZone;
         use domain::manager::Manager;
         use domain::player::{Player, PlayerAttributes, Position};
         let attrs: PlayerAttributes = serde_json::from_value(serde_json::json!({
@@ -868,9 +919,7 @@ mod tests {
         );
         manager.team_id = Some("club".into());
         let mut game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::new(
-                chrono::Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap(),
-            ),
+            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 8, 1).unwrap().noon()),
             manager,
             vec![],
             vec![own, free_agent],
@@ -905,7 +954,6 @@ mod tests {
     /// Then it receives the exact figure, the rounded one, and nothing: the wire shape it reads
     #[test]
     fn the_wage_adapter_answers_exact_rounded_or_nothing() {
-        use chrono::TimeZone;
         use domain::manager::Manager;
         use domain::player::{Player, PlayerAttributes, Position};
         let attrs: PlayerAttributes = serde_json::from_value(serde_json::json!({
@@ -939,9 +987,7 @@ mod tests {
         );
         manager.team_id = Some("club".into());
         let mut game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::new(
-                chrono::Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap(),
-            ),
+            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 8, 1).unwrap().noon()),
             manager,
             vec![],
             vec![paid("own", Some("club")), paid("free", None)],
@@ -972,14 +1018,8 @@ mod tests {
         assert_eq!(wage_of("nobody"), serde_json::Value::Null);
     }
 
-    /// Given a youth report giving Ann Scout's opinion (76-84, on 1 Sep) of one of its two
-    ///       prospects, and an id that names no message
-    /// When the youth prospect opinions adapter reads each
-    /// Then the report's comes keyed by the judged prospect, in the profile's opinion shape; the
-    ///      other prospect and the unknown id give nothing
-    #[test]
-    fn the_youth_prospect_opinions_adapter_sends_each_opinion_by_prospect() {
-        use chrono::TimeZone;
+    /// A youth report from Ann Scout on two prospects worth 2,380,517, her opinion given of one.
+    fn game_with_a_youth_report() -> ofm_core::game::Game {
         use domain::manager::Manager;
         use domain::message::{MessageContext, ProspectOpinion};
         use domain::player::{Player, PlayerAttributes, Position};
@@ -1002,12 +1042,11 @@ mod tests {
                 attrs.clone(),
             );
             player.potential = 80;
+            player.market_value = 2_380_517;
             player
         };
         let mut game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::new(
-                chrono::Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap(),
-            ),
+            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
             Manager::new(
                 "m".into(),
                 "M".into(),
@@ -1040,8 +1079,18 @@ mod tests {
                 ..MessageContext::default()
             }),
         );
+        game
+    }
+
+    /// Given a youth report giving Ann Scout's opinion (76-84, on 1 Sep) of one of its two
+    ///       prospects, and an id that names no message
+    /// When the youth prospect opinions adapter reads each
+    /// Then the report's comes keyed by the judged prospect, in the profile's opinion shape; the
+    ///      other prospect and the unknown id give nothing
+    #[test]
+    fn the_youth_prospect_opinions_adapter_sends_each_opinion_by_prospect() {
         let state = StateManager::new();
-        state.set_game(game);
+        state.set_game(game_with_a_youth_report());
 
         let opinions = serde_json::to_value(
             get_youth_prospect_opinions_internal(&state, "youth-scout-1").unwrap(),
@@ -1071,17 +1120,47 @@ mod tests {
             .is_empty());
     }
 
+    /// Given a youth report on two prospects worth 2,380,517
+    /// When the youth prospect values adapter reads it
+    /// Then each prospect's value is the range it falls in
+    #[test]
+    fn the_youth_prospect_values_adapter_sends_each_range_by_prospect() {
+        let state = StateManager::new();
+        state.set_game(game_with_a_youth_report());
+
+        let values = serde_json::to_value(
+            get_youth_prospect_values_internal(&state, "youth-scout-1").unwrap(),
+        )
+        .unwrap();
+
+        let range = serde_json::json!({ "from": 2_000_000, "to": 3_000_000 });
+        assert_eq!(
+            values,
+            serde_json::json!({ "judged": range, "unjudged": range })
+        );
+    }
+
+    /// Given an id that names no message
+    /// When the youth prospect values adapter reads it
+    /// Then it gives nothing
+    #[test]
+    fn the_youth_prospect_values_adapter_gives_nothing_for_an_unknown_message() {
+        let state = StateManager::new();
+        state.set_game(game_with_a_youth_report());
+
+        assert!(get_youth_prospect_values_internal(&state, "nothing")
+            .unwrap()
+            .is_empty());
+    }
+
     /// Given an unknown id and no world knowledge of anyone
     /// When the position ratings adapter reads it
     /// Then the answer is null, not an error
     #[test]
     fn the_position_ratings_adapter_answers_null_for_a_player_it_cannot_find() {
-        use chrono::TimeZone;
         use domain::manager::Manager;
         let game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::new(
-                chrono::Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap(),
-            ),
+            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
             Manager::new(
                 "m".into(),
                 "M".into(),
@@ -1105,7 +1184,6 @@ mod tests {
     /// Then the first is the no-session key and the second lists the user
     #[test]
     fn the_managers_page_adapter_answers_a_key_for_no_session_and_lists_the_user() {
-        use chrono::TimeZone;
         use domain::manager::Manager;
         let state = StateManager::new();
         assert_eq!(
@@ -1113,9 +1191,7 @@ mod tests {
             Err(NO_ACTIVE_GAME.to_string())
         );
         let game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::new(
-                chrono::Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap(),
-            ),
+            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
             Manager::new(
                 "m".into(),
                 "M".into(),
@@ -1158,7 +1234,6 @@ mod tests {
     /// Then there is no expectation, not an error
     #[test]
     fn the_board_expectation_adapter_answers_none_without_a_club() {
-        use chrono::TimeZone;
         use domain::manager::Manager;
         let state = StateManager::new();
         let manager = Manager::new(
@@ -1169,9 +1244,7 @@ mod tests {
             "GB".into(),
         );
         state.set_game(ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::new(
-                chrono::Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap(),
-            ),
+            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
             manager,
             vec![],
             vec![],
@@ -1188,7 +1261,6 @@ mod tests {
     ///      board only warns at 25)
     #[test]
     fn the_manager_standing_adapter_answers_a_key_for_no_session_and_reads_the_board() {
-        use chrono::TimeZone;
         use domain::manager::Manager;
         use ofm_core::manager_standing::BoardMood;
         let state = StateManager::new();
@@ -1205,9 +1277,7 @@ mod tests {
         );
         manager.satisfaction = 27;
         let game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::new(
-                chrono::Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap(),
-            ),
+            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
             manager,
             vec![],
             vec![],
@@ -1225,28 +1295,37 @@ mod tests {
     /// Given a game whose objectives were set from a mandate: its place missed, its points met,
     ///       its wins milestone missed and its wage budget kept
     /// When the manager-standing adapter reads it
-    /// Then the season's demands read two of two: the place and the points are one demand, met
-    ///      by the points, and the milestone is not one, as the board counts them
+    /// Then the season's demand reads one of one, the season target met by the points, as the
+    ///      board counts it: the milestone is not one, and the wage budget reads kept, apart
     #[test]
     fn the_manager_standing_adapter_counts_the_demands_as_the_board_does() {
-        use chrono::TimeZone;
         use domain::manager::Manager;
         use ofm_core::board_objectives::BoardDemands;
         use ofm_core::game::{BoardObjective, ObjectiveType};
         let state = StateManager::new();
-        let manager = Manager::new(
+        let mut manager = Manager::new(
             "m".into(),
             "M".into(),
             "Gr".into(),
             "1980-01-01".into(),
             "GB".into(),
         );
+        manager.hire("club".into());
+        // A club with no wages to pay, inside any budget: the wage budget reads kept.
+        let mut club = domain::team::Team::new(
+            "club".into(),
+            "Club".into(),
+            "CLU".into(),
+            "GB".into(),
+            "Town".into(),
+            "Ground".into(),
+            10_000,
+        );
+        club.wage_budget = 1_000;
         let mut game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::new(
-                chrono::Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap(),
-            ),
+            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
             manager,
-            vec![],
+            vec![club],
             vec![],
             vec![],
             vec![],
@@ -1268,7 +1347,11 @@ mod tests {
 
         assert_eq!(
             get_manager_standing_internal(&state).map(|standing| standing.demands),
-            Ok(BoardDemands { met: 2, total: 2 })
+            Ok(BoardDemands {
+                met: 1,
+                total: 1,
+                wage_budget_kept: Some(true),
+            })
         );
     }
 
@@ -1277,7 +1360,6 @@ mod tests {
     /// Then the first is the no-session key and the second the no-team key
     #[test]
     fn the_familiarity_adapter_answers_a_key_for_no_session_and_no_club() {
-        use chrono::TimeZone;
         use domain::manager::Manager;
         let state = StateManager::new();
         assert_eq!(
@@ -1285,9 +1367,7 @@ mod tests {
             Err(NO_ACTIVE_GAME.to_string())
         );
         let game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::new(
-                chrono::Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap(),
-            ),
+            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
             Manager::new(
                 "m".into(),
                 "M".into(),
@@ -1305,6 +1385,136 @@ mod tests {
         assert_eq!(
             get_familiarity_internal(&state),
             Err("be.error.noTeamAssigned".to_string())
+        );
+    }
+
+    /// The id of the schedule answered for a competition, or the refusal.
+    fn schedule_of(state: &StateManager, competition_id: &str) -> Result<String, String> {
+        let query = ScheduleQuery {
+            competition_id: competition_id.into(),
+        };
+        get_schedule_internal(state, &query).map(|schedule| schedule.competition_id)
+    }
+
+    /// A career whose one competition is `league`.
+    fn career_with_a_league() -> StateManager {
+        let mut game = ofm_core::game::Game::new(
+            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
+            domain::manager::Manager::new(
+                "m".into(),
+                "M".into(),
+                "Gr".into(),
+                "1980-01-01".into(),
+                "GB".into(),
+            ),
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+        );
+        game.competitions = vec![domain::league::League::new(
+            "league".into(),
+            "League".into(),
+            2026,
+            &[],
+        )];
+        let state = StateManager::new();
+        state.set_game(game);
+        state
+    }
+
+    /// Given no game is loaded
+    /// When the schedule of a competition is asked for
+    /// Then it is refused with the no-session key
+    #[test]
+    fn the_schedule_adapter_without_a_game_says_there_is_no_session() {
+        assert_eq!(
+            schedule_of(&StateManager::new(), "league"),
+            Err(NO_ACTIVE_GAME.to_string())
+        );
+    }
+
+    /// Given a career with one competition
+    /// When the schedule of a competition it does not have is asked for
+    /// Then it is refused with a key of its own, not the no-session one
+    #[test]
+    fn the_schedule_adapter_says_a_competition_is_unknown() {
+        assert_eq!(
+            schedule_of(&career_with_a_league(), "cup"),
+            Err("be.error.competitionNotFound".to_string())
+        );
+    }
+
+    /// Given a career with one competition
+    /// When its schedule is asked for
+    /// Then that competition is answered
+    #[test]
+    fn the_schedule_adapter_answers_a_competition_the_career_has() {
+        assert_eq!(
+            schedule_of(&career_with_a_league(), "league"),
+            Ok("league".to_string())
+        );
+    }
+
+    /// The career with a league, in which "f1" was played and has a report of `total_minutes`.
+    fn career_with_a_report(total_minutes: u8) -> ofm_core::game::Game {
+        let mut game = career_with_a_league().get_game(Clone::clone).unwrap();
+        game.competitions[0].fixtures = vec![domain::league::Fixture {
+            id: "f1".into(),
+            result: Some(domain::league::MatchResult {
+                report: Some(CompactMatchReport {
+                    total_minutes,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }];
+        game
+    }
+
+    /// The length of "f1" as its report gives it, which tells two careers' matches apart.
+    fn reported_minutes(state: &StateManager, career: Career) -> Result<Option<u8>, String> {
+        get_match_report_internal(state, career, "league", "f1")
+            .map(|report| report.map(|report| report.total_minutes))
+    }
+
+    /// Given a career whose league has a played match
+    /// When its report is asked for, and then with no game loaded
+    /// Then the report is answered, and without a game it is refused with the no-session key
+    #[test]
+    fn the_match_report_adapter_answers_the_active_careers_match() {
+        let state = StateManager::new();
+        state.set_game(career_with_a_report(94));
+
+        assert_eq!(reported_minutes(&state, Career::Active), Ok(Some(94)));
+        assert_eq!(
+            reported_minutes(&StateManager::new(), Career::Active),
+            Err(NO_ACTIVE_GAME.to_string())
+        );
+    }
+
+    /// Given a screen left open on a match of one career, and another career loaded since whose
+    ///       match has the same ids
+    /// When that screen asks for the match's report, and then the new career's own screen does
+    /// Then the first is refused and the second gets the new career's report
+    #[test]
+    fn a_match_report_is_refused_to_a_replaced_career() {
+        let state = StateManager::new();
+        let load = |total_minutes| {
+            let stats = domain::stats::StatsState::default();
+            let game = career_with_a_report(total_minutes);
+            crate::application::career::install_career(&state, game, stats, None)
+        };
+        let (replaced, loaded) = (load(91), load(95));
+
+        assert_eq!(
+            reported_minutes(&state, Career::Token(replaced)),
+            Err(ofm_core::state::CAREER_CHANGED_ERROR.to_string())
+        );
+        assert_eq!(
+            reported_minutes(&state, Career::Token(loaded)),
+            Ok(Some(95))
         );
     }
 }

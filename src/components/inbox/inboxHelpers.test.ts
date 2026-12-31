@@ -1,8 +1,11 @@
+import { MessageCircle } from "lucide-react";
 import { describe, expect, it } from "vitest";
 
 import type { MessageData } from "../../store/gameStore";
 import type { MessageAction } from "../../store/gameStore";
 import {
+  getCategoryColor,
+  getCategoryIcon,
   getActionButtonClassName,
   getFilteredMessages,
   getNavigationTarget,
@@ -35,6 +38,12 @@ function createMessage(overrides: Partial<MessageData> = {}): MessageData {
 }
 
 describe("inboxHelpers", () => {
+  /** Given reports and crises share a category, when shown, then its glyph has no mood. */
+  it("uses a neutral speech bubble for morale", () => {
+    expect(getCategoryIcon("PlayerMorale")).toMatchObject({ type: MessageCircle });
+    expect(getCategoryColor("PlayerMorale")).toBe("text-fg-muted");
+  });
+
   it("filters unread and category-specific message sets", () => {
     const messages = [
       createMessage({ id: "m1", read: false, category: "System" }),

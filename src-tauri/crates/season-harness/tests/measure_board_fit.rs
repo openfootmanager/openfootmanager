@@ -8,8 +8,8 @@
 //!
 //! * `BOARD_FIT_SEEDS`: an inclusive range, `21-32` by default (the fitting seeds of the design;
 //!   33 to 40 validate, 41 to 50 are kept for the final confirmation).
-//! * `BOARD_AI_SCOPE=followed`: what a career gets, the player's competitions in full and the rest
-//!   settled by scoreline. By default every club is simulated in full.
+//! * `BOARD_AI_SCOPE=followed`: follow what a career follows, instead of everything. Every match is
+//!   played either way (#806), so the rows are the same.
 //!
 //! Measurement only: the test is `#[ignore]`d and prints its rows, so it runs outside the PR gate,
 //! in release mode:
@@ -25,8 +25,7 @@ use season_harness::worlds::{Scope, WorldSpec};
 
 const SEASONS: u32 = 5;
 
-/// The scope of the run: every club in full by default; `BOARD_AI_SCOPE=followed` gives what a
-/// career gets.
+/// The scope of the run: everything by default; `BOARD_AI_SCOPE=followed` gives what a career gets.
 fn scope() -> (Scope, &'static str) {
     match std::env::var("BOARD_AI_SCOPE").as_deref() {
         Ok("followed") => (Scope::Followed, "followed"),

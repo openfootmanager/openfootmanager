@@ -3,6 +3,7 @@
 //! from the original contracts.rs.
 
 use super::*;
+use crate::player_knowledge::{VisibleExpectedWage, VisibleValue, player_knowledge};
 
 /// The manager's club: the one a contract the manager offers is with.
 pub(crate) fn managed_team(game: &Game) -> Result<&Team, String> {
@@ -73,9 +74,39 @@ pub(crate) fn backend_text_with_param(key: &str, param_name: &str, param_value: 
 /// There is no premium for how important he is or for how little of his contract is left. The
 /// generator prices a player at his worth with neither, so a premium on each renewal re-priced every
 /// squad above the budget set from it (#1535), and rounding up added about 4% to an average wage.
-pub(crate) fn expected_wage(player: &Player, team: &Team, current_date: NaiveDate) -> u32 {
-    let age = domain::age::age_on_or_unknown(current_date, &player.date_of_birth);
-    let worth = player_worth(u32::from(player.ovr), age);
+pub(crate) fn expected_wage(player: &Player, team: &Team, current_date: Day) -> u32 {
+    let worth = worth_on(player, current_date);
+    wage_asked_at_worth(worth, player, team, current_date)
+}
+
+/// [`expected_wage`] as far as the manager's club can tell. The range runs between the asks at the
+/// two ends of the range his worth falls in, so it tells the club nothing that range does not.
+///
+/// It starts from his worth today and not from his stored `market_value`, because his ask does. An
+/// author's value can be far from his worth, and a range built on it would not hold what he asks.
+pub(crate) fn visible_expected_wage(
+    game: &Game,
+    player: &Player,
+    team: &Team,
+) -> VisibleExpectedWage {
+    let today = game.clock.today();
+    let worth = VisibleValue::of(&player_knowledge(game, player), worth_on(player, today));
+    let asked_at = |worth| wage_asked_at_worth(worth, player, team, today);
+    VisibleExpectedWage {
+        from: asked_at(worth.from),
+        to: worth.to.map(asked_at),
+    }
+}
+
+fn worth_on(player: &Player, date: Day) -> u64 {
+    let age = domain::age::age_on_or_unknown(date.into(), &player.date_of_birth);
+    player_worth(u32::from(player.ovr), age)
+}
+
+/// What `player` would ask if he were worth `worth`. A higher worth never asks less, so what he does
+/// ask always lies between the asks at two worths around his own.
+fn wage_asked_at_worth(worth: u64, player: &Player, team: &Team, current_date: Day) -> u32 {
+    let age = domain::age::age_on_or_unknown(current_date.into(), &player.date_of_birth);
     let mut wage = weekly_wage_for_worth(worth) as f32;
 
     if age <= 27 {
@@ -112,7 +143,7 @@ fn least_a_player_asks_to_stay(current_wage: u32) -> u32 {
 /// quarters of his current wage. The one ask for the manager's renewals, the assistant's, and an AI
 /// club's. An offer below it is refused, and a player not kept leaves for free agency when his
 /// contract ends.
-pub(crate) fn renewal_ask(player: &Player, team: &Team, current_date: NaiveDate) -> u32 {
+pub(crate) fn renewal_ask(player: &Player, team: &Team, current_date: Day) -> u32 {
     expected_wage(player, team, current_date).max(least_a_player_asks_to_stay(player.wage()))
 }
 
@@ -126,8 +157,8 @@ pub(crate) fn reference_player_wage(player: &Player) -> u32 {
     round_up_to_nearest_thousand(derived_wage.min(u32::MAX as u64) as u32)
 }
 
-pub(crate) fn expected_contract_years(player: &Player, current_date: NaiveDate) -> u32 {
-    let age = domain::age::age_on_or_unknown(current_date, &player.date_of_birth);
+pub(crate) fn expected_contract_years(player: &Player, current_date: Day) -> u32 {
+    let age = domain::age::age_on_or_unknown(current_date.into(), &player.date_of_birth);
 
     if age <= 28 {
         return 3;
@@ -140,9 +171,27 @@ pub(crate) fn expected_contract_years(player: &Player, current_date: NaiveDate) 
     1
 }
 
+/// A computer club must count a free agent it signs to fill a gap. In late
+/// December the first June can already be inside its renewal horizon.
+/// The user's club has no such review, even after an emergency signing.
+pub(crate) fn squad_signing_years(
+    player: &Player,
+    current_date: Day,
+    is_users_club: bool,
+) -> Option<u32> {
+    let expected = expected_contract_years(player, current_date);
+    if is_users_club {
+        return Some(expected);
+    }
+    (expected..=MAX_CONTRACT_YEARS).find(|&years| {
+        contract_end_after(current_date, years)
+            .is_some_and(|end| end.days_since(current_date) > RENEWAL_HORIZON_DAYS)
+    })
+}
+
 /// Renewals honour the player's preferred length without offering an end that
-/// fails to extend the existing deal. New signings keep the age-only model.
-pub(crate) fn expected_renewal_years(player: &Player, current_date: NaiveDate) -> Option<u32> {
+/// fails to extend the existing deal.
+pub(crate) fn expected_renewal_years(player: &Player, current_date: Day) -> Option<u32> {
     minimum_renewal_years(current_date, player.contract_end())
         .map(|minimum| expected_contract_years(player, current_date).max(minimum))
 }
@@ -159,7 +208,7 @@ pub(crate) fn is_insulting_wage_offer(expected_wage: u32, offered_wage: u32) -> 
     offered_wage < insulting_floor
 }
 
-pub(crate) fn remaining_contract_days(player: &Player, current_date: NaiveDate) -> i64 {
+pub(crate) fn remaining_contract_days(player: &Player, current_date: Day) -> i64 {
     contract_days_remaining(player.contract_end(), current_date)
         .unwrap_or(0)
         .max(0)
@@ -177,16 +226,16 @@ pub(crate) fn round_up_to_nearest_thousand(value: u32) -> u32 {
 ///
 /// Dates are plain strings on the wire and in saves, so every reader parses them;
 /// this is the one place that says how.
-pub(crate) fn parse_contract_date(value: &str) -> Option<NaiveDate> {
-    NaiveDate::parse_from_str(value, "%Y-%m-%d").ok()
+pub(crate) fn parse_contract_date(value: &str) -> Option<Day> {
+    Day::parse_lenient(value)
 }
 
 pub(crate) fn contract_days_remaining(
     contract_end: Option<&str>,
-    current_date: NaiveDate,
+    current_date: Day,
 ) -> Option<i64> {
     let contract_end_date = parse_contract_date(contract_end?)?;
-    Some((contract_end_date - current_date).num_days())
+    Some(contract_end_date.days_since(current_date))
 }
 
 #[cfg(test)]
@@ -246,8 +295,8 @@ mod tests {
         team
     }
 
-    fn first_of_august() -> NaiveDate {
-        NaiveDate::from_ymd_opt(2026, 8, 1).unwrap()
+    fn first_of_august() -> Day {
+        Day::from_ymd(2026, 8, 1).unwrap()
     }
 
     /// Given a player just 32 rated 95 (worth 3,610,000, a wage of 18,050 a week), content, 100 days
@@ -362,6 +411,86 @@ mod tests {
         assert_eq!([ask(65), ask(80), ask(50)], [13_500, 20_000, 8_000]);
     }
 
+    /// A manager at the club of standing on 1 August 2026, with `player` in the world and no table that
+    /// would make a club or a player known to him.
+    fn a_manager_and(player: Player) -> Game {
+        let mut manager = domain::manager::Manager::new(
+            "m".to_string(),
+            "A".to_string(),
+            "B".to_string(),
+            "1980-01-01".to_string(),
+            "England".to_string(),
+        );
+        manager.hire("club".to_string());
+        let noon = first_of_august().noon().into();
+        let clock = crate::clock::GameClock::new(noon);
+        Game::new(
+            clock,
+            manager,
+            vec![club_of_standing()],
+            vec![player],
+            vec![],
+            vec![],
+        )
+    }
+
+    /// Unscouted players of every rating from 1 to 99 at 16 to 40, unhappy and content, each with his
+    /// age.
+    fn strangers_of_every_kind() -> impl Iterator<Item = (Player, i32)> {
+        (16..=40).flat_map(|age| {
+            [40, 75].into_iter().flat_map(move |morale| {
+                (1..=99).map(move |ovr| {
+                    let mut stranger = rated_and_paid(&format!("{}-01-01", 2026 - age), ovr, 0);
+                    stranger.morale = morale;
+                    stranger.team_id = None;
+                    (stranger, age)
+                })
+            })
+        })
+    }
+
+    fn range_shown_for(stranger: Player) -> VisibleExpectedWage {
+        let game = a_manager_and(stranger);
+        visible_expected_wage(&game, &game.players[0], &club_of_standing())
+    }
+
+    /// Given an unscouted player of any rating, age and mood
+    /// When the manager's club asks what he expects
+    /// Then the range holds what he does ask
+    #[test]
+    fn a_strangers_expected_range_holds_his_ask() {
+        for (stranger, age) in strangers_of_every_kind() {
+            let ask = expected_wage(&stranger, &club_of_standing(), first_of_august());
+            let ovr = stranger.ovr;
+
+            let range = range_shown_for(stranger);
+
+            let top = range.to.expect("a stranger's ask is a range");
+            assert!(
+                (range.from..=top).contains(&ask),
+                "rated {ovr} at {age}: {ask} outside {range:?}"
+            );
+        }
+    }
+
+    /// Given unscouted players of one age and mood whose worth falls in one range
+    /// When the manager's club asks what each expects
+    /// Then all show one wage range: it tells their ratings apart no further than their worth does
+    #[test]
+    fn a_strangers_expected_range_tells_no_more_than_the_range_of_his_worth() {
+        let unknown = crate::player_knowledge::PlayerKnowledge::Unknown;
+        let mut shown = HashMap::new();
+        for (stranger, age) in strangers_of_every_kind() {
+            let (ovr, morale) = (stranger.ovr, stranger.morale);
+            let worth = VisibleValue::of(&unknown, player_worth(u32::from(ovr), age));
+
+            let range = range_shown_for(stranger);
+
+            let first = *shown.entry((age, morale, worth.from)).or_insert(range);
+            assert_eq!(range, first, "rated {ovr} at {age}");
+        }
+    }
+
     /// Given a 27-year-old rated 65 whose contract has 700 days left, and the same player with 100
     /// When each is asked what he expects
     /// Then both ask 13,500: the end of a contract adds nothing to an ask
@@ -400,6 +529,38 @@ mod tests {
             ],
             [14_500, 14_000]
         );
+    }
+
+    /// Given the same 27-year-old, when morale crosses 50, then the premium ends at 51.
+    #[test]
+    fn the_wage_premium_includes_neutral_match_morale() {
+        let mut player = rated_and_paid("1999-01-01", 65, 100_000);
+        let asks = [49, 50, 51].map(|morale| {
+            player.morale = morale;
+            expected_wage(&player, &club_of_standing(), first_of_august())
+        });
+        assert_eq!(asks, [14_500, 14_500, 13_500]);
+    }
+
+    /// Given an open renewal, when only morale varies, then tension drops at 41 and 61.
+    #[test]
+    fn renewal_pressure_keeps_both_of_its_own_steps() {
+        let mut player = on_the_books("1999-01-01", 10_000, 100_000);
+        player.morale_core.manager_trust = 50;
+        let tensions = [40, 41, 60, 61].map(|morale| {
+            player.morale = morale;
+            crate::contracts::renewals::build_renewal_feedback(
+                &player,
+                first_of_august(),
+                RenewalDecision::Rejected,
+                RenewalSessionStatus::Open,
+                1,
+                10_000,
+                false,
+            )
+            .tension
+        });
+        assert_eq!(tensions, [62, 50, 50, 38]);
     }
 
     /// Given wages of 12,249.6 and 12,250 (either side of the halfway point between 12,000 and 12,500)
@@ -528,5 +689,42 @@ mod tests {
             outcome.decision,
             crate::contracts::RenewalDecision::Accepted
         );
+    }
+
+    fn assert_days_left(today: &str, end: &str, days: Option<i64>) {
+        assert_eq!(
+            contract_days_remaining(Some(end), Day::parse_lenient(today).unwrap()),
+            days,
+            "{today} to {end}"
+        );
+    }
+
+    /// Given contracts ending around February, when counting the days left, then leap day
+    /// counts and an expired deal has a negative balance rather than zero.
+    #[test]
+    fn days_left_count_calendar_days_across_february() {
+        for (today, end, days) in [
+            ("2024-02-28", "2024-03-01", 2),
+            ("2024-02-29", "2024-03-01", 1),
+            ("2024-02-29", "2024-02-29", 0),
+            ("2024-03-01", "2024-02-28", -2),
+            ("2025-02-28", "2025-03-01", 1),
+        ] {
+            assert_days_left(today, end, Some(days));
+        }
+    }
+
+    /// Given a contract end that is not in the calendar, when counting the days left,
+    /// then there is no answer.
+    #[test]
+    fn a_contract_end_on_an_impossible_date_has_no_days_left() {
+        assert_days_left("2025-02-28", "2025-02-29", None);
+    }
+
+    /// Given a contract end saved without padding, when counting the days left,
+    /// then it is read as the same day.
+    #[test]
+    fn an_unpadded_contract_end_from_a_save_is_read_as_a_date() {
+        assert_days_left("2026-06-30", "2026-7-1", Some(1));
     }
 }

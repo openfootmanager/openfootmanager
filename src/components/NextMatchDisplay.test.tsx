@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { GameStateData } from "../store/gameStore";
 import NextMatchDisplay from "./NextMatchDisplay";
-import { createSeasonContext } from "../test-utils/factories";
+import { createSeasonContext, defaultTeamTraining } from "../test-utils/factories";
 
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
@@ -57,9 +57,7 @@ function createGameState(): GameStateData {
         season_expenses: 0,
         formation: "4-3-3",
         play_style: "Possession",
-        training_focus: "General",
-        training_intensity: "Balanced",
-        training_schedule: "Balanced",
+        ...defaultTeamTraining,
         founded_year: 1899,
         colors: { primary: "#A50044", secondary: "#004D98" },
         starting_xi_ids: [],
@@ -83,9 +81,7 @@ function createGameState(): GameStateData {
         season_expenses: 0,
         formation: "4-2-3-1",
         play_style: "Balanced",
-        training_focus: "General",
-        training_intensity: "Balanced",
-        training_schedule: "Balanced",
+        ...defaultTeamTraining,
         founded_year: 1900,
         colors: { primary: "#DC052D", secondary: "#FFFFFF" },
         starting_xi_ids: [],

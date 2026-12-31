@@ -4,11 +4,32 @@
 //! competitions in the same country — regional groups merging into a central division — rather
 //! than by adjacent rungs of one ladder.
 
-use super::continental::{BerthFieldOptions, evaluate_berth_rule, resolve_berth_fields};
-use crate::game::Game;
+use super::Timing;
+use super::continental::{BerthFieldOptions, position_range, resolve_berth_fields};
+use crate::end_of_season::{division_roster, is_league_season_ended};
+use crate::promotion::{Direction, DivisionPlan, ranked_participants};
+use crate::world::ladder::{partial_feeder_overlap, same_division};
 use domain::league::{
     Berth, BerthRule, CompetitionFormat, CompetitionScope, CompetitionType, League,
 };
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+type Fields = HashMap<String, Vec<String>>;
+
+pub(super) fn eligible(source: &League, berth: &Berth, divisions: &BTreeMap<&str, &str>) -> bool {
+    source.rules.format == CompetitionFormat::LeagueTable
+        && matches!(berth.rule, BerthRule::PositionRange { .. })
+        && !same_division(divisions, &source.id, &berth.target)
+}
+
+fn winners(division: &DivisionPlan, rule: &BerthRule) -> Vec<String> {
+    match rule {
+        BerthRule::PositionRange { from, to } => position_range(division.table.iter(), *from, *to)
+            .cloned()
+            .collect(),
+        BerthRule::CupWinner | BerthRule::PlayoffWinner { .. } => Vec::new(),
+    }
+}
 
 /// Domestic league-table fields populated from sibling regional berths
 /// (e.g. several state leagues feeding one national "Central League").
@@ -16,261 +37,295 @@ use domain::league::{
 /// not followed: a club that misses its primary target has nowhere to drop to
 /// domestically, so it stays in its own league. Targets without incoming
 /// berths are absent.
-pub(crate) fn resolve_domestic_berth_fields(
-    game: &Game,
-) -> std::collections::HashMap<String, Vec<String>> {
+pub(super) fn domestic_fields(
+    competitions: &[League],
+    plan: &[DivisionPlan],
+    ranked: &[(usize, &League)],
+    divisions: &BTreeMap<&str, &str>,
+) -> Fields {
     resolve_berth_fields(
-        game,
+        competitions,
+        ranked,
         BerthFieldOptions {
             scope_match: |competition: &League| {
                 competition.scope == CompetitionScope::Domestic
                     && competition.kind == CompetitionType::League
             },
-            berth_eligible: |source: &League, berth: &Berth| {
-                source.rules.format == CompetitionFormat::LeagueTable
-                    && matches!(berth.rule, BerthRule::PositionRange { .. })
-            },
-            fill: false,
+            berth_eligible: |source: &League, berth: &Berth| eligible(source, berth, divisions),
+            fill_from: None,
             follow_fallback: false,
         },
+        |index, _, rule| winners(&plan[index], rule),
     )
 }
 
-/// Clubs a `LeagueTable` source sends up via a primary `PositionRange` berth
-/// at `target_id`. `None` when the source is not a domestic feeder for this
-/// target (wrong format, no such berth, or the range yields nobody) so it
-/// must not receive relegated dropouts.
-fn domestic_position_range_promoted(
-    game: &Game,
-    source: &League,
-    target_id: &str,
-) -> Option<std::collections::HashSet<String>> {
-    if source.rules.format != CompetitionFormat::LeagueTable {
-        return None;
+/// After the ladder, each still-registered place-getter exchanges with one
+/// remaining bottom finisher. Keep division order, then berth order and finish
+/// within each feeder. Both halves of a division record the same transfers.
+pub(super) fn plan_domestic_berths(
+    competitions: &[League],
+    plan: &mut [DivisionPlan],
+    fields: &Fields,
+    timing: Timing,
+    ranked: &[(usize, &League)],
+    divisions: &BTreeMap<&str, &str>,
+) {
+    if fields.is_empty() {
+        return;
     }
-    let promoted: std::collections::HashSet<String> = source
-        .berths
-        .iter()
-        .filter(|berth| {
-            berth.target == target_id && matches!(berth.rule, BerthRule::PositionRange { .. })
-        })
-        .flat_map(|berth| evaluate_berth_rule(game, source, &berth.rule))
-        .collect();
-    if promoted.is_empty() {
-        None
-    } else {
-        Some(promoted)
+
+    // Keep even empty ranges: an unfinished feeder still holds the whole merge.
+    let mut sources: HashMap<&str, Vec<usize>> = HashMap::new();
+    for &(index, source) in ranked {
+        for berth in &source.berths {
+            if eligible(source, berth, divisions)
+                && fields.contains_key(&berth.target)
+                && let Some(&division) = divisions.get(berth.target.as_str())
+            {
+                let feeders = sources.entry(division).or_default();
+                if feeders.last() != Some(&index) {
+                    feeders.push(index);
+                }
+            }
+        }
+    }
+
+    for &(target_index, target) in ranked {
+        let Some(field) = fields.get(&target.id).filter(|field| !field.is_empty()) else {
+            continue;
+        };
+        let Some(indices) = divisions
+            .get(target.id.as_str())
+            .and_then(|division| sources.get(division))
+        else {
+            continue;
+        };
+        let tables = division_tables(competitions, target_index, indices);
+        // Old careers can predate the package check. Refuse the whole exchange
+        // even if this year's winners happen to be distinct.
+        if indices.len() > 1
+            && partial_feeder_overlap(
+                indices
+                    .iter()
+                    .map(|&i| (i, competitions[i].participant_ids.as_slice())),
+            )
+            .is_some()
+        {
+            warn_refusal(
+                competitions,
+                &tables,
+                timing,
+                "feeder rosters partially overlap",
+            );
+            continue;
+        }
+        if timing == Timing::Rollover
+            && tables
+                .values()
+                .flatten()
+                .any(|&i| !is_league_season_ended(&competitions[i]))
+        {
+            warn_refusal(
+                competitions,
+                &tables,
+                timing,
+                "a league has not finished its season",
+            );
+            continue;
+        }
+        let entrants = accepted_winners(competitions, plan, target_index, indices, field);
+        if !entrants.is_empty()
+            && let Err(reason) =
+                exchange(competitions, plan, target_index, &tables, entrants, ranked)
+        {
+            warn_refusal(competitions, &tables, timing, reason);
+        }
     }
 }
 
-/// Merge berth-fed domestic league tables after the linear pyramid pass.
-///
-/// For each domestic `LeagueTable` that received a non-empty resolved field:
-/// incoming berth winners replace the bottom K finishers so the league keeps
-/// its authored size (survivors stay in their existing `participant_ids`
-/// order; the entrants are appended). Those K dropouts are then given to
-/// each feeder in turn — `promoted.len()` clubs first, so the feeder keeps
-/// its authored size — after each feeder drops the clubs it sent up. Those
-/// quotas cover every dropout, so no remainder is left over; a round-robin
-/// backstop shares one out if that ever stops holding.
-///
-/// Both sides are read from the roster as it stands *now*, not from the frozen
-/// table: a place-getter only promotes while it is still registered with the
-/// feeder that awarded it, and only a club still in the target can be
-/// relegated out of it. The linear pass runs first and rewrites those rosters,
-/// so trusting the table alone would let a club the ladder already relegated
-/// be promoted as well and finish the rollover on two tables.
-///
-/// If the target or any contributing `LeagueTable` feeder is still mid-season
-/// (`is_league_season_ended` is false), the whole merge is skipped so a
-/// hemisphere-foreign rollover cannot promote from an unfinished table or
-/// duplicate a feeder's place-getters. Oversubscribed berths keep the
-/// evaluation-order prefix (source list, then berth, then standings) and leave
-/// surplus place-getters in their feeder so they are not removed from both
-/// tables. The final roster is capped to the target's authored length as a
-/// backstop.
-///
-/// Leagues without incoming berths are left untouched. Must run after the
-/// linear pyramid pass (which handles feeder-vs-lower-tier edges) and before
-/// fixture regeneration.
-pub(crate) fn apply_domestic_berth_promotion_relegation(
-    game: &mut Game,
-    fields: &std::collections::HashMap<String, Vec<String>>,
+fn warn_refusal(
+    competitions: &[League],
+    tables: &HashMap<usize, Vec<usize>>,
+    timing: Timing,
+    reason: &str,
 ) {
-    use std::collections::HashSet;
-
-    let target_ids: Vec<String> = game
-        .competitions
-        .iter()
-        .filter(|competition| {
-            competition.scope == CompetitionScope::Domestic
-                && competition.kind == CompetitionType::League
-                && competition.rules.format == CompetitionFormat::LeagueTable
-                && fields
-                    .get(&competition.id)
-                    .is_some_and(|field| !field.is_empty())
-        })
-        .map(|competition| competition.id.clone())
-        .collect();
-
-    for target_id in target_ids {
-        let Some(target_index) = game.competitions.iter().position(|c| c.id == target_id) else {
-            continue;
-        };
-        if !crate::end_of_season::is_league_season_ended(&game.competitions[target_index]) {
-            continue;
-        }
-        let unfinished_feeder = game.competitions.iter().enumerate().any(|(index, source)| {
-            index != target_index
-                && source.rules.format == CompetitionFormat::LeagueTable
-                && source.berths.iter().any(|berth| {
-                    berth.target == target_id
-                        && matches!(berth.rule, BerthRule::PositionRange { .. })
-                })
-                && !crate::end_of_season::is_league_season_ended(source)
-        });
-        if unfinished_feeder {
-            continue;
-        }
-
-        // Standings are a frozen record of a finished season, but the linear
-        // pyramid pass has already rewritten rosters. A finishing place only
-        // earns promotion while the club is still registered with the feeder
-        // that awarded it — otherwise a club the ladder relegated would also
-        // be promoted here and end the rollover on two tables.
-        let mut feeder_plans: Vec<(usize, HashSet<String>)> = game
-            .competitions
-            .iter()
-            .enumerate()
-            .filter(|(index, _)| *index != target_index)
-            .filter_map(|(index, source)| {
-                let registered: HashSet<&str> =
-                    source.participant_ids.iter().map(String::as_str).collect();
-                let mut promoted = domestic_position_range_promoted(game, source, &target_id)?;
-                promoted.retain(|club| registered.contains(club.as_str()));
-                (!promoted.is_empty()).then_some((index, promoted))
+    if timing == Timing::Rollover {
+        let leagues: std::collections::BTreeSet<_> = tables
+            .values()
+            .flatten()
+            .map(|&index| {
+                let league = &competitions[index];
+                format!("{} ({})", league.name, league.id)
             })
             .collect();
+        log::warn!(
+            "[end-of-season] no domestic exchange for {}: {reason}",
+            leagues.into_iter().collect::<Vec<_>>().join(", ")
+        );
+    }
+}
 
-        // Rank the feeders before anything is allocated. Until now this ran in
-        // whatever order the competitions happened to sit in, and persistence
-        // does not preserve that order — competitions reload sorted by
-        // priority, season and name — so saving and reloading changed which
-        // feeder supplied a promoted club when more of them qualified than the
-        // target had places. Rank, then id: the higher division's place-getters
-        // go up first, and ties break on a name rather than on a vector index.
-        feeder_plans.sort_by_key(|(index, _)| {
-            super::tier_rank(
-                game.competitions[*index].priority,
-                &game.competitions[*index].id,
-            )
-        });
-
-        let mut entrants: Vec<String> = {
-            let promotable: HashSet<&str> = feeder_plans
-                .iter()
-                .flat_map(|(_, promoted)| promoted.iter().map(String::as_str))
-                .collect();
-            let already_in_target: HashSet<&str> = game.competitions[target_index]
-                .participant_ids
-                .iter()
-                .map(String::as_str)
-                .collect();
-            // Order the field by its feeder's rank too, so truncating it to the
-            // available places cuts the same clubs before and after a reload.
-            // Within one feeder the order is the finishing order, which is
-            // merit and must not be disturbed.
-            let feeder_rank: std::collections::HashMap<&str, usize> = feeder_plans
-                .iter()
-                .enumerate()
-                .flat_map(|(rank, (_, promoted))| {
-                    promoted.iter().map(move |club| (club.as_str(), rank))
-                })
-                .collect();
-            let mut field: Vec<String> = fields
-                .get(&target_id)
-                .into_iter()
-                .flatten()
-                .filter(|club| {
-                    promotable.contains(club.as_str()) && !already_in_target.contains(club.as_str())
-                })
-                .cloned()
-                .collect();
-            field.sort_by_key(|club| {
-                feeder_rank
-                    .get(club.as_str())
-                    .copied()
-                    .unwrap_or(usize::MAX)
+/// Use the original registrations, before any linked exchange. A half without
+/// berths still shares its division's roster. Cups played as tables can have
+/// exactly the same clubs without being another phase of the league.
+fn division_tables(
+    competitions: &[League],
+    target: usize,
+    feeders: &[usize],
+) -> HashMap<usize, Vec<usize>> {
+    let mut divisions: BTreeMap<_, Vec<usize>> = BTreeMap::new();
+    for index in feeders.iter().copied().chain([target]) {
+        divisions
+            .entry(division_roster(&competitions[index]))
+            .or_default()
+            .push(index);
+    }
+    let mut tables = HashMap::new();
+    for (clubs, active) in divisions {
+        let mut halves = active.clone();
+        for (other, league) in competitions.iter().enumerate() {
+            if league.kind != CompetitionType::League
+                || league.rules.format != CompetitionFormat::LeagueTable
+                || league.participant_ids.len() != clubs.len()
+                || active.contains(&other)
+            {
+                continue;
+            }
+            let same_league = active.iter().any(|&i| {
+                let source = &competitions[i];
+                source.kind == CompetitionType::League
+                    && league.scope == source.scope
+                    && league.country_id == source.country_id
             });
-            field
-        };
-        if entrants.is_empty() {
-            continue;
+            if same_league && division_roster(league) == clubs {
+                halves.push(other);
+            }
         }
-        let incoming = entrants.len();
-
-        // Relegate from the roster as it stands now, worst finisher first. A
-        // club the ladder already moved out has no place left to release.
-        let authored = game.competitions[target_index].participant_ids.len();
-        let dropouts: Vec<String> = {
-            let target = &game.competitions[target_index];
-            let registered: HashSet<&str> =
-                target.participant_ids.iter().map(String::as_str).collect();
-            let mut eligible: Vec<String> = target
-                .sorted_standings()
-                .into_iter()
-                .map(|entry| entry.team_id)
-                .filter(|club| registered.contains(club.as_str()))
-                .collect();
-            let drop_count = incoming.min(eligible.len());
-            eligible.split_off(eligible.len() - drop_count)
-        };
-        // Berths can award more clubs than the target releases. Only the
-        // clubs that take a released place leave their feeder; surplus
-        // stay put instead of vanishing from both tables.
-        entrants.truncate(dropouts.len());
-        let placed: HashSet<String> = entrants.iter().cloned().collect();
-
-        let mut next_participants: Vec<String> = {
-            let dropout_set: HashSet<&str> = dropouts.iter().map(String::as_str).collect();
-            game.competitions[target_index]
-                .participant_ids
-                .iter()
-                .filter(|club| !dropout_set.contains(club.as_str()))
-                .cloned()
-                .collect()
-        };
-        next_participants.extend(entrants);
-        next_participants.truncate(authored);
-        game.competitions[target_index].participant_ids = next_participants;
-
-        feeder_plans.retain_mut(|(_, promoted)| {
-            promoted.retain(|club| placed.contains(club));
-            !promoted.is_empty()
-        });
-        if feeder_plans.is_empty() {
-            continue;
-        }
-        let mut received: Vec<Vec<String>> = vec![Vec::new(); feeder_plans.len()];
-        let mut leftover = dropouts;
-        for (slot, (_, promoted)) in feeder_plans.iter().enumerate() {
-            let take = promoted.len().min(leftover.len());
-            received[slot].extend(leftover.drain(..take));
-        }
-        // Unreachable while the quotas above cover every dropout: `entrants`
-        // was truncated to `dropouts.len()` and each retained plan holds only
-        // placed clubs, so the drain always empties `leftover`. Kept as a
-        // backstop in case a future rule awards places without a matching
-        // quota; drop it once that relationship is enforced by construction.
-        for (offset, club) in leftover.into_iter().enumerate() {
-            received[offset % feeder_plans.len()].push(club);
-        }
-        for ((index, promoted), arrivals) in feeder_plans.into_iter().zip(received) {
-            let participants = &mut game.competitions[index].participant_ids;
-            participants.retain(|id| !promoted.contains(id));
-            participants.extend(arrivals);
+        for index in active {
+            tables.insert(index, halves.clone());
         }
     }
+    tables
+}
+
+fn accepted_winners(
+    competitions: &[League],
+    plan: &[DivisionPlan],
+    target: usize,
+    indices: &[usize],
+    field: &[String],
+) -> Vec<(usize, String)> {
+    // The field decides eligibility only. A club's first mention there may
+    // come from another table awarding a place in a different competition.
+    let mut available: HashSet<_> = field.iter().collect();
+    for club in &plan[target].roster {
+        available.remove(club);
+    }
+    let mut entrants = Vec::new();
+    for &index in indices {
+        let source = &competitions[index];
+        let registered: HashSet<_> = plan[index].roster.iter().collect();
+        for club in source
+            .berths
+            .iter()
+            .filter(|berth| berth.target == competitions[target].id)
+            .flat_map(|berth| winners(&plan[index], &berth.rule))
+        {
+            if registered.contains(&club) && available.remove(&club) {
+                entrants.push((index, club));
+            }
+        }
+    }
+    entrants
+}
+
+fn exchange(
+    competitions: &[League],
+    plan: &mut [DivisionPlan],
+    target: usize,
+    tables: &HashMap<usize, Vec<usize>>,
+    entrants: Vec<(usize, String)>,
+    ranked: &[(usize, &League)],
+) -> Result<(), &'static str> {
+    let mut eligible = ranked_participants(&plan[target]);
+    let dropouts = eligible.split_off(eligible.len().saturating_sub(entrants.len()));
+    // Zip before releasing anyone: surplus qualifiers keep their registrations.
+    let swaps: Vec<_> = entrants.into_iter().zip(dropouts).collect();
+    // Check every return before anyone leaves. A club registered with another
+    // sibling would create overlapping groups even if its own destination is clear.
+    let returning: HashSet<_> = swaps.iter().map(|(_, club)| club).collect();
+    for (&index, halves) in tables {
+        for &half in halves {
+            let roster = &plan[half].roster;
+            let registered: HashSet<_> = roster.iter().collect();
+            if registered.len() != roster.len() {
+                return Err("a league already registers a club twice");
+            }
+            if index != target && !registered.is_disjoint(&returning) {
+                return Err("a returning club is already registered in a feeder");
+            }
+        }
+    }
+    for ((source, winner), returning) in &swaps {
+        if tables[source]
+            .iter()
+            .any(|&i| !plan[i].roster.contains(winner))
+            || tables[&target]
+                .iter()
+                .any(|&i| !plan[i].roster.contains(returning) || plan[i].roster.contains(winner))
+        {
+            return Err("the linked tables no longer agree on the clubs moving");
+        }
+    }
+    for ((source, winner), returning) in swaps {
+        let outward = Direction::between(&competitions[source], &competitions[target], ranked);
+        let inward = Direction::between(&competitions[target], &competitions[source], ranked);
+        replace(plan, &tables[&source], &winner, &returning, outward);
+        replace(plan, &tables[&target], &returning, &winner, inward);
+    }
+    Ok(())
+}
+
+fn replace(
+    plan: &mut [DivisionPlan],
+    tables: &[usize],
+    leaving: &str,
+    joining: &str,
+    direction: Direction,
+) {
+    let departures = HashSet::from([leaving.to_owned()]);
+    for &index in tables {
+        plan[index].release(&departures, direction);
+        plan[index].roster.push(joining.to_owned());
+    }
+}
+
+// The isolated pass tests also supply synthetic fields and run without the ladder.
+#[cfg(test)]
+pub(super) fn resolve_domestic_berth_fields(game: &crate::game::Game) -> Fields {
+    domestic_fields(
+        &game.competitions,
+        &super::divisions(&game.competitions),
+        &super::division_order(&game.competitions),
+        &crate::world::ladder::league_divisions(game.competitions.iter()),
+    )
+}
+
+#[cfg(test)]
+pub(super) fn apply_domestic_berth_promotion_relegation(
+    game: &mut crate::game::Game,
+    fields: &Fields,
+) {
+    let mut plan = super::divisions(&game.competitions);
+    plan_domestic_berths(
+        &game.competitions,
+        &mut plan,
+        fields,
+        Timing::Rollover,
+        &super::division_order(&game.competitions),
+        &crate::world::ladder::league_divisions(game.competitions.iter()),
+    );
+    crate::promotion::apply_plan(&mut game.competitions, plan);
 }
 
 #[cfg(test)]

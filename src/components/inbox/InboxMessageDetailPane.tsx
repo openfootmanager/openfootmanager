@@ -12,6 +12,7 @@ import { Badge, Button } from "../ui";
 import InboxDelegatedRenewalReport from "./InboxDelegatedRenewalReport";
 import InboxYouthProspectCard from "./InboxYouthProspectCard";
 import { useYouthProspectOpinions } from "../../hooks/useYouthProspectOpinions";
+import { useYouthProspectValues } from "../../hooks/useYouthProspectValues";
 import {
   getActionButtonClassName,
   getCategoryColor,
@@ -46,6 +47,17 @@ interface InboxMessageDetailPaneProps {
   onScoutPlayerClick: (playerId: string) => void;
 }
 
+/**
+ * What the prospects' values are asked again on. Signing one makes him the club's own player, whose
+ * value is exact, and moves nothing in the game's knowledge revision.
+ */
+function prospectValuesRevision(knowledgeRevision: string, message: MessageData | null): string {
+  const signedIds = (message?.context?.youth_prospects ?? [])
+    .filter((prospect) => prospect.team_id != null)
+    .map((prospect) => prospect.id);
+  return JSON.stringify([knowledgeRevision, signedIds]);
+}
+
 export default function InboxMessageDetailPane({
   effectFeedback,
   currentTeamId,
@@ -72,9 +84,11 @@ export default function InboxMessageDetailPane({
 
   const currentClubName = currentTeamName ?? "";
   const hasYouthProspects = Boolean(selectedMessage?.context?.youth_prospects?.length);
-  const prospectOpinions = useYouthProspectOpinions(
-    hasYouthProspects && selectedMessage ? selectedMessage.id : null,
-    knowledgeRevision,
+  const youthReportId = hasYouthProspects && selectedMessage ? selectedMessage.id : null;
+  const prospectOpinions = useYouthProspectOpinions(youthReportId, knowledgeRevision);
+  const prospectValues = useYouthProspectValues(
+    youthReportId,
+    prospectValuesRevision(knowledgeRevision, selectedMessage),
   );
   const linkedPlayerId = selectedMessage?.context?.player_id ?? null;
 
@@ -237,6 +251,7 @@ export default function InboxMessageDetailPane({
                       key={prospect.id}
                       prospect={prospect}
                       opinion={prospectOpinions[prospect.id] ?? null}
+                      value={prospectValues[prospect.id] ?? null}
                       action={selectedMessage.actions.find(
                         (candidate) => candidate.id === `prospect:${prospect.id}`,
                       )}
@@ -281,9 +296,9 @@ export default function InboxMessageDetailPane({
           ) : null}
 
           {effectFeedback ? (
-            <div className="mt-4 p-3 bg-primary-50 dark:bg-primary-500/10 border border-primary-200 dark:border-primary-500/30 rounded-xl flex items-center gap-2 animate-pulse">
-              <CheckCircle2 className="w-4 h-4 text-primary-500 shrink-0" />
-              <span className="text-sm font-medium text-primary-700 dark:text-primary-300">
+            <div className="mt-4 p-3 bg-primary-50 dark:bg-primary-500/10 border border-primary-200 dark:border-primary-500/30 rounded-xl flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-primary-500 shrink-0 animate-pulse" />
+              <span className="text-sm font-medium text-fg">
                 {t("inbox.effectOutcomeLabel")}: {effectFeedback}
               </span>
             </div>
@@ -325,9 +340,9 @@ export default function InboxMessageDetailPane({
                           onClick={() =>
                             handleOptionClick(selectedMessage.id, action.id, option.id)
                           }
-                          className="w-full text-left p-4 rounded-xl border border-gray-200 dark:border-navy-600 hover:border-primary-400 dark:hover:border-primary-500 hover:bg-primary-50/50 dark:hover:bg-primary-500/5 transition-all group disabled:opacity-50 disabled:cursor-not-allowed"
+                          className="w-full text-left p-4 rounded-xl border border-gray-200 dark:border-navy-600 hover:border-primary-400 dark:hover:border-primary-500 hover:bg-primary-50/50 dark:hover:bg-primary-500/5 transition-all group disabled:bg-sunken disabled:cursor-wait"
                         >
-                          <p className="text-sm font-heading font-bold text-gray-800 dark:text-gray-200 group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors">
+                          <p className="text-sm font-heading font-bold text-gray-800 dark:text-gray-200 group-hover:text-selected group-disabled:text-fg-muted transition-colors">
                             {option.label}
                           </p>
                           <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">

@@ -392,7 +392,7 @@ describe("PlayerProfileCareerTable move lines", () => {
       'transferTo {"club":"New FC"}',
     );
     expect(screen.getByRole("row", { name: /careerMove\.releasedBy/ })).toHaveTextContent(
-      'releasedBy {"club":"common.unknown"}',
+      'releasedBy {"club":"common.unknownClub"}',
     );
   });
 

@@ -19,6 +19,10 @@ vi.mock("../../hooks/useRatingTiers", async () => {
   const { cannedRatingTiersModule } = await import("../../test-utils/ratingTiers");
   return cannedRatingTiersModule();
 });
+vi.mock("../../hooks/useConditionBands", async () => {
+  const { cannedConditionBandsModule } = await import("../../test-utils/conditionBands");
+  return cannedConditionBandsModule();
+});
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
@@ -197,6 +201,23 @@ describe("PreMatchSetup opponent scout panel", () => {
     expect(control).toHaveAccessibleDescription("squad.pitchTokenTooltip");
   });
 
+  /**
+   * Given a home side at 100% condition and an opponent at 30%, which the backend calls fresh and
+   * exhausted
+   * When each side's pitch is shown
+   * Then the bars on its tokens are filled in its band's tone.
+   */
+  it("fills the pitch tokens' condition bars in the backend's bands", () => {
+    renderSetup(undefined, undefined, [
+      enginePlayer({ id: "a-t", name: "Away Tired", position: "Forward", condition: 30 }),
+    ]);
+    const fills = () => screen.getAllByTestId("pitch-token-condition-fill");
+
+    for (const fill of fills()) expect(fill).toHaveClass("bg-tone-good-solid");
+    fireEvent.click(screen.getByRole("button", { name: /Away FC/ }));
+    for (const fill of fills()) expect(fill).toHaveClass("bg-tone-low-solid");
+  });
+
   it("scouts the opponent squad on the Opponent tab", () => {
     renderSetup();
 
@@ -208,6 +229,21 @@ describe("PreMatchSetup opponent scout panel", () => {
     // The opponent scout panel lists the opponent's players by name.
     expect(screen.getByText("Away GK")).toBeTruthy();
     expect(screen.getByText("Away Fwd")).toBeTruthy();
+  });
+
+  /**
+   * Given an opponent at 72% condition
+   * When the manager opens the opponent's scout panel
+   * Then the percentage uses the backend's fair tone for the tiring band.
+   */
+  it("paints an opponent's condition in its backend band", () => {
+    renderSetup(undefined, undefined, [
+      enginePlayer({ id: "a-t", name: "Away Tired", position: "Forward", condition: 72 }),
+    ]);
+
+    fireEvent.click(screen.getByRole("button", { name: /Away FC/ }));
+
+    expect(screen.getByText("72%")).toHaveClass("text-tone-fair");
   });
 
   /**
@@ -329,45 +365,14 @@ describe("PreMatchSetup auto-select", () => {
   });
 });
 
-describe("PreMatchSetup set-piece takers", () => {
-  /**
-   * Given a starter whose loan ended this morning, so the kept game still has him at the other
-   *   club, and who is the side's best penalty taker
-   * When the pre-match screen lists the penalty takers
-   * Then it lists the side that kicks off, with him first, and not the borrowed player who left.
-   */
-  it("ranks a starter back from loan by his attributes", () => {
-    const stored = (id: string, teamId: string, shooting: number) => ({
-      id,
-      team_id: teamId,
-      match_name: id,
-      full_name: id,
-      position: "Midfielder",
-      natural_position: "Midfielder",
-      alternate_positions: [],
-      traits: [],
-      attributes: { shooting, composure: shooting },
-    });
-    const state = gameState();
-    state.players = [
-      stored("h-df", "home1", 40),
-      stored("h-mf", "home1", 60),
-      stored("h-fw", "away1", 90),
-      stored("borrowed", "home1", 99),
-    ];
-    render(
-      <PreMatchSetup
-        snapshot={snapshot() as unknown as MatchSnapshot}
-        gameState={state as unknown as GameStateData}
-        userSide="Home"
-        onStart={vi.fn()}
-        onUpdateSnapshot={vi.fn()}
-      />,
-    );
-
-    fireEvent.click(screen.getByRole("combobox", { name: "match.penaltyTaker" }));
-    const takers = screen.getAllByRole("option").map((option) => option.textContent);
-
-    expect(takers).toEqual(["—", "Home Fwd", "Home Mid", "Home Def"]);
-  });
+/** Given a player on the pitch, when picked for a swap, then his description retains the fit too. */
+it("describes and outlines the chosen pre-match token", () => {
+  renderSetup();
+  const keeper = screen.getByRole("button", { name: "Home GK" });
+  fireEvent.click(keeper);
+  expect(keeper).toHaveAccessibleDescription(/tactics.selectedPlayer.*squad.pitchTokenTooltip/);
+  expect(keeper.firstElementChild).toHaveClass("forced-colors:outline-double");
+  fireEvent.click(keeper);
+  expect(keeper).toHaveAccessibleDescription("squad.pitchTokenTooltip");
+  expect(keeper.firstElementChild).not.toHaveClass("forced-colors:outline-double");
 });

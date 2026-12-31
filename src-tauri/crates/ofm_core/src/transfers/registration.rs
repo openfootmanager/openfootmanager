@@ -82,8 +82,8 @@ pub(crate) fn transfer_window_is_open(game: &Game) -> bool {
         TransferWindowStatus::Open | TransferWindowStatus::DeadlineDay
     )
 }
-pub(crate) fn transfer_registration_date(game: &Game) -> Result<NaiveDate, String> {
-    let current_date = game.clock.current_date.date_naive();
+pub(crate) fn transfer_registration_date(game: &Game) -> Result<Day, String> {
+    let current_date = game.clock.today();
     if transfer_window_is_open(game) {
         return Ok(current_date);
     }
@@ -94,8 +94,8 @@ pub(crate) fn transfer_registration_date(game: &Game) -> Result<NaiveDate, Strin
         .opens_on
         .as_deref()
         .ok_or(ERR_TRANSFER_WINDOW_CLOSED)?;
-    let registration_date = NaiveDate::parse_from_str(opens_on, "%Y-%m-%d")
-        .map_err(|_| ERR_TRANSFER_WINDOW_CLOSED.to_string())?;
+    let registration_date =
+        Day::parse_lenient(opens_on).ok_or_else(|| ERR_TRANSFER_WINDOW_CLOSED.to_string())?;
 
     if registration_date <= current_date {
         return Err(ERR_TRANSFER_WINDOW_CLOSED.to_string());
@@ -103,6 +103,6 @@ pub(crate) fn transfer_registration_date(game: &Game) -> Result<NaiveDate, Strin
 
     Ok(registration_date)
 }
-pub(crate) fn loan_registration_date(game: &Game) -> Result<NaiveDate, String> {
+pub(crate) fn loan_registration_date(game: &Game) -> Result<Day, String> {
     transfer_registration_date(game)
 }

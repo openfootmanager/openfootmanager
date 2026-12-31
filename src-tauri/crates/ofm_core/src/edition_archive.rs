@@ -31,7 +31,7 @@ pub fn archive_completed_edition(
     archive.push(CompletedEdition {
         competition_id: competition.id.clone(),
         season: competition.season,
-        completed_on: proof.completed_on.format("%Y-%m-%d").to_string(),
+        completed_on: proof.completed_on.to_iso(),
         champion_id,
         participant_ids: competition.participant_ids.clone(),
         standings,

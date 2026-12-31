@@ -67,6 +67,22 @@ describe("MatchStats", () => {
   const rowOf = (label: string) =>
     screen.getByText(label).parentElement?.parentElement as HTMLElement;
 
+  /** Given reduced motion, when possession changes, then each side takes its new width at once. */
+  it.each([
+    { side: "home", index: 0, width: "62%" },
+    { side: "away", index: 1, width: "38%" },
+  ])("skips the $side bar transition on a reduced motion update", ({ index, width }) => {
+    const snapshot = snapshotWithFigures();
+    const { rerender } = render(<MatchStats snapshot={snapshot} />);
+    const updated = { ...snapshot, home_possession_pct: 62, away_possession_pct: 38 };
+    rerender(<MatchStats snapshot={updated} />);
+
+    const fill = rowOf("match.possession").querySelectorAll("[style]")[index];
+    expect(fill).toHaveStyle({ width });
+    // jsdom has no transitions, so check the same Tailwind override as ProgressBar.
+    expect(fill).toHaveClass("motion-reduce:transition-none");
+  });
+
   /**
    * Given a stat neither side has any of (no corners yet)
    * When the stats are drawn

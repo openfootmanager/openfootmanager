@@ -19,6 +19,7 @@ import type {
 import type { AttributeKey } from "../../store/generated/AttributeKey";
 import type { AttributeWeight } from "../../store/generated/AttributeWeight";
 import { naturalPositionOf } from "../../lib/positions";
+import { knownPlayers } from "../../lib/playerKnowledge";
 import { gameState, positionKeyAttributes, positionWeights } from "./fixture.generated";
 import type { HarnessProfile } from "./harnessPage";
 
@@ -32,7 +33,7 @@ export interface ProfileCase {
   positionRatings: PositionRatings | null;
   scoutedReport: ScoutedPlayerView | null;
   /** Set for a player no longer in the world's players: the profile fetches him on his own. */
-  retiredPlayer: PlayerData | null;
+  retiredPlayer: GamePlayerData | null;
   /** Latest first, as the backend returns them. Only the club's own player has played. */
   recentMatches: PlayerRecentMatchEntry[];
   seasonStats: PlayerAdvancedStatsSummary;
@@ -56,7 +57,7 @@ const USER_CLUB = gameState.manager.team_id;
 const SCOUTED_ON = "2031-05-12";
 
 const ofClub = (players: GamePlayerData[]) =>
-  players.filter((player) => player.team_id === USER_CLUB);
+  knownPlayers(players.filter((player) => player.team_id === USER_CLUB));
 const rivals = (players: GamePlayerData[]) =>
   players.filter((player) => player.team_id !== null && player.team_id !== USER_CLUB);
 const freeAgents = (players: GamePlayerData[]) =>
@@ -68,7 +69,8 @@ const freeAgents = (players: GamePlayerData[]) =>
  * outside the club's division.
  */
 function pickPlayers(players: GamePlayerData[]) {
-  const outfield = (list: GamePlayerData[]) => list.filter((p) => p.position !== "Goalkeeper");
+  const outfield = <T extends GamePlayerData>(list: T[]) =>
+    list.filter((p) => p.position !== "Goalkeeper");
   const [scouted, unknown, retiree, freeAgent] = freeAgents(players);
   const club = outfield(ofClub(players));
   if (club.length < 3) {
@@ -173,14 +175,6 @@ function fiveMatches(): PlayerRecentMatchEntry[] {
 }
 
 /**
- * The wage a scout reports: two significant figures, as `player_knowledge::VisibleWage` rounds it.
- * A free agent has no contract and so no wage in the fixture; the figure is a stand-in, one 220th of
- * his market value, so the layout sees a real number.
- */
-const scoutedWage = (player: GamePlayerData) =>
-  Number(Math.round(player.market_value / 220).toPrecision(2));
-
-/**
  * His ratings at his natural position and at each alternate. The numbers are the fixture's own
  * rating and a step below it: enough rows for the layout, not the backend's `ovr_from_attributes`.
  */
@@ -229,7 +223,7 @@ function clubRef(teamId: string | null | undefined) {
  * The own player's contracts: signed from a rival for a fee, then renewed into the one he has now
  * (its end and wage are his own, so the history and the profile agree about the contract in force).
  */
-function ownHistory(player: GamePlayerData, fromClub: string | null): PlayerMovementEntry[] {
+function ownHistory(player: PlayerData, fromClub: string | null): PlayerMovementEntry[] {
   const from = clubRef(fromClub);
   const club = clubRef(USER_CLUB);
   return [
@@ -267,7 +261,7 @@ function ownHistory(player: GamePlayerData, fromClub: string | null): PlayerMove
  * A player loaned out: a contract from a save made before starts were recorded (so its start is an
  * honest unknown), and the loan that began this season.
  */
-function loanedHistory(player: GamePlayerData, loanClub: string | null): PlayerMovementEntry[] {
+function loanedHistory(player: PlayerData, loanClub: string | null): PlayerMovementEntry[] {
   const parent = clubRef(USER_CLUB);
   const borrower = clubRef(loanClub);
   return [
@@ -296,10 +290,7 @@ function loanedHistory(player: GamePlayerData, loanClub: string | null): PlayerM
   ];
 }
 
-/**
- * A rival's player: signed for a fee and renewed. His dates and fee are public; his wage is in the
- * ledger too, and stays hidden because the knowledge answer says so, not because it is left out.
- */
+/** A rival's transfer and renewal keep the public dates and fee. */
 function rivalHistory(player: GamePlayerData, fromClub: string | null): PlayerMovementEntry[] {
   const from = clubRef(fromClub);
   const club = clubRef(player.team_id);
@@ -315,7 +306,6 @@ function rivalHistory(player: GamePlayerData, fromClub: string | null): PlayerMo
       contract: {
         start: "2028-07-01",
         end: "2030-06-30",
-        weekly_wage: Math.round(player.wage * 0.8),
         source: "transfer",
       },
     },
@@ -327,7 +317,6 @@ function rivalHistory(player: GamePlayerData, fromClub: string | null): PlayerMo
       contract: {
         start: "2030-07-01",
         end: player.contract_end,
-        weekly_wage: player.wage,
         source: "renewal",
       },
     },
@@ -335,7 +324,7 @@ function rivalHistory(player: GamePlayerData, fromClub: string | null): PlayerMo
 }
 
 /** A free agent whose last contract ran out on its end date: he was released when it did. */
-function freeAgentHistory(player: GamePlayerData, lastClub: string | null): PlayerMovementEntry[] {
+function freeAgentHistory(lastClub: string | null): PlayerMovementEntry[] {
   const from = clubRef(lastClub);
   return [
     {
@@ -349,7 +338,6 @@ function freeAgentHistory(player: GamePlayerData, lastClub: string | null): Play
       contract: {
         start: "2028-07-01",
         end: "2031-06-30",
-        weekly_wage: Math.max(1, Math.round(player.market_value / 220)),
         source: "transfer",
       },
     },
@@ -370,10 +358,8 @@ function freeAgentHistory(player: GamePlayerData, lastClub: string | null): Play
  * over the weeks left, as a stand-in figure) and the club's wage bill from its players' wages. The
  * numbers are the fixture's own, enough for the layout; the backend's are `ofm_core::contracts`.
  */
-function contractPreviewsOf(player: GamePlayerData, canBeReleased: boolean) {
-  const wageBill = gameState.players
-    .filter((candidate) => candidate.team_id === USER_CLUB)
-    .reduce((sum, candidate) => sum + candidate.wage, 0);
+function contractPreviewsOf(player: PlayerData, canBeReleased: boolean) {
+  const wageBill = ofClub(gameState.players).reduce((sum, candidate) => sum + candidate.wage, 0);
   const budget = gameState.teams.find((team) => team.id === USER_CLUB)?.wage_budget ?? wageBill;
   return {
     termination: canBeReleased
@@ -518,7 +504,7 @@ const seasonRow = (
 });
 
 /** The club's own player: the season in progress and two seasons at the club, two before it elsewhere. */
-function ownCareer(player: GamePlayerData, signedFrom: string | null): PlayerCareer {
+function ownCareer(player: PlayerData, signedFrom: string | null): PlayerCareer {
   const home = clubAt(player.team_id);
   const before = clubAt(signedFrom);
   return careerFrom(
@@ -559,7 +545,7 @@ function rivalCareer(player: GamePlayerData, signedFrom: string | null): PlayerC
 }
 
 /** A player the club has loaned out: this season at the borrower, on loan; the parent's seasons before. */
-function loanedCareer(player: GamePlayerData, loanClub: string | null): PlayerCareer {
+function loanedCareer(player: PlayerData, loanClub: string | null): PlayerCareer {
   const parent = clubAt(USER_CLUB);
   return careerFrom(
     [
@@ -572,7 +558,7 @@ function loanedCareer(player: GamePlayerData, loanClub: string | null): PlayerCa
 }
 
 /** A free agent: the seasons at his last club, signed in 2028 and released when the contract ran out. */
-function freeAgentCareer(player: GamePlayerData, lastClub: string | null): PlayerCareer {
+function freeAgentCareer(lastClub: string | null): PlayerCareer {
   const last = clubAt(lastClub);
   return careerFrom(
     [
@@ -580,7 +566,7 @@ function freeAgentCareer(player: GamePlayerData, lastClub: string | null): Playe
       seasonRow(2029, last, [30, 7, 4]),
       seasonRow(2028, last, [14, 2, 1]),
     ],
-    freeAgentHistory(player, lastClub),
+    freeAgentHistory(lastClub),
   );
 }
 
@@ -610,7 +596,7 @@ function careerOfRetiree(
 }
 
 /** The club's own player as the club sees him: known, his wage exact, with ratings and a season. */
-function ownCase(player: GamePlayerData, signedFrom: string | null): ProfileCase {
+function ownCase(player: PlayerData, signedFrom: string | null): ProfileCase {
   return {
     playerId: player.id,
     knowledge: { kind: "own" },
@@ -730,7 +716,7 @@ export function profileCase(variant: HarnessProfile): ProfileCase {
         ...none,
         playerId: scouted.id,
         knowledge: { kind: "scouted", scouted_on: SCOUTED_ON, current: true },
-        wage: { kind: "approximate", weekly: scoutedWage(scouted) },
+        wage: { kind: "approximate", weekly: 16_000 },
         opinion: opinionOf(scouted, {
           kind: "scout",
           scout_name: null,
@@ -764,8 +750,8 @@ export function profileCase(variant: HarnessProfile): ProfileCase {
         playerId: freeAgent.id,
         knowledge: { kind: "unknown" },
         wage: { kind: "hidden" },
-        career: freeAgentCareer(freeAgent, rival.team_id),
-        playerPatch: { movement_history: freeAgentHistory(freeAgent, rival.team_id) },
+        career: freeAgentCareer(rival.team_id),
+        playerPatch: { movement_history: freeAgentHistory(rival.team_id) },
       };
     case "retired": {
       // He left from a rival club, as the archive records it.

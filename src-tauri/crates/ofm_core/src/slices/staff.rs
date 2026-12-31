@@ -83,7 +83,7 @@ pub fn query_staff(game: &Game, team_id: &str) -> StaffSlice {
 mod tests {
     use super::*;
     use crate::clock::GameClock;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::manager::Manager;
     use domain::staff::{StaffAttributes, StaffRole};
 
@@ -121,7 +121,7 @@ mod tests {
 
     fn game_of_two_clubs(staff: Vec<Staff>) -> Game {
         Game::new(
-            GameClock::new(Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap()),
+            GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon().into()),
             Manager::new(
                 "mgr".to_string(),
                 "Test".to_string(),

@@ -96,7 +96,7 @@ export const EVENT_ICONS: Record<
   },
   ShotSaved: {
     icon: <Hand className="w-4 h-4" />,
-    color: "text-green-700 dark:text-green-400",
+    color: "text-positive",
     important: false,
   },
   ShotOffTarget: {

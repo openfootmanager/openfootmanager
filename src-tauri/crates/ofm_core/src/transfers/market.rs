@@ -5,6 +5,7 @@
 //! budget in `lifecycle`, which is what keeps a listed player from being buried in offers.
 
 use super::*;
+use rand::seq::SliceRandom;
 
 use crate::squad_floor::group_index as position_group_index;
 
@@ -29,14 +30,6 @@ pub(crate) fn squad_position_depths(game: &Game) -> std::collections::HashMap<St
         .map(|(team_id, depths)| (team_id.to_string(), depths))
         .collect()
 }
-pub(crate) fn contract_days_remaining(
-    current_date: NaiveDate,
-    contract_end: Option<&str>,
-) -> Option<i64> {
-    let contract_end = contract_end?;
-    let contract_end_date = NaiveDate::parse_from_str(contract_end, "%Y-%m-%d").ok()?;
-    Some((contract_end_date - current_date).num_days())
-}
 pub(crate) fn infer_player_importance(
     player: &domain::player::Player,
     owner_team: &domain::team::Team,
@@ -52,14 +45,14 @@ pub(crate) fn infer_player_importance(
     PlayerImportance::Fringe
 }
 pub(crate) fn minimum_acceptable_fee(
-    current_date: NaiveDate,
+    current_date: Day,
     player: &domain::player::Player,
     owner_team: &domain::team::Team,
     buyer_team: &domain::team::Team,
 ) -> u64 {
     let mut multiplier: f64 = if player.transfer_listed { 0.8 } else { 1.2 };
 
-    if let Some(days_remaining) = contract_days_remaining(current_date, player.contract_end()) {
+    if let Some(days_remaining) = contract_days_remaining(player.contract_end(), current_date) {
         if days_remaining <= 60 {
             multiplier -= 0.25;
         } else if days_remaining <= 180 {
@@ -90,7 +83,7 @@ pub(crate) fn minimum_acceptable_fee(
     ((player.market_value as f64) * multiplier).round() as u64
 }
 pub(crate) fn player_move_openness_score(
-    current_date: NaiveDate,
+    current_date: Day,
     player: &domain::player::Player,
     owner_team: &domain::team::Team,
     buyer_team: &domain::team::Team,
@@ -109,7 +102,7 @@ pub(crate) fn player_move_openness_score(
         score += 8;
     }
 
-    if let Some(days_remaining) = contract_days_remaining(current_date, player.contract_end()) {
+    if let Some(days_remaining) = contract_days_remaining(player.contract_end(), current_date) {
         if days_remaining <= 180 {
             score += 20;
         } else if days_remaining <= 365 {
@@ -169,14 +162,14 @@ pub fn evaluate_transfer_market(game: &mut Game) {
         return;
     }
     let mut sweep = MarketSweep::new(game);
-    for buyer_id in market_buyer_ids(game, sweep.user_team_id.as_deref()) {
+    for buyer_id in market_buyer_ids(game, &sweep.today) {
         sweep.visit_buyer(game, &buyer_id);
     }
 }
 fn market_shortlist(
     game: &Game,
     user_team_id: Option<&str>,
-    current_date: NaiveDate,
+    current_date: Day,
     position_depths: &std::collections::HashMap<String, [usize; 4]>,
 ) -> Vec<MarketTarget> {
     let award_leaderboards = award_leaderboard_player_ids(game);
@@ -229,22 +222,18 @@ fn market_shortlist(
 
     shortlist
 }
-fn market_buyer_ids(game: &Game, user_team_id: Option<&str>) -> Vec<String> {
-    let active_team_ids = game.active_team_ids();
-    game.teams
-        .iter()
-        .filter(|team| Some(team.id.as_str()) != user_team_id)
-        .filter(|team| {
-            active_team_ids
-                .as_ref()
-                .is_none_or(|ids| ids.contains(&team.id))
-        })
-        .map(|team| team.id.clone())
-        .collect()
+
+fn market_buyer_ids(game: &Game, today: &str) -> Vec<String> {
+    let mut clubs = crate::ai_tactics::ai_clubs(game);
+    // The draw must replay even if the save lists the clubs in a different order.
+    clubs.sort_unstable();
+    clubs.shuffle(&mut game.rng_for("transfers/buyer-order", today));
+    clubs
 }
+
 struct MarketSweep {
     user_team_id: Option<String>,
-    current_date: NaiveDate,
+    current_date: Day,
     today: String,
     position_depths: std::collections::HashMap<String, [usize; 4]>,
     wage_bills: std::collections::HashMap<String, i64>,
@@ -259,13 +248,14 @@ struct MarketSweep {
     cooled_clubs: std::collections::HashMap<String, HashSet<String>>,
     shortlist: Vec<MarketTarget>,
     reservations_by_club: std::collections::HashMap<String, i64>,
+    spent_by_club: std::collections::HashMap<String, i64>,
 }
 impl MarketSweep {
     fn new(game: &Game) -> Self {
         let user_team_id = game.manager.team_id.clone();
 
-        let current_date = game.clock.current_date.date_naive();
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let current_date = game.clock.today();
+        let today = game.clock.today().to_iso();
         let position_depths = squad_position_depths(game);
         // Every club's wage bill, read once: a buyer's check needs its own, and finding one scans
         // every player. The sweep moves players, so the two clubs of a completed transfer are
@@ -320,6 +310,7 @@ impl MarketSweep {
             &position_depths,
         );
         let reservations_by_club = committed_transfer_fees_by_club(game);
+        let spent_by_club = settled_transfer_spend_by_club(game);
         Self {
             user_team_id,
             current_date,
@@ -337,6 +328,7 @@ impl MarketSweep {
             cooled_clubs,
             shortlist,
             reservations_by_club,
+            spent_by_club,
         }
     }
     fn offer_loan_to_user(&mut self, game: &mut Game, buyer_team: &Team) -> Option<String> {
@@ -397,6 +389,7 @@ impl MarketSweep {
             .get(buyer_id)
             .copied()
             .unwrap_or(0);
+        let spent = self.spent_by_club.get(buyer_id).copied().unwrap_or(0);
         let chosen = self.shortlist.iter().find(|target| {
             if target.owner_team_id == buyer_id || self.moved_player_ids.contains(&target.player_id)
             {
@@ -431,7 +424,7 @@ impl MarketSweep {
             ) {
                 return false;
             }
-            can_afford_fee(buyer_team, target.fee, committed_fees)
+            can_afford_fee(buyer_team, target.fee, committed_fees, spent)
                 && self
                     .player_index
                     .get(&target.player_id)
@@ -488,6 +481,7 @@ impl MarketSweep {
             buyer_id,
             &candidate.owner_team_id,
             candidate.fee,
+            0,
         )
         .and_then(|()| {
             close_open_offers_after_sale(game, &candidate.player_id, buyer_id, candidate.fee, None)
@@ -503,6 +497,24 @@ impl MarketSweep {
                 candidate.owner_team_id.clone(),
                 calc_wages(game, &candidate.owner_team_id),
             );
+            if this_seasons_spend_includes_date(game, &self.today) {
+                let fee = i64::try_from(candidate.fee).unwrap_or(i64::MAX);
+                let buyer_spent = self
+                    .spent_by_club
+                    .get(buyer_id)
+                    .copied()
+                    .unwrap_or(0)
+                    .saturating_add(fee);
+                let seller_spent = self
+                    .spent_by_club
+                    .get(&candidate.owner_team_id)
+                    .copied()
+                    .unwrap_or(0)
+                    .saturating_sub(fee);
+                self.spent_by_club.insert(buyer_id.to_string(), buyer_spent);
+                self.spent_by_club
+                    .insert(candidate.owner_team_id.clone(), seller_spent);
+            }
         }
     }
     fn visit_buyer(&mut self, game: &mut Game, buyer_id: &str) {
@@ -519,4 +531,158 @@ impl MarketSweep {
 }
 pub fn generate_incoming_transfer_offers(game: &mut Game) {
     evaluate_transfer_market(game);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Game, evaluate_transfer_market, market_buyer_ids};
+    use crate::transfers::tests::{bargain, full_squad, make_game, make_team};
+
+    fn competing_clubs() -> Game {
+        let mut game = make_game();
+        game.seed = 1712;
+        game.teams = vec![
+            make_team("team1", "User FC", 700),
+            make_team("a", "Atlas FC", 700),
+            make_team("b", "Beta FC", 700),
+            make_team("c", "Cobra FC", 700),
+            make_team("s", "Seller FC", 400),
+        ];
+        game.players.clear();
+        for club in ["a", "b", "c", "s"] {
+            game.players.extend(full_squad(club));
+        }
+        for id in ["first", "second", "third"] {
+            game.players.push(bargain(id, "s", 20_000));
+        }
+        game.league = Some(Default::default());
+        game
+    }
+
+    fn turns(game: &Game) -> Vec<String> {
+        market_buyer_ids(game, &game.clock.today().to_iso())
+    }
+
+    fn purchases(mut game: Game) -> Vec<(String, String)> {
+        evaluate_transfer_market(&mut game);
+        game.league
+            .unwrap()
+            .transfer_log
+            .into_iter()
+            .map(|sale| (sale.to_team_id, sale.player_id))
+            .collect()
+    }
+
+    /// Given three equal buyers, when Atlas buys first on different days of the window,
+    /// then Beta and Cobra each win the last deal on at least one of those days.
+    #[test]
+    fn both_rivals_win_the_last_transfer_on_different_days() {
+        let mut game = competing_clubs();
+        let mut winners = std::collections::HashSet::new();
+        for _ in 0..20 {
+            let sales = purchases(game.clone());
+            assert_eq!(sales.len(), 2);
+            if sales[0].0 == "a" {
+                winners.insert(sales[1].0.clone());
+            }
+            game.clock.advance_days(1);
+        }
+        assert!(winners.contains("b"));
+        assert!(winners.contains("c"));
+    }
+
+    /// Given the same career seed and date, when the day is replayed,
+    /// then the full turn order and the players bought by each club match.
+    #[test]
+    fn replaying_the_day_repeats_the_turns_and_purchases() {
+        let game = competing_clubs();
+        let replay = competing_clubs();
+        let order = turns(&game);
+        let sales = purchases(game);
+        assert_eq!(order.len(), 4);
+        assert_eq!(sales.len(), 2);
+        assert_eq!(order, turns(&replay));
+        assert_eq!(sales, purchases(replay));
+    }
+
+    /// Given the same clubs on one date, when the career seed changes,
+    /// then the clubs can get different turns.
+    #[test]
+    fn the_career_seed_affects_the_turn_order() {
+        let mut game = competing_clubs();
+        let original = turns(&game);
+        assert!((0..8).any(|seed| {
+            game.seed = seed;
+            turns(&game) != original
+        }));
+    }
+
+    /// Given three competing buyers, when the first buyer moves behind its rivals
+    /// in the club list, then the same clubs buy the same players.
+    #[test]
+    fn moving_a_club_in_the_list_does_not_change_who_buys() {
+        let game = competing_clubs();
+        let mut reordered = game.clone();
+        reordered.teams[1..4].rotate_left(1);
+        let sales = purchases(game);
+        assert!(!sales.is_empty());
+        assert_eq!(sales, purchases(reordered));
+    }
+
+    /// Given three buyers and three affordable listings, when the market runs,
+    /// then exactly two deals go through.
+    #[test]
+    fn the_market_stops_at_two_completed_transfers_a_day() {
+        assert_eq!(purchases(competing_clubs()).len(), 2);
+    }
+
+    /// Given three buyers who prefer the listings to the user's forward,
+    /// when two buy, then the remaining buyer can still bid for the forward.
+    #[test]
+    fn the_third_buyer_can_bid_for_the_users_player_after_two_sales() {
+        let mut game = competing_clubs();
+        // The seller is too far below the user's club in reputation to bid.
+        let mut forward = bargain("user-forward", "team1", 20_000);
+        forward.transfer_listed = false;
+        game.players.push(forward);
+
+        evaluate_transfer_market(&mut game);
+
+        let sales = &game.league.as_ref().unwrap().transfer_log;
+        assert_eq!(sales.len(), 2);
+        let bids = &game.players.last().unwrap().transfer_offers;
+        assert_eq!(bids.len(), 1);
+        let bidder = &bids[0].from_team_id;
+        assert!(matches!(bidder.as_str(), "a" | "b" | "c"));
+        assert!(sales.iter().all(|sale| &sale.to_team_id != bidder));
+    }
+
+    /// Given a managed club and four other clubs, when turns are drawn,
+    /// then every other club appears once and the user's club never appears.
+    #[test]
+    fn every_club_except_the_users_gets_one_turn() {
+        let mut clubs = turns(&competing_clubs());
+        clubs.sort_unstable();
+        assert_eq!(clubs, ["a", "b", "c", "s"]);
+    }
+
+    /// Given two clubs after the user's top scorer, when only one new bid can reach him,
+    /// then the first club drawn gets the bid and both clubs get opportunities.
+    #[test]
+    fn the_first_club_drawn_gets_the_days_bid_for_the_users_player() {
+        let mut game = make_game();
+        game.seed = 1712;
+        game.teams.push(make_team("team3", "Gamma FC", 690));
+        let mut bidders = std::collections::HashSet::new();
+        for _ in 0..20 {
+            let mut day = game.clone();
+            evaluate_transfer_market(&mut day);
+            let offers = &day.players[0].transfer_offers;
+            assert_eq!(offers.len(), 1);
+            assert_eq!(offers[0].from_team_id, turns(&game)[0]);
+            bidders.insert(offers[0].from_team_id.clone());
+            game.clock.advance_days(1);
+        }
+        assert_eq!(bidders.len(), 2);
+    }
 }

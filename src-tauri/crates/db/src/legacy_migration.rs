@@ -220,14 +220,14 @@ mod tests {
     }
 
     fn minimal_game_json() -> String {
-        use chrono::{TimeZone, Utc};
+        use domain::date::Day;
         use domain::player::{PlayerAttributes, Position};
         use domain::staff::{StaffAttributes, StaffRole};
         use ofm_core::clock::GameClock;
         use ofm_core::game::Game;
 
-        let start = Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap();
-        let clock = GameClock::new(start);
+        let start = Day::from_ymd(2026, 7, 1).unwrap().midnight();
+        let clock = GameClock::at(start);
         let manager = domain::manager::Manager::new(
             "mgr-001".to_string(),
             "Test".to_string(),
@@ -335,12 +335,12 @@ mod tests {
     }
 
     fn legacy_game_json_with_mirrored_starting_xi() -> String {
-        use chrono::{TimeZone, Utc};
+        use domain::date::Day;
         use domain::player::{Footedness, Player, PlayerAttributes, Position};
         use ofm_core::clock::GameClock;
 
-        let start = Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap();
-        let clock = GameClock::new(start);
+        let start = Day::from_ymd(2026, 7, 1).unwrap().midnight();
+        let clock = GameClock::at(start);
         let mut manager = domain::manager::Manager::new(
             "mgr-001".to_string(),
             "Test".to_string(),
@@ -572,6 +572,31 @@ mod tests {
         let save_id = sm.list_saves()[0].id.clone();
         let loaded = sm.load_game(&save_id).unwrap();
         assert_eq!(loaded.manager.first_name, "Test");
+    }
+
+    /// Given a legacy career with no journal, when it is converted and opened,
+    /// then its remaining permission becomes the opening limit unchanged.
+    #[test]
+    fn a_journalless_legacy_save_keeps_its_transfer_room() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut json: serde_json::Value = serde_json::from_str(&minimal_game_json()).unwrap();
+        json["teams"][0]["transfer_budget"] = serde_json::json!(123_456);
+        create_legacy_db(
+            &dir.path().join("saves.db"),
+            &[("old", "Legacy", "Manager", &json.to_string())],
+        );
+        let saves = dir.path().join("saves");
+        let mut manager = SaveManager::init(&saves).unwrap();
+
+        migrate_legacy_saves(dir.path(), &mut manager).unwrap();
+
+        let id = manager.list_saves()[0].id.clone();
+        let game = SaveManager::init(&saves).unwrap().load_game(&id).unwrap();
+        assert_eq!(game.teams[0].transfer_budget, 123_456);
+        assert_eq!(
+            ofm_core::transfers::available_transfer_budget(&game, &game.teams[0]),
+            123_456
+        );
     }
 
     #[test]

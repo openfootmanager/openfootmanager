@@ -68,6 +68,11 @@ fn response_effect(i18n_key: &str, team_name: &str) -> JobOfferResponseEffect {
 
 const VACANCY_SUBSTRING: &str = "is not vacant";
 
+/// The job offer category also includes rejection letters. Only offer IDs can lead to a hire.
+pub fn is_job_offer_id(message_id: &str) -> bool {
+    message_id.starts_with("job_offer_")
+}
+
 pub(crate) fn expire_outstanding_job_offers_for_team(game: &mut Game, team_id: &str) {
     let team_name = game
         .teams
@@ -77,7 +82,7 @@ pub(crate) fn expire_outstanding_job_offers_for_team(game: &mut Game, team_id: &
         .unwrap_or_else(|| team_id.to_string());
 
     for message in game.messages.iter_mut().filter(|message| {
-        message.id.starts_with("job_offer_") && message.context.team_id.as_deref() == Some(team_id)
+        is_job_offer_id(&message.id) && message.context.team_id.as_deref() == Some(team_id)
     }) {
         message.read = true;
         message.subject = String::new();
@@ -536,7 +541,7 @@ pub fn apply_job_offer_response(
     action_id: &str,
     option_id: &str,
 ) -> Option<JobOfferResponseEffect> {
-    if !message_id.starts_with("job_offer_") {
+    if !is_job_offer_id(message_id) {
         return None;
     }
 

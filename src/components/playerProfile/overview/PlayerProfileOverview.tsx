@@ -7,11 +7,20 @@ import { formatMatchDate } from "../../../lib/dateFormatting";
 import { getPlayerSquadRole } from "../../../lib/playerSquad";
 import type { PositionRatings } from "../../../store/generated/PositionRatings";
 import type { GamePlayerData, PlayerData } from "../../../store/gameStore";
-import { Badge, ConditionMeter, FormDots, FormResultMark, RatingChip, Select } from "../../ui";
+import {
+  MoraleValue,
+  Badge,
+  ConditionMeter,
+  FormDots,
+  FormResultMark,
+  RatingChip,
+  Select,
+} from "../../ui";
 import { TraitList } from "../../TraitBadge";
 import { formatPlayerMarketValue } from "../PlayerProfile.helpers";
 import type { PlayerRecentMatchEntry } from "../PlayerProfile.helpers";
-import ProfileLoadFailed, { RetryButton } from "../ProfileLoadFailed";
+import { RetryButton } from "../../RetryButton";
+import ProfileLoadFailed from "../ProfileLoadFailed";
 import type { KnowledgeAnswer } from "../../../hooks/useKnowledgeAnswer";
 import { OverviewCard, OverviewRow } from "./OverviewCard";
 import { formOf, GOALKEEPER_AXES, OUTFIELD_AXES, resultOf } from "./overviewModel";
@@ -91,7 +100,7 @@ function NowCard({
   const { t } = useTranslation();
   const form = formOf(recentMatches);
   return (
-    <OverviewCard title={t("playerProfile.overview.now")}>
+    <OverviewCard className="@container/morale" title={t("playerProfile.overview.now")}>
       <OverviewRow label={t("common.condition")}>
         {showsPrivateState ? (
           <ConditionMeter value={player.condition} status={player.condition_status} />
@@ -100,7 +109,11 @@ function NowCard({
         )}
       </OverviewRow>
       <OverviewRow label={t("common.morale")}>
-        {showsPrivateState ? `${player.morale}%` : NO_VALUE}
+        {showsPrivateState ? (
+          <MoraleValue value={player.morale} suffix="%" showWord hasVisibleLabel />
+        ) : (
+          NO_VALUE
+        )}
       </OverviewRow>
       {form.length > 0 ? (
         <OverviewRow label={t("common.recentForm")}>
@@ -156,7 +169,7 @@ function DetailsCard(props: PlayerProfileOverviewProps) {
         )}
       </OverviewRow>
       <OverviewRow label={t("common.value")}>
-        {formatPlayerMarketValue(player.market_value)}
+        {formatPlayerMarketValue(player.market_value, player.market_value_to)}
       </OverviewRow>
       <OverviewRow label={t("common.wage")}>
         {wageRetry ? (

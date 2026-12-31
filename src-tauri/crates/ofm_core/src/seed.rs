@@ -336,7 +336,11 @@ mod tests {
     }
 
     fn game_with_seed(seed: u64) -> Game {
-        let clock = GameClock::new(start_date_for_year(2032).expect("a valid start year"));
+        let clock = GameClock::new(
+            start_date_for_year(2032)
+                .expect("a valid start year")
+                .into(),
+        );
         let manager = Manager::new(
             "manager".to_string(),
             "A".to_string(),

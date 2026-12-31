@@ -46,6 +46,7 @@ function renderCard(
           wage_budget: overrides.wageBudget ?? 120_000,
           transfer_budget: overrides.transferBudget ?? 300_000,
         } as never,
+        availableTransferBudget: 220_000,
         reallocationLoading: overrides.busy ?? false,
         handleReallocateBoardEnvelopes,
         reallocationFeedback: null,
@@ -64,11 +65,12 @@ function renderCard(
 }
 
 describe("FinanceEnvelopeCard", () => {
-  /** Given current wage and transfer limits, when the card renders, then both amounts are exact. */
-  it("shows exact wage and transfer limits", () => {
+  /** Given a 300k limit and 220k available, when the card renders, then both amounts are exact. */
+  it("shows the exact wage budget and available transfer room", () => {
     renderCard({ wageBudget: 120_000, transferBudget: 300_000 });
     expect(screen.getByText(formatWeeklyWage(120_000))).toBeInTheDocument();
-    expect(screen.getByText(formatExactMoney(300_000))).toBeInTheDocument();
+    expect(screen.getByText("finances.availableTransferBudget")).toBeInTheDocument();
+    expect(screen.getByText(formatExactMoney(220_000))).toBeInTheDocument();
     expect(
       screen.getByText(
         `finances.reallocateStep ${formatWeeklyWage(WAGE_STEP)} ${formatExactMoney(TRANSFER_STEP)}`,

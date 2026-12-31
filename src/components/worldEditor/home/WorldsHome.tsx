@@ -112,7 +112,7 @@ export default function WorldsHome({
             onChange={(event) => setQuery(event.target.value)}
             placeholder={t("worldEditor.home.search")}
             aria-label={t("worldEditor.home.search")}
-            className="ml-auto h-9 w-56 rounded-lg border border-line-strong bg-panel px-3 text-body text-fg placeholder:text-fg-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            className="ml-auto h-9 w-56 rounded-lg border border-line-strong bg-panel px-3 text-body text-fg placeholder:text-fg-subtle focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
           />
         </div>
 

@@ -43,7 +43,11 @@ fn world(world_seed: u64, game_seed: u64) -> Game {
         "England".to_string(),
     );
     let mut game = Game::new(
-        GameClock::new(start_date_for_year(default_opening_year() as i32).unwrap()),
+        GameClock::new(
+            start_date_for_year(default_opening_year() as i32)
+                .unwrap()
+                .into(),
+        ),
         manager,
         data.teams,
         data.players,
@@ -269,7 +273,7 @@ fn the_opening_seasons_international_friendlies_follow_the_seed() {
         "England".to_string(),
     );
     let unfounded = Game::new(
-        GameClock::new(start_date_for_year(2027).unwrap()),
+        GameClock::new(start_date_for_year(2027).unwrap().into()),
         manager,
         data.teams,
         data.players,
@@ -334,9 +338,19 @@ fn every_fixture_id(game: &Game) -> std::collections::BTreeSet<String> {
 ///      saved.
 #[test]
 fn a_new_season_reuses_no_fixture_id_from_the_last() {
-    let mut game = managed_world(1, 7);
+    let world_seed = 1;
+    let mut game = managed_world(world_seed, 7);
     let first_season = every_fixture_id(&game);
+    let started = std::time::Instant::now();
     game = play_to_the_rollover(game);
+    let elapsed = started.elapsed();
+    eprintln!(
+        "TIME world=compact world_seed={world_seed} seed={} start={} season=1 clubs={} ms={}",
+        game.seed,
+        game.clock.start_date.date_naive(),
+        game.teams.len(),
+        elapsed.as_millis()
+    );
     let second_season: std::collections::BTreeSet<String> = game
         .competitions
         .iter()

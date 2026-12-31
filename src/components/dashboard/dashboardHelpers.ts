@@ -1,10 +1,14 @@
+import type { TacticsLineupAnswer } from "../../hooks/useTacticsLineupProjection";
+import { hasBoardCard } from "../home/boardCardId";
+import { boardWarningAlert } from "./boardWarningAlert";
+import type { DashboardTabContentModel } from "./dashboardTabContentModel";
+import type { TFunction } from "i18next";
 import type { SquadFitness } from "../../services/squadService";
 import { knownPlayers } from "../../lib/playerKnowledge";
 import type { FixtureData, GamePlayerData, GameStateData, TeamData } from "../../store/gameStore";
 import { formatVal } from "../../lib/helpers";
 import { competitionDisplayName } from "../../lib/competitionName";
-import { getAllFixturesAcrossCompetitions } from "../../lib/fixtures";
-import { getActiveCompetitions } from "../../lib/helpers";
+import { getAllCompetitions, getClubFixtures, getFixtureCompetitionName } from "../../lib/fixtures";
 import type { TeamFinanceSnapshotData } from "../../services/financeService";
 import { type LineupPositions, startingXiIdsOf } from "../squad/SquadTab.helpers";
 import { isMessageVisible } from "../../utils/newsVisibility";
@@ -12,7 +16,10 @@ import { isMessageVisible } from "../../utils/newsVisibility";
 export interface DashboardAlert {
   id: string;
   text: string;
-  tab: string;
+  /** The tab it opens; null when there is nothing to open, and the alert is only a notice. */
+  tab: string | null;
+  /** The id of the part of that tab the alert is about, when it is not the tab as a whole. */
+  sectionId?: string;
   severity: "warn" | "info";
 }
 
@@ -32,18 +39,12 @@ type DashboardFinanceVerdict = Pick<
 >;
 
 export function getTodayMatchFixture(gameState: GameStateData): FixtureData | null {
-  const fixtures = getAllFixturesAcrossCompetitions(gameState);
   const today = gameState.clock.current_date.split("T")[0];
 
   return (
-    fixtures.find((fixture) => {
-      return (
-        fixture.date === today &&
-        fixture.status === "Scheduled" &&
-        (fixture.home_team_id === gameState.manager.team_id ||
-          fixture.away_team_id === gameState.manager.team_id)
-      );
-    }) ?? null
+    getClubFixtures(gameState).find(
+      (fixture) => fixture.date === today && fixture.status === "Scheduled",
+    ) ?? null
   );
 }
 
@@ -67,7 +68,7 @@ export function clubCompetitionLabel(
     return null;
   }
 
-  const competition = getActiveCompetitions(gameState).find(
+  const competition = getAllCompetitions(gameState).find(
     (candidate) => candidate.id === standing.competition_id,
   );
 
@@ -260,4 +261,47 @@ export function getDashboardAlerts(
   }
 
   return alerts;
+}
+
+export function todayMatch(gameState: GameStateData | null, t: TFunction) {
+  const todayMatchFixture = gameState ? getTodayMatchFixture(gameState) : null;
+  const todayMatchCompetitionName =
+    gameState && todayMatchFixture
+      ? getFixtureCompetitionName(gameState, todayMatchFixture, t)
+      : undefined;
+  const hasMatchToday = todayMatchFixture !== null;
+  return { todayMatchFixture, todayMatchCompetitionName, hasMatchToday };
+}
+
+export function dashboardPageAlerts(
+  home: Pick<
+    DashboardTabContentModel,
+    "gameState" | "seasonComplete" | "seasonTransition" | "managerStanding" | "boardExpectation"
+  >,
+  hasMatchToday: boolean,
+  t: DashboardAlertTranslator,
+  financeVerdict: DashboardFinanceVerdict | null,
+  squadFitness: SquadFitness | null,
+  lineup: TacticsLineupAnswer,
+): DashboardAlert[] {
+  const { gameState, seasonComplete, seasonTransition, managerStanding, boardExpectation } = home;
+  // The board's warning leads: it is the one that can cost the manager the job.
+  const homeShowsBoardCard =
+    gameState.manager.team_id !== null &&
+    !seasonComplete &&
+    seasonTransition === null &&
+    hasBoardCard(boardExpectation, gameState.board_objectives ?? []);
+  const boardAlert = boardWarningAlert(managerStanding, homeShowsBoardCard, t);
+  return [
+    ...(boardAlert ? [boardAlert] : []),
+    ...getDashboardAlerts(
+      gameState,
+      hasMatchToday,
+      t,
+      financeVerdict,
+      squadFitness,
+      lineup.lineup,
+      lineup.failed,
+    ),
+  ];
 }

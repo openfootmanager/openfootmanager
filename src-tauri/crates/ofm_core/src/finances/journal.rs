@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::game::Game;
-use chrono::NaiveDate;
+use domain::date::Day;
 use domain::finance::{CashKind, CashPost};
 
 const ERR_TEAM_NOT_FOUND: &str = "be.error.managedTeamNotFound";
@@ -14,14 +14,14 @@ pub struct PostRequest {
     pub club_id: String,
     pub amount: i64,
     pub kind: CashKind,
-    pub date: NaiveDate,
+    pub date: Day,
     /// The post's id when the movement is keyed on what caused it (a gate is keyed on its
     /// fixture), so the journal itself answers "was this already posted?". `None` draws a UUID.
     pub id: Option<String>,
 }
 
 impl PostRequest {
-    pub fn new(club_id: impl Into<String>, amount: i64, kind: CashKind, date: NaiveDate) -> Self {
+    pub fn new(club_id: impl Into<String>, amount: i64, kind: CashKind, date: Day) -> Self {
         Self {
             club_id: club_id.into(),
             amount,
@@ -44,7 +44,7 @@ pub fn post(
     club_id: impl Into<String>,
     amount: i64,
     kind: CashKind,
-    date: NaiveDate,
+    date: Day,
 ) -> Result<Option<String>, String> {
     let mut ids = post_all(game, &[PostRequest::new(club_id, amount, kind, date)])?;
     Ok(ids.pop())
@@ -166,7 +166,7 @@ fn commit_posts(game: &mut Game, prepared: Vec<PreparedPost>) -> Vec<String> {
     ids
 }
 
-fn build_post(club_id: &str, amount: i64, kind: CashKind, date: NaiveDate) -> CashPost {
+fn build_post(club_id: &str, amount: i64, kind: CashKind, date: Day) -> CashPost {
     build_keyed_post(club_id, amount, kind, date, None)
 }
 
@@ -174,7 +174,7 @@ fn build_keyed_post(
     club_id: &str,
     amount: i64,
     kind: CashKind,
-    date: NaiveDate,
+    date: Day,
     id: Option<String>,
 ) -> CashPost {
     CashPost {
@@ -182,7 +182,7 @@ fn build_keyed_post(
         club_id: club_id.to_string(),
         amount,
         kind,
-        date: date.format("%Y-%m-%d").to_string(),
+        date: date.to_iso(),
     }
 }
 
@@ -213,7 +213,7 @@ pub fn credit_opening_cash(
     game: &mut Game,
     club_id: &str,
     amount: i64,
-    date: NaiveDate,
+    date: Day,
 ) -> Result<(), String> {
     if amount == 0 {
         return Ok(());
@@ -268,7 +268,7 @@ pub fn backfill_opening_balances(game: &mut Game) -> bool {
         return false;
     }
 
-    let date = game.clock.current_date.date_naive();
+    let date = game.clock.today();
     let mut batch = Vec::new();
 
     for team in &game.teams {
@@ -281,7 +281,7 @@ pub fn backfill_opening_balances(game: &mut Game) -> bool {
                     date,
                 ));
                 for entry in &team.financial_ledger {
-                    let parsed = NaiveDate::parse_from_str(&entry.date, "%Y-%m-%d").unwrap_or(date);
+                    let parsed = Day::parse_lenient(&entry.date).unwrap_or(date);
                     batch.push(build_post(
                         &team.id,
                         entry.amount,
@@ -327,7 +327,6 @@ fn reconstructable_opening(
 mod tests {
     use super::*;
     use crate::clock::GameClock;
-    use chrono::{TimeZone, Utc};
     use domain::manager::Manager;
     use domain::team::{FinancialTransaction, FinancialTransactionKind, Team};
 
@@ -346,7 +345,7 @@ mod tests {
     }
 
     fn make_game(teams: Vec<Team>) -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 2, 16, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 2, 16).unwrap().noon().into());
         let mut manager = Manager::new(
             "mgr".to_string(),
             "Alex".to_string(),
@@ -358,8 +357,8 @@ mod tests {
         Game::new(clock, manager, teams, vec![], vec![], vec![])
     }
 
-    fn monday() -> NaiveDate {
-        NaiveDate::from_ymd_opt(2026, 2, 16).unwrap()
+    fn monday() -> Day {
+        Day::from_ymd(2026, 2, 16).unwrap()
     }
 
     #[test]

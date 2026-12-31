@@ -47,3 +47,25 @@ describe("i18n lazy loading", () => {
     expect(i18n.hasResourceBundle("ru", "translation")).toBe(true);
   });
 });
+
+describe("page language", () => {
+  afterAll(async () => {
+    await changeAppLanguage("en");
+  });
+
+  /** Given a language alias, when settings apply it, then the page uses the shipped locale tag. */
+  it("uses the resolved tag when the app changes language", async () => {
+    await i18nReady;
+    await changeAppLanguage("zh_Hans");
+    expect(document.documentElement.lang).toBe("zh-CN");
+  });
+
+  /** Given the world editor, when it switches languages directly, then the page follows each switch. */
+  it("tracks direct changes through i18next", async () => {
+    await i18nReady;
+    await i18n.changeLanguage("pt-BR");
+    expect(document.documentElement.lang).toBe("pt-BR");
+    await i18n.changeLanguage("cs");
+    expect(document.documentElement.lang).toBe("cs");
+  });
+});

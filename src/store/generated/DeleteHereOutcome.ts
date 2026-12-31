@@ -3,4 +3,4 @@
 /**
  * What a delete did.
  */
-export type DeleteHereOutcome = "deleted" | "still_open" | "not_played_on_there";
+export type DeleteHereOutcome = "deleted" | "missing" | "still_open" | "not_played_on_there";

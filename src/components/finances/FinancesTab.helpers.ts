@@ -1,5 +1,5 @@
 import type { GameStateData, MessageAction, MessageData } from "../../store/gameStore";
-import { getAllFixturesAcrossCompetitions } from "../../lib/fixtures";
+import { getClubFixtures } from "../../lib/fixtures";
 import { formatVal } from "../../lib/helpers";
 import type { FinanceSnapshotData } from "../../services/financeService";
 
@@ -50,12 +50,8 @@ export function formatSignedAmount(value: number): string {
   return formatVal(value);
 }
 
-function completedFixtureCount(gameState: GameStateData, teamId: string): number {
-  return getAllFixturesAcrossCompetitions(gameState).filter(
-    (fixture) =>
-      fixture.status === "Completed" &&
-      (fixture.home_team_id === teamId || fixture.away_team_id === teamId),
-  ).length;
+function completedFixtureCount(gameState: GameStateData): number {
+  return getClubFixtures(gameState).filter((fixture) => fixture.status === "Completed").length;
 }
 
 /**
@@ -117,7 +113,7 @@ export function buildFinanceSnapshotKey(
     // and the matchday income the backend bases its figures on. These two are the cheap
     // post-match signals; the backend stays the only one that computes from them.
     myTeam.form.join(""),
-    completedFixtureCount(gameState, myTeam.id),
+    completedFixtureCount(gameState),
   ].join("::");
 }
 

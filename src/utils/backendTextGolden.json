@@ -265,7 +265,30 @@
       },
       "expected": {
         "subject": "Dressing Room Report — Mood: Excellent",
-        "body": "Here is your weekly dressing room report:\n\n• Overall mood: Excellent (avg morale: 71)\n• Players in high spirits (80+): {{highCount}}\n• Players with low morale (<40): {{lowCount}}\n• Total squad: {{total}}",
+        "body": "Here is your weekly dressing room report:\n\n• Overall mood: Excellent (avg morale: 71)\n• Players in high spirits: {{highCount}}\n• Players with low morale: {{lowCount}}\n• Total squad: {{total}}",
+        "sender": "",
+        "sender_role": "",
+        "actions": []
+      }
+    },
+    {
+      "name": "a new weekly report reads its stored morale level",
+      "kind": "message",
+      "input": {
+        "id": "mood_report_2",
+        "subject_key": "be.msg.moodReport.subject",
+        "body_key": "be.msg.moodReport.body",
+        "i18n_params": {
+          "mood": "tactics.moraleLevels.good",
+          "avgMorale": "71",
+          "highCount": "1",
+          "lowCount": "3",
+          "total": "12"
+        }
+      },
+      "expected": {
+        "subject": "Dressing Room Report — Mood: Good",
+        "body": "Here is your weekly dressing room report:\n\n• Overall mood: Good (avg morale: 71)\n• Players in high spirits: 1\n• Players with low morale: 3\n• Total squad: 12",
         "sender": "",
         "sender_role": "",
         "actions": []

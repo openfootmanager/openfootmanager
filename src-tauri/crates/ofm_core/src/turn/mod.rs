@@ -1,9 +1,10 @@
 mod calendar_sweep;
 pub(crate) mod cup_renewal;
 mod cup_round_summary;
-mod dormant;
+mod forfeit;
 mod match_injuries;
 pub(crate) mod matchday_lookups;
+pub mod missed_days;
 mod news;
 mod post_match;
 mod round_summary;
@@ -15,7 +16,7 @@ use crate::live_match_manager;
 use crate::player_events;
 use crate::random_events;
 use crate::scouting;
-use crate::training;
+use crate::training::{self, TrainingScope};
 use crate::transfers;
 use chrono::Datelike;
 use domain::league::FixtureStatus;
@@ -24,6 +25,7 @@ use log::{debug, info};
 
 // Re-export public items
 pub use cup_round_summary::{CupRoundSummary, CupTieResult, build_cup_round_summaries};
+pub(crate) use forfeit::settle_by_forfeit;
 pub use news::generate_matchday_news;
 #[cfg(test)]
 pub(crate) use news::generate_weekly_rumours_for_test;
@@ -32,11 +34,16 @@ pub use round_summary::{
     NotableUpset, RoundResultSummary, RoundSummary, StandingDelta, TopScorerDelta,
     build_round_summary,
 };
+pub use squad::domain_to_engine_play_style;
 
-/// Progress injury recovery by one day for all currently injured players.
+/// Progress injury recovery by one day for the injured players of the clubs in `scope`.
 /// Players with 1 day remaining are cleared (fully recovered).
-fn progress_injury_recovery(game: &mut Game) {
-    for player in game.players.iter_mut() {
+fn progress_injury_recovery(game: &mut Game, scope: TrainingScope<'_>) {
+    for player in game
+        .players
+        .iter_mut()
+        .filter(|player| scope.covers(player.team_id.as_deref()))
+    {
         if let Some(mut injury) = player.injury.take()
             && injury.days_remaining > 1
         {
@@ -44,10 +51,6 @@ fn progress_injury_recovery(game: &mut Game) {
             player.injury = Some(injury);
         }
     }
-}
-
-fn competition_is_active(game: &Game, competition: &domain::league::League) -> bool {
-    game.competition_in_active_scope(competition)
 }
 
 fn competition_indices_due_today(game: &Game, today: &str) -> Vec<usize> {
@@ -61,7 +64,6 @@ fn competition_indices_due_today(game: &Game, today: &str) -> Vec<usize> {
             .filter(|(_, competition)| {
                 competition.kind != domain::league::CompetitionType::InternationalNation
             })
-            .filter(|(_, competition)| competition_is_active(game, competition))
             .filter(|(_, competition)| {
                 competition.fixtures.iter().any(|fixture| {
                     fixture.date == today && fixture.status == FixtureStatus::Scheduled
@@ -83,68 +85,79 @@ fn competition_indices_due_today(game: &Game, today: &str) -> Vec<usize> {
     }
 }
 
-/// Competitions OUTSIDE the active scope that have fixtures due today. These are
-/// resolved cheaply (scoreline only) so the dormant world keeps moving. Returns
-/// empty when no scope is configured (everything is active → nothing dormant).
-fn dormant_competition_indices_due_today(game: &Game, today: &str) -> Vec<usize> {
-    if game.competitions.is_empty() {
-        return Vec::new();
+/// Plays every club match scheduled `today`.
+fn play_club_matches_due<F>(game: &mut Game, today: &str, on_capture: &mut F)
+where
+    F: FnMut(StatsState),
+{
+    let due = competition_indices_due_today(game, today);
+    if !due.is_empty() {
+        info!("[turn] {}: matchday in {} competition(s)", today, due.len());
+        play_competitions_due(game, &due, today, on_capture);
     }
-    game.competitions
-        .iter()
-        .enumerate()
-        .filter(|(_, competition)| {
-            competition.kind != domain::league::CompetitionType::InternationalNation
-        })
-        .filter(|(_, competition)| !competition_is_active(game, competition))
-        .filter(|(_, competition)| {
-            competition
-                .fixtures
-                .iter()
-                .any(|fixture| fixture.date == today && fixture.status == FixtureStatus::Scheduled)
-        })
-        .map(|(index, _)| index)
-        .collect()
+}
+
+/// Plays today's matches of every competition in `due`.
+fn play_competitions_due<F>(game: &mut Game, due: &[usize], today: &str, on_capture: &mut F)
+where
+    F: FnMut(StatsState),
+{
+    // The mirror repeats a competition that is about to be played from its own place. It is written
+    // again once, when the sweep is over: nothing reads it in between.
+    if !game.competitions.is_empty() {
+        game.league = None;
+    }
+    // What a match asks of the whole world is asked once for the day; the lookups are told when a
+    // match changed what they hold.
+    let mut lookups = matchday_lookups::MatchdayLookups::of(game);
+    for &competition_index in due {
+        simulate_competition_day_with_capture(
+            game,
+            competition_index,
+            today,
+            &mut lookups,
+            on_capture,
+        );
+    }
+    game.sync_legacy_league();
 }
 
 fn simulate_competition_day_with_capture<F>(
     game: &mut Game,
     competition_index: usize,
     today: &str,
+    lookups: &mut matchday_lookups::MatchdayLookups,
     on_capture: &mut F,
 ) where
     F: FnMut(StatsState),
 {
     if competition_index >= game.competitions.len() {
-        simulate_matchday_with_capture(game, today, on_capture);
+        simulate_matchday_with_capture(game, today, lookups, on_capture);
         return;
     }
 
-    // Simulation still reads the competition out of the legacy `game.league`
-    // slot, so it has to be put there; move it rather than cloning it. A
-    // `League` owns its fixtures, standings, transfer log and tournament state,
-    // and the clone was discarded a few lines later anyway. Nothing reachable
-    // from `simulate_matchday_with_capture` reads `game.competitions` — the
-    // dormant path that does is driven separately from `process_day` — so the
-    // vacated slot is never observed before it is filled back in.
+    // Simulation reads the competition out of the legacy `game.league` slot, so it is moved there
+    // rather than cloned: a `League` owns its fixtures, standings, transfer log and tournament
+    // state. Until it is put back it is in `game.league` alone, and its place in
+    // `game.competitions` holds an empty default. Whatever reads the whole world's fixtures during
+    // a match must therefore read both, as `squad::clubs_with_a_match_soon` and
+    // `MatchdayLookups` do; `game.competitions` alone misses this competition's next round.
     //
     // The move goes away once simulation takes the competition directly, or
     // once the legacy slot does; until then the borrow checker will not let it
     // be a borrow, because simulation needs the rest of `game` mutably too.
     game.league = Some(std::mem::take(&mut game.competitions[competition_index]));
-    simulate_matchday_with_capture(game, today, on_capture);
-    // Unconditional on purpose. While this cloned, an empty slot here meant the restore was
-    // skipped and `game.competitions[index]` still held the original — harmless. Now the
-    // competition is only in `game.league`, so skipping the restore would leave the slot holding
-    // `League::default()` and lose that competition's fixtures, standings, transfer log and
-    // tournament state, silently and permanently. Nothing on this path clears `game.league`, so
-    // this cannot fire; if it ever does, failing loudly beats emptying a competition.
+    simulate_matchday_with_capture(game, today, lookups, on_capture);
+    // Unconditional on purpose. The competition is only in `game.league`, so skipping the restore
+    // would leave its place holding `League::default()` and lose its fixtures, standings, transfer
+    // log and tournament state, silently and permanently. Nothing on this path clears
+    // `game.league`, so this cannot fire; if it ever does, failing loudly beats emptying a
+    // competition.
     let updated_competition = game
         .league
         .take()
         .expect("simulate_matchday must leave the competition in the legacy slot");
     game.competitions[competition_index] = updated_competition;
-    game.sync_legacy_league();
 }
 
 /// A day at the training ground, for every club that is not playing.
@@ -155,24 +168,30 @@ fn simulate_competition_day_with_capture<F>(
 /// recovered — the eighteen clubs with nothing on included.
 fn run_training_ground(game: &mut Game) {
     let weekday_num = game.clock.current_date.weekday().num_days_from_monday();
-    crate::ai_training::apply_ai_training_policies(game, weekday_num);
-    training::process_training(game, weekday_num);
+    train_clubs(game, TrainingScope::WHOLE_WORLD);
     training::check_squad_fitness_warnings(game);
     // Not a session, and deliberately not skipped for the clubs playing today:
     // a league plays whole rounds on one date, so a club whose review day landed
-    // on its matchday would never review at all. It runs after active matches,
-    // so those results are part of the form it reads. Dormant scoreline-only
-    // competitions resolve later in `process_day` and enter the next review.
+    // on its matchday would never review at all. It runs after the day's matches,
+    // so their results are part of the form it reads.
     crate::ai_tactics::apply_ai_tactical_reviews(game, weekday_num);
+}
+
+/// The day's session, or rest, at the clubs of `scope` with no match today: the computer's clubs
+/// choose their settings for it, then every one of them trains.
+fn train_clubs(game: &mut Game, scope: TrainingScope<'_>) {
+    let weekday_num = game.clock.current_date.weekday().num_days_from_monday();
+    let squads = crate::ai_training::plan_training(game, weekday_num, scope);
+    training::process_training_with_squads(game, weekday_num, squads);
 }
 
 /// Everything both endings of a day do, in the order they both did it.
 ///
 /// `process_day` and `finish_live_match_day` were two hand-maintained copies of this sequence,
 /// and the live one had drifted: it never simulated the other competitions due that day, the
-/// dormant tier, the internationals or the World Cup. Because a fixture is only ever due on an
-/// exact date match, everything it skipped was skipped permanently. Sharing the tail means a step
-/// can no longer be in one ending and not the other.
+/// internationals or the World Cup. Because a fixture is only ever due on an exact date match,
+/// everything it skipped was skipped permanently. Sharing the tail means a step can no longer be in
+/// one ending and not the other.
 fn process_day_common(game: &mut Game, today: &str) {
     // AI clubs decide on their running-down contracts first, so a renewal made
     // on the day a contract ends lands before the expiry that would release him.
@@ -182,6 +201,8 @@ fn process_day_common(game: &mut Game, today: &str) {
 
     // Weekly financial processing (wages, matchday income, warnings)
     crate::finances::process_weekly_finances(game);
+    // After the day's matches, so a Monday's results are in before the week fades.
+    crate::morale::settle_morale_weekly(game, TrainingScope::WHOLE_WORLD);
 
     // The board's forecasts and the mandates set from them, then the user's objectives, which
     // read the mandate. No dice.
@@ -196,7 +217,7 @@ fn process_day_common(game: &mut Game, today: &str) {
 
     // Player conversations, random events, and scouting
     player_events::check_player_events(game);
-    progress_injury_recovery(game);
+    progress_injury_recovery(game, TrainingScope::WHOLE_WORLD);
     random_events::check_random_events(game);
     // After the day's recovery, so an injury picked up today keeps all of its days.
     training::roll_training_injuries(game);
@@ -224,23 +245,11 @@ fn process_day_common(game: &mut Game, today: &str) {
 
 /// Marks the start of a day, before any match of it is played: notes which knockout fixtures the
 /// player has been shown, so a round drawn later in the day, by the player's own result or any
-/// other, is known to be new, and settles the loans due today. Safe to call again the same day.
-/// Every way of playing a day calls this before it picks a squad. A loan settled here can put the
-/// user's own league back in `game.league`, so a caller that needs another competition there puts
-/// it in afterwards.
+/// other, is known to be new. Safe to call again the same day. Every way of playing a day that
+/// applies results before it finishes the day calls this first.
 pub fn begin_day(game: &mut Game) {
-    let opens_the_day = calendar_sweep::begin_day(game);
+    calendar_sweep::begin_day(game);
     set_the_boards_expectations_before_the_days_matches(game);
-    if opens_the_day {
-        settle_the_loans_due_today(game);
-    }
-}
-
-/// Before the day's matches, so a loan that ends today has ended for every squad picked today, and
-/// once a day, so a report never counts the football played since the morning.
-fn settle_the_loans_due_today(game: &mut Game) {
-    transfers::process_loan_development_reports(game);
-    transfers::process_loan_returns(game);
 }
 
 /// The board's forecasts and mandates for an edition that opens today, set before its first match:
@@ -254,8 +263,8 @@ fn set_the_boards_expectations_before_the_days_matches(game: &mut Game) {
 
 /// The football that happens today outside the fixture the player was watching.
 ///
-/// Every competition still holding a scheduled fixture for `today`, then the dormant tier, then
-/// national-team football. Safe to call after the player's own match has been applied: a fixture
+/// Every competition still holding a scheduled fixture for `today`, followed by the player or not,
+/// then national-team football. Safe to call after the player's own match has been applied: a fixture
 /// already `Completed` is no longer due, so nothing is played twice.
 fn simulate_the_rest_of_the_world<F>(game: &mut Game, today: &str, on_capture: &mut F)
 where
@@ -263,28 +272,18 @@ where
 {
     let shown_fixtures = calendar_sweep::take_shown_at_day_start(game, today);
     if let Ok(day) = chrono::NaiveDate::parse_from_str(today, "%Y-%m-%d") {
-        crate::national_team::settle_tournaments(game, day);
-        crate::national_team::settle_for_replay(game, day);
+        crate::national_team::settle_tournaments(game, day.into());
+        crate::national_team::settle_for_replay(game, day.into());
     }
     calendar_sweep::prepare_calendar(game, today, &shown_fixtures);
-    let due = competition_indices_due_today(game, today);
-    if !due.is_empty() {
-        info!("[turn] {}: matchday in {} competition(s)", today, due.len());
-    }
-    for competition_index in due {
-        simulate_competition_day_with_capture(game, competition_index, today, on_capture);
-    }
-
-    // Tiered simulation: competitions outside the active scope are resolved by
-    // scoreline only, keeping the dormant world moving without the full engine.
-    dormant::play_dormant_tier(game, today);
+    play_club_matches_due(game, today, on_capture);
 
     // National-team football: window friendlies and every national tournament.
     // Both self-filter by date, so they are no-ops on other days.
     crate::national_team::process_national_team_fixtures_due(game, today);
     crate::national_tournament::process_fixtures_due(game, today);
     if let Some(tomorrow) = game.clock.current_date.date_naive().succ_opt() {
-        crate::national_team::settle_friendlies(game, tomorrow);
+        crate::national_team::settle_friendlies(game, tomorrow.into());
     }
 
     // A cup whose last tie was played today starts its next edition, so the sweep below settles
@@ -306,7 +305,9 @@ where
     F: FnMut(StatsState),
 {
     let today = game.clock.current_date.format("%Y-%m-%d").to_string();
-    begin_day(game);
+    set_the_boards_expectations_before_the_days_matches(game);
+    transfers::process_loan_development_reports(game);
+    transfers::process_loan_returns(game);
 
     simulate_the_rest_of_the_world(game, &today, on_capture);
 
@@ -337,11 +338,8 @@ where
 {
     let today = game.clock.current_date.format("%Y-%m-%d").to_string();
     info!("[turn] finish_live_match_day: {}", today);
-    // Begun at kick-off by every route that plays a match first; a day finished without one still
-    // owes its loans.
-    if calendar_sweep::begin_day(game) {
-        settle_the_loans_due_today(game);
-    }
+    transfers::process_loan_development_reports(game);
+    transfers::process_loan_returns(game);
     generate_matchday_news(game, &today);
 
     // The rest of the world had a day too. The player's own fixture is already settled, so it is
@@ -389,7 +387,7 @@ mod tests {
         let mut game = game_with_user_at_user(teams, players);
         let ids: Vec<String> = clubs.iter().map(|id| (*id).to_string()).collect();
         let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
-        let league = crate::schedule::generate_league("Test League", 2026, &ids, start);
+        let league = crate::schedule::generate_league("Test League", 2026, &ids, start.into());
         let opening_day = league
             .fixtures
             .iter()
@@ -504,7 +502,7 @@ mod tests {
             "Test League",
             2026,
             &ids,
-            start,
+            start.into(),
         ));
 
         super::process_day(&mut game);
@@ -519,58 +517,52 @@ mod tests {
         assert_eq!(forecast_clubs, clubs);
     }
 
-    /// Given a career that follows only the first division, and the second division's forecasts
-    ///       scored with the scoreline model
-    /// When the user takes a job at a second-division club mid-season and a day passes
-    /// Then that club's forecast is scored with the match engine model
+    /// Given a save from when leagues the player did not follow were settled by scoreline: his
+    ///       forecasts for one are scored for that, and its mandates are set
+    /// When two days pass
+    /// Then the first scores them for the match engine, the second leaves them, and no mandate moves
     #[test]
-    fn a_job_in_a_dormant_league_has_its_forecasts_scored_by_the_engine_the_next_day() {
+    fn an_old_saves_scoreline_forecasts_change_once_and_its_mandates_do_not() {
         use crate::test_support::{club_in_442, game_with_user_at_user, natural_eleven};
         use domain::board::Settlement;
-        let first = [("a", 65), ("b", 65)];
-        let second = [("c", 70), ("d", 60)];
+        let clubs = [("c", 70), ("d", 60)];
         let teams = std::iter::once("user")
-            .chain(first.iter().chain(&second).map(|(id, _)| *id))
+            .chain(clubs.iter().map(|(id, _)| *id))
             .map(club_in_442)
             .collect();
-        let players = first
+        let players = clubs
             .iter()
-            .chain(&second)
             .flat_map(|(id, rating)| natural_eleven(&format!("{id}-p"), id, *rating))
             .collect();
         let mut game = game_with_user_at_user(teams, players);
         let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
-        for (name, clubs) in [("First Division", &first), ("Second Division", &second)] {
-            let ids: Vec<String> = clubs.iter().map(|(id, _)| (*id).to_string()).collect();
-            game.competitions
-                .push(crate::schedule::generate_league(name, 2026, &ids, start));
+        let ids: Vec<String> = clubs.iter().map(|(id, _)| (*id).to_string()).collect();
+        game.competitions.push(crate::schedule::generate_league(
+            "Second Division",
+            2026,
+            &ids,
+            start.into(),
+        ));
+        game.active_competition_ids = vec!["first-division".to_string()];
+        super::process_day(&mut game);
+        let by_engine = game.board.forecasts.clone();
+        let mandates = game.board.mandates.clone();
+        assert!(!by_engine.is_empty() && !mandates.is_empty());
+        for forecast in &mut game.board.forecasts {
+            forecast.settlement = Some(Settlement::Scoreline);
+            forecast.ovr_points = 1.0;
         }
-        game.active_competition_ids = vec![game.competitions[0].id.clone()];
-        super::process_day(&mut game);
-        let forecast_of_c = |game: &Game| {
-            game.board
-                .forecasts
-                .iter()
-                .find(|forecast| forecast.club_id == "c")
-                .cloned()
-                .expect("c's forecast")
-        };
-        let dormant = forecast_of_c(&game);
-        assert_eq!(dormant.settlement, Some(Settlement::Scoreline));
 
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
-        crate::job_offers::switch_manager_team(&mut game, "c", &today).unwrap();
+        super::process_day(&mut game);
+        let after_one_day = game.board.forecasts.clone();
         super::process_day(&mut game);
 
-        let followed = forecast_of_c(&game);
-        assert_eq!(followed.settlement, Some(Settlement::MatchEngine));
-        // The stronger side gains with the engine's steeper slope.
-        assert!(
-            followed.ovr_points > dormant.ovr_points + 0.5,
-            "{} against {}",
-            followed.ovr_points,
-            dormant.ovr_points
-        );
+        for (rescored, original) in after_one_day.iter().zip(&by_engine) {
+            assert_eq!(rescored.settlement, Some(Settlement::MatchEngine));
+            assert!((rescored.ovr_points - original.ovr_points).abs() < 1e-9);
+        }
+        assert_eq!(game.board.forecasts, after_one_day);
+        assert_eq!(game.board.mandates, mandates);
     }
 
     /// Given a club a player short of a side on the day its league's forecasts are issued
@@ -599,7 +591,7 @@ mod tests {
             "Test League",
             2026,
             &ids,
-            start,
+            start.into(),
         ));
 
         super::process_day(&mut game);
@@ -616,6 +608,46 @@ mod tests {
             .collect();
         forecast_clubs.sort_unstable();
         assert_eq!(forecast_clubs, clubs);
+    }
+
+    /// Given an injured player at each of two clubs and one without a club
+    /// When a day's recovery is for the first club alone, and then for the whole world
+    /// Then only the first club's player gains the first day, and all three gain the second
+    #[test]
+    fn a_day_of_recovery_is_for_the_clubs_in_scope() {
+        use crate::test_support::{club_in_442, game_with_user_at_user, rated_player};
+        use crate::training::TrainingScope;
+        let mut players: Vec<Player> = ["a", "b", "nobody"]
+            .iter()
+            .map(|club| rated_player(club, club, Position::Midfielder, 65))
+            .collect();
+        players[2].team_id = None;
+        for player in &mut players {
+            player.injury = Some(domain::player::Injury {
+                name: "common.injuries.calfStrain".into(),
+                days_remaining: 10,
+            });
+        }
+        let mut game = game_with_user_at_user(vec![club_in_442("a"), club_in_442("b")], players);
+        let days_left = |game: &Game| -> Vec<Option<u32>> {
+            game.players
+                .iter()
+                .map(|player| player.injury.as_ref().map(|injury| injury.days_remaining))
+                .collect()
+        };
+        let first_club = std::collections::HashSet::from(["a".to_string()]);
+
+        super::progress_injury_recovery(
+            &mut game,
+            TrainingScope {
+                clubs: Some(&first_club),
+                raises_attributes: false,
+            },
+        );
+        assert_eq!(days_left(&game), [Some(9), Some(10), Some(10)]);
+
+        super::progress_injury_recovery(&mut game, TrainingScope::WHOLE_WORLD);
+        assert_eq!(days_left(&game), [Some(8), Some(9), Some(9)]);
     }
 
     fn make_team() -> Team {
@@ -718,9 +750,73 @@ mod tests {
         assert_eq!(game.teams[0].finance, initial_finance - 1_200 + standing);
     }
 
+    /// Given a cup tie today, a club with a bye to the round after it, and that round due in four
+    ///       days
+    /// When the tie is played, before the day's other competitions
+    /// Then the day's lookups know the club plays again soon, so its league match later today
+    ///      picks its side for that
+    #[test]
+    fn a_cup_round_drawn_today_counts_for_the_days_later_competitions() {
+        use crate::test_support::{club_in_442, game_with_user_at_user, natural_eleven};
+        use domain::league::{
+            CompetitionFormat, Fixture, FixtureCompetition, KnockoutRoundState, League,
+        };
+        let clubs = ["a", "b", "c"];
+        let teams = std::iter::once("user")
+            .chain(clubs)
+            .map(club_in_442)
+            .collect();
+        let players = clubs
+            .iter()
+            .flat_map(|id| natural_eleven(&format!("{id}-p"), id, 65))
+            .collect();
+        let mut game = game_with_user_at_user(teams, players);
+        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let mut cup = League::new(
+            "cup".to_string(),
+            "Cup".to_string(),
+            2026,
+            &clubs.map(String::from),
+        );
+        cup.rules.format = CompetitionFormat::Knockout;
+        cup.rules.knockout_round_gap_days = 4;
+        cup.fixtures = vec![Fixture {
+            id: "tie".to_string(),
+            competition_id: "cup".to_string(),
+            date: today.clone(),
+            home_team_id: "a".to_string(),
+            away_team_id: "b".to_string(),
+            competition: FixtureCompetition::Cup,
+            ..Fixture::default()
+        }];
+        cup.knockout_rounds = vec![KnockoutRoundState {
+            id: "cup-round-1".to_string(),
+            fixture_ids: vec!["tie".to_string()],
+            bye_team_ids: vec!["c".to_string()],
+            ..KnockoutRoundState::default()
+        }];
+        game.competitions.push(cup);
+        let mut lookups = super::matchday_lookups::MatchdayLookups::of(&game);
+        assert!(
+            !lookups.is_congested("c"),
+            "the next round is not drawn yet"
+        );
+
+        super::simulate_competition_day_with_capture(
+            &mut game,
+            0,
+            &today,
+            &mut lookups,
+            &mut |_| {},
+        );
+
+        assert_eq!(game.competitions[0].fixtures.len(), 2, "the next round");
+        assert!(lookups.is_congested("c"));
+    }
+
     /// Given a fixture that cannot be played live and no competition in the
     /// legacy slot to settle it in, when the match is simulated, then the day
-    /// goes on: the fallback that exists so a day always finishes does not
+    /// goes on: the forfeit that exists so a day always finishes does not
     /// itself panic.
     #[test]
     fn a_fixture_with_no_competition_to_settle_it_in_does_not_stop_the_day() {
@@ -745,12 +841,16 @@ mod tests {
 // Matchday simulation using the engine crate
 // ---------------------------------------------------------------------------
 
-fn simulate_matchday_with_capture<F>(game: &mut Game, today: &str, on_capture: &mut F)
-where
+fn simulate_matchday_with_capture<F>(
+    game: &mut Game,
+    today: &str,
+    lookups: &mut matchday_lookups::MatchdayLookups,
+    on_capture: &mut F,
+) where
     F: FnMut(StatsState),
 {
     info!("[turn] simulate_matchday: {}", today);
-    simulate_other_matches_with_capture(game, today, None, on_capture);
+    play_scheduled_matches(game, today, None, lookups, on_capture);
     generate_matchday_news(game, today);
 }
 
@@ -764,6 +864,20 @@ pub fn simulate_other_matches_with_capture<F>(
     game: &mut Game,
     today: &str,
     skip_fixture: Option<usize>,
+    on_capture: &mut F,
+) where
+    F: FnMut(StatsState),
+{
+    let mut lookups = matchday_lookups::MatchdayLookups::of(game);
+    play_scheduled_matches(game, today, skip_fixture, &mut lookups, on_capture);
+}
+
+/// The matches scheduled `today` in the competition in the legacy slot, but for `skip_fixture`.
+fn play_scheduled_matches<F>(
+    game: &mut Game,
+    today: &str,
+    skip_fixture: Option<usize>,
+    lookups: &mut matchday_lookups::MatchdayLookups,
     on_capture: &mut F,
 ) where
     F: FnMut(StatsState),
@@ -782,11 +896,8 @@ pub fn simulate_other_matches_with_capture<F>(
             .collect()
     });
 
-    // What a match asks of the whole world is asked once for the competition-day; the lookups are
-    // told when a match changed what they hold.
-    let mut lookups = matchday_lookups::MatchdayLookups::of(game);
     for idx in fixture_indices {
-        simulate_single_match_with_capture(game, idx, Some(&mut lookups), on_capture);
+        simulate_single_match_with_capture(game, idx, Some(&mut *lookups), on_capture);
         lookups.after_match_applied(game);
     }
 }
@@ -799,9 +910,9 @@ fn simulate_single_match_with_capture<F>(
 ) where
     F: FnMut(StatsState),
 {
-    // One match path. Every fixture in an active competition is played by the
-    // engine the player watches: eleven starters, a real bench, and a manager on
-    // both touchlines reading the game at the same checkpoints. It used to be
+    // One match path. Every club fixture is played by the engine the player
+    // watches: eleven starters, a real bench, and a manager on both touchlines
+    // reading the game at the same checkpoints. It used to be
     // `engine::simulate_with_rng`, a one-shot with no command loop — so no substitution
     // and no tactical change was possible in any match but the player's own.
     // Extra time, and the engine's own shootout, follow the one knockout
@@ -816,45 +927,9 @@ fn simulate_single_match_with_capture<F>(
             lookups.as_deref(),
             on_capture,
         ),
-        // A side nobody could field, after the kick-off gate found no academy
-        // player and no free agent: the world has run out of players, which
-        // ordinary squad management exists to prevent. The day still finishes —
-        // the fixture is settled by scoreline, as the dormant tier settles every
-        // fixture, rather than left scheduled in the past. No board judges it:
-        // a side the kick-off could not field has fewer than eleven, so no
-        // Club OVR to set an expectation from (#1509).
         Err(error) => {
-            log::error!(
-                "[turn] fixture {idx} could not be played live ({error}); settled by scoreline"
-            );
-            // The day's sweep puts the competition in the legacy slot before it
-            // gets here. Were it ever missing there would be no fixture to
-            // settle either, so the day goes on without it rather than
-            // panicking on the one path that exists so a day always finishes.
-            let sides = game
-                .league
-                .as_ref()
-                .and_then(|league| league.fixtures.get(idx))
-                .map(|fixture| (fixture.home_team_id.clone(), fixture.away_team_id.clone()))
-                .unwrap_or_default();
-            let clubs = format!("{}/{}", sides.0, sides.1);
-            let mut fallback_rng = game.rng_today(&format!("match/{clubs}"));
-            let strengths =
-                crate::catchup::club_strengths(game, [sides.0.as_str(), sides.1.as_str()]);
-            let Some(league) = game.league.as_mut() else {
-                log::error!(
-                    "[turn] fixture {idx} has no competition in the legacy slot to settle it in"
-                );
-                return;
-            };
-            // No expectation, so no board moves: see above.
-            let _ = crate::catchup::resolve_fixture_with_strengths(
-                league,
-                idx,
-                |team_id| crate::catchup::strength_in(&strengths, team_id),
-                None,
-                &mut fallback_rng,
-            );
+            log::error!("[turn] fixture {idx} could not be played ({error})");
+            settle_by_forfeit(game, idx);
         }
     }
 }

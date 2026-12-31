@@ -29,7 +29,7 @@ const handed = vi.hoisted(() => ({
   data: [] as Datum[],
   onClick: undefined as ((item: { payload?: Datum }) => void) | undefined,
   minPointSize: undefined as number | undefined,
-  cells: [] as { fill?: string }[],
+  cells: [] as { fill?: string; className?: string; "aria-current"?: boolean }[],
   tick: undefined as ((props: TickProps) => ReactElement) | undefined,
   allowDecimals: undefined as boolean | undefined,
 }));
@@ -52,7 +52,7 @@ vi.mock("recharts", () => {
       handed.minPointSize = props.minPointSize;
       return <div>{props.children}</div>;
     },
-    Cell: (props: { fill?: string }) => {
+    Cell: (props: (typeof handed.cells)[number]) => {
       handed.cells.push(props);
       return null;
     },
@@ -547,4 +547,16 @@ describe("PlayerProfileCareerChart", () => {
 
     expect(container.firstElementChild?.className).toContain("@container");
   });
+});
+
+/** Given two spells in one season, when stepping back to the loan, then only that bar is solid. */
+it("distinguishes two clubs in the same season in contrast themes", () => {
+  renderChart();
+  const previous = screen.getByRole("button", { name: "playerProfile.careerChartPrevious" });
+  fireEvent.click(previous);
+  fireEvent.click(previous);
+  expect(handed.cells.map((cell) => cell["aria-current"])).toEqual([false, true, false, false]);
+  expect(handed.cells[1].className).toContain("forced-colors:fill-[Highlight]");
+  expect(handed.cells[0].className).toContain("forced-colors:fill-[Canvas]");
+  expect(handed.cells[0].className).toContain("forced-colors:stroke-[CanvasText]");
 });

@@ -1,4 +1,4 @@
-use chrono::{TimeZone, Utc};
+use domain::date::Day;
 use domain::{manager::Manager, stats::StatsState};
 use ofm_core::{
     career::{CareerScope, begin_career},
@@ -18,7 +18,7 @@ fn career() -> (Game, StatsState) {
         &WorldGenConfig::compact(),
         &DefinitionSources::embedded_only(),
     );
-    let start = Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap();
+    let start = Day::from_ymd(2026, 7, 1).unwrap().midnight();
     let club = ofm_core::world::strongest_club(&world.teams, "ENG")
         .or_else(|| world.teams.first().map(|team| team.id.as_str()))
         .expect("the world has a club")
@@ -32,7 +32,7 @@ fn career() -> (Game, StatsState) {
     );
     manager.hire(club.clone());
     let mut game = Game::new(
-        GameClock::new(start),
+        GameClock::new(start.into()),
         manager,
         world.teams,
         world.players,
@@ -40,7 +40,7 @@ fn career() -> (Game, StatsState) {
         vec![],
     );
     game.seed = SEED;
-    game.available_staff_market_last_activity_date = Some(start.format("%Y-%m-%d").to_string());
+    game.available_staff_market_last_activity_date = Some(start.day().to_iso());
     repair_opening_youth_academies(&mut game);
     let stats = begin_career(
         &mut game,
@@ -54,22 +54,22 @@ fn career() -> (Game, StatsState) {
 
 fn assert_calendar_is_legal(game: &Game) {
     use std::collections::BTreeMap;
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
     let blackout = ofm_core::national_team::international_blackout_around(game, today);
     let plan = ofm_core::calendar_reconcile::plan(
         &game.competitions,
         &blackout,
-        today.pred_opt().unwrap(),
+        today.previous_day().unwrap(),
     )
     .expect("the live calendar can be planned");
     assert!(plan.moves.is_empty());
     assert!(plan.dropped_friendlies.is_empty());
-    let mut dates = BTreeMap::<&str, Vec<chrono::NaiveDate>>::new();
+    let mut dates = BTreeMap::<&str, Vec<Day>>::new();
     for fixture in game.competitions.iter().flat_map(|c| &c.fixtures) {
         if fixture.competition == domain::league::FixtureCompetition::InternationalNation {
             continue;
         }
-        let date = chrono::NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d").unwrap();
+        let date = Day::parse_lenient(&fixture.date).unwrap();
         if date < today {
             continue;
         }
@@ -82,7 +82,7 @@ fn assert_calendar_is_legal(game: &Game) {
         assert!(
             club_dates
                 .windows(2)
-                .all(|pair| (pair[1] - pair[0]).num_days() >= 3),
+                .all(|pair| pair[1].days_since(pair[0]) >= 3),
             "{club} is double booked"
         );
     }

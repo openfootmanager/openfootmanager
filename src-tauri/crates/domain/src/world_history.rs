@@ -119,7 +119,8 @@ pub struct HistoricalManagerAwardWinner {
     pub team_id: String,
     pub team_name: String,
     pub value: f64,
-    pub win_rate: f64,
+    #[serde(default)]
+    pub win_rate: Option<f64>,
 }
 
 impl WorldHistoryArchive {
@@ -333,6 +334,15 @@ impl WorldRivalry {
 #[cfg(test)]
 mod tests {
     use super::{HistoricalPlayerAwardWinner, HistoricalSeasonAwardsRecord, WorldHistoryArchive};
+
+    /// Given an older award without a rate, when loaded, then it stays unknown.
+    #[test]
+    fn a_missing_historical_rate_stays_unknown() {
+        let winner: super::HistoricalManagerAwardWinner = serde_json::from_value(serde_json::json!({
+            "manager_id":"m", "manager_name":"Alex", "team_id":"a", "team_name":"Alpha", "value":12
+        })).unwrap();
+        assert_eq!(winner.win_rate, None);
+    }
 
     #[test]
     fn world_history_archive_deserializes_missing_fields_to_empty_vectors() {

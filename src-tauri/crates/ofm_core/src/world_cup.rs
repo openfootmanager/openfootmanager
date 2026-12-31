@@ -17,10 +17,10 @@ use playoffs::{
 
 use std::collections::{BTreeMap, HashMap};
 
-use chrono::{DateTime, Datelike, Utc};
+use domain::date::{Day, Moment};
 use domain::league::{
     CompetitionFormat, CompetitionScope, CompetitionType, FixtureCompetition, FixtureStatus,
-    GroupState, League, StandingEntry,
+    GroupState, League, StandingEntry, sort_standings,
 };
 use domain::national_team::NationalTeam;
 use domain::news::{NewsArticle, NewsCategory};
@@ -92,14 +92,14 @@ pub(crate) fn is_world_cup_finals(cup: &League) -> bool {
 
 /// The finals' planned last day, including knockout rounds not yet drawn. Actual round dates
 /// take precedence as they appear, so postponements update the reservation.
-pub(crate) fn finals_period(cup: &League) -> Option<(chrono::NaiveDate, chrono::NaiveDate)> {
+pub(crate) fn finals_period(cup: &League) -> Option<(Day, Day)> {
     if !is_world_cup_finals(cup) {
         return None;
     }
     let dates: Vec<_> = cup
         .fixtures
         .iter()
-        .filter_map(|f| chrono::NaiveDate::parse_from_str(&f.date, "%Y-%m-%d").ok())
+        .filter_map(|f| Day::parse_lenient(&f.date))
         .collect();
     let first = *dates.iter().min()?;
     let mut last = *dates.iter().max()?;
@@ -114,7 +114,7 @@ pub(crate) fn finals_period(cup: &League) -> Option<(chrono::NaiveDate, chrono::
             break;
         }
         let offset = i64::from(cup.rules.knockout_round_gap_days) + i64::try_from(days - 1).ok()?;
-        last = last.checked_add_signed(chrono::Duration::days(offset))?;
+        last = last.checked_add_days(offset)?;
         entrants = byes + ties;
     }
     Some((first, last))
@@ -491,9 +491,7 @@ fn draw_world_cup_groups(
 /// Top up thin national pools with generated free agents and (re)build the
 /// national-team squads for every nation in the field.
 fn prepare_national_squads(game: &mut Game, field: &[String]) {
-    use chrono::Datelike;
-
-    let current_year = game.clock.current_date.year() as u32;
+    let current_year = game.clock.today().year() as u32;
     let pools = national_pools(game);
     let mut rng = game.rng_today("national-pool");
     for code in field {
@@ -553,8 +551,8 @@ fn prepare_national_squads(game: &mut Game, field: &[String]) {
 /// Schedule a World Cup for the summer beginning at `kickoff` when the year is
 /// a World Cup year and none is already running. Returns whether one was
 /// scheduled.
-pub fn schedule_world_cup_if_due(game: &mut Game, kickoff: DateTime<Utc>) -> bool {
-    if !is_world_cup_summer(kickoff.year()) {
+pub fn schedule_world_cup_if_due(game: &mut Game, kickoff: Moment) -> bool {
+    if !is_world_cup_summer(kickoff.day().year()) {
         return false;
     }
     if game.competitions.iter().any(is_world_cup_competition) {
@@ -566,7 +564,7 @@ pub fn schedule_world_cup_if_due(game: &mut Game, kickoff: DateTime<Utc>) -> boo
 
 /// Schedule a World Cup with an explicit format (48 by default; 32 and 16
 /// reproduce the older tournaments). The field is chosen by ranking.
-pub fn schedule_world_cup(game: &mut Game, kickoff: DateTime<Utc>, format: &WorldCupFormat) {
+pub fn schedule_world_cup(game: &mut Game, kickoff: Moment, format: &WorldCupFormat) {
     schedule_world_cup_with_field(game, kickoff, format, None);
 }
 
@@ -575,7 +573,7 @@ pub fn schedule_world_cup(game: &mut Game, kickoff: DateTime<Utc>, format: &Worl
 /// ranking the strongest nations.
 pub fn schedule_world_cup_with_field(
     game: &mut Game,
-    kickoff: DateTime<Utc>,
+    kickoff: Moment,
     format: &WorldCupFormat,
     predetermined_field: Option<Vec<String>>,
 ) {
@@ -585,12 +583,12 @@ pub fn schedule_world_cup_with_field(
 
 pub(crate) fn schedule_world_cup_with_history(
     game: &mut Game,
-    kickoff: DateTime<Utc>,
+    kickoff: Moment,
     format: &WorldCupFormat,
     predetermined_field: Option<Vec<String>>,
     published: &std::collections::BTreeSet<(String, String)>,
 ) {
-    let year = kickoff.year();
+    let year = kickoff.day().year();
     let host_code = host_for_year(game, year);
     let mut field = predetermined_field.unwrap_or_else(|| select_field(game, format));
     if field.len() < 4 {
@@ -653,7 +651,7 @@ pub(crate) fn schedule_world_cup_with_history(
     cup.name_key = Some("tournaments.competitions.worldCup".to_string());
     publication::publish_with_history(game, cup, published);
 
-    publication::announce_finals(game, year, field.len(), kickoff);
+    publication::announce_finals(game, year, field.len(), kickoff.day());
 }
 
 // ---------------------------------------------------------------------------
@@ -688,13 +686,13 @@ pub fn is_world_cup_playoff(competition: &League) -> bool {
 }
 
 /// A season "leads into" a World Cup when the following summer is a cup summer.
-pub fn season_leads_into_world_cup(season_start: DateTime<Utc>) -> bool {
+pub fn season_leads_into_world_cup(season_start: Day) -> bool {
     is_world_cup_summer(season_start.year() + 1)
 }
 
 /// A season "starts" World Cup qualifying when the cup is two summers away:
 /// the full campaign spans this season and the next, home and away.
-pub fn season_starts_world_cup_qualifying(season_start: DateTime<Utc>) -> bool {
+pub fn season_starts_world_cup_qualifying(season_start: Day) -> bool {
     is_world_cup_summer(season_start.year() + 2)
 }
 
@@ -915,8 +913,7 @@ fn date_fixtures_into_slots(
     let mut seen: BTreeMap<usize, i64> = BTreeMap::new();
     for (slot, fixture) in entries.iter_mut() {
         let window = (*slot / per_window).min(window_dates.len() - 1);
-        let Some(base) = chrono::NaiveDate::parse_from_str(&window_dates[window], "%Y-%m-%d").ok()
-        else {
+        let Some(base) = Day::parse_lenient(&window_dates[window]) else {
             continue;
         };
         let sub = (*slot % per_window) as i64;
@@ -925,9 +922,7 @@ fn date_fixtures_into_slots(
         let index = seen.entry(*slot).or_default();
         let offset = sub * block + (*index / per_day).min(block - 1);
         *index += 1;
-        fixture.date = (base + chrono::Duration::days(offset))
-            .format("%Y-%m-%d")
-            .to_string();
+        fixture.date = base.add_days(offset).to_iso();
     }
 }
 
@@ -936,16 +931,8 @@ fn date_fixtures_into_slots(
 /// ahead can date its second half exactly (and the intermediate rollover
 /// re-anchors it anyway).
 fn season_window_dates(start_year: i32) -> Vec<String> {
-    let start =
-        crate::schedule::date_str_to_utc(&format!("{start_year}-08-01")).unwrap_or_else(Utc::now);
-    crate::national_team::international_window_dates(start)
-}
-
-fn standing_order(a: &StandingEntry, b: &StandingEntry) -> std::cmp::Ordering {
-    b.points
-        .cmp(&a.points)
-        .then(b.goal_difference().cmp(&a.goal_difference()))
-        .then(b.goals_for.cmp(&a.goals_for))
+    let start = crate::schedule::fixture_start_or_now(&format!("{start_year}-08-01"));
+    crate::national_team::international_window_dates(start.day())
 }
 
 /// Schedule World Cup qualifying for `wc_year` across the season's
@@ -991,7 +978,7 @@ pub(crate) fn schedule_world_cup_qualifying_with_history(
     let mut competition = publication::qualifying_competition(wc_year);
     let competition_id = competition.id.clone();
 
-    let base_date = crate::schedule::date_str_to_utc(&window_dates[0]).unwrap_or_else(Utc::now);
+    let base_date = crate::schedule::fixture_start_or_now(&window_dates[0]);
 
     let mut participant_ids: Vec<String> = Vec::new();
     let mut dated_fixtures: Vec<(usize, domain::league::Fixture)> = Vec::new();
@@ -1025,7 +1012,7 @@ pub(crate) fn schedule_world_cup_qualifying_with_history(
             let fixtures = crate::schedule::build_round_robin_fixtures_with(
                 &competition_id,
                 &team_ids,
-                base_date,
+                base_date.day(),
                 FixtureCompetition::InternationalNation,
                 legs,
                 3,
@@ -1181,23 +1168,21 @@ const PLAYOFF_ENTRANTS_BY_CONFED: &[(&str, usize)] = &[
     ("concacaf", 2),
 ];
 
-/// Nation codes finishing across a confederation's groups, best first: every
-/// group winner (ordered among themselves by `standing_order`), then every
-/// runner-up, and so on down the tables.
-fn rank_confederation_finishers(groups: &[Vec<StandingEntry>]) -> Vec<String> {
+/// Group place takes priority over points, so even the strongest runner-up
+/// comes after every group winner.
+fn rank_confederation_finishers(groups: Vec<Vec<StandingEntry>>) -> Vec<String> {
     let max_rank = groups.iter().map(|group| group.len()).max().unwrap_or(0);
-    let mut finishers = Vec::new();
-    for rank in 0..max_rank {
-        let mut at_rank: Vec<&StandingEntry> =
-            groups.iter().filter_map(|group| group.get(rank)).collect();
-        at_rank.sort_by(|a, b| standing_order(a, b));
-        finishers.extend(
-            at_rank
-                .into_iter()
-                .map(|e| nation_code_of_national_team(&e.team_id)),
-        );
+    let mut by_rank = vec![Vec::new(); max_rank];
+    for group in groups {
+        for (at_rank, entry) in by_rank.iter_mut().zip(group) {
+            at_rank.push(entry);
+        }
     }
-    finishers
+    by_rank
+        .into_iter()
+        .flat_map(sort_standings)
+        .map(|entry| nation_code_of_national_team(&entry.team_id))
+        .collect()
 }
 
 /// Fast-forward every World Cup qualifying and playoff fixture still scheduled
@@ -1280,7 +1265,7 @@ struct QualifyingOutcome {
 
 fn split_qualifying_outcome(
     game: &Game,
-    groups_by_confed: &GroupsByConfederation,
+    groups_by_confed: GroupsByConfederation,
     entrants_by_confed: &BTreeMap<String, usize>,
     host_code: Option<&str>,
 ) -> QualifyingOutcome {
@@ -1294,10 +1279,10 @@ fn split_qualifying_outcome(
     let mut playoff_entrants: Vec<String> = Vec::new();
     let mut reserves: Vec<String> = Vec::new();
     for (confederation, groups) in groups_by_confed {
-        let direct_quota = directs.get(confederation).copied().unwrap_or(0);
+        let direct_quota = directs.get(&confederation).copied().unwrap_or(0);
         let playoff_count = PLAYOFF_ENTRANTS_BY_CONFED
             .iter()
-            .find(|(confed, _)| confed == confederation)
+            .find(|(confed, _)| *confed == confederation.as_str())
             .map(|(_, count)| *count)
             .unwrap_or(0);
         let reserve_host = host_confed.as_deref() == Some(confederation.as_str());
@@ -1352,14 +1337,14 @@ pub fn qualified_field_from_game(
     if field_size != FORMAT_48.field {
         let berths = berths_by_region(field_size, &entrants_by_confed);
         let mut field: Vec<String> = Vec::new();
-        for (confederation, groups) in &groups_by_confed {
-            let want = berths.get(confederation).copied().unwrap_or(0);
+        for (confederation, groups) in groups_by_confed {
+            let want = berths.get(&confederation).copied().unwrap_or(0);
             field.extend(rank_confederation_finishers(groups).into_iter().take(want));
         }
         return Some(field);
     }
 
-    let outcome = split_qualifying_outcome(game, &groups_by_confed, &entrants_by_confed, host_code);
+    let outcome = split_qualifying_outcome(game, groups_by_confed, &entrants_by_confed, host_code);
     let mut field = outcome.direct_field;
     let reserves = outcome.reserves;
 
@@ -1432,17 +1417,38 @@ pub(crate) fn advance_special_round(competition: &mut League) -> bool {
 mod tests {
     use super::*;
     use crate::clock::GameClock;
-    use chrono::TimeZone;
     use domain::manager::Manager;
     use rand::SeedableRng;
     use rand::rngs::StdRng;
 
-    fn kickoff(year: i32) -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(year, 6, 10, 0, 0, 0).unwrap()
+    /// Given an unpadded window opening, when a qualifier is placed, then it gets a padded date.
+    #[test]
+    fn qualifiers_accept_unpadded_windows() {
+        let mut entries = [(0, domain::league::Fixture::default())];
+        date_fixtures_into_slots(&mut entries, &["2024-2-29".into()], 1);
+        assert_eq!(entries[0].1.date, "2024-02-29");
+    }
+
+    /// Given an impossible opening, when a qualifier is placed, then it keeps its original date.
+    #[test]
+    fn qualifiers_skip_impossible_windows() {
+        let mut entries = [(
+            0,
+            domain::league::Fixture {
+                date: "2025-03-03".into(),
+                ..Default::default()
+            },
+        )];
+        date_fixtures_into_slots(&mut entries, &["2025-02-29".into()], 1);
+        assert_eq!(entries[0].1.date, "2025-03-03");
+    }
+
+    fn kickoff(year: i32) -> Moment {
+        Day::from_ymd(year, 6, 10).unwrap().midnight()
     }
 
     fn empty_game() -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 6, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 6, 1).unwrap().noon().into());
         let manager = Manager::new(
             "mgr".to_string(),
             "Alex".to_string(),
@@ -1451,6 +1457,14 @@ mod tests {
             "England".to_string(),
         );
         Game::new(clock, manager, vec![], vec![], vec![], vec![])
+    }
+
+    fn first_knockout_start(cup: &League) -> Moment {
+        let last_group = cup.fixtures.iter().map(|f| f.date.as_str()).max().unwrap();
+        Day::parse_lenient(last_group)
+            .unwrap()
+            .midnight()
+            .add_days(i64::from(cup.rules.knockout_round_gap_days))
     }
 
     /// Given a World Cup group stage, when its first knockout round is drawn at the normal gap,
@@ -1468,9 +1482,7 @@ mod tests {
             let before = finals_period(cup).expect("the finals have dates");
             let participants = crate::group_stage::knockout_qualifiers(cup);
             assert!(participants.len() >= 2);
-            let last_group = cup.fixtures.iter().map(|f| f.date.as_str()).max().unwrap();
-            let next = crate::schedule::date_str_to_utc(last_group).unwrap()
-                + chrono::Duration::days(i64::from(cup.rules.knockout_round_gap_days));
+            let next = first_knockout_start(cup);
             crate::schedule::seed_knockout_round(
                 cup,
                 &participants,
@@ -1498,9 +1510,7 @@ mod tests {
             .find(|c| is_world_cup_competition(c))
             .unwrap();
         let entrants = crate::group_stage::knockout_qualifiers(cup);
-        let last_group = cup.fixtures.iter().map(|f| f.date.as_str()).max().unwrap();
-        let first_round = crate::schedule::date_str_to_utc(last_group).unwrap()
-            + chrono::Duration::days(i64::from(cup.rules.knockout_round_gap_days));
+        let first_round = first_knockout_start(cup);
         crate::schedule::seed_knockout_round(
             cup,
             &entrants,
@@ -1525,15 +1535,15 @@ mod tests {
             .unwrap()
             .clone();
         let fixture = cup.fixtures.iter_mut().find(|f| f.id == last_id).unwrap();
-        let old_date = chrono::NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d").unwrap();
-        fixture.date = (old_date + chrono::Duration::days(5)).to_string();
+        let old_date = Day::parse_lenient(&fixture.date).unwrap();
+        fixture.date = old_date.add_days(5).to_iso();
         let revised = finals_period(cup).unwrap();
         assert_eq!(revised.0, initial.0);
-        assert_eq!(revised.1, initial.1 + chrono::Duration::days(5));
+        assert_eq!(revised.1, initial.1.add_days(5));
         let blackout =
-            crate::national_team::international_blackout_around(&game, kickoff(2030).date_naive());
+            crate::national_team::international_blackout_around(&game, kickoff(2030).day());
         for offset in 1..=5 {
-            assert!(blackout.contains(&(initial.1 + chrono::Duration::days(offset))));
+            assert!(blackout.contains(&initial.1.add_days(offset)));
         }
     }
 
@@ -1581,9 +1591,8 @@ mod tests {
     #[test]
     fn newly_scheduled_world_cup_qualifying_has_its_calendar() {
         let mut game = empty_game();
-        let windows = crate::national_team::international_window_dates(
-            Utc.with_ymd_and_hms(2025, 8, 1, 0, 0, 0).unwrap(),
-        );
+        let windows =
+            crate::national_team::international_window_dates(Day::from_ymd(2025, 8, 1).unwrap());
         schedule_world_cup_qualifying(&mut game, 2026, &windows);
         assert_calendars_match_the_backfill(&game);
     }
@@ -1702,11 +1711,9 @@ mod tests {
 
     #[test]
     fn qualifying_feeds_a_world_cup_field() {
-        use chrono::TimeZone;
         let mut game = empty_game();
-        let windows = crate::national_team::international_window_dates(
-            Utc.with_ymd_and_hms(2025, 8, 1, 0, 0, 0).unwrap(),
-        );
+        let windows =
+            crate::national_team::international_window_dates(Day::from_ymd(2025, 8, 1).unwrap());
 
         schedule_world_cup_qualifying(&mut game, 2026, &windows);
 
@@ -1798,6 +1805,46 @@ mod tests {
         );
     }
 
+    fn finisher(code: &str, points: u32, goals_for: u32, goals_against: u32) -> StandingEntry {
+        StandingEntry {
+            points,
+            goals_for,
+            goals_against,
+            ..StandingEntry::new(national_team_id(code))
+        }
+    }
+
+    /// Given group winners and a runner-up with more points than some winners,
+    /// when the confederation ranks them, then group place comes first and each place
+    /// is ordered by points, goal difference and goals scored.
+    #[test]
+    fn qualifying_ranks_each_group_place_by_points_then_goal_difference_then_goals_scored() {
+        let groups = vec![
+            vec![finisher("AT", 6, 4, 1), finisher("BE", 4, 3, 3)],
+            vec![finisher("IT", 6, 6, 3)],
+            vec![finisher("FR", 6, 5, 1)],
+            vec![finisher("ES", 7, 3, 1), finisher("PT", 7, 2, 0)],
+        ];
+
+        assert_eq!(
+            rank_confederation_finishers(groups),
+            ["ES", "FR", "IT", "AT", "PT", "BE"]
+        );
+    }
+
+    /// Given winners level on all three criteria, when qualifying compares them,
+    /// then the confederation keeps their groups' original order.
+    #[test]
+    fn qualifying_keeps_group_order_for_exact_ties() {
+        let groups = vec![
+            vec![finisher("PT", 7, 3, 1)],
+            vec![finisher("AT", 7, 3, 1)],
+            vec![finisher("IT", 7, 3, 1)],
+        ];
+
+        assert_eq!(rank_confederation_finishers(groups), ["PT", "AT", "IT"]);
+    }
+
     #[test]
     fn inter_confederation_playoff_returns_two_distinct_qualifiers() {
         let mut game = empty_game();
@@ -1864,11 +1911,9 @@ mod tests {
 
     #[test]
     fn qualifying_field_uses_real_confederation_quotas_and_a_playoff() {
-        use chrono::TimeZone;
         let mut game = empty_game();
-        let windows = crate::national_team::international_window_dates(
-            Utc.with_ymd_and_hms(2025, 8, 1, 0, 0, 0).unwrap(),
-        );
+        let windows =
+            crate::national_team::international_window_dates(Day::from_ymd(2025, 8, 1).unwrap());
         schedule_world_cup_qualifying(&mut game, 2026, &windows);
 
         let window_block = crate::national_team::international_window_span_dates(&windows);
@@ -1973,12 +2018,16 @@ mod tests {
         );
 
         // The whole tournament should fit a real World Cup window (~5-6 weeks).
-        let dates: Vec<chrono::NaiveDate> = finals
+        let dates: Vec<Day> = finals
             .fixtures
             .iter()
-            .filter_map(|f| chrono::NaiveDate::parse_from_str(&f.date, "%Y-%m-%d").ok())
+            .filter_map(|f| Day::parse_lenient(&f.date))
             .collect();
-        let span_days = (*dates.iter().max().unwrap() - *dates.iter().min().unwrap()).num_days();
+        let span_days = dates
+            .iter()
+            .max()
+            .unwrap()
+            .days_since(*dates.iter().min().unwrap());
         assert!(
             span_days <= 42,
             "finals should fit a real World Cup window, spanned {span_days} days"
@@ -1990,9 +2039,8 @@ mod tests {
         // Every region's groups play the same matchday in a window; without
         // spreading, a full catalog world piles ~28 matches onto one date.
         let mut game = empty_game();
-        let windows = crate::national_team::international_window_dates(
-            Utc.with_ymd_and_hms(2025, 8, 1, 0, 0, 0).unwrap(),
-        );
+        let windows =
+            crate::national_team::international_window_dates(Day::from_ymd(2025, 8, 1).unwrap());
         schedule_world_cup_qualifying(&mut game, 2026, &windows);
         let qualifying = game
             .competitions
@@ -2458,9 +2506,7 @@ mod tests {
 
     /// The day after `date`.
     fn day_after(date: &str) -> String {
-        (chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").unwrap() + chrono::Duration::days(1))
-            .format("%Y-%m-%d")
-            .to_string()
+        Day::parse_lenient(date).unwrap().add_days(1).to_iso()
     }
 
     #[test]
@@ -3001,7 +3047,7 @@ mod tests {
             process_world_cup_fixtures_due(&mut game, &date);
         }
         let day = last_day.expect("one final qualifying date");
-        let date = |s: &str| chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap();
+        let date = |s: &str| Day::parse_lenient(s).unwrap();
         let mut oracle = game.clone();
         process_world_cup_fixtures_due(&mut oracle, &day);
         let playoff = oracle
@@ -3015,7 +3061,7 @@ mod tests {
             .competitions
             .iter()
             .flat_map(|c| &c.fixtures)
-            .filter(|f| (date(&f.date) - date(&day)).num_days().abs() < 3)
+            .filter(|f| date(&f.date).days_since(date(&day)).abs() < 3)
             .flat_map(|f| [&f.home_team_id, &f.away_team_id])
             .cloned()
             .collect();
@@ -3033,7 +3079,7 @@ mod tests {
             others[1].clone(),
             others[2].clone(),
         ];
-        let start = crate::schedule::date_str_to_utc(&day).unwrap();
+        let start = Day::parse_lenient(&day).unwrap().midnight();
         let mut continental = crate::schedule::generate_knockout_cup(
             "Delayed continental cup",
             2026,
@@ -3045,8 +3091,7 @@ mod tests {
         continental.priority = 10_000;
         let final_day = season_window_dates(2025).pop().unwrap();
 
-        continental.rules.knockout_round_gap_days =
-            (date(&final_day) - date(&day)).num_days() as u32;
+        continental.rules.knockout_round_gap_days = date(&final_day).days_since(date(&day)) as u32;
         for fixture in &mut continental.fixtures {
             if fixture.home_team_id == entrant || fixture.away_team_id == entrant {
                 fixture.date = "2023-01-01".into();

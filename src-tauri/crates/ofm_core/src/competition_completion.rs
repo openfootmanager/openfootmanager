@@ -1,13 +1,15 @@
 //! Strict, read-only completion proofs for the upcoming edition archive.
 //! The legacy rollover guard is not a proof that a cup reached its final.
 
-use chrono::NaiveDate;
-use domain::league::{CompetitionFormat, Fixture, FixtureStatus, League, StandingEntry};
+use domain::date::Day;
+use domain::league::{
+    CompetitionFormat, Fixture, FixtureStatus, League, StandingEntry, UnplayedReason,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct CompletionProof {
-    pub completed_on: NaiveDate,
+    pub completed_on: Day,
     pub champion_id: Option<String>,
 }
 
@@ -60,9 +62,7 @@ pub fn verify_completed_edition(
     let mut ids = BTreeSet::new();
     let mut completed_on = None;
     for f in &fixtures {
-        let date = crate::schedule::date_str_to_utc(&f.date)
-            .ok_or(CompletionFailure::InvalidFixtureData)?
-            .date_naive();
+        let date = Day::parse_lenient(&f.date).ok_or(CompletionFailure::InvalidFixtureData)?;
         if f.id.is_empty()
             || !ids.insert(f.id.as_str())
             || f.competition_id != competition.id
@@ -73,7 +73,7 @@ pub fn verify_completed_edition(
         {
             return Err(CompletionFailure::InvalidFixtureData);
         }
-        completed_on = Some(completed_on.map_or(date, |last: NaiveDate| last.max(date)));
+        completed_on = Some(completed_on.map_or(date, |last: Day| last.max(date)));
     }
     let champion_id = if let Some(legs) = legs {
         validate_table(
@@ -104,7 +104,9 @@ pub fn verify_completed_edition(
 }
 
 /// `advancing_team_id` favours home on a level score, so a drawn tie needs a decisive shootout
-/// to name a real winner.
+/// to name a real winner. The one level tie decided without a shootout is the one neither side had
+/// anybody to play: home goes through by rule, and refusing it would keep the cup from ever being
+/// archived and renewed.
 fn decided_knockout_tie(fixture: &Fixture) -> bool {
     fixture.result.as_ref().is_some_and(|result| {
         result.home_goals != result.away_goals
@@ -112,6 +114,7 @@ fn decided_knockout_tie(fixture: &Fixture) -> bool {
                 (result.home_penalties, result.away_penalties),
                 (Some(home), Some(away)) if home != away
             )
+            || result.unplayed == Some(UnplayedReason::NoSideToField)
     })
 }
 
@@ -326,6 +329,24 @@ mod tests {
         }
     }
 
+    /// Given a cup whose final neither side had anybody to play, level with no shootout,
+    /// When completion is verified,
+    /// Then the edition is complete and the home side its champion, so the cup can be renewed.
+    #[test]
+    fn a_final_neither_side_could_play_still_completes_the_cup() {
+        let mut competition = cup(4);
+        let final_tie = competition.fixtures.last_mut().unwrap();
+        final_tie.result = Some(MatchResult {
+            unplayed: Some(UnplayedReason::NoSideToField),
+            ..Default::default()
+        });
+        let home = final_tie.home_team_id.clone();
+
+        let proof = verify_completed_edition(&competition, None).unwrap();
+
+        assert_eq!(proof.champion_id, Some(home));
+    }
+
     /// Given a finished group cup whose bracket was drawn the old way (group winner against group
     ///       winner, runner-up against runner-up), as saves written before the draw changed hold,
     /// When completion is verified,
@@ -385,10 +406,7 @@ mod tests {
             for legs in [1, 2] {
                 let c = table(n, legs);
                 let proof = verify_completed_edition(&c, Some(legs)).unwrap();
-                assert_eq!(
-                    proof.completed_on.to_string(),
-                    c.fixtures.last().unwrap().date
-                );
+                assert_eq!(proof.completed_on.to_iso(), c.fixtures.last().unwrap().date);
                 assert_eq!(proof.champion_id, None);
             }
         }

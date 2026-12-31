@@ -23,7 +23,7 @@
 
 use std::collections::HashSet;
 
-use chrono::{Datelike, NaiveDate};
+use domain::date::Day;
 use domain::message::{
     ActionType, InboxMessage, MessageAction, MessageCategory, MessageContext, MessagePriority,
 };
@@ -140,7 +140,7 @@ fn notice(staff: &Staff, club_id: &str, leaves_in: i32, date: &str) -> InboxMess
 
 /// Retires the staff whose year this is, and tells the player whose staff retire at the next
 /// rollover. Returns how many left the game. Run at the rollover, `date` being its day.
-pub(crate) fn apply_staff_retirement(game: &mut Game, date: NaiveDate) -> usize {
+pub(crate) fn apply_staff_retirement(game: &mut Game, date: Day) -> usize {
     let year = date.year();
     let seed = game.seed;
     let user_club = game.manager.team_id.clone();
@@ -161,7 +161,7 @@ pub(crate) fn apply_staff_retirement(game: &mut Game, date: NaiveDate) -> usize 
     game.staff.retain(|staff| !leaving.contains(&staff.id));
 
     if let Some(club_id) = user_club.as_deref() {
-        let today = date.format("%Y-%m-%d").to_string();
+        let today = date.to_iso();
         let letters: Vec<InboxMessage> = game
             .staff
             .iter()
@@ -179,13 +179,13 @@ pub(crate) fn apply_staff_retirement(game: &mut Game, date: NaiveDate) -> usize 
 mod tests {
     use super::*;
     use crate::clock::GameClock;
-    use chrono::{NaiveDate, TimeZone, Utc};
+    use domain::date::Day;
     use domain::manager::Manager;
     use domain::staff::{StaffAttributes, StaffRole};
     use domain::team::Team;
 
-    fn rollover_day() -> NaiveDate {
-        NaiveDate::from_ymd_opt(2030, 6, 30).unwrap()
+    fn rollover_day() -> Day {
+        Day::from_ymd(2030, 6, 30).unwrap()
     }
 
     fn club(id: &str) -> Team {
@@ -223,7 +223,7 @@ mod tests {
 
     /// A world on 30 June 2030 with the clubs "mine" and "ai", whose player manages `users_club`.
     fn game_of(staff: Vec<Staff>, users_club: Option<&str>) -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2030, 6, 30, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2030, 6, 30).unwrap().noon().into());
         let mut manager = Manager::new(
             "mgr".to_string(),
             "Una".to_string(),
@@ -557,7 +557,7 @@ mod tests {
             vec![member("coach", StaffRole::Coach, 1961, Some("mine"))],
             Some("mine"),
         );
-        let next_summer = NaiveDate::from_ymd_opt(2031, 6, 30).unwrap();
+        let next_summer = Day::from_ymd(2031, 6, 30).unwrap();
 
         apply_staff_retirement(&mut game, rollover_day());
         assert_eq!(game.messages.len(), 1);
@@ -629,10 +629,7 @@ mod tests {
         let (before_this, before_next) = (this_year.clone(), next_year.clone());
 
         apply_staff_retirement(&mut this_year, rollover_day());
-        apply_staff_retirement(
-            &mut next_year,
-            NaiveDate::from_ymd_opt(2031, 6, 30).unwrap(),
-        );
+        apply_staff_retirement(&mut next_year, Day::from_ymd(2031, 6, 30).unwrap());
 
         assert_ne!(
             retired_ids(&before_this, &this_year),

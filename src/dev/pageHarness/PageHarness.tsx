@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 
 import Dashboard from "../../pages/Dashboard";
+import Settings from "../../pages/Settings";
 import { useGameStore } from "../../store/gameStore";
 import { HARNESS_PAGES, type HarnessPage, type HarnessProfile } from "./harnessPage";
 import { profileCase } from "./profileCases";
@@ -23,18 +24,16 @@ function LeftTheDashboard() {
  */
 export function PageHarness({
   page,
-  managerName,
   profile,
 }: {
   page: HarnessPage;
-  managerName: string;
   /** For the `profile` page: the state of the player it opens on. */
   profile: HarnessProfile;
 }) {
   const hasActiveGame = useGameStore((state) => state.hasActiveGame);
   useEffect(() => {
-    useGameStore.getState().setGameActive(true, managerName);
-  }, [managerName]);
+    useGameStore.getState().setGameActive(true);
+  }, []);
 
   if (!hasActiveGame) return null;
   return (
@@ -49,6 +48,7 @@ export function PageHarness({
             />
           }
         />
+        <Route path="/settings" element={<Settings />} />
         <Route path="*" element={<LeftTheDashboard />} />
       </Routes>
     </MemoryRouter>

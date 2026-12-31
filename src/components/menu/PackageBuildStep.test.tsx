@@ -63,6 +63,15 @@ function cardFor(pkg: PackageInfo): HTMLElement {
 }
 
 describe("PackageBuildStep package card", () => {
+  /** Given an installation in progress, when the action is disabled, then its label stays readable. */
+  it("keeps the installation progress label at full opacity", () => {
+    render(<PackageBuildStep {...baseProps} installedPackages={[namePack]} isInstallingPackage />);
+    const button = screen.getByRole("button", { name: "worldSelect.installingPackage" });
+    expect(button).toBeDisabled();
+    expect(button.className).not.toContain("opacity-");
+    expect(button).toHaveClass("disabled:cursor-wait");
+  });
+
   // Name pools are a first-class entity type that stacks per key across
   // packages, so "does my stack bring name pools at all?" is a real question.
   // Before this, two packages differing only in that one ships 40 name pools
@@ -124,4 +133,23 @@ describe("PackageBuildStep close control", () => {
       "focus-visible:ring-focus",
     );
   });
+});
+
+/** Given two databases, when one is active, then only its square carries a contrast mark. */
+it("marks the active package without recolouring the package details", () => {
+  const other = { ...namePack, id: "other", name: "Other clubs" };
+  render(
+    <PackageBuildStep
+      {...baseProps}
+      installedPackages={[other, namePack]}
+      activePackageIds={[namePack.id]}
+    />,
+  );
+  const selected = screen.getByRole("button", { name: /Brazilian Name Pools/, pressed: true });
+  const idle = screen.getByRole("button", { name: /Other clubs/, pressed: false });
+  expect(selected.firstElementChild).toHaveClass("forced-colors:bg-[Highlight]");
+  expect(idle.firstElementChild).not.toHaveClass("forced-colors:bg-[Highlight]");
+  expect(selected.firstElementChild?.firstElementChild).toHaveClass(
+    "forced-colors:bg-[HighlightText]",
+  );
 });

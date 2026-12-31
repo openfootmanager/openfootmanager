@@ -1,9 +1,7 @@
 import { useEffect, useRef } from "react";
 
-import {
-  getFreeAgentOpeningOffer,
-  type FreeAgentOpeningOffer,
-} from "../../services/freeAgentService";
+import { getFreeAgentOpeningOffer } from "../../services/freeAgentService";
+import type { FreeAgentOpeningOfferCommandResponse } from "../../store/generated/FreeAgentOpeningOfferCommandResponse";
 
 /**
  * The terms the backend opens free-agent talks with, fetched once a player is named. Only the
@@ -12,7 +10,7 @@ import {
  */
 export function useFreeAgentOpeningOffer(
   playerId: string | null,
-  onOffer: (offer: FreeAgentOpeningOffer) => void,
+  onOffer: (offer: FreeAgentOpeningOfferCommandResponse) => void,
   onError: (error: unknown) => void,
 ): void {
   // The latest handlers, so a re-render does not fetch again: the fetch depends on the player only.

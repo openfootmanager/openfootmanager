@@ -110,15 +110,34 @@ pub struct BidPreview {
     pub finance_before: i64,
     pub finance_after: i64,
     pub current_weekly_wage_spend: i64,
-    /// The wage-derived figures are shown only when the club may see the player's exact wage
-    /// (`ofm_core::player_knowledge::VisibleWage::Exact`); otherwise they would tell it the wage.
+    /// This figure and the others his ask moves are the foot of a range when the club does not know
+    /// the player, with the top in the `_to` beside them, which is `None` for an exact figure.
+    ///
+    /// This one, its share of the budget and the board's refusal are `None` when unknown: the server
+    /// always fills them, but before the ranges it sent null for a player whose wage was hidden.
+    #[serde(default)]
     pub projected_weekly_wage_spend: Option<i64>,
+    #[serde(default)]
+    pub projected_weekly_wage_spend_to: Option<i64>,
     pub weekly_wage_budget: i64,
+    #[serde(default)]
     pub projected_wage_budget_usage_pct: Option<i64>,
+    #[serde(default)]
+    pub projected_wage_budget_usage_pct_to: Option<i64>,
     pub exceeds_transfer_budget: bool,
     pub exceeds_finance: bool,
+    /// The board would refuse him at any wage he may ask.
+    #[serde(default)]
     pub blocked_by_wage_policy: Option<bool>,
-    /// The player's weekly wage as the club may see it: rounded for a player a scout reported on,
+    /// The board would refuse him only at the top of the range.
+    #[serde(default)]
+    pub may_be_blocked_by_wage_policy: bool,
+    /// What he would ask of the club a week.
+    #[serde(default)]
+    pub expected_weekly_wage: i64,
+    #[serde(default)]
+    pub expected_weekly_wage_to: Option<i64>,
+    /// The player's current weekly wage as the club may see it: rounded for a player a scout reported on,
     /// `None` for anyone else.
     #[serde(default)]
     pub incoming_weekly_wage: Option<u32>,
@@ -127,11 +146,20 @@ pub struct BidPreview {
     pub incoming_wage_is_approximate: bool,
 }
 
+/// A figure, or the range it falls in when `to` names the top of one.
+fn figure_or_range(from: i64, to: Option<i64>) -> String {
+    match to {
+        Some(to) if to != from => format!("{from}–{to}"),
+        _ => from.to_string(),
+    }
+}
+
 impl fmt::Display for BidPreview {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let or_unknown = |figure: Option<String>| figure.unwrap_or_else(|| "?".to_string());
         write!(
             f,
-            "## Transfer Bid Preview: {} — {} 💰\n\n| Field | Value |\n|-------|-------|\n| Transfer Budget Before | {} |\n| Transfer Budget After | {} |\n| Finance Before | {} |\n| Finance After | {} |\n| Weekly Wage Bill Before | {} |\n| Weekly Wage Bill After | {} |\n| Weekly Wage Budget | {} |\n| Projected Wage Usage | {} |\n| Exceeds Transfer Budget | {} |\n| Exceeds Finance | {} |\n| Blocked By Wage Policy | {} |\n| His Weekly Wage | {} |\n\nThis is a preview — no bid was made.",
+            "## Transfer Bid Preview: {} — {} 💰\n\n| Field | Value |\n|-------|-------|\n| Transfer Budget Before | {} |\n| Transfer Budget After | {} |\n| Finance Before | {} |\n| Finance After | {} |\n| Weekly Wage Bill Before | {} |\n| Weekly Wage Bill After | {} |\n| Weekly Wage Budget | {} |\n| Projected Wage Usage | {} |\n| Exceeds Transfer Budget | {} |\n| Exceeds Finance | {} |\n| Blocked By Wage Policy | {} |\n| Expected Weekly Wage | {} |\n| Current Weekly Wage | {} |\n\nThis is a preview — no bid was made.",
             self.player_name,
             self.fee,
             self.transfer_budget_before,
@@ -139,15 +167,23 @@ impl fmt::Display for BidPreview {
             self.finance_before,
             self.finance_after,
             self.current_weekly_wage_spend,
-            self.projected_weekly_wage_spend
-                .map_or_else(|| "?".to_string(), |spend| spend.to_string()),
+            or_unknown(
+                self.projected_weekly_wage_spend
+                    .map(|spend| figure_or_range(spend, self.projected_weekly_wage_spend_to))
+            ),
             self.weekly_wage_budget,
-            self.projected_wage_budget_usage_pct
-                .map_or_else(|| "?".to_string(), |usage| format!("{usage}%")),
+            or_unknown(self.projected_wage_budget_usage_pct.map(|usage| format!(
+                "{}%",
+                figure_or_range(usage, self.projected_wage_budget_usage_pct_to)
+            ))),
             yes_no(self.exceeds_transfer_budget),
             yes_no(self.exceeds_finance),
-            self.blocked_by_wage_policy
-                .map_or("?", |blocked| yes_no(blocked)),
+            if self.may_be_blocked_by_wage_policy {
+                "Only at the top of his expected wage"
+            } else {
+                self.blocked_by_wage_policy.map_or("?", yes_no)
+            },
+            figure_or_range(self.expected_weekly_wage, self.expected_weekly_wage_to),
             match (self.incoming_weekly_wage, self.incoming_wage_is_approximate) {
                 (Some(wage), true) => format!("~{wage}"),
                 (Some(wage), false) => wage.to_string(),
@@ -295,6 +331,13 @@ impl fmt::Display for FreeAgentOffered {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FreeAgentPreview {
     pub weekly_wage: u32,
+    /// What he would ask of the club a week, or the foot of the range it falls in when the club does
+    /// not know him.
+    #[serde(default)]
+    pub expected_weekly_wage: u32,
+    /// The top of that range; `None` when the figure is exact.
+    #[serde(default)]
+    pub expected_weekly_wage_to: Option<u32>,
     pub current_weekly_wage_spend: i64,
     pub projected_weekly_wage_spend: i64,
     pub annual_wage_budget: i64,
@@ -310,8 +353,12 @@ impl fmt::Display for FreeAgentPreview {
         let weeks = |weeks: Option<i64>| weeks.map_or_else(|| "N/A".to_string(), |w| w.to_string());
         write!(
             f,
-            "## Free Agent Preview\n\n| Field | Value |\n|-------|-------|\n| Weekly Wage Offered | {}/wk |\n| Current Weekly Wage Bill | {} |\n| Projected Weekly Wage Bill | {} |\n| Annual Wage Budget | {} |\n| Annual Soft Cap | {} |\n| Cash Runway (weeks) | {} → {} |\n| Currently Over Budget | {} |\n| Policy Allows | {} |\n\nThis is a preview — no offer was made.",
+            "## Free Agent Preview\n\n| Field | Value |\n|-------|-------|\n| Weekly Wage Offered | {}/wk |\n| Expected Weekly Wage | {}/wk |\n| Current Weekly Wage Bill | {} |\n| Projected Weekly Wage Bill | {} |\n| Annual Wage Budget | {} |\n| Annual Soft Cap | {} |\n| Cash Runway (weeks) | {} → {} |\n| Currently Over Budget | {} |\n| Policy Allows | {} |\n\nThis is a preview — no offer was made.",
             self.weekly_wage,
+            figure_or_range(
+                self.expected_weekly_wage.into(),
+                self.expected_weekly_wage_to.map(i64::from)
+            ),
             self.current_weekly_wage_spend,
             self.projected_weekly_wage_spend,
             self.annual_wage_budget,

@@ -1,10 +1,13 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
+import { suggestPackageId } from "../../../services/packageEditorService";
 import { PlayerForm } from "./PlayerForm";
 import { emptyPlayer, emptyAttributes, emptyTeam, WIRE_MAX } from "./helpers";
 import type { PlayerCareerEntryDef, PlayerDef, TeamDef } from "./types";
 
+vi.mock("../../../services/packageEditorService", () => ({ suggestPackageId: vi.fn() }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     // Echo the key back so a test can name the string it expects without
@@ -30,6 +33,45 @@ function renderForm(player: Partial<PlayerDef> = {}, teams: TeamDef[] = []) {
   );
   return { updateField };
 }
+
+/** Given a player named 東京, when the backend returns no slug, then Save
+ * stays disabled with an explanation until the author supplies an id. */
+it("saves a player with no suggested id only after a manual id is entered", async () => {
+  const save = vi.fn();
+  function Host() {
+    const [editing, setEditing] = useState(emptyPlayer);
+    return (
+      <PlayerForm
+        editing={editing}
+        editingIndex={null}
+        isBusy={false}
+        onBack={vi.fn()}
+        onSave={() => save(editing)}
+        updateField={(key, value) => setEditing((current) => ({ ...current, [key]: value }))}
+        onAssetError={vi.fn()}
+      />
+    );
+  }
+  vi.mocked(suggestPackageId).mockResolvedValueOnce("");
+  render(<Host />);
+  fireEvent.change(screen.getByRole("textbox", { name: "worldEditor.playerName" }), {
+    target: { value: "東京" },
+  });
+  expect(await screen.findByRole("alert")).toHaveTextContent("worldEditor.idSuggestionFailed");
+  expect(suggestPackageId).toHaveBeenCalledWith("東京");
+  const id = screen.getByRole("textbox", { name: "worldEditor.playerId" });
+  const button = screen.getByRole("button", { name: "worldEditor.savePlayer" });
+  expect(id).toHaveValue("");
+  expect(button).toBeDisabled();
+  fireEvent.click(button);
+  expect(save).not.toHaveBeenCalled();
+
+  fireEvent.change(id, { target: { value: "tokyo-7" } });
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(button).toBeEnabled();
+  fireEvent.click(button);
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({ name: "東京", id: "tokyo-7" }));
+});
 
 function potentialInput() {
   return screen.getByRole("spinbutton", { name: "worldEditor.playerPotential" });
@@ -151,8 +193,8 @@ describe("PlayerForm age", () => {
 // fail to load, and leaves the range to the validator, which says so in words.
 describe.each([
   ["contractLength", "worldEditor.playerContractLength", WIRE_MAX.u32],
-  ["wage", "common.wage", WIRE_MAX.u32],
-  ["value", "common.value", WIRE_MAX.safe],
+  ["wage", "common.wage (€)", WIRE_MAX.u32],
+  ["value", "common.value (€)", WIRE_MAX.safe],
   ["condition", "common.condition", WIRE_MAX.u8],
   ["morale", "common.morale", WIRE_MAX.u8],
   ["weakFoot", "common.weakFoot", WIRE_MAX.u8],

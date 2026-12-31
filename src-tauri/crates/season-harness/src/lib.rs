@@ -16,6 +16,7 @@
 //! * [`worlds`] builds the world a run plays in.
 //! * [`calendar`] asks whether a generated calendar is clash-free, and reloads a game.
 //! * [`distribution`] reports how many of the world's players are S and A tier, season by season.
+//! * [`divisions`] finds the domestic divisions and how far apart the clubs of each are.
 //! * [`driver`] is the loop, and the only place that advances the game.
 //! * [`fingerprint`] reduces a world to what a replay must reproduce.
 //! * [`pyramid`] reports the age bands of the world's players.
@@ -26,6 +27,7 @@ pub mod ageing;
 pub mod board_fit;
 pub mod calendar;
 pub mod distribution;
+pub mod divisions;
 pub mod driver;
 pub mod economy;
 pub mod fingerprint;

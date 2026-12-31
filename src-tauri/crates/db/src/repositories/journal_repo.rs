@@ -140,6 +140,26 @@ mod tests {
     use crate::game_database::GameDatabase;
     use domain::finance::CashKind;
 
+    /// Given legacy day text in reverse date order, when reopened, then both spelling and row order survive.
+    #[test]
+    fn journal_dates_keep_their_original_text_and_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("journal.db");
+        let mut first = sample_post("later", 100);
+        first.date = "2026-7-1".into();
+        let mut second = sample_post("earlier", 200);
+        second.date = "2025-02-29".into();
+        {
+            let db = GameDatabase::open(&path).unwrap();
+            insert_cash_posts(db.conn(), [&first, &second]).unwrap();
+        }
+        let db = GameDatabase::open(&path).unwrap();
+        let rows = load_cash_journal(db.conn()).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].date, "2026-7-1");
+        assert_eq!(rows[1].date, "2025-02-29");
+    }
+
     fn sample_post(id: &str, amount: i64) -> CashPost {
         CashPost {
             id: id.to_string(),
@@ -198,14 +218,14 @@ mod tests {
 
     #[test]
     fn empty_destination_writes_the_whole_journal() {
-        use chrono::{TimeZone, Utc};
+        use domain::date::Day;
         use domain::manager::Manager;
         use domain::team::Team;
         use ofm_core::clock::GameClock;
         use ofm_core::game::Game;
 
         let db = GameDatabase::open_in_memory().unwrap();
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 2, 16, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2026, 2, 16).unwrap().noon());
         let mut manager = Manager::new(
             "mgr".to_string(),
             "A".to_string(),

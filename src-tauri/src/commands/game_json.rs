@@ -29,14 +29,14 @@ pub(crate) fn active_game_json(state: &StateManager) -> Value {
 #[cfg(test)]
 mod tests {
     use super::{active_game_json, game_json};
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::manager::Manager;
     use ofm_core::clock::GameClock;
     use ofm_core::game::Game;
     use ofm_core::state::StateManager;
 
     fn game() -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2031, 7, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2031, 7, 1).unwrap().noon());
         let manager = Manager::new(
             "m".into(),
             "A".into(),

@@ -11,6 +11,7 @@ interface BackendTeamFinanceSnapshotData {
   available_transfer_budget: number;
   annual_wage_bill: number;
   weekly_wage_spend: number;
+  weekly_player_wages: number | null;
   weekly_wage_budget: number;
   weekly_recurring_income: number;
   weekly_sponsor_income: number;
@@ -87,6 +88,7 @@ export interface TeamFinanceSnapshotData {
   availableTransferBudget: number;
   annualWageBill: number;
   weeklyWageSpend: number;
+  weeklyPlayerWages?: number | null;
   weeklyWageBudget: number;
   weeklyRecurringIncome: number;
   weeklySponsorIncome: number;
@@ -168,6 +170,7 @@ function mapSnapshot(snapshot: BackendTeamFinanceSnapshotData): TeamFinanceSnaps
     availableTransferBudget: snapshot.available_transfer_budget,
     annualWageBill: snapshot.annual_wage_bill,
     weeklyWageSpend: snapshot.weekly_wage_spend,
+    weeklyPlayerWages: snapshot.weekly_player_wages,
     weeklyWageBudget: snapshot.weekly_wage_budget,
     weeklyRecurringIncome: snapshot.weekly_recurring_income,
     weeklySponsorIncome: snapshot.weekly_sponsor_income,

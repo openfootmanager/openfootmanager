@@ -1,6 +1,14 @@
 import type { PlayerData, SeasonContextData, TeamData } from "../store/gameStore";
 import type { SquadFitness } from "../services/squadService";
+import type { Team } from "../store/generated/Team";
 import type { ConditionBand, ConditionStatus, RatedTone } from "../store/types";
+
+/** Defaults from Team::new. A fixture can override one setting and keep the other two. */
+export const defaultTeamTraining = {
+  training_focus: "Physical",
+  training_intensity: "Medium",
+  training_schedule: "Balanced",
+} as const satisfies Pick<Team, "training_focus" | "training_intensity" | "training_schedule">;
 
 export function createTeam(overrides: Partial<TeamData> = {}): TeamData {
   return {
@@ -20,9 +28,7 @@ export function createTeam(overrides: Partial<TeamData> = {}): TeamData {
     season_expenses: 0,
     formation: "4-4-2",
     play_style: "Balanced",
-    training_focus: "General",
-    training_intensity: "Balanced",
-    training_schedule: "Balanced",
+    ...defaultTeamTraining,
     founded_year: 1900,
     colors: { primary: "#000000", secondary: "#ffffff" },
     starting_xi_ids: [],
@@ -102,6 +108,7 @@ export function createSeasonContext(overrides: Partial<SeasonContextData> = {}):
     season_complete: false,
     season_start: null,
     season_end: null,
+    season_loan_end: null,
     days_until_season_start: null,
     transfer_window: {
       status: "Closed",
@@ -145,6 +152,7 @@ export function createSquadFitness(overrides: Partial<SquadFitness> = {}): Squad
   return {
     players: 11,
     average_condition: averageCondition,
+    average_morale: 70,
     // As the backend has it: the band of the average, and none without an average.
     average_status:
       averageCondition === null ? null : createConditionStatus(backendBandOf(averageCondition)),

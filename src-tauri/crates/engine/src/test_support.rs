@@ -1,7 +1,9 @@
 //! Players and sides for the engine's unit tests that pin an exact figure: every attribute is
 //! the same, so a figure moves only by what a test changes.
 
-use crate::types::{PlayStyle, PlayerData, PlayerRole, Position, TacticsConfig, TeamData};
+use crate::types::{
+    MatchConfig, PlayStyle, PlayerData, PlayerRole, Position, TacticsConfig, TeamData,
+};
 
 pub(crate) fn player(id: &str, position: Position) -> PlayerData {
     PlayerData {
@@ -63,4 +65,18 @@ pub(crate) fn full_side(prefix: &str) -> TeamData {
 /// Whether two figures are the same to within rounding.
 pub(crate) fn same(left: f64, right: f64) -> bool {
     (left - right).abs() < 1e-9
+}
+
+/// Equal sides with plenty of shots on target and no cards to change the eleven.
+pub(crate) fn keeper_match_config() -> MatchConfig {
+    MatchConfig {
+        home_advantage: 1.0,
+        fatigue_per_minute: 0.0,
+        stoppage_time_max: 0,
+        foul_probability: 0.0,
+        yellow_card_probability: 0.0,
+        penalty_probability: 1.0,
+        shot_accuracy_base: 0.75,
+        ..MatchConfig::default()
+    }
 }

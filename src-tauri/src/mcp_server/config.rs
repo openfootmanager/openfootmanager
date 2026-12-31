@@ -93,6 +93,8 @@ impl McpMode {
                 // the same knowledge rule as players (maintainer ruling, 22 Oct).
                 "info_game_state",
                 "dev_full_game_state",
+                // It reads what the dump leaves out: any two clubs' match in full.
+                "info_match_report",
             ],
         }
     }
@@ -426,7 +428,7 @@ mod tests {
     }
 
     /// Given competition mode, when the mode restrictions are collected,
-    /// then the five setup tools and the two state dumps are hidden.
+    /// then the five setup tools, the two state dumps and the match report are hidden.
     #[test]
     fn competition_hides_the_setup_tools_and_the_state_dumps() {
         assert_eq!(
@@ -439,6 +441,7 @@ mod tests {
                 "game_load_save",
                 "info_game_state",
                 "dev_full_game_state",
+                "info_match_report",
             ]
         );
         assert!(McpMode::Sandbox.disabled_tools().is_empty());

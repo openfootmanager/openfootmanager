@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 
 import en from "../../i18n/locales/en.json";
+import { formatVal } from "../../lib/helpers";
 import type { MessageData } from "../../store/gameStore";
 import type { PotentialOpinion } from "../../store/generated/PotentialOpinion";
 import { createPlayer } from "../../test-utils/factories";
@@ -134,5 +135,41 @@ describe("the youth report's opinions of its prospects", () => {
         messageId: "youth-scout-1",
       }),
     );
+  });
+
+  /**
+   * Given a youth report on two prospects, one of whom the backend says is worth 300K to 500K
+   * When the report is open
+   * Then his card shows that range, asked of the backend for this report, and the other shows no
+   *      value
+   */
+  it("shows the value range the backend gives of each prospect", async () => {
+    vi.mocked(invoke).mockImplementation(async (command: string) =>
+      command === "get_youth_prospect_values" ? { judged: { from: 300_000, to: 500_000 } } : null,
+    );
+
+    render(
+      <InboxMessageDetailPane
+        effectFeedback={null}
+        currentTeamId="team-1"
+        currentTeamName="Test FC"
+        language="en"
+        knowledgeRevision="r1"
+        selectedMessage={youthReport}
+        isActionInFlight={false}
+        actionError={null}
+        onAction={vi.fn()}
+        onCloseSelectedMessage={vi.fn()}
+        onRequestDelete={vi.fn()}
+        onScoutPlayerClick={vi.fn()}
+      />,
+    );
+
+    const range = `${formatVal(300_000)}–${formatVal(500_000)}`;
+    expect(await screen.findByText(`Market Value: ${range}`)).toBeInTheDocument();
+    expect(screen.getAllByText(/Market Value/)).toHaveLength(1);
+    expect(invoke).toHaveBeenCalledWith("get_youth_prospect_values", {
+      messageId: "youth-scout-1",
+    });
   });
 });

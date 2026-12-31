@@ -68,7 +68,6 @@ describe("PreMatchSetup before the position table loads", () => {
           match_name: "Home RB",
           position: "RightBack",
           natural_position: "RightBack",
-          attributes: null,
         },
       ],
       teams: [

@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { GameStateData } from "../../store/gameStore";
+import { defaultTeamTraining } from "../../test-utils/factories";
 import TransferCentreWorldTab from "./TransferCentreWorldTab";
 
 vi.mock("react-i18next", () => {
@@ -81,9 +82,7 @@ function createGameState(): GameStateData {
         season_expenses: 0,
         formation: "4-3-3",
         play_style: "Balanced",
-        training_focus: "General",
-        training_intensity: "Balanced",
-        training_schedule: "Balanced",
+        ...defaultTeamTraining,
         founded_year: 1900,
         colors: { primary: "#000000", secondary: "#ffffff" },
         starting_xi_ids: [],
@@ -107,9 +106,7 @@ function createGameState(): GameStateData {
         season_expenses: 0,
         formation: "4-3-3",
         play_style: "Balanced",
-        training_focus: "General",
-        training_intensity: "Balanced",
-        training_schedule: "Balanced",
+        ...defaultTeamTraining,
         founded_year: 1910,
         colors: { primary: "#0044cc", secondary: "#ffffff" },
         starting_xi_ids: [],
@@ -133,9 +130,7 @@ function createGameState(): GameStateData {
         season_expenses: 0,
         formation: "4-3-3",
         play_style: "Balanced",
-        training_focus: "General",
-        training_intensity: "Balanced",
-        training_schedule: "Balanced",
+        ...defaultTeamTraining,
         founded_year: 1920,
         colors: { primary: "#cc0000", secondary: "#ffffff" },
         starting_xi_ids: [],

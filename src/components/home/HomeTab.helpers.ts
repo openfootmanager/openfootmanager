@@ -1,11 +1,13 @@
+import type { MoraleStatus } from "../../store/generated/MoraleStatus";
 import {
+  getClubFixtures,
   getFixtureCompetitionName,
   getUserCompetition,
-  getUserCompetitions,
   getUserNextFixture,
 } from "../../lib/helpers";
 import type { TFunction } from "i18next";
 import { hasCompetitiveStandings } from "../../lib/seasonContext";
+import { sortedStandings } from "../../lib/standings";
 import type {
   FixtureData,
   GameStateData,
@@ -61,25 +63,9 @@ export interface HomeRecentResult {
   resultCode: "W" | "D" | "L";
 }
 
-function getStandingPosition(league: LeagueData, teamId: string): number | null {
-  // Tiebreak matches the standings table (points → goal difference → goals
-  // for) so the opponent's position shown here can't disagree with it.
-  const sortedStandings = [...league.standings].sort((leftEntry, rightEntry) => {
-    return (
-      rightEntry.points - leftEntry.points ||
-      rightEntry.goals_for -
-        rightEntry.goals_against -
-        (leftEntry.goals_for - leftEntry.goals_against) ||
-      rightEntry.goals_for - leftEntry.goals_for
-    );
-  });
-  const standingIndex = sortedStandings.findIndex((entry) => entry.team_id === teamId);
-
-  if (standingIndex === -1) {
-    return null;
-  }
-
-  return standingIndex + 1;
+export function getStandingPosition(league: LeagueData, teamId: string): number | null {
+  const index = sortedStandings(league.standings).findIndex((entry) => entry.team_id === teamId);
+  return index === -1 ? null : index + 1;
 }
 
 export function getNextOpponentWidgetData(
@@ -136,7 +122,10 @@ export function getLeagueDigestArticles(gameState: GameStateData): NewsArticle[]
     .slice(0, 2);
 }
 
-export function getHomeRosterOverview(roster: PlayerData[]): HomeRosterOverview {
+export function getHomeRosterOverview(
+  roster: PlayerData[],
+  bands: readonly MoraleStatus[],
+): HomeRosterOverview {
   const unavailablePlayers = roster
     .filter((player) => player.injury != null)
     .sort((leftPlayer, rightPlayer) => {
@@ -146,11 +135,11 @@ export function getHomeRosterOverview(roster: PlayerData[]): HomeRosterOverview 
       );
     });
   const hotPlayers = roster
-    .filter((player) => player.morale >= 80 && !player.injury)
+    .filter((player) => bands[player.morale]?.high && !player.injury)
     .sort((leftPlayer, rightPlayer) => rightPlayer.morale - leftPlayer.morale)
     .slice(0, 3);
   const coldPlayers = roster
-    .filter((player) => player.morale <= 40)
+    .filter((player) => bands[player.morale]?.low)
     .sort((leftPlayer, rightPlayer) => leftPlayer.morale - rightPlayer.morale)
     .slice(0, 3);
 
@@ -170,16 +159,8 @@ export function getRecentResultsForTeam(
     return [];
   }
 
-  // Pull completed fixtures from every competition the manager plays in (the
-  // same source as the Schedule tab) rather than the legacy `game.league`.
-  const completedFixtures = getUserCompetitions(gameState)
-    .flatMap((competition) => competition.fixtures)
-    .filter(
-      (fixture) =>
-        fixture.status === "Completed" &&
-        fixture.result !== null &&
-        (fixture.home_team_id === teamId || fixture.away_team_id === teamId),
-    )
+  const completedFixtures = getClubFixtures(gameState)
+    .filter((fixture) => fixture.status === "Completed" && fixture.result !== null)
     .sort((leftFixture, rightFixture) => {
       if (leftFixture.date !== rightFixture.date) {
         return rightFixture.date.localeCompare(leftFixture.date);

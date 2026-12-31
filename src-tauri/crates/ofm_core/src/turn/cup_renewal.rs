@@ -12,7 +12,7 @@
 //! competition's field is worked out from the whole season's domestic results, and a league
 //! needs its whole pyramid finished before it can renew, so both wait for the rollover.
 
-use chrono::{DateTime, Days, NaiveDate, Utc};
+use domain::date::{Day, Moment};
 use domain::league::{CompetitionFormat, CompetitionScope, CompetitionType, League};
 use log::{debug, warn};
 
@@ -21,7 +21,7 @@ use crate::end_of_season::{is_cup_edition_finished, season_calendar::next_editio
 use crate::game::Game;
 
 /// The shared break the rollover keeps between editions, in days.
-const BREAK_BETWEEN_EDITIONS_DAYS: u64 = 28;
+const BREAK_BETWEEN_EDITIONS_DAYS: i64 = 28;
 
 fn is_renewable_cup(competition: &League) -> bool {
     competition.kind == CompetitionType::Cup
@@ -41,8 +41,8 @@ fn is_renewable_cup(competition: &League) -> bool {
 fn next_edition_is_near(
     cup: &League,
     clock: &crate::clock::GameClock,
-    today_start: DateTime<Utc>,
-    earliest_start: DateTime<Utc>,
+    today_start: Moment,
+    earliest_start: Moment,
 ) -> bool {
     cup.season_start_month != 0 && next_edition(cup, clock, today_start).start <= earliest_start
 }
@@ -50,16 +50,14 @@ fn next_edition_is_near(
 /// Archives and renews every cup whose edition finished and whose next edition is near, and returns how many it renewed. A cup
 /// whose edition cannot be archived is left as it is: renewing it would lose the edition.
 pub(crate) fn renew_finished_cups(game: &mut Game, today: &str) -> usize {
-    let Some(earliest_start) = NaiveDate::parse_from_str(today, "%Y-%m-%d")
-        .ok()
-        .and_then(|day| day.checked_add_days(Days::new(BREAK_BETWEEN_EDITIONS_DAYS)))
-        .and_then(|day| day.and_hms_opt(0, 0, 0))
-        .map(|day| DateTime::<Utc>::from_naive_utc_and_offset(day, Utc))
-    else {
+    let Some(day) = Day::parse_lenient(today) else {
         return 0;
     };
-
-    let today_start = earliest_start - Days::new(BREAK_BETWEEN_EDITIONS_DAYS);
+    let Some(after_break) = day.checked_add_days(BREAK_BETWEEN_EDITIONS_DAYS) else {
+        return 0;
+    };
+    let today_start = day.midnight();
+    let earliest_start = after_break.midnight();
     let mut renewed = 0;
     for index in 0..game.competitions.len() {
         let cup = &game.competitions[index];
@@ -87,7 +85,7 @@ pub(crate) fn renew_finished_cups(game: &mut Game, today: &str) -> usize {
                 crate::schedule::regenerate_knockout_for_season(cup, edition.season, edition.start)
             }
             CompetitionFormat::GroupAndKnockout => {
-                crate::group_stage::regenerate_for_season(cup, edition.season, edition.start)
+                crate::group_stage::regenerate_for_season(cup, edition.season, edition.start.day())
             }
             CompetitionFormat::LeagueTable => continue,
         }
@@ -101,7 +99,7 @@ mod tests {
     use super::*;
     use crate::clock::GameClock;
     use crate::competition_test_support::{cup, group_cup};
-    use chrono::TimeZone;
+
     use domain::league::FixtureStatus;
     use domain::manager::Manager;
 
@@ -113,10 +111,26 @@ mod tests {
             "1980-01-01".into(),
             "ENG".into(),
         );
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2033, 5, 20, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2033, 5, 20).unwrap().noon().into());
         let mut game = Game::new(clock, manager, vec![], vec![], vec![], vec![]);
         game.competitions = competitions;
         game
+    }
+
+    /// Given an unpadded date, when renewal is due, then the new cup waits the full four weeks.
+    #[test]
+    fn an_unpadded_date_still_starts_the_full_break() {
+        let mut game = game_with(vec![september_cup()]);
+        assert_eq!(renew_finished_cups(&mut game, "2034-8-10"), 1);
+        assert_eq!(game.competitions[0].fixtures[0].date, "2034-09-07");
+    }
+
+    /// Given the last possible day, when a break would overflow, then no edition is archived.
+    #[test]
+    fn an_impossible_break_leaves_the_cup_alone() {
+        let mut game = game_with(vec![september_cup()]);
+        assert_eq!(renew_finished_cups(&mut game, &Day::MAX.to_iso()), 0);
+        assert!(game.edition_archive.is_empty());
     }
 
     /// A finished cup whose next edition starts on 1 September 2034.
@@ -275,7 +289,7 @@ mod tests {
     #[test]
     fn processing_a_day_renews_a_finished_cup_whose_next_edition_is_near() {
         let mut game = game_with(vec![september_cup()]);
-        game.clock = GameClock::new(Utc.with_ymd_and_hms(2034, 8, 10, 12, 0, 0).unwrap());
+        game.clock = GameClock::new(Day::from_ymd(2034, 8, 10).unwrap().noon().into());
 
         crate::turn::process_day(&mut game);
 

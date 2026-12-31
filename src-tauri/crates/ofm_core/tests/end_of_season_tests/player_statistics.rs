@@ -43,10 +43,8 @@ fn a_rollover_preserves_user_and_ai_statistics_for_retained_league_editions() {
     let mut future = make_completed_fixture("future", "team4", "team3", 0, 0);
     future.status = FixtureStatus::Scheduled;
     future.result = None;
-    future.date = (game.clock.current_date + chrono::Duration::days(90))
-        .format("%Y-%m-%d")
-        .to_string();
-    assert!(future.date > game.clock.current_date.format("%Y-%m-%d").to_string());
+    future.date = game.clock.today().add_days(90).to_iso();
+    assert!(future.date > game.clock.today().to_iso());
     retained.fixtures = vec![
         make_completed_fixture("past", "team3", "team4", 2, 0),
         future,

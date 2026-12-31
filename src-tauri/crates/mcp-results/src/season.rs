@@ -234,11 +234,11 @@ pub struct BoardMandate {
     pub played: u32,
     pub remaining: u32,
     /// The league matches you were judged on, the points they brought and were expected to bring
-    /// at kick-off, and the line those points must reach for the board to count you on course.
+    /// at kick-off, and the fewest points at which the board counts you on course.
     pub judged: u32,
     pub earned: u32,
     pub expected_points: f64,
-    pub course_line: f64,
+    pub on_course_from: u32,
     pub on_course: bool,
     /// Your club's Club OVR rank in the edition, 1 the strongest, when the board forecast it.
     pub ovr_rank: Option<u32>,
@@ -275,7 +275,7 @@ impl fmt::Display for BoardExpectation {
              | Target | {target} over {} matches (asks for {:.1}) |\n\
              | Place | {place} |\n\
              | Points | {} from {} played, {} left |\n\
-             | Course | {} from {} judged, line {:.1} (expected {:.1}): {} |\n\
+             | Course | {} from {} judged, needs {} (expected {:.1}): {} |\n\
              | Club OVR Rank | {} |\n\
              | Since Last Satisfied | results {:+}, finance {:+}, review {:+} |\n\
              | Board Blames | {} |",
@@ -290,9 +290,12 @@ impl fmt::Display for BoardExpectation {
             m.remaining,
             m.earned,
             m.judged,
-            m.course_line,
+            m.on_course_from,
             m.expected_points,
-            if m.on_course {
+            // No match judged yet is no verdict: "on course" from nothing would be vacuous.
+            if m.judged == 0 {
+                "not judged"
+            } else if m.on_course {
                 "on course"
             } else {
                 "off course"

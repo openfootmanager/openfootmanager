@@ -1,5 +1,6 @@
 //! Training-ground injuries, at every club that trains today.
 
+use super::TrainingScope;
 use crate::game::Game;
 use crate::player_wear::{injury_multiplier_from_fitness, roll_training_injury};
 use domain::player::{Injury, Player};
@@ -27,15 +28,20 @@ const NOTABLE_MOST_VALUABLE: usize = 3;
 /// asks [`super::teams_playing_on`] (date alone, any status), and after the day's injury recovery,
 /// so an injury picked up today keeps every one of its days.
 pub fn roll_training_injuries(game: &mut Game) {
+    roll_training_injuries_in(game, TrainingScope::WHOLE_WORLD);
+}
+
+/// [`roll_training_injuries`] at the clubs of `scope`.
+pub(crate) fn roll_training_injuries_in(game: &mut Game, scope: TrainingScope<'_>) {
     let today = game.clock.current_date.format("%Y-%m-%d").to_string();
-    let injuries = todays_injuries(game, &today);
+    let injuries = todays_injuries(game, &today, scope);
     for (player_index, injury) in injuries {
         injure(game, player_index, injury, &today);
     }
 }
 
 /// Which player each training club loses today, as an index into `game.players`, and the injury.
-fn todays_injuries(game: &Game, today: &str) -> Vec<(usize, Injury)> {
+fn todays_injuries(game: &Game, today: &str, scope: TrainingScope<'_>) -> Vec<(usize, Injury)> {
     let playing = super::teams_playing_on(game, today);
     let mut fit_by_club: HashMap<&str, Vec<usize>> = HashMap::new();
     for (index, player) in game.players.iter().enumerate() {
@@ -48,7 +54,7 @@ fn todays_injuries(game: &Game, today: &str) -> Vec<(usize, Injury)> {
 
     game.teams
         .iter()
-        .filter(|team| !playing.contains(&team.id))
+        .filter(|team| scope.covers(Some(team.id.as_str())) && !playing.contains(&team.id))
         .filter_map(|team| {
             let squad = fit_by_club.get(team.id.as_str())?;
             let mut rng = game.rng_today(&format!("training-injury-{}", team.id));
@@ -150,7 +156,7 @@ fn user_follows(game: &Game, club_id: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::is_notable;
+    use super::{TrainingScope, is_notable, roll_training_injuries, roll_training_injuries_in};
     use crate::clock::GameClock;
     use crate::game::Game;
     use crate::player_rating::formation_slots;
@@ -222,6 +228,46 @@ mod tests {
         let player = game.players.iter().find(|p| p.id == player_id).unwrap();
         let club = game.teams.iter().find(|t| t.id == club_id).unwrap();
         is_notable(game, player, club)
+    }
+
+    /// Whether each of clubs "a" and "b", eleven players each, loses one to injury when `roll` is
+    /// the day's roll of a game with this seed.
+    fn injured_clubs(seed: u64, roll: impl Fn(&mut Game)) -> [bool; 2] {
+        let players = ["a", "b"]
+            .iter()
+            .flat_map(|id| first_eleven(id, 0))
+            .collect();
+        let mut game = game(vec![club("a"), club("b")], players);
+        game.seed = seed;
+        roll(&mut game);
+        ["a", "b"].map(|id| {
+            game.players
+                .iter()
+                .any(|p| p.team_id.as_deref() == Some(id) && p.injury.is_some())
+        })
+    }
+
+    /// Given two clubs, and a day's training that is for the first alone
+    /// When training injuries are rolled for it, over 400 seeds
+    /// Then the first club loses the players it loses on an ordinary day, and the second loses none
+    ///      of those it would have lost
+    #[test]
+    fn only_a_club_in_scope_loses_a_player_in_training() {
+        let first_alone = std::collections::HashSet::from(["a".to_string()]);
+        let scope = TrainingScope {
+            clubs: Some(&first_alone),
+            raises_attributes: true,
+        };
+        let (mut first_lost, mut second_would_lose) = (0, 0);
+        for seed in 0..400 {
+            let ordinary = injured_clubs(seed, roll_training_injuries);
+            let scoped = injured_clubs(seed, |game| roll_training_injuries_in(game, scope));
+
+            assert_eq!(scoped, [ordinary[0], false], "seed {seed}");
+            first_lost += usize::from(ordinary[0]);
+            second_would_lose += usize::from(ordinary[1]);
+        }
+        assert!(first_lost > 0 && second_would_lose > 0);
     }
 
     /// Given the user's club fielding eleven 70s, three of them worth 100,000 and the rest nothing

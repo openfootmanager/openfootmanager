@@ -328,6 +328,28 @@ fn an_outfielder_in_goal_for_most_of_a_clean_sheet_keeps_it() {
     assert!(!report.player_stats["home_Goalkeeper_0"].clean_sheet);
 }
 
+/// Given a live match in which the home keeper is sent off before kick-off and an outfielder goes
+/// in goal,
+/// When the side's shots are counted over many matches,
+/// Then he takes none of them while every other outfielder has some.
+#[test]
+fn an_outfielder_in_goal_takes_no_shots() {
+    let mut shots: std::collections::BTreeMap<String, u32> = Default::default();
+    let mut in_goal = String::new();
+    for seed in 1..=300 {
+        let (report, keeper) = keeper_sent_off_before_kick_off(Side::Home, seed);
+        in_goal = keeper;
+        for player in &team("home", 70).players {
+            let taken = report.player_stats.get(&player.id).map_or(0, |s| s.shots);
+            *shots.entry(player.id.clone()).or_default() += u32::from(taken);
+        }
+    }
+    assert_eq!(shots.remove(&in_goal), Some(0), "he is at the other end");
+    assert_eq!(shots.remove("home_Goalkeeper_0"), Some(0), "he is off");
+    assert_eq!(shots.len(), 9);
+    assert!(shots.values().all(|taken| *taken > 0), "{shots:?}");
+}
+
 /// The same for the away side: its keeper is sent off, an outfielder goes in goal, and the home
 /// side does not score.
 #[test]

@@ -207,7 +207,7 @@ mod tests {
             .enumerate()
             .map(|(n, reputation)| nation_team(&format!("club-{n}"), "England", *reputation))
             .collect();
-        let clock = GameClock::new(start_date_for_year(2032).unwrap());
+        let clock = GameClock::new(start_date_for_year(2032).unwrap().into());
         let mut game = Game::new(clock, manager_for("club-1"), teams, vec![], vec![], vec![]);
         game.seed = 99;
         game

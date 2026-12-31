@@ -1,12 +1,12 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { GamePlayerData, GameStateData, TransferOfferData } from "../../store/gameStore";
 import type { NegotiationFeedbackPanelData } from "../NegotiationFeedbackPanel";
 import {
   counterOffer,
+  getResumedTransferFeedback,
   type TransferNegotiationResponseData,
 } from "../../services/transfersService";
 import {
-  buildResumedCounterFeedback,
   formatTransferFeeInput,
   mapTransferNegotiationError,
   normalizeTransferNegotiationFeedback,
@@ -31,6 +31,8 @@ export function useTransferCounterFlow({ gameState, onGameUpdate, t }: Input) {
     TransferNegotiationResponseData["decision"] | "error" | null
   >(null);
   const [counterFeedback, setCounterFeedback] = useState<NegotiationFeedbackPanelData | null>(null);
+  // Which opening or answer the panel's feedback belongs to.
+  const feedbackTurn = useRef(0);
   const openCounterNegotiation = (player: GamePlayerData, offer: TransferOfferData) => {
     setCounterTarget({
       player,
@@ -43,7 +45,17 @@ export function useTransferCounterFlow({ gameState, onGameUpdate, t }: Input) {
     setCounterPrefill(prefill);
     setCounterError(null);
     setCounterResult(null);
-    setCounterFeedback(buildResumedCounterFeedback(offer));
+    setCounterFeedback(null);
+    const turn = ++feedbackTurn.current;
+    getResumedTransferFeedback(player.id, offer.id)
+      .then((feedback) => {
+        if (turn === feedbackTurn.current) {
+          setCounterFeedback(normalizeTransferNegotiationFeedback(feedback));
+        }
+      })
+      .catch((error: unknown) => {
+        console.error("Failed to load the negotiation:", error);
+      });
   };
   const counterFee = baseAmountForInput(counterAmount, counterPrefill, parseTransferFeeInput);
   const handleCounterOffer = async () => {
@@ -51,6 +63,9 @@ export function useTransferCounterFlow({ gameState, onGameUpdate, t }: Input) {
     const requestedFee = counterFee;
 
     if (!counterTarget || requestedFee === null || requestedFee <= 0) return;
+
+    // From here the panel is this counter's: an earlier signal still on its way is stale.
+    feedbackTurn.current += 1;
 
     setCounterLoading(true);
     setCounterError(null);

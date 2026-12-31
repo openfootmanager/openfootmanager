@@ -4,6 +4,7 @@ import { Check, ChevronDown } from "lucide-react";
 import type { TeamColorsDef } from "../menu/PackageEditor/types";
 import { useListboxKeys } from "./useListboxKeys";
 import { VirtualListbox, listboxOptionId } from "./VirtualListbox";
+import { listboxOptionContrast } from "./contrast";
 
 type TeamOption = {
   id: string;
@@ -107,7 +108,7 @@ export function TeamCombobox({ label, value, options, onChange, placeholder }: T
               else setIsOpen(true);
             }
           }}
-          className="w-full rounded-lg border border-line bg-panel px-3 py-2 text-body text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page min-h-[38px]"
+          className="w-full rounded-lg border border-line bg-panel px-3 py-2 text-body text-left transition focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page min-h-[38px]"
         >
           <span className={selected ? "text-fg" : "text-fg-subtle"}>
             {selected?.label ?? placeholder ?? "—"}
@@ -139,7 +140,7 @@ export function TeamCombobox({ label, value, options, onChange, placeholder }: T
                   setActive(0);
                 }}
                 onKeyDown={onKeyDown}
-                className="w-full rounded-md border border-line bg-sunken px-3 py-1.5 text-body text-fg outline-none placeholder:text-fg-subtle focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
+                className="w-full rounded-md border border-line bg-sunken px-3 py-1.5 text-body text-fg focus:outline-hidden placeholder:text-fg-subtle focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
               />
             </div>
             {rows.length === 0 && (
@@ -160,7 +161,7 @@ export function TeamCombobox({ label, value, options, onChange, placeholder }: T
               isSelected={(row) => value === row.id}
               onPick={(row) => select(row.id)}
               optionClassName={({ active: isActive, selected: isSelected }) =>
-                `flex items-center justify-between px-3 text-body transition-colors ${isSelected ? "bg-selected-tint text-selected" : "text-fg hover:bg-hover"} ${isActive ? "ring-2 ring-inset ring-focus" : ""}`
+                `flex items-center justify-between px-3 text-body transition-colors ${isSelected ? "bg-selected-tint text-selected" : "text-fg hover:bg-hover"} ${isActive ? "ring-2 ring-inset ring-focus" : ""} ${listboxOptionContrast(isActive)}`
               }
               renderOption={(row) => (
                 <>

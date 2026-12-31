@@ -1,7 +1,7 @@
 import { fireEvent, screen } from "@testing-library/react";
 
 import type { GameStateData, PlayerData, TeamData } from "../store/gameStore";
-import { createSeasonContext } from "./factories";
+import { createSeasonContext, defaultTeamTraining } from "./factories";
 
 /**
  * The Tactics screen's two clubs, as the screen's own tests draw them: a first team with its
@@ -103,9 +103,7 @@ export const makeTeam = (overrides: Partial<TeamData> = {}): TeamData => ({
   season_expenses: 0,
   formation: "4-4-2",
   play_style: "Balanced",
-  training_focus: "General",
-  training_intensity: "Balanced",
-  training_schedule: "Balanced",
+  ...defaultTeamTraining,
   founded_year: 1900,
   colors: { primary: "#00ff00", secondary: "#ffffff" },
   starting_xi_ids: [],

@@ -1,12 +1,17 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { i18nReady } from "../../i18n";
 import { ThemeProvider } from "../../context/ThemeContext";
 import HalfTimeBreak from "./HalfTimeBreak";
 import { emptyTeamStats } from "../../test-utils/teamStats";
 import { makeGameState, makeSnapshot } from "./matchScreenFixtures";
 import type { MatchEvent } from "./types";
+
+beforeAll(async () => {
+  await i18nReady;
+});
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const invokeMock = vi.mocked(invoke);
@@ -24,6 +29,10 @@ Object.defineProperty(window, "matchMedia", {
     dispatchEvent: vi.fn(),
   })),
 });
+
+vi.mock("../../hooks/useMoraleBands", () => ({
+  useMoraleBands: () => ({ 58: { label_key: "tactics.moraleLevels.poor", tone: "low" } }),
+}));
 
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => {} },
@@ -285,14 +294,27 @@ describe("HalfTimeBreak", () => {
      * can try again: no morale was applied, so hiding the choices would lose the chance to talk.
      */
     it("keeps the choices and says so when the talk is refused", async () => {
+      await i18nReady;
       invokeMock.mockRejectedValue("be.error.careerChanged");
       renderAsManager();
 
       await chooseAndDeliverATalk();
 
-      expect(await screen.findByRole("alert")).toHaveTextContent("match.teamTalkFailed");
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "The career changed before this could be saved.",
+      );
       expect(screen.queryByText("match.delivered")).toBeNull();
       expect(screen.getByRole("button", { name: "match.deliverTeamTalk" })).toBeInTheDocument();
+    });
+
+    /** Given half-time, when a tone is refused, then its translated reason is shown and delivery stays available. */
+    it("shows the reason for refusing the half time tone", async () => {
+      await i18nReady;
+      invokeMock.mockRejectedValueOnce("be.error.teamTalk.unknownTone");
+      renderAsManager();
+      await chooseAndDeliverATalk();
+      expect(await screen.findByRole("alert")).toHaveTextContent("Unknown team talk tone");
+      expect(screen.getByRole("button", { name: "match.deliverTeamTalk" })).toBeEnabled();
     });
 
     /**
@@ -335,6 +357,10 @@ describe("HalfTimeBreak", () => {
       expect(screen.getByText("Pat Player")).toBeInTheDocument();
       expect(screen.getByText("+8")).toBeInTheDocument();
       expect(screen.getByText("58")).toBeInTheDocument();
+      const level = screen.getByTitle("common.morale · 58 · Poor");
+      expect(level.closest('[class~="@container/morale"]')).toBeInTheDocument();
+      expect(level).toHaveClass("text-tone-low");
+      expect(level.parentElement?.querySelector(".bg-tone-low-solid")).toBeInTheDocument();
       expect(invokeMock).toHaveBeenCalledWith(
         "apply_team_talk",
         expect.objectContaining({ tone: "calm" }),

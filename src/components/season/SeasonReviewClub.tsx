@@ -40,7 +40,7 @@ export default function SeasonReviewClub({ gameState, standings, isChampion }: P
                 </div>
                 <div className="w-px h-12 bg-gray-200 dark:bg-navy-600" />
                 <div>
-                  <p className="text-4xl font-heading font-bold text-primary-500">
+                  <p className="text-4xl font-heading font-bold text-fg">
                     {userStanding?.points || 0}
                   </p>
                   <p className="text-xs text-gray-400 dark:text-gray-500 font-heading uppercase">
@@ -49,7 +49,7 @@ export default function SeasonReviewClub({ gameState, standings, isChampion }: P
                 </div>
               </div>
               <div className="flex items-center justify-center gap-8 text-sm">
-                <span className="text-green-500 font-heading font-bold">
+                <span className="text-positive font-heading font-bold">
                   {userStanding?.won || 0}
                   {t("common.won")}
                 </span>

@@ -2,7 +2,8 @@
 //!
 //! A world holds tens of thousands of players and fixtures; the questions a match asks of them —
 //! who are this club's players, does it play again soon — were each a pass over all of them,
-//! several times per match. A competition-day reads the answers off this instead.
+//! several times per match. The day's sweep reads the answers off this instead, for every
+//! competition it plays.
 
 use std::collections::{HashMap, HashSet};
 
@@ -57,7 +58,8 @@ impl MatchdayLookups {
     }
 }
 
-/// How many fixtures the world holds, which a match that adds some changes.
+/// How many fixtures the world holds, which a match that adds some changes. The competition being
+/// played is in the legacy slot and not in the list, so both are counted.
 fn fixtures_in_play(game: &Game) -> usize {
     game.competitions
         .iter()

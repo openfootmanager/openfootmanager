@@ -1,3 +1,4 @@
+import { choiceContrast } from "../ui/contrast";
 import type { LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
@@ -118,9 +119,9 @@ export function WorldEditorSidebar({
   ];
 
   const itemClass = (active: boolean) =>
-    `flex items-center gap-2 w-full px-3 py-2 rounded-lg text-sm transition-colors text-left ${
+    `${choiceContrast(active)} flex items-center gap-2 w-full px-3 py-2 rounded-lg text-sm transition-colors text-left ${
       active
-        ? "bg-primary-100 dark:bg-primary-500/15 text-primary-700 dark:text-primary-300 font-semibold"
+        ? "bg-primary-100 dark:bg-primary-500/15 text-selected font-semibold"
         : "text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-navy-700 hover:text-gray-900 dark:hover:text-white"
     }`;
 
@@ -136,6 +137,7 @@ export function WorldEditorSidebar({
               <button
                 type="button"
                 key={item.key}
+                aria-current={selectedSection === item.key && !showingIssues ? "page" : undefined}
                 onClick={() => onSelectSection(item.key)}
                 className={itemClass(selectedSection === item.key && !showingIssues)}
               >
@@ -145,7 +147,7 @@ export function WorldEditorSidebar({
                   <span
                     className={`text-xs rounded-full px-1.5 py-0.5 min-w-[20px] text-center leading-none ${
                       selectedSection === item.key && !showingIssues
-                        ? "bg-primary-200 dark:bg-primary-500/30 text-primary-700 dark:text-primary-300"
+                        ? "bg-selected-fill text-on-brand"
                         : "bg-gray-200 dark:bg-navy-600 text-gray-500 dark:text-gray-400"
                     }`}
                   >
@@ -162,8 +164,9 @@ export function WorldEditorSidebar({
       <div className="flex-shrink-0 px-2 pt-2 border-t border-gray-200 dark:border-navy-700">
         <button
           type="button"
+          aria-current={showingIssues ? "page" : undefined}
           onClick={onShowIssues}
-          className={`flex flex-col items-start gap-0.5 w-full px-3 py-2 rounded-lg text-sm transition-colors ${
+          className={`${choiceContrast(showingIssues)} flex flex-col items-start gap-0.5 w-full px-3 py-2 rounded-lg text-sm transition-colors ${
             showingIssues
               ? issueCount > 0
                 ? "bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400"

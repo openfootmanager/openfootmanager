@@ -3,6 +3,7 @@
 //
 // It is its own component and leaves `FormationPitch` alone: the pre-match screen keeps that one.
 // It reads the slot layout from it, so the two draw a formation the same way.
+import { CONTRAST_BOOKING, CONTRAST_CHOSEN, CONTRAST_IDLE } from "../../ui/contrast";
 import { Activity } from "lucide-react";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -107,7 +108,7 @@ export function SubsPitch({
               }
             }}
             style={{ left: `${x}%`, top: `${y}%` }}
-            className="group absolute flex w-14 -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            className="group absolute flex w-14 -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5 rounded-lg focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
           >
             <span
               className={`relative flex size-9 items-center justify-center rounded-full border-4 bg-chrome text-caption font-bold tabular-nums text-chrome-fg ${ring} ${
@@ -118,7 +119,7 @@ export function SubsPitch({
               {booked ? (
                 <span
                   aria-hidden="true"
-                  className="absolute -right-1.5 -top-1.5 h-3.5 w-2.5 rounded-xs bg-warning-solid"
+                  className={`absolute -right-1.5 -top-1.5 h-3.5 w-2.5 rounded-xs bg-warning-solid ${CONTRAST_BOOKING}`}
                 />
               ) : null}
               {knockMinute === undefined ? null : (
@@ -137,7 +138,9 @@ export function SubsPitch({
                 </span>
               ) : null}
             </span>
-            <span className="max-w-14 truncate rounded-xs bg-chrome px-1 text-caption font-bold text-chrome-fg">
+            <span
+              className={`max-w-14 truncate rounded-xs bg-chrome px-1 text-caption font-bold text-chrome-fg ${player.id === selectedId ? CONTRAST_CHOSEN : CONTRAST_IDLE}`}
+            >
               {player.name}
             </span>
           </button>

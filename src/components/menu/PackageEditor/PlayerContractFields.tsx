@@ -1,5 +1,6 @@
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
+import { DEFAULT_CURRENCY } from "../../../store/settingsStore";
 import { DatePicker } from "../../ui/DatePicker";
 import { WIRE_MAX, parseOptionalWhole } from "./helpers";
 import { LabeledInput, labelClass } from "./primitives";
@@ -18,7 +19,8 @@ interface PlayerContractFieldsProps {
  * the backend's rules; the validator reports a breach in words, and showing an
  * end date here worked out from a start and a length would be a second, wrong,
  * copy of it (it depends on the year a career opens in, which the editor does not
- * know). The number fields are held only to what they can store.
+ * know). The number fields are held only to what they can store. Money is in the
+ * package's own currency, whatever the player reads amounts in, and is labelled so.
  */
 export function PlayerContractFields({ editing, updateField }: PlayerContractFieldsProps) {
   const { t } = useTranslation();
@@ -59,14 +61,14 @@ export function PlayerContractFields({ editing, updateField }: PlayerContractFie
       />
       <div className="grid grid-cols-2 gap-3">
         <LabeledInput
-          label={t("common.wage")}
+          label={`${t("common.wage")} (${DEFAULT_CURRENCY.symbol})`}
           help={t("worldEditor.playerWageHelp")}
           value={editing.wage?.toString() ?? ""}
           type="number"
           onChange={(v) => updateField("wage", parseOptionalWhole(v, WIRE_MAX.u32))}
         />
         <LabeledInput
-          label={t("common.value")}
+          label={`${t("common.value")} (${DEFAULT_CURRENCY.symbol})`}
           value={editing.value?.toString() ?? ""}
           type="number"
           onChange={(v) => updateField("value", parseOptionalWhole(v, WIRE_MAX.safe))}

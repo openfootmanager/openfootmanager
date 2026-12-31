@@ -7,6 +7,7 @@
 //! in charge. Each scenario below is one route through that, written
 //! Given / When / Then, and is named after what it guarantees.
 
+use domain::player::Position;
 use domain::stats::StatsState;
 
 use super::{CareerScope, begin_career, date_opening_contracts};
@@ -19,7 +20,11 @@ use crate::world::{ensure_multi_competition_foundations, infer_region_id, start_
 /// Brazilian ones, three players each under contract until 30 June 2033. It opens
 /// on 1 July 2032, which is before Brazil's season and after England's.
 fn world_awaiting_a_manager() -> Game {
-    let clock = GameClock::new(start_date_for_year(2032).expect("a valid start year"));
+    let clock = GameClock::new(
+        start_date_for_year(2032)
+            .expect("a valid start year")
+            .into(),
+    );
     let teams = vec![
         nation_team("eng-a", "ENG", 500),
         nation_team("eng-b", "ENG", 400),
@@ -215,11 +220,11 @@ fn the_player_takes_charge_of_the_chosen_club_and_of_no_other() {
 
 /// Given clubs in two countries,
 /// When the player chooses an English one and asks for nothing in particular,
-/// Then England is simulated in full and Brazil's own domestic competitions are not.
+/// Then England is followed and Brazil's own domestic competitions are not.
 ///
 /// Brazil's *region* is on all the same: the continental cup both countries
 /// qualify for requires it, and `resolve_simulation_scope` switches on whatever a
-/// competition in scope requires. What stays dormant is what only Brazil plays in.
+/// competition in scope requires. What stays out is what only Brazil plays in.
 #[test]
 fn the_simulation_scope_follows_the_chosen_club() {
     let mut game = world_awaiting_a_manager();
@@ -235,7 +240,7 @@ fn the_simulation_scope_follows_the_chosen_club() {
     for id in brazilian {
         assert!(
             !game.active_competition_ids.contains(&id),
-            "{id} should not be simulated in full"
+            "{id} should not be followed"
         );
     }
     let english = competitions_only_of(&game, "eng-");
@@ -243,7 +248,7 @@ fn the_simulation_scope_follows_the_chosen_club() {
     for id in english {
         assert!(
             game.active_competition_ids.contains(&id),
-            "{id} should be simulated in full"
+            "{id} should be followed"
         );
     }
 }
@@ -296,11 +301,10 @@ fn every_position_is_granular_as_soon_as_the_career_starts() {
 
     begin(&mut game, "eng-a").expect("the career begins");
 
-    for player in game
-        .players
-        .iter()
-        .filter(|player| player.team_id.is_some())
-    {
+    // A keeper's own position is the generic one. A club this small signs some for its missed days.
+    for player in game.players.iter().filter(|player| {
+        player.team_id.is_some() && player.position.to_group_position() != Position::Goalkeeper
+    }) {
         assert!(
             !player.natural_position.is_legacy_bucket(),
             "{} still has a generic position",
@@ -415,8 +419,8 @@ fn a_brazilian_career_starts_no_board_stint_after_its_opening_day() {
     assert!(stint.started_on <= opening, "starts {}", stint.started_on);
 }
 
-/// Given the board's forecasts issued on the provisional date, 1 July 2032, when Brazil's
-///       2031 edition was already under way (so forecast partial)
+/// Given the board's forecasts issued on the provisional date, 1 July 2032, months after Brazil's
+///       edition was due to begin
 /// When a Brazilian career opens and sets the clock back to 15 December 2031, regenerating
 ///      that edition unplayed under the same id and season
 /// Then the edition's forecasts are issued again on the opening day, for a season not started
@@ -445,8 +449,8 @@ fn a_brazilian_career_reissues_the_forecasts_of_its_rewound_season() {
     );
 }
 
-/// Given a fresh world built on 1 July 2032 whose twenty-club Brazilian league is caught up to
-///       half way: its 2032 edition is still being played
+/// Given a fresh world built on 1 July 2032 whose twenty-club Brazilian league began months before
+///       and goes on for months after
 /// When the player looks at a Brazilian club, then opens a career there (the clock set back to
 ///      15 December 2031 and the edition rebuilt unplayed)
 /// Then the club showed what its board asks before the career opened, and the board then asks the
@@ -474,9 +478,11 @@ fn a_brazilian_club_shows_its_board_mandate_before_and_after_the_career_opens() 
         .iter()
         .find(|league| league.id == "br-d1")
         .expect("Brazil's top flight");
+    let on_or_after_the_opening =
+        |fixture: &domain::league::Fixture| fixture.date.as_str() >= "2032-07-01";
     assert!(
-        crate::end_of_season::season_has_started(league)
-            && !crate::end_of_season::is_league_complete(league),
+        league.fixtures.iter().any(on_or_after_the_opening)
+            && !league.fixtures.iter().all(on_or_after_the_opening),
         "the edition is under way on the world's opening day"
     );
     // Staged, so a failure names the step that lost the mandate.

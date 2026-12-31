@@ -92,7 +92,7 @@ pub(super) fn league_positions(game: &Game) -> HashMap<String, u32> {
 mod tests {
     use crate::clock::GameClock;
     use crate::game::Game;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::finance::CashKind;
     use domain::league::League;
     use domain::manager::Manager;
@@ -142,7 +142,7 @@ mod tests {
     /// Monday 16 February 2026; the user manages "alpha", in league A. League B is another
     /// country's, run by the same game.
     fn two_league_game() -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 2, 16, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 2, 16).unwrap().noon().into());
         let mut manager = Manager::new(
             "mgr".to_string(),
             "Alex".to_string(),

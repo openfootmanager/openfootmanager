@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use domain::player::Player;
 use ofm_core::hall_of_fame::{HallOfFameLegend, PastChampion};
 use ofm_core::state::StateManager;
+use ofm_core::wire::ReaderPlayer;
 use tauri::State;
 
 const NO_ACTIVE_GAME: &str = "be.error.noActiveGameSession";
@@ -27,11 +27,11 @@ pub fn get_hall_of_fame_champions_internal(
 pub fn get_retired_player_internal(
     state: &StateManager,
     player_id: &str,
-) -> Result<Player, String> {
+) -> Result<ReaderPlayer, String> {
     state
         .get_game(|game| ofm_core::retirees::find_retiree(game, player_id))
         .ok_or_else(|| NO_ACTIVE_GAME.to_string())?
-        .map(ofm_core::wire::without_potential)
+        .map(ReaderPlayer::archived)
         .ok_or_else(|| PLAYER_NOT_FOUND.to_string())
 }
 
@@ -55,7 +55,7 @@ pub fn get_hall_of_fame_champions(
 pub fn get_retired_player(
     state: State<'_, Arc<StateManager>>,
     player_id: String,
-) -> Result<Player, String> {
+) -> Result<ReaderPlayer, String> {
     get_retired_player_internal(&state, &player_id)
 }
 
@@ -85,6 +85,59 @@ mod tests {
         let state = StateManager::new();
         state.set_game(game);
         state
+    }
+
+    /// Given a retiree with a paid contract, when his archive profile is read,
+    /// then the final ability and transfer remain public but his wages stay in the archive.
+    #[test]
+    fn a_retired_profile_keeps_the_transfer_without_the_wage() {
+        use domain::contract_ledger::{ContractRecord, ContractSource};
+        use domain::player::{PlayerMovementEntry, PlayerMovementKind};
+
+        let state = state_with_an_archived_veteran();
+        state
+            .update_game(|game| {
+                let veteran = &mut game.retired_players[0];
+                veteran.ovr = 73;
+                veteran.movements = vec![
+                    PlayerMovementEntry {
+                        to_team_id: Some("home".into()),
+                        fee: Some(430_000),
+                        contract: Some(ContractRecord {
+                            start: Some("2037-07-01".into()),
+                            end: Some("2039-06-30".into()),
+                            weekly_wage: 14_793,
+                            source: ContractSource::Transfer,
+                        }),
+                        ..PlayerMovementEntry::new(
+                            "2037-07-01",
+                            PlayerMovementKind::PermanentTransfer,
+                        )
+                    },
+                    PlayerMovementEntry::new("2039-06-30", PlayerMovementKind::Retired),
+                ];
+            })
+            .unwrap();
+
+        let row = serde_json::to_value(get_retired_player_internal(&state, "p-veteran").unwrap())
+            .unwrap();
+
+        assert_eq!(row["ovr"], 73);
+        assert!(row["attributes"].is_object());
+        assert!(row["wage"].is_null());
+        let transfer = &row["movement_history"][0];
+        assert_eq!(transfer["to_team_id"], "home");
+        assert_eq!(transfer["fee"], 430_000);
+        assert_eq!(transfer["contract"]["end"], "2039-06-30");
+        assert!(transfer["contract"].get("weekly_wage").is_none());
+        assert_eq!(
+            state.get_game(|game| game.retired_players[0].movements[0]
+                .contract
+                .as_ref()
+                .unwrap()
+                .weekly_wage),
+            Some(14_793)
+        );
     }
 
     /// Given an archived veteran whose true potential was 78

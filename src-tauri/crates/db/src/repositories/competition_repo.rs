@@ -551,8 +551,8 @@ mod tests {
             serde_json::json!({"id":"authored-cup", "name":"Authored Cup", "type":"Cup", "scope":"Domestic",
                 "format":{"kind":"GroupAndKnockout","groupSize":2}, "participants":{"explicit":ids}})
         ).unwrap();
-        let cup =
-            ofm_core::generator::build_explicit_competition(&definition, 2031, start).unwrap();
+        let cup = ofm_core::generator::build_explicit_competition(&definition, 2031, start.into())
+            .unwrap();
         replace_competitions(connection, &[cup]).unwrap();
         let stored: String = connection
             .query_row("SELECT rules_json FROM competitions", [], |row| row.get(0))
@@ -569,7 +569,7 @@ mod tests {
         ofm_core::group_stage::regenerate_for_season(
             &mut loaded,
             2032,
-            start + chrono::Duration::days(366),
+            (start + chrono::Duration::days(366)).date_naive().into(),
         );
         assert_eq!(loaded.groups.len(), 4);
         assert!(loaded.groups.iter().all(|group| group.team_ids.len() == 2));
@@ -593,7 +593,7 @@ mod tests {
             serde_json::to_value(&legacy.rules).unwrap()["group_size"],
             4
         );
-        ofm_core::group_stage::regenerate_for_season(&mut legacy, 2033, start);
+        ofm_core::group_stage::regenerate_for_season(&mut legacy, 2033, start.date_naive().into());
         assert_eq!(legacy.groups.len(), 2);
         assert_eq!(legacy.fixtures.len(), 24);
     }
@@ -727,9 +727,7 @@ mod tests {
             &league.participant_ids,
             chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d")
                 .unwrap()
-                .and_hms_opt(0, 0, 0)
-                .unwrap()
-                .and_utc(),
+                .into(),
             domain::league::FixtureCompetition::League,
         );
         league

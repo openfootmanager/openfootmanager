@@ -6,6 +6,7 @@ use mcp_results::time::{
 };
 
 use crate::application::time_blockers::stopping_blockers;
+use crate::commands::time::AdvanceOutcome;
 use crate::mcp_server::context::McpContext;
 use crate::mcp_server::tools_impl::helpers::require_game;
 use crate::SaveManagerState;
@@ -15,8 +16,23 @@ use std::sync::{Arc, Mutex};
 
 // ─── time_advance ───────────────────────────────────────────────────────────
 
-pub fn time_advance(ctx: Arc<McpContext>) -> Result<DayAdvanced, String> {
-    advance_gate(&require_game(&ctx.state_manager)?)?;
+/// Advances one day. While a warning stands it refuses and lists the warnings, unless the agent
+/// asks to `continue_anyway`, as a player may on the screen (maintainer ruling, 24 Dec 2026). That
+/// goes past the warnings only: a live match in progress still refuses below. A match that a side
+/// has nobody to put out for is forfeited, as it is for a player on the screen.
+pub fn time_advance<R: tauri::Runtime>(
+    ctx: Arc<McpContext<R>>,
+    continue_anyway: bool,
+) -> Result<DayAdvanced, String> {
+    let revision = ctx
+        .state_manager
+        .get_game(|game| {
+            if !continue_anyway {
+                advance_gate(game)?;
+            }
+            Ok::<_, String>(game.revision)
+        })
+        .ok_or_else(|| "be.error.noActiveGameSession".to_string())??;
 
     // Rate limiting: enforce minimum delay between advances
     if ctx.config.min_tick_delay_ms > 0 {
@@ -32,7 +48,13 @@ pub fn time_advance(ctx: Arc<McpContext>) -> Result<DayAdvanced, String> {
         &ctx.state_manager,
         ofm_core::state::Career::Active,
         "delegate",
-    )?;
+    )
+    .inspect_err(|_| {
+        // The day is begun in place, so one that is refused may still have left mail in the inbox.
+        if ctx.state_manager.get_game(|game| game.revision) != Some(revision) {
+            announce_change(&ctx);
+        }
+    })?;
 
     let game = response.game.as_ref();
     let round_summary = response.round_summary.as_ref();
@@ -56,7 +78,7 @@ pub fn time_advance(ctx: Arc<McpContext>) -> Result<DayAdvanced, String> {
     let day = DayAdvanced {
         date: game.map_or_else(
             || "Unknown".to_string(),
-            |game| game.clock.current_date.format("%d %B %Y").to_string(),
+            |game| game.clock.today().to_english_padded(),
         ),
         your_match: round_summary
             .zip(user_team_id)
@@ -76,17 +98,19 @@ pub fn time_advance(ctx: Arc<McpContext>) -> Result<DayAdvanced, String> {
             ctx.config.auto_save_interval_days,
         );
 
-    // Notify GUI about state change
-    {
-        use tauri::Emitter;
-        let _ = ctx.app_handle.emit("game-state-changed", ());
-    }
+    announce_change(&ctx);
 
     Ok(DayAdvanced { auto_saved, ..day })
 }
 
-/// Time does not advance while a blocker stands: the screen's Continue stops on exactly this list,
-/// and an agent resolves the squad, contract or other problem first, as a manager would.
+/// Tells the screens to read the game again.
+fn announce_change<R: tauri::Runtime>(ctx: &McpContext<R>) {
+    use tauri::Emitter;
+    let _ = ctx.app_handle.emit("game-state-changed", ());
+}
+
+/// Refuses while a blocker stands, on exactly the list the screen's Continue stops on, and says how
+/// to go on: resolve them, or ask to continue anyway.
 pub(crate) fn advance_gate(game: &Game) -> Result<(), String> {
     let blockers = blockers_of(game, false).blockers;
     if blockers.is_empty() {
@@ -94,7 +118,7 @@ pub(crate) fn advance_gate(game: &Game) -> Result<(), String> {
     }
     let list: Vec<String> = blockers.iter().map(|b| format!("- {b}")).collect();
     Err(format!(
-        "Time cannot advance until these are resolved:\n{}\nUse time_check_blockers to see them again.",
+        "Time stops on these warnings:\n{}\nResolve them, or call time_advance with continue_anyway set to true to go past them. Use time_check_blockers to see them again.",
         list.join("\n")
     ))
 }
@@ -216,7 +240,7 @@ pub(crate) fn skip_to_match_day_in(state: &StateManager) -> Result<SkipToMatchDa
 
     let response =
         crate::commands::time::skip_to_match_day_internal(state, ofm_core::state::Career::Active)?;
-    Ok(skip_outcome(&response))
+    Ok(skip_outcome(&response.outcome))
 }
 
 /// The screen's skip `response`, as the agent's result. Read from the response alone, never from
@@ -224,27 +248,19 @@ pub(crate) fn skip_to_match_day_in(state: &StateManager) -> Result<SkipToMatchDa
 /// change the date or the blockers. A sacking and blockers as the skip reported them; otherwise it
 /// arrived, on a match day (none passed: match day today; some: skipped) or out of days, the skip's
 /// 60-day limit, with none found (aborted).
-fn skip_outcome(response: &serde_json::Value) -> SkipToMatchDay {
-    let days_advanced = response["days_skipped"]
-        .as_u64()
-        .and_then(|days| u32::try_from(days).ok())
-        .unwrap_or_default();
-    match response["action"].as_str() {
-        Some("fired") => SkipToMatchDay::Fired { days_advanced },
-        Some("blocked") => SkipToMatchDay::Blocked {
+fn skip_outcome(response: &AdvanceOutcome) -> SkipToMatchDay {
+    let days_advanced = response.days_skipped.unwrap_or_default();
+    match response.action {
+        "fired" => SkipToMatchDay::Fired { days_advanced },
+        "blocked" => SkipToMatchDay::Blocked {
             days_advanced,
-            blockers: response["blockers"]
-                .as_array()
-                .map(|blockers| blockers.iter().map(blocker_of).collect())
-                .unwrap_or_default(),
+            blockers: response.blockers.iter().flatten().map(blocker_of).collect(),
         },
-        _ if response["reached_match_day"].as_bool() != Some(true) => {
-            SkipToMatchDay::Aborted { days_advanced }
-        }
+        _ if response.reached_match_day != Some(true) => SkipToMatchDay::Aborted { days_advanced },
         _ if days_advanced == 0 => SkipToMatchDay::MatchDayToday {},
         _ => SkipToMatchDay::Skipped {
             days_advanced,
-            target_date: response["date"].as_str().unwrap_or_default().to_string(),
+            target_date: response.date.clone().unwrap_or_default(),
         },
     }
 }
@@ -288,9 +304,11 @@ fn blocker_of(blocker: &serde_json::Value) -> Blocker {
 
 #[cfg(test)]
 mod tests {
-    use super::{auto_save_if_due, skip_moved_the_game, skip_outcome, standings_update};
+    use super::{
+        auto_save_if_due, skip_moved_the_game, skip_outcome, standings_update, AdvanceOutcome,
+    };
     use crate::commands::wrapper_testkit::WrapperApp;
-    use chrono::TimeZone;
+    use domain::date::Day;
     use domain::league::{League, StandingEntry};
     use domain::manager::Manager;
     use mcp_results::time::SkipToMatchDay;
@@ -323,7 +341,7 @@ mod tests {
             "England".to_string(),
         );
         manager.hire("tidy".to_string());
-        let clock = GameClock::new(chrono::Utc.with_ymd_and_hms(2030, 9, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2030, 9, 1).unwrap().noon());
         let mut game = Game::new(clock, manager, vec![], vec![], vec![], vec![]);
         let mut league = League::new(
             "league".to_string(),
@@ -353,7 +371,7 @@ mod tests {
             "England".to_string(),
         );
         manager.hire("tidy".to_string());
-        let clock = GameClock::new(chrono::Utc.with_ymd_and_hms(2030, 9, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2030, 9, 1).unwrap().noon());
         let mut game = Game::new(clock, manager, vec![], vec![], vec![], vec![]);
         let mut league = League::new(
             "league".to_string(),
@@ -387,7 +405,7 @@ mod tests {
             "1980-01-01".to_string(),
             "England".to_string(),
         );
-        let clock = GameClock::new(chrono::Utc.with_ymd_and_hms(2030, 9, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2030, 9, 1).unwrap().noon());
         Game::new(clock, manager, vec![], vec![], vec![], vec![])
     }
 
@@ -459,12 +477,13 @@ mod tests {
     /// Then it is aborted after 60 days: the skip ran out of days
     #[test]
     fn a_skip_that_ran_out_of_days_is_reported_as_aborted() {
-        let response = serde_json::json!({
-            "action": "arrived",
-            "reached_match_day": false,
-            "date": "2030-10-31",
-            "days_skipped": 60,
-        });
+        let response = AdvanceOutcome {
+            action: "arrived",
+            reached_match_day: Some(false),
+            date: Some("2030-10-31".to_string()),
+            days_skipped: Some(60),
+            ..Default::default()
+        };
 
         assert_eq!(
             skip_outcome(&response),
@@ -477,7 +496,11 @@ mod tests {
     /// Then it is fired after 4 days, not aborted or skipped
     #[test]
     fn a_skip_that_ended_in_a_sacking_is_reported_as_fired() {
-        let response = serde_json::json!({ "action": "fired", "days_skipped": 4 });
+        let response = AdvanceOutcome {
+            action: "fired",
+            days_skipped: Some(4),
+            ..Default::default()
+        };
 
         assert_eq!(
             skip_outcome(&response),
@@ -491,12 +514,13 @@ mod tests {
     /// Then it is skipped 3 days to 2030-09-04: the day the skip stopped on, as it reported it
     #[test]
     fn a_skip_that_reached_its_match_day_reports_the_day_it_stopped_on() {
-        let response = serde_json::json!({
-            "action": "arrived",
-            "reached_match_day": true,
-            "date": "2030-09-04",
-            "days_skipped": 3,
-        });
+        let response = AdvanceOutcome {
+            action: "arrived",
+            reached_match_day: Some(true),
+            date: Some("2030-09-04".to_string()),
+            days_skipped: Some(3),
+            ..Default::default()
+        };
 
         assert_eq!(
             skip_outcome(&response),
@@ -513,16 +537,17 @@ mod tests {
     ///      by the time the result is read
     #[test]
     fn a_blocked_skip_reports_the_blockers_the_skip_found() {
-        let response = serde_json::json!({
-            "action": "blocked",
-            "days_skipped": 2,
-            "blockers": [{
+        let response = AdvanceOutcome {
+            action: "blocked",
+            days_skipped: Some(2),
+            blockers: Some(vec![serde_json::json!({
                 "id": "injured_xi",
                 "severity": "warn",
                 "tab": "Squad",
                 "text_params": { "count": "1" },
-            }],
-        });
+            })]),
+            ..Default::default()
+        };
 
         let SkipToMatchDay::Blocked {
             days_advanced,

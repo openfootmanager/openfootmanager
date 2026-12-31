@@ -1,7 +1,7 @@
 //! A club match injures its players by their match fitness, through the path the user's own live
 //! match takes: the same step table that drives training and international-duty injuries.
 
-use chrono::{TimeZone, Utc};
+use domain::date::Day;
 use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League, StandingEntry};
 use domain::manager::Manager;
 use domain::player::{Player, PlayerAttributes, Position};
@@ -82,7 +82,7 @@ fn club(id: &str) -> Team {
 
 /// The user's club alpha, exhausted, at home to bravo, fit, with seed `seed`.
 fn game(seed: u64) -> Game {
-    let date = Utc.with_ymd_and_hms(2025, 6, 15, 12, 0, 0).unwrap();
+    let date = Day::from_ymd(2025, 6, 15).unwrap().noon().into();
     let mut manager = Manager::new(
         "mgr".to_string(),
         "Probe".to_string(),

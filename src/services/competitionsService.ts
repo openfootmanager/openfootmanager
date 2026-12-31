@@ -16,6 +16,7 @@ export interface CompetitionsView {
   player_names: Record<string, PlayerNameEntry>;
   world_cup_champions: WorldCupChampionData[];
   manager_team_id: string | null;
+  user_competition_id: string | null;
   active_competition_ids: string[];
 }
 

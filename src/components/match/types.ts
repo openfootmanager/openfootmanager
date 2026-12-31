@@ -185,14 +185,7 @@ export const FORMATIONS = [
   "4-1-4-1",
 ];
 
-export const PLAY_STYLES = [
-  "Balanced",
-  "Attacking",
-  "Defensive",
-  "Possession",
-  "Counter",
-  "HighPress",
-] as const;
+export { PLAY_STYLES } from "../../store/generated/PackageRules";
 
 /** One swap the manager has lined up: the player coming off and the bench player replacing them. */
 export interface SubstitutionSwap {

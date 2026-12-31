@@ -1,4 +1,4 @@
-use chrono::{TimeZone, Utc};
+use domain::date::Day;
 use domain::league::{
     CompetitionScope, CompetitionType, Fixture, FixtureCompetition, FixtureStatus,
     KnockoutRoundState, League, StandingEntry,
@@ -28,6 +28,8 @@ mod kick_off_expectation;
 mod live_match_day;
 #[path = "turn_tests/match_injuries.rs"]
 mod match_injuries;
+#[path = "turn_tests/own_forfeit.rs"]
+mod own_forfeit;
 #[path = "turn_tests/post_match_reactions.rs"]
 mod post_match_reactions;
 #[path = "turn_tests/squad_floor.rs"]
@@ -36,6 +38,8 @@ mod squad_floor;
 mod training_ground;
 #[path = "turn_tests/training_injuries.rs"]
 mod training_injuries;
+#[path = "turn_tests/unfollowed.rs"]
+mod unfollowed;
 #[path = "turn_tests/unwatched.rs"]
 mod unwatched;
 #[path = "turn_tests/user_matchday.rs"]
@@ -49,7 +53,7 @@ fn process_day_simulates_due_national_team_fixture() {
 
     // No club match today (the helper shifts the club fixture to 2025-06-16).
     let mut game = make_game_without_match_today();
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
 
     let home_squad: Vec<String> = vec!["t1_fwd0".into(), "t1_mid0".into(), "t1_def0".into()];
     let away_squad: Vec<String> = vec!["t2_fwd0".into(), "t2_mid0".into()];
@@ -88,7 +92,7 @@ fn process_day_routes_world_cup_fixtures_to_the_national_team_engine() {
     use domain::national_team::NationalTeam;
 
     let mut game = make_game_without_match_today();
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
 
     let mut england = NationalTeam::new("nt-eng".into(), "England".into(), "ENG".into(), None);
     england.squad_player_ids = vec!["t1_fwd0".into(), "t1_mid0".into()];
@@ -320,10 +324,10 @@ fn process_day_replaces_a_long_serving_interim_from_the_unemployed_market() {
 #[test]
 fn process_day_advances_clock() {
     let mut game = make_game_with_match();
-    let before = game.clock.current_date;
+    let before = game.clock.now();
     turn::process_day(&mut game);
     assert_eq!(
-        (game.clock.current_date - before).num_days(),
+        game.clock.now().whole_days_since(before),
         1,
         "Clock should advance by 1 day"
     );
@@ -361,10 +365,7 @@ fn process_day_no_match_runs_training() {
     turn::process_day(&mut game);
 
     // Training may or may not affect condition depending on schedule, but clock advances
-    assert_eq!(
-        game.clock.current_date.format("%Y-%m-%d").to_string(),
-        "2025-06-16"
-    );
+    assert_eq!(game.clock.today().to_iso(), "2025-06-16");
 }
 
 #[test]
@@ -372,10 +373,7 @@ fn process_day_no_league_no_crash() {
     let mut game = make_game_with_match();
     game.league = None;
     turn::process_day(&mut game);
-    assert_eq!(
-        game.clock.current_date.format("%Y-%m-%d").to_string(),
-        "2025-06-16"
-    );
+    assert_eq!(game.clock.today().to_iso(), "2025-06-16");
 }
 
 #[test]
@@ -459,9 +457,9 @@ fn process_day_releases_players_with_expired_contracts() {
 #[test]
 fn finish_live_match_day_advances_clock() {
     let mut game = make_game_with_match();
-    let before = game.clock.current_date;
+    let before = game.clock.now();
     turn::finish_live_match_day(&mut game);
-    assert_eq!((game.clock.current_date - before).num_days(), 1);
+    assert_eq!(game.clock.now().whole_days_since(before), 1);
 }
 
 // ---------------------------------------------------------------------------
@@ -471,7 +469,7 @@ fn finish_live_match_day_advances_clock() {
 #[test]
 fn simulate_other_matches_processes_all() {
     let mut game = make_game_with_match();
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     turn::simulate_other_matches(&mut game, &today, None);
 
     let fixture = &game.league.as_ref().unwrap().fixtures[0];
@@ -481,7 +479,7 @@ fn simulate_other_matches_processes_all() {
 #[test]
 fn simulate_other_matches_skips_fixture() {
     let mut game = make_game_with_match();
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     // Skip the only fixture
     turn::simulate_other_matches(&mut game, &today, Some(0));
 
@@ -1562,14 +1560,14 @@ fn injury_with_zero_days_is_cleared() {
 // Pre-match message tests
 // ---------------------------------------------------------------------------
 
+fn move_first_match_three_days_ahead(game: &mut Game) {
+    game.league.as_mut().unwrap().fixtures[0].date = game.clock.today().add_days(3).to_iso();
+}
+
 #[test]
 fn pre_match_message_generated_3_days_before() {
     let mut game = make_game_with_match();
-    // Set fixture 3 days in the future
-    let future = (game.clock.current_date + chrono::Duration::days(3))
-        .format("%Y-%m-%d")
-        .to_string();
-    game.league.as_mut().unwrap().fixtures[0].date = future;
+    move_first_match_three_days_ahead(&mut game);
 
     turn::process_day(&mut game);
 
@@ -1580,10 +1578,7 @@ fn pre_match_message_generated_3_days_before() {
 #[test]
 fn pre_match_message_not_duplicated() {
     let mut game = make_game_with_match();
-    let future = (game.clock.current_date + chrono::Duration::days(3))
-        .format("%Y-%m-%d")
-        .to_string();
-    game.league.as_mut().unwrap().fixtures[0].date = future.clone();
+    move_first_match_three_days_ahead(&mut game);
 
     turn::process_day(&mut game);
     let count = game
@@ -1594,10 +1589,7 @@ fn pre_match_message_not_duplicated() {
 
     // Process another day — pre-match should not duplicate
     // Need to keep fixture 3 days ahead of new clock
-    let future2 = (game.clock.current_date + chrono::Duration::days(3))
-        .format("%Y-%m-%d")
-        .to_string();
-    game.league.as_mut().unwrap().fixtures[0].date = future2;
+    move_first_match_three_days_ahead(&mut game);
     turn::process_day(&mut game);
 
     let count2 = game
@@ -1705,10 +1697,7 @@ fn process_day_full_integration() {
     assert!(!game.news.is_empty());
 
     // Clock advanced
-    assert_eq!(
-        game.clock.current_date.format("%Y-%m-%d").to_string(),
-        "2025-06-16"
-    );
+    assert_eq!(game.clock.today().to_iso(), "2025-06-16");
 
     // Satisfaction/approval may have changed (user team played)
     // Just verify they're in valid range
@@ -2038,6 +2027,7 @@ fn build_round_summary_detects_a_penalty_decided_upset() {
             home_penalties: Some(3),
             away_penalties: Some(5),
             expected_points: None,
+            unplayed: None,
         });
         // The other match is an ordinary draw, so the shootout is the only upset.
         league.fixtures[1].result = Some(domain::league::MatchResult {
@@ -2049,6 +2039,7 @@ fn build_round_summary_detects_a_penalty_decided_upset() {
             home_penalties: None,
             away_penalties: None,
             expected_points: None,
+            unplayed: None,
         });
     }
 
@@ -2120,7 +2111,7 @@ fn no_generator_dates_a_message_ahead_of_the_clock() {
     let mut game = make_game_with_match();
 
     for _ in 0..90 {
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         turn::process_day(&mut game);
         let ahead: Vec<&str> = game
             .messages
@@ -2154,7 +2145,7 @@ fn read_mail_from(id: &str, date: &str) -> domain::message::InboxMessage {
 #[test]
 fn the_first_of_the_month_archives_old_read_mail() {
     let mut game = make_game_without_match_today();
-    game.clock.current_date = Utc.with_ymd_and_hms(2025, 7, 1, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2025, 7, 1).unwrap().noon().into();
     game.messages.push(read_mail_from("ancient", "2024-01-01"));
 
     turn::process_day(&mut game);
@@ -2169,7 +2160,7 @@ fn the_first_of_the_month_archives_old_read_mail() {
 #[test]
 fn another_day_of_the_month_leaves_old_mail_in_the_inbox() {
     let mut game = make_game_without_match_today();
-    game.clock.current_date = Utc.with_ymd_and_hms(2025, 7, 2, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2025, 7, 2).unwrap().noon().into();
     game.messages.push(read_mail_from("ancient", "2024-01-01"));
 
     turn::process_day(&mut game);

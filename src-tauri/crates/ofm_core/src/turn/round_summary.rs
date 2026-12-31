@@ -361,7 +361,7 @@ fn round_goal_counts(fixtures: &[&Fixture]) -> HashMap<String, u32> {
 mod tests {
     use super::*;
     use crate::clock::GameClock;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::{FixtureCompetition, League, MatchResult};
     use domain::manager::Manager;
 
@@ -373,7 +373,7 @@ mod tests {
             "1980-01-01".into(),
             "England".into(),
         );
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2033, 3, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2033, 3, 1).unwrap().noon());
         let mut game = Game::new(clock, manager, vec![], vec![], vec![], vec![]);
         let teams: Vec<String> = ["a", "b", "c", "d", "e", "f"].map(String::from).to_vec();
         let mut league = League::new("league".into(), "League".into(), 2033, &teams);

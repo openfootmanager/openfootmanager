@@ -5,7 +5,6 @@ import type { FixtureData, LeagueData } from "../../store/gameStore";
 import type { PlayerNameEntry } from "../../services/competitionsService";
 import {
   buildTopScorers,
-  byTablePosition,
   isKnockoutCompetition,
   localizedRoundName,
   summarizeCompetitionProgress,
@@ -61,10 +60,6 @@ function name(overrides: Partial<PlayerNameEntry> = {}): PlayerNameEntry {
   } as PlayerNameEntry;
 }
 
-function standing(points: number, goalsFor: number, goalsAgainst: number) {
-  return { points, goals_for: goalsFor, goals_against: goalsAgainst };
-}
-
 describe("isKnockoutCompetition", () => {
   it("treats a plain league table as not a knockout", () => {
     expect(isKnockoutCompetition({ rules: { format: "LeagueTable" } } as LeagueData)).toBe(false);
@@ -82,29 +77,6 @@ describe("isKnockoutCompetition", () => {
         knockout_rounds: [{ name: "Final" }],
       } as unknown as LeagueData),
     ).toBe(true);
-  });
-});
-
-describe("byTablePosition", () => {
-  it("ranks on points first", () => {
-    expect(byTablePosition(standing(10, 0, 0), standing(9, 99, 0))).toBeLessThan(0);
-  });
-
-  it("breaks equal points on goal difference", () => {
-    // +7 beats +5 even though the second side scored far more goals.
-    expect(byTablePosition(standing(10, 8, 1), standing(10, 20, 15))).toBeLessThan(0);
-  });
-
-  it("breaks equal points and goal difference on goals scored", () => {
-    // Both +5; the side that scored 20 goes above the side that scored 6.
-    expect(byTablePosition(standing(10, 20, 15), standing(10, 6, 1))).toBeLessThan(0);
-    expect(byTablePosition(standing(10, 6, 1), standing(10, 20, 15))).toBeGreaterThan(0);
-  });
-
-  it("sorts a table best-first", () => {
-    const table = [standing(3, 1, 1), standing(9, 10, 2), standing(3, 5, 5), standing(6, 4, 4)];
-
-    expect([...table].sort(byTablePosition).map((row) => row.points)).toEqual([9, 6, 3, 3]);
   });
 });
 

@@ -95,7 +95,7 @@ fn rate(stats: &PlayerMatchStats, appearance: &Appearance) -> f32 {
 
 /// What a player in this role does unprompted over a full match, measured with
 /// the `rating_tests` distribution probe. The engine's actors are
-/// position-specific (only forwards shoot, only midfielders assist), so without
+/// position-specific (forwards take most shots, midfielders nearly every assist), so without
 /// this a forward averages a point above a defender for doing his job.
 /// Re-measure when the engine's event mix changes.
 fn typical_work(position: Position) -> f32 {

@@ -4,8 +4,8 @@
 //! senior players sit in the S and A tiers by current rating and by ceiling, so a change to how
 //! players are generated, trained or retired can be read as a before and after.
 
-use chrono::NaiveDate;
 use domain::age::age_on_or_unknown;
+use domain::date::Day;
 use domain::player::Player;
 use ofm_core::end_of_season::EndOfSeasonSummary;
 use ofm_core::game::Game;
@@ -38,17 +38,17 @@ pub struct DistributionReport {
 /// `SENIOR_MIN_AGE` or more on that day: the mean rating and the S and A shares are taken over
 /// them, while `youth_share` and `wonderkid_share` are shares of every player in the world.
 pub fn distribution_report(game: &Game) -> DistributionReport {
-    distribution_of(&game.players, game.clock.current_date.date_naive())
+    distribution_of(&game.players, game.clock.today())
 }
 
-fn distribution_of(players: &[Player], on: NaiveDate) -> DistributionReport {
+fn distribution_of(players: &[Player], on: Day) -> DistributionReport {
     let players: Vec<&Player> = players.iter().filter(|player| !player.retired).collect();
     let mut seniors = 0usize;
     let mut ovr_sum = 0u64;
     let (mut ovr_s, mut ovr_a, mut ceiling_s, mut ceiling_a) = (0usize, 0usize, 0usize, 0usize);
     let mut wonderkids = 0usize;
     for player in &players {
-        let age = age_on_or_unknown(on, &player.date_of_birth);
+        let age = age_on_or_unknown(on.into(), &player.date_of_birth);
         if qualifies_for_wonderkid(age.max(0) as u32, player.potential, player.ovr) {
             wonderkids += 1;
         }
@@ -109,8 +109,8 @@ mod tests {
     use super::*;
     use domain::player::{Player, PlayerAttributes, Position};
 
-    fn on() -> NaiveDate {
-        NaiveDate::from_ymd_opt(2026, 7, 1).unwrap()
+    fn on() -> Day {
+        Day::from_ymd(2026, 7, 1).unwrap()
     }
 
     fn attributes() -> PlayerAttributes {

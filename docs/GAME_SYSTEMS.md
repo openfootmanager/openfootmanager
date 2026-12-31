@@ -8,6 +8,7 @@ This document describes the major gameplay systems in OpenFoot Manager beyond ma
 
 - [Turn Processing](#turn-processing)
 - [Training System](#training-system)
+- [Morale](#morale)
 - [Staff System](#staff-system)
 - [Player Traits](#player-traits)
 - [League & Schedule](#league--schedule)
@@ -23,18 +24,15 @@ This document describes the major gameplay systems in OpenFoot Manager beyond ma
 
 ## Turn Processing
 
-The game advances one day at a time via `process_day()` in `ofm_core/turn.rs`. Each day follows this sequence:
+The game advances one day at a time via `process_day()` in `ofm_core/src/turn/mod.rs`. Each day follows this sequence:
 
 ```
 process_day(game)
-├── Is there a match today?
-│   ├── YES → simulate_matchday()
-│   │         ├── For each fixture: build engine teams, simulate, apply results
-│   │         ├── Update standings (points, goal difference)
-│   │         ├── Update player season stats (goals, assists, cards, rating)
-│   │         └── Generate match result news articles
-│   └── NO  → process_training(game, weekday)
-│             └── check_squad_fitness_warnings(game)
+├── Play today's fixtures and update standings, player stats and news
+├── run_training_ground(game)
+│   ├── Pick likely starters and set computer clubs' plans
+│   ├── Run sessions or rest for clubs without a fixture today
+│   └── check_squad_fitness_warnings(game)
 ├── generate_pre_match_messages(game)
 └── clock.advance_days(1)
 ```
@@ -43,19 +41,22 @@ process_day(game)
 
 On match days, `simulate_matchday()`:
 
-1. Finds all scheduled fixtures for today in the active competitions
+1. Finds all scheduled fixtures for today in every competition, whether or not the career follows it
 2. For each fixture, plays it as an unwatched live-engine session, with an AI manager on both
    touchlines: `live_match_manager::play_unwatched_fixture` kicks off through the squad floor's
    gate, builds both sides with `turn::squad::build_team_with_bench` (an eleven and a bench, fit
    players first), and each manager makes substitutions and tactical changes as the match goes.
-   Knockout ties play extra time and, if still level, a penalty shootout. A side nobody can field
-   at all is settled by scoreline instead, and logged. The player's own fixture, when delegated,
-   goes through the same function.
+   Knockout ties play extra time and, if still level, a penalty shootout. A side with nobody at all
+   forfeits 3-0 (`turn/forfeit.rs`), and it is logged; when neither side has anybody it is 0-0. The
+   player's own fixture follows the same rule whether it is played live, watched, delegated or
+   simulated with the day: it is forfeited, the day moves on, and one inbox message says which side
+   could not field anyone and the score. The board does not judge it and the fans do not react.
 3. Takes the finished match's `MatchReport`
 4. Updates fixture status to `Completed` with the `MatchResult`
 5. Updates `StandingEntry` for both teams (points: 3/1/0 for win/draw/loss)
 6. Calls `apply_player_stats()` to update individual `PlayerSeasonStats`
-7. Generates match report `NewsArticle` and match result `InboxMessage`
+7. Generates the match report `NewsArticle` in the competitions the career follows, and the match
+   result `InboxMessage`
 
 ### Live Match Integration
 
@@ -72,7 +73,7 @@ When the user chooses to play a match live:
 
 ## Training System
 
-Training is processed daily on non-match days. The system is controlled by three settings per team:
+Each club trains or rests on days when it has no fixture in any competition. Three settings control the club's plan.
 
 ### Training Focus
 
@@ -83,15 +84,33 @@ Training is processed daily on non-match days. The system is controlled by three
 | **Tactical** | positioning, vision, decisions, composure | Full gain on all 4 |
 | **Defending** | tackling/defending (outfield) or handling/reflexes (GK), plus strength/positioning (half gain) | Mixed defensive |
 | **Attacking** | shooting, dribbling + pace (half gain) | Mixed offensive |
-| **Recovery** | — (no attribute gains) | Maximum condition recovery |
+| **Recovery** | None | No condition cost |
 
 ### Training Intensity
 
 | Intensity | Gain Multiplier | Condition Cost |
 |-----------|----------------|----------------|
-| **Low** | 0.5× | 3 stamina |
-| **Medium** | 1.0× | 6 stamina |
-| **High** | 1.5× | 10 stamina |
+| **Low** | 0.5× | 3 points |
+| **Medium** | 1.0× | 6 points |
+| **High** | 1.5× | 10 points |
+
+### Fresh reserves
+
+At every club, a healthy player **outside the likely eleven** with **more than
+85% condition** trains at High on a scheduled training day if the club has set
+Medium or High and has fewer than two fixtures in the next seven days. That
+includes the day before a single match. Compared with Medium, High gives 50%
+more chance of an attribute gain and costs four more condition points before
+recovery. **Low** keeps sessions light for everyone.
+
+For your club the likely eleven is the side that would start today, including
+saved slots and the usual replacements for unavailable players. Computer clubs
+use the first choices in their formation before rotating tired players. The
+planner uses that same eleven's average condition to set the team's intensity.
+
+Only the session intensity changes. Individual focus still takes priority over
+group focus, then the team default. A player doing Recovery pays no condition
+cost and gains no attributes, even at High.
 
 ### Training Schedule
 
@@ -115,19 +134,16 @@ The gain is **probabilistic**: a gain of 0.3 means a 30% chance of +1 to that at
 
 ### Age Factor
 
-| Age | Factor | Description |
-|-----|--------|-------------|
-| ≤ 21 | 1.5× | Young players develop fastest |
-| 22–25 | 1.2× | Prime development |
-| 26–29 | 1.0× | Standard |
-| 30–33 | 0.6× | Declining growth |
-| 34+ | 0.3× | Minimal growth |
+`development::training_factor` uses the player's age on his development curve,
+adjusted for position and when he peaks. The age multiplier falls smoothly
+from 1.5 at 21 to 1.0 at 26, 0.3 at 30 and zero at 34. The training share
+(0.25) and the room left to grow also scale the chance of a gain.
 
 ### Condition & Recovery
 
 - **Training days**: condition depleted by cost, then partially recovered (base 3, boosted by physio)
 - **Rest days**: no cost, the most recovery of any day (base 10, boosted by physio)
-- **Recovery focus**: no cost, highest recovery (base 9, boosted by physio)
+- **Recovery focus**: no cost, highest recovery on a training day (base 9, boosted by physio)
 - **Injured players**: receive 50% of base recovery, skip training
 
 Recovery is further modified by each player's stamina attribute:
@@ -137,10 +153,9 @@ recovery = base × (0.5 + stamina/100 × 0.5)
 
 ### The near-match taper
 
-No squad does a full session two days before a game, so this is not left to the
-manager. A club within `MATCH_TAPER_DAYS` (2) of its next fixture — in *any*
-competition — runs today's session one step lighter than its standing intensity,
-and a tapered session that lands on Low counts as recovery work rather than a load.
+Within two days of a fixture in any competition, the likely eleven and anyone
+else outside the fresh reserve rule train one step lighter. High becomes Medium.
+Medium and Low become recovery work.
 
 A club facing two or more fixtures inside the coming week goes further: every
 session is recovery work, whatever its standing intensity. One step down from High
@@ -170,6 +185,18 @@ After training each day, `check_squad_fitness_warnings()` evaluates the user's s
 - **Warning** (average < 50% or 4+ players below 40%): High priority message
 
 Messages are deduplicated per day via `fitness_warn_{date}` IDs. The sender is the team's Physio if one is hired, otherwise the Assistant Manager.
+
+---
+
+## Morale
+
+Morale runs from 0 to 100, and 50 is neutral. The rules for a change are in `ofm_core/src/morale.rs`. Bad news stops at 10, and only a knock from the transfer market can take a player lower.
+
+**A result is judged against what was expected.** A league match uses the expected points frozen at kick-off (`MatchResult.expected_points`). A cup tie or a friendly has none, so both sides are rated when its result is applied. Each point a side was expected to take more than its opponent moves the result's effect by 1.5, down for the favourite and up for the outsider. The result of a win always lifts by at least 1 and that of a defeat always costs at least 1, before the player's own performance and the limits of morale count. A shootout has a winner and a loser too. A heavy defeat costs 3 more for each goal beyond the first.
+
+**A streak counts once,** on the third league win or the third league defeat in a row. Later results of the same streak add nothing.
+
+**Morale fades.** Every Monday, the players of a club that played a competitive match in the last seven days go a tenth of the way back to 50. A club without a match takes that step only on the first Monday of a month, so a squad keeps most of what it built up over the summer. Time doesn't lift a player with an unresolved issue: the manager has to deal with it.
 
 ---
 
@@ -298,6 +325,44 @@ Each matchday is spaced 7 days apart from `start_date`.
 For 16 teams over 2 legs: 30 matchdays, 240 total fixtures (8 per matchday). Over 1 leg: 15 matchdays, 120 fixtures.
 
 The authored legs are stored in the league's calendar (`league_legs`). The season's completion gate (`end_of_season::has_full_schedule`), the rollover's regeneration and the board's objectives all read them through `schedule::league_table_legs`. A save from before they were stored has none, and its fixtures prove them: a table holding exactly one leg's fixtures was authored single.
+
+### Matches From Before the Career
+
+A world is built with every competition's calendar and no result, so a season that began before the opening day (a league that runs on the calendar year, a mid-season start) has matches to play. They are played as the career begins (`ofm_core::career::begin_career`), before the player takes the club:
+
+- Every club match dated before the opening day is played by the match engine, in every competition, followed or not. The chosen club plays its own under its own manager.
+- The clubs in those competitions train, tire and get hurt between their matches. Training gives no attribute points, so every player opens at the rating he was built with. Money, contracts, the market, the boards, the inbox and the news wait for the career.
+- Calendar clashes are settled from the first missed day, and no match that moves is marked as postponed.
+- Forecasts and board mandates are issued again afterwards. A competition already over gets none, and a manager who takes a club in mid-season answers only for the matches left.
+
+A world exported from a career already holds results, and its players are as of the day it was exported. It opens on that day, and only the matches it left unplayed are played: nobody trains, recovers, tires or gets hurt a second time.
+
+National-team matches are not part of it.
+
+### When the season ends
+
+The manager follows the current club or, while out of work, the last club managed.
+Taking a new job changes the calendar at once. The club must finish its full league
+schedule, including both halves of a split season. The match count covers those tables.
+
+If the current club plays in no league, the first domestic league in the competition
+list that has league matches sets the season, whether or not it has started. The same
+rule applies if a manager has never had a club or the last club has no usable league.
+It stays the same league from year to year, so leagues abroad that end at another time
+of the year never end the season a second time. Empty schedules, friendlies, World Cup
+qualifying and unplayed fixtures from past dates cannot hold it open.
+In a world with only cups there is no league season to advance.
+
+Even at zero matches left, the season waits for other divisions in the same country
+as the league that sets the calendar. Only divisions that have started and still have
+matches to play today or later can delay the end. That lets promotion and relegation
+happen together. Leagues still playing abroad keep their fixtures and standings.
+
+When the season ends, **Continue** is disabled and Home offers **Start Next Season**.
+With no followed division, the manager can still advance but sees no league table,
+awards or preview on Home. Starting the season leaves the date and the job offer
+timer unchanged. Each renewed league keeps its planned opening date or starts four
+weeks from today if that date would be earlier.
 
 ### Standings
 
@@ -499,14 +564,16 @@ Club cash is an append-only journal (`post` / `post_all`). `Team.finance` is a c
 
 | Field | Description |
 |-------|-------------|
-| `finance` | Cached cash balance (can be negative) |
+| `finance` | Cached cash balance (can be negative). Cash moves only through the journal. |
 | `wage_budget` | Cap on committed weekly wages (player + staff, loan-split): a club's bill may reach 110% of it and no further, and a club already past that may keep or lower the bill it has but not raise it, the same for the player's club and every AI club, except that a deal the club needs to keep its squad at the floor in a position group may take the bill past the cap (the squad-floor waiver: `contract_wage_policy::verdict_for_bills` allows it after the cap check fails, and it is the only way past the cap). An AI club's budget is set again at each season's end, after the squad turnover, by the rule world generation used (its bill over 93-95% usage by reputation) from what its active players are worth at their ratings and ages and its staff's wages (`ai_wage_budget`; a loaned player is split between borrower and parent as the bill splits him). The player's club's budget is not restamped from its squad: the finance lever sets it. At every season's end every club's budget also follows what the club earns (`wage_budget_income`): it is the lower of its ceiling (an AI club's squad figure above; the player's own budget, so income never raises it) and the higher of 85% of the club's weekly income over the last 52 weeks and 90% of the budget it had, so income trims a budget by at most a tenth a season (an AI club whose squad is worth less than that falls to the squad figure). When the player's budget falls, the board sends one message with the old budget, the new one and what income supports. |
-| `transfer_budget` | Board limit on transfer fees; agreed `PendingRegistration` fees sit against it until settlement |
+| `transfer_budget` | Board season limit for transfer fees. Settlement does not change this scalar. Available room is the limit minus reserved pending-registration fees minus net settled `TransferFeeOut`/`TransferFeeIn` this season (from journal index `last_season_rollover_journal_len`, falling back to dates after `last_season_rollover_on` without a cursor). Sale proceeds raise available room through negative net spend. End of season sets a new limit at 15% of cash for clubs in finished leagues. Wage permission is not refilled at season end. Clubs whose league is still playing keep their available room by folding settled spend into the stored limit before the season cutoff advances. A fee posted on the rollover calendar day after that cutoff still counts toward the new season. |
 | `season_income` / `season_expenses` | Gross in/out caches maintained from journal posts |
 
 Stored `Player.wage` / `Staff.wage` are weekly euros. Monday deducts those amounts (loanees split by `wage_contribution_pct`). Hiring staff commits the wage against the board's 110% policy and posts nothing; payday is the cash event.
 
-`reallocate_board_envelopes` moves weekly wage permission against the transfer limit (`+Δ` weekly wage ⇔ `−52Δ` transfer) without posting cash. Agreed `PendingRegistration` fees still have to fit the new transfer limit. At season end the board refills the transfer limit to 15% of cash (the same share worldgen uses); wage permission is not refilled. Settlement still debits or credits the live transfer-budget scalar.
+The format-11 upgrade sets the journal cursor just after the last post dated on or before the rollover day, or at zero if no such post exists. It then adds net settled fees back to the stored remaining amount once. Emergency board support can only cut available room, leaving agreed fees covered.
+
+`reallocate_board_envelopes` moves weekly wage permission against the transfer limit (`+Δ` weekly wage ⇔ `−52Δ` transfer) without posting cash. The wage limit must stay nonnegative. The transfer limit may be negative if it still covers net settled spend plus agreed `PendingRegistration` fees. For example, after €200,000 in sales, a limit of −€35,500 leaves €164,500 available before reservations.
 
 Gate income is paid for each completed home fixture in any competition. Sponsorship and prize money also post through the journal. The Finances tab reads `get_finance_snapshot`.
 
@@ -523,13 +590,26 @@ A career started from a world file (a world exported from a career or written in
 ## Transfers
 
 The transfer system provides a market for buying, selling, and loaning players.
+Each day the window is open, every AI club gets one turn in an order drawn from the career seed and date, regardless of how the save lists the clubs.
+The market completes at most two transfers between AI clubs per day, but later clubs can still make transfer and loan offers for your players.
 
 ### Player Transfer Status
 
 Each player has:
 - `transfer_listed: bool` — Whether the player is available for transfer
 - `loan_listed: bool` — Whether the player is available for loan
-- `transfer_offers: Vec<TransferOffer>` — Pending offers
+- `transfer_offers: Vec<TransferOffer>` — Pending offers. An agreement stamps `wage_offered` with the buyer's standard wage so delayed registration uses the frozen wage. A stored 0 still means "use the standard terms on the registration day".
+
+### Loan talks
+
+Clubs judge a prospect by his age on the day of talks and his current rating.
+He qualifies through age 20, or through 21 if rated at least 65. He draws more
+interest, his club can ask for a smaller wage share, and both clubs put a higher
+price on a buy option. With at most three appearances, a prospect gets no option
+in an incoming offer. Other players through age 22 can still earn a smaller
+wage concession from the borrower. The opening loan list breaks ties on birth
+date by lower rating, then player ID. Actual growth on loan still depends on
+the player's hidden potential.
 
 ### Transfer Views (Frontend)
 
@@ -570,6 +650,24 @@ The board's wage policy yields in exactly one case (`contract_wage_policy::wage_
 when the club would be below the floor without the player. That rule is shared by the manager's
 renewals and free-agent signings, the assistant's delegated renewals, AI renewals and planning, and
 the top-up; the manager is told when it applied.
+
+## Player development and retirement
+
+Each rollover records career ratings and potential before applying one year of development.
+The player's age, position and individual curve still determine his development. Scout reports
+from before that rollover become stale.
+
+A player whose league is still running keeps playing. Retirement is reviewed at the rollover
+that renews his finished league, which can be months after the last fixture. A split season
+is judged by its oldest started year, so a veteran who has finished both halves of that year
+can be reviewed while the next opening half is running.
+Loans follow the borrowing club. Free agents and players outside a league keep the usual review.
+
+A review can wait only one rollover. If a move, a change of manager's club or a delayed schedule
+leaves the player in another unfinished season, the next rollover reviews him anyway. The save
+keeps that obligation with his season stints. Contracts still expire on their own dates.
+AI clubs rebuild after retirements and before youth intake. The user gets a warning if their
+club falls below the squad minimum.
 
 ## Youth Intake
 

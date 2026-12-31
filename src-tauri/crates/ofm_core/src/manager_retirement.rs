@@ -5,7 +5,7 @@
 //! which the save writes to its own table; the directory and the market never see them again,
 //! while a club's history still can.
 
-use chrono::NaiveDate;
+use domain::date::Day;
 use domain::manager::Manager;
 
 use crate::game::Game;
@@ -16,9 +16,8 @@ const RETIREMENT_AGE: u32 = 65;
 /// The most unemployed managers per club the market keeps; the season-end floor is two per club.
 const CEILING_PER_CLUB: usize = 4;
 
-fn age_on(manager: &Manager, today: NaiveDate) -> Option<u32> {
-    let born = NaiveDate::parse_from_str(&manager.date_of_birth, "%Y-%m-%d").ok()?;
-    today.years_since(born)
+fn age_on(manager: &Manager, today: Day) -> Option<u32> {
+    u32::try_from(domain::age::age_on(today.into(), &manager.date_of_birth)?).ok()
 }
 
 /// Moves old and surplus unemployed managers into the archive. Returns how many moved.
@@ -32,7 +31,7 @@ pub fn retire_unemployed_managers(game: &mut Game) -> usize {
     } else {
         &game.manager_id
     };
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
     let unemployed = |manager: &&Manager| manager.id != *user_id && manager.team_id.is_none();
 
     let aged_out: Vec<String> = game
@@ -81,10 +80,23 @@ fn archive(game: &mut Game, ids: &[String]) {
 mod tests {
     use super::*;
     use crate::clock::GameClock;
-    use chrono::{TimeZone, Utc};
+
+    /// Given a manager born on leap day, when February ends in a common year, then the birthday is still ahead.
+    #[test]
+    fn a_leap_day_manager_turns_sixty_five_in_march() {
+        let manager = unemployed("m", "1964-2-29", 300);
+        assert_eq!(
+            age_on(&manager, Day::from_ymd(2029, 2, 28).unwrap()),
+            Some(64)
+        );
+        assert_eq!(
+            age_on(&manager, Day::from_ymd(2029, 3, 1).unwrap()),
+            Some(65)
+        );
+    }
 
     fn game_in_2031() -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2031, 6, 30, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2031, 6, 30).unwrap().noon());
         let user = Manager::new(
             "user".into(),
             "Una".into(),

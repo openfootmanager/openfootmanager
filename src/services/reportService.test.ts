@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 
+import type { CrashNotice } from "../store/generated/CrashNotice";
 import {
   type BundleSummary,
   type DiagnosticsReport,
   type SubmittedReport,
   collectDiagnostics,
   crashNotice,
+  discardPreparedReport,
   dismissCrashNotice,
   exportReportBundle,
   listSubmittedReports,
@@ -22,6 +24,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 const mockedInvoke = vi.mocked(invoke);
 
 const DIAGNOSTICS: DiagnosticsReport = {
+  snapshot_id: "snap-1",
   app_version: "0.3.0",
   os: "linux",
   arch: "x86_64",
@@ -31,6 +34,9 @@ const DIAGNOSTICS: DiagnosticsReport = {
   has_active_save: true,
   log_files: [{ name: "app.log", bytes: 1_468_006 }],
   save_bytes: 12 * 1024 * 1024,
+  unreadable_records: [],
+  diagnostics_bytes: null,
+  crash_record_bytes: null,
   channel: "nightly",
   commit: "abc1234",
   build_date: "20261130",
@@ -75,10 +81,11 @@ describe("reportService", () => {
     mockedInvoke.mockResolvedValueOnce(SUMMARY);
 
     await expect(
-      exportReportBundle("/home/x/ofm-report.zip", "It froze on the team screen", true),
+      exportReportBundle("snap-1", "/home/x/ofm-report.zip", "It froze on the team screen", true),
     ).resolves.toBe(SUMMARY);
 
     expect(mockedInvoke).toHaveBeenCalledWith("export_report_bundle", {
+      snapshotId: "snap-1",
       outputPath: "/home/x/ofm-report.zip",
       reportText: "It froze on the team screen",
       includeSave: true,
@@ -88,9 +95,10 @@ describe("reportService", () => {
   it("does not turn an unticked save into a ticked one", async () => {
     mockedInvoke.mockResolvedValueOnce({ ...SUMMARY, included_save: false });
 
-    await exportReportBundle("/home/x/ofm-report.zip", "", false);
+    await exportReportBundle("snap-1", "/home/x/ofm-report.zip", "", false);
 
     expect(mockedInvoke).toHaveBeenCalledWith("export_report_bundle", {
+      snapshotId: "snap-1",
       outputPath: "/home/x/ofm-report.zip",
       reportText: "",
       includeSave: false,
@@ -102,7 +110,7 @@ describe("reportService", () => {
     // swallowing it here would look like a report that was written and was not.
     mockedInvoke.mockRejectedValueOnce("be.error.report.bundleFailed");
 
-    await expect(exportReportBundle("/home/x/ofm-report.zip", "", false)).rejects.toBe(
+    await expect(exportReportBundle("snap-1", "/home/x/ofm-report.zip", "", false)).rejects.toBe(
       "be.error.report.bundleFailed",
     );
   });
@@ -126,13 +134,14 @@ describe("reportService", () => {
       locale: "en",
     };
 
-    await expect(uploadReportBundle("It froze", fields, true, true)).resolves.toEqual({
+    await expect(uploadReportBundle("snap-1", "It froze", fields, true, true)).resolves.toEqual({
       code: "7K2M9Q4R",
       recorded: true,
     });
 
     expect(mockedInvoke).toHaveBeenCalledWith("upload_report_bundle", {
       request: {
+        snapshotId: "snap-1",
         reportText: "It froze",
         fields,
         includeSave: true,
@@ -158,6 +167,7 @@ describe("reportService", () => {
 
     await expect(
       uploadReportBundle(
+        "snap-1",
         "",
         {
           what_happened: "",
@@ -215,7 +225,11 @@ describe("reportService", () => {
    * then the notice comes back as the backend gives it.
    */
   it("asks the backend for the crash to offer a report for", async () => {
-    const notice = { occurred_at: "2026-10-02T21:14:00+00:00", app_version: "0.3.0" };
+    const notice: CrashNotice = {
+      occurred_at: "2026-10-02T21:14:00+00:00",
+      app_version: "0.3.0",
+      message: "index out of bounds",
+    };
     mockedInvoke.mockResolvedValueOnce(notice);
 
     await expect(crashNotice()).resolves.toBe(notice);
@@ -234,5 +248,24 @@ describe("reportService", () => {
     await dismissCrashNotice();
 
     expect(mockedInvoke).toHaveBeenCalledWith("dismiss_crash_notice");
+  });
+
+  /**
+   * Given a dialog that showed a preview, and one closed before its preview arrived
+   * When each is closed
+   * Then the backend is told which preview to drop, under the name the command expects, or none
+   */
+  it("names the preview a closing dialog showed", async () => {
+    mockedInvoke.mockResolvedValue(undefined);
+
+    await discardPreparedReport("snap-1");
+    await discardPreparedReport(null);
+
+    expect(mockedInvoke).toHaveBeenNthCalledWith(1, "discard_prepared_report", {
+      snapshotId: "snap-1",
+    });
+    expect(mockedInvoke).toHaveBeenNthCalledWith(2, "discard_prepared_report", {
+      snapshotId: null,
+    });
   });
 });

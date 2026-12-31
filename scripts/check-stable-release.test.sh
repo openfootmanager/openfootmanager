@@ -24,7 +24,20 @@ function checkRelease(httpStatus, body, exitCode, options = {}) {
     symlinkSync(process.execPath, join(directory, "node"));
     symlinkSync("/bin/bash", join(directory, "bash"));
     symlinkSync("/usr/bin/dirname", join(directory, "dirname"));
-    symlinkSync("/usr/bin/date", join(directory, "date"));
+    if (options.midnight) {
+      writeFileSync(join(directory, "date"), `#!/bin/bash
+[[ "$1" == "-u" ]] || exit 1
+if [[ -f "$GITHUB_OUTPUT.clock" ]]; then day=2027-01-01; else day=2026-12-31; fi
+: > "$GITHUB_OUTPUT.clock"
+case "$2" in
+  +%F) echo "$day" ;;
+  +%Y%m%d) echo "\${day//-/}" ;;
+  *) exit 1 ;;
+esac
+`, { mode: 0o755 });
+    } else {
+      symlinkSync("/usr/bin/date", join(directory, "date"));
+    }
     if (options.gitError) {
       writeFileSync(join(directory, "git"), "#!/nonexistent/ofm-fixture-shell\n");
       chmodSync(join(directory, "git"), 0o755);
@@ -174,6 +187,15 @@ test("a newline override cannot inject a stable tag into nightly metadata output
   assert.match(result.stderr, /Invalid release tag/);
   assert.equal(result.args, "");
   assert.equal(result.output, "");
+});
+
+// Given a retry at midnight, when the UTC day changes during preparation, then all dates agree.
+test("the nightly tag and build date use the same UTC day as the release notes", () => {
+  const result = checkRelease(404, '{"message":"Not Found"}', 1, { metadata: true, midnight: true });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.output, /^tag=nightly-20261231-abc1234$/m);
+  assert.match(result.output, /^build_date=20261231$/m);
+  assert.match(result.output, /Built: 2026-12-31 \(UTC\)/);
 });
 
 // Given a valid exact override, when preparation checks it, then the same value reaches action and finalization.
@@ -656,5 +678,26 @@ test("the discard job runs whatever became of the jobs before it", () => {
   assert.match(job, /NEEDS: \$\{\{ toJSON\(needs\) \}\}/);
   assert.match(job, /run: node \.github\/scripts\/nightly-releases\.mjs discard /);
 });
+
+// Given how the jobs of a nightly ended, when the discard job decides, then it deletes the draft
+// unless the nightly was published or there is no draft. GitHub reports a leg that never got a
+// runner as "abandoned" (run 52729951298), which is neither a failure nor a cancellation.
+const discardStep = nightly.split("- name: Delete this run's draft release")[1] ?? "";
+const discardCondition = discardStep.match(/\n        if: \$\{\{ (.+) \}\}\n/)?.[1];
+for (const { draft, legs, finalize, deletes } of [
+  { draft: "success", legs: "abandoned", finalize: "skipped", deletes: true },
+  { draft: "success", legs: "failure", finalize: "skipped", deletes: true },
+  { draft: "success", legs: "cancelled", finalize: "skipped", deletes: true },
+  { draft: "success", legs: "success", finalize: "failure", deletes: true },
+  { draft: "success", legs: "success", finalize: "success", deletes: false },
+  { draft: "skipped", legs: "skipped", finalize: "skipped", deletes: false },
+]) {
+  test(`a nightly with its draft ${draft}, its legs ${legs} and its finalize ${finalize} ${deletes ? "discards" : "leaves"} the draft`, () => {
+    assert.ok(discardCondition, "the delete step must have a condition");
+    const results = { "create-nightly-draft": draft, "publish-tauri-nightly": legs, "finalize-nightly": finalize };
+    const decided = discardCondition.replace(/needs\.([a-z-]+)\.result/g, (_, job) => JSON.stringify(results[job]));
+    assert.equal(Function(`return ${decided};`)(), deletes);
+  });
+}
 
 NODE

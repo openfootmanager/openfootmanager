@@ -188,6 +188,22 @@ const CASES: GoldenCase[] = [
     },
   },
   {
+    name: "a new weekly report reads its stored morale level",
+    kind: "message",
+    input: {
+      id: "mood_report_2",
+      subject_key: "be.msg.moodReport.subject",
+      body_key: "be.msg.moodReport.body",
+      i18n_params: {
+        mood: "tactics.moraleLevels.good",
+        avgMorale: "71",
+        highCount: "1",
+        lowCount: "3",
+        total: "12",
+      },
+    },
+  },
+  {
     name: "a missing key falls back to the plain text the message carries",
     kind: "message",
     input: {
