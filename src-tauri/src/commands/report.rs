@@ -835,7 +835,7 @@ fn upload_report(
         &parts,
         request.include_save,
         reports_path.as_deref(),
-        chrono::Utc::now().to_rfc3339(),
+        domain::date::Moment::from(std::time::SystemTime::now()).to_rfc3339_offset(),
         &build_id,
     );
     session.prepared.settle(worth_resending_unchanged(&outcome));
@@ -985,8 +985,8 @@ mod tests {
     }
     use crate::application::online::ONLINE_OFF_ERROR;
     use crate::report::http::GatedTransport;
-    use chrono::{TimeZone, Utc};
     use db::save_manager::SaveManager;
+    use domain::date::Day;
     use domain::manager::Manager;
     use ofm_core::clock::GameClock;
     use ofm_core::game::Game;
@@ -1870,7 +1870,7 @@ mod tests {
     /// A new career saved as `name`: its save id.
     fn saved_career(manager: &SaveManagerState, name: &str) -> String {
         let game = Game::new(
-            GameClock::new(Utc.with_ymd_and_hms(2026, 9, 29, 0, 0, 0).unwrap()),
+            GameClock::at(Day::from_ymd(2026, 9, 29).unwrap().midnight()),
             Manager::new(
                 "manager-1".to_owned(),
                 "Test".to_owned(),
@@ -2017,5 +2017,5 @@ fn redact_all(redactor: &Redactor, values: &[String]) -> Vec<String> {
 /// A dated default for the save dialog, so a second report does not overwrite the first.
 #[tauri::command]
 pub fn suggested_report_file_name() -> String {
-    bundle::suggested_file_name(chrono::Utc::now())
+    bundle::suggested_file_name(domain::date::Moment::from(std::time::SystemTime::now()))
 }
