@@ -85,7 +85,7 @@ export default function ChosenClubCard({
   }
 
   return (
-    // Not squeezed by the column it stands in, which scrolls: the card clips what it has no height for.
+    // The column scrolls and must not squeeze the card, which clips what it has no height for.
     <div className="shrink-0">
       <EntityCard
         kit={team.colors}
