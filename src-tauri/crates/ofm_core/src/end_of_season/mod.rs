@@ -1,5 +1,6 @@
 mod board;
 mod career_history;
+mod closing;
 mod club_league;
 mod club_records;
 mod competitions;
@@ -93,15 +94,6 @@ pub fn is_regenerated_at_rollover(competition: &League) -> bool {
             is_cup_edition_finished(competition)
         }
     }
-}
-
-/// The competitions a rollover now would leave running, with everything still counted for them.
-pub(crate) fn competitions_still_in_play(game: &Game) -> std::collections::HashSet<String> {
-    game.competitions_in_play()
-        .iter()
-        .filter(|competition| !is_regenerated_at_rollover(competition))
-        .map(|competition| competition.id.clone())
-        .collect()
 }
 
 /// A cup with nothing in it is a fresh one; otherwise it is finished once every tie is played.
@@ -438,21 +430,23 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     };
     let season = report.summary.season;
     let shows_a_league = report.shows_a_league;
+    let closing = closing::closing_at_rollover(game);
 
-    league_awards::record_finished_leagues(game);
+    league_awards::record_finished_leagues(game, &closing);
     let prizes = club_records::record_results_and_pay_prizes(
         game,
         &report.user_team_id,
         &report.last_fixture_date,
+        &closing,
     );
 
     career_history::record_season_career_entries(game, season);
     squads::renew_squads_and_budgets(game, season, &prizes.renewed_envelope_clubs);
-    player_statistics::reset_for_new_season(game);
+    player_statistics::reset_for_new_season(game, &closing);
     staff_market::renew_candidates(game, season);
 
     board::review_user_manager(game, &report);
-    season_report::publish_awards(game, shows_a_league, awards_article);
+    season_report::publish_awards(game, shows_a_league, awards_article, &closing);
     board::close_forecasts_and_renew_budgets(game, season);
 
     let next_season = competitions::renew(game, season, &report.last_fixture_date);

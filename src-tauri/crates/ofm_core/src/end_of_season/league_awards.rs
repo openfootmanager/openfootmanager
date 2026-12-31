@@ -2,7 +2,6 @@ use chrono::{Months, NaiveDate};
 use domain::world_history::DepartedContender;
 use std::collections::HashSet;
 
-use super::is_regenerated_at_rollover;
 use crate::game::Game;
 use crate::season_awards::final_season_awards;
 
@@ -13,12 +12,12 @@ use crate::season_awards::final_season_awards;
 ///
 /// Both halves of a split season are leagues here, each with its own awards: this is not the list
 /// prize money is paid from, which counts such a division once.
-pub(super) fn record_finished_leagues(game: &mut Game) {
+pub(super) fn record_finished_leagues(game: &mut Game, closing: &HashSet<String>) {
     let records: Vec<_> = game
         .competitions_in_play()
         .iter()
         .filter(|competition| crate::world::ladder::is_ladder_table(competition))
-        .filter(|league| is_regenerated_at_rollover(league))
+        .filter(|league| closing.contains(&league.id))
         .map(|league| {
             final_season_awards(game, league).winners(league.season, Some(league.id.clone()))
         })
@@ -26,16 +25,16 @@ pub(super) fn record_finished_leagues(game: &mut Game) {
     for record in records {
         game.world_history.record_season_awards(record);
     }
-    forget_departed_contenders(game);
+    forget_departed_contenders(game, closing);
 }
 
 /// Drops those who left while a league was being played once it has no more use for them: it has
 /// just been recorded, has gone on to another season, or a year has passed and it never finished.
-fn forget_departed_contenders(game: &mut Game) {
+fn forget_departed_contenders(game: &mut Game, closing: &HashSet<String>) {
     let still_in_play: HashSet<(String, u32)> = game
         .competitions_in_play()
         .iter()
-        .filter(|competition| !is_regenerated_at_rollover(competition))
+        .filter(|competition| !closing.contains(&competition.id))
         .map(|competition| (competition.id.clone(), competition.season))
         .collect();
     let today = game.clock.current_date.date_naive();
@@ -53,7 +52,7 @@ fn forget_departed_contenders(game: &mut Game) {
 
 #[cfg(test)]
 mod date_tests {
-    use super::{DepartedContender, forget_departed_contenders};
+    use super::{DepartedContender, HashSet, forget_departed_contenders};
     use crate::schedule::generate_league;
     use crate::test_support::game_with_user_at_user;
     use domain::player::Position;
@@ -83,10 +82,10 @@ mod date_tests {
                 players_ahead: 0,
             });
         game.competitions.push(league);
-        forget_departed_contenders(&mut game);
+        forget_departed_contenders(&mut game, &HashSet::new());
         assert_eq!(game.world_history.departed_contenders.len(), 1);
         game.clock.advance_days(1);
-        forget_departed_contenders(&mut game);
+        forget_departed_contenders(&mut game, &HashSet::new());
         assert!(game.world_history.departed_contenders.is_empty());
     }
 

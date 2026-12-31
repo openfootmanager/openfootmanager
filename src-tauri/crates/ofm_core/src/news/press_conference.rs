@@ -4,9 +4,9 @@
 //! one once (#1656). So an article outlives the season's news for as long as its match is in the
 //! game: anything that deletes news must keep those that [`is_about_a_kept_match`] names.
 
+use std::collections::HashSet;
 use std::ops::RangeInclusive;
 
-use crate::end_of_season::is_regenerated_at_rollover;
 use crate::game::Game;
 use domain::league::{Fixture, League, MatchResult};
 use domain::news::NewsArticle;
@@ -114,11 +114,15 @@ pub fn is_already_held(game: &Game, team_id: &str, fixture: &Fixture) -> bool {
 }
 
 /// Whether `article` is about a match that the season rollover leaves in the game: one of a
-/// competition with matches still to play.
-pub(crate) fn is_about_a_kept_match(game: &Game, article: &NewsArticle) -> bool {
+/// competition that is not `closing`.
+pub(crate) fn is_about_a_kept_match(
+    game: &Game,
+    article: &NewsArticle,
+    closing: &HashSet<String>,
+) -> bool {
     article.team_ids.iter().any(|team_id| {
         match_spoken_about(game, article, team_id)
-            .is_some_and(|(competition, _)| !is_regenerated_at_rollover(competition))
+            .is_some_and(|(competition, _)| !closing.contains(&competition.id))
     })
 }
 

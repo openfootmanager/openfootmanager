@@ -1,4 +1,4 @@
-use super::{is_league_season_ended, ladder_rungs};
+use super::ladder_rungs;
 use crate::game::Game;
 use domain::league::{League, StandingEntry};
 use domain::team::{FinancialTransaction, FinancialTransactionKind, TeamSeasonRecord};
@@ -14,8 +14,9 @@ pub(super) fn record_results_and_pay_prizes(
     game: &mut Game,
     user_team_id: &str,
     last_fixture_date: &str,
+    closing: &HashSet<String>,
 ) -> PrizePayments {
-    let divisions = division_standings_with_tiers(game);
+    let divisions = division_standings_with_tiers(game, closing);
     let user_division_tier = divisions
         .iter()
         .find(|division| {
@@ -159,7 +160,7 @@ struct FinishedDivision {
     season: u32,
 }
 
-/// Final standings for every league-table competition that has finished,
+/// Final standings for every league-table competition that is closing,
 /// falling back to the legacy single league.
 ///
 /// Tier is the division's rank among *all* the leagues sharing a country,
@@ -171,7 +172,7 @@ struct FinishedDivision {
 /// Each division also carries its own season. The caller used to stamp every
 /// record with the *user's* season, which mislabels a foreign league running on
 /// another calendar: its 2034 results were recorded as 2035.
-fn division_standings_with_tiers(game: &Game) -> Vec<FinishedDivision> {
+fn division_standings_with_tiers(game: &Game, closing: &HashSet<String>) -> Vec<FinishedDivision> {
     if game.competitions.is_empty() {
         return game
             .league
@@ -187,7 +188,7 @@ fn division_standings_with_tiers(game: &Game) -> Vec<FinishedDivision> {
 
     let mut divisions: Vec<FinishedDivision> = ladder_rungs(game)
         .into_iter()
-        .filter(|(_, league)| is_league_season_ended(league)) // ranked, but nothing to pay out or record yet
+        .filter(|(_, league)| closing.contains(&league.id)) // ranked, but nothing to pay out or record yet
         .map(|(tier, league)| FinishedDivision {
             competition_id: league.id.clone(),
             standings: league.sorted_standings(),
@@ -197,7 +198,7 @@ fn division_standings_with_tiers(game: &Game) -> Vec<FinishedDivision> {
         .collect();
     let standalone = standalone_leagues(game);
     for league in standalone {
-        if !is_league_season_ended(league) {
+        if !closing.contains(&league.id) {
             continue;
         }
         divisions.push(FinishedDivision {

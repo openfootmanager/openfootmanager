@@ -7,7 +7,6 @@ use domain::player::{Player, PlayerMovementKind, PlayerSeasonStats};
 use domain::retired_player::RetiredPlayer;
 use domain::world_history::DepartedContender;
 
-use crate::end_of_season::competitions_still_in_play;
 use crate::game::Game;
 use crate::season_awards::division_team_ids;
 
@@ -18,9 +17,10 @@ pub fn archive_retired_players(game: &mut Game, retired_on: &str, retired_season
     archive_retirees_dated_by(game, |_| (retired_on.to_string(), retired_season));
 }
 
-/// The archive keeps no season stats, and the user's rollover retires players in leagues that are
-/// still being played. What those leagues' awards need of them is kept until they are recorded
-/// (`end_of_season::league_awards`), or the runner-up would be named in a retiree's place.
+/// The archive keeps no season stats, and players retire while leagues have their awards still to
+/// be recorded: those still being played, and those that have finished and not been settled. What
+/// those awards need of them is kept until then (`end_of_season::league_awards`), or the runner-up
+/// would be named in a retiree's place.
 ///
 /// The list stays in roster order, those kept earlier included, and everyone's place in the roster
 /// is counted again: the players who leave now no longer stand ahead of anyone.
@@ -28,12 +28,15 @@ fn keep_award_contenders(game: &mut Game, left_on: &str) {
     let mut kept_earlier = std::mem::take(&mut game.world_history.departed_contenders)
         .into_iter()
         .peekable();
-    let still_in_play = competitions_still_in_play(game);
     let leagues: HashMap<&str, &League> = game
         .competitions_in_play()
         .iter()
         .filter(|competition| crate::world::ladder::is_ladder_table(competition))
-        .filter(|league| still_in_play.contains(&league.id))
+        .filter(|league| {
+            game.world_history
+                .league_season_awards(&league.id, league.season)
+                .is_none()
+        })
         .map(|league| (league.id.as_str(), league))
         .collect();
 
@@ -474,5 +477,41 @@ mod tests {
 
         let expected = [("a", 0), ("c", 1), ("d", 1)].map(|(id, ahead)| (id.to_string(), ahead));
         assert_eq!(kept(&game), expected);
+    }
+
+    /// Given a league that has played its last match and has no awards recorded yet
+    /// When its top scorer retires
+    /// Then what the awards need of the scorer is kept.
+    #[test]
+    fn a_retiree_still_counts_for_a_finished_league_without_its_awards() {
+        use domain::league::{Fixture, FixtureStatus};
+        let mut scorer = person("scorer", "Ada Scorer", true);
+        let played = PlayerSeasonStats {
+            appearances: 30,
+            goals: 25,
+            ..Default::default()
+        };
+        scorer
+            .league_stats_by_competition
+            .insert("league".into(), played);
+        let mut game = game_with(vec![scorer]);
+        let clubs = ["home".to_string(), "away".to_string()];
+        let mut league = League::new("league".into(), "League".into(), 2040, &clubs);
+        league.fixtures = vec![Fixture {
+            id: "last".into(),
+            date: "2040-05-01".into(),
+            status: FixtureStatus::Completed,
+            ..Default::default()
+        }];
+        game.competitions.push(league);
+
+        archive_retired_players(&mut game, "2040-06-01", 2040);
+
+        let kept = &game.world_history.departed_contenders;
+        assert_eq!(kept.len(), 1);
+        assert_eq!(
+            (kept[0].player_id.as_str(), kept[0].stats.goals),
+            ("scorer", 25)
+        );
     }
 }

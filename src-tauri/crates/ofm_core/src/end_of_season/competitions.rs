@@ -1,6 +1,6 @@
 use super::{
-    berths, continental_qualified_entrants, division_phase, division_tier, domestic_division,
-    is_regenerated_at_rollover, refresh_user_competition_scope, resolve_continental_fields,
+    berths, closing::closing_at_rollover, continental_qualified_entrants, division_phase,
+    division_tier, domestic_division, refresh_user_competition_scope, resolve_continental_fields,
     rollover_division, season_calendar, user_division,
 };
 use crate::game::Game;
@@ -8,6 +8,7 @@ use crate::promotion::Direction;
 use chrono::{DateTime, Datelike, Duration, Utc};
 use domain::league::{CompetitionFormat, CompetitionScope, CompetitionType};
 use domain::message::{InboxMessage, MessageCategory, MessagePriority};
+use std::collections::HashSet;
 
 // Each competition keeps its own opener. The four-week break sets the earliest start.
 pub(super) fn renew(game: &mut Game, season: u32, last_fixture_date: &str) -> u32 {
@@ -64,14 +65,15 @@ pub(super) fn regenerate_competitions_for_new_season(
         qualified_field,
     } = finish_world_cup_cycle(game);
 
-    apply_promotion_relegation_and_qualification(game);
+    let closing = closing_at_rollover(game);
+    apply_promotion_relegation_and_qualification(game, &closing);
 
     // The competitions the player has already seen the dates of: a league kept through the
     // rollover because its season has not ended. The calendar step records a move of theirs.
     let retained: std::collections::HashSet<String> = game
         .competitions
         .iter()
-        .filter(|competition| !is_regenerated_at_rollover(competition))
+        .filter(|competition| !closing.contains(&competition.id))
         .map(|competition| competition.id.clone())
         .collect();
     for competition in game.competitions.iter_mut() {
@@ -81,7 +83,7 @@ pub(super) fn regenerate_competitions_for_new_season(
         if crate::world_cup::is_world_cup_competition(competition) {
             continue;
         }
-        if !is_regenerated_at_rollover(competition) {
+        if retained.contains(&competition.id) {
             // TODO(hemisphere-stall): Mid-season foreign leagues are correctly
             // skipped here to prevent their fixtures from being wiped. However,
             // they will also miss regeneration when *they* finish, because
@@ -198,7 +200,7 @@ fn finish_world_cup_cycle(game: &mut Game) -> WorldCupCycle {
     }
 }
 
-fn apply_promotion_relegation_and_qualification(game: &mut Game) {
+fn apply_promotion_relegation_and_qualification(game: &mut Game, closing: &HashSet<String>) {
     // Continental qualification reflects the season just completed: capture each
     // continental field from final domestic standings and cup winners before
     // regeneration resets those standings.
@@ -236,7 +238,7 @@ fn apply_promotion_relegation_and_qualification(game: &mut Game) {
     for competition in game.competitions.iter_mut() {
         if let Some(entrants) = continental_entrants.get(&competition.id)
             && entrants.len() >= 2
-            && (competition.fixtures.is_empty() || is_regenerated_at_rollover(competition))
+            && (competition.fixtures.is_empty() || closing.contains(&competition.id))
         {
             competition.participant_ids = entrants.clone();
         }
@@ -447,7 +449,9 @@ pub(super) fn notify_user_division_change(
 mod tests {
     use super::*;
     use crate::end_of_season::tests::{at, calendar_game};
-    use crate::end_of_season::{is_season_complete, season_has_started};
+    use crate::end_of_season::{
+        is_regenerated_at_rollover, is_season_complete, season_has_started,
+    };
     use domain::league::{FixtureCompetition, FixtureStatus, League};
 
     /// Given generated Argentine and Colombian divisions,
