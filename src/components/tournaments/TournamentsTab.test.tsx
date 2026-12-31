@@ -915,3 +915,65 @@ it("drops an answer from another career with identical fixture ids", async () =>
   expect(screen.queryByRole("dialog", details)).toBeNull();
   expect(screen.queryByText("62%")).toBeNull();
 });
+
+function openBracket() {
+  const game = createGameState();
+  assert(game.league);
+  game.career_token = 29;
+  const tie = createFixture({
+    competition: "Cup",
+    advancing_team_id: "team-2",
+    result: {
+      home_goals: 1,
+      away_goals: 1,
+      home_scorers: [],
+      away_scorers: [],
+      home_penalties: 2,
+      away_penalties: 4,
+    },
+  });
+  game.competitions = [
+    game.league,
+    {
+      id: "cup",
+      name: "City Cup",
+      season: 1,
+      standings: [],
+      fixtures: [tie],
+      knockout_rounds: [{ id: "final", name: "Final", fixture_ids: [tie.id], completed: true }],
+    },
+  ];
+  vi.mocked(invoke).mockImplementation(async (command) =>
+    command === "get_match_report" ? matchReport() : null,
+  );
+  render(<TournamentsTab gameState={game} onSelectTeam={vi.fn()} />);
+  fireEvent.click(screen.getByRole("combobox", { name: "common.competition" }));
+  fireEvent.click(screen.getByRole("option", { name: "City Cup" }));
+  fireEvent.click(screen.getByRole("button", { name: "Bracket" }));
+  return screen.getByRole("button", { name: /Alpha FC 1 - 1 Beta FC/ });
+}
+
+/** Given a shootout, when its score opens, then the bracket reads the cup tie and keeps the tally. */
+it("opens the cup report from the bracket score", async () => {
+  const button = openBracket();
+  expect(button).toHaveTextContent("(2)");
+  expect(button).toHaveTextContent("(4)");
+  expect(vi.mocked(invoke).mock.calls.some(([cmd]) => cmd === "get_match_report")).toBe(false);
+  fireEvent.click(button);
+
+  expect(await screen.findByRole("heading", { name: "match.quickStats" })).toBeInTheDocument();
+  expect(invoke).toHaveBeenCalledWith("get_match_report", {
+    careerToken: 29,
+    competitionId: "cup",
+    fixtureId: "fixture-1",
+  });
+  fireEvent.keyDown(screen.getByRole("dialog", details), { key: "Escape" });
+  expect(button).toHaveFocus();
+});
+
+/** Given a finished tie, when its context menu opens details, then the cup result is shown. */
+it("opens the cup report from the bracket menu", async () => {
+  fireEvent.contextMenu(openBracket());
+  fireEvent.click(screen.getByRole("menuitem", details));
+  expect(await screen.findByRole("dialog", details)).toHaveTextContent("Alpha FC 1 – 1 Beta FC");
+});

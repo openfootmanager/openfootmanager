@@ -1,5 +1,8 @@
 import type { JSX } from "react";
 import type { FixtureData } from "../../store/gameStore";
+import { useTranslation } from "react-i18next";
+import ContextMenu from "../ContextMenu";
+import { useReportScore } from "../match/MatchReportWindow";
 import { Badge } from "../ui";
 
 interface KnockoutRound {
@@ -30,17 +33,11 @@ interface MatchSlotProps {
   tbdLabel: string;
 }
 
-function ScoreBadge({ score }: { score: number }): JSX.Element {
+function TieScore({ goals, penalties }: { goals: number; penalties?: number | null }) {
   return (
-    <span className="w-6 text-center text-xs font-bold font-heading tabular-nums">{score}</span>
-  );
-}
-
-/** Shootout tally shown in parentheses for a penalty-decided tie, e.g. "(4)". */
-function PenaltyScore({ score }: { score: number }): JSX.Element {
-  return (
-    <span className="text-[10px] font-semibold text-gray-500 dark:text-gray-400 tabular-nums">
-      ({score})
+    <span className="flex items-center justify-end gap-1 px-2 text-body text-fg">
+      {penalties != null && <span className="text-caption text-fg-muted">({penalties})</span>}
+      <span className="min-w-5">{goals}</span>
     </span>
   );
 }
@@ -52,20 +49,25 @@ function MatchSlot({
   userTeamId,
   tbdLabel,
 }: MatchSlotProps): JSX.Element {
+  const { t } = useTranslation();
+  const result = fixture?.status === "Completed" ? fixture.result : null;
+  const homeId = fixture?.home_team_id ?? "";
+  const awayId = fixture?.away_team_id ?? "";
+  const homeName = homeId ? resolveTeamName(homeId) : tbdLabel;
+  const awayName = awayId ? resolveTeamName(awayId) : tbdLabel;
+  const report = useReportScore(
+    result ? { fixtureId, homeId, awayId, homeName, awayName, result } : null,
+  );
   if (!fixture) {
     return (
       <div
         data-testid={`tournaments-bracket-${fixtureId}`}
-        className="rounded-lg border border-dashed border-gray-200 dark:border-navy-600 p-2 text-xs text-gray-400 dark:text-gray-500 text-center italic"
+        className="rounded-lg border border-dashed border-line p-2 text-caption text-fg-muted text-center italic"
       >
         {tbdLabel}
       </div>
     );
   }
-
-  const result = fixture.result;
-  const homeName = fixture.home_team_id ? resolveTeamName(fixture.home_team_id) : tbdLabel;
-  const awayName = fixture.away_team_id ? resolveTeamName(fixture.away_team_id) : tbdLabel;
 
   // The tally is shown for a tie the shootout settled; who advances is the backend's answer.
   const decidedByPenalties =
@@ -80,51 +82,46 @@ function MatchSlot({
   const userInvolved =
     userTeamId && (fixture.home_team_id === userTeamId || fixture.away_team_id === userTeamId);
 
-  const baseRow = "flex items-center gap-1.5 rounded px-2 py-1 text-xs transition-colors";
-  const winnerRow = "font-bold text-gray-900 dark:text-white bg-primary-50 dark:bg-primary-900/20";
-  const loserRow = "text-gray-500 dark:text-gray-400";
-  const neutralRow = "text-gray-700 dark:text-gray-300";
+  const baseRow = "min-w-0 truncate px-2 py-1 text-caption";
+  const winner = "font-bold text-fg bg-primary-50 dark:bg-primary-900/20";
+  const homeStyle = isHomeWinner ? winner : isAwayWinner ? "text-fg-muted" : "text-fg";
+  const awayStyle = isAwayWinner ? winner : isHomeWinner ? "text-fg-muted" : "text-fg";
+  const penalties = decidedByPenalties
+    ? t("match.cupPenalties", { home: result.home_penalties, away: result.away_penalties })
+    : "";
 
-  const homeRowStyle = result
-    ? isHomeWinner
-      ? winnerRow
-      : isAwayWinner
-        ? loserRow
-        : neutralRow
-    : neutralRow;
-  const awayRowStyle = result
-    ? isAwayWinner
-      ? winnerRow
-      : isHomeWinner
-        ? loserRow
-        : neutralRow
-    : neutralRow;
-
-  return (
+  const slot = (
     <div
       data-testid={`tournaments-bracket-${fixtureId}`}
-      className={`rounded-lg border overflow-hidden ${
-        userInvolved
-          ? "border-primary-400/50 dark:border-primary-500/40"
-          : "border-gray-200 dark:border-navy-600"
-      }`}
+      className={`flex min-w-0 rounded-lg border overflow-hidden ${userInvolved ? "border-selected" : "border-line"}`}
     >
-      {/* Home team row */}
-      <div className={`${baseRow} ${homeRowStyle}`}>
-        <span className="flex-1 truncate max-w-[9rem]">{homeName}</span>
-        {decidedByPenalties && <PenaltyScore score={result.home_penalties ?? 0} />}
-        {result && <ScoreBadge score={result.home_goals} />}
+      <div className="min-w-0 flex-1 divide-y divide-line">
+        <div className={`${baseRow} ${homeStyle}`}>
+          <span>{homeName}</span>
+        </div>
+        <div className={`${baseRow} ${awayStyle}`}>
+          <span>{awayName}</span>
+        </div>
       </div>
-      {/* Divider */}
-      <div className="h-px bg-gray-100 dark:bg-navy-700" />
-      {/* Away team row */}
-      <div className={`${baseRow} ${awayRowStyle}`}>
-        <span className="flex-1 truncate max-w-[9rem]">{awayName}</span>
-        {decidedByPenalties && <PenaltyScore score={result.away_penalties ?? 0} />}
-        {result && <ScoreBadge score={result.away_goals} />}
-      </div>
+      {report && result && (
+        <button
+          {...report.buttonProps}
+          aria-label={`${report.buttonProps["aria-label"]} ${penalties}`.trim()}
+          className={`${report.buttonProps.className} grid grid-rows-2`}
+        >
+          <TieScore
+            goals={result.home_goals}
+            penalties={decidedByPenalties ? result.home_penalties : null}
+          />
+          <TieScore
+            goals={result.away_goals}
+            penalties={decidedByPenalties ? result.away_penalties : null}
+          />
+        </button>
+      )}
     </div>
   );
+  return report ? <ContextMenu items={[report.menuItem]}>{slot}</ContextMenu> : slot;
 }
 
 export default function KnockoutBracket({
@@ -142,32 +139,21 @@ export default function KnockoutBracket({
 
   const fixtureById = new Map(fixtures.map((f) => [f.id, f]));
 
-  const maxSlots = Math.max(
-    ...rounds.map((r) => r.fixture_ids.length + (r.bye_team_ids?.length ?? 0)),
-  );
-
   return (
-    <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-800">
-      <div className="flex gap-0 min-w-max">
-        {rounds.map((round, roundIdx) => {
+    <div className="min-w-0 rounded-xl border border-line bg-panel">
+      <div className="flex flex-wrap">
+        {rounds.map((round) => {
           const roundFixtures = round.fixture_ids.map((id) => fixtureById.get(id));
           const byeTeams = round.bye_team_ids ?? [];
-          const totalSlots = roundFixtures.length + byeTeams.length;
-
-          // Calculate vertical spacing: each slot gets equal height relative to maxSlots
-          const slotHeightPx = 80;
-          const totalHeight = maxSlots * slotHeightPx;
 
           return (
             <div
               key={round.id}
-              className={`flex flex-col border-r border-gray-100 dark:border-navy-700 last:border-r-0 ${
-                roundIdx === rounds.length - 1 ? "min-w-[16rem]" : "min-w-[14rem]"
-              }`}
+              className="flex min-w-0 flex-1 basis-56 flex-col border-r border-line last:border-r-0"
             >
               {/* Round header */}
-              <div className="flex items-center justify-between gap-2 px-3 py-2.5 border-b border-gray-100 dark:border-navy-700 bg-gray-50 dark:bg-navy-900/40 shrink-0">
-                <span className="text-xs font-heading font-bold uppercase tracking-wider text-gray-600 dark:text-gray-300 truncate">
+              <div className="flex items-center justify-between gap-2 px-3 py-2.5 border-b border-line bg-sunken shrink-0 wrap-anywhere">
+                <span className="text-caption font-heading font-bold text-fg-muted">
                   {localizedRoundName(round.name)}
                 </span>
                 <Badge variant={round.completed ? "accent" : "neutral"} size="sm">
@@ -175,11 +161,7 @@ export default function KnockoutBracket({
                 </Badge>
               </div>
 
-              {/* Match slots */}
-              <div
-                className="flex flex-col justify-around p-3 gap-2"
-                style={{ minHeight: `${Math.max(totalHeight, totalSlots * slotHeightPx)}px` }}
-              >
+              <div className="flex flex-1 flex-col justify-around p-3 gap-2">
                 {roundFixtures.map((fixture, idx) => (
                   <MatchSlot
                     key={round.fixture_ids[idx]}
@@ -193,9 +175,9 @@ export default function KnockoutBracket({
                 {byeTeams.length > 0 && (
                   <div
                     data-testid={`tournaments-byes-${round.id}`}
-                    className="rounded-lg border border-dashed border-gray-200 dark:border-navy-600 px-2 py-1.5 text-xs text-gray-500 dark:text-gray-400"
+                    className="rounded-lg border border-dashed border-line px-2 py-1.5 text-caption text-fg-muted wrap-anywhere"
                   >
-                    <span className="font-heading font-semibold uppercase tracking-wide text-[10px] text-gray-400 dark:text-gray-500 mr-1.5">
+                    <span className="font-heading font-semibold text-caption text-fg-muted mr-1.5">
                       {byeLabel}
                     </span>
                     {byeTeams.map((id) => resolveTeamName(id)).join(", ")}

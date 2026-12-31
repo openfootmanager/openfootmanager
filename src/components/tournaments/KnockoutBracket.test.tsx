@@ -114,3 +114,15 @@ describe("KnockoutBracket penalty shootouts", () => {
     );
   });
 });
+
+/** Given an unplayed tie, when its slot appears, then there is no score to open. */
+it("leaves the bracket slot plain until full time", () => {
+  renderBracket({
+    ...penaltyFixture(),
+    status: "Scheduled",
+    result: null,
+    advancing_team_id: null,
+  });
+  expect(screen.getByText("Brazil")).toBeInTheDocument();
+  expect(screen.queryByRole("button")).toBeNull();
+});

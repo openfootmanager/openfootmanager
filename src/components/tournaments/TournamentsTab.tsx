@@ -173,29 +173,27 @@ export default function TournamentsTab({
         </div>
       )}
 
-      {view === "standings" && (
-        <TournamentsStandingsView
-          league={league}
-          standings={standings}
-          groups={groups}
-          knockoutRounds={knockoutRounds}
-          isKnockout={isKnockout}
-          isPreseason={isPreseason}
-          teams={teams}
-        />
-      )}
-
-      {/* Fixtures */}
-      {view === "fixtures" && (
-        <MatchReportWindow
-          careerToken={gameState.career_token ?? 0}
-          competitionId={league.id}
-          teams={gameState.teams}
-          players={gameState.players}
-        >
+      <MatchReportWindow
+        careerToken={gameState.career_token ?? 0}
+        competitionId={league.id}
+        teams={gameState.teams}
+        players={gameState.players}
+      >
+        {view === "standings" && (
+          <TournamentsStandingsView
+            league={league}
+            standings={standings}
+            groups={groups}
+            knockoutRounds={knockoutRounds}
+            isKnockout={isKnockout}
+            isPreseason={isPreseason}
+            teams={teams}
+          />
+        )}
+        {view === "fixtures" && (
           <TournamentsFixturesView sortedMatchdays={sortedMatchdays} teams={teams} />
-        </MatchReportWindow>
-      )}
+        )}
+      </MatchReportWindow>
       {/* Awards */}
       {view === "awards" && (
         <TournamentsAwardsGrid
