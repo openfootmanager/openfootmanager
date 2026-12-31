@@ -9,6 +9,7 @@ import { useCareerActions } from "../components/dashboard/useCareerActions";
 import { useActiveCareer } from "../components/dashboard/useActiveCareer";
 import { dashboardAdvanceControls } from "../components/dashboard/dashboardAdvanceControls";
 import { type GameStateData, useGameStore } from "../store/gameStore";
+import type { BoardWarning } from "../store/generated/BoardWarning";
 import { Spinner } from "../components/ui";
 import DashboardHeader from "../components/dashboard/DashboardHeader";
 import DashboardOverlays from "../components/dashboard/DashboardOverlays";
@@ -65,6 +66,48 @@ function useMatchDayLog(
   }, [gameState, hasMatchToday, matchMode, todayMatchFixture]);
 }
 
+function DashboardLoading({ label }: { label: string }) {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-page">
+      <div role="status" className="flex flex-col items-center gap-3">
+        <Spinner decorative className="h-8 w-8 border-4 border-primary-700" />
+        <span className="font-heading text-body uppercase tracking-label text-fg-muted">
+          {label}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function DashboardNotices({
+  saveError,
+  warningToAnnounce,
+  t,
+}: {
+  saveError: unknown;
+  warningToAnnounce: BoardWarning;
+  t: (key: string) => string;
+}) {
+  return (
+    <>
+      {saveError !== null ? (
+        <p
+          role="alert"
+          className="m-3 rounded-lg border border-line bg-warning-tint px-4 py-3 text-body text-warning"
+        >
+          {resolveBackendError(saveError)}
+        </p>
+      ) : null}
+      {/* Always here and apart from the alert, whose words also change with the board's concern:
+          this says a warning only as it arrives or worsens, wherever the player's focus is. */}
+      <p role="status" className="sr-only">
+        {warningToAnnounce === "warned" && t("manager.boardWarned")}
+        {warningToAnnounce === "final_warning" && t("manager.boardFinalWarning")}
+      </p>
+    </>
+  );
+}
+
 interface DashboardProps {
   /** The tab it opens on. The app always opens on Home; the dev page harness mounts other pages. */
   initialTab?: string;
@@ -95,10 +138,11 @@ export default function Dashboard({
   useEffect(() => prefetchFamiliarity(familiarityRevision), [familiarityRevision]);
   const { settings, loaded: settingsLoaded, loadSettings, updateSettings } = useSettingsStore();
 
-  // Load settings on mount
   useEffect(() => {
     if (!settingsLoaded) loadSettings();
   }, [settingsLoaded, loadSettings]);
+
+  // Manual and automatic saves share one alert. The advance effects precede the close listener.
   const [saveError, setSaveError] = useState<unknown>(null);
   const [profileNavigation, setProfileNavigation] = useState(() =>
     createDashboardProfileNavigationState(initialTab, initialPlayerId ?? null),
@@ -116,28 +160,22 @@ export default function Dashboard({
   const { hasMatchToday } = match;
   useMatchDayLog(gameState, match, settings.default_match_mode);
 
-  const visitedOnboardingTabs = useDashboardPageVisits(
-    gameState,
-    activeSaveId,
-    profileNavigation.activeTab,
-  );
-
-  useClubTabRedirect(isUnemployed, profileNavigation.activeTab, setProfileNavigation);
+  const { activeTab } = profileNavigation;
+  const visitedOnboardingTabs = useDashboardPageVisits(gameState, activeSaveId, activeTab);
+  useClubTabRedirect(isUnemployed, activeTab, setProfileNavigation);
 
   const advance = useAdvanceTime(
     setGameState,
     hasMatchToday,
     settings.default_match_mode,
     settingsLoaded,
-    isUnemployed ?? false,
+    isUnemployed,
     settings.continue_to_next_event,
     setSaveError,
   );
 
   const careerActions = useCareerActions(isDirty, markClean, clearGame, navigate, setSaveError);
-
   const controls = dashboardAdvanceControls(advance, t);
-
   const navigation = useDashboardNavigation(setProfileNavigation);
 
   function handleNavigateSettings(): void {
@@ -158,16 +196,7 @@ export default function Dashboard({
   );
 
   if (!gameState) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-page">
-        <div role="status" className="flex flex-col items-center gap-3">
-          <Spinner decorative className="h-8 w-8 border-4 border-primary-700" />
-          <span className="font-heading text-body uppercase tracking-label text-fg-muted">
-            {t("dashboard.loading")}
-          </span>
-        </div>
-      </div>
-    );
+    return <DashboardLoading label={t("dashboard.loading")} />;
   }
 
   const currentDate = formatDateFull(gameState.clock.current_date, settings.language);
@@ -179,7 +208,7 @@ export default function Dashboard({
   const hasProfileHistory = hasDashboardProfileHistory(profileNavigation);
   const headerTitle = dashboardTitle(profileNavigation, gameState, retiredPlayer, t);
   const dashboardTabContentModel = createDashboardTabContentModel({
-    activeTab: profileNavigation.activeTab,
+    activeTab,
     gameState,
     ...board.home,
     visitedOnboardingTabs,
@@ -207,7 +236,7 @@ export default function Dashboard({
   return (
     <div className="flex min-h-screen bg-page">
       <DashboardSidebar
-        activeTab={profileNavigation.activeTab}
+        activeTab={activeTab}
         width={settings.sidebar_width}
         behaviour={settings.sidebar_behaviour}
         collapsed={settings.sidebar_collapsed}
@@ -221,7 +250,7 @@ export default function Dashboard({
         teamName={myTeamName}
         competitionName={myCompetitionName}
         onNavigateSettings={handleNavigateSettings}
-        isUnemployed={isUnemployed ?? false}
+        isUnemployed={isUnemployed}
         onExitClick={careerActions.onExitClick}
       />
 
@@ -235,23 +264,9 @@ export default function Dashboard({
       />
       <FiredModal />
 
-      {/* Main Content Area */}
       {/* min-w-0: a wide page (a table) must not widen <main>, and with it the window (layout rule L1). */}
       <main className="flex h-screen min-w-0 flex-1 flex-col overflow-hidden">
-        {saveError !== null ? (
-          <p
-            role="alert"
-            className="m-3 rounded-lg border border-line bg-warning-tint px-4 py-3 text-body text-warning"
-          >
-            {resolveBackendError(saveError)}
-          </p>
-        ) : null}
-        {/* Always here and apart from the alert, whose words also change with the board's concern:
-            this says a warning only as it arrives or worsens, wherever the player's focus is. */}
-        <p role="status" className="sr-only">
-          {board.warningToAnnounce === "warned" && t("manager.boardWarned")}
-          {board.warningToAnnounce === "final_warning" && t("manager.boardFinalWarning")}
-        </p>
+        <DashboardNotices saveError={saveError} warningToAnnounce={board.warningToAnnounce} t={t} />
         <DashboardHeader
           title={headerTitle}
           currentDate={currentDate}
@@ -263,7 +278,7 @@ export default function Dashboard({
           players={gameState.players}
           {...navigation.header}
           seasonComplete={board.home.seasonComplete}
-          isUnemployed={isUnemployed ?? false}
+          isUnemployed={isUnemployed}
           teams={gameState.teams}
         />
 
@@ -275,7 +290,7 @@ export default function Dashboard({
           dashboardTabContentModel={dashboardTabContentModel}
           {...navigation.links}
           onGameUpdate={setGameState}
-          isUnemployed={isUnemployed ?? false}
+          isUnemployed={isUnemployed}
         />
       </main>
     </div>
