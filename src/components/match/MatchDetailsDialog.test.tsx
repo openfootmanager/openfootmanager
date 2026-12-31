@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeAll, expect, it, vi } from "vitest";
 import { changeAppLanguage, i18nReady } from "../../i18n";
+import { createPlayer } from "../../test-utils/factories";
+import { matchReport } from "../../test-utils/matchReport";
 import MatchDetailsDialog from "./MatchDetailsDialog";
 
 beforeAll(async () => {
@@ -76,8 +78,25 @@ it("labels unknown scorers and substitutes without showing their ids", () => {
   );
 
   const dialog = screen.getByRole("dialog", { name: "Match Details" });
-  expect(dialog).toHaveTextContent("Unknown (P)");
+  expect(dialog).toHaveTextContent("Unknown (Penalty Goal)");
   expect(dialog).toHaveTextContent("Unknown for Unknown");
   expect(dialog).toHaveTextContent("Unknown 43'");
   expect(dialog).not.toHaveTextContent(/gone|old/);
+});
+
+/** Given a blank match name, when a goal opens, then the player's full name identifies him. */
+it("uses the full name for a scorer with a blank match name", () => {
+  render(
+    <MatchDetailsDialog
+      match={{ ...match, result: { home_goals: 1, away_goals: 0 } }}
+      teams={[]}
+      players={[createPlayer({ match_name: "   ", full_name: "Paulo Luz" })]}
+      report={matchReport()}
+      onClose={vi.fn()}
+    />,
+  );
+
+  const dialog = screen.getByRole("dialog", { name: "Match Details" });
+  expect(dialog).toHaveTextContent("Paulo Luz (assist: Unknown)");
+  expect(dialog).toHaveTextContent("Paulo Luz 14'");
 });

@@ -178,6 +178,7 @@ export default function TournamentsTab({
         competitionId={league.id}
         teams={gameState.teams}
         players={gameState.players}
+        scorerNames={playerNames}
       >
         {view === "standings" && (
           <TournamentsStandingsView

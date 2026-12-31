@@ -140,3 +140,19 @@ it("ignores the first request on reopening the same score", async () => {
   await answer();
   expect(screen.getByRole("dialog", details)).toHaveTextContent("No details were kept");
 });
+
+/** Given keyboard focus on Retry, when another read starts, then focus stays inside the dialog. */
+it("keeps keyboard focus inside match details during a retry", async () => {
+  read.mockRejectedValueOnce(new Error("unavailable"));
+  const answer = pendingRead();
+  fireEvent.click(screen.getByRole("button", first));
+  const retry = await screen.findByRole("button", { name: "Retry" });
+  retry.focus();
+
+  fireEvent.click(retry);
+
+  expect(screen.getByRole("status")).toHaveTextContent("Loading...");
+  expect(screen.getByRole("dialog", details)).toHaveFocus();
+  await answer();
+  expect(screen.getByRole("dialog", details)).toHaveFocus();
+});

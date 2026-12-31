@@ -2,9 +2,9 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { assert, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { FixtureData, GameStateData, PlayerData } from "../../store/gameStore";
+import type { FixtureData, GameStateData } from "../../store/gameStore";
 import TournamentsTab from "./TournamentsTab";
-import { createSeasonContext, createTeam } from "../../test-utils/factories";
+import { createPlayer, createSeasonContext, createTeam } from "../../test-utils/factories";
 import { matchReport } from "../../test-utils/matchReport";
 import { tableOrderCases } from "../../test-utils/tableOrder";
 
@@ -16,6 +16,7 @@ vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
   useTranslation: () => ({
     t: (key: string, params?: Record<string, string | number>) => {
+      if (key === "match.cupPenalties") return `(${params?.home}–${params?.away} on penalties)`;
       if (key === "match.assist") return `assist: ${params?.name}`;
       if (key === "tournaments.noActive") return "No active tournament";
       if (key === "schedule.standings") return "Standings";
@@ -72,65 +73,6 @@ vi.mock("react-i18next", () => ({
     },
   }),
 }));
-
-function createPlayer(overrides: Partial<PlayerData> = {}): PlayerData {
-  return {
-    id: "player-1",
-    match_name: "J. Smith",
-    full_name: "John Smith",
-    date_of_birth: "2000-01-01",
-    nationality: "GB",
-    position: "Forward",
-    natural_position: "Forward",
-    alternate_positions: [],
-    training_focus: null,
-    attributes: {
-      pace: 60,
-      stamina: 60,
-      strength: 60,
-      agility: 60,
-      passing: 60,
-      shooting: 60,
-      tackling: 60,
-      dribbling: 60,
-      defending: 60,
-      positioning: 60,
-      vision: 60,
-      decisions: 60,
-      composure: 60,
-      aggression: 60,
-      teamwork: 60,
-      leadership: 60,
-      handling: 20,
-      reflexes: 20,
-      aerial: 60,
-    },
-    condition: 80,
-    morale: 75,
-    injury: null,
-    team_id: "team-1",
-    retired: false,
-    contract_end: "2027-06-30",
-    wage: 12000,
-    market_value: 350000,
-    stats: {
-      appearances: 0,
-      goals: 0,
-      assists: 0,
-      clean_sheets: 0,
-      yellow_cards: 0,
-      red_cards: 0,
-      avg_rating: 0,
-      minutes_played: 0,
-    },
-    career: [],
-    transfer_listed: false,
-    loan_listed: false,
-    transfer_offers: [],
-    traits: [],
-    ...overrides,
-  };
-}
 
 function createFixture(overrides: Partial<FixtureData> = {}): FixtureData {
   return {
@@ -950,7 +892,7 @@ function openBracket() {
   fireEvent.click(screen.getByRole("combobox", { name: "common.competition" }));
   fireEvent.click(screen.getByRole("option", { name: "City Cup" }));
   fireEvent.click(screen.getByRole("button", { name: "Bracket" }));
-  return screen.getByRole("button", { name: /Alpha FC 1 - 1 Beta FC/ });
+  return screen.getByRole("button", { name: /Alpha FC 1 - 1 Beta FC \(2–4 on penalties\)/ });
 }
 
 /** Given a shootout, when its score opens, then the bracket reads the cup tie and keeps the tally. */
@@ -976,4 +918,31 @@ it("opens the cup report from the bracket menu", async () => {
   fireEvent.contextMenu(openBracket());
   fireEvent.click(screen.getByRole("menuitem", details));
   expect(await screen.findByRole("dialog", details)).toHaveTextContent("Alpha FC 1 – 1 Beta FC");
+});
+
+/** Given a retired scorer, when the report opens, then his name comes from the competition. */
+it("keeps a scorer from the archive in the events", async () => {
+  const game = createGameState();
+  game.players = [];
+  assert(game.league);
+  const view = {
+    manager_team_id: "team-1",
+    competitions: [game.league],
+    team_names: { "team-1": "Atlas", "team-2": "Rovers" },
+    player_names: {
+      "player-1": {
+        match_name: "C. Alves",
+        full_name: "Carlos Alves",
+        team_id: null,
+        team_name: null,
+      },
+    },
+  };
+  vi.mocked(invoke).mockImplementation(async (cmd) =>
+    cmd === "get_match_report" ? matchReport() : view,
+  );
+  openFixtures(game);
+  fireEvent.click(await screen.findByRole("button", { name: /Atlas 1 - 0 Rovers/ }));
+  expect(await screen.findByRole("heading", { name: "match.matchEvents" })).toBeInTheDocument();
+  expect(screen.getByRole("dialog", details)).toHaveTextContent("C. Alves 14'");
 });

@@ -1,3 +1,5 @@
+import { useRef } from "react";
+import type { PlayerNameEntry } from "../../services/competitionsService";
 import { useTranslation } from "react-i18next";
 import type { FixtureResult } from "../../services/scheduleService";
 import type {
@@ -18,10 +20,11 @@ export interface MatchScore {
   result: FixtureResult;
 }
 
-interface MatchDetailsProps {
+export interface MatchDetailsProps {
   match: MatchScore;
   teams: GameStateData["teams"];
   players: GameStateData["players"];
+  scorerNames?: Record<string, PlayerNameEntry>;
   report: CompactMatchReportData | null | "loading" | "failed";
   onRetry?: () => void;
   scorers?: string;
@@ -32,9 +35,10 @@ export function matchPlayerName(
   players: GameStateData["players"],
   id: string | null,
   unknown: string,
+  scorerNames?: Record<string, PlayerNameEntry>,
 ) {
   if (!id) return unknown;
-  const player = players.find((candidate) => candidate.id === id);
+  const player = players.find((candidate) => candidate.id === id) ?? scorerNames?.[id];
   return player?.match_name?.trim() || player?.full_name?.trim() || unknown;
 }
 
@@ -42,15 +46,23 @@ export default function MatchDetailsDialog({
   match,
   teams,
   players,
+  scorerNames,
   report,
   scorers,
   onClose,
   onRetry,
 }: MatchDetailsProps) {
   const { t } = useTranslation();
+  const panelRef = useRef<HTMLDivElement>(null);
   const { homeName, awayName, result } = match;
+  const retry = () => {
+    // Retry disappears while the request runs, so move focus before removing it.
+    panelRef.current?.focus();
+    onRetry?.();
+  };
   return (
     <Dialog
+      panelRef={panelRef}
       label={t("match.matchDetails")}
       onClose={onClose}
       dismissOnBackdrop
@@ -72,7 +84,7 @@ export default function MatchDetailsDialog({
           <p role="alert" className="text-danger">
             {t("match.reportLoadFailed")}
           </p>
-          <Button type="button" variant="outline" onClick={onRetry}>
+          <Button type="button" variant="outline" onClick={retry}>
             {t("common.retry")}
           </Button>
         </div>
@@ -85,6 +97,7 @@ export default function MatchDetailsDialog({
           match={match}
           teams={teams}
           players={players}
+          scorerNames={scorerNames}
           report={report}
           scorers={scorers}
         />
@@ -97,9 +110,10 @@ function ReportContent({
   match,
   teams,
   players,
+  scorerNames,
   report,
   scorers,
-}: Pick<MatchDetailsProps, "match" | "teams" | "players" | "scorers"> & {
+}: Pick<MatchDetailsProps, "match" | "teams" | "players" | "scorers" | "scorerNames"> & {
   report: CompactMatchReportData;
 }) {
   const { t } = useTranslation();
@@ -107,7 +121,8 @@ function ReportContent({
   const sideTeam = (id: string, name: string) => ({
     short_name: teams.find((team) => team.id === id)?.short_name || name.slice(0, 3).toUpperCase(),
   });
-  const playerName = (id: string | null) => matchPlayerName(players, id, t("common.unknown"));
+  const playerName = (id: string | null) =>
+    matchPlayerName(players, id, t("common.unknown"), scorerNames);
 
   const eventText = (event: CompactMatchEventData) => {
     const primary = playerName(event.player_id);
@@ -118,9 +133,8 @@ function ReportContent({
           ? `${primary} (${t("match.assist", { name: playerName(secondary) })})`
           : primary;
       case "PenaltyGoal":
-        return `${primary} (P)`;
       case "PenaltyMiss":
-        return `${primary} (PM)`;
+        return `${primary} (${getEventTypeLabel(event.event_type, t)})`;
       case "Substitution":
         return `${primary} ${t("match.subFor", { name: playerName(secondary) })}`;
       default:
@@ -160,7 +174,9 @@ function ReportContent({
                 <span aria-hidden="true">
                   {getEventDisplay({ ...event, zone: "Midfield" }).icon}
                 </span>
-                <span className="sr-only">{getEventTypeLabel(event.event_type, t)}</span>
+                {event.event_type !== "PenaltyGoal" && event.event_type !== "PenaltyMiss" && (
+                  <span className="sr-only">{getEventTypeLabel(event.event_type, t)}</span>
+                )}
                 <span className="min-w-0 flex-1 font-medium">{eventText(event)}</span>
                 <MatchEventSideBadge side={event.side} homeTeam={homeTeam} awayTeam={awayTeam} />
               </div>

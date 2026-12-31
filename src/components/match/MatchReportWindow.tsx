@@ -1,19 +1,16 @@
 import { createContext, type ReactNode, useContext, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { fetchMatchReport } from "../../services/scheduleService";
-import type { CompactMatchReportData, GameStateData } from "../../store/types";
-import MatchDetailsDialog, { type MatchScore } from "./MatchDetailsDialog";
+import MatchDetailsDialog, { type MatchDetailsProps, type MatchScore } from "./MatchDetailsDialog";
 import { INSET_FOCUS_RING } from "../ui/focusRing";
 
 interface PlayedMatch extends MatchScore {
   fixtureId: string;
 }
 
-interface ReportListProps {
+interface ReportListProps extends Pick<MatchDetailsProps, "teams" | "players" | "scorerNames"> {
   careerToken: number;
   competitionId: string;
-  teams: GameStateData["teams"];
-  players: GameStateData["players"];
   children: ReactNode;
 }
 
@@ -56,10 +53,10 @@ export default function MatchReportWindow(props: ReportListProps) {
 
 interface Selection {
   match: PlayedMatch;
-  report: CompactMatchReportData | null | "loading" | "failed";
+  report: MatchDetailsProps["report"];
 }
 
-function ReportList({ careerToken, competitionId, teams, players, children }: ReportListProps) {
+function ReportList({ careerToken, competitionId, children, ...names }: ReportListProps) {
   const [selected, setSelected] = useState<Selection | null>(null);
   const open = (match: PlayedMatch) => {
     // Two opens of the same score are different requests, even when the ids are identical.
@@ -80,8 +77,7 @@ function ReportList({ careerToken, competitionId, teams, players, children }: Re
         <MatchDetailsDialog
           key={selected.match.fixtureId}
           match={selected.match}
-          teams={teams}
-          players={players}
+          {...names}
           report={selected.report}
           onClose={() => setSelected(null)}
           onRetry={() => open(selected.match)}
