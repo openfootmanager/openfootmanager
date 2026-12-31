@@ -3,6 +3,7 @@ import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import ContextMenu, { type ContextMenuHandle, type ContextMenuItem } from "./ContextMenu";
+import { INSET_FOCUS_RING } from "./ui/focusRing";
 
 /**
  * A player card's menu, opened by a right-click anywhere on the card or by its actions button,
@@ -30,7 +31,7 @@ export default function PlayerCardMenu({
       aria-label={t("common.playerActions", { name: playerName })}
       aria-haspopup="menu"
       aria-expanded={menuOpen}
-      className="ml-auto rounded-md p-1.5 text-fg-subtle transition-colors hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
+      className={`ml-auto rounded-md p-1.5 text-fg-subtle transition-colors hover:text-fg ${INSET_FOCUS_RING}`}
     >
       <MoreVertical aria-hidden="true" className="h-4 w-4" />
     </button>

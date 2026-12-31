@@ -172,7 +172,8 @@ fn users_match_with_seed(game: &Game, seed: u64) -> String {
             .expect("the user's matchday is played");
     // Through `Value`, whose maps are sorted: the report's per-player stats are a `HashMap`,
     // which prints in a different order for two equal values.
-    serde_json::to_value(&outcome.report).unwrap().to_string()
+    let report = outcome.report.expect("the match has a report");
+    serde_json::to_value(&report).unwrap().to_string()
 }
 
 /// Given a club whose own match is played through the live engine,

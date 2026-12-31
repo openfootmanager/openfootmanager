@@ -12,6 +12,7 @@ import {
   getUserCalledUpPlayers,
   nationalTeamDisplayName,
 } from "../../lib/helpers";
+import { clubCompetitionFromGame } from "../../lib/fixtures";
 import { competitionDisplayName } from "../../lib/competitionName";
 import { sortedStandings } from "../../lib/standings";
 import type { GameStateData, LeagueData } from "../../store/gameStore";
@@ -55,9 +56,10 @@ export default function ScheduleTab({ gameState, onSelectTeam }: ScheduleTabProp
   const seasonContext = gameState.season_context;
   const isPreseason = seasonContext.phase === "Preseason";
 
-  // Resolve which competition to show.
+  const clubCompetition = clubCompetitionFromGame(gameState, competitionsOnShow);
   const selectedCompetition =
     competitionsOnShow.find((c) => c.id === selectedCompetitionId) ??
+    clubCompetition ??
     userCompetitions.find((c) => c.standings.length > 0) ??
     competitionsOnShow.find((c) => c.standings.length > 0) ??
     userCompetitions[0] ??
@@ -68,21 +70,11 @@ export default function ScheduleTab({ gameState, onSelectTeam }: ScheduleTabProp
     ? competitionDisplayName(sliceCompetition, t)
     : (slice?.competition_name ?? "");
 
-  // Initialise the competition selection.
   useEffect(() => {
-    if (competitionsOnShow.length === 0) {
-      if (selectedCompetitionId !== null) setSelectedCompetitionId(null);
-      return;
+    if (selectedCompetitionId !== null && selectedCompetitionId !== selectedCompetition?.id) {
+      setSelectedCompetitionId(null);
     }
-    const hasSelection = competitionsOnShow.some((c) => c.id === selectedCompetitionId);
-    if (hasSelection) return;
-    const preferred =
-      userCompetitions.find((c) => c.standings.length > 0)?.id ??
-      competitionsOnShow.find((c) => c.standings.length > 0)?.id ??
-      userCompetitions[0]?.id ??
-      competitionsOnShow[0].id;
-    setSelectedCompetitionId(preferred);
-  }, [competitionsOnShow, selectedCompetitionId, userCompetitions]);
+  }, [selectedCompetitionId, selectedCompetition?.id]);
 
   // Fetch schedule slice whenever the competition changes.
   useEffect(() => {

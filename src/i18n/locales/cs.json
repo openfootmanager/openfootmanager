@@ -3438,6 +3438,18 @@
         },
         "actionStandings": "Zobrazit tabulku"
       },
+      "matchForfeited": {
+        "subject": {
+          "us": "Kontumační prohra: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+          "opponent": "Kontumační výhra: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+          "neither": "Neodehraný zápas: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}"
+        },
+        "body": {
+          "us": "Šéfe, proti týmu {{opponent}} jsme neměli koho nasadit a zápas jsme prohráli kontumačně. Zapsaný výsledek: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Šéfe, tým {{opponent}} neměl koho nasadit a zápas prohrál kontumačně. Výhra je naše: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "neither": "Šéfe, my ani tým {{opponent}} jsme neměli koho nasadit, takže se zápas nehrál. Zapsaný výsledek: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+        }
+      },
       "staffAdvice": {
         "subject": "Zpráva o realizačním týmu — Volná místa",
         "body": "Šéfe, podíval jsem se na situaci kolem realizačního týmu v klubu {{team}} a chtěl bych na pár věcí upozornit:\n\n• Kvalitní trenér výrazně zlepší efektivitu tréninku — vaši hráči se budou rozvíjet rychleji.\n• Kvalifikovaný fyzioterapeut pomáhá předcházet zraněním a urychluje regeneraci mezi zápasy.\n• Naši skauti vám pomohou vyhledat přestupové cíle a analyzovat soupeře.\n\nDůrazně doporučuji obsadit všechna volná místa ještě před začátkem sezóny. Dostupné pracovníky najdete v sekci Realizační tým.\n\nMrkněte na to, až budete mít chvíli času.",

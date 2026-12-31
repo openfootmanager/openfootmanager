@@ -320,7 +320,7 @@ export default function SimulationDialog({
                                   onClick={() =>
                                     addMissingRegions(competition, state.missingRegionIds)
                                   }
-                                  className="rounded-sm font-semibold text-selected underline focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                                  className="rounded-sm font-semibold text-selected underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
                                 >
                                   {t("teamSelect.scope.add", { regions: missing })}
                                 </button>

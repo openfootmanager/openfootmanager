@@ -108,7 +108,7 @@ function CrashPromptDialog({
             id="crash-prompt-title"
             ref={headingRef}
             tabIndex={-1}
-            className="font-heading font-bold uppercase tracking-wider text-xl text-gray-900 dark:text-gray-100 focus:outline-none"
+            className="font-heading font-bold uppercase tracking-wider text-xl text-gray-900 dark:text-gray-100 focus:outline-hidden"
           >
             {t("crashPrompt.title")}
           </h2>

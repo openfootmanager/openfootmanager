@@ -347,7 +347,7 @@ function KickSheetPanel({
         id="kick-sheet-heading"
         ref={headingRef}
         tabIndex={-1}
-        className="flex h-panel-header items-center border-b border-line px-4 font-heading text-heading font-bold text-fg focus:outline-none"
+        className="flex h-panel-header items-center border-b border-line px-4 font-heading text-heading font-bold text-fg focus:outline-hidden"
       >
         {t("match.shootout.kickSheet")}
       </h2>

@@ -145,7 +145,7 @@ function SwitchDialog({ plan, onClose }: { plan: ChannelSwitchPlan; onClose: () 
         id={titleId}
         ref={headingRef}
         tabIndex={-1}
-        className="font-heading text-title font-bold uppercase tracking-label text-fg focus:outline-none"
+        className="font-heading text-title font-bold uppercase tracking-label text-fg focus:outline-hidden"
       >
         {t(wording.title)}
       </h2>

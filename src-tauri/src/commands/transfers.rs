@@ -1311,7 +1311,7 @@ mod tests {
         game.players[0].loan_listed = true;
         game.players[0].stage_wage(520_000);
         game.players[0].ovr = 68;
-        game.players[0].potential = 78;
+        game.players[0].date_of_birth = "2006-01-01".into();
         game.teams[1].finance = 6_000_000;
         game.players[0].loan_offers.push(LoanOffer {
             id: "loan-offer-counter".to_string(),

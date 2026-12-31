@@ -334,7 +334,8 @@ describe("TournamentsTab", () => {
 
     render(<TournamentsTab gameState={state} onSelectTeam={vi.fn()} />);
 
-    fireEvent.change(screen.getByRole("combobox"), { target: { value: "cup-1" } });
+    fireEvent.click(screen.getByRole("combobox"));
+    fireEvent.click(screen.getByRole("option", { name: "FA Cup" }));
     fireEvent.click(screen.getByRole("button", { name: /Bracket/i }));
 
     expect(screen.getByTestId("tournaments-bracket-cup-f1")).toBeInTheDocument();
@@ -391,7 +392,8 @@ describe("TournamentsTab", () => {
 
     render(<TournamentsTab gameState={state} onSelectTeam={vi.fn()} />);
 
-    fireEvent.change(screen.getByRole("combobox"), { target: { value: "cl-1" } });
+    fireEvent.click(screen.getByRole("combobox"));
+    fireEvent.click(screen.getByRole("option", { name: "Continental Champions Cup" }));
 
     // The overview shows the group table while the knockout is unseeded.
     expect(screen.getByText("Group A")).toBeInTheDocument();
@@ -533,7 +535,8 @@ describe("TournamentsTab", () => {
     ];
 
     render(<TournamentsTab gameState={state} onSelectTeam={vi.fn()} />);
-    fireEvent.change(screen.getByRole("combobox"), { target: { value: "wc-2026" } });
+    fireEvent.click(screen.getByRole("combobox"));
+    fireEvent.click(screen.getByRole("option", { name: "World Cup 2026" }));
 
     expect(screen.queryByText("tournaments.worldCupChampion:")).not.toBeInTheDocument();
   });

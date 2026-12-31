@@ -31,7 +31,11 @@ export function usePlayersPage(
     revision: string;
     page: PlayersPage;
   } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // Transfers switches between lists in place. A failed market request is no error on Offers.
+  const [failure, setFailure] = useState<{
+    scope: PlayersPageQuery["scope"];
+    message: string;
+  } | null>(null);
   const [refetchKey, setRefetchKey] = useState(0);
 
   const patchQuery = useCallback((patch: Partial<PlayersPageQuery>) => {
@@ -51,11 +55,14 @@ export function usePlayersPage(
         if (cancelled) return;
         // The revision the request was made under, not the one current when it lands.
         setAnswer({ query, revision, page: result });
-        setError(null);
+        setFailure(null);
       })
-      .catch((failure) => {
+      .catch((error) => {
         if (cancelled) return;
-        setError(resolveTranslatedErrorMessage(getErrorMessage(failure)));
+        setFailure({
+          scope: query.scope,
+          message: resolveTranslatedErrorMessage(getErrorMessage(error)),
+        });
       });
     return () => {
       cancelled = true;
@@ -81,7 +88,7 @@ export function usePlayersPage(
     slice: answer?.page ?? null,
     answeredQuery: answer?.query ?? null,
     answeredRevision: answer?.revision ?? null,
-    error,
+    error: failure?.scope === query.scope ? failure.message : null,
     refetch,
   };
 }

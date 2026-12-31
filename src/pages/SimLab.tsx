@@ -972,7 +972,7 @@ function EmptyState() {
 // ── Utilities ─────────────────────────────────────────────────────────────────
 
 const inputCls =
-  "w-full bg-navy-800 border border-navy-600 rounded-md px-2.5 py-1.5 text-sm text-slate-200 focus:outline-none focus:border-blue-500";
+  "w-full bg-navy-800 border border-navy-600 rounded-md px-2.5 py-1.5 text-sm text-slate-200 focus:outline-hidden focus:border-blue-500";
 
 function inRange(value: number, lo: number, hi: number): string {
   return value >= lo && value <= hi ? "text-green-400" : "text-red-400";

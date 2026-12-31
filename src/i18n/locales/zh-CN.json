@@ -3438,6 +3438,18 @@
         },
         "actionStandings": "查看积分榜"
       },
+      "matchForfeited": {
+        "subject": {
+          "us": "弃权告负：{{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+          "opponent": "对手弃权：{{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+          "neither": "比赛未进行：{{home}} {{homeGoals}} - {{awayGoals}} {{away}}"
+        },
+        "body": {
+          "us": "老板，对阵 {{opponent}} 时我们无人可以上场，只能弃权。本场判定比分：{{home}} {{homeGoals}} - {{awayGoals}} {{away}}。",
+          "opponent": "老板，{{opponent}} 无人可以上场，弃权告负。本场判我们获胜：{{home}} {{homeGoals}} - {{awayGoals}} {{away}}。",
+          "neither": "老板，我们和 {{opponent}} 都无人可以上场，比赛没有进行。本场判定比分：{{home}} {{homeGoals}} - {{awayGoals}} {{away}}。"
+        }
+      },
       "staffAdvice": {
         "subject": "工作人员报告——教练职位空缺",
         "body": "老板,我看了一下{{team}}的工作人员情况,有几点想提醒您:\n\n• 一位优秀的教练能显著提升训练效果——您的球员会成长得更快。\n• 一位合格的理疗师有助于预防伤病,并加快比赛之间的恢复。\n• 我们的球探可以帮助发现转会目标并评估对手。\n\n我强烈建议在赛季开始前填补任何空缺。您可以在工作人员板块找到可聘用的人员。\n\n有空时看看吧。",

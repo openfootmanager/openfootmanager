@@ -62,7 +62,7 @@ function UnreadableRecords({ records }: { records: UnreadableCell[] }) {
         aria-labelledby={labelId}
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling list must be reachable by keyboard to scroll
         tabIndex={0}
-        className="mt-0.5 flex max-h-24 flex-col gap-0.5 overflow-y-auto rounded font-mono text-fg-muted break-all focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
+        className="mt-0.5 flex max-h-24 flex-col gap-0.5 overflow-y-auto rounded font-mono text-fg-muted break-all focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
       >
         {records.map((record, index) => (
           <li key={`${index}-${record.table}-${record.row_id}-${record.column}`}>
@@ -235,7 +235,7 @@ export function ReportPreviewStep({
           {failureKind !== null && <p>{t("reportBug.uploadFailedFallback")}</p>}
           {failureDetail !== null && (
             <details className="text-[11px] text-gray-600 dark:text-gray-400">
-              <summary className="cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 focus-visible:ring-offset-2 dark:focus-visible:ring-primary-400 dark:focus-visible:ring-offset-navy-800">
+              <summary className="cursor-pointer rounded focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-600 focus-visible:ring-offset-2 dark:focus-visible:ring-primary-400 dark:focus-visible:ring-offset-navy-800">
                 {t("reportBug.technicalDetails")}
               </summary>
               <p className="mt-1 font-mono break-words select-text">{failureDetail}</p>
