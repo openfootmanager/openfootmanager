@@ -1201,6 +1201,31 @@ mod tests {
         assert!(season_has_started(&game.competitions[0]));
     }
 
+    /// Given an older save whose halves are a year apart, and a manager at one of their clubs,
+    /// When his season ends with the later opening half finishing last,
+    /// Then each club has one prize, for the table his season is read from.
+    #[test]
+    fn halves_a_year_apart_pay_one_prize_at_the_managers_season_end() {
+        let mut game = a_split_season(2, "2028-02-23");
+        game.manager.team_id = Some("a".into());
+        let last_day = march(29);
+        let opening = &mut game.competitions[0];
+        opening.season = 2028;
+        opening.fixtures.last_mut().unwrap().date = last_day.to_iso();
+        for league in &mut game.competitions {
+            play_until(league, last_day);
+        }
+        game.clock.current_date = march(30).noon().into();
+        let closing = closing_at_rollover(&game);
+        assert!(closing.contains("ar-opening") && closing.contains("ar-closing"));
+
+        club_records::record_results_and_pay_prizes(&mut game, "a", &last_day.to_iso(), &closing);
+
+        for club in FIRST {
+            assert_eq!(paid_for(&game, club), ["ar-opening"]);
+        }
+    }
+
     /// Given a save that already renewed the opening half alone,
     /// when the previous closing half ends with the next opening half under way,
     /// then only the older season closes and each club receives one prize.

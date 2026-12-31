@@ -233,7 +233,8 @@ fn another_half_is_to_come(game: &Game, half: &League, closing: &HashSet<String>
 }
 
 /// In careers begun when the halves overlapped, the opening half of the next season has taken the
-/// closing half's rung by the time it ends. The closing half still owes the year's prizes.
+/// closing half's rung by the time it ends. The closing half still owes the year's prizes, unless
+/// both end the same season, as they do for a manager in that country: a season pays once.
 fn halves_replaced_by_the_next_season<'a>(
     game: &'a Game,
     rungs: &[(u32, &'a League)],
@@ -248,7 +249,11 @@ fn halves_replaced_by_the_next_season<'a>(
         .filter_map(|table| {
             rungs
                 .iter()
-                .find(|(_, rung)| is_other_half(table, rung) && rung.season > table.season)
+                .find(|(_, rung)| {
+                    rung.season > table.season
+                        && !closing.contains(&rung.id)
+                        && is_other_half(table, rung)
+                })
                 .map(|(tier, _)| (*tier, table))
         })
         .collect()
