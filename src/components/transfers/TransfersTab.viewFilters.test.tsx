@@ -238,3 +238,22 @@ it("does not carry a failed market search into Offers", async () => {
   expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
 });
+
+/** Given two pages of the market, when the second fails, then no range is shown and the pager still leads back. */
+it("shows no range over the old rows when the market's next page fails", async () => {
+  vi.mocked(invoke).mockImplementation(async (command, payload) => {
+    if (command !== "get_players_page") return {};
+    const { query } = payload as { query: PlayersPageQuery };
+    if (query.page === 2) throw new Error("List unavailable");
+    return marketPageOf(playersOfScope(payload, answers), { total: 60 });
+  });
+  renderCentre();
+  expect(await screen.findByText("1–30 of 60")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("List unavailable");
+  expect(screen.queryByText(/of 60/)).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Previous page" }));
+  expect(await screen.findByText("1–30 of 60")).toBeInTheDocument();
+});
