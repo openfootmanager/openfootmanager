@@ -41,7 +41,7 @@ fn the_matches_a_career_missed_are_in_its_save() {
 
     let saved = statistics_in_save(dir.path(), &save_id);
     assert_every_match_was_played_and_saved(&game, &saved);
-    assert_eq!(saved.team_matches.len(), 1 + 2 * 2);
+    assert_eq!(saved.team_matches().len(), 1 + 2 * 2);
     // 7 August to 30 September.
     let days_played: Vec<usize> = progress.iter().map(|step| step.days_played).collect();
     assert_eq!(days_played, (1..=55).collect::<Vec<_>>());

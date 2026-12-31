@@ -30,6 +30,21 @@ describe("PitchToken condition bar", () => {
     await i18nReady;
   });
 
+  /** Given a named pitch slot, when colours are forced, then its condition strip stays visible. */
+  it("shows a highlighted condition strip inside the pitch token track", () => {
+    render(
+      <section aria-label="Striker">
+        <PitchToken name="Rossi" positionAbbr="ST" ovr={74} condition={65} conditionTone="fair" />
+      </section>,
+    );
+    const slot = screen.getByRole("region", { name: "Striker" });
+    const track = slot.firstElementChild?.lastElementChild?.lastElementChild;
+    const fill = track?.firstElementChild;
+    expect(track).toHaveClass("forced-colors:border", "forced-colors:border-[ButtonText]");
+    expect(fill).toHaveClass("forced-colors:bg-[Highlight]");
+    expect(fill).toHaveStyle({ width: "65%" });
+  });
+
   /**
    * Given a fully rested player playing out of position
    * When the token renders

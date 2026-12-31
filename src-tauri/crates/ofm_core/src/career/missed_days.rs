@@ -158,8 +158,7 @@ mod tests {
             let result = fixture.result.as_ref().expect("a result");
             assert!(result.report.is_some(), "{} has no report", fixture.date);
             let sides = rows
-                .team_matches
-                .iter()
+                .team_matches()
                 .filter(|row| row.fixture_id == fixture.id)
                 .count();
             assert_eq!(sides, 2);
@@ -288,7 +287,7 @@ mod tests {
         let rows = play_missed_days(&mut game, StatsState::default(), &mut |_| days += 1);
 
         assert!(crate::wire::truthful_value(&game).unwrap() == before);
-        assert!(rows.team_matches.is_empty() && rows.player_matches.is_empty());
+        assert!(rows.team_matches().len() == 0 && rows.player_matches().len() == 0);
         assert_eq!(days, 0);
     }
 }

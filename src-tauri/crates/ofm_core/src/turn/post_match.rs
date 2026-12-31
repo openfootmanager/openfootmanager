@@ -468,10 +468,7 @@ fn build_stats_state_capture(
         },
     ];
 
-    StatsState {
-        player_matches,
-        team_matches,
-    }
+    StatsState::from_records(player_matches, team_matches)
 }
 
 // ---------------------------------------------------------------------------
@@ -1034,10 +1031,9 @@ mod tests {
         let mut game = match_game();
         let mut captures = StatsState::default();
         crate::turn::process_day_with_capture(&mut game, &mut |stats| captures.append(stats));
-        assert!(captures.player_matches.len() >= 22);
+        assert!(captures.player_matches().len() >= 22);
         let rated: Vec<_> = captures
-            .player_matches
-            .iter()
+            .player_matches()
             .filter(|stats| stats.rating > 0.0)
             .collect();
         assert!(rated.len() >= 22, "only {} players were rated", rated.len());
@@ -1123,9 +1119,8 @@ mod tests {
         );
 
         let credited: Vec<&str> = captured
-            .player_matches
-            .iter()
-            .map(|record| record.player_id.as_str())
+            .player_matches()
+            .map(|record| record.player_id)
             .collect();
         assert_eq!(credited, vec!["home-1"]);
     }

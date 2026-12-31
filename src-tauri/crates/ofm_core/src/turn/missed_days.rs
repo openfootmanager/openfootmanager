@@ -255,8 +255,7 @@ mod tests {
             assert!(result.report.is_some() && result.unplayed.is_none());
             assert!(result.expected_points.is_some(), "judged like any other");
             assert!(
-                rows.team_matches
-                    .iter()
+                rows.team_matches()
                     .any(|row| row.fixture_id == fixture.id && row.date == fixture.date)
             );
         }

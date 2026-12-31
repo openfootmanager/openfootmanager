@@ -207,14 +207,12 @@ pub(super) fn assert_every_match_was_played_and_saved(
             fixture.date
         );
         let sides = saved
-            .team_matches
-            .iter()
+            .team_matches()
             .filter(|row| row.fixture_id == fixture.id)
             .count();
         assert_eq!(sides, 2, "the save's rows for {}", fixture.date);
         assert!(saved
-            .player_matches
-            .iter()
+            .player_matches()
             .any(|row| row.fixture_id == fixture.id));
     }
 }
@@ -230,8 +228,8 @@ pub(super) fn temp_pkg_dir(tag: &str) -> std::path::PathBuf {
 }
 
 pub(crate) fn sample_stats_state() -> domain::stats::StatsState {
-    domain::stats::StatsState {
-        player_matches: vec![PlayerMatchStatsRecord {
+    domain::stats::StatsState::from_records(
+        vec![PlayerMatchStatsRecord {
             fixture_id: "fixture-1".to_string(),
             season: 2031,
             matchday: 12,
@@ -258,7 +256,7 @@ pub(crate) fn sample_stats_state() -> domain::stats::StatsState {
             red_cards: 0,
             rating: 7.5,
         }],
-        team_matches: vec![TeamMatchStatsRecord {
+        vec![TeamMatchStatsRecord {
             fixture_id: "fixture-1".to_string(),
             season: 2031,
             matchday: 12,
@@ -281,7 +279,7 @@ pub(crate) fn sample_stats_state() -> domain::stats::StatsState {
             yellow_cards: 1,
             red_cards: 0,
         }],
-    }
+    )
 }
 
 pub(super) fn make_imported_baseline_world_without_staff() -> WorldData {
