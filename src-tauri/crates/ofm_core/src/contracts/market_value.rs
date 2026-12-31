@@ -74,8 +74,8 @@ pub fn refresh_market_values(game: &mut Game) {
     }
 }
 
-/// [`refresh_market_values`], on 1 January and 1 July. The third update of a year is the season's
-/// end, which has no fixed day.
+/// [`refresh_market_values`], if today is 1 January or 1 July: called as a day begins and as a
+/// career opens. The third update of a year is the season's end, which has no fixed day.
 pub(crate) fn refresh_market_values_on_update_day(game: &mut Game) {
     let today = game.clock.today();
     if matches!((today.month(), today.day()), (1, 1) | (7, 1)) {

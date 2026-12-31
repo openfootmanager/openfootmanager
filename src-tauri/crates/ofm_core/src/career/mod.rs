@@ -13,7 +13,10 @@ use domain::league::FixtureStatus;
 use domain::stats::StatsState;
 
 use crate::catchup::is_national_team_competition;
-use crate::contracts::{club_season_anchors, record_opening_contracts, remember_authored_values};
+use crate::contracts::{
+    club_season_anchors, record_opening_contracts, refresh_market_values_on_update_day,
+    remember_authored_values,
+};
 use crate::game::Game;
 use crate::player_identity::upgrade_game_player_identities;
 use crate::turn::missed_days::{Mode, Progress};
@@ -200,6 +203,8 @@ pub fn begin_career_with_progress(
     upgrade_game_player_identities(game);
     // After the positions are settled: they can change a rating, and with it a worth.
     remember_authored_values(game);
+    // A world prices its players by their year of birth, and a career mostly opens on 1 July.
+    refresh_market_values_on_update_day(game);
     // The career's opening is the board's: a game put together from a world without the world
     // build's last steps (the season harness's) has no forecast or mandate yet, and an edition
     // already under way would otherwise never get one. After a world build this issues only the
@@ -219,6 +224,7 @@ pub fn resume_career(game: &mut Game, stats_state: StatsState) -> StatsState {
     crate::ai_hiring::seed_ai_managers(game);
     let stats_state = play_missed_days(game, stats_state, Mode::MatchesOnly, &mut |_| {});
     remember_authored_values(game);
+    refresh_market_values_on_update_day(game);
     crate::season_context::refresh_game_context(game);
     crate::transfers::seed_opening_ai_loan_market(game);
     stats_state
