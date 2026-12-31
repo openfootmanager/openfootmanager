@@ -462,6 +462,36 @@ mod tests {
         assert_the_board_asks_what_the_start_showed(&preview, &game);
     }
 
+    /// Given an imported world opened in mid-season, whose missed matches have dates without the
+    ///       leading zeros, such as `2032-8-1`
+    /// When the player reads what an English board would ask, then begins there
+    /// Then the matches already missed are not among those the board counts, in either
+    #[test]
+    fn a_missed_match_with_an_unpadded_date_is_not_one_of_those_left() {
+        let mut game = world_opened_in_mid_season();
+        let padded = career_start_board_preview(game.clone(), "eng-1").expect("matches are left");
+        let opening = game.clock.today();
+        let mut rewritten = 0;
+        for fixture in game
+            .competitions
+            .iter_mut()
+            .flat_map(|league| &mut league.fixtures)
+        {
+            let day = domain::date::Day::parse_strict(&fixture.date).expect("a generated date");
+            if day < opening {
+                fixture.date = format!("{}-{}-{}", day.year(), day.month(), day.day());
+                rewritten += 1;
+            }
+        }
+        assert!(rewritten > 0);
+
+        let preview = career_start_board_preview(game.clone(), "eng-1").expect("matches are left");
+
+        assert_eq!(preview.expectation.games, padded.expectation.games);
+        begin(&mut game, "eng-1", CareerScope::default());
+        assert_the_board_asks_what_the_start_showed(&preview, &game);
+    }
+
     /// Given a world opened on 14 September, with England's league and Brazil's both under way, and
     ///       then a cup of four English clubs whose first round is over before the opening, so its
     ///       next one is drawn on the missed days

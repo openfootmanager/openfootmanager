@@ -57,8 +57,11 @@ pub(super) fn count_missed_days_as_played(game: &mut Game, club_id: &str) -> boo
         board_is_certain = !a_draw_may_move_a_league_match(game, club_id, &days);
         for competition in club_competitions(&mut game.competitions) {
             for fixture in &mut competition.fixtures {
-                if missed_on(fixture, &days).is_some() {
+                if let Some(day) = missed_on(fixture, &days) {
                     fixture.status = FixtureStatus::Completed;
+                    // The board compares the text of dates, and an imported world may write
+                    // `2031-11-1`. Playing the matches writes them in full too.
+                    fixture.date = day.to_iso();
                 }
             }
         }
