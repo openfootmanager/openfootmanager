@@ -527,3 +527,58 @@ fn loan_buy_option_exercised_message_uses_i18n_keys_and_params() {
         Some("1200000")
     );
 }
+
+// ---------------------------------------------------------------------------
+// match_forfeited_message
+// ---------------------------------------------------------------------------
+
+/// The message about "Test FC" (the player's club, team1) at home to "Rival FC" (team2), awarded
+/// with this score.
+fn forfeited_at_home(home_goals: u8, away_goals: u8) -> domain::message::InboxMessage {
+    messages::match_forfeited_message(
+        "f1",
+        domain::message::ContextMatchResult {
+            home_team_id: "team1".to_string(),
+            away_team_id: "team2".to_string(),
+            home_team_name: "Test FC".to_string(),
+            away_team_name: "Rival FC".to_string(),
+            home_goals,
+            away_goals,
+        },
+        "team1",
+        "2025-10-01",
+    )
+}
+
+/// Given a match of the player's club awarded to the opponent, to the club, or to neither
+/// When the message is written
+/// Then the subject and the body say who had nobody to field
+#[test]
+fn a_forfeit_message_says_which_side_was_short() {
+    for (score, short) in [((0, 3), "us"), ((3, 0), "opponent"), ((0, 0), "neither")] {
+        let message = forfeited_at_home(score.0, score.1);
+
+        let keys = (message.subject_key, message.body_key);
+        let expected = |part: &str| Some(format!("be.msg.matchForfeited.{part}.{short}"));
+        assert_eq!(keys, (expected("subject"), expected("body")));
+    }
+}
+
+/// Given a match the player's club was awarded
+/// When the message is written
+/// Then it names the opponent and the score, carries the card of the match, and leads to the
+///      schedule
+#[test]
+fn a_forfeit_message_carries_the_match_and_the_score() {
+    let message = forfeited_at_home(3, 0);
+
+    let text = |name: &str| message.i18n_params.get(name).map(String::as_str);
+    assert_eq!(
+        [text("opponent"), text("homeGoals"), text("awayGoals")],
+        [Some("Rival FC"), Some("3"), Some("0")]
+    );
+    assert_eq!(message.context.fixture_id.as_deref(), Some("f1"));
+    let card = message.context.match_result.expect("the card of the match");
+    assert_eq!((card.home_goals, card.away_goals), (3, 0));
+    assert_eq!(message.actions.len(), 1);
+}
