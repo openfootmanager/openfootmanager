@@ -16,7 +16,6 @@ pub(crate) use club_league::club_league_tables;
 pub use club_league::{club_league_table, club_league_table_in, followed_club, user_division};
 use domain::league::{CompetitionFormat, CompetitionScope, CompetitionType, FixtureStatus, League};
 use domain::message::*;
-use season_letter::{season_review_body, users_season_verdict};
 pub use season_preview::{division_phase, division_tier};
 pub use squads::apply_season_end_squad_turnover;
 pub use staff_market::RETIRED_PLAYER_SCOUT_ID_PREFIX;
@@ -847,126 +846,39 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     season_report::publish_awards(game, report.shows_a_league, awards_article);
     board::close_forecasts_and_renew_budgets(game, season);
 
-    let season_report::SeasonReport {
-        summary,
-        user_team_id,
-        last_fixture_date,
-        shows_a_league,
-        ..
-    } = report;
-    let user_position = summary.user_position;
-
     // 7. Roll every competition over to the next season, applying domestic
     //    promotion/relegation, and keep the legacy `league` slot in sync.
     //    Each competition computes its own next-season start from its stored
     //    season_start_month; `rollover_anchor` is just the global trigger point.
     let next_season = season + 1;
     let rollover_anchor = game.clock.current_date + Duration::days(28);
-    renew_and_notify(game, next_season, rollover_anchor, &last_fixture_date);
+    renew_and_notify(
+        game,
+        next_season,
+        rollover_anchor,
+        &report.last_fixture_date,
+    );
     // After the competitions move on, so the warning is keyed to the season a load reads (#1555).
     crate::squad_floor::warn_users_club_after_the_rollover(game);
 
     // The preview is of the user's division as the new season has it, after promotion and
     // relegation (#1179).
-    if shows_a_league {
+    if report.shows_a_league {
         season_preview::publish(game);
     }
 
-    // 8. Send end-of-season messages
-    let user_team_name = game
-        .teams
-        .iter()
-        .find(|t| t.id == user_team_id)
-        .map(|t| t.name.clone())
-        .unwrap_or_default();
-
-    // Each check reads the live ledger rather than a snapshot: the three emits
-    // below are interleaved with the checks, so a snapshot would go stale.
-    let payout_msg_id = format!("season_payout_{}", season);
-    let user_prize_money =
-        club_records::division_prize_money(user_position, prizes.user_division_tier);
-    // The board writes to a manager it employs: with no club there is no finish to review or prize
-    // to pay (the review would read "0th" for a club called nothing).
-    let employed = game.manager.team_id.is_some();
-    if employed && prizes.user_prize_posted && !crate::inbox::already_emitted(game, &payout_msg_id)
-    {
-        let payout_message = InboxMessage::new(
-            payout_msg_id,
-            String::new(),
-            String::new(),
-            String::new(),
-            last_fixture_date.clone(),
-        )
-        .with_category(MessageCategory::Finance)
-        .with_priority(MessagePriority::High)
-        .with_sender_role("")
-        .with_i18n("be.msg.seasonPayout.subject", "be.msg.seasonPayout.body", {
-            let mut params = std::collections::HashMap::new();
-            params.insert("season".to_string(), season.to_string());
-            params.insert("amount".to_string(), user_prize_money.to_string());
-            params.insert("position".to_string(), user_position.to_string());
-            params
-        })
-        .with_sender_i18n("be.sender.boardOfDirectors", "be.role.chairman");
-        crate::inbox::emit(game, payout_message);
-    }
-
-    let msg_id = format!("season_end_{}", season);
-    if employed && !crate::inbox::already_emitted(game, &msg_id) {
-        let body_key = season_review_body(
-            users_season_verdict(game, &user_team_id, season),
-            user_position,
-            summary.total_teams,
-        );
-        let mut i18n_params = std::collections::HashMap::new();
-        i18n_params.insert("team".to_string(), user_team_name.clone());
-        i18n_params.insert("position".to_string(), user_position.to_string());
-        i18n_params.insert("points".to_string(), summary.user_points.to_string());
-        i18n_params.insert("season".to_string(), season.to_string());
-
-        let msg = InboxMessage::new(
-            msg_id,
-            String::new(),
-            String::new(),
-            String::new(),
-            last_fixture_date.clone(),
-        )
-        .with_category(MessageCategory::BoardDirective)
-        .with_priority(MessagePriority::High)
-        .with_sender_role("")
-        .with_i18n("be.msg.seasonReview.subject", body_key, i18n_params)
-        .with_sender_i18n("be.sender.boardOfDirectors", "be.role.chairman");
-        crate::inbox::emit(game, msg);
-    }
-
-    let sched_msg_id = format!("new_season_{}", next_season);
-    if shows_a_league && !crate::inbox::already_emitted(game, &sched_msg_id) {
-        let mut sched_params = std::collections::HashMap::new();
-        sched_params.insert("season".to_string(), next_season.to_string());
-        let sched_msg = InboxMessage::new(
-            sched_msg_id,
-            String::new(),
-            String::new(),
-            String::new(),
-            last_fixture_date,
-        )
-        .with_category(MessageCategory::LeagueInfo)
-        .with_priority(MessagePriority::Normal)
-        .with_sender_role("")
-        .with_i18n(
-            "be.msg.newSeasonSchedule.subject",
-            "be.msg.newSeasonSchedule.body",
-            sched_params,
-        )
-        .with_sender_i18n("be.sender.leagueOffice", "be.role.competitionSecretary");
-        crate::inbox::emit(game, sched_msg);
-    }
-
+    season_letter::send_board_letters(game, &report, &prizes);
+    season_letter::send_schedule(
+        game,
+        next_season,
+        report.shows_a_league,
+        report.last_fixture_date,
+    );
     crate::season_context::refresh_game_context(game);
 
     // A manager with no league of his own is shown no summary of the one the rollover finished on.
-    if shows_a_league {
-        summary
+    if report.shows_a_league {
+        report.summary
     } else {
         EndOfSeasonSummary {
             season,
