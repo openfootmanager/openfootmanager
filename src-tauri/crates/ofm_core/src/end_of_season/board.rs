@@ -52,3 +52,11 @@ pub(super) fn review_user_manager(game: &mut Game, report: &SeasonReport) {
     // The first day of the next season generates fresh objectives.
     game.board_objectives.clear();
 }
+
+// The board needs the final tables before promotion and relegation replace them.
+pub(super) fn close_forecasts_and_renew_budgets(game: &mut Game, season: u32) {
+    crate::board_expectations::close_completed_editions(game);
+    crate::board_state::prune_stints(game, season);
+    // A new season opens a new finance envelope on every stint still running.
+    crate::finances::open_new_season_envelopes(game);
+}

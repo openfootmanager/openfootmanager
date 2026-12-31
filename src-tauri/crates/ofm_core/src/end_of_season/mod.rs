@@ -845,6 +845,7 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     board::review_user_manager(game, &report);
 
     season_report::publish_awards(game, report.shows_a_league, awards_article);
+    board::close_forecasts_and_renew_budgets(game, season);
 
     let season_report::SeasonReport {
         summary,
@@ -854,13 +855,6 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
         ..
     } = report;
     let user_position = summary.user_position;
-
-    // 6e. Close the board's forecasts with the real tables, and drop the stints too old to keep.
-    //     Before step 7, which regenerates the competitions and with them their standings.
-    crate::board_expectations::close_completed_editions(game);
-    crate::board_state::prune_stints(game, season);
-    // A new season opens a new finance envelope on every stint still running.
-    crate::finances::open_new_season_envelopes(game);
 
     // 7. Roll every competition over to the next season, applying domestic
     //    promotion/relegation, and keep the legacy `league` slot in sync.
