@@ -4038,6 +4038,15 @@
       "staffRetiring": {
         "subject": "{{name}} prendra sa retraite à la fin de la saison prochaine",
         "body": "{{name}} ({{role}}) prendra sa retraite à la fin de la saison prochaine. Mieux vaut préparer son remplacement à temps."
+      },
+      "lastAcademySeason": {
+        "subject": "{{player}} : dernière saison au centre de formation",
+        "body": "{{player}} aura 21 ans à la fin de cette saison du centre de formation et ne pourra plus y rester. Seuls les talents évidents montent alors d'eux-mêmes en équipe première. Les autres quittent le club et le football. Une promotion en équipe première avant ce jour garde {{player}} au club.",
+        "actionView": "Voir le centre de formation"
+      },
+      "academyLeavers": {
+        "subject": "Départs du centre de formation : {{team}}",
+        "body": "Départs du centre de formation à 21 ans, sans promotion en équipe première et avec un adieu au football : {{players}}."
       }
     },
     "news": {

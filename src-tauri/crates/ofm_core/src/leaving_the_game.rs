@@ -39,7 +39,8 @@ pub(crate) fn before_the_clubs_plan(game: &mut Game, date: Day, season: u32, at:
 }
 
 /// The part that comes after: the youngsters who have outgrown the academy, and whom no club
-/// promoted when it planned, leave the game.
+/// promoted when it planned, leave the game. The user's go only once a letter has said
+/// so, and another one says who went.
 pub(crate) fn after_the_clubs_planned(game: &mut Game, date: Day, season: u32, at: RunAt) {
     let at_a_world_cup = players_a_world_cup_keeps(game, at);
     let leaving: Vec<usize> = game
@@ -47,13 +48,24 @@ pub(crate) fn after_the_clubs_planned(game: &mut Game, date: Day, season: u32, a
         .iter()
         .enumerate()
         .filter(|(_, player)| has_outgrown_the_academy(player, date.into()))
-        .filter(|(_, player)| !moves_up_by_himself(player) && !is_the_users(game, player))
+        .filter(|(_, player)| !moves_up_by_himself(player))
+        .filter(|(_, player)| {
+            !is_the_users(game, player) || crate::last_academy_season::was_announced(game, player)
+        })
         .filter(|(_, player)| !at_a_world_cup.contains(&player.id))
         .map(|(index, _)| index)
         .collect();
-    if !leaving.is_empty() {
-        retire_players(game, &leaving, date.into(), season, at);
+    if leaving.is_empty() {
+        return;
     }
+    let the_users: Vec<String> = leaving
+        .iter()
+        .map(|&index| &game.players[index])
+        .filter(|player| is_the_users(game, player))
+        .map(|player| player.full_name.clone())
+        .collect();
+    retire_players(game, &leaving, date.into(), season, at);
+    crate::last_academy_season::tell_who_left(game, &the_users, date, season);
 }
 
 /// Whether the user's club holds `player`'s contract, wherever he plays.

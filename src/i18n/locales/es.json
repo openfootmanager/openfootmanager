@@ -4038,6 +4038,15 @@
       "staffRetiring": {
         "subject": "{{name}} se retirará al final de la próxima temporada",
         "body": "{{name}} ({{role}}) se retirará al final de la próxima temporada. Conviene buscar un reemplazo con tiempo."
+      },
+      "lastAcademySeason": {
+        "subject": "{{player}}: última temporada en la cantera",
+        "body": "{{player}} tendrá 21 años cuando termine esta temporada de la cantera y ya no podrá seguir en ella. En ese momento, solo los talentos claros suben por sí solos al primer equipo. Los demás dejan el club y el fútbol. Un ascenso al primer equipo antes de ese día mantiene a {{player}} en el club.",
+        "actionView": "Ver cantera"
+      },
+      "academyLeavers": {
+        "subject": "Bajas en la cantera: {{team}}",
+        "body": "Bajas de la cantera a los 21 años, sin ascenso al primer equipo y con adiós al fútbol: {{players}}."
       }
     },
     "news": {

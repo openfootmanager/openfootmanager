@@ -241,6 +241,7 @@ fn process_day_common(game: &mut Game, today: &str) {
     crate::ai_hiring::process_vacant_ai_clubs(game);
     crate::ai_manager_appointments::appoint_permanent_managers(game);
     crate::job_offers::check_job_offers(game);
+    crate::last_academy_season::announce_last_seasons(game);
     crate::inbox_archive::archive_on_the_first_of_the_month(game);
     // After the boards' review of a season that ended today, which reads its final table.
     crate::end_of_season::close_finished_countries(game);

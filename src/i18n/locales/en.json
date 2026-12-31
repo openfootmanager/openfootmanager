@@ -4038,6 +4038,15 @@
       "staffRetiring": {
         "subject": "{{name}} will retire at the end of next season",
         "body": "{{name}} ({{role}}) retires at the end of next season. It is worth looking for a replacement in good time."
+      },
+      "lastAcademySeason": {
+        "subject": "{{player}}: last season in the academy",
+        "body": "{{player}} will be 21 when this academy season ends, which is too old for the academy. Only clear talents move up to the senior squad on their own then. Everyone else leaves the club and gives up football. A promotion to the senior squad before that day keeps {{player}} at the club.",
+        "actionView": "View Academy"
+      },
+      "academyLeavers": {
+        "subject": "Leaving the academy: {{team}}",
+        "body": "Too old for the academy at 21, not promoted to the senior squad and giving up football: {{players}}."
       }
     },
     "news": {

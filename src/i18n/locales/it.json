@@ -4038,6 +4038,15 @@
       "staffRetiring": {
         "subject": "{{name}} si ritirerà alla fine della prossima stagione",
         "body": "{{name}} ({{role}}) si ritirerà alla fine della prossima stagione. Conviene cercare per tempo un sostituto."
+      },
+      "lastAcademySeason": {
+        "subject": "{{player}}: ultima stagione nel settore giovanile",
+        "body": "{{player}} avrà 21 anni alla fine di questa stagione del settore giovanile e non potrà più restarci. A quel punto solo i talenti evidenti salgono da soli in prima squadra. Gli altri lasciano il club e il calcio. Una promozione in prima squadra prima di quel giorno trattiene {{player}} nel club.",
+        "actionView": "Vedi settore giovanile"
+      },
+      "academyLeavers": {
+        "subject": "Uscite dal settore giovanile: {{team}}",
+        "body": "Uscite dal settore giovanile a 21 anni, senza promozione in prima squadra e con addio al calcio: {{players}}."
       }
     },
     "news": {

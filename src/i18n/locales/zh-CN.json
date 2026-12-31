@@ -4038,6 +4038,15 @@
       "staffRetiring": {
         "subject": "{{name}} 将在下赛季结束时退休",
         "body": "{{name}}（{{role}}）将在下赛季结束时退休。建议提早物色接替人选。"
+      },
+      "lastAcademySeason": {
+        "subject": "{{player}}：青训营的最后一个赛季",
+        "body": "本青训赛季结束时，{{player}} 将年满 21 岁，不能再留在青训营。届时只有明显的天才会自动升入一线队，其他人将离开俱乐部并告别足坛。在那之前提拔至一线队，即可让 {{player}} 留在俱乐部。",
+        "actionView": "查看青训营"
+      },
+      "academyLeavers": {
+        "subject": "青训营离队名单：{{team}}",
+        "body": "年满 21 岁、未被提拔至一线队而离开青训营并告别足坛的球员：{{players}}。"
       }
     },
     "news": {

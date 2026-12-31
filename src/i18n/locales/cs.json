@@ -4038,6 +4038,15 @@
       "staffRetiring": {
         "subject": "{{name}} ukončí kariéru na konci příští sezóny",
         "body": "{{name}} ({{role}}) ukončí kariéru na konci příští sezóny. Vyplatí se včas hledat náhradu."
+      },
+      "lastAcademySeason": {
+        "subject": "{{player}}: poslední sezóna v akademii",
+        "body": "Hráči {{player}} bude na konci této sezóny akademie 21 let a v akademii už nebude moci zůstat. Do A-týmu se pak samy posunou jen jasné talenty. Ostatní opustí klub i fotbal. Povýšení do A-týmu před tímto dnem udrží hráče v klubu.",
+        "actionView": "Zobrazit akademii"
+      },
+      "academyLeavers": {
+        "subject": "Odchody z akademie: {{team}}",
+        "body": "Odchod z akademie ve 21 letech, bez povýšení do A-týmu a s koncem kariéry: {{players}}."
       }
     },
     "news": {
