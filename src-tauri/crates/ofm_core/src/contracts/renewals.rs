@@ -381,7 +381,7 @@ pub fn propose_renewal(
         RenewalDecision::Rejected => {
             state.status = outcome.session_status.clone();
             if outcome.session_status == RenewalSessionStatus::Blocked {
-                state.manager_blocked_until = renewal_blocked_until(current_date);
+                state.manager_blocked_until = renewal_blocked_until(current_date).map(Day::to_iso);
                 state.last_outcome = Some(RenewalSessionOutcome::BlockedByManager);
             } else {
                 state.manager_blocked_until = None;
@@ -418,10 +418,8 @@ pub fn delegate_renewals(
     delegate_renewals_service(game, options)
 }
 
-pub(crate) fn renewal_blocked_until(current_date: Day) -> Option<String> {
-    current_date
-        .checked_add_days(INSULTING_RENEWAL_BLOCK_DAYS)
-        .map(Day::to_iso)
+pub(crate) fn renewal_blocked_until(current_date: Day) -> Option<Day> {
+    current_date.checked_add_days(INSULTING_RENEWAL_BLOCK_DAYS)
 }
 
 pub(crate) fn next_renewal_round(player: &Player, today: Option<&str>) -> u8 {
@@ -684,7 +682,7 @@ mod tests {
     #[test]
     fn a_thirty_day_block_from_january_30_ends_on_leap_day() {
         let start = Day::from_ymd(2024, 1, 30).unwrap();
-        assert_eq!(renewal_blocked_until(start).as_deref(), Some("2024-02-29"));
+        assert_eq!(renewal_blocked_until(start), Day::from_ymd(2024, 2, 29));
     }
 
     /// Given a refusal at the calendar limit, when the block is set, then it has no end date.

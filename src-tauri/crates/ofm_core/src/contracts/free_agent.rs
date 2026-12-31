@@ -102,7 +102,7 @@ pub fn offer_free_agent_contract(
         state.last_attempt_date = Some(today.clone());
         state.conversation_round = round;
         state.status = RenewalSessionStatus::Blocked;
-        state.manager_blocked_until = blocked_until;
+        state.manager_blocked_until = blocked_until.map(Day::to_iso);
         state.last_outcome = Some(RenewalSessionOutcome::BlockedByManager);
 
         return Ok(renewal_outcome(
