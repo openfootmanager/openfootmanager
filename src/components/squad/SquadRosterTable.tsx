@@ -12,8 +12,8 @@ type SquadRosterTableProps = SquadSortControlProps &
 
 /**
  * The roster's table. With attributes chosen it keeps the columns that fit its width and moves the
- * rest into the rows' details; an attribute that moved has no header to press, so the sort control
- * the cards use then stands above the table.
+ * rest into the rows' details; a column that moved has no header to press, so the sort control the
+ * cards use then stands above the table if the list can be sorted by it.
  */
 export function SquadRosterTable({
   attributes,
@@ -29,7 +29,7 @@ export function SquadRosterTable({
     width !== null && attributes.length > 0 ? squadColumnsToFold(attributes, width) : null;
   return (
     <div ref={box}>
-      {folded && attributes.some((attribute) => folded.has(attribute)) ? (
+      {folded && columns.some(({ key, sortable }) => sortable && folded.has(key)) ? (
         <div className="flex justify-end px-4 pt-3">
           <SquadSortControl {...{ attributes, sortKey, sortDir, onSort }} />
         </div>

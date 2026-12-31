@@ -12,6 +12,7 @@ import type {
 import { Badge, Card, PositionBadges, Select, ViewSwitch } from "../ui";
 import { MoreVertical, Users } from "lucide-react";
 import { getPlayerOvr } from "../../lib/helpers";
+import type { PlayerAttribute } from "../../lib/playerAttributes";
 import {
   isFirstTeamSquadPlayer,
   isMatchDayEligible,
@@ -189,6 +190,14 @@ export default function SquadRosterView({
     }
 
     setLocalSortState(nextSortState);
+  };
+
+  const chooseColumns = (chosen: PlayerAttribute[]) => {
+    setAttributeColumns(chosen);
+    // A column taken away takes its sort with it, so that asking for it again does not bring it back.
+    if (attributeColumns.some((shown) => !chosen.includes(shown))) {
+      updateSortState(sortByShownColumns(heldSortState, chosen));
+    }
   };
 
   const toggleSort = (key: SquadListSortKey) =>
@@ -452,7 +461,7 @@ export default function SquadRosterView({
           </div>
           <div className="flex items-center gap-3">
             {view === "table" ? (
-              <SquadColumnsButton chosen={attributeColumns} onChange={setAttributeColumns} />
+              <SquadColumnsButton chosen={attributeColumns} onChange={chooseColumns} />
             ) : null}
             <ViewSwitch value={view} onChange={setView} />
           </div>
