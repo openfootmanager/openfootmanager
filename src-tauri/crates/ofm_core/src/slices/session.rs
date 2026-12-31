@@ -327,6 +327,23 @@ mod tests {
         assert_eq!(session.team.as_ref().unwrap().id, "t1");
     }
 
+    /// Given a cup before the league, when the session is read, then it uses the first participant list.
+    #[test]
+    fn the_session_follows_the_first_competition_listing_the_club() {
+        let mut game = make_game_with_team();
+        game.competitions.insert(
+            0,
+            League {
+                id: "cup".into(),
+                kind: domain::league::CompetitionType::Cup,
+                participant_ids: vec!["t1".into()],
+                ..Default::default()
+            },
+        );
+        let session = project_session(&game);
+        assert_eq!(session.user_competition.unwrap().competition_id, "cup");
+    }
+
     #[test]
     fn session_competition_standings_resolved() {
         let game = make_game_with_team();

@@ -220,7 +220,7 @@ omits `managerWinRate` in that case. A played season without a win still has a r
 | `get_saves` | — | `Vec<SaveEntry>` | The save index, read from disk |
 | `get_active_save_id` | — | `Option<String>` | The id of the save the active career writes to, or null |
 | `delete_save` | save_id | `bool` | Delete a save and the copies kept from before it was upgraded; false when no save has that id. Deleting the active career's save also forgets it as the active save, so the career in memory no longer writes to it |
-| `get_session_state` | query (`{}`) | `SessionState` | The slim projection the Home screen and header read (`slices::session::project_session`): clock, manager, his club, season context, board objectives, scouting queues, unread counts and the user's competition with at most 5 fixtures. Unread news leaves out future-dated articles |
+| `get_session_state` | query (`{}`) | `SessionState` | The session projection for callers that request it (`slices::session::project_session`): clock, manager, his club, season context, board objectives, scouting queues, unread counts and the user's competition with at most 5 fixtures. Unread news leaves out future-dated articles |
 | `list_world_databases` | — | `Vec<WorldDatabaseInfo>` | Scan for available world databases |
 | `start_new_game` | first_name, last_name, dob, nationality, startup_options?, world_source?, competition_definitions_json?, package_ids? | — | Create game, generate or load world |
 | `validate_manager_dob` | dob, start_year, start_phase | `Option<String>` | The translation key of what is wrong with a manager's date of birth on the day a generated-world career opens (1 June in a World Cup summer, else 1 July, plus 120 days mid-season), or null. The one age rule `start_new_game` applies; the create-manager form shows the answer. A historical package can set its own opening date, so `start_new_game` still has the last word |
@@ -311,7 +311,7 @@ omits `managerWinRate` in that case. A played season without a win still has a r
 | `get_free_agent_opening_offer` | player_id | `{ weekly_wage, contract_years }` | The terms the contract form opens on for a free agent: the wage he expects from the manager's club, for the years a player his age expects (`expected_wage` and `expected_contract_years` in `ofm_core::contracts`). Never under the wage that would insult him; the manager may still offer less. Rejects a player at a club, a retired one, an unknown id, or a manager with no club |
 | `hire_staff` | staff_id, career_token | `Game` | Hire an unattached staff member |
 | `release_staff` | staff_id, career_token | `Game` | Release a staff member |
-| `get_finance_snapshot` | team_id? | snapshot | Canonical club finance snapshot |
+| `get_finance_snapshot` | team_id? | snapshot | The snapshot includes staff in `weekly_wage_spend`. The managed club also gets `weekly_player_wages`, its player bill after loan shares. That field is null for other clubs |
 | `request_board_support` | career_token | `{ game, result }` | Emergency cash from the board; once per season |
 | `reallocate_board_envelopes` | career_token, wage_delta_weekly | `{ game, result }` | Move weekly wage permission against the transfer limit; does not post cash |
 
