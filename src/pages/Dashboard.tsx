@@ -1,22 +1,17 @@
 import { useSquadFitness } from "../hooks/useSquadFitness";
 import { prefetchFamiliarity, useFamiliarityRevision } from "../hooks/useFamiliarity";
 import { useClubLineup } from "../hooks/useTacticsLineupProjection";
-import { routeForActiveCareer } from "../services/careerService";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { applyExtraTranslations } from "../lib/extraTranslations";
+import { useEffect, useState } from "react";
 import type { JSX } from "react";
 import { useNavigate } from "react-router-dom";
-import { getActiveGame, getActiveSaveId, saveGame, exitToMenu } from "../services/sessionService";
 import { resolveBackendError } from "../utils/backendI18n";
-import { getCurrentWindow } from "@tauri-apps/api/window";
-import { listen } from "@tauri-apps/api/event";
-import type { MatchModeType } from "../hooks/useAdvanceTime";
-import { useGameStore } from "../store/gameStore";
-import type { GameStateData, PlayerSelectionOptions } from "../store/gameStore";
+import { useCareerActions } from "../components/dashboard/useCareerActions";
+import { useActiveCareer } from "../components/dashboard/useActiveCareer";
+import { dashboardAdvanceControls } from "../components/dashboard/dashboardAdvanceControls";
+import { type GameStateData, useGameStore } from "../store/gameStore";
+import type { BoardWarning } from "../store/generated/BoardWarning";
 import { Spinner } from "../components/ui";
-import DashboardHeader, {
-  type DashboardMatchModeMeta,
-} from "../components/dashboard/DashboardHeader";
+import DashboardHeader from "../components/dashboard/DashboardHeader";
 import DashboardOverlays from "../components/dashboard/DashboardOverlays";
 import FiredModal from "../components/dashboard/FiredModal";
 import DashboardSidebar from "../components/dashboard/DashboardSidebar";
@@ -24,81 +19,94 @@ import DashboardWorkspaceContent from "../components/dashboard/DashboardWorkspac
 import { useRetiredPlayer } from "../components/playerProfile/useRetiredPlayer";
 import {
   createDashboardProfileNavigationState,
-  goBackDashboardProfile,
+  dashboardTitle,
   hasDashboardProfileHistory,
-  navigateDashboardProfiles,
-  openDashboardSearchPlayer,
-  openDashboardSearchTeam,
-  openProfileTitle,
-  selectDashboardPlayer,
-  selectDashboardTeam,
-  type DashboardNavigateContext,
 } from "../components/dashboard/dashboardProfileNavigation";
+import {
+  useClubTabRedirect,
+  useDashboardNavigation,
+} from "../components/dashboard/useDashboardNavigation";
 import { createDashboardTabContentModel } from "../components/dashboard/dashboardTabContentModel";
 import { useSquadListState } from "../components/squad/SquadRosterView.state";
+import { useDashboardPageVisits } from "../components/dashboard/useDashboardPageVisits";
 import {
-  isOnboardingPageTab,
-  loadVisitedOnboardingTabs,
-  saveVisitedOnboardingTabs,
-} from "../components/home/HomeTab.helpers";
-import {
-  getDashboardAlerts,
+  dashboardPageAlerts,
   clubCompetitionLabel,
   getManagerTeamName,
-  getTodayMatchFixture,
+  todayMatch,
   getUnreadMessagesCount,
 } from "../components/dashboard/dashboardHelpers";
-import { boardWarningAlert } from "../components/dashboard/boardWarningAlert";
-import { useSeasonTransition } from "../components/dashboard/useSeasonTransition";
-import { useWarningToAnnounce } from "../components/dashboard/useWarningToAnnounce";
-import { hasBoardCard } from "../components/home/boardCardId";
-import { useBoardExpectation } from "../components/home/useBoardExpectation";
-import { useManagerStanding } from "../components/manager/useManagerStanding";
-import { useAdvanceTime } from "../hooks/useAdvanceTime";
-import { Cpu, Eye, Gamepad2 } from "lucide-react";
-import { formatDate, formatDateFull, getFixtureCompetitionName } from "../lib/helpers";
+import { useDashboardBoard } from "../components/dashboard/useDashboardBoard";
+import { type MatchModeType, useAdvanceTime } from "../hooks/useAdvanceTime";
+import { formatDate, formatDateFull } from "../lib/helpers";
 import { useTranslation } from "react-i18next";
 import { useClubLeagueStanding } from "../components/teamProfile/useClubLeagueStanding";
 import { useSettingsStore } from "../store/settingsStore";
-import {
-  getBackgroundPortraitPrewarmKey,
-  queueBackgroundPortraitPrewarm,
-} from "../services/portraitService";
-import { getFinanceSnapshot, type TeamFinanceSnapshotData } from "../services/financeService";
-import { isSeasonComplete } from "../lib/seasonContext";
+import { useDashboardFinance } from "../components/dashboard/useDashboardFinance";
 
-const CLUB_TABS = new Set([
-  "Squad",
-  "Tactics",
-  "Training",
-  "Staff",
-  "Scouting",
-  "Youth",
-  "Finances",
-  "Transfers",
-]);
+function useMatchDayLog(
+  gameState: GameStateData | null,
+  { todayMatchFixture, hasMatchToday }: ReturnType<typeof todayMatch>,
+  matchMode: MatchModeType,
+) {
+  useEffect(() => {
+    if (!gameState) {
+      return;
+    }
 
-const TAB_TRANSLATION_KEYS: Record<string, string> = {
-  Home: "dashboard.home",
-  Inbox: "dashboard.inbox",
-  Manager: "dashboard.manager",
-  Squad: "dashboard.squad",
-  Tactics: "dashboard.tactics",
-  Training: "dashboard.training",
-  Staff: "dashboard.staff",
-  Finances: "dashboard.finances",
-  Transfers: "dashboard.transfers",
-  TransferCentre: "transfers.centre",
-  Players: "dashboard.players",
-  Managers: "dashboard.managers",
-  HallOfFame: "dashboard.hallOfFame",
-  Teams: "dashboard.teams",
-  Tournaments: "dashboard.tournaments",
-  Schedule: "dashboard.schedule",
-  News: "dashboard.news",
-  Scouting: "dashboard.scouting",
-  Youth: "dashboard.youthAcademy",
-};
+    console.info("[Dashboard] matchDayStatus", {
+      currentDate: gameState.clock.current_date,
+      fixtureDate: todayMatchFixture?.date ?? null,
+      fixtureId: todayMatchFixture?.id ?? null,
+      fixtureStatus: todayMatchFixture?.status ?? null,
+      hasMatchToday,
+      managerTeamId: gameState.manager.team_id,
+      matchMode,
+    });
+  }, [gameState, hasMatchToday, matchMode, todayMatchFixture]);
+}
+
+function DashboardLoading({ label }: { label: string }) {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-page">
+      <div role="status" className="flex flex-col items-center gap-3">
+        <Spinner decorative className="h-8 w-8 border-4 border-primary-700" />
+        <span className="font-heading text-body uppercase tracking-label text-fg-muted">
+          {label}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function DashboardNotices({
+  saveError,
+  warningToAnnounce,
+  t,
+}: {
+  saveError: unknown;
+  warningToAnnounce: BoardWarning;
+  t: (key: string) => string;
+}) {
+  return (
+    <>
+      {saveError !== null ? (
+        <p
+          role="alert"
+          className="m-3 rounded-lg border border-line bg-warning-tint px-4 py-3 text-body text-warning"
+        >
+          {resolveBackendError(saveError)}
+        </p>
+      ) : null}
+      {/* Always here and apart from the alert, whose words also change with the board's concern:
+          this says a warning only as it arrives or worsens, wherever the player's focus is. */}
+      <p role="status" className="sr-only">
+        {warningToAnnounce === "warned" && t("manager.boardWarned")}
+        {warningToAnnounce === "final_warning" && t("manager.boardFinalWarning")}
+      </p>
+    </>
+  );
+}
 
 interface DashboardProps {
   /** The tab it opens on. The app always opens on Home; the dev page harness mounts other pages. */
@@ -125,387 +133,50 @@ export default function Dashboard({
   const { t } = useTranslation();
   // The club's slots as the backend has them, shared with every other screen that asks.
   const clubLineupAnswer = useClubLineup(gameState);
-  const clubLineup = clubLineupAnswer.lineup;
   // Asked for at mount, next to the position table, so the squad and tactics screens find it there.
   const familiarityRevision = useFamiliarityRevision();
   useEffect(() => prefetchFamiliarity(familiarityRevision), [familiarityRevision]);
   const { settings, loaded: settingsLoaded, loadSettings, updateSettings } = useSettingsStore();
-  const latestGameStateRef = useRef<GameStateData | null>(null);
-  latestGameStateRef.current = gameState ?? null;
 
-  // Load settings on mount
   useEffect(() => {
     if (!settingsLoaded) loadSettings();
   }, [settingsLoaded, loadSettings]);
-  const [isSaving, setIsSaving] = useState(false);
-  const [saveFlash, setSaveFlash] = useState(false);
+
+  // Manual and automatic saves share one alert. The advance effects precede the close listener.
   const [saveError, setSaveError] = useState<unknown>(null);
-  // Counts the pages chosen from the sidebar's drawer: the drawer closes, and the page's heading
-  // takes the focus so a keyboard player lands on the page, not back on the sidebar. A count, not a
-  // flag, so choosing the page already open asks again, and nothing is left owed to a later
-  // navigation that didn't come from the drawer.
-  const [drawerChoices, setDrawerChoices] = useState(0);
   const [profileNavigation, setProfileNavigation] = useState(() =>
     createDashboardProfileNavigationState(initialTab, initialPlayerId ?? null),
   );
-  const [showExitConfirm, setShowExitConfirm] = useState(false);
-  const [isExitingToMenu, setIsExitingToMenu] = useState(false);
-  const [visitedOnboardingTabs, setVisitedOnboardingTabs] = useState<Set<string>>(
-    new Set<string>(),
-  );
-  const [activeSaveId, setActiveSaveId] = useState<string | null>(null);
   // The roster's sort and filters have this one owner, and a different career starts them afresh.
   const squadList = useSquadListState(gameState?.career_token ?? 0);
   const squadFitness = useSquadFitness(gameState);
-  // Asked once here for the alert and for the tab that shows them, so the two never disagree.
-  const standingAnswer = useManagerStanding(gameState);
-  const expectationAnswer = useBoardExpectation(gameState);
-  const managerStanding = standingAnswer.value;
-  const boardExpectation = expectationAnswer.value;
-  const warningToAnnounce = useWarningToAnnounce(gameState, managerStanding?.warning ?? null);
-  const { transition: seasonTransition, changeTransition: changeSeasonTransition } =
-    useSeasonTransition(gameState?.career_token ?? 0);
-  const [financeVerdict, setFinanceVerdict] = useState<{
-    teamId: string;
-    snapshot: TeamFinanceSnapshotData;
-  } | null>(null);
+  const board = useDashboardBoard(gameState);
+  const currentFinanceVerdict = useDashboardFinance(gameState);
 
-  useEffect(() => {
-    const teamId = gameState?.manager.team_id;
-    if (!gameState || !teamId) {
-      setFinanceVerdict(null);
-      return;
-    }
-
-    let cancelled = false;
-    void getFinanceSnapshot(teamId)
-      .then(({ snapshot }) => {
-        if (!cancelled) {
-          setFinanceVerdict({ teamId, snapshot });
-        }
-      })
-      .catch((error) => {
-        console.error("Failed to load dashboard finance snapshot:", error);
-        if (!cancelled) {
-          setFinanceVerdict(null);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [gameState]);
-  const loadActiveGameState = useCallback(async () => {
-    const [stateResult, saveIdResult] = await Promise.allSettled([
-      getActiveGame(),
-      getActiveSaveId(),
-    ]);
-
-    if (stateResult.status === "rejected") {
-      throw stateResult.reason;
-    }
-
-    const activeState = stateResult.value;
-    applyExtraTranslations(activeState.extra_translations);
-    setGameState(activeState);
-
-    if (saveIdResult.status === "fulfilled") {
-      setActiveSaveId(saveIdResult.value);
-    } else {
-      setActiveSaveId(null);
-    }
-
-    const route = await routeForActiveCareer();
-    if (route !== "/dashboard") {
-      navigate(route);
-    }
-  }, [setGameState, navigate]);
-
-  // Fetch initial state
-  useEffect(() => {
-    if (!hasActiveGame) {
-      navigate("/");
-      return;
-    }
-
-    const fetchState = async () => {
-      try {
-        await loadActiveGameState();
-      } catch (err) {
-        console.error("Failed to fetch game state:", err);
-      }
-    };
-
-    fetchState();
-  }, [hasActiveGame, loadActiveGameState, navigate]);
-
-  // Refresh state when MCP tools mutate game (backend emits "game-state-changed")
-  useEffect(() => {
-    const unlisten = listen("game-state-changed", async () => {
-      try {
-        await loadActiveGameState();
-      } catch {
-        // Game may have been exited — navigate back to menu
-        clearGame();
-        navigate("/");
-      }
-    });
-    return () => {
-      unlisten.then((fn) => fn());
-    };
-  }, [loadActiveGameState, clearGame, navigate]);
+  const activeSaveId = useActiveCareer(hasActiveGame, setGameState, clearGame, navigate);
 
   const isUnemployed = gameState?.manager.team_id === null;
-  const todayMatchFixture = gameState ? getTodayMatchFixture(gameState) : null;
-  const todayMatchCompetitionName =
-    gameState && todayMatchFixture
-      ? getFixtureCompetitionName(gameState, todayMatchFixture, t)
-      : undefined;
-  const hasMatchToday = todayMatchFixture !== null;
-  const backgroundPortraitPrewarmKey = gameState
-    ? getBackgroundPortraitPrewarmKey(gameState)
-    : null;
+  const match = todayMatch(gameState, t);
+  const { hasMatchToday } = match;
+  useMatchDayLog(gameState, match, settings.default_match_mode);
 
-  useEffect(() => {
-    if (!gameState) {
-      return;
-    }
+  const { activeTab } = profileNavigation;
+  const visitedOnboardingTabs = useDashboardPageVisits(gameState, activeSaveId, activeTab);
+  useClubTabRedirect(isUnemployed, activeTab, setProfileNavigation);
 
-    console.info("[Dashboard] matchDayStatus", {
-      currentDate: gameState.clock.current_date,
-      fixtureDate: todayMatchFixture?.date ?? null,
-      fixtureId: todayMatchFixture?.id ?? null,
-      fixtureStatus: todayMatchFixture?.status ?? null,
-      hasMatchToday,
-      managerTeamId: gameState.manager.team_id,
-      matchMode: settings.default_match_mode,
-    });
-  }, [gameState, hasMatchToday, settings.default_match_mode, todayMatchFixture]);
-
-  useEffect(() => {
-    if (!gameState) {
-      setVisitedOnboardingTabs(new Set<string>());
-      return;
-    }
-
-    setVisitedOnboardingTabs(loadVisitedOnboardingTabs(gameState, undefined, activeSaveId));
-  }, [gameState, activeSaveId]);
-
-  useEffect(() => {
-    if (!backgroundPortraitPrewarmKey) {
-      return;
-    }
-
-    const currentGameState = latestGameStateRef.current;
-    if (!currentGameState) {
-      return;
-    }
-
-    return queueBackgroundPortraitPrewarm(currentGameState);
-  }, [backgroundPortraitPrewarmKey]);
-
-  useEffect(() => {
-    if (!isOnboardingPageTab(profileNavigation.activeTab)) {
-      return;
-    }
-
-    if (!gameState) {
-      return;
-    }
-
-    setVisitedOnboardingTabs((currentTabs) => {
-      if (currentTabs.has(profileNavigation.activeTab)) {
-        return currentTabs;
-      }
-
-      const nextTabs = new Set(currentTabs);
-      nextTabs.add(profileNavigation.activeTab);
-      saveVisitedOnboardingTabs(gameState, nextTabs, undefined, activeSaveId);
-      return nextTabs;
-    });
-  }, [activeSaveId, gameState, profileNavigation.activeTab]);
-
-  // Reset to Home tab if current tab is a club tab and manager is unemployed
-  useEffect(() => {
-    if (isUnemployed && profileNavigation.activeTab && CLUB_TABS.has(profileNavigation.activeTab)) {
-      setProfileNavigation((s) => navigateDashboardProfiles(s, "Home"));
-    }
-  }, [isUnemployed, profileNavigation.activeTab]);
-
-  // The backend decides this, because it is the same answer
-  // `advance_to_next_season` enforces before it will roll the season over.
-  // Deriving it here from `competitions[0]` asked whichever competition sorted
-  // first — a foreign league on another calendar — so an English career whose
-  // season ended in April waited on an Argentine Apertura running to October,
-  // the end-of-season screen never appeared, and the player could not continue.
-  const seasonComplete = gameState ? isSeasonComplete(gameState) : false;
-
-  // Advance-time hook
-  const {
-    isAdvancing,
-    showContinueMenu,
-    setShowContinueMenu,
-    showMatchConfirm,
-    setShowMatchConfirm,
-    matchMode,
-    setMatchMode,
-    blockerModal,
-    setBlockerModal,
-    handleContinue,
-    handleConfirmMatch,
-    handleSkipToMatchDay,
-    digestEntries,
-    digestStopReason,
-    isDigestVisible,
-    isDigestRunning,
-    isDigestAborting,
-    abortDigest,
-    dismissDigest,
-    resumeDigest,
-    resumeAfterBlocker,
-  } = useAdvanceTime(
+  const advance = useAdvanceTime(
     setGameState,
     hasMatchToday,
     settings.default_match_mode,
     settingsLoaded,
-    isUnemployed ?? false,
+    isUnemployed,
     settings.continue_to_next_event,
     setSaveError,
   );
 
-  const handleSave = useCallback(async () => {
-    setIsSaving(true);
-    setSaveError(null);
-    setSaveFlash(false);
-    try {
-      await saveGame();
-      markClean();
-      setSaveFlash(true);
-      setTimeout(() => setSaveFlash(false), 2000);
-    } catch (err) {
-      console.error("Failed to save:", err);
-      setSaveError(err);
-    } finally {
-      setIsSaving(false);
-    }
-  }, [markClean]);
-
-  // Intercept window close to warn about unsaved changes
-  const [showCloseConfirm, setShowCloseConfirm] = useState(false);
-  const isClosingRef = useRef(false);
-  useEffect(() => {
-    const appWindow = getCurrentWindow();
-    const unlisten = appWindow.onCloseRequested(async (event) => {
-      if (isClosingRef.current) return;
-      if (isDirty) {
-        event.preventDefault();
-        setShowCloseConfirm(true);
-      }
-    });
-    return () => {
-      unlisten.then((fn) => fn());
-    };
-  }, [isDirty]);
-
-  const handleCloseQuit = async (save: boolean) => {
-    setShowCloseConfirm(false);
-    setSaveError(null);
-    if (save) {
-      try {
-        await saveGame();
-        markClean();
-      } catch (err) {
-        console.error("Auto-save on close failed:", err);
-        setSaveError(err);
-        return;
-      }
-    }
-    isClosingRef.current = true;
-    await getCurrentWindow().destroy();
-  };
-
-  const MODE_META: Record<MatchModeType, DashboardMatchModeMeta> = {
-    live: {
-      label: t("continueMenu.goToField"),
-      icon: <Gamepad2 className="w-4 h-4" />,
-      desc: t("continueMenu.goToFieldDesc"),
-    },
-    spectator: {
-      label: t("continueMenu.watchSpectator"),
-      icon: <Eye className="w-4 h-4" />,
-      desc: t("continueMenu.watchSpectatorDesc"),
-    },
-    delegate: {
-      label: t("continueMenu.delegateAssistant"),
-      icon: <Cpu className="w-4 h-4" />,
-      desc: t("continueMenu.delegateAssistantDesc"),
-    },
-  };
-
-  const currentModeMeta = MODE_META[matchMode];
-
-  function handleNavClick(tab: string, options?: { fromDrawer: boolean }): void {
-    if (options?.fromDrawer) setDrawerChoices((count) => count + 1);
-    setProfileNavigation((currentState) => navigateDashboardProfiles(currentState, tab));
-  }
-
-  // After the render that shows the chosen page, so its heading is the one focused.
-  useEffect(() => {
-    if (drawerChoices === 0) return;
-    document.querySelector<HTMLElement>("[data-page-title]")?.focus();
-  }, [drawerChoices]);
-
-  function handleNavigate(tab: string, context?: DashboardNavigateContext): void {
-    setProfileNavigation((currentState) => navigateDashboardProfiles(currentState, tab, context));
-  }
-
-  function handleBack(): void {
-    setProfileNavigation((currentState) => goBackDashboardProfile(currentState));
-  }
-
-  const handleExitToMenu = async () => {
-    if (isExitingToMenu) {
-      return;
-    }
-
-    setIsExitingToMenu(true);
-    setSaveError(null);
-    try {
-      await exitToMenu();
-      clearGame();
-      navigate("/");
-    } catch (err) {
-      console.error("Failed to exit:", err);
-      setSaveError(err);
-    } finally {
-      setIsExitingToMenu(false);
-    }
-  };
-
-  function selectPlayer(id: string, options?: PlayerSelectionOptions): void {
-    setProfileNavigation((currentState) => selectDashboardPlayer(currentState, id, options));
-  }
-
-  function selectTeam(id: string): void {
-    setProfileNavigation((currentState) => selectDashboardTeam(currentState, id));
-  }
-
-  function handleSelectSearchPlayer(playerId: string): void {
-    setProfileNavigation((currentState) => openDashboardSearchPlayer(currentState, playerId));
-  }
-
-  function handleSelectSearchTeam(teamId: string): void {
-    setProfileNavigation((currentState) => openDashboardSearchTeam(currentState, teamId));
-  }
-
-  function handleToggleContinueMenu(): void {
-    setShowContinueMenu(!showContinueMenu);
-  }
-
-  function handleSelectMatchMode(mode: MatchModeType): void {
-    setMatchMode(mode);
-    setShowContinueMenu(false);
-  }
+  const careerActions = useCareerActions(isDirty, markClean, clearGame, navigate, setSaveError);
+  const controls = dashboardAdvanceControls(advance, t);
+  const navigation = useDashboardNavigation(setProfileNavigation);
 
   function handleNavigateSettings(): void {
     navigate("/settings", { state: { from: "/dashboard" } });
@@ -525,16 +196,7 @@ export default function Dashboard({
   );
 
   if (!gameState) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-page">
-        <div role="status" className="flex flex-col items-center gap-3">
-          <Spinner decorative className="h-8 w-8 border-4 border-primary-700" />
-          <span className="font-heading text-body uppercase tracking-label text-fg-muted">
-            {t("dashboard.loading")}
-          </span>
-        </div>
-      </div>
-    );
+    return <DashboardLoading label={t("dashboard.loading")} />;
   }
 
   const currentDate = formatDateFull(gameState.clock.current_date, settings.language);
@@ -543,65 +205,42 @@ export default function Dashboard({
     sessionState?.unread_messages_count ?? getUnreadMessagesCount(gameState);
   const myTeamName = getManagerTeamName(gameState);
   const myCompetitionName = clubCompetitionLabel(gameState, clubStanding.standing, t);
-  const currentFinanceVerdict =
-    financeVerdict?.teamId === gameState.manager.team_id ? financeVerdict.snapshot : null;
-  // The board's warning leads: it is the one that can cost the manager the job.
-  const homeShowsBoardCard =
-    gameState.manager.team_id !== null &&
-    !seasonComplete &&
-    seasonTransition === null &&
-    hasBoardCard(boardExpectation, gameState.board_objectives ?? []);
-  const boardAlert = boardWarningAlert(managerStanding, homeShowsBoardCard, t);
-  const dashboardAlerts = [
-    ...(boardAlert ? [boardAlert] : []),
-    ...getDashboardAlerts(
-      gameState,
-      hasMatchToday,
-      t,
-      currentFinanceVerdict,
-      squadFitness,
-      clubLineup,
-      clubLineupAnswer.failed,
-    ),
-  ];
   const hasProfileHistory = hasDashboardProfileHistory(profileNavigation);
-  const activeTabLabel = TAB_TRANSLATION_KEYS[profileNavigation.activeTab]
-    ? t(TAB_TRANSLATION_KEYS[profileNavigation.activeTab])
-    : profileNavigation.activeTab;
-  const headerTitle =
-    openProfileTitle(profileNavigation, gameState, retiredPlayer) ??
-    (profileNavigation.selectedPlayerId !== null ? t("common.player") : activeTabLabel);
+  const headerTitle = dashboardTitle(profileNavigation, gameState, retiredPlayer, t);
   const dashboardTabContentModel = createDashboardTabContentModel({
-    activeTab: profileNavigation.activeTab,
+    activeTab,
     gameState,
-    seasonComplete,
-    seasonTransition,
-    managerStanding,
-    boardExpectation,
-    boardSettled: standingAnswer.settled && expectationAnswer.settled,
+    ...board.home,
     visitedOnboardingTabs,
     squadListSortState: squadList.sort,
     squadListFilters: squadList.filters,
     initialMessageId: profileNavigation.initialMessageId,
     handlers: {
-      onSelectPlayer: selectPlayer,
-      onSelectTeam: selectTeam,
+      ...navigation.links,
       onGameUpdate: setGameState,
-      onNavigate: handleNavigate,
       onSquadListSortChange: squadList.setSort,
       onSquadListFiltersChange: squadList.setFilters,
-      onSeasonTransitionChange: changeSeasonTransition,
+      onSeasonTransitionChange: board.changeSeasonTransition,
     },
   });
+
+  const dashboardAlerts = dashboardPageAlerts(
+    dashboardTabContentModel,
+    hasMatchToday,
+    t,
+    currentFinanceVerdict,
+    squadFitness,
+    clubLineupAnswer,
+  );
 
   return (
     <div className="flex min-h-screen bg-page">
       <DashboardSidebar
-        activeTab={profileNavigation.activeTab}
+        activeTab={activeTab}
         width={settings.sidebar_width}
         behaviour={settings.sidebar_behaviour}
         collapsed={settings.sidebar_collapsed}
-        onNavClick={handleNavClick}
+        onNavClick={navigation.onNavClick}
         onToggleCollapse={() => {
           void updateSettings({ sidebar_collapsed: !settings.sidebar_collapsed });
         }}
@@ -611,86 +250,35 @@ export default function Dashboard({
         teamName={myTeamName}
         competitionName={myCompetitionName}
         onNavigateSettings={handleNavigateSettings}
-        isUnemployed={isUnemployed ?? false}
-        onExitClick={() => {
-          if (!isExitingToMenu) {
-            setShowExitConfirm(true);
-          }
-        }}
+        isUnemployed={isUnemployed}
+        onExitClick={careerActions.onExitClick}
       />
 
       <DashboardOverlays
-        blockerModal={blockerModal}
-        currentModeMeta={currentModeMeta}
-        isAdvancing={isAdvancing}
-        handleConfirmMatch={handleConfirmMatch}
-        handleExitToMenu={handleExitToMenu}
-        handleNavigate={handleNavigate}
-        handleCloseQuit={handleCloseQuit}
-        isExitingToMenu={isExitingToMenu}
-        matchMode={matchMode}
-        setBlockerModal={setBlockerModal}
-        setShowCloseConfirm={setShowCloseConfirm}
-        setShowExitConfirm={setShowExitConfirm}
-        setShowMatchConfirm={setShowMatchConfirm}
-        showCloseConfirm={showCloseConfirm}
-        showExitConfirm={showExitConfirm}
-        showMatchConfirm={showMatchConfirm}
+        {...controls.overlays}
+        {...careerActions.confirmations}
+        handleNavigate={navigation.links.onNavigate}
         teams={gameState.teams}
-        todayMatchFixture={todayMatchFixture}
-        todayMatchCompetitionName={todayMatchCompetitionName}
-        digestEntries={digestEntries}
-        digestStopReason={digestStopReason}
-        isDigestVisible={isDigestVisible}
-        isDigestRunning={isDigestRunning}
-        isDigestAborting={isDigestAborting}
-        onDigestContinueAfterBlocker={resumeAfterBlocker}
-        onDigestResume={resumeDigest}
-        onDismissDigest={dismissDigest}
-        onDigestStop={abortDigest}
+        todayMatchFixture={match.todayMatchFixture}
+        todayMatchCompetitionName={match.todayMatchCompetitionName}
       />
       <FiredModal />
 
-      {/* Main Content Area */}
       {/* min-w-0: a wide page (a table) must not widen <main>, and with it the window (layout rule L1). */}
       <main className="flex h-screen min-w-0 flex-1 flex-col overflow-hidden">
-        {saveError !== null ? (
-          <p
-            role="alert"
-            className="m-3 rounded-lg border border-line bg-warning-tint px-4 py-3 text-body text-warning"
-          >
-            {resolveBackendError(saveError)}
-          </p>
-        ) : null}
-        {/* Always here and apart from the alert, whose words also change with the board's concern:
-            this says a warning only as it arrives or worsens, wherever the player's focus is. */}
-        <p role="status" className="sr-only">
-          {warningToAnnounce === "warned" && t("manager.boardWarned")}
-          {warningToAnnounce === "final_warning" && t("manager.boardFinalWarning")}
-        </p>
+        <DashboardNotices saveError={saveError} warningToAnnounce={board.warningToAnnounce} t={t} />
         <DashboardHeader
           title={headerTitle}
           currentDate={currentDate}
           currentDateShort={currentDateShort}
           hasProfileHistory={hasProfileHistory}
           hasMatchToday={hasMatchToday}
-          isAdvancing={isAdvancing}
-          isSaving={isSaving}
-          matchMode={matchMode}
-          modeMeta={MODE_META}
+          {...controls.header}
+          {...careerActions.saveButton}
           players={gameState.players}
-          onBack={handleBack}
-          onContinue={handleContinue}
-          onSave={handleSave}
-          onSelectMatchMode={handleSelectMatchMode}
-          onSelectSearchPlayer={handleSelectSearchPlayer}
-          onSelectSearchTeam={handleSelectSearchTeam}
-          onSkipToMatchDay={handleSkipToMatchDay}
-          onToggleContinueMenu={handleToggleContinueMenu}
-          saveFlash={saveFlash}
-          seasonComplete={seasonComplete}
-          showContinueMenu={showContinueMenu}
-          isUnemployed={isUnemployed ?? false}
+          {...navigation.header}
+          seasonComplete={board.home.seasonComplete}
+          isUnemployed={isUnemployed}
           teams={gameState.teams}
         />
 
@@ -700,11 +288,9 @@ export default function Dashboard({
           profileNavigation={profileNavigation}
           retiredPlayer={retiredPlayer}
           dashboardTabContentModel={dashboardTabContentModel}
-          onNavigate={handleNavigate}
-          onSelectPlayer={selectPlayer}
-          onSelectTeam={selectTeam}
+          {...navigation.links}
           onGameUpdate={setGameState}
-          isUnemployed={isUnemployed ?? false}
+          isUnemployed={isUnemployed}
         />
       </main>
     </div>
