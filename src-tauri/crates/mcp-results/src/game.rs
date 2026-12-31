@@ -59,7 +59,7 @@ pub struct GameCreated {
     pub manager_first_name: String,
     pub manager_last_name: String,
     pub nationality: String,
-    /// `None` while the game waits for `game_select_team`.
+    /// `None` when the manager has no club.
     pub save_id: Option<String>,
 }
 
@@ -77,7 +77,8 @@ impl fmt::Display for GameCreated {
             ),
             None => write!(
                 f,
-                "No club yet: call `game_select_team` to start the career."
+                "Use `game_select_team` only to choose your first club. If you have managed before, \
+                 use `jobs_available` and `jobs_apply`."
             ),
         }
     }
@@ -210,3 +211,28 @@ tool_results!(
     SaveDeleted,
     WorldDatabases,
 );
+
+#[cfg(test)]
+mod tests {
+    use super::GameCreated;
+
+    /// Given a world that opens without a club
+    /// When the agent reads the next step
+    /// Then the reply reserves team selection for the first club and explains how to apply later.
+    #[test]
+    fn a_clubless_start_explains_when_to_choose_a_club() {
+        let created = GameCreated {
+            manager_first_name: "Ada".into(),
+            manager_last_name: "Lovelace".into(),
+            nationality: "England".into(),
+            save_id: None,
+        };
+
+        let reply = created.to_string();
+
+        assert!(reply.contains("game_select_team"));
+        assert!(reply.contains("first club"));
+        assert!(reply.contains("jobs_available"));
+        assert!(reply.contains("jobs_apply"));
+    }
+}
