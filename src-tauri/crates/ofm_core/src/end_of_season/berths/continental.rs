@@ -397,21 +397,40 @@ where
 /// Returns `target_id -> field`; targets without incoming berths are absent
 /// (the caller keeps the inferred path for those).
 pub fn resolve_continental_fields(game: &Game) -> std::collections::HashMap<String, Vec<String>> {
-    game.competitions
-        .iter()
-        .filter_map(|cup| {
-            Some((
-                cup.id.clone(),
-                berth_field(game, cup, Results::SeasonEnding)?,
-            ))
-        })
-        .collect()
+    use std::collections::{HashMap, HashSet};
+
+    let results = Results::SeasonEnding;
+    let targets: HashSet<&str> = incoming_targets(&game.competitions).collect();
+    // Cups that leave out the same ones already drawn share one reading of every table.
+    let mut read: HashMap<Vec<&str>, HashMap<String, Vec<String>>> = HashMap::new();
+    let mut fields = HashMap::new();
+    for cup in game.competitions.iter().filter(|cup| {
+        cup.scope == CompetitionScope::Continental && targets.contains(cup.id.as_str())
+    }) {
+        let shared = read
+            .entry(cups_drawn_ahead_of(game, cup, results))
+            .or_insert_with_key(|drawn| berth_fields_without(game, drawn, results));
+        if let Some(field) = shared.remove(&cup.id) {
+            fields.insert(cup.id.clone(), field);
+        }
+    }
+    fields
 }
 
 /// The next field of `cup` from the berths into it, or `None` when it has none.
 fn berth_field(game: &Game, cup: &League, results: Results) -> Option<Vec<String>> {
+    let drawn = cups_drawn_ahead_of(game, cup, results);
+    berth_fields_without(game, &drawn, results).remove(&cup.id)
+}
+
+/// The next field of every continental cup with berths into it but those already `drawn`.
+fn berth_fields_without(
+    game: &Game,
+    drawn: &[&str],
+    results: Results,
+) -> std::collections::HashMap<String, Vec<String>> {
     let takes_clubs = |target: &League| {
-        target.scope == CompetitionScope::Continental && !is_drawn_ahead_of(target, cup, results)
+        target.scope == CompetitionScope::Continental && !drawn.contains(&target.id.as_str())
     };
     resolve_berth_fields(
         &game.competitions,
@@ -424,7 +443,6 @@ fn berth_field(game: &Game, cup: &League, results: Results) -> Option<Vec<String
         },
         |_, source, rule| evaluate_berth_rule(game, source, rule, results),
     )
-    .remove(&cup.id)
 }
 
 /// Whether `other` has already been drawn for the season `cup` is about to be drawn for. The day
@@ -440,6 +458,16 @@ fn is_drawn_ahead_of(other: &League, cup: &League, results: Results) -> bool {
             .all(|fixture| fixture.status != FixtureStatus::Scheduled)
     };
     other.season > cup.season && (results == Results::LastFinished || !is_over())
+}
+
+/// The other continental cups [`is_drawn_ahead_of`] this one, in the order of the list.
+fn cups_drawn_ahead_of<'a>(game: &'a Game, cup: &League, results: Results) -> Vec<&'a str> {
+    game.competitions
+        .iter()
+        .filter(|other| other.scope == CompetitionScope::Continental)
+        .filter(|other| is_drawn_ahead_of(other, cup, results))
+        .map(|other| other.id.as_str())
+        .collect()
 }
 
 /// The clubs that already have a place in another continental cup drawn from the same berths. They
