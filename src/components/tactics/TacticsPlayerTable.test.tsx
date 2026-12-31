@@ -371,3 +371,14 @@ describe("TacticsPlayerTable", () => {
     expect(screen.getByTestId("xi-player-st")).toHaveAttribute("aria-pressed", "true");
   });
 });
+
+/** Given a starter and a substitute for comparison, when drawn, then both choices are pressed. */
+it("marks both sides of a proposed swap", () => {
+  renderTable({ selectedPlayerId: "st", comparePlayerId: "sub1" });
+  const first = screen.getByRole("button", { name: /ST/, pressed: true });
+  expect(first.closest("tr")).toHaveClass("forced-colors:outline-2");
+  const compared = screen.getByRole("button", { name: /SUB1/, pressed: true });
+  const other = screen.getByRole("button", { name: /SUB2/, pressed: false });
+  expect(compared.closest("tr")).toHaveClass("forced-colors:outline-2");
+  expect(other.closest("tr")).not.toHaveClass("forced-colors:outline-2");
+});

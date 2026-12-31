@@ -217,6 +217,7 @@ export default function CreateManagerNationalityField({
                       <button
                         key={entry.code}
                         type="button"
+                        aria-pressed={nationality === entry.code}
                         onMouseDown={(event) => {
                           event.preventDefault();
                           event.stopPropagation();

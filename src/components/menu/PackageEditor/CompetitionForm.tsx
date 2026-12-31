@@ -1,3 +1,4 @@
+import { choiceContrast } from "../../ui/contrast";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useIdSuggestion } from "./useIdSuggestion";
@@ -296,8 +297,9 @@ export function CompetitionForm({
                 <button
                   key={mode}
                   type="button"
+                  aria-pressed={participantMode === mode}
                   onClick={() => switchMode(mode)}
-                  className={`flex-1 py-1.5 rounded-lg text-xs font-heading font-bold uppercase tracking-wider transition-all border ${
+                  className={`${choiceContrast(participantMode === mode)} flex-1 py-1.5 rounded-lg text-xs font-heading font-bold uppercase tracking-wider transition-all border ${
                     participantMode === mode
                       ? "bg-selected-fill text-on-brand border-selected-fill"
                       : "bg-white dark:bg-navy-700 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-navy-600"

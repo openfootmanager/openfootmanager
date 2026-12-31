@@ -1,3 +1,4 @@
+import { choiceContrast } from "../ui/contrast";
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useId, useRef, type JSX, type ReactNode } from "react";
 import {
@@ -73,7 +74,7 @@ const FOCUS_RING =
   "focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-chrome";
 
 function NavItem({ active, badge, collapsed, icon, label, onClick }: NavItemProps): JSX.Element {
-  const buttonClassName = `relative flex w-full items-center rounded-lg p-3 transition-colors duration-200 ${FOCUS_RING} ${
+  const buttonClassName = `${choiceContrast(Boolean(active))} relative flex w-full items-center rounded-lg p-3 transition-colors duration-200 ${FOCUS_RING} ${
     collapsed ? "justify-center" : "justify-between"
   } ${active ? "bg-primary-700 text-on-brand" : "text-fg-muted hover:bg-hover hover:text-fg"}`;
 
@@ -173,9 +174,10 @@ export default function DashboardSidebar({
     openedByButton.current = false;
     const nav = navRef.current;
     (
-      nav?.querySelector<HTMLElement>('[aria-current="page"]') ?? nav?.querySelector("button")
+      asideRef.current?.querySelector<HTMLElement>('[aria-current="page"]') ??
+      nav?.querySelector("button")
     )?.focus();
-  }, [layout.overlay]);
+  }, [asideRef, layout.overlay]);
 
   function handleNav(tab: string) {
     if (layout.overlay && layout.opensDrawer) {
@@ -261,6 +263,7 @@ export default function DashboardSidebar({
               type="button"
               onClick={() => handleNav("Manager")}
               title={rail ? t("dashboard.manager") : undefined}
+              aria-current={activeTab === "Manager" ? "page" : undefined}
               aria-label={t("dashboard.manager")}
               // The label names the action; the description carries the lines it would otherwise hide.
               aria-describedby={
@@ -274,7 +277,7 @@ export default function DashboardSidebar({
                       .filter((id): id is string => id !== null)
                       .join(" ")
               }
-              className={`mt-3 w-full rounded-lg transition-colors hover:cursor-pointer hover:bg-hover ${FOCUS_RING} ${
+              className={`${choiceContrast(activeTab === "Manager")} mt-3 w-full rounded-lg transition-colors hover:cursor-pointer hover:bg-hover ${FOCUS_RING} ${
                 rail
                   ? "flex justify-center px-0 py-2 text-fg-muted"
                   : "-mx-1 border-t border-line px-1 py-1 pt-3 text-left"

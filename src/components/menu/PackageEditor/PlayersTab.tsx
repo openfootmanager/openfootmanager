@@ -1,3 +1,4 @@
+import { CONTRAST_ROW_EDGE } from "../../ui/contrast";
 import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { GeneratedAvatar } from "../../ui/GeneratedAvatar";
@@ -34,6 +35,8 @@ const COLUMNS =
   "grid gap-x-1 grid-cols-[minmax(0,1fr)_2rem_1.75rem_max(4.5rem,72px)] @min-[26rem]:grid-cols-[minmax(0,1fr)_2rem_2rem_1.75rem_1.75rem_4.25rem_max(4.5rem,72px)]";
 /** A plain table row: two tight lines of text, and no space between rows. */
 const ROW_HEIGHT_REM = 2.25;
+// Replace the transparent edge with equal padding so names stay aligned with the chosen row.
+const IDLE_EDGE = "forced-colors:border-l-0 forced-colors:pl-[calc(var(--spacing)*1.5+4px)]";
 /** A column only the wide list has room for. */
 const WIDE_ONLY = "hidden @min-[26rem]:block";
 /** The same for a picture or a chip, which a line of text would set off its row's middle. */
@@ -124,9 +127,10 @@ function PlayerRow({
 
   return (
     <div
-      // The left edge is there on every row, so the selected one does not shift its text.
       className={`group relative items-center border-b border-b-line border-l-4 px-1.5 transition-colors ${COLUMNS} ${
-        isSelected ? "border-l-selected bg-selected-tint" : "border-l-transparent hover:bg-sunken"
+        isSelected
+          ? `border-l-selected bg-selected-tint ${CONTRAST_ROW_EDGE}`
+          : `border-l-transparent hover:bg-sunken ${IDLE_EDGE}`
       } ${onSelect ? "cursor-pointer" : ""}`}
       onClick={confirming ? undefined : onSelect}
     >
@@ -213,7 +217,7 @@ function PlayerHeader() {
   return (
     <div
       aria-hidden="true"
-      className={`border-l-4 border-l-transparent px-1.5 text-caption font-medium text-fg-subtle ${COLUMNS}`}
+      className={`border-l-4 border-l-transparent ${IDLE_EDGE} px-1.5 text-caption font-medium text-fg-subtle ${COLUMNS}`}
     >
       <span className="truncate">{t("common.player")}</span>
       <span className="truncate">

@@ -125,6 +125,7 @@ export function StaffTab({
               duplicateLabel={t("worldEditor.duplicateEntity")}
               editLabel={t("worldEditor.editStaff")}
               deleteLabel={t("worldEditor.deleteStaff")}
+              inVirtualList
               isSelected={selectedIndex === i}
               onClick={onSelect ? () => onSelect(i) : undefined}
             />

@@ -1,3 +1,4 @@
+import { listboxOptionContrast } from "../../ui/contrast";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Plus } from "lucide-react";
@@ -129,7 +130,7 @@ export function TeamAddPicker({ teams, taken, onAdd }: TeamAddPickerProps) {
             isSelected={() => false}
             onPick={(team) => add(team.id)}
             optionClassName={({ active: isActive }) =>
-              `flex items-center gap-2 px-3 text-body text-fg hover:bg-hover text-left ${isActive ? "bg-hover ring-2 ring-inset ring-focus" : ""}`
+              `${listboxOptionContrast(isActive)} flex items-center gap-2 px-3 text-body text-fg hover:bg-hover text-left ${isActive ? "bg-hover ring-2 ring-inset ring-focus" : ""}`
             }
             renderOption={(team) => (
               <>
@@ -137,7 +138,7 @@ export function TeamAddPicker({ teams, taken, onAdd }: TeamAddPickerProps) {
                   {team.name || team.id}
                 </span>
                 {team.country && (
-                  <span className="text-caption px-1.5 rounded bg-sunken text-fg-muted flex-shrink-0">
+                  <span className="text-caption px-1.5 rounded bg-sunken text-fg-muted forced-colors:bg-inherit flex-shrink-0">
                     {team.country}
                   </span>
                 )}

@@ -1,3 +1,4 @@
+import { choiceContrast } from "../ui/contrast";
 import { Award, Calendar, GitBranch, TableProperties, Trophy } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -57,7 +58,7 @@ export default function TournamentsViewTabs({
           type="button"
           aria-pressed={view === tab.id}
           onClick={() => onSelectView(tab.id)}
-          className={`px-4 py-2 rounded-lg font-heading font-bold text-sm uppercase tracking-wider transition-all focus:outline-hidden focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 dark:focus:ring-offset-navy-900 ${
+          className={`${choiceContrast(view === tab.id)} px-4 py-2 rounded-lg font-heading font-bold text-sm uppercase tracking-wider transition-all focus:outline-hidden focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 dark:focus:ring-offset-navy-900 ${
             view === tab.id
               ? "bg-selected-fill text-on-brand shadow-md shadow-selected-fill/20"
               : "bg-white dark:bg-navy-800 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 border border-gray-200 dark:border-navy-600"
