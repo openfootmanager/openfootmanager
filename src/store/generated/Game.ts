@@ -58,10 +58,11 @@ legacy_tactics_imported: boolean,
  */
 gate_settled_from: string | null, 
 /**
- * The day the last season ended (ISO date): every player aged then, and the season's growth
- * applied. A scout's report taken before it no longer describes the player. `None` until this
- * career's first season end; a save from before the field takes it from its last league season
- * on load (`end_of_season::backfill_last_season_rollover`). Persistence is
+ * The day the world's yearly work last ran (ISO date): every player aged then, and the year's
+ * growth applied. It is not always the last season end, which is
+ * `end_of_season::last_rollover_on`. A scout's report taken before it no longer describes the
+ * player. `None` until this career's first run; a save from before the field takes it from its
+ * last league season on load (`end_of_season::backfill_last_season_rollover`). Persistence is
  * `game_meta.last_season_rollover_on`.
  */
 last_season_rollover_on: string | null, 

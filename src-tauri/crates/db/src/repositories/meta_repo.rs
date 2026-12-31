@@ -64,6 +64,9 @@ pub struct GameMeta {
     /// `Game::last_season_rollover_journal_len`. Set at season end or during the format-11 upgrade.
     #[serde(default)]
     pub last_season_rollover_journal_len: Option<u32>,
+    /// `Game::world_year` as JSON. `{}` is a save from before v074, which works it out on load.
+    #[serde(default = "default_world_year_json")]
+    pub world_year_json: String,
 }
 
 fn default_vacant_team_days_json() -> String {
@@ -79,6 +82,10 @@ fn default_emitted_events_json() -> String {
 }
 
 fn default_board_json() -> String {
+    "{}".to_string()
+}
+
+fn default_world_year_json() -> String {
     "{}".to_string()
 }
 
@@ -135,8 +142,8 @@ fn default_package_lockfile_json() -> String {
 /// Insert or replace the singleton game_meta row.
 pub fn upsert_meta(conn: &Connection, meta: &GameMeta) -> Result<(), String> {
     conn.execute(
-        "INSERT OR REPLACE INTO game_meta (id, save_id, save_name, manager_id, start_date, game_date, created_at, last_played_at, vacant_team_days_json, world_history_json, available_staff_market_last_activity_date, save_format_version, world_format_version, app_version, source_world_id, source_world_kind, active_region_ids_json, active_competition_ids_json, extra_translations_json, package_lockfile_json, emitted_events_json, seed, legacy_world_cup_draw, legacy_tactics_imported, gate_settled_from, last_season_rollover_on, days_since_last_job_offer, board_json, last_season_rollover_journal_len)
-         VALUES ('singleton', ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28)",
+        "INSERT OR REPLACE INTO game_meta (id, save_id, save_name, manager_id, start_date, game_date, created_at, last_played_at, vacant_team_days_json, world_history_json, available_staff_market_last_activity_date, save_format_version, world_format_version, app_version, source_world_id, source_world_kind, active_region_ids_json, active_competition_ids_json, extra_translations_json, package_lockfile_json, emitted_events_json, seed, legacy_world_cup_draw, legacy_tactics_imported, gate_settled_from, last_season_rollover_on, days_since_last_job_offer, board_json, last_season_rollover_journal_len, world_year_json)
+         VALUES ('singleton', ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29)",
         params![
             meta.save_id,
             meta.save_name,
@@ -166,6 +173,7 @@ pub fn upsert_meta(conn: &Connection, meta: &GameMeta) -> Result<(), String> {
             meta.days_since_last_job_offer,
             meta.board_json,
             meta.last_season_rollover_journal_len,
+            meta.world_year_json,
         ],
     )
     .map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
@@ -191,7 +199,7 @@ fn save_format_in(row: &Row, column: usize) -> u32 {
 pub fn load_meta(conn: &Connection) -> Result<Option<GameMeta>, String> {
     let mut stmt = conn
         .prepare(
-            "SELECT save_id, save_name, manager_id, start_date, game_date, created_at, last_played_at, vacant_team_days_json, world_history_json, available_staff_market_last_activity_date, save_format_version, world_format_version, app_version, source_world_id, source_world_kind, active_region_ids_json, active_competition_ids_json, extra_translations_json, package_lockfile_json, emitted_events_json, seed, legacy_world_cup_draw, legacy_tactics_imported, gate_settled_from, last_season_rollover_on, days_since_last_job_offer, board_json, last_season_rollover_journal_len
+            "SELECT save_id, save_name, manager_id, start_date, game_date, created_at, last_played_at, vacant_team_days_json, world_history_json, available_staff_market_last_activity_date, save_format_version, world_format_version, app_version, source_world_id, source_world_kind, active_region_ids_json, active_competition_ids_json, extra_translations_json, package_lockfile_json, emitted_events_json, seed, legacy_world_cup_draw, legacy_tactics_imported, gate_settled_from, last_season_rollover_on, days_since_last_job_offer, board_json, last_season_rollover_journal_len, world_year_json
              FROM game_meta WHERE id = 'singleton'",
         )
         .map_err(|_| GAME_PERSISTENCE_LOAD_ERROR.to_string())?;
@@ -237,6 +245,7 @@ pub fn load_meta(conn: &Connection) -> Result<Option<GameMeta>, String> {
                 days_since_last_job_offer: row.get(25)?,
                 board_json: row.get(26)?,
                 last_season_rollover_journal_len: row.get(27)?,
+                world_year_json: row.get(28)?,
             })
         })
         .map_err(|_| GAME_PERSISTENCE_LOAD_ERROR.to_string())?;
@@ -289,6 +298,7 @@ mod tests {
             days_since_last_job_offer: None,
             board_json: "{}".to_string(),
             last_season_rollover_journal_len: None,
+            world_year_json: "{}".to_string(),
         };
 
         upsert_meta(db.conn(), &meta).unwrap();
@@ -344,6 +354,7 @@ mod tests {
             days_since_last_job_offer: None,
             board_json: "{}".to_string(),
             last_season_rollover_journal_len: None,
+            world_year_json: "{}".to_string(),
         };
         upsert_meta(db.conn(), &meta1).unwrap();
 
@@ -376,6 +387,7 @@ mod tests {
             days_since_last_job_offer: None,
             board_json: "{}".to_string(),
             last_season_rollover_journal_len: None,
+            world_year_json: "{}".to_string(),
         };
         upsert_meta(db.conn(), &meta2).unwrap();
 
@@ -421,6 +433,7 @@ mod tests {
             days_since_last_job_offer: None,
             board_json: "{}".to_string(),
             last_season_rollover_journal_len: None,
+            world_year_json: "{}".to_string(),
         };
 
         let result = upsert_meta(&conn, &meta);

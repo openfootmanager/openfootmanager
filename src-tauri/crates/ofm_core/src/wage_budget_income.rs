@@ -18,7 +18,7 @@ use domain::finance::CashKind;
 use domain::league::{CompetitionFormat, League};
 use domain::message::{ActionType, InboxMessage, MessageCategory, MessagePriority};
 
-use crate::end_of_season::is_league_season_ended;
+use crate::end_of_season::{RunAt, is_league_season_ended};
 use crate::game::Game;
 
 /// The share of a club's weekly income its wage budget is set to. The board's 110% cap then sits
@@ -57,15 +57,24 @@ pub(crate) fn trimmed_budget(ceiling: i64, previous: i64, weekly_income: Option<
 /// such posts for its early weeks). Empty when the game is less than half a season old, or its
 /// journal does not yet hold a whole window.
 pub(crate) fn weekly_income_by_club(game: &Game) -> HashMap<String, i64> {
+    weekly_income_by_club_at(game, RunAt::SeasonEnd)
+}
+
+/// [`weekly_income_by_club`], also for a league that ends in the middle of the season's days.
+pub(crate) fn weekly_income_by_club_at(game: &Game, at: RunAt) -> HashMap<String, i64> {
     let today = game.clock.today();
     let weeks = (today.days_since(Moment::from(game.clock.start_date).day()) / 7).min(WINDOW_WEEKS);
     if weeks < SHORTEST_HISTORY_WEEKS || !journal_covers_a_window(game, today) {
         return HashMap::new();
     }
-    // Weekly finances run before the clock moves, so today's payday has not happened yet: the
-    // `weeks * 7` days before today hold exactly `weeks` paydays. What is dated today is the
-    // rollover's own settlement of the home gates, and counts.
-    let first_day = today.add_days(-weeks * 7);
+    // Weekly finances run before the clock moves, so at a season end today's payday has not happened
+    // yet: the `weeks * 7` days before today hold exactly `weeks` paydays. What is dated today is the
+    // rollover's own settlement of the home gates, and counts. A league that closes at the end of a
+    // day has had that day's payday, so the same days end with today.
+    let first_day = match at {
+        RunAt::SeasonEnd => today.add_days(-weeks * 7),
+        RunAt::MidSeason => today.add_days(1 - weeks * 7),
+    };
     let mut earned: HashMap<&str, i64> = HashMap::new();
     // The whole journal is read: a journal backfilled from a legacy save's ledgers is ordered club
     // by club, not by date, so an old post says nothing about what follows it.
@@ -433,6 +442,20 @@ mod tests {
         let game = played_until(day(2026, 7, 7));
 
         assert_eq!(sponsor_income(&game), 52_000);
+    }
+
+    /// Given the same sponsor, and a Monday whose payments have been made
+    /// When the weekly income is read at the end of that day
+    /// Then it is still 52 paydays, not 53
+    #[test]
+    fn the_end_of_a_monday_reads_52_paydays() {
+        let mut game = played_until(day(2026, 7, 7));
+        game.clock.current_date = day(2026, 7, 6).noon().into();
+        let standing = crate::finances::commercial::weekly_commercial_by_club(&game)["user"];
+
+        let income = weekly_income_by_club_at(&game, RunAt::MidSeason);
+
+        assert_eq!(income["user"] - standing, 52_000);
     }
 
     /// Given a home gate the rollover itself settles, dated the day it runs

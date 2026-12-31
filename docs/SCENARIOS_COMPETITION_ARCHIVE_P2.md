@@ -6,8 +6,8 @@ the result that promotion, awards and qualification read.
 
 Refs #654. Stacked on P1 (#710). This slice proves completion, records one immutable archive entry per
 `(competition, season)` and persists it. It does not renew a competition, advance an edition, move
-clubs or change any rollover outcome. Tables are archivable only when P1 recorded their authored legs;
-older saves without them stay unarchived rather than guessing two legs. Each scenario maps to a named
+clubs or change any rollover outcome. A table is archived when its fixtures and final table prove the
+authored legs P1 recorded or, in an older save without them, a double round robin (#1802). Each scenario maps to a named
 test, seen failing first and mutation-checked.
 
 The completion validator is shared for AI, user and dormant results. It reads the saved competition
@@ -40,7 +40,8 @@ rather than the manager, clock, name or simulation route.
 | --- | --- | --- | --- |
 | finished_league_is_archived_with_its_final_table | A finished league with authored legs | Archiving runs | One record holds edition key, ordered final table, champion, clubs and fixtures |
 | league_with_a_scheduled_fixture_is_not_archived | A Scheduled competitive fixture | Archiving runs | Nothing is recorded |
-| league_without_authored_legs_is_not_archived | A finished table with no authored legs | Archiving runs | Blocked, not guessed |
+| a_double_round_robin_without_stored_legs_is_archived | A finished table with no stored legs whose clubs met home and away | Archiving runs | Its final table is kept |
+| a_table_without_stored_legs_that_is_no_double_round_robin_is_not_archived | A finished table with no stored legs whose clubs met once | Archiving runs | Nothing is recorded |
 | finished_knockout_archives_bracket_and_champion | A finished cup | Archiving runs | Bracket and the final's winner are recorded |
 | finished_group_cup_archives_groups_and_bracket | A finished group cup | Archiving runs | Groups and bracket are recorded |
 | unfinished_knockout_is_not_archived | An unplayed final | Archiving runs | Nothing is recorded |

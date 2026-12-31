@@ -160,13 +160,16 @@ pub(super) fn record_board_support_charge(
     record_finance_pressure(game, stint_id, before, after);
 }
 
-/// Opens a new season's envelope on every open stint. Run once, at the season rollover.
-pub(crate) fn open_new_season_envelopes(game: &mut Game) {
+/// Opens a new season's envelope on every open stint at `clubs`, whose season has just ended.
+pub(crate) fn open_new_season_envelopes(
+    game: &mut Game,
+    clubs: &std::collections::HashSet<String>,
+) {
     for stint in game
         .board
         .stints
         .iter_mut()
-        .filter(|stint| stint.ended_on.is_none())
+        .filter(|stint| stint.ended_on.is_none() && clubs.contains(&stint.club_id))
     {
         stint.finance_used = 0;
     }

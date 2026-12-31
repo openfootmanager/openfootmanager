@@ -152,7 +152,9 @@ pub struct CareerScope {
 ///    ([`take_charge_of_club`]);
 /// 7. player positions are made granular, so they are right now rather than after
 ///    the first save and reload, players without a rating get theirs, and an author's prices are
-///    then noted against what the players are worth ([`settle_opening_values`]).
+///    then noted against what the players are worth ([`settle_opening_values`]);
+/// 8. the world's yearly work is set to follow the club's country
+///    ([`crate::end_of_season::WorldYear`]).
 ///
 /// `game` is changed in place; on an error after step 1 it may be partly changed,
 /// so callers pass a copy and keep the original until this returns `Ok`.
@@ -246,6 +248,7 @@ fn begin_career_spending_missed_days(
     // player's contract for the matches left of such an edition.
     crate::board_expectations::issue_missing_forecasts(game);
     crate::board_expectations::issue_opening_mandates(game);
+    crate::end_of_season::open_world_year(game);
     Ok(stats_state)
 }
 
@@ -262,6 +265,7 @@ pub fn resume_career(game: &mut Game, stats_state: StatsState) -> StatsState {
     settle_opening_values(game);
     crate::season_context::refresh_game_context(game);
     crate::transfers::seed_opening_ai_loan_market(game);
+    crate::end_of_season::open_world_year(game);
     stats_state
 }
 

@@ -210,10 +210,11 @@ pub struct Game {
     /// `game_meta.gate_settled_from`.
     #[serde(default)]
     pub gate_settled_from: Option<String>,
-    /// The day the last season ended (ISO date): every player aged then, and the season's growth
-    /// applied. A scout's report taken before it no longer describes the player. `None` until this
-    /// career's first season end; a save from before the field takes it from its last league season
-    /// on load (`end_of_season::backfill_last_season_rollover`). Persistence is
+    /// The day the world's yearly work last ran (ISO date): every player aged then, and the year's
+    /// growth applied. It is not always the last season end, which is
+    /// `end_of_season::last_rollover_on`. A scout's report taken before it no longer describes the
+    /// player. `None` until this career's first run; a save from before the field takes it from its
+    /// last league season on load (`end_of_season::backfill_last_season_rollover`). Persistence is
     /// `game_meta.last_season_rollover_on`.
     #[serde(default)]
     pub last_season_rollover_on: Option<String>,
@@ -289,6 +290,10 @@ pub struct Game {
     /// column, not Game JSON.
     #[serde(skip)]
     pub board: domain::board::BoardState,
+    /// When the world's yearly work last ran and by whose season, and when the season's figures
+    /// began. Skipped on IPC like the board. Persistence is the `game_meta.world_year_json` column.
+    #[serde(skip)]
+    pub world_year: crate::end_of_season::WorldYear,
 }
 
 impl serde::Serialize for Game {
@@ -387,6 +392,7 @@ impl Game {
                 adoption_version: crate::board_state::CURRENT_ADOPTION_VERSION,
                 ..domain::board::BoardState::default()
             },
+            world_year: Default::default(),
         };
         game.promote_legacy_league();
         crate::football_identity::upgrade_game_football_identities(&mut game);

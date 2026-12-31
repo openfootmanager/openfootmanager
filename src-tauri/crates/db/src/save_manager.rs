@@ -410,6 +410,10 @@ fn repair_academies_and_calendar(
         ofm_core::transfers::lift_transfer_budgets_by_settled_spend(game);
     }
 
+    // After the rollover day, which it starts from. Worked out alike at every load until the
+    // career is saved again, so it asks for no write of its own.
+    ofm_core::end_of_season::backfill_world_year(game);
+
     // A save written before the squad floor was enforced can open with
     // clubs already short of it. Before the stranded-fixture repair below:
     // that one plays matches with the squads, and may not sign anybody itself.
@@ -1931,7 +1935,10 @@ mod tests {
         GameDatabase::open_save(&db_path)
             .unwrap()
             .conn()
-            .execute("UPDATE game_meta SET last_season_rollover_on = NULL", [])
+            .execute(
+                "UPDATE game_meta SET last_season_rollover_on = NULL, world_year_json = '{}'",
+                [],
+            )
             .unwrap();
 
         let loaded = sm.load_game(&save_id).unwrap();

@@ -3,6 +3,7 @@
 
 use super::club_records::{self, PrizePayments};
 use super::season_report::SeasonReport;
+use super::world_year;
 use crate::game::Game;
 use domain::board::{MandateKind, ReviewVerdict};
 use domain::message::{InboxMessage, MessageCategory, MessagePriority};
@@ -71,6 +72,16 @@ fn season_review_body(
     }
 }
 
+/// The id a season end's `letter` is sent under, once. A second season with the same label adds its
+/// competition, or its letters would count as sent.
+pub(super) fn letter_id(game: &Game, letter: &str, season: u32, competition_id: &str) -> String {
+    if world_year::season_label_came_twice(game) {
+        format!("{letter}_{season}_{competition_id}")
+    } else {
+        format!("{letter}_{season}")
+    }
+}
+
 pub(super) fn send_board_letters(game: &mut Game, report: &SeasonReport, prizes: &PrizePayments) {
     let season = report.summary.season;
     let user_position = report.summary.user_position;
@@ -84,7 +95,8 @@ pub(super) fn send_board_letters(game: &mut Game, report: &SeasonReport, prizes:
 
     // Each check reads the live ledger rather than a snapshot: the three emits
     // below are interleaved with the checks, so a snapshot would go stale.
-    let payout_msg_id = format!("season_payout_{}", season);
+    let competition_id = report.summary.competition_id.as_str();
+    let payout_msg_id = letter_id(game, "season_payout", season, competition_id);
     let user_prize_money =
         club_records::division_prize_money(user_position, prizes.user_division_tier);
     // The board writes to a manager it employs: with no club there is no finish to review or prize
@@ -113,7 +125,7 @@ pub(super) fn send_board_letters(game: &mut Game, report: &SeasonReport, prizes:
         crate::inbox::emit(game, payout_message);
     }
 
-    let msg_id = format!("season_end_{}", season);
+    let msg_id = letter_id(game, "season_end", season, competition_id);
     if employed && !crate::inbox::already_emitted(game, &msg_id) {
         let body_key = season_review_body(
             users_season_verdict(game, user_team_id, season),
@@ -142,14 +154,10 @@ pub(super) fn send_board_letters(game: &mut Game, report: &SeasonReport, prizes:
     }
 }
 
-pub(super) fn send_schedule(
-    game: &mut Game,
-    next_season: u32,
-    shows_a_league: bool,
-    last_fixture_date: String,
-) {
-    let sched_msg_id = format!("new_season_{}", next_season);
-    if shows_a_league && !crate::inbox::already_emitted(game, &sched_msg_id) {
+pub(super) fn send_schedule(game: &mut Game, next_season: u32, report: &SeasonReport) {
+    let competition_id = report.summary.competition_id.as_str();
+    let sched_msg_id = letter_id(game, "new_season", next_season, competition_id);
+    if report.shows_a_league && !crate::inbox::already_emitted(game, &sched_msg_id) {
         let mut sched_params = std::collections::HashMap::new();
         sched_params.insert("season".to_string(), next_season.to_string());
         let sched_msg = InboxMessage::new(
@@ -157,7 +165,7 @@ pub(super) fn send_schedule(
             String::new(),
             String::new(),
             String::new(),
-            last_fixture_date,
+            report.last_fixture_date.clone(),
         )
         .with_category(MessageCategory::LeagueInfo)
         .with_priority(MessagePriority::Normal)
