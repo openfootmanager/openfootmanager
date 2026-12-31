@@ -26,6 +26,11 @@ impl Day {
         NaiveDate::parse_from_str(text, "%Y-%m-%d").ok().map(Self)
     }
 
+    /// A rumour belongs to the day at the place it was written, even across UTC midnight.
+    pub fn parse_in_own_offset(text: &str) -> Option<Self> {
+        parse_timestamp(text).map(|stamp| Self(stamp.date_naive()))
+    }
+
     pub fn to_iso(self) -> String {
         self.0.to_string()
     }
@@ -122,9 +127,13 @@ impl std::str::FromStr for Moment {
     }
 }
 
+fn parse_timestamp(text: &str) -> Option<DateTime<chrono::FixedOffset>> {
+    DateTime::parse_from_rfc3339(text).ok()
+}
+
 impl Moment {
     pub fn parse_rfc3339(text: &str) -> Option<Self> {
-        let value = DateTime::parse_from_rfc3339(text).ok()?;
+        let value = parse_timestamp(text)?;
         Some(Self(value.with_timezone(&Utc)))
     }
 
@@ -142,6 +151,10 @@ impl Moment {
         Day(self.0.date_naive())
     }
 
+    pub fn with_year(self, year: i32) -> Option<Self> {
+        self.0.with_year(year).map(Self)
+    }
+
     pub fn unix_seconds(self) -> i64 {
         self.0.timestamp()
     }
@@ -157,8 +170,11 @@ impl Moment {
     }
 }
 
-// Step 5 removes this alias and the conversions once all callers use the game types.
+// Step 5 removes these aliases and conversions once all callers use the game types.
 pub(crate) type LegacyDay = NaiveDate;
+
+/// The two clock fields still have callers that read and set the original wire type directly.
+pub type LegacyMoment = DateTime<Utc>;
 
 impl From<NaiveDate> for Day {
     fn from(day: NaiveDate) -> Self {
@@ -434,5 +450,42 @@ mod tests {
         ] {
             assert_eq!(Moment::from(time).to_rfc3339_z(), text);
         }
+    }
+
+    /// Given a timestamp just after midnight, when read in its own offset, then the day can differ from UTC.
+    #[test]
+    fn the_written_offset_decides_the_day() {
+        assert_eq!(
+            Day::parse_in_own_offset("2025-01-01T00:15:00+01:00"),
+            Some(day("2025-01-01"))
+        );
+    }
+
+    /// Given a date without an offset, when read as a timestamp, then no day is returned.
+    #[test]
+    fn an_incomplete_timestamp_has_no_offset_day() {
+        assert_eq!(Day::parse_in_own_offset("2025-01-01T00:15:00"), None);
+    }
+
+    /// Given a leap day with a fractional second, when moved to another leap year, then only the year changes.
+    #[test]
+    fn changing_the_year_keeps_the_utc_time_and_day() {
+        let instant = Moment::parse_rfc3339("2024-02-29T23:45:01.125Z").unwrap();
+        assert_eq!(
+            instant.with_year(2028).unwrap().to_rfc3339_z(),
+            "2028-02-29T23:45:01.125Z"
+        );
+    }
+
+    /// Given a leap day, when the target year has no such day, then the replacement fails.
+    #[test]
+    fn a_leap_day_moment_has_no_match_in_a_common_year() {
+        assert_eq!(day("2024-02-29").noon().with_year(2025), None);
+    }
+
+    /// Given the last day in range, when a year of eligibility is added, then there is no expiry date.
+    #[test]
+    fn twelve_months_beyond_the_calendar_have_no_end_date() {
+        assert_eq!(Day::MAX.checked_add_months(12), None);
     }
 }

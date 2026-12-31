@@ -51,7 +51,7 @@ pub fn familiarity_projection(game: &Game) -> Result<FamiliarityProjection, Stri
 mod tests {
     use super::*;
     use crate::test_support::uniform_attributes;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::manager::Manager;
     use domain::player::Player;
 
@@ -80,8 +80,7 @@ mod tests {
             "GB".to_string(),
         );
         manager.team_id = club.map(str::to_string);
-        let clock =
-            crate::clock::GameClock::new(Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap());
+        let clock = crate::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon());
         Game::new(clock, manager, vec![], players, vec![], vec![])
     }
 
