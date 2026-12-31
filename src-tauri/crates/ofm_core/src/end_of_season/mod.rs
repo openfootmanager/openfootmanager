@@ -1533,6 +1533,155 @@ mod tests {
         Utc.with_ymd_and_hms(year, month, day, 12, 0, 0).unwrap()
     }
 
+    fn final_weekend() -> Game {
+        use crate::test_support::{club_in_442, game_with_user_at_user, rated_player};
+        use domain::player::Position;
+
+        let mut league = crate::schedule::generate_league(
+            "League",
+            2026,
+            &["away".into(), "user".into()],
+            at(2027, 5, 22),
+        );
+        league.name_key = Some("league".into());
+        for fixture in &mut league.fixtures {
+            fixture.status = FixtureStatus::Completed;
+            fixture.result = Some(domain::league::MatchResult {
+                home_goals: u8::from(fixture.home_team_id == "user"),
+                away_goals: u8::from(fixture.away_team_id == "user"),
+                report: Some(Default::default()),
+                ..Default::default()
+            });
+        }
+        for standing in &mut league.standings {
+            let won = standing.team_id == "user";
+            for _ in 0..2 {
+                standing.record_result(u8::from(won), u8::from(!won));
+            }
+        }
+
+        let mut scorer = rated_player("veteran", "user", Position::Striker, 70);
+        scorer.date_of_birth = "1987-01-01".into();
+        scorer.stats.appearances = 2;
+        scorer.stats.goals = 2;
+        scorer
+            .league_stats_by_competition
+            .insert(league.id.clone(), scorer.stats.clone());
+        let mut game =
+            game_with_user_at_user(vec![club_in_442("away"), club_in_442("user")], vec![scorer]);
+        game.seed = 1377;
+        game.clock.current_date = at(2027, 5, 30);
+        game.last_season_rollover_on = Some("2026-06-01".into());
+        game.competitions.push(league);
+        game.sync_legacy_league();
+        game
+    }
+
+    /// Given the champions hosted the last game, when the season rolls over,
+    /// then the journal records their gate before both prizes in finishing order.
+    #[test]
+    fn the_last_gate_precedes_the_prizes_in_the_closing_journal() {
+        use domain::finance::CashKind::{Matchday, PrizeMoney};
+
+        let mut game = final_weekend();
+        process_end_of_season(&mut game);
+
+        let closing = game.last_season_rollover_journal_len.unwrap() as usize;
+        let posts: Vec<_> = game.cash_journal[..closing]
+            .iter()
+            .filter(|post| matches!(post.kind, Matchday | PrizeMoney))
+            .map(|post| (post.kind, post.club_id.as_str(), post.date.as_str()))
+            .collect();
+        assert_eq!(
+            posts,
+            [
+                (Matchday, "user", "2027-05-30"),
+                (PrizeMoney, "user", "2027-05-29"),
+                (PrizeMoney, "away", "2027-05-29"),
+            ]
+        );
+    }
+
+    /// Given a scorer with no earlier career entries, when he retires at rollover,
+    /// then his final season goes into the archive and qualifies him to scout.
+    #[test]
+    fn a_retiring_scorers_last_season_qualifies_him_to_scout() {
+        let mut game = final_weekend();
+        process_end_of_season(&mut game);
+
+        let retired = game
+            .retired_players
+            .iter()
+            .find(|p| p.id == "veteran")
+            .unwrap();
+        assert_eq!(retired.career.len(), 1);
+        let row = &retired.career[0];
+        assert_eq!(row.season_began_on.as_deref(), Some("2026-06-01"));
+        assert_eq!((row.season, row.goals, row.ovr), (2026, 2, Some(70)));
+        assert!(
+            game.staff
+                .iter()
+                .any(|s| s.id == "staff_retired_scout_veteran")
+        );
+    }
+
+    /// Given last year's preview and a retiring top scorer, when the season rolls over,
+    /// then the awards replace the old news and precede the renewed league's preview.
+    #[test]
+    fn the_awards_precede_the_new_editions_preview() {
+        let mut game = final_weekend();
+        season_preview::publish(&mut game);
+        process_end_of_season(&mut game);
+
+        let articles: Vec<_> = game
+            .news
+            .iter()
+            .map(|article| article.id.as_str())
+            .collect();
+        assert_eq!(articles, ["season_awards_2026", "season_preview"]);
+        assert_eq!(game.news[0].date, "2027-05-29");
+        assert_eq!(game.news[1].i18n_params["competitionSeason"], "2027");
+    }
+
+    /// Given champions short of players, when the season rolls over,
+    /// then the warning comes before the payout, review and next schedule.
+    #[test]
+    fn the_squad_warning_precedes_the_payout_review_and_schedule() {
+        let mut game = final_weekend();
+        process_end_of_season(&mut game);
+
+        let messages: Vec<_> = game
+            .messages
+            .iter()
+            .map(|message| message.id.as_str())
+            .collect();
+        assert!(
+            messages
+                .iter()
+                .any(|id| id.starts_with("squad_below_floor_user_"))
+        );
+        assert!(messages.ends_with(&["season_payout_2026", "season_end_2026", "new_season_2027"]));
+    }
+
+    /// Given the screens show a complete season, when the season rolls over,
+    /// then they show the break before the new fixtures.
+    #[test]
+    fn the_season_context_uses_the_renewed_calendar() {
+        use domain::season::SeasonPhase;
+
+        let mut game = final_weekend();
+        crate::season_context::refresh_game_context(&mut game);
+        assert_eq!(game.season_context.phase, SeasonPhase::PostSeason);
+        process_end_of_season(&mut game);
+
+        assert_eq!(game.season_context.phase, SeasonPhase::Preseason);
+        assert!(
+            game.season_context
+                .days_until_season_start
+                .is_some_and(|days| days >= 28)
+        );
+    }
+
     fn calendar_game(now: DateTime<Utc>) -> Game {
         let manager = Manager::new(
             "mgr".into(),
