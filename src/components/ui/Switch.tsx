@@ -34,6 +34,15 @@ export function Switch({
   onChange,
   disabled = false,
 }: SwitchProps) {
+  const border = disabled ? "forced-colors:border-[GrayText]" : "forced-colors:border-[ButtonText]";
+  const trackOn = disabled ? "forced-colors:bg-[GrayText]" : "forced-colors:bg-[Highlight]";
+  const thumbOn = disabled ? "forced-colors:bg-[ButtonFace]" : "forced-colors:bg-[HighlightText]";
+  const thumbOff = disabled ? "forced-colors:bg-[GrayText]" : "forced-colors:bg-[ButtonText]";
+
+  // Keeping the system fills also preserves outline-hidden's transparent ink and the theme ring.
+  const contrastFocus =
+    "forced-colors:focus-visible:outline-[ButtonText] forced-colors:focus-visible:outline-offset-2 forced-colors:focus-visible:ring-0 forced-colors:focus-visible:ring-offset-0";
+
   return (
     <button
       type="button"
@@ -44,14 +53,17 @@ export function Switch({
       aria-describedby={describedBy}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 motion-reduce:transition-none focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page disabled:cursor-not-allowed disabled:opacity-50 ${
-        checked ? "bg-selected-fill" : "bg-fg-subtle"
+      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 motion-reduce:transition-none focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page disabled:cursor-not-allowed disabled:opacity-50 forced-colors:forced-color-adjust-none forced-colors:disabled:opacity-100 forced-colors:transition-none forced-colors:border ${border} ${contrastFocus} ${
+        checked ? `bg-selected-fill ${trackOn}` : "bg-fg-subtle forced-colors:bg-[ButtonFace]"
       }`}
     >
+      {/* Cancel the track border's inset so the same translations centre the thumb at both ends. */}
       <span
         aria-hidden="true"
-        className={`h-5 w-5 rounded-full shadow-sm transition-transform duration-200 motion-reduce:transition-none ${
-          checked ? "translate-x-5.5 bg-on-brand" : "translate-x-0.5 bg-panel"
+        className={`h-5 w-5 rounded-full shadow-sm transition-transform duration-200 motion-reduce:transition-none forced-colors:shadow-none forced-colors:-ml-px ${
+          checked
+            ? `translate-x-5.5 bg-on-brand ${thumbOn}`
+            : `translate-x-0.5 bg-panel ${thumbOff}`
         }`}
       />
     </button>

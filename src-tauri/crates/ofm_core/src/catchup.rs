@@ -86,7 +86,7 @@ fn squad_strength(
 
 /// `club_id`'s strength in `strengths` (as [`club_strengths`] finds them); neutral for a club
 /// missing from it.
-pub(crate) fn strength_in(strengths: &HashMap<String, f64>, club_id: &str) -> f64 {
+fn strength_in(strengths: &HashMap<String, f64>, club_id: &str) -> f64 {
     strengths.get(club_id).copied().unwrap_or(NEUTRAL_STRENGTH)
 }
 
@@ -121,13 +121,13 @@ fn best_eleven_strength(players: &[Player], club_id: &str) -> f64 {
 /// Settle one fixture of `competition` by scoreline alone: a score drawn from
 /// the two clubs' strength, a shootout if a knockout tie is level, and the
 /// result applied to the fixture, the table and any bracket. How a
-/// missed fixture is settled, and one a side cannot be fielded for.
+/// missed fixture is settled.
 /// Each club's strength is read from `strength_of` (by [`club_strengths`], found once for
 /// every fixture the caller settles). `expected_points` is what each side was expected to take at
 /// kick-off and `reason` why it was not played, both kept on the result; how each board it is judged
 /// for moves is returned, for the caller to apply (`None` when the fixture was not there to settle).
 #[must_use = "apply the BoardSteps to the game once it is held, or no board answers the result"]
-pub(crate) fn resolve_fixture_with_strengths(
+fn resolve_fixture_with_strengths(
     competition: &mut League,
     fixture_index: usize,
     strength_of: impl Fn(&str) -> f64,

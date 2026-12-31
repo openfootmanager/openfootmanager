@@ -3443,6 +3443,18 @@
         },
         "actionStandings": "Ver Classificação"
       },
+      "matchForfeited": {
+        "subject": {
+          "us": "Derrota por falta de comparência: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+          "opponent": "Vitória por falta de comparência: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+          "neither": "Jogo não realizado: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}"
+        },
+        "body": {
+          "us": "Mister, não tínhamos ninguém disponível para jogar contra {{opponent}} e perdemos o jogo por falta de comparência. O resultado fica em {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Mister, {{opponent}} não tinha ninguém disponível para jogar e perdeu o jogo por falta de comparência. A vitória é nossa: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "neither": "Mister, nem nós nem {{opponent}} tínhamos alguém disponível para jogar, por isso o jogo não se realizou. O resultado fica em {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+        }
+      },
       "staffAdvice": {
         "subject": "Relatório do Staff — Vagas de Treinadores",
         "body": "Mister, analisei a situação do staff no {{team}} e queria assinalar algumas coisas:\n\n• Um bom Treinador irá melhorar significativamente a eficácia do treino — os seus jogadores desenvolver-se-ão mais rapidamente.\n• Um Fisioterapeuta qualificado ajuda na prevenção de lesões e acelera a recuperação entre jogos.\n• Os nossos Observadores podem ajudar a identificar alvos de transferência e avaliar adversários.\n\nRecomendo vivamente que preencha as vagas antes do início da época. Pode encontrar staff disponível na secção de Staff.\n\nDê uma vista de olhos quando puder.",

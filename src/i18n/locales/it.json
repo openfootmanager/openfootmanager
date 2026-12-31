@@ -3432,6 +3432,18 @@
         },
         "actionStandings": "Vedi classifica"
       },
+      "matchForfeited": {
+        "subject": {
+          "us": "Sconfitta a tavolino: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+          "opponent": "Vittoria a tavolino: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+          "neither": "Partita non disputata: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}"
+        },
+        "body": {
+          "us": "Mister, non avevamo nessuno da schierare contro {{opponent}} e abbiamo perso la partita a tavolino. Il risultato assegnato è {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Mister, {{opponent}} non aveva nessuno da schierare e ha perso la partita a tavolino. La vittoria è nostra: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "neither": "Mister, né noi né {{opponent}} avevamo qualcuno da schierare, quindi la partita non si è disputata. Il risultato assegnato è {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+        }
+      },
       "staffAdvice": {
         "subject": "Rapporto dello staff — Posti vacanti nello staff",
         "body": "Mister, ho dato un'occhiata alla situazione dello staff al {{team}} e volevo segnalarti alcuni punti:\n\n• Un buon Allenatore migliora sensibilmente l'efficacia degli allenamenti: i tuoi giocatori cresceranno più in fretta.\n• Un Fisioterapista qualificato aiuta a prevenire gli infortuni e accelera il recupero tra una partita e l'altra.\n• I nostri Osservatori possono aiutarti a individuare obiettivi di mercato e valutare gli avversari.\n\nTi consiglio vivamente di colmare eventuali posti vacanti prima dell'inizio della stagione. Puoi trovare il personale disponibile nella sezione Staff.\n\nDacci un'occhiata quando puoi.",

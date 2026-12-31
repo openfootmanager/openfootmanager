@@ -3443,6 +3443,18 @@
         },
         "actionStandings": "Ver Clasificación"
       },
+      "matchForfeited": {
+        "subject": {
+          "us": "Derrota por incomparecencia: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+          "opponent": "Victoria por incomparecencia: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+          "neither": "Partido no disputado: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}"
+        },
+        "body": {
+          "us": "Míster, no teníamos a nadie disponible para jugar contra {{opponent}} y perdimos el partido por incomparecencia. El resultado queda en {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Míster, {{opponent}} no tenía a nadie disponible para jugar y perdió el partido por incomparecencia. La victoria es nuestra: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "neither": "Míster, ni nosotros ni {{opponent}} teníamos a nadie disponible para jugar, así que el partido no se disputó. El resultado queda en {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+        }
+      },
       "staffAdvice": {
         "subject": "Informe del Personal — Vacantes de Entrenadores",
         "body": "Jefe, he revisado la situación del personal en {{team}} y quería señalar algunas cosas:\n\n• Un buen Entrenador mejorará significativamente la efectividad del entrenamiento — sus jugadores se desarrollarán más rápido.\n• Un Fisioterapeuta cualificado ayuda con la prevención de lesiones y acelera la recuperación entre partidos.\n• Nuestros Ojeadores pueden ayudar a identificar objetivos de fichaje y evaluar rivales.\n\nRecomiendo encarecidamente cubrir las vacantes antes de que comience la temporada. Puede encontrar personal disponible en la sección de Personal.\n\nÉchele un vistazo cuando pueda.",
