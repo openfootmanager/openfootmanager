@@ -364,3 +364,15 @@ describe("PreMatchSetup auto-select", () => {
     }
   });
 });
+
+/** Given a player on the pitch, when picked for a swap, then his description retains the fit too. */
+it("describes and outlines the chosen pre-match token", () => {
+  renderSetup();
+  const keeper = screen.getByRole("button", { name: "Home GK" });
+  fireEvent.click(keeper);
+  expect(keeper).toHaveAccessibleDescription(/tactics.selectedPlayer.*squad.pitchTokenTooltip/);
+  expect(keeper.firstElementChild).toHaveClass("forced-colors:outline-double");
+  fireEvent.click(keeper);
+  expect(keeper).toHaveAccessibleDescription("squad.pitchTokenTooltip");
+  expect(keeper.firstElementChild).not.toHaveClass("forced-colors:outline-double");
+});

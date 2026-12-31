@@ -40,3 +40,11 @@ describe("CountryFlag", () => {
     expect(container.querySelector("[title]")).toBeNull();
   });
 });
+
+/** Given a national flag in a row, when colours are forced, then only its artwork keeps its palette. */
+it("preserves the flag artwork without opting its container out", () => {
+  render(<CountryFlag code="GB" locale="en" />);
+  const flag = screen.getByRole("img", { name: "United Kingdom" });
+  expect(flag).toHaveClass("forced-colors:forced-color-adjust-none");
+  expect(flag.parentElement).not.toHaveClass("forced-colors:forced-color-adjust-none");
+});

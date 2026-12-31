@@ -301,6 +301,7 @@ export default function DashboardHeader({
                     <button
                       type="button"
                       key={mode}
+                      aria-pressed={isActive}
                       onClick={() => onSelectMatchMode(mode)}
                       className={`flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-hover ${MENU_FOCUS} ${
                         isActive ? "bg-hover" : ""

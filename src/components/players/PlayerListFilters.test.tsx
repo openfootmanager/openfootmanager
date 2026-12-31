@@ -418,3 +418,14 @@ describe("PlayerListFilters", () => {
     expect(box.compareDocumentPosition(all) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
+
+/** Given just centre backs, when the groups render, then the mixed chip keeps its count legible. */
+it("highlights a partially chosen position group", () => {
+  renderFilters({ positions: [{ exact: "CenterBack" }] });
+  const group = screen.getByRole("button", { name: /positionGroupPartialSelection/ });
+  expect(group).toHaveAttribute("aria-pressed", "mixed");
+  expect(group).toHaveClass("forced-colors:bg-[Highlight]", "forced-colors:**:text-inherit!");
+  expect(
+    screen.getByRole("button", { name: "transfers.allPositions", pressed: false }),
+  ).toHaveClass("forced-colors:bg-[ButtonFace]");
+});

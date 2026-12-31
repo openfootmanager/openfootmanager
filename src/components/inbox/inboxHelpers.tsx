@@ -1,3 +1,4 @@
+import { choiceContrast, CONTRAST_ROW } from "../ui/contrast";
 import {
   Briefcase,
   ClipboardList,
@@ -118,7 +119,7 @@ export function getCategoryColor(category: string): string {
 }
 
 export function getFilterButtonClassName(isActive: boolean, extraClasses = ""): string {
-  let className = FILTER_BUTTON_BASE_CLASS;
+  let className = `${FILTER_BUTTON_BASE_CLASS} ${choiceContrast(isActive)}`;
 
   if (extraClasses.length > 0) {
     className = `${className} ${extraClasses}`;
@@ -196,14 +197,14 @@ export function getMessageRowClassName(isSelected: boolean, isRead: boolean): st
     "flex gap-3 px-4 py-3 cursor-pointer transition-colors border-b border-gray-100 dark:border-navy-600/50";
 
   if (isSelected) {
-    return `${baseClassName} bg-primary-50 dark:bg-primary-500/10 border-l-2 border-l-primary-500`;
+    return `${baseClassName} ${CONTRAST_ROW} bg-primary-50 dark:bg-primary-500/10 border-l-2 border-l-primary-500`;
   }
 
   if (!isRead) {
     return `${baseClassName} bg-white dark:bg-navy-800 border-l-2 border-l-accent-500 hover:bg-gray-50 dark:hover:bg-navy-700/50`;
   }
 
-  return `${baseClassName} border-l-2 border-l-transparent hover:bg-gray-50 dark:hover:bg-navy-700/30`;
+  return `${baseClassName} border-l-2 border-l-transparent forced-colors:border-l-0 hover:bg-gray-50 dark:hover:bg-navy-700/30`;
 }
 
 export function getMessageIconClassName(

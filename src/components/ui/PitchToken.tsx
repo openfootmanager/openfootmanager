@@ -43,6 +43,7 @@ export interface PitchTokenProps {
   fitTone?: PitchFitTone;
   /** Connect the owning player control to the persistent summary. */
   descriptionId?: string;
+  selected?: boolean;
   /** The owning player control or one of its children has keyboard focus. */
   focused?: boolean;
   /** When present, renders a face/generated avatar; otherwise initials from name. */
@@ -174,6 +175,7 @@ export function PitchToken({
   conditionTone,
   fitTone = "empty",
   descriptionId,
+  selected,
   focused = false,
   avatar,
   jersey,
@@ -194,6 +196,7 @@ export function PitchToken({
   // Each channel says one thing — ring: fit, bar: condition — and the words
   // carry both, for hover and for screen readers (#330).
   const summary = pitchTokenSummary(t, condition, fitTone);
+  const selection = selected && <span className="sr-only">{t("tactics.selectedPlayer")} </span>;
 
   useEffect(() => {
     if (!hovered && !focused) setDismissed(false);
@@ -321,6 +324,7 @@ export function PitchToken({
             aria-hidden={descriptionId ? true : undefined}
             className="sr-only"
           >
+            {selection}
             {summary}
           </span>
         )}
@@ -341,6 +345,7 @@ export function PitchToken({
             className={`fixed z-50 w-max max-w-64 rounded-md border border-line bg-panel px-3 py-2 font-sans text-caption font-medium normal-case tracking-normal text-fg shadow-lg ${tooltipPosition ? "" : "invisible"}`}
             style={tooltipPosition ?? { left: 0, top: 0 }}
           >
+            {selection}
             {summary}
           </span>,
           document.body,
