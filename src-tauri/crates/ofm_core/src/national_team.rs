@@ -122,8 +122,8 @@ pub fn international_blackout_around(game: &Game, today: Day) -> std::collection
     {
         blackout.extend(finals_days(first, last));
     }
-    let rest = crate::calendar_booking::MIN_GAP_DAYS - 1;
-    let horizon = today.checked_add_days(-rest).unwrap_or(today);
+    let rest = crate::calendar_booking::CONFLICT_RADIUS_DAYS;
+    let horizon = crate::calendar_booking::first_conflicting_day(today);
     for fixture in game
         .national_teams
         .iter()

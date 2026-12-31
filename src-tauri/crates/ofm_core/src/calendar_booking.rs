@@ -10,6 +10,12 @@ use std::collections::BTreeMap;
 /// Minimum rest: Saturday then Tuesday is legal, Saturday then Monday is not.
 pub const MIN_GAP_DAYS: i64 = 3;
 
+pub(crate) const CONFLICT_RADIUS_DAYS: i64 = MIN_GAP_DAYS - 1;
+
+pub(crate) fn first_conflicting_day(date: Day) -> Day {
+    date.checked_add_days(-CONFLICT_RADIUS_DAYS).unwrap_or(date)
+}
+
 pub(crate) fn rest_horizon(start: Day) -> Day {
     start.checked_add_days(-MIN_GAP_DAYS).unwrap_or(start)
 }
@@ -67,9 +73,8 @@ fn nearby<'b, 'a>(
     days: &'b DayBookings<'a>,
     date: Day,
 ) -> impl Iterator<Item = (Day, &'b Booking<'a>)> + 'b {
-    let reach = MIN_GAP_DAYS - 1;
-    let from = date.checked_add_days(-reach).unwrap_or(date);
-    let to = date.checked_add_days(reach).unwrap_or(date);
+    let from = first_conflicting_day(date);
+    let to = date.checked_add_days(CONFLICT_RADIUS_DAYS).unwrap_or(date);
     days.range(from..=to)
         .flat_map(|(booked_on, bookings)| bookings.iter().map(move |b| (*booked_on, b)))
 }
@@ -125,6 +130,19 @@ impl<'a> Occupancy<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Given a Tuesday fixture, when checking for clashes, then Sunday is the first conflicting day.
+    #[test]
+    fn a_tuesday_fixture_can_clash_as_far_back_as_sunday() {
+        assert_eq!(first_conflicting_day(day(2033, 3, 8)), day(2033, 3, 6));
+    }
+
+    /// Given one day of history, when the full lookback is impossible, then the search starts today.
+    #[test]
+    fn the_clash_search_keeps_its_start_on_underflow() {
+        let start = Day::MIN.next_day().unwrap();
+        assert_eq!(first_conflicting_day(start), start);
+    }
 
     /// Given a day near the calendar minimum, when looking back for recent fixtures, then the horizon stays there.
     #[test]
