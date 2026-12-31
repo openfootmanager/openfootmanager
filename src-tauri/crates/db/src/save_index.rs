@@ -177,6 +177,13 @@ impl SaveIndex {
         true
     }
 
+    fn is_deleted_copy(&self, name: &str) -> bool {
+        matches!(
+            self.checked_files.get(name),
+            Some((_, Verdict::DeletedCopy))
+        )
+    }
+
     fn still_checked(&self, folder: &Path, name: &str) -> bool {
         let Some((stamp, verdict)) = self.checked_files.get(name) else {
             return false;
@@ -805,8 +812,8 @@ pub(crate) fn check_unread_files_again(
             changed = true;
             continue;
         }
-        // Known before it became unreadable, and the same file still.
-        if index.still_checked(saves_dir, &file_name) {
+        // The player deleted its career while it could not be read, and it has not been played since.
+        if index.is_deleted_copy(&file_name) && index.still_checked(saves_dir, &file_name) {
             changed = true;
             continue;
         }
