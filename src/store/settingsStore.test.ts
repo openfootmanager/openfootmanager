@@ -214,10 +214,22 @@ describe("overlapping saves", () => {
     vi.restoreAllMocks();
   });
 
-  function holdSaves() {
-    let disk = useSettingsStore.getState().settings;
+  function holdSaves(initial = useSettingsStore.getState().settings) {
+    let disk = initial;
+    let answerLoad: () => void;
     const saves: { succeed: () => void; fail: () => void }[] = [];
     vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === "get_settings") {
+        const settings = disk;
+        return new Promise((resolve) => {
+          answerLoad = () =>
+            resolve({
+              settings,
+              currency: SUPPORTED_CURRENCIES.find(({ code }) => code === settings.currency),
+              supported_currencies: SUPPORTED_CURRENCIES,
+            });
+        });
+      }
       if (command !== "save_settings") throw new Error(command);
       // Rust receives a copy of the whole file before the write finishes.
       const snapshot = { ...(args as { settings: AppSettings }).settings };
@@ -231,7 +243,7 @@ describe("overlapping saves", () => {
         });
       });
     });
-    return { saves, read: () => disk };
+    return { saves, read: () => disk, answerLoad: () => answerLoad() };
   }
 
   /**
@@ -300,6 +312,8 @@ describe("overlapping saves", () => {
     if (overlap) saves[1].succeed();
     saves[0].succeed();
     await first;
+    // If both resolved together, the second callback may be just behind this continuation.
+    await Promise.resolve();
     const settledEarly = settled.mock.calls.length;
     if (!overlap) saves[1].succeed();
     await second;
@@ -355,6 +369,50 @@ describe("overlapping saves", () => {
     expect(read()).toEqual({ ...DEFAULT_SETTINGS, currency: "GBP", list_view: "cards" });
     expect(useSettingsStore.getState().settings).toEqual(read());
     expect(useSettingsStore.getState().currency).toEqual(SUPPORTED_CURRENCIES[1]);
+  });
+
+  /**
+   * Given a save started before the load tells us the saved language
+   * When the load answers and then the save fails
+   * Then the pending choice gives way to the loaded language.
+   */
+  it("undoes a failed save to the value learned during the write", async () => {
+    const { saves, answerLoad } = holdSaves({ ...DEFAULT_SETTINGS, language: "de" });
+    const loading = useSettingsStore.getState().loadSettings();
+    const saving = useSettingsStore.getState().updateSettings({ language: "fr" });
+
+    answerLoad();
+    await loading;
+    expect(useSettingsStore.getState().settings.language).toBe("fr");
+    saves[0].fail();
+    await saving;
+
+    expect(useSettingsStore.getState().settings.language).toBe("de");
+  });
+
+  /**
+   * Given two choices made during a load
+   * When the first saves, its replacement fails and the older load answers last
+   * Then the first choice still stands.
+   */
+  it("keeps a choice saved during a load when its replacement fails", async () => {
+    const { saves, read, answerLoad } = holdSaves({ ...DEFAULT_SETTINGS, language: "de" });
+    const { loadSettings, updateSettings } = useSettingsStore.getState();
+    const loading = loadSettings();
+    const first = updateSettings({ language: "es" });
+    const second = updateSettings({ language: "fr" });
+
+    saves[0].succeed();
+    await first;
+    saves[1].fail();
+    await second;
+    const beforeLoad = useSettingsStore.getState().settings.language;
+    answerLoad();
+    await loading;
+
+    expect(read().language).toBe("es");
+    expect(beforeLoad).toBe("es");
+    expect(useSettingsStore.getState().settings.language).toBe("es");
   });
 });
 
