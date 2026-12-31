@@ -128,6 +128,25 @@ describe("MainMenu while a save loads", () => {
   });
 
   /**
+   * Given a save being loaded, with 12 of its 48 missed days played, whose list the player closed
+   * When the player opens the list again
+   * Then the save is there at once with the bar where it was, and the saves are not listed anew
+   */
+  it("shows the days played when the list is closed and opened again", async () => {
+    const backend = await loadTheSave();
+    backend.playDays({ days_played: 12, days: 48 });
+    fireEvent.click(screen.getByRole("button", { name: en.common.close }));
+    expect(screen.queryByRole("progressbar")).toBeNull();
+
+    fireEvent.click(screen.getByText(en.menu.loadGame));
+
+    expect(screen.getByRole("button", { name: /Old Save.*Loading/ })).toBeInTheDocument();
+    expect(screen.getByText("Day 12 of 48")).toBeInTheDocument();
+    const listings = vi.mocked(invoke).mock.calls.filter(([command]) => command === "get_saves");
+    expect(listings).toHaveLength(1);
+  });
+
+  /**
    * Given a save that missed no match, so the backend reports no day
    * When it is being loaded
    * Then there is no progress bar
