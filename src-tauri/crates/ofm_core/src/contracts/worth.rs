@@ -31,13 +31,8 @@ pub fn player_worth(ovr: u32, age: i32) -> u64 {
 
 /// What `player` is worth on `date`: from his rating now and his age that day.
 pub fn worth_on(player: &Player, date: Day) -> u64 {
-    worth_rated(player, player.ovr, date)
-}
-
-/// What `player` would be worth on `date` if he were rated `rating`.
-pub(super) fn worth_rated(player: &Player, rating: u8, date: Day) -> u64 {
     let age = domain::age::age_on_or_unknown(date.into(), &player.date_of_birth);
-    player_worth(u32::from(rating), age)
+    player_worth(u32::from(player.ovr), age)
 }
 
 /// The weekly wage a player of `worth` is paid: a two-hundredth of it, never less than the least
