@@ -1,3 +1,4 @@
+import { Activity } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -260,4 +261,60 @@ it("waits for Save and Exit before clearing the career", async () => {
   await act(async () => exit.resolve());
   expect(useGameStore.getState().hasActiveGame).toBe(false);
   expect(navigate).toHaveBeenCalledWith("/");
+});
+
+function criticalFinances() {
+  return { snapshot: { ...createBackendFinanceSnapshot(), runway_status: "critical" } };
+}
+
+const crisis = { name: /^Finances critical/ };
+
+/**
+ * Given an outstanding verdict, when the page closes and opens, then only the new request counts.
+ * Activity tears down effects but keeps state, so React cannot hide a late write by discarding it.
+ */
+it("ignores the finance reply from before the page closed", async () => {
+  const oldRequest = pending<ReturnType<typeof criticalFinances>>();
+  const newRequest = pending<ReturnType<typeof criticalFinances>>();
+  const ask = vi.fn().mockReturnValueOnce(oldRequest.promise).mockReturnValue(newRequest.promise);
+  answers.get_finance_snapshot = ask;
+  const dashboard = (mode: "visible" | "hidden") => (
+    <Activity mode={mode}>
+      <Dashboard />
+    </Activity>
+  );
+  const page = render(dashboard("visible"));
+  expect(ask).toHaveBeenCalledOnce();
+  page.rerender(dashboard("hidden"));
+  page.rerender(dashboard("visible"));
+  expect(ask).toHaveBeenCalledTimes(2);
+  await act(async () => oldRequest.resolve(criticalFinances()));
+  expect(screen.queryByRole("button", crisis)).toBeNull();
+  await act(async () => newRequest.resolve(criticalFinances()));
+  expect(screen.getByRole("button", crisis)).toBeVisible();
+});
+
+/** Given a club change, when the previous answer arrives last, then the new club keeps its warning. */
+it("keeps the new club's verdict when the old club answers last", async () => {
+  const oldRequest = pending<{ snapshot: ReturnType<typeof createBackendFinanceSnapshot> }>();
+  answers.get_finance_snapshot = () => oldRequest.promise;
+  await openDashboard();
+  expect(invoke).toHaveBeenCalledWith("get_finance_snapshot", { teamId: "team-1" });
+  answers.get_finance_snapshot = criticalFinances;
+  game = { ...game, manager: { ...game.manager, team_id: "team-2" } };
+  await refresh();
+  expect(screen.getByRole("button", crisis)).toBeVisible();
+  await act(async () => oldRequest.resolve({ snapshot: createBackendFinanceSnapshot() }));
+  expect(screen.getByRole("button", crisis)).toBeVisible();
+});
+
+/** Given a finance warning, when the same club's refresh fails, then the stale warning goes. */
+it("drops the previous verdict when a finance refresh fails", async () => {
+  answers.get_finance_snapshot = criticalFinances;
+  await openDashboard();
+  expect(screen.getByRole("button", crisis)).toBeVisible();
+  game = { ...game };
+  answers.get_finance_snapshot = () => Promise.reject(new Error("offline"));
+  await refresh();
+  expect(screen.queryByRole("button", crisis)).toBeNull();
 });
