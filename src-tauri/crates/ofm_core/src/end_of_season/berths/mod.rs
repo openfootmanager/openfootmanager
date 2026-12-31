@@ -15,6 +15,7 @@ mod test_support;
 use crate::promotion::{DivisionPlan, TableZones, apply_plan};
 use crate::world::ladder::division_order;
 use domain::league::League;
+use std::collections::HashSet;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Timing {
@@ -37,8 +38,23 @@ fn division_changes(competitions: &[League], timing: Timing) -> Vec<DivisionPlan
     plan
 }
 
-pub(super) fn move_clubs(competitions: &mut [League]) {
-    let plan = division_changes(competitions, Timing::Rollover);
+/// Moves the clubs of the `closing` leagues. A country with an exchange that touches a league that
+/// is not closing keeps every club where it is, for the day it closes as a whole.
+pub(super) fn move_clubs(competitions: &mut [League], closing: &HashSet<String>) {
+    let mut plan = division_changes(competitions, Timing::Rollover);
+    let waiting: HashSet<Option<&str>> = competitions
+        .iter()
+        .zip(&plan)
+        .filter(|(league, movement)| {
+            !closing.contains(&league.id) && movement.roster != league.participant_ids
+        })
+        .map(|(league, _)| league.country_id.as_deref())
+        .collect();
+    for (league, movement) in competitions.iter().zip(&mut plan) {
+        if waiting.contains(&league.country_id.as_deref()) {
+            movement.roster.clone_from(&league.participant_ids);
+        }
+    }
     apply_plan(competitions, plan);
 }
 

@@ -9,6 +9,7 @@ pub(super) fn renew_squads_and_budgets(
     season: u32,
     yearly_season: Option<u32>,
     renewed_envelope_clubs: &HashSet<String>,
+    finishing_clubs: &HashSet<String>,
 ) {
     crate::transfers::fold_settled_spend_into_unrenewed_limits(game, renewed_envelope_clubs);
     let today = game.clock.current_date.date_naive();
@@ -26,7 +27,7 @@ pub(super) fn renew_squads_and_budgets(
         Some(u32::try_from(game.cash_journal.len()).unwrap_or(u32::MAX));
     // After the yearly work, so the squad each club's budget is set from is the one it starts the
     // next season with.
-    crate::ai_wage_budget::restamp_ai_wage_budgets(game);
+    crate::ai_wage_budget::restamp_ai_wage_budgets(game, finishing_clubs);
     // The player's club answers to the same income, and is told.
     crate::wage_budget_income::trim_users_wage_budget(game);
 }
@@ -195,7 +196,13 @@ mod tests {
         for player in &mut game.players {
             player.market_value = 1;
         }
-        renew_squads_and_budgets(&mut game, 2026, Some(2026), &Default::default());
+        renew_squads_and_budgets(
+            &mut game,
+            2026,
+            Some(2026),
+            &Default::default(),
+            &Default::default(),
+        );
         game
     }
 

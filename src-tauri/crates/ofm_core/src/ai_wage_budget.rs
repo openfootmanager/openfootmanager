@@ -12,16 +12,16 @@
 //! and `wage_budget_income` trims it. The squad's worth is the ceiling; what the club earns trims
 //! it (`wage_budget_income::trimmed_budget`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::contracts::{player_worth, weekly_wage_for_worth};
 use crate::finances::weekly_commitment_at_wage;
 use crate::game::Game;
 use crate::generator::normalized_wage_budget;
 
-/// Set the weekly wage budget of every AI club whose season has finished from its squad's worth now
-/// and its staff's wages. A club with neither keeps the budget it has.
-pub(crate) fn restamp_ai_wage_budgets(game: &mut Game) {
+/// Set the weekly wage budget of every AI club among `clubs` whose season has finished from its
+/// squad's worth now and its staff's wages. A club with neither keeps the budget it has.
+pub(crate) fn restamp_ai_wage_budgets(game: &mut Game, clubs: &HashSet<String>) {
     let on = game.clock.current_date.date_naive();
     let mut worth_bills: HashMap<String, i64> = HashMap::new();
     for player in game.players.iter().filter(|player| !player.retired) {
@@ -50,7 +50,7 @@ pub(crate) fn restamp_ai_wage_budgets(game: &mut Game) {
     let income = crate::wage_budget_income::weekly_income_by_club(game);
     let due = crate::wage_budget_income::clubs_due_a_budget(game);
     for team in &mut game.teams {
-        if user_club.as_deref() == Some(team.id.as_str()) {
+        if user_club.as_deref() == Some(team.id.as_str()) || !clubs.contains(&team.id) {
             continue;
         }
         // A budget is a season's: a club whose own season is not over, or already has one, keeps it.
@@ -82,6 +82,23 @@ mod tests {
     use domain::player::{Player, PlayerAttributes, Position};
     use domain::staff::{Staff, StaffAttributes, StaffRole};
     use domain::team::Team;
+
+    fn restamp_ai_wage_budgets(game: &mut Game) {
+        let everyone = game.teams.iter().map(|team| team.id.clone()).collect();
+        super::restamp_ai_wage_budgets(game, &everyone);
+    }
+
+    /// Given an AI club due a budget that is not among the clubs whose season ends now
+    /// When the budgets are set
+    /// Then it keeps the one it has.
+    #[test]
+    fn a_club_whose_country_is_still_playing_waits_for_its_budget() {
+        let mut game = game_of(vec![player("p", "ai", 80)], vec![]);
+
+        super::restamp_ai_wage_budgets(&mut game, &HashSet::new());
+
+        assert_eq!(budget_of(&game, "ai"), 1);
+    }
 
     fn club(id: &str, reputation: u32, wage_budget: i64) -> Team {
         let mut team = Team::new(

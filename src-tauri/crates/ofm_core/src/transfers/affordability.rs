@@ -151,8 +151,29 @@ fn fold_spend<'a>(
 /// `remaining + spent_net = limit`. Gated by save format 11 so it cannot run twice.
 pub fn lift_transfer_budgets_by_settled_spend(game: &mut Game) -> bool {
     let spent_by_club = settled_transfer_spend_by_club(game);
+    lift_limits(game.teams.iter_mut(), &spent_by_club)
+}
+
+/// Adds what `clubs` have spent since the last rollover to their limits, which were set just now
+/// from the cash they have left. Without it the money already spent would be taken off twice.
+pub(crate) fn lift_limits_by_settled_spend(
+    game: &mut Game,
+    clubs: &std::collections::HashSet<String>,
+) {
+    let spent_by_club = settled_transfer_spend_by_club(game);
+    let renewed = game
+        .teams
+        .iter_mut()
+        .filter(|team| clubs.contains(&team.id));
+    lift_limits(renewed, &spent_by_club);
+}
+
+fn lift_limits<'a>(
+    teams: impl Iterator<Item = &'a mut Team>,
+    spent_by_club: &std::collections::HashMap<String, i64>,
+) -> bool {
     let mut changed = false;
-    for team in &mut game.teams {
+    for team in teams {
         let spent = spent_by_club.get(&team.id).copied().unwrap_or(0);
         if spent == 0 {
             continue;

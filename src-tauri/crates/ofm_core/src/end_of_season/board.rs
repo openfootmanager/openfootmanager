@@ -1,5 +1,6 @@
 use super::season_report::SeasonReport;
 use crate::game::Game;
+use std::collections::HashSet;
 
 // Other managers get their credit later, from the archived editions.
 pub(super) fn review_user_manager(game: &mut Game, report: &SeasonReport) {
@@ -54,9 +55,12 @@ pub(super) fn review_user_manager(game: &mut Game, report: &SeasonReport) {
 }
 
 // The board needs the final tables before promotion and relegation replace them.
-pub(super) fn close_forecasts_and_renew_budgets(game: &mut Game, season: u32) {
+pub(super) fn close_forecasts_and_renew_budgets(
+    game: &mut Game,
+    season: u32,
+    finishing_clubs: &HashSet<String>,
+) {
     crate::board_expectations::close_completed_editions(game);
     crate::board_state::prune_stints(game, season);
-    // A new season opens a new finance envelope on every stint still running.
-    crate::finances::open_new_season_envelopes(game);
+    crate::finances::open_new_season_envelopes(game, finishing_clubs);
 }

@@ -529,6 +529,11 @@ fn domestic_warnings(action: impl FnOnce()) -> Vec<String> {
     MESSAGES.take().unwrap()
 }
 
+fn move_all_clubs(leagues: &mut [League]) {
+    let closing = leagues.iter().map(|league| league.id.clone()).collect();
+    super::super::move_clubs(leagues, &closing);
+}
+
 /// Given halves that drifted apart in an old save, when two seasons finish,
 /// then each refusal names the leagues and neither roster is repaired.
 #[test]
@@ -543,7 +548,7 @@ fn drifted_halves_warn_at_every_rollover() {
         league.name = name.into();
     }
     for _ in 0..2 {
-        let warnings = domestic_warnings(|| super::super::move_clubs(&mut leagues));
+        let warnings = domestic_warnings(|| move_all_clubs(&mut leagues));
         assert_eq!(warnings.len(), 1);
         for league in &leagues {
             assert!(warnings[0].contains(&league.name));
@@ -575,7 +580,7 @@ fn a_preview_does_not_log_a_refusal() {
 #[test]
 fn a_blocked_return_names_the_leagues() {
     let mut leagues = feeders(["a", "b", "c"], ["d", "r", "f"]);
-    let warnings = domestic_warnings(|| super::super::move_clubs(&mut leagues));
+    let warnings = domestic_warnings(|| move_all_clubs(&mut leagues));
     assert_eq!(warnings.len(), 1);
     for detail in ["central", "north", "south", "return"] {
         assert!(warnings[0].contains(detail));

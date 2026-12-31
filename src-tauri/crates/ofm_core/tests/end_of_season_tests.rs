@@ -24,6 +24,8 @@ mod season_preview_division;
 mod season_snapshot;
 #[path = "end_of_season_tests/season_story.rs"]
 mod season_story;
+#[path = "end_of_season_tests/world_year.rs"]
+mod world_year;
 
 use chrono::{TimeZone, Utc};
 use domain::board::{EditionReview, MandateKind, ReviewVerdict, SeasonMandate, Stint};

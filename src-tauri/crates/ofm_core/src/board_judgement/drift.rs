@@ -8,6 +8,7 @@
 
 use crate::game::Game;
 use domain::board::PressureCause;
+use std::collections::HashSet;
 
 /// The share of the way back to the middle each board moves at a rollover: λ, chosen on the
 /// calibration seeds (epic #1526, PR 6). It does not yet keep AI board sackings within the agreed
@@ -19,11 +20,13 @@ const ROLLOVER_DRIFT: f64 = 0.3;
 /// The middle of the scale: a board neither pleased nor displeased.
 const NEUTRAL: f64 = 50.0;
 
-/// Moves every employed manager's board, the user's and each AI manager's, `ROLLOVER_DRIFT` of the
-/// way back toward the middle. Run once, at the season rollover, after the season's sackings.
-pub(crate) fn drift_toward_neutral(game: &mut Game) {
+/// Moves the board of every manager employed at one of `clubs`, the user's and each AI manager's,
+/// `ROLLOVER_DRIFT` of the way back toward the middle. Run once a season for each club, when its
+/// season ends and after that day's sackings.
+pub(crate) fn drift_toward_neutral(game: &mut Game, clubs: &HashSet<String>) {
     let mut moves = Vec::new();
-    if let Some(club_id) = game.manager.team_id.clone() {
+    let finishes = |club_id: &String| clubs.contains(club_id);
+    if let Some(club_id) = game.manager.team_id.clone().filter(finishes) {
         let before = game.manager.satisfaction;
         game.manager.satisfaction = drifted(before);
         moves.push((
@@ -35,7 +38,7 @@ pub(crate) fn drift_toward_neutral(game: &mut Game) {
     }
     let user_id = game.manager.id.clone();
     for manager in game.managers.iter_mut() {
-        let Some(club_id) = manager.team_id.clone() else {
+        let Some(club_id) = manager.team_id.clone().filter(finishes) else {
             continue;
         };
         let before = manager.satisfaction;
@@ -96,6 +99,25 @@ mod tests {
             .satisfaction
     }
 
+    fn both_clubs() -> HashSet<String> {
+        ["user", "b"].map(str::to_string).into()
+    }
+
+    /// Given an AI manager whose club's league is still being played, and one whose season ended
+    /// When the boards of the clubs that have finished drift
+    /// Then only the second's moves: the first has its turn when its own season ends.
+    #[test]
+    fn a_board_whose_league_is_still_going_on_does_not_drift_yet() {
+        let mut game = game_with_user_at_user(vec![club_in_442("user"), club_in_442("b")], vec![]);
+        game.managers.push(ai_manager("playing", Some("held"), 90));
+        game.managers.push(ai_manager("finished", Some("b"), 90));
+
+        drift_toward_neutral(&mut game, &both_clubs());
+
+        assert_eq!(satisfaction_of(&game, "playing"), 90);
+        assert_eq!(satisfaction_of(&game, "finished"), expected(90.0));
+    }
+
     fn expected(satisfaction: f64) -> u8 {
         (NEUTRAL + ((1.0 - ROLLOVER_DRIFT) * (satisfaction - NEUTRAL)).round()) as u8
     }
@@ -109,7 +131,7 @@ mod tests {
         game.manager.satisfaction = 20;
         game.managers.push(ai_manager("ai", Some("b"), 90));
 
-        drift_toward_neutral(&mut game);
+        drift_toward_neutral(&mut game, &both_clubs());
 
         let ai = satisfaction_of(&game, "ai");
         assert_eq!(
@@ -133,7 +155,7 @@ mod tests {
         let user_stint = crate::board_state::open_stint(&mut game, &user_id, "user", "2026-07-01");
         let ai_stint = crate::board_state::open_stint(&mut game, "ai", "b", "2026-07-01");
 
-        drift_toward_neutral(&mut game);
+        drift_toward_neutral(&mut game, &both_clubs());
 
         let drift_of = |id: u64| {
             game.board
@@ -158,7 +180,7 @@ mod tests {
         game.manager.satisfaction = 45;
         game.managers.push(ai_manager("ai", Some("b"), 55));
 
-        drift_toward_neutral(&mut game);
+        drift_toward_neutral(&mut game, &both_clubs());
 
         assert_eq!(
             (game.manager.satisfaction, satisfaction_of(&game, "ai")),
@@ -174,7 +196,7 @@ mod tests {
         let mut game = game_with_user_at_user(vec![club_in_442("user")], vec![]);
         game.managers.push(ai_manager("free", None, 10));
 
-        drift_toward_neutral(&mut game);
+        drift_toward_neutral(&mut game, &both_clubs());
 
         assert_eq!(satisfaction_of(&game, "free"), 10);
     }

@@ -55,7 +55,10 @@ pub(crate) fn champion_of_latest_edition_before<'a>(
         .map(|edition| edition.champion_id.as_str())
 }
 
-pub fn archive_finished_editions(archive: &mut Vec<CompletedEdition>, competitions: &[League]) {
+pub fn archive_finished_editions<'a>(
+    archive: &mut Vec<CompletedEdition>,
+    competitions: impl IntoIterator<Item = &'a League>,
+) {
     for competition in competitions {
         if let Err(failure) = archive_completed_edition(archive, competition) {
             log::debug!(

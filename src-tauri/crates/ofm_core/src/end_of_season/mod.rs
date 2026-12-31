@@ -14,6 +14,7 @@ mod staff_market;
 mod world_year;
 use crate::game::Game;
 pub(crate) use career_history::OpenSeason;
+pub(crate) use closing::close_finished_countries;
 pub(crate) use club_league::club_league_tables;
 pub use club_league::{club_league_table, club_league_table_in, followed_club, user_division};
 use domain::league::{CompetitionFormat, FixtureStatus, League};
@@ -91,12 +92,13 @@ pub fn is_league_complete(league: &League) -> bool {
             .all(|fixture| fixture.status == FixtureStatus::Completed)
 }
 
-/// Whether the rollover regenerates this competition. League tables that are mid-season (started
-/// but not finished) return false so their fixtures are not wiped during a hemisphere-foreign
-/// rollover. A cup is regenerated once its edition is finished, or when it has no fixtures yet
-/// (freshly-seeded cups must receive new participants each season). A cup with a tie still to
-/// play, a final the calendar postponed past the league's last round, say, is kept: the sweep
-/// plays or moves it, and it is never dropped unplayed.
+/// Whether this competition's edition has ended, so that it can be renewed. A league table that is
+/// mid-season returns false: its fixtures must not be wiped by the rollover of another country. A
+/// league that has ended still waits while its country is playing (`closing`). A cup is regenerated
+/// once its edition is finished, or when it has no fixtures yet (freshly-seeded cups must receive
+/// new participants each season). A cup with a tie still to play, a final the calendar postponed
+/// past the league's last round, say, is kept: the sweep plays or moves it, and it is never
+/// dropped unplayed.
 pub fn is_regenerated_at_rollover(competition: &League) -> bool {
     match competition.rules.format {
         CompetitionFormat::LeagueTable => is_league_season_ended(competition),
@@ -441,6 +443,7 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     let season = report.summary.season;
     let shows_a_league = report.shows_a_league;
     let closing = closing::closing_at_rollover(game);
+    let finishing_clubs = closing::clubs_that_finish_at_rollover(game, &closing);
 
     league_awards::record_finished_leagues(game, &closing);
     let prizes = club_records::record_results_and_pay_prizes(
@@ -452,7 +455,13 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
 
     career_history::record_season_career_entries(game, season);
     let yearly_season = world_year::season_due_at_rollover(game, season);
-    squads::renew_squads_and_budgets(game, season, yearly_season, &prizes.renewed_envelope_clubs);
+    squads::renew_squads_and_budgets(
+        game,
+        season,
+        yearly_season,
+        &prizes.renewed_envelope_clubs,
+        &finishing_clubs,
+    );
     player_statistics::reset_for_new_season(game, &closing);
     if let Some(yearly_season) = yearly_season {
         staff_market::renew_candidates(game, yearly_season);
@@ -460,7 +469,7 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
 
     board::review_user_manager(game, &report);
     season_report::publish_awards(game, shows_a_league, awards_article, &closing);
-    board::close_forecasts_and_renew_budgets(game, season);
+    board::close_forecasts_and_renew_budgets(game, season, &finishing_clubs);
 
     let next_season = competitions::renew(game, season, &report.last_fixture_date);
     // After the competitions move on, so the warning is keyed to the season a load reads (#1555).
@@ -494,10 +503,13 @@ pub fn advance_to_next_season(game: &mut Game) -> Result<EndOfSeasonSummary, Str
         return Err("be.error.seasonNotComplete".to_string());
     }
 
+    // Read before the tables are replaced.
+    let finishing_clubs =
+        closing::clubs_that_finish_at_rollover(game, &closing::closing_at_rollover(game));
     let summary = process_end_of_season(game);
     crate::firing::check_manager_firing(game);
     // After the season's sackings, so a board is judged on the season it saw (#1514).
-    crate::board_judgement::drift_toward_neutral(game);
+    crate::board_judgement::drift_toward_neutral(game, &finishing_clubs);
     crate::inbox_archive::archive_old_mail(game);
     Ok(summary)
 }

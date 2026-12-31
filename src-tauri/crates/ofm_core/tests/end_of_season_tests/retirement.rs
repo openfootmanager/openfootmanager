@@ -6,12 +6,14 @@ use super::*;
 use domain::player::{PlayerMovementEntry, PlayerMovementKind, SquadRole};
 use ofm_core::squad_floor::squad_shortfall;
 
+fn brazil(game: &Game) -> &League {
+    game.competitions.iter().find(|l| l.id == "bra-1").unwrap()
+}
+
+/// Plays on from the day of Brazil's last match until the league has ended, and closed that day.
 fn final_day(game: &mut Game) {
-    let last = game
-        .competitions
-        .iter()
-        .find(|l| l.id == "bra-1")
-        .unwrap()
+    let season = brazil(game).season;
+    let last = brazil(game)
         .fixtures
         .iter()
         .find(|f| f.counts_for_league_standings() && f.status == FixtureStatus::Scheduled)
@@ -26,8 +28,7 @@ fn final_day(game: &mut Game) {
     // this match was on and postpones it, so play on until the league has ended.
     for _ in 0..60 {
         ofm_core::turn::process_day(game);
-        let league = game.competitions.iter().find(|l| l.id == "bra-1").unwrap();
-        if ofm_core::end_of_season::is_regenerated_at_rollover(league) {
+        if brazil(game).season > season {
             return;
         }
     }
@@ -46,8 +47,8 @@ fn youngster(club: &str) -> Player {
     youth
 }
 
-/// Given a veteran with one match left in Brazil, when England rolls over twice,
-/// then he keeps his deal through the final match and wins the award on retirement.
+/// Given a veteran with one match left in Brazil, when England rolls over and Brazil's season then
+/// ends, then he keeps his deal through the final match and wins the award on retirement.
 #[test]
 fn a_veteran_finishes_his_own_league_before_retiring() {
     let mut game = spring();
@@ -69,15 +70,14 @@ fn a_veteran_finishes_his_own_league_before_retiring() {
         .goals += 2;
     final_day(&mut game);
 
-    assert_eq!(player(&game, "star").team_id.as_deref(), Some("bra-a"));
-    advance_in_may(&mut game, 2027);
     assert_retired(&game, "star");
     let record = game
         .retired_players
         .iter()
         .find(|p| p.id == "star")
         .unwrap();
-    assert_eq!(record.retired_on, "2027-05-20");
+    let final_day = game.clock.current_date - chrono::Duration::days(1);
+    assert_eq!(record.retired_on, final_day.format("%Y-%m-%d").to_string());
     assert_eq!(record.career.iter().map(|row| row.goals).sum::<u32>(), 32);
     assert!(game.managers.iter().any(|m| m.id == "mgr_retired_star"));
     assert_eq!(top_scorer(recorded(&game, "bra-1", 2026)), ("star", 32.0));
