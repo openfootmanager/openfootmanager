@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use log::info;
@@ -20,8 +20,22 @@ pub fn get_archived_messages_internal(
     before: Option<ArchiveCursor>,
     limit: usize,
 ) -> Result<ArchivedMessagesPage, String> {
+    read_archived_messages_internal(state, before, limit, |page, _| page)
+}
+
+/// Read the page and its translations from the same career. The screen already has
+/// the translations, so only a reader that needs its own copy has to clone them.
+pub(crate) fn read_archived_messages_internal<R>(
+    state: &StateManager,
+    before: Option<ArchiveCursor>,
+    limit: usize,
+    read: impl FnOnce(ArchivedMessagesPage, &HashMap<String, serde_json::Value>) -> R,
+) -> Result<R, String> {
     state
-        .get_game(|game| ofm_core::inbox_archive::page(game, before.as_ref(), limit))
+        .get_game(|game| {
+            let page = ofm_core::inbox_archive::page(game, before.as_ref(), limit);
+            read(page, &game.extra_translations)
+        })
         .ok_or("be.error.noActiveGameSession".to_string())
 }
 
