@@ -194,6 +194,12 @@ describe.each(MODES)("tinted controls in %s", (mode) => {
     expect(contrast(rendered(mode, `--color-${role}`), surface)).toBeGreaterThanOrEqual(4.5);
   });
 
+  /** Given a scout report, when its badge has a rating, then the number reads on the inset. */
+  it.each(["tone-good", "tone-top"])("keeps the %s scout assessment readable", (tone) => {
+    const base = rendered(mode, isDark ? "--color-navy-600" : "--color-page");
+    expect(contrast(rendered(mode, `--color-${tone}`), base)).toBeGreaterThanOrEqual(4.5);
+  });
+
   /** Given the read state, when Home mutes the sender initial, then it remains readable. */
   it("keeps a read sender initial readable", () => {
     const base = rendered(mode, isDark ? "--color-navy-600" : "--color-page");
@@ -236,6 +242,10 @@ describe.each(MODES)("tinted controls in %s", (mode) => {
       isDark ? "navy-600" : "sunken",
       false,
     ],
+    ["a transfer action", "transfers/TransfersPlayerRow", 1, "panel", false],
+    ["a hovered transfer action", "transfers/TransfersPlayerRow", 1, row, true],
+    ["a loan buy option", "transfers/TransfersPlayerOffers", 1, "panel", false],
+    ["a hovered loan buy option", "transfers/TransfersPlayerOffers", 1, row, true],
     ["selected match tactics", "match/MatchSidebar", 2, "panel", false],
     ["the current set piece taker", "match/SetPieceSelector", 1, "panel", false],
     ["the scout action on a card", "scouting/ScoutingPlayerCards", 1, "card-band", false],

@@ -8,6 +8,8 @@ import { calcAge, formatVal, formatWeeklyWage, getTeamName } from "../../lib/hel
 import { type VisibleFigures, visibleRatingText, visibleWageText } from "../../lib/playerKnowledge";
 import { CountryFlag, PlayerAvatar } from "../ui";
 import type { DealKind } from "./PlayerDealWorkspace";
+import { useRatingTiers } from "../../hooks/useRatingTiers";
+import { ratingTierClass } from "../../lib/ratingTier";
 import { naturalPositionOf } from "../../lib/positions";
 import PlayerPositionBadge from "../PlayerPositionBadge";
 
@@ -176,11 +178,14 @@ export function DealWorkspaceFacts({
   offeredWage?: number | null;
 }) {
   const { t } = useTranslation();
+  const tierOf = useRatingTiers();
+  const ratingColour =
+    figures.ovr === null ? "text-fg-subtle" : ratingTierClass(tierOf(figures.ovr), "text");
   return (
     <aside className="min-h-0 space-y-4 lg:overflow-y-auto">
       <div className="rounded-lg border border-gray-200 dark:border-navy-600 bg-white p-4  dark:bg-navy-800 ">
         <p className={factLabelClass()}>{t("common.ovr")}</p>
-        <p className="mt-1 font-heading text-3xl font-bold tabular-nums text-primary-700 dark:text-primary-400">
+        <p className={`mt-1 font-heading text-3xl font-bold tabular-nums ${ratingColour}`}>
           {visibleRatingText(figures.ovr)}
         </p>
         <div className="mt-4 grid grid-cols-2 gap-3">

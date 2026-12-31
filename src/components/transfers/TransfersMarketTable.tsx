@@ -172,7 +172,7 @@ export function TransfersMarketTable({ state }: TransfersMarketTableProps) {
                           : "none"
                     }
                     tabIndex={0}
-                    className={`py-3 px-4 font-heading font-bold uppercase tracking-wider cursor-pointer select-none hover:text-primary-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 transition-colors ${ovrSortDir !== "none" ? "text-primary-700 dark:text-primary-400" : "text-gray-500 dark:text-gray-400"}`}
+                    className={`py-3 px-4 font-heading font-bold uppercase tracking-wider cursor-pointer select-none hover:text-selected focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 transition-colors ${ovrSortDir !== "none" ? "text-selected" : "text-fg-muted"}`}
                     onClick={cycleOvrSort}
                     onKeyDown={(event) => {
                       if (event.key === "Enter" || event.key === " ") {
