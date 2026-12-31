@@ -9,8 +9,9 @@ use domain::stats::StatsState;
 use std::collections::{HashMap, HashSet};
 
 /// A backstop against fixtures that never settle: the repair normally ends because a pass changed
-/// nothing. Sixty-four rounds is past any real bracket (a 64-team cup is six).
-const MAX_REPAIR_PASSES: usize = 64;
+/// nothing, and a day because no match is left on it. Sixty-four rounds is past any real bracket (a
+/// 64-team cup is six).
+pub(crate) const MAX_REPAIR_PASSES: usize = 64;
 
 /// The last day that counts as "already passed", or none when no earlier day exists.
 fn yesterday(today: NaiveDate) -> Option<NaiveDate> {
@@ -129,9 +130,9 @@ pub struct RepairedFixtures {
 ///
 /// `InProgress` is left alone: a save taken mid-match may have a resumable session.
 ///
-/// Club matches go first, then national ones. Neither can create or move a match of the other, and
-/// this way the players who travelled are tired as the career goes on and not in their clubs' old
-/// matches.
+/// Club matches go first, with every round a cup draws for a day that has passed, and then national
+/// ones. Neither can create or move a match of the other, and this way the players who travelled are
+/// tired as the career goes on and not in their clubs' old matches.
 pub fn repair_stranded_fixtures(game: &mut Game) -> RepairedFixtures {
     repair_stranded_fixtures_with_progress(game, &mut |_| {})
 }
@@ -159,8 +160,8 @@ pub fn repair_stranded_fixtures_with_progress(
         crate::turn::missed_days::play_stranded(
             game,
             &mut |captured: StatsState| repaired.stats.append(captured),
-            // A later pass plays only what a cup drew for a day already walked: its own count of
-            // days would send the bar back to the start.
+            // The first pass plays every club match. Should it leave one behind, the count of days of
+            // the pass that finds it would send the bar back to the start.
             &mut |progress: Progress| {
                 if pass == 0 {
                     on_progress(progress);
@@ -667,7 +668,7 @@ mod tests {
     }
 
     /// Given a save with a league match missed on 1 December and a cup's semi-finals on the 4th, whose
-    ///       final is drawn for that same 4th, a day already walked
+    ///       final is drawn for that same 4th
     /// When it is repaired on the 10th
     /// Then all four matches are played, and the progress goes from the first of the nine days to the
     ///      last without going back for the final
@@ -690,6 +691,66 @@ mod tests {
             days: 9,
         });
         assert_eq!(progress, steps);
+    }
+
+    /// Given a save with a cup's semi-finals missed on 4 December, whose final is drawn for that same
+    ///       day, and a copy of it whose four clubs' players also have internationals missed on the 8th
+    /// When both are repaired
+    /// Then the final is the same match in both, to the last event: its players had not travelled yet
+    #[test]
+    fn a_final_is_played_before_the_internationals_that_follow_it() {
+        let clubs = ["home", "away", "club3", "club4"];
+        let final_of = |with_internationals: bool| {
+            let mut game = game_between("2030-12-10", &clubs);
+            let mut cup = cup_between(&clubs.map(String::from), "2030-12-04");
+            cup.rules.knockout_round_gap_days = 0;
+            game.competitions = vec![cup];
+            if with_internationals {
+                add_a_nation_for_each_club(&mut game, &clubs);
+                for (host, id, visitor) in [(0, "first", 1), (2, "second", 3)] {
+                    let (home, away) = (
+                        format!("nt-{}", clubs[host]),
+                        format!("nt-{}", clubs[visitor]),
+                    );
+                    game.national_teams[host].fixtures =
+                        vec![international_fixture(id, "2030-12-08", &home, &away)];
+                }
+            }
+
+            super::repair_stranded_fixtures(&mut game);
+
+            assert!(
+                game.national_teams
+                    .iter()
+                    .flat_map(|nation| &nation.fixtures)
+                    .all(|fixture| fixture.status == FixtureStatus::Completed)
+            );
+            let cup = &game.competitions[0];
+            assert_eq!(cup.fixtures.len(), 3);
+            assert!(cup.fixtures[2].result.is_some());
+            serde_json::to_value(&cup.fixtures[2]).unwrap()
+        };
+
+        assert!(final_of(true) == final_of(false), "the final changed");
+    }
+
+    /// A national side for each of `clubs`, which has called up the club's whole squad.
+    fn add_a_nation_for_each_club(game: &mut Game, clubs: &[&str]) {
+        for club in clubs {
+            let mut nation = NationalTeam::new(
+                format!("nt-{club}"),
+                (*club).to_string(),
+                (*club).to_string(),
+                None,
+            );
+            nation.squad_player_ids = game
+                .players
+                .iter()
+                .filter(|player| player.team_id.as_deref() == Some(*club))
+                .map(|player| player.id.clone())
+                .collect();
+            game.national_teams.push(nation);
+        }
     }
 
     // -----------------------------------------------------------------------

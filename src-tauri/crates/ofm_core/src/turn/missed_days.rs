@@ -24,7 +24,7 @@ use ts_rs::TS;
 
 use super::calendar_sweep;
 use super::matchday_lookups::SquadsAtKickOff;
-use crate::catchup::is_national_team_competition;
+use crate::catchup::{MAX_REPAIR_PASSES, is_national_team_competition};
 use crate::game::Game;
 use crate::matchday::is_stranded;
 use crate::training::{self, TrainingScope};
@@ -132,10 +132,16 @@ where
     let mut next = Some(first);
     while let Some(date) = next {
         set_aside.turn_the_clock_to(game, date);
-        let squads = SquadsAtKickOff::AsTheyStand;
-        super::play_club_matches_due(game, &date.to_iso(), squads, on_capture);
-        as_they_came.put_back(game);
-        game.news.clear();
+        // A cup may draw its next round for the very day its last one is played on.
+        for _ in 0..MAX_REPAIR_PASSES {
+            let squads = SquadsAtKickOff::AsTheyStand;
+            super::play_club_matches_due(game, &date.to_iso(), squads, on_capture);
+            as_they_came.put_back(game);
+            game.news.clear();
+            if next_stranded_day(game, date.previous_day(), today) != Some(date) {
+                break;
+            }
+        }
         days_played = days_in(&(first..date)) + 1;
         on_progress(Progress {
             days_played,
@@ -881,13 +887,8 @@ mod tests {
         }
     }
 
-    /// Given a cup of the same four clubs whose semi-finals are missed, and whose final is then
-    ///       drawn for the day of a league round
-    /// When the missed days are played
-    /// Then the final is played that day, and no club plays twice on one day
-    #[test]
-    fn a_cup_draw_never_gives_a_club_two_matches_in_a_day() {
-        let mut game = world();
+    /// A cup of the four clubs under way, whose final is drawn for `gap_days` after its semi-finals.
+    fn cup_with_semi_finals_on_5_august(gap_days: u32) -> League {
         let mut cup = crate::schedule::generate_knockout_cup(
             "Cup",
             2026,
@@ -896,10 +897,21 @@ mod tests {
             CompetitionType::Cup,
             CompetitionScope::Domestic,
         );
-        cup.rules.knockout_round_gap_days = 3;
+        cup.rules.knockout_round_gap_days = gap_days;
         for semi_final in &mut cup.fixtures {
             semi_final.date = "2026-08-05".to_string();
         }
+        cup
+    }
+
+    /// Given a cup of the same four clubs whose semi-finals are missed, and whose final is then
+    ///       drawn for the day of a league round
+    /// When the missed days are played
+    /// Then the final is played that day, and no club plays twice on one day
+    #[test]
+    fn a_cup_draw_never_gives_a_club_two_matches_in_a_day() {
+        let mut game = world();
+        let cup = cup_with_semi_finals_on_5_august(3);
         let cup_id = cup.id.clone();
         game.competitions.push(cup);
 
@@ -1140,18 +1152,7 @@ mod tests {
     #[test]
     fn a_round_drawn_for_a_passed_day_is_played_too() {
         let mut game = world();
-        let mut cup = crate::schedule::generate_knockout_cup(
-            "Cup",
-            2026,
-            &UNDER_WAY.map(String::from),
-            noon("2026-08-05"),
-            CompetitionType::Cup,
-            CompetitionScope::Domestic,
-        );
-        cup.rules.knockout_round_gap_days = 7;
-        for semi_final in &mut cup.fixtures {
-            semi_final.date = "2026-08-05".to_string();
-        }
+        let mut cup = cup_with_semi_finals_on_5_august(7);
         cup.fixtures[0].date = "2026-8-5".to_string();
         let cup_id = cup.id.clone();
         game.competitions.push(cup);
@@ -1172,6 +1173,25 @@ mod tests {
                 ("2026-08-12", true)
             ]
         );
+    }
+
+    /// Given a save with a cup's semi-finals stranded on 5 August, whose final is drawn for that same
+    ///       day, between the league rounds of the 1st and the 8th
+    /// When the stranded matches are played
+    /// Then the final is played before the round of the 8th, and the progress was told of the 5th once
+    #[test]
+    fn a_final_drawn_for_the_day_of_its_semi_finals_is_played_that_day() {
+        let mut game = world();
+        game.competitions.push(cup_with_semi_finals_on_5_august(0));
+
+        let (rows, progress) = play_stranded_matches(&mut game);
+
+        let dates: Vec<&str> = rows.team_matches().map(|row| row.date).collect();
+        assert!(dates.is_sorted(), "{dates:?}");
+        let on_the_5th = dates.iter().filter(|date| **date == "2026-08-05").count();
+        assert_eq!(on_the_5th, 3 * 2, "two rows for each of three matches");
+        let days_played: Vec<usize> = progress.iter().map(|step| step.days_played).collect();
+        assert_eq!(days_played, [1, 5, 8, 15, 22, 29, 31]);
     }
 
     /// Given a save with a match stranded on each of five Saturdays
