@@ -32,18 +32,23 @@ fn preview(game: &Game) -> TransferBidFinancialProjection {
     project_transfer_bid_financial_impact(game, "target", FEE).expect("a preview")
 }
 
-/// Given a stranger who would ask 13,500, at a club with a wage budget of 200,000
+/// Given a stranger who would ask 13,500, at a club that pays 12,000 a week on a budget of 200,000
 /// When a bid for him is previewed
-/// Then his ask is 10,500 to 15,500, and the bill after the bid and its share of the budget are the
-///      ranges those two make: subtracting the bill before gives the same range and never the 13,500
+/// Then his ask is 10,500 to 15,500, the bill after the bid is 22,500 to 27,500 and its share of the
+///      budget 11% to 14%: each end counts the wages the club already pays, and none gives the 13,500
 #[test]
 fn a_strangers_bid_preview_gives_only_ranges_of_his_ask() {
     let mut game = stranger_rated(65);
     game.teams[0].wage_budget = 200_000;
+    game.players
+        .iter_mut()
+        .find(|player| player.team_id.as_deref() == Some("team-1"))
+        .expect("the club has a squad")
+        .stage_wage(12_000);
 
     let shown = preview(&game);
 
-    let before = shown.current_weekly_wage_spend;
+    assert_eq!(shown.current_weekly_wage_spend, 12_000);
     assert_eq!(
         (
             shown.incoming_player_weekly_wage,
@@ -53,19 +58,18 @@ fn a_strangers_bid_preview_gives_only_ranges_of_his_ask() {
     );
     assert_eq!(
         (
-            shown.projected_weekly_wage_spend - before,
-            shown.projected_weekly_wage_spend_to.map(|to| to - before)
+            shown.projected_weekly_wage_spend,
+            shown.projected_weekly_wage_spend_to
         ),
-        (10_500, Some(15_500))
+        (22_500, Some(27_500))
     );
-    assert_eq!(shown.annual_wage_bill_after - before, 10_500);
-    let share = |wage: i64| (((before + wage) as f64 / 200_000.0) * 100.0).round() as i64;
+    assert_eq!(shown.annual_wage_bill_after, 22_500);
     assert_eq!(
         (
             shown.projected_wage_budget_usage_pct,
             shown.projected_wage_budget_usage_pct_to
         ),
-        (share(10_500), Some(share(15_500)))
+        (11, Some(14))
     );
 }
 
