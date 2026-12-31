@@ -220,8 +220,8 @@ mod tests {
 
     /// Given a club whose saved side has a keeper no manager would pick
     /// When the player begins a career there after five of its matches
-    /// Then he played in none: a computer manager names his own side, and only the player's club
-    ///      fields the saved one
+    /// Then the first keeper started all five: a computer manager names his own side, and only the
+    ///      player's club fields the saved one. The other may still come on late
     #[test]
     fn the_chosen_clubs_own_manager_picks_the_side_for_its_missed_matches() {
         let mut game = world(three_leagues());
@@ -234,13 +234,15 @@ mod tests {
 
         let (rows, _) = begin_at(&mut game, "a");
 
-        let played: Vec<_> = rows
-            .player_matches()
-            .filter(|row| row.team_id == "a" && row.minutes_played > 0)
-            .map(|row| row.player_id)
-            .collect();
-        assert!(played.contains(&"a-xi0"), "the first keeper played");
-        assert!(!played.contains(&"last-choice"));
+        let minutes = |keeper: &str| -> Vec<u8> {
+            rows.player_matches()
+                .filter(|row| row.player_id == keeper)
+                .map(|row| row.minutes_played)
+                .collect()
+        };
+        let (first, last) = (minutes("a-xi0"), minutes("last-choice"));
+        assert_eq!(first.iter().filter(|played| **played >= 45).count(), 5);
+        assert!(last.iter().all(|played| *played < 45), "{last:?}");
     }
 
     /// Given the forecasts and mandates a world build issues, before a match is played
