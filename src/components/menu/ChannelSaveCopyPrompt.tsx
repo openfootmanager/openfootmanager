@@ -216,7 +216,7 @@ export function ChannelSaveCopyDialog({
           id={titleId}
           ref={headingRef}
           tabIndex={-1}
-          className="font-heading text-title font-bold uppercase tracking-label text-fg focus:outline-none"
+          className="font-heading text-title font-bold uppercase tracking-label text-fg focus:outline-hidden"
         >
           {title}
         </h2>
@@ -228,7 +228,7 @@ export function ChannelSaveCopyDialog({
         aria-labelledby={titleId}
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling area must be reachable to be scrolled by keyboard.
         tabIndex={0}
-        className="mt-3 min-h-0 flex-1 space-y-4 overflow-y-auto rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
+        className="mt-3 min-h-0 flex-1 space-y-4 overflow-y-auto rounded-lg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
       >
         {copying && (
           <p role="status" className="text-body text-fg-muted">
