@@ -116,13 +116,24 @@ pub fn game_preview_team<R: tauri::Runtime>(
     ctx: Arc<McpContext<R>>,
     team_id: String,
 ) -> Result<TeamPreview, String> {
-    ctx.state_manager
-        .get_game(|game| check_club_choice(game, &team_id))
+    preview_team_after_copying(ctx, team_id, || {})
+}
+
+/// `once_copied` runs where the game is no longer locked and the preview not yet worked out, so a
+/// test can change the career at that moment.
+fn preview_team_after_copying<R: tauri::Runtime>(
+    ctx: Arc<McpContext<R>>,
+    team_id: String,
+    once_copied: impl FnOnce(),
+) -> Result<TeamPreview, String> {
+    // Checked and copied under one lock: the user may choose a club, or load another world, between
+    // two.
+    let copy = ctx
+        .state_manager
+        .get_game(|game| check_club_choice(game, &team_id).map(|()| game.clone()))
         .ok_or_else(|| "be.error.noActiveGameSession".to_string())??;
-    let preview = crate::commands::board_preview::get_career_start_board_preview_internal(
-        &ctx.state_manager,
-        &team_id,
-    )?;
+    once_copied();
+    let preview = ofm_core::board_preview::career_start_board_preview(copy, &team_id);
     Ok(TeamPreview {
         team_id,
         board_preview: preview.map(super::season::board_preview_result),
@@ -688,6 +699,32 @@ mod tests {
                 asked.expected_wins
             )
         );
+    }
+
+    /// Given an agent's club preview that passed its check
+    /// When the manager is hired by a club before the preview is worked out
+    /// Then the answer is still what that club's board would have asked at the check, never "no
+    ///      target"
+    #[test]
+    fn a_club_preview_is_worked_out_from_the_game_it_was_checked_on() {
+        use crate::commands::board_preview::tests::world_before_a_career;
+        let app = McpTestApp::with_game(world_before_a_career());
+        let club = app.game().teams[0].id.clone();
+        let undisturbed = game_preview_team(Arc::clone(&app.ctx), club.clone());
+
+        let preview = preview_team_after_copying(Arc::clone(&app.ctx), club.clone(), || {
+            app.ctx
+                .state_manager
+                .update_game_for(ofm_core::state::Career::Active, |game| {
+                    game.manager.hire(club.clone());
+                })
+                .expect("an active game");
+        });
+
+        assert!(preview
+            .as_ref()
+            .is_ok_and(|team| team.board_preview.is_some()));
+        assert_eq!(preview, undisturbed);
     }
 
     fn preview_refusal(app: &McpTestApp, club: &str) -> Option<String> {

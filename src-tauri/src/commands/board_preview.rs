@@ -41,8 +41,9 @@ pub async fn get_career_start_board_preview(
     get_career_start_board_preview_internal(&state, &team_id)
 }
 
-/// Shared by the command and the `game_preview_team` MCP tool.
-pub(crate) fn get_career_start_board_preview_internal(
+/// The `game_preview_team` MCP tool asks `ofm_core` for the same preview, on the copy of the game it
+/// checked the choice on.
+fn get_career_start_board_preview_internal(
     state: &StateManager,
     team_id: &str,
 ) -> Result<Option<BoardPreview>, String> {
