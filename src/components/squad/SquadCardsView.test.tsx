@@ -170,7 +170,7 @@ describe("SquadRosterView cards", () => {
     setListView("cards");
   });
 
-  afterEach(() => setListView("table"));
+  afterEach(() => useSettingsStore.setState(useSettingsStore.getInitialState()));
 
   /**
    * Given list_view is "cards"
@@ -498,6 +498,15 @@ describe("SquadRosterView cards", () => {
     fireEvent.click(screen.getByRole("option", { name: "common.attributes.pace" }));
 
     expect(firstCardName()).toBe("M3");
+  });
+
+  /** Given default columns, when the sort menu opens, then it offers no pace sort. */
+  it("leaves pace out of the default card sorts", () => {
+    renderRoster();
+    fireEvent.click(screen.getByRole("combobox", { name: "common.sortBy" }));
+
+    expect(screen.getByRole("option", { name: "common.name" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "common.attributes.pace" })).toBeNull();
   });
 
   /**

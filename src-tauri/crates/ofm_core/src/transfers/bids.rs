@@ -1339,6 +1339,44 @@ mod acceptance_tests {
     use super::super::tests::{acceptance_game, assert_acceptance_notice, incoming_transfer};
     use super::*;
 
+    /// Given a report of 74 and a forward now rated 76, when his buyer previews a bid,
+    /// then the reported request fits the budget but the board refuses his actual terms.
+    #[test]
+    fn the_bid_preview_uses_the_report_but_the_buyers_terms_use_his_own_rating() {
+        use crate::test_support::{squad_of_fifteen, uniform_attributes};
+
+        let mut game = acceptance_game("team2", false);
+        game.players.extend(squad_of_fifteen("team1"));
+        game.teams[0].wage_budget = 16_000;
+        game.players[0].stage_wage(7_777);
+        game.players[0].ovr = 76;
+        game.players[0].attributes = uniform_attributes(76);
+        game.scouted_players.push(crate::game::ScoutedPlayer {
+            player_id: "player-award".into(),
+            scouted_on: "2026-01-01".into(),
+            attributes: uniform_attributes(74),
+            potential: None,
+            scout_name: None,
+        });
+
+        let preview =
+            project_transfer_bid_financial_impact(&game, "player-award", 600_000).unwrap();
+
+        assert_eq!(preview.incoming_player_weekly_wage, 17_000);
+        assert_eq!(preview.incoming_player_weekly_wage_to, None);
+        assert_eq!(preview.projected_weekly_wage_spend, 17_000);
+        assert_eq!(preview.annual_wage_bill_after, 17_000);
+        assert_eq!(preview.projected_wage_budget_usage_pct, 106);
+        assert!(!preview.blocked_by_wage_policy);
+        assert!(!preview.may_be_blocked_by_wage_policy);
+        let (buyer, wage, _) = buyers_standard_terms(&game, &game.players[0], "team1", 0).unwrap();
+        assert_eq!(wage, 18_000);
+        assert_eq!(
+            ensure_buyer_can_pay_standard_wage(&game, "player-award", "team1"),
+            Err(renewal_wage_policy_error_message(&buyer))
+        );
+    }
+
     /// Given a date too late for a new end date, when the buyer previews a bid,
     /// then changing only the seller's private wage cannot change any of the figures.
     #[test]

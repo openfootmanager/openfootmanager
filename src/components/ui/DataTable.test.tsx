@@ -244,7 +244,7 @@ describe("DataTable", () => {
 
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     const details = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
-    expect(details).not.toBeNull();
+    expect(details).toBeVisible();
     expect(details).toHaveTextContent("Morale");
     expect(details).toHaveTextContent("72");
   });
@@ -283,9 +283,14 @@ describe("DataTable", () => {
       ],
     });
     const toggle = screen.getByRole("button", { name: "common.detailsFor:Anderson" });
+    const details = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(details).not.toBeVisible();
+
     fireEvent.click(toggle);
 
-    const details = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(details).toBeVisible();
     expect(details).toHaveTextContent("Pace91");
     for (const shown of [toggle, details]) expect(shown).not.toHaveClass("@3xl:hidden");
     expect(within(details as HTMLElement).getByText("Pace").parentElement).not.toHaveClass(
@@ -294,7 +299,9 @@ describe("DataTable", () => {
     expect(within(details as HTMLElement).getByText("Morale").parentElement).toHaveClass(
       "@3xl:hidden",
     );
-    expect(document.querySelector('th[title="Pace"]')).toHaveClass("hidden");
+    expect(screen.getByRole("columnheader", { name: "Pace" })).toHaveClass("hidden");
+    const row = within(screen.getByRole("row", { name: /Anderson/ }));
+    expect(row.getByRole("cell", { name: "91" })).toHaveClass("hidden");
   });
 
   /** Given no folded columns, then rows have no details button. */

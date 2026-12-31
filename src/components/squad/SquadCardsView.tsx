@@ -1,22 +1,12 @@
 import { useTranslation } from "react-i18next";
 
-import type { ContractRiskLevel } from "../../lib/contractUtils";
-import type { PlayerData } from "../../store/gameStore";
 import type { TeamColors } from "../../store/types";
-import type { ContextMenuItem } from "../ContextMenu";
-import SquadCardGrid, { type DeployedPosition } from "./SquadCardGrid";
-import { SquadSortControl, type SquadSortControlProps } from "./SquadSortControl";
+import SquadCardGrid from "./SquadCardGrid";
+import type { SquadRosterListProps } from "./SquadRosterView";
+import { SquadSortControl } from "./SquadSortControl";
 
-interface SquadCardsViewProps extends SquadSortControlProps {
-  /** The roster as filtered and sorted for the table: the cards draw the same list. */
-  players: readonly PlayerData[];
-  teamName: string;
+interface SquadCardsViewProps extends SquadRosterListProps {
   kit: TeamColors;
-  isStarter: (player: PlayerData) => boolean;
-  deployedPositionOf: (player: PlayerData) => DeployedPosition | null;
-  riskLevelOf: (playerId: string) => ContractRiskLevel;
-  menuItemsFor: (player: PlayerData) => ContextMenuItem[];
-  onSelectPlayer: (id: string) => void;
 }
 
 /**

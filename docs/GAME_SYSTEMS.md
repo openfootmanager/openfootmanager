@@ -659,6 +659,21 @@ of them. An author's price can still count through the opening wage: a player wh
 `value` but no `wage` starts on a wage sized from that value. The club's opening wage budget is worked
 from its wages, and a renewal never asks for less than 75% of the wage he is on.
 
+#### What a current scout report shows
+
+For a player at your club or in your division you see the stored value and his exact wage request.
+For anyone else you see ranges unless you have a current report. A report from before the last
+season rollover is out of date.
+
+A current report gives one figure for each. If his rating still matches the report, you see the
+stored value and his exact request. If he has improved or declined, both figures use the rating
+your scout saw at his natural position and his age today. An author's price keeps its proportion,
+including a price of zero. His wage request still reflects his morale and your club's standing.
+
+A new bid opens at the value you see. The projected wage bill and board warning use the request
+you see. A free agent's opening offer uses it too. The seller, the player and the board judge the
+offer on their own figures, so an offer that looked good in the report can fall short.
+
 ### Loan talks
 
 Clubs judge a prospect by his age on the day of talks and his current rating.
@@ -714,7 +729,7 @@ the top-up; the manager is told when it applied.
 
 Each rollover records career ratings and potential before applying one year of development.
 The player's age, position and individual curve still determine his development. Scout reports
-from before that rollover become stale.
+from before that rollover [stop giving a single value and wage request](#what-a-current-scout-report-shows).
 
 A player whose league is still running keeps playing. Retirement is reviewed at the rollover
 that renews his finished league, which can be months after the last fixture. In a split
