@@ -123,7 +123,7 @@ fn live_the_day(game: &mut Game, clubs: &HashSet<String>) {
 }
 
 /// The day of `fixture` when it is one of `days` and nobody has played it.
-fn missed_on(fixture: &Fixture, days: &Range<Day>) -> Option<Day> {
+pub(crate) fn missed_on(fixture: &Fixture, days: &Range<Day>) -> Option<Day> {
     Day::parse_lenient(&fixture.date)
         .filter(|day| fixture.status == FixtureStatus::Scheduled && days.contains(day))
 }

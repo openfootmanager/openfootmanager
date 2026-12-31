@@ -447,6 +447,8 @@ const GAME_NEW_DESCRIPTION: &str =
     "Create a manager and load a world from world_source or generate one with an optional seed, start_year and start_phase. Set team_id to start and save at a club. A new manager starts clubless without team_id. Use game_select_team to choose the first club.";
 const GAME_SELECT_TEAM_DESCRIPTION: &str =
     "Choose a club and save the career. This works only for your first club. After leaving a club, use jobs_available to find vacancies and jobs_apply to apply. If a match is open, call match_finish first.";
+const GAME_PREVIEW_TEAM_DESCRIPTION: &str =
+    "What a club's board would ask of you this season (a league place or the points that go with it, the wage budget) if you began the career there. This works only for your first club, before game_select_team.";
 const JOBS_APPLY_DESCRIPTION: &str =
     "Apply for a job. Employed managers can only move to better clubs. If a match is open, call match_finish first.";
 const INBOX_RESOLVE_ACTION_DESCRIPTION: &str =
@@ -744,7 +746,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
             }
         }
     );
-    real_tool!("jobs_available", "List available job openings. Employed managers see only clubs that are a step up in reputation.", tools_impl::season::jobs_available);
+    real_tool!("jobs_available", "List available job openings, each with what its board would ask of you. Employed managers see only clubs that are a step up in reputation.", tools_impl::season::jobs_available);
     real_tool!(
         "game_exit",
         "Save and return to menu",
@@ -829,6 +831,13 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
         staff_id_schema(),
         staff_id,
         tools_impl::club::staff_release
+    );
+    id_tool!(
+        "game_preview_team",
+        GAME_PREVIEW_TEAM_DESCRIPTION,
+        team_id_schema(),
+        team_id,
+        tools_impl::game::game_preview_team
     );
     id_tool!(
         "game_select_team",
@@ -2476,6 +2485,11 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
         ),
         // Game Lifecycle
         ("game_new", GAME_NEW_DESCRIPTION, "Game Lifecycle"),
+        (
+            "game_preview_team",
+            GAME_PREVIEW_TEAM_DESCRIPTION,
+            "Game Lifecycle",
+        ),
         (
             "game_select_team",
             GAME_SELECT_TEAM_DESCRIPTION,

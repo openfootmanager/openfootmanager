@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 
+import ChosenClubBoardPreview from "../components/teamSelection/ChosenClubBoardPreview";
 import ChosenClubCard from "../components/teamSelection/ChosenClubCard";
 import ClubsTable from "../components/teamSelection/ClubsTable";
 import CountryLeagueRail from "../components/teamSelection/CountryLeagueRail";
@@ -158,7 +159,17 @@ export default function TeamSelection() {
               const player = playersById.get(playerId);
               return player ? calcAgeOnDate(player.date_of_birth, today) : null;
             }}
-            // The same action as the header's Manage, which a keyboard reaches right after the table.
+            boardPreview={
+              selectedTeam ? (
+                <ChosenClubBoardPreview
+                  clubId={selectedTeam.id}
+                  revision={`${gameState.career_token ?? 0}|${gameState.revision ?? 0}`}
+                  competitions={competitions}
+                />
+              ) : null
+            }
+            // The same action as the header's Manage. A keyboard reaches it after the table and the
+            // board's reasons, the only other control in the card.
             action={
               <ManageButton
                 className="w-full"
