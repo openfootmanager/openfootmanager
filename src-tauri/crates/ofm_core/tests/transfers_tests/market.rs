@@ -36,6 +36,8 @@ fn later_seller_sweep_game(journal_cursor: Option<u32>) -> Game {
     buy_player.transfer_listed = true;
 
     let mut game = make_game_with_player(sale_player, vec![], 5_000_000, 2_000_000);
+    // On 1 August team-2 must buy before team-3 tries to spend the proceeds.
+    game.seed = 15;
     game.players.push(buy_player);
     game.teams[1].finance = 6_000_000;
     game.teams[1].transfer_budget = 3_000_000;
