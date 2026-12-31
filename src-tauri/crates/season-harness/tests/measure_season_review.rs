@@ -392,7 +392,6 @@ fn measure_season_review() {
 /// Then it counts the sacking as one after the mandate was met, read after the day's results
 #[test]
 fn a_sacking_on_the_day_the_last_match_meets_the_mandate_counts_as_after_meeting_it() {
-    use chrono::{TimeZone, Utc};
     use domain::league::{Fixture, FixtureCompetition, FixtureStatus, MatchResult};
     use domain::manager::Manager;
     use ofm_core::clock::GameClock;
@@ -429,7 +428,7 @@ fn a_sacking_on_the_day_the_last_match_meets_the_mandate_counts_as_after_meeting
     }
     assert!(is_league_complete(&league));
     let mut game = Game::new(
-        GameClock::new(Utc.with_ymd_and_hms(2026, 11, 8, 20, 0, 0).unwrap()),
+        GameClock::at("2026-11-08T20:00:00Z".parse().unwrap()),
         Manager::new(
             "user".to_string(),
             "Alex".to_string(),

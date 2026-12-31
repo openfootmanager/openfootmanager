@@ -149,7 +149,7 @@ fn set_aside_name(path: &Path) -> PathBuf {
     let mut name = path.file_name().unwrap_or_default().to_owned();
     name.push(format!(
         ".corrupt-{}",
-        chrono::Utc::now().format("%Y%m%dT%H%M%S%.3fZ")
+        domain::date::Moment::from(std::time::SystemTime::now()).file_stamp_millis()
     ));
     path.with_file_name(name)
 }

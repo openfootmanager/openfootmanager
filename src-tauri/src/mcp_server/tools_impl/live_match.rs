@@ -212,12 +212,7 @@ pub fn match_finish<R: tauri::Runtime>(ctx: Arc<McpContext<R>>) -> Result<MatchF
     let response = finished?;
 
     Ok(MatchFinished {
-        date: response
-            .game
-            .clock
-            .current_date
-            .format("%d %B %Y")
-            .to_string(),
+        date: response.game.clock.today().to_english_padded(),
         round_results: response.round_summary.as_ref().map(|summary| {
             summary
                 .completed_results
@@ -369,7 +364,7 @@ mod tests {
     use super::*;
     use crate::application::press_conference::apply_press_conference;
     use crate::mcp_server::tools_impl::testkit::McpTestApp;
-    use chrono::TimeZone;
+    use domain::date::Day;
 
     fn attributes() -> domain::player::PlayerAttributes {
         domain::player::PlayerAttributes {
@@ -424,9 +419,7 @@ mod tests {
 
     /// A game whose user team has just played — the precondition every press conference needs.
     fn game_after_a_match() -> ofm_core::game::Game {
-        let clock = ofm_core::clock::GameClock::new(
-            chrono::Utc.with_ymd_and_hms(2026, 3, 14, 12, 0, 0).unwrap(),
-        );
+        let clock = ofm_core::clock::GameClock::at(Day::from_ymd(2026, 3, 14).unwrap().noon());
         let mut manager = domain::manager::Manager::new(
             "mgr1".to_string(),
             "Test".to_string(),
@@ -1117,9 +1110,7 @@ mod tests {
     /// A league fixture today between team1 (home) and team2, sixteen a side, with the user
     /// managing `user_team` if it names one.
     fn game_before_a_match(user_team: Option<&str>) -> ofm_core::game::Game {
-        let clock = ofm_core::clock::GameClock::new(
-            chrono::Utc.with_ymd_and_hms(2026, 3, 14, 12, 0, 0).unwrap(),
-        );
+        let clock = ofm_core::clock::GameClock::at(Day::from_ymd(2026, 3, 14).unwrap().noon());
         let mut manager = domain::manager::Manager::new(
             "mgr1".to_string(),
             "Test".to_string(),

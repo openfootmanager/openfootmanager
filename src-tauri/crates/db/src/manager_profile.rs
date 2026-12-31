@@ -1,4 +1,4 @@
-use chrono::Utc;
+use domain::date::Moment;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::Path;
@@ -54,6 +54,10 @@ pub fn write_profiles(path: &Path, index: &ManagerProfileIndex) -> Result<(), St
     fs::write(path, data).map_err(|_| "be.error.profiles.saveFailed".to_string())
 }
 
+fn profile_timestamp() -> String {
+    Moment::from(std::time::SystemTime::now()).to_rfc3339_offset()
+}
+
 pub fn add_profile(
     path: &Path,
     first_name: String,
@@ -69,7 +73,7 @@ pub fn add_profile(
             && p.date_of_birth == date_of_birth
             && p.nationality == nationality
     }) {
-        existing.last_used_at = Some(Utc::now().to_rfc3339());
+        existing.last_used_at = Some(profile_timestamp());
         let updated = existing.clone();
         write_profiles(path, &index)?;
         return Ok(updated);
@@ -81,7 +85,7 @@ pub fn add_profile(
         last_name,
         date_of_birth,
         nationality,
-        created_at: Utc::now().to_rfc3339(),
+        created_at: profile_timestamp(),
         last_used_at: None,
     };
     index.profiles.push(profile.clone());
@@ -105,7 +109,7 @@ pub fn add_profile_force(
         last_name,
         date_of_birth,
         nationality,
-        created_at: Utc::now().to_rfc3339(),
+        created_at: profile_timestamp(),
         last_used_at: None,
     };
     index.profiles.push(profile.clone());
@@ -142,7 +146,7 @@ pub fn update_profile(
 pub fn touch_profile(path: &Path, id: &str) -> Result<bool, String> {
     let mut index = load_profiles(path)?;
     if let Some(profile) = index.profiles.iter_mut().find(|p| p.id == id) {
-        profile.last_used_at = Some(Utc::now().to_rfc3339());
+        profile.last_used_at = Some(profile_timestamp());
         write_profiles(path, &index)?;
         Ok(true)
     } else {
@@ -164,6 +168,31 @@ pub fn remove_profile(path: &Path, id: &str) -> Result<bool, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Given an unpadded birthday, when the same profile is added twice, then only last use changes.
+    #[test]
+    fn reusing_a_profile_keeps_the_written_birthday_and_creation_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("profiles.json");
+        let add = || {
+            add_profile(
+                &path,
+                "Pat".into(),
+                "Hill".into(),
+                "1980-2-3".into(),
+                "ENG".into(),
+            )
+            .unwrap()
+        };
+        let first = add();
+        add();
+        let index = load_profiles(&path).unwrap();
+        assert_eq!(index.profiles.len(), 1);
+        let saved = &index.profiles[0];
+        assert_eq!(saved.date_of_birth, "1980-2-3");
+        assert_eq!(saved.created_at, first.created_at);
+        assert!(saved.last_used_at.as_deref().unwrap().ends_with("+00:00"));
+    }
 
     #[test]
     fn test_add_and_load_profile() {

@@ -12,9 +12,9 @@
 //! would recompute the identical settings whether or not a single byte of them
 //! had been stored, and the test would pass with the columns missing entirely.
 
-use chrono::{TimeZone, Utc};
 use db::game_database::GameDatabase;
 use db::game_persistence::GamePersistenceWriter;
+use domain::date::Day;
 use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League, StandingEntry};
 use domain::manager::Manager;
 use domain::player::{Player, PlayerAttributes, Position};
@@ -134,7 +134,7 @@ fn make_team(id: &str, play_style: PlayStyle) -> Team {
 /// Two clubs, neither of which has ever had a tactical setting written to it —
 /// the shape every save made before the identity work loads in.
 fn make_world() -> Game {
-    let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 8, 3, 12, 0, 0).unwrap());
+    let clock = GameClock::at(Day::from_ymd(2026, 8, 3).unwrap().noon());
     let mut manager = Manager::new(
         "mgr".to_string(),
         "Test".to_string(),

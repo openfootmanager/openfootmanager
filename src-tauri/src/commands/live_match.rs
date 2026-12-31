@@ -364,7 +364,7 @@ mod tests {
         apply_team_talk_internal, finish_live_match_internal, PressConferenceAnswer, TeamTalkTone,
     };
     use crate::application::press_conference::apply_press_conference;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::{
         CompetitionFormat, CompetitionRules, CompetitionType, Fixture, FixtureCompetition,
         FixtureStatus, KnockoutRoundState, League, StandingEntry,
@@ -468,7 +468,7 @@ mod tests {
     }
 
     fn make_game_with_round() -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2025, 6, 15, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2025, 6, 15).unwrap().noon());
         let mut manager = Manager::new(
             "mgr1".to_string(),
             "Test".to_string(),
@@ -1908,7 +1908,7 @@ mod tests {
     fn finish_live_match_returns_completed_round_summary_response() {
         let state = StateManager::new();
         let mut game = make_game_with_round();
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         ofm_core::turn::simulate_other_matches(&mut game, &today, Some(0));
         // Mirror the GUI day-start flow, which writes the updated competition
         // back before the match finishes: finish_live_match treats
@@ -1949,15 +1949,7 @@ mod tests {
                 ))
                 .collect::<Vec<_>>()
         );
-        assert_eq!(
-            response
-                .game
-                .clock
-                .current_date
-                .format("%Y-%m-%d")
-                .to_string(),
-            "2025-06-16"
-        );
+        assert_eq!(response.game.clock.today().to_iso(), "2025-06-16");
     }
 
     // Regression: MCP match_finish could be called mid-match and persisted the
@@ -2795,7 +2787,7 @@ mod tests {
         .unwrap_err();
         assert_eq!(error, "be.error.liveMatch.fixtureNotScheduled");
         let after = state.get_game(|game| game.clone()).unwrap();
-        assert_eq!(after.clock.current_date, before.clock.current_date);
+        assert_eq!(after.clock.now(), before.clock.now());
         assert_eq!(
             serde_json::to_value(&after.competitions[0].standings).unwrap(),
             serde_json::to_value(&before.competitions[0].standings).unwrap()
@@ -2968,7 +2960,7 @@ mod tests {
             finish_live_match_internal(&state, ofm_core::state::Career::Active).unwrap_err();
         assert_eq!(error, "be.error.liveMatch.fixtureNotFound");
         let after = state.get_game(|game| game.clone()).unwrap();
-        assert_eq!(after.clock.current_date, before.clock.current_date);
+        assert_eq!(after.clock.now(), before.clock.now());
         assert_eq!(after.competitions[0].fixtures[0].id, "replacement-fix1");
         assert_eq!(
             after.competitions[0].fixtures[0].status,
@@ -2993,7 +2985,7 @@ mod tests {
             finish_live_match_internal(&state, ofm_core::state::Career::Active).unwrap_err();
         assert_eq!(error, "be.error.liveMatch.fixtureNotFound");
         let after = state.get_game(|game| game.clone()).unwrap();
-        assert_eq!(after.clock.current_date, before.clock.current_date);
+        assert_eq!(after.clock.now(), before.clock.now());
         assert_eq!(after.competitions[0].fixtures[0].home_team_id, "team3");
         assert_eq!(
             after.competitions[0].fixtures[0].status,
@@ -3018,7 +3010,7 @@ mod tests {
             finish_live_match_internal(&state, ofm_core::state::Career::Active).unwrap_err();
         assert_eq!(error, "be.error.liveMatch.fixtureNotScheduled");
         let after = state.get_game(|game| game.clone()).unwrap();
-        assert_eq!(after.clock.current_date, before.clock.current_date);
+        assert_eq!(after.clock.now(), before.clock.now());
         assert_eq!(
             serde_json::to_value(&after.competitions[0].standings).unwrap(),
             serde_json::to_value(&before.competitions[0].standings).unwrap()
@@ -3187,15 +3179,7 @@ mod tests {
         // The cup tie the user played comes back as the cup's own summary. The day finishing
         // advances the clock, so a summary dated by the clock after the sweep would be empty:
         // the date has to be read before it.
-        assert_eq!(
-            response
-                .game
-                .clock
-                .current_date
-                .format("%Y-%m-%d")
-                .to_string(),
-            "2025-06-16"
-        );
+        assert_eq!(response.game.clock.today().to_iso(), "2025-06-16");
         let [cup_summary] = response.cup_round_summaries.as_slice() else {
             panic!("the user's cup tie is summarised");
         };
@@ -3299,7 +3283,7 @@ mod live_session_tests {
         application::{live_match, time_advancement},
         commands::{season, time, util},
     };
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::{Fixture, FixtureCompetition, FixtureStatus};
     use domain::manager::Manager;
     use domain::player::{Player, PlayerAttributes, Position};
@@ -3347,7 +3331,7 @@ mod live_session_tests {
     }
 
     fn make_game(roster_size: usize) -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2025, 6, 15, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2025, 6, 15).unwrap().noon());
         let mut manager = Manager::new(
             "mgr1".to_string(),
             "Alex".to_string(),
@@ -3398,7 +3382,7 @@ mod live_session_tests {
 
     fn make_game_with_matchday() -> Game {
         let mut game = make_game(22);
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         let mut opponent_team = Team::new(
             "team2".to_string(),
             "Rival FC".to_string(),

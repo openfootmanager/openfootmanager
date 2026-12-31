@@ -465,6 +465,7 @@ fn get_youth_prospect_values_internal(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use domain::date::Day;
 
     /// Given no active game, when the team card adapter reads it,
     /// then the translated session error is returned.
@@ -489,7 +490,6 @@ mod tests {
     /// A live session holding one player, "p", with one closed season of 30 appearances, and one
     /// archived retiree, "r", with one of 20.
     fn session_with_a_career_player() -> StateManager {
-        use chrono::TimeZone;
         use domain::manager::Manager;
         use domain::player::{CareerEntry, Player, PlayerAttributes, Position};
         let attrs: PlayerAttributes = serde_json::from_value(serde_json::json!({
@@ -546,9 +546,7 @@ mod tests {
         });
         let state = StateManager::new();
         let mut game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::new(
-                chrono::Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap(),
-            ),
+            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
             manager,
             vec![],
             vec![player],
@@ -621,7 +619,6 @@ mod tests {
     ///      in its place (the shape the team profile reads), and the unknown id has no card
     #[test]
     fn the_team_card_adapter_withholds_an_unknown_clubs_average() {
-        use chrono::TimeZone;
         use domain::manager::Manager;
         use domain::player::{Player, PlayerAttributes, Position};
         use domain::team::Team;
@@ -668,9 +665,7 @@ mod tests {
         manager.team_id = Some("mine".into());
         let state = StateManager::new();
         state.set_game(ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::new(
-                chrono::Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap(),
-            ),
+            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 8, 1).unwrap().noon()),
             manager,
             vec![team("mine"), team("stranger")],
             (0..11)
@@ -713,7 +708,6 @@ mod tests {
     /// then its flattened player data carries the backend eligibility verdict.
     #[test]
     fn the_squad_adapter_projects_call_ups_from_the_live_session() {
-        use chrono::TimeZone;
         use domain::manager::Manager;
         use domain::player::{Player, PlayerAttributes, Position, SquadRole};
         let attrs: PlayerAttributes = serde_json::from_value(serde_json::json!({
@@ -747,9 +741,7 @@ mod tests {
         youth.squad_role = SquadRole::Youth;
         let state = StateManager::new();
         state.set_game(ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::new(
-                chrono::Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap(),
-            ),
+            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 8, 1).unwrap().noon()),
             {
                 let mut manager = Manager::new(
                     "m".into(),
@@ -797,7 +789,6 @@ mod tests {
     ///      two as null
     #[test]
     fn the_potential_opinion_adapter_sends_the_opinion_or_null() {
-        use chrono::TimeZone;
         use domain::manager::Manager;
         use domain::player::{Player, PlayerAttributes, Position};
         let attrs: PlayerAttributes = serde_json::from_value(serde_json::json!({
@@ -823,9 +814,7 @@ mod tests {
             player
         };
         let mut game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::new(
-                chrono::Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap(),
-            ),
+            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
             Manager::new(
                 "m".into(),
                 "M".into(),
@@ -892,7 +881,6 @@ mod tests {
     /// scouted one with `scouted_on` and `current`, and nothing for the stray id.
     #[test]
     fn the_knowledge_adapter_answers_from_the_live_session() {
-        use chrono::TimeZone;
         use domain::manager::Manager;
         use domain::player::{Player, PlayerAttributes, Position};
         let attrs: PlayerAttributes = serde_json::from_value(serde_json::json!({
@@ -931,9 +919,7 @@ mod tests {
         );
         manager.team_id = Some("club".into());
         let mut game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::new(
-                chrono::Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap(),
-            ),
+            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 8, 1).unwrap().noon()),
             manager,
             vec![],
             vec![own, free_agent],
@@ -968,7 +954,6 @@ mod tests {
     /// Then it receives the exact figure, the rounded one, and nothing: the wire shape it reads
     #[test]
     fn the_wage_adapter_answers_exact_rounded_or_nothing() {
-        use chrono::TimeZone;
         use domain::manager::Manager;
         use domain::player::{Player, PlayerAttributes, Position};
         let attrs: PlayerAttributes = serde_json::from_value(serde_json::json!({
@@ -1002,9 +987,7 @@ mod tests {
         );
         manager.team_id = Some("club".into());
         let mut game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::new(
-                chrono::Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap(),
-            ),
+            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 8, 1).unwrap().noon()),
             manager,
             vec![],
             vec![paid("own", Some("club")), paid("free", None)],
@@ -1037,7 +1020,6 @@ mod tests {
 
     /// A youth report from Ann Scout on two prospects worth 2,380,517, her opinion given of one.
     fn game_with_a_youth_report() -> ofm_core::game::Game {
-        use chrono::TimeZone;
         use domain::manager::Manager;
         use domain::message::{MessageContext, ProspectOpinion};
         use domain::player::{Player, PlayerAttributes, Position};
@@ -1064,9 +1046,7 @@ mod tests {
             player
         };
         let mut game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::new(
-                chrono::Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap(),
-            ),
+            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
             Manager::new(
                 "m".into(),
                 "M".into(),
@@ -1178,12 +1158,9 @@ mod tests {
     /// Then the answer is null, not an error
     #[test]
     fn the_position_ratings_adapter_answers_null_for_a_player_it_cannot_find() {
-        use chrono::TimeZone;
         use domain::manager::Manager;
         let game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::new(
-                chrono::Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap(),
-            ),
+            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
             Manager::new(
                 "m".into(),
                 "M".into(),
@@ -1207,7 +1184,6 @@ mod tests {
     /// Then the first is the no-session key and the second lists the user
     #[test]
     fn the_managers_page_adapter_answers_a_key_for_no_session_and_lists_the_user() {
-        use chrono::TimeZone;
         use domain::manager::Manager;
         let state = StateManager::new();
         assert_eq!(
@@ -1215,9 +1191,7 @@ mod tests {
             Err(NO_ACTIVE_GAME.to_string())
         );
         let game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::new(
-                chrono::Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap(),
-            ),
+            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
             Manager::new(
                 "m".into(),
                 "M".into(),
@@ -1260,7 +1234,6 @@ mod tests {
     /// Then there is no expectation, not an error
     #[test]
     fn the_board_expectation_adapter_answers_none_without_a_club() {
-        use chrono::TimeZone;
         use domain::manager::Manager;
         let state = StateManager::new();
         let manager = Manager::new(
@@ -1271,9 +1244,7 @@ mod tests {
             "GB".into(),
         );
         state.set_game(ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::new(
-                chrono::Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap(),
-            ),
+            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
             manager,
             vec![],
             vec![],
@@ -1290,7 +1261,6 @@ mod tests {
     ///      board only warns at 25)
     #[test]
     fn the_manager_standing_adapter_answers_a_key_for_no_session_and_reads_the_board() {
-        use chrono::TimeZone;
         use domain::manager::Manager;
         use ofm_core::manager_standing::BoardMood;
         let state = StateManager::new();
@@ -1307,9 +1277,7 @@ mod tests {
         );
         manager.satisfaction = 27;
         let game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::new(
-                chrono::Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap(),
-            ),
+            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
             manager,
             vec![],
             vec![],
@@ -1331,7 +1299,6 @@ mod tests {
     ///      board counts it: the milestone is not one, and the wage budget reads kept, apart
     #[test]
     fn the_manager_standing_adapter_counts_the_demands_as_the_board_does() {
-        use chrono::TimeZone;
         use domain::manager::Manager;
         use ofm_core::board_objectives::BoardDemands;
         use ofm_core::game::{BoardObjective, ObjectiveType};
@@ -1356,9 +1323,7 @@ mod tests {
         );
         club.wage_budget = 1_000;
         let mut game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::new(
-                chrono::Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap(),
-            ),
+            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
             manager,
             vec![club],
             vec![],
@@ -1395,7 +1360,6 @@ mod tests {
     /// Then the first is the no-session key and the second the no-team key
     #[test]
     fn the_familiarity_adapter_answers_a_key_for_no_session_and_no_club() {
-        use chrono::TimeZone;
         use domain::manager::Manager;
         let state = StateManager::new();
         assert_eq!(
@@ -1403,9 +1367,7 @@ mod tests {
             Err(NO_ACTIVE_GAME.to_string())
         );
         let game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::new(
-                chrono::Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap(),
-            ),
+            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
             Manager::new(
                 "m".into(),
                 "M".into(),
@@ -1436,11 +1398,8 @@ mod tests {
 
     /// A career whose one competition is `league`.
     fn career_with_a_league() -> StateManager {
-        use chrono::TimeZone;
         let mut game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::new(
-                chrono::Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap(),
-            ),
+            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
             domain::manager::Manager::new(
                 "m".into(),
                 "M".into(),

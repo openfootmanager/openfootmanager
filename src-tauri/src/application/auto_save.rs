@@ -5,20 +5,20 @@
 //! (1.5 s against 70 ms for 440 clubs, measured 4 Nov 2026), so saving every day would make every
 //! Continue wait. It runs on the advance's worker thread, never the webview's.
 
-use chrono::{Datelike, NaiveDate};
 use db::save_manager::SaveManager;
+use domain::date::Day;
 use ofm_core::state::{Career, StateManager};
 use std::sync::Mutex;
 
 /// Whether the game moved from `before` into a later ISO week by `after`.
-pub(crate) fn crossed_into_new_week(before: NaiveDate, after: NaiveDate) -> bool {
+pub(crate) fn crossed_into_new_week(before: Day, after: Day) -> bool {
     after > before && after.iso_week() != before.iso_week()
 }
 
 /// The active game's date, read before an advance so [`save_if_a_new_week`] can tell whether the
 /// advance crossed a week.
-pub(crate) fn game_date(state: &StateManager) -> Option<NaiveDate> {
-    state.get_game(|game| game.clock.current_date.date_naive())
+pub(crate) fn game_date(state: &StateManager) -> Option<Day> {
+    state.get_game(|game| game.clock.today())
 }
 
 /// The key the screen shows when a weekly save was due and could not be written.
@@ -61,7 +61,7 @@ pub(crate) fn save_if_a_new_week(
     state: &StateManager,
     saves: &Mutex<SaveManager>,
     enabled: impl FnOnce() -> bool,
-    before: Option<NaiveDate>,
+    before: Option<Day>,
     career: Career,
 ) -> AutoSave {
     let (Some(before), Some(after)) = (before, game_date(state)) else {
@@ -70,6 +70,7 @@ pub(crate) fn save_if_a_new_week(
     if !crossed_into_new_week(before, after) || !enabled() {
         return AutoSave::Skipped;
     }
+    let after = after.to_iso();
     let Ok(mut save_manager) = saves.lock() else {
         log::error!("[auto-save] failed on {after}: the save manager is unavailable");
         return AutoSave::Failed;
@@ -93,14 +94,19 @@ pub(crate) fn save_if_a_new_week(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{TimeZone, Utc};
     use domain::manager::Manager;
     use domain::team::Team;
     use ofm_core::clock::GameClock;
     use ofm_core::game::Game;
 
-    fn day(text: &str) -> NaiveDate {
-        NaiveDate::parse_from_str(text, "%Y-%m-%d").unwrap()
+    /// Given a clock moved back across Monday, when the week is checked, then no save is due.
+    #[test]
+    fn rewinding_across_a_week_does_not_trigger_a_save() {
+        assert!(!crossed_into_new_week(day("2026-08-17"), day("2026-08-16")));
+    }
+
+    fn day(text: &str) -> Day {
+        Day::parse_lenient(text).unwrap()
     }
 
     /// Given a Sunday and the Monday after it, when the advance is checked, then it crossed a week.
@@ -126,10 +132,7 @@ mod tests {
     fn saved_career_on(
         date: (i32, u32, u32),
     ) -> (tempfile::TempDir, StateManager, Mutex<SaveManager>, String) {
-        let clock = GameClock::new(
-            Utc.with_ymd_and_hms(date.0, date.1, date.2, 12, 0, 0)
-                .unwrap(),
-        );
+        let clock = GameClock::at(Day::from_ymd(date.0, date.1, date.2).unwrap().noon());
         let mut manager = Manager::new(
             "manager".into(),
             "Pat".into(),
@@ -163,15 +166,14 @@ mod tests {
             .unwrap();
     }
 
-    fn saved_date(saves: &Mutex<SaveManager>, save_id: &str) -> NaiveDate {
+    fn saved_date(saves: &Mutex<SaveManager>, save_id: &str) -> Day {
         saves
             .lock()
             .unwrap()
             .load_game(save_id)
             .unwrap()
             .clock
-            .current_date
-            .date_naive()
+            .today()
     }
 
     /// Given a saved career on a Sunday with Auto-Save on; when a day's advance brings Monday;

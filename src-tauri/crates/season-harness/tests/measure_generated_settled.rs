@@ -9,8 +9,8 @@
 //! The shipped world (seeds 1 to 3, one test each) is read at its opening and after seasons 5, 10 and 20; the
 //! gate world (seeds 1 to 3) at its opening and after season 5.
 
-use chrono::NaiveDate;
 use domain::age::age_on_or_unknown;
+use domain::date::Day;
 use ofm_core::game::Game;
 use season_harness::distribution::{
     DistributionLog, DistributionReport, SENIOR_MIN_AGE, distribution_report,
@@ -22,14 +22,14 @@ use season_harness::worlds::WorldSpec;
 /// S and A shares and the mean rating of the seniors who belong to a club (free agents left out),
 /// so the world's tiers can be read with and without the unsigned players.
 fn clubs_only(game: &Game) -> String {
-    let on: NaiveDate = game.clock.current_date.date_naive();
+    let on: Day = game.clock.today();
     let ratings: Vec<u8> = game
         .players
         .iter()
         .filter(|player| {
             !player.retired
                 && player.team_id.is_some()
-                && age_on_or_unknown(on, &player.date_of_birth) >= SENIOR_MIN_AGE
+                && age_on_or_unknown(on.into(), &player.date_of_birth) >= SENIOR_MIN_AGE
         })
         .map(|player| player.ovr)
         .collect();

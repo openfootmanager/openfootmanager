@@ -47,13 +47,13 @@ pub fn wage_snapshot(game: &Game) -> Vec<ClubWages> {
             *staff_bills.entry(team_id).or_default() += i64::from(member.wage);
         }
     }
-    let on = game.clock.current_date.date_naive();
+    let on = game.clock.today();
     // A player on loan counts whole at the club he is registered with; the bill itself splits him
     // between borrower and parent. Loans are few, and this is a diagnostic ratio, not a ledger.
     let mut worth_bills: HashMap<&str, i64> = HashMap::new();
     for player in game.players.iter().filter(|player| !player.retired) {
         if let Some(team_id) = player.team_id.as_deref() {
-            let age = domain::age::age_on_or_unknown(on, &player.date_of_birth);
+            let age = domain::age::age_on_or_unknown(on.into(), &player.date_of_birth);
             let worth = ofm_core::contracts::player_worth(u32::from(player.ovr), age);
             *worth_bills.entry(team_id).or_default() +=
                 i64::from(ofm_core::contracts::weekly_wage_for_worth(worth));
@@ -488,7 +488,7 @@ mod tests {
     /// 14,700) on 2,000 and 3,000 and a coach on 1,000; "user" has one rated 50 (worth wage 7,500)
     /// on 4,000.
     fn small_game() -> Game {
-        use chrono::{TimeZone, Utc};
+        use domain::date::Day;
         use domain::league::League;
         use domain::manager::Manager;
         use domain::player::{Player, PlayerAttributes, Position};
@@ -568,7 +568,7 @@ mod tests {
         );
         manager.hire("user".to_string());
         let mut game = Game::new(
-            GameClock::new(Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap()),
+            GameClock::at(Day::from_ymd(2026, 8, 1).unwrap().noon()),
             manager,
             vec![team("user", 100_000), team("ai", 50_000)],
             vec![

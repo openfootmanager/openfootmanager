@@ -172,7 +172,9 @@ struct Transfers {
 /// Read before retirement removes players and regeneration replaces competition logs.
 /// A zero-fee purchase has no cash post. The ledger records it as a transfer all the same.
 fn completed_transfers(game: &Game) -> HashMap<&str, Transfers> {
-    let opening = game.clock.start_date.date_naive().to_string();
+    let opening = domain::date::Moment::from(game.clock.start_date)
+        .day()
+        .to_iso();
     let since = game.last_season_rollover_on.as_deref().unwrap_or(&opening);
     let mut transfers = HashMap::<&str, Transfers>::new();
     for entry in game
@@ -381,8 +383,8 @@ impl SeasonObserver for EconomyLog {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{NaiveDate, TimeZone, Utc};
     use domain::contract_ledger::ContractRecord;
+    use domain::date::Day;
     use domain::league::League;
     use domain::manager::Manager;
     use domain::player::{ActiveLoan, Player, PlayerMovementEntry, PlayerMovementKind, Position};
@@ -390,8 +392,8 @@ mod tests {
     use ofm_core::clock::GameClock;
     use ofm_core::finances::post;
 
-    fn day() -> domain::date::Day {
-        NaiveDate::from_ymd_opt(2026, 9, 5).unwrap().into()
+    fn day() -> Day {
+        Day::from_ymd(2026, 9, 5).unwrap()
     }
 
     /// Clubs "user" and "mate" in the player's division, "far" and "away" in another.
@@ -418,7 +420,7 @@ mod tests {
         );
         manager.hire("user".to_string());
         let mut game = Game::new(
-            GameClock::new(Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap()),
+            GameClock::at(Day::from_ymd(2026, 8, 1).unwrap().noon()),
             manager,
             vec![team("user"), team("mate"), team("far"), team("away")],
             vec![],
