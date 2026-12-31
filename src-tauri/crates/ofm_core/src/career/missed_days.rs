@@ -465,6 +465,25 @@ mod tests {
         assert_eq!(resumed_rows.team_matches().len(), 2 * 2);
     }
 
+    /// Given an imported league that writes the date of its first round as 2026-8-1
+    /// When a career begins in September
+    /// Then both matches of that round are played like the rest, and their statistics are kept
+    #[test]
+    fn a_match_dated_without_its_zeros_is_played() {
+        let mut game = world(three_leagues());
+        for fixture in &mut game.competitions[0].fixtures {
+            if fixture.date == "2026-08-01" {
+                fixture.date = "2026-8-1".to_string();
+            }
+        }
+
+        let (rows, _) = begin_at(&mut game, "x");
+
+        assert!(stranded_fixtures(&game, date("2026-08-31")).is_empty());
+        let first_round = rows.team_matches().filter(|row| row.date == "2026-08-01");
+        assert_eq!(first_round.count(), 2 * 2);
+    }
+
     /// Given a match of 5 September that was moved, and shown as postponed, before the world was exported
     /// When a career begins on 1 September and plays its missed matches
     /// Then that match still says when it was first due, and no other is shown as postponed

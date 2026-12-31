@@ -12,7 +12,7 @@ use std::ops::Range;
 use chrono::{DateTime, NaiveDate, Utc};
 use domain::board::BoardState;
 use domain::date::Day;
-use domain::league::Fixture;
+use domain::league::{Fixture, FixtureStatus};
 use domain::message::InboxMessage;
 use domain::news::NewsArticle;
 use domain::player::{Injury, Player, PlayerMoraleCore};
@@ -23,7 +23,6 @@ use ts_rs::TS;
 use super::calendar_sweep;
 use crate::catchup::is_national_team_competition;
 use crate::game::Game;
-use crate::matchday::is_stranded;
 use crate::training::{self, TrainingScope};
 
 /// How far through the missed days the game is. Days, because they are known from the start; the
@@ -71,6 +70,7 @@ pub(crate) fn play<C, P>(
     let dates: Vec<Day> = std::iter::successors(Some(days.start), |date| date.next_day())
         .take_while(|date| *date < days.end)
         .collect();
+    write_dates_in_full(game, &days);
     let as_they_came = match mode {
         Mode::CareerStart => None,
         Mode::MatchesOnly => Some(AsTheyCame::of(game)),
@@ -121,19 +121,45 @@ fn live_the_day(game: &mut Game, clubs: &HashSet<String>) {
     training::roll_training_injuries_in(game, scope);
 }
 
+/// The day of `fixture` when it is one of `days` and nobody has played it.
+fn missed_on(fixture: &Fixture, days: &Range<Day>) -> Option<Day> {
+    Day::parse_lenient(&fixture.date)
+        .filter(|day| fixture.status == FixtureStatus::Scheduled && days.contains(day))
+}
+
+/// A day finds its matches by comparing the text of their dates with its own, and an imported world
+/// may write `2031-11-1`, which is read as a date everywhere else.
+fn write_dates_in_full(game: &mut Game, days: &Range<Day>) {
+    let competitions = if game.competitions.is_empty() {
+        game.league.as_mut_slice()
+    } else {
+        game.competitions.as_mut_slice()
+    };
+    for competition in competitions {
+        if is_national_team_competition(competition) {
+            continue;
+        }
+        for fixture in &mut competition.fixtures {
+            if let Some(day) = missed_on(fixture, days) {
+                fixture.date = day.to_iso();
+            }
+        }
+    }
+    game.sync_legacy_league();
+}
+
 /// Every club in a competition with a club match still scheduled on one of `days`. A club with a
 /// bye has no fixture yet, so the participants count too.
 fn clubs_with_a_missed_match(game: &Game, days: &Range<Day>) -> HashSet<String> {
-    let (Some(day_before), Some(last_day)) = (days.start.previous_day(), days.end.previous_day())
-    else {
-        return HashSet::new();
-    };
-    let missed =
-        |fixture: &Fixture| is_stranded(fixture, last_day) && !is_stranded(fixture, day_before);
     game.competitions_in_play()
         .iter()
         .filter(|competition| !is_national_team_competition(competition))
-        .filter(|competition| competition.fixtures.iter().any(missed))
+        .filter(|competition| {
+            competition
+                .fixtures
+                .iter()
+                .any(|fixture| missed_on(fixture, days).is_some())
+        })
         .flat_map(|competition| {
             let in_fixtures = competition
                 .fixtures
