@@ -8,3 +8,8 @@ export const CONTRAST_IDLE = `${OPTION} forced-colors:bg-[ButtonFace] forced-col
 
 // Keep the outline on the same surface as the label so its ink works on either fill.
 export const CONTRAST_FOCUS = "forced-colors:focus-visible:outline-current";
+
+// A border stays inside the fixed track height. The fill takes the remaining content height.
+export const CONTRAST_TRACK =
+  "forced-colors:forced-color-adjust-none forced-colors:border forced-colors:border-[ButtonText] forced-colors:bg-[ButtonFace] forced-colors:ring-0";
+export const CONTRAST_FILL = "forced-colors:h-full forced-colors:bg-[Highlight]";

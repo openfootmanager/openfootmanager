@@ -3,6 +3,28 @@ import { render, screen } from "@testing-library/react";
 import { ProgressBar } from "./ProgressBar";
 
 describe("ProgressBar", () => {
+  /** Given a named bar, when colours are forced, then the fill fits inside the original height. */
+  it.each([
+    { size: "sm", height: "h-1.5", tone: "good" },
+    { size: "md", height: "h-2.5", tone: undefined },
+    { size: "lg", height: "h-4", tone: "bad" },
+  ] as const)("keeps a bordered $size track around the highlight", ({ size, height, tone }) => {
+    render(<ProgressBar value={63} label="Condition" size={size} tone={tone} />);
+    const track = screen.getByRole("progressbar", { name: "Condition" });
+    expect(track).toHaveClass(
+      height,
+      "forced-colors:forced-color-adjust-none",
+      "forced-colors:border",
+      "forced-colors:border-[ButtonText]",
+      "forced-colors:bg-[ButtonFace]",
+    );
+    expect(track.firstElementChild).toHaveClass(
+      "forced-colors:bg-[Highlight]",
+      "forced-colors:h-full",
+    );
+    expect(track.firstElementChild).toHaveStyle({ width: "63%" });
+  });
+
   it("renders without crashing", () => {
     const { container } = render(<ProgressBar value={50} />);
     expect(container.firstChild).toBeInTheDocument();

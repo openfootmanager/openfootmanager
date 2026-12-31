@@ -15,6 +15,7 @@ import { PlayerAvatar } from "./PlayerAvatar";
 import JerseyIcon from "./JerseyIcon";
 import { FamiliarityDot, type PositionFamiliarity } from "./PositionBadge";
 import { toneFillClass } from "./ratedTone";
+import { CONTRAST_FILL, CONTRAST_TRACK } from "./contrast";
 
 /** How well a player fits the slot they occupy — drives the avatar ring colour. */
 export type PitchFitTone = "exact" | "adapted" | "out" | "empty";
@@ -323,10 +324,10 @@ export function PitchToken({
             {summary}
           </span>
         )}
-        <div className="h-1.5 overflow-hidden rounded-full bg-chrome">
+        <div className={`h-1.5 overflow-hidden rounded-full bg-chrome ${CONTRAST_TRACK}`}>
           <div
             data-testid="pitch-token-condition-fill"
-            className={`h-full rounded-full ${toneFillClass(conditionTone)}`}
+            className={`h-full rounded-full ${toneFillClass(conditionTone)} ${CONTRAST_FILL}`}
             style={{ width: `${Math.max(20, condition)}%` }}
           />
         </div>
