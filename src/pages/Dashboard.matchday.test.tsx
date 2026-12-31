@@ -148,9 +148,17 @@ describe("Dashboard on the day of the user's match", () => {
   /**
    * Given the same day, and the match confirmation open
    * When the manager confirms
-   * Then the day is advanced in the mode they chose.
+   * Then the day is advanced in the mode they chose, and the game that comes back is shown.
    */
   it("plays the confirmed match in the chosen mode", async () => {
+    const nextDay = createGameState();
+    nextDay.clock = { ...nextDay.clock, current_date: "2026-07-11T12:00:00Z" };
+    const beforeTheMatch = invokeMock.getMockImplementation();
+    invokeMock.mockImplementation(async (command: string) =>
+      command === "advance_time_with_mode"
+        ? { action: "advanced", mode: "delegate", game: nextDay, results: [] }
+        : beforeTheMatch?.(command),
+    );
     settings = { language: "en", default_match_mode: "delegate", continue_to_next_event: true };
     render(<Dashboard />);
     fireEvent.click(await screen.findByRole("button", { name: "press-continue" }));
@@ -162,5 +170,6 @@ describe("Dashboard on the day of the user's match", () => {
         expect.objectContaining({ mode: "delegate" }),
       ),
     );
+    await waitFor(() => expect(actions.setGameState).toHaveBeenCalledWith(nextDay));
   });
 });
