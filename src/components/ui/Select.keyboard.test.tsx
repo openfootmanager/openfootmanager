@@ -54,11 +54,15 @@ describe("Select keyboard model", () => {
     fireEvent.keyDown(trigger(), { key: "ArrowDown" });
     const active = screen.getByRole("option", { name: "3-5-2" });
     expect(trigger()).toHaveAttribute("aria-activedescendant", active.id);
-    expect(active).toHaveClass("forced-colors:bg-[Highlight]");
+    expect(active).toHaveClass(
+      "forced-colors:bg-[Highlight]",
+      "forced-colors:hover:bg-[Highlight]",
+    );
     expect(hovered).toHaveClass("forced-colors:hover:bg-[ButtonFace]");
     expect(hovered).not.toHaveClass("forced-colors:bg-[Highlight]");
     const current = screen.getByRole("option", { name: "4-4-2" });
     expect(current).toHaveClass("forced-colors:bg-[ButtonFace]");
+    expect(current).not.toHaveClass("forced-colors:bg-[Highlight]");
     expect(current.querySelector("svg")).toHaveClass("lucide-check");
   });
 

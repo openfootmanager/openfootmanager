@@ -20,6 +20,7 @@ it("moves the contrast highlight independently of the current country tick", asy
   fireEvent.keyDown(search, { key: "ArrowDown" });
   const next = screen.getByRole("option", { name: "Brazil" });
   expect(search).toHaveAttribute("aria-activedescendant", next.id);
+  expect(current).not.toHaveClass("forced-colors:bg-[Highlight]");
   expect(next).toHaveClass("forced-colors:bg-[Highlight]", "forced-colors:text-[HighlightText]");
   expect(current).toHaveClass(
     "forced-colors:hover:bg-[ButtonFace]",

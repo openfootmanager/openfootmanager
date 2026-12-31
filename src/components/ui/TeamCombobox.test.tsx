@@ -47,6 +47,7 @@ describe("TeamCombobox", () => {
     fireEvent.keyDown(search(), { key: "ArrowDown" });
     const next = screen.getByRole("option", { name: "Team 1" });
     expect(search()).toHaveAttribute("aria-activedescendant", next.id);
+    expect(current).not.toHaveClass("forced-colors:bg-[Highlight]");
     expect(next).toHaveClass("forced-colors:bg-[Highlight]", "forced-colors:text-[HighlightText]");
     expect(current).toHaveClass(
       "forced-colors:hover:bg-[ButtonFace]",
