@@ -92,6 +92,11 @@ pub fn simulate_with_rng<R: Rng>(
         total_minutes,
         tracked_player_ids,
     );
+    for (id, minutes) in ctx.stand_in_minutes {
+        if let Some(stats) = report.player_stats.get_mut(id) {
+            stats.minutes_in_goal = Some(minutes);
+        }
+    }
     report.assign_ratings(
         &home.players.iter().collect::<Vec<_>>(),
         &away.players.iter().collect::<Vec<_>>(),
@@ -116,6 +121,9 @@ pub(crate) struct MatchContext<'a> {
     pub(crate) away_possession_ticks: u32,
     pub(crate) yellows: std::collections::HashMap<String, u8>,
     pub(crate) sent_off: std::collections::HashSet<String>,
+    // A regular keeper already gets his minutes from the report, but an
+    // outfielder may have spent only part of the match in goal.
+    stand_in_minutes: std::collections::HashMap<&'a str, u8>,
     /// Team-level condition scalar (0.0–1.0). Starts from mean player condition, depletes per minute.
     pub(crate) home_condition: f64,
     pub(crate) away_condition: f64,
@@ -144,6 +152,7 @@ impl<'a> MatchContext<'a> {
             away_possession_ticks: 0,
             yellows: std::collections::HashMap::new(),
             sent_off: std::collections::HashSet::new(),
+            stand_in_minutes: std::collections::HashMap::new(),
             home_condition: team_avg_condition(home),
             away_condition: team_avg_condition(away),
         }
@@ -186,6 +195,13 @@ fn snap_player<R: Rng>(
 // ---------------------------------------------------------------------------
 
 fn simulate_minute<R: Rng>(ctx: &mut MatchContext, minute: u8, rng: &mut R) {
+    for team in [ctx.home, ctx.away] {
+        if let Some(keeper) = shared::goalkeeper_in_goal(&team.players, &ctx.sent_off)
+            && keeper.position != Position::Goalkeeper
+        {
+            *ctx.stand_in_minutes.entry(keeper.id.as_str()).or_default() += 1;
+        }
+    }
     match ctx.possession {
         Side::Home => ctx.home_possession_ticks += 1,
         Side::Away => ctx.away_possession_ticks += 1,
@@ -330,22 +346,9 @@ mod empty_squad_tests {
 mod seeded_match_tests {
     use super::*;
     use crate::live_match::LiveMatchState;
-    use crate::test_support::full_side;
+    use crate::test_support::{full_side, keeper_match_config};
     use rand::SeedableRng;
     use rand::rngs::Xoshiro256PlusPlus;
-
-    fn config() -> MatchConfig {
-        MatchConfig {
-            home_advantage: 1.0,
-            fatigue_per_minute: 0.0,
-            stoppage_time_max: 0,
-            foul_probability: 0.0,
-            yellow_card_probability: 0.0,
-            penalty_probability: 1.0,
-            shot_accuracy_base: 0.75,
-            ..MatchConfig::default()
-        }
-    }
 
     fn assert_original_match(report: MatchReport, mut rng: Xoshiro256PlusPlus, expected_log: u64) {
         assert_eq!((report.home_goals, report.away_goals), (3, 3));
@@ -368,7 +371,12 @@ mod seeded_match_tests {
     #[test]
     fn both_keepers_keep_the_original_seeded_instant_match() {
         let mut rng = Xoshiro256PlusPlus::seed_from_u64(2);
-        let report = simulate_with_rng(&full_side("h"), &full_side("a"), &config(), &mut rng);
+        let report = simulate_with_rng(
+            &full_side("h"),
+            &full_side("a"),
+            &keeper_match_config(),
+            &mut rng,
+        );
         assert_original_match(report, rng, 0x08f9_f6e9_46dd_fee6);
     }
 
@@ -379,7 +387,7 @@ mod seeded_match_tests {
         let mut state = LiveMatchState::new(
             full_side("h"),
             full_side("a"),
-            config(),
+            keeper_match_config(),
             vec![],
             vec![],
             false,

@@ -1,9 +1,10 @@
 use rand::{Rng, RngExt};
 
+use crate::event::{EventType, MatchEvent};
 use crate::types::{
     BreakSpeed, CounterPressDuration, DefensiveLine, DefensiveShape, MarkingStyle, MatchConfig,
     PlayStyle, PlayerData, PlayerRole, Position, PressingIntensity, Side, TacticsBuildUpStyle,
-    TacticsConfig, TacticsPitchWidth, Tempo,
+    TacticsConfig, TacticsPitchWidth, Tempo, Zone,
 };
 
 // ---------------------------------------------------------------------------
@@ -14,6 +15,7 @@ use crate::types::{
 #[allow(dead_code)]
 pub(crate) struct PlayerSnap {
     pub id: String,
+    is_stand_in: bool,
     pub pace: u8,
     pub stamina: u8,
     pub strength: u8,
@@ -53,6 +55,7 @@ impl PlayerSnap {
     pub fn nobody() -> Self {
         Self {
             id: String::new(),
+            is_stand_in: false,
             pace: 0,
             stamina: 0,
             strength: 0,
@@ -83,6 +86,7 @@ impl PlayerSnap {
     pub fn from(p: &PlayerData) -> Self {
         Self {
             id: p.id.clone(),
+            is_stand_in: false,
             pace: p.pace,
             stamina: p.stamina,
             strength: p.strength,
@@ -115,6 +119,7 @@ impl PlayerSnap {
     /// forward is left), he keeps his own attributes but plays out of position.
     pub(crate) fn playing_in(p: &PlayerData, line: Position) -> Self {
         Self {
+            is_stand_in: line == Position::Goalkeeper && p.position != line,
             familiarity: p.familiarity_in(line),
             ..Self::from(p)
         }
@@ -122,6 +127,28 @@ impl PlayerSnap {
 
     pub fn has_trait(&self, name: &str) -> bool {
         self.traits.iter().any(|t| t == name)
+    }
+}
+
+/// Only a stand-in needs naming on a save. Keeping the usual event unchanged
+/// lets a seeded match with both keepers replay with the same log.
+pub(crate) fn saved_shot(
+    minute: u8,
+    attacking_side: Side,
+    shooter: &PlayerSnap,
+    keeper: &PlayerSnap,
+) -> MatchEvent {
+    let event = MatchEvent::new(
+        minute,
+        EventType::ShotSaved,
+        attacking_side,
+        Zone::attacking_box(attacking_side),
+    )
+    .with_player(&shooter.id);
+    if keeper.is_stand_in {
+        event.with_secondary(&keeper.id)
+    } else {
+        event
     }
 }
 
