@@ -223,11 +223,26 @@ pub(crate) fn reconcile_user_starting_xi(game: &mut Game, team_id: &str) {
         return;
     };
 
+    refill_saved_slots(game, team_id, saved, &benched_youth);
+}
+
+/// Saves `saved` as the user's eleven with each slot held by one of `gone`, who can no longer be
+/// picked, given to the player the match-day side fields there. Everyone else keeps his slot.
+pub(crate) fn refill_saved_slots(
+    game: &mut Game,
+    team_id: &str,
+    saved: Vec<String>,
+    gone: &HashSet<String>,
+) {
+    let Some(team) = game.teams.iter_mut().find(|t| t.id == team_id) else {
+        return;
+    };
+    team.starting_xi_ids.clone_from(&saved);
     let (side, _) = build_team_with_bench(game, team_id);
     let side_ids: Vec<String> = side.players.into_iter().map(|p| p.id).collect();
     let mut lineup = saved.clone();
     for (slot, id) in saved.iter().enumerate() {
-        if !benched_youth.contains(id) {
+        if !gone.contains(id) {
             continue;
         }
         let replacement = side_ids
@@ -242,7 +257,7 @@ pub(crate) fn reconcile_user_starting_xi(game: &mut Game, team_id: &str) {
             lineup[slot] = replacement.clone();
         }
     }
-    lineup.retain(|id| !benched_youth.contains(id));
+    lineup.retain(|id| !gone.contains(id));
     if let Some(team) = game.teams.iter_mut().find(|t| t.id == team_id) {
         team.starting_xi_ids = lineup;
     }

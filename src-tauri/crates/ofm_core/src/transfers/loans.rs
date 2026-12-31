@@ -1248,6 +1248,8 @@ pub fn process_loan_development_reports(game: &mut Game) {
         record_loan_development_report(game, &player_id, false);
     }
 }
+/// Ends every loan that is due. The user's saved eleven keeps its slots: one held by a borrowed
+/// player who leaves goes to the player the match-day side fields there.
 pub fn process_loan_returns(game: &mut Game) {
     let current_date = game.clock.today();
     let returning_player_ids: Vec<String> = game
@@ -1264,6 +1266,12 @@ pub fn process_loan_returns(game: &mut Game) {
             }
         })
         .collect();
+
+    let users_eleven = game
+        .teams
+        .iter()
+        .find(|team| Some(&team.id) == game.manager.team_id.as_ref())
+        .map(|team| (team.id.clone(), team.starting_xi_ids.clone()));
 
     for player_id in returning_player_ids {
         record_loan_development_report(game, &player_id, true);
@@ -1334,6 +1342,25 @@ pub fn process_loan_returns(game: &mut Game) {
                 );
             }
         }
+    }
+
+    if let Some((team_id, saved)) = users_eleven {
+        fill_the_slots_loanees_left(game, &team_id, saved);
+    }
+}
+
+/// Gives each slot of `saved`, the user's eleven before the loans ended, that a player no longer at
+/// the club held to the player the match-day side fields there.
+fn fill_the_slots_loanees_left(game: &mut Game, team_id: &str, saved: Vec<String>) {
+    let left: HashSet<String> = game
+        .players
+        .iter()
+        .filter(|player| player.team_id.as_deref() != Some(team_id))
+        .filter(|player| saved.contains(&player.id))
+        .map(|player| player.id.clone())
+        .collect();
+    if !left.is_empty() {
+        crate::turn::refill_saved_slots(game, team_id, saved, &left);
     }
 }
 

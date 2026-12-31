@@ -388,6 +388,7 @@ pub(crate) fn load_game_internal(
     let (mut game, stats_state) = sm.load_career(&save_id)?;
     ofm_core::ai_hiring::seed_ai_managers(&mut game);
     ofm_core::season_context::refresh_game_context(&mut game);
+    ofm_core::turn::settle_the_new_days_loans(&mut game);
 
     let mgr_name = format!("{} {}", game.manager.first_name, game.manager.last_name);
 
