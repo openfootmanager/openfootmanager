@@ -205,6 +205,44 @@ delegated_matchday_past_a_contract_warning!(
     a_delegated_matchday_plays_everything_in_world_363 => 363,
 );
 
+/// Given the night after the first match day, with the ids `info_game_state` has for a match between
+/// two other clubs that was played, and for one still to play
+/// When `info_match_report` is called with each match's ids
+/// Then the played match's report, which `info_game_state` leaves out, is the one the game holds,
+/// and the other match has none.
+#[test]
+#[ignore = "needs a built MCP binary and a display; run via --ignored by the nightly"]
+fn a_match_report_is_read_by_the_ids_of_the_game_state() {
+    let app = App::launch(&AppConfig::default()).unwrap();
+    let career = begin(&app, career::seed(), "seasonStart", "ENG").unwrap();
+    go_to_match_day(&app);
+    advance_a_day(&app);
+
+    let sent = fixtures(&app.client().info_game_state().unwrap().game);
+    let of_other_clubs = |status: &str| {
+        sent.iter()
+            .find(|(_, f)| !is_mine(f, &career.club_id) && f["status"] == status)
+            .unwrap_or_else(|| panic!("no {status} match between two other clubs"))
+    };
+    let report_of = |(competition, fixture): &(String, Value)| {
+        let fixture_id = fixture["id"].as_str().unwrap();
+        let reply = app.client().info_match_report(competition, fixture_id);
+        reply.unwrap().report
+    };
+
+    let played = of_other_clubs("Completed");
+    assert_eq!(played.1["result"]["report"], Value::Null);
+    let held = fixtures(&game_state(&app).unwrap())
+        .into_iter()
+        .find(|(competition, f)| *competition == played.0 && f["id"] == played.1["id"])
+        .map(|(_, fixture)| fixture["result"]["report"].clone())
+        .unwrap();
+    assert!(held.is_object(), "the game holds no report of {played:?}");
+    assert_eq!(report_of(played), held);
+
+    assert_eq!(report_of(of_other_clubs("Scheduled")), Value::Null);
+}
+
 /// Given a new career
 /// When `time_check_blockers` is called
 /// Then its reply has the game's own blocker shape: every blocker has an id, a screen and a severity
