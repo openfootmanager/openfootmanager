@@ -2364,6 +2364,62 @@ mod tests {
         assert_eq!(statistics_in_the_file(&db, "stranded-1").1, 2);
     }
 
+    /// Given a save from before competitions had a table of their own, whose match of a week ago ended
+    ///       7-0, is in the table, and has a status no version writes any more
+    /// When it is loaded
+    /// Then its file holds that score and that table still, the match as completed, and no statistics
+    ///      of it
+    #[test]
+    fn a_match_with_a_score_and_an_unknown_status_is_not_played_over() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sm = SaveManager::init(dir.path()).unwrap();
+        let mut game = career_with_a_stranded_match();
+        let league = game.competitions.first_mut().expect("a league");
+        let played = league
+            .fixtures
+            .iter_mut()
+            .find(|fixture| fixture.id == "stranded-1")
+            .expect("the match");
+        played.result = Some(domain::league::MatchResult {
+            home_goals: 7,
+            ..Default::default()
+        });
+        league.standings[0].record_result(7, 0);
+        league.standings[1].record_result(0, 7);
+        game.league = Some(league.clone());
+        let save_id = sm
+            .create_save_with_stats(&game, &sample_stats_state(), "Legacy Career")
+            .unwrap();
+        let path = dir.path().join(format!("{save_id}.db"));
+        GameDatabase::open(&path)
+            .unwrap()
+            .conn()
+            .execute_batch(
+                "DELETE FROM competitions;
+                 UPDATE fixtures SET status = 'Finished' WHERE id = 'stranded-1';",
+            )
+            .unwrap();
+
+        sm.load_game(&save_id).unwrap();
+
+        let db = GameDatabase::open_save(&path).unwrap();
+        let from_disk = GamePersistenceReader::read_game(&db).unwrap();
+        let league = from_disk.competitions.first().expect("the league");
+        let kept = league
+            .fixtures
+            .iter()
+            .find(|fixture| fixture.id == "stranded-1")
+            .expect("the match");
+        assert_eq!(kept.status, FixtureStatus::Completed);
+        let result = stranded_result(&from_disk);
+        assert_eq!((result.home_goals, result.away_goals), (7, 0));
+        let played: u32 = league.standings.iter().map(|entry| entry.played).sum();
+        let goals: u32 = league.standings.iter().map(|entry| entry.goals_for).sum();
+        assert_eq!((played, goals), (2, 7), "one match in the table");
+        assert_eq!(statistics_in_the_file(&db, "stranded-1"), (0, 0));
+        assert_eq!(statistics_in_the_file(&db, "fix-current"), (1, 1));
+    }
+
     /// Given a save whose AI club has nobody left, with a stranded match and enough free agents
     /// When it is loaded
     /// Then the club has its squad before the match is played: it was not forfeited

@@ -4,7 +4,7 @@
 use crate::game::Game;
 use crate::turn::missed_days::Progress;
 use chrono::NaiveDate;
-use domain::league::{CompetitionType, FixtureStatus, League};
+use domain::league::{CompetitionType, Fixture, FixtureStatus, League};
 use domain::stats::StatsState;
 use std::collections::{HashMap, HashSet};
 
@@ -30,6 +30,34 @@ fn count_stranded(game: &Game, today: NaiveDate) -> usize {
     yesterday(today).map_or(0, |on_or_before| {
         crate::matchday::stranded_fixtures(game, on_or_before.into()).len()
     })
+}
+
+/// Marks as completed every match that has a score but reads as `Scheduled`, and returns how many.
+///
+/// A status no version writes any more is read as `Scheduled`, with the score still beside it. That
+/// match was played and its points are in the table, so it must not be played again, whatever its
+/// date.
+fn complete_scored_fixtures(game: &mut Game) -> usize {
+    let mut completed = 0;
+    let mut complete_if_scored = |fixture: &mut Fixture| {
+        if fixture.status == FixtureStatus::Scheduled && fixture.result.is_some() {
+            fixture.status = FixtureStatus::Completed;
+            completed += 1;
+        }
+    };
+    for competition in game.competitions_in_play_mut() {
+        competition
+            .fixtures
+            .iter_mut()
+            .for_each(&mut complete_if_scored);
+    }
+    for team in &mut game.national_teams {
+        team.fixtures.iter_mut().for_each(&mut complete_if_scored);
+    }
+    if completed > 0 {
+        game.sync_legacy_league();
+    }
+    completed
 }
 
 /// The past dates on which a national-team fixture is still `Scheduled`, oldest first.
@@ -77,7 +105,8 @@ fn replay_national_fixtures(game: &mut Game, today: NaiveDate) {
 /// What [`repair_stranded_fixtures`] did.
 #[derive(Debug, Default)]
 pub struct RepairedFixtures {
-    /// How many fixtures were played or moved, for the caller to log and to decide whether to save.
+    /// How many fixtures were played, moved or marked as completed, for the caller to log and to
+    /// decide whether to save.
     pub count: usize,
     /// The statistics of the club matches played. The game does not hold them, so they are lost
     /// unless the caller keeps them.
@@ -96,6 +125,8 @@ pub struct RepairedFixtures {
 /// any future regression of the same class. It is idempotent: once repaired there is nothing to
 /// find, so a load does not keep rewriting the save.
 ///
+/// A match that already has a score is never played over: it is only marked as completed.
+///
 /// `InProgress` is left alone: a save taken mid-match may have a resumable session.
 ///
 /// Club matches go first, then national ones. Neither can create or move a match of the other, and
@@ -112,7 +143,10 @@ pub fn repair_stranded_fixtures_with_progress(
     on_progress: &mut impl FnMut(Progress),
 ) -> RepairedFixtures {
     let today = game.clock.current_date.date_naive();
-    let mut repaired = RepairedFixtures::default();
+    let mut repaired = RepairedFixtures {
+        count: complete_scored_fixtures(game),
+        ..RepairedFixtures::default()
+    };
 
     // Cheap enough to run on every load: it reads fixture status and date, nothing else.
     if count_stranded(game, today) == 0 {
@@ -154,7 +188,7 @@ pub fn repair_stranded_fixtures_with_progress(
         // next match and the table. `read_game` synced it before the repair.
         game.sync_legacy_league();
     }
-    repaired.count = changed_fixtures.len();
+    repaired.count += changed_fixtures.len();
     repaired
 }
 
@@ -474,6 +508,53 @@ mod tests {
             serde_json::to_value(&game.competitions[0].fixtures[1]).unwrap(),
             serde_json::to_value(&scored).unwrap()
         );
+    }
+
+    /// Given a league with two matches `Scheduled` on the same passed day, one of which ended 7-0 and is
+    ///       in the table already, as when its status does not read
+    /// When the fixtures are repaired
+    /// Then the 7-0 stands, is completed, counts once and brings no statistics, and only the other
+    ///      match is played
+    #[test]
+    fn a_scored_match_that_reads_as_scheduled_is_completed_and_not_played_over() {
+        let mut game = game_between("2030-09-01", &["home", "away", "club3", "club4"]);
+        let mut league = league_with_fixture_on("2030-08-10");
+        let missed = Fixture {
+            id: "missed".to_string(),
+            home_team_id: "club3".to_string(),
+            away_team_id: "club4".to_string(),
+            ..league.fixtures[0].clone()
+        };
+        league.fixtures.push(missed);
+        league.fixtures[0].result = Some(MatchResult {
+            home_goals: 7,
+            ..MatchResult::default()
+        });
+        league.standings[0].record_result(7, 0);
+        league.standings[1].record_result(0, 7);
+        league
+            .standings
+            .extend(["club3", "club4"].map(|id| StandingEntry::new(id.to_string())));
+        let mut settled = league.fixtures[0].clone();
+        settled.status = FixtureStatus::Completed;
+        game.competitions = vec![league];
+
+        let repaired = super::repair_stranded_fixtures(&mut game);
+
+        assert_eq!(repaired.count, 2, "one completed and one played");
+        let league = &game.competitions[0];
+        assert_eq!(
+            serde_json::to_value(&league.fixtures[0]).unwrap(),
+            serde_json::to_value(&settled).unwrap()
+        );
+        assert!(league.standings.iter().all(|entry| entry.played == 1));
+        assert!(
+            repaired
+                .stats
+                .team_matches()
+                .all(|row| row.fixture_id == "missed")
+        );
+        assert!(league.fixtures[1].result.is_some());
     }
 
     // -----------------------------------------------------------------------

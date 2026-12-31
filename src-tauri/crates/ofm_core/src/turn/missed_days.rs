@@ -207,12 +207,7 @@ fn missed_on(fixture: &Fixture, days: &Range<Day>) -> Option<Day> {
 /// A day finds its matches by comparing the text of their dates with its own, and an imported world
 /// may write `2031-11-1`, which is read as a date everywhere else.
 fn write_dates_in_full(game: &mut Game, days: &Range<Day>) {
-    let competitions = if game.competitions.is_empty() {
-        game.league.as_mut_slice()
-    } else {
-        game.competitions.as_mut_slice()
-    };
-    for competition in competitions {
+    for competition in game.competitions_in_play_mut() {
         if is_national_team_competition(competition) {
             continue;
         }
