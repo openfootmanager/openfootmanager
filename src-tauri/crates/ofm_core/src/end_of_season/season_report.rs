@@ -107,3 +107,20 @@ pub(super) fn prepare(game: &Game) -> Option<(SeasonReport, Option<NewsArticle>)
     };
     Some((report, awards_article))
 }
+
+pub(super) fn publish_awards(
+    game: &mut Game,
+    shows_a_league: bool,
+    awards_article: Option<NewsArticle>,
+) {
+    // A press conference about a match that stays in the game (a cup with a tie still
+    // to play) must stay too. Its article stops a second one.
+    let mut news = std::mem::take(&mut game.news);
+    news.retain(|article| crate::news::press_conference::is_about_a_kept_match(game, article));
+    game.news = news;
+
+    // The ceremony is of the user's league, so a manager who follows none has none to read.
+    if shows_a_league {
+        game.news.extend(awards_article);
+    }
+}

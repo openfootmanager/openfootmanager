@@ -844,6 +844,8 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
 
     board::review_user_manager(game, &report);
 
+    season_report::publish_awards(game, report.shows_a_league, awards_article);
+
     let season_report::SeasonReport {
         summary,
         user_team_id,
@@ -852,19 +854,6 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
         ..
     } = report;
     let user_position = summary.user_position;
-
-    // 6c. Clear old news articles from the previous season. A press conference about a match that
-    //     stays in the game (a cup with a tie still to play) is kept: its article is what stops a
-    //     second one.
-    let mut news = std::mem::take(&mut game.news);
-    news.retain(|article| crate::news::press_conference::is_about_a_kept_match(game, article));
-    game.news = news;
-
-    // 6d. Publish the season awards ceremony article (skipped when no marquee winners)
-    // The ceremony is of the user's league, so a manager who follows none has none to read.
-    if shows_a_league {
-        game.news.extend(awards_article);
-    }
 
     // 6e. Close the board's forecasts with the real tables, and drop the stints too old to keep.
     //     Before step 7, which regenerates the competitions and with them their standings.
