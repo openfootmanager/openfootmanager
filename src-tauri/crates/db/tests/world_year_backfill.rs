@@ -218,6 +218,28 @@ fn an_old_save_made_after_a_move_knows_the_country_it_came_from() {
     assert_eq!(year.season, Some(2026));
 }
 
+/// Given an old save without the day of its last season end, whose manager moved from England to
+///       Brazil, finished the season there on 6 December 2027 and was then sacked
+/// When it is loaded in January
+/// Then the yearly work counts from that December: it is not owed again since July.
+#[test]
+fn an_old_save_of_a_manager_out_of_work_knows_its_last_season_end() {
+    let mut game = career(BRAZILIAN_CLUB);
+    game.edition_archive
+        .push(finished("bra-1", BRAZILIAN_CLUB, 2027, "2027-12-06"));
+    game.manager.fire("2027-12-20");
+    game.clock.current_date = Utc.with_ymd_and_hms(2028, 1, 10, 12, 0, 0).unwrap();
+
+    let loaded = loaded_from_an_old_save(&game);
+
+    assert_eq!(
+        loaded.last_season_rollover_on.as_deref(),
+        Some("2027-12-06")
+    );
+    assert_eq!(loaded.world_year.decided_by.as_deref(), Some("BR"));
+    assert_eq!(loaded.world_year.season, Some(2027));
+}
+
 /// Given an old save whose manager moved to Brazil on the day of the last season end
 /// When it is loaded
 /// Then Brazil decided it when the new club was given a finish that day, as only a season end after

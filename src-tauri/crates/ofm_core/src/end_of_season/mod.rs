@@ -407,15 +407,15 @@ pub(crate) fn rollover_division(game: &Game) -> Option<&League> {
 }
 
 /// For a save from before the rollover day was kept: take it from the latest finished edition of a
-/// league table the manager's club played in, so a report from an earlier season in that save still
-/// reads as out of date. True when it filled the day in. A new career has no such edition and stays
+/// league table the [`followed_club`] played in, so a report from an earlier season in that save
+/// still reads as out of date, and the world's yearly work is not run again too soon. True when it filled the day in. A new career has no such edition and stays
 /// without one. So does one whose record has a season end and no yearly run: a manager who moved in
 /// the first season can finish the new country's before the world's year is over.
 pub fn backfill_last_season_rollover(game: &mut Game) -> bool {
     if game.last_season_rollover_on.is_some() || game.world_year.last_rollover_on.is_some() {
         return false;
     }
-    let Some(manager_club) = game.manager.team_id.as_deref() else {
+    let Some(club) = followed_club(game) else {
         return false;
     };
     let is_league_table = |competition_id: &str| {
@@ -427,7 +427,7 @@ pub fn backfill_last_season_rollover(game: &mut Game) -> bool {
     let last_league_season_end = game
         .edition_archive
         .iter()
-        .filter(|edition| edition.participant_ids.iter().any(|id| id == manager_club))
+        .filter(|edition| edition.participant_ids.iter().any(|id| id == club))
         .filter(|edition| is_league_table(&edition.competition_id))
         .map(|edition| edition.completed_on.as_str())
         .max()
@@ -895,11 +895,30 @@ mod tests {
         assert_eq!(game.last_season_rollover_on.as_deref(), Some("2027-05-25"));
     }
 
-    /// Given an old career whose manager is out of work
+    /// Given an old career whose manager was sacked by "mine", whose league season finished on 22 May
+    /// When it is loaded
+    /// Then the day comes from the league he follows, that of his last club
+    #[test]
+    fn a_manager_out_of_work_takes_the_rollover_from_his_last_league() {
+        let mut game = career_saved_before_the_rollover_was_kept(&[(
+            "division-one",
+            CompetitionFormat::LeagueTable,
+            "2027-05-22",
+        )]);
+        game.manager
+            .ensure_open_career_entry(MY_CLUB, "Mine", "2026-07-01");
+        game.manager.fire("2027-06-10");
+
+        assert!(backfill_last_season_rollover(&mut game));
+
+        assert_eq!(game.last_season_rollover_on.as_deref(), Some("2027-05-22"));
+    }
+
+    /// Given an old career whose manager has never had a club
     /// When it is loaded
     /// Then no club's league gives a day: none is set
     #[test]
-    fn an_unemployed_manager_gets_no_backfilled_rollover() {
+    fn a_manager_who_never_had_a_club_gets_no_backfilled_rollover() {
         let mut game = career_saved_before_the_rollover_was_kept(&[(
             "division-one",
             CompetitionFormat::LeagueTable,
