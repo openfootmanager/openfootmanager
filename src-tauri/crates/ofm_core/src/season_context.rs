@@ -170,9 +170,8 @@ mod tests {
     /// The dashboard decides whether to show the end-of-season screen, and it
     /// must agree with `advance_to_next_season`, which refuses to roll over
     /// unless `is_season_complete`. The screen used to be driven from the
-    /// *first* competition in the list — in a generated world that is a foreign
-    /// league on another calendar, so an English career whose season ended in
-    /// April was told to wait for an Argentine Apertura that runs to October.
+    /// *first* competition in the list. An English career whose season ended in
+    /// April could wait until October for an old two-leg Argentine Apertura.
     /// The screen never appeared and the player could not continue.
     #[test]
     fn season_complete_reports_the_users_own_season_not_the_first_competition() {

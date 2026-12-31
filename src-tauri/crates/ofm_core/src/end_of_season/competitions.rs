@@ -143,7 +143,19 @@ fn finish_world_cup_cycle(game: &mut Game) -> WorldCupCycle {
     // Read the World Cup field from this cycle's qualifying before competitions
     // are retired below.
     let earliest_kickoff = game.clock.now().add_days(2);
-    let world_cup_due = crate::world_cup::is_world_cup_summer(earliest_kickoff.day().year());
+    let today = game.clock.today().to_iso();
+    // A season that ends late in the year of the finals follows them: they are held once. The first
+    // such season end retires the finals, so a later one in the same year finds only the champion.
+    let year = earliest_kickoff.day().year() as u32;
+    let champions = &game.world_history.world_cup_champions;
+    let finals_were_played = champions.iter().any(|champion| champion.year == year)
+        || game.competitions.iter().any(|cup| {
+            crate::world_cup::is_world_cup_finals(cup)
+                && cup.season == year
+                && !crate::world_cup::finals_are_still_to_play(cup, &today)
+        });
+    let world_cup_due =
+        crate::world_cup::is_world_cup_summer(earliest_kickoff.day().year()) && !finals_were_played;
     // A club season can finish in spring; the finals still begin in the summer break.
     let kickoff = if world_cup_due {
         crate::world::start_date_for_year(earliest_kickoff.day().year())
@@ -171,10 +183,13 @@ fn finish_world_cup_cycle(game: &mut Game) -> WorldCupCycle {
     // cycle's editions instead of regenerating them, and stage new ones when the
     // calendar says so. A full qualifying campaign spans two seasons, so an
     // in-progress campaign (its cup still ahead) survives the intermediate
-    // rollover and is re-anchored below.
+    // rollover and is re-anchored below. So do finals another country's season end staged this
+    // year that are still to be played: they are not drawn again.
     let kickoff_year = kickoff.day().year().max(0) as u32;
     game.competitions.retain(|competition| {
-        if !crate::world_cup::is_world_cup_competition(competition) {
+        if !crate::world_cup::is_world_cup_competition(competition)
+            || crate::world_cup::finals_are_still_to_play(competition, &today)
+        {
             return true;
         }
         (crate::world_cup::is_world_cup_qualifying(competition)
@@ -446,6 +461,56 @@ mod tests {
     use crate::end_of_season::tests::{at, calendar_game};
     use crate::end_of_season::{is_season_complete, season_has_started};
     use domain::league::{FixtureCompetition, FixtureStatus, League};
+
+    /// Given generated Argentine and Colombian divisions,
+    /// When two successive rollovers replace their finished tables,
+    /// Then each new edition still has only one meeting per pair.
+    #[test]
+    fn renewed_halves_keep_one_meeting_per_pair() {
+        let mut game = calendar_game(at(2035, 1, 1));
+        for country in ["AR", "CO"] {
+            for index in 0..5 {
+                game.teams.push(crate::world::test_fixtures::nation_team(
+                    &format!("{country}-{index}"),
+                    country,
+                    900 - index,
+                ));
+            }
+        }
+        crate::world::ensure_multi_competition_foundations(&mut game);
+        let mut rng = crate::seed::rng_from_u64(5);
+        for year in [2035, 2036] {
+            let now = at(year, 12, 31);
+            for table in &mut game.competitions {
+                crate::catchup::simulate_past_fixtures(table, &game.players, now, &mut rng);
+            }
+            game.clock.current_date = now;
+            regenerate_competitions_for_new_season(
+                &mut game,
+                year as u32 + 1,
+                Moment::from(now).add_days(28),
+            );
+            for country in ["ar", "co"] {
+                for phase in ["apertura", "clausura"] {
+                    let id = format!("{country}-d1-{phase}");
+                    let table = game.competition_by_id(&id).unwrap();
+                    assert_eq!(table.season, year as u32 + 1);
+                    assert_eq!(crate::schedule::league_table_legs(table), 1);
+                    let mut pairs = std::collections::BTreeSet::new();
+                    for fixture in table
+                        .fixtures
+                        .iter()
+                        .filter(|f| f.counts_for_league_standings())
+                    {
+                        let mut pair = [&fixture.home_team_id, &fixture.away_team_id];
+                        pair.sort();
+                        assert!(pairs.insert(pair), "{id} repeats {pair:?}");
+                    }
+                    assert_eq!(pairs.len(), 10);
+                }
+            }
+        }
+    }
 
     fn add_division(game: &mut Game, id: &str, region: &str, start: Moment) {
         let teams: Vec<String> = (0..8).map(|i| format!("{id}-{i}")).collect();
@@ -1246,6 +1311,92 @@ mod tests {
             serde_json::to_value(&record.standings).unwrap(),
             final_table
         );
+    }
+
+    /// Given a career that opened in a World Cup summer and played the finals,
+    /// When its first season ends in November of the same year,
+    /// Then those finals are retired and no second World Cup is staged.
+    #[test]
+    fn a_season_that_ends_after_the_world_cup_stages_no_second_one() {
+        let game = after_the_world_cup_and_a_november_season_end();
+
+        assert!(
+            !has_world_cup_finals(&game),
+            "the 2034 World Cup was staged twice"
+        );
+    }
+
+    /// Given a manager whose season ended in November, after that summer's World Cup,
+    /// When the club they join next ends its season in December,
+    /// Then the World Cup is not staged again.
+    #[test]
+    fn a_second_season_end_after_the_world_cup_stages_no_second_one() {
+        let mut game = after_the_world_cup_and_a_november_season_end();
+        game.clock.current_date = at(2034, 12, 10);
+        add_division(&mut game, "br-d2", "south-america", at(2034, 3, 21).into());
+
+        regenerate_competitions_for_new_season(&mut game, 2035, at(2035, 1, 7).into());
+
+        assert!(
+            !has_world_cup_finals(&game),
+            "the 2034 World Cup was staged twice"
+        );
+    }
+
+    fn has_world_cup_finals(game: &Game) -> bool {
+        game.competitions
+            .iter()
+            .any(crate::world_cup::is_world_cup_finals)
+    }
+
+    fn after_the_world_cup_and_a_november_season_end() -> Game {
+        let mut game = calendar_game(at(2034, 6, 1));
+        assert!(crate::world_cup::schedule_world_cup_if_due(
+            &mut game,
+            at(2034, 6, 3).into()
+        ));
+        let opening = domain::date::Day::from_ymd(2034, 6, 3).unwrap();
+        for day in 0..60 {
+            let today = opening.add_days(day).to_iso();
+            crate::world_cup::process_world_cup_fixtures_due(&mut game, &today);
+        }
+        assert_eq!(game.world_history.world_cup_champions.len(), 1);
+
+        game.clock.current_date = at(2034, 11, 5);
+        add_division(
+            &mut game,
+            "ar-d1-clausura",
+            "south-america",
+            at(2034, 7, 1).into(),
+        );
+        regenerate_competitions_for_new_season(&mut game, 2035, at(2034, 12, 3).into());
+        game
+    }
+
+    /// Given World Cup finals drawn at a season end in February, for the summer
+    /// When a season ends in another country in April
+    /// Then the same finals stand: they are not drawn again.
+    #[test]
+    fn a_world_cup_still_to_be_played_survives_a_second_rollover() {
+        let mut game = calendar_game(at(2034, 2, 23));
+        regenerate_with_a_league(&mut game, at(2034, 2, 23).into());
+        let finals = |game: &mut Game| {
+            let is_cup = |c: &&mut League| crate::world_cup::is_world_cup_competition(c);
+            let mut cups: Vec<_> = game.competitions.iter_mut().filter(is_cup).collect();
+            assert_eq!(cups.len(), 1);
+            std::mem::take(&mut cups[0].name)
+        };
+        assert!(!finals(&mut game).is_empty());
+
+        game.clock.current_date = at(2034, 4, 18);
+        regenerate_competitions_for_new_season(&mut game, 2035, at(2034, 5, 16).into());
+
+        assert_eq!(finals(&mut game), "", "the finals were drawn again");
+    }
+
+    fn regenerate_with_a_league(game: &mut Game, now: Moment) {
+        add_division(game, "retained", "south-america", at(2034, 9, 1).into());
+        regenerate_competitions_for_new_season(game, 2035, now.add_days(28));
     }
 
     /// Given a finished division regenerated at the rollover whose new first round falls on the
