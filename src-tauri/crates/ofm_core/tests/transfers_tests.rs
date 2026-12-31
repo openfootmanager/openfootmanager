@@ -1,5 +1,7 @@
 #[path = "transfers_tests/bid_money.rs"]
 mod bid_money;
+#[path = "transfers_tests/bid_wage_ranges.rs"]
+mod bid_wage_ranges;
 #[path = "transfers_tests/contracts.rs"]
 mod contracts;
 #[path = "transfers_tests/loans.rs"]

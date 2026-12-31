@@ -37,7 +37,7 @@ function confirmClear() {
 describe("Clear All Saves", () => {
   /** Given an open career, when clearing keeps it, then Settings explains why using its translated name. */
   it("announces which career stayed open and why", async () => {
-    useGameStore.getState().setGameActive(true, "Alex Manager");
+    useGameStore.getState().setGameActive(true);
     invoke.mockResolvedValue({
       ...cleared,
       kept: { save_id: "save-1", name: "be.save.defaultName?manager=Jane%20Doe" },
@@ -136,7 +136,7 @@ describe("Clear All Saves", () => {
 
   /** Given an open career and several problems, when clearing finishes, then no message hides another. */
   it("explains the open career alongside all the warnings", async () => {
-    useGameStore.getState().setGameActive(true, "Alex Manager");
+    useGameStore.getState().setGameActive(true);
     invoke.mockResolvedValue({
       kept: { save_id: "open", name: "League" },
       failed_names: ["Treble"],

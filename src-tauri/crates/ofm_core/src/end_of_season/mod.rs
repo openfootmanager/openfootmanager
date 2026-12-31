@@ -113,92 +113,104 @@ pub(crate) fn is_cup_edition_finished(cup: &League) -> bool {
         .all(|fixture| fixture.status == FixtureStatus::Completed)
 }
 
-/// The user's own league tables: every league-table competition his club plays in (two for a
-/// split season, the Apertura and the Clausura).
+/// A table can survive in a save without a schedule. Even a nonempty table may
+/// hold only friendlies or matches the day loop can no longer reach.
+fn has_league_season(league: &League, today: &str) -> bool {
+    has_a_fixture_still_to_come(league, today)
+        || (is_league_season_ended(league)
+            && league
+                .fixtures
+                .iter()
+                .any(|fixture| fixture.counts_for_league_standings()))
+}
+
+/// Without a followed division the rollover takes the first domestic league in the list. It must
+/// stay the same one from year to year: taking whichever is under way would move to a league
+/// abroad once this one is renewed, and roll the whole world over again when that one ends.
+fn world_season_table(game: &Game) -> Option<&League> {
+    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    game.competitions_in_play().iter().find(|table| {
+        crate::world::ladder::is_ladder_table(table) && has_league_season(table, &today)
+    })
+}
+
+/// Both halves of a split season count, even when the screens still show the opening half.
 fn user_league_tables(game: &Game) -> Vec<&League> {
-    let user_id = game.manager.team_id.as_deref().unwrap_or_default();
-    game.competitions
-        .iter()
-        .filter(|c| {
-            c.rules.format == CompetitionFormat::LeagueTable
-                && c.participant_ids.iter().any(|id| id == user_id)
+    let Some(user_id) = game.manager.team_id.as_deref() else {
+        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        return followed_club(game)
+            .into_iter()
+            .flat_map(|club| club_league_tables(&game.competitions, club))
+            .filter(|table| has_league_season(table, &today))
+            .collect();
+    };
+    club_league_tables(&game.competitions, user_id)
+        .filter(|table| {
+            // Older saves record membership only in the standings.
+            table.participant_ids.is_empty() || table.participant_ids.iter().any(|id| id == user_id)
         })
         .collect()
 }
 
-/// The league tables whose fixtures decide whether the user's season is over, as
-/// [`is_season_complete`] reads them: his own league tables; every league table for a manager with
-/// none (out of work, or international-only); the legacy single league when the game holds no
-/// competitions. A status that counts what is left of the season counts these, so it never
-/// disagrees with the rule that lets the season roll over.
-pub fn season_tables(game: &Game) -> Vec<&League> {
-    if game.competitions.is_empty() {
-        return game.league.iter().collect();
-    }
-    let user_leagues = user_league_tables(game);
-    if !user_leagues.is_empty() {
-        return user_leagues;
-    }
-    game.competitions
-        .iter()
-        .filter(|c| c.rules.format == CompetitionFormat::LeagueTable)
-        .collect()
+enum SeasonTables<'a> {
+    Club(Vec<&'a League>),
+    World(Option<&'a League>),
 }
 
-/// Check if the season is complete for the purposes of allowing rollover.
-/// Only the user's own league(s) gate the button; foreign leagues on different
-/// hemispheres may still be in progress and are skipped during regeneration.
+fn deciding_tables(game: &Game) -> SeasonTables<'_> {
+    if game.competitions.is_empty() {
+        let legacy = if game.manager.team_id.is_some() {
+            game.league.as_ref()
+        } else {
+            world_season_table(game)
+        };
+        return SeasonTables::Club(legacy.into_iter().collect());
+    }
+    let tables = user_league_tables(game);
+    if tables.is_empty() {
+        SeasonTables::World(world_season_table(game))
+    } else {
+        SeasonTables::Club(tables)
+    }
+}
+
+/// A wait for another division of the same country is reported separately
+/// from the fixture count for the club or the fallback league.
+pub fn season_tables(game: &Game) -> Vec<&League> {
+    match deciding_tables(game) {
+        SeasonTables::Club(tables) => tables,
+        SeasonTables::World(table) => table.into_iter().collect(),
+    }
+}
+
 pub fn is_season_complete(game: &Game) -> bool {
-    // Only the user's own league(s) gate the season-complete button. Other
-    // leagues (different hemisphere, foreign divisions) may still be in
-    // progress without blocking the rollover.
-    if !game.competitions.is_empty() {
-        let user_leagues = user_league_tables(game);
-        if !user_leagues.is_empty() {
-            if !user_leagues.iter().copied().all(is_league_complete) {
+    let user_leagues = match deciding_tables(game) {
+        SeasonTables::Club(tables) => {
+            if tables.is_empty() || !tables.iter().copied().all(is_league_complete) {
                 return false;
             }
-            // The rest of the user's own pyramid has to be finished too, or the
-            // rollover fires while a division below is still playing and the
-            // ladder skips the whole country. Brazil is the shipped case: its
-            // first division starts in January and its second in March, so at
-            // the first division's last matchday the second still had eight
-            // rounds to go. Promotion happened every *other* season, and the
-            // second division skipped a calendar year each time.
-            //
-            // Waiting costs nothing on the calendar — the first division's next
-            // season still starts on its own date in January. Only tiers that
-            // have actually kicked off can block, so a division whose fixtures
-            // were never generated cannot strand a career.
-            let user_countries: std::collections::BTreeSet<&str> = user_leagues
-                .iter()
-                .filter_map(|league| league.country_id.as_deref())
-                .collect();
-            let today = game.clock.current_date.format("%Y-%m-%d").to_string();
-            let countrymen_still_playing = game.competitions.iter().any(|competition| {
-                crate::world::ladder::is_ladder_table(competition)
-                    && competition
-                        .country_id
-                        .as_deref()
-                        .is_some_and(|country| user_countries.contains(country))
-                    && season_has_started(competition)
-                    && !is_league_season_ended(competition)
-                    && has_a_fixture_still_to_come(competition, &today)
-            });
-            return !countrymen_still_playing;
+            tables
         }
-        // Fallback when user has no known league (e.g. international-only):
-        // all league tables must complete before rollover is available.
-        let all_leagues: Vec<&League> = game
-            .competitions
-            .iter()
-            .filter(|c| c.rules.format == CompetitionFormat::LeagueTable)
-            .collect();
-        return !all_leagues.is_empty() && all_leagues.into_iter().all(is_league_season_ended);
-    }
-    // Legacy single-league path.
-    let leagues: Vec<&League> = game.league.iter().collect();
-    !leagues.is_empty() && leagues.into_iter().all(is_league_complete)
+        SeasonTables::World(Some(table)) if is_league_season_ended(table) => vec![table],
+        SeasonTables::World(_) => return false,
+    };
+    // Brazil's second division starts two months after the first. Ending the
+    // season before it finishes would skip promotion for the whole country.
+    let user_countries: std::collections::BTreeSet<&str> = user_leagues
+        .iter()
+        .filter_map(|league| league.country_id.as_deref())
+        .collect();
+    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    !game.competitions.iter().any(|competition| {
+        crate::world::ladder::is_ladder_table(competition)
+            && competition
+                .country_id
+                .as_deref()
+                .is_some_and(|country| user_countries.contains(country))
+            && season_has_started(competition)
+            && !is_league_season_ended(competition)
+            && has_a_fixture_still_to_come(competition, &today)
+    })
 }
 
 /// True when `competition` still has a match the day loop can reach.
@@ -375,17 +387,16 @@ pub fn refresh_user_competition_scope(game: &mut Game) {
     }
 }
 
-/// The division the season's rollover finishes on: the user's, else a world league, or the legacy
-/// mirror. A manager with no followed league still needs the world season to roll over; the mirror
-/// alone may point at a cup in a modern world.
+/// The mirror can point at a cup or World Cup qualifying when the club has no league.
 pub(crate) fn rollover_division(game: &Game) -> Option<&League> {
     user_division(game)
+        .or_else(|| world_season_table(game))
         .or_else(|| {
-            game.competitions
+            // Player history still needs a calendar before fixtures have been drawn.
+            game.competitions_in_play()
                 .iter()
-                .find(|competition| competition.rules.format == CompetitionFormat::LeagueTable)
+                .find(|table| crate::world::ladder::is_ladder_table(table))
         })
-        .or(game.league.as_ref())
 }
 
 /// For a save from before the rollover day was kept: take it from the latest finished edition of a

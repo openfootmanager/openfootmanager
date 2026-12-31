@@ -238,8 +238,7 @@ pub(super) fn ensure_transfer_cash_postable(
 
 /// The contract a club would give a player it buys: the buying club, his wage and the
 /// day it ends. Its standard terms, the ones a renewal is judged by. The board has not
-/// been asked: [`buyers_contract_terms`] asks it, and a preview that only wants to show
-/// the figures uses this.
+/// been asked: [`buyers_contract_terms`] asks it.
 pub(super) fn buyers_standard_terms(
     game: &Game,
     player: &Player,

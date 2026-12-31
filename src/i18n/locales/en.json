@@ -153,6 +153,7 @@
     "saveGame": "Save game",
     "saving": "Saving...",
     "saved": "Saved!",
+    "changedDuringSave": "The game changed while saving. Save again to keep the latest changes.",
     "collapseSidebar": "Collapse sidebar",
     "expandSidebar": "Expand sidebar",
     "alerts": {
@@ -1485,6 +1486,7 @@
     "makeBid": "Make Transfer Bid",
     "makeLoanOffer": "Make Loan Offer",
     "offerContract": "Offer Contract",
+    "expectedWage": "Expected wage: {{wage}}",
     "makeOffer": "Make Offer",
     "dealType": "Deal type",
     "dealChooserHint": "Choose how to approach this player. Only available routes can be started.",
@@ -1515,6 +1517,7 @@
     "bidImpactOverTransferBudget": "This bid exceeds your transfer budget",
     "bidImpactOverBalance": "This bid would push the club into debt",
     "bidImpactOverWagePolicy": "The board would refuse his wage: it breaks the club's wage policy",
+    "bidImpactMayBreakWagePolicy": "The board would refuse his wage at the top of that range: it breaks the club's wage policy",
     "bidAccepted": "Bid accepted! Player signed.",
     "bidCountered": "They came back with revised terms.",
     "bidRejected": "Bid rejected — offer too low.",

@@ -1,6 +1,11 @@
 import { useTranslation } from "react-i18next";
 
-import { formatExactMoney, formatWeeklyWage } from "../../lib/helpers";
+import {
+  formatExactMoney,
+  formatFigureOrRange,
+  formatWeeklyWage,
+  formatWeeklyWageOrRange,
+} from "../../lib/helpers";
 import type { TransferBidProjectionData } from "../../services/transfersService";
 
 /** What the bid would do to the club's budget, balance and wage bill, and what stops it. */
@@ -43,7 +48,10 @@ export default function TransferBidImpactPanel({
       <p className="text-caption text-fg-muted">
         {t("transfers.bidImpactWageBill", {
           before: formatWeeklyWage(bidProjection.current_weekly_wage_spend),
-          after: formatWeeklyWage(bidProjection.projected_weekly_wage_spend),
+          after: formatWeeklyWageOrRange(
+            bidProjection.projected_weekly_wage_spend,
+            bidProjection.projected_weekly_wage_spend_to,
+          ),
         })}
       </p>
       <p className="text-caption text-fg-muted">
@@ -53,12 +61,19 @@ export default function TransferBidImpactPanel({
       </p>
       <p className="text-caption text-fg-muted">
         {t("transfers.bidImpactIncomingWage", {
-          wage: formatWeeklyWage(bidProjection.incoming_player_weekly_wage),
+          wage: formatWeeklyWageOrRange(
+            bidProjection.incoming_player_weekly_wage,
+            bidProjection.incoming_player_weekly_wage_to,
+          ),
         })}
       </p>
       <p className="text-caption text-fg-muted">
         {t("transfers.bidImpactWagePressure", {
-          percent: bidProjection.projected_wage_budget_usage_pct,
+          percent: formatFigureOrRange(
+            bidProjection.projected_wage_budget_usage_pct,
+            bidProjection.projected_wage_budget_usage_pct_to,
+            String,
+          ),
         })}
       </p>
       {bidProjection.exceeds_transfer_budget ? (
@@ -66,6 +81,9 @@ export default function TransferBidImpactPanel({
       ) : null}
       {bidProjection.blocked_by_wage_policy ? (
         <p className="text-caption text-danger">{t("transfers.bidImpactOverWagePolicy")}</p>
+      ) : null}
+      {bidProjection.may_be_blocked_by_wage_policy ? (
+        <p className="text-caption text-warning">{t("transfers.bidImpactMayBreakWagePolicy")}</p>
       ) : null}
       {bidProjection.exceeds_finance ? (
         <p className="text-caption text-danger">{t("transfers.bidImpactOverBalance")}</p>

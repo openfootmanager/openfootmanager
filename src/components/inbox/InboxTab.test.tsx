@@ -1443,6 +1443,14 @@ describe("InboxTab", (): void => {
   });
 
   it("renders translated youth recruitment reports with contract details and signed prospects still visible", async (): Promise<void> => {
+    mockedInvoke.mockImplementation(async (command: string) =>
+      command === "get_youth_prospect_values"
+        ? {
+            "prospect-signed": { from: 350_000, to: null },
+            "prospect-open": { from: 300_000, to: 500_000 },
+          }
+        : undefined,
+    );
     await renderInboxTab({
       gameState: createGameState([
         createMessage({
@@ -1541,7 +1549,7 @@ describe("InboxTab", (): void => {
     expect(screen.getAllByText("Signed to academy").length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "View profile" })).toBeInTheDocument();
     expect(screen.getAllByText(/Wage\/wk:/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/Market Value:/).length).toBeGreaterThan(0);
+    expect(await screen.findAllByText(/Market Value:/)).toHaveLength(2);
     expect(screen.getByRole("button", { name: "Sign to academy" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Shortlist" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Discard" })).toBeInTheDocument();
