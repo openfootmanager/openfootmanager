@@ -18,10 +18,9 @@ function hasWarnings(report: ClearSavesReport) {
   return report.failed_names.length > 0 || report.unread_count > 0 || report.index_update_failed;
 }
 
-function ClearWarnings({ report }: { report: ClearSavesReport }) {
+function ClearWarnings({ report, kept }: { report: ClearSavesReport; kept: string }) {
   const { t, i18n } = useTranslation();
   const { failed_names, unread_count, index_update_failed } = report;
-  if (!hasWarnings(report)) return null;
 
   // As in the contract sheet, use plain keys until #467. For whole files,
   // Czech and Russian need a separate form for "few".
@@ -42,6 +41,7 @@ function ClearWarnings({ report }: { report: ClearSavesReport }) {
         </p>
       )}
       {index_update_failed && <p>{t("be.error.saveIndex.writeFailed")}</p>}
+      {kept && <p className="text-fg">{kept}</p>}
     </div>
   );
 }
@@ -79,12 +79,14 @@ export function ClearSavesSetting({
     }
   };
 
-  const status =
+  const kept =
     step.kind === "report" && step.report.kept
       ? t("channelSaveDelete.stillOpen", { name: saveDisplayName(step.report.kept.name) })
-      : step.kind === "cleared"
-        ? t("settings.savesCleared")
-        : "";
+      : "";
+  // Keep mixed results in one announcement so the alert cannot interrupt
+  // the reason the open career stayed.
+  const warnings = step.kind === "report" && hasWarnings(step.report) ? step.report : null;
+  const status = step.kind === "cleared" ? t("settings.savesCleared") : warnings ? "" : kept;
 
   return (
     <div className="mt-2 border-t border-line pt-4">
@@ -127,7 +129,7 @@ export function ClearSavesSetting({
       <p role="status" className={status ? "mt-2 break-words text-body text-positive" : "sr-only"}>
         {status}
       </p>
-      {step.kind === "report" && <ClearWarnings report={step.report} />}
+      {warnings && <ClearWarnings report={warnings} kept={kept} />}
       {step.kind === "failed" && (
         <p role="alert" className="mt-2 break-words text-body text-danger">
           {resolveBackendError(step.error) || t("be.error.saveDeleteFailed")}

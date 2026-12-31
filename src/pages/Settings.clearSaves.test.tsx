@@ -136,7 +136,8 @@ describe("Clear All Saves", () => {
     expect(alert).toHaveTextContent("Couldn't delete Treble.");
     expect(alert).toHaveTextContent("1 unreadable file is still in the folder.");
     expect(alert).toHaveTextContent("Failed to update the save index.");
-    expect(screen.getByRole("status")).toHaveTextContent("League is open, so it stays.");
+    expect(alert).toHaveTextContent("League is open, so it stays.");
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
     expect(screen.queryByText("Saves cleared!")).toBeNull();
   });
 
