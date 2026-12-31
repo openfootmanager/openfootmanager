@@ -355,6 +355,18 @@ A world exported from a career already holds results, and its players are as of 
 
 National-team matches are not part of it.
 
+### Matches a Save Missed
+
+A save can hold matches for days that have passed: older versions skipped some days, and a career begun in mid-season before 0.4.0 never played the matches from before it. Loading the save plays them (`ofm_core::catchup::repair_stranded_fixtures`), the oldest day first and each with the dice of its own day:
+
+- A club match is played by the match engine between the squads as they are now. It counts for the table, the bracket, the statistics, and the board of a manager who was in charge when that day's matches were due. A round that a cup then draws for a day that has passed is played too, before the matches of any later day.
+- Playing it changes nothing else. Nobody ends up more tired, hurt or upset, no club signs a player for it, and no message is sent, no news written and no money moved while it is played.
+- What a completed match brings later still comes. The next Monday pays the home club its gate, if the match falls on or after the day the save pays gates from (`gate_settled_from`). A cup round drawn for a day still to come can clash with another match: one of the two is postponed, and the player gets the usual message when it is their club's.
+- National-team matches are played afterwards by their own model, with the tiredness and the news they always bring.
+- A match that already has a score keeps it, also when an older version gave it one with no match behind it.
+
+The results and their statistics are written to the save at once, so the next load has nothing to play.
+
 ### When the season ends
 
 The manager follows the current club or, while out of work, the last club managed.

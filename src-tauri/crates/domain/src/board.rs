@@ -286,8 +286,8 @@ pub struct AmbitionContribution {
 pub enum Settlement {
     /// Played by the match engine, as every club match is.
     MatchEngine,
-    /// Settled by scoreline alone: a fixture missed before the career or stranded in the past. Until
-    /// 0.4.0 also every match of a league the player did not follow, which old saves still record.
+    /// Given a score and never played, as until 0.4.0 every match of a league the player did not
+    /// follow was. No match is settled so any more; old saves still record it.
     Scoreline,
 }
 

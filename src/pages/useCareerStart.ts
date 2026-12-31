@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { ShowMissedDays } from "../components/teamSelection/MissedDaysBar";
+import type { ShowMissedDays } from "../components/MissedDaysBar";
 import { showError } from "../lib/errorDialog";
 import { type ClubChoice, selectTeam } from "../services/careerService";
 import { prewarmManagerSquadPortraits } from "../services/portraitService";

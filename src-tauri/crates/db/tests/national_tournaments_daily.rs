@@ -100,7 +100,10 @@ fn snapshot(game: &Game) -> (BTreeMap<String, serde_json::Value>, serde_json::Va
 
 fn assert_fresh_load_keeps_tournament(game: &Game) -> Game {
     let mut probe = game.clone();
-    assert_eq!(ofm_core::catchup::repair_stranded_fixtures(&mut probe), 0);
+    assert_eq!(
+        ofm_core::catchup::repair_stranded_fixtures(&mut probe).count,
+        0
+    );
     assert_eq!(
         ofm_core::calendar_repair::repair_loaded_calendar(&mut probe),
         0
@@ -215,7 +218,10 @@ fn play_tournament_on_its_days(active: bool, live_day: bool) {
             .iter()
             .all(|f| f.status == FixtureStatus::Completed);
         let mut probe = game.clone();
-        assert_eq!(ofm_core::catchup::repair_stranded_fixtures(&mut probe), 0);
+        assert_eq!(
+            ofm_core::catchup::repair_stranded_fixtures(&mut probe).count,
+            0
+        );
         if reached_knockouts && !loaded_after_groups {
             game = assert_fresh_load_keeps_tournament(&game);
             loaded_after_groups = true;
@@ -817,7 +823,10 @@ fn a_legacy_tournament_collision_is_repaired_without_replaying_wear() {
     assert_eq!(qualifier.status, FixtureStatus::Completed);
     assert_national_rest(&game);
     let wear_and_ranking = serde_json::to_value((&game.players, &game.world_history)).unwrap();
-    assert_eq!(ofm_core::catchup::repair_stranded_fixtures(&mut game), 0);
+    assert_eq!(
+        ofm_core::catchup::repair_stranded_fixtures(&mut game).count,
+        0
+    );
     assert_eq!(
         serde_json::to_value((&game.players, &game.world_history)).unwrap(),
         wear_and_ranking

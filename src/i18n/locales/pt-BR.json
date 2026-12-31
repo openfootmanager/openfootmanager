@@ -20,6 +20,7 @@
     "noResults": "Sem resultados",
     "importedDescription": "Banco de dados importado",
     "importedPackageDescription": "Pacote de mundo importado",
+    "playingMissedMatches": "Disputando as partidas que faltavam neste save",
     "loadGameFailed": "Não foi possível carregar o save: {{error}}",
     "loadSavesFailed": "Não foi possível listar seus saves: {{error}}",
     "unreadSaves": "Não foi possível ler estes arquivos de save agora, então eles não aparecem nesta lista. Nada foi alterado. Feche qualquer outro programa que os esteja usando, ou libere espaço em disco, e abra esta lista de novo. Arquivos: {{files}}",
@@ -359,8 +360,7 @@
     "subtitle": "Selecione o time que você quer comandar",
     "confirming": "Confirmando...",
     "missedMatches": {
-      "label": "Disputando as partidas anteriores à sua chegada",
-      "days": "Dia {{played}} de {{total}}"
+      "label": "Disputando as partidas anteriores à sua chegada"
     },
     "manage": "Comandar {{name}}",
     "steps": {
@@ -749,7 +749,8 @@
     "sortAscending": "Crescente",
     "lineupLoading": "O elenco ainda está carregando, então as alterações na escalação ainda não estão disponíveis.",
     "nationalityShort": "Nac.",
-    "ageShort": "Idade"
+    "ageShort": "Idade",
+    "dayOfTotal": "Dia {{played}} de {{total}}"
   },
   "teamSelection": {
     "title": "Escolha Seu Clube",
