@@ -764,6 +764,27 @@ mod tests {
         );
     }
 
+    /// Given a player whose review was put off and whose club still has a league match to play
+    /// When another country's league closes and the put-off reviews are held
+    /// Then he plays on, and his review is still owed.
+    #[test]
+    fn a_put_off_review_waits_while_the_players_league_goes_on() {
+        let mut game = game_since(waiting_veteran("waiting"), "2027-02-23");
+        let mut league = crate::schedule::generate_league(
+            "League",
+            2027,
+            &["team1".into(), "team2".into()],
+            domain::date::Day::from_ymd(2027, 4, 1).unwrap().midnight(),
+        );
+        league.fixtures[0].status = domain::league::FixtureStatus::Completed;
+        game.competitions.push(league);
+
+        hold_reviews_in_april(&mut game);
+
+        assert_eq!(ids(&game), ["waiting"]);
+        assert!(game.players[0].season_stints.retirement_deferred);
+    }
+
     /// Given a player who retires in the middle of the season with 3 matches and a goal in it
     /// When his put-off review is held
     /// Then his career ends with a row for them, and he is on the market as a manager.
