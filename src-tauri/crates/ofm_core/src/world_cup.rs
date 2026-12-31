@@ -2221,6 +2221,18 @@ mod tests {
         assert_eq!(groups_over_the_limit(&groups), 0);
     }
 
+    /// Given two European teams in a short last pot, which about one draw in five leaves with a
+    /// single group open to them, when the field is drawn, then it is drawn afresh until both fit.
+    #[test]
+    fn a_blocked_short_pot_gets_a_fresh_draw_that_keeps_the_limits() {
+        let field = ranked_nations("FR ENG JP BR ES DE MA US IT PT SN UY NL BE");
+        for seed in 0..32 {
+            let (groups, _) = draw_in_rank_order(&field, seed);
+            assert_pot_membership(&field, &groups);
+            assert_eq!(groups_over_the_limit(&groups), 0, "seed {seed}: {groups:?}");
+        }
+    }
+
     /// Given a seed that already placed all four pots, when the same field is drawn,
     /// then both the groups and the next number from the draw stay the same.
     #[test]
