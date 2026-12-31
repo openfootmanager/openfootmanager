@@ -2,8 +2,8 @@
 //! season's end.
 //!
 //! The intake is the world's one ordinary source of new players. Without it a
-//! world only loses them — players retire, the academies the generator seeded
-//! graduate within a few seasons, the free-agent pool drains, and from then on
+//! world only loses them: players retire, the academies the generator seeded
+//! empty within a few seasons, the free-agent pool drains, and from then on
 //! clubs live on the squad floor's emergency top-up.
 //!
 //! One rule for every club, the player's included. It is split in two on
@@ -19,7 +19,6 @@ use domain::contract_ledger::ContractSource;
 use domain::message::{InboxMessage, MessageCategory, MessagePriority};
 use domain::player::{Player, PlayerMovementKind, Position, SquadRole};
 use domain::team::Team;
-use rand::RngExt;
 use std::collections::HashMap;
 
 /// Academy players a club aims to hold in each position group, in the squad
@@ -36,9 +35,10 @@ const MIN_INTAKE: usize = 1;
 /// A club rebuilding an academy does it over a few seasons, not in one summer.
 const MAX_INTAKE: usize = 3;
 
-/// The ages a youngster joins an academy at. Younger than a youth scout's
-/// recruit, who is found ready to play: an intake joins to be brought on.
-const INTAKE_AGES: std::ops::RangeInclusive<u32> = 15..=17;
+/// The age a youngster joins an academy at. Younger than a youth scout's
+/// recruit, who is found ready to play: an intake joins to be brought on, and
+/// has until he is 21 for a club to pick him (`leaving_the_game`).
+const INTAKE_AGE: u32 = 14;
 
 /// Which youngsters a club takes in this season: one position group per
 /// recruit, a keeper first when the academy has none.
@@ -165,15 +165,15 @@ fn draw_recruits(game: &Game, team_index: usize, plan: &IntakePlan, date: NaiveD
     plan.groups
         .iter()
         .filter_map(|group| {
-            let age = rng.random_range(INTAKE_AGES);
-            let recruit = crate::generator::generate_youth_intake_recruit(
+            let mut recruit = crate::generator::generate_youth_intake_recruit(
                 team,
                 &reputations,
                 group,
-                age,
+                INTAKE_AGE,
                 date.year() as u32,
                 &mut rng,
             );
+            be_of_intake_age_by(&mut recruit, date);
             let own_terms = recruit
                 .contract_end()
                 .and_then(crate::contracts::parse_contract_date)
@@ -190,6 +190,17 @@ fn draw_recruits(game: &Game, team_index: usize, plan: &IntakePlan, date: NaiveD
             })
         })
         .collect()
+}
+
+/// A recruit is generated to be [`INTAKE_AGE`] in the year he joins. One whose birthday is still to
+/// come is born a year earlier, so that he is that age on the day.
+fn be_of_intake_age_by(recruit: &mut Player, date: NaiveDate) {
+    let born = domain::date::Day::parse_lenient(&recruit.date_of_birth);
+    if domain::age::playing_age(date, &recruit.date_of_birth) < INTAKE_AGE
+        && let Some(a_year_earlier) = born.and_then(|born| born.checked_add_months(-12))
+    {
+        recruit.date_of_birth = a_year_earlier.to_iso();
+    }
 }
 
 /// Sign `recruits` into the academy of the club at `team_index`, in order, each
@@ -414,6 +425,27 @@ mod tests {
         );
     }
 
+    /// Given two clubs with empty academies
+    /// When their intakes join on a day early in the year, in the middle and at its end, for ten years
+    /// Then every recruit is 14 that day
+    #[test]
+    fn recruits_join_at_14() {
+        let before = world([0, 0, 0, 0], [0, 0, 0, 0]);
+        for year in 2027..2037 {
+            for (month, day) in [(1, 1), (2, 28), (5, 30), (12, 31)] {
+                let joined_on = NaiveDate::from_ymd_opt(year, month, day).unwrap();
+                let mut after = before.clone();
+                apply_youth_intake(&mut after, joined_on, SEASON);
+                let ages: Vec<_> = ["user", "rival"]
+                    .iter()
+                    .flat_map(|club| newcomers(&before, &after, club))
+                    .map(|recruit| domain::age::age_on(joined_on, &recruit.date_of_birth))
+                    .collect();
+                assert_eq!(ages, vec![Some(14); 2 * MAX_INTAKE], "{joined_on}");
+            }
+        }
+    }
+
     #[test]
     fn recruits_are_academy_players_of_the_club() {
         let mut before = world([0, 0, 0, 0], [0, 0, 0, 0]);
@@ -434,8 +466,8 @@ mod tests {
             let age = crate::generator::opening_player_age(&recruit.date_of_birth, 2027)
                 .expect("a recruit has a date of birth");
             assert!(
-                (14..=crate::roster::YOUTH_ACADEMY_MAX_AGE).contains(&age),
-                "a recruit of academy age, not {age}"
+                (INTAKE_AGE as i32..=INTAKE_AGE as i32 + 1).contains(&age),
+                "a recruit of 14 in May is 14 or 15 in July, not {age}"
             );
             assert_eq!(recruit.contract_start(), Some("2027-05-30"));
             assert!(
@@ -528,7 +560,7 @@ mod tests {
 
     /// Given an AI club with no seniors to spare and nothing on the market, when
     /// the world's yearly work runs, then the youngsters it takes in are
-    /// still in its academy afterwards: a fifteen-year-old joins to be brought
+    /// still in its academy afterwards: a fourteen-year-old joins to be brought
     /// on, not to be promoted by the rebuild on the day he arrives.
     #[test]
     fn a_recruit_is_not_promoted_on_the_day_he_joins() {

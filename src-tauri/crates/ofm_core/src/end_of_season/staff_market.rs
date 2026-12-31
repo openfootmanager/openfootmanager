@@ -1,4 +1,5 @@
 use crate::game::Game;
+use domain::date::Day;
 use domain::manager::Manager;
 use domain::retired_player::RetiredPlayer;
 use domain::staff::{Staff, StaffAttributes, StaffRole};
@@ -34,6 +35,17 @@ struct RetiredSnapshot {
     leadership: u8,
 }
 
+/// Whoever leaves the game younger than this never had a playing career to teach from: he is a
+/// youngster his academy let go, not a veteran.
+const YOUNGEST_TO_STAY_IN_FOOTBALL: i32 = 23;
+
+fn left_too_young_to_teach(retiree: &RetiredPlayer) -> bool {
+    Day::parse_lenient(&retiree.retired_on).is_some_and(|day| {
+        domain::age::age_on_or_unknown(day.into(), &retiree.date_of_birth)
+            < YOUNGEST_TO_STAY_IN_FOOTBALL
+    })
+}
+
 // Keep the players in archive order without borrowing the archive while adding staff.
 fn eligible_retirees(
     archive: &[RetiredPlayer],
@@ -41,7 +53,7 @@ fn eligible_retirees(
 ) -> Vec<RetiredSnapshot> {
     archive
         .iter()
-        .filter(|p| due(p) && !p.career.is_empty())
+        .filter(|p| due(p) && !p.career.is_empty() && !left_too_young_to_teach(p))
         .map(|p| {
             let mut name_parts = p.full_name.splitn(2, ' ');
             let first_name = name_parts.next().unwrap_or(&p.full_name).to_string();
@@ -64,7 +76,7 @@ fn eligible_retirees(
         .collect()
 }
 
-/// For every archived player who is `due` and has at least one career entry:
+/// For every archived player who is `due`, has at least one career entry and was a grown player:
 /// * Creates an unemployed manager candidate with deterministic ID `mgr_retired_{player_id}`.
 /// * Creates an unattached scout with deterministic ID `staff_retired_scout_{player_id}`
 ///   ([`RETIRED_PLAYER_SCOUT_ID_PREFIX`]).

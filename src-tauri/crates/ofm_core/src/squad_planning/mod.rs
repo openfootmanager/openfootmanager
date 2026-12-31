@@ -11,7 +11,6 @@ mod weekly_search;
 
 use std::collections::HashMap;
 
-use chrono::NaiveDate;
 use domain::team::Team;
 
 use crate::contracts::RENEWAL_HORIZON_DAYS;
@@ -34,8 +33,7 @@ pub(crate) const PLANNING_TARGET_SENIORS: usize = 18;
 /// Run every AI club's squad planning that falls on this weekday.
 ///
 /// Ordinary management, so the squad floor's emergency top-up has nothing to
-/// do: a club graduates academy players who have outgrown the academy, then
-/// keeps one senior above the minimum in each position group and
+/// do: a club keeps one senior above the minimum in each position group and
 /// [`PLANNING_TARGET_SENIORS`] in all, each place going to its best youngster
 /// or to a man it can sign ([`bring_in_one`], the same source
 /// the emergency uses). Runs after the day's departures so it sees the squad the
@@ -57,7 +55,6 @@ pub(crate) fn plan_every_ai_squad(game: &mut Game) {
 /// came first in one would come first in the other too.
 fn plan_squads(game: &mut Game, clubs: Vec<String>, stream: &str) {
     let clubs = crate::ai_tactics::in_turn(game, clubs, stream);
-    let current_date = game.clock.current_date.date_naive();
     // Where each club's players are, found once. A signing changes the list of the club he joins
     // and of the one he leaves, and both are found again where it happens.
     let mut positions = crate::match_day_eligibility::positions_by_club(&game.players);
@@ -67,7 +64,6 @@ fn plan_squads(game: &mut Game, clubs: Vec<String>, stream: &str) {
         };
         let club = positions.entry(team_id.clone()).or_default();
         crate::match_day_eligibility::debug_assert_group_is_current(&game.players, team_id, club);
-        graduate_overage_academy_players(game, club, current_date);
         plan_squad_depth(game, &team, &mut positions);
     }
 }
@@ -88,20 +84,6 @@ fn is_a_lower_club(game: &Game, team: &Team) -> bool {
         }
     }
     below * 3 < clubs
-}
-
-/// An academy player past the academy's age limit joins the senior squad. `club` is where the
-/// club's players stand in `game.players`.
-fn graduate_overage_academy_players(game: &mut Game, club: &[usize], current_date: NaiveDate) {
-    for &position in club {
-        let player = &mut game.players[position];
-        if player.squad_role == domain::player::SquadRole::Youth
-            && domain::age::age_on_or_unknown(current_date, &player.date_of_birth)
-                > crate::roster::YOUTH_ACADEMY_MAX_AGE
-        {
-            player.squad_role = domain::player::SquadRole::Senior;
-        }
-    }
 }
 
 /// Fill each group to one above its minimum, then the squad to the planning
@@ -199,23 +181,6 @@ mod tests {
             .iter()
             .find(|p| p.id == id)
             .and_then(|p| p.team_id.as_deref())
-    }
-
-    /// Given an AI club with a 22-year-old academy player, on its review day he
-    /// graduates to the senior squad — the same age limit that stops a manager
-    /// putting a player over 21 into the academy.
-    #[test]
-    fn an_ai_club_graduates_academy_players_past_the_academy_age() {
-        let mut game = world();
-        game.players
-            .push(academy("graduate", "ai", Position::Midfielder, 22));
-        game.players
-            .push(academy("prospect", "ai", Position::Midfielder, 19));
-
-        apply_ai_squad_planning(&mut game, review_day());
-
-        assert_eq!(role(&game, "graduate"), domain::player::SquadRole::Senior);
-        assert_eq!(role(&game, "prospect"), domain::player::SquadRole::Youth);
     }
 
     /// Given an AI club with exactly two senior keepers and an academy keeper,
@@ -656,18 +621,22 @@ mod tests {
         assert_each_club_signs_him_some_day(&two_clubs_with_keepers(2), DAILY, plan_every_ai_squad);
     }
 
-    /// Given an AI club with a 21-year-old academy player, the oldest the academy takes
+    /// Given an AI club with no gap and academy players of 21 and 22
     /// When its review day comes
-    /// Then he stays in the academy: only a player over 21 graduates
+    /// Then both stay in the academy: who is too old for it is settled once a year
     #[test]
-    fn an_ai_club_keeps_a_21_year_old_in_its_academy() {
+    fn the_weekly_review_moves_nobody_up_for_his_age() {
         let mut game = world();
-        game.players
-            .push(academy("twenty_one", "ai", Position::Midfielder, 21));
+        for (id, age) in [("twenty_one", 21), ("twenty_two", 22)] {
+            game.players
+                .push(academy(id, "ai", Position::Midfielder, age));
+        }
 
         apply_ai_squad_planning(&mut game, review_day());
 
-        assert_eq!(role(&game, "twenty_one"), domain::player::SquadRole::Youth);
+        for id in ["twenty_one", "twenty_two"] {
+            assert_eq!(role(&game, id), domain::player::SquadRole::Youth);
+        }
     }
 
     /// Given an AI club with three senior keepers, one of whose contracts ends in exactly 183

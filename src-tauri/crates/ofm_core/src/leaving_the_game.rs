@@ -1,10 +1,119 @@
-//! Who leaves the game because no club wants him: a youngster who outgrows the academy.
+//! Who leaves the game because no club wants him: a youngster who outgrows the academy, and a free
+//! agent nobody signs for seasons. Both leave when the world turns a year older, and neither rule
+//! touches a player who is A tier or can be, or one a package author made.
+
+use std::cmp::Reverse;
+use std::collections::HashMap;
 
 use chrono::NaiveDate;
 use domain::age::age_on_or_unknown;
+use domain::date::Day;
 use domain::player::{Player, PlayerMovementKind, SquadRole};
 
+use crate::aging::{players_a_world_cup_keeps, retire_players};
+use crate::end_of_season::RunAt;
+use crate::game::Game;
+use crate::player_tier::{B_TIER_MIN_RATING, is_a_tier};
 use crate::roster::YOUTH_ACADEMY_MAX_AGE;
+use crate::without_a_club::days_without_a_club;
+use crate::world_cup::{TOPPED_UP_POOL, nation_of};
+
+/// How long a free agent looks for a club, in days: a little short of two years, so that one released
+/// in June has had two whole seasons when the second season end comes, in May.
+const TWO_SEASONS: i64 = 600;
+/// The same for a B-tier player, who has three.
+const THREE_SEASONS: i64 = 965;
+
+/// The part of the yearly work that comes before the clubs plan their squads: free agents who have
+/// waited too long retire, and the youngsters who need nobody to pick them become seniors.
+pub(crate) fn before_the_clubs_plan(game: &mut Game, date: Day, season: u32, at: RunAt) {
+    let retiring = done_waiting(game, date, at);
+    if !retiring.is_empty() {
+        retire_players(game, &retiring, date.into(), season, at);
+    }
+    for player in &mut game.players {
+        if has_outgrown_the_academy(player, date.into()) && moves_up_by_himself(player) {
+            player.squad_role = SquadRole::Senior;
+        }
+    }
+}
+
+/// The part that comes after: the youngsters who have outgrown the academy, and whom no club
+/// promoted when it planned, leave the game.
+pub(crate) fn after_the_clubs_planned(game: &mut Game, date: Day, season: u32, at: RunAt) {
+    let at_a_world_cup = players_a_world_cup_keeps(game, at);
+    let leaving: Vec<usize> = game
+        .players
+        .iter()
+        .enumerate()
+        .filter(|(_, player)| has_outgrown_the_academy(player, date.into()))
+        .filter(|(_, player)| !moves_up_by_himself(player) && !is_the_users(game, player))
+        .filter(|(_, player)| !at_a_world_cup.contains(&player.id))
+        .map(|(index, _)| index)
+        .collect();
+    if !leaving.is_empty() {
+        retire_players(game, &leaving, date.into(), season, at);
+    }
+}
+
+/// Whether the user's club holds `player`'s contract, wherever he plays.
+fn is_the_users(game: &Game, player: &Player) -> bool {
+    player.team_id.is_some() && player.contract_club_id() == game.manager.team_id.as_deref()
+}
+
+/// Where the free agents who have waited too long stand in `game.players`. The longest waiting go
+/// first, and nobody goes who would leave his nation with fewer players than a World Cup squad is
+/// topped up to: the game would only make a new one in his place.
+fn done_waiting(game: &Game, today: Day, at: RunAt) -> Vec<usize> {
+    let at_a_world_cup = players_a_world_cup_keeps(game, at);
+    let mut waited: Vec<(Reverse<i64>, &str, usize)> = game
+        .players
+        .iter()
+        .enumerate()
+        .filter(|(_, player)| player.team_id.is_none() && !player.retired)
+        .filter(|(_, player)| !player.protected_from_leaving && !is_a_tier(player))
+        .filter(|(_, player)| !at_a_world_cup.contains(&player.id))
+        .map(|(index, player)| (days_without_a_club(player, today), player, index))
+        .filter(|(days, player, _)| *days >= days_he_looks_for_a_club(player))
+        .map(|(days, player, index)| (Reverse(days), player.id.as_str(), index))
+        .collect();
+    waited.sort_unstable();
+
+    let mut left_in: HashMap<&str, usize> = HashMap::new();
+    for player in game.players.iter().filter(|player| !player.retired) {
+        *left_in.entry(nation_of(player)).or_default() += 1;
+    }
+    let mut done = Vec::new();
+    for (_, _, index) in waited {
+        let left = left_in.entry(nation_of(&game.players[index])).or_default();
+        if *left > TOPPED_UP_POOL {
+            *left -= 1;
+            done.push(index);
+        }
+    }
+    done
+}
+
+fn days_he_looks_for_a_club(player: &Player) -> i64 {
+    if player.ovr >= B_TIER_MIN_RATING {
+        THREE_SEASONS
+    } else {
+        TWO_SEASONS
+    }
+}
+
+/// The day the current academy season ends: the next time the world turns a year older.
+pub(crate) fn academy_season_ends_on(game: &Game) -> Day {
+    let today = game.clock.today();
+    let turned_today = game.last_season_rollover_on.as_deref() == Some(today.to_iso().as_str());
+    match crate::end_of_season::expected_yearly_run(game) {
+        Some(expected) if expected > today => expected,
+        // The season's last match is behind us: the season end is due any day, or it is today and
+        // what the clubs plan now is the season after it.
+        _ if turned_today => today.checked_add_months(12).unwrap_or(today),
+        _ => today,
+    }
+}
 
 /// Whether `player` is in an academy and, on `date`, has the age it keeps nobody past.
 pub(crate) fn has_outgrown_the_academy(player: &Player, date: NaiveDate) -> bool {
@@ -16,7 +125,7 @@ pub(crate) fn has_outgrown_the_academy(player: &Player, date: NaiveDate) -> bool
 /// Whether a youngster who outgrows the academy becomes a senior though his club never promoted him:
 /// he is A tier or can be, another club paid for him, or he may never leave the game.
 pub(crate) fn moves_up_by_himself(player: &Player) -> bool {
-    player.protected_from_leaving || crate::player_tier::is_a_tier(player) || was_bought(player)
+    player.protected_from_leaving || is_a_tier(player) || was_bought(player)
 }
 
 fn was_bought(player: &Player) -> bool {
@@ -26,4 +135,360 @@ fn was_bought(player: &Player) -> bool {
             PlayerMovementKind::PermanentTransfer | PlayerMovementKind::LoanToBuy
         )
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::end_of_season::run_the_worlds_year;
+    use crate::squad_planning::test_fixtures::{
+        academy, found, free_agent, player, waiting_for, world,
+    };
+    use domain::player::{CareerEntry, PlayerMovementEntry, Position};
+
+    const SEASON: u32 = 2026;
+
+    /// The world's yearly work, today.
+    fn a_year_turns(game: &mut Game) {
+        let today = game.clock.today();
+        run_the_worlds_year(game, today, SEASON, RunAt::SeasonEnd);
+    }
+
+    fn is_in_the_game(game: &Game, id: &str) -> bool {
+        game.players.iter().any(|player| player.id == id)
+    }
+
+    /// A midfielder of 21 in the academy of "ai", who has no gap for him.
+    fn of_21(ratings: (u8, u8)) -> Player {
+        academy("youngster", "ai", Position::Midfielder, ratings, 21)
+    }
+
+    fn after_a_year(youngster: Player) -> Game {
+        let mut game = world();
+        game.players.push(youngster);
+        a_year_turns(&mut game);
+        game
+    }
+
+    // -- the academy ---------------------------------------------------------
+
+    /// Given academy players of 21 rated 64 with a potential of 78, one at a computer club and one at
+    ///       the user's
+    /// When the youngsters who need nobody to pick them move up
+    /// Then each is a senior at his club
+    #[test]
+    fn a_youngster_of_21_with_a_tier_potential_moves_up() {
+        let mut game = world();
+        for club in ["ai", "user"] {
+            let id = format!("{club}_youngster");
+            let talent = academy(&id, club, Position::Midfielder, (64, 78), 21);
+            game.players.push(talent);
+        }
+        let today = game.clock.today();
+
+        before_the_clubs_plan(&mut game, today, SEASON, RunAt::SeasonEnd);
+        after_the_clubs_planned(&mut game, today, SEASON, RunAt::SeasonEnd);
+
+        for club in ["ai", "user"] {
+            let talent = found(&game, &format!("{club}_youngster"));
+            assert_eq!(talent.squad_role, SquadRole::Senior, "{club}");
+            assert_eq!(talent.team_id.as_deref(), Some(club));
+        }
+    }
+
+    /// Given academy players of 21 rated and promising 76, and 77
+    /// When it is asked who moves up by himself
+    /// Then only the A tier does, whether by rating or by potential
+    #[test]
+    fn the_a_tier_begins_at_77() {
+        assert_eq!(
+            [(76, 76), (70, 77), (77, 77)].map(|ratings| moves_up_by_himself(&of_21(ratings))),
+            [false, true, true]
+        );
+    }
+
+    /// Given an academy player of 21 rated 66 with a potential of 72 whom his club has no place for
+    /// When a year turns
+    /// Then he is in no club, academy or free-agent list: he is among those who have retired
+    #[test]
+    fn a_youngster_of_21_nobody_picked_leaves_the_game() {
+        let game = after_a_year(of_21((66, 72)));
+
+        assert!(!is_in_the_game(&game, "youngster"));
+        assert!(game.retired_players.iter().any(|p| p.id == "youngster"));
+    }
+
+    /// Given the same youngster out of a club, released from an academy
+    /// When a year turns
+    /// Then he leaves the game too
+    #[test]
+    fn a_youngster_of_21_without_a_club_leaves_the_game() {
+        let mut released = of_21((66, 72));
+        released.team_id = None;
+        released.stage_contract_end(None);
+
+        assert!(!is_in_the_game(&after_a_year(released), "youngster"));
+    }
+
+    /// Given the same youngster, once bought by another club, once bought out of a loan, and once
+    ///       only lent
+    /// When a year turns
+    /// Then the two a club paid for are seniors, and the one it borrowed leaves the game
+    #[test]
+    fn a_youngster_another_club_bought_moves_up() {
+        let after = |kind: PlayerMovementKind| {
+            let mut youngster = of_21((66, 72));
+            youngster
+                .record_movement(PlayerMovementEntry::new("2025-07-01".to_string(), kind))
+                .expect("a move with no contract block is always recorded");
+            let game = after_a_year(youngster);
+            is_in_the_game(&game, "youngster").then(|| found(&game, "youngster").squad_role)
+        };
+
+        assert_eq!(
+            after(PlayerMovementKind::PermanentTransfer),
+            Some(SquadRole::Senior)
+        );
+        assert_eq!(
+            after(PlayerMovementKind::LoanToBuy),
+            Some(SquadRole::Senior)
+        );
+        assert_eq!(after(PlayerMovementKind::LoanStart), None);
+    }
+
+    /// Given a club with a gap in goal, and its keeper of 21 rated 66 with a potential of 72
+    /// When a year turns
+    /// Then he is promoted and stays
+    #[test]
+    fn his_club_can_still_promote_him_the_same_day() {
+        let mut game = world();
+        game.players.retain(|p| p.id != "ai_Goalkeeper2");
+        let keeper = academy("youngster", "ai", Position::Goalkeeper, (66, 72), 21);
+        game.players.push(keeper);
+
+        a_year_turns(&mut game);
+
+        let keeper = found(&game, "youngster");
+        assert_eq!(keeper.squad_role, SquadRole::Senior);
+        assert_eq!(keeper.team_id.as_deref(), Some("ai"));
+    }
+
+    /// Given an academy player who turns 21 the day after, and one who turns 21 that day
+    /// When a year turns
+    /// Then the first stays in the academy and the second leaves the game
+    #[test]
+    fn a_youngster_of_20_stays_in_the_academy() {
+        let mut younger = of_21((66, 72));
+        younger.date_of_birth = "2005-08-04".to_string();
+        let mut older = of_21((66, 72));
+        older.date_of_birth = "2005-08-03".to_string();
+
+        let game = after_a_year(younger);
+        assert_eq!(found(&game, "youngster").squad_role, SquadRole::Youth);
+        assert!(!is_in_the_game(&after_a_year(older), "youngster"));
+    }
+
+    // -- the free agents -----------------------------------------------------
+
+    /// Whether a free agent rated `ovr`, `days` without a club, is still there after a year turns.
+    fn stays_after_waiting(ovr: u8, potential: u8, days: i64) -> bool {
+        let mut agent = free_agent("agent", Position::Midfielder, ovr);
+        agent.potential = potential;
+        is_in_the_game(&after_a_year(waiting_for(days, agent)), "agent")
+    }
+
+    /// Given a free agent of 66, without a club for 599 days, and for 600
+    /// When a year turns
+    /// Then the first stays and the second has retired
+    #[test]
+    fn a_free_agent_under_70_retires_after_two_seasons() {
+        assert!(stays_after_waiting(66, 66, 599));
+        assert!(!stays_after_waiting(66, 66, 600));
+    }
+
+    /// Given a free agent of 72, without a club for 964 days, and for 965
+    /// When a year turns
+    /// Then the first stays and the second has retired
+    #[test]
+    fn a_free_agent_of_70_to_76_has_three_seasons() {
+        assert!(stays_after_waiting(72, 72, 964));
+        assert!(!stays_after_waiting(72, 72, 965));
+    }
+
+    /// Given free agents rated 69 and 70
+    /// When it is asked how long each looks for a club
+    /// Then the B-tier one has a season more
+    #[test]
+    fn the_third_season_begins_at_70() {
+        assert_eq!(
+            [69, 70].map(|ovr| {
+                days_he_looks_for_a_club(&free_agent("agent", Position::Midfielder, ovr))
+            }),
+            [600, 965]
+        );
+    }
+
+    /// Given a free agent of 60 with a potential of 77, without a club for 2,000 days
+    /// When a year turns
+    /// Then he stays
+    #[test]
+    fn an_a_tier_free_agent_never_retires_for_waiting() {
+        assert!(stays_after_waiting(60, 77, 2_000));
+    }
+
+    /// Given a nation of 19 players, two of them free agents who have waited long enough
+    /// When a year turns
+    /// Then only the one who waited longest retires, though the other comes first in the list
+    #[test]
+    fn a_nation_keeps_18_players() {
+        let mut game = world();
+        for player in game.players.iter_mut().take(17) {
+            player.football_nation = "SMR".to_string();
+        }
+        for (id, days) in [("a_shorter", 700), ("b_longest", 900)] {
+            let mut agent = free_agent(id, Position::Midfielder, 60);
+            agent.football_nation = "SMR".to_string();
+            game.players.push(waiting_for(days, agent));
+        }
+
+        a_year_turns(&mut game);
+
+        assert!(is_in_the_game(&game, "a_shorter"));
+        assert!(!is_in_the_game(&game, "b_longest"));
+        let left = game
+            .players
+            .iter()
+            .filter(|p| nation_of(p) == "SMR")
+            .count();
+        assert_eq!(left, 18);
+    }
+
+    /// Given a free agent of 66, 165 days without a club when a year turns
+    /// When the next one turns 335 days later, as it can for a manager who moves to another country
+    /// Then he stays: 500 days are not two seasons, however many years have turned
+    #[test]
+    fn a_move_between_countries_costs_nobody_a_season() {
+        let mut game = world();
+        let agent = free_agent("agent", Position::Midfielder, 66);
+        game.players.push(waiting_for(165, agent));
+
+        a_year_turns(&mut game);
+        game.clock.advance_days(335);
+        let today = game.clock.today();
+        run_the_worlds_year(&mut game, today, SEASON + 1, RunAt::MidSeason);
+
+        assert_eq!(days_without_a_club(found(&game, "agent"), today), 500);
+    }
+
+    // -- both ----------------------------------------------------------------
+
+    /// Given a marked free agent of 66 after 2,000 days, and a marked youngster of 21 with a potential
+    ///       of 70
+    /// When a year turns
+    /// Then the first is still free and the second is a senior
+    #[test]
+    fn a_package_player_never_leaves_for_waiting_or_at_21() {
+        let mut game = world();
+        let agent = free_agent("agent", Position::Midfielder, 66);
+        game.players.push(waiting_for(2_000, agent));
+        game.players.push(of_21((60, 70)));
+        for id in ["agent", "youngster"] {
+            let authored = game.players.iter_mut().find(|p| p.id == id).unwrap();
+            authored.protected_from_leaving = true;
+        }
+
+        a_year_turns(&mut game);
+
+        assert_eq!(found(&game, "agent").team_id, None);
+        assert_eq!(found(&game, "youngster").squad_role, SquadRole::Senior);
+    }
+
+    /// Given a marked player of 38
+    /// When a year turns
+    /// Then he retires: the mark is no protection from age
+    #[test]
+    fn a_package_player_still_retires_of_age() {
+        let mut veteran = player("veteran", "ai", Position::Midfielder, 70, 38, 1_000);
+        veteran.protected_from_leaving = true;
+
+        assert!(!is_in_the_game(&after_a_year(veteran), "veteran"));
+    }
+
+    /// Given a youngster of 21 and a free agent of 66 who would both leave, picked for a World Cup
+    ///       that is still to be played
+    /// When a year turns in the middle of the season
+    /// Then both stay until the next one
+    #[test]
+    fn nobody_leaves_a_world_cup_squad() {
+        let mut game = world();
+        let agent = free_agent("agent", Position::Midfielder, 66);
+        game.players.push(waiting_for(700, agent));
+        game.players.push(of_21((66, 72)));
+        let today = game.clock.today();
+        crate::test_support::pick_for_a_world_cup(
+            &mut game,
+            &["agent", "youngster"],
+            today.add_days(30),
+        );
+
+        before_the_clubs_plan(&mut game, today, SEASON, RunAt::MidSeason);
+        after_the_clubs_planned(&mut game, today, SEASON, RunAt::MidSeason);
+
+        assert!(is_in_the_game(&game, "agent"));
+        assert_eq!(found(&game, "youngster").squad_role, SquadRole::Youth);
+    }
+
+    /// Given a youngster of 21 and a free agent of 27 who leave the game, each with matches behind him
+    /// When the day's retirees are offered as managers and scouts
+    /// Then only the older one is
+    #[test]
+    fn a_youngster_let_go_becomes_neither_manager_nor_scout() {
+        let mut game = world();
+        let agent = free_agent("agent", Position::Midfielder, 66);
+        for mut leaver in [waiting_for(700, agent), of_21((66, 72))] {
+            leaver.career.push(CareerEntry {
+                season: 2024,
+                appearances: 10,
+                ..Default::default()
+            });
+            game.players.push(leaver);
+        }
+        a_year_turns(&mut game);
+
+        crate::end_of_season::offer_the_days_retirees(&mut game);
+
+        let became = |id: &str| {
+            [
+                game.managers
+                    .iter()
+                    .any(|m| m.id == format!("mgr_retired_{id}")),
+                game.staff
+                    .iter()
+                    .any(|s| s.id == format!("staff_retired_scout_{id}")),
+            ]
+        };
+        assert_eq!(became("agent"), [true, true]);
+        assert_eq!(became("youngster"), [false, false]);
+    }
+
+    /// Given a career whose year is expected to turn on 3 August 2027
+    /// When it is asked when the academy season ends, before that day, after it with the season end
+    ///      still to come, and on the day itself once the year has turned
+    /// Then it is that day, then today, and then a year on
+    #[test]
+    fn the_academy_season_ends_when_the_year_turns() {
+        let day = |year| Day::from_ymd(year, 8, 3).unwrap();
+        let mut game = world();
+        assert_eq!(academy_season_ends_on(&game), day(2027));
+
+        game.clock.advance_days(400);
+        let today = game.clock.today();
+        assert_eq!(academy_season_ends_on(&game), today);
+
+        game.last_season_rollover_on = Some(today.to_iso());
+        assert_eq!(
+            Some(academy_season_ends_on(&game)),
+            today.checked_add_months(12)
+        );
+    }
 }

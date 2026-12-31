@@ -122,19 +122,23 @@ pub(super) fn season_label_came_twice(game: &Game) -> bool {
 /// The world's yearly work: the one place it happens, on `date`, under `season`.
 ///
 /// Every player grows by a year, and those due retire. A retirement waits for the league the
-/// player is in to finish, for at most one run. Staff age out here too. Several players can leave
-/// one club at once, so every AI club rebuilds immediately. The youth intake comes after that, so
-/// a club cannot promote a fifteen-year-old on the day he joins. The market values come last, from
+/// player is in to finish, for at most one run. Free agents nobody signed for too long retire with
+/// them. Staff age out here too. Several players can leave one club at once, so every AI club
+/// rebuilds immediately. That is a youngster of 21's last chance to be promoted: whoever is still in
+/// an academy then leaves the game ([`crate::leaving_the_game`]). The youth intake comes after that,
+/// so a club cannot promote a recruit on the day he joins. The market values come last, from
 /// the rating and the age each player goes on with.
 ///
 /// `season` must be one no other run has had: retirements are rolled by it, and the intake's
 /// letter is sent once for it. `season_due_at_rollover` and the day loop both give the next one.
 pub fn run_the_worlds_year(game: &mut Game, date: Day, season: u32, at: RunAt) {
     crate::aging::apply_seasonal_aging(game, date.into(), season, at);
+    crate::leaving_the_game::before_the_clubs_plan(game, date, season, at);
     crate::staff_retirement::apply_staff_retirement(game, date);
     crate::ai_staff_hiring::hire_for_every_ai_club(game);
     game.last_season_rollover_on = Some(date.to_iso());
     crate::squad_planning::plan_every_ai_squad(game);
+    crate::leaving_the_game::after_the_clubs_planned(game, date, season, at);
     crate::youth_intake::apply_youth_intake(game, date.into(), season);
     crate::contracts::refresh_market_values(game);
     game.world_year.season = Some(season);

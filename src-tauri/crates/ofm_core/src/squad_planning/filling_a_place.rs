@@ -10,7 +10,9 @@ use super::signing_terms::{wage_for_the_floor, wage_to_join};
 use crate::contract_wage_policy::ClubWageFacts;
 use crate::contracts::ContractReleaseReason;
 use crate::game::Game;
-use crate::leaving_the_game::{has_outgrown_the_academy, moves_up_by_himself};
+use crate::leaving_the_game::{
+    academy_season_ends_on, has_outgrown_the_academy, moves_up_by_himself,
+};
 use crate::squad_floor::Shortage;
 
 /// A computer club promotes nobody younger, unless it would otherwise be under the squad floor.
@@ -229,13 +231,10 @@ struct LastAcademySeason<'a> {
 
 impl<'a> LastAcademySeason<'a> {
     fn of(game: &'a Game, team: &'a Team, group: &Position) -> Self {
-        let today = game.clock.today();
         Self {
             users_club: game.manager.team_id.as_deref(),
             club: &team.id,
-            // Past, between the season's last match and its end.
-            ends_on: crate::end_of_season::expected_yearly_run(game)
-                .map_or(today, |day| day.max(today)),
+            ends_on: academy_season_ends_on(game),
             weakest_senior: weakest_senior(game, &team.id, group),
         }
     }
