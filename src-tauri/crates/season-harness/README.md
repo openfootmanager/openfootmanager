@@ -27,6 +27,20 @@ To replay with measured limits, set `OFM_CLUB_BOUNDS` to a JSON object mapping
 each bounded field name to `[minimum, maximum]`, both inclusive. Unlisted
 fields still print. The first breach stops the run after that season's rows.
 
+## Market values (#1539)
+
+`tests/measure_market_values.rs` prints, for each season, the clubs' cash, wages
+and fees, the players' values and the deals, and where the best players play.
+
+```sh
+OFM_MEASURE_WORLD=shipped OFM_MEASURE_SEED=1 OFM_MEASURE_SEASONS=20 cargo test --release --locked --manifest-path src-tauri/Cargo.toml -p season-harness --test measure_market_values -- --ignored --nocapture
+```
+
+`OFM_MEASURE_WORLD=authored` puts an author's price, four times the formula's
+figure, on every opening player. Worth is what a player's rating and age give on
+the day of the deal. Harness runs begin no loans, so the loan options used stay
+at 0. Compare builds seed by seed.
+
 ## Timing
 
 `TIME` lines are wall milliseconds, separate from replay comparisons. The
