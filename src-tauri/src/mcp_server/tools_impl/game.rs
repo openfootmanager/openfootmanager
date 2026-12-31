@@ -690,34 +690,46 @@ mod tests {
         );
     }
 
-    /// Given no game, a manager who has a club, or a club that does not exist
-    /// When an agent reads what the club's board would ask
-    /// Then it is refused for the reason the choice itself would be
+    fn preview_refusal(app: &McpTestApp, club: &str) -> Option<String> {
+        game_preview_team(Arc::clone(&app.ctx), club.to_string()).err()
+    }
+
+    /// Given no game is open
+    /// When an agent reads what a club's board would ask
+    /// Then it is refused, as the choice itself would be
     #[test]
-    fn a_club_preview_is_refused_as_the_choice_is() {
+    fn a_club_preview_without_a_game_is_refused() {
+        let app = McpTestApp::new(StateManager::new());
+
+        let refused = preview_refusal(&app, "team1");
+
+        assert_eq!(refused.as_deref(), Some("be.error.noActiveGameSession"));
+    }
+
+    /// Given a manager who has a club
+    /// When an agent reads what another club's board would ask
+    /// Then it is refused, as the choice itself would be
+    #[test]
+    fn a_club_preview_for_a_manager_with_a_club_is_refused() {
         let mut managed = make_bootstrap_test_game();
         managed.manager.hire("team1".to_string());
-        for (app, club, reason) in [
-            (
-                McpTestApp::new(StateManager::new()),
-                "team1",
-                "be.error.noActiveGameSession",
-            ),
-            (
-                McpTestApp::with_game(managed),
-                "team2",
-                "be.error.mcp.teamAlreadyAssigned",
-            ),
-            (
-                app_choosing_a_club(None),
-                "nowhere",
-                "be.error.teamNotFound",
-            ),
-        ] {
-            let refused = game_preview_team(Arc::clone(&app.ctx), club.to_string());
+        let app = McpTestApp::with_game(managed);
 
-            assert_eq!(refused.err().as_deref(), Some(reason));
-        }
+        let refused = preview_refusal(&app, "team2");
+
+        assert_eq!(refused.as_deref(), Some("be.error.mcp.teamAlreadyAssigned"));
+    }
+
+    /// Given a manager who has not chosen a club
+    /// When an agent reads what the board of a club that does not exist would ask
+    /// Then it is refused, as the choice itself would be
+    #[test]
+    fn a_preview_of_an_unknown_club_is_refused() {
+        let app = app_choosing_a_club(None);
+
+        let refused = preview_refusal(&app, "nowhere");
+
+        assert_eq!(refused.as_deref(), Some("be.error.teamNotFound"));
     }
 
     fn career_snapshot(app: &McpTestApp) -> serde_json::Value {

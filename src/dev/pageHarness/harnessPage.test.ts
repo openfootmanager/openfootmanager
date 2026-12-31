@@ -137,7 +137,11 @@ describe("readHarnessBoard", () => {
 });
 
 describe("readHarnessOffer", () => {
-  /** Given ?page=inbox and each job offer it can open on, then that one is read. */
+  /**
+   * Given ?page=inbox and each job offer it can open on
+   * When the offer is read from the address
+   * Then it is that one
+   */
   it("reads each job offer the inbox can open on", () => {
     expect(readHarnessPage("?page=inbox&offer=midSeason")).toBe("inbox");
     expect(HARNESS_OFFERS).toEqual(["beforeSeason", "midSeason", "noTarget"]);
@@ -146,7 +150,11 @@ describe("readHarnessOffer", () => {
     }
   });
 
-  /** Given no offer, or one the harness doesn't know, then the one before the season. */
+  /**
+   * Given no offer, or one the harness doesn't know
+   * When the offer is read from the address
+   * Then it is the one before the season
+   */
   it("falls back to the offer before the season", () => {
     expect(readHarnessOffer("?page=inbox")).toBe("beforeSeason");
     expect(readHarnessOffer("?page=inbox&offer=expired")).toBe("beforeSeason");

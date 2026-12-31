@@ -3,7 +3,11 @@ import type { ReactNode } from "react";
 /** The board's objectives side by side, each in a card of its own (an `ObjectiveCard`). */
 export function ObjectiveCards({ children }: { children: ReactNode }) {
   return (
-    <ul className="grid list-none grid-cols-[repeat(auto-fit,minmax(min(16rem,100%),1fr))] gap-3 p-0">
+    <ul
+      // biome-ignore lint/a11y/noRedundantRoles: WebKit drops a list's semantics under list-style: none, so the role is restated.
+      role="list"
+      className="grid list-none grid-cols-[repeat(auto-fit,minmax(min(16rem,100%),1fr))] gap-3 p-0"
+    >
       {children}
     </ul>
   );

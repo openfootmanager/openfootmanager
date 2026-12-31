@@ -177,32 +177,42 @@ describe("ChosenClubCard", () => {
     );
   });
 
-  /**
-   * Given what the club's board would ask (the page's own part), with a club and with none
-   * When the card is drawn
-   * Then it stands between the club's budgets and its key players, and the empty card has none
-   */
-  it("holds what the club's board would ask, and the empty card does not", () => {
-    const draw = (team: typeof TEAM | null) =>
-      render(
-        <ChosenClubCard
-          team={team}
-          average={74}
-          facts={FACTS}
-          competitions={[]}
-          ageOf={() => null}
-          boardPreview={<p>5th or better</p>}
-        />,
-      );
-    const { unmount } = draw(TEAM);
-    const asked = screen.getByText("5th or better");
+  function drawWithBoardPreview(team: typeof TEAM | null) {
+    render(
+      <ChosenClubCard
+        team={team}
+        average={74}
+        facts={FACTS}
+        competitions={[]}
+        ageOf={() => null}
+        boardPreview={<p>5th or better</p>}
+      />,
+    );
+  }
 
+  /**
+   * Given a chosen club and what its board would ask (the page's own part)
+   * When the card is drawn
+   * Then it stands between the club's budgets and its key players
+   */
+  it("holds what the club's board would ask", () => {
+    drawWithBoardPreview(TEAM);
+
+    const asked = screen.getByText("5th or better");
     const budgets = screen.getByText("teamSelect.card.wageBudget");
     expect(budgets.compareDocumentPosition(asked)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     const keyPlayers = screen.getByRole("heading", { name: "teamSelect.keyPlayers" });
     expect(asked.compareDocumentPosition(keyPlayers)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    unmount();
-    draw(null);
+  });
+
+  /**
+   * Given no chosen club
+   * When the card is drawn
+   * Then it shows nothing a board would ask
+   */
+  it("shows no board on the empty card", () => {
+    drawWithBoardPreview(null);
+
     expect(screen.queryByText("5th or better")).toBeNull();
   });
 
