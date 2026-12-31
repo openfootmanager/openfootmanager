@@ -485,14 +485,14 @@ mod tests {
             finance_before: 9,
             finance_after: 8,
             current_weekly_wage_spend: 50_000,
-            projected_weekly_wage_spend: 56_000,
+            projected_weekly_wage_spend: Some(56_000),
             projected_weekly_wage_spend_to: Some(59_000),
             weekly_wage_budget: 70_000,
-            projected_wage_budget_usage_pct: 80,
+            projected_wage_budget_usage_pct: Some(80),
             projected_wage_budget_usage_pct_to: Some(84),
             exceeds_transfer_budget: false,
             exceeds_finance: false,
-            blocked_by_wage_policy: false,
+            blocked_by_wage_policy: Some(false),
             may_be_blocked_by_wage_policy: true,
             expected_weekly_wage: 6_000,
             expected_weekly_wage_to: Some(9_000),
@@ -557,21 +557,64 @@ mod tests {
         }
     }
 
+    /// The answer a server from before the ranges sent about a player whose wage was hidden: null
+    /// for every figure that would have told it, and none of today's newer fields.
+    fn older_bid_preview_of_a_hidden_wage() -> transfers::BidPreview {
+        serde_json::from_value(json!({
+            "player_name": "P",
+            "fee": 1_000_000,
+            "transfer_budget_before": 5,
+            "transfer_budget_after": 4,
+            "finance_before": 9,
+            "finance_after": 8,
+            "current_weekly_wage_spend": 50_000,
+            "projected_weekly_wage_spend": null,
+            "weekly_wage_budget": 70_000,
+            "projected_wage_budget_usage_pct": null,
+            "exceeds_transfer_budget": false,
+            "exceeds_finance": false,
+            "blocked_by_wage_policy": null,
+            "incoming_weekly_wage": null,
+            "incoming_wage_is_approximate": false,
+        }))
+        .expect("an older answer still reads")
+    }
+
     /// Given a bid preview from before the answer named the wage he would ask
     /// When it is read
     /// Then it still reads, with that wage as 0
     #[test]
     fn a_bid_preview_without_the_expected_wage_still_reads() {
-        let mut answer = serde_json::to_value(strangers_bid_preview()).unwrap();
-        answer
-            .as_object_mut()
-            .unwrap()
-            .remove("expected_weekly_wage")
-            .expect("the answer names the wage today");
+        assert_eq!(older_bid_preview_of_a_hidden_wage().expected_weekly_wage, 0);
+    }
 
-        let read: transfers::BidPreview = serde_json::from_value(answer).unwrap();
+    /// Given a bid preview from an older server, for a player whose wage was hidden
+    /// When it is read
+    /// Then the bill after, its share of the budget and the board's refusal are unknown, not 0 or
+    ///      "no"
+    #[test]
+    fn an_older_bid_preview_of_a_hidden_wage_reads_as_unknown() {
+        let read = older_bid_preview_of_a_hidden_wage();
 
-        assert_eq!(read.expected_weekly_wage, 0);
+        assert_eq!(read.projected_weekly_wage_spend, None);
+        assert_eq!(read.projected_wage_budget_usage_pct, None);
+        assert_eq!(read.blocked_by_wage_policy, None);
+    }
+
+    /// Given a bid preview from an older server, for a player whose wage was hidden
+    /// When it is rendered
+    /// Then each figure it does not give is a "?"
+    #[test]
+    fn an_older_bid_preview_of_a_hidden_wage_renders_question_marks() {
+        let text = older_bid_preview_of_a_hidden_wage().to_string();
+
+        for row in [
+            "| Weekly Wage Bill After | ? |",
+            "| Projected Wage Usage | ? |",
+            "| Blocked By Wage Policy | ? |",
+        ] {
+            assert!(text.contains(row), "{row} in {text}");
+        }
     }
 
     /// Given a free agent preview from before the answer named the wage he would ask

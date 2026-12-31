@@ -192,14 +192,14 @@ fn bid_preview_of(
         finance_before: p.finance_before,
         finance_after: p.finance_after,
         current_weekly_wage_spend: p.current_weekly_wage_spend,
-        projected_weekly_wage_spend: p.projected_weekly_wage_spend,
+        projected_weekly_wage_spend: Some(p.projected_weekly_wage_spend),
         projected_weekly_wage_spend_to: p.projected_weekly_wage_spend_to,
         weekly_wage_budget: p.weekly_wage_budget,
-        projected_wage_budget_usage_pct: p.projected_wage_budget_usage_pct,
+        projected_wage_budget_usage_pct: Some(p.projected_wage_budget_usage_pct),
         projected_wage_budget_usage_pct_to: p.projected_wage_budget_usage_pct_to,
         exceeds_transfer_budget: p.exceeds_transfer_budget,
         exceeds_finance: p.exceeds_finance,
-        blocked_by_wage_policy: p.blocked_by_wage_policy,
+        blocked_by_wage_policy: Some(p.blocked_by_wage_policy),
         may_be_blocked_by_wage_policy: p.may_be_blocked_by_wage_policy,
         expected_weekly_wage: p.incoming_player_weekly_wage,
         expected_weekly_wage_to: p.incoming_player_weekly_wage_to,
@@ -695,21 +695,21 @@ mod bid_answer_tests {
                 preview.projected_weekly_wage_spend,
                 preview.projected_weekly_wage_spend_to
             ),
-            (57_692, Some(61_500))
+            (Some(57_692), Some(61_500))
         );
         assert_eq!(
             (
                 preview.projected_wage_budget_usage_pct,
                 preview.projected_wage_budget_usage_pct_to
             ),
-            (86, Some(91))
+            (Some(86), Some(91))
         );
         assert_eq!(
             (
                 preview.blocked_by_wage_policy,
                 preview.may_be_blocked_by_wage_policy
             ),
-            (false, true)
+            (Some(false), true)
         );
         assert_eq!(preview.incoming_weekly_wage, None);
         assert_eq!(preview.transfer_budget_after, 4_000_000);
@@ -757,16 +757,16 @@ mod bid_answer_tests {
                 preview.projected_weekly_wage_spend,
                 preview.projected_weekly_wage_spend_to
             ),
-            (57_692, None)
+            (Some(57_692), None)
         );
         assert_eq!(
             (
                 preview.projected_wage_budget_usage_pct,
                 preview.projected_wage_budget_usage_pct_to
             ),
-            (86, None)
+            (Some(86), None)
         );
-        assert!(preview.blocked_by_wage_policy);
+        assert_eq!(preview.blocked_by_wage_policy, Some(true));
     }
 }
 

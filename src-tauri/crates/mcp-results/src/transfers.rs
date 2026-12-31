@@ -112,17 +112,23 @@ pub struct BidPreview {
     pub current_weekly_wage_spend: i64,
     /// This figure and the others his ask moves are the foot of a range when the club does not know
     /// the player, with the top in the `_to` beside them, which is `None` for an exact figure.
-    pub projected_weekly_wage_spend: i64,
+    ///
+    /// This one, its share of the budget and the board's refusal are `None` when unknown: the server
+    /// always fills them, but before the ranges it sent null for a player whose wage was hidden.
+    #[serde(default)]
+    pub projected_weekly_wage_spend: Option<i64>,
     #[serde(default)]
     pub projected_weekly_wage_spend_to: Option<i64>,
     pub weekly_wage_budget: i64,
-    pub projected_wage_budget_usage_pct: i64,
+    #[serde(default)]
+    pub projected_wage_budget_usage_pct: Option<i64>,
     #[serde(default)]
     pub projected_wage_budget_usage_pct_to: Option<i64>,
     pub exceeds_transfer_budget: bool,
     pub exceeds_finance: bool,
     /// The board would refuse him at any wage he may ask.
-    pub blocked_by_wage_policy: bool,
+    #[serde(default)]
+    pub blocked_by_wage_policy: Option<bool>,
     /// The board would refuse him only at the top of the range.
     #[serde(default)]
     pub may_be_blocked_by_wage_policy: bool,
@@ -150,9 +156,10 @@ fn figure_or_range(from: i64, to: Option<i64>) -> String {
 
 impl fmt::Display for BidPreview {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let or_unknown = |figure: Option<String>| figure.unwrap_or_else(|| "?".to_string());
         write!(
             f,
-            "## Transfer Bid Preview: {} — {} 💰\n\n| Field | Value |\n|-------|-------|\n| Transfer Budget Before | {} |\n| Transfer Budget After | {} |\n| Finance Before | {} |\n| Finance After | {} |\n| Weekly Wage Bill Before | {} |\n| Weekly Wage Bill After | {} |\n| Weekly Wage Budget | {} |\n| Projected Wage Usage | {}% |\n| Exceeds Transfer Budget | {} |\n| Exceeds Finance | {} |\n| Blocked By Wage Policy | {} |\n| Expected Weekly Wage | {} |\n| Current Weekly Wage | {} |\n\nThis is a preview — no bid was made.",
+            "## Transfer Bid Preview: {} — {} 💰\n\n| Field | Value |\n|-------|-------|\n| Transfer Budget Before | {} |\n| Transfer Budget After | {} |\n| Finance Before | {} |\n| Finance After | {} |\n| Weekly Wage Bill Before | {} |\n| Weekly Wage Bill After | {} |\n| Weekly Wage Budget | {} |\n| Projected Wage Usage | {} |\n| Exceeds Transfer Budget | {} |\n| Exceeds Finance | {} |\n| Blocked By Wage Policy | {} |\n| Expected Weekly Wage | {} |\n| Current Weekly Wage | {} |\n\nThis is a preview — no bid was made.",
             self.player_name,
             self.fee,
             self.transfer_budget_before,
@@ -160,21 +167,21 @@ impl fmt::Display for BidPreview {
             self.finance_before,
             self.finance_after,
             self.current_weekly_wage_spend,
-            figure_or_range(
-                self.projected_weekly_wage_spend,
-                self.projected_weekly_wage_spend_to
+            or_unknown(
+                self.projected_weekly_wage_spend
+                    .map(|spend| figure_or_range(spend, self.projected_weekly_wage_spend_to))
             ),
             self.weekly_wage_budget,
-            figure_or_range(
-                self.projected_wage_budget_usage_pct,
-                self.projected_wage_budget_usage_pct_to
-            ),
+            or_unknown(self.projected_wage_budget_usage_pct.map(|usage| format!(
+                "{}%",
+                figure_or_range(usage, self.projected_wage_budget_usage_pct_to)
+            ))),
             yes_no(self.exceeds_transfer_budget),
             yes_no(self.exceeds_finance),
             if self.may_be_blocked_by_wage_policy {
                 "Only at the top of his expected wage"
             } else {
-                yes_no(self.blocked_by_wage_policy)
+                self.blocked_by_wage_policy.map_or("?", yes_no)
             },
             figure_or_range(self.expected_weekly_wage, self.expected_weekly_wage_to),
             match (self.incoming_weekly_wage, self.incoming_wage_is_approximate) {
