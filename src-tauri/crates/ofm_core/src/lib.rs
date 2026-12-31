@@ -92,6 +92,7 @@ pub mod seed;
 mod settlement;
 pub mod slices;
 pub mod squad_floor;
+mod squad_planning;
 pub mod squad_safety;
 pub(crate) mod stable_hash;
 pub mod stadium_capacity;

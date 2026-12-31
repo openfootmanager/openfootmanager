@@ -203,7 +203,7 @@ fn process_day_common(game: &mut Game, today: &str) {
     transfers::generate_incoming_transfer_offers(game);
     // After every step above that can take a player away from a club — expiry,
     // registrations and the AI market — and the loan returns that opened the day.
-    crate::ai_contracts::apply_ai_squad_planning(game, weekday_num);
+    crate::squad_planning::apply_ai_squad_planning(game, weekday_num);
     crate::squad_floor::keep_squads_at_the_floor(game);
     // Before the market's upkeep, which refills a role the clubs have hired down.
     crate::ai_staff_hiring::apply_ai_staff_hiring(game, weekday_num);

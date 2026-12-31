@@ -1,0 +1,552 @@
+//! How a computer club plans its squad: who it promotes and signs before it runs short.
+//!
+//! The squad floor ([`crate::squad_floor`]) says what a club must never fall below and repairs it in
+//! an emergency. Planning keeps a club clear of that floor, so the emergency has nothing to do.
+
+mod filling_a_place;
+#[cfg(test)]
+pub(crate) mod test_fixtures;
+
+use chrono::NaiveDate;
+use domain::team::Team;
+
+use crate::contracts::RENEWAL_HORIZON_DAYS;
+use crate::game::Game;
+use crate::squad_floor::{MIN_PLAYERS_PER_GROUP, groups_thinnest_first};
+
+pub(crate) use filling_a_place::{BroughtIn, bring_in_one};
+
+/// What an AI club's ordinary squad planning keeps above the floor: one more
+/// than the minimum in each group, and this many seniors in all. Three over
+/// [`MIN_SENIOR_PLAYERS`] because a season's end can retire two or three of a
+/// club's players at once, and planning only acts on the club's review day —
+/// a margin of one would put clubs below the floor every summer.
+///
+/// [`MIN_SENIOR_PLAYERS`]: crate::squad_floor::MIN_SENIOR_PLAYERS
+pub(crate) const PLANNING_MARGIN_PER_GROUP: usize = 1;
+pub(crate) const PLANNING_TARGET_SENIORS: usize = 18;
+
+/// Run every AI club's squad planning that falls on this weekday.
+///
+/// Ordinary management, so the squad floor's emergency top-up has nothing to
+/// do: a club graduates academy players who have outgrown the academy, then
+/// keeps one senior above the minimum in each position group and
+/// [`PLANNING_TARGET_SENIORS`] in all — promoting from its academy first, then
+/// signing free agents the board lets it pay ([`bring_in_one`], the same source
+/// the emergency uses). Runs after the day's departures so it sees the squad the
+/// club actually has.
+pub(crate) fn apply_ai_squad_planning(game: &mut Game, weekday_num: u32) {
+    let clubs = crate::ai_tactics::ai_clubs_reviewing_on(game, weekday_num);
+    plan_squads(game, &clubs);
+}
+
+/// Every AI club plans its squad at once, whatever its review day: what clubs
+/// do at a season's end, when retirements can take several players from one
+/// club overnight and a week is too long to wait.
+pub(crate) fn plan_every_ai_squad(game: &mut Game) {
+    let clubs = crate::ai_tactics::ai_clubs(game);
+    plan_squads(game, &clubs);
+}
+
+fn plan_squads(game: &mut Game, clubs: &[String]) {
+    let current_date = game.clock.current_date.date_naive();
+    // Where each club's players are, found once. A signing changes one club's list and is
+    // recounted where it happens; nothing else here moves a player between clubs.
+    let mut positions = crate::match_day_eligibility::positions_by_club(&game.players);
+    for team_id in clubs {
+        let Some(team) = game.teams.iter().find(|team| &team.id == team_id).cloned() else {
+            continue;
+        };
+        let club = positions.entry(team_id.clone()).or_default();
+        crate::match_day_eligibility::debug_assert_group_is_current(&game.players, team_id, club);
+        graduate_overage_academy_players(game, club, current_date);
+        plan_squad_depth(game, &team, club);
+    }
+}
+
+/// An academy player past the academy's age limit joins the senior squad. `club` is where the
+/// club's players stand in `game.players`.
+fn graduate_overage_academy_players(game: &mut Game, club: &[usize], current_date: NaiveDate) {
+    for &position in club {
+        let player = &mut game.players[position];
+        if player.squad_role == domain::player::SquadRole::Youth
+            && domain::age::age_on_or_unknown(current_date, &player.date_of_birth)
+                > crate::roster::YOUTH_ACADEMY_MAX_AGE
+        {
+            player.squad_role = domain::player::SquadRole::Senior;
+        }
+    }
+}
+
+/// Fill each group to one above its minimum, then the squad to the planning
+/// target, thinnest group first, for as long as a source has someone.
+///
+/// A senior whose contract runs out within the renewal horizon is not counted:
+/// the club has had its chance to renew him, and if he is still on the old
+/// contract he may walk. Generated contracts share an end date, so several can
+/// leave a group on the same day — planning replaces them before they go, not
+/// after.
+fn plan_squad_depth(game: &mut Game, team: &Team, club: &mut Vec<usize>) {
+    for (group, floor) in MIN_PLAYERS_PER_GROUP {
+        while seniors_in(game, club, Some(&group)) < floor + PLANNING_MARGIN_PER_GROUP {
+            if bring_in_one(game, team, &group).is_none() {
+                break;
+            }
+            *club = crate::match_day_eligibility::club_positions(&game.players, &team.id);
+        }
+    }
+    while seniors_in(game, club, None) < PLANNING_TARGET_SENIORS {
+        let groups = groups_thinnest_first(game, &team.id);
+        let brought_one = groups
+            .iter()
+            .any(|group| bring_in_one(game, team, group).is_some());
+        if !brought_one {
+            break;
+        }
+        *club = crate::match_day_eligibility::club_positions(&game.players, &team.id);
+    }
+}
+
+/// Seniors among the club's players (`club`: where they stand in `game.players`) who will still
+/// be under contract past the renewal horizon, in one group or in all.
+fn seniors_in(game: &Game, club: &[usize], group: Option<&domain::player::Position>) -> usize {
+    let current_date = game.clock.current_date.date_naive();
+    club.iter()
+        .map(|&position| &game.players[position])
+        .filter(|player| player.squad_role == domain::player::SquadRole::Senior)
+        // No end date is a contract the expiry sweep never ends: he stays.
+        .filter(|player| {
+            crate::contracts::contract_days_remaining(player.contract_end(), current_date)
+                .is_none_or(|days| days > RENEWAL_HORIZON_DAYS)
+        })
+        .filter(|player| group.is_none_or(|group| player.position.to_group_position() == *group))
+        .count()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::test_fixtures::{contract_end, free_agent, player, review_day, today, world};
+    use super::*;
+    use crate::clock::GameClock;
+    use crate::contracts::RenewalDecision;
+    use chrono::{Duration, TimeZone, Utc};
+    use domain::player::{Player, Position};
+
+    fn academy(id: &str, team_id: &str, position: Position, age: i32) -> Player {
+        let mut youngster = player(id, team_id, position, 55, age, 1_000);
+        youngster.squad_role = domain::player::SquadRole::Youth;
+        youngster
+    }
+
+    fn role(game: &Game, id: &str) -> domain::player::SquadRole {
+        game.players.iter().find(|p| p.id == id).unwrap().squad_role
+    }
+
+    fn club_of<'a>(game: &'a Game, id: &str) -> Option<&'a str> {
+        game.players
+            .iter()
+            .find(|p| p.id == id)
+            .and_then(|p| p.team_id.as_deref())
+    }
+
+    /// Given an AI club with a 22-year-old academy player, on its review day he
+    /// graduates to the senior squad — the same age limit that stops a manager
+    /// putting a player over 21 into the academy.
+    #[test]
+    fn an_ai_club_graduates_academy_players_past_the_academy_age() {
+        let mut game = world();
+        game.players
+            .push(academy("graduate", "ai", Position::Midfielder, 22));
+        game.players
+            .push(academy("prospect", "ai", Position::Midfielder, 19));
+
+        apply_ai_squad_planning(&mut game, review_day());
+
+        assert_eq!(role(&game, "graduate"), domain::player::SquadRole::Senior);
+        assert_eq!(role(&game, "prospect"), domain::player::SquadRole::Youth);
+    }
+
+    /// Given an AI club with exactly two senior keepers and an academy keeper,
+    /// on its review day the academy keeper is promoted: one above the floor.
+    #[test]
+    fn an_ai_club_at_the_floor_promotes_youth_to_keep_a_margin() {
+        let mut game = world();
+        game.players.retain(|p| p.id != "ai_Goalkeeper2");
+        game.players
+            .push(academy("young_keeper", "ai", Position::Goalkeeper, 18));
+        game.players
+            .push(free_agent("free_keeper", Position::Goalkeeper, 80));
+
+        apply_ai_squad_planning(&mut game, review_day());
+
+        assert_eq!(
+            role(&game, "young_keeper"),
+            domain::player::SquadRole::Senior
+        );
+        assert_eq!(club_of(&game, "free_keeper"), None, "youth comes first");
+    }
+
+    /// Given an AI club with exactly two senior keepers, no academy keeper, and
+    /// a free-agent keeper within its wage policy
+    /// When the club plans its squad
+    /// Then he is signed until 30 June 2029.
+    #[test]
+    fn an_ai_club_at_the_floor_signs_a_free_agent_it_can_afford() {
+        let mut game = world();
+        game.players.retain(|p| p.id != "ai_Goalkeeper2");
+        game.players
+            .push(free_agent("free_keeper", Position::Goalkeeper, 70));
+
+        apply_ai_squad_planning(&mut game, review_day());
+
+        assert_eq!(club_of(&game, "free_keeper"), Some("ai"));
+        let keeper = game.players.iter().find(|p| p.id == "free_keeper").unwrap();
+        assert_eq!(keeper.contract_end(), Some("2029-06-30"));
+        let entry = keeper
+            .movement_history
+            .last()
+            .expect("the signing is recorded");
+        assert_eq!(
+            entry.kind,
+            domain::player::PlayerMovementKind::FreeAgentSigning
+        );
+        assert_eq!(entry.to_team_id.as_deref(), Some("ai"));
+    }
+
+    fn signed_by_ai(game: &Game, ids: &[&str]) -> usize {
+        ids.iter()
+            .filter(|id| club_of(game, id) == Some("ai"))
+            .count()
+    }
+
+    const VETERANS: [(&str, u8, &str); 3] = [
+        ("reserve", 65, "1989-01-01"),
+        ("best", 80, "1991-01-01"),
+        ("backup", 70, "1990-01-01"),
+    ];
+
+    fn veteran_keepers_available_on(date: &str) -> Game {
+        let mut game = world();
+        game.clock = GameClock::new(format!("{date}T12:00:00Z").parse().unwrap());
+        for (id, rating, born) in VETERANS {
+            let mut keeper = free_agent(id, Position::Goalkeeper, rating);
+            keeper.date_of_birth = born.to_string();
+            game.players.push(keeper);
+        }
+        game
+    }
+
+    fn assert_one_veteran_signed(game: &Game, end: &str) {
+        let date = game.clock.current_date;
+        let ids = VETERANS.map(|(id, _, _)| id);
+        assert_eq!(signed_by_ai(game, &ids), 1, "{date}");
+        let keeper = game.players.iter().find(|p| p.id == "best").unwrap();
+        assert_eq!(keeper.team_id.as_deref(), Some("ai"));
+        assert_eq!(keeper.wage(), 6_000);
+        assert_eq!(keeper.contract_end(), Some(end), "{date}");
+    }
+
+    fn fill_one_keeper_gap_on(date: &str) -> Game {
+        let mut game = veteran_keepers_available_on(date);
+        game.players.retain(|p| p.id != "ai_Goalkeeper2");
+        apply_ai_squad_planning(&mut game, review_day());
+        game
+    }
+
+    /// Given one keeper gap and three affordable veterans on 30 December,
+    /// when the club plans twice a week apart, then one signing covers both reviews.
+    #[test]
+    fn one_december_signing_fills_the_keeper_gap_through_next_week() {
+        let mut game = fill_one_keeper_gap_on("2024-12-30");
+        assert_one_veteran_signed(&game, "2026-06-30");
+        let club = crate::match_day_eligibility::club_positions(&game.players, "ai");
+        assert_eq!(seniors_in(&game, &club, Some(&Position::Goalkeeper)), 3);
+
+        game.clock.advance_days(7);
+        apply_ai_squad_planning(&mut game, review_day());
+
+        assert_one_veteran_signed(&game, "2026-06-30");
+    }
+
+    /// Given an ordinary February ahead, when a veteran fills a gap,
+    /// then only 29 through 31 December need a second year.
+    #[test]
+    fn a_veteran_needs_two_years_from_december_29_until_new_year() {
+        for (date, end) in [
+            ("2026-12-28", "2027-06-30"),
+            ("2026-12-29", "2028-06-30"),
+            ("2026-12-30", "2028-06-30"),
+            ("2026-12-31", "2028-06-30"),
+            ("2027-01-01", "2028-06-30"),
+        ] {
+            assert_one_veteran_signed(&fill_one_keeper_gap_on(date), end);
+        }
+    }
+
+    /// Given a leap February ahead, when a veteran fills a gap,
+    /// then the extra day keeps 29 December outside the renewal horizon.
+    #[test]
+    fn a_leap_day_moves_the_cutoff_to_december_30() {
+        for (date, end) in [
+            ("2027-12-29", "2028-06-30"),
+            ("2027-12-30", "2029-06-30"),
+            ("2027-12-31", "2029-06-30"),
+        ] {
+            assert_one_veteran_signed(&fill_one_keeper_gap_on(date), end);
+        }
+    }
+
+    /// Given all groups covered but only seventeen seniors, when the club plans
+    /// on 31 December, then one veteran fills the overall squad gap.
+    #[test]
+    fn a_december_signing_also_counts_toward_the_squad_target() {
+        let mut game = veteran_keepers_available_on("2026-12-31");
+        game.players
+            .retain(|p| p.id != "ai_Defender5" && p.id != "ai_Forward3");
+
+        apply_ai_squad_planning(&mut game, review_day());
+
+        assert_one_veteran_signed(&game, "2028-06-30");
+    }
+
+    /// Given a computer club below the keeper floor, when it signs in December,
+    /// then the emergency deal ends beyond the renewal horizon.
+    #[test]
+    fn an_emergency_keeper_for_a_computer_club_is_signed_past_the_horizon() {
+        let mut game = veteran_keepers_available_on("2026-12-30");
+        game.players
+            .retain(|p| p.id != "ai_Goalkeeper2" && p.id != "ai_Goalkeeper1");
+
+        crate::squad_floor::restore_minimum_squad(&mut game, "ai");
+
+        assert_one_veteran_signed(&game, "2028-06-30");
+    }
+
+    /// Given a 28-year-old free agent, when he fills a gap on 30 December,
+    /// then the club keeps all three years he expects.
+    #[test]
+    fn a_december_signing_keeps_a_longer_preferred_term() {
+        let mut game = world();
+        game.clock.current_date = Utc.with_ymd_and_hms(2026, 12, 30, 12, 0, 0).unwrap();
+        game.players.retain(|p| p.id != "ai_Goalkeeper2");
+        let mut keeper = free_agent("keeper", Position::Goalkeeper, 80);
+        keeper.date_of_birth = "1998-01-01".to_string();
+        game.players.push(keeper);
+
+        apply_ai_squad_planning(&mut game, review_day());
+
+        assert_eq!(contract_end(&game, "keeper"), "2029-06-30");
+    }
+
+    /// Given a keeper gap outside the December cutoff, when the club plans,
+    /// then it signs the best veteran at his usual wage for one year.
+    #[test]
+    fn november_and_january_keep_the_same_keeper_wage_and_term() {
+        for (date, end) in [("2026-11-01", "2027-06-30"), ("2027-01-02", "2028-06-30")] {
+            assert_one_veteran_signed(&fill_one_keeper_gap_on(date), end);
+        }
+    }
+
+    /// Given a long-serving keeper with 100 days left, when the club plans,
+    /// then it signs a replacement and leaves his old deal alone.
+    #[test]
+    fn a_keeper_with_one_hundred_days_left_is_replaced() {
+        let mut game = veteran_keepers_available_on("2026-11-01");
+        let keeper = game
+            .players
+            .iter_mut()
+            .find(|p| p.id == "ai_Goalkeeper2")
+            .unwrap();
+        keeper.stage_contract_start(Some("2022-07-01".to_string()));
+        keeper.stage_contract_end(Some("2027-02-09".to_string()));
+
+        apply_ai_squad_planning(&mut game, review_day());
+
+        assert_eq!(contract_end(&game, "ai_Goalkeeper2"), "2027-02-09");
+        assert_one_veteran_signed(&game, "2027-06-30");
+    }
+
+    /// Given a scouted free veteran on 30 December, when the user accepts his asking terms,
+    /// then the one-year offer still ends the coming June.
+    #[test]
+    fn the_user_can_sign_a_veteran_for_one_year_in_late_december() {
+        let mut game = veteran_keepers_available_on("2026-12-30");
+        game.scouted_players.push(crate::game::ScoutedPlayer {
+            player_id: "best".to_string(),
+            scouted_on: "2026-12-20".to_string(),
+            attributes: crate::test_support::uniform_attributes(80),
+            potential: None,
+            scout_name: None,
+        });
+        let offer = crate::contracts::free_agent_opening_offer(&game, "best").unwrap();
+        assert_eq!(offer.contract_years, 1);
+
+        let result = crate::contracts::offer_free_agent_contract(&mut game, "best", offer).unwrap();
+
+        assert_eq!(result.decision, RenewalDecision::Accepted);
+        assert_eq!(club_of(&game, "best"), Some("user"));
+        assert_eq!(contract_end(&game, "best"), "2027-06-30");
+    }
+
+    /// Given no user keeper on 30 December, when kick-off forces a signing,
+    /// then the user's club still gives the veteran his usual one-year deal.
+    #[test]
+    fn an_emergency_keeper_for_the_users_club_keeps_his_one_year_deal() {
+        let mut game = veteran_keepers_available_on("2026-12-30");
+        game.players
+            .retain(|p| !p.id.starts_with("user_Goalkeeper"));
+        let seniors = crate::squad_floor::senior_counts(&game, "user");
+
+        assert!(crate::squad_floor::ready_for_kick_off(
+            &mut game, "user", seniors
+        ));
+
+        assert_eq!(club_of(&game, "best"), Some("user"));
+        assert_eq!(contract_end(&game, "best"), "2027-06-30");
+    }
+
+    /// Given an AI club one keeper below its margin and three affordable free-agent keepers, when
+    /// it plans its squad, then it signs exactly one: the signing is counted before it asks again.
+    #[test]
+    fn a_club_one_keeper_below_its_margin_signs_exactly_one_of_three_free_keepers() {
+        let mut game = world();
+        game.players.retain(|p| p.id != "ai_Goalkeeper2");
+        let keepers = ["free_keeper_a", "free_keeper_b", "free_keeper_c"];
+        for id in keepers {
+            game.players.push(free_agent(id, Position::Goalkeeper, 70));
+        }
+
+        apply_ai_squad_planning(&mut game, review_day());
+
+        assert_eq!(signed_by_ai(&game, &keepers), 1);
+    }
+
+    /// Given an AI club whose groups all meet their margin but whose squad is two short of the
+    /// planning target, and five affordable free-agent midfielders, when it plans its squad, then
+    /// it signs exactly two: each signing is counted toward the squad before it asks again.
+    #[test]
+    fn a_club_two_below_its_squad_target_signs_exactly_two_of_five_free_players() {
+        let mut game = world();
+        game.players.retain(|p| {
+            !["ai_Defender5", "ai_Midfielder5", "ai_Forward3"].contains(&p.id.as_str())
+        });
+        let agents = ["free_a", "free_b", "free_c", "free_d", "free_e"];
+        for id in agents {
+            game.players.push(free_agent(id, Position::Midfielder, 70));
+        }
+
+        apply_ai_squad_planning(&mut game, review_day());
+
+        assert_eq!(signed_by_ai(&game, &agents), 2);
+    }
+
+    /// The same, but paying him would break the wage policy: he is not signed,
+    /// because the club is at its keeper minimum, not below it.
+    #[test]
+    fn an_ai_club_does_not_break_its_wage_policy_for_a_margin() {
+        let mut game = world();
+        game.players.retain(|p| p.id != "ai_Goalkeeper2");
+        for other in game.players.iter_mut() {
+            if other.team_id.as_deref() == Some("ai") {
+                other.stage_wage(0);
+            }
+        }
+        let mut costly = free_agent("costly_keeper", Position::Goalkeeper, 85);
+        costly.market_value = 40_000_000;
+        game.players.push(costly);
+        game.teams[1].wage_budget = crate::finances::calc_wages(&game, "ai");
+
+        apply_ai_squad_planning(&mut game, review_day());
+
+        assert_eq!(club_of(&game, "costly_keeper"), None);
+    }
+
+    /// Given the player's club at its keeper minimum with an academy keeper,
+    /// its review day brings nobody in: the manager decides.
+    #[test]
+    fn the_players_club_is_never_planned_for() {
+        let mut game = world();
+        game.players.retain(|p| p.id != "user_Goalkeeper2");
+        game.players.push(academy(
+            "user_young_keeper",
+            "user",
+            Position::Goalkeeper,
+            18,
+        ));
+        let user_day = crate::ai_tactics::review_weekday("user");
+
+        apply_ai_squad_planning(&mut game, user_day);
+
+        assert_eq!(
+            role(&game, "user_young_keeper"),
+            domain::player::SquadRole::Youth
+        );
+    }
+
+    /// Given an AI club with a 21-year-old academy player, the oldest the academy takes
+    /// When its review day comes
+    /// Then he stays in the academy: only a player over 21 graduates
+    #[test]
+    fn an_ai_club_keeps_a_21_year_old_in_its_academy() {
+        let mut game = world();
+        game.players
+            .push(academy("twenty_one", "ai", Position::Midfielder, 21));
+
+        apply_ai_squad_planning(&mut game, review_day());
+
+        assert_eq!(role(&game, "twenty_one"), domain::player::SquadRole::Youth);
+    }
+
+    /// Given an AI club with three senior keepers, one of whose contracts ends in exactly 183
+    ///       days (the renewal horizon), and an 18-year-old academy keeper
+    /// When its review day comes
+    /// Then the academy keeper is promoted: a keeper whose contract ends on the horizon is not
+    ///      counted toward the depth the club plans for
+    #[test]
+    fn a_senior_whose_contract_ends_on_the_renewal_horizon_does_not_count_toward_planned_depth() {
+        let mut game = world();
+        let horizon = (today() + Duration::days(RENEWAL_HORIZON_DAYS))
+            .format("%Y-%m-%d")
+            .to_string();
+        game.players
+            .iter_mut()
+            .find(|p| p.id == "ai_Goalkeeper2")
+            .unwrap()
+            .stage_contract_end(Some(horizon));
+        game.players
+            .push(academy("young_keeper", "ai", Position::Goalkeeper, 18));
+
+        apply_ai_squad_planning(&mut game, review_day());
+
+        assert_eq!(
+            role(&game, "young_keeper"),
+            domain::player::SquadRole::Senior
+        );
+    }
+
+    /// Given an AI club with three senior keepers, one of whose contracts ends 184 days away, a day
+    ///       past the renewal horizon, and an 18-year-old academy keeper
+    /// When its review day comes
+    /// Then the academy keeper stays in the academy: that keeper still counts toward planned depth
+    #[test]
+    fn a_senior_whose_contract_ends_a_day_past_the_horizon_counts_toward_planned_depth() {
+        let mut game = world();
+        let past_horizon = (today() + Duration::days(RENEWAL_HORIZON_DAYS + 1))
+            .format("%Y-%m-%d")
+            .to_string();
+        game.players
+            .iter_mut()
+            .find(|p| p.id == "ai_Goalkeeper2")
+            .unwrap()
+            .stage_contract_end(Some(past_horizon));
+        game.players
+            .push(academy("young_keeper", "ai", Position::Goalkeeper, 18));
+
+        apply_ai_squad_planning(&mut game, review_day());
+
+        assert_eq!(
+            role(&game, "young_keeper"),
+            domain::player::SquadRole::Youth
+        );
+    }
+}

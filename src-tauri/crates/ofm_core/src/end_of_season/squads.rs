@@ -25,7 +25,7 @@ pub fn apply_season_end_squad_turnover(game: &mut Game, date: chrono::NaiveDate,
     crate::staff_retirement::apply_staff_retirement(game, date);
     crate::ai_staff_hiring::hire_for_every_ai_club(game);
     game.last_season_rollover_on = Some(date.format("%Y-%m-%d").to_string());
-    crate::ai_contracts::plan_every_ai_squad(game);
+    crate::squad_planning::plan_every_ai_squad(game);
     crate::youth_intake::apply_youth_intake(game, date, season);
     // After every EOS journal post: later settlements, including on this calendar
     // day, belong to the new season. Date-only comparison cannot split the day.
