@@ -22,8 +22,9 @@
 //! set, if one is, and otherwise for the manager's club. The setting lives in a thread-local for
 //! the length of one synchronous `serialize` call, behind a guard that restores the reader before
 //! it, so a nested or unwinding call leaves nothing behind. The club's copy writes each player as
-//! a [`ReaderPlayer`]: his rating and attributes only when the club knows him, his current
-//! and recorded wages only when [`VisibleWage`] gives an exact figure. Game's players
+//! a [`ReaderPlayer`]: his rating and attributes only when the club knows him, his value as
+//! [`VisibleValue`] gives it, his current and recorded wages only when [`VisibleWage`] gives an exact
+//! figure. Game's players
 //! written with no reader set (the derived serializer called directly) are written for no club at
 //! all, so everyone is unknown: never as the truth, and never with a rival's rating.
 //! A raw `Player` serializes as he is, so new reader paths must project him too.
@@ -810,8 +811,37 @@ mod tests {
         };
         assert_eq!(of("own")["market_value"], 2_380_517);
         assert_eq!(of("far")["market_value"], 2_380_517);
-        assert_ne!(of("rival")["market_value"], 2_380_517);
-        assert!(of("rival")["market_value_to"].is_u64());
+        assert_eq!(of("rival")["market_value"], 2_000_000);
+        assert_eq!(of("rival")["market_value_to"], 3_000_000);
+    }
+
+    /// Given a report written before the last season rollover
+    /// When the game is serialized for a reader
+    /// Then the player's value is a range again
+    #[test]
+    fn an_out_of_date_report_gives_the_reader_a_range() {
+        let mut game = world();
+        game.players[2].market_value = 2_380_517;
+        game.last_season_rollover_on = Some("2026-09-10".to_string());
+
+        let value = serde_json::to_value(&game).unwrap();
+
+        assert_eq!(value["players"][2]["market_value"], 2_000_000);
+        assert_eq!(value["players"][2]["market_value_to"], 3_000_000);
+    }
+
+    /// Given a retired player of another club
+    /// When his archived profile is read
+    /// Then his last value is exact, like the rating shown beside it
+    #[test]
+    fn a_retirees_last_value_is_exact() {
+        let mut retiree = player("retiree", None, 82);
+        retiree.market_value = 2_380_517;
+
+        let archived = ReaderPlayer::archived(retiree);
+
+        assert_eq!(archived.market_value, 2_380_517);
+        assert_eq!(archived.market_value_to, None);
     }
 
     /// Given a world whose players, scouted player and youth prospect all have a true potential

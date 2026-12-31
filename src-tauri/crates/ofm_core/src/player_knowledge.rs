@@ -1,5 +1,5 @@
 //! What the manager's club knows about a player: the one rule every screen that shows a player's
-//! rating, potential, condition or wage reads, so none of them decides it for itself.
+//! rating, potential, condition, value or wage reads, so none of them decides it for itself.
 
 use std::collections::{HashMap, HashSet};
 
@@ -1172,6 +1172,44 @@ mod tests {
                     to: None,
                 },
                 condition: None,
+            }
+        );
+    }
+
+    /// Given values at, just under and far from a step of the ladder
+    /// When a club that does not know the player reads them
+    /// Then each is the two steps around it, and a value on a step opens the range above it
+    #[test]
+    fn a_strangers_value_is_the_two_steps_around_it() {
+        for (value, from, to) in [
+            (700, 700, 1_000),
+            (699_999, 500_000, 700_000),
+            (999_999, 700_000, 1_000_000),
+            (1_000_000, 1_000_000, 1_500_000),
+            (1_500_000, 1_500_000, 2_000_000),
+            (2_999_999, 2_000_000, 3_000_000),
+            (3_000_000, 3_000_000, 5_000_000),
+            (7_350_750, 7_000_000, 10_000_000),
+            (100_000_000, 100_000_000, 150_000_000),
+        ] {
+            assert_eq!(
+                VisibleValue::of(&PlayerKnowledge::Unknown, value),
+                VisibleValue { from, to: Some(to) },
+                "{value}"
+            );
+        }
+    }
+
+    /// Given a player whose value is 0
+    /// When a club that does not know him reads it
+    /// Then both ends are 0
+    #[test]
+    fn a_strangers_value_of_zero_has_no_width() {
+        assert_eq!(
+            VisibleValue::of(&PlayerKnowledge::Unknown, 0),
+            VisibleValue {
+                from: 0,
+                to: Some(0)
             }
         );
     }
