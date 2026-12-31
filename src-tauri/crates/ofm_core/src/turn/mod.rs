@@ -248,8 +248,8 @@ where
 {
     let shown_fixtures = calendar_sweep::take_shown_at_day_start(game, today);
     if let Ok(day) = chrono::NaiveDate::parse_from_str(today, "%Y-%m-%d") {
-        crate::national_team::settle_tournaments(game, day);
-        crate::national_team::settle_for_replay(game, day);
+        crate::national_team::settle_tournaments(game, day.into());
+        crate::national_team::settle_for_replay(game, day.into());
     }
     calendar_sweep::prepare_calendar(game, today, &shown_fixtures);
     let due = competition_indices_due_today(game, today);
@@ -263,7 +263,7 @@ where
     crate::national_team::process_national_team_fixtures_due(game, today);
     crate::national_tournament::process_fixtures_due(game, today);
     if let Some(tomorrow) = game.clock.current_date.date_naive().succ_opt() {
-        crate::national_team::settle_friendlies(game, tomorrow);
+        crate::national_team::settle_friendlies(game, tomorrow.into());
     }
 
     // A cup whose last tie was played today starts its next edition, so the sweep below settles

@@ -904,7 +904,7 @@ fn a_career_after_two_seasons_has_no_calendar_repairs() {
         let date = chrono::NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d")
             .expect("a scheduled club fixture has a readable date");
         assert!(
-            !blackout.contains(&date),
+            !blackout.contains(&date.into()),
             "club fixture {} is on blackout {date}",
             fixture.id
         );
@@ -916,7 +916,7 @@ fn a_career_after_two_seasons_has_no_calendar_repairs() {
     let plan = ofm_core::calendar_reconcile::plan(
         &game.competitions,
         &blackout,
-        today.pred_opt().unwrap(),
+        today.pred_opt().unwrap().into(),
     )
     .expect("the two-season calendar can be planned");
     assert!(

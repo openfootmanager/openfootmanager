@@ -3,16 +3,20 @@
 //! Two fixtures of one club must be at least [`MIN_GAP_DAYS`] dates apart, whatever competition
 //! they belong to. Higher [`Layer`]s keep their dates; lower ones give way.
 
-use chrono::{Days, NaiveDate};
+use domain::date::Day;
 use domain::league::FixtureCompetition;
 use std::collections::BTreeMap;
 
 /// Minimum rest: Saturday then Tuesday is legal, Saturday then Monday is not.
 pub const MIN_GAP_DAYS: i64 = 3;
 
+pub(crate) fn rest_horizon(start: Day) -> Day {
+    start.checked_add_days(-MIN_GAP_DAYS).unwrap_or(start)
+}
+
 /// Whether two dates are too close for one club to play on both.
-pub fn too_close(first: NaiveDate, second: NaiveDate) -> bool {
-    (first - second).num_days().abs() < MIN_GAP_DAYS
+pub fn too_close(first: Day, second: Day) -> bool {
+    first.days_since(second).abs() < MIN_GAP_DAYS
 }
 
 /// Who gives way when two bookings clash: a lower layer yields to a higher one.
@@ -48,7 +52,7 @@ pub struct Booking<'a> {
     pub layer: Layer,
 }
 
-type DayBookings<'a> = BTreeMap<NaiveDate, Vec<Booking<'a>>>;
+type DayBookings<'a> = BTreeMap<Day, Vec<Booking<'a>>>;
 
 /// Every date each club plays or may still play. Firm bookings are known fixtures. Shadow
 /// bookings are dates a club could still be drawn on: they keep a lower layer's fixture from
@@ -61,17 +65,17 @@ pub struct Occupancy<'a> {
 
 fn nearby<'b, 'a>(
     days: &'b DayBookings<'a>,
-    date: NaiveDate,
-) -> impl Iterator<Item = (NaiveDate, &'b Booking<'a>)> + 'b {
-    let reach = Days::new((MIN_GAP_DAYS - 1) as u64);
-    let from = date.checked_sub_days(reach).unwrap_or(date);
+    date: Day,
+) -> impl Iterator<Item = (Day, &'b Booking<'a>)> + 'b {
+    let reach = MIN_GAP_DAYS - 1;
+    let from = date.checked_add_days(-reach).unwrap_or(date);
     let to = date.checked_add_days(reach).unwrap_or(date);
     days.range(from..=to)
         .flat_map(|(booked_on, bookings)| bookings.iter().map(move |b| (*booked_on, b)))
 }
 
 impl<'a> Occupancy<'a> {
-    pub fn book_firm(&mut self, club_id: &'a str, booking: Booking<'a>, date: NaiveDate) {
+    pub fn book_firm(&mut self, club_id: &'a str, booking: Booking<'a>, date: Day) {
         self.firm
             .entry(club_id)
             .or_default()
@@ -80,7 +84,7 @@ impl<'a> Occupancy<'a> {
             .push(booking);
     }
 
-    pub fn book_shadow(&mut self, club_id: &'a str, booking: Booking<'a>, date: NaiveDate) {
+    pub fn book_shadow(&mut self, club_id: &'a str, booking: Booking<'a>, date: Day) {
         self.shadow
             .entry(club_id)
             .or_default()
@@ -90,14 +94,14 @@ impl<'a> Occupancy<'a> {
     }
 
     /// True when `club_id` has no firm booking within the rest window of `date`.
-    pub fn is_free(&self, club_id: &str, date: NaiveDate) -> bool {
+    pub fn is_free(&self, club_id: &str, date: Day) -> bool {
         self.firm
             .get(club_id)
             .is_none_or(|days| nearby(days, date).next().is_none())
     }
 
     /// True when `club_id` has neither a firm nor a shadow booking within the rest window.
-    pub fn is_free_of_shadows(&self, club_id: &str, date: NaiveDate) -> bool {
+    pub fn is_free_of_shadows(&self, club_id: &str, date: Day) -> bool {
         self.is_free(club_id, date)
             && self
                 .shadow
@@ -109,8 +113,8 @@ impl<'a> Occupancy<'a> {
     pub fn firm_clashes<'b>(
         &'b self,
         club_id: &str,
-        date: NaiveDate,
-    ) -> impl Iterator<Item = (NaiveDate, &'b Booking<'a>)> + 'b {
+        date: Day,
+    ) -> impl Iterator<Item = (Day, &'b Booking<'a>)> + 'b {
         self.firm
             .get(club_id)
             .into_iter()
@@ -122,8 +126,21 @@ impl<'a> Occupancy<'a> {
 mod tests {
     use super::*;
 
-    fn day(y: i32, m: u32, d: u32) -> NaiveDate {
-        NaiveDate::from_ymd_opt(y, m, d).unwrap()
+    /// Given a day near the calendar minimum, when looking back for recent fixtures, then the horizon stays there.
+    #[test]
+    fn the_rest_window_falls_back_to_its_start_on_underflow() {
+        let start = Day::MIN.next_day().unwrap();
+        assert_eq!(rest_horizon(start), start);
+    }
+
+    /// Given a March opening in a leap year, when looking back, then the horizon includes leap day.
+    #[test]
+    fn the_rest_window_counts_leap_day() {
+        assert_eq!(rest_horizon(day(2024, 3, 2)), day(2024, 2, 28));
+    }
+
+    fn day(y: i32, m: u32, d: u32) -> Day {
+        Day::from_ymd(y, m, d).unwrap()
     }
 
     fn booking(layer: Layer) -> Booking<'static> {
@@ -134,7 +151,7 @@ mod tests {
         }
     }
 
-    fn booked(club: &'static str, date: NaiveDate) -> Occupancy<'static> {
+    fn booked(club: &'static str, date: Day) -> Occupancy<'static> {
         let mut occupancy = Occupancy::default();
         occupancy.book_firm(club, booking(Layer::League), date);
         occupancy
@@ -146,11 +163,11 @@ mod tests {
         let saturday = day(2033, 3, 5);
         let occupancy = booked("madrid", saturday);
         for offset in 0..=2 {
-            let date = saturday + Days::new(offset);
-            assert!(!occupancy.is_free("madrid", date), "{date} is too close");
+            let date = saturday.add_days(offset);
+            assert!(!occupancy.is_free("madrid", date), "{date:?} is too close");
             assert!(too_close(saturday, date));
         }
-        let tuesday = saturday + Days::new(3);
+        let tuesday = saturday.add_days(3);
         assert!(occupancy.is_free("madrid", tuesday));
         assert!(!too_close(saturday, tuesday));
     }

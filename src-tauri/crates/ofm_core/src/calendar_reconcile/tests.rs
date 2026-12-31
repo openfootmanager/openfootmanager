@@ -2,19 +2,19 @@ use super::*;
 use crate::calendar_booking::too_close;
 use domain::league::{CompetitionFormat, FixtureCompetition as Kind, KnockoutRoundState};
 
-fn day(y: i32, m: u32, d: u32) -> NaiveDate {
-    NaiveDate::from_ymd_opt(y, m, d).unwrap()
+fn day(y: i32, m: u32, d: u32) -> Day {
+    Day::from_ymd(y, m, d).unwrap()
 }
 
-fn march(d: u32) -> NaiveDate {
+fn march(d: u32) -> Day {
     day(2033, 3, d)
 }
 
-fn text(date: NaiveDate) -> String {
-    date.format("%Y-%m-%d").to_string()
+fn text(date: Day) -> String {
+    date.to_iso()
 }
 
-fn fx(competition: &str, id: &str, date: NaiveDate, home: &str, away: &str, kind: Kind) -> Fixture {
+fn fx(competition: &str, id: &str, date: Day, home: &str, away: &str, kind: Kind) -> Fixture {
     Fixture {
         id: id.into(),
         competition_id: competition.into(),
@@ -57,11 +57,11 @@ fn knockout(id: &str, priority: u32, rounds: Vec<Vec<Fixture>>, completed: &[boo
     cup
 }
 
-fn none() -> BTreeSet<NaiveDate> {
+fn none() -> BTreeSet<Day> {
     BTreeSet::new()
 }
 
-fn today() -> NaiveDate {
+fn today() -> Day {
     day(2033, 2, 1)
 }
 
@@ -69,23 +69,23 @@ fn run(world: &mut [League]) -> Plan {
     reconcile(world, &none(), today(), true).unwrap()
 }
 
-fn date_of(world: &[League], competition: &str, fixture: &str) -> NaiveDate {
+fn date_of(world: &[League], competition: &str, fixture: &str) -> Day {
     let found = world
         .iter()
         .find(|c| c.id == competition)
         .and_then(|c| c.fixtures.iter().find(|f| f.id == fixture))
         .unwrap_or_else(|| panic!("{competition}/{fixture} is missing"));
-    NaiveDate::parse_from_str(&found.date, "%Y-%m-%d").unwrap()
+    Day::parse_lenient(&found.date).unwrap()
 }
 
 /// Every pair of fixtures of one club that sit closer than the rest window.
 fn clashes(world: &[League]) -> Vec<(String, String, String)> {
-    let mut rows: Vec<(&str, NaiveDate, &str)> = Vec::new();
+    let mut rows: Vec<(&str, Day, &str)> = Vec::new();
     for fixture in world.iter().flat_map(|c| &c.fixtures) {
         if fixture.competition == Kind::InternationalNation {
             continue;
         }
-        let date = NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d").unwrap();
+        let date = Day::parse_lenient(&fixture.date).unwrap();
         rows.push((&fixture.home_team_id, date, &fixture.id));
         rows.push((&fixture.away_team_id, date, &fixture.id));
     }
@@ -614,7 +614,7 @@ fn a_search_past_the_cap_fails_loudly_instead_of_hanging() {
         ),
     ];
     let blackout: BTreeSet<_> = (0..=800)
-        .map(|d| march(1) + Days::new(d))
+        .map(|d| march(1).add_days(d))
         .filter(|d| *d != march(8))
         .collect();
     let error = reconcile(&mut world, &blackout, today(), true).unwrap_err();
@@ -802,7 +802,7 @@ fn byes_are_not_halved_with_the_players_when_predicting_rounds() {
     let mut cup = knockout("cup", 1, vec![ties], &[]);
     cup.rules.knockout_matches_per_day = 1;
     cup.knockout_rounds[0].bye_team_ids = vec!["e".into(), "f".into()];
-    let settled: HashMap<(&str, &str), NaiveDate> = cup
+    let settled: HashMap<(&str, &str), Day> = cup
         .fixtures
         .iter()
         .map(|f| (("cup", f.id.as_str()), march(10)))
@@ -837,7 +837,7 @@ fn a_predicted_round_follows_the_last_day_of_the_round_before_it() {
     ];
     let mut cup = knockout("cup", 1, vec![ties], &[]);
     cup.rules.knockout_matches_per_day = 1;
-    let settled: HashMap<(&str, &str), NaiveDate> = cup
+    let settled: HashMap<(&str, &str), Day> = cup
         .fixtures
         .iter()
         .map(|f| (("cup", f.id.as_str()), march(10)))
@@ -917,7 +917,7 @@ fn only_another_cups_ties_push_a_cups_predicted_round() {
         .iter()
         .map(|competition| {
             let fixture = &competition.fixtures[0];
-            let date = NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d").unwrap();
+            let date = Day::parse_lenient(&fixture.date).unwrap();
             Item {
                 competition,
                 fixture,
@@ -929,7 +929,7 @@ fn only_another_cups_ties_push_a_cups_predicted_round() {
             }
         })
         .collect();
-    let settled: HashMap<(&str, &str), NaiveDate> =
+    let settled: HashMap<(&str, &str), Day> =
         items.iter().map(|item| (item.key(), item.date)).collect();
 
     let dates = cup_dates_outside(&settled, &items, "cup", &["a", "b"]);
@@ -1054,7 +1054,7 @@ fn old_history_does_not_change_the_plan() {
         let mut played = fx(
             "league",
             &format!("old-{index}"),
-            day(2032, 1, 1) + chrono::Days::new(u64::from(index % 300)),
+            day(2032, 1, 1).add_days(i64::from(index % 300)),
             "a",
             "z",
             Kind::League,
@@ -1102,7 +1102,7 @@ fn collecting_items_skips_history_beyond_the_rest_window() {
         let mut played = fx(
             "league",
             &format!("old-{index}"),
-            day(2032, 1, 1) + chrono::Days::new(u64::from(index)),
+            day(2032, 1, 1).add_days(i64::from(index)),
             "a",
             "z",
             Kind::League,

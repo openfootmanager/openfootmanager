@@ -100,10 +100,7 @@ fn finals_days(first: Day, last: Day) -> impl Iterator<Item = Day> {
 /// fixture any competition holds: a calendar already generated for next season, or the one after,
 /// has its windows kept clear as much as this season's. National-team qualifying widens each
 /// window to its whole block.
-pub fn international_blackout_around(
-    game: &Game,
-    today: Day,
-) -> std::collections::BTreeSet<chrono::NaiveDate> {
+pub fn international_blackout_around(game: &Game, today: Day) -> std::collections::BTreeSet<Day> {
     let competitions = &game.competitions;
     let qualifying = competitions
         .iter()
@@ -148,7 +145,7 @@ pub fn international_blackout_around(
             }
         }
     }
-    blackout.into_iter().map(Into::into).collect()
+    blackout
 }
 
 /// Schedule one friendly per international window for every national team that
@@ -168,7 +165,7 @@ pub fn schedule_national_team_friendlies(
 /// to the called-up club players. Returns the number of fixtures simulated.
 pub fn process_national_team_fixtures_due(game: &mut Game, today: &str) -> usize {
     if let Some(day) = Day::parse_lenient(today) {
-        settle_for_replay(game, day.into());
+        settle_for_replay(game, day);
     }
     let due: Vec<(usize, usize)> = game
         .national_teams
@@ -545,7 +542,7 @@ mod tests {
         for day in 0..=final_day.days_since(first) {
             let date = first.add_days(day);
             assert!(
-                blackout.contains(&date.into()),
+                blackout.contains(&date),
                 "World Cup date {date:?} is not reserved"
             );
         }
@@ -747,13 +744,13 @@ mod tests {
         }
         game.national_teams.push(team);
         let blackout = international_blackout_around(&game, game.clock.today());
-        assert!(blackout.contains(&Day::from_ymd(2031, 6, 11).unwrap().into()));
+        assert!(blackout.contains(&Day::from_ymd(2031, 6, 11).unwrap()));
         assert!(
-            !blackout.contains(&Day::from_ymd(2020, 1, 1).unwrap().into()),
+            !blackout.contains(&Day::from_ymd(2020, 1, 1).unwrap()),
             "old history must not enlarge the blackout"
         );
         assert!(
-            !blackout.contains(&Day::from_ymd(2031, 6, 6).unwrap().into()),
+            !blackout.contains(&Day::from_ymd(2031, 6, 6).unwrap()),
             "a fixture before the cutoff contributes no blackout dates"
         );
         assert_eq!(game.national_teams[0].fixtures.len(), 3);

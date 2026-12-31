@@ -226,8 +226,8 @@ fn ensure_international_windows(game: &mut Game, retained: &std::collections::Ha
     if opens_in_world_cup_summer
         && crate::world_cup::schedule_world_cup_if_due(game, (now + Duration::days(2)).into())
     {
-        crate::national_team::settle_tournaments(game, now.date_naive());
-        crate::national_team::settle_friendlies(game, now.date_naive());
+        crate::national_team::settle_tournaments(game, game.clock.today());
+        crate::national_team::settle_friendlies(game, game.clock.today());
         let blackout =
             crate::national_team::international_blackout_around(game, game.clock.today());
         settle_club_calendar(game, &blackout, retained);
@@ -286,8 +286,8 @@ fn ensure_international_windows(game: &mut Game, retained: &std::collections::Ha
         }
     }
 
-    crate::national_team::settle_tournaments(game, now.date_naive());
-    crate::national_team::settle_friendlies(game, now.date_naive());
+    crate::national_team::settle_tournaments(game, game.clock.today());
+    crate::national_team::settle_friendlies(game, game.clock.today());
 
     // Qualifying spreads each window's matches across a multi-day block, so club
     // fixtures must keep clear of the whole span rather than just the openers.
@@ -303,7 +303,7 @@ fn ensure_international_windows(game: &mut Game, retained: &std::collections::Ha
 /// everything else were never shown.
 pub(crate) fn place_club_calendar(
     game: &mut Game,
-    blackout: &std::collections::BTreeSet<chrono::NaiveDate>,
+    blackout: &std::collections::BTreeSet<domain::date::Day>,
     retained: &std::collections::HashSet<String>,
 ) {
     crate::schedule::append_preseason_friendlies(&mut game.competitions, game.clock.today());
@@ -313,13 +313,13 @@ pub(crate) fn place_club_calendar(
 /// Settles every club clash and window overlap once, without adding any friendlies.
 pub(crate) fn settle_club_calendar(
     game: &mut Game,
-    blackout: &std::collections::BTreeSet<chrono::NaiveDate>,
+    blackout: &std::collections::BTreeSet<domain::date::Day>,
     retained: &std::collections::HashSet<String>,
 ) {
     let shown = crate::calendar_reconcile::settle_calendar(
         &mut game.competitions,
         blackout,
-        game.clock.current_date.date_naive(),
+        game.clock.today(),
         |planned| retained.contains(&planned.competition_id),
     );
     let event = format!(
@@ -1177,7 +1177,7 @@ mod tests {
         for (club, mut rows) in by_club {
             rows.sort();
             for pair in rows.windows(2) {
-                if crate::calendar_booking::too_close(pair[0].0, pair[1].0) {
+                if crate::calendar_booking::too_close(pair[0].0.into(), pair[1].0.into()) {
                     clashes.push(format!("{club}: {} and {}", pair[0].1, pair[1].1));
                 }
             }
@@ -1336,9 +1336,9 @@ mod tests {
         division.scope = CompetitionScope::Domestic;
         game.competitions = vec![division];
         let blackout =
-            std::collections::BTreeSet::from([
-                chrono::NaiveDate::from_ymd_opt(2035, 7, 18).unwrap()
-            ]);
+            std::collections::BTreeSet::from([chrono::NaiveDate::from_ymd_opt(2035, 7, 18)
+                .unwrap()
+                .into()]);
 
         place_club_calendar(&mut game, &blackout, &Default::default());
 

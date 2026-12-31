@@ -10,7 +10,7 @@ pub(super) fn publish_with_history(
     crate::calendar_identity::ensure_competition_calendar(&mut competition);
     let id = competition.id.clone();
     game.competitions.push(competition);
-    crate::national_team::settle_drawn_tournaments(game, game.clock.today().into(), published);
+    crate::national_team::settle_drawn_tournaments(game, game.clock.today(), published);
     if !game.active_competition_ids.is_empty() {
         game.active_competition_ids.push(id);
     }

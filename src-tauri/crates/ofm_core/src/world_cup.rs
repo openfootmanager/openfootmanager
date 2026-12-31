@@ -1543,7 +1543,7 @@ mod tests {
         let blackout =
             crate::national_team::international_blackout_around(&game, kickoff(2030).day());
         for offset in 1..=5 {
-            assert!(blackout.contains(&initial.1.add_days(offset).into()));
+            assert!(blackout.contains(&initial.1.add_days(offset)));
         }
     }
 

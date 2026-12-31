@@ -1800,7 +1800,10 @@ mod tests {
         let national_day =
             chrono::NaiveDate::parse_from_str(&fixtures[0].date, "%Y-%m-%d").unwrap();
         let club_day = chrono::NaiveDate::parse_from_str(&club_match.date, "%Y-%m-%d").unwrap();
-        assert!(!crate::calendar_booking::too_close(national_day, club_day));
+        assert!(!crate::calendar_booking::too_close(
+            national_day.into(),
+            club_day.into()
+        ));
         assert_eq!(crate::calendar_repair::repair_loaded_calendar(&mut game), 0);
     }
 
@@ -1969,7 +1972,7 @@ mod tests {
         ));
         let blackout =
             crate::national_team::international_blackout_around(&game, game.clock.today());
-        assert!(blackout.contains(&chrono::NaiveDate::from_ymd_opt(2034, 9, 9).unwrap()));
+        assert!(blackout.contains(&chrono::NaiveDate::from_ymd_opt(2034, 9, 9).unwrap().into()));
 
         regenerate_competitions_for_new_season(&mut game, 2035, at(2034, 6, 29));
 
@@ -1996,7 +1999,7 @@ mod tests {
         {
             let date = chrono::NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d").unwrap();
             assert!(
-                !blackout.contains(&date),
+                !blackout.contains(&date.into()),
                 "{} remains on a window",
                 fixture.id
             );
@@ -2150,11 +2153,11 @@ mod tests {
             let old_date = chrono::NaiveDate::parse_from_str(&original.date, "%Y-%m-%d").unwrap();
             let new_date = chrono::NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d").unwrap();
             assert!(
-                blackout.contains(&old_date),
+                blackout.contains(&old_date.into()),
                 "the published date clashes with the finals"
             );
             assert!(
-                !blackout.contains(&new_date),
+                !blackout.contains(&new_date.into()),
                 "the moved date avoids the finals"
             );
             let postponement = fixture

@@ -795,8 +795,8 @@ mod tests {
         append_preseason_friendlies(&mut competitions, now.day());
         crate::calendar_reconcile::settle_generated_calendar(
             &mut competitions,
-            &std::collections::BTreeSet::from([Day::from_ymd(2035, 7, 18).unwrap().into()]),
-            now.day().into(),
+            &std::collections::BTreeSet::from([Day::from_ymd(2035, 7, 18).unwrap()]),
+            now.day(),
         );
 
         let mut occupied = std::collections::HashSet::new();
@@ -827,15 +827,10 @@ mod tests {
         let start = Day::from_ymd(2026, 8, 1).unwrap().midnight();
         let mut league = generate_league("Test League", 2026, &teams, start);
         league.fixtures[0].date = "2026-09-09".to_string();
-        let blackout =
-            std::collections::BTreeSet::from([Day::from_ymd(2026, 9, 9).unwrap().into()]);
+        let blackout = std::collections::BTreeSet::from([Day::from_ymd(2026, 9, 9).unwrap()]);
         let mut world = vec![league];
 
-        crate::calendar_reconcile::settle_generated_calendar(
-            &mut world,
-            &blackout,
-            start.day().into(),
-        );
+        crate::calendar_reconcile::settle_generated_calendar(&mut world, &blackout, start.day());
 
         assert_eq!(world[0].fixtures[0].date, "2026-09-10");
         assert!(world[0].fixtures.iter().all(|f| f.postponement.is_none()));
@@ -852,7 +847,7 @@ mod tests {
         crate::calendar_reconcile::settle_generated_calendar(
             &mut world,
             &Default::default(),
-            start.day().into(),
+            start.day(),
         );
 
         assert_eq!(serde_json::to_string(&world).unwrap(), before);
@@ -870,20 +865,16 @@ mod tests {
         league.fixtures[0].date = "2026-09-09".to_string();
         league.fixtures[1].date = "2026-09-10".to_string();
         let blackout = std::collections::BTreeSet::from([
-            Day::from_ymd(2026, 9, 9).unwrap().into(),
-            Day::from_ymd(2026, 9, 10).unwrap().into(),
+            Day::from_ymd(2026, 9, 9).unwrap(),
+            Day::from_ymd(2026, 9, 10).unwrap(),
         ]);
         let mut world = vec![league];
 
-        crate::calendar_reconcile::settle_generated_calendar(
-            &mut world,
-            &blackout,
-            start.day().into(),
-        );
+        crate::calendar_reconcile::settle_generated_calendar(&mut world, &blackout, start.day());
 
         let first = Day::parse_lenient(&world[0].fixtures[0].date).unwrap();
         let second = Day::parse_lenient(&world[0].fixtures[1].date).unwrap();
-        assert!(!blackout.contains(&first.into()) && !blackout.contains(&second.into()));
+        assert!(!blackout.contains(&first) && !blackout.contains(&second));
         assert!(
             second.days_since(first).abs() >= crate::calendar_booking::MIN_GAP_DAYS,
             "{first:?} and {second:?} are closer than the minimum rest"
@@ -1250,7 +1241,7 @@ mod tests {
         crate::calendar_reconcile::settle_generated_calendar(
             &mut competitions,
             &Default::default(),
-            now.day().into(),
+            now.day(),
         );
 
         let friendly_dates: std::collections::HashSet<&str> = competitions[0]
