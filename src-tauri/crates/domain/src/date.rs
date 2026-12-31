@@ -172,8 +172,11 @@ impl Moment {
     }
 }
 
-// Step 5 removes this alias and the conversions once all callers use the game types.
+// Step 5 removes these aliases and conversions once all callers use the game types.
 pub(crate) type LegacyDay = NaiveDate;
+
+/// The two clock fields still have callers that read and set the original wire type directly.
+pub type LegacyMoment = DateTime<Utc>;
 
 impl From<NaiveDate> for Day {
     fn from(day: NaiveDate) -> Self {
