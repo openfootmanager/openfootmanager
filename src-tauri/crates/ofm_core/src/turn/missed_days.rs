@@ -67,9 +67,8 @@ pub(crate) fn play<C, P>(
     if clubs.is_empty() {
         return;
     }
-    let dates: Vec<Day> = std::iter::successors(Some(days.start), |date| date.next_day())
-        .take_while(|date| *date < days.end)
-        .collect();
+    let total = usize::try_from(days.end.days_since(days.start)).unwrap_or_default();
+    let dates = std::iter::successors(Some(days.start), |date| date.next_day()).take(total);
     write_dates_in_full(game, &days);
     let as_they_came = match mode {
         Mode::CareerStart => None,
@@ -77,16 +76,18 @@ pub(crate) fn play<C, P>(
     };
     let set_aside = SetAside::take(game);
     let time_of_day = set_aside.now.time();
-    for (index, date) in dates.iter().enumerate() {
-        game.clock.current_date = NaiveDate::from(*date).and_time(time_of_day).and_utc();
+    for (index, date) in dates.enumerate() {
+        game.clock.current_date = NaiveDate::from(date).and_time(time_of_day).and_utc();
         play_matches(game, on_capture);
         match &as_they_came {
             Some(as_they_came) => as_they_came.put_back(game),
             None => live_the_day(game, &clubs),
         }
+        // Every article looks through the others for its own id, and all of these are thrown away.
+        game.news.clear();
         on_progress(Progress {
             days_played: index + 1,
-            days: dates.len(),
+            days: total,
         });
     }
     set_aside.put_back(game);
