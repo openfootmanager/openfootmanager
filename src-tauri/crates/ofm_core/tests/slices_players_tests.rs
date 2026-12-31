@@ -1700,6 +1700,34 @@ fn a_value_bound_answers_the_same_for_two_strangers_in_one_range() {
     assert_ne!(ids(&game, &at_most).len(), 1);
 }
 
+/// Given two strangers whose range is 2 to 3 million
+/// When a value bound, or the club's means, reaches into that range or stops short of it
+/// Then both are listed in the first case and neither in the second: a range counts for as long as
+///      a value inside it could
+#[test]
+fn a_stranger_is_listed_while_his_range_reaches_the_bound() {
+    let both = ["higher", "lower"];
+    let none: [&str; 0] = [];
+    let listed = |min: Option<u64>, max: Option<u64>| {
+        let mut query = baseline_query();
+        query.value_min = min;
+        query.value_max = max;
+        ids(&two_strangers(0), &query)
+    };
+    assert_eq!(listed(Some(2_999_999), None), both);
+    assert_eq!(listed(Some(3_000_000), None), none);
+    assert_eq!(listed(None, Some(2_000_000)), both);
+    assert_eq!(listed(None, Some(1_999_999)), none);
+
+    let affordable = |means: i64| {
+        let mut query = baseline_query();
+        query.in_budget = true;
+        ids(&two_strangers(means), &query)
+    };
+    assert_eq!(affordable(2_000_000), both);
+    assert_eq!(affordable(1_999_999), none);
+}
+
 /// Given two strangers close in value
 /// When the list is sorted by value, either way
 /// Then their names order them, not their true values
