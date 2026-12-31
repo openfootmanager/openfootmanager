@@ -29,6 +29,55 @@ function Harness({ emphasis }: { emphasis?: "quiet" | "strong" | "outlined" }) {
 }
 
 describe("SegmentedControl", () => {
+  /** Given each emphasis, when focus moves, then only the new choice has the system highlight. */
+  it.each(["quiet", "strong", "outlined"] as const)(
+    "moves the contrast highlight and focus together for %s choices",
+    (emphasis) => {
+      render(<Harness emphasis={emphasis} />);
+      const normal = screen.getByRole("radio", { name: "Normal" });
+      normal.focus();
+      fireEvent.keyDown(normal, { key: "ArrowRight" });
+      const fast = screen.getByRole("radio", { name: "Fast" });
+      expect(fast).toHaveFocus();
+      expect(fast).toHaveClass(
+        "forced-colors:forced-color-adjust-none",
+        "forced-colors:bg-[Highlight]",
+        "forced-colors:text-[HighlightText]",
+        "forced-colors:focus-visible:outline-current",
+        "forced-colors:focus-visible:-outline-offset-2",
+      );
+      expect(normal).toHaveClass(
+        "forced-colors:bg-[ButtonFace]",
+        "forced-colors:text-[ButtonText]",
+      );
+      expect(normal).not.toHaveClass("forced-colors:bg-[Highlight]");
+    },
+  );
+
+  /** Given a disabled group, when colours are forced, then the grey choices keep one underline. */
+  it("distinguishes the chosen disabled option in GrayText", () => {
+    render(
+      <SegmentedControl
+        labelledBy="speed"
+        options={PACES}
+        value="normal"
+        disabled
+        onChange={vi.fn()}
+      />,
+    );
+    const normal = screen.getByRole("radio", { name: "Normal" });
+    const fast = screen.getByRole("radio", { name: "Fast" });
+    for (const option of [normal, fast]) {
+      expect(option).toHaveClass(
+        "forced-colors:disabled:text-[GrayText]",
+        "forced-colors:disabled:bg-[ButtonFace]",
+        "forced-colors:disabled:opacity-100",
+      );
+    }
+    expect(normal).toHaveClass("forced-colors:disabled:underline");
+    expect(fast).not.toHaveClass("forced-colors:disabled:underline");
+  });
+
   /**
    * Given four options with Normal chosen,
    * when they render,
