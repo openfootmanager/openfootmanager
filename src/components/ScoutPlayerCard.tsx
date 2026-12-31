@@ -23,7 +23,7 @@ function confidenceColor(key: string): string {
 
 function ratingColor(key: string): string {
   if (key.endsWith(".excellent")) return "text-success-500";
-  if (key.endsWith(".veryGood")) return "text-primary-500";
+  if (key.endsWith(".veryGood")) return "text-tone-good";
   if (key.endsWith(".good")) return "text-accent-500";
   if (key.endsWith(".average")) return "text-yellow-500";
   return "text-red-500";
