@@ -206,7 +206,7 @@ Defines a specific player. Reference teams and countries by their `id`.
 | `contractEnd` | string or null | no | `null` | ISO date the contract ends. Give this **or** `contractLength`, not both. |
 | `contractLength` | integer (1–5) or null | no | `null` | Contract length in years, as an alternative to `contractEnd`; ends on 30 June. |
 | `wage` | integer or null | no | `null` | **Weekly** wage in the game's money. Omit it and it is sized from the player's value. |
-| `value` | integer (0–9007199254740991) or null | no | `null` | Market value in the game's money. Omit it and it is sized from ability and age. |
+| `value` | integer (0–9007199254740991) or null | no | `null` | Market value in the game's money on the day a career opens. It then follows the player; see below. Omit it and it is sized from ability and age. |
 | `weakFoot` | integer (1–5) or null | no | `null` | Weak-foot skill. Only kept for a specific `position`; see [Identity fields](#identity-fields). |
 | `alternatePositions` | array of positions | no | `[]` | Other positions the player can cover. Same restriction as `weakFoot`. |
 | `condition` | integer (0–100) or null | no | `null` | Match sharpness. Omit it and it is rolled in a realistic band. |
@@ -250,6 +250,13 @@ has not started yet.
 
 `wage` is **weekly**, matching how the game stores and pays it. `value` and `wage` are whole numbers
 and may be `0`; a `0` is used as written and is not treated as "omitted".
+
+A `value` is the price the career opens with, not one that stays. The game updates every player's
+market value at each season's end, on 1 January and on 1 July, from his rating and his age. A value
+you wrote keeps its proportion: a player you priced at twenty times what the game would is always
+priced at twenty times what the game would, so he costs more as he improves and less as he ages. A
+`value` of `0` stays `0`. What a player asks to be paid is worked out from his rating and age, never
+from his `value`.
 
 ### Identity fields
 

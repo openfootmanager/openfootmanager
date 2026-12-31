@@ -4590,6 +4590,7 @@
     "playerContractLength": "Durée du contrat (années)",
     "playerContractLengthHelp": "Alternative à la date de fin. Comptée à partir de la date de début si elle existe, sinon à partir de l'année où la carrière commence, pour que le joueur ne soit jamais déjà sans contrat. Indiquez une date de fin ou une durée, pas les deux.",
     "playerWageHelp": "Par semaine. Laissé vide, il est calculé à partir de la valeur du joueur.",
+    "playerValueHelp": "La valeur du joueur le jour où la carrière commence. Ensuite, elle monte et descend en proportion, au fil de l'évolution de son niveau et de son âge. Laissée vide, elle est calculée à partir de son niveau et de son âge.",
     "playerStatusSection": "Statut",
     "playerAlternatePositions": "Postes alternatifs",
     "playerAlternatePositionsHelp": "Autres postes que le joueur peut occuper. Uniquement avec un poste précis comme Striker : un groupe général comme Forward les déduit des attributs.",

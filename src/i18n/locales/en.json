@@ -4590,6 +4590,7 @@
     "playerContractLength": "Contract length (years)",
     "playerContractLengthHelp": "An alternative to an end date. Counted from the start date if there is one, otherwise from the year the career opens, so the player is never already out of contract. Give an end date or a length, not both.",
     "playerWageHelp": "Per week. Leave blank and it is worked out from the player's value.",
+    "playerValueHelp": "The player's value on the day the career opens. After that it rises and falls in proportion as their ability and age change. Leave blank and it is worked out from their ability and age.",
     "playerStatusSection": "Status",
     "playerAlternatePositions": "Alternate positions",
     "playerAlternatePositionsHelp": "Other positions this player can play. Only for a specific position such as Striker: a general group like Forward has them worked out from the attributes.",

@@ -4590,6 +4590,7 @@
     "playerContractLength": "Sözleşme süresi (yıl)",
     "playerContractLengthHelp": "Bitiş tarihine bir alternatif. Varsa başlangıç tarihinden, yoksa kariyerin başladığı yıldan itibaren sayılır; böylece oyuncunun sözleşmesi baştan bitmiş olmaz. Bitiş tarihi ya da süre verin, ikisini birden değil.",
     "playerWageHelp": "Haftalık. Boş bırakılırsa oyuncunun değerinden hesaplanır.",
+    "playerValueHelp": "Oyuncunun kariyerin başladığı gündeki değeri. Sonrasında gücü ve yaşı değiştikçe orantılı olarak artar ve azalır. Boş bırakılırsa gücünden ve yaşından hesaplanır.",
     "playerStatusSection": "Durum",
     "playerAlternatePositions": "Alternatif pozisyonlar",
     "playerAlternatePositionsHelp": "Oyuncunun oynayabildiği diğer pozisyonlar. Yalnızca Striker gibi belirli bir pozisyonda geçerlidir: Forward gibi genel bir grup bunları özelliklerden türetir.",

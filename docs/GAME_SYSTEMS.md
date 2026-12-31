@@ -33,6 +33,8 @@ process_day(game)
 │   ├── Pick likely starters and set computer clubs' plans
 │   ├── Run sessions or rest for clubs without a fixture today
 │   └── check_squad_fitness_warnings(game)
+├── On 1 January and 1 July, update every player's market value
+├── generate_incoming_transfer_offers(game)
 ├── generate_pre_match_messages(game)
 └── clock.advance_days(1)
 ```
@@ -561,6 +563,26 @@ Each player has:
 - `transfer_listed: bool` — Whether the player is available for transfer
 - `loan_listed: bool` — Whether the player is available for loan
 - `transfer_offers: Vec<TransferOffer>` — Pending offers. An agreement stamps `wage_offered` with the buyer's standard wage so delayed registration uses the frozen wage. A stored 0 still means "use the standard terms on the registration day".
+
+### Market value
+
+A player's market value is what he is worth from his rating and his age
+(`contracts::player_worth`): the square of his rating times 500, times 1.5 up to 23, 1.2 up to 28,
+0.8 up to 32 and 0.4 after that. It is stored on the player and updated on three occasions
+(`contracts::refresh_market_values`):
+
+- at each season's end, after players have aged, developed and retired and the academies have taken
+  their recruits;
+- on 1 January and on 1 July, whether the day is simulated or ends with a live match, before that
+  day's transfer offers.
+
+Between them it does not move, whatever training does to the rating. A value a package or world file
+wrote keeps its proportion: the game notes what the player was worth when the career opened
+(`Player.authored_value`) and moves the author's price by as much as his worth has moved. Offers
+already made keep their fee.
+
+What a player asks for, the talks about it and the clubs' wage budgets are worked from his rating and
+age on the day, never from the stored value, so an update changes none of them.
 
 ### Loan talks
 

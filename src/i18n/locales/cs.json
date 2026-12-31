@@ -4590,6 +4590,7 @@
     "playerContractLength": "Délka smlouvy (roky)",
     "playerContractLengthHelp": "Alternativa ke konečnému datu. Počítá se od data začátku, pokud existuje, jinak od roku zahájení kariéry, takže hráč nikdy není hned bez smlouvy. Zadejte konečné datum nebo délku, ne obojí.",
     "playerWageHelp": "Za týden. Pokud pole necháte prázdné, dopočítá se z hodnoty hráče.",
+    "playerValueHelp": "Hodnota hráče v den zahájení kariéry. Poté úměrně roste a klesá podle toho, jak se mění jeho úroveň a věk. Pokud pole necháte prázdné, dopočítá se z úrovně a věku.",
     "playerStatusSection": "Stav",
     "playerAlternatePositions": "Alternativní posty",
     "playerAlternatePositionsHelp": "Další posty, na kterých hráč může hrát. Jen u konkrétního postu, jako je Striker: obecná skupina jako Forward je odvodí z atributů.",

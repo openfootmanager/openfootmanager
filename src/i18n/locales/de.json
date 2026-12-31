@@ -4590,6 +4590,7 @@
     "playerContractLength": "Vertragslaufzeit (Jahre)",
     "playerContractLengthHelp": "Eine Alternative zum Enddatum. Gezählt ab dem Startdatum, falls vorhanden, sonst ab dem Jahr des Karrierebeginns, damit der Spieler nie schon ohne Vertrag ist. Gib ein Enddatum oder eine Laufzeit an, nicht beides.",
     "playerWageHelp": "Pro Woche. Leer gelassen, wird es aus dem Marktwert des Spielers berechnet.",
+    "playerValueHelp": "Der Marktwert des Spielers am ersten Tag der Karriere. Danach steigt und fällt er im gleichen Verhältnis, wie sich Stärke und Alter auswirken. Leer gelassen, wird er aus Stärke und Alter berechnet.",
     "playerStatusSection": "Zustand",
     "playerAlternatePositions": "Alternative Positionen",
     "playerAlternatePositionsHelp": "Weitere Positionen, die der Spieler spielen kann. Nur bei einer konkreten Position wie Striker: Eine allgemeine Gruppe wie Forward leitet sie aus den Attributen ab.",
