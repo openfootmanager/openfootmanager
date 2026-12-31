@@ -102,7 +102,7 @@ export default function TrainingTab({ gameState, onGameUpdate }: TrainingTabProp
     sessionState ?? gameState,
   );
   const focusAttributes = useTrainingFocusAttributes();
-  const fitness = useSquadFitness(sessionState ?? gameState);
+  const fitness = useSquadFitness(gameState);
 
   const team = sessionState?.team ?? gameState?.teams.find((t) => t.id === teamId) ?? null;
 

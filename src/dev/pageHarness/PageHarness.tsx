@@ -24,18 +24,16 @@ function LeftTheDashboard() {
  */
 export function PageHarness({
   page,
-  managerName,
   profile,
 }: {
   page: HarnessPage;
-  managerName: string;
   /** For the `profile` page: the state of the player it opens on. */
   profile: HarnessProfile;
 }) {
   const hasActiveGame = useGameStore((state) => state.hasActiveGame);
   useEffect(() => {
-    useGameStore.getState().setGameActive(true, managerName);
-  }, [managerName]);
+    useGameStore.getState().setGameActive(true);
+  }, []);
 
   if (!hasActiveGame) return null;
   return (

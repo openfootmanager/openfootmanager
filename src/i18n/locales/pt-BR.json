@@ -153,6 +153,7 @@
     "saveGame": "Salvar jogo",
     "saving": "Salvando...",
     "saved": "Salvo!",
+    "changedDuringSave": "O jogo mudou enquanto estava sendo salvo. Salve de novo para manter as últimas alterações.",
     "collapseSidebar": "Recolher barra lateral",
     "expandSidebar": "Expandir barra lateral",
     "alerts": {

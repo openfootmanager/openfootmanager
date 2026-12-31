@@ -237,10 +237,9 @@ export default function MainMenu() {
   useEffect(() => {
     invoke<GameStateData>("get_active_game")
       .then((state) => {
-        const mgrName = state.manager.display_name;
         applyExtraTranslations(state.extra_translations);
         setGameState(state);
-        setGameActive(true, mgrName);
+        setGameActive(true);
         return routeForActiveCareer().then(navigate);
       })
       .catch(() => {
@@ -253,10 +252,9 @@ export default function MainMenu() {
     const unlisten = listen("game-state-changed", async () => {
       try {
         const state = await invoke<GameStateData>("get_active_game");
-        const mgrName = state.manager.display_name;
         applyExtraTranslations(state.extra_translations);
         setGameState(state);
-        setGameActive(true, mgrName);
+        setGameActive(true);
         navigate(await routeForActiveCareer());
       } catch {
         // Game not actually active — ignore
@@ -515,7 +513,7 @@ export default function MainMenu() {
   const handleLoadGame = async (saveId: string) => {
     setLoadingSaveId(saveId);
     try {
-      const managerName = await invoke<string>("load_game", { saveId });
+      await invoke<string>("load_game", { saveId });
       const activeGame = await invoke<GameStateData>("get_active_game");
       try {
         await prewarmManagerSquadPortraits(activeGame);
@@ -523,7 +521,7 @@ export default function MainMenu() {
         console.warn("Portrait prewarm failed during save load:", portraitError);
       }
       setGameState(activeGame);
-      setGameActive(true, managerName);
+      setGameActive(true);
       navigate(await routeForActiveCareer());
     } catch (error) {
       console.error("Failed to load game:", error);

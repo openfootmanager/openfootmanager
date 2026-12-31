@@ -153,6 +153,7 @@
     "saveGame": "Uložit hru",
     "saving": "Ukládání...",
     "saved": "Uloženo!",
+    "changedDuringSave": "Během ukládání se hra změnila. Uložte ji znovu, aby se zachovaly i poslední změny.",
     "collapseSidebar": "Sbalit boční panel",
     "expandSidebar": "Rozbalit boční panel",
     "alerts": {

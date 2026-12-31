@@ -153,6 +153,7 @@
     "saveGame": "Sauvegarder la partie",
     "saving": "Sauvegarde...",
     "saved": "Sauvegardé !",
+    "changedDuringSave": "La partie a changé pendant la sauvegarde. Sauvegardez à nouveau pour conserver les dernières modifications.",
     "collapseSidebar": "Réduire la barre latérale",
     "expandSidebar": "Développer la barre latérale",
     "alerts": {

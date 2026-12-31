@@ -153,6 +153,7 @@
     "saveGame": "Simpan permainan",
     "saving": "Menyimpan...",
     "saved": "Tersimpan!",
+    "changedDuringSave": "Permainan berubah saat disimpan. Simpan lagi agar perubahan terbaru tidak hilang.",
     "collapseSidebar": "Ciutkan bilah samping",
     "expandSidebar": "Perluas bilah samping",
     "alerts": {

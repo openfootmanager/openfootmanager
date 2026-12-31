@@ -153,6 +153,7 @@
     "saveGame": "Save game",
     "saving": "Saving...",
     "saved": "Saved!",
+    "changedDuringSave": "The game changed while saving. Save again to keep the latest changes.",
     "collapseSidebar": "Collapse sidebar",
     "expandSidebar": "Expand sidebar",
     "alerts": {

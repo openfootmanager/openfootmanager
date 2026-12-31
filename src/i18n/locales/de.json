@@ -153,6 +153,7 @@
     "saveGame": "Spiel speichern",
     "saving": "Speichert...",
     "saved": "Gespeichert!",
+    "changedDuringSave": "Während des Speicherns hat sich der Spielstand geändert. Speichere erneut, um die letzten Änderungen zu behalten.",
     "collapseSidebar": "Seitenleiste einklappen",
     "expandSidebar": "Seitenleiste ausklappen",
     "alerts": {
