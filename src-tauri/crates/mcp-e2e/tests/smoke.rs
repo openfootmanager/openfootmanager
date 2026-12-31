@@ -505,6 +505,7 @@ macro_rules! hidden_in_competition_mode {
 
 hidden_in_competition_mode!(
     competition_omits_and_rejects_game_new => "game_new",
+    competition_omits_and_rejects_game_preview_team => "game_preview_team",
     competition_omits_and_rejects_game_select_team => "game_select_team",
     competition_omits_and_rejects_game_export_world => "game_export_world",
     competition_omits_and_rejects_game_exit => "game_exit",
