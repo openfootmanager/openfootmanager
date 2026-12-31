@@ -1,6 +1,7 @@
 //! How a player's morale moves, in one place.
 
 use crate::game::Game;
+use crate::training::TrainingScope;
 use chrono::{Datelike, NaiveDate, Weekday};
 use domain::league::FixtureStatus;
 use domain::player::Player;
@@ -38,13 +39,14 @@ pub fn apply_morale_change(morale: u8, delta: i16) -> u8 {
     bounded.clamp(0, MORALE_CEILING) as u8
 }
 
-/// Every Monday, the players of each club that played for something in the last seven days go a
-/// tenth of the way back to neutral, so that a run of results fades instead of adding up for ever.
+/// Every Monday, the players of each club in `scope` that played for something in the last seven
+/// days go a tenth of the way back to neutral, so that a run of results fades instead of adding up
+/// for ever.
 ///
 /// A club without a match has no results to fade. Its players go the same step back only once a
 /// month, so a squad starts the new season somewhat calmer than it ended the old one but keeps
 /// most of what it built up.
-pub(crate) fn settle_morale_weekly(game: &mut Game) {
+pub(crate) fn settle_morale_weekly(game: &mut Game, scope: TrainingScope<'_>) {
     let monday = game.clock.current_date.date_naive();
     if monday.weekday() != Weekday::Mon {
         return;
@@ -59,7 +61,7 @@ pub(crate) fn settle_morale_weekly(game: &mut Game) {
         let Some(club) = player.team_id.as_deref() else {
             continue;
         };
-        if first_of_the_month || played.contains(club) {
+        if scope.covers(Some(club)) && (first_of_the_month || played.contains(club)) {
             player.morale = one_step_to_neutral(player);
         }
     }
@@ -192,7 +194,7 @@ mod tests {
     }
 
     fn morale_after_settling(mut game: Game) -> Vec<u8> {
-        settle_morale_weekly(&mut game);
+        settle_morale_weekly(&mut game, TrainingScope::WHOLE_WORLD);
         game.players.iter().map(|player| player.morale).collect()
     }
 
@@ -234,7 +236,7 @@ mod tests {
         );
         game.competitions[0].fixtures[0].date = "2025-06-09".into();
 
-        settle_morale_weekly(&mut game);
+        settle_morale_weekly(&mut game, TrainingScope::WHOLE_WORLD);
         assert_eq!(game.players[0].morale, 86);
 
         game.clock.current_date += chrono::Duration::days(7);
@@ -293,7 +295,7 @@ mod tests {
             vec![player("p", Some("played"), 90)],
         );
         for _ in 0..77 {
-            settle_morale_weekly(&mut game);
+            settle_morale_weekly(&mut game, TrainingScope::WHOLE_WORLD);
             game.clock.current_date += chrono::Duration::days(1);
         }
 

@@ -20,7 +20,8 @@ pub use injuries::roll_training_injuries;
 pub(crate) use injuries::roll_training_injuries_in;
 pub(crate) use reserves::TrainingSquads;
 
-/// Which clubs a day at the training ground is for, and what a session may give a player.
+/// Which clubs the day's upkeep of players is for (training, recovery, training injuries and the
+/// weekly step of morale), and what a session may give a player.
 #[derive(Clone, Copy)]
 pub(crate) struct TrainingScope<'a> {
     /// `None` is the whole world, players without a club included.

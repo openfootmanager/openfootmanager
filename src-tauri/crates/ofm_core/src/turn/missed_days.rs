@@ -84,6 +84,7 @@ where
     // A cup round drawn today may fall on a league match of the same club.
     calendar_sweep::reconcile_calendar(game, &today, &shown_fixtures);
     super::train_clubs(game, scope);
+    crate::morale::settle_morale_weekly(game, scope);
     super::progress_injury_recovery(game, scope);
     training::roll_training_injuries_in(game, scope);
 }
@@ -148,7 +149,9 @@ impl SetAside {
 mod tests {
     use super::{Progress, play};
     use crate::game::Game;
-    use crate::test_support::{club_in_442, game_with_user_at_user, natural_eleven, rated_player};
+    use crate::test_support::{
+        club_in_442, game_with_user_at_user, natural_eleven, rated_player, uniform_attributes,
+    };
     use chrono::{DateTime, NaiveDate, Utc};
     use domain::league::{
         CompetitionScope, CompetitionType, Fixture, FixtureStatus, League, UnplayedReason,
@@ -270,6 +273,7 @@ mod tests {
             let result = fixture.result.as_ref().expect("a result");
             assert_eq!(fixture.status, FixtureStatus::Completed);
             assert!(result.report.is_some() && result.unplayed.is_none());
+            assert!(result.expected_points.is_some(), "judged like any other");
             assert!(
                 rows.team_matches
                     .iter()
@@ -313,6 +317,106 @@ mod tests {
         assert!(injured.condition > 10);
         let club = game.teams.iter().find(|team| team.id == "b").unwrap();
         assert_eq!(club.form.len(), 5);
+    }
+
+    /// Given every player in the world at the top of his morale
+    /// When the missed days are played up to a Sunday, and up to the Monday after it
+    /// Then that Monday takes the players of the clubs under way back towards neutral, and those of
+    ///      a league that has not begun stay at the top
+    #[test]
+    fn mondays_settle_the_morale_of_the_clubs_under_way_alone() {
+        // Two rounds, on Saturdays 1 and 8 August; the Monday between is the first of its month,
+        // on which an ordinary day settles every club.
+        let morale_before = |end: &str| -> Vec<(String, u8)> {
+            let mut game = world();
+            game.players.retain(|p| p.team_id.is_some());
+            for player in &mut game.players {
+                player.morale = 100;
+            }
+            play(
+                &mut game,
+                date("2026-08-01")..date(end),
+                &mut |_| {},
+                &mut |_| {},
+            );
+            game.players
+                .into_iter()
+                .map(|p| (p.team_id.unwrap_or_default(), p.morale))
+                .collect()
+        };
+
+        let sunday = morale_before("2026-08-10");
+        let monday = morale_before("2026-08-11");
+
+        for ((club, on_sunday), (_, on_monday)) in sunday.iter().zip(&monday) {
+            if NOT_BEGUN.contains(&club.as_str()) {
+                assert_eq!((*on_sunday, *on_monday), (100, 100), "{club}");
+            } else {
+                assert!(on_monday < on_sunday, "{club}: {on_sunday} to {on_monday}");
+            }
+        }
+    }
+
+    /// The winners of one missed match between "a", the stronger, and "b", and the mean change in
+    /// their players' morale. `None` for a draw.
+    fn winners_lift(seed: u64) -> Option<(String, f64)> {
+        let mut game = world();
+        game.seed = seed;
+        game.competitions = vec![league("First Division", &["a", "b"], "2026-08-01")];
+        game.sync_legacy_league();
+        for player in &mut game.players {
+            let rating = if player.team_id.as_deref() == Some("a") {
+                68
+            } else {
+                62
+            };
+            player.attributes = uniform_attributes(rating);
+            player.morale = 50;
+        }
+
+        play(
+            &mut game,
+            date("2026-08-01")..date("2026-08-02"),
+            &mut |_| {},
+            &mut |_| {},
+        );
+
+        let fixture = &game.competitions[0].fixtures[0];
+        let result = fixture.result.as_ref().expect("the match is played");
+        let winners = match result.home_goals.cmp(&result.away_goals) {
+            std::cmp::Ordering::Greater => fixture.home_team_id.clone(),
+            std::cmp::Ordering::Less => fixture.away_team_id.clone(),
+            std::cmp::Ordering::Equal => return None,
+        };
+        let lifts: Vec<f64> = game
+            .players
+            .iter()
+            .filter(|p| p.team_id.as_ref() == Some(&winners))
+            .map(|p| f64::from(p.morale) - 50.0)
+            .collect();
+        let mean = lifts.iter().sum::<f64>() / lifts.len() as f64;
+        Some((winners, mean))
+    }
+
+    /// Given a missed match between a stronger and a weaker club, over 40 seeds
+    /// When it is played
+    /// Then the weaker club's wins lift its players more, on average, than the stronger club's do
+    #[test]
+    fn beating_a_stronger_side_in_a_missed_match_lifts_morale_more() {
+        let (mut favourite, mut outsider) = (Vec::new(), Vec::new());
+        for (winners, lift) in (0..40).filter_map(winners_lift) {
+            if winners == "a" {
+                favourite.push(lift);
+            } else {
+                outsider.push(lift);
+            }
+        }
+        assert!(!favourite.is_empty() && !outsider.is_empty());
+        let mean = |lifts: &[f64]| lifts.iter().sum::<f64>() / lifts.len() as f64;
+
+        // The expectation is worth about 4 points here; the winners' own performances, under 1.
+        let (expected, upset) = (mean(&favourite), mean(&outsider));
+        assert!(upset > expected + 1.0, "{upset:.1} against {expected:.1}");
     }
 
     /// Given clubs whose league has not begun, one with a tired and injured player, and a free agent
