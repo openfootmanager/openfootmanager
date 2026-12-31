@@ -73,7 +73,9 @@ export function useTournamentsData(gameState: GameStateData): UseTournamentsData
   // the world, and the component only needs it once a competition is on show.
   const playerNames = competitionsView?.player_names ?? {};
 
-  const userTeamId = competitionsView?.manager_team_id ?? gameState.manager.team_id;
+  const userTeamId = competitionsView
+    ? competitionsView.manager_team_id
+    : gameState.manager.team_id;
   const seasonContext = gameState.season_context;
   const isPreseason = seasonContext.phase === "Preseason";
 
@@ -84,12 +86,16 @@ export function useTournamentsData(gameState: GameStateData): UseTournamentsData
     competitionsView?.active_competition_ids ?? gameState.active_competition_ids ?? [];
   const activeCompetitions = competitionsOnShow(allCompetitions, activeIds, userTeamId ?? null);
 
-  const userCompetitions = activeCompetitions.filter((competition) =>
-    competition.participant_ids?.includes(userTeamId ?? ""),
-  );
+  const selected = activeCompetitions.find((c) => c.id === selectedCompetitionId);
+  const clubCompetitionId = competitionsView?.user_competition_id;
+  const followedClubCompetition =
+    clubCompetitionId && (activeIds.length === 0 || activeIds.includes(clubCompetitionId))
+      ? activeCompetitions.find((c) => c.id === clubCompetitionId)
+      : undefined;
   const league =
-    activeCompetitions.find((competition) => competition.id === selectedCompetitionId) ??
-    userCompetitions[0] ??
+    selected ??
+    followedClubCompetition ??
+    activeCompetitions.find((c) => userTeamId && c.participant_ids?.includes(userTeamId)) ??
     activeCompetitions[0] ??
     gameState.league ??
     null;
@@ -101,31 +107,9 @@ export function useTournamentsData(gameState: GameStateData): UseTournamentsData
     ? (worldCupChampions.find((c) => c.year === currentSeason) ?? null)
     : null;
 
-  const activeCompetitionIds = activeCompetitions.map((c) => c.id).join(",");
-  const userCompetitionIds = userCompetitions.map((c) => c.id).join(",");
-
   useEffect(() => {
-    if (activeCompetitions.length === 0) {
-      if (selectedCompetitionId !== null) {
-        setSelectedCompetitionId(null);
-      }
-      return;
-    }
-
-    const hasSelection = activeCompetitions.some(
-      (competition) => competition.id === selectedCompetitionId,
-    );
-    if (hasSelection) {
-      return;
-    }
-
-    setSelectedCompetitionId(userCompetitions[0]?.id ?? activeCompetitions[0].id);
-    // activeCompetitionIds / userCompetitionIds are stable string keys standing in
-    // for activeCompetitions and userCompetitions. Both are rebuilt by .filter()
-    // above on every render, so depending on the arrays themselves would refire
-    // this effect forever. The disable can go once they are memoized.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeCompetitionIds, selectedCompetitionId, userCompetitionIds]);
+    if (selectedCompetitionId !== null && !selected) setSelectedCompetitionId(null);
+  }, [selectedCompetitionId, selected]);
 
   return {
     teamNames,

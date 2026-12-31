@@ -102,10 +102,7 @@ pub fn project_session(game: &Game) -> SessionState {
 fn build_user_competition(game: &Game) -> Option<UserCompetitionSummary> {
     let team_id = game.manager.team_id.as_deref()?;
 
-    let comp = game
-        .competitions
-        .iter()
-        .find(|c| c.participant_ids.iter().any(|id| id == team_id))?;
+    let comp = &game.competitions[game.user_competition_index()?];
 
     let team_name_map: BTreeMap<&str, &str> = game
         .teams
@@ -327,9 +324,9 @@ mod tests {
         assert_eq!(session.team.as_ref().unwrap().id, "t1");
     }
 
-    /// Given a cup before the league, when the session is read, then it uses the first participant list.
+    /// Given a cup before the league, when the session is read, then it shows the league.
     #[test]
-    fn the_session_follows_the_first_competition_listing_the_club() {
+    fn the_session_shows_the_clubs_league_before_its_cup() {
         let mut game = make_game_with_team();
         game.competitions.insert(
             0,
@@ -341,7 +338,18 @@ mod tests {
             },
         );
         let session = project_session(&game);
-        assert_eq!(session.user_competition.unwrap().competition_id, "cup");
+        assert_eq!(session.user_competition.unwrap().competition_id, "league1");
+    }
+
+    /// Given a club listed only in the league table, when the session opens, then it finds the league.
+    #[test]
+    fn the_session_finds_a_club_by_its_standing() {
+        let mut game = make_game_with_team();
+        game.competitions[0].participant_ids.clear();
+
+        let session = project_session(&game);
+
+        assert_eq!(session.user_competition.unwrap().competition_id, "league1");
     }
 
     #[test]

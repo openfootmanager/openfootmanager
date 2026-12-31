@@ -49,6 +49,7 @@ function slice(over: Partial<CompetitionsView> = {}): CompetitionsView {
     player_names: {},
     world_cup_champions: [],
     manager_team_id: null,
+    user_competition_id: null,
     active_competition_ids: [],
     ...over,
   };
@@ -60,6 +61,86 @@ beforeEach(() => {
 });
 
 describe("useTournamentsData", () => {
+  const cupFirst = [
+    competition("cup", { kind: "Cup", participant_ids: ["team-1"] }),
+    competition("league", { kind: "League", participant_ids: ["team-1"] }),
+  ];
+
+  /**
+   * Given the club's cup is first while the page loads
+   * When the competitions view identifies the league
+   * Then the league replaces the temporary choice.
+   */
+  it("opens on the club's league even when its cup is listed first", async () => {
+    const state = gameState({ competitions: cupFirst, active_competition_ids: [] });
+    mockedFetch.mockResolvedValue(
+      slice({ competitions: cupFirst, manager_team_id: "team-1", user_competition_id: "league" }),
+    );
+
+    const { result } = renderHook(() => useTournamentsData(state));
+
+    await waitFor(() => expect(result.current.league?.id).toBe("league"));
+  });
+
+  /**
+   * Given the club's league is the default
+   * When the manager picks the cup before the competitions view arrives
+   * Then the cup stays open after the reply.
+   */
+  it("keeps a cup picked while the page is loading", async () => {
+    const state = gameState({ competitions: cupFirst, active_competition_ids: [] });
+    mockedFetch.mockResolvedValue(
+      slice({
+        competitions: cupFirst,
+        manager_team_id: "team-1",
+        user_competition_id: "league",
+        team_names: { "team-1": "Alpha" },
+      }),
+    );
+
+    const { result } = renderHook(() => useTournamentsData(state));
+    act(() => result.current.setSelectedCompetitionId("cup"));
+
+    await waitFor(() => expect(result.current.teamNames["team-1"]).toBe("Alpha"));
+    expect(result.current.league?.id).toBe("cup");
+  });
+
+  /**
+   * Given a career following only the club's cup
+   * When the competitions view names its unfollowed league
+   * Then the first club competition stays open and the league remains available.
+   */
+  it("keeps the previous default when the league is not followed", async () => {
+    mockedFetch.mockResolvedValue(
+      slice({
+        competitions: cupFirst,
+        manager_team_id: "team-1",
+        user_competition_id: "league",
+        active_competition_ids: ["cup"],
+      }),
+    );
+
+    const { result } = renderHook(() => useTournamentsData(gameState()));
+
+    await waitFor(() => expect(result.current.activeCompetitions).toEqual(cupFirst));
+    expect(result.current.league?.id).toBe("cup");
+  });
+
+  /**
+   * Given the manager left the club while the page was loading
+   * When the competitions view reports no club
+   * Then the first followed competition opens even if the former club plays elsewhere.
+   */
+  it("opens the first followed competition between jobs", async () => {
+    const competitions = [competition("abroad"), ...cupFirst];
+    mockedFetch.mockResolvedValue(slice({ competitions, manager_team_id: null }));
+
+    const { result } = renderHook(() => useTournamentsData(gameState()));
+
+    await waitFor(() => expect(result.current.league?.id).toBe("abroad"));
+    expect(result.current.userTeamId).toBeNull();
+  });
+
   it("names teams from gameState until the slice arrives", () => {
     const { result } = renderHook(() => useTournamentsData(gameState()));
 
