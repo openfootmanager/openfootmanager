@@ -13,7 +13,7 @@ const reportOf = (minutes: number) => ({ total_minutes: minutes }) as CompactMat
 function holdRequests() {
   const waiting = new Map<string, (report: CompactMatchReportData) => void>();
   vi.mocked(fetchMatchReport).mockImplementation(
-    (competitionId, fixtureId) =>
+    (_careerToken, competitionId, fixtureId) =>
       new Promise((resolve) => {
         waiting.set(matchKey({ competitionId, fixtureId }), resolve);
       }),
@@ -25,6 +25,7 @@ function holdRequests() {
   };
 }
 
+const CAREER = 7;
 const firstRound = { competitionId: "league1", fixtureId: "first" };
 const secondRound = { competitionId: "league1", fixtureId: "second" };
 
@@ -37,14 +38,16 @@ describe("useMatchReports", () => {
   it("keeps the round's other reports when one cannot be read", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const report = reportOf(94);
-    vi.mocked(fetchMatchReport).mockImplementation(async (_competitionId, fixtureId) => {
-      if (fixtureId === "unreadable") throw new Error("be.error.liveMatch.fixtureNotFound");
-      return report;
-    });
+    vi.mocked(fetchMatchReport).mockImplementation(
+      async (_careerToken, _competitionId, fixtureId) => {
+        if (fixtureId === "unreadable") throw new Error("be.error.liveMatch.fixtureNotFound");
+        return report;
+      },
+    );
     const unreadable = { competitionId: "league1", fixtureId: "unreadable" };
     const read = { competitionId: "league1", fixtureId: "read" };
 
-    const { result } = renderHook(() => useMatchReports([unreadable, read]));
+    const { result } = renderHook(() => useMatchReports(CAREER, [unreadable, read]));
 
     await waitFor(() =>
       expect(result.current).toEqual({ [matchKey(unreadable)]: null, [matchKey(read)]: report }),
@@ -56,7 +59,7 @@ describe("useMatchReports", () => {
   // Then the late one does not take its place
   it("keeps the shown round's reports when an earlier round's come late", async () => {
     const answer = holdRequests();
-    const { result, rerender } = renderHook(({ match }) => useMatchReports([match]), {
+    const { result, rerender } = renderHook(({ match }) => useMatchReports(CAREER, [match]), {
       initialProps: { match: firstRound },
     });
 
@@ -72,7 +75,7 @@ describe("useMatchReports", () => {
   // Then the screen holds no report
   it("holds no report that comes after the screen stopped listing matches", async () => {
     const answer = holdRequests();
-    const { result, rerender } = renderHook(({ matches }) => useMatchReports(matches), {
+    const { result, rerender } = renderHook(({ matches }) => useMatchReports(CAREER, matches), {
       initialProps: { matches: [firstRound] },
     });
 
@@ -80,5 +83,22 @@ describe("useMatchReports", () => {
     await answer(firstRound, reportOf(91));
 
     expect(result.current).toEqual({});
+  });
+
+  // Given a round's report on screen
+  // When another career, whose match has the same ids, takes the place of the one shown
+  // Then the first career's report is gone at once, before the other's comes
+  it("drops a career's reports as soon as another career is shown", async () => {
+    const answer = holdRequests();
+    const { result, rerender } = renderHook(({ career }) => useMatchReports(career, [firstRound]), {
+      initialProps: { career: CAREER },
+    });
+    await answer(firstRound, reportOf(91));
+    expect(result.current).toEqual({ [matchKey(firstRound)]: reportOf(91) });
+
+    rerender({ career: CAREER + 1 });
+
+    expect(result.current).toEqual({});
+    expect(fetchMatchReport).toHaveBeenLastCalledWith(CAREER + 1, "league1", "first");
   });
 });

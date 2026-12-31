@@ -14,15 +14,21 @@ export function matchKey({ competitionId, fixtureId }: MatchReference): string {
   return JSON.stringify([competitionId, fixtureId]);
 }
 
+type MatchReports = Record<string, CompactMatchReportData | null>;
+
+const NO_REPORTS: MatchReports = {};
+
 /**
- * The reports of the matches a screen lists, by `matchKey`. They come together, so the list settles
- * once. Until then, and for a match with no report or one that could not be read, there is no entry
- * or a null one, and the screen shows the match without its statistics.
+ * The reports of the matches a screen lists, by `matchKey`, in the career it shows. They come
+ * together, so the list settles once. Until then, and for a match with no report or one that could
+ * not be read, there is no entry or a null one, and the screen shows the match without its
+ * statistics.
  */
 export function useMatchReports(
+  careerToken: number,
   matches: readonly MatchReference[],
-): Record<string, CompactMatchReportData | null> {
-  const [reports, setReports] = useState<Record<string, CompactMatchReportData | null>>({});
+): MatchReports {
+  const [read, setRead] = useState({ careerToken, reports: NO_REPORTS });
   // The list is built anew on every render; its text changes only when the matches do.
   const wanted = JSON.stringify(matches);
 
@@ -33,7 +39,7 @@ export function useMatchReports(
 
     const readReport = async (match: MatchReference) => {
       try {
-        const report = await fetchMatchReport(match.competitionId, match.fixtureId);
+        const report = await fetchMatchReport(careerToken, match.competitionId, match.fixtureId);
         return [matchKey(match), report] as const;
       } catch (error) {
         console.warn("[useMatchReports] could not read a match's report", { ...match, error });
@@ -41,14 +47,15 @@ export function useMatchReports(
       }
     };
 
-    void Promise.all(asked.map(readReport)).then((read) => {
-      if (!isCancelled) setReports(Object.fromEntries(read));
+    void Promise.all(asked.map(readReport)).then((entries) => {
+      if (!isCancelled) setRead({ careerToken, reports: Object.fromEntries(entries) });
     });
 
     return () => {
       isCancelled = true;
     };
-  }, [wanted]);
+  }, [careerToken, wanted]);
 
-  return reports;
+  // Another career's matches can have the same ids.
+  return read.careerToken === careerToken ? read.reports : NO_REPORTS;
 }

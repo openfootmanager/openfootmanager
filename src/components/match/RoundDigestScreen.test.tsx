@@ -111,6 +111,7 @@ function makeSnapshot(): MatchSnapshot {
 
 function makeGameState(): GameStateData {
   return {
+    career_token: 7,
     clock: { current_date: "2026-08-10", start_date: "2026-08-01" },
     manager: {
       id: "mgr1",
@@ -658,7 +659,8 @@ describe("RoundDigestScreen", () => {
   /**
    * Given a league round whose other match the store holds without its report
    * When the digest is shown
-   * Then the report is read by the league's id and the match's, and the card shows its statistics.
+   * Then the report is read from the career on screen, by the league's id and the match's, and the
+   *      card shows its statistics.
    */
   it("shows the statistics of the round's other match", async () => {
     mockedInvoke.mockResolvedValue(report);
@@ -667,7 +669,7 @@ describe("RoundDigestScreen", () => {
 
     expect(await screen.findByText(reportSummary)).toBeInTheDocument();
     expect(mockedInvoke.mock.calls).toEqual([
-      ["get_match_report", { competitionId: "league1", fixtureId: "fix2" }],
+      ["get_match_report", { careerToken: 7, competitionId: "league1", fixtureId: "fix2" }],
     ]);
   });
 
@@ -697,7 +699,7 @@ describe("RoundDigestScreen", () => {
 
     expect(await screen.findByText(reportSummary)).toBeInTheDocument();
     expect(mockedInvoke.mock.calls).toEqual([
-      ["get_match_report", { competitionId: "cup", fixtureId: "tie-other" }],
+      ["get_match_report", { careerToken: 7, competitionId: "cup", fixtureId: "tie-other" }],
     ]);
   });
 

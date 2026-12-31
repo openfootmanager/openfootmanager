@@ -146,7 +146,10 @@ export default function RoundDigestScreen({
           }));
 
   const otherEntries = [...leagueRoundEntries, ...competitionEntries];
-  const otherMatchReports = useMatchReports(otherEntries.map(({ match }) => match));
+  const otherMatchReports = useMatchReports(
+    gameState.career_token ?? 0,
+    otherEntries.map(({ match }) => match),
+  );
 
   const selectedOtherFixture = otherEntries.find(
     ({ match }) => matchKey(match) === selectedMatchKey,
