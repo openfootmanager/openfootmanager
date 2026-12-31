@@ -125,12 +125,16 @@ export function getClubFixtures(
     );
 }
 
-function competitionIncludesTeam(competition: LeagueData, teamId: string): boolean {
+/** National sides' tournaments hold no club, even one a package gave a national side's id. */
+function competitionIncludesClub(competition: LeagueData, clubId: string): boolean {
+  if (competition.kind === "InternationalNation") {
+    return false;
+  }
   return (
-    (competition.participant_ids?.includes(teamId) ?? false) ||
-    competition.standings.some((entry) => entry.team_id === teamId) ||
+    (competition.participant_ids?.includes(clubId) ?? false) ||
+    competition.standings.some((entry) => entry.team_id === clubId) ||
     competition.fixtures.some(
-      (fixture) => fixture.home_team_id === teamId || fixture.away_team_id === teamId,
+      (fixture) => fixture.home_team_id === clubId || fixture.away_team_id === clubId,
     )
   );
 }
@@ -164,14 +168,14 @@ export function getUserCompetition(
       (competition) =>
         competition.kind === "League" &&
         competition.scope === "Domestic" &&
-        competitionIncludesTeam(competition, teamId),
+        competitionIncludesClub(competition, teamId),
     );
     if (domestic) {
       return domestic;
     }
 
     const fallback = competitions.find((competition) =>
-      competitionIncludesTeam(competition, teamId),
+      competitionIncludesClub(competition, teamId),
     );
     if (fallback) {
       return fallback;
@@ -196,7 +200,7 @@ export function competitionsOnShow(
   return competitions.filter(
     (competition) =>
       followedIds.includes(competition.id) ||
-      (teamId !== null && competitionIncludesTeam(competition, teamId)),
+      (teamId !== null && competitionIncludesClub(competition, teamId)),
   );
 }
 
