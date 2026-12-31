@@ -170,7 +170,7 @@ fn full_game_state(state: &StateManager) -> Result<GameState, String> {
 #[cfg(test)]
 mod potential_boundary_tests {
     use super::*;
-    use chrono::TimeZone;
+    use domain::date::Day;
     use domain::message::InboxMessage;
     use domain::player::{Player, PlayerAttributes, Position};
 
@@ -201,9 +201,7 @@ mod potential_boundary_tests {
 
     /// A game whose one player has potential 88 and whose youth report holds a prospect of 91.
     fn state_with_potentials() -> StateManager {
-        let clock = ofm_core::clock::GameClock::new(
-            chrono::Utc.with_ymd_and_hms(2033, 3, 1, 12, 0, 0).unwrap(),
-        );
+        let clock = ofm_core::clock::GameClock::at(Day::from_ymd(2033, 3, 1).unwrap().noon());
         let manager = domain::manager::Manager::new(
             "mgr".into(),
             "A".into(),
@@ -425,7 +423,7 @@ fn game_summary_from(game: &Game) -> Result<GameSummary, String> {
     };
 
     Ok(GameSummary {
-        date: game.clock.current_date.format("%d %B %Y").to_string(),
+        date: game.clock.today().to_english_padded(),
         manager_first_name: game.manager.first_name.clone(),
         manager_last_name: game.manager.last_name.clone(),
         team_name: team.name.clone(),
@@ -552,7 +550,7 @@ mod competition_mirror_tests {
     };
     use crate::mcp_server::tools_impl::helpers::require_league;
     use crate::mcp_server::tools_impl::testkit::McpTestApp;
-    use chrono::TimeZone;
+    use domain::date::Day;
     use domain::league::{
         CompetitionType, Fixture, FixtureCompetition, FixtureStatus, League, MatchResult,
         StandingEntry,
@@ -589,7 +587,7 @@ mod competition_mirror_tests {
     /// The manager of Alpha FC on 15 June 2025: a league match next week in the mirror, a cup
     /// tie tomorrow in competitions.
     fn game_with_cup_tomorrow() -> Game {
-        let clock = GameClock::new(chrono::Utc.with_ymd_and_hms(2025, 6, 15, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2025, 6, 15).unwrap().noon());
         let mut manager = Manager::new(
             "mgr".to_string(),
             "A".to_string(),
@@ -636,6 +634,14 @@ mod competition_mirror_tests {
         game.league = Some(cup.clone());
         game.competitions = vec![league, cup];
         game
+    }
+
+    /// Given an offset crossing midnight, when reading the game summary, then the UTC day is padded.
+    #[test]
+    fn the_game_summary_shows_the_padded_utc_day() {
+        let mut game = game_with_cup_tomorrow();
+        game.clock = GameClock::at("2025-06-02T00:15:00+01:00".parse().unwrap());
+        assert_eq!(game_summary_from(&game).unwrap().date, "01 June 2025");
     }
 
     /// Given a club that spent 300,000 of its 500,000 limit, when the agent
@@ -1059,7 +1065,7 @@ mod competition_mirror_tests {
         article: domain::news::NewsArticle,
     ) -> mcp_results::info::NewsItem {
         game.competitions[0].season = 2031;
-        game.clock.current_date = chrono::Utc.with_ymd_and_hms(2031, 1, 1, 12, 0, 0).unwrap();
+        game.clock.current_date = Day::from_ymd(2031, 1, 1).unwrap().noon().into();
         game.news = vec![article];
         let app = McpTestApp::with_game(game);
         let news = super::info_news(app.ctx.clone()).unwrap();
@@ -1369,7 +1375,7 @@ pub fn info_fixtures<R: tauri::Runtime>(ctx: Arc<McpContext<R>>) -> Result<Fixtu
 /// The club's matches in every competition it plays in, as the schedule screen has them.
 fn fixtures_from(game: &Game) -> Result<Fixtures, String> {
     user_team(game)?;
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
 
     let (past, to_come): (Vec<_>, Vec<_>) = game
         .user_fixtures()
@@ -1422,13 +1428,11 @@ fn fixture_row(game: &Game, competition: &League, f: &Fixture) -> FixtureRow {
 #[cfg(test)]
 mod fixture_row_tests {
     use super::*;
-    use chrono::TimeZone;
+    use domain::date::Day;
     use domain::league::{Postponement, RescheduleReason};
 
     fn game() -> ofm_core::game::Game {
-        let clock = ofm_core::clock::GameClock::new(
-            chrono::Utc.with_ymd_and_hms(2033, 3, 1, 12, 0, 0).unwrap(),
-        );
+        let clock = ofm_core::clock::GameClock::at(Day::from_ymd(2033, 3, 1).unwrap().noon());
         let manager = domain::manager::Manager::new(
             "mgr".into(),
             "A".into(),
@@ -1638,8 +1642,11 @@ fn season_context_from(game: &Game) -> SeasonContext {
 
 pub fn info_news<R: tauri::Runtime>(ctx: Arc<McpContext<R>>) -> Result<RecentNews, String> {
     let game = require_game(&ctx.state_manager)?;
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
-    Ok(recent_news(&game.news, &today, &game.extra_translations))
+    Ok(recent_news(
+        &game.news,
+        game.clock.today(),
+        &game.extra_translations,
+    ))
 }
 
 /// The ten most recent articles, hiding future-dated ones (e.g. a World Cup
@@ -1647,13 +1654,14 @@ pub fn info_news<R: tauri::Runtime>(ctx: Arc<McpContext<R>>) -> Result<RecentNew
 /// happen — the same rule the feed applies.
 fn recent_news(
     news: &[domain::news::NewsArticle],
-    today: &str,
+    today: domain::date::Day,
     translations: &backend_text::ExtraTranslations,
 ) -> RecentNews {
+    let today = today.to_iso();
     RecentNews {
         articles: news
             .iter()
-            .filter(|n| ofm_core::slices::news::article_is_visible(&n.date, today))
+            .filter(|n| ofm_core::slices::news::article_is_visible(&n.date, &today))
             .take(10)
             .map(|n| {
                 let text = backend_text::resolve_article(n, translations);
@@ -1924,6 +1932,10 @@ mod info_news_tests {
     use crate::mcp_server::backend_text::ExtraTranslations;
     use domain::news::{NewsArticle, NewsCategory};
 
+    fn today() -> domain::date::Day {
+        domain::date::Day::from_ymd(2026, 2, 15).unwrap()
+    }
+
     fn article(id: &str, date: &str) -> NewsArticle {
         NewsArticle::new(
             id.to_string(),
@@ -1942,7 +1954,7 @@ mod info_news_tests {
             article("kickoff", "2026-06-03"),
         ];
 
-        let rendered = recent_news(&news, "2026-02-15", &ExtraTranslations::new()).to_string();
+        let rendered = recent_news(&news, today(), &ExtraTranslations::new()).to_string();
 
         assert!(rendered.contains("today headline"));
         assert!(
@@ -1955,7 +1967,7 @@ mod info_news_tests {
     fn recent_news_shows_same_day_rfc3339_articles() {
         let news = vec![article("digest", "2026-02-15T08:00:00+00:00")];
 
-        let rendered = recent_news(&news, "2026-02-15", &ExtraTranslations::new()).to_string();
+        let rendered = recent_news(&news, today(), &ExtraTranslations::new()).to_string();
 
         assert!(rendered.contains("digest headline"));
     }
@@ -2001,7 +2013,7 @@ mod info_news_tests {
             ),
         ];
 
-        let read = recent_news(&news, "2026-02-15", &ExtraTranslations::new());
+        let read = recent_news(&news, today(), &ExtraTranslations::new());
 
         assert_eq!(read.articles[0].headline, "J. Doe Completes Move to South");
         assert_eq!(
@@ -2036,7 +2048,7 @@ mod info_news_tests {
             "2026-02-14",
         )];
 
-        let article = &recent_news(&news, "2026-02-15", &ExtraTranslations::new()).articles[0];
+        let article = &recent_news(&news, today(), &ExtraTranslations::new()).articles[0];
 
         assert!(
             article.details.contains_key("resultsData"),
@@ -2070,7 +2082,7 @@ mod info_news_tests {
             "2026-02-14",
         )];
 
-        let article = &recent_news(&news, "2026-02-15", &ExtraTranslations::new()).articles[0];
+        let article = &recent_news(&news, today(), &ExtraTranslations::new()).articles[0];
 
         assert!(
             article.body.contains("{{United}} FC"),
@@ -2089,7 +2101,7 @@ mod info_news_tests {
 mod player_profile_tests {
     use super::{info_player_profile, player_profile_in};
     use crate::mcp_server::tools_impl::testkit::McpTestApp;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::League;
     use domain::manager::Manager;
     use domain::player::{Injury, Player, Position};
@@ -2158,7 +2170,7 @@ mod player_profile_tests {
             "GB".to_string(),
         );
         manager.team_id = manager_club.map(str::to_string);
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon());
         let mut game = Game::new(clock, manager, vec![], players, vec![], vec![]);
         let division = |id: &str, clubs: &[&str]| {
             let clubs: Vec<String> = clubs.iter().map(|club| club.to_string()).collect();
@@ -2433,7 +2445,7 @@ mod player_profile_tests {
 #[cfg(test)]
 mod finance_snapshot_tests {
     use super::finance_snapshot_in;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::manager::Manager;
     use domain::team::Team;
     use ofm_core::clock::GameClock;
@@ -2464,7 +2476,7 @@ mod finance_snapshot_tests {
             "England".to_string(),
         );
         manager.team_id = manager_club.map(str::to_string);
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon());
         let game = Game::new(
             clock,
             manager,

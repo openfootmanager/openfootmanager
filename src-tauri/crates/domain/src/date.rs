@@ -35,6 +35,10 @@ impl Day {
         self.0.to_string()
     }
 
+    pub fn to_english_padded(self) -> String {
+        self.0.format("%d %B %Y").to_string()
+    }
+
     pub fn year(self) -> i32 {
         self.0.year()
     }
@@ -227,6 +231,13 @@ impl From<Moment> for DateTime<Utc> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Given a single digit day and a short year, when printed in a summary, then both keep their zeros.
+    #[test]
+    fn english_summary_dates_pad_the_day_and_year() {
+        assert_eq!(day("0007-09-01").to_english_padded(), "01 September 0007");
+        assert_eq!(day("2024-02-29").to_english_padded(), "29 February 2024");
+    }
 
     /// Given a time just before UTC midnight, when naming a report, then seconds are dropped.
     #[test]
