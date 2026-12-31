@@ -116,7 +116,7 @@ const RATED_PROSPECT_MIN_OVR: u8 = 65;
 const DEVELOPING_MAX_AGE: i32 = 22;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum LoanOutlook {
+pub enum LoanOutlook {
     Prospect,
     Developing,
     Established,
@@ -124,7 +124,7 @@ pub(crate) enum LoanOutlook {
 
 /// Clubs judge the player on the day of talks, even if registration is months away.
 /// The middle band earns only the smaller concession on the borrower's wage share.
-pub(crate) fn loan_outlook(on: NaiveDate, date_of_birth: &str, rating: u8) -> LoanOutlook {
+pub fn loan_outlook(on: NaiveDate, date_of_birth: &str, rating: u8) -> LoanOutlook {
     let age = domain::age::age_on_or_unknown(on, date_of_birth);
     let max_age = if rating >= RATED_PROSPECT_MIN_OVR {
         RATED_PROSPECT_MAX_AGE
