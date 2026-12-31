@@ -189,6 +189,8 @@ fn close(game: &mut Game, closing: &HashSet<String>) {
     crate::world::foundations::place_club_calendar(game, &blackout, &shown);
     game.sync_legacy_league();
     world_year::pass_on_to_the_anniversary(game, closing);
+    // The day's own check of the squads has already run.
+    crate::squad_floor::warn_users_club_after_the_rollover(game);
 }
 
 fn archive(game: &mut Game, closing: &HashSet<String>) {
@@ -272,11 +274,14 @@ fn clubs_of(table: &League) -> impl Iterator<Item = &str> {
 mod tests {
     use super::*;
     use crate::end_of_season::{WorldYear, is_season_complete};
-    use crate::test_support::{club_in_442, game_with_user_at_user, natural_eleven};
+    use crate::test_support::{
+        club_in_442, game_with_user_at_user, natural_eleven, rated_player, squad_of_fifteen,
+    };
     use domain::competition_calendar::CalendarMetadata;
     use domain::date::Day;
     use domain::finance::CashKind;
     use domain::league::{FixtureStatus, MatchResult};
+    use domain::player::{Position, SquadRole};
 
     const FIRST: [&str; 4] = ["a", "b", "c", "d"];
     const SECOND: [&str; 4] = ["e", "f", "g", "h"];
@@ -700,6 +705,59 @@ mod tests {
 
         assert_eq!(budget_with(Some(a_year_before)), budget_with(None));
         assert!(budget_with(Some(a_year_before.add_days(1))) > budget_with(None));
+    }
+
+    /// Fifteen seniors for `club`, whose only two keepers are sure to retire at the review that was
+    /// put off until their league ended.
+    fn a_squad_whose_keepers_retire(club: &str) -> Vec<domain::player::Player> {
+        let mut squad = squad_of_fifteen(club);
+        let keepers = squad
+            .iter_mut()
+            .filter(|player| player.position.to_group_position() == Position::Goalkeeper);
+        for keeper in keepers {
+            keeper.date_of_birth = "1985-01-01".into();
+            keeper.season_stints.retirement_deferred = true;
+        }
+        squad
+    }
+
+    /// Given a computer club at the squad minimum whose two keepers put off retiring until their
+    ///       league ended, and two keepers in its academy
+    /// When its league closes
+    /// Then both have retired and the academy's have taken their places that day, so loading the
+    ///      save has nothing to repair.
+    #[test]
+    fn a_club_replaces_the_players_who_retire_the_day_its_league_closes() {
+        let mut game = england_after_a_rollover_abroad();
+        game.players = a_squad_whose_keepers_retire("a");
+        for id in ["academy-1", "academy-2"] {
+            let mut youngster = rated_player(id, "a", Position::Goalkeeper, 50);
+            youngster.date_of_birth = "2010-01-01".into();
+            youngster.squad_role = SquadRole::Youth;
+            game.players.push(youngster);
+        }
+
+        end_the_day(&mut game, march(14));
+
+        assert_eq!(game.retired_players.len(), 2);
+        assert!(crate::squad_floor::squad_shortfall(&game, "a").is_empty());
+        assert!(!crate::squad_floor::repair_squads_on_load(&mut game));
+    }
+
+    /// Given a manager whose league has ended and whose two keepers put off retiring until then
+    /// When they retire the day another country closes
+    /// Then the manager is warned the same day that the club is short of keepers.
+    #[test]
+    fn the_manager_is_warned_the_day_put_off_retirements_leave_the_club_short() {
+        let mut game = england_after_a_rollover_abroad();
+        game.competitions[2] = division("bra", "BR", 0, ["user", "rival", "x", "y"], march(13));
+        game.players = a_squad_whose_keepers_retire("user");
+
+        end_the_day(&mut game, march(14));
+
+        assert_eq!(game.retired_players.len(), 2);
+        let is_warning = |id: &str| id.starts_with("squad_below_floor_user_2028-03-14_");
+        assert!(game.messages.iter().any(|message| is_warning(&message.id)));
     }
 
     /// Given a finished continental cup fed by England

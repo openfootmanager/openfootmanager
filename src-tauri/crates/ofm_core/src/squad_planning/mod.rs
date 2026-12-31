@@ -7,6 +7,8 @@ mod filling_a_place;
 #[cfg(test)]
 pub(crate) mod test_fixtures;
 
+use std::collections::HashSet;
+
 use chrono::NaiveDate;
 use domain::team::Team;
 
@@ -48,7 +50,15 @@ pub(crate) fn plan_every_ai_squad(game: &mut Game) {
     plan_squads(game, clubs, "squads/season-end-planning-order");
 }
 
-/// Both plannings can fall on one date, so each has its own `stream`: from one stream the club that
+/// The AI clubs among `clubs` plan their squads at once: what a club does the day retirements put off
+/// until its league ended take players from it.
+pub(crate) fn plan_squads_after_departures(game: &mut Game, clubs: &HashSet<String>) {
+    let mut ai_clubs = crate::ai_tactics::ai_clubs(game);
+    ai_clubs.retain(|club| clubs.contains(club));
+    plan_squads(game, ai_clubs, "squads/departures-planning-order");
+}
+
+/// The plannings can fall on one date, so each has its own `stream`: from one stream the club that
 /// came first in one would come first in the other too.
 fn plan_squads(game: &mut Game, clubs: Vec<String>, stream: &str) {
     let clubs = crate::ai_tactics::in_turn(game, clubs, stream);

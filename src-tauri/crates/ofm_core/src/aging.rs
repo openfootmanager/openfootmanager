@@ -267,7 +267,8 @@ pub fn apply_seasonal_aging(game: &mut Game, current_date: NaiveDate, season: u3
 /// Decides the retirements the last yearly run put off because the player's league was still being
 /// played, for those whose league has ended. The roll and the season are that run's. A player
 /// picked for a World Cup that is still to finish waits for the next review, and so does one who
-/// has left his club since.
+/// has left his club since. An AI club that loses a player here fills his place the same day, as
+/// after the yearly run.
 pub(crate) fn hold_put_off_reviews(game: &mut Game, current_date: NaiveDate, at: RunAt) {
     let put_off = |player: &Player| player.season_stints.retirement_deferred;
     let Some(season) = game.world_year.season else {
@@ -287,6 +288,7 @@ pub(crate) fn hold_put_off_reviews(game: &mut Game, current_date: NaiveDate, at:
             && !at_a_world_cup.contains(&player.id)
     };
     let mut retirees: Vec<(usize, Option<String>)> = Vec::new();
+    let mut clubs_left: HashSet<String> = HashSet::new();
     for (index, player) in game.players.iter_mut().enumerate() {
         if !is_due(player) {
             continue;
@@ -295,6 +297,7 @@ pub(crate) fn hold_put_off_reviews(game: &mut Game, current_date: NaiveDate, at:
         let age = domain::age::age_on_or_unknown(current_date, &player.date_of_birth);
         let figures = YearsFigures::of(player, earlier.as_ref());
         if should_retire(player, &figures, age, current_date, season) {
+            clubs_left.extend(player.team_id.clone());
             let contract_club =
                 retire_from_the_game(player, &mut game.teams, current_date, open_season.as_ref());
             retirees.push((index, contract_club));
@@ -308,6 +311,7 @@ pub(crate) fn hold_put_off_reviews(game: &mut Game, current_date: NaiveDate, at:
     crate::retirees::archive_retired_players(game, &today, season);
     // The yearly run has already turned its own retirees into coaches and scouts.
     crate::end_of_season::offer_the_days_retirees(game);
+    crate::squad_planning::plan_squads_after_departures(game, &clubs_left);
 }
 
 /// The players in a squad for World Cup finals with matches still to come.
