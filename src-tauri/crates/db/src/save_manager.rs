@@ -624,8 +624,9 @@ impl SaveManager {
         check_loadable(db_path)?;
         // The importer only adopts an existing file if it was unlisted. A listed
         // destination here was absent and has just been published without replacing anything.
-        let replacing_missing = self.lists_save_file(&entry.db_filename);
-        self.save_index.record_if_absent(entry, replacing_missing)
+        let destination_was_listed = self.lists_save_file(&entry.db_filename);
+        self.save_index
+            .record_if_absent(entry, destination_was_listed)
     }
 
     pub fn load_saves(&mut self) -> Result<Vec<SaveEntry>, String> {

@@ -202,17 +202,19 @@ impl SaveIndexManager {
         }
     }
 
+    /// Pass true only when a copy just filled an absent destination without
+    /// replacing a file and the old index still listed that destination.
     pub(crate) fn record_if_absent(
         &mut self,
         entry: SaveEntry,
-        replacing_missing: bool,
+        destination_was_listed: bool,
     ) -> Result<bool, String> {
         let mut disk = self.read_for_write()?;
         if let Some(listed) = disk.index.find(&entry.id) {
             let same_file = listed.db_filename == entry.db_filename;
             // A fresh copy can replace a missing file whose old entry survived a delete.
             // Only replace that exact entry, never a save published since the copy began.
-            let stale = replacing_missing && self.find(&entry.id) == Some(listed);
+            let stale = destination_was_listed && self.find(&entry.id) == Some(listed);
             if !same_file || !(disk.was_rebuilt() || stale) {
                 self.index = disk.index;
                 self.index_needs_rebuild = false;
