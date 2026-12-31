@@ -24,3 +24,12 @@ export const CONTRAST_FILL = "forced-colors:h-full forced-colors:bg-[Highlight]"
 // Keep the browser's palette for badges, flags and meters inside a chosen row.
 export const CONTRAST_ROW =
   "forced-colors:outline-2 forced-colors:outline-solid forced-colors:outline-[Highlight] forced-colors:-outline-offset-2";
+
+// These buttons can clip an outer focus ring. Their counts and icons must share the label's
+// background too, including when a dark-theme hover rule or a badge supplies its own.
+export function choiceContrast(chosen: boolean) {
+  const state = chosen
+    ? `${CONTRAST_CHOSEN} forced-colors:hover:bg-[Highlight]! forced-colors:active:bg-[Highlight]! forced-colors:disabled:underline`
+    : `${CONTRAST_IDLE} forced-colors:hover:bg-[ButtonFace]! forced-colors:hover:text-[ButtonText]!`;
+  return `${state} ${CONTRAST_FOCUS} forced-colors:border-current! forced-colors:**:bg-inherit! forced-colors:**:[box-shadow:none]! forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-2 forced-colors:focus-visible:-outline-offset-3! forced-colors:disabled:bg-[ButtonFace]! forced-colors:disabled:text-[GrayText]! forced-colors:disabled:opacity-100`;
+}

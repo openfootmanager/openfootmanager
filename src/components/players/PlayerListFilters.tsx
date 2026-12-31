@@ -1,3 +1,4 @@
+import { choiceContrast } from "../ui/contrast";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -15,8 +16,8 @@ import { RangeInput } from "./RangeInput";
 
 const chip =
   "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page motion-reduce:transition-none px-3 py-1.5 rounded-lg text-caption font-heading font-bold uppercase tracking-label transition-all";
-const chipOn = "bg-selected-fill text-on-brand shadow-sm";
-const chipOff = "bg-panel text-fg-muted border border-line hover:text-fg";
+const chipOn = `bg-selected-fill text-on-brand shadow-sm ${choiceContrast(true)}`;
+const chipOff = `bg-panel text-fg-muted border border-line hover:text-fg ${choiceContrast(false)}`;
 
 const STATUS_LABEL_KEY: Record<PlayerStatusFilter, string> = {
   all: "common.all",

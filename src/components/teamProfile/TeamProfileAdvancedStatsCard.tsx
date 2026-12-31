@@ -1,3 +1,4 @@
+import { choiceContrast } from "../ui/contrast";
 import { useState } from "react";
 import { Card, CardBody, CardHeader } from "../ui";
 
@@ -106,7 +107,7 @@ export default function TeamProfileAdvancedStatsCard({
               type="button"
               aria-pressed={view === "stats"}
               onClick={() => setView("stats")}
-              className={`px-3 py-1 transition-colors ${view === "stats" ? "bg-selected-fill text-on-brand" : "text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-navy-700"}`}
+              className={`${choiceContrast(view === "stats")} px-3 py-1 transition-colors ${view === "stats" ? "bg-selected-fill text-on-brand" : "text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-navy-700"}`}
             >
               {t("common.statsView")}
             </button>
@@ -114,7 +115,7 @@ export default function TeamProfileAdvancedStatsCard({
               type="button"
               aria-pressed={view === "radar"}
               onClick={() => setView("radar")}
-              className={`px-3 py-1 transition-colors ${view === "radar" ? "bg-selected-fill text-on-brand" : "text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-navy-700"}`}
+              className={`${choiceContrast(view === "radar")} px-3 py-1 transition-colors ${view === "radar" ? "bg-selected-fill text-on-brand" : "text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-navy-700"}`}
             >
               {t("teamProfile.teamStyle")}
             </button>

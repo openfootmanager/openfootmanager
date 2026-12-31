@@ -222,3 +222,27 @@ describe("DashboardSidebar", () => {
     );
   });
 });
+
+/** Given the icon rail, when Squad is open, then both buttons keep focus ink on their own fill. */
+it("distinguishes the current page from keyboard focus on the rail", () => {
+  renderSidebar({ collapsed: true, activeTab: "Squad" });
+  const squad = screen.getByRole("button", { name: "dashboard.squad", current: "page" });
+  const home = screen.getByRole("button", { name: "dashboard.home", current: false });
+  expect(squad).toHaveClass("forced-colors:bg-[Highlight]", "forced-colors:text-[HighlightText]");
+  expect(home).toHaveClass("forced-colors:bg-[ButtonFace]", "forced-colors:text-[ButtonText]");
+  expect(home).not.toHaveClass("forced-colors:bg-[Highlight]");
+  for (const button of [squad, home]) {
+    expect(button).toHaveClass(
+      "forced-colors:focus-visible:outline-current",
+      "forced-colors:focus-visible:-outline-offset-3!",
+    );
+  }
+});
+
+/** Given the separate manager card, when it opens the manager page, then it is current too. */
+it("marks the manager card as current on the manager page", () => {
+  renderSidebar({ activeTab: "Manager" });
+  expect(screen.getByRole("button", { name: "dashboard.manager", current: "page" })).toHaveClass(
+    "forced-colors:bg-[Highlight]",
+  );
+});

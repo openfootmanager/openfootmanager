@@ -1,3 +1,4 @@
+import { choiceContrast } from "../ui/contrast";
 import { TransferBudgetCard } from "./TransferBudgetCard";
 import type { ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
@@ -126,7 +127,7 @@ export function DealWorkspaceRoutes({
             type="button"
             disabled={disabled}
             onClick={() => onSelectKind(option.kind)}
-            className={routeButtonClass(selected, disabled)}
+            className={`${routeButtonClass(selected, disabled)} ${choiceContrast(selected)}`}
             aria-pressed={selected}
             aria-label={option.title}
           >

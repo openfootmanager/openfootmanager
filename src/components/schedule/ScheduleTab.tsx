@@ -1,3 +1,4 @@
+import { choiceContrast } from "../ui/contrast";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Calendar as CalendarIcon, Globe, TableProperties, Trophy } from "lucide-react";
@@ -262,8 +263,9 @@ function ViewButton({
   return (
     <button
       type="button"
+      aria-pressed={active}
       onClick={onClick}
-      className={`rounded-lg px-4 py-2 font-heading text-sm font-bold uppercase tracking-wider transition-all ${
+      className={`${choiceContrast(active)} rounded-lg px-4 py-2 font-heading text-sm font-bold uppercase tracking-wider transition-all ${
         active
           ? "bg-selected-fill text-on-brand shadow-md shadow-primary-500/20"
           : "border border-gray-200 bg-white text-gray-500 hover:text-gray-700 dark:border-navy-600 dark:bg-navy-800 dark:text-gray-400 dark:hover:text-gray-200"

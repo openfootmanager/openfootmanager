@@ -1,3 +1,4 @@
+import { choiceContrast } from "../ui/contrast";
 import { useTranslation } from "react-i18next";
 
 import type { Frequency, ReportDraft } from "./ReportBugModal.helpers";
@@ -46,7 +47,7 @@ export function ReportDescribeStep({
               type="button"
               aria-pressed={draft.frequency === value}
               onClick={() => onDraftChange({ frequency: value })}
-              className={`flex-1 px-3 py-1.5 rounded-md text-xs font-heading font-bold uppercase tracking-wider transition-all focus:outline-hidden focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 dark:focus:ring-offset-navy-800 ${
+              className={`${choiceContrast(draft.frequency === value)} flex-1 px-3 py-1.5 rounded-md text-xs font-heading font-bold uppercase tracking-wider transition-all focus:outline-hidden focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 dark:focus:ring-offset-navy-800 ${
                 draft.frequency === value
                   ? "bg-selected-fill text-on-brand shadow-sm"
                   : "text-gray-600 dark:text-gray-400"
