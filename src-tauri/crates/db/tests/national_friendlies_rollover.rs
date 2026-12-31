@@ -1,5 +1,5 @@
-use chrono::{TimeZone, Utc};
 use db::save_manager::SaveManager;
+use domain::date::Day;
 use domain::{
     league::{Fixture, FixtureCompetition, FixtureStatus, League, MatchResult},
     manager::Manager,
@@ -10,7 +10,7 @@ use domain::{
 use ofm_core::{clock::GameClock, end_of_season::advance_to_next_season, game::Game};
 
 fn spring_career() -> Game {
-    let clock = GameClock::new(Utc.with_ymd_and_hms(2031, 5, 1, 12, 0, 0).unwrap());
+    let clock = GameClock::at(Day::from_ymd(2031, 5, 1).unwrap().noon());
     let manager = Manager::new(
         "manager".into(),
         "A".into(),
@@ -161,7 +161,7 @@ fn a_june_friendly_survives_spring_rollover_and_plays_exactly_once() {
         "only one national match occupies June 9"
     );
     assert_reload_changes_nothing(&game);
-    game.clock.current_date = Utc.with_ymd_and_hms(2031, 6, 9, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2031, 6, 9).unwrap().noon().into();
     let before: Vec<_> = game
         .players
         .iter()
@@ -262,7 +262,7 @@ fn an_overdue_friendly_moves_to_a_day_the_live_loop_can_still_play() {
         ..Default::default()
     }];
     game.sync_legacy_league();
-    game.clock.current_date = Utc.with_ymd_and_hms(2031, 6, 10, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2031, 6, 10).unwrap().noon().into();
     ofm_core::turn::finish_live_match_day(&mut game);
     assert_eq!(friendlies(&game).len(), 1);
     let friendly_day = friendlies(&game)[0].date.clone();
@@ -275,7 +275,7 @@ fn an_overdue_friendly_moves_to_a_day_the_live_loop_can_still_play() {
         game.competitions[0].fixtures[0].status,
         FixtureStatus::Completed
     );
-    while game.clock.current_date.format("%Y-%m-%d").to_string() <= friendly_day {
+    while game.clock.today().to_iso() <= friendly_day {
         ofm_core::turn::process_day(&mut game);
     }
     assert_eq!(friendlies(&game)[0].status, FixtureStatus::Completed);
@@ -287,7 +287,7 @@ fn an_overdue_friendly_moves_to_a_day_the_live_loop_can_still_play() {
 #[test]
 fn staging_world_cup_foundations_keeps_a_published_friendly() {
     let mut game = spring_career();
-    game.clock.current_date = Utc.with_ymd_and_hms(2030, 6, 1, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2030, 6, 1).unwrap().noon().into();
     game.national_teams[0].fixtures[0].date = "2030-06-09".into();
     ofm_core::world::ensure_multi_competition_foundations(&mut game);
     assert_eq!(
@@ -342,7 +342,7 @@ fn friendly_pairings_never_double_book_a_shared_player() {
 #[test]
 fn an_upcoming_club_fixture_yields_to_a_kept_national_friendly() {
     let mut game = spring_career();
-    game.clock.current_date = Utc.with_ymd_and_hms(2031, 6, 10, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2031, 6, 10).unwrap().noon().into();
     game.competitions[0].fixtures = vec![Fixture {
         id: "future-club-match".into(),
         competition_id: game.competitions[0].id.clone(),
@@ -387,7 +387,7 @@ fn assert_recent_former_club_rest(destination: Option<&str>) {
         "Stadium".into(),
         1000,
     ));
-    game.clock.current_date = Utc.with_ymd_and_hms(2031, 6, 10, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2031, 6, 10).unwrap().noon().into();
     game.competitions[0].fixtures = vec![Fixture {
         id: "former-club-match".into(),
         competition_id: "league".into(),
