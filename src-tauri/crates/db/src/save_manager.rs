@@ -2439,7 +2439,7 @@ mod tests {
     ///       7-0, is in the table, and has a status no version writes any more
     /// When it is loaded
     /// Then its file holds that score and that table still, the match as completed, and no statistics
-    ///      of it
+    ///      of it, and the league the home screen reads shows it as completed too
     #[test]
     fn a_match_with_a_score_and_an_unknown_status_is_not_played_over() {
         let dir = tempfile::tempdir().unwrap();
@@ -2471,8 +2471,13 @@ mod tests {
             )
             .unwrap();
 
-        sm.load_game(&save_id).unwrap();
+        let loaded = sm.load_game(&save_id).unwrap();
 
+        assert!(loaded.league.is_some_and(|league| {
+            league.fixtures.iter().any(|fixture| {
+                fixture.id == "stranded-1" && fixture.status == FixtureStatus::Completed
+            })
+        }));
         let db = GameDatabase::open_save(&path).unwrap();
         let from_disk = GamePersistenceReader::read_game(&db).unwrap();
         let league = from_disk.competitions.first().expect("the league");
