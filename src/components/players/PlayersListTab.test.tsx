@@ -16,11 +16,15 @@ import { resetPackageAssetRoot } from "../../hooks/usePackageAssetSrc";
 import PlayersListTab from "./PlayersListTab";
 import { ratingTierClass } from "../../lib/ratingTier";
 import { createSeasonContext, createTeam } from "../../test-utils/factories";
+import { useGameStore } from "../../store/gameStore";
 import { useSettingsStore } from "../../store/settingsStore";
 
 beforeAll(async () => {
   await i18nReady;
 });
+
+// Each test is a career of its own: what the list was asked is kept with the career.
+beforeEach(() => useGameStore.getState().clearGame());
 
 vi.mock("../../hooks/usePositionGroups", async () => {
   const { cannedPositionsModule } = await import("../../test-utils/positionTable");

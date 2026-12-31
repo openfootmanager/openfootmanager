@@ -378,7 +378,7 @@ export default function DashboardSimulatingModal({
                 <button
                   type="button"
                   onClick={onDismiss}
-                  className="w-full rounded-lg bg-primary-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-700"
+                  className="w-full rounded-lg bg-primary-700 px-4 py-2.5 text-sm font-semibold text-on-brand hover:bg-primary-800"
                 >
                   {t("dashboard.digestReturnHome")}
                 </button>

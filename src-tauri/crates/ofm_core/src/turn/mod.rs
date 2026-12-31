@@ -200,6 +200,8 @@ fn process_day_common(game: &mut Game, today: &str) {
 
     // Weekly financial processing (wages, matchday income, warnings)
     crate::finances::process_weekly_finances(game);
+    // After the day's matches, so a Monday's results are in before the week fades.
+    crate::morale::settle_morale_weekly(game);
 
     // The board's forecasts and the mandates set from them, then the user's objectives, which
     // read the mandate. No dice.
