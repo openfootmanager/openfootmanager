@@ -7,12 +7,10 @@ import { useNavigate } from "react-router-dom";
 import { resolveBackendError } from "../utils/backendI18n";
 import { useCareerActions } from "../components/dashboard/useCareerActions";
 import { useActiveCareer } from "../components/dashboard/useActiveCareer";
-import type { MatchModeType } from "../hooks/useAdvanceTime";
-import { useGameStore } from "../store/gameStore";
+import { dashboardAdvanceControls } from "../components/dashboard/dashboardAdvanceControls";
+import { type GameStateData, useGameStore } from "../store/gameStore";
 import { Spinner } from "../components/ui";
-import DashboardHeader, {
-  type DashboardMatchModeMeta,
-} from "../components/dashboard/DashboardHeader";
+import DashboardHeader from "../components/dashboard/DashboardHeader";
 import DashboardOverlays from "../components/dashboard/DashboardOverlays";
 import FiredModal from "../components/dashboard/FiredModal";
 import DashboardSidebar from "../components/dashboard/DashboardSidebar";
@@ -34,7 +32,7 @@ import {
   getDashboardAlerts,
   clubCompetitionLabel,
   getManagerTeamName,
-  getTodayMatchFixture,
+  todayMatch,
   getUnreadMessagesCount,
 } from "../components/dashboard/dashboardHelpers";
 import { boardWarningAlert } from "../components/dashboard/boardWarningAlert";
@@ -43,14 +41,35 @@ import { useWarningToAnnounce } from "../components/dashboard/useWarningToAnnoun
 import { hasBoardCard } from "../components/home/boardCardId";
 import { useBoardExpectation } from "../components/home/useBoardExpectation";
 import { useManagerStanding } from "../components/manager/useManagerStanding";
-import { useAdvanceTime } from "../hooks/useAdvanceTime";
-import { Cpu, Eye, Gamepad2 } from "lucide-react";
-import { formatDate, formatDateFull, getFixtureCompetitionName } from "../lib/helpers";
+import { type MatchModeType, useAdvanceTime } from "../hooks/useAdvanceTime";
+import { formatDate, formatDateFull } from "../lib/helpers";
 import { useTranslation } from "react-i18next";
 import { useClubLeagueStanding } from "../components/teamProfile/useClubLeagueStanding";
 import { useSettingsStore } from "../store/settingsStore";
 import { useDashboardFinance } from "../components/dashboard/useDashboardFinance";
 import { isSeasonComplete } from "../lib/seasonContext";
+
+function useMatchDayLog(
+  gameState: GameStateData | null,
+  { todayMatchFixture, hasMatchToday }: ReturnType<typeof todayMatch>,
+  matchMode: MatchModeType,
+) {
+  useEffect(() => {
+    if (!gameState) {
+      return;
+    }
+
+    console.info("[Dashboard] matchDayStatus", {
+      currentDate: gameState.clock.current_date,
+      fixtureDate: todayMatchFixture?.date ?? null,
+      fixtureId: todayMatchFixture?.id ?? null,
+      fixtureStatus: todayMatchFixture?.status ?? null,
+      hasMatchToday,
+      managerTeamId: gameState.manager.team_id,
+      matchMode,
+    });
+  }, [gameState, hasMatchToday, matchMode, todayMatchFixture]);
+}
 
 interface DashboardProps {
   /** The tab it opens on. The app always opens on Home; the dev page harness mounts other pages. */
@@ -107,27 +126,9 @@ export default function Dashboard({
   const activeSaveId = useActiveCareer(hasActiveGame, setGameState, clearGame, navigate);
 
   const isUnemployed = gameState?.manager.team_id === null;
-  const todayMatchFixture = gameState ? getTodayMatchFixture(gameState) : null;
-  const todayMatchCompetitionName =
-    gameState && todayMatchFixture
-      ? getFixtureCompetitionName(gameState, todayMatchFixture, t)
-      : undefined;
-  const hasMatchToday = todayMatchFixture !== null;
-  useEffect(() => {
-    if (!gameState) {
-      return;
-    }
-
-    console.info("[Dashboard] matchDayStatus", {
-      currentDate: gameState.clock.current_date,
-      fixtureDate: todayMatchFixture?.date ?? null,
-      fixtureId: todayMatchFixture?.id ?? null,
-      fixtureStatus: todayMatchFixture?.status ?? null,
-      hasMatchToday,
-      managerTeamId: gameState.manager.team_id,
-      matchMode: settings.default_match_mode,
-    });
-  }, [gameState, hasMatchToday, settings.default_match_mode, todayMatchFixture]);
+  const match = todayMatch(gameState, t);
+  const { hasMatchToday } = match;
+  useMatchDayLog(gameState, match, settings.default_match_mode);
 
   const visitedOnboardingTabs = useDashboardPageVisits(
     gameState,
@@ -145,30 +146,7 @@ export default function Dashboard({
   // the end-of-season screen never appeared, and the player could not continue.
   const seasonComplete = gameState ? isSeasonComplete(gameState) : false;
 
-  // Advance-time hook
-  const {
-    isAdvancing,
-    showContinueMenu,
-    setShowContinueMenu,
-    showMatchConfirm,
-    setShowMatchConfirm,
-    matchMode,
-    setMatchMode,
-    blockerModal,
-    setBlockerModal,
-    handleContinue,
-    handleConfirmMatch,
-    handleSkipToMatchDay,
-    digestEntries,
-    digestStopReason,
-    isDigestVisible,
-    isDigestRunning,
-    isDigestAborting,
-    abortDigest,
-    dismissDigest,
-    resumeDigest,
-    resumeAfterBlocker,
-  } = useAdvanceTime(
+  const advance = useAdvanceTime(
     setGameState,
     hasMatchToday,
     settings.default_match_mode,
@@ -180,36 +158,9 @@ export default function Dashboard({
 
   const careerActions = useCareerActions(isDirty, markClean, clearGame, navigate, setSaveError);
 
-  const MODE_META: Record<MatchModeType, DashboardMatchModeMeta> = {
-    live: {
-      label: t("continueMenu.goToField"),
-      icon: <Gamepad2 className="w-4 h-4" />,
-      desc: t("continueMenu.goToFieldDesc"),
-    },
-    spectator: {
-      label: t("continueMenu.watchSpectator"),
-      icon: <Eye className="w-4 h-4" />,
-      desc: t("continueMenu.watchSpectatorDesc"),
-    },
-    delegate: {
-      label: t("continueMenu.delegateAssistant"),
-      icon: <Cpu className="w-4 h-4" />,
-      desc: t("continueMenu.delegateAssistantDesc"),
-    },
-  };
-
-  const currentModeMeta = MODE_META[matchMode];
+  const controls = dashboardAdvanceControls(advance, t);
 
   const navigation = useDashboardNavigation(setProfileNavigation);
-
-  function handleToggleContinueMenu(): void {
-    setShowContinueMenu(!showContinueMenu);
-  }
-
-  function handleSelectMatchMode(mode: MatchModeType): void {
-    setMatchMode(mode);
-    setShowContinueMenu(false);
-  }
 
   function handleNavigateSettings(): void {
     navigate("/settings", { state: { from: "/dashboard" } });
@@ -311,28 +262,12 @@ export default function Dashboard({
       />
 
       <DashboardOverlays
-        blockerModal={blockerModal}
-        currentModeMeta={currentModeMeta}
-        isAdvancing={isAdvancing}
-        handleConfirmMatch={handleConfirmMatch}
+        {...controls.overlays}
         {...careerActions.confirmations}
         handleNavigate={navigation.links.onNavigate}
-        matchMode={matchMode}
-        setBlockerModal={setBlockerModal}
-        setShowMatchConfirm={setShowMatchConfirm}
-        showMatchConfirm={showMatchConfirm}
         teams={gameState.teams}
-        todayMatchFixture={todayMatchFixture}
-        todayMatchCompetitionName={todayMatchCompetitionName}
-        digestEntries={digestEntries}
-        digestStopReason={digestStopReason}
-        isDigestVisible={isDigestVisible}
-        isDigestRunning={isDigestRunning}
-        isDigestAborting={isDigestAborting}
-        onDigestContinueAfterBlocker={resumeAfterBlocker}
-        onDigestResume={resumeDigest}
-        onDismissDigest={dismissDigest}
-        onDigestStop={abortDigest}
+        todayMatchFixture={match.todayMatchFixture}
+        todayMatchCompetitionName={match.todayMatchCompetitionName}
       />
       <FiredModal />
 
@@ -359,18 +294,11 @@ export default function Dashboard({
           currentDateShort={currentDateShort}
           hasProfileHistory={hasProfileHistory}
           hasMatchToday={hasMatchToday}
-          isAdvancing={isAdvancing}
+          {...controls.header}
           {...careerActions.saveButton}
-          matchMode={matchMode}
-          modeMeta={MODE_META}
           players={gameState.players}
           {...navigation.header}
-          onContinue={handleContinue}
-          onSelectMatchMode={handleSelectMatchMode}
-          onSkipToMatchDay={handleSkipToMatchDay}
-          onToggleContinueMenu={handleToggleContinueMenu}
           seasonComplete={seasonComplete}
-          showContinueMenu={showContinueMenu}
           isUnemployed={isUnemployed ?? false}
           teams={gameState.teams}
         />

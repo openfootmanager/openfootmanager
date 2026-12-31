@@ -1,9 +1,10 @@
+import type { TFunction } from "i18next";
 import type { SquadFitness } from "../../services/squadService";
 import { knownPlayers } from "../../lib/playerKnowledge";
 import type { FixtureData, GamePlayerData, GameStateData, TeamData } from "../../store/gameStore";
 import { formatVal } from "../../lib/helpers";
 import { competitionDisplayName } from "../../lib/competitionName";
-import { getAllCompetitions, getClubFixtures } from "../../lib/fixtures";
+import { getAllCompetitions, getClubFixtures, getFixtureCompetitionName } from "../../lib/fixtures";
 import type { TeamFinanceSnapshotData } from "../../services/financeService";
 import { type LineupPositions, startingXiIdsOf } from "../squad/SquadTab.helpers";
 import { isMessageVisible } from "../../utils/newsVisibility";
@@ -256,4 +257,14 @@ export function getDashboardAlerts(
   }
 
   return alerts;
+}
+
+export function todayMatch(gameState: GameStateData | null, t: TFunction) {
+  const todayMatchFixture = gameState ? getTodayMatchFixture(gameState) : null;
+  const todayMatchCompetitionName =
+    gameState && todayMatchFixture
+      ? getFixtureCompetitionName(gameState, todayMatchFixture, t)
+      : undefined;
+  const hasMatchToday = todayMatchFixture !== null;
+  return { todayMatchFixture, todayMatchCompetitionName, hasMatchToday };
 }
