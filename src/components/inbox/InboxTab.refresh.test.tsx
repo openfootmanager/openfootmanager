@@ -1,0 +1,158 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { invoke } from "@tauri-apps/api/core";
+import { createInstance } from "i18next";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import en from "../../i18n/locales/en.json";
+import type { GameStateData, MessageData } from "../../store/gameStore";
+import { boardPreview } from "../../test-utils/boardPreview";
+import { createGameState } from "../transfers/TransfersTab.testFixtures";
+import InboxTab from "./InboxTab";
+
+const translations = createInstance();
+await translations.init({
+  lng: "en",
+  resources: { en: { translation: en } },
+  interpolation: { escapeValue: false },
+});
+vi.mock("react-i18next", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react-i18next")>()),
+  useTranslation: () => ({ t: translations.t.bind(translations), i18n: translations }),
+}));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+
+const PREVIEW = en.home.board.previewTitle;
+const OFFER_ID = "job_offer_team-2_2026-08-01";
+
+/** The offer of the job at team-2, still to be answered or already `resolved`. */
+function jobOffer(resolved: boolean, overrides: Partial<MessageData> = {}): MessageData {
+  return {
+    id: OFFER_ID,
+    subject: "A job for you",
+    body: "",
+    sender: "The board",
+    sender_role: "Chairman",
+    date: "2026-08-01",
+    read: true,
+    category: "JobOffer",
+    priority: "Normal",
+    actions: [
+      {
+        id: "respond",
+        label: "Respond",
+        action_type: {
+          ChooseOption: { options: [{ id: "accept", label: "Accept", description: "" }] },
+        },
+        resolved,
+      },
+    ],
+    context: {
+      team_id: "team-2",
+      player_id: null,
+      fixture_id: null,
+      youth_target_position: null,
+      match_result: null,
+    },
+    ...overrides,
+  };
+}
+
+function gameAt(revision: number, messages: MessageData[]): GameStateData {
+  return { ...createGameState([]), career_token: 1, revision, messages };
+}
+
+function inbox(game: GameStateData) {
+  return <InboxTab gameState={game} onGameUpdate={vi.fn()} initialMessageId={OFFER_ID} />;
+}
+
+/** The answers to the inbox's fetches, in the order it asked; each waits until it is given. */
+let mailAnswers: ((messages: MessageData[]) => void)[] = [];
+
+beforeEach(() => {
+  mailAnswers = [];
+  vi.mocked(invoke).mockReset();
+  vi.mocked(invoke).mockImplementation((command: string) => {
+    if (command === "get_messages_page") {
+      return new Promise((resolve) => mailAnswers.push(resolve));
+    }
+    return Promise.resolve(command === "get_job_board_preview" ? boardPreview() : null);
+  });
+});
+
+async function answerMail(request: number, messages: MessageData[]): Promise<void> {
+  await act(async () => mailAnswers[request](messages));
+}
+
+describe("an inbox whose game changes from outside", () => {
+  /**
+   * Given an open job offer with what its board would ask
+   * When a newer game comes in where the offer is answered, and the mail is still on its way
+   * Then neither the preview nor the answer is offered any more
+   */
+  it("closes an offer that the newer game no longer holds open", async () => {
+    const { rerender } = render(inbox(gameAt(1, [jobOffer(false)])));
+    await answerMail(0, [jobOffer(false)]);
+    expect(await screen.findByText(PREVIEW)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Accept/ })).toBeInTheDocument();
+
+    rerender(inbox(gameAt(2, [jobOffer(true)])));
+
+    expect(screen.queryByText(PREVIEW)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Accept/ })).not.toBeInTheDocument();
+  });
+
+  /**
+   * Given an inbox that has shown its mail
+   * When a newer game comes in on the same day
+   * Then the mail is fetched again and shown
+   */
+  it("fetches the mail again for a newer game of the same day", async () => {
+    const { rerender } = render(inbox(gameAt(1, [])));
+    await answerMail(0, []);
+
+    rerender(inbox(gameAt(2, [])));
+    expect(mailAnswers).toHaveLength(2);
+    await answerMail(1, [jobOffer(false, { id: "job_offer_new", subject: "A second job" })]);
+
+    expect(screen.getByText("A second job")).toBeInTheDocument();
+  });
+
+  /**
+   * Given a newer game that came in before the older game's mail did
+   * When the older mail arrives after the newer
+   * Then the newer stays
+   */
+  it("drops an older game's mail that arrives late", async () => {
+    const { rerender } = render(inbox(gameAt(1, [jobOffer(false)])));
+    rerender(inbox(gameAt(2, [jobOffer(true)])));
+    await answerMail(1, [jobOffer(true)]);
+
+    await answerMail(0, [jobOffer(false)]);
+
+    expect(screen.queryByRole("button", { name: /Accept/ })).not.toBeInTheDocument();
+  });
+
+  /**
+   * Given a message the player opens while the inbox's first fetch is on its way
+   * When the fetch, asked before the reading, answers with it unread
+   * Then the message stays read
+   */
+  it("keeps a message read when a fetch asked before the reading comes in", async () => {
+    const unread = jobOffer(false, { id: "m1", subject: "News for you", read: false });
+    const read = { ...unread, read: true };
+    vi.mocked(invoke).mockImplementation((command: string) => {
+      if (command === "get_messages_page") {
+        return new Promise((resolve) => mailAnswers.push(resolve));
+      }
+      return Promise.resolve(command === "mark_message_read" ? [read] : null);
+    });
+    render(inbox(gameAt(1, [unread])));
+    const unreadView = () => screen.queryByRole("button", { name: /^Unread/ });
+    expect(unreadView()).toHaveTextContent("1");
+
+    await act(async () => fireEvent.click(screen.getByText("News for you")));
+    await answerMail(0, [unread]);
+
+    expect(unreadView()).not.toBeInTheDocument();
+  });
+});
