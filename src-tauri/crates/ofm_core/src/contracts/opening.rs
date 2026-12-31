@@ -5,10 +5,9 @@
 //! player picks a club and the clock moves to that club's season. So the start is
 //! given here, once, at that point, by one rule.
 
-use super::helpers::parse_contract_date;
 use crate::game::Game;
 use crate::world::team_season_anchor;
-use chrono::{DateTime, NaiveDate, Utc};
+use domain::date::Day;
 use std::collections::HashMap;
 
 /// The day a contract nobody wrote a start for is taken to have begun.
@@ -21,10 +20,10 @@ use std::collections::HashMap;
 /// `None` when that date would not come before `contract_end`. An inverted or
 /// zero-length interval would be a fabricated fact, and an honest unknown is better.
 pub fn unauthored_contract_start(
-    club_anchor: Option<NaiveDate>,
-    opening: NaiveDate,
-    contract_end: NaiveDate,
-) -> Option<NaiveDate> {
+    club_anchor: Option<Day>,
+    opening: Day,
+    contract_end: Day,
+) -> Option<Day> {
     let start = club_anchor.map_or(opening, |anchor| anchor.min(opening));
     (start < contract_end).then_some(start)
 }
@@ -35,11 +34,11 @@ pub fn unauthored_contract_start(
 /// clock's year, so reading it after the hemisphere fix has pulled the clock back
 /// lands a year too early. Pass the result to [`record_opening_contracts`]
 /// afterwards.
-pub fn club_season_anchors(game: &Game) -> HashMap<String, DateTime<Utc>> {
+pub fn club_season_anchors(game: &Game) -> HashMap<String, Day> {
     game.teams
         .iter()
         .filter_map(|team| {
-            team_season_anchor(game, &team.id).map(|anchor| (team.id.clone(), anchor.into()))
+            team_season_anchor(game, &team.id).map(|anchor| (team.id.clone(), anchor.day()))
         })
         .collect()
 }
@@ -53,9 +52,9 @@ pub fn club_season_anchors(game: &Game) -> HashMap<String, DateTime<Utc>> {
 /// date for a deal that has not begun, which is theirs to say. A start nobody wrote
 /// is given by [`unauthored_contract_start`], or left unknown when that cannot be
 /// done honestly. Players with no club or no contract are skipped.
-pub fn record_opening_contracts(game: &mut Game, club_anchors: &HashMap<String, DateTime<Utc>>) {
-    let opening = game.clock.current_date.date_naive();
-    let opening_date = opening.format("%Y-%m-%d").to_string();
+pub fn record_opening_contracts(game: &mut Game, club_anchors: &HashMap<String, Day>) {
+    let opening = game.clock.today();
+    let opening_date = opening.to_iso();
     for player in &mut game.players {
         let Some(team_id) = player.team_id.as_deref() else {
             continue;
@@ -64,17 +63,15 @@ pub fn record_opening_contracts(game: &mut Game, club_anchors: &HashMap<String, 
             Some(authored) => Some(authored),
             None => player
                 .contract_end()
-                .and_then(parse_contract_date)
+                .and_then(Day::parse_lenient)
                 .and_then(|end| {
                     // The contract is his parent club's while he is on loan, so that is
                     // the season it began in.
                     let contract_club = player.contract_club_id().unwrap_or(team_id);
-                    let anchor = club_anchors
-                        .get(contract_club)
-                        .map(|anchor| anchor.date_naive());
+                    let anchor = club_anchors.get(contract_club).copied();
                     unauthored_contract_start(anchor, opening, end)
                 })
-                .map(|start| start.format("%Y-%m-%d").to_string()),
+                .map(Day::to_iso),
         };
         if let Err(problem) = player.open_initial_contract(&opening_date, start) {
             // An authored contract that ends before it starts is refused by the
@@ -89,14 +86,14 @@ mod tests {
     use super::{club_season_anchors, record_opening_contracts, unauthored_contract_start};
     use crate::clock::GameClock;
     use crate::game::Game;
-    use chrono::{NaiveDate, TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League};
     use domain::manager::Manager;
     use domain::player::{Player, PlayerAttributes, Position};
     use domain::team::Team;
 
-    fn day(year: i32, month: u32, date: u32) -> NaiveDate {
-        NaiveDate::from_ymd_opt(year, month, date).unwrap()
+    fn day(year: i32, month: u32, date: u32) -> Day {
+        Day::from_ymd(year, month, date).unwrap()
     }
 
     // -- the rule ----------------------------------------------------------
@@ -211,7 +208,7 @@ mod tests {
 
     /// One Brazilian, one English and one Japanese club on the default 1 July clock.
     fn three_club_game(players: Vec<Player>) -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 7, 1).unwrap().midnight().into());
         let mut manager = Manager::new(
             "mgr".to_string(),
             "Alex".to_string(),
@@ -246,6 +243,16 @@ mod tests {
     }
 
     // -- through the real anchor --------------------------------------------
+
+    /// Given a short end date, when the career opens, then the start is set and the end stays as written.
+    #[test]
+    fn an_unpadded_contract_end_survives_opening() {
+        let mut game = three_club_game(vec![player_at("p", Some("en-1"), Some("2027-6-3"))]);
+        let anchors = club_season_anchors(&game);
+        record_opening_contracts(&mut game, &anchors);
+        assert_eq!(start_of(&game, "p").as_deref(), Some("2026-07-01"));
+        assert_eq!(game.players[0].contract_end(), Some("2027-6-3"));
+    }
 
     #[test]
     fn a_brazilian_club_starts_its_contracts_on_its_own_season_anchor() {
@@ -366,12 +373,12 @@ mod tests {
         ]);
         let anchors = club_season_anchors(&game);
 
-        let chosen = Utc.with_ymd_and_hms(2025, 12, 15, 0, 0, 0).unwrap();
+        let chosen = Day::from_ymd(2025, 12, 15).unwrap().midnight().into();
         game.clock.current_date = chosen;
         game.clock.start_date = chosen;
         record_opening_contracts(&mut game, &anchors);
 
-        let opening = game.clock.current_date.date_naive().to_string();
+        let opening = game.clock.today().to_iso();
         for id in ["br-p", "en-p", "jp-p"] {
             let start = start_of(&game, id).expect("every contract here has a knowable start");
             assert!(
