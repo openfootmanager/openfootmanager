@@ -151,10 +151,6 @@ impl Moment {
         Day(self.0.date_naive())
     }
 
-    pub fn local_year(self) -> i32 {
-        self.0.with_timezone(&chrono::Local).year()
-    }
-
     pub fn with_year(self, year: i32) -> Option<Self> {
         self.0.with_year(year).map(Self)
     }
@@ -469,20 +465,6 @@ mod tests {
     #[test]
     fn an_incomplete_timestamp_has_no_offset_day() {
         assert_eq!(Day::parse_in_own_offset("2025-01-01T00:15:00"), None);
-    }
-
-    /// Given a local New Year, when choosing a package year, then it changes at local midnight.
-    #[test]
-    fn the_package_year_follows_local_midnight() {
-        use chrono::TimeZone;
-
-        let midnight = chrono::Local
-            .with_ymd_and_hms(2025, 1, 1, 0, 0, 0)
-            .earliest()
-            .unwrap();
-        let opening = midnight.with_timezone(&Utc);
-        assert_eq!(Moment(opening - Duration::seconds(1)).local_year(), 2024);
-        assert_eq!(Moment(opening).local_year(), 2025);
     }
 
     /// Given a leap day with a fractional second, when moved to another leap year, then only the year changes.
