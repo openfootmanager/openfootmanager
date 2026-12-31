@@ -73,7 +73,7 @@ jobs:
           set -euo pipefail
 
           nightly_date="$(date -u +%F)"
-          compact_date="$(date -u +%Y%m%d)"
+          compact_date="${nightly_date//-/}"
           short_sha="${GITHUB_SHA::7}"
 
           # One release per build, not one release forever. The previous fixed `nightly` tag
