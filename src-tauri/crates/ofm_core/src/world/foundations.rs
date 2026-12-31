@@ -88,14 +88,18 @@ pub fn rebuild_competitions_for_management_date(game: &mut Game, management_date
         );
         let season = start.year() as u32;
         match competition.rules.format {
-            CompetitionFormat::LeagueTable => {
-                crate::schedule::regenerate_league_for_season(competition, season, start)
-            }
-            CompetitionFormat::GroupAndKnockout => {
-                crate::group_stage::regenerate_for_season(competition, season, start)
-            }
+            CompetitionFormat::LeagueTable => crate::schedule::regenerate_league_for_season(
+                competition,
+                season,
+                start.date_naive().into(),
+            ),
+            CompetitionFormat::GroupAndKnockout => crate::group_stage::regenerate_for_season(
+                competition,
+                season,
+                start.date_naive().into(),
+            ),
             CompetitionFormat::Knockout => {
-                crate::schedule::regenerate_knockout_for_season(competition, season, start)
+                crate::schedule::regenerate_knockout_for_season(competition, season, start.into())
             }
         }
         if is_mid_season {
@@ -302,7 +306,7 @@ pub(crate) fn place_club_calendar(
     blackout: &std::collections::BTreeSet<chrono::NaiveDate>,
     retained: &std::collections::HashSet<String>,
 ) {
-    crate::schedule::append_preseason_friendlies(&mut game.competitions, game.clock.current_date);
+    crate::schedule::append_preseason_friendlies(&mut game.competitions, game.clock.today());
     settle_club_calendar(game, blackout, retained);
 }
 
@@ -869,10 +873,7 @@ mod tests {
             vec![],
         );
         game.competitions = build_foundation_competitions(&game, TOP_DIVISION_SIZE);
-        crate::schedule::append_preseason_friendlies(
-            &mut game.competitions,
-            game.clock.current_date,
-        );
+        crate::schedule::append_preseason_friendlies(&mut game.competitions, game.clock.today());
 
         let serie_a = game
             .competitions
@@ -954,7 +955,7 @@ mod tests {
             "Authored Brazil Championship",
             2026,
             &["br-a".to_string(), "br-b".to_string()],
-            Utc.with_ymd_and_hms(2026, 1, 28, 0, 0, 0).unwrap(),
+            Utc.with_ymd_and_hms(2026, 1, 28, 0, 0, 0).unwrap().into(),
         );
         authored.id = "authored-brasileirao".to_string();
         authored.country_id = Some("BR".to_string());
@@ -1264,7 +1265,7 @@ mod tests {
         let mut game = Game::new(clock, manager_for("a"), vec![], vec![], vec![], vec![]);
         let teams: Vec<String> = ["a", "b", "c", "d"].map(String::from).to_vec();
         let start = Utc.with_ymd_and_hms(2033, 8, 1, 0, 0, 0).unwrap();
-        let mut league = crate::schedule::generate_league("League", 2033, &teams, start);
+        let mut league = crate::schedule::generate_league("League", 2033, &teams, start.into());
         // 9 September is the first window's opener; the 11th is inside its five-day span.
         league.fixtures[0].date = "2033-09-11".to_string();
         let moved_id = league.fixtures[0].id.clone();
@@ -1293,7 +1294,10 @@ mod tests {
         let teams: Vec<String> = (0..8).map(|i| format!("e-{i}")).collect();
         let start = Utc.with_ymd_and_hms(2035, 9, 9, 0, 0, 0).unwrap();
         game.competitions.push(crate::schedule::generate_league(
-            "Europe", 2035, &teams, start,
+            "Europe",
+            2035,
+            &teams,
+            start.into(),
         ));
         let ids = |game: &Game| -> std::collections::BTreeSet<String> {
             game.competitions
@@ -1326,7 +1330,7 @@ mod tests {
         let mut game = Game::new(clock, manager_for("e-0"), vec![], vec![], vec![], vec![]);
         let teams: Vec<String> = (0..8).map(|i| format!("e-{i}")).collect();
         let start = Utc.with_ymd_and_hms(2035, 8, 1, 0, 0, 0).unwrap();
-        let mut division = crate::schedule::generate_league("Europe", 2035, &teams, start);
+        let mut division = crate::schedule::generate_league("Europe", 2035, &teams, start.into());
         division.region_id = Some("europe".into());
         division.scope = CompetitionScope::Domestic;
         game.competitions = vec![division];

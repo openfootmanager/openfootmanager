@@ -107,7 +107,7 @@ fn world(shape: &Shape) -> World {
         let start = Utc
             .with_ymd_and_hms(2033, 8, rng.random_range(1..=20), 0, 0, 0)
             .unwrap();
-        let mut league = generate_league(&format!("League {index}"), 2033, &members, start);
+        let mut league = generate_league(&format!("League {index}"), 2033, &members, start.into());
         league.priority = index as u32;
         competitions.push(league);
     }
@@ -141,7 +141,7 @@ fn world(shape: &Shape) -> World {
             &format!("Cup {index}"),
             2033,
             &members,
-            start,
+            start.into(),
             CompetitionType::Cup,
             CompetitionScope::Domestic,
         );

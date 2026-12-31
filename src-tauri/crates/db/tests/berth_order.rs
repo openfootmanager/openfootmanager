@@ -166,7 +166,10 @@ fn sibling_career(clubs: [&str; 4]) -> Game {
     ofm_core::schedule::regenerate_league_for_season(
         sibling,
         2030,
-        Utc.with_ymd_and_hms(2030, 8, 1, 0, 0, 0).unwrap(),
+        Utc.with_ymd_and_hms(2030, 8, 1, 0, 0, 0)
+            .unwrap()
+            .date_naive()
+            .into(),
     );
     game.teams
         .retain(|team| !team.id.starts_with('c') || clubs.contains(&team.id.as_str()));

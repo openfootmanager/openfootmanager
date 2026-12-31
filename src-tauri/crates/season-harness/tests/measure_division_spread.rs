@@ -239,7 +239,7 @@ fn how_far_apart_a_divisions_clubs_stay() {
 fn finished_league() -> League {
     let clubs: Vec<String> = (0..4).map(|club| format!("club-{club}")).collect();
     let start = start_date_for_year(2033).expect("a valid start year") + Duration::days(31);
-    let mut league = generate_league("League", 2033, &clubs, start);
+    let mut league = generate_league("League", 2033, &clubs, start.into());
     for fixture in &mut league.fixtures {
         fixture.status = FixtureStatus::Completed;
     }

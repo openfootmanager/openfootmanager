@@ -161,7 +161,7 @@ fn a_flat_league_world_is_rejected_before_a_day_is_played() {
         "Flat League",
         2033,
         &team_ids,
-        game.clock.current_date,
+        game.clock.now(),
     ));
 
     let invariants = Invariants::new(&game);

@@ -1742,7 +1742,7 @@ fn round_robin_season_game(
     let mut fixtures = ofm_core::schedule::build_round_robin_fixtures_with(
         "league1",
         &clubs,
-        start,
+        start.date_naive().into(),
         FixtureCompetition::League,
         legs,
         7,

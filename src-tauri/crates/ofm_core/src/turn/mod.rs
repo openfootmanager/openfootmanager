@@ -367,7 +367,7 @@ mod tests {
         let mut game = game_with_user_at_user(teams, players);
         let ids: Vec<String> = clubs.iter().map(|id| (*id).to_string()).collect();
         let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
-        let league = crate::schedule::generate_league("Test League", 2026, &ids, start);
+        let league = crate::schedule::generate_league("Test League", 2026, &ids, start.into());
         let opening_day = league
             .fixtures
             .iter()
@@ -482,7 +482,7 @@ mod tests {
             "Test League",
             2026,
             &ids,
-            start,
+            start.into(),
         ));
 
         super::process_day(&mut game);
@@ -521,7 +521,7 @@ mod tests {
             "Second Division",
             2026,
             &ids,
-            start,
+            start.into(),
         ));
         game.active_competition_ids = vec!["first-division".to_string()];
         super::process_day(&mut game);
@@ -571,7 +571,7 @@ mod tests {
             "Test League",
             2026,
             &ids,
-            start,
+            start.into(),
         ));
 
         super::process_day(&mut game);

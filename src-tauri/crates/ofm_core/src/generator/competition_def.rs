@@ -1328,7 +1328,7 @@ fn build_competition(
             league.fixtures = crate::schedule::build_round_robin_fixtures_with(
                 &def.id,
                 team_ids,
-                season_start,
+                season_start.date_naive().into(),
                 fixture_competition,
                 def.format.league_table_legs(),
                 crate::schedule::LEAGUE_MATCHDAY_GAP_DAYS.into(),
@@ -1342,7 +1342,7 @@ fn build_competition(
             crate::schedule::seed_knockout_round(
                 &mut cup,
                 team_ids,
-                season_start,
+                season_start.into(),
                 fixture_competition,
             );
             cup
@@ -1353,7 +1353,7 @@ fn build_competition(
                 &def.name,
                 season,
                 team_ids,
-                season_start,
+                season_start.into(),
                 def.r#type.clone(),
                 def.scope.clone(),
                 &config,
@@ -1498,7 +1498,7 @@ mod tests {
                 "Same Name",
                 2026,
                 &teams,
-                start,
+                start.into(),
                 CompetitionType::Cup,
                 CompetitionScope::Domestic,
                 &crate::group_stage::GroupStageConfig::default(),

@@ -49,7 +49,7 @@ fn generated_edition_basis(season: u32, opener_year: i32) -> EditionBasis {
 
 /// Existing writers can convert a saved counter to a calendar-year label. Record
 /// their positive generation event without altering their scheduling decisions.
-pub(crate) fn record_regenerated_calendar(league: &mut League, start: DateTime<Utc>) {
+pub(crate) fn record_regenerated_calendar(league: &mut League, start: domain::date::Day) {
     if let Some(calendar) = &mut league.calendar {
         calendar.edition_basis = generated_edition_basis(league.season, start.year());
     }
@@ -441,13 +441,21 @@ mod tests {
                 );
                 let next = Utc.with_ymd_and_hms(2031, 2, 1, 0, 0, 0).unwrap();
                 match kind {
-                    "LeagueTable" => {
-                        crate::schedule::regenerate_league_for_season(&mut league, season, next)
-                    }
-                    "Knockout" => {
-                        crate::schedule::regenerate_knockout_for_season(&mut league, season, next)
-                    }
-                    _ => crate::group_stage::regenerate_for_season(&mut league, season, next),
+                    "LeagueTable" => crate::schedule::regenerate_league_for_season(
+                        &mut league,
+                        season,
+                        next.date_naive().into(),
+                    ),
+                    "Knockout" => crate::schedule::regenerate_knockout_for_season(
+                        &mut league,
+                        season,
+                        next.into(),
+                    ),
+                    _ => crate::group_stage::regenerate_for_season(
+                        &mut league,
+                        season,
+                        next.date_naive().into(),
+                    ),
                 }
                 let after = serde_json::to_value(&league).unwrap()["calendar"].clone();
                 assert_eq!(league.season, season);

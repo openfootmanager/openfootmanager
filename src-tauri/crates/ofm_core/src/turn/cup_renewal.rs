@@ -83,12 +83,16 @@ pub(crate) fn renew_finished_cups(game: &mut Game, today: &str) -> usize {
             cup.id, cup.season, edition.season
         );
         match cup.rules.format {
-            CompetitionFormat::Knockout => {
-                crate::schedule::regenerate_knockout_for_season(cup, edition.season, edition.start)
-            }
-            CompetitionFormat::GroupAndKnockout => {
-                crate::group_stage::regenerate_for_season(cup, edition.season, edition.start)
-            }
+            CompetitionFormat::Knockout => crate::schedule::regenerate_knockout_for_season(
+                cup,
+                edition.season,
+                edition.start.into(),
+            ),
+            CompetitionFormat::GroupAndKnockout => crate::group_stage::regenerate_for_season(
+                cup,
+                edition.season,
+                edition.start.date_naive().into(),
+            ),
             CompetitionFormat::LeagueTable => continue,
         }
         renewed += 1;

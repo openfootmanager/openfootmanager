@@ -691,7 +691,7 @@ mod tests {
             "Premier Division",
             preseason_league_year(&game.clock),
             &team_ids,
-            season_start,
+            season_start.into(),
         ));
         refresh_game_context(&mut game);
 

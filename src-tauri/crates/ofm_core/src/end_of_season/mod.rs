@@ -615,21 +615,21 @@ fn regenerate_competitions_for_new_season(
                 crate::schedule::regenerate_league_for_season(
                     competition,
                     comp_next_season,
-                    comp_next_start,
+                    comp_next_start.date_naive().into(),
                 );
             }
             CompetitionFormat::GroupAndKnockout => {
                 crate::group_stage::regenerate_for_season(
                     competition,
                     comp_next_season,
-                    comp_next_start,
+                    comp_next_start.date_naive().into(),
                 );
             }
             CompetitionFormat::Knockout => {
                 crate::schedule::regenerate_knockout_for_season(
                     competition,
                     comp_next_season,
-                    comp_next_start,
+                    comp_next_start.into(),
                 );
             }
         }
@@ -1546,7 +1546,8 @@ mod tests {
 
     fn add_division(game: &mut Game, id: &str, region: &str, start: DateTime<Utc>) {
         let teams: Vec<String> = (0..8).map(|i| format!("{id}-{i}")).collect();
-        let mut division = crate::schedule::generate_league(id, start.year() as u32, &teams, start);
+        let mut division =
+            crate::schedule::generate_league(id, start.year() as u32, &teams, start.into());
         division.id = id.into();
         division.region_id = Some(region.into());
         division.scope = CompetitionScope::Domestic;
@@ -1652,7 +1653,7 @@ mod tests {
         crate::schedule::regenerate_league_for_season(
             &mut game.competitions[0],
             next_start.year() as u32,
-            next_start,
+            next_start.date_naive().into(),
         );
         assert_eq!(game.competitions[0].season, next_start.year() as u32);
         assert!(
@@ -2712,7 +2713,7 @@ mod tests {
                 &format!("Nations {priority}"),
                 (year - 1) as u32,
                 &["nt-ENG".into(), opponent.into()],
-                at(year - 1, month, day),
+                at(year - 1, month, day).into(),
                 CompetitionType::InternationalNation,
                 CompetitionScope::Continental,
             );
@@ -2732,7 +2733,7 @@ mod tests {
             "Published nations",
             year as u32,
             &["nt-ENG".into(), "nt-ES".into()],
-            at(year, month, day),
+            at(year, month, day).into(),
             CompetitionType::InternationalNation,
             CompetitionScope::Continental,
         );
@@ -2824,7 +2825,7 @@ mod tests {
                 nation_name: "England".into(),
             });
         for cup in &mut game.competitions[..2] {
-            crate::schedule::regenerate_knockout_for_season(cup, 2034, at(2034, 6, 1));
+            crate::schedule::regenerate_knockout_for_season(cup, 2034, at(2034, 6, 1).into());
         }
         manage_international_calendar(
             &mut game,

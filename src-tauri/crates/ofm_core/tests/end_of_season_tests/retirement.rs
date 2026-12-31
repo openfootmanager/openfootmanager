@@ -201,7 +201,7 @@ fn pyramid_with_a_cup_final() -> Game {
             "Cup",
             2025,
             &["team1".into(), "team2".into()],
-            Utc.with_ymd_and_hms(2026, 5, 27, 0, 0, 0).unwrap(),
+            Utc.with_ymd_and_hms(2026, 5, 27, 0, 0, 0).unwrap().into(),
             CompetitionType::Cup,
             CompetitionScope::Domestic,
         ));

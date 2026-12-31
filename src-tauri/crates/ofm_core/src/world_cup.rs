@@ -634,7 +634,7 @@ pub(crate) fn schedule_world_cup_with_history(
         &format!("World Cup {year}"),
         year as u32,
         &group_ids,
-        kickoff,
+        kickoff.into(),
         CompetitionType::InternationalNation,
         CompetitionScope::International,
         &GroupStageConfig {
@@ -936,9 +936,8 @@ fn date_fixtures_into_slots(
 /// ahead can date its second half exactly (and the intermediate rollover
 /// re-anchors it anyway).
 fn season_window_dates(start_year: i32) -> Vec<String> {
-    let start =
-        crate::schedule::date_str_to_utc(&format!("{start_year}-08-01")).unwrap_or_else(Utc::now);
-    crate::national_team::international_window_dates(start)
+    let start = crate::schedule::fixture_start_or_now(&format!("{start_year}-08-01"));
+    crate::national_team::international_window_dates(start.into())
 }
 
 /// Schedule World Cup qualifying for `wc_year` across the season's
@@ -984,7 +983,7 @@ pub(crate) fn schedule_world_cup_qualifying_with_history(
     let mut competition = publication::qualifying_competition(wc_year);
     let competition_id = competition.id.clone();
 
-    let base_date = crate::schedule::date_str_to_utc(&window_dates[0]).unwrap_or_else(Utc::now);
+    let base_date = crate::schedule::fixture_start_or_now(&window_dates[0]);
 
     let mut participant_ids: Vec<String> = Vec::new();
     let mut dated_fixtures: Vec<(usize, domain::league::Fixture)> = Vec::new();
@@ -1018,7 +1017,7 @@ pub(crate) fn schedule_world_cup_qualifying_with_history(
             let fixtures = crate::schedule::build_round_robin_fixtures_with(
                 &competition_id,
                 &team_ids,
-                base_date,
+                base_date.day(),
                 FixtureCompetition::InternationalNation,
                 legs,
                 3,
@@ -1460,8 +1459,10 @@ mod tests {
             let participants = crate::group_stage::knockout_qualifiers(cup);
             assert!(participants.len() >= 2);
             let last_group = cup.fixtures.iter().map(|f| f.date.as_str()).max().unwrap();
-            let next = crate::schedule::date_str_to_utc(last_group).unwrap()
-                + chrono::Duration::days(i64::from(cup.rules.knockout_round_gap_days));
+            let next = domain::date::Day::parse_lenient(last_group)
+                .unwrap()
+                .midnight()
+                .add_days(i64::from(cup.rules.knockout_round_gap_days));
             crate::schedule::seed_knockout_round(
                 cup,
                 &participants,
@@ -1490,8 +1491,10 @@ mod tests {
             .unwrap();
         let entrants = crate::group_stage::knockout_qualifiers(cup);
         let last_group = cup.fixtures.iter().map(|f| f.date.as_str()).max().unwrap();
-        let first_round = crate::schedule::date_str_to_utc(last_group).unwrap()
-            + chrono::Duration::days(i64::from(cup.rules.knockout_round_gap_days));
+        let first_round = domain::date::Day::parse_lenient(last_group)
+            .unwrap()
+            .midnight()
+            .add_days(i64::from(cup.rules.knockout_round_gap_days));
         crate::schedule::seed_knockout_round(
             cup,
             &entrants,
@@ -3064,7 +3067,7 @@ mod tests {
             others[1].clone(),
             others[2].clone(),
         ];
-        let start = crate::schedule::date_str_to_utc(&day).unwrap();
+        let start = domain::date::Day::parse_lenient(&day).unwrap().midnight();
         let mut continental = crate::schedule::generate_knockout_cup(
             "Delayed continental cup",
             2026,

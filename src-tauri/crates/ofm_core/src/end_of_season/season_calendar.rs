@@ -65,7 +65,8 @@ mod tests {
 
     fn division(id: &str, country: &str, start: DateTime<Utc>, count: usize) -> League {
         let ids: Vec<_> = (0..count).map(|i| format!("{id}-{i}")).collect();
-        let mut league = crate::schedule::generate_league(id, start.year() as u32, &ids, start);
+        let mut league =
+            crate::schedule::generate_league(id, start.year() as u32, &ids, start.into());
         league.id = id.into();
         league.country_id = Some(country.into());
         league.region_id = Some(
@@ -208,7 +209,7 @@ mod tests {
         let mut cup = division("ar-cup", "AR", at(2033, 2, 1), 2);
         cup.kind = CompetitionType::Cup;
         cup.rules.format = domain::league::CompetitionFormat::Knockout;
-        crate::schedule::regenerate_knockout_for_season(&mut cup, 2033, at(2033, 2, 1));
+        crate::schedule::regenerate_knockout_for_season(&mut cup, 2033, at(2033, 2, 1).into());
         complete(&mut cup);
         add(&mut game, cup);
         advance_to_next_season(&mut game).unwrap();
@@ -224,7 +225,11 @@ mod tests {
         let mut cup = division("groups", "AR", at(2033, 2, 1), 4);
         cup.kind = CompetitionType::Cup;
         cup.rules.format = domain::league::CompetitionFormat::GroupAndKnockout;
-        crate::group_stage::regenerate_for_season(&mut cup, 2033, at(2033, 2, 1));
+        crate::group_stage::regenerate_for_season(
+            &mut cup,
+            2033,
+            at(2033, 2, 1).date_naive().into(),
+        );
         complete(&mut cup);
         add(&mut game, cup);
         advance_to_next_season(&mut game).unwrap();
@@ -519,7 +524,7 @@ mod tests {
             "ar-opening",
             2027,
             &ids,
-            at(2027, 2, 1),
+            at(2027, 2, 1).into(),
         ));
         let closing = find(&game, "ar-closing").clone();
         opening.id = "ar-opening".into();
