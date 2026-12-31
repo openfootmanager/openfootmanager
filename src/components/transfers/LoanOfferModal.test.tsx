@@ -13,8 +13,9 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (
       key: string,
-      options?: { wage?: string; value?: string; fee?: string; symbol?: string },
+      options?: { wage?: string; value?: string; fee?: string; symbol?: string; percent?: number },
     ) => {
+      if (key === "transfers.loanWageSummary") return `${options?.percent}% (${options?.wage})`;
       if (key === "transfers.playerValue") return `Value ${options?.value}`;
       if (key === "transfers.loanBuyOptionSummary") return `Option ${options?.fee}`;
       if (key === "transfers.buyOptionFee") return `Buy Option Fee (${options?.symbol})`;
@@ -87,6 +88,32 @@ describe("the buy option fee in the chosen currency", () => {
 
 describe("the wage share a loan offer would cover", () => {
   /**
+   * Given an exact wage of 101 a week
+   * When the borrower offers to cover half
+   * Then the preview shows the 50 charged to the borrower.
+   */
+  it("rounds half of 101 down to 50 a week", () => {
+    renderLoanForm({ kind: "exact", weekly: 101 }, 50);
+
+    expect(screen.getByRole("dialog", { name: "transfers.makeLoanOffer" })).toHaveTextContent(
+      `50% (${formatExactMoney(50)})`,
+    );
+  });
+
+  /**
+   * Given a visible estimate of 201 a week
+   * When the manager types 49.5 percent and the offer sends 50 percent
+   * Then the preview keeps the estimate and shows the share for 50 percent.
+   */
+  it("uses the submitted percentage for an approximate wage", () => {
+    renderLoanForm({ kind: "approximate", weekly: 201 }, 49.5);
+
+    expect(screen.getByRole("dialog", { name: "transfers.makeLoanOffer" })).toHaveTextContent(
+      `50% (playerProfile.approximateWage(${formatExactMoney(100)}))`,
+    );
+  });
+
+  /**
    * Given another club's player on 12,000 a week whom the club has not scouted
    * When the loan form says what share of his wage the club would cover
    * Then it writes "–" for the amount, and nothing derived from his real wage.
@@ -94,8 +121,9 @@ describe("the wage share a loan offer would cover", () => {
   it("hides the amount when the club may not see his wage", () => {
     renderLoanForm({ kind: "hidden" }, 50);
 
-    expect(screen.getByText("transfers.loanWageSummary(–)")).toBeInTheDocument();
-    expect(screen.queryByText(new RegExp(formatExactMoney(6000)))).not.toBeInTheDocument();
+    const dialog = screen.getByRole("dialog", { name: "transfers.makeLoanOffer" });
+    expect(dialog).toHaveTextContent("50% (–)");
+    expect(dialog).not.toHaveTextContent(formatExactMoney(6000));
   });
 
   /**
@@ -106,11 +134,9 @@ describe("the wage share a loan offer would cover", () => {
   it("writes the share of a scouted player's wage as about", () => {
     renderLoanForm({ kind: "approximate", weekly: 12000 }, 50);
 
-    expect(
-      screen.getByText(
-        `transfers.loanWageSummary(playerProfile.approximateWage(${formatExactMoney(6000)}))`,
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "transfers.makeLoanOffer" })).toHaveTextContent(
+      `50% (playerProfile.approximateWage(${formatExactMoney(6000)}))`,
+    );
   });
 
   /**
@@ -121,9 +147,9 @@ describe("the wage share a loan offer would cover", () => {
   it("writes the exact share when the club sees his exact wage", () => {
     renderLoanForm({ kind: "exact", weekly: 12000 }, 75);
 
-    expect(
-      screen.getByText(`transfers.loanWageSummary(${formatExactMoney(9000)})`),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "transfers.makeLoanOffer" })).toHaveTextContent(
+      `75% (${formatExactMoney(9000)})`,
+    );
   });
 
   /**
@@ -134,9 +160,9 @@ describe("the wage share a loan offer would cover", () => {
   it("writes a zero share at 0% even when the wage is hidden", () => {
     renderLoanForm({ kind: "hidden" }, 0);
 
-    expect(
-      screen.getByText(`transfers.loanWageSummary(${formatExactMoney(0)})`),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "transfers.makeLoanOffer" })).toHaveTextContent(
+      `0% (${formatExactMoney(0)})`,
+    );
   });
 });
 
