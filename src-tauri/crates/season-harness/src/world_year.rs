@@ -14,10 +14,10 @@ use domain::date::Day;
 use domain::league::{FixtureStatus, League};
 use domain::player::{PlayerAttributes, SquadRole};
 use ofm_core::end_of_season::{
-    EndOfSeasonSummary, closing_at_rollover, is_regenerated_at_rollover, season_tables,
+    EndOfSeasonSummary, closing_at_rollover, is_regenerated_at_rollover, next_edition_opens_on,
+    season_tables,
 };
 use ofm_core::game::Game;
-use ofm_core::generator::next_season_start;
 use ofm_core::world::ladder::domestic_tables_by_country;
 use ofm_core::world_cup::{
     is_world_cup_competition, is_world_cup_playoff, is_world_cup_qualifying,
@@ -310,13 +310,9 @@ fn countries_past_their_opener(game: &Game, today: Day) -> Vec<String> {
                 .iter()
                 .filter_map(|table| last_league_match(table))
                 .max()?;
-            let the_day_after = Day::from(ended_on).add_days(1).midnight();
             let opens_on = tables
                 .iter()
-                .map(|table| {
-                    let (month, day) = (table.season_start_month, table.season_start_day);
-                    next_season_start(the_day_after, month, day).day()
-                })
+                .map(|table| next_edition_opens_on(table, &game.clock, ended_on.into()))
                 .min()?;
             (opens_on < today).then(|| {
                 let opens_on = opens_on.to_iso();
@@ -815,6 +811,34 @@ mod tests {
         assert_eq!(
             missed_after_a_run_in("ENG"),
             ["BR ended on 2026-11-30 and did not open on 2027-01-28"]
+        );
+    }
+
+    /// Given a manager in England, and Portugal's 2026 season, which opened on 1 August and ran past
+    ///       its next opening day to 15 August 2027
+    /// When four weeks have gone by since, and then one day more
+    /// Then Portugal has missed its start on the second day only, and not a year later.
+    #[test]
+    fn a_season_that_ran_past_its_next_opening_day_is_late_after_the_break() {
+        let england = table("eng", "ENG", &["2027-08-14", "2028-05-21"]);
+        let mut portugal = table("por", "PT", &["2026-08-01", "2027-08-15"]);
+        (portugal.season_start_month, portugal.season_start_day) = (8, 1);
+        for fixture in &mut portugal.fixtures {
+            fixture.status = FixtureStatus::Completed;
+        }
+        let mut game = game_with(vec![], vec![england, portugal]);
+        let mut log = WorldYearLog::default();
+
+        game.clock.advance_days(147);
+        assert_eq!(game.clock.today().to_iso(), "2027-09-12");
+        log.on_day_end(&game, 1, 147);
+        assert!(log.missed_openers.is_empty(), "{:?}", log.missed_openers);
+        game.clock.advance_days(1);
+        log.on_day_end(&game, 1, 148);
+
+        assert_eq!(
+            log.missed_openers.into_iter().collect::<Vec<_>>(),
+            ["PT ended on 2027-08-15 and did not open on 2027-09-12"]
         );
     }
 
