@@ -21,12 +21,9 @@ use log::{debug, warn};
 use crate::edition_archive::archive_completed_edition;
 use crate::end_of_season::{
     field_from_last_finished, is_cup_edition_finished, refresh_user_competition_scope,
-    season_calendar::next_edition,
+    season_calendar::{BREAK_DAYS, next_edition},
 };
 use crate::game::Game;
-
-/// The shared break the rollover keeps between editions, in days.
-const BREAK_BETWEEN_EDITIONS_DAYS: i64 = 28;
 
 pub(crate) fn is_continental_cup(competition: &League) -> bool {
     competition.kind == CompetitionType::ContinentalClub
@@ -69,7 +66,7 @@ pub(crate) fn renew_finished_cups(game: &mut Game, today: &str) -> usize {
     let Some(day) = Day::parse_lenient(today) else {
         return 0;
     };
-    let Some(after_break) = day.checked_add_days(BREAK_BETWEEN_EDITIONS_DAYS) else {
+    let Some(after_break) = day.checked_add_days(BREAK_DAYS) else {
         return 0;
     };
     let today_start = day.midnight();

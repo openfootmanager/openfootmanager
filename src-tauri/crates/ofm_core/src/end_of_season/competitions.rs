@@ -10,13 +10,10 @@ use domain::league::{CompetitionFormat, CompetitionScope, CompetitionType};
 use domain::message::{InboxMessage, MessageCategory, MessagePriority};
 use std::collections::HashSet;
 
-/// The break every competition keeps between two editions.
-pub(super) const BREAK_DAYS: i64 = 28;
-
 // Each competition keeps its own opener. The four-week break sets the earliest start.
 pub(super) fn renew(game: &mut Game, season: u32, last_fixture_date: &str) -> u32 {
     let next_season = season + 1;
-    let rollover_anchor = game.clock.now().add_days(BREAK_DAYS);
+    let rollover_anchor = game.clock.now().add_days(season_calendar::BREAK_DAYS);
     renew_and_notify(game, next_season, rollover_anchor, last_fixture_date);
     next_season
 }

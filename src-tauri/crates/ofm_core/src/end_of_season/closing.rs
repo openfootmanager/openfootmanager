@@ -12,7 +12,7 @@ use domain::league::League;
 use super::{
     RunAt, berths, club_records, competitions, has_a_fixture_still_to_come, is_league_season_ended,
     is_regenerated_at_rollover, last_rollover_on, league_awards, player_statistics,
-    season_has_started, season_tables, split_table_ids, world_year,
+    season_calendar, season_has_started, season_tables, split_table_ids, world_year,
 };
 use crate::game::Game;
 use crate::turn::cup_renewal::{is_continental_cup, is_renewed_by_the_day};
@@ -182,7 +182,7 @@ fn close(game: &mut Game, closing: &HashSet<String>) {
 
     archive(game, closing);
     berths::move_clubs(&mut game.competitions, closing);
-    let after_the_break = game.clock.now().add_days(competitions::BREAK_DAYS);
+    let after_the_break = game.clock.now().add_days(season_calendar::BREAK_DAYS);
     competitions::start_next_editions(game, closing, after_the_break);
     let shown = competitions::left_running(game, closing);
     let blackout = crate::national_team::international_blackout_around(game, game.clock.today());
