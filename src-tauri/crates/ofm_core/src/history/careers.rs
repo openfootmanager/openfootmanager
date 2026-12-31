@@ -1,6 +1,6 @@
 use super::deterministic_u32;
+use super::tables::PastTable;
 use crate::game::Game;
-use domain::league::StandingEntry;
 use domain::player::{CareerEntry, Player, PlayerSeasonStats, Position};
 use std::collections::{HashMap, HashSet};
 
@@ -100,12 +100,17 @@ const MIN_SENIOR_CAREER_AGE: i32 = 18;
 pub(super) fn upsert_player_career(
     game: &mut Game,
     season: u32,
-    standings: &[StandingEntry],
+    tables: &[PastTable],
     authored: &HashSet<String>,
 ) {
-    let played_by_team: HashMap<&str, u32> = standings
+    let played_by_team: HashMap<&str, u32> = tables
         .iter()
-        .map(|standing| (standing.team_id.as_str(), standing.played))
+        .flat_map(|table| {
+            table
+                .standings
+                .iter()
+                .map(move |standing| (standing.team_id.as_str(), table.matches_in_season))
+        })
         .collect();
     let team_names: HashMap<&str, &str> = game
         .teams

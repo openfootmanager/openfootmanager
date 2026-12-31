@@ -90,7 +90,7 @@ pub fn generate_past_world_history(game: &mut Game, start_year: i32, history_dep
             .flat_map(|table| table.standings.iter().cloned())
             .collect();
         upsert_team_history(game, season, &tables);
-        upsert_player_career(game, season, &standings, &authored.careers);
+        upsert_player_career(game, season, &tables, &authored.careers);
 
         game.clock.current_date = Day::from_ymd(season_year + 1, 5, 31)
             .unwrap()
