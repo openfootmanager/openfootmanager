@@ -5,9 +5,10 @@
 //! player asks for, his renewals and the wage budgets are worked from [`worth_on`] itself and never
 //! from the stored value, so an update of the values moves none of them.
 
-use super::worth::{player_worth, worth_on};
+use super::worth::{player_worth, worth_on, worth_rated};
 use crate::game::Game;
 use crate::generator::package::{MAX_AUTHORED_VALUE, RATING_MAX};
+use crate::player_rating::natural_rating_from;
 use domain::date::Day;
 use domain::player::{AuthoredValue, Player};
 use std::collections::HashSet;
@@ -27,13 +28,24 @@ pub fn remember_authored_values(game: &mut Game) {
                 worth_at_start: 0,
             });
         }
-        note_starting_worth(player, today);
+        let worth = opening_worth(player, today);
+        note_starting_worth(player, worth);
     }
 }
 
-/// Notes what a player with an author's price is worth `on` that day, unless it is noted already.
-fn note_starting_worth(player: &mut Player, on: Day) {
-    let worth = worth_on(player, on);
+/// What he is worth on the day the career opens. A world file may leave his rating out, and the game
+/// fills it in later, so it is worked out here as it will be then.
+fn opening_worth(player: &Player, on: Day) -> u64 {
+    let rating = match player.ovr {
+        0 => natural_rating_from(player, &player.attributes),
+        rated => rated,
+    };
+    worth_rated(player, rating, on)
+}
+
+/// Notes `worth` as what a player with an author's price is measured from, unless that is noted
+/// already.
+fn note_starting_worth(player: &mut Player, worth: u64) {
     if let Some(authored) = player.authored_value.as_mut()
         && authored.worth_at_start == 0
     {
@@ -51,7 +63,7 @@ pub fn refresh_market_values(game: &mut Game) {
         if player.retired || player.ovr == 0 {
             continue;
         }
-        note_starting_worth(player, today);
+        note_starting_worth(player, worth_on(player, today));
         player.market_value = market_value_on(player, today);
     }
 }
@@ -226,6 +238,26 @@ mod tests {
         player.market_value = 0;
 
         assert_eq!(remembered(player), None);
+    }
+
+    /// Given a world file that gives no rating to a player priced at 9,000,000, who is 23 on the day
+    ///       the career opens and turns 24 before the next update
+    /// When the game has rated him, and the values are updated on 1 January
+    /// Then his price is 7,200,000: it fell with his age, so it was measured from the opening day
+    #[test]
+    fn an_authored_price_without_a_rating_is_measured_from_the_opening_day() {
+        let mut unrated = free_agent("2002-12-01", 80);
+        unrated.ovr = 0;
+        unrated.market_value = 9_000_000;
+        let mut game = game_with_user_at_user(vec![], vec![unrated]);
+        remember_authored_values(&mut game);
+        let new_year = Day::from_ymd(2027, 1, 1).unwrap();
+        game.clock.current_date = new_year.noon().into();
+        crate::player_rating::refresh_player_derived(&mut game.players[0], new_year);
+
+        refresh_market_values(&mut game);
+
+        assert_eq!(game.players[0].market_value, 7_200_000);
     }
 
     /// `player`'s value after an update on 1 September 2026.
