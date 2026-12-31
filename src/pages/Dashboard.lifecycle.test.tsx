@@ -30,8 +30,17 @@ vi.mock("@tauri-apps/api/event", () => ({
     };
   },
 }));
+type CloseHandler = (event: { preventDefault: () => void }) => Promise<void>;
+const closeHandlers = new Set<CloseHandler>();
+const destroy = vi.fn();
 vi.mock("@tauri-apps/api/window", () => ({
-  getCurrentWindow: () => ({ onCloseRequested: async () => () => {} }),
+  getCurrentWindow: () => ({
+    onCloseRequested: async (handler: CloseHandler) => {
+      closeHandlers.add(handler);
+      return () => closeHandlers.delete(handler);
+    },
+    destroy,
+  }),
 }));
 
 // Keep the real stores and controls. Individual tabs make their own unrelated requests.
@@ -50,6 +59,8 @@ beforeEach(async () => {
   resetTacticsLineupCache();
   resetFamiliarityCache();
   listeners.clear();
+  closeHandlers.clear();
+  destroy.mockClear();
   navigate.mockClear();
   game = { ...createGameState(), career_token: 17 };
   useGameStore.getState().clearGame();
@@ -156,4 +167,97 @@ it("opens Settings with the dashboard as its return route", async () => {
   await openDashboard();
   fireEvent.click(button(i18n.t("dashboard.settings")));
   expect(navigate).toHaveBeenCalledWith("/settings", { state: { from: "/dashboard" } });
+});
+
+function pending<T>() {
+  let resolve!: (answer: T) => void;
+  const promise = new Promise<T>((finish) => {
+    resolve = finish;
+  });
+  return { promise, resolve };
+}
+
+async function requestClose() {
+  expect(closeHandlers.size).toBe(1);
+  const preventDefault = vi.fn();
+  await act(async () => {
+    for (const handler of closeHandlers) await handler({ preventDefault });
+  });
+  return preventDefault;
+}
+
+/** Given a dirty career, when a manual save finishes, then Saved lasts two seconds. */
+it("flashes Saved for two seconds after a successful save", async () => {
+  const save = pending<void>();
+  answers.save_game = () => save.promise;
+  await openDashboard();
+  vi.useFakeTimers();
+  fireEvent.click(button(i18n.t("common.save")));
+  expect(invoke).toHaveBeenCalledWith("save_game", { careerToken: 17 });
+  expect(button(i18n.t("dashboard.saving"))).toBeDisabled();
+  expect(useGameStore.getState().isDirty).toBe(true);
+
+  await act(async () => save.resolve());
+  expect(useGameStore.getState().isDirty).toBe(false);
+  expect(button(i18n.t("dashboard.saved"))).toBeEnabled();
+  act(() => {
+    vi.advanceTimersByTime(1999);
+  });
+  expect(button(i18n.t("dashboard.saved"))).toBeInTheDocument();
+  act(() => {
+    vi.advanceTimersByTime(1);
+  });
+  expect(button(i18n.t("common.save"))).toBeEnabled();
+});
+
+/** Given a disk error, when Save fails, then the reason stays visible and closing still asks. */
+it("keeps a failed manual save dirty and asks before closing", async () => {
+  answers.save_game = () => Promise.reject(new Error("disk unavailable"));
+  await openDashboard();
+  fireEvent.click(button(i18n.t("common.save")));
+  expect(await screen.findByRole("alert")).toHaveTextContent("disk unavailable");
+  expect(button(i18n.t("common.save"))).toBeEnabled();
+  expect(useGameStore.getState().isDirty).toBe(true);
+  expect(await requestClose()).toHaveBeenCalledOnce();
+  expect(screen.getByRole("dialog", { name: i18n.t("closeConfirm.title") })).toBeVisible();
+});
+
+/** Given a failed Save and Quit, when the player retries closing, then the unsaved game still asks. */
+it("keeps the unsaved career open after Save and Quit fails", async () => {
+  answers.save_game = () => Promise.reject(new Error("disk full"));
+  await openDashboard();
+  expect(await requestClose()).toHaveBeenCalledOnce();
+  fireEvent.click(button(i18n.t("closeConfirm.saveQuit")));
+  expect(await screen.findByRole("alert")).toHaveTextContent("disk full");
+  expect(destroy).not.toHaveBeenCalled();
+  expect(useGameStore.getState().isDirty).toBe(true);
+  expect(await requestClose()).toHaveBeenCalledOnce();
+  expect(button(i18n.t("closeConfirm.saveQuit"))).toBeVisible();
+});
+
+/** Given a saved career, when the window closes, then no confirmation blocks it. */
+it("lets a clean career close and removes the window listener on unmount", async () => {
+  const page = await openDashboard();
+  act(() => useGameStore.getState().markClean());
+  await Promise.resolve();
+  expect(await requestClose()).not.toHaveBeenCalled();
+  expect(screen.queryByRole("dialog", { name: i18n.t("closeConfirm.title") })).toBeNull();
+  page.unmount();
+  await Promise.resolve();
+  expect(closeHandlers.size).toBe(0);
+});
+
+/** Given a slow exit, when the player confirms, then the game stays until the backend finishes. */
+it("waits for Save and Exit before clearing the career", async () => {
+  const exit = pending<void>();
+  answers.exit_to_menu = () => exit.promise;
+  await openDashboard();
+  fireEvent.click(button(i18n.t("dashboard.exitToMenu")));
+  fireEvent.click(button(i18n.t("exitConfirm.saveExit")));
+  expect(screen.getByRole("dialog", { name: i18n.t("exitConfirm.savingTitle") })).toBeVisible();
+  expect(useGameStore.getState().hasActiveGame).toBe(true);
+  expect(navigate).not.toHaveBeenCalled();
+  await act(async () => exit.resolve());
+  expect(useGameStore.getState().hasActiveGame).toBe(false);
+  expect(navigate).toHaveBeenCalledWith("/");
 });
