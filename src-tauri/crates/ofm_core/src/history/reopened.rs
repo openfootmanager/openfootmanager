@@ -8,11 +8,12 @@ use domain::player::CareerEntry;
 use std::collections::HashMap;
 
 /// Drops what the world remembers of any season its leagues have still to finish: the clubs'
-/// records, the generated player seasons and the awards. Its real end would otherwise come second.
+/// records and the awards, which its real end would add a second time, and the generated player
+/// seasons, because the past must not show a season that isn't over.
 ///
 /// Run once the competitions have been rebuilt for the new date, and before the board sets its
-/// mandates, which read the clubs' records. A career an author wrote stays whole: the seasons in it
-/// are not ours to judge.
+/// mandates, which read the clubs' records. A career an author wrote stays whole. It gets no second
+/// row either: a season's end writes every player's under the season of the manager's own league.
 pub(crate) fn forget_seasons_still_open(game: &mut Game) {
     let mut first_open_season: HashMap<String, u32> = HashMap::new();
     let mut season_of_league: HashMap<String, u32> = HashMap::new();

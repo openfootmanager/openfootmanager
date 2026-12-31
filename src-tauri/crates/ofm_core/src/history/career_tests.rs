@@ -3,6 +3,7 @@
 use super::*;
 use crate::career::{CareerScope, MID_SEASON_DAYS, StartPhase, begin_career};
 use crate::clock::GameClock;
+use crate::end_of_season::advance_to_next_season;
 use crate::generator::{
     DefinitionSources, ReputationBasis, WorldData, WorldGenConfig, generate_world_data_seeded_with,
 };
@@ -11,7 +12,9 @@ use crate::world::build::{PastHistory, build_game_from_world_data};
 use crate::world::ladder::is_ladder_table;
 use crate::world::start_date_for_year;
 use domain::board::MandateKind;
+use domain::league::{FixtureStatus, MatchResult};
 use domain::manager::{Manager, ManagerCareerEntry};
+use domain::player::CareerEntry;
 use serde_json::Value;
 
 const START_YEAR: i32 = 2033;
@@ -260,6 +263,76 @@ fn a_brazilian_start_remembers_no_season_still_being_played() {
             league.id
         );
     }
+}
+
+/// Gives every match of Brazil's leagues a score, and sets the clock to the day after the last.
+fn play_out_brazils_leagues(game: &mut Game) {
+    let mut last_match_day = String::new();
+    for league in game
+        .competitions
+        .iter_mut()
+        .filter(|league| is_ladder_table(league) && league.country_id.as_deref() == Some("BR"))
+    {
+        for fixture in &mut league.fixtures {
+            fixture.status = FixtureStatus::Completed;
+            fixture.result = Some(MatchResult {
+                home_goals: 1,
+                away_goals: 0,
+                ..Default::default()
+            });
+            last_match_day = last_match_day.max(fixture.date.clone());
+        }
+    }
+    let last_match_day = Day::parse_lenient(&last_match_day).expect("Brazil has matches");
+    game.clock.current_date = last_match_day.add_days(1).midnight().into();
+}
+
+/// Given a world whose author wrote an English player's seasons up to 2032, with minutes, and a
+///       career that begins at a Brazilian club, in the middle of England's season of 2032
+/// When the first season's end has been processed
+/// Then he has the author's seasons exactly as written and one new row, of 2033: none comes twice
+#[test]
+fn an_authored_career_gets_no_season_twice_after_a_brazilian_start() {
+    let mut world = small_world();
+    let club = crate::world::strongest_club(&world.teams, "ENG")
+        .map(str::to_string)
+        .expect("an English club");
+    // His club's best player of 22 to 29: he is neither loaned out nor due to retire.
+    let player = world
+        .players
+        .iter_mut()
+        .filter(|player| player.team_id.as_ref() == Some(&club))
+        .filter(|player| ("2003-07-01".."2011-07-01").contains(&player.date_of_birth.as_str()))
+        .max_by_key(|player| player.ovr)
+        .expect("a player in his prime");
+    let id = player.id.clone();
+    let authored: Vec<CareerEntry> = (2030..=2032)
+        .map(|season| CareerEntry {
+            season,
+            team_id: club.clone(),
+            team_name: "As the author wrote it".to_string(),
+            appearances: 20,
+            minutes: Some(1650),
+            ..Default::default()
+        })
+        .collect();
+    player.career = authored.clone();
+    let game = built(world, 3, StartPhase::SeasonStart);
+    let players_club = club_of(&game, "BR");
+    let mut game = begun(game, &players_club);
+    let player = game.players.iter_mut().find(|player| player.id == id);
+    let stats = &mut player.expect("he is still playing").stats;
+    stats.appearances += 10;
+    stats.minutes_played += 900;
+    play_out_brazils_leagues(&mut game);
+
+    advance_to_next_season(&mut game).expect("the player's season is over");
+
+    let player = game.players.iter().find(|player| player.id == id);
+    let career = &player.expect("he is still playing").career;
+    let seasons: Vec<u32> = career.iter().map(|entry| entry.season).collect();
+    assert_eq!(seasons, vec![2030, 2031, 2032, 2033]);
+    assert_eq!(career[..3], authored[..]);
 }
 
 /// Given a world with three past seasons, whose clubs all have a manager
