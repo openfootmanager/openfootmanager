@@ -146,10 +146,18 @@ export function hasEverManaged(
   return (manager?.team_id ?? null) !== null || (manager?.career_history?.length ?? 0) > 0;
 }
 
-// The manager's own domestic league — the source of truth for the league-table
-// cards. In the multi-competition world this lives in `gameState.competitions`;
-// the legacy `gameState.league` is kept only as a fallback for old saves.
-//
+// The mirror carries the game's choice of competition. Read the live table by id because the
+// mirror can lag behind the results and lacks the projected promotion and relegation places.
+export function clubCompetitionFromGame(
+  gameState: Pick<GameStateData, "league" | "manager">,
+  competitions: LeagueData[],
+): LeagueData | undefined {
+  const teamId = gameState.manager?.team_id;
+  const id = gameState.league?.id;
+  if (!teamId || !id) return undefined;
+  return competitions.find((c) => c.id === id && competitionIncludesClub(c, teamId));
+}
+
 // With no club the mirror follows the league of the last club he managed (the game syncs it so),
 // which a sacked manager reads. A manager who has never had a club has no league: the game keeps
 // the mirror on the world's first competition for him (the season's rollover reads it), and the
@@ -164,6 +172,11 @@ export function getUserCompetition(
   const competitions = gameState.competitions ?? [];
 
   if (teamId && competitions.length > 0) {
+    const selected = clubCompetitionFromGame(gameState, competitions);
+    if (selected) {
+      return selected;
+    }
+
     const domestic = competitions.find(
       (competition) =>
         competition.kind === "League" &&

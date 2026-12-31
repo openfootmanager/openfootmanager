@@ -11,6 +11,7 @@ import {
 import { createPortal } from "react-dom";
 
 import { contextMenuPoint } from "../lib/contextMenuPoint";
+import { INSET_FOCUS_RING } from "./ui/focusRing";
 
 export interface ContextMenuItem {
   label: string;
@@ -198,7 +199,7 @@ const ContextMenu = forwardRef<ContextMenuHandle, ContextMenuProps>(function Con
                     closeAndRestoreFocus();
                   }}
                   disabled={item.disabled}
-                  className={`flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus ${
+                  className={`flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors ${INSET_FOCUS_RING} ${
                     item.disabled
                       ? "cursor-not-allowed text-fg-subtle"
                       : item.danger

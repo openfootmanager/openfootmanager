@@ -72,7 +72,7 @@ export default function LegendsSection({
                 placeholder={t("players.searchPlaceholder")}
                 value={list.search}
                 onChange={(event) => list.changeSearch(event.target.value)}
-                className="w-full pl-9 pr-3 py-2 rounded-lg bg-sunken border border-line text-body text-fg placeholder:text-fg-subtle outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
+                className="w-full pl-9 pr-3 py-2 rounded-lg bg-sunken border border-line text-body text-fg placeholder:text-fg-subtle focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
               />
             </div>
             <Select

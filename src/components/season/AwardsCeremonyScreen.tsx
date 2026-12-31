@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { localizeCompetitionName } from "../../lib/competitionName";
+import { formatWinRate } from "../../lib/winRate";
 import { FREE_AGENT_TEAM_KEY, storedTeamLabel } from "../../lib/team";
 import { Briefcase, Star, Trophy } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -260,7 +261,7 @@ function resolveManagerWinner(
       entry,
       managerName: entry.manager_name,
       teamName: entry.team_name,
-      winRate: `${Math.round(entry.win_rate)}%`,
+      winRate: formatWinRate(entry.win_rate),
       teamId: entry.team_id || null,
     };
   }
@@ -272,7 +273,7 @@ function resolveManagerWinner(
     entry: null,
     managerName: params.managerWinner ?? "-",
     teamName,
-    winRate: params.managerWinRate ? `${params.managerWinRate}%` : "-",
+    winRate: formatWinRate(params.managerWinRate),
     teamId: gameState.teams.find((team) => team.name === teamName)?.id ?? null,
   };
 }

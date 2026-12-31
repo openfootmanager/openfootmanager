@@ -273,6 +273,24 @@ describe("useGameStore", () => {
     });
   });
 
+  /** Given a cup before the league, when the game arrives, then the store keeps both without picking one. */
+  it("keeps the supplied competitions without building a second table for the session", () => {
+    const common = { participant_ids: ["team1"], fixtures: [], standings: [], season: 1 };
+    const game = makeGameState({
+      competitions: [
+        { ...common, id: "cup", name: "Cup", kind: "Cup" },
+        { ...common, id: "division", name: "Division", kind: "League" },
+      ],
+    });
+
+    useGameStore.getState().setGameState(game);
+
+    const { gameState, sessionState } = useGameStore.getState();
+    expect(gameState?.competitions).toEqual(game.competitions);
+    expect(sessionState?.manager.team_id).toBe("team1");
+    expect(sessionState).not.toHaveProperty("user_competition");
+  });
+
   describe("unread news badge", () => {
     const article = (id: string, date: string, read: boolean) => ({
       id,
