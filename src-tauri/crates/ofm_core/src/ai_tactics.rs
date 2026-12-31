@@ -56,6 +56,7 @@ use domain::team::{
     BreakSpeed, BuildUpStyle, CounterPressDuration, DefensiveLine, DefensiveShape, MarkingStyle,
     PitchWidth, PlayStyle, PressingIntensity, TacticsPhaseSettings, Tempo,
 };
+use rand::seq::SliceRandom;
 
 /// The nine-dial blueprint a club of this play style takes the field with.
 ///
@@ -195,6 +196,16 @@ pub(crate) fn ai_clubs(game: &Game) -> Vec<String> {
         .filter(|team| Some(team.id.as_str()) != user_team_id)
         .map(|team| team.id.clone())
         .collect()
+}
+
+/// `clubs` in the order they take their turns today, drawn from the career seed and the date. Where
+/// clubs compete for the same players, going first is an advantage no club should have every day.
+/// Each kind of competition names its own `stream`.
+pub(crate) fn in_turn<T: Ord>(game: &Game, mut clubs: Vec<T>, stream: &str) -> Vec<T> {
+    // The draw must replay even if the save lists the clubs in a different order.
+    clubs.sort_unstable();
+    clubs.shuffle(&mut game.rng_today(stream));
+    clubs
 }
 
 pub(crate) fn review_weekday(team_id: &str) -> u32 {

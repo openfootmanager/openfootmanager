@@ -5,7 +5,6 @@
 //! budget in `lifecycle`, which is what keeps a listed player from being buried in offers.
 
 use super::*;
-use rand::seq::SliceRandom;
 
 use crate::squad_floor::group_index as position_group_index;
 
@@ -170,7 +169,7 @@ pub fn evaluate_transfer_market(game: &mut Game) {
         return;
     }
     let mut sweep = MarketSweep::new(game);
-    for buyer_id in market_buyer_ids(game, &sweep.today) {
+    for buyer_id in market_buyer_ids(game) {
         sweep.visit_buyer(game, &buyer_id);
     }
 }
@@ -231,12 +230,9 @@ fn market_shortlist(
     shortlist
 }
 
-fn market_buyer_ids(game: &Game, today: &str) -> Vec<String> {
-    let mut clubs = crate::ai_tactics::ai_clubs(game);
-    // The draw must replay even if the save lists the clubs in a different order.
-    clubs.sort_unstable();
-    clubs.shuffle(&mut game.rng_for("transfers/buyer-order", today));
-    clubs
+fn market_buyer_ids(game: &Game) -> Vec<String> {
+    let clubs = crate::ai_tactics::ai_clubs(game);
+    crate::ai_tactics::in_turn(game, clubs, "transfers/buyer-order")
 }
 
 struct MarketSweep {
@@ -545,6 +541,7 @@ pub fn generate_incoming_transfer_offers(game: &mut Game) {
 mod tests {
     use super::{Game, evaluate_transfer_market, market_buyer_ids};
     use crate::transfers::tests::{bargain, full_squad, make_game, make_team};
+    use rand::seq::SliceRandom;
 
     fn competing_clubs() -> Game {
         let mut game = make_game();
@@ -568,7 +565,7 @@ mod tests {
     }
 
     fn turns(game: &Game) -> Vec<String> {
-        market_buyer_ids(game, &game.clock.current_date.date_naive().to_string())
+        market_buyer_ids(game)
     }
 
     fn purchases(mut game: Game) -> Vec<(String, String)> {
@@ -611,6 +608,18 @@ mod tests {
         assert_eq!(sales.len(), 2);
         assert_eq!(order, turns(&replay));
         assert_eq!(sales, purchases(replay));
+    }
+
+    /// Given a career seed and a date, when the market's turns are drawn, then they come from the
+    /// market's own stream: under another name, a career would replay different sales.
+    #[test]
+    fn the_market_draws_its_turns_from_its_own_stream() {
+        let game = competing_clubs();
+        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let mut drawn = ["a", "b", "c", "s"];
+        drawn.shuffle(&mut game.rng_for("transfers/buyer-order", &today));
+
+        assert_eq!(turns(&game), drawn);
     }
 
     /// Given the same clubs on one date, when the career seed changes,

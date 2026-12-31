@@ -131,6 +131,36 @@ pub(crate) fn add_club_reviewing_with_ai(game: &mut Game) -> String {
     id
 }
 
+/// "ai" and a second club that reviews on the same day, each with only `keepers` senior keepers, and
+/// one free keeper both can afford.
+pub(crate) fn two_clubs_with_keepers(keepers: usize) -> Game {
+    let mut game = world();
+    let other = add_club_reviewing_with_ai(&mut game);
+    for club in ["ai", other.as_str()] {
+        for surplus in keepers..3 {
+            let id = format!("{club}_Goalkeeper{surplus}");
+            game.players.retain(|player| player.id != id);
+        }
+    }
+    game.players
+        .push(free_agent("free_keeper", Position::Goalkeeper, 70));
+    game
+}
+
+/// The club that signs "free_keeper" if `step` is played today, tomorrow and so on, each day from
+/// the same squads.
+pub(crate) fn signings_over_20_days(game: &Game, step: fn(&mut Game)) -> Vec<String> {
+    (0..20)
+        .map(|days| {
+            let mut day = game.clone();
+            day.clock.advance_days(days);
+            step(&mut day);
+            let keeper = day.players.iter().find(|p| p.id == "free_keeper").unwrap();
+            keeper.team_id.clone().expect("a club signs him")
+        })
+        .collect()
+}
+
 pub(crate) fn contract_end(game: &Game, id: &str) -> String {
     game.players
         .iter()

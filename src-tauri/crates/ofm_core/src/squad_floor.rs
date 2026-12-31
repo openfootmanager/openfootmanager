@@ -525,21 +525,21 @@ fn can_field_a_side(seniors: [usize; 4]) -> bool {
         && seniors[group_index(&Position::Goalkeeper)] > 0
 }
 
-/// Every club short of the floor, with its shortfall, in the order clubs are
-/// stored so what a day does does not depend on hashing.
+/// Every club short of the floor, with its shortfall, in the order they are
+/// repaired today.
 fn clubs_below_the_floor(game: &Game) -> Vec<(String, Vec<(Shortage, usize)>)> {
     let registered = registered_by_club(game);
-    game.teams
+    let shortfall =
+        |team_id: &str| shortfall_of(registered.get(team_id).copied().unwrap_or_default());
+    let short: Vec<&str> = game
+        .teams
         .iter()
-        .filter_map(|team| {
-            let shortfall = shortfall_of(
-                registered
-                    .get(team.id.as_str())
-                    .copied()
-                    .unwrap_or_default(),
-            );
-            (!shortfall.is_empty()).then(|| (team.id.clone(), shortfall))
-        })
+        .map(|team| team.id.as_str())
+        .filter(|team_id| !shortfall(team_id).is_empty())
+        .collect();
+    crate::ai_tactics::in_turn(game, short, "squads/floor-order")
+        .into_iter()
+        .map(|team_id| (team_id.to_string(), shortfall(team_id)))
         .collect()
 }
 
@@ -804,6 +804,7 @@ pub(crate) fn thinnest_first(have: [usize; 4], target: [usize; 4]) -> Vec<Positi
 mod tests {
     use super::*;
     use crate::clock::GameClock;
+    use crate::squad_planning::test_fixtures::{signings_over_20_days, two_clubs_with_keepers};
     use chrono::{TimeZone, Utc};
     use domain::manager::Manager;
     use domain::player::{Player, PlayerAttributes};
@@ -1611,6 +1612,66 @@ mod tests {
                 .any(|m| m.i18n_params.get("have").map(String::as_str) == Some("0")),
             "a worse shortfall went unreported"
         );
+    }
+
+    // --- Whose turn it is ---------------------------------------------------------
+
+    /// The two times the floor is repaired for every club.
+    type Repair = fn(&mut Game);
+    const REPAIRS: [(&str, Repair); 2] = [
+        ("the daily check", keep_squads_at_the_floor),
+        ("loading a save", |game| {
+            repair_squads_on_load(game);
+        }),
+    ];
+
+    /// Given two clubs one keeper below the floor and one free keeper
+    /// When the clubs are listed the other way round
+    /// Then the same club is given him, on each of twenty days
+    #[test]
+    fn moving_a_club_in_the_list_changes_no_signing() {
+        let game = two_clubs_with_keepers(1);
+        let mut reordered = game.clone();
+        reordered.teams.reverse();
+
+        for (name, repair) in REPAIRS {
+            assert_eq!(
+                signings_over_20_days(&game, repair),
+                signings_over_20_days(&reordered, repair),
+                "{name}"
+            );
+        }
+    }
+
+    /// Given the same two clubs and one save
+    /// When each of twenty days is played twice
+    /// Then the same club is given him both times
+    #[test]
+    fn replaying_a_day_repeats_the_signings() {
+        let game = two_clubs_with_keepers(1);
+
+        for (name, repair) in REPAIRS {
+            assert_eq!(
+                signings_over_20_days(&game, repair),
+                signings_over_20_days(&game, repair),
+                "{name}"
+            );
+        }
+    }
+
+    /// Given the same two clubs
+    /// When twenty days are drawn
+    /// Then each of them comes first, and is given him, at least once
+    #[test]
+    fn each_club_gets_the_first_turn_some_day() {
+        let game = two_clubs_with_keepers(1);
+
+        for (name, repair) in REPAIRS {
+            let signings = signings_over_20_days(&game, repair);
+            for club in &game.teams[1..] {
+                assert!(signings.contains(&club.id), "{name}: {} never", club.id);
+            }
+        }
     }
 
     // --- The warning follows the shortfall (#787) ----------------------------------

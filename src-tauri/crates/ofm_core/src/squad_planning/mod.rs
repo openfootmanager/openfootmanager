@@ -37,7 +37,7 @@ pub(crate) const PLANNING_TARGET_SENIORS: usize = 18;
 /// club actually has.
 pub(crate) fn apply_ai_squad_planning(game: &mut Game, weekday_num: u32) {
     let clubs = crate::ai_tactics::ai_clubs_reviewing_on(game, weekday_num);
-    plan_squads(game, &clubs);
+    plan_squads(game, clubs);
 }
 
 /// Every AI club plans its squad at once, whatever its review day: what clubs
@@ -45,15 +45,16 @@ pub(crate) fn apply_ai_squad_planning(game: &mut Game, weekday_num: u32) {
 /// club overnight and a week is too long to wait.
 pub(crate) fn plan_every_ai_squad(game: &mut Game) {
     let clubs = crate::ai_tactics::ai_clubs(game);
-    plan_squads(game, &clubs);
+    plan_squads(game, clubs);
 }
 
-fn plan_squads(game: &mut Game, clubs: &[String]) {
+fn plan_squads(game: &mut Game, clubs: Vec<String>) {
+    let clubs = crate::ai_tactics::in_turn(game, clubs, "squads/planning-order");
     let current_date = game.clock.current_date.date_naive();
     // Where each club's players are, found once. A signing changes one club's list and is
     // recounted where it happens; nothing else here moves a player between clubs.
     let mut positions = crate::match_day_eligibility::positions_by_club(&game.players);
-    for team_id in clubs {
+    for team_id in &clubs {
         let Some(team) = game.teams.iter().find(|team| &team.id == team_id).cloned() else {
             continue;
         };
@@ -125,7 +126,10 @@ fn seniors_in(game: &Game, club: &[usize], group: Option<&domain::player::Positi
 
 #[cfg(test)]
 mod tests {
-    use super::test_fixtures::{contract_end, free_agent, player, review_day, today, world};
+    use super::test_fixtures::{
+        contract_end, free_agent, player, review_day, signings_over_20_days, today,
+        two_clubs_with_keepers, world,
+    };
     use super::*;
     use crate::clock::GameClock;
     use crate::contracts::RenewalDecision;
@@ -481,6 +485,64 @@ mod tests {
             role(&game, "user_young_keeper"),
             domain::player::SquadRole::Youth
         );
+    }
+
+    /// The two ways planning is run.
+    type Plan = fn(&mut Game);
+    const PLANS: [(&str, Plan); 2] = [
+        ("weekly planning", |game| {
+            apply_ai_squad_planning(game, review_day())
+        }),
+        ("the season's end", plan_every_ai_squad),
+    ];
+
+    /// Given two clubs one keeper below their margin and one free keeper
+    /// When the clubs are listed the other way round
+    /// Then the same club signs him, on each of twenty days
+    #[test]
+    fn moving_a_club_in_the_list_changes_no_signing() {
+        let game = two_clubs_with_keepers(2);
+        let mut reordered = game.clone();
+        reordered.teams.reverse();
+
+        for (name, plan) in PLANS {
+            assert_eq!(
+                signings_over_20_days(&game, plan),
+                signings_over_20_days(&reordered, plan),
+                "{name}"
+            );
+        }
+    }
+
+    /// Given the same two clubs and one save
+    /// When each of twenty days is played twice
+    /// Then the same club signs him both times
+    #[test]
+    fn replaying_a_day_repeats_the_signings() {
+        let game = two_clubs_with_keepers(2);
+
+        for (name, plan) in PLANS {
+            assert_eq!(
+                signings_over_20_days(&game, plan),
+                signings_over_20_days(&game, plan),
+                "{name}"
+            );
+        }
+    }
+
+    /// Given the same two clubs
+    /// When twenty days are drawn
+    /// Then each of them comes first, and signs him, at least once
+    #[test]
+    fn each_club_gets_the_first_turn_some_day() {
+        let game = two_clubs_with_keepers(2);
+
+        for (name, plan) in PLANS {
+            let signings = signings_over_20_days(&game, plan);
+            for club in &game.teams[1..] {
+                assert!(signings.contains(&club.id), "{name}: {} never", club.id);
+            }
+        }
     }
 
     /// Given an AI club with a 21-year-old academy player, the oldest the academy takes
