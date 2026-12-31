@@ -126,7 +126,10 @@ pub async fn delete_career_played_on_there(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::channel_save_copy::copy_other_channel_saves_internal;
+    use crate::commands::channel_save_copy::{
+        channel_save_copy_plan_internal, copy_other_channel_saves_internal,
+    };
+    use crate::commands::settings::clear_all_saves_internal;
     use crate::release_channel::{NIGHTLY_IDENTIFIER, STABLE_IDENTIFIER};
     use chrono::{TimeZone, Utc};
     use ofm_core::clock::GameClock;
@@ -222,6 +225,37 @@ mod tests {
         assert_eq!(report.copied.len(), 1, "the nightly copied the career");
         play_on(&machine.saves_dir(ReleaseChannel::Nightly), &id, LATER);
         id
+    }
+
+    /// Given a career played on in the nightly, when stable clears its saves,
+    /// then Delete here drops it and Copy offers it under its original name again.
+    #[test]
+    fn clearing_removes_the_delete_offer_and_restores_the_original_copy_offer() {
+        let machine = Machine::new();
+        let id = played_on_in_the_nightly(&machine);
+        let stable = machine.folders(ReleaseChannel::Stable);
+        let mut saves = machine.saves(ReleaseChannel::Stable);
+        let before = channel_save_copy_plan_internal(&stable, &mut saves)
+            .unwrap()
+            .unwrap()
+            .plan;
+        let file = format!("{id}.db");
+        assert_eq!(before.played_since[0].db_filename, file);
+        assert_eq!(stable_list(&machine).careers[0].save_id, id);
+
+        clear_all_saves_internal(&StateManager::new(), &mut saves, &stable).unwrap();
+
+        let after = channel_save_copy_plan_internal(&stable, &mut saves)
+            .unwrap()
+            .unwrap()
+            .plan;
+        assert!(after.played_since.is_empty());
+        assert_eq!(after.copyable.len(), 1);
+        assert_eq!(after.copyable[0].db_filename, file);
+        let list = careers_played_on_there_internal(&stable, &mut saves)
+            .unwrap()
+            .unwrap();
+        assert!(list.careers.is_empty());
     }
 
     fn listed_ids(manager: &mut SaveManager) -> Vec<String> {

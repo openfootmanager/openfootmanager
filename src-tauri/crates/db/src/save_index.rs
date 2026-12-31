@@ -923,6 +923,38 @@ mod tests {
         assert_eq!(folder, Presence::Gone);
     }
 
+    // A loop in a parent fails even for a user who can bypass file permissions.
+    #[cfg(unix)]
+    fn inaccessible_folder(root: &Path) -> PathBuf {
+        let folder = root.join("saves");
+        std::os::unix::fs::symlink("saves", &folder).unwrap();
+        let error = fs::symlink_metadata(folder.join("cup.db")).unwrap_err();
+        assert_ne!(error.kind(), std::io::ErrorKind::NotFound);
+        folder
+    }
+
+    /// Given a listed file that cannot be examined, when planning a copy,
+    /// then its name is not treated as free.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_that_cannot_be_examined_is_not_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = inaccessible_folder(dir.path());
+
+        assert!(!career("cup", "").file_is_missing(&folder));
+    }
+
+    /// Given an unread file that cannot be examined, when clearing counts what stayed,
+    /// then the file still counts.
+    #[cfg(unix)]
+    #[test]
+    fn an_unread_file_that_cannot_be_examined_still_counts() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = inaccessible_folder(dir.path());
+
+        assert_eq!(unread_files_remaining(&folder, &["cup.db".into()]), 1);
+    }
+
     fn career(id: &str, last_played_at: &str) -> SaveEntry {
         SaveEntry {
             id: id.to_string(),

@@ -292,7 +292,7 @@ pub struct ClearSavesReport {
     pub index_update_failed: bool,
 }
 
-fn clear_all_saves_internal(
+pub(super) fn clear_all_saves_internal(
     state: &StateManager,
     saves: &mut SaveManager,
     folders: &super::channel_save_copy::DataFolders,
