@@ -104,33 +104,45 @@ fn delegated(mut game: Game) -> (Game, matchday::UserMatchdayOutcome) {
     (game, outcome)
 }
 
-/// Given the player's match today, and nobody left at their club, at the opponent, or at either
+/// Delegates the match with nobody left at the `short` clubs: it is forfeited with that score and
+/// message, and the next day comes.
+fn assert_forfeited_when_delegated(short: &[&str], score: (u8, u8), subject_key: &str) {
+    let before = match_day_with_nobody_at(short);
+    let tomorrow = before.clock.current_date + chrono::Duration::days(1);
+
+    let (game, outcome) = delegated(before);
+
+    assert!(outcome.report.is_none(), "nothing was played");
+    assert_own_match_forfeited(&game, score, subject_key);
+    assert_eq!(game.clock.current_date, tomorrow);
+}
+
+/// Given the player's match today, and nobody left at their club
 /// When the match is delegated
-/// Then it is forfeited with the message of that case, and the next day comes
+/// Then it is lost 3-0 with the message about their club, and the next day comes
 #[test]
-fn a_delegated_match_is_forfeited_and_the_day_moves_on() {
-    for (short, score, subject_key) in [
-        (&["team1"][..], (0, 3), "be.msg.matchForfeited.subject.us"),
-        (
-            &["team2"][..],
-            (3, 0),
-            "be.msg.matchForfeited.subject.opponent",
-        ),
-        (
-            &["team1", "team2"][..],
-            (0, 0),
-            "be.msg.matchForfeited.subject.neither",
-        ),
-    ] {
-        let before = match_day_with_nobody_at(short);
-        let tomorrow = before.clock.current_date + chrono::Duration::days(1);
+fn a_delegated_match_is_forfeited_when_the_players_club_has_nobody() {
+    assert_forfeited_when_delegated(&["team1"], (0, 3), "be.msg.matchForfeited.subject.us");
+}
 
-        let (game, outcome) = delegated(before);
+/// Given the player's match today, and nobody left at the opponent
+/// When the match is delegated
+/// Then it is won 3-0 with the message about the opponent, and the next day comes
+#[test]
+fn a_delegated_match_is_forfeited_when_the_opponent_has_nobody() {
+    assert_forfeited_when_delegated(&["team2"], (3, 0), "be.msg.matchForfeited.subject.opponent");
+}
 
-        assert!(outcome.report.is_none(), "nothing was played");
-        assert_own_match_forfeited(&game, score, subject_key);
-        assert_eq!(game.clock.current_date, tomorrow);
-    }
+/// Given the player's match today, and nobody left at either club
+/// When the match is delegated
+/// Then it is a goalless draw with the message about both, and the next day comes
+#[test]
+fn a_delegated_match_neither_side_can_play_is_forfeited() {
+    assert_forfeited_when_delegated(
+        &["team1", "team2"],
+        (0, 0),
+        "be.msg.matchForfeited.subject.neither",
+    );
 }
 
 /// Given the player's match today that a side has nobody for, and other matches the same day
@@ -188,40 +200,61 @@ fn aftermath(game: &Game) -> serde_json::Value {
     })
 }
 
-/// Given one match day of the player's on which a side has nobody
+/// The day's sweep and delegating the match leave the same behind when the `short` club has nobody.
+fn assert_same_aftermath_either_way(short: &str) {
+    let mut swept = match_day_with_nobody_at(&[short]);
+    let (played, _) = delegated(swept.clone());
+
+    turn::process_day(&mut swept);
+
+    assert_eq!(aftermath(&swept), aftermath(&played));
+}
+
+/// Given one match day of the player's on which their club has nobody
 /// When it is played by the day's sweep, and by delegating the match
 /// Then both leave the same behind
 #[test]
-fn a_forfeit_is_the_same_whichever_way_the_day_is_played() {
-    for short in ["team1", "team2"] {
-        let mut swept = match_day_with_nobody_at(&[short]);
-        let (played, _) = delegated(swept.clone());
-
-        turn::process_day(&mut swept);
-
-        assert_eq!(aftermath(&swept), aftermath(&played), "{short} is short");
-    }
+fn a_forfeit_by_the_players_club_is_the_same_whichever_way_the_day_is_played() {
+    assert_same_aftermath_either_way("team1");
 }
 
-/// Given the player's match day on which a side has nobody, and the same day with their match put
-///       off a week
-/// When both are played
-/// Then the board and the fans think the same of the manager after either: they do not answer a
-///      match nobody played
+/// Given one match day of the player's on which the opponent has nobody
+/// When it is played by the day's sweep, and by delegating the match
+/// Then both leave the same behind
 #[test]
-fn neither_the_board_nor_the_fans_answer_a_forfeit() {
-    for short in ["team1", "team2"] {
-        let day = match_day_with_nobody_at(&[short]);
-        let mut without_the_match = day.clone();
-        without_the_match.competitions[0].fixtures[0].date = "2025-06-22".to_string();
-        without_the_match.league = Some(without_the_match.competitions[0].clone());
+fn a_forfeit_by_the_opponent_is_the_same_whichever_way_the_day_is_played() {
+    assert_same_aftermath_either_way("team2");
+}
 
-        let (played, _) = delegated(day);
-        turn::process_day(&mut without_the_match);
+/// The board and the fans think the same of the manager after a match day on which the `short` club
+/// has nobody as after the same day with that match put off a week.
+fn assert_nobody_answers_the_forfeit(short: &str) {
+    let day = match_day_with_nobody_at(&[short]);
+    let mut without_the_match = day.clone();
+    without_the_match.competitions[0].fixtures[0].date = "2025-06-22".to_string();
+    without_the_match.league = Some(without_the_match.competitions[0].clone());
 
-        let standing = |game: &Game| (game.manager.satisfaction, game.manager.fan_approval);
-        assert_eq!(standing(&played), standing(&without_the_match), "{short}");
-    }
+    let (played, _) = delegated(day);
+    turn::process_day(&mut without_the_match);
+
+    let standing = |game: &Game| (game.manager.satisfaction, game.manager.fan_approval);
+    assert_eq!(standing(&played), standing(&without_the_match));
+}
+
+/// Given the player's match day on which their club has nobody
+/// When it is played
+/// Then the board and the fans do not answer a match nobody played
+#[test]
+fn neither_the_board_nor_the_fans_answer_a_forfeit_by_the_players_club() {
+    assert_nobody_answers_the_forfeit("team1");
+}
+
+/// Given the player's match day on which the opponent has nobody
+/// When it is played
+/// Then the board and the fans do not answer a match nobody played
+#[test]
+fn neither_the_board_nor_the_fans_answer_a_forfeit_by_the_opponent() {
+    assert_nobody_answers_the_forfeit("team2");
 }
 
 /// Given a match today between two other clubs, one of which has nobody left
