@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { collectRegions, judge } from "./page-layout-check.mjs";
+import { collectRegions, collectTableHeaders, judge } from "./page-layout-check.mjs";
+import en from "../src/i18n/locales/en.json";
 
 /** An element laid out as `scroll` tall inside `visible`: jsdom does no layout, so the heights are set. */
 function sized(element, scroll, visible) {
@@ -41,6 +42,70 @@ function judged(fitSelector) {
     }),
   };
 }
+
+describe("the squad with all columns selected", () => {
+  const attributes = Object.values(en.common.attributes);
+  function roster(names, label = "Test FC Squad") {
+    const table = sized(document.createElement("table"), 400, 400);
+    table.setAttribute("aria-label", label);
+    const row = table.createTHead().insertRow();
+    document.body.replaceChildren(table);
+    for (const name of names) {
+      const header = document.createElement("th");
+      header.setAttribute("aria-label", name);
+      header.hidden = true;
+      row.append(header);
+    }
+    return table;
+  }
+
+  function problems() {
+    return judge({
+      ...clean,
+      page: "squad",
+      lang: "en",
+      columns: "all",
+      tablesFit: true,
+      tableHeaders: collectTableHeaders(document),
+    });
+  }
+
+  /** Given no roster, when a case asks for every column, then it fails even if nothing overflows. */
+  it("rejects a missing roster", () => {
+    document.body.replaceChildren();
+    expect(problems()).toEqual(["no visible squad table"]);
+  });
+
+  /** Given a hidden tab, when its columns fit, then it cannot pass for the visible roster. */
+  it("rejects a roster with no height", () => {
+    sized(roster(attributes), 0, 0);
+    expect(problems()).toEqual(["no visible squad table"]);
+  });
+
+  /** Given another table, when it has every attribute, then the roster is still missing. */
+  it("ignores headers on a different table", () => {
+    roster(attributes, "Scouting");
+    expect(problems()).toEqual(["no visible squad table"]);
+  });
+
+  /** Given the default roster, when all columns were requested, then the missing names are reported. */
+  it("rejects the default roster", () => {
+    roster(["Jersey Number"]);
+    expect(problems()).toEqual([`missing squad columns: ${attributes.join(", ")}`]);
+  });
+
+  /** Given a duplicate in place of Pace, when the count still matches, then Pace is missing. */
+  it("checks each name even when there are enough headers", () => {
+    roster(attributes.map((name) => (name === "Pace" ? "Vision" : name)));
+    expect(problems()).toEqual(["missing squad columns: Pace"]);
+  });
+
+  /** Given all the attributes, when they fold into details, then their headers still count. */
+  it("accepts folded attribute headers", () => {
+    roster(attributes);
+    expect(problems()).toEqual([]);
+  });
+});
 
 describe("collecting the regions that scroll", () => {
   /**
