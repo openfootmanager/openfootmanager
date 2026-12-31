@@ -8,7 +8,7 @@ import { useGameStore } from "../store/gameStore";
 import type { MissedDaysProgress } from "../store/generated/MissedDaysProgress";
 import { createPlayer, createTeam } from "../test-utils/factories";
 import type { FakeChannel } from "../test-utils/tauriChannel";
-import { resolveBackendError } from "../utils/backendI18n";
+import { i18nReady } from "../i18n";
 import { ThemeProvider } from "../context/ThemeContext";
 import TeamSelection from "./TeamSelection";
 
@@ -18,8 +18,10 @@ vi.mock("@tauri-apps/api/core", async () => {
 });
 vi.mock("../lib/errorDialog", () => ({ showError: vi.fn() }));
 
+const navigate = vi.hoisted(() => vi.fn());
+
 vi.mock("react-router-dom", () => ({
-  useNavigate: () => vi.fn(),
+  useNavigate: () => navigate,
 }));
 
 vi.mock("../hooks/useRatingTiers", async () => {
@@ -154,13 +156,16 @@ function careerRequest(): CareerRequest {
 
 /**
  * Chooses Alpha FC and presses the header's Manage, with a backend that has not answered. The test
- * plays the backend: `playDays` reports missed days, `refuse` fails the request.
+ * plays the backend: `playDays` reports missed days, `open` answers with the career's game and
+ * `refuse` fails the request.
  */
 async function startCareer() {
+  let open: (game: GameStateData) => void = () => {};
   let refuse: (error: string) => void = () => {};
   vi.mocked(invoke).mockImplementation(async (command) =>
     command === "select_team"
-      ? await new Promise<never>((_resolve, reject) => {
+      ? await new Promise<GameStateData>((resolve, reject) => {
+          open = resolve;
           refuse = reject;
         })
       : command === "get_team_selection_ratings"
@@ -176,6 +181,7 @@ async function startCareer() {
   const { onProgress } = careerRequest();
   return {
     playDays: (progress: MissedDaysProgress) => act(() => onProgress.onmessage(progress)),
+    open: (game: GameStateData) => act(async () => open(game)),
     refuse: (error: string) => act(async () => refuse(error)),
   };
 }
@@ -183,6 +189,7 @@ async function startCareer() {
 describe("TeamSelection", () => {
   beforeEach(() => {
     vi.mocked(invoke).mockReset();
+    navigate.mockReset();
     vi.mocked(useGameStore).mockReturnValue({
       gameState: buildGameState(),
       setGameState: vi.fn(),
@@ -383,23 +390,52 @@ describe("TeamSelection", () => {
   });
 
   /**
+   * Given a career starting, with the last of its missed days played
+   * When the backend answers with the game it made
+   * Then that game is installed, made active and opened on the dashboard, once each, and none of it
+   *      before the answer.
+   */
+  it("opens the career on the dashboard once its missed matches are played", async () => {
+    const setGameState = vi.fn();
+    const setGameActive = vi.fn();
+    vi.mocked(useGameStore).mockReturnValue({
+      gameState: buildGameState(),
+      setGameState,
+      setGameActive,
+    } as unknown as ReturnType<typeof useGameStore>);
+    const begun = { ...buildGameState(), career_token: 7 };
+    const backend = await startCareer();
+
+    backend.playDays({ days_played: 48, days: 48 });
+    expect([setGameState, setGameActive, navigate].flatMap((spy) => spy.mock.calls)).toEqual([]);
+
+    await backend.open(begun);
+
+    await waitFor(() => expect(navigate).toHaveBeenCalled());
+    expect(navigate.mock.calls).toEqual([["/dashboard"]]);
+    expect(setGameState.mock.calls).toEqual([[begun]]);
+    expect(setGameActive.mock.calls).toEqual([[true]]);
+  });
+
+  /**
    * Given a career starting, with some of its missed days played
    * When the backend fails it
-   * Then the player is told why in their language, the bar is gone, and Manage and Back can be
-   *      pressed again.
+   * Then the player is told why in words, with the save the error names, the bar is gone, and
+   *      Manage and Back can be pressed again.
    */
   it("leaves the screen usable when the career fails to start", async () => {
+    await i18nReady;
     const backend = await startCareer();
     backend.playDays({ days_played: 12, days: 48 });
 
-    await backend.refuse("be.error.saveNotFound");
+    await backend.refuse("be.error.saveNotFound?saveId=career-42");
 
     await waitFor(() =>
       expect(within(pageHeader()).getByRole("button", { name: "teamSelect.manage" })).toBeEnabled(),
     );
     expect(showError).toHaveBeenCalledWith(
       "errors.title",
-      `teamSelect.failedToSelectTeam ${resolveBackendError("be.error.saveNotFound")}`,
+      "teamSelect.failedToSelectTeam Save 'career-42' not found.",
     );
     expect(screen.queryByRole("progressbar")).toBeNull();
     expect(screen.getByRole("button", { name: "teamSelect.back" })).toBeEnabled();
