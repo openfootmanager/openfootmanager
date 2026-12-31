@@ -1,5 +1,5 @@
 import { listen } from "@tauri-apps/api/event";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { NavigateFunction } from "react-router-dom";
 
 import { applyExtraTranslations } from "../../lib/extraTranslations";
@@ -14,31 +14,43 @@ export function useActiveCareer(
   navigate: NavigateFunction,
 ) {
   const [activeSaveId, setActiveSaveId] = useState<string | null>(null);
-  const loadActiveGameState = useCallback(async () => {
-    const [stateResult, saveIdResult] = await Promise.allSettled([
-      getActiveGame(),
-      getActiveSaveId(),
-    ]);
+  const [loadFailure, setLoadFailure] = useState<{ reason: unknown } | null>(null);
+  // The store orders game snapshots, but the save id, translations and route live outside it.
+  const latestRequest = useRef(0);
+  const load = useCallback(
+    async (source: "open" | "refresh") => {
+      const request = ++latestRequest.current;
+      if (source === "open") setLoadFailure(null);
+      try {
+        const [stateResult, saveIdResult] = await Promise.allSettled([
+          getActiveGame(),
+          getActiveSaveId(),
+        ]);
+        if (request !== latestRequest.current) return;
+        if (stateResult.status === "rejected") throw stateResult.reason;
 
-    if (stateResult.status === "rejected") {
-      throw stateResult.reason;
-    }
+        const activeState = stateResult.value;
+        setLoadFailure(null);
+        applyExtraTranslations(activeState.extra_translations);
+        setGameState(activeState);
+        setActiveSaveId(saveIdResult.status === "fulfilled" ? saveIdResult.value : null);
 
-    const activeState = stateResult.value;
-    applyExtraTranslations(activeState.extra_translations);
-    setGameState(activeState);
-
-    if (saveIdResult.status === "fulfilled") {
-      setActiveSaveId(saveIdResult.value);
-    } else {
-      setActiveSaveId(null);
-    }
-
-    const route = await routeForActiveCareer();
-    if (route !== "/dashboard") {
-      navigate(route);
-    }
-  }, [setGameState, navigate]);
+        const route = await routeForActiveCareer();
+        if (request === latestRequest.current && route !== "/dashboard") navigate(route);
+      } catch (reason) {
+        if (request !== latestRequest.current) return;
+        console.error("Failed to fetch game state:", reason);
+        if (source === "open") {
+          setLoadFailure({ reason });
+          return;
+        }
+        // An external change can leave no active game at all.
+        clearGame();
+        navigate("/");
+      }
+    },
+    [setGameState, clearGame, navigate],
+  );
 
   useEffect(() => {
     if (!hasActiveGame) {
@@ -46,31 +58,23 @@ export function useActiveCareer(
       return;
     }
 
-    const fetchState = async () => {
-      try {
-        await loadActiveGameState();
-      } catch (err) {
-        console.error("Failed to fetch game state:", err);
-      }
+    void load("open");
+    return () => {
+      latestRequest.current++;
     };
+  }, [hasActiveGame, load, navigate]);
 
-    fetchState();
-  }, [hasActiveGame, loadActiveGameState, navigate]);
-
-  // A change outside this window can replace the career or leave no game at all.
   useEffect(() => {
+    if (!hasActiveGame) return;
+    let listening = true;
     const unlisten = listen("game-state-changed", async () => {
-      try {
-        await loadActiveGameState();
-      } catch {
-        clearGame();
-        navigate("/");
-      }
+      if (listening) await load("refresh");
     });
     return () => {
+      listening = false;
       unlisten.then((fn) => fn());
     };
-  }, [loadActiveGameState, clearGame, navigate]);
+  }, [hasActiveGame, load]);
 
-  return activeSaveId;
+  return { activeSaveId, loadFailure, retry: () => load("open") };
 }

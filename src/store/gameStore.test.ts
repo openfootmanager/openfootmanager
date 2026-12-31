@@ -10,7 +10,6 @@ import { createSeasonContext } from "../test-utils/factories";
 beforeEach(() => {
   useGameStore.setState({
     hasActiveGame: false,
-    managerName: null,
     gameState: null,
     isDirty: false,
   });
@@ -60,30 +59,22 @@ describe("useGameStore", () => {
   it("starts with default values", () => {
     const state = useGameStore.getState();
     expect(state.hasActiveGame).toBe(false);
-    expect(state.managerName).toBeNull();
     expect(state.gameState).toBeNull();
     expect(state.isDirty).toBe(false);
   });
 
   describe("setGameActive", () => {
-    it("sets hasActiveGame and managerName", () => {
-      useGameStore.getState().setGameActive(true, "John Doe");
-      const state = useGameStore.getState();
-      expect(state.hasActiveGame).toBe(true);
-      expect(state.managerName).toBe("John Doe");
-    });
-
-    it("sets managerName to null when not provided", () => {
+    /** Given an inactive game, when a career opens, then the store marks it active. */
+    it("marks the game active", () => {
       useGameStore.getState().setGameActive(true);
-      expect(useGameStore.getState().managerName).toBeNull();
+      expect(useGameStore.getState().hasActiveGame).toBe(true);
     });
 
+    /** Given an active game, when it is deactivated, then the active flag clears. */
     it("can deactivate the game", () => {
-      useGameStore.getState().setGameActive(true, "Test");
+      useGameStore.getState().setGameActive(true);
       useGameStore.getState().setGameActive(false);
-      const state = useGameStore.getState();
-      expect(state.hasActiveGame).toBe(false);
-      expect(state.managerName).toBeNull();
+      expect(useGameStore.getState().hasActiveGame).toBe(false);
     });
   });
 
@@ -350,13 +341,12 @@ describe("useGameStore", () => {
 
   describe("clearGame", () => {
     it("resets all fields to initial state", () => {
-      useGameStore.getState().setGameActive(true, "Test Manager");
+      useGameStore.getState().setGameActive(true);
       useGameStore.getState().setGameState(makeGameState());
       useGameStore.getState().clearGame();
 
       const state = useGameStore.getState();
       expect(state.hasActiveGame).toBe(false);
-      expect(state.managerName).toBeNull();
       expect(state.gameState).toBeNull();
       expect(state.isDirty).toBe(false);
     });

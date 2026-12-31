@@ -2,7 +2,9 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SquadFitness } from "../services/squadService";
+import type { GameStateData } from "../store/gameStore";
 import { createSquadFitness } from "../test-utils/factories";
+import { createGameState } from "../test-utils/staffFixtures";
 import { useSquadFitness } from "./useSquadFitness";
 
 vi.mock("../services/squadService", () => ({ getSquadFitness: vi.fn() }));
@@ -12,6 +14,8 @@ const mockedFitness = vi.mocked(getSquadFitness);
 
 const fitness = (average: number): SquadFitness =>
   createSquadFitness({ average_condition: average });
+
+const game: GameStateData = { ...createGameState([]), career_token: 17, revision: 1 };
 
 beforeEach(() => {
   mockedFitness.mockReset();
@@ -26,7 +30,7 @@ describe("useSquadFitness", () => {
   it("reads the backend's summary", async () => {
     mockedFitness.mockResolvedValue(fitness(72));
 
-    const { result } = renderHook(() => useSquadFitness());
+    const { result } = renderHook(useSquadFitness, { initialProps: game });
     expect(result.current).toBeNull();
 
     await waitFor(() => expect(result.current?.average_condition).toBe(72));
@@ -41,17 +45,31 @@ describe("useSquadFitness", () => {
     mockedFitness
       .mockResolvedValueOnce(fitness(72))
       .mockReturnValueOnce(new Promise<SquadFitness | null>(() => {}));
-    const { result, rerender } = renderHook(({ revision }) => useSquadFitness(revision), {
-      initialProps: { revision: 1 },
-    });
+    const { result, rerender } = renderHook(useSquadFitness, { initialProps: game });
     await waitFor(() => expect(result.current?.average_condition).toBe(72));
 
-    rerender({ revision: 1 });
+    rerender(game);
     expect(mockedFitness).toHaveBeenCalledTimes(1);
-    rerender({ revision: 2 });
+    rerender({ ...game, revision: 2 });
 
     await waitFor(() => expect(mockedFitness).toHaveBeenCalledTimes(2));
     expect(result.current?.average_condition).toBe(72);
+  });
+
+  /** Given a club's figures, when the career or club changes, then the old figures go at once. */
+  it.each([
+    { change: "career", next: { ...game, career_token: 18 } },
+    { change: "club", next: { ...game, manager: { ...game.manager, team_id: "team-2" } } },
+  ])("clears fitness while waiting for a different $change", async ({ next }) => {
+    mockedFitness
+      .mockResolvedValueOnce(fitness(72))
+      .mockReturnValueOnce(new Promise<SquadFitness | null>(() => {}));
+    const { result, rerender } = renderHook(useSquadFitness, { initialProps: game });
+    await waitFor(() => expect(result.current?.average_condition).toBe(72));
+
+    rerender(next);
+    expect(mockedFitness).toHaveBeenCalledTimes(2);
+    expect(result.current).toBeNull();
   });
 
   /**
@@ -68,10 +86,8 @@ describe("useSquadFitness", () => {
         }),
       )
       .mockResolvedValueOnce(fitness(55));
-    const { result, rerender } = renderHook(({ revision }) => useSquadFitness(revision), {
-      initialProps: { revision: 1 },
-    });
-    rerender({ revision: 2 });
+    const { result, rerender } = renderHook(useSquadFitness, { initialProps: game });
+    rerender({ ...game, revision: 2 });
     await waitFor(() => expect(result.current?.average_condition).toBe(55));
 
     await act(async () => {
@@ -82,19 +98,17 @@ describe("useSquadFitness", () => {
   });
 
   /**
-   * Given an answer for one career and a request that then fails (the game is another career now)
-   * When the hook renders with the new game
-   * Then the old career's figures are cleared, not shown against the new one.
+   * Given an answer for the current club
+   * When the next request at that club fails
+   * Then the previous figures are cleared.
    */
   it("clears the answer when a request fails", async () => {
     const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
     mockedFitness.mockResolvedValueOnce(fitness(72)).mockRejectedValueOnce(new Error("offline"));
-    const { result, rerender } = renderHook(({ revision }) => useSquadFitness(revision), {
-      initialProps: { revision: 1 },
-    });
+    const { result, rerender } = renderHook(useSquadFitness, { initialProps: game });
     await waitFor(() => expect(result.current?.average_condition).toBe(72));
 
-    rerender({ revision: 2 });
+    rerender({ ...game, revision: 2 });
 
     await waitFor(() => expect(result.current).toBeNull());
     quiet.mockRestore();
