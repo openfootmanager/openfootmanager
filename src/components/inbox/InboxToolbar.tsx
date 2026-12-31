@@ -9,6 +9,7 @@ import {
   type MessageSortOrder,
   UNREAD_FILTER,
 } from "./inboxHelpers";
+import { PAGE_FOCUS_RING } from "../ui/focusRing";
 
 interface InboxToolbarProps {
   allMessagesCount: number;
@@ -163,7 +164,7 @@ export default function InboxToolbar({
           <button
             type="button"
             onClick={onMarkAllRead}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-heading font-bold uppercase tracking-wider bg-white dark:bg-navy-800 text-gray-500 dark:text-gray-400 border border-gray-200 dark:border-navy-600 hover:text-primary-500 hover:border-primary-300 transition-all"
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-heading font-bold uppercase tracking-wider bg-white dark:bg-navy-800 text-fg-muted border border-gray-200 dark:border-navy-600 hover:text-selected hover:border-primary-300 transition-all ${PAGE_FOCUS_RING}`}
           >
             <CheckCheck className="w-3.5 h-3.5" />
             {t("inbox.markAllRead")}

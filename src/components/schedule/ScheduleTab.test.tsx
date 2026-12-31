@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { assert, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 
@@ -464,6 +464,26 @@ describe("ScheduleTab", () => {
     expect(screen.getByRole("cell", { name: "2 Promotion" })).toBeInTheDocument();
     expect(screen.queryByRole("cell", { name: /^1 / })).not.toBeInTheDocument();
     expect(screen.getByText("Relegation")).toBeInTheDocument();
+  });
+
+  /** Given a completed fixture, when the calendar shows it, then the club stays at full opacity. */
+  it("sets past results apart without fading the club name", async () => {
+    const past = makeGroup({ key: "past", date: "2026-08-01" });
+    past.fixtures = past.fixtures.map((fixture) => ({
+      ...fixture,
+      id: "completed",
+      date: past.date,
+      status: "Completed",
+      result: { home_goals: 1, away_goals: 0 },
+    }));
+    mockedInvoke.mockResolvedValue(makeSlice({ past_groups: [past] }));
+    render(<ScheduleTab gameState={makeGameState(true)} onSelectTeam={vi.fn()} />);
+
+    const result = await screen.findByTestId("schedule-fixture-completed");
+    const club = within(result).getByText("Alpha FC");
+    expect(club.closest('[class*="opacity-"]')).toBeNull();
+    expect(club.closest(".bg-sunken")).not.toBeNull();
+    expect(screen.getByTestId("schedule-fixture-fix-1").closest(".bg-sunken")).toBeNull();
   });
 
   it("calendar shows past groups with load-more when there are many", async () => {

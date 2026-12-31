@@ -29,6 +29,7 @@ import {
 import { useListView } from "../../hooks/useListView";
 import ScoutingPlayerCards, { ScoutAction } from "./ScoutingPlayerCards";
 import PlayerPositionBadge from "../PlayerPositionBadge";
+import { PANEL_FOCUS_RING } from "../ui/focusRing";
 
 interface ScoutingPlayerSearchCardProps {
   players: GamePlayerData[];
@@ -209,7 +210,7 @@ export default function ScoutingPlayerSearchCard({
                             <button
                               type="button"
                               onClick={() => onSelectPlayer?.(player.id)}
-                              className="font-heading font-bold text-gray-800 dark:text-gray-100 hover:text-primary-500 transition-colors text-left"
+                              className={`font-heading font-bold text-gray-800 dark:text-gray-100 hover:text-selected transition-colors text-left rounded-sm ${PANEL_FOCUS_RING}`}
                             >
                               {player.full_name}
                             </button>

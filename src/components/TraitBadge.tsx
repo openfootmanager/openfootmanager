@@ -56,13 +56,13 @@ const TRAIT_META: Record<string, TraitMeta> = {
   },
   Agile: {
     icon: <Wind className="w-3 h-3" />,
-    color: "text-teal-400 bg-teal-500/10 ring-teal-500/30",
+    color: "text-fg bg-teal-500/10 ring-teal-500/30",
     category: "physical",
     requirements: [{ labelKey: "common.attributes.agility", value: 85, operator: ">=" }],
   },
   Tireless: {
     icon: <Heart className="w-3 h-3" />,
-    color: "text-green-400 bg-green-500/10 ring-green-500/30",
+    color: "text-fg bg-green-500/10 ring-green-500/30",
     category: "physical",
     requirements: [{ labelKey: "common.attributes.stamina", value: 90, operator: ">=" }],
   },
@@ -125,7 +125,7 @@ const TRAIT_META: Record<string, TraitMeta> = {
   },
   Visionary: {
     icon: <Eye className="w-3 h-3" />,
-    color: "text-indigo-400 bg-indigo-500/10 ring-indigo-500/30",
+    color: "text-fg bg-indigo-500/10 ring-indigo-500/30",
     category: "mental",
     requirements: [{ labelKey: "common.attributes.vision", value: 85, operator: ">=" }],
   },
@@ -140,7 +140,7 @@ const TRAIT_META: Record<string, TraitMeta> = {
   },
   TeamPlayer: {
     icon: <Users className="w-3 h-3" />,
-    color: "text-emerald-400 bg-emerald-500/10 ring-emerald-500/30",
+    color: "text-fg bg-emerald-500/10 ring-emerald-500/30",
     category: "mental",
     requirements: [{ labelKey: "common.attributes.teamwork", value: 85, operator: ">=" }],
   },
@@ -175,7 +175,7 @@ const TRAIT_META: Record<string, TraitMeta> = {
   },
   Engine: {
     icon: <Cog className="w-3 h-3" />,
-    color: "text-primary-400 bg-primary-500/10 ring-primary-500/30",
+    color: "text-fg bg-primary-500/10 ring-primary-500/30",
     category: "special",
     requirements: [
       { labelKey: "common.attributes.stamina", value: 85, operator: ">=" },
@@ -185,7 +185,7 @@ const TRAIT_META: Record<string, TraitMeta> = {
   },
   SetPieceSpecialist: {
     icon: <CircleDot className="w-3 h-3" />,
-    color: "text-lime-400 bg-lime-500/10 ring-lime-500/30",
+    color: "text-fg bg-lime-500/10 ring-lime-500/30",
     category: "special",
     requirements: [
       { labelKey: "common.attributes.passing", value: 80, operator: ">=" },

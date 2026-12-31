@@ -419,14 +419,14 @@ export default function Settings() {
             <button
               type="button"
               onClick={handleExportWorld}
-              className="flex items-center gap-2 px-4 py-2 rounded-lg bg-primary-500/10 text-primary-600 dark:text-primary-400 hover:bg-primary-500/20 text-sm font-heading font-bold uppercase tracking-wider transition-colors"
+              className="flex items-center gap-2 px-4 py-2 rounded-lg bg-primary-500/10 text-selected hover:bg-primary-500/20 text-sm font-heading font-bold uppercase tracking-wider transition-colors"
             >
               <Download className="w-4 h-4" />
               {t("settings.export")}
             </button>
           </SettingRow>
           {exportPath && (
-            <p className="text-xs text-primary-500 -mt-2 ml-1">
+            <p className="text-xs text-positive -mt-2 ml-1">
               {t("settings.exportedTo", { path: exportPath })}
             </p>
           )}
@@ -486,7 +486,7 @@ export default function Settings() {
             <button
               type="button"
               onClick={() => setReportingBug(true)}
-              className="flex items-center gap-2 px-4 py-2 rounded-lg bg-primary-500/10 text-primary-600 dark:text-primary-400 hover:bg-primary-500/20 text-sm font-heading font-bold uppercase tracking-wider transition-colors focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 dark:focus:ring-offset-navy-800"
+              className="flex items-center gap-2 px-4 py-2 rounded-lg bg-primary-500/10 text-selected hover:bg-primary-500/20 text-sm font-heading font-bold uppercase tracking-wider transition-colors focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 dark:focus:ring-offset-navy-800"
             >
               <Bug className="w-4 h-4" />
               {t("settings.report")}

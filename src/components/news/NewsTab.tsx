@@ -22,6 +22,7 @@ import { Select } from "../ui";
 import { fetchNewsFeed, type NewsFeed } from "../../services/newsService";
 import { isNewsArticleVisible } from "../../utils/newsVisibility";
 import { formatMatchDate as fmtMatchDate } from "../../lib/helpers";
+import { PAGE_FOCUS_RING, PANEL_FOCUS_RING } from "../ui/focusRing";
 
 const CAT_ICONS: Record<string, React.ReactNode> = {
   MatchReport: <Newspaper className="w-4 h-4" />,
@@ -35,13 +36,13 @@ const CAT_ICONS: Record<string, React.ReactNode> = {
   ManagerialChange: <FileText className="w-4 h-4" />,
 };
 const CAT_COLORS: Record<string, string> = {
-  MatchReport: "text-primary-500",
+  MatchReport: "text-fg-muted",
   LeagueRoundup: "text-accent-500",
   StandingsUpdate: "text-blue-500",
   TransferRumour: "text-purple-500",
   TransferRoundup: "text-fuchsia-500",
   InjuryNews: "text-red-500",
-  SeasonPreview: "text-emerald-500",
+  SeasonPreview: "text-fg",
   Editorial: "text-gray-500",
   ManagerialChange: "text-orange-500",
 };
@@ -209,7 +210,7 @@ export default function NewsTab({ gameState, onSelectTeam }: NewsTabProps) {
           }}
           className={`px-3 py-1.5 rounded-full text-xs font-heading font-bold uppercase tracking-wider transition-colors ${
             !filterCategory
-              ? "bg-primary-500 text-white shadow-sm"
+              ? "bg-selected-fill text-on-brand shadow-sm"
               : "bg-gray-100 dark:bg-navy-700 text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-navy-600"
           }`}
         >
@@ -225,7 +226,7 @@ export default function NewsTab({ gameState, onSelectTeam }: NewsTabProps) {
             }}
             className={`px-3 py-1.5 rounded-full text-xs font-heading font-bold uppercase tracking-wider transition-colors ${
               filterCategory === cat
-                ? "bg-primary-500 text-white shadow-sm"
+                ? "bg-selected-fill text-on-brand shadow-sm"
                 : "bg-gray-100 dark:bg-navy-700 text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-navy-600"
             }`}
           >
@@ -343,7 +344,7 @@ function HeroArticle({
       type="button"
       data-testid={`news-article-${article.id}`}
       onClick={onSelect}
-      className="w-full text-left bg-white dark:bg-navy-800 rounded-xl border border-gray-200 dark:border-navy-700 shadow-sm overflow-hidden hover:shadow-md dark:hover:border-navy-600 transition-all group"
+      className={`w-full text-left bg-white dark:bg-navy-800 rounded-xl border border-gray-200 dark:border-navy-700 shadow-sm overflow-hidden hover:shadow-md dark:hover:border-navy-600 transition-all group ${PAGE_FOCUS_RING}`}
     >
       <div className="p-6">
         <div className="flex items-center gap-2 mb-3">
@@ -359,7 +360,7 @@ function HeroArticle({
           </span>
         </div>
 
-        <h2 className="text-xl font-heading font-bold text-gray-900 dark:text-white leading-tight mb-3 group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors">
+        <h2 className="text-xl font-heading font-bold text-gray-900 dark:text-white leading-tight mb-3 group-hover:text-selected transition-colors">
           {article.headline}
         </h2>
 
@@ -369,7 +370,7 @@ function HeroArticle({
             <span className="text-sm font-heading font-bold text-gray-700 dark:text-gray-300">
               {teamNames[article.match_score.home_team_id] ?? article.match_score.home_team_id}
             </span>
-            <span className="text-lg font-heading font-bold text-primary-500 bg-primary-500/10 px-3 py-1 rounded-lg">
+            <span className="text-lg font-heading font-bold text-fg bg-primary-500/10 px-3 py-1 rounded-lg">
               {article.match_score.home_goals} – {article.match_score.away_goals}
             </span>
             <span className="text-sm font-heading font-bold text-gray-700 dark:text-gray-300">
@@ -395,7 +396,7 @@ function HeroArticle({
                     e.stopPropagation();
                     onSelectTeam(tid);
                   }}
-                  className="text-[10px] font-heading font-bold uppercase tracking-wider text-primary-500 hover:text-primary-600 dark:hover:text-primary-400 bg-primary-500/5 hover:bg-primary-500/10 px-2 py-0.5 rounded-md transition-colors cursor-pointer"
+                  className="text-[10px] font-heading font-bold uppercase tracking-wider text-selected hover:text-fg bg-primary-500/5 hover:bg-primary-500/10 px-2 py-0.5 rounded-md transition-colors cursor-pointer"
                 >
                   {teamNames[tid] ?? tid}
                 </span>
@@ -440,7 +441,7 @@ function ArticleCard({
       type="button"
       data-testid={`news-article-${article.id}`}
       onClick={onSelect}
-      className="w-full text-left bg-white dark:bg-navy-800 rounded-xl border border-gray-200 dark:border-navy-700 shadow-sm overflow-hidden hover:shadow-md dark:hover:border-navy-600 transition-all group flex flex-col"
+      className={`w-full text-left bg-white dark:bg-navy-800 rounded-xl border border-gray-200 dark:border-navy-700 shadow-sm overflow-hidden hover:shadow-md dark:hover:border-navy-600 transition-all group flex flex-col ${PAGE_FOCUS_RING}`}
     >
       <div className="p-4 flex-1 flex flex-col">
         <div className="flex items-center gap-2 mb-2">
@@ -452,7 +453,7 @@ function ArticleCard({
           </span>
         </div>
 
-        <h3 className="text-sm font-heading font-bold text-gray-900 dark:text-white leading-snug mb-2 group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors">
+        <h3 className="text-sm font-heading font-bold text-gray-900 dark:text-white leading-snug mb-2 group-hover:text-selected transition-colors">
           {article.headline}
         </h3>
 
@@ -461,7 +462,7 @@ function ArticleCard({
             <span className="text-xs font-medium text-gray-600 dark:text-gray-400">
               {teamNames[article.match_score.home_team_id] ?? article.match_score.home_team_id}
             </span>
-            <span className="text-xs font-heading font-bold text-primary-500 bg-primary-500/10 px-1.5 py-0.5 rounded">
+            <span className="text-xs font-heading font-bold text-fg bg-primary-500/10 px-1.5 py-0.5 rounded">
               {article.match_score.home_goals} – {article.match_score.away_goals}
             </span>
             <span className="text-xs font-medium text-gray-600 dark:text-gray-400">
@@ -519,7 +520,7 @@ function ArticleDetail({
       <button
         type="button"
         onClick={onBack}
-        className="flex items-center gap-1.5 text-xs font-heading font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 hover:text-primary-500 dark:hover:text-primary-400 mb-4 transition-colors"
+        className={`flex items-center gap-1.5 text-xs font-heading font-bold uppercase tracking-wider text-fg-muted hover:text-selected mb-4 transition-colors rounded-sm ${PAGE_FOCUS_RING}`}
       >
         <ArrowLeft className="w-4 h-4" />
         {t("news.backToNews")}
@@ -554,7 +555,7 @@ function ArticleDetail({
                   {teamNames[article.match_score.home_team_id] ?? article.match_score.home_team_id}
                 </p>
               </div>
-              <div className="text-2xl font-heading font-bold text-primary-500 bg-primary-500/10 px-4 py-2 rounded-xl">
+              <div className="text-2xl font-heading font-bold text-fg bg-primary-500/10 px-4 py-2 rounded-xl">
                 {article.match_score.home_goals} – {article.match_score.away_goals}
               </div>
               <div className="text-center">
@@ -582,7 +583,7 @@ function ArticleDetail({
                     type="button"
                     key={tid}
                     onClick={() => onSelectTeam(tid)}
-                    className="text-[10px] font-heading font-bold uppercase tracking-wider text-primary-500 hover:text-primary-600 dark:hover:text-primary-400 bg-primary-500/5 hover:bg-primary-500/10 px-2.5 py-1 rounded-md transition-colors"
+                    className={`text-[10px] font-heading font-bold uppercase tracking-wider text-selected hover:text-fg bg-primary-500/5 hover:bg-primary-500/10 px-2.5 py-1 rounded-md transition-colors ${PANEL_FOCUS_RING}`}
                   >
                     {teamNames[tid] ?? tid}
                   </button>

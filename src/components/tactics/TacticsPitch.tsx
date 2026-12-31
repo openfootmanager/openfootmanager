@@ -199,7 +199,7 @@ export default function TacticsPitch({
               {outOfPositionCount} {t("squad.outOfPosition")}
             </Badge>
           )}
-          <span className="rounded-full bg-success-500/15 px-2.5 py-1 text-[10px] font-heading font-bold uppercase tracking-widest text-success-300">
+          <span className="rounded-full bg-success-500/15 px-2.5 py-1 text-[10px] font-heading font-bold uppercase tracking-widest text-on-brand">
             {t("tactics.naturalFit")}
           </span>
           <span className="rounded-full bg-accent-500/15 px-2.5 py-1 text-[10px] font-heading font-bold uppercase tracking-widest text-accent-300">

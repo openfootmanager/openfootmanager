@@ -273,7 +273,7 @@ function ViewButton({
       onClick={onClick}
       className={`rounded-lg px-4 py-2 font-heading text-sm font-bold uppercase tracking-wider transition-all ${
         active
-          ? "bg-primary-500 text-white shadow-md shadow-primary-500/20"
+          ? "bg-selected-fill text-on-brand shadow-md shadow-primary-500/20"
           : "border border-gray-200 bg-white text-gray-500 hover:text-gray-700 dark:border-navy-600 dark:bg-navy-800 dark:text-gray-400 dark:hover:text-gray-200"
       }`}
     >
@@ -360,7 +360,7 @@ function CalendarView({
                 userTeamId={userTeamId}
                 groupRefs={groupRefs}
                 competitionName={competitionName}
-                dimmed
+                isPast
                 onSelectTeam={onSelectTeam}
                 buildTeamMenuItem={buildTeamMenuItem}
                 t={t}
@@ -449,7 +449,7 @@ function MatchdayGroupCard({
   userTeamId,
   groupRefs,
   competitionName,
-  dimmed = false,
+  isPast = false,
   onSelectTeam,
   buildTeamMenuItem,
   t,
@@ -458,7 +458,7 @@ function MatchdayGroupCard({
   userTeamId: string | null;
   groupRefs: React.MutableRefObject<Map<string, HTMLDivElement>>;
   competitionName: string;
-  dimmed?: boolean;
+  isPast?: boolean;
   onSelectTeam: (id: string) => void;
   buildTeamMenuItem: (label: string, teamId: string) => ContextMenuItem;
   t: ReturnType<typeof useTranslation>["t"];
@@ -473,7 +473,7 @@ function MatchdayGroupCard({
 
   return (
     <div ref={setRef} data-group-key={group.key}>
-      <Card className={dimmed ? "opacity-70" : undefined}>
+      <Card>
         <div className="rounded-t-xl border-b border-gray-100 bg-gray-50 px-5 py-3 dark:border-navy-600 dark:bg-navy-800">
           <div className="flex items-center gap-2">
             {group.is_next_user_match && (
@@ -486,7 +486,7 @@ function MatchdayGroupCard({
             </h4>
           </div>
         </div>
-        <CardBody className="p-0">
+        <CardBody className={isPast ? "rounded-b-xl bg-sunken p-0" : "p-0"}>
           <div className="divide-y divide-gray-100 dark:divide-navy-600">
             {group.fixtures.map((fixture) => {
               const isUserMatch =
@@ -515,7 +515,7 @@ function MatchdayGroupCard({
                       onClick={() => onSelectTeam(fixture.home_team_id)}
                       className={`flex-1 cursor-pointer text-right text-sm font-semibold hover:underline ${
                         fixture.home_team_id === userTeamId
-                          ? "text-primary-600 dark:text-primary-400"
+                          ? "text-selected"
                           : "text-gray-800 dark:text-gray-200"
                       }`}
                     >
@@ -542,7 +542,7 @@ function MatchdayGroupCard({
                       onClick={() => onSelectTeam(fixture.away_team_id)}
                       className={`flex-1 cursor-pointer text-left text-sm font-semibold hover:underline ${
                         fixture.away_team_id === userTeamId
-                          ? "text-primary-600 dark:text-primary-400"
+                          ? "text-selected"
                           : "text-gray-800 dark:text-gray-200"
                       }`}
                     >
@@ -768,9 +768,7 @@ function StandingsView({
                       <td
                         onClick={() => onSelectTeam(entry.team_id)}
                         className={`cursor-pointer px-4 py-3 text-sm font-semibold hover:underline ${
-                          isUser
-                            ? "text-primary-600 dark:text-primary-400"
-                            : "text-gray-800 dark:text-gray-200"
+                          isUser ? "text-selected" : "text-gray-800 dark:text-gray-200"
                         }`}
                       >
                         {getTeamName(gameState.teams, entry.team_id, t)}
@@ -793,7 +791,7 @@ function StandingsView({
                       <td
                         className={`px-4 py-3 text-center text-sm font-semibold tabular-nums ${
                           gd > 0
-                            ? "text-primary-500"
+                            ? "text-positive"
                             : gd < 0
                               ? "text-red-500"
                               : "text-gray-500 dark:text-gray-400"

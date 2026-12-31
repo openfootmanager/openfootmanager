@@ -249,14 +249,14 @@ export default function RoundDigestScreen({
                   {entry.current_position}
                 </span>
                 {change > 0 ? (
-                  <ArrowUp className="w-3 h-3 text-green-500 shrink-0" />
+                  <ArrowUp className="w-3 h-3 text-positive shrink-0" />
                 ) : change < 0 ? (
-                  <ArrowDown className="w-3 h-3 text-red-400 shrink-0" />
+                  <ArrowDown className="w-3 h-3 text-danger shrink-0" />
                 ) : (
                   <span className="w-3 shrink-0" />
                 )}
                 <span
-                  className={`truncate flex-1 ${isUserTeam ? "text-primary-600 dark:text-primary-400" : "text-gray-700 dark:text-gray-300"}`}
+                  className={`truncate flex-1 ${isUserTeam ? "text-selected" : "text-gray-700 dark:text-gray-300"}`}
                 >
                   {entry.team_name}
                 </span>
@@ -284,7 +284,7 @@ export default function RoundDigestScreen({
                     {entry.current_rank}.
                   </span>
                   <span
-                    className={`truncate flex-1 ${isUserTeamScorer ? "font-bold text-primary-600 dark:text-primary-400" : "text-gray-700 dark:text-gray-300"}`}
+                    className={`truncate flex-1 ${isUserTeamScorer ? "font-bold text-selected" : "text-gray-700 dark:text-gray-300"}`}
                   >
                     {entry.player_name}
                   </span>
@@ -356,7 +356,7 @@ export default function RoundDigestScreen({
                 {resultType === "win" && (
                   <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-primary-100 dark:bg-primary-500/20 rounded-full">
                     <Trophy className="w-3.5 h-3.5 text-accent-700 dark:text-accent-400" />
-                    <span className="font-heading font-bold text-xs uppercase tracking-widest text-primary-700 dark:text-primary-400">
+                    <span className="font-heading font-bold text-xs uppercase tracking-widest text-positive">
                       {t("match.victory")}
                     </span>
                   </div>
@@ -426,9 +426,9 @@ export default function RoundDigestScreen({
             {userPlayedInLeagueRound && userStanding && (
               <div className="mt-4 flex items-center justify-center gap-2">
                 {positionChange > 0 ? (
-                  <ArrowUp className="w-4 h-4 text-green-500" />
+                  <ArrowUp className="w-4 h-4 text-positive" />
                 ) : positionChange < 0 ? (
-                  <ArrowDown className="w-4 h-4 text-red-400" />
+                  <ArrowDown className="w-4 h-4 text-danger" />
                 ) : null}
                 <p className="text-sm font-heading font-bold text-gray-600 dark:text-gray-400">
                   #{userStanding.current_position} ·{" "}

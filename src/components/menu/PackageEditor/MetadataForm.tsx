@@ -401,7 +401,7 @@ export function MetadataForm({
 
             {licenseDetails.permissions.length > 0 && (
               <div className="flex flex-col gap-1">
-                <p className="text-[10px] font-heading font-bold uppercase tracking-[0.12em] text-green-600 dark:text-green-400">
+                <p className="text-[10px] font-heading font-bold uppercase tracking-[0.12em] text-fg-muted">
                   {t("worldEditor.licensePermissions")}
                 </p>
                 {licenseDetails.permissions.map((p) => (

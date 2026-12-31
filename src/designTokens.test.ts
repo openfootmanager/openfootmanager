@@ -121,6 +121,8 @@ const THEMED_COLOURS = [
   "hover",
   "card-band",
   "focus",
+  "match-home",
+  "match-away",
   "series-1",
   "series-2",
   "selected",
@@ -132,6 +134,8 @@ const THEMED_COLOURS = [
 
 /** Text colour, then every surface it is drawn on. */
 const READABLE_PAIRS: Array<[string, string[]]> = [
+  ["match-home", ["page", "panel", "sunken"]],
+  ["match-away", ["page", "panel", "sunken"]],
   ["fg", ["page", "panel", "sunken"]],
   ["fg-muted", ["page", "panel", "sunken"]],
   ["fg-subtle", ["page", "panel", "sunken"]],
@@ -153,6 +157,148 @@ const READABLE_PAIRS: Array<[string, string[]]> = [
 ];
 
 const MODES = Object.keys(LAYERS) as Mode[];
+
+/** The text and tint on a control. A hover without its own ink keeps the base colour. */
+function tintedContrast(mode: Mode, classes: string, surface: string, hovered: boolean): number {
+  const utilities = classes.split(/\s+/);
+  const colour = (prefix: string) =>
+    utilities
+      .find((name) => name.startsWith(prefix) && theme.has(`--color-${name.slice(prefix.length)}`))
+      ?.slice(prefix.length);
+  const text = (hovered && colour("hover:text-")) || colour("text-");
+  const tintFor = (prefix: string) =>
+    utilities.find((name) => name.startsWith(`${prefix}bg-primary-500/`));
+  const tint = hovered
+    ? tintFor("hover:")
+    : (mode.endsWith("dark") && tintFor("dark:")) || tintFor("");
+  if (!text || !tint) throw new Error(`Missing colour or tint on ${classes}`);
+  const fill = rendered(mode, "--color-primary-500");
+  fill[3] = Number(tint.split("/")[1]) / 100;
+  return contrast(
+    rendered(mode, `--color-${text}`),
+    over(fill, rendered(mode, `--color-${surface}`)),
+  );
+}
+
+describe.each(MODES)("tinted controls in %s", (mode) => {
+  const isDark = mode.endsWith("dark");
+  /** Given a highlighted row, when the club or value is shown, then the text clears its wash. */
+  it.each([
+    ["club in the standings", "selected", 1, 0.1, "panel"],
+    ["club in a fixture", "selected", 0.5, 0.05, "panel"],
+    ["club in a past result", "selected", 0.5, 0.05, "sunken"],
+    ["league points", "fg", 1, 0.1, "panel"],
+    ["scouting workload", "fg-muted", 1, 0.1, "panel"],
+  ] as const)("keeps the %s readable on a highlighted row", (_, role, day, night, base) => {
+    const wash = rendered(mode, isDark ? "--color-primary-500" : "--color-primary-50");
+    wash[3] = isDark ? night : day;
+    const surface = over(wash, rendered(mode, `--color-${base}`));
+    expect(contrast(rendered(mode, `--color-${role}`), surface)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  /** Given a chip on a tinted panel, when the theme changes, then its text still clears the fill. */
+  it.each([
+    ["editor selection", "selected", 0.15],
+    ["name", "fg", 0.2],
+    ["win", "positive", 0.2],
+  ] as const)("keeps the %s chip readable", (_, role, opacity) => {
+    const tint = rendered(mode, isDark ? "--color-primary-500" : "--color-primary-100");
+    if (isDark) tint[3] = opacity;
+    const base = over(tint, rendered(mode, "--color-panel"));
+    expect(contrast(rendered(mode, `--color-${role}`), base)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  /** Given a brand badge, when it sits on a card, then its label clears the tinted fill. */
+  it("keeps the primary badge readable", () => {
+    const fill = rendered(mode, isDark ? "--color-primary-900" : "--color-primary-100");
+    if (isDark) fill[3] = 0.4;
+    const badge = over(fill, rendered(mode, "--color-panel"));
+    expect(contrast(rendered(mode, "--color-selected"), badge)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  /** Given any kit, when the starter is selected, then even the darkest or lightest wash works. */
+  it("keeps the starter number readable on a tinted selection", () => {
+    const selected = rendered(mode, "--color-primary-500");
+    selected[3] = 0.2;
+    const row = over(selected, rendered(mode, isDark ? "--color-navy-800" : "--color-panel"));
+    const channel = isDark ? 255 : 0;
+    const badge = over([channel, channel, channel, 0x30 / 255], row);
+    expect(contrast(rendered(mode, "--color-fg"), badge)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  /** Given a scout report, when its badge has a rating, then the number reads on the inset. */
+  it.each(["tone-good", "tone-top"])("keeps the %s scout assessment readable", (tone) => {
+    const base = rendered(mode, isDark ? "--color-navy-600" : "--color-page");
+    expect(contrast(rendered(mode, `--color-${tone}`), base)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  /** Given the read state, when Home mutes the sender initial, then it remains readable. */
+  it("keeps a read sender initial readable", () => {
+    const base = rendered(mode, isDark ? "--color-navy-600" : "--color-page");
+    expect(contrast(rendered(mode, "--color-fg-muted"), base)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  // Both scoreboards fade to gray-200 at the edges in light mode.
+  const edge = isDark ? rendered(mode, "--color-navy-800") : parseColour("#e5e7eb");
+
+  /** Given a scoreboard, when a percentage reaches the gradient edge, then it stays readable. */
+  it.each(["home", "away"])("keeps the %s percentage readable at the scoreboard edge", (side) => {
+    expect(contrast(rendered(mode, `--color-match-${side}`), edge)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  /** Given a team talk, when the pointer strengthens the tint, then the button text still reads. */
+  it.each(["HalfTimeBreak", "PostMatchScreen"])(
+    "keeps the hovered team talk readable in %s",
+    (file) => {
+      const source = readFileSync(`src/components/match/${file}.tsx`, "utf-8");
+      const controls = source.match(/"[^"\n]*hover:bg-primary-500\/\d+[^"\n]*"/g) ?? [];
+      expect(controls).toHaveLength(1);
+      for (const control of controls) {
+        expect(
+          tintedContrast(mode, control.slice(1, -1), isDark ? "sunken" : "panel", true),
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    },
+  );
+
+  // The row uses gray-50 in light mode. In dark it puts navy-700 over a panel of the same colour.
+  const row = mode.endsWith("dark") ? "panel" : "sunken";
+
+  /** Given a tinted control, when its background is composited, then every expected part reaches 4.5 to 1. */
+  it.each([
+    ["an unread sender initial", "home/HomeRecentMessagesCard", 1, "panel", false],
+    [
+      "an unread sender initial on a hovered row",
+      "home/HomeRecentMessagesCard",
+      1,
+      isDark ? "navy-600" : "sunken",
+      false,
+    ],
+    ["world history and package labels", "menu/WorldSelect", 2, row, false],
+    ["the settings actions", "../pages/Settings", 2, isDark ? "sunken" : "panel", false],
+    ["the hovered settings actions", "../pages/Settings", 2, isDark ? "sunken" : "panel", true],
+    ["a transfer action", "transfers/TransfersPlayerRow", 1, "panel", false],
+    ["a hovered transfer action", "transfers/TransfersPlayerRow", 1, row, true],
+    ["a loan buy option", "transfers/TransfersPlayerOffers", 1, "panel", false],
+    ["a hovered loan buy option", "transfers/TransfersPlayerOffers", 1, row, true],
+    ["selected match tactics", "match/MatchSidebar", 2, "panel", false],
+    ["the current set piece taker", "match/SetPieceSelector", 1, "panel", false],
+    ["the scout action on a card", "scouting/ScoutingPlayerCards", 1, "card-band", false],
+    ["the hovered scout action on a card", "scouting/ScoutingPlayerCards", 1, "card-band", true],
+    ["the scout action in a row", "scouting/ScoutingPlayerCards", 1, "panel", false],
+    ["the hovered scout action in a row", "scouting/ScoutingPlayerCards", 1, row, true],
+  ] as const)("keeps %s readable on its tint", (_, file, count, surface, hovered) => {
+    const source = readFileSync(`src/components/${file}.tsx`, "utf-8");
+    const controls = source.match(/"[^"\n]*(?<![\w:-])bg-primary-500\/\d+[^"\n]*"/g) ?? [];
+    expect(controls).toHaveLength(count);
+    for (const control of controls) {
+      expect(
+        tintedContrast(mode, control.slice(1, -1), surface, hovered),
+        control,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+});
 
 describe("design tokens", () => {
   /**

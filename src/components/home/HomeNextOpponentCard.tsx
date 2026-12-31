@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { formatDateShort, getFixtureDisplayLabel } from "../../lib/helpers";
 import { Badge, Card, CardBody, CardHeader, FormDots, TeamLogo } from "../ui";
 import type { NextOpponentWidgetData } from "./HomeTab.helpers";
+import { HOME_CARD_LINK } from "./homeCardStyles";
 
 interface HomeNextOpponentCardProps {
   nextOpponent: NextOpponentWidgetData | null;
@@ -21,11 +22,7 @@ export default function HomeNextOpponentCard({
     <Card>
       <CardHeader
         action={
-          <button
-            type="button"
-            onClick={() => onNavigate?.("Schedule")}
-            className="text-primary-500 dark:text-primary-400 text-xs font-heading font-bold uppercase tracking-wider hover:text-primary-600 dark:hover:text-primary-300 transition-colors"
-          >
+          <button type="button" onClick={() => onNavigate?.("Schedule")} className={HOME_CARD_LINK}>
             {t("dashboard.schedule")}
           </button>
         }

@@ -792,7 +792,7 @@ export default function WorldEditor() {
             </div>
           )}
           {successMsg && (
-            <div className="flex items-center gap-2 rounded-xl border border-green-300 dark:border-green-500/40 bg-green-50 dark:bg-green-500/10 px-4 py-3 shadow-lg text-sm text-green-700 dark:text-green-300">
+            <div className="flex items-center gap-2 rounded-xl border border-green-300 dark:border-green-500/40 bg-positive-tint px-4 py-3 shadow-lg text-sm text-positive">
               <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
               <span>{successMsg}</span>
             </div>
