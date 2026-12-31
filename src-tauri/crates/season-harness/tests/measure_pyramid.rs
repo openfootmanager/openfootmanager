@@ -22,11 +22,7 @@ type Reading = (AgePyramid, AgeingReport);
 fn read(game: &Game) -> Reading {
     (
         age_pyramid(game),
-        ageing_report(
-            &Snapshot::new(),
-            &game.players,
-            game.clock.current_date.date_naive(),
-        ),
+        ageing_report(&Snapshot::new(), &game.players, game.clock.today()),
     )
 }
 
